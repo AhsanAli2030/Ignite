@@ -1,0 +1,14 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// Placeholder — `prisma generate` requires at least one model. Replace with your
+// project's models (drafted in the spec, finalized in the deep design pass; see CLAUDE.md).
+model Example {
+  id Int @id @default(autoincrement())
+}
