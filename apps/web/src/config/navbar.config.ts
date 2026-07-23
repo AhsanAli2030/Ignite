@@ -57,6 +57,15 @@ export interface NavbarStyle {
   density: 'compact' | 'default' | 'spacious';
 }
 
+export interface NavbarPresentation {
+  /** CSS border-radius applied to the navbar's inner shell, e.g. '9999px' for a floating pill */
+  radius?: string;
+  /** Font used for nav links: 'body' (primary sans) or 'headline' (serif display face) */
+  navFont: 'body' | 'headline';
+  /** Font used for the brand/logo text */
+  brandFont: 'body' | 'headline';
+}
+
 export type NavbarZone =
   | 'menu-toggle'
   | 'brand'
@@ -114,6 +123,7 @@ export interface NavbarConfig {
   navItems: NavbarNavItems;
   style: NavbarStyle;
   spec: NavbarSpec;
+  presentation: NavbarPresentation;
 }
 
 export const navbarConfig: NavbarConfig = {
@@ -171,6 +181,10 @@ export const navbarConfig: NavbarConfig = {
       linkTreatment: 'plain',
       utilityTreatment: 'auth-right',
     },
+  },
+  presentation: {
+    navFont: 'body',
+    brandFont: 'body',
   },
 };
 
