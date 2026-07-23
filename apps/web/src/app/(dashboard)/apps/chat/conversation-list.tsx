@@ -2,7 +2,6 @@
 
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
 import type { Conversation } from '@/lib/mock/chat/schema';
 
@@ -24,7 +23,7 @@ export function ConversationList({
       <div className="border-b border-border px-4 py-3">
         <h2 className="text-sm font-semibold">Messages</h2>
       </div>
-      <ScrollArea className="flex-1">
+      <div className="min-h-0 flex-1 overflow-y-auto">
         <ul className="p-2">
           {conversations.map((c) => {
             const active = c.id === activeId;
@@ -69,7 +68,7 @@ export function ConversationList({
             );
           })}
         </ul>
-      </ScrollArea>
+      </div>
     </div>
   );
 }

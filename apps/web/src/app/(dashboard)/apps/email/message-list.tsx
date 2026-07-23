@@ -1,7 +1,6 @@
 'use client';
 
 import { Star } from 'lucide-react';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
 import type { Email } from '@/lib/mock/email/schema';
 
@@ -22,7 +21,7 @@ export function MessageList({
 }) {
   return (
     <div className="flex h-full flex-col border-r border-border">
-      <ScrollArea className="flex-1">
+      <div className="min-h-0 flex-1 overflow-y-auto">
         {emails.length === 0 ? (
           <p className="px-4 py-10 text-center text-sm text-muted-foreground">No messages here.</p>
         ) : (
@@ -80,7 +79,7 @@ export function MessageList({
             })}
           </ul>
         )}
-      </ScrollArea>
+      </div>
     </div>
   );
 }
