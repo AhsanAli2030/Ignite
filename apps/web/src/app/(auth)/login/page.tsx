@@ -62,7 +62,7 @@ export default function LoginPage() {
       logout();
       return;
     }
-    if (isAuthenticated) router.replace('/dashboard');
+    if (isAuthenticated) router.replace('/template/dashboard');
   }, [isAuthenticated, isLoading, logout, router, sessionExpired]);
 
   const form = useForm<LoginFormValues>({
@@ -77,7 +77,7 @@ export default function LoginPage() {
     // Brief delay so the sign-in state is felt, then seed the session directly.
     window.setTimeout(() => {
       login(user, `demo-token-${role}`, Date.now() + 24 * 60 * 60 * 1000);
-      router.replace('/dashboard');
+      router.replace('/template/dashboard');
     }, 550);
   };
 
@@ -86,7 +86,7 @@ export default function LoginPage() {
     try {
       const response = await authService.login(data);
       login(response.user, response.accessToken, response.expiresAt);
-      router.replace('/dashboard');
+      router.replace('/template/dashboard');
     } catch (err: unknown) {
       const message = (err as { message?: string })?.message || 'Invalid email or password';
       setError(message);

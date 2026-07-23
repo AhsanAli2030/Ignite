@@ -9,9 +9,9 @@ export default function ServerErrorDemoPage() {
             icon={ServerCrash}
             title="Something went wrong"
             message="An unexpected error occurred on our servers. We've been notified and are working on it. Please try again in a moment."
-            primaryHref="/dashboard"
+            primaryHref="/template/dashboard"
             primaryLabel="Try again"
-            secondaryHref="/dashboard"
+            secondaryHref="/template/dashboard"
             secondaryLabel="Contact support"
         />
     );

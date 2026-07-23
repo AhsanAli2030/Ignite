@@ -9,9 +9,9 @@ export default function NotFoundDemoPage() {
             icon={MapPinOff}
             title="Page not found"
             message="The page you are looking for doesn't exist or may have been moved. Check the URL or head back to your dashboard."
-            primaryHref="/dashboard"
+            primaryHref="/template/dashboard"
             primaryLabel="Back to dashboard"
-            secondaryHref="/dashboard"
+            secondaryHref="/template/dashboard"
             secondaryLabel="Go back"
         />
     );

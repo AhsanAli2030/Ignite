@@ -49,7 +49,7 @@ function CartButton() {
   const count = useCartStore(selectCartCount);
   return (
     <Button variant="ghost" size="icon" aria-label="Cart" asChild className={`relative ${ghostHover}`}>
-      <Link href="/apps/cart">
+      <Link href="/template/apps/cart">
         <ShoppingBag className="h-[18px] w-[18px]" strokeWidth={1.75} />
         {mounted && count > 0 && (
           <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
@@ -102,7 +102,7 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
 function Wordmark() {
   return (
     <Link
-      href="/dashboard"
+      href="/template/dashboard"
       className="flex items-center gap-2.5 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-primary"
     >
       <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary font-mono text-sm font-bold text-primary-foreground shadow-[0_2px_8px_-2px_var(--primary)]">
@@ -237,7 +237,7 @@ function TopBar({ railCollapsed, onToggleRail }: { railCollapsed: boolean; onTog
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild>
-              <Link href="/settings">
+              <Link href="/template/settings">
                 <Settings className="mr-2 h-4 w-4" />
                 Settings
               </Link>

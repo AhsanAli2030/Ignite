@@ -41,7 +41,7 @@ export function AuthGuard({ children, requiredRoles }: AuthGuardProps) {
         }
         if (isAuthenticated && requiredRoles && requiredRoles.length > 0) {
             if (!hasAnyRole(requiredRoles)) {
-                router.replace('/dashboard');
+                router.replace('/template/dashboard');
             }
         }
     }, [hasAnyRole, hasHydrated, isAuthenticated, isLoading, requiredRoles, router, sessionExpired]);

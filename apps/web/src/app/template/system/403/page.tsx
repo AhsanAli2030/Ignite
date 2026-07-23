@@ -9,7 +9,7 @@ export default function ForbiddenDemoPage() {
             icon={ShieldOff}
             title="Access denied"
             message="You don't have permission to view this page. If you believe this is a mistake, contact your administrator."
-            primaryHref="/dashboard"
+            primaryHref="/template/dashboard"
             primaryLabel="Back to dashboard"
         />
     );

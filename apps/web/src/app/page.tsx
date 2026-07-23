@@ -22,7 +22,7 @@ export default function RootPage() {
         return;
       }
       if (isAuthenticated) {
-        router.replace('/dashboard');
+        router.replace('/template/dashboard');
       } else {
         router.replace('/login');
       }
