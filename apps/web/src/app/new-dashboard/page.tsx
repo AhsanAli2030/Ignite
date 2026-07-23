@@ -40,7 +40,14 @@ export default function NewDashboardPage() {
               style={{ '--nd-delay': '0ms' } as React.CSSProperties}
             >
               <div>
-                <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-[var(--nd-faint)]">{today}</p>
+                {/* Date depends on the runtime's locale/timezone, so server and
+                    client strings can differ — let the client value win. */}
+                <p
+                  suppressHydrationWarning
+                  className="font-mono text-[11px] uppercase tracking-[0.18em] text-[var(--nd-faint)]"
+                >
+                  {today}
+                </p>
                 <h1 className="mt-1 font-[family-name:var(--font-nd-display)] text-2xl font-bold tracking-tight sm:text-3xl">
                   Good evening, Alex
                 </h1>
