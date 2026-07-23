@@ -13,9 +13,12 @@
   --nd-text: #161b26;
   --nd-muted: #5b6472;
   --nd-faint: #8b94a7;
-  --nd-copper: #b96a28;
-  --nd-copper-bright: #d97e33;
-  --nd-copper-soft: rgba(185, 106, 40, 0.1);
+  /* Accent follows the app's active color-theme preset (--primary from
+     ThemePresetProvider) so the Settings palette flows into this shell.
+     Resolves per light/dark automatically because --primary does. */
+  --nd-copper: var(--primary);
+  --nd-copper-bright: color-mix(in oklab, var(--primary), white 18%);
+  --nd-copper-soft: color-mix(in oklab, var(--primary) 12%, transparent);
   --nd-emerald: #059669;
   --nd-emerald-soft: rgba(5, 150, 105, 0.09);
   --nd-rose: #dc2626;
@@ -39,9 +42,7 @@
   --nd-text: #e8ecf4;
   --nd-muted: #8b94a7;
   --nd-faint: #626b7d;
-  --nd-copper: #e1873f;
-  --nd-copper-bright: #f09b52;
-  --nd-copper-soft: rgba(225, 135, 63, 0.14);
+  /* copper accent inherits var(--primary) from .root (dark --primary value) */
   --nd-emerald: #34d399;
   --nd-emerald-soft: rgba(52, 211, 153, 0.12);
   --nd-rose: #f87171;
