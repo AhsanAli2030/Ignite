@@ -25,16 +25,16 @@ const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 const categoryChip: Record<EventCategory, string> = {
   work: 'bg-primary-soft text-primary',
-  meeting: 'bg-blue-500/15 text-blue-600 dark:bg-blue-400/15 dark:text-blue-300',
-  personal: 'bg-emerald-500/15 text-emerald-600 dark:bg-emerald-400/15 dark:text-emerald-300',
-  reminder: 'bg-amber-500/15 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300',
+  meeting: 'bg-info-soft text-info',
+  personal: 'bg-success-soft text-success',
+  reminder: 'bg-warning-soft text-warning',
 };
 
 const categoryDot: Record<EventCategory, string> = {
   work: 'bg-primary',
-  meeting: 'bg-blue-500 dark:bg-blue-400',
-  personal: 'bg-emerald-500 dark:bg-emerald-400',
-  reminder: 'bg-amber-500 dark:bg-amber-400',
+  meeting: 'bg-info',
+  personal: 'bg-success',
+  reminder: 'bg-warning',
 };
 
 async function fetchEvents(): Promise<CalEvent[]> {

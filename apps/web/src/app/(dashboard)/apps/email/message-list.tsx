@@ -69,9 +69,9 @@ export function MessageList({
                           onToggleStar(e.id, !e.starred);
                         }
                       }}
-                      className="mt-0.5 shrink-0 cursor-pointer rounded p-0.5 text-faint outline-none hover:text-amber-500 focus-visible:ring-2 focus-visible:ring-primary"
+                      className="mt-0.5 shrink-0 cursor-pointer rounded p-0.5 text-faint outline-none hover:text-warning focus-visible:ring-2 focus-visible:ring-primary"
                     >
-                      <Star className={cn('h-4 w-4', e.starred && 'fill-amber-400 text-amber-400')} />
+                      <Star className={cn('h-4 w-4', e.starred && 'fill-warning text-warning')} />
                     </span>
                   </button>
                 </li>

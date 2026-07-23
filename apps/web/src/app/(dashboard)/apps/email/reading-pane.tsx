@@ -66,7 +66,7 @@ export function ReadingPane({
             aria-label={email.starred ? 'Unstar' : 'Star'}
             onClick={() => onToggleStar(email.id, !email.starred)}
           >
-            <Star className={cn('h-4 w-4', email.starred && 'fill-amber-400 text-amber-400')} />
+            <Star className={cn('h-4 w-4', email.starred && 'fill-warning text-warning')} />
           </Button>
         </div>
       </div>
