@@ -7,9 +7,19 @@
 
 import * as React from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
-import { Bell, GitBranch, Menu, Moon, Search, Sun, X, Zap } from 'lucide-react';
+import { Bell, ChevronDown, GitBranch, LogOut, Menu, Moon, Search, Settings, Sun, X, Zap } from 'lucide-react';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { getMenuSectionsForRoles } from '@/config';
+import { useAuthStore } from '@/lib/stores';
 import { statusBar } from './data';
 import s from './theme.module.css';
 
@@ -84,6 +94,19 @@ export function SideRail() {
 export function TopBar() {
   const { resolvedTheme, setTheme } = useTheme();
   const [drawerOpen, setDrawerOpen] = React.useState(false);
+  const router = useRouter();
+  const { user, logout } = useAuthStore();
+
+  const fullName = user?.fullName || [user?.firstName, user?.lastName].filter(Boolean).join(' ') || 'Guest';
+  const initials =
+    `${user?.firstName?.[0] ?? ''}${user?.lastName?.[0] ?? ''}`.toUpperCase() ||
+    fullName.slice(0, 2).toUpperCase();
+  const roleLabel = user?.roles?.includes('ADMIN') ? 'admin' : user?.roles?.length ? 'member' : 'guest';
+
+  const handleLogout = () => {
+    logout();
+    router.replace('/login');
+  };
 
   return (
     <>
@@ -132,15 +155,42 @@ export function TopBar() {
           <Moon className="hidden h-[18px] w-[18px] dark:block" strokeWidth={1.75} />
         </button>
 
-        <div className="flex h-9 items-center gap-2.5 rounded-lg border border-[var(--nd-border)] py-1 pl-1 pr-3">
-          <div className="flex h-7 w-7 items-center justify-center rounded-md bg-[var(--nd-copper-soft)] font-mono text-xs font-semibold text-[var(--nd-copper)]">
-            AM
-          </div>
-          <div className="hidden leading-tight md:block">
-            <p className="text-xs font-medium">Alex Morgan</p>
-            <p className="font-mono text-[10px] text-[var(--nd-faint)]">admin</p>
-          </div>
-        </div>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              aria-label="Account menu"
+              className="flex h-9 items-center gap-2.5 rounded-lg border border-[var(--nd-border)] py-1 pl-1 pr-2.5 outline-none transition-colors hover:border-[var(--nd-border-strong)] focus-visible:ring-2 focus-visible:ring-[var(--nd-copper)]"
+            >
+              <span className="flex h-7 w-7 items-center justify-center rounded-md bg-[var(--nd-copper-soft)] font-mono text-xs font-semibold text-[var(--nd-copper)]">
+                {initials}
+              </span>
+              <span className="hidden leading-tight md:block">
+                <span className="block text-xs font-medium text-[var(--nd-text)]">{fullName}</span>
+                <span className="block font-mono text-[10px] text-[var(--nd-faint)]">{roleLabel}</span>
+              </span>
+              <ChevronDown className="hidden h-3.5 w-3.5 text-[var(--nd-faint)] md:block" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-52">
+            <DropdownMenuLabel>
+              <p className="text-sm font-medium">{fullName}</p>
+              {user?.email && <p className="text-xs font-normal text-muted-foreground">{user.email}</p>}
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem asChild>
+              <Link href="/settings">
+                <Settings className="mr-2 h-4 w-4" />
+                Settings
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" onClick={handleLogout}>
+              <LogOut className="mr-2 h-4 w-4" />
+              Sign out
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </header>
 
       {/* mobile drawer */}
