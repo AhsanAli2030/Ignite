@@ -1,4 +1,11 @@
-export { menuConfig, getMenuItemsForRoles, type MenuItem, type MenuConfig } from './menu.config';
+export {
+  menuConfig,
+  getMenuItemsForRoles,
+  getMenuSectionsForRoles,
+  type MenuItem,
+  type MenuSection,
+  type MenuConfig,
+} from './menu.config';
 export {
   themePresets,
   themePresetKeys,

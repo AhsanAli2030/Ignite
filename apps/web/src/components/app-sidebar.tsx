@@ -32,9 +32,9 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { useAuthStore, useLayoutStore } from '@/lib/stores';
+import { useAuthStore } from '@/lib/stores';
 import { appConfig } from '@/lib/app-config';
-import { getMenuItemsForRoles, MenuItem } from '@/config';
+import { getMenuSectionsForRoles, MenuItem } from '@/config';
 
 interface AppSidebarProps {
   appName?: string;
@@ -43,8 +43,7 @@ interface AppSidebarProps {
 export function AppSidebar({ appName = appConfig.name }: AppSidebarProps) {
   const pathname = usePathname();
   const { user, logout } = useAuthStore();
-  const { toggleSettingsPanel } = useLayoutStore();
-  const menuItems = getMenuItemsForRoles(user?.roles ?? []);
+  const menuSections = getMenuSectionsForRoles(user?.roles ?? []);
 
   const isActive = (path: string) => pathname === path;
   const isParentActive = (item: MenuItem) => {
@@ -64,51 +63,53 @@ export function AppSidebar({ appName = appConfig.name }: AppSidebarProps) {
       </SidebarHeader>
 
       <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupLabel>Navigation</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {menuItems.map((item) =>
-                item.submenu ? (
-                  <Collapsible key={item.id} defaultOpen={isParentActive(item)}>
-                    <SidebarMenuItem>
-                      <CollapsibleTrigger asChild>
-                        <SidebarMenuButton>
+        {menuSections.map((section) => (
+          <SidebarGroup key={section.id}>
+            <SidebarGroupLabel>{section.label}</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {section.items.map((item) =>
+                  item.submenu ? (
+                    <Collapsible key={item.id} defaultOpen={isParentActive(item)}>
+                      <SidebarMenuItem>
+                        <CollapsibleTrigger asChild>
+                          <SidebarMenuButton>
+                            <item.icon className="h-4 w-4" />
+                            <span>{item.label}</span>
+                            <ChevronDown className="ml-auto h-4 w-4 rotate-chevron" />
+                          </SidebarMenuButton>
+                        </CollapsibleTrigger>
+                        <CollapsibleContent>
+                          <SidebarMenuSub>
+                            {item.submenu.map((subItem) => (
+                              <SidebarMenuSubItem key={subItem.id}>
+                                <SidebarMenuSubButton asChild isActive={isActive(subItem.path)}>
+                                  <Link href={subItem.path}>
+                                    <subItem.icon className="h-4 w-4" />
+                                    <span>{subItem.label}</span>
+                                  </Link>
+                                </SidebarMenuSubButton>
+                              </SidebarMenuSubItem>
+                            ))}
+                          </SidebarMenuSub>
+                        </CollapsibleContent>
+                      </SidebarMenuItem>
+                    </Collapsible>
+                  ) : (
+                    <SidebarMenuItem key={item.id}>
+                      <SidebarMenuButton asChild isActive={isActive(item.path)}>
+                        <Link href={item.path}>
                           <item.icon className="h-4 w-4" />
                           <span>{item.label}</span>
-                          <ChevronDown className="ml-auto h-4 w-4 rotate-chevron" />
-                        </SidebarMenuButton>
-                      </CollapsibleTrigger>
-                      <CollapsibleContent>
-                        <SidebarMenuSub>
-                          {item.submenu.map((subItem) => (
-                            <SidebarMenuSubItem key={subItem.id}>
-                              <SidebarMenuSubButton asChild isActive={isActive(subItem.path)}>
-                                <Link href={subItem.path}>
-                                  <subItem.icon className="h-4 w-4" />
-                                  <span>{subItem.label}</span>
-                                </Link>
-                              </SidebarMenuSubButton>
-                            </SidebarMenuSubItem>
-                          ))}
-                        </SidebarMenuSub>
-                      </CollapsibleContent>
+                        </Link>
+                      </SidebarMenuButton>
                     </SidebarMenuItem>
-                  </Collapsible>
-                ) : (
-                  <SidebarMenuItem key={item.id}>
-                    <SidebarMenuButton asChild isActive={isActive(item.path)}>
-                      <Link href={item.path}>
-                        <item.icon className="h-4 w-4" />
-                        <span>{item.label}</span>
-                      </Link>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                )
-              )}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
+                  )
+                )}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        ))}
       </SidebarContent>
 
       <SidebarFooter className="border-t p-4">
