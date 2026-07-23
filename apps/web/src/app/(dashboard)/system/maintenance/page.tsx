@@ -1,5 +1,15 @@
-import { PagePlaceholder } from '@/components/common';
+import { Wrench } from 'lucide-react';
+
+import { StatusPage } from '@/components/system/status-page';
 
 export default function MaintenancePage() {
-    return <PagePlaceholder title="Maintenance" description="Scheduled maintenance screen." />;
+    return (
+        <StatusPage
+            icon={Wrench}
+            title="Down for maintenance"
+            message="We're performing some scheduled maintenance to make things better. We'll be back up and running shortly. Thanks for your patience."
+            primaryHref="/dashboard"
+            primaryLabel="Check status"
+        />
+    );
 }

@@ -1,5 +1,16 @@
-import { PagePlaceholder } from '@/components/common';
+import { ShieldOff } from 'lucide-react';
+
+import { StatusPage } from '@/components/system/status-page';
 
 export default function ForbiddenDemoPage() {
-    return <PagePlaceholder title="403 Forbidden" description="Access denied screen." />;
+    return (
+        <StatusPage
+            code="403"
+            icon={ShieldOff}
+            title="Access denied"
+            message="You don't have permission to view this page. If you believe this is a mistake, contact your administrator."
+            primaryHref="/dashboard"
+            primaryLabel="Back to dashboard"
+        />
+    );
 }

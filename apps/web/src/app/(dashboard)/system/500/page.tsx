@@ -1,5 +1,18 @@
-import { PagePlaceholder } from '@/components/common';
+import { ServerCrash } from 'lucide-react';
+
+import { StatusPage } from '@/components/system/status-page';
 
 export default function ServerErrorDemoPage() {
-    return <PagePlaceholder title="500 Server Error" description="Server error screen." />;
+    return (
+        <StatusPage
+            code="500"
+            icon={ServerCrash}
+            title="Something went wrong"
+            message="An unexpected error occurred on our servers. We've been notified and are working on it. Please try again in a moment."
+            primaryHref="/dashboard"
+            primaryLabel="Try again"
+            secondaryHref="/dashboard"
+            secondaryLabel="Contact support"
+        />
+    );
 }
