@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import { SettingsPanel, FloatingSettingsTrigger } from '@/components/settings-panel';
 import { ThemeProvider } from '@/components/theme';
 import { ThemePresetProvider } from '@/components/theme-preset-provider';
 import { QueryProvider } from '@/components/query-provider';
@@ -24,8 +23,6 @@ export default function RootLayout({
           <ThemeProvider>
             <ThemePresetProvider>
               {children}
-              <SettingsPanel />
-              <FloatingSettingsTrigger />
               <Toaster richColors />
             </ThemePresetProvider>
           </ThemeProvider>
