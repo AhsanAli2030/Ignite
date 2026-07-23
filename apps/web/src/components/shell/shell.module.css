@@ -1,63 +1,20 @@
 /**
- * CodeCraft UI — "Workshop at night" token set for the /new-dashboard design.
- * Scoped to this route; light values on .root, dark overrides under :global(.dark).
+ * CodeCraft UI shell — layout + entrance/heartbeat animations only.
+ * The palette now lives in globals.css as the canonical shadcn tokens
+ * (--background, --card, --border, --foreground, --primary, --success, ...),
+ * so the whole app renders as one system. No palette duplication here.
  */
 
 .root {
-  /* palette — light */
-  --nd-bg: #f4f5f7;
-  --nd-surface: #ffffff;
-  --nd-raised: #ffffff;
-  --nd-border: #e4e7ec;
-  --nd-border-strong: #d3d8e0;
-  --nd-text: #161b26;
-  --nd-muted: #5b6472;
-  --nd-faint: #8b94a7;
-  /* Accent follows the app's active color-theme preset (--primary from
-     ThemePresetProvider) so the Settings palette flows into this shell.
-     Resolves per light/dark automatically because --primary does. */
-  --nd-copper: var(--primary);
-  --nd-copper-bright: color-mix(in oklab, var(--primary), white 18%);
-  --nd-copper-soft: color-mix(in oklab, var(--primary) 12%, transparent);
-  --nd-emerald: #059669;
-  --nd-emerald-soft: rgba(5, 150, 105, 0.09);
-  --nd-rose: #dc2626;
-  --nd-rose-soft: rgba(220, 38, 38, 0.08);
-  --nd-chart-grid: #e8ebef;
-  --nd-chart-alt: #94a3b8;
-  --nd-shadow: 0 1px 2px rgba(22, 27, 38, 0.05), 0 8px 24px -12px rgba(22, 27, 38, 0.12);
-  --nd-shadow-lift: 0 2px 4px rgba(22, 27, 38, 0.06), 0 16px 32px -12px rgba(22, 27, 38, 0.18);
-
-  background: var(--nd-bg);
-  color: var(--nd-text);
+  background: var(--background);
+  color: var(--foreground);
 }
 
-:global(.dark) .root {
-  /* palette — dark */
-  --nd-bg: #0b1220;
-  --nd-surface: #111a2c;
-  --nd-raised: #16223a;
-  --nd-border: rgba(148, 163, 184, 0.14);
-  --nd-border-strong: rgba(148, 163, 184, 0.26);
-  --nd-text: #e8ecf4;
-  --nd-muted: #8b94a7;
-  --nd-faint: #626b7d;
-  /* copper accent inherits var(--primary) from .root (dark --primary value) */
-  --nd-emerald: #34d399;
-  --nd-emerald-soft: rgba(52, 211, 153, 0.12);
-  --nd-rose: #f87171;
-  --nd-rose-soft: rgba(248, 113, 113, 0.12);
-  --nd-chart-grid: rgba(148, 163, 184, 0.12);
-  --nd-chart-alt: #475569;
-  --nd-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px -12px rgba(0, 0, 0, 0.5);
-  --nd-shadow-lift: 0 2px 4px rgba(0, 0, 0, 0.35), 0 16px 40px -12px rgba(0, 0, 0, 0.6);
-}
-
-/* entrance: panels rise in, staggered via --nd-delay */
+/* entrance: panels rise in, staggered via --rise-delay */
 .rise {
   opacity: 0;
   animation: nd-rise 480ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  animation-delay: var(--nd-delay, 0ms);
+  animation-delay: var(--rise-delay, 0ms);
 }
 
 @keyframes nd-rise {
@@ -79,7 +36,7 @@
 @keyframes nd-pulse {
   0%,
   100% {
-    box-shadow: 0 0 0 0 var(--nd-emerald-soft);
+    box-shadow: 0 0 0 0 var(--success-soft);
     opacity: 1;
   }
   50% {

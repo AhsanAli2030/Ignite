@@ -6,6 +6,7 @@
 'use client';
 
 import { Download, Plus } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { ActivityPanel, KpiGrid, PlansPanel, RevenuePanel, SessionsPanel } from './panels';
 import s from '@/components/shell/shell.module.css';
 
@@ -21,14 +22,14 @@ export default function DashboardPage() {
       {/* greeting row */}
       <div
         className={`${s.rise} mb-6 flex flex-wrap items-end justify-between gap-4`}
-        style={{ '--nd-delay': '0ms' } as React.CSSProperties}
+        style={{ '--rise-delay': '0ms' } as React.CSSProperties}
       >
         <div>
           {/* Date depends on the runtime's locale/timezone, so server and
               client strings can differ — let the client value win. */}
           <p
             suppressHydrationWarning
-            className="font-mono text-[11px] uppercase tracking-[0.18em] text-[var(--nd-faint)]"
+            className="font-mono text-[11px] uppercase tracking-[0.18em] text-[var(--faint)]"
           >
             {today}
           </p>
@@ -37,20 +38,17 @@ export default function DashboardPage() {
           </h1>
         </div>
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            className="flex h-9 items-center gap-2 rounded-lg border border-[var(--nd-border)] bg-[var(--nd-surface)] px-3.5 text-sm font-medium text-[var(--nd-muted)] outline-none transition-colors hover:border-[var(--nd-border-strong)] hover:text-[var(--nd-text)] focus-visible:ring-2 focus-visible:ring-[var(--nd-copper)]"
+          <Button
+            variant="outline"
+            className="h-9 gap-2 rounded-lg border-border bg-card px-3.5 text-muted-foreground hover:border-border-strong hover:bg-card hover:text-foreground"
           >
             <Download className="h-4 w-4" />
             Export
-          </button>
-          <button
-            type="button"
-            className="flex h-9 items-center gap-2 rounded-lg bg-[var(--nd-copper)] px-3.5 text-sm font-medium text-white shadow-[0_2px_12px_-4px_var(--nd-copper)] outline-none transition-colors hover:bg-[var(--nd-copper-bright)] focus-visible:ring-2 focus-visible:ring-[var(--nd-copper)] focus-visible:ring-offset-2"
-          >
+          </Button>
+          <Button className="h-9 gap-2 rounded-lg px-3.5 text-primary-foreground shadow-[0_2px_12px_-4px_var(--primary)] hover:bg-primary-bright">
             <Plus className="h-4 w-4" />
             New report
-          </button>
+          </Button>
         </div>
       </div>
 
