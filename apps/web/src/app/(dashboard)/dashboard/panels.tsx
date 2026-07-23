@@ -20,7 +20,7 @@ import {
 } from 'recharts';
 import { ArrowDownRight, ArrowUpRight, CreditCard, GitMerge, Rocket, ShieldCheck, UserPlus } from 'lucide-react';
 import { activity, ActivityItem, Kpi, kpis, plans, revenueByMonth, sessionsByDay } from './data';
-import s from './theme.module.css';
+import s from '@/components/shell/shell.module.css';
 
 function Panel({
   children,

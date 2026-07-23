@@ -1,5 +1,5 @@
 /**
- * Mock data for the /new-dashboard design preview.
+ * Mock data for the analytics dashboard.
  * Realistic SaaS analytics figures — no lorem, no "test1".
  */
 
@@ -77,12 +77,3 @@ export const plans: PlanRow[] = [
   { plan: 'Enterprise', price: 'custom', customers: 26, share: 21, trend: '+6.4%', up: true },
   { plan: 'Starter', price: 'free', customers: 8420, share: 6, trend: '-0.9%', up: false },
 ];
-
-export const statusBar = {
-  systems: 'All systems normal',
-  branch: 'main',
-  build: '#482',
-  version: 'v2.4.1',
-  apiLatency: '38ms',
-  region: 'fra1',
-};

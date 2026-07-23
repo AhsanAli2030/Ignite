@@ -7,7 +7,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
-import { Sun, Moon, Monitor, Palette, Type, PanelLeft, PanelTop, LogOut, Check } from 'lucide-react';
+import { Sun, Moon, Monitor, Palette, Type, LogOut, Check } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -21,16 +21,10 @@ const themeModes = [
   { value: 'system', label: 'System', icon: Monitor },
 ] as const;
 
-const layoutModes = [
-  { value: 'vertical', label: 'Sidebar', icon: PanelLeft },
-  { value: 'horizontal', label: 'Top navigation', icon: PanelTop },
-] as const;
-
 export default function SettingsPage() {
   const router = useRouter();
   const { theme, setTheme } = useTheme();
-  const { layoutMode, setLayoutMode, colorTheme, setColorTheme, fontTheme, setFontTheme, hasHydrated } =
-    useLayoutStore();
+  const { colorTheme, setColorTheme, fontTheme, setFontTheme, hasHydrated } = useLayoutStore();
   const { user, logout } = useAuthStore();
 
   // next-themes returns undefined until the client hydrates; gate on the
@@ -142,56 +136,6 @@ export default function SettingsPage() {
               })}
             </div>
           </Setting>
-        </CardContent>
-      </Card>
-
-      {/* Layout */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <PanelLeft className="h-4 w-4 text-muted-foreground" />
-            Navigation layout
-          </CardTitle>
-          <CardDescription>Choose where the main navigation lives.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-2 gap-3">
-            {layoutModes.map((mode) => {
-              const active = layoutMode === mode.value;
-              return (
-                <button
-                  key={mode.value}
-                  type="button"
-                  onClick={() => setLayoutMode(mode.value)}
-                  aria-pressed={active}
-                  className={cn(
-                    'flex flex-col items-center gap-3 rounded-lg border p-4 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                    active ? 'border-primary bg-primary/5' : 'border-border hover:bg-accent'
-                  )}
-                >
-                  {mode.value === 'vertical' ? (
-                    <div className="flex h-14 w-24 overflow-hidden rounded border bg-muted/40">
-                      <div className="w-6 border-r bg-muted" />
-                      <div className="flex-1 p-1.5">
-                        <div className="h-1.5 w-3/4 rounded-full bg-muted" />
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="flex h-14 w-24 flex-col overflow-hidden rounded border bg-muted/40">
-                      <div className="h-4 border-b bg-muted" />
-                      <div className="flex-1 p-1.5">
-                        <div className="h-1.5 w-3/4 rounded-full bg-muted" />
-                      </div>
-                    </div>
-                  )}
-                  <span className="flex items-center gap-1.5 text-sm font-medium">
-                    <mode.icon className="h-3.5 w-3.5" />
-                    {mode.label}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
         </CardContent>
       </Card>
 

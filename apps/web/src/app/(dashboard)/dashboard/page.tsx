@@ -1,116 +1,74 @@
 /**
- * Dashboard Page
- * Main dashboard with stats and quick actions
+ * Dashboard — "CodeCraft UI" flagship Analytics dashboard.
+ * Rendered inside the shared premium app shell (see components/shell).
  */
 
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { LayoutDashboard, Users, FileText, Package, Activity, Zap } from 'lucide-react';
+'use client';
 
-const stats = [
-    {
-        title: 'Total Users',
-        value: '1,234',
-        icon: Users,
-        description: '+12% from last month',
-        accent: {
-            border: 'border-t-chart-1',
-            chip: 'bg-chart-1/10 dark:bg-chart-1/15',
-            icon: 'text-chart-1',
-            caption: 'text-chart-1',
-        },
-    },
-    {
-        title: 'Active Sessions',
-        value: '456',
-        icon: LayoutDashboard,
-        description: 'Currently online',
-        accent: {
-            border: 'border-t-chart-2',
-            chip: 'bg-chart-2/10 dark:bg-chart-2/15',
-            icon: 'text-chart-2',
-            caption: 'text-chart-2',
-        },
-    },
-    {
-        title: 'Content Items',
-        value: '789',
-        icon: FileText,
-        description: '+5 new today',
-        accent: {
-            border: 'border-t-chart-3',
-            chip: 'bg-chart-3/10 dark:bg-chart-3/15',
-            icon: 'text-chart-3',
-            caption: 'text-chart-3',
-        },
-    },
-    {
-        title: 'Products',
-        value: '56',
-        icon: Package,
-        description: '3 pending review',
-        accent: {
-            border: 'border-t-chart-4',
-            chip: 'bg-chart-4/10 dark:bg-chart-4/15',
-            icon: 'text-chart-4',
-            caption: 'text-chart-4',
-        },
-    },
-];
+import { Download, Plus } from 'lucide-react';
+import { ActivityPanel, KpiGrid, PlansPanel, RevenuePanel, SessionsPanel } from './panels';
+import s from '@/components/shell/shell.module.css';
 
 export default function DashboardPage() {
-    return (
-        <div className="space-y-6">
-            <div>
-                <h1 className="text-3xl font-bold">Dashboard</h1>
-                <p className="text-muted-foreground">Welcome back! Here&apos;s an overview of your application.</p>
-            </div>
+  const today = new Date().toLocaleDateString(undefined, {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+  });
 
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-                {stats.map((stat) => (
-                    <Card
-                        key={stat.title}
-                        className={`border-t-4 ${stat.accent.border} shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md motion-reduce:transition-none motion-reduce:hover:translate-y-0`}
-                    >
-                        <CardHeader className="pb-2">
-                            <div className={`flex h-10 w-10 items-center justify-center rounded-lg ${stat.accent.chip}`}>
-                                <stat.icon className={`h-5 w-5 ${stat.accent.icon}`} />
-                            </div>
-                        </CardHeader>
-                        <CardContent className="space-y-1.5">
-                            <div className="font-mono text-3xl font-semibold tracking-tight">{stat.value}</div>
-                            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{stat.title}</p>
-                            <p className={`text-xs font-medium ${stat.accent.caption}`}>{stat.description}</p>
-                        </CardContent>
-                    </Card>
-                ))}
-            </div>
-
-            <div className="grid gap-4 md:grid-cols-2">
-                <Card className="shadow-sm">
-                    <CardHeader>
-                        <div className="flex items-center gap-2">
-                            <Activity className="h-4 w-4 text-muted-foreground" />
-                            <CardTitle>Recent Activity</CardTitle>
-                        </div>
-                        <CardDescription>Your latest actions and updates</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        <p className="text-sm text-muted-foreground">No recent activity to display.</p>
-                    </CardContent>
-                </Card>
-                <Card className="shadow-sm">
-                    <CardHeader>
-                        <div className="flex items-center gap-2">
-                            <Zap className="h-4 w-4 text-muted-foreground" />
-                            <CardTitle>Quick Actions</CardTitle>
-                        </div>
-                        <CardDescription>Frequently used shortcuts</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        <p className="text-sm text-muted-foreground">Configure your quick actions in settings.</p>
-                    </CardContent>
-                </Card>
-            </div>
+  return (
+    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:py-8">
+      {/* greeting row */}
+      <div
+        className={`${s.rise} mb-6 flex flex-wrap items-end justify-between gap-4`}
+        style={{ '--nd-delay': '0ms' } as React.CSSProperties}
+      >
+        <div>
+          {/* Date depends on the runtime's locale/timezone, so server and
+              client strings can differ — let the client value win. */}
+          <p
+            suppressHydrationWarning
+            className="font-mono text-[11px] uppercase tracking-[0.18em] text-[var(--nd-faint)]"
+          >
+            {today}
+          </p>
+          <h1 className="mt-1 font-[family-name:var(--font-nd-display)] text-2xl font-bold tracking-tight sm:text-3xl">
+            Good evening, Alex
+          </h1>
         </div>
-    );
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            className="flex h-9 items-center gap-2 rounded-lg border border-[var(--nd-border)] bg-[var(--nd-surface)] px-3.5 text-sm font-medium text-[var(--nd-muted)] outline-none transition-colors hover:border-[var(--nd-border-strong)] hover:text-[var(--nd-text)] focus-visible:ring-2 focus-visible:ring-[var(--nd-copper)]"
+          >
+            <Download className="h-4 w-4" />
+            Export
+          </button>
+          <button
+            type="button"
+            className="flex h-9 items-center gap-2 rounded-lg bg-[var(--nd-copper)] px-3.5 text-sm font-medium text-white shadow-[0_2px_12px_-4px_var(--nd-copper)] outline-none transition-colors hover:bg-[var(--nd-copper-bright)] focus-visible:ring-2 focus-visible:ring-[var(--nd-copper)] focus-visible:ring-offset-2"
+          >
+            <Plus className="h-4 w-4" />
+            New report
+          </button>
+        </div>
+      </div>
+
+      {/* bento: dominant revenue panel + KPI grid */}
+      <div className="grid gap-4 lg:grid-cols-[1.6fr_1fr]">
+        <RevenuePanel />
+        <KpiGrid />
+      </div>
+
+      {/* second row: sessions · activity · plans */}
+      <div className="mt-4 grid gap-4 xl:grid-cols-[1fr_1.2fr]">
+        <SessionsPanel />
+        <ActivityPanel />
+      </div>
+
+      <div className="mt-4">
+        <PlansPanel />
+      </div>
+    </div>
+  );
 }

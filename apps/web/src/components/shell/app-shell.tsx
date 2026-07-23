@@ -1,13 +1,14 @@
 /**
- * Shell chrome for the /new-dashboard design: side rail, top bar,
- * mobile drawer, and the signature IDE status bar.
+ * App Shell — the "workshop at night" premium shell for the authenticated app.
+ * Side rail + top bar + IDE status bar, wrapping every dashboard page.
  */
 
 'use client';
 
 import * as React from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { Space_Grotesk } from 'next/font/google';
 import { useTheme } from 'next-themes';
 import { Bell, ChevronDown, GitBranch, LogOut, Menu, Moon, Search, Settings, Sun, X, Zap } from 'lucide-react';
 import {
@@ -20,13 +21,23 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { getMenuSectionsForRoles } from '@/config';
 import { useAuthStore } from '@/lib/stores';
-import { statusBar } from './data';
-import s from './theme.module.css';
+import s from './shell.module.css';
 
-/* The same menu options as the main shell, re-skinned for this design. */
+const display = Space_Grotesk({ subsets: ['latin'], weight: ['500', '700'], variable: '--font-nd-display' });
+
+const statusBar = {
+  systems: 'All systems normal',
+  branch: 'main',
+  build: '#482',
+  version: 'v2.4.1',
+  apiLatency: '38ms',
+  region: 'fra1',
+};
+
 const sections = getMenuSectionsForRoles(['ADMIN', 'USER']);
 
 function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
+  const pathname = usePathname();
   return (
     <nav className="flex flex-col gap-6">
       {sections.map((section) => (
@@ -36,23 +47,22 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
           </p>
           <ul className="flex flex-col gap-0.5">
             {section.items.map((item) => {
-              const isAnalytics = item.id === 'analytics';
-              const href = isAnalytics ? '/new-dashboard' : item.path;
+              const active = pathname === item.path;
               return (
                 <li key={item.id}>
                   <Link
-                    href={href}
+                    href={item.path}
                     onClick={onNavigate}
-                    aria-current={isAnalytics ? 'page' : undefined}
+                    aria-current={active ? 'page' : undefined}
                     className={
-                      isAnalytics
+                      active
                         ? 'flex items-center gap-2.5 rounded-lg bg-[var(--nd-copper-soft)] px-3 py-1.5 text-sm font-medium text-[var(--nd-copper)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--nd-copper)]'
                         : 'flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-sm text-[var(--nd-muted)] outline-none transition-colors hover:bg-[var(--nd-copper-soft)] hover:text-[var(--nd-text)] focus-visible:ring-2 focus-visible:ring-[var(--nd-copper)]'
                     }
                   >
                     <item.icon className="h-4 w-4 shrink-0" strokeWidth={1.75} />
                     <span className="truncate">{item.label}</span>
-                    {isAnalytics && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[var(--nd-copper)]" />}
+                    {active && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[var(--nd-copper)]" />}
                   </Link>
                 </li>
               );
@@ -66,7 +76,10 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
 
 function Wordmark() {
   return (
-    <Link href="/new-dashboard" className="flex items-center gap-2.5 outline-none focus-visible:ring-2 focus-visible:ring-[var(--nd-copper)] rounded-lg">
+    <Link
+      href="/dashboard"
+      className="flex items-center gap-2.5 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-[var(--nd-copper)]"
+    >
       <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--nd-copper)] font-mono text-sm font-bold text-white shadow-[0_2px_8px_-2px_var(--nd-copper)]">
         {'</>'}
       </div>
@@ -78,7 +91,7 @@ function Wordmark() {
   );
 }
 
-export function SideRail() {
+function SideRail() {
   return (
     <aside className="hidden w-60 shrink-0 flex-col border-r border-[var(--nd-border)] bg-[var(--nd-surface)] lg:flex">
       <div className="flex h-16 items-center border-b border-[var(--nd-border)] px-5">
@@ -91,7 +104,7 @@ export function SideRail() {
   );
 }
 
-export function TopBar() {
+function TopBar() {
   const { resolvedTheme, setTheme } = useTheme();
   const [drawerOpen, setDrawerOpen] = React.useState(false);
   const router = useRouter();
@@ -99,8 +112,7 @@ export function TopBar() {
 
   const fullName = user?.fullName || [user?.firstName, user?.lastName].filter(Boolean).join(' ') || 'Guest';
   const initials =
-    `${user?.firstName?.[0] ?? ''}${user?.lastName?.[0] ?? ''}`.toUpperCase() ||
-    fullName.slice(0, 2).toUpperCase();
+    `${user?.firstName?.[0] ?? ''}${user?.lastName?.[0] ?? ''}`.toUpperCase() || fullName.slice(0, 2).toUpperCase();
   const roleLabel = user?.roles?.includes('ADMIN') ? 'admin' : user?.roles?.length ? 'member' : 'guest';
 
   const handleLogout = () => {
@@ -124,7 +136,6 @@ export function TopBar() {
           <Wordmark />
         </div>
 
-        {/* command-palette style search */}
         <button
           type="button"
           className="ml-auto hidden h-9 w-64 items-center gap-2 rounded-lg border border-[var(--nd-border)] bg-[var(--nd-bg)] px-3 text-sm text-[var(--nd-faint)] outline-none transition-colors hover:border-[var(--nd-border-strong)] focus-visible:ring-2 focus-visible:ring-[var(--nd-copper)] sm:flex"
@@ -193,7 +204,6 @@ export function TopBar() {
         </DropdownMenu>
       </header>
 
-      {/* mobile drawer */}
       {drawerOpen && (
         <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true">
           <button
@@ -224,8 +234,7 @@ export function TopBar() {
   );
 }
 
-/** Signature element: the IDE-style status bar pinned to the shell's floor. */
-export function StatusBar() {
+function StatusBar() {
   return (
     <footer className="flex h-8 shrink-0 items-center gap-4 overflow-x-auto border-t border-[var(--nd-border)] bg-[var(--nd-surface)] px-4 font-mono text-[11px] text-[var(--nd-muted)] sm:px-6">
       <span className="flex items-center gap-2 whitespace-nowrap">
@@ -242,5 +251,18 @@ export function StatusBar() {
         api {statusBar.apiLatency} · {statusBar.region}
       </span>
     </footer>
+  );
+}
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  return (
+    <div className={`${s.root} ${display.variable} flex h-screen overflow-hidden font-sans antialiased`}>
+      <SideRail />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <TopBar />
+        <main className="flex-1 overflow-y-auto bg-[var(--nd-bg)]">{children}</main>
+        <StatusBar />
+      </div>
+    </div>
   );
 }
