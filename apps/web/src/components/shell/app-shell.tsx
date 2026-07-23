@@ -11,7 +11,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Space_Grotesk } from 'next/font/google';
 import { useTheme } from 'next-themes';
-import { Bell, ChevronDown, GitBranch, LogOut, Menu, Moon, Search, Settings, Sun, X, Zap } from 'lucide-react';
+import { Bell, ChevronDown, GitBranch, LogOut, Menu, Moon, PanelLeft, PanelLeftClose, Search, Settings, Sun, X, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -96,9 +96,11 @@ function Wordmark() {
   );
 }
 
-function SideRail() {
+function SideRail({ collapsed }: { collapsed: boolean }) {
   return (
-    <aside className="hidden w-60 shrink-0 flex-col border-r border-border bg-card lg:flex">
+    <aside
+      className={`${collapsed ? 'hidden' : 'hidden lg:flex'} w-60 shrink-0 flex-col border-r border-border bg-card`}
+    >
       <div className="flex h-16 items-center border-b border-border px-5">
         <Wordmark />
       </div>
@@ -109,7 +111,7 @@ function SideRail() {
   );
 }
 
-function TopBar() {
+function TopBar({ railCollapsed, onToggleRail }: { railCollapsed: boolean; onToggleRail: () => void }) {
   const { resolvedTheme, setTheme } = useTheme();
   const [drawerOpen, setDrawerOpen] = React.useState(false);
   const router = useRouter();
@@ -128,6 +130,20 @@ function TopBar() {
   return (
     <>
       <header className="flex h-16 shrink-0 items-center gap-3 border-b border-border bg-card px-4 sm:px-6">
+        {/* desktop: collapse / show the side rail */}
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={onToggleRail}
+          aria-label={railCollapsed ? 'Show sidebar' : 'Hide sidebar'}
+          title={railCollapsed ? 'Show sidebar' : 'Hide sidebar'}
+          aria-pressed={railCollapsed}
+          className={`${ghostHover} hidden lg:flex`}
+        >
+          {railCollapsed ? <PanelLeft className="h-5 w-5" /> : <PanelLeftClose className="h-5 w-5" />}
+        </Button>
+
+        {/* mobile: open the nav drawer */}
         <Button
           variant="ghost"
           size="icon"
@@ -138,7 +154,7 @@ function TopBar() {
           <Menu className="h-5 w-5" />
         </Button>
 
-        <div className="lg:hidden">
+        <div className={railCollapsed ? '' : 'lg:hidden'}>
           <Wordmark />
         </div>
 
@@ -265,11 +281,15 @@ function StatusBar() {
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
+  // Desktop-only rail collapse. Persists across route changes (layout stays
+  // mounted); the mobile drawer is unaffected.
+  const [railCollapsed, setRailCollapsed] = React.useState(false);
+
   return (
     <div className={`${s.root} ${display.variable} flex h-screen overflow-hidden font-sans antialiased`}>
-      <SideRail />
+      <SideRail collapsed={railCollapsed} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar />
+        <TopBar railCollapsed={railCollapsed} onToggleRail={() => setRailCollapsed((v) => !v)} />
         <main className="flex-1 overflow-y-auto bg-background">{children}</main>
         <StatusBar />
       </div>
