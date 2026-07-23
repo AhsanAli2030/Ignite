@@ -57,6 +57,115 @@ export interface ThemePreset {
 
 export type ThemePresetKey = keyof typeof themePresets;
 
+/**
+ * Neutral base (mirrors the Default preset) used to build accent presets so
+ * each new color only has to specify its primary — not all 40 tokens.
+ */
+const baseLight: ThemeStyles = {
+  background: '#ffffff',
+  foreground: '#0a0a0a',
+  card: '#ffffff',
+  'card-foreground': '#0a0a0a',
+  popover: '#ffffff',
+  'popover-foreground': '#0a0a0a',
+  primary: '#171717',
+  'primary-foreground': '#fafafa',
+  secondary: '#f5f5f5',
+  'secondary-foreground': '#171717',
+  muted: '#f5f5f5',
+  'muted-foreground': '#737373',
+  accent: '#f5f5f5',
+  'accent-foreground': '#171717',
+  destructive: '#ef4444',
+  'destructive-foreground': '#fafafa',
+  border: '#e5e5e5',
+  input: '#e5e5e5',
+  ring: '#0a0a0a',
+  'chart-1': '#e76e50',
+  'chart-2': '#2a9d90',
+  'chart-3': '#274754',
+  'chart-4': '#e8c468',
+  'chart-5': '#f4a462',
+  sidebar: '#fafafa',
+  'sidebar-foreground': '#0a0a0a',
+  'sidebar-primary': '#171717',
+  'sidebar-primary-foreground': '#fafafa',
+  'sidebar-accent': '#f5f5f5',
+  'sidebar-accent-foreground': '#171717',
+  'sidebar-border': '#e5e5e5',
+  'sidebar-ring': '#0a0a0a',
+  'font-sans': 'ui-sans-serif, system-ui, sans-serif',
+  'font-serif': 'ui-serif, Georgia, serif',
+  'font-mono': 'ui-monospace, monospace',
+  radius: '0.5rem',
+};
+
+const baseDark: ThemeStyles = {
+  background: '#0a0a0a',
+  foreground: '#fafafa',
+  card: '#0a0a0a',
+  'card-foreground': '#fafafa',
+  popover: '#0a0a0a',
+  'popover-foreground': '#fafafa',
+  primary: '#fafafa',
+  'primary-foreground': '#171717',
+  secondary: '#262626',
+  'secondary-foreground': '#fafafa',
+  muted: '#262626',
+  'muted-foreground': '#a3a3a3',
+  accent: '#262626',
+  'accent-foreground': '#fafafa',
+  destructive: '#7f1d1d',
+  'destructive-foreground': '#fafafa',
+  border: '#262626',
+  input: '#262626',
+  ring: '#d4d4d4',
+  'chart-1': '#2662d9',
+  'chart-2': '#2eb88a',
+  'chart-3': '#e88c30',
+  'chart-4': '#af57db',
+  'chart-5': '#e23670',
+  sidebar: '#0a0a0a',
+  'sidebar-foreground': '#fafafa',
+  'sidebar-primary': '#fafafa',
+  'sidebar-primary-foreground': '#171717',
+  'sidebar-accent': '#262626',
+  'sidebar-accent-foreground': '#fafafa',
+  'sidebar-border': '#262626',
+  'sidebar-ring': '#d4d4d4',
+  'font-sans': 'ui-sans-serif, system-ui, sans-serif',
+  'font-serif': 'ui-serif, Georgia, serif',
+  'font-mono': 'ui-monospace, monospace',
+  radius: '0.5rem',
+};
+
+/** Build an accent preset from the neutral base + a light/dark primary. */
+function accentPreset(label: string, light: string, dark: string): ThemePreset {
+  return {
+    label,
+    styles: {
+      light: {
+        ...baseLight,
+        primary: light,
+        'primary-foreground': '#ffffff',
+        ring: light,
+        'sidebar-primary': light,
+        'sidebar-primary-foreground': '#ffffff',
+        'chart-1': light,
+      },
+      dark: {
+        ...baseDark,
+        primary: dark,
+        'primary-foreground': '#0a0a0a',
+        ring: dark,
+        'sidebar-primary': dark,
+        'sidebar-primary-foreground': '#0a0a0a',
+        'chart-1': dark,
+      },
+    },
+  };
+}
+
 export const themePresets = {
   default: {
     label: 'Default',
@@ -549,6 +658,12 @@ export const themePresets = {
       },
     },
   },
+  sunset: accentPreset('Sunset', '#ea580c', '#f97316'),
+  rose: accentPreset('Rose', '#e11d48', '#f43f5e'),
+  teal: accentPreset('Teal', '#0d9488', '#14b8a6'),
+  indigo: accentPreset('Indigo', '#4f46e5', '#6366f1'),
+  fuchsia: accentPreset('Fuchsia', '#c026d3', '#d946ef'),
+
   'design-system': {
     label: 'Design System',
     styles: {

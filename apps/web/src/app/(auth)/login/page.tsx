@@ -115,7 +115,9 @@ export default function LoginPage() {
         />
         <div
           className={`pointer-events-none absolute -right-24 -top-24 h-[460px] w-[460px] rounded-full blur-[110px] ${s.glow}`}
-          style={{ background: 'radial-gradient(circle, rgba(217,126,51,0.5), transparent 65%)' }}
+          style={{
+            background: 'radial-gradient(circle, color-mix(in oklab, var(--primary) 45%, transparent), transparent 65%)',
+          }}
         />
 
         <div className="relative z-10 flex items-center gap-3">
