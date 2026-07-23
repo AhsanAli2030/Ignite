@@ -10,6 +10,7 @@ import {
     BarChart3,
     HeartHandshake,
     ShoppingCart,
+    ShoppingBag,
     LayoutGrid,
     Users,
     Shield,
@@ -80,6 +81,7 @@ export const menuConfig: MenuConfig = {
                 { id: 'analytics', label: 'Analytics', icon: BarChart3, path: '/dashboard', roles: ALL },
                 { id: 'crm', label: 'CRM', icon: HeartHandshake, path: '/dashboards/crm', roles: ALL },
                 { id: 'ecommerce', label: 'eCommerce', icon: ShoppingCart, path: '/dashboards/ecommerce', roles: ALL },
+                { id: 'cart', label: 'Cart', icon: ShoppingBag, path: '/apps/cart', roles: ALL },
             ],
         },
         {

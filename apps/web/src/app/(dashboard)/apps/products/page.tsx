@@ -1,15 +1,18 @@
 'use client';
 
 import * as React from 'react';
-import { Package, Plus, Search } from 'lucide-react';
+import { Check, Package, Plus, Search, ShoppingCart, Trash2 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { QuantitySelector } from '@/components/common/quantity-selector';
+import { useCartStore } from '@/lib/stores';
 import { cn } from '@/lib/utils';
 
 type Stock = 'In stock' | 'Low' | 'Out';
+const priceOf = (s: string): number => Number(s.replace(/[^0-9.]/g, '')) || 0;
 const stockVariant: Record<Stock, string> = {
   'In stock': 'bg-success-soft text-success',
   Low: 'bg-warning-soft text-warning',
@@ -80,24 +83,63 @@ export default function ProductsPage() {
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {filtered.map((p) => (
-            <Card key={p.name} className="gap-0 overflow-hidden p-0 shadow-[var(--shadow-sm)] transition-shadow hover:shadow-[var(--shadow-lift)]">
-              <div className="flex aspect-video items-center justify-center bg-muted">
-                <Package className="h-10 w-10 text-faint" strokeWidth={1.5} />
-              </div>
-              <div className="p-4">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">{p.name}</p>
-                    <p className="mt-0.5 font-mono text-[11px] text-faint">{p.category}</p>
-                  </div>
-                  <Badge className={cn('border-transparent', stockVariant[p.stock])}>{p.stock}</Badge>
-                </div>
-                <p className="mt-3 font-mono text-lg font-semibold tracking-tight">{p.price}</p>
-              </div>
-            </Card>
+            <ProductCard key={p.name} product={p} />
           ))}
         </div>
       )}
     </div>
+  );
+}
+
+function ProductCard({ product: p }: { product: { name: string; category: string; price: string; stock: Stock } }) {
+  const line = useCartStore((s) => s.lines.find((l) => l.id === p.name));
+  const add = useCartStore((s) => s.add);
+  const setQty = useCartStore((s) => s.setQty);
+  const remove = useCartStore((s) => s.remove);
+  const soldOut = p.stock === 'Out';
+
+  return (
+    <Card className="gap-0 overflow-hidden p-0 shadow-[var(--shadow-sm)] transition-shadow hover:shadow-[var(--shadow-lift)]">
+      <div className="flex aspect-video items-center justify-center bg-muted">
+        <Package className="h-10 w-10 text-faint" strokeWidth={1.5} />
+      </div>
+      <div className="p-4">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="truncate text-sm font-medium">{p.name}</p>
+            <p className="mt-0.5 font-mono text-[11px] text-faint">{p.category}</p>
+          </div>
+          <Badge className={cn('border-transparent', stockVariant[p.stock])}>{p.stock}</Badge>
+        </div>
+        <p className="mt-3 font-mono text-lg font-semibold tracking-tight">{p.price}</p>
+
+        <div className="mt-3">
+          {line ? (
+            <div className="flex items-center justify-between gap-2">
+              <QuantitySelector value={line.qty} onChange={(q) => setQty(p.name, q)} className="px-3 py-1.5" />
+              <Button variant="ghost" size="icon" aria-label={`Remove ${p.name} from cart`} onClick={() => remove(p.name)} className="text-muted-foreground hover:text-danger">
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </div>
+          ) : (
+            <Button
+              variant={soldOut ? 'outline' : 'default'}
+              className="w-full gap-1.5"
+              disabled={soldOut}
+              onClick={() => add({ id: p.name, name: p.name, category: p.category, price: priceOf(p.price) })}
+            >
+              {soldOut ? (
+                'Out of stock'
+              ) : (
+                <>
+                  <ShoppingCart className="h-4 w-4" />
+                  Add to cart
+                </>
+              )}
+            </Button>
+          )}
+        </div>
+      </div>
+    </Card>
   );
 }
