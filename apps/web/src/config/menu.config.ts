@@ -94,7 +94,7 @@ export const menuConfig: MenuConfig = {
                 { id: 'products', label: 'Products', icon: Package, path: '/template/apps/products', roles: ALL },
                 { id: 'orders', label: 'Orders', icon: ClipboardList, path: '/template/apps/orders', roles: ALL },
                 { id: 'cart', label: 'Cart', icon: ShoppingBag, path: '/template/apps/cart', roles: ALL },
-                { id: 'customers', label: 'Customers', icon: Users, path: '/template/admin/users', roles: ALL },
+                { id: 'customers', label: 'Customers', icon: Users, path: '/template/apps/customers', roles: ALL },
             ],
         },
         {

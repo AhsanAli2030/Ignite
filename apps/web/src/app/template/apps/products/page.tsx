@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { Check, Package, Plus, Search, ShoppingCart, Trash2 } from 'lucide-react';
+import { Loader2, Package, Plus, Search, ShoppingCart, Trash2 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -9,32 +9,47 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { QuantitySelector } from '@/components/common/quantity-selector';
 import { useCartStore } from '@/lib/stores';
+import { ecommerceService, formatCents, type ApiProduct } from '@/lib/services';
 import { cn } from '@/lib/utils';
 
 type Stock = 'In stock' | 'Low' | 'Out';
-const priceOf = (s: string): number => Number(s.replace(/[^0-9.]/g, '')) || 0;
 const stockVariant: Record<Stock, string> = {
   'In stock': 'bg-success-soft text-success',
   Low: 'bg-warning-soft text-warning',
   Out: 'bg-danger-soft text-danger',
 };
 
-const categories = ['All', 'Footwear', 'Bags', 'Apparel', 'Audio', 'Accessories'];
-
-const products: { name: string; category: string; price: string; stock: Stock }[] = [
-  { name: 'Aero Running Shoe', category: 'Footwear', price: '$129.00', stock: 'In stock' },
-  { name: 'Terra Backpack', category: 'Bags', price: '$89.00', stock: 'In stock' },
-  { name: 'Nimbus Hoodie', category: 'Apparel', price: '$64.00', stock: 'Low' },
-  { name: 'Pulse Earbuds', category: 'Audio', price: '$149.00', stock: 'In stock' },
-  { name: 'Drift Water Bottle', category: 'Accessories', price: '$24.00', stock: 'Out' },
-  { name: 'Summit Jacket', category: 'Apparel', price: '$198.00', stock: 'Low' },
-  { name: 'Vega Sneaker', category: 'Footwear', price: '$112.00', stock: 'In stock' },
-  { name: 'Echo Headphones', category: 'Audio', price: '$219.00', stock: 'In stock' },
-];
+/** Derive the storefront badge from on-hand stock. */
+function stockLabel(stock: number): Stock {
+  if (stock <= 0) return 'Out';
+  if (stock <= 5) return 'Low';
+  return 'In stock';
+}
 
 export default function ProductsPage() {
+  const [products, setProducts] = React.useState<ApiProduct[]>([]);
+  const [loading, setLoading] = React.useState(true);
+  const [error, setError] = React.useState(false);
   const [query, setQuery] = React.useState('');
   const [category, setCategory] = React.useState('All');
+
+  React.useEffect(() => {
+    let cancelled = false;
+    ecommerceService
+      .getProducts()
+      .then((data) => !cancelled && setProducts(data))
+      .catch(() => !cancelled && setError(true))
+      .finally(() => !cancelled && setLoading(false));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const categories = React.useMemo(() => {
+    const names = new Set<string>();
+    for (const p of products) if (p.category) names.add(p.category);
+    return ['All', ...[...names].sort()];
+  }, [products]);
 
   const filtered = products.filter((p) => {
     const matchesQuery = p.name.toLowerCase().includes(query.trim().toLowerCase());
@@ -76,14 +91,22 @@ export default function ProductsPage() {
         </Button>
       </div>
 
-      {filtered.length === 0 ? (
+      {loading ? (
+        <div className="flex items-center justify-center py-24 text-muted-foreground">
+          <Loader2 className="h-6 w-6 animate-spin" />
+        </div>
+      ) : error ? (
+        <div className="rounded-xl border border-dashed border-border py-16 text-center">
+          <p className="text-sm text-muted-foreground">Couldn’t load products. Is the API running?</p>
+        </div>
+      ) : filtered.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border py-16 text-center">
           <p className="text-sm text-muted-foreground">No products match your filters.</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {filtered.map((p) => (
-            <ProductCard key={p.name} product={p} />
+            <ProductCard key={p.id} product={p} />
           ))}
         </div>
       )}
@@ -91,12 +114,13 @@ export default function ProductsPage() {
   );
 }
 
-function ProductCard({ product: p }: { product: { name: string; category: string; price: string; stock: Stock } }) {
-  const line = useCartStore((s) => s.lines.find((l) => l.id === p.name));
+function ProductCard({ product: p }: { product: ApiProduct }) {
+  const line = useCartStore((s) => s.lines.find((l) => l.id === p.id));
   const add = useCartStore((s) => s.add);
   const setQty = useCartStore((s) => s.setQty);
   const remove = useCartStore((s) => s.remove);
-  const soldOut = p.stock === 'Out';
+  const stock = stockLabel(p.stock);
+  const soldOut = stock === 'Out';
 
   return (
     <Card className="gap-0 overflow-hidden p-0 shadow-[var(--shadow-sm)] transition-shadow hover:shadow-[var(--shadow-lift)]">
@@ -107,17 +131,17 @@ function ProductCard({ product: p }: { product: { name: string; category: string
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <p className="truncate text-sm font-medium">{p.name}</p>
-            <p className="mt-0.5 font-mono text-[11px] text-faint">{p.category}</p>
+            <p className="mt-0.5 font-mono text-[11px] text-faint">{p.category ?? 'Uncategorized'}</p>
           </div>
-          <Badge className={cn('border-transparent', stockVariant[p.stock])}>{p.stock}</Badge>
+          <Badge className={cn('border-transparent', stockVariant[stock])}>{stock}</Badge>
         </div>
-        <p className="mt-3 font-mono text-lg font-semibold tracking-tight">{p.price}</p>
+        <p className="mt-3 font-mono text-lg font-semibold tracking-tight">{formatCents(p.priceCents)}</p>
 
         <div className="mt-3">
           {line ? (
             <div className="flex items-center justify-between gap-2">
-              <QuantitySelector value={line.qty} onChange={(q) => setQty(p.name, q)} className="px-3 py-1.5" />
-              <Button variant="ghost" size="icon" aria-label={`Remove ${p.name} from cart`} onClick={() => remove(p.name)} className="text-muted-foreground hover:text-danger">
+              <QuantitySelector value={line.qty} onChange={(q) => setQty(p.id, q)} className="px-3 py-1.5" />
+              <Button variant="ghost" size="icon" aria-label={`Remove ${p.name} from cart`} onClick={() => remove(p.id)} className="text-muted-foreground hover:text-danger">
                 <Trash2 className="h-4 w-4" />
               </Button>
             </div>
@@ -126,7 +150,7 @@ function ProductCard({ product: p }: { product: { name: string; category: string
               variant={soldOut ? 'outline' : 'default'}
               className="w-full gap-1.5"
               disabled={soldOut}
-              onClick={() => add({ id: p.name, name: p.name, category: p.category, price: priceOf(p.price) })}
+              onClick={() => add({ id: p.id, name: p.name, category: p.category ?? 'Uncategorized', price: p.priceCents / 100 })}
             >
               {soldOut ? (
                 'Out of stock'

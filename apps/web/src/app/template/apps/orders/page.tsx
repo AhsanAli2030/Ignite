@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { MoreHorizontal } from 'lucide-react';
+import { Loader2, MoreHorizontal } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -14,47 +14,55 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { ecommerceService, formatCents, type ApiOrder, type ApiOrderStatus } from '@/lib/services';
 import { cn } from '@/lib/utils';
 
-type Status = 'Pending' | 'Shipped' | 'Delivered' | 'Cancelled';
-const statusVariant: Record<Status, string> = {
-  Pending: 'bg-warning-soft text-warning',
-  Shipped: 'bg-info-soft text-info',
-  Delivered: 'bg-success-soft text-success',
-  Cancelled: 'bg-danger-soft text-danger',
+const statusVariant: Record<ApiOrderStatus, string> = {
+  PENDING: 'bg-warning-soft text-warning',
+  PAID: 'bg-primary-soft text-primary',
+  SHIPPED: 'bg-info-soft text-info',
+  DELIVERED: 'bg-success-soft text-success',
+  CANCELLED: 'bg-danger-soft text-danger',
 };
 
-const filters = ['All', 'Pending', 'Shipped', 'Delivered', 'Cancelled'] as const;
+const filters = ['All', 'PENDING', 'PAID', 'SHIPPED', 'DELIVERED', 'CANCELLED'] as const;
 type Filter = (typeof filters)[number];
 
-const orders: { id: string; customer: string; items: number; total: string; status: Status; date: string }[] = [
-  { id: '#10428', customer: 'Sophia Reyes', items: 3, total: '$142.00', status: 'Delivered', date: 'Jul 22' },
-  { id: '#10427', customer: 'Marcus Lee', items: 1, total: '$58.40', status: 'Shipped', date: 'Jul 22' },
-  { id: '#10426', customer: 'Priya Nair', items: 5, total: '$219.90', status: 'Pending', date: 'Jul 21' },
-  { id: '#10425', customer: 'Diego Alvarez', items: 2, total: '$33.25', status: 'Cancelled', date: 'Jul 21' },
-  { id: '#10424', customer: 'Hannah Kim', items: 4, total: '$87.60', status: 'Delivered', date: 'Jul 20' },
-  { id: '#10423', customer: 'Owen Wright', items: 2, total: '$164.10', status: 'Shipped', date: 'Jul 20' },
-  { id: '#10422', customer: 'Isla Fernandez', items: 1, total: '$29.00', status: 'Pending', date: 'Jul 19' },
-  { id: '#10421', customer: 'Ethan Brooks', items: 6, total: '$312.75', status: 'Delivered', date: 'Jul 19' },
-  { id: '#10420', customer: 'Chloe Watson', items: 2, total: '$74.20', status: 'Cancelled', date: 'Jul 18' },
-  { id: '#10419', customer: 'Nathan Price', items: 3, total: '$118.90', status: 'Shipped', date: 'Jul 18' },
-];
+const titleCase = (s: string) => s.charAt(0) + s.slice(1).toLowerCase();
 
 function initials(name: string) {
   return name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase();
 }
 
+function formatDate(iso: string) {
+  return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
 export default function OrdersPage() {
+  const [orders, setOrders] = React.useState<ApiOrder[]>([]);
+  const [loading, setLoading] = React.useState(true);
+  const [error, setError] = React.useState(false);
   const [filter, setFilter] = React.useState<Filter>('All');
+
+  React.useEffect(() => {
+    let cancelled = false;
+    ecommerceService
+      .getOrders()
+      .then((data) => !cancelled && setOrders(data))
+      .catch(() => !cancelled && setError(true))
+      .finally(() => !cancelled && setLoading(false));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const filtered = filter === 'All' ? orders : orders.filter((o) => o.status === filter);
 
-  const counts = {
-    All: orders.length,
-    Pending: orders.filter((o) => o.status === 'Pending').length,
-    Shipped: orders.filter((o) => o.status === 'Shipped').length,
-    Delivered: orders.filter((o) => o.status === 'Delivered').length,
-    Cancelled: orders.filter((o) => o.status === 'Cancelled').length,
-  };
+  const counts = React.useMemo(() => {
+    const c: Record<Filter, number> = { All: orders.length, PENDING: 0, PAID: 0, SHIPPED: 0, DELIVERED: 0, CANCELLED: 0 };
+    for (const o of orders) c[o.status] += 1;
+    return c;
+  }, [orders]);
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:py-8">
@@ -68,7 +76,7 @@ export default function OrdersPage() {
         {filters.map((f) => (
           <div key={f} className="flex items-baseline gap-1.5">
             <span className="font-mono text-lg font-semibold tracking-tight">{counts[f]}</span>
-            <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-faint">{f}</span>
+            <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-faint">{f === 'All' ? 'All' : titleCase(f)}</span>
           </div>
         ))}
       </div>
@@ -76,61 +84,77 @@ export default function OrdersPage() {
       <Tabs value={filter} onValueChange={(v) => setFilter(v as Filter)} className="mb-4">
         <TabsList>
           {filters.map((f) => (
-            <TabsTrigger key={f} value={f}>{f}</TabsTrigger>
+            <TabsTrigger key={f} value={f}>{f === 'All' ? 'All' : titleCase(f)}</TabsTrigger>
           ))}
         </TabsList>
       </Tabs>
 
       <Card className="p-5 shadow-[var(--shadow-sm)]">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Order #</TableHead>
-              <TableHead>Customer</TableHead>
-              <TableHead className="text-right">Items</TableHead>
-              <TableHead className="text-right">Total</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead className="text-right">Date</TableHead>
-              <TableHead className="w-10" />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {filtered.map((o) => (
-              <TableRow key={o.id}>
-                <TableCell className="font-mono font-medium">{o.id}</TableCell>
-                <TableCell>
-                  <div className="flex items-center gap-2">
-                    <Avatar className="size-6">
-                      <AvatarFallback className="text-[10px]">{initials(o.customer)}</AvatarFallback>
-                    </Avatar>
-                    <span>{o.customer}</span>
-                  </div>
-                </TableCell>
-                <TableCell className="text-right font-mono text-muted-foreground">{o.items}</TableCell>
-                <TableCell className="text-right font-mono">{o.total}</TableCell>
-                <TableCell>
-                  <Badge className={cn('border-transparent', statusVariant[o.status])}>{o.status}</Badge>
-                </TableCell>
-                <TableCell className="text-right font-mono text-muted-foreground">{o.date}</TableCell>
-                <TableCell className="text-right">
-                  <DropdownMenu>
-                    <DropdownMenuTrigger className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
-                      <MoreHorizontal className="h-4 w-4" />
-                      <span className="sr-only">Row actions</span>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem>View order</DropdownMenuItem>
-                      <DropdownMenuItem>Edit</DropdownMenuItem>
-                      <DropdownMenuItem>Mark as shipped</DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem className="text-danger focus:text-danger">Cancel order</DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </TableCell>
+        {loading ? (
+          <div className="flex items-center justify-center py-16 text-muted-foreground">
+            <Loader2 className="h-6 w-6 animate-spin" />
+          </div>
+        ) : error ? (
+          <p className="py-12 text-center text-sm text-muted-foreground">Couldn’t load orders. Is the API running?</p>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Order #</TableHead>
+                <TableHead>Customer</TableHead>
+                <TableHead className="text-right">Items</TableHead>
+                <TableHead className="text-right">Total</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="text-right">Date</TableHead>
+                <TableHead className="w-10" />
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {filtered.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={7} className="py-12 text-center text-sm text-muted-foreground">
+                    No orders in this view.
+                  </TableCell>
+                </TableRow>
+              ) : (
+                filtered.map((o) => (
+                  <TableRow key={o.id}>
+                    <TableCell className="font-mono font-medium">#{o.number}</TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-2">
+                        <Avatar className="size-6">
+                          <AvatarFallback className="text-[10px]">{initials(o.customerName)}</AvatarFallback>
+                        </Avatar>
+                        <span>{o.customerName}</span>
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-right font-mono text-muted-foreground">{o.itemCount}</TableCell>
+                    <TableCell className="text-right font-mono">{formatCents(o.totalCents)}</TableCell>
+                    <TableCell>
+                      <Badge className={cn('border-transparent', statusVariant[o.status])}>{titleCase(o.status)}</Badge>
+                    </TableCell>
+                    <TableCell className="text-right font-mono text-muted-foreground">{formatDate(o.placedAt)}</TableCell>
+                    <TableCell className="text-right">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
+                          <MoreHorizontal className="h-4 w-4" />
+                          <span className="sr-only">Row actions</span>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem>View order</DropdownMenuItem>
+                          <DropdownMenuItem>Edit</DropdownMenuItem>
+                          <DropdownMenuItem>Mark as shipped</DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem className="text-danger focus:text-danger">Cancel order</DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        )}
       </Card>
     </div>
   );
