@@ -11,6 +11,7 @@ import {
     HeartHandshake,
     ShoppingCart,
     ShoppingBag,
+    Store,
     LayoutGrid,
     Users,
     Shield,
@@ -82,8 +83,17 @@ export const menuConfig: MenuConfig = {
             items: [
                 { id: 'analytics', label: 'Analytics', icon: BarChart3, path: '/template/dashboard', roles: ALL },
                 { id: 'crm', label: 'CRM', icon: HeartHandshake, path: '/template/dashboards/crm', roles: ALL },
-                { id: 'ecommerce', label: 'eCommerce', icon: ShoppingCart, path: '/template/dashboards/ecommerce', roles: ALL },
+            ],
+        },
+        {
+            id: 'ecommerce',
+            label: 'eCommerce',
+            icon: Store,
+            items: [
+                { id: 'ecomm-dashboard', label: 'eComm Dashboard', icon: ShoppingCart, path: '/template/dashboards/ecommerce', roles: ALL },
+                { id: 'products', label: 'Products', icon: Package, path: '/template/apps/products', roles: ALL },
                 { id: 'cart', label: 'Cart', icon: ShoppingBag, path: '/template/apps/cart', roles: ALL },
+                { id: 'customers', label: 'Customers', icon: Users, path: '/template/admin/users', roles: ALL },
             ],
         },
         {
@@ -91,9 +101,7 @@ export const menuConfig: MenuConfig = {
             label: 'Apps',
             icon: LayoutGrid,
             items: [
-                { id: 'users', label: 'Users', icon: Users, path: '/template/admin/users', roles: ['ADMIN'] },
                 { id: 'roles', label: 'Roles', icon: Shield, path: '/template/admin/roles', roles: ['ADMIN'] },
-                { id: 'products', label: 'Products', icon: Package, path: '/template/apps/products', roles: ALL },
                 { id: 'orders', label: 'Orders', icon: ClipboardList, path: '/template/apps/orders', roles: ALL },
                 { id: 'kanban', label: 'Kanban Board', icon: Columns3, path: '/template/apps/kanban', roles: ALL },
                 { id: 'erd', label: 'ERD Viewer', icon: Network, path: '/template/apps/erd', roles: ALL },
