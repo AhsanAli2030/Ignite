@@ -17,7 +17,7 @@ import {
   RowSelectionState,
   ColumnFiltersState,
 } from '@tanstack/react-table';
-import { useState } from 'react';
+import { useDeferredValue, useState } from 'react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Skeleton } from '@/components/ui/skeleton';
 import { DataTableProps } from './data-table.types';
@@ -43,6 +43,7 @@ export function DataTable<TData>({
   showToolbar = true,
   showPagination = true,
   searchPlaceholder = 'Search...',
+  onRowClick,
 }: DataTableProps<TData>) {
   // Internal state if not controlled
   const [internalSorting, setInternalSorting] = useState<SortingState>([]);
@@ -60,6 +61,9 @@ export function DataTable<TData>({
   const rowSelection = controlledRowSelection ?? internalRowSelection;
   const globalFilter = controlledGlobalFilter ?? internalGlobalFilter;
   const columnFilters = controlledColumnFilters ?? internalColumnFilters;
+  // Defer the value the table filters on: typing stays responsive while large
+  // datasets re-filter a beat behind the keystroke (the input shows `globalFilter`).
+  const deferredGlobalFilter = useDeferredValue(globalFilter);
 
   const table = useReactTable({
     data,
@@ -68,7 +72,7 @@ export function DataTable<TData>({
       sorting,
       pagination,
       rowSelection,
-      globalFilter,
+      globalFilter: deferredGlobalFilter,
       columnFilters,
     },
     onSortingChange: onSortingChange ?? setInternalSorting,
@@ -128,7 +132,12 @@ export function DataTable<TData>({
               ))
             ) : table.getRowModel().rows?.length ? (
               table.getRowModel().rows.map((row) => (
-                <TableRow key={row.id} data-state={row.getIsSelected() && 'selected'}>
+                <TableRow
+                  key={row.id}
+                  data-state={row.getIsSelected() && 'selected'}
+                  onClick={onRowClick ? () => onRowClick(row.original) : undefined}
+                  className={onRowClick ? 'cursor-pointer' : undefined}
+                >
                   {row.getVisibleCells().map((cell) => (
                     <TableCell key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</TableCell>
                   ))}

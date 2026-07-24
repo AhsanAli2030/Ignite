@@ -35,6 +35,8 @@ export interface DataTableProps<TData> {
   showToolbar?: boolean;
   showPagination?: boolean;
   searchPlaceholder?: string;
+  /** Optional: called when a body row is clicked (makes rows clickable). */
+  onRowClick?: (row: TData) => void;
 }
 
 
