@@ -18,6 +18,7 @@ import {
 import { Loader2, Maximize2 } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { Button } from '@/components/ui/button';
+import { useMounted } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
 import { erdSchema as schema } from '@/lib/mock/erd/data';
 import { DETAIL_LEVELS, type DetailLevel, type ErdRelationship } from '@/lib/mock/erd/schema';
@@ -41,6 +42,7 @@ function cardinality(rel: ErdRelationship): { oneToOne: boolean; optional: boole
 function Canvas() {
   const rf = useReactFlow();
   const { resolvedTheme } = useTheme();
+  const mounted = useMounted();
   const [active, setActive] = React.useState<string>('all');
   const [level, setLevel] = React.useState<DetailLevel>('keys');
   const [nodes, setNodes, onNodesChange] = useNodesState<TableNodeType>([]);
@@ -195,7 +197,7 @@ function Canvas() {
           minZoom={0.1}
           maxZoom={2.5}
           fitView
-          colorMode={resolvedTheme === 'dark' ? 'dark' : 'light'}
+          colorMode={mounted && resolvedTheme === 'dark' ? 'dark' : 'light'}
           // Trackpad: two-finger scroll pans, pinch zooms (⌘/ctrl+scroll also zooms).
           panOnScroll
           zoomOnScroll={false}
@@ -232,8 +234,11 @@ function Canvas() {
             ))}
           </div>
           <div className="pointer-events-auto flex items-center gap-2">
-            <span className="hidden rounded-lg border border-border bg-card px-2.5 py-1.5 font-mono text-[10px] text-faint shadow-[var(--shadow-sm)] sm:block">
-              generated {new Date(schema.generatedAt).toLocaleDateString()}
+            <span
+              suppressHydrationWarning
+              className="hidden rounded-lg border border-border bg-card px-2.5 py-1.5 font-mono text-[10px] text-faint shadow-[var(--shadow-sm)] sm:block"
+            >
+              generated {mounted ? new Date(schema.generatedAt).toLocaleDateString() : ''}
             </span>
             <Button variant="outline" size="sm" className="gap-1.5" onClick={() => rf.fitView({ padding: 0.2, duration: 300 })}>
               <Maximize2 className="h-3.5 w-3.5" />
