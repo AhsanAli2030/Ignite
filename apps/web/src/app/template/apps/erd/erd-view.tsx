@@ -17,6 +17,7 @@ import {
   useReactFlow,
 } from '@xyflow/react';
 import { Loader2, Maximize2 } from 'lucide-react';
+import { useTheme } from 'next-themes';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { erdSchema as schema } from '@/lib/mock/erd/data';
@@ -33,6 +34,7 @@ const CROSS = '#6366F1';
 
 function Canvas() {
   const rf = useReactFlow();
+  const { resolvedTheme } = useTheme();
   const [active, setActive] = React.useState<string>('all');
   const [level, setLevel] = React.useState<DetailLevel>('keys');
   const [nodes, setNodes, onNodesChange] = useNodesState<TableNodeType>([]);
@@ -144,6 +146,7 @@ function Canvas() {
           minZoom={0.1}
           maxZoom={2.5}
           fitView
+          colorMode={resolvedTheme === 'dark' ? 'dark' : 'light'}
           proOptions={{ hideAttribution: true }}
         >
           <Background variant={BackgroundVariant.Dots} gap={24} size={1} color="var(--border)" />

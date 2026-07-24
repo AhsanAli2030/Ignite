@@ -11,7 +11,11 @@ import type { DetailLevel, ErdTable } from '@/lib/mock/erd/schema';
 const elk = new ELK();
 
 const clamp = (min: number, v: number, max: number) => Math.max(min, Math.min(max, v));
-const CH = 7.6; // approx width of one JetBrains-Mono char at 13px
+// Per-char widths for JetBrains Mono: names at 12px, types at 11px.
+const NAME_CH = 8;
+const TYPE_CH = 7;
+const HEAD_CH = 8.4; // 13px bold header
+const ROW_PAD = 60; // icon column + inter-column gap + horizontal padding
 const ROW_H = 26;
 
 export interface NodeSize {
@@ -19,20 +23,25 @@ export interface NodeSize {
   height: number;
 }
 
+/** Widest "name … type" row, accounting for both being on the same line. */
+function widestRow(cols: ErdTable['columns']): number {
+  return cols.reduce((m, c) => Math.max(m, c.name.length * NAME_CH + c.type.length * TYPE_CH), 0);
+}
+
 export function nodeSize(table: ErdTable, level: DetailLevel, ghost = false): NodeSize {
-  const nameW = clamp(160, 28 + table.name.length * CH, 320);
-  if (ghost || level === 'compact') return { width: nameW, height: 44 };
+  const headW = 32 + table.name.length * HEAD_CH;
+  if (ghost || level === 'compact') return { width: clamp(160, headW, 340), height: 44 };
 
   if (level === 'keys') {
     const keys = table.columns.filter((c) => c.isPrimaryKey || c.isForeignKey);
     const rows = Math.max(1, keys.length);
-    const widest = keys.reduce((m, c) => Math.max(m, (c.name.length + c.type.length + 4) * CH), 0);
-    return { width: clamp(200, 48 + widest, 360), height: 40 + ROW_H * rows };
+    const width = clamp(200, Math.max(headW, ROW_PAD + widestRow(keys)), 420);
+    return { width, height: 40 + ROW_H * rows };
   }
 
   // full
-  const widest = table.columns.reduce((m, c) => Math.max(m, (c.name.length + c.type.length + 4) * CH), 0);
-  return { width: clamp(220, 48 + widest, 420), height: Math.min(40 + ROW_H * table.columns.length, 560) };
+  const width = clamp(220, Math.max(headW, ROW_PAD + widestRow(table.columns)), 480);
+  return { width, height: Math.min(40 + ROW_H * table.columns.length, 560) };
 }
 
 export interface Box {

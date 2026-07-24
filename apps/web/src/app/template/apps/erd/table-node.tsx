@@ -23,10 +23,10 @@ function ColRow({ name, type, pk, fk, nullable }: { name: string; type: string; 
       <span className="flex w-4 shrink-0 justify-center">
         {pk ? <KeyRound className="h-3 w-3 text-primary" /> : fk ? <Link2 className="h-3 w-3 text-info" /> : null}
       </span>
-      <span className={cn('truncate font-[family-name:var(--font-geist-mono)]', pk && 'font-semibold text-foreground', !pk && 'text-foreground')}>
+      <span className={cn('min-w-0 flex-1 truncate font-[family-name:var(--font-geist-mono)] text-foreground', pk && 'font-semibold')}>
         {name}
       </span>
-      <span className={cn('ml-auto shrink-0 font-[family-name:var(--font-geist-mono)] text-[11px]', nullable ? 'italic text-muted-foreground/70' : 'text-muted-foreground')}>
+      <span className={cn('shrink-0 pl-2 font-[family-name:var(--font-geist-mono)] text-[11px]', nullable ? 'italic text-muted-foreground/70' : 'text-muted-foreground')}>
         {type}
       </span>
     </div>
@@ -41,8 +41,8 @@ function TableNodeInner({ data, selected }: NodeProps<TableNodeType>) {
       className="flex h-11 shrink-0 items-center gap-2 rounded-t-[7px] border-b border-border px-3"
       style={{ borderTop: `3px solid ${moduleColor}` }}
     >
-      <span className="truncate font-[family-name:var(--font-geist-mono)] text-[13px] font-semibold text-foreground">{table.name}</span>
-      {ghost && <span className="ml-auto shrink-0 rounded bg-muted px-1.5 text-[10px] text-muted-foreground">{moduleName}</span>}
+      <span className="min-w-0 flex-1 truncate font-[family-name:var(--font-geist-mono)] text-[13px] font-semibold text-foreground">{table.name}</span>
+      {ghost && <span className="shrink-0 rounded bg-muted px-1.5 text-[10px] text-muted-foreground">{moduleName}</span>}
     </div>
   );
 
