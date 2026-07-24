@@ -8,7 +8,6 @@ import {
   BackgroundVariant,
   Controls,
   type Edge,
-  MarkerType,
   MiniMap,
   ReactFlow,
   ReactFlowProvider,
@@ -21,16 +20,23 @@ import { useTheme } from 'next-themes';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { erdSchema as schema } from '@/lib/mock/erd/data';
-import { DETAIL_LEVELS, type DetailLevel } from '@/lib/mock/erd/schema';
+import { DETAIL_LEVELS, type DetailLevel, type ErdRelationship } from '@/lib/mock/erd/schema';
 import { layoutErd, nodeSize } from './layout-elk';
 import { ModuleRail } from './module-rail';
+import { RelationEdge } from './relation-edge';
 import { TableInspector } from './table-inspector';
 import { TableNode, type TableNodeType } from './table-node';
 
 const nodeTypes = { table: TableNode };
+const edgeTypes = { relation: RelationEdge };
 const moduleById = new Map(schema.modules.map((m) => [m.id, m]));
 const tableById = new Map(schema.tables.map((t) => [t.id, t]));
-const CROSS = '#6366F1';
+
+/** Cardinality from the child's FK column: unique → 1:1, nullable → optional. */
+function cardinality(rel: ErdRelationship): { oneToOne: boolean; optional: boolean } {
+  const col = tableById.get(rel.fromTable)?.columns.find((c) => c.name === rel.fromColumns[0]);
+  return { oneToOne: !!col?.isUnique, optional: !!col?.nullable };
+}
 
 function Canvas() {
   const rf = useReactFlow();
@@ -41,6 +47,7 @@ function Canvas() {
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
   const [loading, setLoading] = React.useState(true);
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
+  const [focusId, setFocusId] = React.useState<string | null>(null);
 
   const counts = React.useMemo(() => {
     const c: Record<string, number> = {};
@@ -93,14 +100,13 @@ function Canvas() {
 
       const rfEdges: Edge[] = relEdges.map((r) => {
         const cross = r.crossModule || tableById.get(r.fromTable)!.moduleId !== tableById.get(r.toTable)!.moduleId;
-        const color = cross ? CROSS : 'var(--border-strong)';
+        const { oneToOne, optional } = cardinality(r);
         return {
           id: r.id,
           source: r.fromTable,
           target: r.toTable,
-          type: 'smoothstep',
-          markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14, color },
-          style: { stroke: color, strokeWidth: 1.5, strokeDasharray: cross ? '5 4' : undefined },
+          type: 'relation',
+          data: { oneToOne, optional, crossModule: cross, emphasis: 'normal' },
         };
       });
 
@@ -114,9 +120,49 @@ function Canvas() {
     };
   }, [active, level, rf, setNodes, setEdges]);
 
+  // Neighbourhood of the focused table (itself + everything it links to).
+  const near = React.useMemo(() => {
+    if (!focusId) return null;
+    const s = new Set<string>([focusId]);
+    for (const r of schema.relationships) {
+      if (r.fromTable === focusId) s.add(r.toTable);
+      if (r.toTable === focusId) s.add(r.fromTable);
+    }
+    return s;
+  }, [focusId]);
+
+  // Overlay the highlight onto the laid-out nodes/edges without re-running layout.
+  const displayNodes = React.useMemo(
+    () =>
+      nodes.map((n) => ({
+        ...n,
+        data: { ...n.data, dimmed: near ? !near.has(n.id) : false, focused: n.id === focusId },
+      })),
+    [nodes, near, focusId],
+  );
+  const displayEdges = React.useMemo(
+    () =>
+      edges.map((e) => {
+        const emphasis = !focusId ? 'normal' : e.source === focusId || e.target === focusId ? 'hot' : 'dim';
+        return { ...e, data: { ...e.data, emphasis } };
+      }),
+    [edges, focusId],
+  );
+
+  // Single click highlights the neighbourhood; double click opens the inspector.
   const onNodeClick = React.useCallback((_e: React.MouseEvent, node: TableNodeType) => {
     if (node.data.ghost) setActive(node.data.table.moduleId);
+    setFocusId(node.id);
+  }, []);
+
+  const onNodeDoubleClick = React.useCallback((_e: React.MouseEvent, node: TableNodeType) => {
+    setFocusId(node.id);
     setSelectedId(node.id);
+  }, []);
+
+  const clearFocus = React.useCallback(() => {
+    setFocusId(null);
+    setSelectedId(null);
   }, []);
 
   const selectedTable = selectedId ? tableById.get(selectedId) ?? null : null;
@@ -131,18 +177,21 @@ function Canvas() {
         onSelect={(id) => {
           setActive(id);
           setSelectedId(null);
+          setFocusId(null);
         }}
       />
 
       <div className="relative min-w-0 flex-1">
         <ReactFlow
-          nodes={nodes}
-          edges={edges}
+          nodes={displayNodes}
+          edges={displayEdges}
           nodeTypes={nodeTypes}
+          edgeTypes={edgeTypes}
           onNodesChange={onNodesChange}
           onEdgesChange={onEdgesChange}
           onNodeClick={onNodeClick}
-          onPaneClick={() => setSelectedId(null)}
+          onNodeDoubleClick={onNodeDoubleClick}
+          onPaneClick={clearFocus}
           minZoom={0.1}
           maxZoom={2.5}
           fitView
@@ -207,6 +256,7 @@ function Canvas() {
         onNavigate={(id) => {
           const t = tableById.get(id);
           if (t && active !== 'all' && t.moduleId !== active) setActive(t.moduleId);
+          setFocusId(id);
           setSelectedId(id);
         }}
       />

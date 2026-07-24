@@ -13,6 +13,7 @@ export interface TableNodeData extends Record<string, unknown> {
   level: DetailLevel;
   ghost?: boolean;
   dimmed?: boolean;
+  focused?: boolean;
 }
 
 export type TableNodeType = Node<TableNodeData, 'table'>;
@@ -34,7 +35,7 @@ function ColRow({ name, type, pk, fk, nullable }: { name: string; type: string; 
 }
 
 function TableNodeInner({ data, selected }: NodeProps<TableNodeType>) {
-  const { table, moduleColor, moduleName, level, ghost, dimmed } = data;
+  const { table, moduleColor, moduleName, level, ghost, dimmed, focused } = data;
 
   const header = (
     <div
@@ -52,7 +53,7 @@ function TableNodeInner({ data, selected }: NodeProps<TableNodeType>) {
     <div
       className={cn(
         'h-full w-full overflow-hidden rounded-lg border bg-card shadow-[var(--shadow-sm)] transition-opacity',
-        selected ? 'border-primary ring-2 ring-primary/40' : 'border-border',
+        focused || selected ? 'border-primary ring-2 ring-primary/40' : 'border-border',
         ghost && 'border-dashed opacity-80',
         dimmed && 'opacity-20',
       )}
