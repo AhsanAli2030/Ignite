@@ -11,11 +11,11 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Space_Grotesk } from 'next/font/google';
 import { useTheme } from 'next-themes';
-import { Bell, ChevronDown, GitBranch, LogOut, Menu, Moon, PanelLeft, PanelLeftClose, Search, Settings, ShoppingBag, Sun, X, Zap } from 'lucide-react';
+import { Bell, ChevronDown, GitBranch, LogOut, Menu, Moon, PanelLeft, PanelLeftClose, Search, Settings, Sun, X, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useMounted } from '@/lib/hooks';
 import { authService } from '@/lib/services/auth.service';
-import { selectCartCount, useCartStore } from '@/lib/stores';
+import { CartSheet } from './cart-sheet';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -41,24 +41,6 @@ const statusBar = {
 
 /** Shared hover treatment for the shell's ghost icon buttons — on-brand copper tint. */
 const ghostHover = 'text-muted-foreground rounded-lg hover:bg-primary-soft hover:text-foreground';
-
-/** Cart icon + live item-count badge, linking to the cart. */
-function CartButton() {
-  const mounted = useMounted();
-  const count = useCartStore(selectCartCount);
-  return (
-    <Button variant="ghost" size="icon" aria-label="Cart" asChild className={`relative ${ghostHover}`}>
-      <Link href="/template/apps/cart">
-        <ShoppingBag className="h-[18px] w-[18px]" strokeWidth={1.75} />
-        {mounted && count > 0 && (
-          <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
-            {count > 99 ? '99+' : count}
-          </span>
-        )}
-      </Link>
-    </Button>
-  );
-}
 
 function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
@@ -202,7 +184,7 @@ function TopBar({ railCollapsed, onToggleRail }: { railCollapsed: boolean; onTog
           <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-primary" />
         </Button>
 
-        <CartButton />
+        <CartSheet triggerClassName={ghostHover} />
 
         <Button
           variant="ghost"
