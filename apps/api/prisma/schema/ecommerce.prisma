@@ -52,6 +52,11 @@ model Customer {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  // Optional link to an auth account (one User ↔ one Customer). A guest customer
+  // has no userId; the auth User is defined in auth.prisma (cross-file relation).
+  userId String? @unique
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
   addresses Address[]
   carts     Cart[]
   orders    Order[]

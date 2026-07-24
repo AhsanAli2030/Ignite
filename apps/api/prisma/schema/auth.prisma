@@ -19,6 +19,7 @@ model User {
   updatedAt    DateTime @updatedAt
 
   refreshTokens RefreshToken[]
+  customer      Customer? // storefront profile (ecommerce.prisma), if any
 }
 
 // One row per issued refresh token (id == the token's `jti`). Enables rotation

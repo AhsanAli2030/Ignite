@@ -92,6 +92,7 @@ export const menuConfig: MenuConfig = {
             items: [
                 { id: 'ecomm-dashboard', label: 'eComm Dashboard', icon: ShoppingCart, path: '/template/dashboards/ecommerce', roles: ALL },
                 { id: 'products', label: 'Products', icon: Package, path: '/template/apps/products', roles: ALL },
+                { id: 'orders', label: 'Orders', icon: ClipboardList, path: '/template/apps/orders', roles: ALL },
                 { id: 'cart', label: 'Cart', icon: ShoppingBag, path: '/template/apps/cart', roles: ALL },
                 { id: 'customers', label: 'Customers', icon: Users, path: '/template/admin/users', roles: ALL },
             ],
@@ -102,7 +103,6 @@ export const menuConfig: MenuConfig = {
             icon: LayoutGrid,
             items: [
                 { id: 'roles', label: 'Roles', icon: Shield, path: '/template/admin/roles', roles: ['ADMIN'] },
-                { id: 'orders', label: 'Orders', icon: ClipboardList, path: '/template/apps/orders', roles: ALL },
                 { id: 'kanban', label: 'Kanban Board', icon: Columns3, path: '/template/apps/kanban', roles: ALL },
                 { id: 'erd', label: 'ERD Viewer', icon: Network, path: '/template/apps/erd', roles: ALL },
                 { id: 'erd-atlas', label: 'Schema Atlas', icon: Database, path: '/template/apps/erd-atlas', roles: ALL },
