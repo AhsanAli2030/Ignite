@@ -11,36 +11,57 @@ import type { DetailLevel, ErdTable } from '@/lib/mock/erd/schema';
 const elk = new ELK();
 
 const clamp = (min: number, v: number, max: number) => Math.max(min, Math.min(max, v));
-// Per-char widths for JetBrains Mono: names at 12px, types at 11px.
-const NAME_CH = 8;
-const TYPE_CH = 7;
-const HEAD_CH = 8.4; // 13px bold header
-const ROW_PAD = 60; // icon column + inter-column gap + horizontal padding
 const ROW_H = 26;
+
+// Match the node's font stack (--font-geist-mono). System monos, so metrics are
+// available immediately — no async font-load race.
+const MONO = '"SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace';
+const FONT_NAME = `12px ${MONO}`;
+const FONT_TYPE = `11px ${MONO}`;
+const FONT_HEAD = `600 13px ${MONO}`;
+
+// Row/header chrome that surrounds the text (icon col + gaps + padding + slack).
+const ROW_CHROME = 72;
+const HEAD_CHROME = 30;
+
+// Canvas measureText cache (PRD §8.1) — exact text widths so identifiers never clip.
+const measureCache = new Map<string, number>();
+let measureCtx: CanvasRenderingContext2D | null = null;
+function textWidth(text: string, font: string): number {
+  if (typeof document === 'undefined') return text.length * 8; // SSR estimate; re-measured on client
+  const key = `${font}|${text}`;
+  const hit = measureCache.get(key);
+  if (hit !== undefined) return hit;
+  if (!measureCtx) measureCtx = document.createElement('canvas').getContext('2d');
+  measureCtx!.font = font;
+  const w = measureCtx!.measureText(text).width;
+  measureCache.set(key, w);
+  return w;
+}
 
 export interface NodeSize {
   width: number;
   height: number;
 }
 
-/** Widest "name … type" row, accounting for both being on the same line. */
+/** Widest "name … type" row (both sit on one line). */
 function widestRow(cols: ErdTable['columns']): number {
-  return cols.reduce((m, c) => Math.max(m, c.name.length * NAME_CH + c.type.length * TYPE_CH), 0);
+  return cols.reduce((m, c) => Math.max(m, textWidth(c.name, FONT_NAME) + textWidth(c.type, FONT_TYPE)), 0);
 }
 
 export function nodeSize(table: ErdTable, level: DetailLevel, ghost = false): NodeSize {
-  const headW = 32 + table.name.length * HEAD_CH;
-  if (ghost || level === 'compact') return { width: clamp(160, headW, 340), height: 44 };
+  const headW = HEAD_CHROME + textWidth(table.name, FONT_HEAD) + (ghost ? 64 : 0); // ghost carries a module badge
+  if (ghost || level === 'compact') return { width: Math.ceil(clamp(160, headW, 360)), height: 44 };
 
   if (level === 'keys') {
     const keys = table.columns.filter((c) => c.isPrimaryKey || c.isForeignKey);
     const rows = Math.max(1, keys.length);
-    const width = clamp(200, Math.max(headW, ROW_PAD + widestRow(keys)), 420);
+    const width = Math.ceil(clamp(200, Math.max(headW, ROW_CHROME + widestRow(keys)), 480));
     return { width, height: 40 + ROW_H * rows };
   }
 
   // full
-  const width = clamp(220, Math.max(headW, ROW_PAD + widestRow(table.columns)), 480);
+  const width = Math.ceil(clamp(220, Math.max(headW, ROW_CHROME + widestRow(table.columns)), 540));
   return { width, height: Math.min(40 + ROW_H * table.columns.length, 560) };
 }
 

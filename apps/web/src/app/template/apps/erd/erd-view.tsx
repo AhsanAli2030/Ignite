@@ -147,6 +147,10 @@ function Canvas() {
           maxZoom={2.5}
           fitView
           colorMode={resolvedTheme === 'dark' ? 'dark' : 'light'}
+          // Trackpad: two-finger scroll pans, pinch zooms (⌘/ctrl+scroll also zooms).
+          panOnScroll
+          zoomOnScroll={false}
+          zoomOnPinch
           proOptions={{ hideAttribution: true }}
         >
           <Background variant={BackgroundVariant.Dots} gap={24} size={1} color="var(--border)" />
