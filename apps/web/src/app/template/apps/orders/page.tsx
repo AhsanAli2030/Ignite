@@ -14,21 +14,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { ecommerceService, formatCents, type ApiOrder, type ApiOrderStatus } from '@/lib/services';
+import { ecommerceService, formatCents, type ApiOrder } from '@/lib/services';
 import { cn } from '@/lib/utils';
-
-const statusVariant: Record<ApiOrderStatus, string> = {
-  PENDING: 'bg-warning-soft text-warning',
-  PAID: 'bg-primary-soft text-primary',
-  SHIPPED: 'bg-info-soft text-info',
-  DELIVERED: 'bg-success-soft text-success',
-  CANCELLED: 'bg-danger-soft text-danger',
-};
+import { orderStatusVariant, titleCase } from './order-status';
+import { OrderDetailSheet } from './order-detail-sheet';
 
 const filters = ['All', 'PENDING', 'PAID', 'SHIPPED', 'DELIVERED', 'CANCELLED'] as const;
 type Filter = (typeof filters)[number];
-
-const titleCase = (s: string) => s.charAt(0) + s.slice(1).toLowerCase();
 
 function initials(name: string) {
   return name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase();
@@ -43,6 +35,7 @@ export default function OrdersPage() {
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState(false);
   const [filter, setFilter] = React.useState<Filter>('All');
+  const [openId, setOpenId] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -118,7 +111,7 @@ export default function OrdersPage() {
                 </TableRow>
               ) : (
                 filtered.map((o) => (
-                  <TableRow key={o.id}>
+                  <TableRow key={o.id} className="cursor-pointer" onClick={() => setOpenId(o.id)}>
                     <TableCell className="font-mono font-medium">#{o.number}</TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">
@@ -131,17 +124,17 @@ export default function OrdersPage() {
                     <TableCell className="text-right font-mono text-muted-foreground">{o.itemCount}</TableCell>
                     <TableCell className="text-right font-mono">{formatCents(o.totalCents)}</TableCell>
                     <TableCell>
-                      <Badge className={cn('border-transparent', statusVariant[o.status])}>{titleCase(o.status)}</Badge>
+                      <Badge className={cn('border-transparent', orderStatusVariant[o.status])}>{titleCase(o.status)}</Badge>
                     </TableCell>
                     <TableCell className="text-right font-mono text-muted-foreground">{formatDate(o.placedAt)}</TableCell>
-                    <TableCell className="text-right">
+                    <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                       <DropdownMenu>
                         <DropdownMenuTrigger className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
                           <MoreHorizontal className="h-4 w-4" />
                           <span className="sr-only">Row actions</span>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
-                          <DropdownMenuItem>View order</DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => setOpenId(o.id)}>View order</DropdownMenuItem>
                           <DropdownMenuItem>Edit</DropdownMenuItem>
                           <DropdownMenuItem>Mark as shipped</DropdownMenuItem>
                           <DropdownMenuSeparator />
@@ -156,6 +149,8 @@ export default function OrdersPage() {
           </Table>
         )}
       </Card>
+
+      <OrderDetailSheet orderId={openId} onOpenChange={(o) => !o && setOpenId(null)} />
     </div>
   );
 }

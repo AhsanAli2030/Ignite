@@ -8,4 +8,8 @@ export {
     type ApiOrder,
     type ApiOrderStatus,
     type ApiCustomer,
+    type ApiOrderItem,
+    type ApiOrderDetail,
+    type ApiCustomerOrder,
+    type ApiCustomerDetail,
 } from './ecommerce.service';

@@ -11,6 +11,7 @@ import { QuantitySelector } from '@/components/common/quantity-selector';
 import { useCartStore } from '@/lib/stores';
 import { ecommerceService, formatCents, type ApiProduct } from '@/lib/services';
 import { cn } from '@/lib/utils';
+import { ProductDetailSheet } from './product-detail-sheet';
 
 type Stock = 'In stock' | 'Low' | 'Out';
 const stockVariant: Record<Stock, string> = {
@@ -32,6 +33,7 @@ export default function ProductsPage() {
   const [error, setError] = React.useState(false);
   const [query, setQuery] = React.useState('');
   const [category, setCategory] = React.useState('All');
+  const [selected, setSelected] = React.useState<ApiProduct | null>(null);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -106,15 +108,17 @@ export default function ProductsPage() {
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {filtered.map((p) => (
-            <ProductCard key={p.id} product={p} />
+            <ProductCard key={p.id} product={p} onOpen={() => setSelected(p)} />
           ))}
         </div>
       )}
+
+      <ProductDetailSheet product={selected} onOpenChange={(o) => !o && setSelected(null)} />
     </div>
   );
 }
 
-function ProductCard({ product: p }: { product: ApiProduct }) {
+function ProductCard({ product: p, onOpen }: { product: ApiProduct; onOpen: () => void }) {
   const line = useCartStore((s) => s.lines.find((l) => l.id === p.id));
   const add = useCartStore((s) => s.add);
   const setQty = useCartStore((s) => s.setQty);
@@ -123,7 +127,18 @@ function ProductCard({ product: p }: { product: ApiProduct }) {
   const soldOut = stock === 'Out';
 
   return (
-    <Card className="gap-0 overflow-hidden p-0 shadow-[var(--shadow-sm)] transition-shadow hover:shadow-[var(--shadow-lift)]">
+    <Card
+      role="button"
+      tabIndex={0}
+      onClick={onOpen}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onOpen();
+        }
+      }}
+      className="cursor-pointer gap-0 overflow-hidden p-0 shadow-[var(--shadow-sm)] transition-shadow hover:shadow-[var(--shadow-lift)] focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+    >
       <div className="flex aspect-video items-center justify-center bg-muted">
         <Package className="h-10 w-10 text-faint" strokeWidth={1.5} />
       </div>
@@ -137,7 +152,8 @@ function ProductCard({ product: p }: { product: ApiProduct }) {
         </div>
         <p className="mt-3 font-mono text-lg font-semibold tracking-tight">{formatCents(p.priceCents)}</p>
 
-        <div className="mt-3">
+        {/* Cart controls sit "above" the card click — they must not open the detail sheet. */}
+        <div className="mt-3" onClick={(e) => e.stopPropagation()}>
           {line ? (
             <div className="flex items-center justify-between gap-2">
               <QuantitySelector value={line.qty} onChange={(q) => setQty(p.id, q)} className="px-3 py-1.5" />

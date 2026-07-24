@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { ecommerceService, formatCents, type ApiCustomer } from '@/lib/services';
 import { cn } from '@/lib/utils';
+import { CustomerDetailSheet } from './customer-detail-sheet';
 
 function initials(name: string) {
   return name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase();
@@ -30,6 +31,7 @@ export default function CustomersPage() {
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState(false);
   const [query, setQuery] = React.useState('');
+  const [openId, setOpenId] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -105,7 +107,7 @@ export default function CustomersPage() {
                 </TableRow>
               ) : (
                 filtered.map((c) => (
-                  <TableRow key={c.id}>
+                  <TableRow key={c.id} className="cursor-pointer" onClick={() => setOpenId(c.id)}>
                     <TableCell>
                       <div className="flex items-center gap-2.5">
                         <Avatar className="size-7">
@@ -133,14 +135,14 @@ export default function CustomersPage() {
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right font-mono text-muted-foreground">{formatDate(c.createdAt)}</TableCell>
-                    <TableCell className="text-right">
+                    <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                       <DropdownMenu>
                         <DropdownMenuTrigger className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
                           <MoreHorizontal className="h-4 w-4" />
                           <span className="sr-only">Row actions</span>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
-                          <DropdownMenuItem>View profile</DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => setOpenId(c.id)}>View profile</DropdownMenuItem>
                           <DropdownMenuItem>Edit</DropdownMenuItem>
                           <DropdownMenuSeparator />
                           <DropdownMenuItem className="text-danger focus:text-danger">Deactivate</DropdownMenuItem>
@@ -154,6 +156,8 @@ export default function CustomersPage() {
           </Table>
         )}
       </Card>
+
+      <CustomerDetailSheet customerId={openId} onOpenChange={(o) => !o && setOpenId(null)} />
     </div>
   );
 }

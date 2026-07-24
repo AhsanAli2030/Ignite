@@ -1,4 +1,4 @@
-import { Controller, Get } from "@nestjs/common";
+import { Controller, Get, NotFoundException, Param } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
 import { Public } from "../common/decorators/public.decorator";
 import { PrismaService } from "../prisma/prisma.service";
@@ -31,5 +31,41 @@ export class CustomersController {
       totalSpentCents: c.orders.reduce((sum, o) => sum + o.totalCents, 0),
       createdAt: c.createdAt,
     }));
+  }
+
+  /** Full customer — profile + order history — for the slide-in detail panel. */
+  @Public()
+  @Get(":id")
+  async detail(@Param("id") id: string) {
+    const customer = await this.prisma.customer.findUnique({
+      where: { id },
+      include: {
+        orders: {
+          orderBy: { placedAt: "desc" },
+          include: { _count: { select: { items: true } } },
+        },
+      },
+    });
+    if (!customer) throw new NotFoundException("Customer not found");
+
+    return {
+      id: customer.id,
+      name: `${customer.firstName} ${customer.lastName}`,
+      email: customer.email,
+      phone: customer.phone,
+      isActive: customer.isActive,
+      linkedUser: customer.userId !== null,
+      createdAt: customer.createdAt,
+      orderCount: customer.orders.length,
+      totalSpentCents: customer.orders.reduce((sum, o) => sum + o.totalCents, 0),
+      orders: customer.orders.map((o) => ({
+        id: o.id,
+        number: o.number,
+        status: o.status,
+        placedAt: o.placedAt,
+        totalCents: o.totalCents,
+        itemCount: o._count.items,
+      })),
+    };
   }
 }
