@@ -11,7 +11,11 @@ import type { DetailLevel, ErdTable } from '@/lib/mock/erd/schema';
 const elk = new ELK();
 
 const clamp = (min: number, v: number, max: number) => Math.max(min, Math.min(max, v));
-const ROW_H = 26;
+const ROW_H = 26; // one column row (h-[26px])
+const HEADER_H = 44; // table header (h-11)
+const BODY_PAD = 8; // body py-1 (4px top + 4px bottom)
+// header + body padding + node border (1px top+bottom, inside the border-box) + 2px slack.
+const NODE_CHROME = HEADER_H + BODY_PAD + 2 + 2;
 
 // Match the node's font stack (--font-geist-mono). System monos, so metrics are
 // available immediately — no async font-load race.
@@ -57,12 +61,12 @@ export function nodeSize(table: ErdTable, level: DetailLevel, ghost = false): No
     const keys = table.columns.filter((c) => c.isPrimaryKey || c.isForeignKey);
     const rows = Math.max(1, keys.length);
     const width = Math.ceil(clamp(200, Math.max(headW, ROW_CHROME + widestRow(keys)), 480));
-    return { width, height: 40 + ROW_H * rows };
+    return { width, height: NODE_CHROME + ROW_H * rows };
   }
 
   // full
   const width = Math.ceil(clamp(220, Math.max(headW, ROW_CHROME + widestRow(table.columns)), 540));
-  return { width, height: Math.min(40 + ROW_H * table.columns.length, 560) };
+  return { width, height: Math.min(NODE_CHROME + ROW_H * table.columns.length, 560) };
 }
 
 export interface Box {
