@@ -1,6 +1,6 @@
 /**
- * Auth Types
- * Types for authentication API responses and payloads
+ * Auth Types — the flat contract the NestJS API returns.
+ * Access/refresh tokens live in httpOnly cookies, so no token appears here.
  */
 
 import { User } from '@/lib/stores/auth.store';
@@ -11,7 +11,7 @@ export interface LoginPayload {
     password: string;
 }
 
-/** Register request payload */
+/** Register request payload (no backend endpoint yet — reserved). */
 export interface RegisterPayload {
     email: string;
     password: string;
@@ -19,100 +19,42 @@ export interface RegisterPayload {
     lastName: string;
 }
 
-/** Permission as returned from backend */
-export interface BackendPermission {
-    id: string;
-    name: string;
-    description?: string;
-    createdAt: string;
-    updatedAt: string;
-    creatorId?: string | null;
-    permissionGroup: string;
-}
-
-/** Role permission join */
-export interface BackendRolePermission {
-    roleId: string;
-    permissionId: string;
-    assignedAt: string;
-    permission: BackendPermission;
-}
-
-/** Role as returned from Prisma join table */
-export interface BackendRole {
-    id: string;
-    name: string;
-    description?: string;
-    createdAt: string;
-    updatedAt: string;
-    creatorId?: string | null;
-    permissions: BackendRolePermission[];
-}
-
-/** User role join */
-export interface BackendUserRole {
-    userId: string;
-    roleId: string;
-    assignedAt: string;
-    role: BackendRole;
-}
-
-/** User permission join */
-export interface BackendUserPermission {
-    userId: string;
-    permissionId: string;
-    assignedAt: string;
-    permission: BackendPermission;
-}
-
-/** User as returned from backend API */
+/** User as returned by the API (already flattened; `roles` is the seam for future permissions). */
 export interface BackendUser {
-    userId: string;
+    id: string;
     email: string;
-    phoneNumber?: string;
-    fullName?: string;
     firstName: string;
     lastName: string;
-    dateOfBirth?: string;
-    gender?: string;
-    emergencyContactName?: string;
-    emergencyContactPhone?: string;
-    emergencyContactRelation?: string;
-    zip?: string | null;
-    isActive: boolean;
-    isEmailVerified: boolean;
-    createdAt: string;
-    updatedAt: string;
-    permissions: BackendUserPermission[];
-    roles: BackendUserRole[];
+    fullName?: string;
+    roles: string[];
 }
 
-/** Raw login response from backend */
+/** /auth/login and /auth/refresh response body (token is set as a cookie, not returned). */
 export interface BackendLoginResponse {
     user: BackendUser;
-    accessToken: string;
     expiresAt: number;
 }
 
-/** Normalized login response for frontend */
+/** /auth/me response body. */
+export interface BackendMeResponse {
+    user: BackendUser;
+}
+
+/** Normalized login response for the frontend. */
 export interface LoginResponse {
     user: User;
-    accessToken: string;
     expiresAt: number;
 }
 
-/**
- * Transform backend user to frontend User type
- * Flattens nested roles to string array of role names
- */
+/** Map the API user onto the store's User (near-identity — kept as the single seam). */
 export function transformUser(backendUser: BackendUser): User {
     return {
-        id: backendUser.userId,
+        id: backendUser.id,
         email: backendUser.email,
         firstName: backendUser.firstName,
         lastName: backendUser.lastName,
-        fullName: backendUser.fullName || `${backendUser.firstName} ${backendUser.lastName}`,
+        fullName: backendUser.fullName || `${backendUser.firstName} ${backendUser.lastName}`.trim(),
         avatar: undefined,
-        roles: backendUser.roles.map((ur) => ur.role.name),
+        roles: backendUser.roles,
     };
 }

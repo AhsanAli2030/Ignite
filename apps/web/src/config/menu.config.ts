@@ -89,8 +89,8 @@ export const menuConfig: MenuConfig = {
             label: 'Apps',
             icon: LayoutGrid,
             items: [
-                { id: 'users', label: 'Users', icon: Users, path: '/template/admin/users', roles: ALL },
-                { id: 'roles', label: 'Roles', icon: Shield, path: '/template/admin/roles', roles: ALL },
+                { id: 'users', label: 'Users', icon: Users, path: '/template/admin/users', roles: ['ADMIN'] },
+                { id: 'roles', label: 'Roles', icon: Shield, path: '/template/admin/roles', roles: ['ADMIN'] },
                 { id: 'products', label: 'Products', icon: Package, path: '/template/apps/products', roles: ALL },
                 { id: 'orders', label: 'Orders', icon: ClipboardList, path: '/template/apps/orders', roles: ALL },
                 { id: 'kanban', label: 'Kanban Board', icon: Columns3, path: '/template/apps/kanban', roles: ALL },

@@ -14,6 +14,7 @@ import { useTheme } from 'next-themes';
 import { Bell, ChevronDown, GitBranch, LogOut, Menu, Moon, PanelLeft, PanelLeftClose, Search, Settings, ShoppingBag, Sun, X, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useMounted } from '@/lib/hooks';
+import { authService } from '@/lib/services/auth.service';
 import { selectCartCount, useCartStore } from '@/lib/stores';
 import {
   DropdownMenu,
@@ -38,8 +39,6 @@ const statusBar = {
   region: 'fra1',
 };
 
-const sections = getMenuSectionsForRoles(['ADMIN', 'USER']);
-
 /** Shared hover treatment for the shell's ghost icon buttons — on-brand copper tint. */
 const ghostHover = 'text-muted-foreground rounded-lg hover:bg-primary-soft hover:text-foreground';
 
@@ -63,6 +62,8 @@ function CartButton() {
 
 function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
+  const roles = useAuthStore((s) => s.user?.roles ?? []);
+  const sections = React.useMemo(() => getMenuSectionsForRoles(roles), [roles]);
   return (
     <nav className="flex flex-col gap-6">
       {sections.map((section) => (
@@ -142,7 +143,8 @@ function TopBar({ railCollapsed, onToggleRail }: { railCollapsed: boolean; onTog
     `${user?.firstName?.[0] ?? ''}${user?.lastName?.[0] ?? ''}`.toUpperCase() || fullName.slice(0, 2).toUpperCase();
   const roleLabel = user?.roles?.includes('ADMIN') ? 'admin' : user?.roles?.length ? 'member' : 'guest';
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    await authService.logout(); // revoke refresh + clear cookies server-side
     logout();
     router.replace('/login');
   };

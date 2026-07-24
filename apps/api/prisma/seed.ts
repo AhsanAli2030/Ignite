@@ -1,6 +1,32 @@
-// Seed data is added per project alongside its Prisma models.
+/**
+ * Seed the two demo accounts the login screen's quick-access buttons use.
+ * Idempotent (upsert by email) so it can run repeatedly. Passwords are bcrypt-hashed.
+ */
+import { PrismaClient, Role } from '@prisma/client';
+import * as bcrypt from 'bcryptjs';
+
+const prisma = new PrismaClient();
+
+const demoUsers = [
+  { email: 'admin@codecraft.dev', password: 'admin123', firstName: 'Alex', lastName: 'Morgan', role: Role.ADMIN },
+  { email: 'sam@codecraft.dev', password: 'user123', firstName: 'Sam', lastName: 'Rivera', role: Role.USER },
+];
+
 async function main() {
-  console.log("No seed data yet — add models and seeds as your modules are designed.");
+  for (const u of demoUsers) {
+    const passwordHash = bcrypt.hashSync(u.password, 10);
+    await prisma.user.upsert({
+      where: { email: u.email },
+      update: { firstName: u.firstName, lastName: u.lastName, role: u.role, isActive: true },
+      create: { email: u.email, passwordHash, firstName: u.firstName, lastName: u.lastName, role: u.role },
+    });
+    console.log(`Seeded ${u.role.padEnd(5)} ${u.email}`);
+  }
 }
 
-main();
+main()
+  .catch((e) => {
+    console.error(e);
+    process.exit(1);
+  })
+  .finally(() => prisma.$disconnect());

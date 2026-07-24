@@ -1,6 +1,8 @@
 /**
  * Auth Store
- * Zustand store for authentication state management
+ * Zustand store for the authenticated user. The session itself lives in httpOnly
+ * cookies (not readable here) — the server is the source of truth via /auth/me
+ * (see AuthProvider). `user` is persisted only for instant menu/role UX on load.
  */
 
 import { create } from 'zustand';
@@ -18,8 +20,6 @@ export interface User {
 
 interface AuthState {
     user: User | null;
-    token: string | null;
-    expiresAt: number | null;
     isAuthenticated: boolean;
     isLoading: boolean;
     hasHydrated: boolean;
@@ -27,14 +27,12 @@ interface AuthState {
 
 interface AuthActions {
     setUser: (user: User | null) => void;
-    setToken: (token: string | null, expiresAt?: number | null) => void;
-    login: (user: User, token: string, expiresAt: number) => void;
+    login: (user: User) => void;
     logout: () => void;
     setLoading: (loading: boolean) => void;
     setHasHydrated: (state: boolean) => void;
     hasRole: (role: string) => boolean;
     hasAnyRole: (roles: string[]) => boolean;
-    isTokenExpired: () => boolean;
 }
 
 type AuthStore = AuthState & AuthActions;
@@ -43,67 +41,32 @@ export const useAuthStore = create<AuthStore>()(
     persist(
         (set, get) => ({
             user: null,
-            token: null,
-            expiresAt: null,
             isAuthenticated: false,
             isLoading: true,
             hasHydrated: false,
 
             setUser: (user) => set({ user, isAuthenticated: !!user }),
 
-            setToken: (token, expiresAt = null) => {
-                set({ token, expiresAt });
-                if (typeof window !== 'undefined') {
-                    if (token) {
-                        localStorage.setItem('authToken', token);
-                    } else {
-                        localStorage.removeItem('authToken');
-                    }
-                }
-            },
+            login: (user) => set({ user, isAuthenticated: true, isLoading: false }),
 
-            login: (user, token, expiresAt) => {
-                set({ user, token, expiresAt, isAuthenticated: true, isLoading: false });
-                if (typeof window !== 'undefined') {
-                    localStorage.setItem('authToken', token);
-                }
-            },
-
-            logout: () => {
-                set({ user: null, token: null, expiresAt: null, isAuthenticated: false });
-                if (typeof window !== 'undefined') {
-                    localStorage.removeItem('authToken');
-                }
-            },
+            logout: () => set({ user: null, isAuthenticated: false }),
 
             setLoading: (isLoading) => set({ isLoading }),
 
-            setHasHydrated: (hasHydrated) => set({ hasHydrated, isLoading: false }),
+            // Persist finished — does NOT clear isLoading; AuthProvider owns that
+            // after it confirms the session with /auth/me.
+            setHasHydrated: (hasHydrated) => set({ hasHydrated }),
 
-            hasRole: (role) => {
-                const { user } = get();
-                return user?.roles?.includes(role) ?? false;
-            },
+            hasRole: (role) => get().user?.roles?.includes(role) ?? false,
 
             hasAnyRole: (roles) => {
-                const { user } = get();
-                return roles.some((role) => user?.roles?.includes(role)) ?? false;
-            },
-
-            isTokenExpired: () => {
-                const { expiresAt } = get();
-                if (!expiresAt) return true;
-                return Date.now() >= expiresAt;
+                const user = get().user;
+                return roles.some((role) => user?.roles?.includes(role) ?? false);
             },
         }),
         {
             name: 'auth-storage',
-            partialize: (state) => ({
-                user: state.user,
-                token: state.token,
-                expiresAt: state.expiresAt,
-                isAuthenticated: state.isAuthenticated,
-            }),
+            partialize: (state) => ({ user: state.user, isAuthenticated: state.isAuthenticated }),
             onRehydrateStorage: () => (state) => {
                 state?.setHasHydrated(true);
             },

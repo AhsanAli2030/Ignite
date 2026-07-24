@@ -1,20 +1,19 @@
 /**
  * Login Page — "CodeCraft UI" workshop-at-night design.
  * Split layout: a live auth-console brand panel + a credential form with
- * one-click demo access as Admin or User (no backend required on this branch).
+ * one-click demo access (real seeded accounts) as Admin or User.
  */
 
 'use client';
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import Link from 'next/link';
 import { Space_Grotesk } from 'next/font/google';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { ArrowRight, Eye, EyeOff, Loader2, Lock, Mail, ShieldCheck, User } from 'lucide-react';
-import { useAuthStore, type User as AuthUser } from '@/lib/stores/auth.store';
+import { useAuthStore } from '@/lib/stores/auth.store';
 import { authService } from '@/lib/services/auth.service';
 import { AuthConsole } from './console';
 import s from './login-theme.module.css';
@@ -29,63 +28,47 @@ type LoginFormValues = z.infer<typeof loginSchema>;
 
 type DemoRole = 'admin' | 'user';
 
-const demoUsers: Record<DemoRole, AuthUser> = {
-  admin: {
-    id: 'demo-admin',
-    email: 'admin@codecraft.dev',
-    firstName: 'Alex',
-    lastName: 'Morgan',
-    fullName: 'Alex Morgan',
-    roles: ['ADMIN', 'USER'],
-  },
-  user: {
-    id: 'demo-user',
-    email: 'sam@codecraft.dev',
-    firstName: 'Sam',
-    lastName: 'Rivera',
-    fullName: 'Sam Rivera',
-    roles: ['USER'],
-  },
+// One-click demo access uses the real seeded accounts (see prisma/seed.ts).
+const demoCredentials: Record<DemoRole, { email: string; password: string }> = {
+  admin: { email: 'admin@codecraft.dev', password: 'admin123' },
+  user: { email: 'sam@codecraft.dev', password: 'user123' },
 };
 
 export default function LoginPage() {
   const router = useRouter();
-  const { login, isAuthenticated, isLoading, isTokenExpired, logout } = useAuthStore();
+  const { login, isAuthenticated, hasHydrated } = useAuthStore();
   const [error, setError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [pending, setPending] = useState<DemoRole | null>(null);
-  const sessionExpired = isAuthenticated && isTokenExpired();
 
   useEffect(() => {
-    if (isLoading) return;
-    if (sessionExpired) {
-      logout();
-      return;
-    }
+    if (!hasHydrated) return;
     if (isAuthenticated) router.replace('/template/dashboard');
-  }, [isAuthenticated, isLoading, logout, router, sessionExpired]);
+  }, [hasHydrated, isAuthenticated, router]);
 
   const form = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
     defaultValues: { email: '', password: '' },
   });
 
-  const quickLogin = (role: DemoRole) => {
+  const quickLogin = async (role: DemoRole) => {
     setError(null);
     setPending(role);
-    const user = demoUsers[role];
-    // Brief delay so the sign-in state is felt, then seed the session directly.
-    window.setTimeout(() => {
-      login(user, `demo-token-${role}`, Date.now() + 24 * 60 * 60 * 1000);
+    try {
+      const { user } = await authService.login(demoCredentials[role]);
+      login(user);
       router.replace('/template/dashboard');
-    }, 550);
+    } catch (err: unknown) {
+      setError((err as { message?: string })?.message || 'Sign-in failed');
+      setPending(null);
+    }
   };
 
   const onSubmit = async (data: LoginFormValues) => {
     setError(null);
     try {
       const response = await authService.login(data);
-      login(response.user, response.accessToken, response.expiresAt);
+      login(response.user);
       router.replace('/template/dashboard');
     } catch (err: unknown) {
       const message = (err as { message?: string })?.message || 'Invalid email or password';
@@ -93,7 +76,7 @@ export default function LoginPage() {
     }
   };
 
-  if (isLoading || (isAuthenticated && !sessionExpired)) {
+  if (!hasHydrated || isAuthenticated) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
@@ -264,15 +247,6 @@ export default function LoginPage() {
               </div>
             </Field>
 
-            <div className="flex justify-end">
-              <Link
-                href="/forgot-password"
-                className="font-mono text-xs text-[var(--lg-muted)] transition-colors hover:text-[var(--lg-copper)]"
-              >
-                Forgot password?
-              </Link>
-            </div>
-
             <button
               type="submit"
               disabled={form.formState.isSubmitting || pending !== null}
@@ -282,16 +256,6 @@ export default function LoginPage() {
               Sign in
             </button>
           </form>
-
-          <p
-            className={`${s.rise} mt-6 text-center text-sm text-[var(--lg-muted)]`}
-            style={{ '--lg-delay': '320ms' } as React.CSSProperties}
-          >
-            New here?{' '}
-            <Link href="/register" className="font-medium text-[var(--lg-copper)] hover:underline">
-              Create an account
-            </Link>
-          </p>
         </div>
       </div>
     </div>

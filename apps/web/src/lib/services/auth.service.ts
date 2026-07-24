@@ -1,14 +1,14 @@
 /**
- * Auth Service
- * Handles authentication API calls
+ * Auth Service — cookie-based auth API calls.
+ * Tokens are set/cleared by the server as httpOnly cookies; these methods only
+ * exchange the user payload.
  */
 
 import { apiClient } from './api-client';
 import {
-    LoginPayload,
-    RegisterPayload,
     BackendLoginResponse,
-    BackendUser,
+    BackendMeResponse,
+    LoginPayload,
     LoginResponse,
     transformUser,
 } from './auth.types';
@@ -16,32 +16,21 @@ import {
 class AuthService {
     async login(payload: LoginPayload): Promise<LoginResponse> {
         const response = await apiClient.post<BackendLoginResponse>('/auth/login', payload);
-        return {
-            user: transformUser(response.user),
-            accessToken: response.accessToken,
-            expiresAt: response.expiresAt,
-        };
+        return { user: transformUser(response.user), expiresAt: response.expiresAt };
     }
 
-    async register(payload: RegisterPayload): Promise<LoginResponse> {
-        const response = await apiClient.post<BackendLoginResponse>('/auth/register', payload);
-        return {
-            user: transformUser(response.user),
-            accessToken: response.accessToken,
-            expiresAt: response.expiresAt,
-        };
-    }
-
+    /** Establish/refresh the session from the cookie. `noRedirect` so a probe on a
+     *  logged-out visitor bounces via the client guard, not a hard reload. */
     async getProfile() {
-        const backendUser = await apiClient.get<BackendUser>('/auth/me');
-        return transformUser(backendUser);
+        const response = await apiClient.get<BackendMeResponse>('/auth/me', { noRedirect: true });
+        return transformUser(response.user);
     }
 
     async logout(): Promise<void> {
         try {
-            await apiClient.post('/auth/logout');
+            await apiClient.post('/auth/logout', undefined, { skipAuth: true });
         } catch {
-            // Ignore logout errors
+            // Ignore — cookies are cleared server-side regardless.
         }
     }
 }

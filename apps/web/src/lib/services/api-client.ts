@@ -1,6 +1,8 @@
 /**
- * API Client for making HTTP requests
- * Handles authentication, error handling, and automatic 401 redirect
+ * API Client for making HTTP requests.
+ * Auth is cookie-based (httpOnly access + refresh) — every request sends
+ * credentials; on a 401 it silently refreshes once and retries, then gives up
+ * and redirects to /login.
  */
 
 type RequestMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -8,7 +10,10 @@ type RequestMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 interface RequestOptions {
     headers?: Record<string, string>;
     params?: Record<string, string>;
+    /** Skip the auto refresh-and-retry on 401 (e.g. the refresh call itself). */
     skipAuth?: boolean;
+    /** On unrecoverable 401, throw instead of hard-redirecting to /login (e.g. the /auth/me probe). */
+    noRedirect?: boolean;
 }
 
 interface ApiError {
@@ -19,21 +24,15 @@ interface ApiError {
 
 class ApiClient {
     private baseUrl: string;
+    private refreshInFlight: Promise<boolean> | null = null;
 
     constructor(baseUrl: string = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000') {
         this.baseUrl = baseUrl;
     }
 
-    private getAuthToken(): string | null {
-        if (typeof window === 'undefined') return null;
-        return localStorage.getItem('authToken');
-    }
-
     private clearAuthAndRedirect(): void {
         if (typeof window === 'undefined') return;
-        localStorage.removeItem('authToken');
-        // Clear zustand persisted state
-        localStorage.removeItem('auth-storage');
+        localStorage.removeItem('auth-storage'); // clear zustand-persisted user
         window.location.href = '/login';
     }
 
@@ -49,27 +48,36 @@ class ApiClient {
         return url.toString();
     }
 
+    /** Attempt a single cookie refresh; de-duped so concurrent 401s share one call. */
+    private tryRefresh(): Promise<boolean> {
+        if (!this.refreshInFlight) {
+            this.refreshInFlight = fetch(this.buildUrl('/auth/refresh'), {
+                method: 'POST',
+                credentials: 'include',
+                headers: { 'Content-Type': 'application/json' },
+            })
+                .then((r) => r.ok)
+                .catch(() => false)
+                .finally(() => {
+                    this.refreshInFlight = null;
+                });
+        }
+        return this.refreshInFlight;
+    }
+
     private async request<T>(
         method: RequestMethod,
         path: string,
         data?: unknown,
-        options: RequestOptions = {}
+        options: RequestOptions = {},
+        isRetry = false
     ): Promise<T> {
-        const token = this.getAuthToken();
         const headers: Record<string, string> = {
             'Content-Type': 'application/json',
             ...options.headers,
         };
 
-        if (token && !options.skipAuth) {
-            headers['Authorization'] = `Bearer ${token}`;
-        }
-
-        const config: RequestInit = {
-            method,
-            headers,
-        };
-
+        const config: RequestInit = { method, headers, credentials: 'include' };
         if (data && method !== 'GET') {
             config.body = JSON.stringify(data);
         }
@@ -77,10 +85,13 @@ class ApiClient {
         const url = this.buildUrl(path, options.params);
         const response = await fetch(url, config);
 
-        // Handle 401 Unauthorized - redirect to login
+        // 401 → silently refresh once and retry; otherwise the session is gone.
         if (response.status === 401 && !options.skipAuth) {
-            this.clearAuthAndRedirect();
-            throw { message: 'Session expired', status: 401 };
+            if (!isRetry && (await this.tryRefresh())) {
+                return this.request<T>(method, path, data, options, true);
+            }
+            if (!options.noRedirect) this.clearAuthAndRedirect();
+            throw { message: 'Session expired', status: 401 } as ApiError;
         }
 
         if (!response.ok) {
