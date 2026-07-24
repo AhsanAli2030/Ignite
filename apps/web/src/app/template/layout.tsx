@@ -5,18 +5,21 @@
 
 'use client';
 
-import { AuthGuard, AuthProvider } from '@/components/auth';
+import { AuthProvider } from '@/components/auth';
 import { ErrorBoundary } from '@/components/common';
 import { AppShell } from '@/components/shell/app-shell';
 
-export default function DashboardLayout({ children }: { children: React.ReactNode }) {
+/**
+ * /template is the PUBLIC design showcase — no auth gate. AuthProvider still
+ * runs so a signed-in user is reflected in the shell, but visitors aren't
+ * redirected. The real, gated app lives under /home.
+ */
+export default function TemplateLayout({ children }: { children: React.ReactNode }) {
   return (
     <AuthProvider>
-      <AuthGuard>
-        <AppShell>
-          <ErrorBoundary>{children}</ErrorBoundary>
-        </AppShell>
-      </AuthGuard>
+      <AppShell>
+        <ErrorBoundary>{children}</ErrorBoundary>
+      </AppShell>
     </AuthProvider>
   );
 }

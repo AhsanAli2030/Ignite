@@ -62,8 +62,8 @@ function CartButton() {
 
 function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
-  const roles = useAuthStore((s) => s.user?.roles ?? []);
-  const sections = React.useMemo(() => getMenuSectionsForRoles(roles), [roles]);
+  // /template is a public design showcase — show every section regardless of auth.
+  const sections = React.useMemo(() => getMenuSectionsForRoles(['ADMIN', 'USER']), []);
   return (
     <nav className="flex flex-col gap-6">
       {sections.map((section) => (
