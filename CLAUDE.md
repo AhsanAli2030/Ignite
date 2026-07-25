@@ -4,6 +4,7 @@
 - No implementation of a UI-bearing module before its UI Contract exists in the spec.
 - No TDD / per-step tests during implementation: behavior is already validated against mock data during prototyping. Optimize for speed; skip writing tests unless explicitly requested.
 - **Repo layout.** `apps/{web,api}` is the **real product** — slimmed to the `/home` app + auth only. The full design showcase (dashboards, tables, forms, ERD, eCommerce, …) lives as a **standalone reference app** in `template/{web,api}` on its own ports + `template_db`. Lift patterns/components FROM the template; don't rebuild them.
+- **Modules install via `modctl`, not by hand.** Vertical-slice modules (eCommerce, …) are defined by a manifest at `template/modules/<name>.config.ts` and installed into `apps/` with `bun run module:install <name>` / removed with `bun run module:remove <name>` (`module:list`, `module:doctor <name>` too). It copies the module's files + wires its pins via codemod, so the manual copy-and-wire drill is obsolete — reach for the tool. Full reference + "adding a new module" recipe: `tools/modctl/README.md`.
 - Frontend foundation (in both apps): Next.js app router, shadcn `components/ui`, `data-table`, tanstack-query, zod. Backend: NestJS + Prisma. Build on this kit, never rescaffold.
 - Mock seam during prototyping: fixtures + zod in `src/lib/mock/<module>/`, mock route handlers in `src/app/api/mock/<module>/`. Promotion = real NestJS endpoints replace the mock handlers; UI code does not move.
 
