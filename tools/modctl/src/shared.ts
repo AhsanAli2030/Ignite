@@ -51,15 +51,19 @@ export async function ensureShared(uses: string[], opts: { dry?: boolean } = {})
   return { copied };
 }
 
-/** The set of shared libs referenced by the chassis + all currently-installed modules. */
-async function referencedLibs(): Promise<Set<string>> {
+/**
+ * The set of shared libs referenced by the chassis + all currently-installed
+ * modules, skipping any module in `exclude` (the one being removed — so a dry
+ * plan reports GC as-if-removed even while its files are still on disk).
+ */
+async function referencedLibs(exclude: Set<string>): Promise<Set<string>> {
   const refs = new Set<string>();
   const add = async (uses: string[]): Promise<void> => {
     for (const lib of await resolve(uses)) refs.add(lib);
   };
   await add((await loadModule('chassis')).uses);
   for (const name of listModuleNames()) {
-    if (name === 'chassis') continue;
+    if (name === 'chassis' || exclude.has(name)) continue;
     const m = await loadModule(name);
     if (isInstalled(m)) await add(m.uses);
   }
@@ -68,10 +72,14 @@ async function referencedLibs(): Promise<Set<string>> {
 
 /**
  * Delete libs in the closure of `removedUses` that no remaining referent needs.
- * Call AFTER the removed module's files are gone so it isn't counted as a referent.
+ * Pass `exclude: [name]` for the module being removed so it isn't counted as a
+ * referent (needed for dry plans; harmless once its files are already gone).
  */
-export async function gc(removedUses: string[], opts: { dry?: boolean } = {}): Promise<{ collected: string[]; kept: string[] }> {
-  const refs = await referencedLibs();
+export async function gc(
+  removedUses: string[],
+  opts: { dry?: boolean; exclude?: string[] } = {},
+): Promise<{ collected: string[]; kept: string[] }> {
+  const refs = await referencedLibs(new Set(opts.exclude ?? []));
   const collected: string[] = [];
   const kept: string[] = [];
   for (const name of await resolve(removedUses)) {

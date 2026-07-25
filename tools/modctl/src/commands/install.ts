@@ -13,6 +13,7 @@ import { isTreeClean } from '../git';
 import { ensureShared, resolve } from '../shared';
 import { copyFiles } from '../copy';
 import { applyPins } from '../codemod';
+import { describePins } from '../describe';
 import type { CommandOpts } from './types';
 
 export async function runInstall(name: string, opts: CommandOpts = {}): Promise<number> {
@@ -63,18 +64,6 @@ export async function runInstall(name: string, opts: CommandOpts = {}): Promise<
   for (const w of summary.warnings) console.log(`  ! ${w}`);
   console.log('  → Restart your dev servers (web + api) to pick up the changes.');
   return 0;
-}
-
-function describePins(manifest: Awaited<ReturnType<typeof loadModule>>): string[] {
-  const p = manifest.pins;
-  const out: string[] = [];
-  for (const x of p.identity ?? []) out.push(`identity  ${x.model}.${x.field} ${x.type}`);
-  for (const x of p.apiModules ?? []) out.push(`apiModule ${x.name}`);
-  for (const x of p.nav ?? []) out.push(`nav       ${x.export} → ${x.into}`);
-  for (const x of p.seed ?? []) out.push(`seed      ${x.name}`);
-  for (const x of p.roles ?? []) out.push(`role      ${x}`);
-  for (const x of p.env ?? []) out.push(`env       ${x.key} (${x.scope})`);
-  return out.length ? out : ['(none)'];
 }
 
 async function prisma(scripts: string[]): Promise<void> {

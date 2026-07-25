@@ -1,0 +1,90 @@
+/**
+ * `modctl remove <module>` — the inverse of install, in reverse order:
+ *   revertPins → deleteFiles → gc(shared) → prisma db push --accept-data-loss
+ *   → prune SQL (clean rows the seed added to shared tables) → safe-floor refresh.
+ *
+ * --dry prints the reverse plan and changes nothing. --force skips the
+ * not-installed and dirty-tree guards. The destructive `db push` inherits the
+ * caller's PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION — remove never sets it.
+ */
+import { execa } from 'execa';
+import { join } from 'node:path';
+import { loadModule, isInstalled, APPS } from '../manifests';
+import { isTreeClean } from '../git';
+import { gc } from '../shared';
+import { deleteFiles } from '../copy';
+import { revertPins } from '../codemod';
+import { describePins } from '../describe';
+import type { CommandOpts } from './types';
+
+export async function runRemove(name: string, opts: CommandOpts = {}): Promise<number> {
+  const manifest = await loadModule(name);
+  const installed = isInstalled(manifest);
+
+  // ── Dry run (read-only) ────────────────────────────────────────────────────
+  if (opts.dry) {
+    const willDelete = deleteFiles(manifest.files, APPS, { dry: true }).files;
+    const { collected, kept } = await gc(manifest.uses, { dry: true, exclude: [name] });
+    console.log(`remove ${name} — plan (dry run, nothing changed)`);
+    if (!installed) console.log('  note: not currently installed');
+    console.log('\n  revert pins:');
+    for (const line of describePins(manifest)) console.log(`    ${line}`);
+    console.log(`  files to delete: ${willDelete.length}`);
+    for (const f of willDelete) console.log(`    - ${f}`);
+    console.log(`  shared GC: collect [${collected.join(', ') || '—'}]  keep [${kept.join(', ')}]`);
+    console.log('  db: prisma db push --accept-data-loss (in apps/api)');
+    if (manifest.pins.prune?.length) {
+      console.log('  prune SQL:');
+      for (const sql of manifest.pins.prune) console.log(`    ${sql}`);
+    }
+    console.log('\n  then: restart your dev servers.');
+    return 0;
+  }
+
+  // ── Preflight ──────────────────────────────────────────────────────────────
+  if (!installed && !opts.force) {
+    console.error(`✗ ${name} is not installed.`);
+    return 1;
+  }
+  if (!opts.force && !(await isTreeClean(['apps']))) {
+    console.error('✗ apps/ has uncommitted changes. Commit them first, or pass --force.');
+    return 1;
+  }
+
+  // ── Execute ────────────────────────────────────────────────────────────────
+  console.log(`remove ${name}\n`);
+  const summary = revertPins(manifest.pins, { apps: APPS });
+  for (const change of summary.changes) console.log(`  pin:    ${change}`);
+
+  const { files, dirs } = deleteFiles(manifest.files, APPS);
+  console.log(`  files:  deleted ${files.length} (+${dirs.length} empty dir(s))`);
+
+  const { collected } = await gc(manifest.uses, { exclude: [name] });
+  console.log(`  shared: ${collected.length ? `collected ${collected.join(', ')}` : 'none collectible'}`);
+
+  console.log('\n  db: prisma db push --accept-data-loss …');
+  await execa('bunx', ['prisma', 'db', 'push', '--accept-data-loss'], {
+    cwd: join(APPS, 'api'),
+    stdio: 'inherit',
+  });
+  await runPrune(manifest.pins.prune ?? []);
+
+  console.log(`\n✓ removed ${name}.`);
+  console.log('  → Restart your dev servers (web + api) to pick up the changes.');
+  return 0;
+}
+
+/** Run the prune statements through the app's own Prisma adapter (same wiring as seed.ts). */
+async function runPrune(statements: string[]): Promise<void> {
+  if (!statements.length) return;
+  console.log(`  prune:  ${statements.length} statement(s) …`);
+  const script = [
+    "import 'dotenv/config';",
+    "import { PrismaClient } from '@prisma/client';",
+    "import { createPrismaAdapter } from './src/prisma/create-prisma-adapter';",
+    'const prisma = new PrismaClient({ adapter: createPrismaAdapter() });',
+    `for (const sql of ${JSON.stringify(statements)}) await prisma.$executeRawUnsafe(sql);`,
+    'await prisma.$disconnect();',
+  ].join('\n');
+  await execa('bun', ['-e', script], { cwd: join(APPS, 'api'), stdio: 'inherit' });
+}
