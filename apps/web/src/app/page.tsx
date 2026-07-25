@@ -18,7 +18,7 @@ export default function RootPage() {
     if (!hasHydrated) return;
     // Persisted state may be stale; if authenticated we land on the template,
     // where AuthProvider revalidates against the cookie via /auth/me.
-    router.replace(isAuthenticated ? '/home' : '/login');
+    router.replace(isAuthenticated ? '/admin/users' : '/login');
   }, [hasHydrated, isAuthenticated, router]);
 
   return (

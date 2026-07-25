@@ -43,7 +43,7 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (!hasHydrated) return;
-    if (isAuthenticated) router.replace('/home');
+    if (isAuthenticated) router.replace('/admin/users');
   }, [hasHydrated, isAuthenticated, router]);
 
   const form = useForm<LoginFormValues>({
@@ -57,7 +57,7 @@ export default function LoginPage() {
     try {
       const { user } = await authService.login(demoCredentials[role]);
       login(user);
-      router.replace('/home');
+      router.replace('/admin/users');
     } catch (err: unknown) {
       setError((err as { message?: string })?.message || 'Sign-in failed');
       setPending(null);
@@ -69,7 +69,7 @@ export default function LoginPage() {
     try {
       const response = await authService.login(data);
       login(response.user);
-      router.replace('/home');
+      router.replace('/admin/users');
     } catch (err: unknown) {
       const message = (err as { message?: string })?.message || 'Invalid email or password';
       setError(message);

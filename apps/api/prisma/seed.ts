@@ -24,6 +24,7 @@ async function main() {
     });
     console.log(`Seeded ${u.role.padEnd(5)} ${u.email}`);
   }
+
 }
 
 main()

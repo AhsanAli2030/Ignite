@@ -1,3 +1,5 @@
+export { moduleNav, headerActions } from './modules.registry';
+export { getSectionsForRoles, type NavSection, type NavItem } from './nav.types';
 export {
   themePresets,
   themePresetKeys,
