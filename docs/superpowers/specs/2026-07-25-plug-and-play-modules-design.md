@@ -166,6 +166,33 @@ pins → migrate+seed → run.
 4. The eCommerce install was only *copy + 3 pins + migrate*.
 5. Following the **Remove** checklist leaves `apps/` clean (back to chassis + auth).
 
+## Module lifecycle
+
+The contract supports the full lifecycle; each operation is just the pins applied
+forward or backward — no bespoke machinery per operation:
+
+- **Install** — copy the slice + connect pins + migrate (per `INTEGRATION.md`).
+- **Iterate** — after install, the module's code in `apps/` is ordinary product
+  code; edit it in place with the normal dev loop. Schema changes = edit the
+  module's `.prisma` + `prisma:push`. No re-copy needed.
+- **Add another** — repeat Install for module B. The dependency rule guarantees B
+  cannot entangle with A, so installs and removals stay independent.
+- **Remove** — follow the `INTEGRATION.md` reverse steps: delete the module's
+  namespace, disconnect its pins (auth back-relation, `AppModule` import, nav
+  registry line), drop its tables. Leaves `apps/` at chassis + auth.
+
+**template ↔ apps relationship — snapshot, not a live link.** Copy is a one-time
+snapshot. After install, the `apps/` copy is the **source of truth for the
+product** and evolves freely; `template/` stays the pristine catalog reference.
+The two are **not auto-synced** — promoting an `apps/` improvement back into the
+catalog, or pulling a catalog update into an already-installed module, is a
+manual backport (out of scope here). This is deliberate: `apps/` is the
+production app, not a regenerated artifact.
+
+Only two lifecycle operations require build work in this spec: **Install** and
+**Remove** (both proven on eCommerce). *Iterate* is the normal dev loop; *add
+another module* is repeating Install (each new module is its own later spec).
+
 ## Scope
 
 **In scope:** the module contract; the chassis (module zero) built in `apps/`;
