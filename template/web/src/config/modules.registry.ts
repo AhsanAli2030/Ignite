@@ -9,6 +9,10 @@
 import type { ComponentType } from 'react';
 import { menuConfig } from './menu.config';
 import type { NavSection } from './nav.types';
+import { ecommerceNav } from '@/components/ecommerce/ecommerce.nav';
+import { CartAction } from '@/components/ecommerce/cart-action';
 
-export const moduleNav: NavSection[] = menuConfig.sections;
-export const headerActions: ComponentType[] = [];
+// Template catalog: the built-in showcase nav plus the installed eCommerce
+// module's section + cart header action (the nav pin, demonstrated here).
+export const moduleNav: NavSection[] = [...menuConfig.sections, ecommerceNav];
+export const headerActions: ComponentType[] = [CartAction];
