@@ -39,25 +39,26 @@ interface Props {
   onOpenChange: (open: boolean) => void;
   isAdmin: boolean;
   employeeOptions: SelectOption[];
-  currentEmployeeId: string;
   onCreateMany: (records: AttendanceRecordInput[]) => Promise<void>;
 }
 
-export function QuickEntryDialog({ open, onOpenChange, isAdmin, employeeOptions, currentEmployeeId, onCreateMany }: Props) {
+export function QuickEntryDialog({ open, onOpenChange, isAdmin, employeeOptions, onCreateMany }: Props) {
   // Fresh fields every open: parent mounts this only while open (see AttendanceContent),
   // so initial state is the reset — no effect needed.
-  const [employeeId, setEmployeeId] = useState(currentEmployeeId);
+  // D3: employeeId is admin-only; non-admins omit it and the server scopes to their own profile.
+  const [employeeId, setEmployeeId] = useState('');
   const [date, setDate] = useState('2026-07-18');
   const [presetId, setPresetId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const preset = PRESETS.find((p) => p.id === presetId);
+  const needsEmployee = isAdmin && !employeeId;
 
   const confirm = async () => {
-    if (!preset || !employeeId) return;
+    if (!preset || needsEmployee) return;
     setBusy(true);
     try {
-      await onCreateMany(preset.rows.map((r) => ({ employeeId, date, ...r })));
+      await onCreateMany(preset.rows.map((r) => ({ ...(isAdmin && employeeId ? { employeeId } : {}), date, ...r })));
       onOpenChange(false);
     } finally {
       setBusy(false);
@@ -127,7 +128,7 @@ export function QuickEntryDialog({ open, onOpenChange, isAdmin, employeeOptions,
 
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button type="button" disabled={!preset || !employeeId || busy} onClick={confirm}>
+          <Button type="button" disabled={!preset || needsEmployee || busy} onClick={confirm}>
             {busy ? 'Adding…' : 'Add records'}
           </Button>
         </DialogFooter>

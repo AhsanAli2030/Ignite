@@ -30,6 +30,16 @@ export function useEmployeeOptions(enabled = true) {
   });
 }
 
+/** D4: chassis Users without an employee profile yet — feeds the employee form's user picker. */
+export function useAvailableUsers(enabled = true) {
+  return useQuery({
+    queryKey: ['available-users'],
+    queryFn: () => employeesService.availableUsers(),
+    staleTime: 60 * 1000,
+    enabled,
+  });
+}
+
 export function useEmployeeMutations() {
   const qc = useQueryClient();
   const onSuccess = () => qc.invalidateQueries({ queryKey: ['employees'] });

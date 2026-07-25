@@ -48,7 +48,7 @@ export const TYPE_LABELS: Record<AttendanceType, string> = {
   PROBATION_LEAVE_SHORT: 'Short leave (probation)',
 };
 
-export const roleSchema = z.enum(['ADMIN', 'EMPLOYEE']);
+export const roleSchema = z.enum(['ADMIN', 'USER']);
 
 export const employeeSchema = z.object({
   id: z.string(),
@@ -63,11 +63,16 @@ export const employeeSchema = z.object({
 });
 export type Employee = z.infer<typeof employeeSchema>;
 
-/** Create/update payload for an employee. */
+/**
+ * Create/update payload for an employee (D4: link-to-existing). Mirrors the backend
+ * CreateEmployeeDto — an existing chassis `userId` + employment fields only; email/role
+ * live on the auth User and are never set here. `userId` is required at create (enforced by
+ * the form) and omitted on update (the link is fixed), so it's optional in the shared type —
+ * updates flow through `Partial<EmployeeInput>`.
+ */
 export const employeeInputSchema = z.object({
+  userId: z.string().min(1, 'User is required').optional(),
   name: z.string().min(1, 'Name is required'),
-  email: z.string().email('Invalid email'),
-  role: roleSchema,
   joinedOn: z.string().min(1, 'Join date is required'),
   confirmedOn: z.string().nullable().optional(),
   committedDailyMinutes: z.number().int().positive().nullable().optional(),
@@ -91,7 +96,8 @@ export const attendanceRecordSchema = z.object({
 export type AttendanceRecord = z.infer<typeof attendanceRecordSchema>;
 
 export const attendanceRecordInputSchema = z.object({
-  employeeId: z.string().min(1, 'Employee is required'),
+  // D3: optional — admins target any employee; non-admins omit it and the server forces their own.
+  employeeId: z.string().optional(),
   date: z.string().min(1, 'Date is required'),
   checkIn: z.string().min(1, 'Check-in is required'), // HH:MM local
   checkOut: z.string().min(1, 'Check-out is required'), // HH:MM local

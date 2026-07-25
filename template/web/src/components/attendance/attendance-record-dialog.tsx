@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -18,41 +18,62 @@ import type { AttendanceRecordRow, SelectOption } from './attendance.service';
 import type { AttendanceRecordInput } from '@/lib/attendance/schemas';
 
 // No cross-field time check — check-out ≤ check-in is saved and flagged, not blocked (FR-A14).
-const formSchema = z.object({
-  employeeId: z.string().min(1, 'Employee is required'),
-  date: z.string().min(1, 'Date is required'),
-  type: z.string().min(1),
-  checkIn: z.string().min(1, 'Required'),
-  checkOut: z.string().min(1, 'Required'),
-  description: z.string().optional(),
-});
-type FormValues = z.infer<typeof formSchema>;
+interface FormValues {
+  employeeId?: string;
+  date: string;
+  type: string;
+  checkIn: string;
+  checkOut: string;
+  description?: string;
+}
 
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   isAdmin: boolean;
   employeeOptions: SelectOption[];
-  currentEmployeeId: string;
   record?: AttendanceRecordRow | null;
   onSubmit: (data: AttendanceRecordInput) => Promise<void>;
 }
 
 export function AttendanceRecordDialog({
-  open, onOpenChange, isAdmin, employeeOptions, currentEmployeeId, record, onSubmit,
+  open, onOpenChange, isAdmin, employeeOptions, record, onSubmit,
 }: Props) {
+  // D3: admins pick an employee; non-admins omit it and the server scopes to their own profile.
+  // The object shape is constant (employeeId optional) so the resolved type stays FormValues; the
+  // admin-only requirement is enforced via superRefine (doesn't alter the inferred type).
+  const formSchema = useMemo(
+    () =>
+      z
+        .object({
+          employeeId: z.string().optional(),
+          date: z.string().min(1, 'Date is required'),
+          type: z.string().min(1),
+          checkIn: z.string().min(1, 'Required'),
+          checkOut: z.string().min(1, 'Required'),
+          description: z.string().optional(),
+        })
+        .superRefine((val, ctx) => {
+          if (isAdmin && !val.employeeId) {
+            ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['employeeId'], message: 'Employee is required' });
+          }
+        }),
+    [isAdmin],
+  );
+
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
-    defaultValues: toForm(record, currentEmployeeId),
+    defaultValues: toForm(record),
   });
 
   useEffect(() => {
-    if (open) form.reset(toForm(record, currentEmployeeId));
-  }, [open, record, currentEmployeeId, form]);
+    if (open) form.reset(toForm(record));
+  }, [open, record, form]);
 
   const submit = async (v: FormValues) => {
     await onSubmit({
-      employeeId: v.employeeId,
+      // D3: only admins send employeeId; the server forces a non-admin's own employee.
+      ...(isAdmin && v.employeeId ? { employeeId: v.employeeId } : {}),
       date: v.date,
       type: v.type as AttendanceRecordInput['type'],
       checkIn: v.checkIn,
@@ -145,9 +166,9 @@ export function AttendanceRecordDialog({
   );
 }
 
-function toForm(r: AttendanceRecordRow | null | undefined, currentEmployeeId: string): FormValues {
+function toForm(r: AttendanceRecordRow | null | undefined): FormValues {
   return {
-    employeeId: r?.employeeId ?? currentEmployeeId,
+    employeeId: r?.employeeId ?? '',
     date: r?.date ?? '2026-07-18',
     type: r?.type ?? 'OFFICE',
     checkIn: r ? wallClock(r.checkIn) : '09:00',

@@ -16,6 +16,9 @@ import type {
 export type AttendanceRecordRow = AttendanceRecord & { invalidReason: string | null };
 export type SelectOption = { label: string; value: string };
 
+/** D4: a chassis User with no employee profile yet — the pool the create form's user picker draws from. */
+export type AvailableUser = { id: string; name: string; email: string; role: string };
+
 /** Stringify defined filter values for apiClient's `params` option (Record<string, string>). */
 function strParams(params: object): Record<string, string> {
   const out: Record<string, string> = {};
@@ -36,6 +39,7 @@ export const employeesService = {
   list: (f: EmployeeFilters = {}) =>
     apiClient.get<PaginatedResponse<Employee>>('/attendance/employees', { params: strParams(f) }),
   options: () => apiClient.get<SelectOption[]>('/attendance/employees/options'),
+  availableUsers: () => apiClient.get<AvailableUser[]>('/attendance/employees/available-users'),
   create: (data: EmployeeInput) => apiClient.post<Employee>('/attendance/employees', data),
   update: (id: string, data: Partial<EmployeeInput>) => apiClient.patch<Employee>(`/attendance/employees/${id}`, data),
   remove: (id: string) => apiClient.delete<void>(`/attendance/employees/${id}`),

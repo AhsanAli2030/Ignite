@@ -37,7 +37,8 @@ const ALL = '__all__';
 export function AttendanceContent() {
   const user = useAuthStore((s) => s.user);
   const isAdmin = user?.roles?.includes('ADMIN') ?? false;
-  const currentEmployeeId = user?.id ?? '';
+  // D3: no client-side employee id — User.id ≠ Employee.id under link-to-existing. For non-admins the
+  // dialogs omit employeeId entirely and the server resolves the employee from the session.
 
   const [filters, setFilters] = useState<RecordFilters>({});
   const [view, setView] = useState<'records' | 'byday'>('records');
@@ -250,7 +251,6 @@ export function AttendanceContent() {
         onOpenChange={(o) => !o && editModal.close()}
         isAdmin={isAdmin}
         employeeOptions={employeeOptions}
-        currentEmployeeId={currentEmployeeId}
         record={editModal.mode === 'edit' ? editModal.data : null}
         onSubmit={saveSingle}
       />
@@ -260,7 +260,6 @@ export function AttendanceContent() {
           onOpenChange={setQuickOpen}
           isAdmin={isAdmin}
           employeeOptions={employeeOptions}
-          currentEmployeeId={currentEmployeeId}
           onCreateMany={createMany}
         />
       )}
