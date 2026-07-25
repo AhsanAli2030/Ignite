@@ -13,7 +13,7 @@ const BUCKET_STYLE: Record<string, string> = {
   office: 'border-info text-info',
   home: 'border-success text-success',
   break: 'border-muted-foreground text-muted-foreground',
-  leave: 'border-attention text-attention',
+  leave: 'border-warning text-warning',
 };
 
 interface Actions {

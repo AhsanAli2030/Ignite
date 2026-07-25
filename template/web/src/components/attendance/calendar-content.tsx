@@ -161,7 +161,7 @@ export function CalendarContent() {
 function DayCell({ day, editable, onClick }: { day: CalendarDay; editable: boolean; onClick: () => void }) {
   const dayNum = Number(day.date.slice(8));
   const state = day.holidayName ? 'holiday' : day.isWorkingDay ? 'working' : 'off';
-  const accent = state === 'holiday' ? 'border-l-attention' : state === 'working' ? 'border-l-success' : 'border-l-transparent';
+  const accent = state === 'holiday' ? 'border-l-warning' : state === 'working' ? 'border-l-success' : 'border-l-transparent';
   return (
     <button
       type="button"
@@ -182,7 +182,7 @@ function DayCell({ day, editable, onClick }: { day: CalendarDay; editable: boole
         <span className="mt-1 inline-block text-[12px] tabular-nums text-muted-foreground">{formatMinutes(day.expectedMinutes ?? 480)}</span>
       )}
       {state === 'holiday' && (
-        <span className="mt-1 line-clamp-2 text-[12px] font-medium text-attention">{day.holidayName}</span>
+        <span className="mt-1 line-clamp-2 text-[12px] font-medium text-warning">{day.holidayName}</span>
       )}
       {state === 'off' && <span className="mt-1 inline-block text-[12px] text-muted-foreground">Off</span>}
     </button>

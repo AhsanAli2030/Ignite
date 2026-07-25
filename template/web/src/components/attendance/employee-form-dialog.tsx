@@ -99,7 +99,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, onSubmit }: P
                   <div className="mt-3 text-[16px] font-bold">{v.name || 'New employee'}</div>
                   <div className="mt-1.5 flex items-center gap-1.5">
                     <Badge variant={v.role === 'ADMIN' ? 'default' : 'secondary'}>{v.role}</Badge>
-                    <Badge variant={probation ? 'attention' : 'success'}>
+                    <Badge className={probation ? 'bg-warning-soft text-warning' : 'bg-success-soft text-success'}>
                       {probation ? 'Probation' : 'Confirmed'}
                     </Badge>
                   </div>

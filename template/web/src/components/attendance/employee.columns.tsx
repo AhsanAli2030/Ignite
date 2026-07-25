@@ -69,7 +69,7 @@ export function getEmployeeColumns({ onEdit, onDelete }: Actions): ColumnDef<Emp
       cell: ({ row }) => {
         const e = row.original;
         return isProbation(e) ? (
-          <Badge variant="attention">Probation</Badge>
+          <Badge className="bg-warning-soft text-warning">Probation</Badge>
         ) : (
           <span className="text-[13px] text-muted-foreground">Confirmed {e.confirmedOn}</span>
         );
