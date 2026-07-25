@@ -15,7 +15,6 @@ import { Bell, ChevronDown, GitBranch, LogOut, Menu, Moon, PanelLeft, PanelLeftC
 import { Button } from '@/components/ui/button';
 import { useMounted } from '@/lib/hooks';
 import { authService } from '@/lib/services/auth.service';
-import { CartSheet } from './cart-sheet';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -24,7 +23,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { getMenuSectionsForRoles } from '@/config';
+import { getSectionsForRoles, moduleNav, headerActions } from '@/config';
 import { useAuthStore } from '@/lib/stores';
 import s from './shell.module.css';
 
@@ -42,10 +41,17 @@ const statusBar = {
 /** Shared hover treatment for the shell's ghost icon buttons — on-brand copper tint. */
 const ghostHover = 'text-muted-foreground rounded-lg hover:bg-primary-soft hover:text-foreground';
 
+// Stable module-level default so the store selector never returns a fresh array
+// (a new array each render trips useSyncExternalStore's snapshot-cache guard).
+const SHOWCASE_ROLES = ['ADMIN', 'USER'];
+
 function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
-  // /template is a public design showcase — show every section regardless of auth.
-  const sections = React.useMemo(() => getMenuSectionsForRoles(['ADMIN', 'USER']), []);
+  // Nav comes from the module registry, filtered by the signed-in user's roles.
+  // The public showcase defaults to all roles when there is no session.
+  const userRoles = useAuthStore((state) => state.user?.roles);
+  const roles = userRoles ?? SHOWCASE_ROLES;
+  const sections = React.useMemo(() => getSectionsForRoles(moduleNav, roles), [roles]);
   return (
     <nav className="flex flex-col gap-6">
       {sections.map((section) => (
@@ -184,7 +190,9 @@ function TopBar({ railCollapsed, onToggleRail }: { railCollapsed: boolean; onTog
           <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-primary" />
         </Button>
 
-        <CartSheet triggerClassName={ghostHover} />
+        {headerActions.map((Action, i) => (
+          <Action key={i} />
+        ))}
 
         <Button
           variant="ghost"
