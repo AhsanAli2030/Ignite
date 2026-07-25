@@ -10,7 +10,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
-import { ChevronDown, LayoutGrid, LogOut, type LucideIcon, Menu, Moon, Sun, Users } from 'lucide-react';
+import { ChevronDown, LayoutGrid, LogOut, type LucideIcon, Menu, Moon, PanelLeft, PanelLeftClose, Sun, Users } from 'lucide-react';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import {
@@ -142,11 +142,12 @@ function AccountMenu() {
 
 export function HomeShell({ children }: { children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = React.useState(false);
+  const [collapsed, setCollapsed] = React.useState(false);
 
   return (
     <div className="flex h-screen overflow-hidden bg-background font-sans antialiased">
-      {/* sidebar (desktop) */}
-      <aside className="hidden w-60 shrink-0 flex-col border-r border-border bg-card lg:flex">
+      {/* sidebar (desktop) — hidden when collapsed */}
+      <aside className={cn('hidden w-60 shrink-0 flex-col border-r border-border bg-card lg:flex', collapsed && 'lg:hidden')}>
         <div className="flex h-16 items-center border-b border-border px-5">
           <Brand />
         </div>
@@ -157,6 +158,23 @@ export function HomeShell({ children }: { children: React.ReactNode }) {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-16 shrink-0 items-center gap-3 border-b border-border bg-card px-4 sm:px-6">
+          {/* desktop sidebar toggle */}
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={collapsed ? 'Show menu' : 'Hide menu'}
+            onClick={() => setCollapsed((c) => !c)}
+            className="hidden text-muted-foreground hover:text-foreground lg:flex"
+          >
+            {collapsed ? <PanelLeft className="h-5 w-5" /> : <PanelLeftClose className="h-5 w-5" />}
+          </Button>
+          {/* brand reappears in the header when the sidebar is collapsed */}
+          {collapsed && (
+            <div className="hidden lg:block">
+              <Brand />
+            </div>
+          )}
+
           {/* mobile nav */}
           <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
             <SheetTrigger asChild>
