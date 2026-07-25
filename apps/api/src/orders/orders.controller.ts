@@ -38,7 +38,7 @@ export class OrdersController {
       where: { id },
       include: {
         customer: { select: { id: true, phone: true, user: { select: { firstName: true, lastName: true, email: true } } } },
-        items: { include: { product: { select: { name: true, sku: true } } } },
+        items: true,
         payment: true,
       },
     });
@@ -58,8 +58,8 @@ export class OrdersController {
       },
       items: order.items.map((i) => ({
         id: i.id,
-        productName: i.product.name,
-        sku: i.product.sku,
+        productName: i.productName, // snapshot as sold (not the live product name)
+        sku: i.sku,
         quantity: i.quantity,
         unitPriceCents: i.unitPriceCents,
         lineCents: i.unitPriceCents * i.quantity,

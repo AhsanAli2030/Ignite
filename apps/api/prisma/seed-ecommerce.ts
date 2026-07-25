@@ -78,8 +78,8 @@ export async function seedEcommerce(prisma: PrismaClient) {
     categoryId.set(c.slug, row.id);
   }
 
-  // Products → sku → { id, priceCents }
-  const productBySku = new Map<string, { id: string; priceCents: number }>();
+  // Products → sku → { id, name, priceCents }
+  const productBySku = new Map<string, { id: string; name: string; priceCents: number }>();
   for (const p of products) {
     const row = await prisma.product.upsert({
       where: { sku: p.sku },
@@ -92,7 +92,7 @@ export async function seedEcommerce(prisma: PrismaClient) {
         categoryId: categoryId.get(p.category),
       },
     });
-    productBySku.set(p.sku, { id: row.id, priceCents: row.priceCents });
+    productBySku.set(p.sku, { id: row.id, name: row.name, priceCents: row.priceCents });
   }
 
   // Every customer is the storefront profile of an auth User. Upsert the User
@@ -119,7 +119,7 @@ export async function seedEcommerce(prisma: PrismaClient) {
     const custId = customerByEmail.get(o.customer)!;
     const items = o.lines.map((l) => {
       const prod = productBySku.get(l.sku)!;
-      return { productId: prod.id, quantity: l.qty, unitPriceCents: prod.priceCents };
+      return { productId: prod.id, productName: prod.name, sku: l.sku, quantity: l.qty, unitPriceCents: prod.priceCents };
     });
     const totalCents = items.reduce((sum, i) => sum + i.unitPriceCents * i.quantity, 0);
     const placedAt = daysAgo(o.placedDaysAgo);
