@@ -17,7 +17,7 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { QuantitySelector } from '@/components/common/quantity-selector';
 import { useMounted } from '@/lib/hooks';
-import { selectCartSubtotal, useCartStore } from '@/lib/stores';
+import { selectCartSubtotal, useCartStore } from '@/components/ecommerce/cart.store';
 
 const money = (n: number) => `$${n.toFixed(2)}`;
 const FREE_SHIPPING_OVER = 100;
@@ -52,7 +52,7 @@ export function CartView() {
             Thanks for your order — a confirmation is on its way. This is a demo checkout, so no payment was taken.
           </p>
           <Button asChild variant="outline" className="mt-2">
-            <Link href="/template/apps/products">Continue shopping</Link>
+            <Link href="/ecommerce/products">Continue shopping</Link>
           </Button>
         </CardContent>
       </Card>
@@ -69,7 +69,7 @@ export function CartView() {
           <h2 className="text-lg font-semibold">Your cart is empty</h2>
           <p className="max-w-sm text-sm text-muted-foreground">Add a few products and they’ll show up here.</p>
           <Button asChild className="mt-2">
-            <Link href="/template/apps/products">Browse products</Link>
+            <Link href="/ecommerce/products">Browse products</Link>
           </Button>
         </CardContent>
       </Card>

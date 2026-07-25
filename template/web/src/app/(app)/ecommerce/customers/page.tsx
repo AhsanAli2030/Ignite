@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { DataTable } from '@/components/data-table';
-import { ecommerceService, formatCents, type ApiCustomer } from '@/lib/services';
+import { ecommerceService, formatCents, type ApiCustomer } from '@/components/ecommerce/ecommerce.service';
 import { getCustomerColumns } from './customer.columns';
 import { CustomerDetailSheet } from './customer-detail-sheet';
 

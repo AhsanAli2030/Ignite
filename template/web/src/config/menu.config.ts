@@ -85,18 +85,8 @@ export const menuConfig: MenuConfig = {
                 { id: 'crm', label: 'CRM', icon: HeartHandshake, path: '/template/dashboards/crm', roles: ALL },
             ],
         },
-        {
-            id: 'ecommerce',
-            label: 'eCommerce',
-            icon: Store,
-            items: [
-                { id: 'ecomm-dashboard', label: 'eComm Dashboard', icon: ShoppingCart, path: '/template/dashboards/ecommerce', roles: ALL },
-                { id: 'products', label: 'Products', icon: Package, path: '/template/apps/products', roles: ALL },
-                { id: 'orders', label: 'Orders', icon: ClipboardList, path: '/template/apps/orders', roles: ALL },
-                { id: 'cart', label: 'Cart', icon: ShoppingBag, path: '/template/apps/cart', roles: ALL },
-                { id: 'customers', label: 'Customers', icon: Users, path: '/template/apps/customers', roles: ALL },
-            ],
-        },
+        // eCommerce is now an installed module (see components/ecommerce/ecommerce.nav.ts,
+        // registered in modules.registry.ts) — no longer a static section here.
         {
             id: 'apps',
             label: 'Apps',

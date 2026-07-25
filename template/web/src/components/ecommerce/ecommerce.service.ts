@@ -3,7 +3,7 @@
  * (`GET /products`, `/orders`, `/customers`) that back the storefront template
  * pages. Amounts are integer cents; format at the display edge.
  */
-import { apiClient } from './api-client';
+import { apiClient } from '@/lib/services/api-client';
 
 export interface ApiProduct {
     id: string;

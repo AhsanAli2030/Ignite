@@ -4,7 +4,7 @@ import { ColumnDef } from '@tanstack/react-table';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { DataTableColumnHeader, DataTableRowActions } from '@/components/data-table';
-import { formatCents, type ApiCustomer } from '@/lib/services';
+import { formatCents, type ApiCustomer } from '@/components/ecommerce/ecommerce.service';
 import { cn } from '@/lib/utils';
 
 function initials(name: string) {

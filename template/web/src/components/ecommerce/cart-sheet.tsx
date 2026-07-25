@@ -1,7 +1,7 @@
 /**
  * Cart Sheet — the header cart icon opens a slide-in panel (shadcn Sheet,
  * right side) with the live cart: editable line items, order summary, and a
- * demo checkout. Mirrors the /template/apps/cart page but stays in context.
+ * demo checkout. Mirrors the /ecommerce/cart page but stays in context.
  */
 
 'use client';
@@ -25,7 +25,7 @@ import { Separator } from '@/components/ui/separator';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { QuantitySelector } from '@/components/common/quantity-selector';
 import { useMounted } from '@/lib/hooks';
-import { selectCartCount, selectCartSubtotal, useCartStore } from '@/lib/stores';
+import { selectCartCount, selectCartSubtotal, useCartStore } from '@/components/ecommerce/cart.store';
 
 const money = (n: number) => `$${n.toFixed(2)}`;
 const FREE_SHIPPING_OVER = 100;
@@ -82,7 +82,7 @@ export function CartSheet({ triggerClassName }: { triggerClassName?: string }) {
             <p className="text-sm text-muted-foreground">Your cart is empty.</p>
             <SheetClose asChild>
               <Button asChild variant="outline" className="mt-1">
-                <Link href="/template/apps/products">Browse products</Link>
+                <Link href="/ecommerce/products">Browse products</Link>
               </Button>
             </SheetClose>
           </div>
@@ -133,7 +133,7 @@ export function CartSheet({ triggerClassName }: { triggerClassName?: string }) {
               <div className="mt-4 flex gap-2">
                 <SheetClose asChild>
                   <Button asChild variant="outline" className="flex-1">
-                    <Link href="/template/apps/cart">View cart</Link>
+                    <Link href="/ecommerce/cart">View cart</Link>
                   </Button>
                 </SheetClose>
                 <Button className="flex-1" onClick={checkout}>

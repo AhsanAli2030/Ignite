@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { DataTable, DataTableFacetedFilter, type FilterOption } from '@/components/data-table';
-import { ecommerceService, type ApiOrder } from '@/lib/services';
+import { ecommerceService, type ApiOrder } from '@/components/ecommerce/ecommerce.service';
 import { getOrderColumns } from './order.columns';
 import { titleCase } from './order-status';
 import { OrderDetailSheet } from './order-detail-sheet';

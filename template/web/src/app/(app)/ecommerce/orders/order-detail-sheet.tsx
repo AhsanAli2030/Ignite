@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Separator } from '@/components/ui/separator';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { ecommerceService, formatCents, type ApiOrderDetail } from '@/lib/services';
+import { ecommerceService, formatCents, type ApiOrderDetail } from '@/components/ecommerce/ecommerce.service';
 import { cn } from '@/lib/utils';
 import { orderStatusVariant, titleCase } from './order-status';
 

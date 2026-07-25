@@ -1,4 +1,4 @@
-import type { ApiOrderStatus } from '@/lib/services';
+import type { ApiOrderStatus } from '@/components/ecommerce/ecommerce.service';
 
 /** shadcn soft-token badge colors per order status. */
 export const orderStatusVariant: Record<ApiOrderStatus, string> = {

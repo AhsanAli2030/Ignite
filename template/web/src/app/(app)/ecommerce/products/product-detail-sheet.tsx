@@ -7,8 +7,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { QuantitySelector } from '@/components/common/quantity-selector';
-import { useCartStore } from '@/lib/stores';
-import { formatCents, type ApiProduct } from '@/lib/services';
+import { useCartStore } from '@/components/ecommerce/cart.store';
+import { formatCents, type ApiProduct } from '@/components/ecommerce/ecommerce.service';
 import { cn } from '@/lib/utils';
 
 type Stock = 'In stock' | 'Low' | 'Out';

@@ -8,8 +8,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { QuantitySelector } from '@/components/common/quantity-selector';
-import { useCartStore } from '@/lib/stores';
-import { ecommerceService, formatCents, type ApiProduct } from '@/lib/services';
+import { useCartStore } from '@/components/ecommerce/cart.store';
+import { ecommerceService, formatCents, type ApiProduct } from '@/components/ecommerce/ecommerce.service';
 import { cn } from '@/lib/utils';
 import { ProductDetailSheet } from './product-detail-sheet';
 
