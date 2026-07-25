@@ -1,12 +1,4 @@
 export {
-  menuConfig,
-  getMenuItemsForRoles,
-  getMenuSectionsForRoles,
-  type MenuItem,
-  type MenuSection,
-  type MenuConfig,
-} from './menu.config';
-export {
   themePresets,
   themePresetKeys,
   getThemePreset,
@@ -21,11 +13,3 @@ export {
   type FontConfig,
   type FontThemeKey,
 } from './fonts';
-export {
-  publicChromeConfig,
-  type PublicNavTarget,
-  type PublicNavItem,
-  type PublicChromeHeader,
-  type PublicChromeFooter,
-  type PublicChromeConfig,
-} from './public-chrome.config';

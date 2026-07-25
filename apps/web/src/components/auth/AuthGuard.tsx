@@ -28,7 +28,7 @@ export function AuthGuard({ children, requiredRoles }: AuthGuardProps) {
         if (!isAuthenticated) {
             router.replace('/login');
         } else if (!roleOk) {
-            router.replace('/template/system/403');
+            router.replace('/home');
         }
     }, [ready, isAuthenticated, roleOk, router]);
 
