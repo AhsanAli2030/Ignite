@@ -19,7 +19,6 @@ model User {
   updatedAt    DateTime @updatedAt
 
   refreshTokens RefreshToken[]
-  customer Customer? // storefront profile (ecommerce module)
 }
 
 // One row per issued refresh token (id == the token's `jti`). Enables rotation
