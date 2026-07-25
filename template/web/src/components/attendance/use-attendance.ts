@@ -43,13 +43,19 @@ export function useAvailableUsers(enabled = true) {
 export function useEmployeeMutations() {
   const qc = useQueryClient();
   const onSuccess = () => qc.invalidateQueries({ queryKey: ['employees'] });
+  // create/remove change which chassis Users are linked to an employee, so the
+  // available-users picker (D4) must be invalidated alongside the employees list.
+  const onSuccessWithAvailableUsers = () => {
+    qc.invalidateQueries({ queryKey: ['employees'] });
+    qc.invalidateQueries({ queryKey: ['available-users'] });
+  };
   return {
-    create: useMutation({ mutationFn: (data: EmployeeInput) => employeesService.create(data), onSuccess }),
+    create: useMutation({ mutationFn: (data: EmployeeInput) => employeesService.create(data), onSuccess: onSuccessWithAvailableUsers }),
     update: useMutation({
       mutationFn: (v: { id: string; data: Partial<EmployeeInput> }) => employeesService.update(v.id, v.data),
       onSuccess,
     }),
-    remove: useMutation({ mutationFn: (id: string) => employeesService.remove(id), onSuccess }),
+    remove: useMutation({ mutationFn: (id: string) => employeesService.remove(id), onSuccess: onSuccessWithAvailableUsers }),
   };
 }
 
