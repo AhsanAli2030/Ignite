@@ -134,7 +134,8 @@ export async function seedEcommerce(prisma: PrismaClient) {
     await prisma.orderItem.createMany({ data: items.map((i) => ({ ...i, orderId: order.id })) });
 
     // A payment exists once the order is paid or further along (not pending/cancelled).
-    const paid = [OrderStatus.PAID, OrderStatus.SHIPPED, OrderStatus.DELIVERED].includes(o.status);
+    const paidStatuses: OrderStatus[] = [OrderStatus.PAID, OrderStatus.SHIPPED, OrderStatus.DELIVERED];
+    const paid = paidStatuses.includes(o.status);
     if (paid) {
       await prisma.payment.upsert({
         where: { orderId: order.id },

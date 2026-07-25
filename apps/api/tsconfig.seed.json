@@ -1,0 +1,12 @@
+{
+  // Typechecks the Prisma seed scripts, which the main tsconfig excludes (they
+  // run via `tsx`, never `nest build`, so type errors in them otherwise rot
+  // silently). Run: `bun run typecheck:seed` (tsc --noEmit -p tsconfig.seed.json).
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": "."
+  },
+  "include": ["prisma/**/*.ts"],
+  "exclude": ["node_modules", "dist"]
+}
