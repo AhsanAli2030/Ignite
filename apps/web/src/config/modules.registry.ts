@@ -7,6 +7,8 @@
 import type { ComponentType } from 'react';
 import type { NavSection } from './nav.types';
 import { ADMIN_SECTION } from '@/components/admin/admin.nav';
+import { ecommerceNav } from '@/components/ecommerce/ecommerce.nav';
+import { CartAction } from '@/components/ecommerce/cart-action';
 
-export const moduleNav: NavSection[] = [ADMIN_SECTION];
-export const headerActions: ComponentType[] = [];
+export const moduleNav: NavSection[] = [ADMIN_SECTION, ecommerceNav];
+export const headerActions: ComponentType[] = [CartAction];
