@@ -31,17 +31,19 @@ export async function resolve(uses: string[]): Promise<string[]> {
 }
 
 /**
- * Copy any file (within a lib in the closure of `uses`) that's missing from
- * apps/ — existing destination files are never touched, so a grown lib's new
- * files still propagate even though the lib's directory already exists there.
- * A lib is reported "copied" iff at least one of its files was actually synced.
+ * Sync every lib in the closure of `uses` from template/ into apps/, OVERWRITING —
+ * shared libs are canonical in template/, so apps/ is made to match. This
+ * propagates both new files (a grown lib) AND modifications to existing files
+ * (e.g. a barrel `index.ts` gaining an export when a module adds a component to
+ * the lib). Additions-only sync silently dropped the modified-file case, leaving
+ * stale barrels in apps/. GC still reclaims whole unreferenced libs on remove.
  */
 export async function ensureShared(uses: string[], opts: { dry?: boolean } = {}): Promise<{ copied: string[] }> {
   const copied: string[] = [];
   for (const name of await resolve(uses)) {
     const lib = await loadShared(name);
-    const { files } = copyFiles(lib.files, TEMPLATE, APPS, { ...opts, missingOnly: true });
-    if (files.length) copied.push(name); // a lib whose files were all already present is silently up-to-date
+    copyFiles(lib.files, TEMPLATE, APPS, opts); // overwrite: apps/ shared libs mirror template/
+    copied.push(name);
   }
   return { copied };
 }

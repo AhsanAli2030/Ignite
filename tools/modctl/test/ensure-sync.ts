@@ -1,31 +1,36 @@
 /**
- * Verify per-file sync in copyFiles({missingOnly:true}) — the mechanism
- * ensureShared uses so a grown shared lib (new files added under a directory
- * that's already present in apps/) still propagates, without clobbering files
- * already there.
- *
- * Two scenarios against a throwaway FROM/TO mirror (a 2-file "lib" dir):
- *   A. dest has only one of the two files -> missing file synced, existing
- *      file untouched (content + mtime), lib would be reported "copied".
- *   B. dest already has both files         -> nothing written, lib would be
- *      silently up-to-date (not reported "copied").
+ * Verify ensureShared's shared-lib sync (copyFiles overwriting) propagates BOTH
+ * new files AND modifications to existing files. Shared libs are canonical in
+ * template/, so apps/ is made to match — a barrel `index.ts` gaining an export
+ * (because a module added a component to the lib) must reach apps/, not just
+ * brand-new files. (Additions-only sync silently dropped the modified-file case,
+ * leaving stale barrels — surfaced at install: attendance imported PageHeader
+ * from a common/index.ts that never got the new export.)
  *
  * Run from tools/modctl:  bun test/ensure-sync.ts
  */
-import { readFileSync, writeFileSync, mkdirSync, rmSync, statSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { copyFiles } from '../src/copy';
 
 const REPO = '/Users/mac/work/ar/CodeCraftStarter';
 const TMP = join(REPO, 'tools/modctl/test/.tmp-ensure-sync');
 const FROM = join(TMP, 'from');
-
+const TO = join(TMP, 'to');
 rmSync(TMP, { recursive: true, force: true });
 
-// Source: a 2-file "lib", standing in for a shared lib's files glob.
+// template ("from"): a lib whose barrel exports A + B, plus a new file b.ts
 mkdirSync(join(FROM, 'lib'), { recursive: true });
-writeFileSync(join(FROM, 'lib', 'a.txt'), 'source A\n');
-writeFileSync(join(FROM, 'lib', 'b.txt'), 'source B\n');
+writeFileSync(join(FROM, 'lib', 'index.ts'), "export { A } from './a';\nexport { B } from './b';\n");
+writeFileSync(join(FROM, 'lib', 'a.ts'), 'export const A = 1;\n');
+writeFileSync(join(FROM, 'lib', 'b.ts'), 'export const B = 2;\n'); // brand-new file
+
+// apps ("to"): the lib already exists but with a STALE barrel (only A) and a.ts
+mkdirSync(join(TO, 'lib'), { recursive: true });
+writeFileSync(join(TO, 'lib', 'index.ts'), "export { A } from './a';\n"); // stale: missing B
+writeFileSync(join(TO, 'lib', 'a.ts'), 'export const A = 1;\n');
+
+copyFiles(['lib/**'], FROM, TO); // ensureShared-style: overwrite (no missingOnly)
 
 let failures = 0;
 const check = (label: string, ok: boolean): void => {
@@ -33,39 +38,13 @@ const check = (label: string, ok: boolean): void => {
   if (!ok) failures += 1;
 };
 
-// ── Scenario A: dest has only a.txt (b.txt missing) ─────────────────────────
-const TO_A = join(TMP, 'to-partial');
-mkdirSync(join(TO_A, 'lib'), { recursive: true });
-writeFileSync(join(TO_A, 'lib', 'a.txt'), 'existing A — must survive\n');
-const beforeContent = readFileSync(join(TO_A, 'lib', 'a.txt'), 'utf8');
-const beforeMtime = statSync(join(TO_A, 'lib', 'a.txt')).mtimeMs;
-
-const resultA = copyFiles(['lib/**'], FROM, TO_A, { missingOnly: true });
-
-console.log('\nScenario A — dest has 1 of 2 files');
-console.log('copyFiles(missingOnly).files =', JSON.stringify(resultA.files));
-check('reports only the missing file as synced', resultA.files.length === 1 && resultA.files[0] === 'lib/b.txt');
-check('missing file b.txt was copied', readFileSync(join(TO_A, 'lib', 'b.txt'), 'utf8') === 'source B\n');
-check('pre-existing a.txt content untouched', readFileSync(join(TO_A, 'lib', 'a.txt'), 'utf8') === beforeContent);
-check('pre-existing a.txt mtime untouched', statSync(join(TO_A, 'lib', 'a.txt')).mtimeMs === beforeMtime);
-check('ensureShared-style: >=1 file synced => lib reported "copied"', resultA.files.length > 0);
-
-// ── Scenario B: dest already has both files (fully up-to-date) ─────────────
-const TO_B = join(TMP, 'to-complete');
-mkdirSync(join(TO_B, 'lib'), { recursive: true });
-writeFileSync(join(TO_B, 'lib', 'a.txt'), 'existing A\n');
-writeFileSync(join(TO_B, 'lib', 'b.txt'), 'existing B\n');
-
-const resultB = copyFiles(['lib/**'], FROM, TO_B, { missingOnly: true });
-
-console.log('\nScenario B — dest already has both files');
-console.log('copyFiles(missingOnly).files =', JSON.stringify(resultB.files));
-check('nothing written when all files already present', resultB.files.length === 0);
+console.log('shared-lib sync (overwrite)');
+check('new file b.ts propagates', existsSync(join(TO, 'lib', 'b.ts')));
 check(
-  'existing files left as-is (not overwritten from source)',
-  readFileSync(join(TO_B, 'lib', 'a.txt'), 'utf8') === 'existing A\n' && readFileSync(join(TO_B, 'lib', 'b.txt'), 'utf8') === 'existing B\n',
+  'MODIFIED existing barrel propagates (index.ts now exports B)',
+  /export \{ B \}/.test(readFileSync(join(TO, 'lib', 'index.ts'), 'utf8')),
 );
-check('ensureShared-style: 0 files synced => lib NOT reported "copied"', resultB.files.length === 0);
+check('unchanged file a.ts still present', existsSync(join(TO, 'lib', 'a.ts')));
 
 rmSync(TMP, { recursive: true, force: true });
 console.log(`\n${failures === 0 ? 'ALL PASS' : `${failures} FAILURE(S)`}`);
