@@ -9,6 +9,13 @@ Modules live in `template/` (the superset reference app). Installing copies a
 module's files verbatim into the identical path under `apps/` and applies its
 pins; removing reverses every step exactly.
 
+> **Visualize it** — open [`graph.html`](graph.html) in a browser for an
+> interactive, DirectShow-style graph of a module: shared libraries feed the
+> module from the left, its **pins** wire into the **chassis** sockets on the
+> right. Drag nodes, click a pin to read its exact definition (the file it edits
+> + the line it adds), and toggle install / removed to watch the wiring connect
+> and the `charts` lib get garbage-collected.
+
 ## Commands
 
 Run from the repo root:

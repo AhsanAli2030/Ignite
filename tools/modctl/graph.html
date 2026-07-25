@@ -1,0 +1,607 @@
+<meta charset="utf-8">
+<title>Module Graph — eCommerce</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --font-sans: ui-sans-serif, system-ui, -apple-system, "SF Pro Display", "Segoe UI", sans-serif;
+    --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+
+    /* ground + surfaces — cool near-black, chosen not defaulted */
+    --bg: #0b0d10;
+    --grid: rgba(150, 170, 200, 0.06);
+    --panel: #14181e;
+    --panel-2: #1a1f27;
+    --panel-3: #20262f;
+    --border: #262d38;
+    --border-2: #333c49;
+    --text: #e7ebf2;
+    --muted: #98a2b3;
+    --faint: #626d7d;
+
+    /* CodeCraft brand — the module hero + chrome accent, spent in one place */
+    --brand: #f97316;
+    --brand-ink: #ffd8b5;
+    --brand-weak: rgba(249, 115, 22, 0.13);
+
+    /* typed pin hues — the information layer, distinct from the accent */
+    --identity: #a78bfa;
+    --apimodule: #22d3ee;
+    --nav: #fbbf24;
+    --seed: #34d399;
+    --roles: #818cf8;
+    --env: #f472b6;
+    --prune: #f87171;
+    --struct: #5a6472;
+
+    --shadow: 0 1px 0 rgba(255,255,255,0.03) inset, 0 8px 24px -12px rgba(0,0,0,0.7);
+    --radius: 11px;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #eef1f6;
+      --grid: rgba(30, 50, 90, 0.07);
+      --panel: #ffffff;
+      --panel-2: #f4f6fa;
+      --panel-3: #eaeef4;
+      --border: #d7dde7;
+      --border-2: #c2cad7;
+      --text: #131922;
+      --muted: #55606f;
+      --faint: #8a94a3;
+      --brand: #e2620a;
+      --brand-ink: #7a3300;
+      --brand-weak: rgba(226, 98, 10, 0.10);
+      --identity: #7c53e0;
+      --apimodule: #0e9bbd;
+      --nav: #b7770a;
+      --seed: #12946a;
+      --roles: #5661d6;
+      --env: #d6459a;
+      --prune: #d64545;
+      --struct: #97a1b1;
+      --shadow: 0 1px 0 rgba(255,255,255,0.7) inset, 0 10px 24px -14px rgba(30,45,80,0.35);
+    }
+  }
+  /* viewer toggle overrides the media query, both directions */
+  :root[data-theme="dark"] {
+    --bg:#0b0d10; --grid:rgba(150,170,200,0.06); --panel:#14181e; --panel-2:#1a1f27; --panel-3:#20262f;
+    --border:#262d38; --border-2:#333c49; --text:#e7ebf2; --muted:#98a2b3; --faint:#626d7d;
+    --brand:#f97316; --brand-ink:#ffd8b5; --brand-weak:rgba(249,115,22,0.13);
+    --identity:#a78bfa; --apimodule:#22d3ee; --nav:#fbbf24; --seed:#34d399; --roles:#818cf8; --env:#f472b6; --prune:#f87171; --struct:#5a6472;
+    --shadow:0 1px 0 rgba(255,255,255,0.03) inset, 0 8px 24px -12px rgba(0,0,0,0.7);
+  }
+  :root[data-theme="light"] {
+    --bg:#eef1f6; --grid:rgba(30,50,90,0.07); --panel:#ffffff; --panel-2:#f4f6fa; --panel-3:#eaeef4;
+    --border:#d7dde7; --border-2:#c2cad7; --text:#131922; --muted:#55606f; --faint:#8a94a3;
+    --brand:#e2620a; --brand-ink:#7a3300; --brand-weak:rgba(226,98,10,0.10);
+    --identity:#7c53e0; --apimodule:#0e9bbd; --nav:#b7770a; --seed:#12946a; --roles:#5661d6; --env:#d6459a; --prune:#d64545; --struct:#97a1b1;
+    --shadow:0 1px 0 rgba(255,255,255,0.7) inset, 0 10px 24px -14px rgba(30,45,80,0.35);
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 26px 22px 40px; }
+
+  /* ── header ─────────────────────────────────────────────── */
+  header { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 18px 26px; margin-bottom: 20px; }
+  .brand-mark {
+    width: 40px; height: 40px; border-radius: 10px; flex: none;
+    background: linear-gradient(150deg, #fb923c, var(--brand));
+    display: grid; place-items: center; color: #1a0e03; font-family: var(--font-mono);
+    font-weight: 700; font-size: 16px; box-shadow: 0 6px 18px -6px rgba(249,115,22,0.6);
+  }
+  .title-row { display: flex; align-items: center; gap: 13px; }
+  h1 { font-size: 22px; letter-spacing: -0.015em; margin: 0; font-weight: 650; text-wrap: balance; }
+  .sub { color: var(--muted); font-size: 13.5px; margin: 5px 0 0; max-width: 62ch; line-height: 1.5; }
+  .sub b { color: var(--text); font-weight: 600; }
+  .controls { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+
+  .seg { display: inline-flex; background: var(--panel); border: 1px solid var(--border); border-radius: 9px; padding: 3px; }
+  .seg button {
+    font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.02em;
+    border: 0; background: transparent; color: var(--muted); padding: 6px 12px; border-radius: 6px; cursor: pointer;
+    transition: background .18s, color .18s;
+  }
+  .seg button[aria-pressed="true"] { background: var(--brand-weak); color: var(--brand); }
+  .seg button:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+  .ghost {
+    font-family: var(--font-mono); font-size: 12px; color: var(--muted);
+    background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 7px 12px; cursor: pointer;
+    transition: border-color .18s, color .18s;
+  }
+  .ghost:hover { color: var(--text); border-color: var(--border-2); }
+  .ghost:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+
+  /* ── stage: board + inspector ───────────────────────────── */
+  .stage { display: grid; grid-template-columns: minmax(0,1fr) 280px; gap: 16px; align-items: start; }
+  @media (max-width: 940px) { .stage { grid-template-columns: 1fr; } }
+
+  .board-scroll {
+    border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel);
+    overflow: auto; box-shadow: var(--shadow); position: relative;
+  }
+  .board {
+    position: relative; width: 930px; height: 690px;
+    background-image: radial-gradient(circle, var(--grid) 1.2px, transparent 1.3px);
+    background-size: 24px 24px; background-position: -1px -1px;
+  }
+  .zone-label {
+    position: absolute; top: 12px; font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.18em;
+    color: var(--faint); text-transform: uppercase; pointer-events: none;
+  }
+
+  svg.edges { position: absolute; inset: 0; width: 930px; height: 690px; z-index: 1; overflow: visible; }
+  svg.edges path.wire { fill: none; stroke-width: 2; transition: opacity .35s ease, stroke-width .15s; }
+  svg.edges path.hit { fill: none; stroke: transparent; stroke-width: 15; pointer-events: stroke; cursor: pointer; }
+  svg.edges .edge.struct path.wire { stroke-dasharray: 1 6; stroke-linecap: round; opacity: .8; }
+  svg.edges .edge.prune path.wire { stroke-dasharray: 6 5; }
+  svg.edges .edge.dim path.wire { opacity: .12 !important; }
+  svg.edges .edge.off path.wire { opacity: 0 !important; }
+  svg.edges .edge.sel path.wire { stroke-width: 3.25; filter: drop-shadow(0 0 7px currentColor); }
+  @media (prefers-reduced-motion: reduce) { svg.edges path.wire { transition: none; } }
+
+  /* nodes */
+  .node {
+    position: absolute; z-index: 2; width: 190px; background: var(--panel-2);
+    border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow);
+    user-select: none; transition: opacity .35s ease, border-color .18s, box-shadow .2s;
+  }
+  .node.dim { opacity: .34; }
+  .node-head {
+    display: flex; align-items: center; gap: 8px; padding: 9px 11px; cursor: grab;
+    border-bottom: 1px solid var(--border); border-radius: 10px 10px 0 0; background: var(--panel-3);
+  }
+  .node-head:active { cursor: grabbing; }
+  .node.dragging { border-color: var(--brand-2, var(--border-2)); box-shadow: 0 18px 40px -14px rgba(0,0,0,.6); }
+  .node-title { font-family: var(--font-mono); font-size: 12.5px; font-weight: 600; letter-spacing: -0.01em; }
+  .node-kind { margin-left: auto; font-family: var(--font-mono); font-size: 9.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); }
+  .node-meta { padding: 8px 11px; font-size: 11px; color: var(--muted); line-height: 1.45; border-bottom: 1px solid var(--border); }
+  .node-meta code { font-family: var(--font-mono); color: var(--text); font-size: 10.5px; }
+  .badge { display:inline-block; font-family: var(--font-mono); font-size: 9.5px; letter-spacing:.03em; padding: 2px 6px; border-radius: 5px; background: var(--panel); border: 1px solid var(--border); color: var(--muted); }
+
+  /* the module hero */
+  .node.hero { width: 216px; border-color: color-mix(in oklab, var(--brand) 45%, var(--border)); }
+  .node.hero .node-head { background: linear-gradient(180deg, var(--brand-weak), transparent); }
+  .node.hero .node-title { color: var(--brand); }
+  .dot-mark { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+
+  /* pin rows */
+  .pins { padding: 5px 0; display: flex; flex-direction: column; gap: 1px; }
+  .pin {
+    position: relative; display: flex; align-items: center; gap: 8px; padding: 6px 11px; cursor: pointer;
+    font-family: var(--font-mono); font-size: 11px; color: var(--muted); border-radius: 6px;
+    transition: background .15s, color .15s;
+  }
+  .pin.out { flex-direction: row-reverse; text-align: right; }
+  .pin:hover { background: var(--panel-3); color: var(--text); }
+  .pin.sel { background: var(--panel); color: var(--text); }
+  .pin.sel .pin-label { text-decoration: underline; text-underline-offset: 2px; }
+  .pin:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+  .pin-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pin-sub { color: var(--faint); font-size: 9.5px; }
+  .pin-node { /* the connector nub, sits on the node edge */
+    width: 11px; height: 11px; border-radius: 50%; flex: none; background: var(--panel);
+    border: 2px solid var(--c, var(--struct)); position: absolute; top: 50%; transform: translateY(-50%);
+    box-shadow: 0 0 0 3px var(--panel-2);
+  }
+  .pin.in  .pin-node { left: -6px; }
+  .pin.out .pin-node { right: -6px; }
+  .pin.socket .pin-node { left: -6px; }
+  .pin.open { color: var(--faint); }
+  .pin.open .pin-node { border-style: dashed; background: transparent; }
+
+  /* teardown chip */
+  .chip {
+    position: absolute; z-index: 2; width: 190px; background: var(--panel-2);
+    border: 1px dashed color-mix(in oklab, var(--prune) 55%, var(--border)); border-radius: 10px; padding: 10px 12px;
+  }
+  .chip h4 { margin: 0 0 3px; font-family: var(--font-mono); font-size: 11.5px; color: var(--prune); font-weight: 600; }
+  .chip p { margin: 0; font-size: 10.5px; color: var(--muted); line-height: 1.4; }
+
+  /* ── inspector ──────────────────────────────────────────── */
+  .inspector { position: sticky; top: 14px; display: flex; flex-direction: column; gap: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .card > * { padding-left: 15px; padding-right: 15px; }
+  .card h3 { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--faint); margin: 0; padding-top: 13px; padding-bottom: 4px; }
+
+  #detail .d-head { display: flex; align-items: center; gap: 9px; padding-top: 13px; }
+  #detail .d-type { font-family: var(--font-mono); font-size: 11px; letter-spacing: .05em; text-transform: uppercase; font-weight: 600; }
+  #detail .d-title { font-size: 15px; font-weight: 620; margin: 8px 0 2px; letter-spacing: -0.01em; }
+  #detail .flow { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-family: var(--font-mono); font-size: 11px; color: var(--muted); margin: 8px 0 2px; }
+  #detail .flow .tag { background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; padding: 3px 7px; color: var(--text); }
+  #detail .flow .arrow { color: var(--faint); }
+  #detail p.desc { font-size: 12.5px; line-height: 1.55; color: var(--muted); margin: 10px 0 2px; }
+  #detail pre {
+    margin: 12px 0 15px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+    padding: 11px 12px; overflow-x: auto; font-family: var(--font-mono); font-size: 11px; line-height: 1.5; color: var(--text);
+  }
+  #detail pre .k { color: var(--brand); }
+  #detail .empty { color: var(--muted); font-size: 12.5px; line-height: 1.55; padding-bottom: 15px; padding-top: 4px; }
+
+  .legend { padding-bottom: 14px; padding-top: 4px; display: grid; gap: 3px; }
+  .legend .lg { display: flex; align-items: center; gap: 9px; padding: 5px 6px; border-radius: 7px; cursor: pointer; transition: background .14s; }
+  .legend .lg:hover { background: var(--panel-2); }
+  .legend .lg .sw { width: 22px; height: 3px; border-radius: 3px; flex: none; }
+  .legend .lg .sw.d { background-image: repeating-linear-gradient(90deg, currentColor 0 5px, transparent 5px 9px); height: 3px; border-radius: 0; }
+  .legend .lg .nm { font-family: var(--font-mono); font-size: 11.5px; color: var(--text); }
+  .legend .lg .ds { margin-left: auto; font-size: 10.5px; color: var(--faint); }
+
+  footer { margin-top: 20px; color: var(--faint); font-size: 11.5px; font-family: var(--font-mono); line-height: 1.7; }
+  footer b { color: var(--muted); font-weight: 500; }
+  kbd { font-family: var(--font-mono); font-size: 10.5px; background: var(--panel); border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 5px; padding: 1px 5px; color: var(--muted); }
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <div class="title-row">
+        <div class="brand-mark">&lt;/&gt;</div>
+        <div>
+          <h1>Module Graph</h1>
+        </div>
+      </div>
+      <p class="sub">The <b>eCommerce</b> module as a DirectShow-style filter graph: its <b>pins</b> wire outputs into the <b>chassis</b> sockets on the right; shared libraries feed in from the left. Drag any node · click a pin to read its definition.</p>
+    </div>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="Install state">
+        <button id="btn-installed" aria-pressed="true">installed</button>
+        <button id="btn-removed" aria-pressed="false">removed</button>
+      </div>
+      <button class="ghost" id="reset">reset layout</button>
+    </div>
+  </header>
+
+  <div class="stage">
+    <div class="board-scroll">
+      <div class="board" id="board">
+        <div class="zone-label" style="left:34px">shared libraries · uses</div>
+        <div class="zone-label" style="left:334px">module · the filter</div>
+        <div class="zone-label" style="left:672px">chassis · host sockets</div>
+        <svg class="edges" id="edges" viewBox="0 0 930 690" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <!-- nodes injected here -->
+      </div>
+    </div>
+
+    <aside class="inspector">
+      <div class="card" id="detail">
+        <div class="d-empty-wrap">
+          <h3>Inspector</h3>
+          <p class="empty">Nothing selected. Click a <b>pin</b>, a <b>socket</b>, or a <b>wire</b> to see exactly what it does to the chassis — the file it edits and the line it adds.</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Pin vocabulary</h3>
+        <div class="legend" id="legend"></div>
+      </div>
+    </aside>
+  </div>
+
+  <footer>
+    <div><b>drag</b> a node header to move it · wires re-route live · <b>click</b> a pin/wire to inspect · toggle <b>installed / removed</b> to watch the wiring connect &amp; the <span style="color:var(--seed)">charts</span> lib get collected</div>
+    <div style="margin-top:5px">a mental model of <kbd>bun run module:install ecommerce</kbd> — every wire here is one reversible edit the tool makes</div>
+  </footer>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // ── data model (from template/modules/ecommerce.config.ts) ───────────────
+  const NODES = [
+    { id:"ui", x:22, y:92, kind:"shared", persist:true, title:"ui", meta:'<code>components/ui/**</code>', badge:"chassis + eCommerce",
+      pins:[{ id:"ui-out", side:"out", c:"--struct", label:"lib" }] },
+    { id:"datatable", x:22, y:244, kind:"shared", persist:true, title:"data-table", meta:'<code>data-table/**</code> · deps: ui', badge:"chassis + eCommerce",
+      pins:[{ id:"dt-out", side:"out", c:"--struct", label:"lib" }] },
+    { id:"charts", x:22, y:396, kind:"shared", persist:false, title:"charts", meta:'<code>ui/chart.tsx</code> · deps: ui', badge:"eCommerce only",
+      pins:[{ id:"ch-out", side:"out", c:"--struct", label:"lib" }] },
+
+    { id:"module", x:322, y:138, kind:"module", hero:true, persist:false,
+      title:"eCommerce", meta:'Catalog · customers · carts · orders · payments<br><span class="badge">23 files</span>',
+      insL:[
+        { id:"m-ui",  side:"in", c:"--struct", label:"uses ui" },
+        { id:"m-dt",  side:"in", c:"--struct", label:"uses data-table" },
+        { id:"m-ch",  side:"in", c:"--struct", label:"uses charts" },
+      ],
+      pins:[
+        { id:"p-identity",  side:"out", c:"--identity",  label:"identity",  sub:"User.customer" },
+        { id:"p-api",       side:"out", c:"--apimodule", label:"apiModule", sub:"EcommerceModule" },
+        { id:"p-nav1",      side:"out", c:"--nav",       label:"nav",       sub:"ecommerceNav" },
+        { id:"p-nav2",      side:"out", c:"--nav",       label:"nav",       sub:"CartAction" },
+        { id:"p-seed",      side:"out", c:"--seed",      label:"seed",      sub:"seedEcommerce" },
+        { id:"p-prune",     side:"out", c:"--prune",     label:"prune",     sub:"on remove" },
+      ] },
+
+    { id:"chassis", x:676, y:52, kind:"chassis", persist:true, title:"chassis", meta:"the host frame — auth + shell",
+      sockets:[
+        { id:"s-user",    c:"--identity",  label:"model User",       sub:"auth.prisma" },
+        { id:"s-role",    c:"--roles",     label:"enum Role",        sub:"auth.prisma", open:true },
+        { id:"s-imports", c:"--apimodule", label:"imports[]",        sub:"app.module.ts" },
+        { id:"s-mnav",    c:"--nav",       label:"moduleNav",        sub:"modules.registry.ts" },
+        { id:"s-hactions",c:"--nav",       label:"headerActions",    sub:"modules.registry.ts" },
+        { id:"s-seed",    c:"--seed",      label:"main()",           sub:"seed.ts" },
+        { id:"s-env",     c:"--env",       label:".env.example",     sub:"config", open:true },
+      ] },
+  ];
+
+  const TEARDOWN = { id:"teardown", x:676, y:598, w:190 };
+
+  // edges: kind struct = uses/deps (dashed grey), pin = typed connector
+  const EDGES = [
+    { id:"e-ui",  from:"ui-out", to:"m-ui", c:"--struct", kind:"struct" },
+    { id:"e-dt",  from:"dt-out", to:"m-dt", c:"--struct", kind:"struct" },
+    { id:"e-ch",  from:"ch-out", to:"m-ch", c:"--struct", kind:"struct", collectible:true },
+    { id:"c-identity", from:"p-identity", to:"s-user",     c:"--identity",  kind:"pin" },
+    { id:"c-api",      from:"p-api",      to:"s-imports",  c:"--apimodule", kind:"pin" },
+    { id:"c-nav1",     from:"p-nav1",     to:"s-mnav",     c:"--nav",       kind:"pin" },
+    { id:"c-nav2",     from:"p-nav2",     to:"s-hactions", c:"--nav",       kind:"pin" },
+    { id:"c-seed",     from:"p-seed",     to:"s-seed",     c:"--seed",      kind:"pin" },
+    { id:"c-prune",    from:"p-prune",    to:"td-in",      c:"--prune",     kind:"prune", removeOnly:true },
+  ];
+
+  // inspector copy — the pin definitions
+  const DETAIL = {
+    "c-identity": { type:"identity", c:"--identity", title:"User.customer", from:"module", to:"auth.prisma · model User",
+      desc:"Hangs the storefront profile off the auth user with a tight foreign key — no duplicated identity. Added to another module's model, so it's a cross-module pin.",
+      code:['<span class="k">model</span> User {', '  …', '  customer Customer? <span style="color:var(--faint)">// storefront profile</span>', '}'] },
+    "c-api": { type:"apiModule", c:"--apimodule", title:"EcommerceModule", from:"module", to:"app.module.ts · imports[]",
+      desc:"One import mounts every eCommerce controller. The module is a NestJS DynamicModule, so the chassis only ever sees a single symbol.",
+      code:['@<span class="k">Module</span>({', '  imports: [ …, EcommerceModule ],', '})'] },
+    "c-nav1": { type:"nav", c:"--nav", title:"ecommerceNav → moduleNav", from:"module", to:"modules.registry.ts · moduleNav",
+      desc:"Appends the sidebar section. The AppShell renders moduleNav, so the ECOMMERCE group appears with no shell edits.",
+      code:['<span class="k">export const</span> moduleNav = [', '  ADMIN_SECTION, ecommerceNav,', ']'] },
+    "c-nav2": { type:"nav", c:"--nav", title:"CartAction → headerActions", from:"module", to:"modules.registry.ts · headerActions",
+      desc:"Appends the cart icon to the header action strip — the same registry, a different array.",
+      code:['<span class="k">export const</span> headerActions = [', '  CartAction,', ']'] },
+    "c-seed": { type:"seed", c:"--seed", title:"seedEcommerce", from:"module", to:"seed.ts · main()",
+      desc:"Adds one call at the end of main() so the catalog, customers and orders seed after the demo users.",
+      code:['<span class="k">async function</span> main() {', '  … seed users …', '  <span class="k">await</span> seedEcommerce(prisma)', '}'] },
+    "c-prune": { type:"prune", c:"--prune", title:"prune (teardown)", from:"module", to:"runs on remove",
+      desc:"Not a wire into the chassis — a cleanup that fires only on remove, deleting rows the seed added to the shared User table (the guest customers). Everything else reverses by un-editing the file it pinned.",
+      code:['<span class="k">DELETE FROM</span> User', "<span class=\"k\">WHERE</span> email <span class=\"k\">NOT IN</span> ('admin…','sam…')"] },
+    "s-role": { type:"roles", c:"--roles", title:"enum Role", from:"chassis socket", to:"auth.prisma · open",
+      desc:"An open socket. A module may add members to enum Role (e.g. a DOCTOR role) — eCommerce declares none, so this stays unconnected.",
+      code:['<span class="k">enum</span> Role { ADMIN, USER }'] },
+    "s-env": { type:"env", c:"--env", title:".env.example", from:"chassis socket", to:"config · open",
+      desc:"An open socket. A module may require an env var (appended blank, with a fill-in warning) — eCommerce declares none.",
+      code:['<span style="color:var(--faint)"># no env pins for eCommerce</span>'] },
+    "uses": { type:"uses / deps", c:"--struct", title:"shared libraries", from:"catalog", to:"reference-counted",
+      desc:"eCommerce uses ui, data-table and charts. Install copies any that are missing; remove garbage-collects charts (only eCommerce uses it) but keeps ui and data-table — the chassis uses those too.",
+      code:['uses: [<span class="k">"ui"</span>, <span class="k">"data-table"</span>, <span class="k">"charts"</span>]'] },
+  };
+  // socket + pin clicks map onto the same connection
+  const ANCHOR_TO_EDGE = { "s-user":"c-identity","p-identity":"c-identity","s-imports":"c-api","p-api":"c-api",
+    "s-mnav":"c-nav1","p-nav1":"c-nav1","s-hactions":"c-nav2","p-nav2":"c-nav2","s-seed":"c-seed","p-seed":"c-seed",
+    "p-prune":"c-prune","td-in":"c-prune","ui-out":"e-ui","m-ui":"e-ui","dt-out":"e-dt","m-dt":"e-dt","ch-out":"e-ch","m-ch":"e-ch" };
+  const DETAIL_KEY = id => DETAIL[id] ? id : (ANCHOR_TO_EDGE[id] && DETAIL[ANCHOR_TO_EDGE[id]] ? ANCHOR_TO_EDGE[id] : null);
+
+  const LEGEND = [
+    ["identity","--identity","User ← relation","pin"],
+    ["apiModule","--apimodule","Nest imports[]","pin"],
+    ["nav","--nav","sidebar + header","pin"],
+    ["seed","--seed","seed.ts main()","pin"],
+    ["roles","--roles","enum Role","open"],
+    ["env","--env",".env.example","open"],
+    ["prune","--prune","on remove","dashed"],
+    ["uses / deps","--struct","shared libraries","dashed"],
+  ];
+
+  // ── render ───────────────────────────────────────────────
+  const board = document.getElementById("board");
+  const svg = document.getElementById("edges");
+  const SVGNS = "http://www.w3.org/2000/svg";
+  const pos = {}; // id -> {x,y}
+  const initial = {};
+
+  function pinRow(p, cls) {
+    return `<div class="pin ${cls} ${p.open ? "open" : ""}" data-anchor="${p.id}" tabindex="0" role="button"
+              aria-label="${p.label}${p.sub ? " " + p.sub : ""}" style="--c:var(${p.c})">
+              <span class="pin-node"></span>
+              <span class="pin-label">${p.label}${p.sub ? ` <span class="pin-sub">${p.sub}</span>` : ""}</span>
+            </div>`;
+  }
+
+  NODES.forEach(n => {
+    const el = document.createElement("div");
+    el.className = "node" + (n.hero ? " hero" : "");
+    el.dataset.id = n.id;
+    el.style.left = n.x + "px"; el.style.top = n.y + "px";
+    pos[n.id] = { x:n.x, y:n.y }; initial[n.id] = { x:n.x, y:n.y };
+
+    let inner = `<div class="node-head" data-drag="1">
+        ${n.hero ? `<span class="dot-mark" style="background:var(--brand)"></span>` : ""}
+        <span class="node-title">${n.title}</span>
+        <span class="node-kind">${n.kind}</span>
+      </div>`;
+    if (n.meta) inner += `<div class="node-meta">${n.meta}</div>`;
+    if (n.insL) inner += `<div class="pins">${n.insL.map(p => pinRow(p, "in")).join("")}</div>`;
+    if (n.pins && n.kind === "shared") inner += `<div class="pins">${n.pins.map(p => pinRow(p, "out")).join("")}</div>`;
+    if (n.pins && n.kind === "module") inner += `<div class="pins">${n.pins.map(p => pinRow(p, "out")).join("")}</div>`;
+    if (n.sockets) inner += `<div class="pins">${n.sockets.map(s => pinRow(s, "socket")).join("")}</div>`;
+    el.innerHTML = inner;
+    board.appendChild(el);
+  });
+
+  // teardown chip
+  const td = document.createElement("div");
+  td.className = "chip"; td.dataset.id = "teardown";
+  td.style.left = TEARDOWN.x + "px"; td.style.top = TEARDOWN.y + "px";
+  pos.teardown = { x:TEARDOWN.x, y:TEARDOWN.y }; initial.teardown = { x:TEARDOWN.x, y:TEARDOWN.y };
+  td.innerHTML = `<div class="pin socket" data-anchor="td-in" style="--c:var(--prune);padding-left:2px;margin-bottom:4px">
+      <span class="pin-node"></span></div>
+      <h4>prune · on remove</h4><p>clears seeded rows from the shared User table</p>`;
+  board.appendChild(td);
+
+  // edges
+  const edgeEls = {};
+  EDGES.forEach(e => {
+    const g = document.createElementNS(SVGNS, "g");
+    g.setAttribute("class", "edge " + e.kind);
+    g.style.color = getVar(e.c);
+    const hit = document.createElementNS(SVGNS, "path"); hit.setAttribute("class", "hit");
+    const wire = document.createElementNS(SVGNS, "path"); wire.setAttribute("class", "wire");
+    wire.setAttribute("stroke", "currentColor");
+    g.appendChild(hit); g.appendChild(wire);
+    g.addEventListener("click", () => select(e.id));
+    svg.appendChild(g);
+    edgeEls[e.id] = { g, hit, wire, def:e };
+  });
+
+  function getVar(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+
+  function anchorCenter(anchorId) {
+    const el = board.querySelector(`[data-anchor="${anchorId}"] .pin-node`) || board.querySelector(`[data-anchor="${anchorId}"]`);
+    if (!el) return null;
+    const b = board.getBoundingClientRect(), r = el.getBoundingClientRect();
+    return { x: r.left + r.width/2 - b.left, y: r.top + r.height/2 - b.top };
+  }
+  function pathD(a, b) {
+    const dx = Math.max(46, Math.abs(b.x - a.x) * 0.45);
+    return `M ${a.x} ${a.y} C ${a.x + dx} ${a.y}, ${b.x - dx} ${b.y}, ${b.x} ${b.y}`;
+  }
+  function drawEdges() {
+    EDGES.forEach(e => {
+      const a = anchorCenter(e.from), b = anchorCenter(e.to);
+      if (!a || !b) return;
+      const d = pathD(a, b);
+      edgeEls[e.id].wire.setAttribute("d", d);
+      edgeEls[e.id].hit.setAttribute("d", d);
+    });
+  }
+
+  // ── selection ────────────────────────────────────────────
+  let selected = null;
+  function select(edgeOrAnchor) {
+    const key = DETAIL_KEY(edgeOrAnchor);
+    selected = key;
+    // edges
+    Object.entries(edgeEls).forEach(([id, o]) => {
+      o.g.classList.toggle("sel", id === key);
+    });
+    // pins
+    board.querySelectorAll(".pin").forEach(p => {
+      const k = DETAIL_KEY(p.dataset.anchor);
+      p.classList.toggle("sel", !!key && k === key);
+    });
+    renderDetail(key);
+  }
+
+  function renderDetail(key) {
+    const d = DETAIL[key];
+    const box = document.getElementById("detail");
+    if (!d) {
+      box.innerHTML = `<h3>Inspector</h3><p class="empty">Nothing selected. Click a <b>pin</b>, a <b>socket</b>, or a <b>wire</b> to see exactly what it does to the chassis — the file it edits and the line it adds.</p>`;
+      return;
+    }
+    box.innerHTML = `
+      <div class="d-head"><span class="dot-mark" style="background:var(${d.c})"></span>
+        <span class="d-type" style="color:var(${d.c})">${d.type}</span></div>
+      <div class="d-title">${d.title}</div>
+      <div class="flow"><span class="tag">${d.from}</span><span class="arrow">→</span><span class="tag">${d.to}</span></div>
+      <p class="desc">${d.desc}</p>
+      <pre>${d.code.join("\n")}</pre>`;
+  }
+
+  // legend
+  const legend = document.getElementById("legend");
+  LEGEND.forEach(([nm, c, ds, style]) => {
+    const row = document.createElement("div"); row.className = "lg";
+    row.innerHTML = `<span class="sw ${style === "dashed" ? "d" : ""}" style="background:${style==="dashed"?"":`var(${c})`};color:var(${c})"></span>
+      <span class="nm">${nm}</span><span class="ds">${ds}</span>`;
+    const keyFor = { identity:"c-identity", apiModule:"c-api", nav:"c-nav1", seed:"c-seed", roles:"s-role", env:"s-env", prune:"c-prune", "uses / deps":"uses" };
+    row.addEventListener("click", () => select(keyFor[nm]));
+    legend.appendChild(row);
+  });
+
+  // pin/socket click + keyboard
+  board.addEventListener("click", e => {
+    const pin = e.target.closest(".pin"); if (!pin || !pin.dataset.anchor) return;
+    if (draggingMoved) return;
+    select(pin.dataset.anchor);
+  });
+  board.addEventListener("keydown", e => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    const pin = e.target.closest(".pin"); if (!pin) return;
+    e.preventDefault(); select(pin.dataset.anchor);
+  });
+
+  // ── drag ─────────────────────────────────────────────────
+  let drag = null, draggingMoved = false;
+  board.addEventListener("pointerdown", e => {
+    const handle = e.target.closest('[data-drag], .chip');
+    if (!handle) return;
+    if (e.target.closest(".pin")) return;
+    const nodeEl = e.target.closest(".node, .chip");
+    if (!nodeEl) return;
+    const id = nodeEl.dataset.id;
+    const b = board.getBoundingClientRect();
+    drag = { el: nodeEl, id, dx: (e.clientX - b.left) - pos[id].x, dy: (e.clientY - b.top) - pos[id].y };
+    draggingMoved = false;
+    nodeEl.classList.add("dragging");
+    nodeEl.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  board.addEventListener("pointermove", e => {
+    if (!drag) return;
+    const b = board.getBoundingClientRect();
+    let nx = (e.clientX - b.left) - drag.dx, ny = (e.clientY - b.top) - drag.dy;
+    nx = Math.max(0, Math.min(nx, 930 - drag.el.offsetWidth));
+    ny = Math.max(0, Math.min(ny, 690 - drag.el.offsetHeight));
+    pos[drag.id] = { x:nx, y:ny };
+    drag.el.style.left = nx + "px"; drag.el.style.top = ny + "px";
+    draggingMoved = true;
+    drawEdges();
+  });
+  board.addEventListener("pointerup", e => {
+    if (!drag) return;
+    drag.el.classList.remove("dragging");
+    drag = null;
+    setTimeout(() => draggingMoved = false, 0);
+  });
+
+  // ── install / removed state ──────────────────────────────
+  let installed = true;
+  const bInst = document.getElementById("btn-installed"), bRem = document.getElementById("btn-removed");
+  function setState(on) {
+    installed = on;
+    bInst.setAttribute("aria-pressed", on); bRem.setAttribute("aria-pressed", !on);
+    // dim non-persistent nodes when removed
+    NODES.concat([{id:"module"}]).forEach(() => {});
+    board.querySelectorAll(".node").forEach(el => {
+      const n = NODES.find(x => x.id === el.dataset.id);
+      el.classList.toggle("dim", !on && n && !n.persist);
+    });
+    // edges: everything off when removed, except the prune wire (it *fires* on remove)
+    EDGES.forEach(e => {
+      const g = edgeEls[e.id].g;
+      if (e.removeOnly) { g.classList.toggle("off", on); g.classList.remove("dim"); }
+      else g.classList.toggle("off", !on);
+    });
+    // teardown chip emphasis on remove
+    td.style.opacity = on ? ".5" : "1";
+  }
+  bInst.addEventListener("click", () => setState(true));
+  bRem.addEventListener("click", () => setState(false));
+
+  document.getElementById("reset").addEventListener("click", () => {
+    NODES.forEach(n => { pos[n.id] = {...initial[n.id]}; const el = board.querySelector(`.node[data-id="${n.id}"]`); el.style.left = initial[n.id].x+"px"; el.style.top = initial[n.id].y+"px"; });
+    pos.teardown = {...initial.teardown}; td.style.left = initial.teardown.x+"px"; td.style.top = initial.teardown.y+"px";
+    drawEdges();
+  });
+
+  // recolor edges on theme change (custom props resolve at draw time via currentColor on the group)
+  const reColor = () => EDGES.forEach(e => edgeEls[e.id].g.style.color = getVar(e.c));
+  matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => { reColor(); });
+  new MutationObserver(reColor).observe(document.documentElement, { attributes:true, attributeFilter:["data-theme"] });
+
+  // init
+  td.style.opacity = ".5";
+  requestAnimationFrame(() => { drawEdges(); reColor(); });
+  window.addEventListener("resize", drawEdges);
+})();
+</script>
