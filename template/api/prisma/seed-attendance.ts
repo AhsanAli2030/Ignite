@@ -198,8 +198,8 @@ export async function seedAttendance(prisma: PrismaClient) {
       where: { userId: user.id },
       update: {
         name: `${r.firstName} ${r.lastName}`,
-        joinedOn: r.joinedOn,
-        confirmedOn: r.confirmedOn,
+        joinedOn: new Date(r.joinedOn),
+        confirmedOn: r.confirmedOn ? new Date(r.confirmedOn) : null,
         committedDailyMinutes: r.committedDailyMinutes,
         timezone: r.timezone,
         active: true,
@@ -207,8 +207,8 @@ export async function seedAttendance(prisma: PrismaClient) {
       create: {
         userId: user.id,
         name: `${r.firstName} ${r.lastName}`,
-        joinedOn: r.joinedOn,
-        confirmedOn: r.confirmedOn,
+        joinedOn: new Date(r.joinedOn),
+        confirmedOn: r.confirmedOn ? new Date(r.confirmedOn) : null,
         committedDailyMinutes: r.committedDailyMinutes,
         timezone: r.timezone,
         active: true,
@@ -224,14 +224,16 @@ export async function seedAttendance(prisma: PrismaClient) {
   // Idempotent re-run: drop and regenerate the generated child rows, scoped
   // to this seed's own employees / date range only.
   await prisma.attendanceRecord.deleteMany({ where: { employeeId: { in: employeeIds } } });
-  await prisma.attendanceRecord.createMany({ data: records });
+  await prisma.attendanceRecord.createMany({
+    data: records.map((r) => ({ ...r, date: new Date(r.date), checkIn: new Date(r.checkIn), checkOut: new Date(r.checkOut) })),
+  });
 
   await prisma.calendarDay.deleteMany({
-    where: { date: { gte: CALENDAR_START, lte: CALENDAR_END } },
+    where: { date: { gte: new Date(CALENDAR_START), lte: new Date(CALENDAR_END) } },
   });
   await prisma.calendarDay.createMany({
     data: calendarDays.map((d) => ({
-      date: d.date,
+      date: new Date(d.date),
       isWorkingDay: d.isWorkingDay,
       expectedMinutes: d.expectedMinutes,
       holidayName: d.holidayName,
