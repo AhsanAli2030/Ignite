@@ -1,12 +1,25 @@
 /**
- * Nav pin types. A module contributes a `NavSection` to the chassis nav
+ * Canonical nav contract. A module contributes a `NavSection` to the chassis nav
  * registry; the AppShell renders whatever the registry holds, filtered by role.
- * Aliased to the existing menu types so there is one nav shape in the codebase.
+ * Standalone (no showcase deps) so the chassis skeleton copies it directly.
  */
-import type { MenuItem, MenuSection } from './menu.config';
+import type { LucideIcon } from 'lucide-react';
 
-export type NavItem = MenuItem;
-export type NavSection = MenuSection;
+export interface NavItem {
+  id: string;
+  label: string;
+  icon: LucideIcon;
+  path: string;
+  roles: string[];
+  submenu?: NavItem[];
+}
+
+export interface NavSection {
+  id: string;
+  label: string;
+  icon: LucideIcon;
+  items: NavItem[];
+}
 
 /** Filter a nav list by the viewer's roles; drop sections left empty. */
 export function getSectionsForRoles(nav: NavSection[], roles: string[]): NavSection[] {

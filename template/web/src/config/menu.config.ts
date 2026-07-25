@@ -51,22 +51,12 @@ import {
     Rocket,
     Palette,
 } from 'lucide-react';
+import type { NavItem, NavSection } from './nav.types';
 
-export interface MenuItem {
-    id: string;
-    label: string;
-    icon: LucideIcon;
-    path: string;
-    roles: string[];
-    submenu?: MenuItem[];
-}
-
-export interface MenuSection {
-    id: string;
-    label: string;
-    icon: LucideIcon;
-    items: MenuItem[];
-}
+// The canonical nav contract lives in nav.types; re-exported here under the
+// legacy Menu* names for the showcase config below.
+export type MenuItem = NavItem;
+export type MenuSection = NavSection;
 
 export interface MenuConfig {
     sections: MenuSection[];
