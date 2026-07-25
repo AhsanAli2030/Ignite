@@ -1,0 +1,79 @@
+/**
+ * Manifest loading + install-state detection. Paths are derived from this file's
+ * own location so the CLI works regardless of the caller's cwd.
+ *
+ * State is scan-based: a module is installed iff its primary namespace dir exists
+ * under apps/ (derived from the manifest's first web files glob) — there is no
+ * install ledger to drift out of sync.
+ */
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import { existsSync } from 'node:fs';
+import fg from 'fast-glob';
+import type { ModuleManifest, SharedManifest } from './types';
+
+const HERE = dirname(fileURLToPath(import.meta.url)); // tools/modctl/src
+export const REPO = join(HERE, '..', '..', '..');
+export const TEMPLATE = join(REPO, 'template');
+export const APPS = join(REPO, 'apps');
+
+export async function loadModule(name: string): Promise<ModuleManifest> {
+  const path = join(TEMPLATE, 'modules', `${name}.config.ts`);
+  if (!existsSync(path)) throw new Error(`module not found: ${name} (${path})`);
+  const mod = (await import(path)) as { manifest: ModuleManifest };
+  return mod.manifest;
+}
+
+export async function loadShared(name: string): Promise<SharedManifest> {
+  const path = join(TEMPLATE, 'shared', name, 'shared.config.ts');
+  if (!existsSync(path)) throw new Error(`shared lib not found: ${name} (${path})`);
+  const mod = (await import(path)) as { manifest: SharedManifest };
+  return mod.manifest;
+}
+
+/** All module names in the catalog (includes `chassis`, the host frame). */
+export function listModuleNames(): string[] {
+  return fg
+    .sync('*.config.ts', { cwd: join(TEMPLATE, 'modules') })
+    .map((f) => f.replace(/\.config\.ts$/, ''))
+    .sort();
+}
+
+/** All shared-library names in the catalog. */
+export function listSharedNames(): string[] {
+  return fg
+    .sync('*/shared.config.ts', { cwd: join(TEMPLATE, 'shared') })
+    .map((f) => dirname(f))
+    .sort();
+}
+
+/** Escape literal parens (Next.js route groups like `(app)`) so fast-glob treats them as path text, not extglob syntax. */
+export function fgGlob(glob: string): string {
+  return glob.replace(/[()]/g, '\\$&');
+}
+
+/** The fixed directory prefix of a glob (everything before the first wildcard segment). */
+export function globBaseDir(glob: string): string {
+  const clean: string[] = [];
+  for (const seg of glob.split('/')) {
+    if (seg.includes('*')) break;
+    clean.push(seg);
+  }
+  return clean.join('/');
+}
+
+/** A module is installed iff the base dir of its first web glob exists under apps/. */
+export function isInstalled(manifest: ModuleManifest): boolean {
+  const firstWeb = manifest.files.find((f) => f.startsWith('web/')) ?? manifest.files[0];
+  if (!firstWeb) return false;
+  return existsSync(join(APPS, globBaseDir(firstWeb)));
+}
+
+export async function installedModules(): Promise<string[]> {
+  const out: string[] = [];
+  for (const name of listModuleNames()) {
+    if (name === 'chassis') continue;
+    if (isInstalled(await loadModule(name))) out.push(name);
+  }
+  return out;
+}
