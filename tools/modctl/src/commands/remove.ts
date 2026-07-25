@@ -9,7 +9,7 @@
  */
 import { execa } from 'execa';
 import { join } from 'node:path';
-import { loadModule, isInstalled, APPS } from '../manifests';
+import { loadModule, isInstalled, moduleTouchesDb, APPS } from '../manifests';
 import { isTreeClean } from '../git';
 import { gc } from '../shared';
 import { deleteFiles } from '../copy';
@@ -32,10 +32,14 @@ export async function runRemove(name: string, opts: CommandOpts = {}): Promise<n
     console.log(`  files to delete: ${willDelete.length}`);
     for (const f of willDelete) console.log(`    - ${f}`);
     console.log(`  shared GC: collect [${collected.join(', ') || '—'}]  keep [${kept.join(', ')}]`);
-    console.log('  db: prisma db push --accept-data-loss (in apps/api)');
-    if (manifest.pins.prune?.length) {
-      console.log('  prune SQL:');
-      for (const sql of manifest.pins.prune) console.log(`    ${sql}`);
+    if (moduleTouchesDb(manifest)) {
+      console.log('  db: prisma db push --accept-data-loss (in apps/api)');
+      if (manifest.pins.prune?.length) {
+        console.log('  prune SQL:');
+        for (const sql of manifest.pins.prune) console.log(`    ${sql}`);
+      }
+    } else {
+      console.log('  db: skipped (UI-only — no schema or seed changes)');
     }
     console.log('\n  then: restart your dev servers.');
     return 0;
@@ -62,12 +66,16 @@ export async function runRemove(name: string, opts: CommandOpts = {}): Promise<n
   const { collected } = await gc(manifest.uses, { exclude: [name] });
   console.log(`  shared: ${collected.length ? `collected ${collected.join(', ')}` : 'none collectible'}`);
 
-  console.log('\n  db: prisma db push --accept-data-loss …');
-  await execa('bunx', ['prisma', 'db', 'push', '--accept-data-loss'], {
-    cwd: join(APPS, 'api'),
-    stdio: 'inherit',
-  });
-  await runPrune(manifest.pins.prune ?? []);
+  if (moduleTouchesDb(manifest)) {
+    console.log('\n  db: prisma db push --accept-data-loss …');
+    await execa('bunx', ['prisma', 'db', 'push', '--accept-data-loss'], {
+      cwd: join(APPS, 'api'),
+      stdio: 'inherit',
+    });
+    await runPrune(manifest.pins.prune ?? []);
+  } else {
+    console.log('\n  db:     skipped (UI-only — no schema or seed changes)');
+  }
 
   console.log(`\n✓ removed ${name}.`);
   console.log('  → Restart your dev servers (web + api) to pick up the changes.');

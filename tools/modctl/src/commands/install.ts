@@ -8,7 +8,7 @@
  */
 import { execa } from 'execa';
 import { join } from 'node:path';
-import { loadModule, isInstalled, APPS, TEMPLATE } from '../manifests';
+import { loadModule, isInstalled, moduleTouchesDb, APPS, TEMPLATE } from '../manifests';
 import { isTreeClean } from '../git';
 import { ensureShared, resolve } from '../shared';
 import { copyFiles } from '../copy';
@@ -31,7 +31,11 @@ export async function runInstall(name: string, opts: CommandOpts = {}): Promise<
     for (const f of willCopy) console.log(`    + ${f}`);
     console.log(`  pins:`);
     for (const line of describePins(manifest)) console.log(`    ${line}`);
-    console.log(`  db: prisma generate → db push → seed (in apps/api)`);
+    console.log(
+      moduleTouchesDb(manifest)
+        ? `  db: prisma generate → db push → seed (in apps/api)`
+        : `  db: skipped (UI-only — no schema or seed changes)`,
+    );
     console.log(`\n  then: restart your dev servers.`);
     return 0;
   }
@@ -57,8 +61,12 @@ export async function runInstall(name: string, opts: CommandOpts = {}): Promise<
   const summary = applyPins(manifest.pins, { apps: APPS });
   for (const change of summary.changes) console.log(`  pin:    ${change}`);
 
-  console.log('\n  db: prisma generate → db push → seed …');
-  await prisma(['prisma:generate', 'prisma:push', 'prisma:seed']);
+  if (moduleTouchesDb(manifest)) {
+    console.log('\n  db: prisma generate → db push → seed …');
+    await prisma(['prisma:generate', 'prisma:push', 'prisma:seed']);
+  } else {
+    console.log('\n  db:     skipped (UI-only — no schema or seed changes)');
+  }
 
   console.log(`\n✓ installed ${name}.`);
   for (const w of summary.warnings) console.log(`  ! ${w}`);

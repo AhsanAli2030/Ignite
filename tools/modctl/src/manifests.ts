@@ -62,6 +62,16 @@ export function globBaseDir(glob: string): string {
   return clean.join('/');
 }
 
+/** Does the module involve the database — schema files, or seed/identity/roles pins?
+ *  UI-only modules (nav pin only) return false, so install/remove skip Prisma. */
+export function moduleTouchesDb(manifest: ModuleManifest): boolean {
+  const p = manifest.pins;
+  return (
+    manifest.files.some((f) => f.includes('prisma/') || f.includes('seed-')) ||
+    Boolean(p.identity?.length || p.roles?.length || p.seed?.length)
+  );
+}
+
 /** A module is installed iff the base dir of its first web glob exists under apps/. */
 export function isInstalled(manifest: ModuleManifest): boolean {
   const firstWeb = manifest.files.find((f) => f.startsWith('web/')) ?? manifest.files[0];
