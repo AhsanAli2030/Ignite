@@ -5,9 +5,9 @@ import { PrismaModule } from "./prisma/prisma.module";
 import { HealthController } from "./health.controller";
 import { AuthModule } from "./auth/auth.module";
 import { UsersController } from "./users/users.controller";
-import { EcommerceModule } from "./ecommerce/ecommerce.module";
 import { JwtAuthGuard } from "./common/guards/jwt-auth.guard";
 import { RolesGuard } from "./common/guards/roles.guard";
+import { EcommerceModule } from "./ecommerce/ecommerce.module";
 
 @Module({
   imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule, AuthModule, EcommerceModule],

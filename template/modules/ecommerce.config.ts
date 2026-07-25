@@ -13,7 +13,7 @@ export const manifest: ModuleManifest = {
   ],
   pins: {
     identity: [
-      { schema: 'api/prisma/schema/auth.prisma', model: 'User', field: 'customer', type: 'Customer?', comment: 'storefront profile' },
+      { schema: 'api/prisma/schema/auth.prisma', model: 'User', field: 'customer', type: 'Customer?', comment: 'storefront profile (ecommerce module)' },
     ],
     apiModules: [{ name: 'EcommerceModule', from: './ecommerce/ecommerce.module' }],
     nav: [

@@ -224,3 +224,21 @@ export function revertApiModule(sf: SourceFile, pin: ApiModulePin) {
 - **No TDD:** intentional (CLAUDE.md). Appliers verified by apply∘revert round-trip scripts (git-diff-empty), commands by `--dry` plans + the Task-11 end-to-end. ✔
 - **Type consistency:** `ModuleManifest`/`SharedManifest`/`applyPins`/`ensureShared`/`gc`/`copyFiles`/`installedModules` used consistently across tasks. ✔
 - **Known finalize-at-execution spots (not placeholders):** the exact ts-morph node-navigation in `findModuleArray` and the Prisma block-brace matching are specified by behavior; final API calls settle against ts-morph's version during Task 4–5. The chassis manifest's `files` shape (Task 2) is used only for `uses`/GC in this spec.
+
+---
+
+## Acceptance — PASSED (2026-07-25)
+
+The full remove → install round-trip was run against the live `apps/` + `app_db`, reproducing the manual Task-10–12 drill as two commands.
+
+**`module:remove ecommerce`** → reverted all 5 pins, deleted 23 files + 11 empty dirs, GC-collected `charts` (`chart.tsx`), dropped the 6 eCommerce tables (`--accept-data-loss`), pruned guest users. Verified chassis-only:
+- `api` `tsc --noEmit`: 0 errors; nest booted "Found 0 errors".
+- `:3001/products` → 404, `:3001/customers` → 404 (routes gone); `/health` → 200, `/users` → 401 (chassis intact).
+- `app_db` tables = `User`, `RefreshToken` only; `User` rows = 2 (demo accounts).
+- All eCommerce namespaces + `chart.tsx` gone; pins absent from the 4 target files.
+
+**`module:install ecommerce`** (`--force`, over the uncommitted chassis state) → copied `charts` + 23 files, applied 5 pins, `prisma generate`/`db push`/`seed` (5 categories, 12 products, 12 customers, 12 orders). Verified installed:
+- `:3001/products` → 200 (12 products), `:3001/customers` → 200; browser `:3000` shows the ECOMMERCE nav section + cart header action, `/ecommerce/products` renders `app_db` data; console clean.
+- Round-trip returned all 24 deleted files; the pins reduced to the tool's canonical form — the `EcommerceModule` import moved to the end of the block and the `User.customer` comment shortened — both semantically identical. Those two files were committed in canonical form (and the manifest's identity comment enriched to match), so future remove→install round-trips are byte-clean.
+
+One bug surfaced and was fixed: `deleteFiles` pruned empty dirs with `rmSync({recursive:false})`, which raises `EFAULT` on a directory under Bun — switched to `rmdirSync`.
