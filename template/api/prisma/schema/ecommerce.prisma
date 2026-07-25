@@ -52,6 +52,10 @@ model Customer {
 
   // 1:1 with the auth account — identity (name, email, isActive, timestamps)
   // lives on User (auth.prisma). Deleting the User deletes this profile.
+  //
+  // IDENTITY PIN (install-time): this relation needs a back-relation on User.
+  // Installing this module adds `customer Customer?` to the User model in
+  // auth.prisma. See template/modules/ecommerce.md → Connect pins → Identity.
   userId String @unique
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
