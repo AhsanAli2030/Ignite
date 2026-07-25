@@ -29,7 +29,7 @@ resolution + garbage collection.
 | Install automation | **Full auto** — copy + apply pins (codemod) + `prisma generate/push/seed` + refresh dev servers, one command |
 | Scope | **manifest + `install` + `remove`** (no `recipe.json` / `app:assemble` yet) |
 | Shared libraries | **Full model** — classified named catalog + `uses` deps + install resolves/copies + remove reference-counts & GCs |
-| Codemod engine | **ts-morph** for `.ts/.tsx`, **`@mrleebo/prisma-ast`** for `.prisma` |
+| Codemod engine | **ts-morph** for `.ts/.tsx`; **surgical anchored insertion** for `.prisma` (2 simple edits — avoids AST-printer reflow/comment loss) |
 | Installed-state source | **Scan-based** — a module is installed iff its namespace exists in `apps/` (no lockfile) |
 | Pin vocabulary | **Closed set** — `identity`, `apiModules`, `nav`, `seed`, `prune`, `roles`, `env`; each maps to one built-in applier |
 
@@ -108,14 +108,13 @@ module namespace (this is the dependency rule, made concrete).
 export interface SharedManifest { name: string; deps: string[]; files: string[]; }
 ```
 
-Initial catalog (from the classification pass):
+Catalog built in this spec (the libs eCommerce + chassis actually use):
 ```
 ui/          { name:'ui',         deps:[],       files:['web/src/components/ui/**'] }
 data-table/  { name:'data-table', deps:['ui'],   files:['web/src/components/data-table/**','web/src/hooks/use-data-table.ts'] }
 forms/       { name:'forms',      deps:['ui'],   files:['web/src/components/form/**','web/src/lib/field-registry/**'] }
 charts/      { name:'charts',     deps:['ui'],   files:['web/src/components/ui/chart.tsx'] }
-kanban/      { name:'kanban',     deps:['ui'],   files:[...] }
-gantt/ calendar/ …
+# deferred to a follow-up (unused by eCommerce): kanban/, gantt/, calendar/
 ```
 
 The **chassis** declares its own `uses` (e.g. `['ui','data-table']` — the shell + Users
@@ -132,8 +131,10 @@ built-in) so those libs are never GC'd while the chassis exists.
 3. **Copy** the module's `files` globs → identical paths in `apps/`.
 4. **Apply pins** via codemod (see below): identity, apiModules, nav, seed, roles, env.
 5. **Migrate** — `prisma generate && prisma db push && prisma:seed` in `apps/api`.
-6. **Refresh** — remove `apps/web/.next` and restart the dev servers (kills the
-   Turbopack stale-route class of bug we hit repeatedly).
+6. **Refresh (safe floor)** — print "restart your dev servers." A restart rebuilds
+   `.next` and picks up the new routes, fixing the Turbopack stale-route bug without
+   fighting a live process (we hit "permission denied" clearing `.next` under a running
+   server). A `--restart` flag for opt-in orchestration is a later add.
 7. **Report** — copied files, shared libs pulled in, pins applied, migration result.
 
 ## `module:remove <name>`
@@ -145,17 +146,18 @@ built-in) so those libs are never GC'd while the chassis exists.
    it. `ui` survives via the chassis.
 4. **Migrate** — `prisma generate && prisma db push --accept-data-loss` (drops the
    module's tables) then run each `prune` SQL statement.
-5. **Refresh** — clear `.next`, restart dev servers. **Report** the reverse plan.
+5. **Refresh (safe floor)** — print "restart your dev servers" (same as install).
+   **Report** the reverse plan.
 
 ## Codemod appliers (per pin type)
 
 | Pin | Apply (install) | Revert (remove) | Backend |
 |---|---|---|---|
-| `identity` | add `field type` to `model` | remove that field | prisma-ast |
+| `identity` | insert `field type` line into `model` block | remove that line | surgical (prisma) |
 | `apiModules` | add `import` + append to `imports[]` in `app.module.ts` | remove both | ts-morph |
 | `nav` | add `import` + append `export`/component to `into` array in `modules.registry.ts` | remove both | ts-morph |
 | `seed` | add `import` + insert `call` before the end of `main()` in `seed.ts` | remove both | ts-morph |
-| `roles` | add member to `enum Role` | remove member | prisma-ast |
+| `roles` | insert member into `enum Role` block | remove member | surgical (prisma) |
 | `env` | append `KEY=` to the scope's `.env.example` (+ warn to set real value) | remove the line | line edit |
 
 Appliers are **idempotent** (adding an existing pin is a no-op) and **exact inverses**,
@@ -173,33 +175,37 @@ which is what makes install/remove a clean round-trip.
 - **DB pushes** on remove use the existing `PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION`
   path since they drop tables.
 
-## Classification pass (prerequisite, in this spec)
+## Classification pass — minimal (prerequisite, in this spec)
 
-Reorganize the current shared kit into the named catalog: move `components/{ui,
-data-table,form}` + `lib/field-registry` + the showcase's `charts/kanban/gantt/calendar`
-into `template/shared/<lib>/` with `shared.config.ts` manifests declaring deps; add
-`uses` to the eCommerce and chassis manifests. Verify the template still runs.
+Reorganize only the shared kit that eCommerce + the chassis actually `use`:
+`components/{ui,data-table,form}` + `lib/field-registry` + the `charts` primitives →
+`template/shared/{ui,data-table,forms,charts}/` with `shared.config.ts` manifests
+declaring deps; add `uses` to the eCommerce and chassis manifests. Verify the template
+still runs. Classifying the **unused** showcases (`kanban`/`gantt`/`calendar`) is deferred
+to a follow-up — they aren't needed to install eCommerce.
 
 ## Scope
 
-**In scope:** `module.config` manifest schema; `shared.config` catalog + the
-classification pass; `module:install` (full-auto with shared-dep resolution);
-`module:remove` (inverse with GC + prune); the ts-morph/prisma-ast codemod layer;
-`module:list` + `module:doctor`.
+**In scope:** `module.config` manifest schema; `shared.config` catalog + the **minimal**
+classification pass (`ui`/`data-table`/`forms`/`charts`); `module:install` (full-auto with
+shared-dep resolution); `module:remove` (inverse with GC + prune); the ts-morph
+(+ surgical Prisma) codemod layer; `module:list` + `module:doctor`.
 
-**Out of scope (later tools):** `recipe.json` lockfile + `app:assemble` (reproducible
-whole-app build); `module:new` (scaffold) / `module:extract` (consolidation codemod);
-`module:verify` (headless acceptance checks); ESLint boundary enforcement; publishing
-modules across repos.
+**Out of scope (later tools):** classifying the unused showcases (`kanban`/`gantt`/
+`calendar`); `recipe.json` lockfile + `app:assemble` (reproducible whole-app build);
+`module:new` (scaffold) / `module:extract` (consolidation codemod); `module:verify`
+(headless acceptance checks); `--restart` dev-server orchestration; ESLint boundary
+enforcement; publishing modules across repos.
 
 ## Risks / open items
 
-- **prisma-ast fidelity** — editing `.prisma` models/enums via AST must round-trip
-  formatting cleanly; fall back to anchored insertion if needed.
+- **Surgical Prisma edits** — anchored insertion into the `User` model / `enum Role`
+  block must handle block boundaries and comments robustly; `module:doctor` sanity-checks
+  the schema (`prisma validate`) after applying.
 - **`app.module` / `registry` shape assumptions** — appliers assume the array-append
   convention we established; `module:doctor` validates the manifest matches reality.
-- **Dev-server orchestration** — the refresh step needs to know the running dev PIDs
-  (from the root `dev` script) to restart them; if not managed, it clears `.next` and
-  instructs a manual restart.
+- **Dev-server refresh** — resolved as a safe floor: install/remove instruct a restart
+  rather than managing processes (a restart rebuilds `.next`); `--restart` orchestration
+  is a later opt-in.
 - **Classification churn** — moving the shared kit into `template/shared/*` touches many
   imports; done via codemod, verified by running the template.
