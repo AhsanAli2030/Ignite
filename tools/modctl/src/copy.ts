@@ -12,17 +12,23 @@ import { fgGlob } from './manifests';
 const expand = (globs: string[], cwd: string): string[] =>
   fg.sync(globs.map(fgGlob), { cwd, dot: true, onlyFiles: true }).sort();
 
-/** Copy every file matched by `globs` under `from` to the same path under `to`. */
-export function copyFiles(globs: string[], from: string, to: string, opts: { dry?: boolean } = {}): { files: string[] } {
-  const files = expand(globs, from);
-  if (!opts.dry) {
-    for (const rel of files) {
-      const dst = join(to, rel);
-      mkdirSync(dirname(dst), { recursive: true });
-      cpSync(join(from, rel), dst);
-    }
+/**
+ * Copy every file matched by `globs` under `from` to the same path under `to`.
+ * With `missingOnly`, skip files that already exist at the destination — per-file
+ * sync for shared libs: additions only, never clobbers a file already in apps/.
+ */
+export function copyFiles(globs: string[], from: string, to: string, opts: { dry?: boolean; missingOnly?: boolean } = {}): { files: string[] } {
+  const matched = expand(globs, from);
+  if (opts.dry) return { files: matched };
+  const written: string[] = [];
+  for (const rel of matched) {
+    const dst = join(to, rel);
+    if (opts.missingOnly && existsSync(dst)) continue; // per-file sync: never clobber an existing shared file (additions only)
+    mkdirSync(dirname(dst), { recursive: true });
+    cpSync(join(from, rel), dst);
+    written.push(rel);
   }
-  return { files };
+  return { files: written };
 }
 
 /** Delete every file matched by `globs` under `root`, then prune ancestor dirs left empty. */

@@ -2,22 +2,18 @@
  * Shared-library resolution and garbage collection. Libraries are reference-
  * counted by the `uses` of the chassis + every installed module:
  *  - resolve(uses)      → transitive closure over `deps` (deps before dependents)
- *  - ensureShared(uses) → copy any lib in the closure not already present in apps/
+ *  - ensureShared(uses) → per-file sync: copy any file in the closure missing from apps/
  *  - gc(removedUses)    → delete libs in the removed closure that nothing else uses
  */
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import {
   loadShared,
   loadModule,
   listModuleNames,
   isInstalled,
-  globBaseDir,
   TEMPLATE,
   APPS,
 } from './manifests';
 import { copyFiles, deleteFiles } from './copy';
-import type { SharedManifest } from './types';
 
 /** Transitive closure of shared libs over `deps`, deduped, deps before dependents. */
 export async function resolve(uses: string[]): Promise<string[]> {
@@ -34,19 +30,18 @@ export async function resolve(uses: string[]): Promise<string[]> {
   return order;
 }
 
-/** A lib is present in apps/ iff every one of its file-glob base dirs exists there. */
-function sharedPresent(lib: SharedManifest): boolean {
-  return lib.files.every((g) => existsSync(join(APPS, globBaseDir(g))));
-}
-
-/** Copy any lib in the closure of `uses` that isn't already in apps/. */
+/**
+ * Copy any file (within a lib in the closure of `uses`) that's missing from
+ * apps/ — existing destination files are never touched, so a grown lib's new
+ * files still propagate even though the lib's directory already exists there.
+ * A lib is reported "copied" iff at least one of its files was actually synced.
+ */
 export async function ensureShared(uses: string[], opts: { dry?: boolean } = {}): Promise<{ copied: string[] }> {
   const copied: string[] = [];
   for (const name of await resolve(uses)) {
     const lib = await loadShared(name);
-    if (sharedPresent(lib)) continue;
-    copyFiles(lib.files, TEMPLATE, APPS, opts);
-    copied.push(name);
+    const { files } = copyFiles(lib.files, TEMPLATE, APPS, { ...opts, missingOnly: true });
+    if (files.length) copied.push(name); // a lib whose files were all already present is silently up-to-date
   }
   return { copied };
 }
