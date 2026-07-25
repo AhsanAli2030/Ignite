@@ -2,7 +2,7 @@
  * Shared-library resolution and garbage collection. Libraries are reference-
  * counted by the `uses` of the chassis + every installed module:
  *  - resolve(uses)      → transitive closure over `deps` (deps before dependents)
- *  - ensureShared(uses) → per-file sync: copy any file in the closure missing from apps/
+ *  - ensureShared(uses) → sync every file in the closure from template/ into apps/, overwriting
  *  - gc(removedUses)    → delete libs in the removed closure that nothing else uses
  */
 import {
