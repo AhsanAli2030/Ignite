@@ -193,6 +193,37 @@ Only two lifecycle operations require build work in this spec: **Install** and
 **Remove** (both proven on eCommerce). *Iterate* is the normal dev loop; *add
 another module* is repeating Install (each new module is its own later spec).
 
+## Build approach — assemble `apps/` from `template/` (ground zero)
+
+`apps/` is rebuilt as a pure assembly of `template/` parts, not adapted in place.
+All work on branch `codegen`.
+
+**Prep the source (`template/`):**
+1. Extract a clean **chassis skeleton** in `template/` = base app scaffold +
+   providers/config + **decoupled auth** + `AppShell` (nav registry, empty) +
+   login + relocated **launcher** + Users built-in → `template/modules/chassis.md`.
+2. Consolidate **eCommerce** into an installable module in `template/` (namespace,
+   `EcommerceModule`, nav section, module-owned service/store) and **move the
+   `customer` back-relation out of `auth.prisma` into the eCommerce identity pin**
+   → `template/modules/ecommerce.md`.
+
+**Assemble `apps/` (ground zero):**
+3. Delete `apps/`.
+4. Copy the chassis skeleton → `apps/`; run (login + empty shell).
+5. Copy eCommerce → `apps/`; connect pins; migrate+seed; run.
+6. Prove **Remove** leaves `apps/` at chassis-only.
+
+**Preserve before deleting `apps/`** (verified via diff — things `apps/` has that
+`template/` lacks or has cleaner):
+- The **launcher** (`app-launcher.tsx`) → port into the template chassis.
+- The **decoupled auth** — `apps/` already has the clean auth (`auth.prisma` with
+  no `customer` back-relation, users-only seed, auth-only `app.module`); the
+  template chassis must adopt this, with the eCommerce back-relation becoming an
+  install-time pin rather than baked in.
+
+Everything else apps-only (`home-shell`, trimmed barrels, `AuthGuard` redirect) is
+superseded by the chassis.
+
 ## Scope
 
 **In scope:** the module contract; the chassis (module zero) built in `apps/`;
