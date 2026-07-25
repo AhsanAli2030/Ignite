@@ -22,6 +22,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import { AppLauncher } from '@/components/home/app-launcher';
 import { authService } from '@/lib/services/auth.service';
 import { useAuthStore } from '@/lib/stores';
 import { cn } from '@/lib/utils';
@@ -42,12 +43,15 @@ function useNavItems(): NavItem[] {
 
 function Brand() {
   return (
-    <Link href="/home" className="flex items-center gap-2.5 outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg">
-      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary font-mono text-sm font-bold text-primary-foreground">
-        {'</>'}
-      </span>
-      <span className="text-[15px] font-bold tracking-tight">CodeCraft</span>
-    </Link>
+    <div className="flex items-center gap-2.5">
+      <AppLauncher />
+      <Link
+        href="/home"
+        className="rounded-lg text-[15px] font-bold tracking-tight outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      >
+        CodeCraft
+      </Link>
+    </div>
   );
 }
 
