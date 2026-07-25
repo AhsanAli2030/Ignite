@@ -25,6 +25,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { getSectionsForRoles, moduleNav, headerActions } from '@/config';
 import { useAuthStore } from '@/lib/stores';
+import { AppLauncher } from './app-launcher';
 import s from './shell.module.css';
 
 const display = Space_Grotesk({ subsets: ['latin'], weight: ['500', '700'], variable: '--font-nd-display' });
@@ -90,18 +91,16 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
 
 function Wordmark() {
   return (
-    <Link
-      href="/template/dashboard"
-      className="flex items-center gap-2.5 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-primary"
-    >
-      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary font-mono text-sm font-bold text-primary-foreground shadow-[0_2px_8px_-2px_var(--primary)]">
-        {'</>'}
-      </div>
-      <div className="leading-tight">
+    <div className="flex items-center gap-2.5">
+      <AppLauncher />
+      <Link
+        href="/template/dashboard"
+        className="leading-tight rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      >
         <p className="font-[family-name:var(--font-nd-display)] text-[15px] font-bold tracking-tight">CodeCraft</p>
         <p className="font-mono text-[9px] uppercase tracking-[0.22em] text-faint">UI · v2.4</p>
-      </div>
-    </Link>
+      </Link>
+    </div>
   );
 }
 
