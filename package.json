@@ -1,10 +1,11 @@
 {
   "name": "codecraft-starter",
   "private": true,
-  "workspaces": ["apps/*"],
+  "workspaces": ["apps/*", "template/*"],
   "scripts": {
     "setup": "cp -n apps/api/.env.example apps/api/.env || true && cp -n apps/web/.env.example apps/web/.env.local || true && bun install && bun --cwd apps/api prisma:generate",
-    "dev": "concurrently -n web,api -c cyan,magenta \"bun --cwd apps/web dev\" \"bun --cwd apps/api start:dev\""
+    "dev": "concurrently -n web,api -c cyan,magenta \"bun --cwd apps/web dev\" \"bun --cwd apps/api start:dev\"",
+    "dev:template": "concurrently -n t-web,t-api -c green,yellow \"bun --cwd template/frontend-template dev\" \"bun --cwd template/backend-template start:dev\""
   },
   "devDependencies": {
     "concurrently": "^9.0.0"
