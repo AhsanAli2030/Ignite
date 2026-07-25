@@ -4,7 +4,7 @@
  * literal `(app)` route-group parens are preserved), then each match is copied to
  * — or deleted from — the identical relative path under the destination root.
  */
-import { cpSync, rmSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
+import { cpSync, rmSync, rmdirSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import fg from 'fast-glob';
 import { fgGlob } from './manifests';
@@ -36,11 +36,13 @@ export function deleteFiles(globs: string[], root: string, opts: { dry?: boolean
     for (let d = dirname(rel); d && d !== '.'; d = dirname(d)) ancestors.add(d);
   }
   // Deepest-first so a parent can be pruned once its last child dir is gone.
+  // Use rmdirSync (not rmSync) — it removes an *empty* dir and is the correct
+  // syscall for a directory; rmSync with recursive:false errors on dirs.
   const dirs: string[] = [];
   for (const rel of [...ancestors].sort((a, b) => b.length - a.length)) {
     const abs = join(root, rel);
     if (existsSync(abs) && readdirSync(abs).length === 0) {
-      rmSync(abs, { recursive: false, force: true });
+      rmdirSync(abs);
       dirs.push(rel);
     }
   }
