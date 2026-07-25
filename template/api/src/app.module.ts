@@ -5,21 +5,13 @@ import { PrismaModule } from "./prisma/prisma.module";
 import { HealthController } from "./health.controller";
 import { AuthModule } from "./auth/auth.module";
 import { UsersController } from "./users/users.controller";
-import { ProductsController } from "./products/products.controller";
-import { OrdersController } from "./orders/orders.controller";
-import { CustomersController } from "./customers/customers.controller";
+import { EcommerceModule } from "./ecommerce/ecommerce.module";
 import { JwtAuthGuard } from "./common/guards/jwt-auth.guard";
 import { RolesGuard } from "./common/guards/roles.guard";
 
 @Module({
-  imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule, AuthModule],
-  controllers: [
-    HealthController,
-    UsersController,
-    ProductsController,
-    OrdersController,
-    CustomersController,
-  ],
+  imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule, AuthModule, EcommerceModule],
+  controllers: [HealthController, UsersController],
   providers: [
     // Secure-by-default: every route is authenticated unless @Public(); then
     // roles are enforced wherever @Roles() is present. Order matters (JWT first).
