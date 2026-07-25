@@ -15,21 +15,21 @@ export class CustomersController {
   async list() {
     const customers = await this.prisma.customer.findMany({
       include: {
+        user: { select: { firstName: true, lastName: true, email: true, isActive: true, createdAt: true } },
         orders: { select: { totalCents: true } },
         _count: { select: { orders: true } },
       },
-      orderBy: { createdAt: "asc" },
+      orderBy: { user: { createdAt: "asc" } },
     });
     return customers.map((c) => ({
       id: c.id,
-      name: `${c.firstName} ${c.lastName}`,
-      email: c.email,
+      name: `${c.user.firstName} ${c.user.lastName}`,
+      email: c.user.email,
       phone: c.phone,
-      isActive: c.isActive,
-      linkedUser: c.userId !== null,
+      isActive: c.user.isActive,
       orderCount: c._count.orders,
       totalSpentCents: c.orders.reduce((sum, o) => sum + o.totalCents, 0),
-      createdAt: c.createdAt,
+      createdAt: c.user.createdAt,
     }));
   }
 
@@ -40,6 +40,7 @@ export class CustomersController {
     const customer = await this.prisma.customer.findUnique({
       where: { id },
       include: {
+        user: { select: { firstName: true, lastName: true, email: true, isActive: true, createdAt: true } },
         orders: {
           orderBy: { placedAt: "desc" },
           include: { _count: { select: { items: true } } },
@@ -50,12 +51,11 @@ export class CustomersController {
 
     return {
       id: customer.id,
-      name: `${customer.firstName} ${customer.lastName}`,
-      email: customer.email,
+      name: `${customer.user.firstName} ${customer.user.lastName}`,
+      email: customer.user.email,
       phone: customer.phone,
-      isActive: customer.isActive,
-      linkedUser: customer.userId !== null,
-      createdAt: customer.createdAt,
+      isActive: customer.user.isActive,
+      createdAt: customer.user.createdAt,
       orderCount: customer.orders.length,
       totalSpentCents: customer.orders.reduce((sum, o) => sum + o.totalCents, 0),
       orders: customer.orders.map((o) => ({

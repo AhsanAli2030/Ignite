@@ -4,7 +4,8 @@
  * orders by number (items/payment are rebuilt each run). Two customers are
  * linked to the seeded auth Users to exercise the Customer↔User relation.
  */
-import { PrismaClient, OrderStatus, PaymentStatus } from "@prisma/client";
+import { PrismaClient, OrderStatus, PaymentStatus, Role } from "@prisma/client";
+import * as bcrypt from "bcryptjs";
 
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000);
 
@@ -32,10 +33,11 @@ const products = [
   { sku: "ACC-FLUX", name: "Flux Sunglasses", category: "accessories", priceCents: 7900, stock: 0 },
 ];
 
-// linkUserEmail (optional) attaches this customer to a seeded auth User.
+// Each customer is backed by an auth User (identity lives there); phone is the
+// only storefront-specific field. admin/sam already exist from the main seed.
 const customers = [
-  { email: "admin@codecraft.dev", firstName: "Alex", lastName: "Morgan", phone: "+1 415 555 0110", linkUserEmail: "admin@codecraft.dev" },
-  { email: "sam@codecraft.dev", firstName: "Sam", lastName: "Rivera", phone: "+1 415 555 0111", linkUserEmail: "sam@codecraft.dev" },
+  { email: "admin@codecraft.dev", firstName: "Alex", lastName: "Morgan", phone: "+1 415 555 0110" },
+  { email: "sam@codecraft.dev", firstName: "Sam", lastName: "Rivera", phone: "+1 415 555 0111" },
   { email: "sophia.reyes@example.com", firstName: "Sophia", lastName: "Reyes", phone: "+1 212 555 0134" },
   { email: "marcus.lee@example.com", firstName: "Marcus", lastName: "Lee", phone: "+1 312 555 0175" },
   { email: "priya.nair@example.com", firstName: "Priya", lastName: "Nair", phone: "+1 646 555 0192" },
@@ -93,18 +95,23 @@ export async function seedEcommerce(prisma: PrismaClient) {
     productBySku.set(p.sku, { id: row.id, priceCents: row.priceCents });
   }
 
-  // Customers → email → id (link two to their auth User).
+  // Every customer is the storefront profile of an auth User. Upsert the User
+  // (identity) then the Customer (userId + phone). Storefront accounts share a
+  // default password; admin/sam already exist from the main seed and keep theirs.
+  const STOREFRONT_PW = bcrypt.hashSync("shop1234", 10);
   const customerByEmail = new Map<string, string>();
   for (const c of customers) {
-    const userId = c.linkUserEmail
-      ? (await prisma.user.findUnique({ where: { email: c.linkUserEmail }, select: { id: true } }))?.id ?? null
-      : null;
-    const row = await prisma.customer.upsert({
+    const user = await prisma.user.upsert({
       where: { email: c.email },
-      update: { firstName: c.firstName, lastName: c.lastName, phone: c.phone ?? null, userId },
-      create: { email: c.email, firstName: c.firstName, lastName: c.lastName, phone: c.phone ?? null, userId },
+      update: { firstName: c.firstName, lastName: c.lastName },
+      create: { email: c.email, passwordHash: STOREFRONT_PW, firstName: c.firstName, lastName: c.lastName, role: Role.USER },
     });
-    customerByEmail.set(c.email, row.id);
+    const customer = await prisma.customer.upsert({
+      where: { userId: user.id },
+      update: { phone: c.phone ?? null },
+      create: { userId: user.id, phone: c.phone ?? null },
+    });
+    customerByEmail.set(c.email, customer.id);
   }
 
   // Orders (+ items + payment). Rebuild items each run so totals stay correct.

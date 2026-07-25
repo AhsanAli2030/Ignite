@@ -1,5 +1,7 @@
 // eCommerce module — catalog, customers, carts, orders, and payments.
-// Self-contained; a Customer is the storefront shopper (distinct from the auth User).
+// A Customer is the storefront profile of an auth User (1:1). Identity — name,
+// email, active flag, timestamps — lives on User (auth.prisma) and is never
+// duplicated here; Customer holds only storefront-specific data.
 
 enum OrderStatus {
   PENDING
@@ -31,7 +33,7 @@ model Product {
   description String?     @db.Text
   priceCents  Int
   stock       Int         @default(0)
-  active      Boolean     @default(true)
+  isActive    Boolean     @default(true)
   categoryId  String?
   category    Category?   @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   cartItems   CartItem[]
@@ -43,19 +45,13 @@ model Product {
 }
 
 model Customer {
-  id        String   @id @default(cuid())
-  email     String   @unique
-  firstName String
-  lastName  String
-  phone     String?
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id    String  @id @default(cuid())
+  phone String?
 
-  // Optional link to an auth account (one User ↔ one Customer). A guest customer
-  // has no userId; the auth User is defined in auth.prisma (cross-file relation).
-  userId String? @unique
-  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  // 1:1 with the auth account — identity (name, email, isActive, timestamps)
+  // lives on User (auth.prisma). Deleting the User deletes this profile.
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   addresses Address[]
   carts     Cart[]

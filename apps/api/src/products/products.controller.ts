@@ -13,7 +13,7 @@ export class ProductsController {
   @Get()
   async list() {
     const products = await this.prisma.product.findMany({
-      where: { active: true },
+      where: { isActive: true },
       include: { category: { select: { name: true } } },
       orderBy: { name: "asc" },
     });

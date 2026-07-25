@@ -32,7 +32,6 @@ export interface ApiCustomer {
     email: string;
     phone: string | null;
     isActive: boolean;
-    linkedUser: boolean;
     orderCount: number;
     totalSpentCents: number;
     createdAt: string;
@@ -73,7 +72,6 @@ export interface ApiCustomerDetail {
     email: string;
     phone: string | null;
     isActive: boolean;
-    linkedUser: boolean;
     createdAt: string;
     orderCount: number;
     totalSpentCents: number;

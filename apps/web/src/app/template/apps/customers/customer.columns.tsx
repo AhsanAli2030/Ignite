@@ -27,14 +27,7 @@ export function getCustomerColumns(onView: (customer: ApiCustomer) => void): Col
               <AvatarFallback className="text-[10px]">{initials(c.name)}</AvatarFallback>
             </Avatar>
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <span className="truncate font-medium">{c.name}</span>
-                {c.linkedUser && (
-                  <Badge variant="outline" className="h-4 px-1.5 text-[9px] font-normal uppercase tracking-wide text-muted-foreground">
-                    Account
-                  </Badge>
-                )}
-              </div>
+              <span className="truncate font-medium">{c.name}</span>
               <p className="truncate font-mono text-[11px] text-faint">{c.email}</p>
             </div>
           </div>

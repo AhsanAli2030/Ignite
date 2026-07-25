@@ -58,14 +58,7 @@ export function CustomerDetailSheet({
                   <AvatarFallback>{initials(customer.name)}</AvatarFallback>
                 </Avatar>
                 <div className="min-w-0">
-                  <SheetTitle className="flex items-center gap-1.5 text-lg">
-                    <span className="truncate">{customer.name}</span>
-                    {customer.linkedUser && (
-                      <Badge variant="outline" className="h-4 px-1.5 text-[9px] font-normal uppercase tracking-wide text-muted-foreground">
-                        Account
-                      </Badge>
-                    )}
-                  </SheetTitle>
+                  <SheetTitle className="truncate text-lg">{customer.name}</SheetTitle>
                   <Badge
                     className={cn(
                       'mt-1 border-transparent',

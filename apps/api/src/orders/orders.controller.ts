@@ -14,7 +14,7 @@ export class OrdersController {
   async list() {
     const orders = await this.prisma.order.findMany({
       include: {
-        customer: { select: { firstName: true, lastName: true } },
+        customer: { select: { user: { select: { firstName: true, lastName: true } } } },
         _count: { select: { items: true } },
       },
       orderBy: { placedAt: "desc" },
@@ -22,7 +22,7 @@ export class OrdersController {
     return orders.map((o) => ({
       id: o.id,
       number: o.number,
-      customerName: `${o.customer.firstName} ${o.customer.lastName}`,
+      customerName: `${o.customer.user.firstName} ${o.customer.user.lastName}`,
       itemCount: o._count.items,
       totalCents: o.totalCents,
       status: o.status,
@@ -37,7 +37,7 @@ export class OrdersController {
     const order = await this.prisma.order.findUnique({
       where: { id },
       include: {
-        customer: { select: { id: true, firstName: true, lastName: true, email: true, phone: true } },
+        customer: { select: { id: true, phone: true, user: { select: { firstName: true, lastName: true, email: true } } } },
         items: { include: { product: { select: { name: true, sku: true } } } },
         payment: true,
       },
@@ -52,8 +52,8 @@ export class OrdersController {
       totalCents: order.totalCents,
       customer: {
         id: order.customer.id,
-        name: `${order.customer.firstName} ${order.customer.lastName}`,
-        email: order.customer.email,
+        name: `${order.customer.user.firstName} ${order.customer.user.lastName}`,
+        email: order.customer.user.email,
         phone: order.customer.phone,
       },
       items: order.items.map((i) => ({
