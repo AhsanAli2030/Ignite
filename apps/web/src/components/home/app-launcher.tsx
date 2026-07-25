@@ -62,7 +62,7 @@ export function AppLauncher() {
       ) : (
         <DialogContent
           showCloseButton
-          className="flex h-[85vh] w-[95vw] max-w-6xl flex-col gap-0 overflow-hidden p-0"
+          className="flex h-screen w-screen max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 p-0 top-0 left-0 translate-x-0 translate-y-0 sm:max-w-none"
         >
           <DialogHeader className="flex-row items-center gap-2 space-y-0 border-b border-border px-3 py-2">
             <button
