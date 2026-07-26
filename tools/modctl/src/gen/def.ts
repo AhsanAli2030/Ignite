@@ -1,0 +1,301 @@
+/**
+ * ModuleDef — the single declarative artifact a module author writes at
+ * `template/modules/<name>.def.ts`. The generator (this directory,
+ * `tools/modctl/src/gen/`) projects one `ModuleDef` through a field-type
+ * registry into every boilerplate layer: Prisma schema, NestJS
+ * controller/service/zod, Next UI, seed/seam scaffolds, and the modctl
+ * manifest pins. See:
+ *  - docs/superpowers/specs/2026-07-26-module-generator-design.md
+ *    ("The definition — ModuleDef") for the authoritative shape + the
+ *    field-type vocabulary table.
+ *  - docs/superpowers/plans/2026-07-26-module-generator.md
+ *    ("Shared type contract") for these exact signatures — every later task
+ *    imports them, so they must not drift from that block.
+ *
+ * Deliberately standalone: this does NOT import the hand-written
+ * `ModuleManifest` from `../types.ts` (the existing modctl manifest shape).
+ * A later task (`defToManifest`) bridges the two.
+ */
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { z } from 'zod';
+
+// ---------------------------------------------------------------------------
+// Shared type contract — later tasks (field registry, emitters, writer, CLI)
+// import these. Keep identical to the plan's "Shared type contract" block.
+// ---------------------------------------------------------------------------
+
+/** A role name, `'public'`, or any other string — widened so the type still
+ *  offers autocomplete on the well-known values without rejecting a future role. */
+export type Access = 'ADMIN' | 'USER' | 'public' | (string & {});
+
+/** The 9 field types the generator knows how to project (spec's field-type table). */
+export type FieldType =
+  | 'string'
+  | 'text'
+  | 'int'
+  | 'money'
+  | 'boolean'
+  | 'date'
+  | 'datetime'
+  | 'enum'
+  | 'relation';
+
+/**
+ * A field after shorthand parsing (Task 2's `normalizeField`). Not part of
+ * the authored `ModuleDef` — it's the shape every field-registry fragment
+ * producer (`prisma`/`zod`/`tsType`/`formControl`/`column`) consumes.
+ */
+export interface NormalizedField {
+  name: string;
+  type: FieldType;
+  unique: boolean;
+  optional: boolean;
+  default?: unknown;
+  values?: string[]; // enum
+  relation?: string; // relation
+  onDelete?: 'Cascade' | 'Restrict' | 'SetNull' | 'NoAction'; // relation
+}
+
+export interface EntityDef {
+  model: string;
+  expose: 'none' | 'readonly' | 'crud';
+  audit?: boolean;
+  /**
+   * Shorthand string (`'<type>[!][?][=default]'`) or a loosely-typed object
+   * (the relation/enum shape — `{ relation: 'Category', onDelete: 'SetNull' }`,
+   * `{ values: [...] }`, etc.). Full shorthand parsing is Task 2's
+   * `normalizeField`; this file only sanity-checks the string form.
+   */
+  fields: Record<string, string | Record<string, unknown>>;
+  api?: { list?: Access; detail?: Access; create?: Access; update?: Access; delete?: Access };
+  ui?: { list?: string[]; form?: string[] };
+  seams?: string[];
+}
+
+export interface ModuleDef {
+  name: string;
+  entities: EntityDef[];
+  nav?: { section: string; items: { label: string; to: string; roles: string[] }[] };
+  seed?: boolean | string;
+}
+
+/** One emitted file; `path` is `apps/`-relative. `owned` files (Task 3's
+ *  writer) are scaffolded once and never overwritten on regen. */
+export interface EmitFile {
+  path: string;
+  contents: string;
+  owned?: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// zod meta-schema — mirrors the types above so an authored def gets a real
+// runtime check (TS only verifies the literal object at the def's own call
+// site; `loadDef` returns an `unknown`-shaped dynamic import at runtime).
+// ---------------------------------------------------------------------------
+
+const FIELD_TYPES = ['string', 'text', 'int', 'money', 'boolean', 'date', 'datetime', 'enum', 'relation'] as const;
+
+const ON_DELETE_VALUES = ['Cascade', 'Restrict', 'SetNull', 'NoAction'] as const;
+
+/** `Access` is a role name or `'public'`, but the type stays open to any
+ *  string — the schema mirrors that widening rather than a closed enum. */
+const AccessSchema = z.string();
+
+/** Shorthand string, or the loosely-typed object form (`Record<string, unknown>`
+ *  in the TS type — relation/enum shapes aren't given their own schema here,
+ *  matching how loosely `EntityDef.fields` types them). */
+const FieldDefSchema = z.union([z.string(), z.record(z.string(), z.unknown())]);
+
+const EntityDefSchema = z.strictObject({
+  model: z.string().min(1),
+  expose: z.enum(['none', 'readonly', 'crud']),
+  audit: z.boolean().optional(),
+  fields: z.record(z.string(), FieldDefSchema),
+  api: z
+    .strictObject({
+      list: AccessSchema.optional(),
+      detail: AccessSchema.optional(),
+      create: AccessSchema.optional(),
+      update: AccessSchema.optional(),
+      delete: AccessSchema.optional(),
+    })
+    .optional(),
+  ui: z
+    .strictObject({
+      list: z.array(z.string()).optional(),
+      form: z.array(z.string()).optional(),
+    })
+    .optional(),
+  seams: z.array(z.string()).optional(),
+});
+
+const NavDefSchema = z.strictObject({
+  section: z.string(),
+  items: z.array(
+    z.strictObject({
+      label: z.string(),
+      to: z.string(),
+      roles: z.array(z.string()),
+    }),
+  ),
+});
+
+/**
+ * Mirrors `ModuleDef`, structurally. Cross-field rules — a `ui` name must
+ * exist in that entity's `fields`, a relation must target a known model,
+ * etc. — can't be expressed by zod alone (they reach across sibling fields)
+ * and are checked separately by `validateDef`.
+ */
+export const ModuleDefSchema = z.strictObject({
+  name: z.string().min(1),
+  entities: z.array(EntityDefSchema).min(1),
+  nav: NavDefSchema.optional(),
+  seed: z.union([z.boolean(), z.string()]).optional(),
+});
+
+// ---------------------------------------------------------------------------
+// loadDef — dynamic-imports the authored def
+// ---------------------------------------------------------------------------
+
+const HERE = dirname(fileURLToPath(import.meta.url)); // tools/modctl/src/gen
+const REPO = join(HERE, '..', '..', '..', '..');
+const TEMPLATE_MODULES = join(REPO, 'template', 'modules');
+
+/**
+ * Dynamic-imports `template/modules/<name>.def.ts` and returns its single
+ * named export. Unlike the modctl manifest (a fixed `export const manifest`),
+ * a def names its export after the module itself (e.g. `export const
+ * ecommerce: ModuleDef = {...}`) — so this grabs whichever one export exists
+ * and fails loudly if there isn't exactly one.
+ */
+export async function loadDef(name: string): Promise<ModuleDef> {
+  const path = join(TEMPLATE_MODULES, `${name}.def.ts`);
+  if (!existsSync(path)) throw new Error(`module def not found: ${name} (${path})`);
+
+  const mod = (await import(path)) as Record<string, unknown>;
+  const keys = Object.keys(mod);
+  if (keys.length !== 1) {
+    throw new Error(
+      `template/modules/${name}.def.ts must have exactly one named export ` +
+        `(found ${keys.length}${keys.length ? `: ${keys.join(', ')}` : ''})`,
+    );
+  }
+  return mod[keys[0]] as ModuleDef;
+}
+
+// ---------------------------------------------------------------------------
+// validateDef — zod structural parse + cross-field checks
+// ---------------------------------------------------------------------------
+
+function formatZodError(error: z.ZodError): string {
+  const [first, ...rest] = error.issues;
+  const path = first?.path?.length ? first.path.join('.') : '(root)';
+  const more = rest.length ? ` (+${rest.length} more issue${rest.length === 1 ? '' : 's'})` : '';
+  return `ModuleDef invalid at ${path}: ${first?.message ?? error.message}${more}`;
+}
+
+/** Is this raw field def the object form of a relation, i.e. does it declare
+ *  a `relation` target (`{ relation: 'Category', onDelete: 'SetNull' }`)? */
+function isRelationFieldDef(fieldDef: string | Record<string, unknown>): fieldDef is Record<string, unknown> {
+  return typeof fieldDef === 'object' && fieldDef !== null && 'relation' in fieldDef;
+}
+
+/**
+ * Lightweight sanity check for the field shorthand grammar
+ * `<type>[!][?][=default]` (`!` = unique — the pilot def spells it `!unique`,
+ * which this accepts too; `?` = optional; `=` = default value). Full parsing
+ * into a `NormalizedField` is Task 2's `normalizeField`; this only rejects
+ * strings that plainly couldn't parse (unknown type, garbage suffix) — a
+ * sanity check, not a second parser.
+ */
+const SHORTHAND_RE = new RegExp(`^(?:${FIELD_TYPES.join('|')})(?:!(?:unique)?)?\\??(?:=.*)?$`);
+
+/**
+ * `ModuleDefSchema.parse` (structural) plus the cross-field checks the
+ * schema can't express on its own:
+ *  - every `ui.list`/`ui.form` name exists in that entity's `fields`;
+ *  - every relation field names a model present in `def.entities` and
+ *    carries an explicit `onDelete`;
+ *  - no `api` op on an `expose:'none'` entity;
+ *  - every field shorthand string parses.
+ *
+ * Throws `Error` naming the offending path on the first failure found.
+ * Pure validation — never writes anything.
+ */
+export function validateDef(def: ModuleDef): void {
+  try {
+    ModuleDefSchema.parse(def);
+  } catch (err) {
+    if (err instanceof z.ZodError) throw new Error(formatZodError(err));
+    throw err;
+  }
+
+  const modelNames = new Set(def.entities.map((e) => e.model));
+
+  def.entities.forEach((entity, entityIndex) => {
+    const entityPath = `entities[${entityIndex}]`;
+    const fieldNames = new Set(Object.keys(entity.fields));
+
+    // every ui.list / ui.form name exists in this entity's fields
+    (['list', 'form'] as const).forEach((uiKey) => {
+      const names = entity.ui?.[uiKey];
+      if (!names) return;
+      names.forEach((fieldName, i) => {
+        if (!fieldNames.has(fieldName)) {
+          throw new Error(
+            `${entityPath}.ui.${uiKey}[${i}]: "${fieldName}" is not a field of ${entityPath} ` +
+              `(model "${entity.model}"); known fields: ${[...fieldNames].join(', ') || '(none)'}`,
+          );
+        }
+      });
+    });
+
+    for (const [fieldName, fieldDef] of Object.entries(entity.fields)) {
+      const fieldPath = `${entityPath}.fields.${fieldName}`;
+
+      // field shorthand strings parse
+      if (typeof fieldDef === 'string') {
+        if (!SHORTHAND_RE.test(fieldDef)) {
+          throw new Error(
+            `${fieldPath}: "${fieldDef}" is not a valid field shorthand ` +
+              `(expected "<type>[!][?][=default]", type one of ${FIELD_TYPES.join('|')})`,
+          );
+        }
+        continue;
+      }
+
+      // every relation names a known model and has an explicit onDelete
+      if (isRelationFieldDef(fieldDef)) {
+        const target = fieldDef.relation;
+        if (typeof target !== 'string' || !modelNames.has(target)) {
+          throw new Error(
+            `${fieldPath}.relation: "${String(target)}" is not a model defined in def.entities ` +
+              `(known models: ${[...modelNames].join(', ') || '(none)'})`,
+          );
+        }
+        const onDelete = fieldDef.onDelete;
+        if (typeof onDelete !== 'string' || onDelete.length === 0) {
+          throw new Error(
+            `${fieldPath}.onDelete: relation "${fieldName}" -> "${target}" must declare an explicit onDelete`,
+          );
+        }
+        if (!(ON_DELETE_VALUES as readonly string[]).includes(onDelete)) {
+          throw new Error(`${fieldPath}.onDelete: "${onDelete}" is not one of ${ON_DELETE_VALUES.join(', ')}`);
+        }
+      }
+    }
+
+    // no api op on an expose:'none' entity
+    if (entity.expose === 'none' && entity.api) {
+      const declaredOps = Object.entries(entity.api).filter(([, access]) => access !== undefined);
+      if (declaredOps.length > 0) {
+        throw new Error(
+          `${entityPath}.api: entity "${entity.model}" has expose:'none' and must not declare api ops ` +
+            `(found: ${declaredOps.map(([op]) => op).join(', ')})`,
+        );
+      }
+    }
+  });
+}
