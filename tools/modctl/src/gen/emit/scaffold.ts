@@ -1,0 +1,278 @@
+/**
+ * Scaffold emitter — the `[owned]` half of the generator's output: seam
+ * stubs, the seam contract, and the seed skeleton (spec's "Canonical file
+ * layout", the `[owned]` rows; "Round-trip & seams").
+ *
+ * Every `EmitFile` this file returns carries `owned: true`. Per `../writer.ts`'s
+ * contract, an `owned` file is written **once** — the first time `module:gen`
+ * runs and the path doesn't exist yet — and never touched again on any later
+ * regen, no matter how the def changes. That's the generator's whole "seam"
+ * thesis made concrete: `[gen]` files (prisma/api/web — Tasks 4-6) are
+ * disposable and fully rewritten every run; the handful of files this module
+ * scaffolds are the bespoke, hand- (or AI-) authored 15-35% that survives
+ * forever. `emitScaffolds` itself is still a pure `(def) => EmitFile[]` (no
+ * filesystem access) — "owned" only changes how `../writer.ts` treats the
+ * *result*, not how this file computes it.
+ *
+ * **Seam signature inference (this file's one real judgment call):** the
+ * only established "seam use site" convention in the generator today is
+ * `../emit/web.ts`'s own `labelSeamsByField`/`renderLabelSeamColumn` — a seam
+ * named `<field>Label` is called as `seam(row.original)` (a DataTable cell)
+ * and expected to return `'in' | 'low' | 'out'`. Confirmed by reading
+ * `../emit/api.ts` and `../emit/prisma.ts` in full: neither references
+ * `entity.seams` anywhere (only their own header comments mention the spec
+ * section title) — so every seam this generator can meet today is a web
+ * seam, and `inferLabelSeam` below mirrors that one convention exactly.
+ * Anything not matching it (no established use site yet) falls back to a
+ * safe, always-typechecking generic stub (`inferGenericSeam`) rather than
+ * guessing a shape with no evidence behind it.
+ *
+ * **The API seam file is scaffolded as a header-only placeholder, never a
+ * stub with `stockLabel` in it.** `stockLabel` is a web/column seam (its only
+ * caller is `product.columns.tsx`); nothing generated on the API side reads
+ * `entity.seams` at all (see the confirmation above), so there is no
+ * api-side call site to infer a signature from. It is still scaffolded
+ * (rather than omitted) so a future bespoke server-side function (order
+ * totals, a status state machine — spec's own "later" examples) has an
+ * obvious, already-`[owned]` home from day one without a further generator
+ * change, matching the spec's "exactly one `[owned]` `*.seams.ts` per side"
+ * framing.
+ *
+ * See:
+ *  - docs/superpowers/specs/2026-07-26-module-generator-design.md
+ *    ("Round-trip & seams", "Canonical file layout").
+ *  - docs/superpowers/plans/2026-07-26-module-generator.md (Task 7).
+ *  - `../def.ts` (`ModuleDef`/`EntityDef`/`EmitFile`) and `../fields.ts`
+ *    (`normalizeField`, `pascalCase`) — consumed, not duplicated.
+ *  - `../banner.ts` / `../writer.ts` — `owned: true` files are written
+ *    verbatim, with no banner/checksum (they're meant to be hand-edited, so
+ *    they never carry a "do not edit" notice). This file must never import
+ *    `banner`/`stamp`.
+ *
+ * Every `EmitFile` returned here carries `owned: true` — the opposite
+ * convention of `emitPrisma`/`emitApi`/`emitWeb`, which omit the key
+ * entirely for their (always `[gen]`) output.
+ */
+import type { EntityDef, EmitFile, ModuleDef } from '../def';
+import { normalizeField, pascalCase } from '../fields';
+
+function lowerFirst(s: string): string {
+  return s.length === 0 ? s : s.charAt(0).toLowerCase() + s.slice(1);
+}
+
+// ---------------------------------------------------------------------------
+// Seam signature inference
+// ---------------------------------------------------------------------------
+
+/** A fully-resolved stub to render: the entity that declared the seam, its
+ *  inferred parameter/return types, and a one-line intent description (also
+ *  used verbatim for the seam's `*.seams.contract.md` entry). */
+interface SeamSpec {
+  name: string;
+  paramName: string;
+  paramType: string;
+  returnType: string;
+  intent: string;
+}
+
+/**
+ * The one seam "use site" convention the generator knows today, mirroring
+ * `../emit/web.ts`'s own `labelSeamsByField`: a seam named `<field>Label`
+ * whose owning entity has a numeric (`int`/`money`) field named `<field>`
+ * renders that field's DataTable column via a `Badge`-wrapped
+ * `'in' | 'low' | 'out'`, calling the seam with the whole row
+ * (`<seam>(row.original)`, `row.original` being that entity's DTO). The
+ * scaffolded parameter is deliberately the *narrowest* structural shape the
+ * seam actually reads (`{ <field>: number }`), not the full DTO — the same
+ * minimal-coupling shape the brief's own `stockLabel` example uses — so this
+ * `[owned]` file never needs to import anything from the `[gen]`
+ * `<name>.schema.ts` it's expected to outlive. Returns `null` when the name
+ * doesn't end in `Label`, or the stripped field isn't one of this entity's
+ * own numeric fields (nothing to infer from).
+ */
+function inferLabelSeam(entity: EntityDef, seamName: string): SeamSpec | null {
+  if (!seamName.endsWith('Label')) return null;
+  const fieldName = lowerFirst(seamName.slice(0, -'Label'.length));
+  const raw = entity.fields[fieldName];
+  if (raw === undefined) return null;
+
+  const nf = normalizeField(fieldName, raw);
+  if (nf.type !== 'int' && nf.type !== 'money') return null;
+
+  const paramName = lowerFirst(entity.model);
+  return {
+    name: seamName,
+    paramName,
+    paramType: `{ ${fieldName}: number }`,
+    returnType: `'in' | 'low' | 'out'`,
+    intent:
+      `${seamName}(${paramName}) → 'in' | 'low' | 'out': ` +
+      `${fieldName} <= 0 → 'out', ${fieldName} <= 5 → 'low', else 'in'.`,
+  };
+}
+
+/**
+ * Fallback for a seam name with no established use-site convention (nothing
+ * in this pilot exercises this path — `stockLabel` is the only declared
+ * seam, and it matches `inferLabelSeam` above). Always produces a safe,
+ * always-typechecking stub instead of failing `module:gen` outright on an
+ * unrecognized name; a human corrects the signature by hand once there's a
+ * real call site to match (this file is `[owned]` — never regenerated), so
+ * guessing wrong here costs nothing except a `// TODO(seam)` a person will
+ * read anyway.
+ */
+function inferGenericSeam(seamName: string): SeamSpec {
+  return {
+    name: seamName,
+    paramName: 'input',
+    paramType: 'unknown',
+    returnType: 'unknown',
+    intent: `${seamName}(...): no inferred use-site convention yet — describe intent + fix the signature by hand.`,
+  };
+}
+
+function inferSeam(entity: EntityDef, seamName: string): SeamSpec {
+  return inferLabelSeam(entity, seamName) ?? inferGenericSeam(seamName);
+}
+
+/** Every seam name declared across every entity, in declaration order,
+ *  deduplicated (first entity to name a given seam wins — no def in this
+ *  generator's scope declares the same seam name twice, but one stub per
+ *  *name* is the contract regardless). */
+function collectSeams(def: ModuleDef): SeamSpec[] {
+  const seen = new Set<string>();
+  const specs: SeamSpec[] = [];
+  for (const entity of def.entities) {
+    for (const seamName of entity.seams ?? []) {
+      if (seen.has(seamName)) continue;
+      seen.add(seamName);
+      specs.push(inferSeam(entity, seamName));
+    }
+  }
+  return specs;
+}
+
+// ---------------------------------------------------------------------------
+// web/src/modules/<name>/<name>.seams.ts — one typed stub per seam name.
+// ---------------------------------------------------------------------------
+
+/**
+ * One stub: a `// TODO(seam): <intent>` line (spec's "Round-trip & seams"
+ * describes exactly this shape) followed by the typed function. For
+ * `stockLabel` this renders the brief's required text byte-for-byte —
+ * `export function stockLabel(product: { stock: number }): 'in' | 'low' | 'out' {`
+ * / `  throw new Error('unimplemented: stockLabel');` / `}` — the leading
+ * comment only adds context; it doesn't change the function's own signature
+ * or body, so "exactly compatible with web.ts's usage" still holds.
+ */
+function renderSeamStub(seam: SeamSpec): string {
+  return (
+    `// TODO(seam): ${seam.intent}\n` +
+    `export function ${seam.name}(${seam.paramName}: ${seam.paramType}): ${seam.returnType} {\n` +
+    `  throw new Error('unimplemented: ${seam.name}');\n` +
+    `}`
+  );
+}
+
+function emitWebSeams(def: ModuleDef, seams: SeamSpec[]): EmitFile {
+  const contents =
+    `/**\n` +
+    ` * [owned] Bespoke web-side seam functions for the "${def.name}" module.\n` +
+    ` * Scaffolded once by \`module:gen\` — this file is never regenerated or\n` +
+    ` * overwritten, so it's yours to fill in and keep. See ./${def.name}.seams.contract.md\n` +
+    ` * for what each function below is expected to do.\n` +
+    ` */\n\n` +
+    `${seams.map(renderSeamStub).join('\n\n')}\n`;
+  return { path: `web/src/modules/${def.name}/${def.name}.seams.ts`, contents, owned: true };
+}
+
+// ---------------------------------------------------------------------------
+// api/src/<name>/<name>.seams.ts — reserved placeholder (see file header).
+// ---------------------------------------------------------------------------
+
+function emitApiSeamsPlaceholder(def: ModuleDef): EmitFile {
+  const contents =
+    `/**\n` +
+    ` * [owned] Reserved for bespoke API-side (server-only) seam functions for\n` +
+    ` * the "${def.name}" module. Nothing generated here imports from this file\n` +
+    ` * yet — every seam this module currently declares is a web/column seam\n` +
+    ` * (see the sibling web/src/modules/${def.name}/${def.name}.seams.ts).\n` +
+    ` * Scaffolded once by \`module:gen\`; never regenerated or overwritten — add\n` +
+    ` * server-side bespoke functions here as this module grows.\n` +
+    ` */\n`;
+  return { path: `api/src/${def.name}/${def.name}.seams.ts`, contents, owned: true };
+}
+
+// ---------------------------------------------------------------------------
+// <name>.seams.contract.md — one line per seam, the brief for whoever
+// (human or AI) fills the stubs in.
+// ---------------------------------------------------------------------------
+
+function emitSeamsContract(def: ModuleDef, seams: SeamSpec[]): EmitFile {
+  const lines = seams.map((s) => `- ${s.intent}`).join('\n');
+  const contents =
+    `# ${def.name} — seam contract\n\n` +
+    `One line per seam scaffolded in \`${def.name}.seams.ts\`, describing the intent an\n` +
+    `implementation (hand-written or AI-filled) must satisfy.\n\n` +
+    `${lines}\n`;
+  return { path: `web/src/modules/${def.name}/${def.name}.seams.contract.md`, contents, owned: true };
+}
+
+// ---------------------------------------------------------------------------
+// api/prisma/seed-<name>.ts — the seed skeleton. No fixtures invented here
+// (spec + brief are explicit: this is Task 10's job, not this emitter's).
+// ---------------------------------------------------------------------------
+
+function emitSeedScaffold(def: ModuleDef): EmitFile {
+  const seedFn = `seed${pascalCase(def.name)}`;
+  const contents =
+    `import type { PrismaClient } from '@prisma/client';\n\n` +
+    `/**\n` +
+    ` * [owned] Seed fixtures for the "${def.name}" module. Scaffolded once by\n` +
+    ` * \`module:gen\`; never regenerated or overwritten. Fill in real fixture\n` +
+    ` * data by hand (model this on this directory's sibling seed-*.ts files) —\n` +
+    ` * the generator deliberately invents none.\n` +
+    ` */\n` +
+    `export async function ${seedFn}(prisma: PrismaClient) {\n` +
+    `  // TODO: fixtures\n` +
+    `}\n`;
+  return { path: `api/prisma/seed-${def.name}.ts`, contents, owned: true };
+}
+
+// ---------------------------------------------------------------------------
+// emitScaffolds
+// ---------------------------------------------------------------------------
+
+/**
+ * Projects a `ModuleDef`'s `owned` surface: a typed stub per declared seam
+ * name (plus its contract + the API-side placeholder) when the def declares
+ * at least one seam, and the seed skeleton when `def.seed` is truthy (the
+ * field's own documented meaning — spec: `seed?: boolean | string; // true →
+ * scaffold an [owned] seed-<name>.ts`). Mirrors `../emit/web.ts`'s own
+ * established convention of only emitting support infrastructure a def
+ * actually needs (there: `money.tsx` only when a `money` field is used in
+ * some `ui`; here: no seam files for a module that declares no seams, no
+ * seed file for a module that opts out of one) rather than always emitting
+ * every possible file regardless of content.
+ *
+ * Pure: assumes `def` already passed `validateDef` and performs no
+ * filesystem I/O (mirrors `emitPrisma`/`emitApi`/`emitWeb`'s contract) —
+ * `owned: true` only changes how `../writer.ts` treats the result at write
+ * time (scaffold-once instead of overwrite-every-run).
+ */
+export function emitScaffolds(def: ModuleDef): EmitFile[] {
+  const files: EmitFile[] = [];
+
+  const seams = collectSeams(def);
+  if (seams.length > 0) {
+    files.push(emitWebSeams(def, seams));
+    files.push(emitApiSeamsPlaceholder(def));
+    files.push(emitSeamsContract(def, seams));
+  }
+
+  if (def.seed) {
+    files.push(emitSeedScaffold(def));
+  }
+
+  return files;
+}
