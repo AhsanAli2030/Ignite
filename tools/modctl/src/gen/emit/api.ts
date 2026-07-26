@@ -176,9 +176,22 @@ function renderEntitySchemaBlock(entity: EntityDef, fields: NormalizedField[]): 
   const model = entity.model;
   const fieldLines = fields.map((nf) => fieldRegistry[nf.type].zod(nf));
 
+  // Response-only: alongside each relation's `<name>Id` FK line already in
+  // `fieldLines`, the full/response object also gets the loaded related row
+  // nested under the relation's own field name — the service's `include`
+  // (see `emitService`'s `includeExpr`) always populates it, so the response
+  // type should say so too (`fieldRegistry.relation.column`, Task 6, reads
+  // `row.original.<name>?.name`). `XCreate`/`XUpdate` are built from
+  // `fieldLines` alone and intentionally stay FK-only: a write payload
+  // supplies `categoryId`, never a nested `category` object.
+  const relationLines = fields
+    .filter((nf) => nf.type === 'relation')
+    .map((nf) => `${nf.name}: z.object({ id: z.string(), name: z.string() }).nullish()`);
+
   const fullLines = [
     'id: z.string()',
     ...fieldLines,
+    ...relationLines,
     ...(entity.audit ? ['createdById: z.string().nullish()', 'updatedById: z.string().nullish()'] : []),
     'createdAt: z.coerce.date()',
     'updatedAt: z.coerce.date()',
@@ -408,7 +421,13 @@ function emitService(def: ModuleDef, entity: EntityDef, fields: NormalizedField[
   const audited = !!entity.audit;
 
   const relations = fields.filter((f) => f.type === 'relation');
-  const includeExpr = relations.length > 0 ? `{ ${relations.map((r) => `${r.name}: true`).join(', ')} }` : null;
+  // Select only { id, name } — matches the response schema's nested relation
+  // shape (`renderEntitySchemaBlock`'s `relationLines`) instead of loading
+  // (and typing) the full related row.
+  const includeExpr =
+    relations.length > 0
+      ? `{ ${relations.map((r) => `${r.name}: { select: { id: true, name: true } }`).join(', ')} }`
+      : null;
 
   const opSet = new Set(ops.map((o) => o.op));
   const needsNotFound = opSet.has('detail') || opSet.has('update') || opSet.has('delete');
