@@ -14,34 +14,21 @@
  * and dirty-tree guards.
  */
 import { execa } from 'execa';
-import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { loadModule, isInstalled, moduleTouchesDb, APPS, TEMPLATE } from '../manifests';
+import { isDefModule, resolveManifest, isInstalled, moduleTouchesDb, APPS, TEMPLATE } from '../manifests';
 import { isTreeClean } from '../git';
 import { ensureShared, resolve } from '../shared';
 import { copyFiles } from '../copy';
 import { applyPins } from '../codemod';
 import { describePins } from '../describe';
-import { loadDef, validateDef } from '../gen/def';
-import { defToManifest } from '../gen/manifest';
 import { generate } from '../gen/gen';
-import type { ModuleManifest } from '../types';
 import type { CommandOpts } from './types';
 
-const defPath = (name: string) => join(TEMPLATE, 'modules', `${name}.def.ts`);
-
 export async function runInstall(name: string, opts: CommandOpts = {}): Promise<number> {
-  // A generated module is one that authors a `.def.ts`; it wins over any
-  // same-named `.config.ts` (the def is the source of truth).
-  const isDef = existsSync(defPath(name));
-  let manifest: ModuleManifest;
-  if (isDef) {
-    const def = await loadDef(name);
-    validateDef(def);
-    manifest = defToManifest(def);
-  } else {
-    manifest = await loadModule(name);
-  }
+  // A generated module derives its manifest from `<name>.def.ts`; an authored
+  // one from `<name>.config.ts`. `resolveManifest` handles both (def wins).
+  const isDef = isDefModule(name);
+  const manifest = await resolveManifest(name);
   const installed = isInstalled(manifest);
 
   // ── Dry run (read-only; works whatever the install state) ──────────────────

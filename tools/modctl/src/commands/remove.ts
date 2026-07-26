@@ -9,7 +9,7 @@
  */
 import { execa } from 'execa';
 import { join } from 'node:path';
-import { loadModule, isInstalled, moduleTouchesDb, APPS } from '../manifests';
+import { resolveManifest, isInstalled, moduleTouchesDb, APPS } from '../manifests';
 import { isTreeClean } from '../git';
 import { gc } from '../shared';
 import { deleteFiles } from '../copy';
@@ -18,7 +18,7 @@ import { describePins } from '../describe';
 import type { CommandOpts } from './types';
 
 export async function runRemove(name: string, opts: CommandOpts = {}): Promise<number> {
-  const manifest = await loadModule(name);
+  const manifest = await resolveManifest(name);
   const installed = isInstalled(manifest);
 
   // ── Dry run (read-only) ────────────────────────────────────────────────────

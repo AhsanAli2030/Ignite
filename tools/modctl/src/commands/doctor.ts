@@ -7,18 +7,25 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import fg from 'fast-glob';
-import { loadModule, listSharedNames, fgGlob, TEMPLATE, APPS } from '../manifests';
+import { resolveManifest, isDefModule, listSharedNames, fgGlob, TEMPLATE, APPS } from '../manifests';
 
 export async function runDoctor(name: string): Promise<number> {
-  const manifest = await loadModule(name);
+  const manifest = await resolveManifest(name);
+  const isDef = isDefModule(name);
   const ok: string[] = [];
   const problems: string[] = [];
 
-  // 1. Every files glob resolves to at least one file under template/.
-  for (const glob of manifest.files) {
-    const hits = fg.sync(fgGlob(glob), { cwd: TEMPLATE, dot: true }).length;
-    if (hits === 0) problems.push(`files glob matches nothing under template/: ${glob}`);
-    else ok.push(`files ${glob} → ${hits}`);
+  // 1. Files: an authored module's globs must resolve under template/. A
+  //    generated module's files come from `generate` (its def was already
+  //    validated by resolveManifest), so there's nothing to check under template/.
+  if (isDef) {
+    ok.push(`def valid — ${manifest.files.length} generated file glob(s)`);
+  } else {
+    for (const glob of manifest.files) {
+      const hits = fg.sync(fgGlob(glob), { cwd: TEMPLATE, dot: true }).length;
+      if (hits === 0) problems.push(`files glob matches nothing under template/: ${glob}`);
+      else ok.push(`files ${glob} → ${hits}`);
+    }
   }
 
   // 2. Every declared shared lib exists in the catalog.

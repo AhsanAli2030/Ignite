@@ -31,12 +31,32 @@ export async function loadShared(name: string): Promise<SharedManifest> {
   return mod.manifest;
 }
 
-/** All module names in the catalog (includes `chassis`, the host frame). */
+/** All module names in the catalog (includes `chassis`, the host frame).
+ *  Covers both authored `<name>.config.ts` and generated `<name>.def.ts`. */
 export function listModuleNames(): string[] {
-  return fg
-    .sync('*.config.ts', { cwd: join(TEMPLATE, 'modules') })
-    .map((f) => f.replace(/\.config\.ts$/, ''))
-    .sort();
+  const names = fg
+    .sync(['*.config.ts', '*.def.ts'], { cwd: join(TEMPLATE, 'modules') })
+    .map((f) => f.replace(/\.(config|def)\.ts$/, ''));
+  return [...new Set(names)].sort();
+}
+
+/** A generated module authors a `<name>.def.ts` (the source of truth). */
+export function isDefModule(name: string): boolean {
+  return existsSync(join(TEMPLATE, 'modules', `${name}.def.ts`));
+}
+
+/** Resolve a module's manifest: a generated module is derived from its def
+ *  (validated); otherwise the authored `.config.ts`. The def wins if both exist.
+ *  Used by every command so install/remove/doctor/list agree on what a module is. */
+export async function resolveManifest(name: string): Promise<ModuleManifest> {
+  if (isDefModule(name)) {
+    const { loadDef, validateDef } = await import('./gen/def');
+    const { defToManifest } = await import('./gen/manifest');
+    const def = await loadDef(name);
+    validateDef(def);
+    return defToManifest(def);
+  }
+  return loadModule(name);
 }
 
 /** All shared-library names in the catalog. */
@@ -83,7 +103,11 @@ export async function installedModules(): Promise<string[]> {
   const out: string[] = [];
   for (const name of listModuleNames()) {
     if (name === 'chassis') continue;
-    if (isInstalled(await loadModule(name))) out.push(name);
+    try {
+      if (isInstalled(await resolveManifest(name))) out.push(name);
+    } catch {
+      // Skip a module whose manifest can't be resolved (e.g. an invalid def).
+    }
   }
   return out;
 }
