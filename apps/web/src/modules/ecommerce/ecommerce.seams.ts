@@ -5,7 +5,8 @@
  * for what each function below is expected to do.
  */
 
-// TODO(seam): stockLabel(product) → 'in' | 'low' | 'out': stock <= 0 → 'out', stock <= 5 → 'low', else 'in'.
 export function stockLabel(product: { stock: number }): 'in' | 'low' | 'out' {
-  throw new Error('unimplemented: stockLabel');
+  if (product.stock <= 0) return 'out';
+  if (product.stock <= 5) return 'low';
+  return 'in';
 }
