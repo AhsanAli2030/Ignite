@@ -10,6 +10,7 @@ import { ADMIN_SECTION } from '@/components/admin/admin.nav';
 import { chatNav } from '@/components/chat/chat.nav';
 import { attendanceNav } from '@/components/attendance/attendance.nav';
 import { ecommerceNav } from '@/modules/ecommerce/ecommerce.nav';
+import { eventsNav } from '@/modules/events/events.nav';
 
-export const moduleNav: NavSection[] = [ADMIN_SECTION, chatNav, attendanceNav, ecommerceNav];
+export const moduleNav: NavSection[] = [ADMIN_SECTION, chatNav, attendanceNav, ecommerceNav, eventsNav];
 export const headerActions: ComponentType[] = [];
