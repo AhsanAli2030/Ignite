@@ -175,6 +175,15 @@ function renderZodObject(lines: string[]): string {
 function renderEntitySchemaBlock(entity: EntityDef, fields: NormalizedField[]): string {
   const model = entity.model;
   const fieldLines = fields.map((nf) => fieldRegistry[nf.type].zod(nf));
+  // Write schemas (Create/Update) represent date/datetime as ISO strings — what a
+  // native <input type="date"> yields, and it keeps react-hook-form's resolver
+  // generics unified (z.coerce.date's input≠output type otherwise breaks them).
+  // The response schema (fullLines below) keeps z.coerce.date() → a real Date.
+  const createLines = fields.map((nf) =>
+    nf.type === 'date' || nf.type === 'datetime'
+      ? `${nf.name}: z.string()${nf.optional ? '.nullish()' : ''}`
+      : fieldRegistry[nf.type].zod(nf),
+  );
 
   // Response-only: alongside each relation's `<name>Id` FK line already in
   // `fieldLines`, the full/response object also gets the loaded related row
@@ -198,7 +207,7 @@ function renderEntitySchemaBlock(entity: EntityDef, fields: NormalizedField[]): 
   ];
 
   return (
-    `export const ${model}Create = ${renderZodObject(fieldLines)};\n` +
+    `export const ${model}Create = ${renderZodObject(createLines)};\n` +
     `export type ${model}CreateDto = z.infer<typeof ${model}Create>;\n\n` +
     `export const ${model}Update = ${model}Create.partial();\n` +
     `export type ${model}UpdateDto = z.infer<typeof ${model}Update>;\n\n` +
@@ -363,7 +372,13 @@ function renderServiceMethod(
       );
 
     case 'create': {
-      const dataLines = fields.map((nf) => `        ${dataFieldKey(nf)}: dto.${dataFieldKey(nf)},`).join('\n');
+      const dataLines = fields
+        .map((nf) => {
+          const key = dataFieldKey(nf);
+          const v = nf.type === 'date' || nf.type === 'datetime' ? `new Date(dto.${key})` : `dto.${key}`;
+          return `        ${key}: ${v},`;
+        })
+        .join('\n');
       const auditLines = audited ? `\n        createdById: userId,\n        updatedById: userId,` : '';
       const params = audited ? `dto: ${model}CreateDto, userId: string` : `dto: ${model}CreateDto`;
       return (
@@ -381,7 +396,8 @@ function renderServiceMethod(
       const spreadLines = fields
         .map((nf) => {
           const key = dataFieldKey(nf);
-          return `        ...(dto.${key} !== undefined && { ${key}: dto.${key} }),`;
+          const v = nf.type === 'date' || nf.type === 'datetime' ? `new Date(dto.${key})` : `dto.${key}`;
+          return `        ...(dto.${key} !== undefined && { ${key}: ${v} }),`;
         })
         .join('\n');
       const auditLine = audited ? `\n        updatedById: userId,` : '';

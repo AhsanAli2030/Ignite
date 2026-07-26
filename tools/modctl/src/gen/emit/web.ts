@@ -172,6 +172,15 @@ function renderZodObject(lines: string[]): string {
 function renderEntitySchemaBlock(entity: EntityDef, fields: NormalizedField[]): string {
   const model = entity.model;
   const fieldLines = fields.map((nf) => fieldRegistry[nf.type].zod(nf));
+  // Write schemas (Create/Update) represent date/datetime as ISO strings — what a
+  // native <input type="date"> yields, and it keeps react-hook-form's resolver
+  // generics unified (z.coerce.date's input≠output type otherwise breaks them).
+  // The response schema (fullLines below) keeps z.coerce.date() → a real Date.
+  const createLines = fields.map((nf) =>
+    nf.type === 'date' || nf.type === 'datetime'
+      ? `${nf.name}: z.string()${nf.optional ? '.nullish()' : ''}`
+      : fieldRegistry[nf.type].zod(nf),
+  );
 
   const relationLines = fields
     .filter((nf) => nf.type === 'relation')
@@ -187,7 +196,7 @@ function renderEntitySchemaBlock(entity: EntityDef, fields: NormalizedField[]): 
   ];
 
   return (
-    `export const ${model}Create = ${renderZodObject(fieldLines)};\n` +
+    `export const ${model}Create = ${renderZodObject(createLines)};\n` +
     `export type ${model}CreateDto = z.infer<typeof ${model}Create>;\n\n` +
     `export const ${model}Update = ${model}Create.partial();\n` +
     `export type ${model}UpdateDto = z.infer<typeof ${model}Update>;\n\n` +
@@ -808,6 +817,11 @@ function emitForm(def: ModuleDef, entity: EntityDef, fields: NormalizedField[]):
 
   const toFormLines = formFields.map((nf) => {
     const key = dataFieldKey(nf);
+    if (nf.type === 'date' || nf.type === 'datetime') {
+      // response holds a Date; the create schema holds a string (write-schema
+      // note in renderEntitySchemaBlock) — convert to YYYY-MM-DD for the input.
+      return `    ${key}: ${entityVar}?.${key} ? new Date(${entityVar}.${key}).toISOString().slice(0, 10) : '',`;
+    }
     return `    ${key}: ${entityVar}?.${key} ?? ${defaultLiteral(nf)},`;
   });
 
