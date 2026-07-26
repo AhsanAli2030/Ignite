@@ -15,7 +15,7 @@
  * docs/superpowers/plans/2026-07-26-module-generator.md (Task 3).
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
 import type { EmitFile } from './def';
 import { isStale, stamp } from './banner';
 
@@ -66,6 +66,36 @@ function writeFile(absPath: string, contents: string): void {
 }
 
 /**
+ * Path-containment guard (Task 3 review's carry-forward note, addressed here
+ * in Task 8 — the first task that feeds `writeOutputs` real repo paths under
+ * `apps/` instead of scratch-only verification). Every `EmitFile.path` is
+ * documented (`./def.ts`) as `apps/`-relative; this rejects the two shapes
+ * that could escape `opts.root` once `join`ed onto it:
+ *
+ *  - an **absolute** path — `path.join(root, '/etc/passwd')` would actually
+ *    nest it *under* `root` (join concatenates + normalizes; it doesn't
+ *    splice in an absolute segment the way `path.resolve` would), but an
+ *    absolute `EmitFile.path` is never legitimate regardless, so it's
+ *    rejected on principle rather than relied-upon `join` behavior.
+ *  - a path containing a literal **`..`** segment — `join` *does* resolve
+ *    that upward and out of `root` (e.g. `join('/repo/apps', '../x')` →
+ *    `/repo/x`), the real escape vector this guard exists to close.
+ *
+ * Checked for every file up front, before the classify/write loop below
+ * touches anything — one bad `EmitFile` fails the whole `writeOutputs` call
+ * before any bytes hit disk, matching the spec's "Error handling" fail-fast
+ * spirit for def validation (nothing partially written on failure).
+ */
+function assertContained(filePath: string): void {
+  if (isAbsolute(filePath)) {
+    throw new Error(`writeOutputs: refusing to write outside root — path is absolute: "${filePath}"`);
+  }
+  if (filePath.split(/[\\/]+/).includes('..')) {
+    throw new Error(`writeOutputs: refusing to write outside root — path contains a ".." segment: "${filePath}"`);
+  }
+}
+
+/**
  * Applies every `EmitFile` under `opts.root`, classifying each into exactly
  * one of `written` / `skipped` / `scaffolded` / `warned`:
  *
@@ -85,6 +115,8 @@ function writeFile(absPath: string, contents: string): void {
  * Creates parent directories as needed. Touches nothing outside `opts.root`.
  */
 export function writeOutputs(files: EmitFile[], opts: WriteOutputsOptions): WriteOutputsResult {
+  for (const file of files) assertContained(file.path);
+
   const result: WriteOutputsResult = { written: [], skipped: [], scaffolded: [], warned: [] };
 
   for (const file of files) {
