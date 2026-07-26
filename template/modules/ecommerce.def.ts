@@ -3,8 +3,10 @@ import type { ModuleDef } from '../../tools/modctl/src/gen/def';
 export const ecommerce: ModuleDef = {
   name: 'ecommerce',
   entities: [
-    { model: 'Category', expose: 'none',
-      fields: { name: 'string', slug: 'string!unique', isActive: 'boolean=true' } },
+    { model: 'Category', expose: 'readonly',
+      fields: { name: 'string', slug: 'string!unique', isActive: 'boolean=true' },
+      api:  { list: 'public', detail: 'public' },
+      ui:   { list: ['name','slug','isActive'] } },
 
     { model: 'Product', expose: 'crud', audit: true,
       fields: {
