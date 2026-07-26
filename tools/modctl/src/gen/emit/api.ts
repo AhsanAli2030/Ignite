@@ -1,0 +1,505 @@
+/**
+ * API emitter — turns a `ModuleDef` into the NestJS API surface: one module
+ * file, one shared zod schema file, and a controller+service pair per
+ * `expose !== 'none'` entity, plus the one shared `ZodValidationPipe` every
+ * write route binds against (spec's "Canonical file layout", API rows).
+ *
+ * `emitApi(def)` is a pure `(def) => EmitFile[]` — no filesystem access, no
+ * timestamps, no randomness, stable ordering — so the same def always yields
+ * byte-identical output (the "Round-trip & seams" zero-diff-regen
+ * guarantee), matching `../emit/prisma.ts`'s contract exactly.
+ *
+ * Style: modeled on `template/api/src/attendance/employees/{employees.controller,employees.service}.ts`
+ * (controller -> service layering, `@Roles`/`@CurrentUser` usage, the
+ * findUnique-then-NotFoundException-then-mutate shape, conditional-spread
+ * `update()`), adapted per the design's locked decisions: zod instead of
+ * class-validator DTOs, and authorization/validation driven by the def
+ * rather than hand-written. Import paths (`@Public`/`@Roles`/`@CurrentUser`,
+ * `PrismaService`, `common/pagination`) are copied from how an *installed*
+ * module resolves them — see `apps/api/src/attendance/**` and
+ * `apps/api/src/common/**` — not the (identical, same-depth) `template/api`
+ * copies, since those are the paths this emitter's own output must match.
+ *
+ * See:
+ *  - docs/superpowers/specs/2026-07-26-module-generator-design.md
+ *    ("Canonical file layout", "Field-type vocabulary", "Testing /
+ *    acceptance" — GET list/detail public, write ops ADMIN-guarded).
+ *  - docs/superpowers/plans/2026-07-26-module-generator.md (Task 5).
+ *  - `../def.ts` (`ModuleDef`/`EntityDef`/`Access`/`EmitFile`/`NormalizedField`)
+ *    and `../fields.ts` (`normalizeField`, `fieldRegistry`, `pascalCase`) —
+ *    consumed, not duplicated.
+ *  - `../banner.ts` — emitters return plain, banner-less `contents`; only
+ *    the writer stamps a `[gen]` file at write time. This file must never
+ *    import `banner`/`stamp`.
+ *
+ * Every `EmitFile` returned here is `[gen]` (no `owned` key at all, matching
+ * `emitPrisma`'s convention of omitting rather than `owned: false`).
+ */
+import type { Access, EntityDef, EmitFile, ModuleDef, NormalizedField } from '../def';
+import { fieldRegistry, normalizeField, pascalCase } from '../fields';
+
+// ---------------------------------------------------------------------------
+// Name-formatting helpers — local to this emitter (not shared with
+// `emit/prisma.ts`'s own `pluralize`/back-relation helpers: each emitter is a
+// standalone pure module per the generator architecture, so a few
+// small-string utilities are intentionally duplicated rather than imported
+// across emitter files).
+// ---------------------------------------------------------------------------
+
+function lowerFirst(s: string): string {
+  return s.length === 0 ? s : s.charAt(0).toLowerCase() + s.slice(1);
+}
+
+/** Minimal English pluralizer for a REST resource segment (`Product` ->
+ *  `products`, `Category` -> `categories`) — model names are simple nouns,
+ *  not arbitrary text, so this only needs the common suffix rules. */
+function pluralize(word: string): string {
+  if (/[^aeiou]y$/i.test(word)) return `${word.slice(0, -1)}ies`;
+  if (/(s|x|z|ch|sh)$/i.test(word)) return `${word}es`;
+  return `${word}s`;
+}
+
+/** PascalCase model name -> kebab-case file/route segment (`OrderItem` ->
+ *  `order-item`); a single-word model like `Product` just lowercases. */
+function kebabCase(pascal: string): string {
+  return pascal.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
+}
+
+/** The `data`/zod property key a field is addressed by: a relation's is its
+ *  FK scalar (`categoryId`), matching `fieldRegistry.relation`'s own zod/
+ *  tsType fragments (which validate/type the id, not the related object). */
+function dataFieldKey(nf: NormalizedField): string {
+  return nf.type === 'relation' ? `${nf.name}Id` : nf.name;
+}
+
+// ---------------------------------------------------------------------------
+// Entity normalization — shared by the schema/controller/service emitters.
+// ---------------------------------------------------------------------------
+
+interface NormalizedEntity {
+  entity: EntityDef;
+  fields: NormalizedField[];
+}
+
+function normalizeEntities(def: ModuleDef): NormalizedEntity[] {
+  return def.entities.map((entity) => ({
+    entity,
+    fields: Object.entries(entity.fields).map(([name, raw]) => normalizeField(name, raw)),
+  }));
+}
+
+// ---------------------------------------------------------------------------
+// Op vocabulary — the five REST ops a def's `EntityDef.api` can declare,
+// in a fixed canonical order so emitted routes/methods are deterministic
+// regardless of the order the author happened to write the `api` object's
+// keys in (JS preserves insertion order; we deliberately don't rely on it).
+// ---------------------------------------------------------------------------
+
+const CANONICAL_OPS = ['list', 'detail', 'create', 'update', 'delete'] as const;
+type Op = (typeof CANONICAL_OPS)[number];
+
+const HTTP_DECORATOR: Record<Op, string> = {
+  list: 'Get',
+  detail: 'Get',
+  create: 'Post',
+  update: 'Patch',
+  delete: 'Delete',
+};
+
+const ROUTE_PATH: Record<Op, string> = { list: '', detail: ':id', create: '', update: ':id', delete: ':id' };
+
+/** The ops this entity actually declares (`entity.api`), in canonical order —
+ *  not every entity declares all five (a `readonly` entity typically only
+ *  declares `list`/`detail`). Returns `[]` when `entity.api` is absent. */
+function declaredOps(entity: EntityDef): { op: Op; access: Access }[] {
+  const api = entity.api;
+  if (!api) return [];
+  return CANONICAL_OPS.filter((op) => api[op] !== undefined).map((op) => ({ op, access: api[op] as Access }));
+}
+
+/** `'public'` -> `@Public()`; any role string -> `@Roles('<role>')` — the
+ *  single place `Access` is projected onto a guard decorator (spec:
+ *  "api.<op> -> @Roles guard ... single source -> no drift"). Single-quoted
+ *  to match the codebase's own convention (`@Roles('ADMIN')` throughout
+ *  `apps/api/src/**`), not `JSON.stringify`'s double quotes. */
+function accessDecorator(access: Access): string {
+  return access === 'public' ? '@Public()' : `@Roles('${access}')`;
+}
+
+// ---------------------------------------------------------------------------
+// ZodValidationPipe — emitted once, module-independent (Task 5 Step 1).
+// ---------------------------------------------------------------------------
+
+function emitZodValidationPipe(): EmitFile {
+  const contents =
+    `import { BadRequestException, PipeTransform } from '@nestjs/common';\n` +
+    `import { z } from 'zod';\n\n` +
+    `/** Validates a value against a zod schema; used as \`new ZodValidationPipe(XCreate)\`\n` +
+    ` *  on a write route's \`@Body()\`. Throws a 400 with zod's own issue list on failure. */\n` +
+    `export class ZodValidationPipe implements PipeTransform {\n` +
+    `  constructor(private readonly schema: z.ZodType) {}\n\n` +
+    `  transform(value: unknown) {\n` +
+    `    const result = this.schema.safeParse(value);\n` +
+    `    if (!result.success) throw new BadRequestException(result.error.issues);\n` +
+    `    return result.data;\n` +
+    `  }\n` +
+    `}\n`;
+  return { path: 'api/src/common/zod-validation.pipe.ts', contents };
+}
+
+// ---------------------------------------------------------------------------
+// <name>.schema.ts — per entity XCreate / XUpdate / X, projected from
+// `fieldRegistry[type].zod`. Emitted for every entity (not just exposed
+// ones) — schema-only entities (e.g. `expose:'none'`) still get a shape,
+// since the same file is re-emitted verbatim to the web side (Task 6) where
+// it may back a combobox or other read-only usage. Self-contained: imports
+// only 'zod', per the brief.
+// ---------------------------------------------------------------------------
+
+/** Wraps already-formatted `"name: z.something()"` fragments into a
+ *  `z.object({...})` literal, one per line, 2-space indented. */
+function renderZodObject(lines: string[]): string {
+  if (lines.length === 0) return 'z.object({})';
+  const body = lines.map((l) => `  ${l},`).join('\n');
+  return `z.object({\n${body}\n})`;
+}
+
+/** One entity's `XCreate` / `XUpdate` / `X` schema block + their `z.infer`
+ *  types. The const names match the entity model exactly (`ProductCreate`,
+ *  `ProductUpdate`, `Product`) — verified by the brief's structural check;
+ *  the *type* names carry a `Dto` suffix (`ProductCreateDto`, ...,
+ *  `ProductDto`) so they never collide with the identically-named zod
+ *  consts (legal in TS — value and type live in separate namespaces — but a
+ *  distinct name reads clearer at every call site) nor with `@prisma/client`'s
+ *  own generated `Product` model type, which service.ts also has in scope. */
+function renderEntitySchemaBlock(entity: EntityDef, fields: NormalizedField[]): string {
+  const model = entity.model;
+  const fieldLines = fields.map((nf) => fieldRegistry[nf.type].zod(nf));
+
+  const fullLines = [
+    'id: z.string()',
+    ...fieldLines,
+    ...(entity.audit ? ['createdById: z.string().nullish()', 'updatedById: z.string().nullish()'] : []),
+    'createdAt: z.coerce.date()',
+    'updatedAt: z.coerce.date()',
+  ];
+
+  return (
+    `export const ${model}Create = ${renderZodObject(fieldLines)};\n` +
+    `export type ${model}CreateDto = z.infer<typeof ${model}Create>;\n\n` +
+    `export const ${model}Update = ${model}Create.partial();\n` +
+    `export type ${model}UpdateDto = z.infer<typeof ${model}Update>;\n\n` +
+    `export const ${model} = ${renderZodObject(fullLines)};\n` +
+    `export type ${model}Dto = z.infer<typeof ${model}>;`
+  );
+}
+
+function emitSchema(def: ModuleDef, entities: NormalizedEntity[]): EmitFile {
+  const blocks = entities.map(({ entity, fields }) => renderEntitySchemaBlock(entity, fields));
+  const contents = `import { z } from 'zod';\n\n${blocks.join('\n\n')}\n`;
+  return { path: `api/src/${def.name}/${def.name}.schema.ts`, contents };
+}
+
+// ---------------------------------------------------------------------------
+// <entity>.controller.ts — one per `expose !== 'none'` entity.
+// ---------------------------------------------------------------------------
+
+function renderControllerMethod(op: Op, access: Access, model: string, varName: string, audited: boolean): string {
+  const decorator = accessDecorator(access);
+  const routeArg = ROUTE_PATH[op] ? `'${ROUTE_PATH[op]}'` : '';
+  const httpDecorator = `@${HTTP_DECORATOR[op]}(${routeArg})`;
+
+  switch (op) {
+    case 'list':
+      return (
+        `  ${decorator}\n  ${httpDecorator}\n` +
+        `  list(@Query('page') page?: string, @Query('limit') limit?: string) {\n` +
+        `    return this.${varName}.list(page ? Number(page) : undefined, limit ? Number(limit) : undefined);\n` +
+        `  }`
+      );
+    case 'detail':
+      return (
+        `  ${decorator}\n  ${httpDecorator}\n` +
+        `  detail(@Param('id') id: string) {\n` +
+        `    return this.${varName}.detail(id);\n` +
+        `  }`
+      );
+    case 'create': {
+      const userParam = audited ? ', @CurrentUser() user: AuthUser' : '';
+      const call = audited ? 'dto, user.id' : 'dto';
+      return (
+        `  ${decorator}\n  ${httpDecorator}\n` +
+        `  create(@Body(new ZodValidationPipe(${model}Create)) dto: ${model}CreateDto${userParam}) {\n` +
+        `    return this.${varName}.create(${call});\n` +
+        `  }`
+      );
+    }
+    case 'update': {
+      const userParam = audited ? ', @CurrentUser() user: AuthUser' : '';
+      const call = audited ? 'id, dto, user.id' : 'id, dto';
+      return (
+        `  ${decorator}\n  ${httpDecorator}\n` +
+        `  update(@Param('id') id: string, @Body(new ZodValidationPipe(${model}Update)) dto: ${model}UpdateDto${userParam}) {\n` +
+        `    return this.${varName}.update(${call});\n` +
+        `  }`
+      );
+    }
+    case 'delete':
+      return (
+        `  ${decorator}\n  ${httpDecorator}\n  @HttpCode(204)\n` +
+        `  remove(@Param('id') id: string) {\n` +
+        `    return this.${varName}.delete(id);\n` +
+        `  }`
+      );
+  }
+}
+
+function emitController(def: ModuleDef, entity: EntityDef): EmitFile {
+  const model = entity.model;
+  const varName = lowerFirst(model);
+  const fileBase = kebabCase(model);
+  const basePath = `${def.name}/${pluralize(kebabCase(model))}`;
+  const ops = declaredOps(entity);
+  const audited = !!entity.audit;
+
+  const nestImports = new Set<string>(['Controller']);
+  let needsPublic = false;
+  let needsRoles = false;
+  let needsCurrentUser = false;
+  let needsZodPipe = false;
+  const schemaImports = new Set<string>();
+
+  for (const { op, access } of ops) {
+    nestImports.add(HTTP_DECORATOR[op]);
+    if (access === 'public') needsPublic = true;
+    else needsRoles = true;
+
+    if (op === 'list') nestImports.add('Query');
+    if (op === 'detail' || op === 'update' || op === 'delete') nestImports.add('Param');
+    if (op === 'delete') nestImports.add('HttpCode');
+
+    if (op === 'create' || op === 'update') {
+      nestImports.add('Body');
+      needsZodPipe = true;
+      const suffix = op === 'create' ? 'Create' : 'Update';
+      schemaImports.add(`${model}${suffix}`);
+      schemaImports.add(`${model}${suffix}Dto`);
+      if (audited) needsCurrentUser = true;
+    }
+  }
+
+  const importLines: string[] = [`import { ${[...nestImports].sort().join(', ')} } from '@nestjs/common';`];
+  if (needsPublic) importLines.push(`import { Public } from '../common/decorators/public.decorator';`);
+  if (needsRoles) importLines.push(`import { Roles } from '../common/decorators/roles.decorator';`);
+  if (needsCurrentUser) {
+    importLines.push(`import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';`);
+  }
+  if (needsZodPipe) importLines.push(`import { ZodValidationPipe } from '../common/zod-validation.pipe';`);
+  importLines.push(`import { ${model}Service } from './${fileBase}.service';`);
+  if (schemaImports.size > 0) {
+    importLines.push(`import { ${[...schemaImports].sort().join(', ')} } from './${def.name}.schema';`);
+  }
+
+  const methodBlocks = ops.map(({ op, access }) => renderControllerMethod(op, access, model, varName, audited));
+
+  const contents =
+    `${importLines.join('\n')}\n\n` +
+    `@Controller('${basePath}')\n` +
+    `export class ${model}Controller {\n` +
+    `  constructor(private ${varName}: ${model}Service) {}\n\n` +
+    `${methodBlocks.join('\n\n')}\n` +
+    `}\n`;
+
+  return { path: `api/src/${def.name}/${fileBase}.controller.ts`, contents };
+}
+
+// ---------------------------------------------------------------------------
+// <entity>.service.ts — Prisma CRUD + audit stamping + DTO return typing.
+// ---------------------------------------------------------------------------
+
+function renderServiceMethod(
+  op: Op,
+  model: string,
+  accessor: string,
+  audited: boolean,
+  includeExpr: string | null,
+  fields: NormalizedField[],
+): string {
+  const includeLine = includeExpr ? `      include: ${includeExpr},\n` : '';
+  const includeArg = includeExpr ? `, include: ${includeExpr}` : '';
+
+  switch (op) {
+    case 'list':
+      return (
+        `  async list(page?: number, limit?: number): Promise<PaginatedResponse<${model}Dto>> {\n` +
+        `    const rows = await this.prisma.${accessor}.findMany({\n` +
+        includeLine +
+        `      orderBy: { createdAt: 'desc' },\n` +
+        `    });\n` +
+        `    return paginate(rows, page, limit);\n` +
+        `  }`
+      );
+
+    case 'detail':
+      return (
+        `  async detail(id: string): Promise<${model}Dto> {\n` +
+        `    const found = await this.prisma.${accessor}.findUnique({ where: { id }${includeArg} });\n` +
+        `    if (!found) throw new NotFoundException('${model} not found');\n` +
+        `    return found;\n` +
+        `  }`
+      );
+
+    case 'create': {
+      const dataLines = fields.map((nf) => `        ${dataFieldKey(nf)}: dto.${dataFieldKey(nf)},`).join('\n');
+      const auditLines = audited ? `\n        createdById: userId,\n        updatedById: userId,` : '';
+      const params = audited ? `dto: ${model}CreateDto, userId: string` : `dto: ${model}CreateDto`;
+      return (
+        `  async create(${params}): Promise<${model}Dto> {\n` +
+        `    const created = await this.prisma.${accessor}.create({\n` +
+        `      data: {\n${dataLines}${auditLines}\n      },\n` +
+        (includeExpr ? `      include: ${includeExpr},\n` : '') +
+        `    });\n` +
+        `    return created;\n` +
+        `  }`
+      );
+    }
+
+    case 'update': {
+      const spreadLines = fields
+        .map((nf) => {
+          const key = dataFieldKey(nf);
+          return `        ...(dto.${key} !== undefined && { ${key}: dto.${key} }),`;
+        })
+        .join('\n');
+      const auditLine = audited ? `\n        updatedById: userId,` : '';
+      const params = audited
+        ? `id: string, dto: ${model}UpdateDto, userId: string`
+        : `id: string, dto: ${model}UpdateDto`;
+      return (
+        `  async update(${params}): Promise<${model}Dto> {\n` +
+        `    const existing = await this.prisma.${accessor}.findUnique({ where: { id } });\n` +
+        `    if (!existing) throw new NotFoundException('${model} not found');\n` +
+        `    const updated = await this.prisma.${accessor}.update({\n` +
+        `      where: { id },\n` +
+        `      data: {\n${spreadLines}${auditLine}\n      },\n` +
+        (includeExpr ? `      include: ${includeExpr},\n` : '') +
+        `    });\n` +
+        `    return updated;\n` +
+        `  }`
+      );
+    }
+
+    case 'delete':
+      return (
+        `  async delete(id: string): Promise<void> {\n` +
+        `    const existing = await this.prisma.${accessor}.findUnique({ where: { id } });\n` +
+        `    if (!existing) throw new NotFoundException('${model} not found');\n` +
+        `    await this.prisma.${accessor}.delete({ where: { id } });\n` +
+        `  }`
+      );
+  }
+}
+
+function emitService(def: ModuleDef, entity: EntityDef, fields: NormalizedField[]): EmitFile {
+  const model = entity.model;
+  const accessor = lowerFirst(model); // Prisma Client's model delegate, e.g. `this.prisma.product`
+  const fileBase = kebabCase(model);
+  const ops = declaredOps(entity);
+  const audited = !!entity.audit;
+
+  const relations = fields.filter((f) => f.type === 'relation');
+  const includeExpr = relations.length > 0 ? `{ ${relations.map((r) => `${r.name}: true`).join(', ')} }` : null;
+
+  const opSet = new Set(ops.map((o) => o.op));
+  const needsNotFound = opSet.has('detail') || opSet.has('update') || opSet.has('delete');
+
+  const schemaTypes = new Set<string>();
+  if (opSet.has('create')) schemaTypes.add(`${model}CreateDto`);
+  if (opSet.has('update')) schemaTypes.add(`${model}UpdateDto`);
+  schemaTypes.add(`${model}Dto`);
+
+  const importLines: string[] = [
+    `import { Injectable${needsNotFound ? ', NotFoundException' : ''} } from '@nestjs/common';`,
+    `import { PrismaService } from '../prisma/prisma.service';`,
+  ];
+  if (opSet.has('list')) importLines.push(`import { paginate, PaginatedResponse } from '../common/pagination';`);
+  importLines.push(`import { ${[...schemaTypes].sort().join(', ')} } from './${def.name}.schema';`);
+
+  const methodBlocks = ops.map(({ op }) => renderServiceMethod(op, model, accessor, audited, includeExpr, fields));
+
+  const contents =
+    `${importLines.join('\n')}\n\n` +
+    `@Injectable()\n` +
+    `export class ${model}Service {\n` +
+    `  constructor(private prisma: PrismaService) {}\n\n` +
+    `${methodBlocks.join('\n\n')}\n` +
+    `}\n`;
+
+  return { path: `api/src/${def.name}/${fileBase}.service.ts`, contents };
+}
+
+// ---------------------------------------------------------------------------
+// <name>.module.ts — registers every emitted controller/service. No
+// `imports` needed: `PrismaModule` is `@Global()` (see
+// `apps/api/src/prisma/prisma.module.ts`), matching `AttendanceModule`'s
+// own import-free `@Module({...})`.
+// ---------------------------------------------------------------------------
+
+function emitModule(def: ModuleDef, exposedEntities: EntityDef[]): EmitFile {
+  const importLines = exposedEntities.flatMap((entity) => {
+    const model = entity.model;
+    const fileBase = kebabCase(model);
+    return [
+      `import { ${model}Controller } from './${fileBase}.controller';`,
+      `import { ${model}Service } from './${fileBase}.service';`,
+    ];
+  });
+
+  const controllers = exposedEntities.map((e) => `${e.model}Controller`).join(', ');
+  const providers = exposedEntities.map((e) => `${e.model}Service`).join(', ');
+  const moduleClass = `${pascalCase(def.name)}Module`;
+
+  const contents =
+    `import { Module } from '@nestjs/common';\n` +
+    `${importLines.join('\n')}\n\n` +
+    `@Module({\n` +
+    `  controllers: [${controllers}],\n` +
+    `  providers: [${providers}],\n` +
+    `})\n` +
+    `export class ${moduleClass} {}\n`;
+
+  return { path: `api/src/${def.name}/${def.name}.module.ts`, contents };
+}
+
+// ---------------------------------------------------------------------------
+// emitApi
+// ---------------------------------------------------------------------------
+
+/**
+ * Projects a `ModuleDef` into its NestJS API surface. Pure: assumes `def`
+ * already passed `validateDef` and performs no filesystem I/O and no
+ * validation of its own (mirrors `emitPrisma`'s contract).
+ *
+ * Returns, in order: the shared `ZodValidationPipe` (module-independent —
+ * identical bytes regardless of `def`, so re-emitting it for a different
+ * module is a zero-diff no-op), the `<name>.module.ts`, the `<name>.schema.ts`
+ * (every entity), then a `<entity>.controller.ts` + `<entity>.service.ts`
+ * pair per `expose !== 'none'` entity, in `def.entities` declaration order.
+ */
+export function emitApi(def: ModuleDef): EmitFile[] {
+  const entities = normalizeEntities(def);
+  const exposed = entities.filter(({ entity }) => entity.expose !== 'none');
+
+  const files: EmitFile[] = [
+    emitZodValidationPipe(),
+    emitModule(def, exposed.map(({ entity }) => entity)),
+    emitSchema(def, entities),
+  ];
+
+  for (const { entity, fields } of exposed) {
+    files.push(emitController(def, entity));
+    files.push(emitService(def, entity, fields));
+  }
+
+  return files;
+}
