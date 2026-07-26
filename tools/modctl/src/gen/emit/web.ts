@@ -35,7 +35,12 @@
  *    well-formed `ColumnDef` object-literal text using real, already-in-use
  *    primitives (`Badge`, `cn`, plain JSX) — these are spliced verbatim into
  *    the generated `columns.tsx`, exactly as `emit/prisma.ts` splices
- *    `fieldRegistry[type].prisma(nf)` verbatim into a model block.
+ *    `fieldRegistry[type].prisma(nf)` verbatim into a model block. One
+ *    exception: a field named by a `<field>Label` entry in `entity.seams`
+ *    (e.g. the pilot's `stockLabel` -> `stock`) gets its column's `cell`
+ *    replaced with a call to that seam instead (see `emitColumns`'s own
+ *    header comment) — the seam, not the raw field value, decides what
+ *    renders.
  *  - `formControl` fragments (`<Input name="x" label="y" />`,
  *    `<Combobox name="x" label="y" entity="Z" />`, ...) are NOT spliced
  *    verbatim — per the brief, they're "best-effort guesses" whose prop
@@ -452,8 +457,11 @@ function emitMoney(def: ModuleDef): EmitFile {
     `import { Input } from '@/components/ui/input';\n` +
     `import { cn } from '@/lib/utils';\n\n` +
     `/** Cents -> "$1,234.00" — the \`money\` field type's column/display formatter\n` +
-    ` *  (spec's field-type table: money -> Int cents, rendered via \`formatCents\`). */\n` +
-    `export function formatCents(cents: number): string {\n` +
+    ` *  (spec's field-type table: money -> Int cents, rendered via \`formatCents\`).\n` +
+    ` *  Nullish-safe: an optional \`money?\` field/column reads a null/undefined\n` +
+    ` *  cents value, rendered as an em dash rather than \`NaN\`. */\n` +
+    `export function formatCents(cents: number | null | undefined): string {\n` +
+    `  if (cents === null || cents === undefined) return '—';\n` +
     "  return `$" +
     "${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;\n" +
     `}\n\n` +
@@ -503,7 +511,50 @@ function emitMoney(def: ModuleDef): EmitFile {
 // (spliced verbatim — see file header), plus a generic actions column when
 // the entity declares `update`/`delete`. Modeled on
 // `components/attendance/employee.columns.tsx`.
+//
+// **The `<field>Label` seam convention:** a seam named `<field>Label` in
+// `entity.seams` (e.g. the pilot's `stockLabel`) overrides that one column —
+// *if* `<field>` (the seam name minus the `Label` suffix, lower-first) is a
+// field actually rendered in `ui.list` — rendering its cell by calling the
+// seam with `row.original` and wrapping the result in a `Badge`, instead of
+// `fieldRegistry[type].column`'s plain fragment. Seam names not matching this
+// pattern, or naming a field not in `ui.list`, are left alone (wired
+// elsewhere, per the brief).
 // ---------------------------------------------------------------------------
+
+/** `entity.seams` entries of the form `<field>Label` that name a field
+ *  actually rendered in `ui.list` -> that field's seam name (`'stock'` ->
+ *  `'stockLabel'` for the pilot). Everything else in `entity.seams` (a
+ *  differently-shaped name, or a `<field>Label` whose `<field>` isn't
+ *  listed) is ignored here — not this emitter's concern. */
+function labelSeamsByField(entity: EntityDef, listFields: NormalizedField[]): Map<string, string> {
+  const listNames = new Set(listFields.map((nf) => nf.name));
+  const byField = new Map<string, string>();
+  for (const seamName of entity.seams ?? []) {
+    if (!seamName.endsWith('Label')) continue;
+    const fieldName = lowerFirst(seamName.slice(0, -'Label'.length));
+    if (listNames.has(fieldName)) byField.set(fieldName, seamName);
+  }
+  return byField;
+}
+
+/** A `<field>Label` seam's column entry: the cell calls the seam with the
+ *  row and renders the result as a `Badge`. The seam's return-value
+ *  vocabulary (`'in' | 'low' | 'out'` — the only one this convention has
+ *  today; see the `stockLabel` contract Task 7 scaffolds) drives the badge
+ *  variant. Deterministic: purely a function of `nf`/`seamName`. */
+function renderLabelSeamColumn(nf: NormalizedField, seamName: string): string {
+  return (
+    `    {\n` +
+    `      accessorKey: '${nf.name}',\n` +
+    `      header: '${label(nf.name)}',\n` +
+    `      cell: ({ row }) => {\n` +
+    `        const s = ${seamName}(row.original);\n` +
+    `        return <Badge variant={s === 'out' ? 'destructive' : s === 'low' ? 'secondary' : 'default'}>{s}</Badge>;\n` +
+    `      },\n` +
+    `    },`
+  );
+}
 
 function emitColumns(def: ModuleDef, entity: EntityDef, fields: NormalizedField[]): EmitFile {
   const model = entity.model;
@@ -512,16 +563,25 @@ function emitColumns(def: ModuleDef, entity: EntityDef, fields: NormalizedField[
     .map((n) => byName.get(n))
     .filter((nf): nf is NormalizedField => !!nf);
 
+  const labelSeams = labelSeamsByField(entity, listFields);
+
   const canUpdate = hasOp(entity, 'update');
   const canDelete = hasOp(entity, 'delete');
   const hasActions = canUpdate || canDelete;
   const actionParamNames = [...(canUpdate ? ['onEdit'] : []), ...(canDelete ? ['onDelete'] : [])];
 
-  const usesBadge = listFields.some((nf) => nf.type === 'boolean' || nf.type === 'enum');
-  const usesCn = listFields.some((nf) => nf.type === 'enum');
-  const usesFormatCents = listFields.some((nf) => nf.type === 'money');
+  const usesBadge =
+    labelSeams.size > 0 || listFields.some((nf) => nf.type === 'boolean' || nf.type === 'enum');
+  const usesCn = listFields.some((nf) => !labelSeams.has(nf.name) && nf.type === 'enum');
+  const usesFormatCents = listFields.some((nf) => !labelSeams.has(nf.name) && nf.type === 'money');
+  const usedSeamNames = [...new Set(labelSeams.values())].sort();
 
-  const columnLines = listFields.map((nf) => `    ${fieldRegistry[nf.type].column(nf)},`).join('\n');
+  const columnLines = listFields
+    .map((nf) => {
+      const seamName = labelSeams.get(nf.name);
+      return seamName ? renderLabelSeamColumn(nf, seamName) : `    ${fieldRegistry[nf.type].column(nf)},`;
+    })
+    .join('\n');
 
   const actionsBlock = hasActions
     ? `    {\n` +
@@ -542,6 +602,9 @@ function emitColumns(def: ModuleDef, entity: EntityDef, fields: NormalizedField[
   if (usesBadge) importLines.push(`import { Badge } from '@/components/ui/badge';`);
   if (usesCn) importLines.push(`import { cn } from '@/lib/utils';`);
   if (usesFormatCents) importLines.push(`import { formatCents } from './money';`);
+  if (usedSeamNames.length > 0) {
+    importLines.push(`import { ${usedSeamNames.join(', ')} } from './${def.name}.seams';`);
+  }
   importLines.push(`import type { ${model}Dto } from './${def.name}.schema';`);
 
   const interfaceBlock = hasActions
@@ -629,7 +692,7 @@ function renderFormFieldBlock(nf: NormalizedField): string {
         `                <FormItem>\n` +
         `                  <FormLabel>${fieldLabel}</FormLabel>\n` +
         `                  <FormControl>\n` +
-        `                    <Input type="number" {...field} onChange={(e) => field.onChange(Number(e.target.value))} />\n` +
+        `                    <Input type="number" {...field} value={field.value ?? ''} onChange={(e) => field.onChange(Number(e.target.value))} />\n` +
         `                  </FormControl>\n` +
         `                  <FormMessage />\n` +
         `                </FormItem>\n` +
@@ -641,7 +704,7 @@ function renderFormFieldBlock(nf: NormalizedField): string {
         `                <FormItem>\n` +
         `                  <FormLabel>${fieldLabel}</FormLabel>\n` +
         `                  <FormControl>\n` +
-        `                    <MoneyInput value={field.value} onChange={field.onChange} onBlur={field.onBlur} name={field.name} />\n` +
+        `                    <MoneyInput value={field.value ?? 0} onChange={field.onChange} onBlur={field.onBlur} name={field.name} />\n` +
         `                  </FormControl>\n` +
         `                  <FormMessage />\n` +
         `                </FormItem>\n` +
@@ -652,7 +715,7 @@ function renderFormFieldBlock(nf: NormalizedField): string {
         `              <FormField control={form.control} name="${nf.name}" render={({ field }) => (\n` +
         `                <FormItem className="col-span-2 flex flex-row items-center justify-between rounded-md border p-3">\n` +
         `                  <FormLabel className="!mt-0">${fieldLabel}</FormLabel>\n` +
-        `                  <FormControl><Switch checked={field.value} onCheckedChange={field.onChange} /></FormControl>\n` +
+        `                  <FormControl><Switch checked={field.value ?? false} onCheckedChange={field.onChange} /></FormControl>\n` +
         `                </FormItem>\n` +
         `              )} />`
       );
@@ -849,13 +912,18 @@ function emitList(def: ModuleDef, entity: EntityDef, fields: NormalizedField[]):
   const pluralNoun = pluralize(displayNoun);
   const displayField = pickDisplayField(fields);
 
+  const canList = hasOp(entity, 'list');
   const canCreate = hasOp(entity, 'create');
   const canUpdate = hasOp(entity, 'update');
   const canDelete = hasOp(entity, 'delete');
   const hasForm = canCreate || canUpdate;
 
-  const hookImports = [`use${model}List`];
-  if (canCreate || canUpdate || canDelete) hookImports.push(`use${model}Mutations`);
+  // Mirrors `emitHooks`'s own gating: `use<Model>List` only exists there (and
+  // is only imported here) when the entity actually declares a `list` op.
+  const hookImports = [
+    ...(canList ? [`use${model}List`] : []),
+    ...(canCreate || canUpdate || canDelete ? [`use${model}Mutations`] : []),
+  ];
 
   const importLines: string[] = [
     `'use client';`,
@@ -866,9 +934,11 @@ function emitList(def: ModuleDef, entity: EntityDef, fields: NormalizedField[]):
     `import { DataTable } from '@/components/data-table';`,
     `import { Button } from '@/components/ui/button';`,
     `import { useModal${canDelete ? ', useConfirmModal' : ''} } from '@/hooks';`,
-    `import { ${hookImports.join(', ')} } from './${def.name}.hooks';`,
-    `import { get${model}Columns } from './${kebab}.columns';`,
   ];
+  if (hookImports.length > 0) {
+    importLines.push(`import { ${hookImports.join(', ')} } from './${def.name}.hooks';`);
+  }
+  importLines.push(`import { get${model}Columns } from './${kebab}.columns';`);
   if (hasForm) importLines.push(`import { ${model}Form } from './${kebab}-form';`);
   const schemaTypeImports = [...(hasForm ? [`${model}CreateDto`] : []), `${model}Dto`];
   importLines.push(`import type { ${schemaTypeImports.join(', ')} } from './${def.name}.schema';`);
@@ -882,8 +952,13 @@ function emitList(def: ModuleDef, entity: EntityDef, fields: NormalizedField[]):
 
   const body: string[] = [];
   body.push(`export function ${model}List() {`);
-  body.push(`  const { data: page, isLoading } = use${model}List({ limit: 100 });`);
-  body.push(`  const rows = useMemo(() => page?.data ?? [], [page]);`);
+  if (canList) {
+    body.push(`  const { data: page, isLoading } = use${model}List({ limit: 100 });`);
+    body.push(`  const rows = useMemo(() => page?.data ?? [], [page]);`);
+  } else {
+    body.push(`  const rows: ${model}Dto[] = [];`);
+    body.push(`  const isLoading = false;`);
+  }
   if (canCreate || canUpdate || canDelete) {
     const destructure = [...(canCreate ? ['create'] : []), ...(canUpdate ? ['update'] : []), ...(canDelete ? ['remove'] : [])];
     body.push(`  const { ${destructure.join(', ')} } = use${model}Mutations();`);
@@ -1053,8 +1128,10 @@ function emitRouteWrapper(def: ModuleDef, entity: EntityDef): EmitFile {
  * `<name>.api.ts`, `<name>.hooks.ts`, `money.tsx` (only if some exposed
  * entity's `ui` actually references a `money` field), then per
  * `expose !== 'none'` entity (in `def.entities` declaration order):
- * `<entity>.columns.tsx`, `<entity>-form.tsx`, `<entity>-list.tsx`, the route
- * wrapper — and finally `<name>.nav.ts` (only if `def.nav` is set).
+ * `<entity>.columns.tsx`, `<entity>-form.tsx` (only when the entity declares
+ * a `create` or `update` op — a `readonly` entity gets no form and no
+ * create/edit wiring at all), `<entity>-list.tsx`, the route wrapper — and
+ * finally `<name>.nav.ts` (only if `def.nav` is set).
  */
 export function emitWeb(def: ModuleDef): EmitFile[] {
   const entities = normalizeEntities(def);
@@ -1066,7 +1143,13 @@ export function emitWeb(def: ModuleDef): EmitFile[] {
 
   for (const { entity, fields } of exposed) {
     files.push(emitColumns(def, entity, fields));
-    files.push(emitForm(def, entity, fields));
+    // A `readonly` entity (no `create`/`update` op) gets no form: nothing to
+    // submit, and its `ui.form` is typically empty/absent (the pilot's
+    // `Category`), which would otherwise emit a form whose `toForm()` can't
+    // satisfy the entity's full `<Model>CreateDto` shape.
+    if (hasOp(entity, 'create') || hasOp(entity, 'update')) {
+      files.push(emitForm(def, entity, fields));
+    }
     files.push(emitList(def, entity, fields));
     files.push(emitRouteWrapper(def, entity));
   }
