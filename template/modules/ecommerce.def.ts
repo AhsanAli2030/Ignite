@@ -3,10 +3,10 @@ import type { ModuleDef } from '../../tools/modctl/src/gen/def';
 export const ecommerce: ModuleDef = {
   name: 'ecommerce',
   entities: [
-    { model: 'Category', expose: 'readonly',
+    { model: 'Category', expose: 'crud',
       fields: { name: 'string', slug: 'string!unique', isActive: 'boolean=true' },
-      api:  { list: 'public', detail: 'public' },
-      ui:   { list: ['name','slug','isActive'] } },
+      api:  { list: 'public', detail: 'public', create: 'ADMIN', update: 'ADMIN', delete: 'ADMIN' },
+      ui:   { list: ['name','slug','isActive'], form: ['name','slug','isActive'] } },
 
     { model: 'Product', expose: 'crud', audit: true,
       fields: {
@@ -24,6 +24,12 @@ export const ecommerce: ModuleDef = {
       seams: ['stockLabel'],
     },
   ],
-  nav:  { section: 'Catalog', items: [{ label: 'Products', to: 'product', roles: ['ADMIN','USER'] }] },
+  nav:  {
+    section: 'Catalog',
+    items: [
+      { label: 'Products', to: 'product', roles: ['ADMIN', 'USER'] },
+      { label: 'Categories', to: 'category', roles: ['ADMIN'] },
+    ],
+  },
   seed: true,
 };
