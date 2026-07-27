@@ -127,12 +127,18 @@ function renderEnum(name: string, values: string[]): string {
  * fields already normalized (declaration order preserved), so relation
  * fields can be told apart from scalars without re-parsing shorthand.
  */
-function renderModel(entity: EntityDef, fields: NormalizedField[], backRelations: FieldLine[]): string {
+function renderModel(entity: EntityDef, fields: NormalizedField[], backRelations: FieldLine[], enumNameByFieldAndEntity: Map<string, string>): string {
   const lines: FieldLine[] = [parseFieldLine('id  String @id @default(cuid())')];
   const relationFkNames: string[] = [];
 
   for (const nf of fields) {
-    const fragment = fieldRegistry[nf.type].prisma(nf);
+    let fragment = fieldRegistry[nf.type].prisma(nf);
+    // Replace simple enum name with entity-prefixed name
+    if (nf.type === 'enum') {
+      const simpleEnumName = pascalCase(nf.name);
+      const prefixedEnumName = enumNameByFieldAndEntity.get(`${nf.name}:${entity.model}`)!;
+      fragment = fragment.replace(simpleEnumName, prefixedEnumName);
+    }
     for (const rawLine of fragment.split('\n')) lines.push(parseFieldLine(rawLine));
     if (nf.type === 'relation') relationFkNames.push(`${nf.name}Id`);
   }
@@ -190,15 +196,28 @@ export function emitPrisma(def: ModuleDef): EmitFile {
     }
   }
 
-  // Pass 2 — enum blocks referenced by any entity, first-seen order,
-  // deduped by Prisma type name (`pascalCase(fieldName)` — matches how
-  // `fieldRegistry.enum.prisma` itself names the type it references).
-  const enumBlocks: string[] = [];
-  const seenEnumNames = new Set<string>();
-  for (const { fields } of normalized) {
+  // Pass 1b — map field → prefixed enum name to avoid collisions when
+  // multiple entities have same-named fields with different values.
+  // E.g. Driver.status (ACTIVE|INACTIVE|SUSPENDED) → DriverStatus,
+  // Trip.status (REQUESTED|...) → TripStatus.
+  const enumNameByFieldAndEntity = new Map<string, string>(); // "fieldName:EntityModel" → "EntityModelFieldName"
+  const enumsByName = new Map<string, string[]>(); // "DriverStatus" → values
+  for (const { entity, fields } of normalized) {
     for (const nf of fields) {
       if (nf.type !== 'enum' || !nf.values) continue;
-      const enumName = pascalCase(nf.name);
+      const enumName = `${entity.model}${pascalCase(nf.name)}`;
+      enumNameByFieldAndEntity.set(`${nf.name}:${entity.model}`, enumName);
+      enumsByName.set(enumName, nf.values);
+    }
+  }
+
+  // Pass 2 — enum blocks, in encounter order, deduped by generated name.
+  const enumBlocks: string[] = [];
+  const seenEnumNames = new Set<string>();
+  for (const { entity, fields } of normalized) {
+    for (const nf of fields) {
+      if (nf.type !== 'enum' || !nf.values) continue;
+      const enumName = enumNameByFieldAndEntity.get(`${nf.name}:${entity.model}`)!;
       if (seenEnumNames.has(enumName)) continue;
       seenEnumNames.add(enumName);
       enumBlocks.push(renderEnum(enumName, nf.values));
@@ -207,7 +226,7 @@ export function emitPrisma(def: ModuleDef): EmitFile {
 
   // Pass 3 — one `model` block per entity, in declaration order.
   const modelBlocks = normalized.map(({ entity, fields }) =>
-    renderModel(entity, fields, backRelationsByModel.get(entity.model) ?? []),
+    renderModel(entity, fields, backRelationsByModel.get(entity.model) ?? [], enumNameByFieldAndEntity),
   );
 
   const contents = `${[...enumBlocks, ...modelBlocks].join('\n\n')}\n`;
