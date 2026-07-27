@@ -47,6 +47,18 @@ export type FieldType =
  * the authored `ModuleDef` — it's the shape every field-registry fragment
  * producer (`prisma`/`zod`/`tsType`/`formControl`/`column`) consumes.
  */
+/**
+ * How a *related* row is displayed wherever the generator only loads a stub of
+ * it (the API's `select`, the response schema's nested object, a table cell, a
+ * combobox option). Resolved per target model by `fields.ts`'s
+ * `resolveRelationLabels` — never assumed, because not every model has a
+ * `name` column (`Property` has `title`; `Student` has `firstName`/`lastName`).
+ */
+export interface RelationLabel {
+  /** Columns to select/expose on the nested row, joined with a space to display. */
+  fields: string[];
+}
+
 export interface NormalizedField {
   name: string;
   type: FieldType;
@@ -56,6 +68,10 @@ export interface NormalizedField {
   values?: string[]; // enum
   relation?: string; // relation
   onDelete?: 'Cascade' | 'Restrict' | 'SetNull' | 'NoAction'; // relation
+  /** relation — the target model's display columns; attached by
+   *  `normalizeEntityFields` (needs the whole def, so `normalizeField` alone
+   *  can't resolve it). */
+  relationLabel?: RelationLabel;
 }
 
 export interface EntityDef {

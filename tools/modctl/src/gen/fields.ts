@@ -47,11 +47,33 @@
  * on exactly this to produce the spec's `categoryId String?` /
  * `category Category?` (see the draft Prisma).
  */
-import type { FieldType, NormalizedField } from './def';
+import type { EntityDef, FieldType, ModuleDef, NormalizedField, RelationLabel } from './def';
 
 // ---------------------------------------------------------------------------
-// label() / pascalCase() — shared name-formatting helpers.
+// label() / pascalCase() / safeIdent() — shared name-formatting helpers.
 // ---------------------------------------------------------------------------
+
+/** Words that can't be a *binding* (variable, parameter, destructured prop) in
+ *  TS. Model names become identifiers all over the emitters (`Class` ->
+ *  `class`), and a reserved one is a hard parse error, not a lint nit. Property
+ *  *access* after a dot (`this.prisma.class`) is legal and deliberately not
+ *  routed through `safeIdent`. */
+const RESERVED_BINDINGS = new Set([
+  'await', 'break', 'case', 'catch', 'class', 'const', 'continue', 'debugger', 'default', 'delete',
+  'do', 'else', 'enum', 'export', 'extends', 'false', 'finally', 'for', 'function', 'if', 'implements',
+  'import', 'in', 'instanceof', 'interface', 'let', 'new', 'null', 'package', 'private', 'protected',
+  'public', 'return', 'static', 'super', 'switch', 'this', 'throw', 'true', 'try', 'typeof', 'var',
+  'void', 'while', 'with', 'yield',
+]);
+
+/** `name` unless it's a reserved word, in which case it gains `roleSuffix` —
+ *  a role-appropriate disambiguation (`class` -> `classService` for an injected
+ *  service, `classEntity` for a form's record prop) rather than a generic
+ *  mangle, so generated code still reads naturally. Non-reserved names are
+ *  returned untouched, so this is a zero-diff no-op for every existing def. */
+export function safeIdent(name: string, roleSuffix: string): string {
+  return RESERVED_BINDINGS.has(name) ? `${name}${roleSuffix}` : name;
+}
 
 /** camelCase (or snake/kebab-case) field name -> "Title Case" for headers/labels. */
 export function label(name: string): string {
@@ -203,6 +225,85 @@ function normalizeObject(name: string, raw: Record<string, unknown>): Normalized
  *  the normalized shape every `fieldRegistry` fragment producer consumes. */
 export function normalizeField(name: string, raw: string | Record<string, unknown>): NormalizedField {
   return typeof raw === 'string' ? normalizeShorthand(name, raw) : normalizeObject(name, raw);
+}
+
+// ---------------------------------------------------------------------------
+// Relation labels — which column(s) stand in for a related row.
+// ---------------------------------------------------------------------------
+
+/** Single-column display names, in preference order. Checked before the
+ *  `firstName`+`lastName` pair so an explicit `name`/`title` always wins. */
+const LABEL_FIELD_PREFERENCE = ['name', 'title', 'label'];
+
+/** Resolves, per model in `def`, the column(s) that stand in for a whole row
+ *  wherever only a stub is loaded. Order: `name`/`title`/`label`, then a
+ *  `firstName`+`lastName` pair, then `code`, then the first string-ish field.
+ *
+ *  A target model that isn't in this def falls back to `id` — unknowable here,
+ *  and `id` is the one column guaranteed to exist and compile (a wrong guess
+ *  like `name` is a build error, which is exactly what this replaces). */
+export function resolveRelationLabels(def: ModuleDef): Map<string, RelationLabel> {
+  const labels = new Map<string, RelationLabel>();
+  for (const entity of def.entities) {
+    const stringish = Object.entries(entity.fields)
+      .map(([name, raw]) => normalizeField(name, raw))
+      .filter((nf) => nf.type === 'string' || nf.type === 'text');
+    const names = new Set(stringish.map((nf) => nf.name));
+
+    const preferred = LABEL_FIELD_PREFERENCE.find((candidate) => names.has(candidate));
+    const fields = preferred
+      ? [preferred]
+      : names.has('firstName') && names.has('lastName')
+        ? ['firstName', 'lastName']
+        : names.has('code')
+          ? ['code']
+          : stringish.length > 0
+            ? [stringish[0].name]
+            : ['id'];
+
+    labels.set(entity.model, { fields });
+  }
+  return labels;
+}
+
+/** The label columns of `nf`'s target, defaulting to `id` for a field that
+ *  never went through `normalizeEntityFields`. */
+export function labelFieldsOf(nf: NormalizedField): string[] {
+  return nf.relationLabel?.fields ?? ['id'];
+}
+
+/** Every column of the related row the API loads and the response type
+ *  declares: always `id`, plus the label columns — deduped, so a target whose
+ *  label *is* `id` doesn't emit `{ id, id }`. */
+export function relationStubColumns(nf: NormalizedField): string[] {
+  return ['id', ...labelFieldsOf(nf).filter((f) => f !== 'id')];
+}
+
+/** `a.firstName + ' ' + a.lastName` (or just `a.name`) — the display expression
+ *  for a *non-null* related row held in `target`. */
+export function labelJoin(fields: string[], target: string): string {
+  return fields.map((f) => `${target}.${f}`).join(" + ' ' + ");
+}
+
+/** Same, for a target that may be null/undefined — falls back to `fallback`. */
+export function labelJoinNullable(fields: string[], target: string, fallback = "'—'"): string {
+  return fields.length === 1
+    ? `${target}?.${fields[0]} ?? ${fallback}`
+    : `${target} ? ${labelJoin(fields, target)} : ${fallback}`;
+}
+
+/** `normalizeField` over an entity's whole field map, with each relation
+ *  field's `relationLabel` resolved against the rest of the def — the entry
+ *  point every emitter uses (they must all agree on the label, or the API's
+ *  `select`, the response schema and the table cell drift apart). */
+export function normalizeEntityFields(entity: EntityDef, labels: Map<string, RelationLabel>): NormalizedField[] {
+  return Object.entries(entity.fields).map(([name, raw]) => {
+    const nf = normalizeField(name, raw);
+    if (nf.type === 'relation' && nf.relation) {
+      nf.relationLabel = labels.get(nf.relation) ?? { fields: ['id'] };
+    }
+    return nf;
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -397,10 +498,12 @@ const relationField: FieldFragments = {
     assertRelation(nf);
     return `<Combobox name="${nf.name}Id" label="${label(nf.name)}" entity="${nf.relation}" />`;
   },
-  // Assumes the API nests the loaded related row under the relation's own field name
-  // (e.g. Prisma `include: { category: true }`) with a display-worthy `name` column.
+  // The API nests the loaded related row under the relation's own field name
+  // (Prisma `include: { category: { select: … } }`); which column(s) display it
+  // comes from `relationLabel` — resolved per target model, never assumed.
   column: (nf) =>
-    `{ accessorKey: '${nf.name}', header: '${label(nf.name)}', cell: ({ row }) => row.original.${nf.name}?.name ?? '—' }`,
+    `{ accessorKey: '${nf.name}', header: '${label(nf.name)}', cell: ({ row }) => ` +
+    `${labelJoinNullable(labelFieldsOf(nf), `row.original.${nf.name}`)} }`,
 };
 
 export const fieldRegistry: Record<FieldType, FieldFragments> = {

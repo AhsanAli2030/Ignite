@@ -36,7 +36,14 @@
  * `emitPrisma`'s convention of omitting rather than `owned: false`).
  */
 import type { Access, EntityDef, EmitFile, ModuleDef, NormalizedField } from '../def';
-import { fieldRegistry, normalizeField, pascalCase } from '../fields';
+import {
+  fieldRegistry,
+  normalizeEntityFields,
+  pascalCase,
+  relationStubColumns,
+  resolveRelationLabels,
+  safeIdent,
+} from '../fields';
 
 // ---------------------------------------------------------------------------
 // Name-formatting helpers — local to this emitter (not shared with
@@ -82,9 +89,10 @@ interface NormalizedEntity {
 }
 
 function normalizeEntities(def: ModuleDef): NormalizedEntity[] {
+  const labels = resolveRelationLabels(def);
   return def.entities.map((entity) => ({
     entity,
-    fields: Object.entries(entity.fields).map(([name, raw]) => normalizeField(name, raw)),
+    fields: normalizeEntityFields(entity, labels),
   }));
 }
 
@@ -148,6 +156,30 @@ function emitZodValidationPipe(): EmitFile {
 }
 
 // ---------------------------------------------------------------------------
+// paginate() — emitted once, module-independent, for the same reason as the
+// pipe above: every generated `list` service imports it. It used to be shipped
+// only by the hand-written attendance module, so removing that module broke
+// every *generated* module's build. Owning it here makes the generated API
+// self-contained.
+// ---------------------------------------------------------------------------
+
+function emitPagination(): EmitFile {
+  const contents =
+    `export interface PaginatedResponse<T> {\n` +
+    `  data: T[];\n` +
+    `  pagination: { page: number; limit: number; total: number; totalPages: number };\n` +
+    `}\n\n` +
+    `/** Slices an already-loaded row set into one page + its envelope. */\n` +
+    `export function paginate<T>(rows: T[], page = 1, limit = 10): PaginatedResponse<T> {\n` +
+    `  const total = rows.length;\n` +
+    `  const totalPages = Math.max(1, Math.ceil(total / limit));\n` +
+    `  const start = (page - 1) * limit;\n` +
+    `  return { data: rows.slice(start, start + limit), pagination: { page, limit, total, totalPages } };\n` +
+    `}\n`;
+  return { path: 'api/src/common/pagination.ts', contents };
+}
+
+// ---------------------------------------------------------------------------
 // <name>.schema.ts — per entity XCreate / XUpdate / X, projected from
 // `fieldRegistry[type].zod`. Emitted for every entity (not just exposed
 // ones) — schema-only entities (e.g. `expose:'none'`) still get a shape,
@@ -195,7 +227,12 @@ function renderEntitySchemaBlock(entity: EntityDef, fields: NormalizedField[]): 
   // supplies `categoryId`, never a nested `category` object.
   const relationLines = fields
     .filter((nf) => nf.type === 'relation')
-    .map((nf) => `${nf.name}: z.object({ id: z.string(), name: z.string() }).nullish()`);
+    .map((nf) => {
+      const cols = relationStubColumns(nf)
+        .map((f) => `${f}: z.string()`)
+        .join(', ');
+      return `${nf.name}: z.object({ ${cols} }).nullish()`;
+    });
 
   const fullLines = [
     'id: z.string()',
@@ -278,7 +315,9 @@ function renderControllerMethod(op: Op, access: Access, model: string, varName: 
 
 function emitController(def: ModuleDef, entity: EntityDef): EmitFile {
   const model = entity.model;
-  const varName = lowerFirst(model);
+  // Injected-service binding. `Class` -> `class` is a reserved word and a hard
+  // parse error as a constructor parameter, so it becomes `classService`.
+  const varName = safeIdent(lowerFirst(model), 'Service');
   const fileBase = kebabCase(model);
   const basePath = `${def.name}/${pluralize(kebabCase(model))}`;
   const ops = declaredOps(entity);
@@ -437,12 +476,15 @@ function emitService(def: ModuleDef, entity: EntityDef, fields: NormalizedField[
   const audited = !!entity.audit;
 
   const relations = fields.filter((f) => f.type === 'relation');
-  // Select only { id, name } — matches the response schema's nested relation
-  // shape (`renderEntitySchemaBlock`'s `relationLines`) instead of loading
-  // (and typing) the full related row.
+  // Select only the id + the target's label columns — matches the response
+  // schema's nested relation shape (`renderEntitySchemaBlock`'s
+  // `relationLines`, built from the same `relationStubColumns`) instead of
+  // loading (and typing) the full related row.
   const includeExpr =
     relations.length > 0
-      ? `{ ${relations.map((r) => `${r.name}: { select: { id: true, name: true } }`).join(', ')} }`
+      ? `{ ${relations
+          .map((r) => `${r.name}: { select: { ${relationStubColumns(r).map((c) => `${c}: true`).join(', ')} } }`)
+          .join(', ')} }`
       : null;
 
   const opSet = new Set(ops.map((o) => o.op));
@@ -527,6 +569,7 @@ export function emitApi(def: ModuleDef): EmitFile[] {
 
   const files: EmitFile[] = [
     emitZodValidationPipe(),
+    emitPagination(),
     emitModule(def, exposed.map(({ entity }) => entity)),
     emitSchema(def, entities),
   ];

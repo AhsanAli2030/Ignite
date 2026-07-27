@@ -88,7 +88,16 @@
  * `emitPrisma`/`emitApi`'s convention of omitting rather than `owned: false`).
  */
 import type { EntityDef, EmitFile, ModuleDef, NormalizedField } from '../def';
-import { fieldRegistry, normalizeField, label } from '../fields';
+import {
+  fieldRegistry,
+  label,
+  labelFieldsOf,
+  labelJoin,
+  normalizeEntityFields,
+  relationStubColumns,
+  resolveRelationLabels,
+  safeIdent,
+} from '../fields';
 
 // ---------------------------------------------------------------------------
 // Name-formatting helpers — duplicated from `emit/api.ts` (not imported: see
@@ -141,9 +150,10 @@ interface NormalizedEntity {
 }
 
 function normalizeEntities(def: ModuleDef): NormalizedEntity[] {
+  const labels = resolveRelationLabels(def);
   return def.entities.map((entity) => ({
     entity,
-    fields: Object.entries(entity.fields).map(([name, raw]) => normalizeField(name, raw)),
+    fields: normalizeEntityFields(entity, labels),
   }));
 }
 
@@ -184,7 +194,12 @@ function renderEntitySchemaBlock(entity: EntityDef, fields: NormalizedField[]): 
 
   const relationLines = fields
     .filter((nf) => nf.type === 'relation')
-    .map((nf) => `${nf.name}: z.object({ id: z.string(), name: z.string() }).nullish()`);
+    .map((nf) => {
+      const cols = relationStubColumns(nf)
+        .map((f) => `${f}: z.string()`)
+        .join(', ');
+      return `${nf.name}: z.object({ ${cols} }).nullish()`;
+    });
 
   const fullLines = [
     'id: z.string()',
@@ -221,6 +236,8 @@ function emitSchema(def: ModuleDef, entities: NormalizedEntity[]): EmitFile {
 interface RelationOptionTarget {
   model: string;
   varName: string;
+  /** The target's display column(s) — what a combobox option's `label` shows. */
+  labelFields: string[];
 }
 
 function collectRelationOptionTargets(entities: NormalizedEntity[]): RelationOptionTarget[] {
@@ -231,7 +248,13 @@ function collectRelationOptionTargets(entities: NormalizedEntity[]): RelationOpt
     for (const nf of fields) {
       if (nf.type !== 'relation' || !nf.relation) continue;
       if (!formNames.has(nf.name)) continue;
-      if (!seen.has(nf.relation)) seen.set(nf.relation, { model: nf.relation, varName: lowerFirst(nf.relation) });
+      if (!seen.has(nf.relation)) {
+        seen.set(nf.relation, {
+          model: nf.relation,
+          varName: lowerFirst(nf.relation),
+          labelFields: labelFieldsOf(nf),
+        });
+      }
     }
   }
   return [...seen.values()];
@@ -424,7 +447,7 @@ function emitHooks(def: ModuleDef, entities: NormalizedEntity[]): EmitFile {
         `    queryKey: ['${def.name}', '${target.varName}', 'options'],\n` +
         `    queryFn: async () => {\n` +
         `      const res = await ${target.varName}OptionsApi({ limit: 100 });\n` +
-        `      return res.data.map((row) => ({ value: row.id, label: row.name }));\n` +
+        `      return res.data.map((row) => ({ value: row.id, label: ${labelJoin(target.labelFields, 'row')} }));\n` +
         `    },\n` +
         `    staleTime: 60_000,\n` +
         `  });\n` +
@@ -792,7 +815,9 @@ function renderFormFieldBlock(nf: NormalizedField): string {
 
 function emitForm(def: ModuleDef, entity: EntityDef, fields: NormalizedField[]): EmitFile {
   const model = entity.model;
-  const entityVar = lowerFirst(model);
+  // The edited record's prop/param name. `Class` -> `class` is reserved and
+  // can't be a binding, so it becomes `classEntity`.
+  const entityVar = safeIdent(lowerFirst(model), 'Entity');
   const kebab = kebabCase(model);
   const displayNoun = label(model).toLowerCase();
 
@@ -920,7 +945,8 @@ function pickDisplayField(fields: NormalizedField[]): NormalizedField | undefine
 
 function emitList(def: ModuleDef, entity: EntityDef, fields: NormalizedField[]): EmitFile {
   const model = entity.model;
-  const entityVar = lowerFirst(model);
+  // Must match `emitForm`'s prop name — it's passed straight through as one.
+  const entityVar = safeIdent(lowerFirst(model), 'Entity');
   const kebab = kebabCase(model);
   const displayNoun = label(model).toLowerCase();
   const pluralNoun = pluralize(displayNoun);
