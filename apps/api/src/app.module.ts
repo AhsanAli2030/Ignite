@@ -11,9 +11,10 @@ import { AttendanceModule } from "./attendance/attendance.module";
 import { EcommerceModule } from "./ecommerce/ecommerce.module";
 import { EventsModule } from "./events/events.module";
 import { UberModule } from "./uber/uber.module";
+import { AirbnbModule } from "./airbnb/airbnb.module";
 
 @Module({
-  imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule, AuthModule, AttendanceModule, EcommerceModule, EventsModule, UberModule],
+  imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule, AuthModule, AttendanceModule, EcommerceModule, EventsModule, UberModule, AirbnbModule],
   controllers: [HealthController, UsersController],
   providers: [
     // Secure-by-default: every route is authenticated unless @Public(); then
