@@ -27,7 +27,7 @@ export const aliastore: ModuleDef = {
         displayOrder: 'int=0',
         isActive: 'boolean=true',
       },
-      api: { list: 'USER', detail: 'USER', create: 'ADMIN', update: 'ADMIN', delete: 'ADMIN' },
+      api: { list: 'ADMIN|USER', detail: 'ADMIN|USER', create: 'ADMIN', update: 'ADMIN', delete: 'ADMIN' },
       ui: {
         list: ['name', 'slug', 'displayOrder', 'isActive'],
         form: ['name', 'slug', 'description', 'displayOrder', 'isActive'],
@@ -42,7 +42,7 @@ export const aliastore: ModuleDef = {
         logoUrl: 'string?',
         isActive: 'boolean=true',
       },
-      api: { list: 'USER', detail: 'USER', create: 'ADMIN', update: 'ADMIN', delete: 'ADMIN' },
+      api: { list: 'ADMIN|USER', detail: 'ADMIN|USER', create: 'ADMIN', update: 'ADMIN', delete: 'ADMIN' },
       ui: {
         list: ['name', 'slug', 'isActive'],
         form: ['name', 'slug', 'logoUrl', 'isActive'],
@@ -62,7 +62,7 @@ export const aliastore: ModuleDef = {
         category: { relation: 'Category', onDelete: 'Restrict' },
         brand: { relation: 'Brand', onDelete: 'SetNull' },
       },
-      api: { list: 'USER', detail: 'USER', create: 'ADMIN', update: 'ADMIN', delete: 'ADMIN' },
+      api: { list: 'ADMIN|USER', detail: 'ADMIN|USER', create: 'ADMIN', update: 'ADMIN', delete: 'ADMIN' },
       ui: {
         list: ['title', 'category', 'brand', 'status', 'isFeatured'],
         form: ['title', 'slug', 'description', 'bulletPoints', 'category', 'brand', 'status', 'isFeatured'],
@@ -86,7 +86,7 @@ export const aliastore: ModuleDef = {
         isActive: 'boolean=true',
         product: { relation: 'Product', onDelete: 'Cascade' },
       },
-      api: { list: 'USER', detail: 'USER', create: 'ADMIN', update: 'ADMIN', delete: 'ADMIN' },
+      api: { list: 'ADMIN|USER', detail: 'ADMIN|USER', create: 'ADMIN', update: 'ADMIN', delete: 'ADMIN' },
       ui: {
         list: ['sku', 'product', 'variantName', 'priceCents', 'stock', 'isActive'],
         form: [
@@ -155,6 +155,7 @@ export const aliastore: ModuleDef = {
         list: ['firstName', 'lastName', 'email', 'joinedAt', 'isMember', 'status'],
         form: ['firstName', 'lastName', 'email', 'phone', 'joinedAt', 'isMember', 'status'],
       },
+      seams: ['statusLabel'],
     },
     {
       model: 'Address',
@@ -229,6 +230,7 @@ export const aliastore: ModuleDef = {
         list: ['order', 'variant', 'quantity', 'lineTotalCents', 'status'],
         form: ['order', 'variant', 'quantity', 'unitPriceCents', 'lineTotalCents', 'status'],
       },
+      seams: ['statusLabel'],
     },
     {
       model: 'ProductReview',
@@ -249,6 +251,7 @@ export const aliastore: ModuleDef = {
         list: ['product', 'customer', 'rating', 'title', 'isVerifiedPurchase', 'status'],
         form: ['product', 'customer', 'rating', 'title', 'body', 'isVerifiedPurchase', 'status', 'helpfulVotes', 'submittedAt'],
       },
+      seams: ['statusLabel'],
     },
     {
       model: 'Shipment',
@@ -287,6 +290,7 @@ export const aliastore: ModuleDef = {
           'shipToCountry',
         ],
       },
+      seams: ['statusLabel'],
     },
   ],
   nav: {

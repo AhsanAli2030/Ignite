@@ -129,9 +129,20 @@ function declaredOps(entity: EntityDef): { op: Op; access: Access }[] {
  *  single place `Access` is projected onto a guard decorator (spec:
  *  "api.<op> -> @Roles guard ... single source -> no drift"). Single-quoted
  *  to match the codebase's own convention (`@Roles('ADMIN')` throughout
- *  `apps/api/src/**`), not `JSON.stringify`'s double quotes. */
+ *  `apps/api/src/**`), not `JSON.stringify`'s double quotes.
+ *
+ *  **Multiple roles** are written pipe-separated (`'ADMIN|USER'`) and emit
+ *  `@Roles('ADMIN', 'USER')`. Roles are a flat set, not a hierarchy — the
+ *  guard tests `roles.includes(user.role)` (`common/guards/roles.guard.ts`),
+ *  so `@Roles('USER')` alone *excludes* an ADMIN. Any route meant for both
+ *  must name both. */
 function accessDecorator(access: Access): string {
-  return access === 'public' ? '@Public()' : `@Roles('${access}')`;
+  if (access === 'public') return '@Public()';
+  const roles = access
+    .split('|')
+    .map((r) => r.trim())
+    .filter(Boolean);
+  return `@Roles(${roles.map((r) => `'${r}'`).join(', ')})`;
 }
 
 // ---------------------------------------------------------------------------
