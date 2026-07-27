@@ -16,6 +16,7 @@
  */
 import { runList } from './commands/list';
 import { runDoctor } from './commands/doctor';
+import { TEMPLATE } from './manifests';
 import type { GenerateResult } from './gen/gen';
 
 interface Args {
@@ -89,7 +90,14 @@ async function main(): Promise<number> {
     case 'gen': {
       if (!args.name) throw new Error('usage: modctl gen <module> [--check] [--force]');
       const { generate } = await import('./gen/gen');
-      const result = await generate(args.name, { check: args.check, force: args.force });
+      // Standalone `modctl gen` previews/generates into `template/` (the
+      // authored reference tree a human reviews before Task 3's `install`
+      // materializes the module into `apps/`). `generate`'s own default root
+      // is `apps/` because `runInstall` (commands/install.ts) also calls it
+      // directly for def-based modules, generating straight into `apps/`
+      // with no template copy step — that call site must keep the APPS
+      // default, so the override lives here rather than in `gen.ts`.
+      const result = await generate(args.name, { root: TEMPLATE, check: args.check, force: args.force });
       printGenResult(args.name, args.check, result);
       return 0;
     }
