@@ -8,6 +8,7 @@ import * as bcrypt from "bcryptjs";
 import { createPrismaAdapter } from "../src/prisma/create-prisma-adapter";
 import { seedRealty } from "./seed-realty";
 import { seedClinic } from "./seed-clinic";
+import { seedRestaurant } from "./seed-restaurant";
 
 const prisma = new PrismaClient({ adapter: createPrismaAdapter() });
 
@@ -28,6 +29,7 @@ async function main() {
   }
   await seedRealty(prisma);
   await seedClinic(prisma);
+  await seedRestaurant(prisma);
 }
 
 main()
