@@ -374,13 +374,20 @@ function enumColorMapLiteral(values: string[]): string {
   return `{ ${entries.join(', ')} }`;
 }
 
+/** A sortable column header: a `DataTableColumnHeader` render fn rather than a
+ *  plain string, so every generated column gets a click-to-sort toggle. The
+ *  emitted `columns.tsx` imports that component unconditionally. */
+export function sortableHeader(nf: NormalizedField): string {
+  return `header: ({ column }) => <DataTableColumnHeader column={column} title=${JSON.stringify(label(nf.name))} />`;
+}
+
 const stringField: FieldFragments = {
   prisma: (nf) => `${nf.name}  String${opt(nf)}${attrs(nf)}`,
   zod: (nf) => `${nf.name}: z.string()${zopt(nf)}`,
   tsType: (nf) => `${nf.name}: string${topt(nf)}`,
   formControl: (nf) => `<Input name="${nf.name}" label="${label(nf.name)}" />`,
   column: (nf) =>
-    `{ accessorKey: '${nf.name}', header: '${label(nf.name)}', cell: ({ row }) => row.original.${nf.name} }`,
+    `{ accessorKey: '${nf.name}', ${sortableHeader(nf)}, cell: ({ row }) => row.original.${nf.name} }`,
 };
 
 const textField: FieldFragments = {
@@ -389,7 +396,7 @@ const textField: FieldFragments = {
   tsType: (nf) => `${nf.name}: string${topt(nf)}`,
   formControl: (nf) => `<Textarea name="${nf.name}" label="${label(nf.name)}" />`,
   column: (nf) =>
-    `{ accessorKey: '${nf.name}', header: '${label(nf.name)}', cell: ({ row }) => ` +
+    `{ accessorKey: '${nf.name}', ${sortableHeader(nf)}, cell: ({ row }) => ` +
     `<span className="truncate block max-w-xs text-muted-foreground">{row.original.${nf.name}}</span> }`,
 };
 
@@ -399,7 +406,7 @@ const intField: FieldFragments = {
   tsType: (nf) => `${nf.name}: number${topt(nf)}`,
   formControl: (nf) => `<Input type="number" name="${nf.name}" label="${label(nf.name)}" />`,
   column: (nf) =>
-    `{ accessorKey: '${nf.name}', header: '${label(nf.name)}', cell: ({ row }) => ` +
+    `{ accessorKey: '${nf.name}', ${sortableHeader(nf)}, cell: ({ row }) => ` +
     `<span className="tabular-nums">{row.original.${nf.name}}</span> }`,
 };
 
@@ -411,7 +418,7 @@ const moneyField: FieldFragments = {
   tsType: (nf) => `${nf.name}: number${topt(nf)}`,
   formControl: (nf) => `<MoneyInput name="${nf.name}" label="${label(nf.name)}" />`,
   column: (nf) =>
-    `{ accessorKey: '${nf.name}', header: '${label(nf.name)}', cell: ({ row }) => formatCents(row.original.${nf.name}) }`,
+    `{ accessorKey: '${nf.name}', ${sortableHeader(nf)}, cell: ({ row }) => formatCents(row.original.${nf.name}) }`,
 };
 
 const booleanField: FieldFragments = {
@@ -420,7 +427,7 @@ const booleanField: FieldFragments = {
   tsType: (nf) => `${nf.name}: boolean${topt(nf)}`,
   formControl: (nf) => `<Switch name="${nf.name}" label="${label(nf.name)}" />`,
   column: (nf) =>
-    `{ accessorKey: '${nf.name}', header: '${label(nf.name)}', cell: ({ row }) => ` +
+    `{ accessorKey: '${nf.name}', ${sortableHeader(nf)}, cell: ({ row }) => ` +
     `<Badge variant={row.original.${nf.name} ? 'default' : 'secondary'}>{row.original.${nf.name} ? 'Yes' : 'No'}</Badge> }`,
 };
 
@@ -430,7 +437,7 @@ const dateField: FieldFragments = {
   tsType: (nf) => `${nf.name}: Date${topt(nf)}`,
   formControl: (nf) => `<DatePicker name="${nf.name}" label="${label(nf.name)}" />`,
   column: (nf) =>
-    `{ accessorKey: '${nf.name}', header: '${label(nf.name)}', cell: ({ row }) => ` +
+    `{ accessorKey: '${nf.name}', ${sortableHeader(nf)}, cell: ({ row }) => ` +
     `new Date(row.original.${nf.name}).toLocaleDateString() }`,
 };
 
@@ -440,7 +447,7 @@ const datetimeField: FieldFragments = {
   tsType: (nf) => `${nf.name}: Date${topt(nf)}`,
   formControl: (nf) => `<DateTimePicker name="${nf.name}" label="${label(nf.name)}" />`,
   column: (nf) =>
-    `{ accessorKey: '${nf.name}', header: '${label(nf.name)}', cell: ({ row }) => ` +
+    `{ accessorKey: '${nf.name}', ${sortableHeader(nf)}, cell: ({ row }) => ` +
     `new Date(row.original.${nf.name}).toLocaleString() }`,
 };
 
@@ -470,7 +477,7 @@ const enumField: FieldFragments = {
   column: (nf) => {
     assertEnum(nf);
     return (
-      `{ accessorKey: '${nf.name}', header: '${label(nf.name)}', cell: ({ row }) => ` +
+      `{ accessorKey: '${nf.name}', ${sortableHeader(nf)}, cell: ({ row }) => ` +
       `<Badge className={cn('border-transparent', (${enumColorMapLiteral(nf.values)} as Record<string, string>)[row.original.${nf.name}])}>` +
       `{row.original.${nf.name}}</Badge> }`
     );
@@ -501,9 +508,20 @@ const relationField: FieldFragments = {
   // The API nests the loaded related row under the relation's own field name
   // (Prisma `include: { category: { select: … } }`); which column(s) display it
   // comes from `relationLabel` — resolved per target model, never assumed.
-  column: (nf) =>
-    `{ accessorKey: '${nf.name}', header: '${label(nf.name)}', cell: ({ row }) => ` +
-    `${labelJoinNullable(labelFieldsOf(nf), `row.original.${nf.name}`)} }`,
+  //
+  // `accessorFn` (not `accessorKey`) so the column's *value* is the display
+  // string rather than the nested object. Sorting and the global filter both
+  // read the accessor, so keying it would sort by object identity and make the
+  // column unsearchable — the visible text would never match a query.
+  column: (nf) => {
+    const labelFields = labelFieldsOf(nf);
+    return (
+      `{ id: '${nf.name}', ` +
+      `accessorFn: (row) => ${labelJoinNullable(labelFields, `row.${nf.name}`, `''`)}, ` +
+      `${sortableHeader(nf)}, ` +
+      `cell: ({ row }) => ${labelJoinNullable(labelFields, `row.original.${nf.name}`)} }`
+    );
+  },
 };
 
 export const fieldRegistry: Record<FieldType, FieldFragments> = {

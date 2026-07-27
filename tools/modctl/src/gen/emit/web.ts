@@ -91,6 +91,7 @@ import type { EntityDef, EmitFile, ModuleDef, NormalizedField } from '../def';
 import {
   fieldRegistry,
   label,
+  sortableHeader,
   labelFieldsOf,
   labelJoin,
   normalizeEntityFields,
@@ -579,7 +580,7 @@ function renderLabelSeamColumn(nf: NormalizedField, seamName: string): string {
   return (
     `    {\n` +
     `      accessorKey: '${nf.name}',\n` +
-    `      header: '${label(nf.name)}',\n` +
+    `      ${sortableHeader(nf)},\n` +
     `      cell: ({ row }) => {\n` +
     `        const s = ${seamName}(row.original);\n` +
     `        return <Badge variant={s === 'out' ? 'destructive' : s === 'low' ? 'secondary' : 'default'}>{s}</Badge>;\n` +
@@ -630,7 +631,11 @@ function emitColumns(def: ModuleDef, entity: EntityDef, fields: NormalizedField[
     : '';
 
   const importLines: string[] = [`'use client';`, ``, `import { ColumnDef } from '@tanstack/react-table';`];
-  if (hasActions) importLines.push(`import { DataTableRowActions } from '@/components/data-table';`);
+  importLines.push(
+    hasActions
+      ? `import { DataTableColumnHeader, DataTableRowActions } from '@/components/data-table';`
+      : `import { DataTableColumnHeader } from '@/components/data-table';`,
+  );
   if (usesBadge) importLines.push(`import { Badge } from '@/components/ui/badge';`);
   if (usesCn) importLines.push(`import { cn } from '@/lib/utils';`);
   if (usesFormatCents) importLines.push(`import { formatCents } from './money';`);
