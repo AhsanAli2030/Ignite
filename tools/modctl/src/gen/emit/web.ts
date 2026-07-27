@@ -1053,7 +1053,10 @@ function emitList(def: ModuleDef, entity: EntityDef, fields: NormalizedField[]):
   body.push(`  return (`);
   body.push(`    <div className="flex h-full flex-col">`);
   body.push(`      <PageHeader`);
-  body.push(`        title="${pluralize(model)}"`);
+  // Pluralize the *label*, not the raw model — `GymClass` must read
+  // "Gym Classes", matching the description/button built from `label()` just
+  // below. Single-word models are unaffected (`label('Student')` === 'Student').
+  body.push(`        title="${pluralize(label(model))}"`);
   body.push(`        description="Manage ${pluralNoun}."`);
   if (canCreate) body.push(`        actions={<Button onClick={formModal.openCreate}>Add ${displayNoun}</Button>}`);
   body.push(`      />`);
