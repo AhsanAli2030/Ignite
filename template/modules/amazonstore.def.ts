@@ -1,7 +1,7 @@
 import type { ModuleDef } from '../../tools/modctl/src/gen/def';
 
 /**
- * AliaStore — the back-office data model behind an Amazon-style storefront:
+ * Amazon Store — the back-office data model behind an Amazon-style storefront:
  * catalog, inventory, customers, orders, shipments, reviews.
  *
  * Naming: `Product`/`Category` are also owned by `ecommerce.def.ts` — the two
@@ -14,8 +14,8 @@ import type { ModuleDef } from '../../tools/modctl/src/gen/def';
  * the generator's back-relation naming (one relation per model pair, no
  * self-relations). See the design spec for the full reasoning.
  */
-export const aliastore: ModuleDef = {
-  name: 'aliastore',
+export const amazonstore: ModuleDef = {
+  name: 'amazonstore',
   entities: [
     {
       model: 'Category',
@@ -294,7 +294,7 @@ export const aliastore: ModuleDef = {
     },
   ],
   nav: {
-    section: 'AliaStore',
+    section: 'Amazon Store',
     items: [
       { label: 'Products', to: 'product', roles: ['ADMIN', 'USER'] },
       { label: 'Variants', to: 'product-variant', roles: ['ADMIN', 'USER'] },

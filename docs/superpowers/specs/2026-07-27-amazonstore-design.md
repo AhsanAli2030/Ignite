@@ -1,8 +1,8 @@
-# AliaStore module — design
+# Amazon Store module — design
 
 **Date:** 2026-07-27
 **Status:** approved
-**Artifact:** `template/modules/aliastore.def.ts` (a `ModuleDef` consumed by `modctl gen`/`install`)
+**Artifact:** `template/modules/amazonstore.def.ts` (a `ModuleDef` consumed by `modctl gen`/`install`)
 
 ## Purpose
 
@@ -41,7 +41,7 @@ and `Order` cannot carry both a shipping and a billing address link.
 
 A third constraint is structural: `validateDef` requires every relation target
 to be present in `def.entities`, so relations cannot cross module boundaries.
-This is why AliaStore is one def rather than a catalog/sales pair — splitting it
+This is why Amazon Store is one def rather than a catalog/sales pair — splitting it
 would make `OrderItem → ProductVariant` and `ProductReview → Product`
 impossible to express.
 
@@ -56,7 +56,7 @@ names are owned by other defs:
 | `OrderLine` | `restaurant.def.ts` | **Rename** to `OrderItem` — a restaurant could plausibly sit alongside a store. |
 | `Review` | `airbnb.def.ts` | **Rename** to `ProductReview` — same reasoning. |
 
-`ecommerce` and `aliastore` are therefore mutually exclusive. The repo already
+`ecommerce` and `amazonstore` are therefore mutually exclusive. The repo already
 tolerates some overlap (`Invoice`, `Property`, `Booking` each appear in two
 defs).
 
@@ -181,7 +181,7 @@ pipe-separated form was added to the generator during implementation
 (`emit/api.ts`'s `accessDecorator`); before that, `Access` could only carry one
 role and every catalog route 403'd for admins.
 
-**Nav.** One `AliaStore` section, twelve items, ordered: Products, Variants,
+**Nav.** One `Amazon Store` section, twelve items, ordered: Products, Variants,
 Categories, Brands, Inventory, Warehouses, Orders, Order Items, Shipments,
 Customers, Addresses, Reviews.
 
@@ -204,13 +204,13 @@ broken on first install.
 
 ## Acceptance
 
-1. `bun run module:doctor aliastore` exits 0.
-2. `bun run module:install aliastore --dry` lists the expected files and pins.
+1. `bun run module:doctor amazonstore` exits 0.
+2. `bun run module:install amazonstore --dry` lists the expected files and pins.
 3. After install, `prisma db push` succeeds and `prisma:seed` populates all
    twelve tables.
 4. All twelve pages render real rows with correct relation labels and money
    formatting, with no console or server errors.
-5. `bun run module:remove aliastore` reverts the three pins byte-clean
+5. `bun run module:remove amazonstore` reverts the three pins byte-clean
    (`git diff` against the pre-install commit is empty) and drops the twelve
    tables.
 

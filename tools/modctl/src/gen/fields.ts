@@ -435,7 +435,7 @@ const booleanField: FieldFragments = {
  * A date/datetime column's cell expression. An **optional** date arrives as
  * `Date | null | undefined`, which `new Date(...)` does not accept — emitting
  * the bare call makes the generated column fail `tsc` (first hit by
- * aliastore's `Shipment.shippedAt`). Optional fields therefore render an em
+ * amazonstore's `Shipment.shippedAt`). Optional fields therefore render an em
  * dash when absent, matching how the relation column handles a missing row.
  */
 function dateCell(nf: NormalizedField, method: 'toLocaleDateString' | 'toLocaleString'): string {
