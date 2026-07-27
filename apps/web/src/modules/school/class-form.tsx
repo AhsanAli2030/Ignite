@@ -152,16 +152,16 @@ export function ClassForm({ open, onOpenChange, class: classData, onSubmit }: Cl
   );
 }
 
-function toForm(class?: ClassDto | null): ClassCreateDto {
+function toForm(classData?: ClassDto | null): ClassCreateDto {
   return {
-    name: class?.name ?? '',
-    code: class?.code ?? '',
-    subject: class?.subject ?? '',
-    gradeLevel: class?.gradeLevel ?? 0,
-    capacity: class?.capacity ?? 0,
-    room: class?.room ?? '',
-    schedule: class?.schedule ?? '',
-    status: class?.status ?? "ACTIVE",
-    teacherId: class?.teacherId ?? '',
+    name: classData?.name ?? '',
+    code: classData?.code ?? '',
+    subject: classData?.subject ?? '',
+    gradeLevel: classData?.gradeLevel ?? 0,
+    capacity: classData?.capacity ?? 0,
+    room: classData?.room ?? '',
+    schedule: classData?.schedule ?? '',
+    status: classData?.status ?? "ACTIVE",
+    teacherId: classData?.teacherId ?? '',
   };
 }
