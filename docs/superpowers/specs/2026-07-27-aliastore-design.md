@@ -169,10 +169,17 @@ emitted array names do not collide:
 
 ## Wiring
 
-**Access.** `list` and `detail` at `USER` for the four catalog entities, so a
-future storefront has a read seam without a schema change. Every other entity
+**Access.** `list` and `detail` at `ADMIN|USER` for the four catalog entities, so
+a future storefront has a read seam without a schema change. Every other entity
 and every write op is `ADMIN`. `public` is available if unauthenticated
 browsing is wanted later; it is not used here because no storefront exists yet.
+
+**Roles are a flat set, not a hierarchy.** `RolesGuard` tests
+`roles.includes(user.role)`, so `@Roles('USER')` *excludes* an ADMIN. A route
+meant for both must name both — hence `ADMIN|USER` rather than `USER`. The
+pipe-separated form was added to the generator during implementation
+(`emit/api.ts`'s `accessDecorator`); before that, `Access` could only carry one
+role and every catalog route 403'd for admins.
 
 **Nav.** One `AliaStore` section, twelve items, ordered: Products, Variants,
 Categories, Brands, Inventory, Warehouses, Orders, Order Items, Shipments,
