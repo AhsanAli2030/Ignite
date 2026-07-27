@@ -9,6 +9,7 @@ import type { NavSection } from './nav.types';
 import { ADMIN_SECTION } from '@/components/admin/admin.nav';
 import { chatNav } from '@/components/chat/chat.nav';
 import { cloudNav } from '@/modules/cloud/cloud.nav';
+import { gymNav } from '@/modules/gym/gym.nav';
 
-export const moduleNav: NavSection[] = [ADMIN_SECTION, chatNav, cloudNav];
+export const moduleNav: NavSection[] = [ADMIN_SECTION, chatNav, cloudNav, gymNav];
 export const headerActions: ComponentType[] = [];
