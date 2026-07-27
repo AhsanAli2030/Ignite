@@ -152,7 +152,7 @@ function emitZodValidationPipe(): EmitFile {
     `    return result.data;\n` +
     `  }\n` +
     `}\n`;
-  return { path: 'api/src/common/zod-validation.pipe.ts', contents };
+  return { path: 'api/src/common/zod-validation.pipe.ts', contents, shared: true };
 }
 
 // ---------------------------------------------------------------------------
@@ -176,7 +176,7 @@ function emitPagination(): EmitFile {
     `  const start = (page - 1) * limit;\n` +
     `  return { data: rows.slice(start, start + limit), pagination: { page, limit, total, totalPages } };\n` +
     `}\n`;
-  return { path: 'api/src/common/pagination.ts', contents };
+  return { path: 'api/src/common/pagination.ts', contents, shared: true };
 }
 
 // ---------------------------------------------------------------------------

@@ -141,7 +141,7 @@ export function writeOutputs(files: EmitFile[], opts: WriteOutputsOptions): Writ
       continue;
     }
 
-    const nextContents = stamp(file.contents, opts.moduleName);
+    const nextContents = stamp(file.contents, file.shared ? undefined : opts.moduleName);
     if (exists && readFileSync(absPath, 'utf8') === nextContents) {
       result.skipped.push(file.path); // zero-diff re-gen: nothing to do
       continue;

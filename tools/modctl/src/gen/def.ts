@@ -103,6 +103,13 @@ export interface EmitFile {
   path: string;
   contents: string;
   owned?: boolean;
+  /**
+   * Module-independent: identical bytes whatever def produced it (the
+   * `api/src/common/**` runtime helpers). Such a file gets a banner that
+   * names no owning module — see `banner()` — so it neither goes stale when
+   * a module is removed nor differs between defs.
+   */
+  shared?: boolean;
 }
 
 // ---------------------------------------------------------------------------
