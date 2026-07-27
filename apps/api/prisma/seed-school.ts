@@ -7,6 +7,15 @@ import type { PrismaClient } from '@prisma/client';
  * the generator deliberately invents none.
  */
 export async function seedSchool(prisma: PrismaClient) {
+  // Idempotent: these fixtures use create() (not upsert) because the rows are
+  // linked by generated ids, so clear the module's own tables first — child
+  // tables before the parents they reference.
+  await prisma.grade.deleteMany();
+  await prisma.enrollment.deleteMany();
+  await prisma.class.deleteMany();
+  await prisma.student.deleteMany();
+  await prisma.teacher.deleteMany();
+
   // Create Teachers
   const [t1, t2, t3, t4] = await Promise.all([
     prisma.teacher.create({
