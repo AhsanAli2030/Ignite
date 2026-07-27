@@ -6,7 +6,6 @@ import "dotenv/config";
 import { PrismaClient, Role } from "@prisma/client";
 import * as bcrypt from "bcryptjs";
 import { createPrismaAdapter } from "../src/prisma/create-prisma-adapter";
-import { seedAttendance } from "./seed-attendance";
 import { seedEcommerce } from "./seed-ecommerce";
 
 const prisma = new PrismaClient({ adapter: createPrismaAdapter() });
@@ -28,7 +27,6 @@ async function main() {
   }
 
   // eCommerce catalog / customers / orders (depends on the users seeded above).
-  await seedAttendance(prisma);
   await seedEcommerce(prisma);
 }
 
