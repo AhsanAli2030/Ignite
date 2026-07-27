@@ -23,12 +23,12 @@ interface ClassFormProps {
   onSubmit: (data: ClassCreateDto) => Promise<void>;
 }
 
-export function ClassForm({ open, onOpenChange, class, onSubmit }: ClassFormProps) {
+export function ClassForm({ open, onOpenChange, class: classData, onSubmit }: ClassFormProps) {
   const { data: teacherOptions = [] } = useTeacherOptions();
 
   const form = useForm<ClassCreateDto>({
     resolver: zodResolver(ClassCreate),
-    defaultValues: toForm(class),
+    defaultValues: toForm(classData),
   });
 
   const submit = async (values: ClassCreateDto) => {
@@ -40,9 +40,9 @@ export function ClassForm({ open, onOpenChange, class, onSubmit }: ClassFormProp
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[560px]">
         <DialogHeader>
-          <DialogTitle>{class ? 'Edit class' : 'Add class'}</DialogTitle>
+          <DialogTitle>{classData ? 'Edit class' : 'Add class'}</DialogTitle>
           <DialogDescription>
-            {class ? 'Update the class details.' : 'Fill in the class details.'}
+            {classData ? 'Update the class details.' : 'Fill in the class details.'}
           </DialogDescription>
         </DialogHeader>
 
@@ -142,7 +142,7 @@ export function ClassForm({ open, onOpenChange, class, onSubmit }: ClassFormProp
             <DialogFooter className="mt-4">
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
               <Button type="submit" disabled={form.formState.isSubmitting}>
-                {form.formState.isSubmitting ? 'Saving…' : class ? 'Save changes' : 'Add class'}
+                {form.formState.isSubmitting ? 'Saving…' : classData ? 'Save changes' : 'Add class'}
               </Button>
             </DialogFooter>
           </form>
