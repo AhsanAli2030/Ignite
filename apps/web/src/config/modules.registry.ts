@@ -12,7 +12,6 @@ import { attendanceNav } from '@/components/attendance/attendance.nav';
 import { ecommerceNav } from '@/modules/ecommerce/ecommerce.nav';
 import { eventsNav } from '@/modules/events/events.nav';
 import { uberNav } from '@/modules/uber/uber.nav';
-import { airbnbNav } from '@/modules/airbnb/airbnb.nav';
 
-export const moduleNav: NavSection[] = [ADMIN_SECTION, chatNav, attendanceNav, ecommerceNav, eventsNav, uberNav, airbnbNav];
+export const moduleNav: NavSection[] = [ADMIN_SECTION, chatNav, attendanceNav, ecommerceNav, eventsNav, uberNav];
 export const headerActions: ComponentType[] = [];
