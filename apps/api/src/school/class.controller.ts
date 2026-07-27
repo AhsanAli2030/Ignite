@@ -9,36 +9,36 @@ import { ClassCreate, ClassCreateDto, ClassUpdate, ClassUpdateDto } from './scho
 
 @Controller('school/classes')
 export class ClassController {
-  constructor(private class: ClassService) {}
+  constructor(private classService: ClassService) {}
 
   @Roles('ADMIN')
   @Get()
   list(@Query('page') page?: string, @Query('limit') limit?: string) {
-    return this.class.list(page ? Number(page) : undefined, limit ? Number(limit) : undefined);
+    return this.classService.list(page ? Number(page) : undefined, limit ? Number(limit) : undefined);
   }
 
   @Roles('ADMIN')
   @Get(':id')
   detail(@Param('id') id: string) {
-    return this.class.detail(id);
+    return this.classService.detail(id);
   }
 
   @Roles('ADMIN')
   @Post()
   create(@Body(new ZodValidationPipe(ClassCreate)) dto: ClassCreateDto, @CurrentUser() user: AuthUser) {
-    return this.class.create(dto, user.id);
+    return this.classService.create(dto, user.id);
   }
 
   @Roles('ADMIN')
   @Patch(':id')
   update(@Param('id') id: string, @Body(new ZodValidationPipe(ClassUpdate)) dto: ClassUpdateDto, @CurrentUser() user: AuthUser) {
-    return this.class.update(id, dto, user.id);
+    return this.classService.update(id, dto, user.id);
   }
 
   @Roles('ADMIN')
   @Delete(':id')
   @HttpCode(204)
   remove(@Param('id') id: string) {
-    return this.class.delete(id);
+    return this.classService.delete(id);
   }
 }
