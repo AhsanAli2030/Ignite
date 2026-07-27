@@ -431,6 +431,20 @@ const booleanField: FieldFragments = {
     `<Badge variant={row.original.${nf.name} ? 'default' : 'secondary'}>{row.original.${nf.name} ? 'Yes' : 'No'}</Badge> }`,
 };
 
+/**
+ * A date/datetime column's cell expression. An **optional** date arrives as
+ * `Date | null | undefined`, which `new Date(...)` does not accept — emitting
+ * the bare call makes the generated column fail `tsc` (first hit by
+ * aliastore's `Shipment.shippedAt`). Optional fields therefore render an em
+ * dash when absent, matching how the relation column handles a missing row.
+ */
+function dateCell(nf: NormalizedField, method: 'toLocaleDateString' | 'toLocaleString'): string {
+  const value = `row.original.${nf.name}`;
+  return nf.optional
+    ? `${value} ? new Date(${value}).${method}() : '—'`
+    : `new Date(${value}).${method}()`;
+}
+
 const dateField: FieldFragments = {
   prisma: (nf) => `${nf.name}  DateTime${opt(nf)} @db.Date${attrs(nf)}`,
   zod: (nf) => `${nf.name}: z.coerce.date()${zopt(nf)}`,
@@ -438,7 +452,7 @@ const dateField: FieldFragments = {
   formControl: (nf) => `<DatePicker name="${nf.name}" label="${label(nf.name)}" />`,
   column: (nf) =>
     `{ accessorKey: '${nf.name}', ${sortableHeader(nf)}, cell: ({ row }) => ` +
-    `new Date(row.original.${nf.name}).toLocaleDateString() }`,
+    `${dateCell(nf, 'toLocaleDateString')} }`,
 };
 
 const datetimeField: FieldFragments = {
@@ -448,7 +462,7 @@ const datetimeField: FieldFragments = {
   formControl: (nf) => `<DateTimePicker name="${nf.name}" label="${label(nf.name)}" />`,
   column: (nf) =>
     `{ accessorKey: '${nf.name}', ${sortableHeader(nf)}, cell: ({ row }) => ` +
-    `new Date(row.original.${nf.name}).toLocaleString() }`,
+    `${dateCell(nf, 'toLocaleString')} }`,
 };
 
 function assertEnum(nf: NormalizedField): asserts nf is NormalizedField & { values: string[] } {
