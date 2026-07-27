@@ -79,7 +79,8 @@ rather than normalized `OptionType`/`OptionValue` tables — the normalized form
 is more flexible but makes the generated CRUD forms tedious to use.
 
 **No `averageRating` column.** It is derived from `ProductReview` and a stored
-copy goes stale the moment a review lands. The `ratingSummary` seam computes it.
+copy goes stale the moment a review lands. It is computed on read; see the
+seam note under Wiring for why it cannot be a generated seam.
 
 ### Inventory
 
@@ -177,8 +178,17 @@ browsing is wanted later; it is not used here because no storefront exists yet.
 Categories, Brands, Inventory, Warehouses, Orders, Order Items, Shipments,
 Customers, Addresses, Reviews.
 
-**Seams.** `priceLabel` and `stockLabel` on ProductVariant, `ratingSummary` on
-Product, `orderStatusBadge` on Order.
+**Seams.** A seam is only wired if it is named `<field>Label` *and* `<field>`
+appears in that entity's `ui.list` (`tools/modctl/src/gen/emit/web.ts:548`);
+anything else is scaffolded but never called. So:
+
+- `ProductVariant` — `priceCentsLabel`, `stockLabel`
+- `Product` — `statusLabel`
+- `Order` — `statusLabel`
+
+A derived rating summary is **not** expressible as a seam (it names no column),
+so `Product.averageRating` stays uncomputed in the generated UI; a hand-written
+column would be needed.
 
 **Seed.** `seed: true`. The generator scaffolds an owned stub containing
 `// TODO: fixtures`; fixtures are written by hand afterward. Without them all
