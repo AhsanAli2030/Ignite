@@ -6,7 +6,6 @@ import "dotenv/config";
 import { PrismaClient, Role } from "@prisma/client";
 import * as bcrypt from "bcryptjs";
 import { createPrismaAdapter } from "../src/prisma/create-prisma-adapter";
-import { seedEcommerce } from "./seed-ecommerce";
 
 const prisma = new PrismaClient({ adapter: createPrismaAdapter() });
 
@@ -25,9 +24,6 @@ async function main() {
     });
     console.log(`Seeded ${u.role.padEnd(5)} ${u.email}`);
   }
-
-  // eCommerce catalog / customers / orders (depends on the users seeded above).
-  await seedEcommerce(prisma);
 }
 
 main()
