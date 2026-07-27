@@ -7,7 +7,6 @@ import { PrismaClient, Role } from "@prisma/client";
 import * as bcrypt from "bcryptjs";
 import { createPrismaAdapter } from "../src/prisma/create-prisma-adapter";
 import { seedCloud } from "./seed-cloud";
-import { seedAliastore } from "./seed-aliastore";
 
 const prisma = new PrismaClient({ adapter: createPrismaAdapter() });
 
@@ -27,7 +26,6 @@ async function main() {
     console.log(`Seeded ${u.role.padEnd(5)} ${u.email}`);
   }
   await seedCloud(prisma);
-  await seedAliastore(prisma);
 }
 
 main()
