@@ -10,9 +10,10 @@ import { RolesGuard } from "./common/guards/roles.guard";
 import { AttendanceModule } from "./attendance/attendance.module";
 import { EcommerceModule } from "./ecommerce/ecommerce.module";
 import { EventsModule } from "./events/events.module";
+import { UberModule } from "./uber/uber.module";
 
 @Module({
-  imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule, AuthModule, AttendanceModule, EcommerceModule, EventsModule],
+  imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule, AuthModule, AttendanceModule, EcommerceModule, EventsModule, UberModule],
   controllers: [HealthController, UsersController],
   providers: [
     // Secure-by-default: every route is authenticated unless @Public(); then

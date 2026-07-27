@@ -9,6 +9,8 @@ import { createPrismaAdapter } from "../src/prisma/create-prisma-adapter";
 import { seedAttendance } from "./seed-attendance";
 import { seedEcommerce } from "./seed-ecommerce";
 import { seedEvents } from "./seed-events";
+import { seedUber } from "./seed-uber";
+import { seedAirbnb } from "./seed-airbnb";
 
 const prisma = new PrismaClient({ adapter: createPrismaAdapter() });
 
@@ -32,6 +34,8 @@ async function main() {
   await seedAttendance(prisma);
   await seedEcommerce(prisma);
   await seedEvents(prisma);
+  await seedUber(prisma);
+  await seedAirbnb(prisma);
 }
 
 main()
