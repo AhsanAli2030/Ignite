@@ -8,7 +8,6 @@ import * as bcrypt from "bcryptjs";
 import { createPrismaAdapter } from "../src/prisma/create-prisma-adapter";
 import { seedEcommerce } from "./seed-ecommerce";
 import { seedSchool } from "./seed-school";
-import { seedGym } from "./seed-gym";
 
 const prisma = new PrismaClient({ adapter: createPrismaAdapter() });
 
@@ -33,7 +32,6 @@ async function main() {
 
   // School system - students, teachers, classes, enrollments, grades.
   await seedSchool(prisma);
-  await seedGym(prisma);
 }
 
 main()
