@@ -4,7 +4,7 @@
 
 **Goal:** Ship a twelve-entity back-office store module — `template/modules/aliastore.def.ts` — generated, installed, seeded, and verified in the running app.
 
-**Architecture:** One `ModuleDef` declares twelve entities; `modctl gen` projects it into Prisma models, NestJS controllers/services/zod schemas, and Next list pages + forms under `template/`; `modctl install` copies those into `apps/` and wires three pins. Hand-written work is confined to two `[owned]` files the generator scaffolds once and never overwrites: the seed fixtures and the web seams.
+**Architecture:** One `ModuleDef` declares twelve entities; `modctl install` generates it **straight into `apps/`** (Prisma models, NestJS controllers/services/zod schemas, Next list pages + forms) and wires three pins. Def-based modules have no `template/` tree — only the def itself lives under `template/modules/`. Hand-written work is confined to two `[owned]` files the generator scaffolds once and never overwrites: the seed fixtures and the web seams.
 
 **Tech Stack:** Bun, TypeScript, Prisma 7 + MySQL, NestJS, Next.js app router, shadcn/ui, tanstack-query, zod.
 
@@ -376,97 +376,35 @@ git commit -m "feat: add aliastore module def"
 
 ---
 
-### Task 2: Generate the module into template/
+### Task 2: Generate and install into apps/
 
 **Files:**
-- Create (by generator): `template/api/prisma/schema/aliastore.prisma`, `template/api/src/aliastore/**`, `template/web/src/modules/aliastore/**`, `template/web/src/app/(app)/aliastore/**`, `template/api/prisma/seed-aliastore.ts`
-
-**Interfaces:**
-- Consumes: the `aliastore` def from Task 1.
-- Produces: the generated file tree that Task 3 installs. Notably `template/api/prisma/seed-aliastore.ts` exporting `seedAliastore(prisma: PrismaClient): Promise<void>` (an `[owned]` stub, filled in Task 5) and `template/web/src/modules/aliastore/aliastore.seams.ts` (an `[owned]` stub, filled in Task 6).
-
-- [ ] **Step 1: Preview the generation**
-
-Run:
-
-```bash
-bun run module:gen aliastore --check
-```
-
-Expected: a plan listing files to write, nothing written. Confirm it includes twelve list pages and twelve form components, one `.prisma` file, and the two `[owned]` files above.
-
-- [ ] **Step 2: Generate**
-
-Run:
-
-```bash
-bun run module:gen aliastore
-```
-
-Expected: exits 0, reporting the files written.
-
-- [ ] **Step 3: Inspect the emitted Prisma for relation correctness**
-
-Run:
-
-```bash
-grep -n "\[\]" template/api/prisma/schema/aliastore.prisma
-```
-
-Expected: each back-relation array appears **once per model** — `products` on both `Category` and `Brand`; `productVariants` and `productReviews` on `Product`; `inventoryLevels` and `orderItems` on `ProductVariant`; `addresses`, `orders`, `productReviews` on `Customer`; `inventoryLevels` and `shipments` on `Warehouse`; `orderItems` and `shipments` on `Order`. Any duplicated array name on one model means a relation-pair violation — stop and fix the def.
-
-- [ ] **Step 4: Verify regen is byte-stable**
-
-Run:
-
-```bash
-bun run module:gen aliastore --check
-```
-
-Expected: reports no changes. This is the zero-diff-regen guarantee; a diff here means the emitters are non-deterministic and later regens would clobber work.
-
-- [ ] **Step 5: Commit**
-
-```bash
-git add template/
-git commit -m "feat: generate aliastore module files"
-```
-
----
-
-### Task 3: Install into apps/ and push the schema
-
-**Files:**
-- Create (by modctl): the same tree under `apps/`
+- Create (by generator + modctl): `apps/api/prisma/schema/aliastore.prisma`, `apps/api/src/aliastore/**`, `apps/web/src/modules/aliastore/**`, `apps/web/src/app/(app)/aliastore/**`, `apps/api/prisma/seed-aliastore.ts`
 - Modify (by pin): `apps/api/src/app.module.ts`, `apps/web/src/config/modules.registry.ts`, `apps/api/prisma/seed.ts`
 
 **Interfaces:**
-- Consumes: the generated `template/` tree from Task 2.
-- Produces: installed module + twelve tables in `app_db`. The API mounts at `/apis/v1/aliastore/<kebab-plural>`; web routes at `/aliastore/<kebab-singular>`.
+- Consumes: the `aliastore` def from Task 1.
+- Produces: the installed module + twelve tables in `app_db`. The API mounts at `/apis/v1/aliastore/<kebab-plural>`; web routes at `/aliastore/<kebab-singular>`. Two `[owned]` files are scaffolded as stubs for later tasks: `apps/api/prisma/seed-aliastore.ts` exporting `seedAliastore(prisma: PrismaClient): Promise<void>` (Task 4) and `apps/web/src/modules/aliastore/aliastore.seams.ts` (Task 3).
 
-- [ ] **Step 1: Confirm the working tree is clean**
+**How def-based modules install.** `module:install` calls `generate()` directly for a def module (`tools/modctl/src/commands/install.ts:77`), which emits **straight into `apps/`** — there is no `template/` copy step and no `template/` tree for generated modules. `generate()`'s default root is `apps/` (`tools/modctl/src/gen/gen.ts:116`). Do not pass a `root` override, and do not modify `tools/modctl/` in this task: if the tooling appears to need a change, stop and report it.
 
-Run:
+- [ ] **Step 1: Confirm the working tree is clean and record the base**
 
 ```bash
 git status --short && git rev-parse --short HEAD
 ```
 
-Expected: empty status. Record the printed sha as `<pre-install-sha>` — Task 7 diffs the three pin files against it to prove the removal is byte-clean. `module:install` also refuses to run against a dirty `apps/` without `--force`.
+Expected: empty status. Record the printed sha as `<pre-install-sha>` — Task 6 diffs the three pin files against it to prove the removal is byte-clean. `module:install` also refuses to run against a dirty `apps/` without `--force`.
 
 - [ ] **Step 2: Confirm MySQL is up**
-
-Run:
 
 ```bash
 docker ps --format '{{.Names}} {{.Ports}}' | grep mysql8
 ```
 
-Expected: `mysql8 0.0.0.0:3306->3306/tcp`. If absent, start Docker Desktop and wait for the container — do not create a new MySQL container.
+Expected: `mysql8 0.0.0.0:3306->3306/tcp`. If absent, start Docker Desktop and wait for the container — never create a second MySQL container.
 
 - [ ] **Step 3: Preview the install**
-
-Run:
 
 ```bash
 bun run module:install aliastore --dry
@@ -482,7 +420,31 @@ bun run module:install aliastore
 
 Expected: exits 0 with `✓ installed aliastore.`
 
-- [ ] **Step 5: Push the schema**
+- [ ] **Step 5: Inspect the emitted Prisma for relation correctness**
+
+```bash
+grep -n "\[\]" apps/api/prisma/schema/aliastore.prisma
+```
+
+Expected: each back-relation array appears **once per model** — `products` on both `Category` and `Brand`; `productVariants` and `productReviews` on `Product`; `inventoryLevels` and `orderItems` on `ProductVariant`; `addresses`, `orders`, `productReviews` on `Customer`; `inventoryLevels` and `shipments` on `Warehouse`; `orderItems` and `shipments` on `Order`. A duplicated array name on one model means a relation-pair violation — stop and report it rather than editing the schema.
+
+- [ ] **Step 6: Check the two known generator bugs did not reproduce**
+
+```bash
+grep -n "^enum" apps/api/prisma/schema/aliastore.prisma
+```
+
+Expected: every enum type is qualified by its model (`ProductStatus`, `CustomerStatus`, `OrderStatus`, `OrderItemStatus`, `ProductReviewStatus`, `ShipmentStatus`, `AddressLabel`, `ShipmentCarrier`) and no enum block is defined twice. Six entities here have a field named `status`; an older generator derived the enum name from the field alone and would collide silently.
+
+Then confirm relation display labels resolved to real columns for targets that have no `name` field — `Product` (has `title`), `ProductVariant` (`sku`/`variantName`), `Order` (`orderNumber`), `Customer` (`firstName`/`lastName`):
+
+```bash
+grep -rn "row.original" apps/web/src/modules/aliastore/*.columns.tsx | grep -v "^.*status\|priceCents\|stock"
+```
+
+Expected: no relation column reads `?.name` on a model lacking one, and none falls back to rendering a raw id.
+
+- [ ] **Step 7: Push the schema**
 
 ```bash
 bun --cwd apps/api prisma:push
@@ -490,7 +452,7 @@ bun --cwd apps/api prisma:push
 
 Expected: `Your database is now in sync with your Prisma schema.`
 
-- [ ] **Step 6: Verify the twelve tables exist**
+- [ ] **Step 8: Verify the twelve tables exist**
 
 ```bash
 docker exec mysql8 mysql -uroot -p1234 -N -e "select table_name from information_schema.tables where table_schema='app_db' order by table_name;"
@@ -498,20 +460,27 @@ docker exec mysql8 mysql -uroot -p1234 -N -e "select table_name from information
 
 Expected: includes `Address Brand Category Customer InventoryLevel Order OrderItem Product ProductReview ProductVariant Shipment Warehouse`.
 
-- [ ] **Step 7: Commit**
+- [ ] **Step 9: Verify regen is byte-stable**
+
+```bash
+bun run module:gen aliastore --check
+```
+
+Expected: reports no changes. This is the zero-diff-regen guarantee; a diff means the emitters are non-deterministic and a later regen would clobber the `[owned]` files.
+
+- [ ] **Step 10: Commit**
 
 ```bash
 git add -A
-git commit -m "feat: install aliastore module"
+git commit -m "feat: generate and install aliastore module"
 ```
 
 ---
 
-### Task 4: Implement the web seams
+### Task 3: Implement the web seams
 
 **Files:**
 - Modify: `apps/web/src/modules/aliastore/aliastore.seams.ts`
-- Modify: `template/web/src/modules/aliastore/aliastore.seams.ts` (same content — the template copy is the source for future installs)
 
 **Interfaces:**
 - Consumes: the seam stub scaffolded in Task 2.
@@ -552,15 +521,7 @@ export function stockLabel(row: { stock: number }): string {
 }
 ```
 
-- [ ] **Step 2: Mirror the file into template/**
-
-```bash
-cp apps/web/src/modules/aliastore/aliastore.seams.ts template/web/src/modules/aliastore/aliastore.seams.ts
-```
-
-Both copies must match, or a future `module:remove` + `module:install` cycle silently reverts the seams to stubs.
-
-- [ ] **Step 3: Confirm the generator will not clobber them**
+- [ ] **Step 2: Confirm the generator will not clobber them**
 
 ```bash
 bun run module:gen aliastore --check
@@ -568,20 +529,19 @@ bun run module:gen aliastore --check
 
 Expected: reports no changes to `aliastore.seams.ts` — `[owned]` files are scaffolded once and skipped thereafter. If it wants to overwrite the file, stop: the ownership marker is missing.
 
-- [ ] **Step 4: Commit**
+- [ ] **Step 3: Commit**
 
 ```bash
-git add apps/web/src/modules/aliastore/aliastore.seams.ts template/web/src/modules/aliastore/aliastore.seams.ts
+git add apps/web/src/modules/aliastore/aliastore.seams.ts
 git commit -m "feat: implement aliastore web seams"
 ```
 
 ---
 
-### Task 5: Write the seed fixtures
+### Task 4: Write the seed fixtures
 
 **Files:**
 - Modify: `apps/api/prisma/seed-aliastore.ts`
-- Modify: `template/api/prisma/seed-aliastore.ts` (same content)
 
 **Interfaces:**
 - Consumes: `PrismaClient` (passed in by `apps/api/prisma/seed.ts`, which the `seed` pin already wired).
@@ -690,17 +650,16 @@ docker exec mysql8 mysql -uroot -p1234 -N -e "select 'Product',count(*) from app
 
 Expected: the same counts as after the first run. (`Order` is backtick-quoted — it is a SQL keyword.)
 
-- [ ] **Step 4: Mirror into template/ and commit**
+- [ ] **Step 4: Commit**
 
 ```bash
-cp apps/api/prisma/seed-aliastore.ts template/api/prisma/seed-aliastore.ts
-git add apps/api/prisma/seed-aliastore.ts template/api/prisma/seed-aliastore.ts
+git add apps/api/prisma/seed-aliastore.ts
 git commit -m "feat: add aliastore seed fixtures"
 ```
 
 ---
 
-### Task 6: Verify in the running app
+### Task 5: Verify in the running app
 
 **Files:** none modified — this task is a gate.
 
@@ -739,7 +698,7 @@ Capture it as the visual record that the module works.
 
 ---
 
-### Task 7: Verify the removal round-trip
+### Task 6: Verify the removal round-trip
 
 **Files:** none permanently modified — this task proves clean uninstall, then restores.
 
@@ -761,7 +720,7 @@ Expected: exits 0.
 
 - [ ] **Step 3: Confirm the pins reverted byte-clean**
 
-Using `<pre-install-sha>` recorded in Task 3, Step 1:
+Using `<pre-install-sha>` recorded in Task 2, Step 1:
 
 ```bash
 git diff <pre-install-sha> -- apps/api/prisma/seed.ts apps/api/src/app.module.ts apps/web/src/config/modules.registry.ts
@@ -803,6 +762,6 @@ git commit -m "docs: record aliastore acceptance"
 ## Notes for the implementer
 
 - **The def is the only source of truth.** If a generated file looks wrong, change the def and regen. Editing generated output is always wrong and is silently reverted on the next `module:gen`.
-- **Two `[owned]` files, two copies each.** `aliastore.seams.ts` and `seed-aliastore.ts` exist under both `apps/` and `template/`. Always update both — the `template/` copy is what a future install delivers.
+- **Two `[owned]` files.** `aliastore.seams.ts` and `seed-aliastore.ts` live only under `apps/`. They are scaffolded once and never regenerated, so a `module:remove` discards them — commit them before any removal round-trip.
 - **`Order` is a SQL keyword.** Quote it in raw SQL (`` `Order` ``). Prisma handles it, but hand-written queries in verification steps do not.
 - **The `USER`-gated catalog reads are deliberate.** They give a future storefront a read path without a schema change. They are not a bug to "tighten" to ADMIN.
