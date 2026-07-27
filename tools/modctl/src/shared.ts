@@ -8,6 +8,7 @@
 import {
   loadShared,
   loadModule,
+  resolveManifest,
   listModuleNames,
   isInstalled,
   TEMPLATE,
@@ -61,7 +62,7 @@ async function referencedLibs(exclude: Set<string>): Promise<Set<string>> {
   await add((await loadModule('chassis')).uses);
   for (const name of listModuleNames()) {
     if (name === 'chassis' || exclude.has(name)) continue;
-    const m = await loadModule(name);
+    const m = await resolveManifest(name);
     if (isInstalled(m)) await add(m.uses);
   }
   return refs;
