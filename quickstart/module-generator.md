@@ -83,6 +83,10 @@ export const shop: ModuleDef = {
 };
 ```
 
+Every `ui.list` column is click-to-sort and matched by the table's search box —
+including relation columns, which sort and filter on their *displayed* text
+(see below), not the underlying id.
+
 **Field types.** `string` `text` `int` `money` `boolean` `date` `datetime`
 `enum` `relation`.
 
