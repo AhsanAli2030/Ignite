@@ -553,6 +553,15 @@ function emitMoney(def: ModuleDef): EmitFile {
 // `fieldRegistry[type].column`'s plain fragment. Seam names not matching this
 // pattern, or naming a field not in `ui.list`, are left alone (wired
 // elsewhere, per the brief).
+//
+// **Return shape.** A seam returns either `{ text, tone }` — where `tone` is a
+// `Badge` variant (`'default' | 'secondary' | 'destructive' | 'outline'`) — or
+// a bare string, which renders with the neutral tone. The object form exists
+// because text and colour are independent decisions: the original contract
+// used the returned string as BOTH the label and the colour selector, with a
+// hardcoded `'in' | 'low' | 'out'` vocabulary, so any seam wanting readable
+// text ("Out of stock") had to give up its colour. The string form is still
+// accepted so older seams keep working.
 // ---------------------------------------------------------------------------
 
 /** `entity.seams` entries of the form `<field>Label` that name a field
@@ -583,7 +592,8 @@ function renderLabelSeamColumn(nf: NormalizedField, seamName: string): string {
     `      ${sortableHeader(nf)},\n` +
     `      cell: ({ row }) => {\n` +
     `        const s = ${seamName}(row.original);\n` +
-    `        return <Badge variant={s === 'out' ? 'destructive' : s === 'low' ? 'secondary' : 'default'}>{s}</Badge>;\n` +
+    `        const b = typeof s === 'string' ? { text: s, tone: 'default' as const } : s;\n` +
+    `        return <Badge variant={b.tone}>{b.text}</Badge>;\n` +
     `      },\n` +
     `    },`
   );

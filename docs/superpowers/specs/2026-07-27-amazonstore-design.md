@@ -190,8 +190,16 @@ appears in that entity's `ui.list` (`tools/modctl/src/gen/emit/web.ts:548`);
 anything else is scaffolded but never called. So:
 
 - `ProductVariant` — `priceCentsLabel`, `stockLabel`
-- `Product` — `statusLabel`
-- `Order` — `statusLabel`
+- `Product`, `Order`, `OrderItem`, `ProductReview`, `Customer`, `Shipment` — `statusLabel`
+  (one shared, structurally-typed function; every one of these has a `status` enum
+  in its `ui.list`)
+
+A seam returns `{ text, tone }`, where `tone` is a `Badge` variant — so the label
+and its colour are independent. Tone is spent only where it carries information:
+`destructive` for a dead end (cancelled, refunded, returned, rejected, exception,
+suspended), `secondary` for inactive or in-progress, default for proceeding
+normally. Prices are never coloured — every row has one, so a tone there would be
+decoration.
 
 A derived rating summary is **not** expressible as a seam (it names no column),
 so `Product.averageRating` stays uncomputed in the generated UI; a hand-written

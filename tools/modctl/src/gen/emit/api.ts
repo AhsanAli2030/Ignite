@@ -180,8 +180,18 @@ function emitPagination(): EmitFile {
     `  data: T[];\n` +
     `  pagination: { page: number; limit: number; total: number; totalPages: number };\n` +
     `}\n\n` +
+    `/** A query-string number, or the fallback when it is absent or unusable.\n` +
+    ` *  \`?page=abc\` reaches the controller as NaN, which would otherwise make\n` +
+    ` *  \`start\` NaN — an empty page and a \`pagination.page\` of null on the wire.\n` +
+    ` *  Values below 1 are clamped rather than rejected: a page index is\n` +
+    ` *  1-based, and \`?limit=0\` would divide by zero in \`totalPages\`. */\n` +
+    `function positiveOr(value: number | undefined, fallback: number): number {\n` +
+    `  return Number.isFinite(value) && (value as number) >= 1 ? Math.floor(value as number) : fallback;\n` +
+    `}\n\n` +
     `/** Slices an already-loaded row set into one page + its envelope. */\n` +
-    `export function paginate<T>(rows: T[], page = 1, limit = 10): PaginatedResponse<T> {\n` +
+    `export function paginate<T>(rows: T[], rawPage?: number, rawLimit?: number): PaginatedResponse<T> {\n` +
+    `  const page = positiveOr(rawPage, 1);\n` +
+    `  const limit = positiveOr(rawLimit, 10);\n` +
     `  const total = rows.length;\n` +
     `  const totalPages = Math.max(1, Math.ceil(total / limit));\n` +
     `  const start = (page - 1) * limit;\n` +

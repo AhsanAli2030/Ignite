@@ -56,6 +56,9 @@
 import type { EntityDef, EmitFile, ModuleDef } from '../def';
 import { normalizeField, pascalCase } from '../fields';
 
+/** The `Badge` variants a seam may select (apps/web/src/components/ui/badge.tsx). */
+const BADGE_TONES = `'default' | 'secondary' | 'destructive' | 'outline'`;
+
 function lowerFirst(s: string): string {
   return s.length === 0 ? s : s.charAt(0).toLowerCase() + s.slice(1);
 }
@@ -97,17 +100,25 @@ function inferLabelSeam(entity: EntityDef, seamName: string): SeamSpec | null {
   if (raw === undefined) return null;
 
   const nf = normalizeField(fieldName, raw);
-  if (nf.type !== 'int' && nf.type !== 'money') return null;
+  const numeric = nf.type === 'int' || nf.type === 'money';
+  if (!numeric && nf.type !== 'enum') return null;
 
   const paramName = lowerFirst(entity.model);
+  const returnType = `{ text: string; tone: ${BADGE_TONES} }`;
+
+  // The column renders `<Badge variant={tone}>{text}</Badge>`, so text and
+  // colour are chosen independently — see `../emit/web.ts`'s seam-convention
+  // comment for why the older `'in' | 'low' | 'out'` contract was replaced.
   return {
     name: seamName,
     paramName,
-    paramType: `{ ${fieldName}: number }`,
-    returnType: `'in' | 'low' | 'out'`,
-    intent:
-      `${seamName}(${paramName}) → 'in' | 'low' | 'out': ` +
-      `${fieldName} <= 0 → 'out', ${fieldName} <= 5 → 'low', else 'in'.`,
+    paramType: numeric ? `{ ${fieldName}: number }` : `{ ${fieldName}: string }`,
+    returnType,
+    intent: numeric
+      ? `${seamName}(${paramName}) → { text, tone }: band the ${fieldName} number, ` +
+        `e.g. <= 0 → destructive, a low threshold → secondary, else default.`
+      : `${seamName}(${paramName}) → { text, tone }: humanize the ${fieldName} enum ` +
+        `(SCREAMING_SNAKE → "Title Case") and pick a Badge tone per value.`,
   };
 }
 
