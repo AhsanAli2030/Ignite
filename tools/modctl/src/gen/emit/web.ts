@@ -569,6 +569,73 @@ function emitMoney(def: ModuleDef): EmitFile {
  *  `'stockLabel'` for the pilot). Everything else in `entity.seams` (a
  *  differently-shaped name, or a `<field>Label` whose `<field>` isn't
  *  listed) is ignored here — not this emitter's concern. */
+// ---------------------------------------------------------------------------
+// Faceted filters — inferred, never authored.
+//
+// `DataTableFacetedFilter` needs a title and a list of options, and for an
+// enum or boolean column the def already carries both: `values` for an enum,
+// and yes/no for a boolean. So a filter is derived rather than declared —
+// adding a `ui.filters` key would make authors restate what the field already
+// says. Other types are skipped: free text is served by the existing global
+// search, and relations would need their target's rows fetched.
+//
+// Filtering is client-side (`getFilteredRowModel`), so it applies to the rows
+// the list has loaded, not the whole table.
+// ---------------------------------------------------------------------------
+
+/** The `ui.list` fields that get a faceted filter: enums and booleans. */
+function filterableFields(listFields: NormalizedField[]): NormalizedField[] {
+  return listFields.filter((nf) => nf.type === 'enum' || nf.type === 'boolean');
+}
+
+/** SCREAMING_SNAKE enum value -> "Title Case" option label. `label()` alone
+ *  would leave `OUT_FOR_DELIVERY` as "OUT FOR DELIVERY" (it title-cases the
+ *  first letter but keeps the rest), so lowercase first. */
+function enumOptionLabel(value: string): string {
+  return value
+    .toLowerCase()
+    .split('_')
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ');
+}
+
+/** The `options` array literal for one filterable field. */
+function filterOptions(nf: NormalizedField): string {
+  if (nf.type === 'boolean') {
+    return `[{ label: 'Yes', value: 'true' }, { label: 'No', value: 'false' }]`;
+  }
+  const opts = (nf.values ?? []).map((v) => `{ label: '${enumOptionLabel(v)}', value: '${v}' }`);
+  return `[${opts.join(', ')}]`;
+}
+
+/**
+ * Adds the `filterFn` a faceted filter needs to a already-rendered column
+ * literal, for filterable fields only. The faceted filter sets the column's
+ * filter value to a `string[]`; TanStack's default `auto` resolution does not
+ * match that against a raw enum or boolean cell, so the comparison is explicit.
+ * `String(...)` is what lets one function serve both — a boolean cell becomes
+ * `'true'`/`'false'`, matching the option values from `filterOptions`.
+ *
+ * The literal always ends `}` + optional `,`, so the clause is spliced in
+ * before that closing brace rather than re-rendering the column here.
+ */
+function withFilterFn(column: string, nf: NormalizedField): string {
+  if (nf.type !== 'enum' && nf.type !== 'boolean') return column;
+  // `meta.filterOptions` is what turns on the header's filter control
+  // (`DataTableColumnHeader`); `filterFn` is what makes the resulting
+  // `string[]` match the cell.
+  const clauses = [
+    `meta: { filterOptions: ${filterOptions(nf)} }`,
+    `filterFn: (row, id, value) => (value as string[]).includes(String(row.getValue(id)))`,
+  ];
+  const close = column.lastIndexOf('}');
+  const multiline = column.includes('\n');
+  const insert = multiline
+    ? clauses.map((c) => `      ${c},\n`).join('')
+    : `, ${clauses.join(', ')} `;
+  return `${column.slice(0, close)}${insert}${column.slice(close)}`;
+}
+
 function labelSeamsByField(entity: EntityDef, listFields: NormalizedField[]): Map<string, string> {
   const listNames = new Set(listFields.map((nf) => nf.name));
   const byField = new Map<string, string>();
@@ -622,7 +689,8 @@ function emitColumns(def: ModuleDef, entity: EntityDef, fields: NormalizedField[
   const columnLines = listFields
     .map((nf) => {
       const seamName = labelSeams.get(nf.name);
-      return seamName ? renderLabelSeamColumn(nf, seamName) : `    ${fieldRegistry[nf.type].column(nf)},`;
+      const column = seamName ? renderLabelSeamColumn(nf, seamName) : `    ${fieldRegistry[nf.type].column(nf)},`;
+      return withFilterFn(column, nf);
     })
     .join('\n');
 
@@ -1077,7 +1145,13 @@ function emitList(def: ModuleDef, entity: EntityDef, fields: NormalizedField[]):
   body.push(`      />`);
   body.push('');
   body.push(`      <div className="space-y-6 p-6">`);
-  body.push(`        <DataTable columns={columns} data={rows} loading={isLoading} searchPlaceholder="Search ${pluralNoun}…" />`);
+  // No filter wiring here: a filterable column carries its own options in
+  // `meta.filterOptions` (see `withFilterFn`), and `DataTableColumnHeader`
+  // renders the control. The list stays the same shape whether or not the
+  // entity has filterable fields.
+  body.push(
+    `        <DataTable columns={columns} data={rows} loading={isLoading} searchPlaceholder="Search ${pluralNoun}…" />`,
+  );
   body.push(`      </div>`);
 
   if (hasForm) {

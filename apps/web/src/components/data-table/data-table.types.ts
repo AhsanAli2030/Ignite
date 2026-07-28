@@ -4,7 +4,21 @@
  */
 
 import { ReactNode } from 'react';
-import { ColumnDef, SortingState, PaginationState, RowSelectionState, ColumnFiltersState, OnChangeFn, Table } from '@tanstack/react-table';
+import { ColumnDef, SortingState, PaginationState, RowSelectionState, ColumnFiltersState, OnChangeFn, Table, RowData } from '@tanstack/react-table';
+import type { FilterOption } from './ColumnMenu';
+
+/**
+ * Column-level options the table's own components read. `filterOptions` turns
+ * on the header's filter control for that column — see `DataTableColumnHeader`.
+ * Declared via TanStack's `ColumnMeta` augmentation so `columnDef.meta` stays
+ * typed at every use site rather than being cast.
+ */
+declare module '@tanstack/react-table' {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  interface ColumnMeta<TData extends RowData, TValue> {
+    filterOptions?: FilterOption[];
+  }
+}
 
 /** Props for the generic DataTable component */
 export interface DataTableProps<TData> {
