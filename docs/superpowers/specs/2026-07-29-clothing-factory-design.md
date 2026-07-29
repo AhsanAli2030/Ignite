@@ -219,10 +219,16 @@ Behaviour:
 
 1. Write `qtyOut`/`qtyRejected` onto the step; set `status` and `completedAt`.
 2. Recompute the parent work order:
-   - **`completedQty` = `qtyOut` of the highest-`sequence` step only.** A unit
-     passes through cutting → sewing → finishing → packing; summing every step
-     would count the same unit four times. Units are finished when they leave
-     the last step.
+   - **`completedQty` = `qtyOut` of the `PACKING` step; `0` if the order has
+     none.** A unit passes through cutting → sewing → finishing → packing;
+     summing every step would count the same garment four times, so only the
+     terminal step counts.
+
+     Not "the highest-`sequence` step" — that was the rule in an earlier draft
+     and it is wrong for an abandoned route. WO-4088 in the seed was cancelled
+     after cutting: its highest-sequence step reports 300 cut panels, but the
+     order produced zero finished garments. Goods are complete when they are
+     packed, not when the last *recorded* step ends.
    - **`rejectedQty` = sum across all steps.** A unit can only be rejected once,
      so summing is correct here — the asymmetry with `completedQty` is
      deliberate.
