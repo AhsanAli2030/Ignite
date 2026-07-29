@@ -7,10 +7,9 @@ import { AuthModule } from "./auth/auth.module";
 import { UsersController } from "./users/users.controller";
 import { JwtAuthGuard } from "./common/guards/jwt-auth.guard";
 import { RolesGuard } from "./common/guards/roles.guard";
-import { DeliveryModule } from "./delivery/delivery.module";
 
 @Module({
-  imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule, AuthModule, DeliveryModule],
+  imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule, AuthModule],
   controllers: [HealthController, UsersController],
   providers: [
     // Secure-by-default: every route is authenticated unless @Public(); then
