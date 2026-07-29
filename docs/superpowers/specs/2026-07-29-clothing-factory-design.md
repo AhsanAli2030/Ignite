@@ -187,12 +187,18 @@ four variants `components/ui/badge.tsx` actually defines — **`default`,
 `secondary`, `destructive`, `outline`**. There is no `warning` or `success`
 variant; anything else fails.
 
-| Seam | Text | Tone |
-|---|---|---|
-| `WorkOrder.completedQtyLabel` | `312 / 500 · 62%` | `destructive` if past `dueDate` and incomplete; `default` at 100%; else `secondary` |
-| `WorkOrder.statusLabel` | the status | `destructive` for ON_HOLD/CANCELLED; `default` for COMPLETED; else `secondary` |
-| `ProductionStep.statusLabel` | the status | `destructive` for BLOCKED; `default` for COMPLETED; else `secondary` |
-| `QualityCheck.severityLabel` | the severity | `destructive` for CRITICAL; `default` for MAJOR; `secondary` for MINOR |
+Seams are **module-scoped, not entity-scoped** — the seams file holds one
+function per name, imported by every entity that declares it. `WorkOrder` and
+`ProductionStep` both declare `statusLabel`, so there is **one** implementation
+handling the union of both status vocabularies, not two.
+
+That makes three functions, not four:
+
+| Seam | Used by | Text | Tone |
+|---|---|---|---|
+| `completedQtyLabel` | WorkOrder | `312 / 500 · 62%` | `destructive` if past `dueDate` and incomplete; `default` at 100%; `outline` if cancelled; else `secondary` |
+| `statusLabel` | WorkOrder **and** ProductionStep | humanized status | `destructive` for ON_HOLD/CANCELLED/BLOCKED; `default` for COMPLETED; else `secondary` |
+| `severityLabel` | QualityCheck | humanized severity | `destructive` for CRITICAL; `default` for MAJOR; `secondary` for MINOR |
 
 All four are pure functions of the row handed to them. None needs data the
 generated endpoints do not already return.
