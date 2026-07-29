@@ -47,6 +47,11 @@ export function completedQtyLabel(workOrder: {
   const text = `${completedQty} / ${quantity} · ${pct}%`;
 
   if (workOrder.status === 'CANCELLED') return { text, tone: 'outline' };
+
+  // A closed order is never an alarm. It can legitimately finish under its
+  // target quantity — the shortfall is rejected units, not lateness — so
+  // COMPLETED must be checked before the ratio and before the due date.
+  if (workOrder.status === 'COMPLETED') return { text, tone: 'default' };
   if (completedQty >= quantity && quantity > 0) return { text, tone: 'default' };
 
   const due = new Date(workOrder.dueDate);
