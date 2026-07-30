@@ -14,5 +14,10 @@ export function createPrismaAdapter() {
     user: decodeURIComponent(url.username),
     password: decodeURIComponent(url.password),
     database: url.pathname.replace(/^\//, ""),
+    // MySQL 8 defaults to caching_sha2_password; over a plaintext connection the
+    // mariadb driver needs the server's RSA key to finish the handshake, so let it
+    // fetch it (ER_CANNOT_RETRIEVE_RSA_KEY otherwise). Fine for a local/trusted DB —
+    // prefer TLS, or a pre-fetched `cachingRsaPublicKey`, over an untrusted network.
+    allowPublicKeyRetrieval: true,
   });
 }
