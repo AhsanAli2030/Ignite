@@ -48,6 +48,14 @@ export function attendedMinutes(records: Segment[]): number {
     .reduce((s, r) => s + workedMinutes(r.checkIn, r.checkOut), 0);
 }
 
+/** Leave = LEAVE_FULL/HALF/SHORT + PROBATION_LEAVE_* buckets only (status
+ *  spec D10) — the complement of attendedMinutes' office+home filter. */
+export function leaveMinutes(records: Segment[]): number {
+  return records
+    .filter((r) => bucketOf(r.type) === 'leave')
+    .reduce((s, r) => s + workedMinutes(r.checkIn, r.checkOut), 0);
+}
+
 /** First positive-duration intersection, all types; touching boundaries allowed. */
 export function findOverlap(others: Segment[], checkIn: Date, checkOut: Date): Segment | null {
   for (const o of others) {

@@ -13,6 +13,11 @@ model Employee {
   committedDailyMinutes Int?
   timezone              String
   active                Boolean   @default(true)
+  // Relation-less scalar (same pattern as records.service.ts's manual name
+  // join): a real @relation would need an `employees Employee[]` back-ref on
+  // the GENERATED Shift model, which regen would wipe. Joined manually in the
+  // status service.
+  shiftId               String?
   attendanceRecords     AttendanceRecord[]
   @@index([userId])
   leaveRequests LeaveRequest[] // workforce module back-reference

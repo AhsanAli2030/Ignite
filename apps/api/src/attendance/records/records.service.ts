@@ -1,8 +1,9 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { AttendanceRecord, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PaginatedResponse } from '../../common/pagination';
 import { findOverlap, invalidReason, Segment, workedMinutes } from '../attendance.compute';
+import { filterScope, writeScope } from '../attendance.scope';
 import { INVALID_PREDICATE_SQL } from '../attendance.sql';
 import { AuthUser } from '../../common/decorators/current-user.decorator';
 import { BulkDto, CreateRecordDto, QueryRecordDto, UpdateRecordDto } from './dto/record.dto';
@@ -26,31 +27,6 @@ const NO_NAME = '—';
 @Injectable()
 export class RecordsService {
   constructor(private prisma: PrismaService) {}
-
-  /** D3: resolve the caller's own employeeId in-module (the chassis principal carries only id+role). */
-  private async employeeIdFor(user: AuthUser): Promise<string | null> {
-    const emp = await this.prisma.employee.findUnique({ where: { userId: user.id }, select: { id: true } });
-    return emp?.id ?? null;
-  }
-
-  /** Read/authorize scope: admins → undefined (org-wide); non-admins → their own employeeId, or a
-   * sentinel that matches nothing (never collapse a non-admin to org-wide). */
-  private async filterScope(user: AuthUser): Promise<string | undefined> {
-    if (user.role === 'ADMIN') return undefined;
-    return (await this.employeeIdFor(user)) ?? '__none__';
-  }
-
-  /** Write scope: admins target the client-supplied employeeId; non-admins are forced to their own
-   * (any client value is ignored). Server-authoritative. */
-  private async writeScope(user: AuthUser, dtoEmployeeId?: string): Promise<string> {
-    if (user.role !== 'ADMIN') {
-      const own = await this.employeeIdFor(user);
-      if (!own) throw new ForbiddenException('Not permitted');
-      return own;
-    }
-    if (!dtoEmployeeId) throw new BadRequestException('employeeId is required');
-    return dtoEmployeeId;
-  }
 
   /** AttendanceRecord has no Prisma relation to Employee (see schema note on hard-delete
    * orphaning), so the name join is a manual lookup — tolerate a miss, never throw. */
@@ -125,7 +101,7 @@ export class RecordsService {
   }
 
   async list(user: AuthUser, query: QueryRecordDto): Promise<PaginatedResponse<AttendanceRecordRow>> {
-    const scopeEmployeeId = await this.filterScope(user);
+    const scopeEmployeeId = await filterScope(this.prisma, user);
     const employeeId = scopeEmployeeId ?? query.employeeId;
     const where: Prisma.AttendanceRecordWhereInput = {};
     if (employeeId) where.employeeId = employeeId;
@@ -166,7 +142,7 @@ export class RecordsService {
   }
 
   async create(user: AuthUser, dto: CreateRecordDto): Promise<AttendanceRecordRow> {
-    const employeeId = await this.writeScope(user, dto.employeeId);
+    const employeeId = await writeScope(this.prisma, user, dto.employeeId);
     const employee = await this.prisma.employee.findUnique({ where: { id: employeeId } });
     if (!employee) throw new NotFoundException('Employee not found');
     const times = this.buildTimes(dto.date, dto.checkIn, dto.checkOut);
@@ -227,7 +203,7 @@ export class RecordsService {
   }
 
   async update(user: AuthUser, id: string, dto: UpdateRecordDto): Promise<AttendanceRecordRow> {
-    const scopeEmployeeId = await this.filterScope(user);
+    const scopeEmployeeId = await filterScope(this.prisma, user);
     const existing = await this.findOwned(scopeEmployeeId, id);
     const recomputeTimes = dto.date !== undefined || dto.checkIn !== undefined || dto.checkOut !== undefined;
     const times = recomputeTimes
@@ -261,7 +237,7 @@ export class RecordsService {
   }
 
   async remove(user: AuthUser, id: string): Promise<void> {
-    const scopeEmployeeId = await this.filterScope(user);
+    const scopeEmployeeId = await filterScope(this.prisma, user);
     const rec = await this.findOwned(scopeEmployeeId, id);
     await this.assertDayInvariants(rec.employeeId, rec.date, { excludeId: id });
     await this.prisma.attendanceRecord.delete({ where: { id } });
