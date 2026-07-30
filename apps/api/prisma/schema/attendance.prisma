@@ -15,6 +15,7 @@ model Employee {
   active                Boolean   @default(true)
   attendanceRecords     AttendanceRecord[]
   @@index([userId])
+  leaveRequests LeaveRequest[] // workforce module back-reference
 }
 
 enum AttendanceType {

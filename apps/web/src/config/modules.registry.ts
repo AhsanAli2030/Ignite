@@ -11,6 +11,7 @@ import { chatNav } from '@/components/chat/chat.nav';
 import { factoryNav } from '@/modules/factory/factory.nav';
 import { attendanceNav } from '@/components/attendance/attendance.nav';
 import { todoNav } from '@/modules/todo/todo.nav';
+import { workforceNav } from '@/modules/workforce/workforce.nav';
 
-export const moduleNav: NavSection[] = [ADMIN_SECTION, chatNav, factoryNav, attendanceNav, todoNav];
+export const moduleNav: NavSection[] = [ADMIN_SECTION, chatNav, factoryNav, attendanceNav, todoNav, workforceNav];
 export const headerActions: ComponentType[] = [];

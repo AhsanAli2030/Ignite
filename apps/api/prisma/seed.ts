@@ -9,6 +9,7 @@ import { createPrismaAdapter } from "../src/prisma/create-prisma-adapter";
 import { seedFactory } from "./seed-factory";
 import { seedAttendance } from "./seed-attendance";
 import { seedTodo } from "./seed-todo";
+import { seedWorkforce } from "./seed-workforce";
 
 const prisma = new PrismaClient({ adapter: createPrismaAdapter() });
 
@@ -30,6 +31,7 @@ async function main() {
   await seedFactory(prisma);
   await seedAttendance(prisma);
   await seedTodo(prisma);
+  await seedWorkforce(prisma);
 }
 
 main()
