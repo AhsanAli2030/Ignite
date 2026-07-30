@@ -75,6 +75,26 @@ export interface NormalizedField {
    *  `normalizeEntityFields` (needs the whole def, so `normalizeField` alone
    *  can't resolve it). */
   relationLabel?: RelationLabel;
+  /** relation — set when the target model lives OUTSIDE this def (another
+   *  module's schema). Carries what the emitters can't introspect: the schema
+   *  file the identity pin adds the back-reference to, the display column(s),
+   *  and optionally an existing `{ label, value }[]` options endpoint. */
+  external?: ExternalRelation;
+}
+
+/** Metadata for a relation whose target model is defined in another module's
+ *  schema file (see `NormalizedField.external`). */
+export interface ExternalRelation {
+  /** apps/-relative schema path holding the target model, e.g.
+   *  'api/prisma/schema/attendance.prisma'. */
+  schema: string;
+  /** The target's display column(s) — selected in the API include and shown
+   *  in columns/combobox labels. */
+  labelFields: string[];
+  /** An existing endpoint returning `{ label, value }[]` for the form
+   *  combobox; without it the form falls back to the conventional (likely
+   *  404ing) same-module path, same as an `expose:'none'` internal target. */
+  optionsPath?: string;
 }
 
 export interface EntityDef {
@@ -292,13 +312,44 @@ export function validateDef(def: ModuleDef): void {
         continue;
       }
 
-      // every relation names a known model and has an explicit onDelete
+      // every relation names a known model and has an explicit onDelete.
+      // EXCEPTION: an `external` relation targets a model living OUTSIDE this
+      // def (another module's schema file — e.g. attendance's `Employee`).
+      // It must carry enough metadata for the emitters to work without
+      // introspecting the target: the schema file that holds it (where the
+      // identity pin adds the back-reference), the label column(s) to display,
+      // and optionally an existing options endpoint (must return
+      // `{ label, value }[]`) for the form combobox.
       if (isRelationFieldDef(fieldDef)) {
         const target = fieldDef.relation;
-        if (typeof target !== 'string' || !modelNames.has(target)) {
+        const external = fieldDef.external as
+          | { schema?: unknown; labelFields?: unknown; optionsPath?: unknown }
+          | undefined;
+        if (external !== undefined) {
+          if (typeof external !== 'object' || external === null) {
+            throw new Error(`${fieldPath}.external: must be an object ({ schema, labelFields, optionsPath? })`);
+          }
+          if (typeof external.schema !== 'string' || external.schema.length === 0) {
+            throw new Error(`${fieldPath}.external.schema: required — the apps/-relative schema file holding "${String(target)}"`);
+          }
+          const lf = external.labelFields;
+          if (!Array.isArray(lf) || lf.length === 0 || !lf.every((f) => typeof f === 'string' && f.length > 0)) {
+            throw new Error(`${fieldPath}.external.labelFields: required — non-empty string[] of the target's display column(s)`);
+          }
+          if (external.optionsPath !== undefined && typeof external.optionsPath !== 'string') {
+            throw new Error(`${fieldPath}.external.optionsPath: must be a string path when present`);
+          }
+          if (modelNames.has(String(target))) {
+            throw new Error(
+              `${fieldPath}.external: "${String(target)}" IS a model of this def — drop the external marker`,
+            );
+          }
+        } else if (typeof target !== 'string' || !modelNames.has(target)) {
           throw new Error(
             `${fieldPath}.relation: "${String(target)}" is not a model defined in def.entities ` +
-              `(known models: ${[...modelNames].join(', ') || '(none)'})`,
+              `(known models: ${[...modelNames].join(', ') || '(none)'}). ` +
+              `A model from another module needs the external marker: ` +
+              `{ relation: '${String(target)}', external: { schema: '<apps-relative .prisma path>', labelFields: ['<col>'] }, onDelete: ... }`,
           );
         }
         const onDelete = fieldDef.onDelete;

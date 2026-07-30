@@ -1,6 +1,6 @@
 /**
  * Verify the pin dispatch (applyPins / revertPins) end-to-end against the real
- * eCommerce manifest. Builds a throwaway apps/ mirror of the four pinned files,
+ * attendance manifest. Builds a throwaway apps/ mirror of the four pinned files,
  * then runs the whole-manifest cycle:
  *   revertPins -> baseline (all pins stripped)
  *   applyPins  -> installed  (all pins present)
@@ -8,12 +8,17 @@
  *   revertPins -> == baseline (clean uninstall)
  * Proves routing + grouping compose the appliers correctly. Touches only the mirror.
  *
+ * (Originally exercised the eCommerce manifest; that module became a `.def.ts`
+ * and its hand-written `.config.ts` no longer exists, so this now targets
+ * attendance — the richest surviving hand-authored manifest: 1 apiModule +
+ * 1 nav + 1 seed + 1 identity pin.)
+ *
  * Run from tools/modctl:  bun test/dispatch.ts
  */
 import { readFileSync, writeFileSync, mkdirSync, copyFileSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { applyPins, revertPins } from '../src/codemod';
-import { manifest } from '../../../template/modules/ecommerce.config';
+import { manifest } from '../../../template/modules/attendance.config';
 
 const REPO = new URL('../../..', import.meta.url).pathname.replace(/\/$/, '');
 const SRC_APPS = join(REPO, 'apps');
@@ -54,12 +59,18 @@ const installedTwice = snapshot();
 const reverted = revertPins(manifest.pins, roots);
 const after = snapshot();
 
-console.log('\ndispatch (eCommerce manifest, 4 pinned files)');
-check('applyPins reports every pin routed', applied.changes.length === 5); // 1 apiModule + 2 nav + 1 seed + 1 identity
-check('baseline strips all pins', !/EcommerceModule|ecommerceNav|CartAction|seedEcommerce|customer /.test(baseline));
-check('installed carries all pins', /EcommerceModule/.test(installed) && /ecommerceNav/.test(installed) && /CartAction/.test(installed) && /seedEcommerce/.test(installed) && /customer Customer\?/.test(installed));
+console.log('\ndispatch (attendance manifest, 4 pinned files)');
+check('applyPins reports every pin routed', applied.changes.length === 4); // 1 apiModule + 1 nav + 1 seed + 1 identity
+check('baseline strips all pins', !/AttendanceModule|attendanceNav|seedAttendance|employee /.test(baseline));
+check(
+  'installed carries all pins',
+  /AttendanceModule/.test(installed) &&
+    /attendanceNav/.test(installed) &&
+    /seedAttendance/.test(installed) &&
+    /employee Employee\?/.test(installed),
+);
 check('applyPins is idempotent', installed === installedTwice);
-check('revertPins reverses every pin', reverted.changes.length === 5);
+check('revertPins reverses every pin', reverted.changes.length === 4);
 check('revertPins∘applyPins == baseline (clean uninstall)', after === baseline);
 
 rmSync(MIRROR, { recursive: true, force: true });

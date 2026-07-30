@@ -241,6 +241,10 @@ interface RelationOptionTarget {
   varName: string;
   /** The target's display column(s) — what a combobox option's `label` shows. */
   labelFields: string[];
+  /** External target: an existing endpoint already returning `{ label, value }[]`
+   *  (the documented contract for `external.optionsPath`) — fetched as-is, no
+   *  list-endpoint mapping. Unset for internal targets. */
+  optionsPath?: string;
 }
 
 function collectRelationOptionTargets(entities: NormalizedEntity[]): RelationOptionTarget[] {
@@ -256,6 +260,7 @@ function collectRelationOptionTargets(entities: NormalizedEntity[]): RelationOpt
           model: nf.relation,
           varName: lowerFirst(nf.relation),
           labelFields: labelFieldsOf(nf),
+          optionsPath: nf.external?.optionsPath,
         });
       }
     }
@@ -325,6 +330,18 @@ function emitApiClient(def: ModuleDef, entities: NormalizedEntity[]): EmitFile {
   }
 
   for (const target of relationTargets) {
+    if (target.optionsPath) {
+      // External target with a dedicated options endpoint: already returns
+      // `{ label, value }[]` (the documented external.optionsPath contract) —
+      // fetched verbatim, no schema type and no mapping involved.
+      blocks.push(
+        `/** Options source for the ${target.model} combobox — an external module's dedicated\n` +
+          ` *  options endpoint (returns \`{ label, value }[]\` directly). */\n` +
+          `export const ${target.varName}OptionsApi = () =>\n` +
+          `  apiClient.get<{ label: string; value: string }[]>('${target.optionsPath}');`,
+      );
+      continue;
+    }
     schemaTypes.add(`${target.model}Dto`);
     const path = `/${basePath(def, target.model)}`;
     blocks.push(
@@ -445,16 +462,25 @@ function emitHooks(def: ModuleDef, entities: NormalizedEntity[]): EmitFile {
   for (const target of relationTargets) {
     apiNames.add(`${target.varName}OptionsApi`);
     blocks.push(
-      `export function use${target.model}Options() {\n` +
-        `  return useQuery({\n` +
-        `    queryKey: ['${def.name}', '${target.varName}', 'options'],\n` +
-        `    queryFn: async () => {\n` +
-        `      const res = await ${target.varName}OptionsApi({ limit: 100 });\n` +
-        `      return res.data.map((row) => ({ value: row.id, label: ${labelJoin(target.labelFields, 'row')} }));\n` +
-        `    },\n` +
-        `    staleTime: 60_000,\n` +
-        `  });\n` +
-        `}`,
+      target.optionsPath
+        ? // External options endpoint already returns `{ label, value }[]`.
+          `export function use${target.model}Options() {\n` +
+            `  return useQuery({\n` +
+            `    queryKey: ['${def.name}', '${target.varName}', 'options'],\n` +
+            `    queryFn: () => ${target.varName}OptionsApi(),\n` +
+            `    staleTime: 60_000,\n` +
+            `  });\n` +
+            `}`
+        : `export function use${target.model}Options() {\n` +
+            `  return useQuery({\n` +
+            `    queryKey: ['${def.name}', '${target.varName}', 'options'],\n` +
+            `    queryFn: async () => {\n` +
+            `      const res = await ${target.varName}OptionsApi({ limit: 100 });\n` +
+            `      return res.data.map((row) => ({ value: row.id, label: ${labelJoin(target.labelFields, 'row')} }));\n` +
+            `    },\n` +
+            `    staleTime: 60_000,\n` +
+            `  });\n` +
+            `}`,
     );
   }
 

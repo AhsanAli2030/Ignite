@@ -87,12 +87,41 @@ function defaultDescription(def: ModuleDef): string {
  * a disambiguation scheme with no real case to validate it against would be
  * guessing, not deriving.
  */
+/** Minimal English pluralizer for an external back-reference field name —
+ *  mirrors `./emit/prisma.ts`'s own (each emitter-adjacent module stays
+ *  standalone per the generator architecture, so this is deliberately
+ *  duplicated rather than imported across files). */
+function pluralize(word: string): string {
+  if (/[^aeiou]y$/i.test(word)) return `${word.slice(0, -1)}ies`;
+  if (/(s|x|z|ch|sh)$/i.test(word)) return `${word}es`;
+  return `${word}s`;
+}
+
 function identityPins(def: ModuleDef): IdentityPin[] {
   const pins: IdentityPin[] = [];
   for (const entity of def.entities) {
     for (const [fieldName, raw] of Object.entries(entity.fields)) {
       const nf = normalizeField(fieldName, raw);
-      if (nf.type === 'relation' && nf.relation === 'User') {
+      if (nf.type !== 'relation') continue;
+      // External relation (e.g. LeaveRequest.employee -> attendance's
+      // Employee): Prisma requires the opposite relation field on the target
+      // model, which lives in ANOTHER module's schema file — exactly what an
+      // identity pin does (a reversible single-line insert into a model block
+      // in a named schema). One pin per external relation, an array-typed
+      // back-reference named after this entity, pluralized (`leaveRequests
+      // LeaveRequest[]`), matching emit/prisma.ts's own internal
+      // back-relation naming.
+      if (nf.external) {
+        pins.push({
+          schema: nf.external.schema,
+          model: nf.relation!,
+          field: pluralize(lowerFirst(entity.model)),
+          type: `${entity.model}[]`,
+          comment: `${def.name} module back-reference`,
+        });
+        continue;
+      }
+      if (nf.relation === 'User') {
         pins.push({
           schema: 'api/prisma/schema/auth.prisma',
           model: 'User',

@@ -47,7 +47,7 @@
  * on exactly this to produce the spec's `categoryId String?` /
  * `category Category?` (see the draft Prisma).
  */
-import type { EntityDef, FieldType, ModuleDef, NormalizedField, RelationLabel } from './def';
+import type { EntityDef, ExternalRelation, FieldType, ModuleDef, NormalizedField, RelationLabel } from './def';
 
 // ---------------------------------------------------------------------------
 // label() / pascalCase() / safeIdent() — shared name-formatting helpers.
@@ -190,6 +190,7 @@ function normalizeObject(name: string, raw: Record<string, unknown>): Normalized
 
   let relation: string | undefined;
   let onDelete: NormalizedField['onDelete'] | undefined;
+  let external: ExternalRelation | undefined;
   if (type === 'relation') {
     if (typeof raw.relation !== 'string' || raw.relation.length === 0) {
       throw new Error(`field "${name}": relation field must set "relation" to the target model name`);
@@ -201,6 +202,9 @@ function normalizeObject(name: string, raw: Record<string, unknown>): Normalized
       );
     }
     onDelete = raw.onDelete as NormalizedField['onDelete'];
+    // Structural shape was already validated by validateDef; this is just the
+    // typed pass-through for the emitters.
+    if (raw.external !== undefined) external = raw.external as ExternalRelation;
   }
 
   let values: string[] | undefined;
@@ -223,6 +227,7 @@ function normalizeObject(name: string, raw: Record<string, unknown>): Normalized
     values,
     relation,
     onDelete,
+    external,
   };
 }
 
@@ -305,7 +310,11 @@ export function normalizeEntityFields(entity: EntityDef, labels: Map<string, Rel
   return Object.entries(entity.fields).map(([name, raw]) => {
     const nf = normalizeField(name, raw);
     if (nf.type === 'relation' && nf.relation) {
-      nf.relationLabel = labels.get(nf.relation) ?? { fields: ['id'] };
+      // An external target can't be introspected — its authored labelFields
+      // ARE the label. Internal targets resolve against the def as before.
+      nf.relationLabel = nf.external
+        ? { fields: nf.external.labelFields }
+        : labels.get(nf.relation) ?? { fields: ['id'] };
     }
     return nf;
   });

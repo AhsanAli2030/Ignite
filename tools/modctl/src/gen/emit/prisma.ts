@@ -189,6 +189,10 @@ export function emitPrisma(def: ModuleDef): EmitFile {
   for (const { entity, fields } of normalized) {
     for (const nf of fields) {
       if (nf.type !== 'relation' || !nf.relation) continue;
+      // An external target's model lives in another module's schema file —
+      // its back-reference is wired there via an identity pin (see
+      // `../manifest.ts`'s `identityPins`), never emitted into this file.
+      if (nf.external) continue;
       const line: FieldLine = { name: backRelationFieldName(entity.model), type: `${entity.model}[]`, rest: '' };
       const list = backRelationsByModel.get(nf.relation);
       if (list) list.push(line);
