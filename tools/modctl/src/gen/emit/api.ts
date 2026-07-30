@@ -79,6 +79,17 @@ function dataFieldKey(nf: NormalizedField): string {
   return nf.type === 'relation' ? `${nf.name}Id` : nf.name;
 }
 
+/** The Prisma `data:` value expression for one field. Dates arrive on the
+ *  wire as ISO strings (see the schema emitters' createLines override) and
+ *  must be wrapped in `new Date(...)` — but an OPTIONAL date can also arrive
+ *  null/undefined (`.nullish()`), and `new Date(null)` is epoch while
+ *  `new Date(undefined)` is Invalid Date (a Prisma 500 at runtime, first hit
+ *  live by todo's `dueDate`). Optional dates therefore null-guard. */
+function dataValueExpr(nf: NormalizedField, key: string): string {
+  if (nf.type !== 'date' && nf.type !== 'datetime') return `dto.${key}`;
+  return nf.optional ? `dto.${key} != null ? new Date(dto.${key}) : null` : `new Date(dto.${key})`;
+}
+
 // ---------------------------------------------------------------------------
 // Entity normalization — shared by the schema/controller/service emitters.
 // ---------------------------------------------------------------------------
@@ -435,8 +446,7 @@ function renderServiceMethod(
       const dataLines = fields
         .map((nf) => {
           const key = dataFieldKey(nf);
-          const v = nf.type === 'date' || nf.type === 'datetime' ? `new Date(dto.${key})` : `dto.${key}`;
-          return `        ${key}: ${v},`;
+          return `        ${key}: ${dataValueExpr(nf, key)},`;
         })
         .join('\n');
       const auditLines = audited ? `\n        createdById: userId,\n        updatedById: userId,` : '';
@@ -456,8 +466,7 @@ function renderServiceMethod(
       const spreadLines = fields
         .map((nf) => {
           const key = dataFieldKey(nf);
-          const v = nf.type === 'date' || nf.type === 'datetime' ? `new Date(dto.${key})` : `dto.${key}`;
-          return `        ...(dto.${key} !== undefined && { ${key}: ${v} }),`;
+          return `        ...(dto.${key} !== undefined && { ${key}: ${dataValueExpr(nf, key)} }),`;
         })
         .join('\n');
       const auditLine = audited ? `\n        updatedById: userId,` : '';
