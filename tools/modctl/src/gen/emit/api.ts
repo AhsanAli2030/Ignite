@@ -44,6 +44,7 @@ import {
   resolveRelationLabels,
   safeIdent,
 } from '../fields';
+import type { Workflow } from '../workflow';
 
 // ---------------------------------------------------------------------------
 // Name-formatting helpers — local to this emitter (not shared with
@@ -242,7 +243,7 @@ function renderZodObject(lines: string[]): string {
  *  consts (legal in TS — value and type live in separate namespaces — but a
  *  distinct name reads clearer at every call site) nor with `@prisma/client`'s
  *  own generated `Product` model type, which service.ts also has in scope. */
-function renderEntitySchemaBlock(entity: EntityDef, fields: NormalizedField[]): string {
+function renderEntitySchemaBlock(entity: EntityDef, fields: NormalizedField[], workflowStates?: string[]): string {
   const model = entity.model;
   const fieldLines = fields.map((nf) => fieldRegistry[nf.type].zod(nf));
   // Write schemas (Create/Update) represent date/datetime as ISO strings — what a
@@ -275,10 +276,18 @@ function renderEntitySchemaBlock(entity: EntityDef, fields: NormalizedField[]): 
       return `${nf.name}: z.object({ ${cols} }).nullish()`;
     });
 
+  // Response-only, like the relation lines: a workflow subject's generated
+  // `state` column (same position as the Prisma model — after the declared
+  // fields, before audit). Create/Update stay untouched — state is only ever
+  // written through the workflow's transition endpoints (Prisma's @default
+  // seeds it on create).
+  const workflowLines = workflowStates ? [`state: z.enum(${JSON.stringify(workflowStates)})`] : [];
+
   const fullLines = [
     'id: z.string()',
     ...fieldLines,
     ...relationLines,
+    ...workflowLines,
     ...(entity.audit ? ['createdById: z.string().nullish()', 'updatedById: z.string().nullish()'] : []),
     'createdAt: z.coerce.date()',
     'updatedAt: z.coerce.date()',
@@ -294,8 +303,11 @@ function renderEntitySchemaBlock(entity: EntityDef, fields: NormalizedField[]): 
   );
 }
 
-function emitSchema(def: ModuleDef, entities: NormalizedEntity[]): EmitFile {
-  const blocks = entities.map(({ entity, fields }) => renderEntitySchemaBlock(entity, fields));
+function emitSchema(def: ModuleDef, entities: NormalizedEntity[], workflows: Workflow[]): EmitFile {
+  const statesBySubject = new Map(workflows.map((wf) => [wf.subject, wf.states]));
+  const blocks = entities.map(({ entity, fields }) =>
+    renderEntitySchemaBlock(entity, fields, statesBySubject.get(entity.model)),
+  );
   const contents = `import { z } from 'zod';\n\n${blocks.join('\n\n')}\n`;
   return { path: `api/src/${def.name}/${def.name}.schema.ts`, contents };
 }
@@ -555,13 +567,242 @@ function emitService(def: ModuleDef, entity: EntityDef, fields: NormalizedField[
 }
 
 // ---------------------------------------------------------------------------
+// Workflow emitters — the state-machine surface per workflow (spec:
+// docs/superpowers/specs/2026-07-30-workflow-codegen-design.md): a machine
+// const (the JSON embedded as `as const` — single source for the service,
+// the web copy, and the diagram), a controller mounted on the SUBJECT's base
+// path (Nest happily mounts two controllers on one prefix), and a service
+// whose `apply` runs the whole transition in one $transaction.
+// ---------------------------------------------------------------------------
+
+/** `guard<PascalAction>` / `effect<PascalAction>` — the `[owned]` seam stub
+ *  names a workflow's NL annotations scaffold (emit/scaffold.ts) and the
+ *  service's dispatch maps import. Kept here as the naming source of truth
+ *  for this emitter; scaffold.ts mirrors it (per-file helper convention). */
+function seamStubName(kind: 'guard' | 'effect', action: string): string {
+  return `${kind}${action.charAt(0).toUpperCase()}${action.slice(1)}`;
+}
+
+/** Renders the machine object literal — states/roles as single-quoted
+ *  identifiers (codebase convention), NL guard/effect strings JSON-quoted
+ *  (they contain arbitrary prose). */
+function renderMachineLiteral(wf: Workflow): string {
+  const q = (s: string) => `'${s}'`;
+  const list = (xs: string[]) => `[${xs.map(q).join(', ')}]`;
+  const transitions = wf.transitions
+    .map((t) => {
+      const parts = [
+        `action: ${q(t.action)}`,
+        `from: ${list(t.from)}`,
+        `to: ${q(t.to)}`,
+        `roles: ${list(t.roles)}`,
+      ];
+      if (t.guard) parts.push(`guard: ${JSON.stringify(t.guard)}`);
+      if (t.effect) parts.push(`effect: ${JSON.stringify(t.effect)}`);
+      return `    { ${parts.join(', ')} },`;
+    })
+    .join('\n');
+  return (
+    `{\n` +
+    `  name: ${q(wf.name)},\n` +
+    `  subject: ${q(wf.subject)},\n` +
+    `  initial: ${q(wf.initial)},\n` +
+    `  states: ${list(wf.states)},\n` +
+    `  final: ${list(wf.final)},\n` +
+    `  transitions: [\n${transitions}\n  ],\n` +
+    `}`
+  );
+}
+
+function emitWorkflowMachine(def: ModuleDef, wf: Workflow): EmitFile {
+  const wfPascal = pascalCase(wf.name);
+  const machineVar = `${wf.name}Machine`;
+
+  const contents =
+    `import { z } from 'zod';\n` +
+    `import type { ${wf.subject}, Prisma } from '@prisma/client';\n` +
+    `import type { AuthUser } from '../common/decorators/current-user.decorator';\n\n` +
+    `/** The ${wf.name} state machine — generated from template/modules/${def.name}.workflow.json.\n` +
+    ` *  Single source for the transition service, the web copy, and the diagram page. */\n` +
+    `export const ${machineVar} = ${renderMachineLiteral(wf)} as const;\n\n` +
+    `export type ${wfPascal}State = (typeof ${machineVar}.states)[number];\n` +
+    `export type ${wfPascal}Action = (typeof ${machineVar}.transitions)[number]['action'];\n\n` +
+    `export const ${wfPascal}TransitionBody = z.object({ note: z.string().nullish() });\n` +
+    `export type ${wfPascal}TransitionBodyDto = z.infer<typeof ${wfPascal}TransitionBody>;\n\n` +
+    `/** Guard/effect context — guards see the pre-transition row, effects the\n` +
+    ` *  post-transition row; both run inside apply's $transaction (use ctx.tx\n` +
+    ` *  for any reads/writes that must be atomic with the transition). */\n` +
+    `export interface ${wfPascal}Ctx {\n` +
+    `  tx: Prisma.TransactionClient;\n` +
+    `  row: ${wf.subject};\n` +
+    `  from: ${wfPascal}State;\n` +
+    `  to: ${wfPascal}State;\n` +
+    `  action: ${wfPascal}Action;\n` +
+    `  actor: AuthUser;\n` +
+    `  note?: string | null;\n` +
+    `}\n`;
+
+  return { path: `api/src/${def.name}/${kebabCase(wfPascal)}.machine.ts`, contents };
+}
+
+function emitWorkflowController(def: ModuleDef, wf: Workflow, subjectEntity: EntityDef): EmitFile {
+  const wfPascal = pascalCase(wf.name);
+  const wfKebab = kebabCase(wfPascal);
+  const serviceVar = wf.name;
+  const basePath = `${def.name}/${pluralize(kebabCase(wf.subject))}`;
+
+  // Deterministic access rules: each transition guards with its own roles;
+  // the legal-transitions GET with the sorted union of every transition's
+  // roles (anyone who can ever act may ask what they can do now); history
+  // with the subject's own api.detail access, falling back to that union.
+  const allRoles = [...new Set(wf.transitions.flatMap((t) => t.roles))].sort();
+  const detailAccess = subjectEntity.api?.detail;
+  const historyDecorator =
+    detailAccess !== undefined ? accessDecorator(detailAccess) : accessDecorator(allRoles.join('|'));
+
+  const transitionMethods = wf.transitions.map((t) => {
+    return (
+      `  ${accessDecorator(t.roles.join('|'))}\n` +
+      `  @Post(':id/transition/${t.action}')\n` +
+      `  ${t.action}(\n` +
+      `    @Param('id') id: string,\n` +
+      `    @Body(new ZodValidationPipe(${wfPascal}TransitionBody)) dto: ${wfPascal}TransitionBodyDto,\n` +
+      `    @CurrentUser() user: AuthUser,\n` +
+      `  ) {\n` +
+      `    return this.${serviceVar}.apply(id, '${t.action}', user, dto.note);\n` +
+      `  }`
+    );
+  });
+
+  const legalMethod =
+    `  ${accessDecorator(allRoles.join('|'))}\n` +
+    `  @Get(':id/transitions')\n` +
+    `  legal(@Param('id') id: string, @CurrentUser() user: AuthUser) {\n` +
+    `    return this.${serviceVar}.legal(id, user);\n` +
+    `  }`;
+
+  const historyMethod =
+    `  ${historyDecorator}\n` +
+    `  @Get(':id/history')\n` +
+    `  history(@Param('id') id: string) {\n` +
+    `    return this.${serviceVar}.history(id);\n` +
+    `  }`;
+
+  const contents =
+    `import { Body, Controller, Get, Param, Post } from '@nestjs/common';\n` +
+    `import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';\n` +
+    `import { Roles } from '../common/decorators/roles.decorator';\n` +
+    `import { ZodValidationPipe } from '../common/zod-validation.pipe';\n` +
+    `import { ${wfPascal}TransitionBody, ${wfPascal}TransitionBodyDto } from './${wfKebab}.machine';\n` +
+    `import { ${wfPascal}Service } from './${wfKebab}.service';\n\n` +
+    `@Controller('${basePath}')\n` +
+    `export class ${wfPascal}Controller {\n` +
+    `  constructor(private ${serviceVar}: ${wfPascal}Service) {}\n\n` +
+    `${[...transitionMethods, legalMethod, historyMethod].join('\n\n')}\n` +
+    `}\n`;
+
+  return { path: `api/src/${def.name}/${wfKebab}.controller.ts`, contents };
+}
+
+function emitWorkflowService(def: ModuleDef, wf: Workflow): EmitFile {
+  const wfPascal = pascalCase(wf.name);
+  const wfKebab = kebabCase(wfPascal);
+  const machineVar = `${wf.name}Machine`;
+  const accessor = lowerFirst(wf.subject); // Prisma delegate, e.g. `leaveRequest`
+  const transitionAccessor = lowerFirst(`${wfPascal}Transition`);
+
+  const guarded = wf.transitions.filter((t) => t.guard);
+  const effectful = wf.transitions.filter((t) => t.effect);
+  const seamImports = [
+    ...guarded.map((t) => seamStubName('guard', t.action)),
+    ...effectful.map((t) => seamStubName('effect', t.action)),
+  ].sort();
+
+  const dispatchType = `Partial<Record<${wfPascal}Action, (ctx: ${wfPascal}Ctx) => void | Promise<void>>>`;
+  const mapLiteral = (entries: string[]) => (entries.length > 0 ? `{\n${entries.join('\n')}\n}` : '{}');
+  const guardsLiteral = mapLiteral(guarded.map((t) => `  ${t.action}: ${seamStubName('guard', t.action)},`));
+  const effectsLiteral = mapLiteral(effectful.map((t) => `  ${t.action}: ${seamStubName('effect', t.action)},`));
+  const seamsDoc =
+    seamImports.length > 0
+      ? `/** NL-annotated transitions dispatch to their [owned] seam stubs\n` +
+        ` *  (./${wfKebab}.seams.ts) — see ./${wfKebab}.seams.contract.md. */\n`
+      : `/** No NL guard/effect annotations on this workflow — empty dispatch maps. */\n`;
+
+  const importLines = [
+    `import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';`,
+    `import type { ${wf.subject} } from '@prisma/client';`,
+    `import type { AuthUser } from '../common/decorators/current-user.decorator';`,
+    `import { PrismaService } from '../prisma/prisma.service';`,
+    `import { ${machineVar} } from './${wfKebab}.machine';`,
+    `import type { ${wfPascal}Action, ${wfPascal}Ctx, ${wfPascal}State } from './${wfKebab}.machine';`,
+  ];
+  if (seamImports.length > 0) {
+    importLines.push(`import { ${seamImports.join(', ')} } from './${wfKebab}.seams';`);
+  }
+
+  const contents =
+    `${importLines.join('\n')}\n\n` +
+    seamsDoc +
+    `const guards: ${dispatchType} = ${guardsLiteral};\n\n` +
+    `const effects: ${dispatchType} = ${effectsLiteral};\n\n` +
+    `@Injectable()\n` +
+    `export class ${wfPascal}Service {\n` +
+    `  constructor(private prisma: PrismaService) {}\n\n` +
+    `  async apply(id: string, action: ${wfPascal}Action, actor: AuthUser, note?: string | null): Promise<${wf.subject}> {\n` +
+    `    const t = ${machineVar}.transitions.find((x) => x.action === action)!;\n` +
+    `    return this.prisma.$transaction(async (tx) => {\n` +
+    `      const row = await tx.${accessor}.findUnique({ where: { id } });\n` +
+    `      if (!row) throw new NotFoundException('${wf.subject} not found');\n` +
+    `      if (!(t.from as readonly string[]).includes(row.state)) {\n` +
+    '        throw new ConflictException(`Cannot ${action} a ${row.state} ' +
+    wf.subject +
+    '`);\n' +
+    `      }\n` +
+    `      const ctx: ${wfPascal}Ctx = { tx, row, from: row.state, to: t.to, action, actor, note };\n` +
+    `      await guards[action]?.(ctx);\n` +
+    `      // Race-proof: the state is part of the update predicate, not just pre-checked —\n` +
+    `      // a concurrent transition between the read and this write makes count 0.\n` +
+    `      const { count } = await tx.${accessor}.updateMany({ where: { id, state: row.state }, data: { state: t.to } });\n` +
+    '      if (count === 0) throw new ConflictException(`' +
+    wf.subject +
+    ' changed state concurrently`);\n' +
+    `      await tx.${transitionAccessor}.create({\n` +
+    `        data: { ${accessor}Id: id, from: row.state, to: t.to, action, actorId: actor.id, note },\n` +
+    `      });\n` +
+    `      const updated = (await tx.${accessor}.findUnique({ where: { id } }))!;\n` +
+    `      await effects[action]?.({ ...ctx, row: updated });\n` +
+    `      return updated;\n` +
+    `    });\n` +
+    `  }\n\n` +
+    `  /** The transitions legal RIGHT NOW for this record and this caller —\n` +
+    `   *  state- and role-filtered. The client's row menu computes the same\n` +
+    `   *  thing locally; this endpoint is the API contract's authoritative copy. */\n` +
+    `  async legal(id: string, actor: AuthUser): Promise<{ action: ${wfPascal}Action; to: ${wfPascal}State }[]> {\n` +
+    `    const row = await this.prisma.${accessor}.findUnique({ where: { id } });\n` +
+    `    if (!row) throw new NotFoundException('${wf.subject} not found');\n` +
+    `    return ${machineVar}.transitions\n` +
+    `      .filter((t) => (t.from as readonly string[]).includes(row.state) && (t.roles as readonly string[]).includes(actor.role))\n` +
+    `      .map((t) => ({ action: t.action, to: t.to }));\n` +
+    `  }\n\n` +
+    `  history(id: string) {\n` +
+    `    return this.prisma.${transitionAccessor}.findMany({\n` +
+    `      where: { ${accessor}Id: id },\n` +
+    `      orderBy: { createdAt: 'desc' },\n` +
+    `    });\n` +
+    `  }\n` +
+    `}\n`;
+
+  return { path: `api/src/${def.name}/${wfKebab}.service.ts`, contents };
+}
+
+// ---------------------------------------------------------------------------
 // <name>.module.ts — registers every emitted controller/service. No
 // `imports` needed: `PrismaModule` is `@Global()` (see
 // `apps/api/src/prisma/prisma.module.ts`), matching `AttendanceModule`'s
 // own import-free `@Module({...})`.
 // ---------------------------------------------------------------------------
 
-function emitModule(def: ModuleDef, exposedEntities: EntityDef[]): EmitFile {
+function emitModule(def: ModuleDef, exposedEntities: EntityDef[], workflows: Workflow[]): EmitFile {
   const importLines = exposedEntities.flatMap((entity) => {
     const model = entity.model;
     const fileBase = kebabCase(model);
@@ -570,9 +811,16 @@ function emitModule(def: ModuleDef, exposedEntities: EntityDef[]): EmitFile {
       `import { ${model}Service } from './${fileBase}.service';`,
     ];
   });
+  for (const wf of workflows) {
+    const wfPascal = pascalCase(wf.name);
+    const fileBase = kebabCase(wfPascal);
+    importLines.push(`import { ${wfPascal}Controller } from './${fileBase}.controller';`);
+    importLines.push(`import { ${wfPascal}Service } from './${fileBase}.service';`);
+  }
 
-  const controllers = exposedEntities.map((e) => `${e.model}Controller`).join(', ');
-  const providers = exposedEntities.map((e) => `${e.model}Service`).join(', ');
+  const classNames = [...exposedEntities.map((e) => e.model), ...workflows.map((wf) => pascalCase(wf.name))];
+  const controllers = classNames.map((n) => `${n}Controller`).join(', ');
+  const providers = classNames.map((n) => `${n}Service`).join(', ');
   const moduleClass = `${pascalCase(def.name)}Module`;
 
   const contents =
@@ -602,20 +850,28 @@ function emitModule(def: ModuleDef, exposedEntities: EntityDef[]): EmitFile {
  * (every entity), then a `<entity>.controller.ts` + `<entity>.service.ts`
  * pair per `expose !== 'none'` entity, in `def.entities` declaration order.
  */
-export function emitApi(def: ModuleDef): EmitFile[] {
+export function emitApi(def: ModuleDef, workflows: Workflow[] = []): EmitFile[] {
   const entities = normalizeEntities(def);
   const exposed = entities.filter(({ entity }) => entity.expose !== 'none');
 
   const files: EmitFile[] = [
     emitZodValidationPipe(),
     emitPagination(),
-    emitModule(def, exposed.map(({ entity }) => entity)),
-    emitSchema(def, entities),
+    emitModule(def, exposed.map(({ entity }) => entity), workflows),
+    emitSchema(def, entities, workflows),
   ];
 
   for (const { entity, fields } of exposed) {
     files.push(emitController(def, entity));
     files.push(emitService(def, entity, fields));
+  }
+
+  // Workflow surface, after the entity pairs, in declaration order.
+  for (const wf of workflows) {
+    const subjectEntity = def.entities.find((e) => e.model === wf.subject)!;
+    files.push(emitWorkflowMachine(def, wf));
+    files.push(emitWorkflowController(def, wf, subjectEntity));
+    files.push(emitWorkflowService(def, wf));
   }
 
   return files;

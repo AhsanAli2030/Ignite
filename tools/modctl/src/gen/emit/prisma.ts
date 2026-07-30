@@ -31,6 +31,7 @@
  */
 import type { EntityDef, EmitFile, ModuleDef, NormalizedField } from '../def';
 import { fieldRegistry, normalizeField, pascalCase } from '../fields';
+import type { Workflow } from '../workflow';
 
 // ---------------------------------------------------------------------------
 // FieldLine — one alignable Prisma field line, split into its three parts.
@@ -126,8 +127,17 @@ function renderEnum(name: string, values: string[]): string {
  * Assembles + aligns one entity's `model` block. `fields` is the entity's
  * fields already normalized (declaration order preserved), so relation
  * fields can be told apart from scalars without re-parsing shorthand.
+ * `workflowLines` is the generated `state` column when this entity is a
+ * workflow's subject — placed after the declared fields, before audit/
+ * timestamps, since it's generator-owned rather than authored.
  */
-function renderModel(entity: EntityDef, fields: NormalizedField[], backRelations: FieldLine[], enumNameByFieldAndEntity: Map<string, string>): string {
+function renderModel(
+  entity: EntityDef,
+  fields: NormalizedField[],
+  backRelations: FieldLine[],
+  enumNameByFieldAndEntity: Map<string, string>,
+  workflowLines: FieldLine[] = [],
+): string {
   const lines: FieldLine[] = [parseFieldLine('id  String @id @default(cuid())')];
   const relationFkNames: string[] = [];
 
@@ -142,6 +152,8 @@ function renderModel(entity: EntityDef, fields: NormalizedField[], backRelations
     for (const rawLine of fragment.split('\n')) lines.push(parseFieldLine(rawLine));
     if (nf.type === 'relation') relationFkNames.push(`${nf.name}Id`);
   }
+
+  lines.push(...workflowLines);
 
   if (entity.audit) {
     lines.push(parseFieldLine('createdById  String?'));
@@ -161,6 +173,33 @@ function renderModel(entity: EntityDef, fields: NormalizedField[], backRelations
 }
 
 // ---------------------------------------------------------------------------
+// Workflow history models — one `<WfPascal>Transition` block per workflow
+// (spec: docs/superpowers/specs/2026-07-30-workflow-codegen-design.md).
+// `actorId` is a plain string like the audit columns — no User relation, no
+// identity pin. `from`/`to` share the subject's generated state enum.
+// ---------------------------------------------------------------------------
+
+function renderTransitionModel(wf: Workflow): string {
+  const subjectField = lowerFirst(wf.subject);
+  const stateEnum = `${wf.subject}State`;
+  const lines: FieldLine[] = [
+    parseFieldLine('id  String @id @default(cuid())'),
+    parseFieldLine(`${subjectField}Id  String`),
+    parseFieldLine(
+      `${subjectField}  ${wf.subject} @relation(fields: [${subjectField}Id], references: [id], onDelete: Cascade)`,
+    ),
+    parseFieldLine(`from  ${stateEnum}`),
+    parseFieldLine(`to  ${stateEnum}`),
+    parseFieldLine('action  String'),
+    parseFieldLine('actorId  String'),
+    parseFieldLine('note  String? @db.Text'),
+    parseFieldLine('createdAt  DateTime @default(now())'),
+  ];
+  const fieldBlock = alignFieldLines(lines).join('\n');
+  return `model ${pascalCase(wf.name)}Transition {\n${fieldBlock}\n\n  @@index([${subjectField}Id])\n}`;
+}
+
+// ---------------------------------------------------------------------------
 // emitPrisma
 // ---------------------------------------------------------------------------
 
@@ -175,7 +214,7 @@ function renderModel(entity: EntityDef, fields: NormalizedField[], backRelations
  * to `false`), matching the writer's contract that `[gen]` files carry no
  * `owned` key at all.
  */
-export function emitPrisma(def: ModuleDef): EmitFile {
+export function emitPrisma(def: ModuleDef, workflows: Workflow[] = []): EmitFile {
   // Normalize every entity's fields once; reused by both passes below.
   const normalized = def.entities.map((entity) => ({
     entity,
@@ -228,12 +267,50 @@ export function emitPrisma(def: ModuleDef): EmitFile {
     }
   }
 
-  // Pass 3 — one `model` block per entity, in declaration order.
-  const modelBlocks = normalized.map(({ entity, fields }) =>
-    renderModel(entity, fields, backRelationsByModel.get(entity.model) ?? [], enumNameByFieldAndEntity),
-  );
+  // Pass 2b — workflow state enums, after the field enums, in workflow
+  // declaration order. Named by the same entity-prefixed convention
+  // (`<Subject>State` = subject model + pascal of the fixed `state` column);
+  // collision with a field enum is impossible because the validator rejects a
+  // subject authoring its own `state` field.
+  for (const wf of workflows) {
+    enumBlocks.push(renderEnum(`${wf.subject}State`, wf.states));
+  }
 
-  const contents = `${[...enumBlocks, ...modelBlocks].join('\n\n')}\n`;
+  // Workflow back-relations: the subject carries the history array
+  // (`leaveApprovalTransitions LeaveApprovalTransition[]`), derived exactly
+  // like an entity relation's back-array.
+  for (const wf of workflows) {
+    const line: FieldLine = {
+      name: backRelationFieldName(`${pascalCase(wf.name)}Transition`),
+      type: `${pascalCase(wf.name)}Transition[]`,
+      rest: '',
+    };
+    const list = backRelationsByModel.get(wf.subject);
+    if (list) list.push(line);
+    else backRelationsByModel.set(wf.subject, [line]);
+  }
+
+  // Pass 3 — one `model` block per entity, in declaration order. A workflow
+  // subject additionally gains the generated `state` column.
+  const workflowBySubject = new Map(workflows.map((wf) => [wf.subject, wf]));
+  const modelBlocks = normalized.map(({ entity, fields }) => {
+    const wf = workflowBySubject.get(entity.model);
+    const workflowLines = wf
+      ? [parseFieldLine(`state  ${entity.model}State @default(${wf.initial})`)]
+      : [];
+    return renderModel(
+      entity,
+      fields,
+      backRelationsByModel.get(entity.model) ?? [],
+      enumNameByFieldAndEntity,
+      workflowLines,
+    );
+  });
+
+  // Pass 4 — workflow history models, after every entity model.
+  const transitionBlocks = workflows.map(renderTransitionModel);
+
+  const contents = `${[...enumBlocks, ...modelBlocks, ...transitionBlocks].join('\n\n')}\n`;
 
   return { path: `api/prisma/schema/${def.name}.prisma`, contents };
 }

@@ -4,15 +4,28 @@
  * is in the catalog, and every pin's target file exists under apps/. Exit non-zero
  * on any problem.
  */
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import fg from 'fast-glob';
+import { loadDef } from '../gen/def';
+import { loadWorkflows, normalizeWorkflows, validateWorkflows } from '../gen/workflow';
 import { resolveManifest, isDefModule, listSharedNames, fgGlob, TEMPLATE, APPS } from '../manifests';
+
+/** camelCase workflow name -> kebab file segment (`leaveApproval` ->
+ *  `leave-approval`) — same rules as the emitters' own copies. */
+function wfKebab(name: string): string {
+  return name.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
+}
+
+function stubName(kind: 'guard' | 'effect', action: string): string {
+  return `${kind}${action.charAt(0).toUpperCase()}${action.slice(1)}`;
+}
 
 export async function runDoctor(name: string): Promise<number> {
   const manifest = await resolveManifest(name);
   const isDef = isDefModule(name);
   const ok: string[] = [];
+  const warns: string[] = [];
   const problems: string[] = [];
 
   // 1. Files: an authored module's globs must resolve under template/. A
@@ -20,6 +33,43 @@ export async function runDoctor(name: string): Promise<number> {
   //    validated by resolveManifest), so there's nothing to check under template/.
   if (isDef) {
     ok.push(`def valid — ${manifest.files.length} generated file glob(s)`);
+
+    // 1b. Workflows: validate the JSON, and — when the [owned] seams file has
+    //     already been scaffolded under apps/ — check every guard/effect the
+    //     JSON now expects is actually exported there. Catches an annotation
+    //     added AFTER first scaffold (the seams file is write-once, so the
+    //     generator can't add the stub itself).
+    const doc = loadWorkflows(name);
+    if (doc) {
+      try {
+        const warnings = validateWorkflows(await loadDef(name), doc);
+        for (const wf of normalizeWorkflows(doc)) {
+          ok.push(`workflow ${wf.name} — ${wf.states.length} states, ${wf.transitions.length} transitions`);
+          const expected = wf.transitions.flatMap((t) => [
+            ...(t.guard ? [stubName('guard', t.action)] : []),
+            ...(t.effect ? [stubName('effect', t.action)] : []),
+          ]);
+          const seamsPath = join(APPS, 'api', 'src', name, `${wfKebab(wf.name)}.seams.ts`);
+          if (expected.length > 0 && existsSync(seamsPath)) {
+            const source = readFileSync(seamsPath, 'utf8');
+            for (const stub of expected) {
+              if (new RegExp(`export\\s+(async\\s+)?function\\s+${stub}\\b`).test(source)) {
+                ok.push(`workflow seam ${stub}`);
+              } else {
+                problems.push(
+                  `workflow seam missing: ${stub} not exported by apps/api/src/${name}/${wfKebab(wf.name)}.seams.ts ` +
+                    `(annotation added after scaffold? add the stub by hand)`,
+                );
+              }
+            }
+          }
+        }
+        // Same severity as `module:gen`: surfaced, never failing the run.
+        for (const w of warnings) warns.push(`workflow: ${w}`);
+      } catch (err) {
+        problems.push(`workflow invalid: ${(err as Error).message}`);
+      }
+    }
   } else {
     for (const glob of manifest.files) {
       const hits = fg.sync(fgGlob(glob), { cwd: TEMPLATE, dot: true }).length;
@@ -51,6 +101,7 @@ export async function runDoctor(name: string): Promise<number> {
 
   console.log(`doctor ${name}`);
   for (const line of ok) console.log(`  ok   ${line}`);
+  for (const line of warns) console.log(`  warn ${line}`);
   for (const line of problems) console.log(` FAIL  ${line}`);
   console.log(problems.length === 0 ? '\nOK' : `\n${problems.length} PROBLEM(S)`);
   return problems.length === 0 ? 0 : 1;

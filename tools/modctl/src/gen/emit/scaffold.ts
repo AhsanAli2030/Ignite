@@ -55,6 +55,7 @@
  */
 import type { EntityDef, EmitFile, ModuleDef } from '../def';
 import { normalizeField, pascalCase } from '../fields';
+import type { Workflow } from '../workflow';
 
 /** The `Badge` variants a seam may select (apps/web/src/components/ui/badge.tsx). */
 const BADGE_TONES = `'default' | 'secondary' | 'destructive' | 'outline'`;
@@ -251,6 +252,99 @@ function emitSeedScaffold(def: ModuleDef): EmitFile {
 }
 
 // ---------------------------------------------------------------------------
+// Workflow guard/effect stubs — the API-side seams a workflow's NL
+// annotations produce (spec: 2026-07-30-workflow-codegen-design.md). One
+// `[owned]` pair per workflow with >=1 annotation:
+// `api/src/<name>/<wf-kebab>.seams.ts` + `.seams.contract.md`. Deliberately
+// per-workflow files, NOT the module-level `<name>.seams.ts` placeholder —
+// a workflow added to an already-installed module still gets its stubs
+// scaffolded (the placeholder already exists, so it would never be
+// re-written). The generated `<wf-kebab>.service.ts` imports these stubs by
+// name, so a missing/renamed export is a compile error, not a silent no-op.
+// ---------------------------------------------------------------------------
+
+/** Mirrors `emit/api.ts`'s `seamStubName` (per-file helper convention) —
+ *  the two must agree or the generated service's imports don't resolve. */
+function workflowStubName(kind: 'guard' | 'effect', action: string): string {
+  return `${kind}${action.charAt(0).toUpperCase()}${action.slice(1)}`;
+}
+
+/** PascalCase model name -> kebab-case file segment — same rules as the
+ *  api/web emitters' own copies. */
+function kebabCase(pascal: string): string {
+  return pascal.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
+}
+
+interface WorkflowStub {
+  name: string;
+  kind: 'guard' | 'effect';
+  action: string;
+  intent: string;
+}
+
+/** Every NL-annotated transition's stubs, in transition order (guard before
+ *  effect within one transition) — the order the service's dispatch maps
+ *  list them in. */
+function collectWorkflowStubs(wf: Workflow): WorkflowStub[] {
+  const stubs: WorkflowStub[] = [];
+  for (const t of wf.transitions) {
+    if (t.guard) stubs.push({ name: workflowStubName('guard', t.action), kind: 'guard', action: t.action, intent: t.guard });
+    if (t.effect) stubs.push({ name: workflowStubName('effect', t.action), kind: 'effect', action: t.action, intent: t.effect });
+  }
+  return stubs;
+}
+
+function renderWorkflowStub(wf: Workflow, stub: WorkflowStub): string {
+  const ctxType = `${pascalCase(wf.name)}Ctx`;
+  const mechanics =
+    stub.kind === 'guard'
+      ? `// Veto "${stub.action}" by throwing (e.g. BadRequestException); runs inside\n` +
+        `// apply's $transaction — reads through ctx.tx are atomic with the transition.`
+      : `// Runs after "${stub.action}"'s state update + history insert, still inside the\n` +
+        `// $transaction; ctx.row is the post-transition row.`;
+  return (
+    `// TODO(seam): ${stub.intent}\n` +
+    `${mechanics}\n` +
+    `export async function ${stub.name}(ctx: ${ctxType}): Promise<void> {\n` +
+    `  throw new Error('unimplemented: ${stub.name}');\n` +
+    `}`
+  );
+}
+
+function emitWorkflowSeams(def: ModuleDef, wf: Workflow, stubs: WorkflowStub[]): EmitFile {
+  const wfKebab = kebabCase(pascalCase(wf.name));
+  const contents =
+    `import type { ${pascalCase(wf.name)}Ctx } from './${wfKebab}.machine';\n\n` +
+    `/**\n` +
+    ` * [owned] Guard/effect implementations for the "${wf.name}" workflow\n` +
+    ` * (module "${def.name}"). Scaffolded once by \`module:gen\` — never\n` +
+    ` * regenerated or overwritten, so it's yours to fill in and keep. The\n` +
+    ` * generated ${wfKebab}.service.ts dispatches to these by name; see\n` +
+    ` * ./${wfKebab}.seams.contract.md for what each function must do.\n` +
+    ` */\n\n` +
+    `${stubs.map((s) => renderWorkflowStub(wf, s)).join('\n\n')}\n`;
+  return { path: `api/src/${def.name}/${wfKebab}.seams.ts`, contents, owned: true };
+}
+
+function emitWorkflowSeamsContract(def: ModuleDef, wf: Workflow, stubs: WorkflowStub[]): EmitFile {
+  const wfKebab = kebabCase(pascalCase(wf.name));
+  const lines = stubs
+    .map((s) =>
+      s.kind === 'guard'
+        ? `- ${s.name}(ctx) — veto \`${s.action}\` by throwing: ${s.intent}`
+        : `- ${s.name}(ctx) — after \`${s.action}\`: ${s.intent}`,
+    )
+    .join('\n');
+  const contents =
+    `# ${def.name}.${wf.name} — workflow seam contract\n\n` +
+    `One line per stub scaffolded in \`${wfKebab}.seams.ts\`, describing the intent an\n` +
+    `implementation (hand-written or AI-filled) must satisfy. Both guard and effect\n` +
+    `run inside the transition's $transaction (use \`ctx.tx\`).\n\n` +
+    `${lines}\n`;
+  return { path: `api/src/${def.name}/${wfKebab}.seams.contract.md`, contents, owned: true };
+}
+
+// ---------------------------------------------------------------------------
 // emitScaffolds
 // ---------------------------------------------------------------------------
 
@@ -271,7 +365,7 @@ function emitSeedScaffold(def: ModuleDef): EmitFile {
  * `owned: true` only changes how `../writer.ts` treats the result at write
  * time (scaffold-once instead of overwrite-every-run).
  */
-export function emitScaffolds(def: ModuleDef): EmitFile[] {
+export function emitScaffolds(def: ModuleDef, workflows: Workflow[] = []): EmitFile[] {
   const files: EmitFile[] = [];
 
   const seams = collectSeams(def);
@@ -279,6 +373,16 @@ export function emitScaffolds(def: ModuleDef): EmitFile[] {
     files.push(emitWebSeams(def, seams));
     files.push(emitApiSeamsPlaceholder(def));
     files.push(emitSeamsContract(def, seams));
+  }
+
+  // Workflow guard/effect stubs — only for workflows with >=1 NL annotation
+  // (same only-what-the-def-needs convention as the seam/seed files above).
+  for (const wf of workflows) {
+    const stubs = collectWorkflowStubs(wf);
+    if (stubs.length > 0) {
+      files.push(emitWorkflowSeams(def, wf, stubs));
+      files.push(emitWorkflowSeamsContract(def, wf, stubs));
+    }
   }
 
   if (def.seed) {

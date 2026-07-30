@@ -1,0 +1,40 @@
+{
+  "workflows": [
+    {
+      "name": "leaveApproval",
+      "subject": "LeaveRequest",
+      "initial": "DRAFT",
+      "states": ["DRAFT", "SUBMITTED", "APPROVED", "REJECTED", "CANCELLED"],
+      "final": ["APPROVED", "REJECTED", "CANCELLED"],
+      "transitions": [
+        {
+          "action": "submit",
+          "from": "DRAFT",
+          "to": "SUBMITTED",
+          "roles": "ADMIN|USER",
+          "guard": "Reject when endDate is before startDate, or when the employee already has an APPROVED leave overlapping the requested range."
+        },
+        {
+          "action": "approve",
+          "from": "SUBMITTED",
+          "to": "APPROVED",
+          "roles": "ADMIN",
+          "effect": "Nothing else yet — attendance's status engine should count only APPROVED rows as leave; see attendance records.service."
+        },
+        {
+          "action": "reject",
+          "from": "SUBMITTED",
+          "to": "REJECTED",
+          "roles": "ADMIN",
+          "guard": "Require a non-empty note explaining the rejection."
+        },
+        {
+          "action": "cancel",
+          "from": ["DRAFT", "SUBMITTED"],
+          "to": "CANCELLED",
+          "roles": "ADMIN|USER"
+        }
+      ]
+    }
+  ]
+}

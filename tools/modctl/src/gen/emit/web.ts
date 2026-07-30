@@ -95,10 +95,12 @@ import {
   labelFieldsOf,
   labelJoin,
   normalizeEntityFields,
+  pascalCase,
   relationStubColumns,
   resolveRelationLabels,
   safeIdent,
 } from '../fields';
+import type { Workflow } from '../workflow';
 
 // ---------------------------------------------------------------------------
 // Name-formatting helpers — duplicated from `emit/api.ts` (not imported: see
@@ -180,7 +182,7 @@ function renderZodObject(lines: string[]): string {
   return `z.object({\n${body}\n})`;
 }
 
-function renderEntitySchemaBlock(entity: EntityDef, fields: NormalizedField[]): string {
+function renderEntitySchemaBlock(entity: EntityDef, fields: NormalizedField[], workflowStates?: string[]): string {
   const model = entity.model;
   const fieldLines = fields.map((nf) => fieldRegistry[nf.type].zod(nf));
   // Write schemas (Create/Update) represent date/datetime as ISO strings — what a
@@ -204,10 +206,18 @@ function renderEntitySchemaBlock(entity: EntityDef, fields: NormalizedField[]): 
       return `${nf.name}: z.object({ ${cols} }).nullish()`;
     });
 
+  // Response-only, like the relation lines: a workflow subject's generated
+  // `state` column (same position as the Prisma model — after the declared
+  // fields, before audit). Create/Update stay untouched — state is only ever
+  // written through the workflow's transition endpoints (Prisma's @default
+  // seeds it on create).
+  const workflowLines = workflowStates ? [`state: z.enum(${JSON.stringify(workflowStates)})`] : [];
+
   const fullLines = [
     'id: z.string()',
     ...fieldLines,
     ...relationLines,
+    ...workflowLines,
     ...(entity.audit ? ['createdById: z.string().nullish()', 'updatedById: z.string().nullish()'] : []),
     'createdAt: z.coerce.date()',
     'updatedAt: z.coerce.date()',
@@ -223,8 +233,11 @@ function renderEntitySchemaBlock(entity: EntityDef, fields: NormalizedField[]): 
   );
 }
 
-function emitSchema(def: ModuleDef, entities: NormalizedEntity[]): EmitFile {
-  const blocks = entities.map(({ entity, fields }) => renderEntitySchemaBlock(entity, fields));
+function emitSchema(def: ModuleDef, entities: NormalizedEntity[], workflows: Workflow[]): EmitFile {
+  const statesBySubject = new Map(workflows.map((wf) => [wf.subject, wf.states]));
+  const blocks = entities.map(({ entity, fields }) =>
+    renderEntitySchemaBlock(entity, fields, statesBySubject.get(entity.model)),
+  );
   const contents = `import { z } from 'zod';\n\n${blocks.join('\n\n')}\n`;
   return { path: `web/src/modules/${def.name}/${def.name}.schema.ts`, contents };
 }
@@ -275,7 +288,7 @@ function collectRelationOptionTargets(entities: NormalizedEntity[]): RelationOpt
 // from `@/lib/services`).
 // ---------------------------------------------------------------------------
 
-function emitApiClient(def: ModuleDef, entities: NormalizedEntity[]): EmitFile {
+function emitApiClient(def: ModuleDef, entities: NormalizedEntity[], workflows: Workflow[]): EmitFile {
   const exposed = entities.filter(({ entity }) => entity.expose !== 'none');
   const relationTargets = collectRelationOptionTargets(entities);
 
@@ -357,10 +370,34 @@ function emitApiClient(def: ModuleDef, entities: NormalizedEntity[]): EmitFile {
     );
   }
 
+  // Workflow endpoints — 1:1 with the generated `<wf>.controller.ts` routes.
+  for (const wf of workflows) {
+    const wfPascal = pascalCase(wf.name);
+    const path = `/${basePath(def, wf.subject)}`;
+    schemaTypes.add(`${wf.subject}Dto`);
+    blocks.push(
+      `/** ${wf.name} workflow — transition/legal/history endpoints (generated ${wfPascal}Controller). */\n` +
+        `export const ${wf.name}Api = {\n` +
+        `  transition: (id: string, action: ${wfPascal}Action, body: { note?: string | null } = {}) =>\n` +
+        '    apiClient.post<' + wf.subject + 'Dto>(`' + path + '/${id}/transition/${action}`, body),\n' +
+        `  legal: (id: string) =>\n` +
+        '    apiClient.get<{ action: ' + wfPascal + 'Action; to: ' + wfPascal + 'State }[]>(`' + path + '/${id}/transitions`),\n' +
+        '  history: (id: string) => apiClient.get<' + wfPascal + 'HistoryEntry[]>(`' + path + '/${id}/history`),\n' +
+        `};`,
+    );
+  }
+
+  const machineImports = workflows.map((wf) => {
+    const wfPascal = pascalCase(wf.name);
+    const types = [`${wfPascal}Action`, `${wfPascal}HistoryEntry`, `${wfPascal}State`];
+    return `import type { ${types.join(', ')} } from './${kebabCase(wfPascal)}.machine';`;
+  });
+
   const contents =
     `import { apiClient } from '@/lib/services/api-client';\n` +
     `import type { PaginatedResponse } from '@/lib/services';\n` +
-    `import type { ${[...schemaTypes].sort().join(', ')} } from './${def.name}.schema';\n\n` +
+    `import type { ${[...schemaTypes].sort().join(', ')} } from './${def.name}.schema';\n` +
+    `${machineImports.length > 0 ? `${machineImports.join('\n')}\n` : ''}\n` +
     `/** Stringify defined filter values for apiClient's \`params\` option (Record<string, string>). */\n` +
     `function strParams(params: object): Record<string, string> {\n` +
     `  const out: Record<string, string> = {};\n` +
@@ -382,7 +419,7 @@ function emitApiClient(def: ModuleDef, entities: NormalizedEntity[]): EmitFile {
 // Modeled on `components/attendance/use-attendance.ts`.
 // ---------------------------------------------------------------------------
 
-function emitHooks(def: ModuleDef, entities: NormalizedEntity[]): EmitFile {
+function emitHooks(def: ModuleDef, entities: NormalizedEntity[], workflows: Workflow[]): EmitFile {
   const exposed = entities.filter(({ entity }) => entity.expose !== 'none');
   const relationTargets = collectRelationOptionTargets(entities);
 
@@ -484,10 +521,44 @@ function emitHooks(def: ModuleDef, entities: NormalizedEntity[]): EmitFile {
     );
   }
 
+  // Workflow hooks: one mutation (any transition) + the history query. The
+  // mutation invalidates both the subject's prefix (its state changed) and
+  // the workflow's own prefix (history for that row is now stale).
+  for (const wf of workflows) {
+    const wfPascal = pascalCase(wf.name);
+    apiNames.add(`${wf.name}Api`);
+    blocks.push(
+      `export function use${wfPascal}Transition() {\n` +
+        `  const qc = useQueryClient();\n` +
+        `  return useMutation({\n` +
+        `    mutationFn: (v: { id: string; action: ${wfPascal}Action; note?: string | null }) =>\n` +
+        `      ${wf.name}Api.transition(v.id, v.action, { note: v.note }),\n` +
+        `    onSuccess: () => {\n` +
+        `      qc.invalidateQueries({ queryKey: ['${def.name}', '${lowerFirst(wf.subject)}'] });\n` +
+        `      qc.invalidateQueries({ queryKey: ['${def.name}', '${wf.name}'] });\n` +
+        `    },\n` +
+        `  });\n` +
+        `}`,
+    );
+    blocks.push(
+      `export function use${wfPascal}History(id: string, enabled = true) {\n` +
+        `  return useQuery({\n` +
+        `    queryKey: ['${def.name}', '${wf.name}', 'history', id],\n` +
+        `    queryFn: () => ${wf.name}Api.history(id),\n` +
+        `    enabled: enabled && !!id,\n` +
+        `  });\n` +
+        `}`,
+    );
+  }
+
   const importLines = [`import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';`];
   importLines.push(`import { ${[...apiNames].sort().join(', ')} } from './${def.name}.api';`);
   if (schemaTypes.size > 0) {
     importLines.push(`import type { ${[...schemaTypes].sort().join(', ')} } from './${def.name}.schema';`);
+  }
+  for (const wf of workflows) {
+    const wfPascal = pascalCase(wf.name);
+    importLines.push(`import type { ${wfPascal}Action } from './${kebabCase(wfPascal)}.machine';`);
   }
 
   const contents = `'use client';\n\n${importLines.join('\n')}\n\n${blocks.join('\n\n')}\n`;
@@ -694,7 +765,7 @@ function renderLabelSeamColumn(nf: NormalizedField, seamName: string): string {
   );
 }
 
-function emitColumns(def: ModuleDef, entity: EntityDef, fields: NormalizedField[]): EmitFile {
+function emitColumns(def: ModuleDef, entity: EntityDef, fields: NormalizedField[], workflow?: Workflow): EmitFile {
   const model = entity.model;
   const byName = new Map(fields.map((nf) => [nf.name, nf]));
   const listFields = (entity.ui?.list ?? [])
@@ -708,9 +779,16 @@ function emitColumns(def: ModuleDef, entity: EntityDef, fields: NormalizedField[
   const hasActions = canUpdate || canDelete;
   const actionParamNames = [...(canUpdate ? ['onEdit'] : []), ...(canDelete ? ['onDelete'] : [])];
 
+  // A workflow subject gains a `state` badge column — rendered through the
+  // exact enum-field machinery (Badge + color cycle + faceted filter), so the
+  // list and the diagram agree on colors by construction.
+  const stateField: NormalizedField | null = workflow
+    ? { name: 'state', type: 'enum', unique: false, optional: false, values: workflow.states }
+    : null;
+
   const usesBadge =
-    labelSeams.size > 0 || listFields.some((nf) => nf.type === 'boolean' || nf.type === 'enum');
-  const usesCn = listFields.some((nf) => !labelSeams.has(nf.name) && nf.type === 'enum');
+    labelSeams.size > 0 || !!stateField || listFields.some((nf) => nf.type === 'boolean' || nf.type === 'enum');
+  const usesCn = !!stateField || listFields.some((nf) => !labelSeams.has(nf.name) && nf.type === 'enum');
   const usesFormatCents = listFields.some((nf) => !labelSeams.has(nf.name) && nf.type === 'money');
   const usedSeamNames = [...new Set(labelSeams.values())].sort();
 
@@ -721,6 +799,19 @@ function emitColumns(def: ModuleDef, entity: EntityDef, fields: NormalizedField[
       return withFilterFn(column, nf);
     })
     .join('\n');
+
+  const stateColumn = stateField ? withFilterFn(`    ${fieldRegistry.enum.column(stateField)},`, stateField) : '';
+
+  // The workflow's per-row menu — a fully self-contained component (reads the
+  // signed-in roles itself), so `get<Model>Columns`'s signature is unchanged.
+  const workflowColumn = workflow
+    ? `    {\n` +
+      `      id: '${workflow.name}',\n` +
+      `      cell: ({ row }) => <${pascalCase(workflow.name)}RowActions row={row.original} />,\n` +
+      `      enableSorting: false,\n` +
+      `      enableHiding: false,\n` +
+      `    },`
+    : '';
 
   const actionsBlock = hasActions
     ? `    {\n` +
@@ -748,6 +839,10 @@ function emitColumns(def: ModuleDef, entity: EntityDef, fields: NormalizedField[
   if (usedSeamNames.length > 0) {
     importLines.push(`import { ${usedSeamNames.join(', ')} } from './${def.name}.seams';`);
   }
+  if (workflow) {
+    const wfPascal = pascalCase(workflow.name);
+    importLines.push(`import { ${wfPascal}RowActions } from './${kebabCase(wfPascal)}-actions';`);
+  }
   importLines.push(`import type { ${model}Dto } from './${def.name}.schema';`);
 
   const interfaceBlock = hasActions
@@ -760,7 +855,7 @@ function emitColumns(def: ModuleDef, entity: EntityDef, fields: NormalizedField[
     ? `export function get${model}Columns({ ${actionParamNames.join(', ')} }: ${model}ColumnsActions): ColumnDef<${model}Dto>[] {`
     : `export function get${model}Columns(): ColumnDef<${model}Dto>[] {`;
 
-  const bodyLines = [columnLines, actionsBlock].filter(Boolean).join('\n');
+  const bodyLines = [columnLines, stateColumn, workflowColumn, actionsBlock].filter(Boolean).join('\n');
 
   const contents =
     `${importLines.join('\n')}\n\n` +
@@ -1235,6 +1330,698 @@ function emitList(def: ModuleDef, entity: EntityDef, fields: NormalizedField[]):
 }
 
 // ---------------------------------------------------------------------------
+// Workflow web surface — per workflow: the machine const (web copy of the
+// same JSON the API embeds), the per-row actions menu (legal transitions
+// only), and the transition/history dialogs (spec:
+// 2026-07-30-workflow-codegen-design.md, "Generated surface").
+// ---------------------------------------------------------------------------
+
+/** Renders the machine object literal — identical algorithm to
+ *  `emit/api.ts`'s copy (per-file helper convention), so the two embedded
+ *  machines can never disagree about the same workflow. */
+function renderMachineLiteral(wf: Workflow): string {
+  const q = (s: string) => `'${s}'`;
+  const list = (xs: string[]) => `[${xs.map(q).join(', ')}]`;
+  const transitions = wf.transitions
+    .map((t) => {
+      const parts = [
+        `action: ${q(t.action)}`,
+        `from: ${list(t.from)}`,
+        `to: ${q(t.to)}`,
+        `roles: ${list(t.roles)}`,
+      ];
+      if (t.guard) parts.push(`guard: ${JSON.stringify(t.guard)}`);
+      if (t.effect) parts.push(`effect: ${JSON.stringify(t.effect)}`);
+      return `    { ${parts.join(', ')} },`;
+    })
+    .join('\n');
+  return (
+    `{\n` +
+    `  name: ${q(wf.name)},\n` +
+    `  subject: ${q(wf.subject)},\n` +
+    `  initial: ${q(wf.initial)},\n` +
+    `  states: ${list(wf.states)},\n` +
+    `  final: ${list(wf.final)},\n` +
+    `  transitions: [\n${transitions}\n  ],\n` +
+    `}`
+  );
+}
+
+function emitWorkflowMachineWeb(def: ModuleDef, wf: Workflow): EmitFile {
+  const wfPascal = pascalCase(wf.name);
+  const machineVar = `${wf.name}Machine`;
+  const actionLabels = wf.transitions.map((t) => `${t.action}: '${label(t.action)}'`).join(', ');
+
+  const contents =
+    `/** Web copy of the ${wf.name} machine — generated from the same\n` +
+    ` *  template/modules/${def.name}.workflow.json as the API's embedded copy,\n` +
+    ` *  so the two can never drift. */\n` +
+    `export const ${machineVar} = ${renderMachineLiteral(wf)} as const;\n\n` +
+    `export type ${wfPascal}State = (typeof ${machineVar}.states)[number];\n` +
+    `export type ${wfPascal}Action = (typeof ${machineVar}.transitions)[number]['action'];\n\n` +
+    `/** Action -> menu/dialog label, precomputed at generation time. */\n` +
+    `export const ${wf.name}ActionLabels: Record<${wfPascal}Action, string> = { ${actionLabels} };\n\n` +
+    `/** One row of GET .../:id/history. */\n` +
+    `export interface ${wfPascal}HistoryEntry {\n` +
+    `  id: string;\n` +
+    `  from: ${wfPascal}State;\n` +
+    `  to: ${wfPascal}State;\n` +
+    `  action: string;\n` +
+    `  actorId: string;\n` +
+    `  note: string | null;\n` +
+    `  createdAt: string;\n` +
+    `}\n`;
+
+  return { path: `web/src/modules/${def.name}/${kebabCase(wfPascal)}.machine.ts`, contents };
+}
+
+function emitWorkflowActions(def: ModuleDef, wf: Workflow): EmitFile {
+  const wfPascal = pascalCase(wf.name);
+  const wfKebab = kebabCase(wfPascal);
+  const machineVar = `${wf.name}Machine`;
+  const subjectDto = `${wf.subject}Dto`;
+
+  const contents =
+    `'use client';\n\n` +
+    `import { useState } from 'react';\n` +
+    `import { MoreHorizontal } from 'lucide-react';\n` +
+    `import { Button } from '@/components/ui/button';\n` +
+    `import {\n` +
+    `  DropdownMenu,\n` +
+    `  DropdownMenuContent,\n` +
+    `  DropdownMenuItem,\n` +
+    `  DropdownMenuSeparator,\n` +
+    `  DropdownMenuTrigger,\n` +
+    `} from '@/components/ui/dropdown-menu';\n` +
+    `import { useAuthStore } from '@/lib/stores';\n` +
+    `import { ${wf.name}ActionLabels, ${machineVar} } from './${wfKebab}.machine';\n` +
+    `import type { ${wfPascal}Action, ${wfPascal}State } from './${wfKebab}.machine';\n` +
+    `import { ${wfPascal}HistoryDialog } from './${wfKebab}-history-dialog';\n` +
+    `import { ${wfPascal}TransitionDialog } from './${wfKebab}-transition-dialog';\n` +
+    `import type { ${subjectDto} } from './${def.name}.schema';\n\n` +
+    `interface PendingTransition {\n` +
+    `  action: ${wfPascal}Action;\n` +
+    `  to: ${wfPascal}State;\n` +
+    `}\n\n` +
+    `/** Per-row workflow menu: only the transitions legal for this row's state\n` +
+    ` *  and the signed-in user's roles. Cosmetic filtering — the API re-checks\n` +
+    ` *  state (409) and role (403) on apply. */\n` +
+    `export function ${wfPascal}RowActions({ row }: { row: ${subjectDto} }) {\n` +
+    `  const roles = useAuthStore((s) => s.user?.roles ?? []);\n` +
+    `  const [pending, setPending] = useState<PendingTransition | null>(null);\n` +
+    `  const [historyOpen, setHistoryOpen] = useState(false);\n\n` +
+    `  const legal = ${machineVar}.transitions.filter(\n` +
+    `    (t) => (t.from as readonly string[]).includes(row.state) && t.roles.some((r) => roles.includes(r)),\n` +
+    `  );\n\n` +
+    `  return (\n` +
+    `    <>\n` +
+    `      <DropdownMenu>\n` +
+    `        <DropdownMenuTrigger asChild>\n` +
+    `          <Button variant="ghost" size="icon" className="h-8 w-8">\n` +
+    `            <MoreHorizontal className="h-4 w-4" />\n` +
+    `            <span className="sr-only">Open workflow menu</span>\n` +
+    `          </Button>\n` +
+    `        </DropdownMenuTrigger>\n` +
+    `        <DropdownMenuContent align="end">\n` +
+    `          {legal.map((t) => (\n` +
+    `            <DropdownMenuItem key={t.action} onClick={() => setPending({ action: t.action, to: t.to })}>\n` +
+    `              {${wf.name}ActionLabels[t.action]}\n` +
+    `            </DropdownMenuItem>\n` +
+    `          ))}\n` +
+    `          {legal.length > 0 && <DropdownMenuSeparator />}\n` +
+    `          <DropdownMenuItem onClick={() => setHistoryOpen(true)}>History</DropdownMenuItem>\n` +
+    `        </DropdownMenuContent>\n` +
+    `      </DropdownMenu>\n\n` +
+    `      {pending && (\n` +
+    `        <${wfPascal}TransitionDialog\n` +
+    `          row={row}\n` +
+    `          action={pending.action}\n` +
+    `          to={pending.to}\n` +
+    `          open\n` +
+    `          onOpenChange={(o) => !o && setPending(null)}\n` +
+    `        />\n` +
+    `      )}\n` +
+    `      {historyOpen && (\n` +
+    `        <${wfPascal}HistoryDialog row={row} open onOpenChange={(o) => !o && setHistoryOpen(false)} />\n` +
+    `      )}\n` +
+    `    </>\n` +
+    `  );\n` +
+    `}\n`;
+
+  return { path: `web/src/modules/${def.name}/${wfKebab}-actions.tsx`, contents };
+}
+
+function emitWorkflowTransitionDialog(def: ModuleDef, wf: Workflow): EmitFile {
+  const wfPascal = pascalCase(wf.name);
+  const wfKebab = kebabCase(wfPascal);
+  const subjectDto = `${wf.subject}Dto`;
+  const displayNoun = label(wf.subject).toLowerCase();
+
+  const contents =
+    `'use client';\n\n` +
+    `import { useState } from 'react';\n` +
+    `import { toast } from 'sonner';\n` +
+    `import { Button } from '@/components/ui/button';\n` +
+    `import {\n  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,\n} from '@/components/ui/dialog';\n` +
+    `import { Textarea } from '@/components/ui/textarea';\n` +
+    `import { use${wfPascal}Transition } from './${def.name}.hooks';\n` +
+    `import { ${wf.name}ActionLabels } from './${wfKebab}.machine';\n` +
+    `import type { ${wfPascal}Action, ${wfPascal}State } from './${wfKebab}.machine';\n` +
+    `import type { ${subjectDto} } from './${def.name}.schema';\n\n` +
+    `interface ${wfPascal}TransitionDialogProps {\n` +
+    `  row: ${subjectDto};\n` +
+    `  action: ${wfPascal}Action;\n` +
+    `  to: ${wfPascal}State;\n` +
+    `  open: boolean;\n` +
+    `  onOpenChange: (open: boolean) => void;\n` +
+    `}\n\n` +
+    `export function ${wfPascal}TransitionDialog({ row, action, to, open, onOpenChange }: ${wfPascal}TransitionDialogProps) {\n` +
+    `  const [note, setNote] = useState('');\n` +
+    `  const transition = use${wfPascal}Transition();\n\n` +
+    `  const confirm = async () => {\n` +
+    `    try {\n` +
+    `      await transition.mutateAsync({ id: row.id, action, note: note.trim() || null });\n` +
+    '      toast.success(`${' +
+    wf.name +
+    'ActionLabels[action]} applied`);\n' +
+    `      onOpenChange(false);\n` +
+    `    } catch {\n` +
+    `      toast.error('Could not apply this transition');\n` +
+    `    }\n` +
+    `  };\n\n` +
+    `  return (\n` +
+    `    <Dialog open={open} onOpenChange={onOpenChange}>\n` +
+    `      <DialogContent className="sm:max-w-[480px]">\n` +
+    `        <DialogHeader>\n` +
+    `          <DialogTitle>{${wf.name}ActionLabels[action]} ${displayNoun}</DialogTitle>\n` +
+    `          <DialogDescription>\n` +
+    `            {row.state} → {to}\n` +
+    `          </DialogDescription>\n` +
+    `        </DialogHeader>\n\n` +
+    `        <Textarea\n` +
+    `          placeholder="Note (optional)…"\n` +
+    `          value={note}\n` +
+    `          onChange={(e) => setNote(e.target.value)}\n` +
+    `        />\n\n` +
+    `        <DialogFooter>\n` +
+    `          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>\n` +
+    `          <Button onClick={confirm} disabled={transition.isPending}>\n` +
+    `            {transition.isPending ? 'Applying…' : ${wf.name}ActionLabels[action]}\n` +
+    `          </Button>\n` +
+    `        </DialogFooter>\n` +
+    `      </DialogContent>\n` +
+    `    </Dialog>\n` +
+    `  );\n` +
+    `}\n`;
+
+  return { path: `web/src/modules/${def.name}/${wfKebab}-transition-dialog.tsx`, contents };
+}
+
+function emitWorkflowHistoryDialog(def: ModuleDef, wf: Workflow): EmitFile {
+  const wfPascal = pascalCase(wf.name);
+  const wfKebab = kebabCase(wfPascal);
+  const subjectDto = `${wf.subject}Dto`;
+  const displayNoun = label(wf.subject).toLowerCase();
+
+  const contents =
+    `'use client';\n\n` +
+    `import { Badge } from '@/components/ui/badge';\n` +
+    `import {\n  Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,\n} from '@/components/ui/dialog';\n` +
+    `import { ScrollArea } from '@/components/ui/scroll-area';\n` +
+    `import { use${wfPascal}History } from './${def.name}.hooks';\n` +
+    `import type { ${subjectDto} } from './${def.name}.schema';\n\n` +
+    `interface ${wfPascal}HistoryDialogProps {\n` +
+    `  row: ${subjectDto};\n` +
+    `  open: boolean;\n` +
+    `  onOpenChange: (open: boolean) => void;\n` +
+    `}\n\n` +
+    `export function ${wfPascal}HistoryDialog({ row, open, onOpenChange }: ${wfPascal}HistoryDialogProps) {\n` +
+    `  const { data: entries = [], isLoading } = use${wfPascal}History(row.id, open);\n\n` +
+    `  return (\n` +
+    `    <Dialog open={open} onOpenChange={onOpenChange}>\n` +
+    `      <DialogContent className="sm:max-w-[560px]">\n` +
+    `        <DialogHeader>\n` +
+    `          <DialogTitle>Transition history</DialogTitle>\n` +
+    `          <DialogDescription>Every ${wf.name} transition applied to this ${displayNoun}.</DialogDescription>\n` +
+    `        </DialogHeader>\n\n` +
+    `        <ScrollArea className="max-h-[60vh]">\n` +
+    `          <div className="space-y-3 p-1">\n` +
+    `            {isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}\n` +
+    `            {!isLoading && entries.length === 0 && (\n` +
+    `              <p className="text-sm text-muted-foreground">No transitions yet.</p>\n` +
+    `            )}\n` +
+    `            {entries.map((entry) => (\n` +
+    `              <div key={entry.id} className="rounded-md border p-3">\n` +
+    `                <div className="flex items-center justify-between gap-2">\n` +
+    `                  <div className="flex items-center gap-2 text-sm">\n` +
+    `                    <Badge variant="outline">{entry.from}</Badge>\n` +
+    `                    <span className="text-muted-foreground">→</span>\n` +
+    `                    <Badge variant="outline">{entry.to}</Badge>\n` +
+    `                  </div>\n` +
+    `                  <span className="text-xs text-muted-foreground">{new Date(entry.createdAt).toLocaleString()}</span>\n` +
+    `                </div>\n` +
+    `                {entry.note && <p className="mt-2 text-sm text-muted-foreground">{entry.note}</p>}\n` +
+    `                {/* actorId raw — no user join, same stance as the audit columns */}\n` +
+    `                <p className="mt-1 font-mono text-xs text-muted-foreground">{entry.actorId}</p>\n` +
+    `              </div>\n` +
+    `            ))}\n` +
+    `          </div>\n` +
+    `        </ScrollArea>\n` +
+    `      </DialogContent>\n` +
+    `    </Dialog>\n` +
+    `  );\n` +
+    `}\n`;
+
+  return { path: `web/src/modules/${def.name}/${wfKebab}-history-dialog.tsx`, contents };
+}
+
+// ---------------------------------------------------------------------------
+// Workflow diagram — ONE shared viewer component (`shared: true`, identical
+// bytes for every def, like api's pagination.ts) + a thin per-workflow route
+// wrapper feeding it the generated machine const. The viewer lifts the
+// template ERD showcase's pattern (template/web/src/app/template/apps/erd/):
+// ReactFlow canvas + ELK layered layout + theme colorMode + inspector Sheet —
+// reduced to state pills, labeled transition edges, and a per-transition
+// inspector showing the guard/effect NL contract and where its stub lives.
+// ---------------------------------------------------------------------------
+
+function emitWorkflowDiagramShared(): EmitFile {
+  const contents = `'use client';
+
+import '@xyflow/react/dist/style.css';
+
+import * as React from 'react';
+import {
+  Background,
+  BackgroundVariant,
+  Controls,
+  type Edge,
+  EdgeLabelRenderer,
+  type EdgeProps,
+  getSmoothStepPath,
+  Handle,
+  MarkerType,
+  type Node,
+  type NodeProps,
+  Position,
+  ReactFlow,
+  ReactFlowProvider,
+  useEdgesState,
+  useNodesState,
+  useReactFlow,
+} from '@xyflow/react';
+import ELK from 'elkjs/lib/elk.bundled.js';
+import { Loader2, Maximize2 } from 'lucide-react';
+import { useTheme } from 'next-themes';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Separator } from '@/components/ui/separator';
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { useMounted } from '@/lib/hooks';
+import { cn } from '@/lib/utils';
+
+/** The shape every generated \`<workflow>.machine.ts\` const conforms to. */
+export interface WorkflowTransition {
+  action: string;
+  from: readonly string[];
+  to: string;
+  roles: readonly string[];
+  guard?: string;
+  effect?: string;
+}
+
+export interface WorkflowMachine {
+  name: string;
+  subject: string;
+  initial: string;
+  states: readonly string[];
+  final: readonly string[];
+  transitions: readonly WorkflowTransition[];
+}
+
+// Same soft-token cycle as the generated enum badge columns, keyed by state
+// index — the list badge and the diagram pill agree on color by construction.
+const STATE_COLORS = [
+  'bg-primary-soft text-primary',
+  'bg-info-soft text-info',
+  'bg-success-soft text-success',
+  'bg-warning-soft text-warning',
+  'bg-danger-soft text-danger',
+];
+
+function titleCase(camel: string): string {
+  const spaced = camel.replace(/([a-z0-9])([A-Z])/g, '$1 $2');
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
+function kebabCase(camelOrPascal: string): string {
+  return camelOrPascal.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
+}
+
+function stubName(kind: 'guard' | 'effect', action: string): string {
+  return kind + action.charAt(0).toUpperCase() + action.slice(1);
+}
+
+// --- nodes ------------------------------------------------------------------
+
+interface StateNodeData extends Record<string, unknown> {
+  state: string;
+  colorClass: string;
+  isInitial: boolean;
+  isFinal: boolean;
+}
+
+type StateNodeType = Node<StateNodeData, 'state'>;
+
+function StateNode({ data }: NodeProps<StateNodeType>) {
+  return (
+    <div
+      className={cn(
+        'flex h-10 w-full items-center justify-center rounded-full border px-4 font-mono text-xs font-semibold shadow-[var(--shadow-sm)]',
+        data.colorClass,
+        data.isInitial ? 'border-primary' : 'border-transparent',
+        data.isFinal && 'border-current border-dashed',
+      )}
+    >
+      {data.state}
+      <Handle type="target" position={Position.Top} className="!h-2 !w-2 !border-0 !bg-transparent" />
+      <Handle type="source" position={Position.Bottom} className="!h-2 !w-2 !border-0 !bg-transparent" />
+    </div>
+  );
+}
+
+// --- edges ------------------------------------------------------------------
+
+interface TransitionEdgeData extends Record<string, unknown> {
+  action: string;
+  hasContract: boolean;
+  selected: boolean;
+  onSelect: () => void;
+}
+
+function TransitionEdge({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data, markerEnd }: EdgeProps) {
+  const [path, labelX, labelY] = getSmoothStepPath({
+    sourceX,
+    sourceY,
+    sourcePosition,
+    targetX,
+    targetY,
+    targetPosition,
+    borderRadius: 12,
+  });
+  const d = data as TransitionEdgeData;
+  const color = d.selected ? 'var(--primary)' : 'var(--border-strong)';
+
+  return (
+    <>
+      <path
+        className="react-flow__edge-path"
+        d={path}
+        fill="none"
+        stroke={color}
+        strokeWidth={d.selected ? 2 : 1.5}
+        markerEnd={markerEnd}
+      />
+      <EdgeLabelRenderer>
+        <button
+          type="button"
+          onClick={d.onSelect}
+          className={cn(
+            'pointer-events-auto absolute rounded-md border bg-card px-2 py-0.5 font-mono text-[10px] shadow-[var(--shadow-sm)] transition-colors',
+            d.selected ? 'border-primary text-primary' : 'border-border text-muted-foreground hover:text-foreground',
+          )}
+          style={{ transform: \`translate(-50%, -50%) translate(\${labelX}px, \${labelY}px)\` }}
+        >
+          {d.action}
+          {d.hasContract && <span className="ml-1 text-warning">●</span>}
+        </button>
+      </EdgeLabelRenderer>
+    </>
+  );
+}
+
+// --- layout -----------------------------------------------------------------
+
+const elk = new ELK();
+
+const LAYOUT_OPTIONS: Record<string, string> = {
+  'elk.algorithm': 'layered',
+  'elk.direction': 'DOWN',
+  'elk.spacing.nodeNode': '48',
+  'elk.layered.spacing.nodeNodeBetweenLayers': '90',
+  'elk.edgeRouting': 'ORTHOGONAL',
+  'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
+  'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
+};
+
+// Canvas measureText (the ERD viewer's own pattern) — exact pill widths so
+// state names never clip; system monos, so no async font-load race.
+const MONO = '"SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace';
+let measureCtx: CanvasRenderingContext2D | null = null;
+function textWidth(text: string): number {
+  if (typeof document === 'undefined') return text.length * 8; // SSR estimate; re-measured on client
+  if (!measureCtx) measureCtx = document.createElement('canvas').getContext('2d');
+  measureCtx!.font = \`600 12px \${MONO}\`;
+  return measureCtx!.measureText(text).width;
+}
+
+function pillSize(state: string): { width: number; height: number } {
+  return { width: Math.ceil(Math.max(96, textWidth(state) + 40)), height: 40 };
+}
+
+// --- canvas -----------------------------------------------------------------
+
+const nodeTypes = { state: StateNode };
+const edgeTypes = { transition: TransitionEdge };
+
+function Canvas({ machine, moduleName }: { machine: WorkflowMachine; moduleName: string }) {
+  const rf = useReactFlow();
+  const { resolvedTheme } = useTheme();
+  const mounted = useMounted();
+  const [nodes, setNodes, onNodesChange] = useNodesState<StateNodeType>([]);
+  const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
+  const [loading, setLoading] = React.useState(true);
+  const [selectedAction, setSelectedAction] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    (async () => {
+      // One edge per (action, from-state); a multi-source transition fans out.
+      const flat = machine.transitions.flatMap((t) =>
+        t.from.map((from) => ({ id: \`\${t.action}:\${from}\`, source: from, target: t.to, transition: t })),
+      );
+
+      // Deterministic: id-sorted inputs; ELK self-loops dropped from layout
+      // (still rendered by the canvas) — both per the ERD viewer.
+      const children = [...machine.states]
+        .sort((a, b) => a.localeCompare(b))
+        .map((s) => ({ id: s, ...pillSize(s) }));
+      const elkEdges = flat
+        .filter((e) => e.source !== e.target)
+        .sort((a, b) => a.id.localeCompare(b.id))
+        .map((e) => ({ id: e.id, sources: [e.source], targets: [e.target] }));
+
+      const res = await elk.layout({ id: 'root', layoutOptions: LAYOUT_OPTIONS, children, edges: elkEdges });
+      if (cancelled) return;
+
+      const boxes = new Map((res.children ?? []).map((c) => [c.id, c]));
+      setNodes(
+        machine.states.map((s, i) => {
+          const box = boxes.get(s);
+          return {
+            id: s,
+            type: 'state' as const,
+            position: { x: box?.x ?? 0, y: box?.y ?? 0 },
+            style: { width: box?.width ?? 96, height: box?.height ?? 40 },
+            data: {
+              state: s,
+              colorClass: STATE_COLORS[i % STATE_COLORS.length],
+              isInitial: s === machine.initial,
+              isFinal: machine.final.includes(s),
+            },
+          };
+        }),
+      );
+      setEdges(
+        flat.map((e) => ({
+          id: e.id,
+          source: e.source,
+          target: e.target,
+          type: 'transition',
+          markerEnd: { type: MarkerType.ArrowClosed },
+          data: {
+            action: e.transition.action,
+            hasContract: !!(e.transition.guard || e.transition.effect),
+            selected: false,
+            onSelect: () => {},
+          },
+        })),
+      );
+      setLoading(false);
+      requestAnimationFrame(() => rf.fitView({ padding: 0.25, duration: 300 }));
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [machine, rf, setNodes, setEdges]);
+
+  // Overlay selection onto the laid-out edges without re-running layout.
+  const displayEdges = React.useMemo(
+    () =>
+      edges.map((e) => {
+        const action = (e.data as TransitionEdgeData).action;
+        return {
+          ...e,
+          data: { ...e.data, selected: action === selectedAction, onSelect: () => setSelectedAction(action) },
+        };
+      }),
+    [edges, selectedAction],
+  );
+
+  const selected = selectedAction ? machine.transitions.find((t) => t.action === selectedAction) ?? null : null;
+  const seamsFile = \`api/src/\${moduleName}/\${kebabCase(machine.name)}.seams.ts\`;
+
+  return (
+    <div className="relative h-full min-h-0">
+      <ReactFlow
+        nodes={nodes}
+        edges={displayEdges}
+        nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
+        onNodesChange={onNodesChange}
+        onEdgesChange={onEdgesChange}
+        onEdgeClick={(_e, edge) => setSelectedAction((edge.data as TransitionEdgeData).action)}
+        onPaneClick={() => setSelectedAction(null)}
+        minZoom={0.2}
+        maxZoom={2.5}
+        fitView
+        colorMode={mounted && resolvedTheme === 'dark' ? 'dark' : 'light'}
+        panOnScroll
+        zoomOnScroll={false}
+        zoomOnPinch
+        proOptions={{ hideAttribution: true }}
+      >
+        <Background variant={BackgroundVariant.Dots} gap={24} size={1} color="var(--border)" />
+        <Controls showInteractive={false} className="!border !border-border !bg-card !shadow-[var(--shadow-sm)]" />
+      </ReactFlow>
+
+      {/* floating toolbar */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-3">
+        <div className="pointer-events-auto rounded-lg border border-border bg-card px-3 py-1.5 shadow-[var(--shadow-sm)]">
+          <p className="text-xs font-medium text-foreground">{titleCase(machine.name)}</p>
+          <p className="font-mono text-[10px] text-muted-foreground">
+            {machine.subject} · {machine.states.length} states · {machine.transitions.length} transitions
+          </p>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          className="pointer-events-auto gap-1.5"
+          onClick={() => rf.fitView({ padding: 0.25, duration: 300 })}
+        >
+          <Maximize2 className="h-3.5 w-3.5" />
+          Fit
+        </Button>
+      </div>
+
+      {loading && (
+        <div className="absolute inset-0 flex items-center justify-center bg-background/40 backdrop-blur-sm">
+          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+        </div>
+      )}
+
+      <Sheet open={!!selected} onOpenChange={(o) => !o && setSelectedAction(null)}>
+        <SheetContent side="right" className="w-[380px] overflow-y-auto sm:max-w-[380px]">
+          {selected && (
+            <>
+              <SheetHeader className="space-y-2">
+                <SheetTitle className="font-mono text-lg">{titleCase(selected.action)}</SheetTitle>
+                <div className="flex flex-wrap items-center gap-1.5 text-sm">
+                  {selected.from.map((s) => (
+                    <Badge key={s} variant="outline" className="font-mono text-[10px]">{s}</Badge>
+                  ))}
+                  <span className="text-muted-foreground">→</span>
+                  <Badge variant="outline" className="font-mono text-[10px]">{selected.to}</Badge>
+                </div>
+              </SheetHeader>
+
+              <div className="mt-6 space-y-6 px-4 pb-6">
+                <div>
+                  <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Roles</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {selected.roles.map((r) => (
+                      <Badge key={r} variant="secondary" className="font-mono text-[10px]">{r}</Badge>
+                    ))}
+                  </div>
+                </div>
+
+                {selected.guard && (
+                  <div>
+                    <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Guard</p>
+                    <p className="text-sm text-foreground">{selected.guard}</p>
+                    <p className="mt-2 font-mono text-[11px] text-muted-foreground">
+                      {stubName('guard', selected.action)}() — {seamsFile}
+                    </p>
+                  </div>
+                )}
+
+                {selected.effect && (
+                  <div>
+                    <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Effect</p>
+                    <p className="text-sm text-foreground">{selected.effect}</p>
+                    <p className="mt-2 font-mono text-[11px] text-muted-foreground">
+                      {stubName('effect', selected.action)}() — {seamsFile}
+                    </p>
+                  </div>
+                )}
+
+                {!selected.guard && !selected.effect && (
+                  <>
+                    <Separator />
+                    <p className="text-sm text-muted-foreground">No guard or effect — a pure state change.</p>
+                  </>
+                )}
+              </div>
+            </>
+          )}
+        </SheetContent>
+      </Sheet>
+    </div>
+  );
+}
+
+/** Interactive state-diagram viewer for a generated workflow machine —
+ *  renders straight from the machine const, so it can never drift from the
+ *  transition endpoints generated off the same JSON. */
+export function WorkflowDiagram({ machine, moduleName }: { machine: WorkflowMachine; moduleName: string }) {
+  return (
+    <ReactFlowProvider>
+      <Canvas machine={machine} moduleName={moduleName} />
+    </ReactFlowProvider>
+  );
+}
+`;
+  return { path: 'web/src/components/workflow/workflow-diagram.tsx', contents, shared: true };
+}
+
+function emitWorkflowDiagramPage(def: ModuleDef, wf: Workflow): EmitFile {
+  const wfKebab = kebabCase(pascalCase(wf.name));
+  const contents =
+    `import { WorkflowDiagram } from '@/components/workflow/workflow-diagram';\n` +
+    `import { ${wf.name}Machine } from '@/modules/${def.name}/${wfKebab}.machine';\n\n` +
+    `export default function Page() {\n` +
+    `  // Full-bleed: the canvas fills the shell's main area below the 4rem header.\n` +
+    `  return (\n` +
+    `    <div className="h-[calc(100vh-4rem)]">\n` +
+    `      <WorkflowDiagram machine={${wf.name}Machine} moduleName="${def.name}" />\n` +
+    `    </div>\n` +
+    `  );\n` +
+    `}\n`;
+  return { path: `web/src/app/(app)/${def.name}/workflows/${wfKebab}/page.tsx`, contents };
+}
+
+// ---------------------------------------------------------------------------
 // <name>.nav.ts — from `def.nav`, passed through as-authored (the def's own
 // `roles` per item is the single source — this emitter doesn't recompute it
 // from `entity.api`; it's the def author's job to keep them aligned, exactly
@@ -1246,17 +2033,29 @@ function emitList(def: ModuleDef, entity: EntityDef, fields: NormalizedField[]):
 
 const NAV_ICON = 'Layers';
 
-function emitNav(def: ModuleDef): EmitFile | null {
+function emitNav(def: ModuleDef, workflows: Workflow[] = []): EmitFile | null {
   if (!def.nav) return null;
 
-  const items = def.nav.items
-    .map(
+  // A workflow's diagram page gets an auto-appended nav item — roles = the
+  // sorted union of its transitions' roles (anyone who can ever act on the
+  // workflow may look at its map).
+  const workflowItems = workflows.map((wf) => {
+    const wfKebab = kebabCase(pascalCase(wf.name));
+    const roles = [...new Set(wf.transitions.flatMap((t) => t.roles))].sort();
+    return `    { id: 'workflows/${wfKebab}', label: '${label(wf.name)}', icon: ${NAV_ICON}, path: '/${def.name}/workflows/${wfKebab}', roles: [${roles
+      .map((r) => `'${r}'`)
+      .join(', ')}] },`;
+  });
+
+  const items = [
+    ...def.nav.items.map(
       (item) =>
         `    { id: '${item.to}', label: '${item.label}', icon: ${NAV_ICON}, path: '/${def.name}/${item.to}', roles: [${item.roles
           .map((r) => `'${r}'`)
           .join(', ')}] },`,
-    )
-    .join('\n');
+    ),
+    ...workflowItems,
+  ].join('\n');
 
   const contents =
     `import { ${NAV_ICON} } from 'lucide-react';\n` +
@@ -1309,16 +2108,21 @@ function emitRouteWrapper(def: ModuleDef, entity: EntityDef): EmitFile {
  * create/edit wiring at all), `<entity>-list.tsx`, the route wrapper — and
  * finally `<name>.nav.ts` (only if `def.nav` is set).
  */
-export function emitWeb(def: ModuleDef): EmitFile[] {
+export function emitWeb(def: ModuleDef, workflows: Workflow[] = []): EmitFile[] {
   const entities = normalizeEntities(def);
   const exposed = entities.filter(({ entity }) => entity.expose !== 'none');
+  const workflowBySubject = new Map(workflows.map((wf) => [wf.subject, wf]));
 
-  const files: EmitFile[] = [emitSchema(def, entities), emitApiClient(def, entities), emitHooks(def, entities)];
+  const files: EmitFile[] = [
+    emitSchema(def, entities, workflows),
+    emitApiClient(def, entities, workflows),
+    emitHooks(def, entities, workflows),
+  ];
 
   if (anyMoneyFieldInUi(entities)) files.push(emitMoney(def));
 
   for (const { entity, fields } of exposed) {
-    files.push(emitColumns(def, entity, fields));
+    files.push(emitColumns(def, entity, fields, workflowBySubject.get(entity.model)));
     // A `readonly` entity (no `create`/`update` op) gets no form: nothing to
     // submit, and its `ui.form` is typically empty/absent (the pilot's
     // `Category`), which would otherwise emit a form whose `toForm()` can't
@@ -1330,7 +2134,17 @@ export function emitWeb(def: ModuleDef): EmitFile[] {
     files.push(emitRouteWrapper(def, entity));
   }
 
-  const nav = emitNav(def);
+  // Workflow surface, after the entity files, in declaration order.
+  if (workflows.length > 0) files.push(emitWorkflowDiagramShared());
+  for (const wf of workflows) {
+    files.push(emitWorkflowMachineWeb(def, wf));
+    files.push(emitWorkflowActions(def, wf));
+    files.push(emitWorkflowTransitionDialog(def, wf));
+    files.push(emitWorkflowHistoryDialog(def, wf));
+    files.push(emitWorkflowDiagramPage(def, wf));
+  }
+
+  const nav = emitNav(def, workflows);
   if (nav) files.push(nav);
 
   return files;

@@ -33,6 +33,7 @@ import { emitApi } from './emit/api';
 import { emitPrisma } from './emit/prisma';
 import { emitScaffolds } from './emit/scaffold';
 import { emitWeb } from './emit/web';
+import { loadWorkflows, normalizeWorkflows, validateWorkflows } from './workflow';
 import { writeOutputs } from './writer';
 import type { WriteOutputsResult } from './writer';
 
@@ -107,15 +108,32 @@ export async function generate(name: string, opts: GenerateOptions = {}): Promis
   const def = await loadDef(name);
   validateDef(def);
 
-  const files: EmitFile[] = [emitPrisma(def), ...emitApi(def), ...emitWeb(def), ...emitScaffolds(def)];
+  // Workflows are a second, optional input: auto-detected next to the def
+  // (`<name>.workflow.json`), validated fail-fast like the def itself. With
+  // no workflow file, `workflows` is `[]` and every emitter's output is
+  // byte-identical to the pre-workflow generator (zero-diff guarantee held).
+  const doc = loadWorkflows(name);
+  const workflowWarnings = doc ? validateWorkflows(def, doc) : [];
+  const workflows = doc ? normalizeWorkflows(doc) : [];
+
+  const files: EmitFile[] = [
+    emitPrisma(def, workflows),
+    ...emitApi(def, workflows),
+    ...emitWeb(def, workflows),
+    ...emitScaffolds(def, workflows),
+  ];
 
   const byPath = new Map<string, EmitFile>();
   for (const file of files) byPath.set(file.path, file);
 
-  return writeOutputs([...byPath.values()], {
+  const result = writeOutputs([...byPath.values()], {
     root: opts.root ?? APPS,
     moduleName: def.name,
     check: opts.check,
     force: opts.force,
   });
+  // Validation warnings (dead-end states, unknown roles) ride the existing
+  // warned channel the CLI already prints — they never fail the run.
+  result.warned.unshift(...workflowWarnings.map((w) => `workflow: ${w}`));
+  return result;
 }
