@@ -188,9 +188,11 @@ function renderEntitySchemaBlock(entity: EntityDef, fields: NormalizedField[]): 
   // generics unified (z.coerce.date's input≠output type otherwise breaks them).
   // The response schema (fullLines below) keeps z.coerce.date() → a real Date.
   const createLines = fields.map((nf) =>
-    nf.type === 'date' || nf.type === 'datetime'
-      ? `${nf.name}: z.string()${nf.optional ? '.nullish()' : ''}`
-      : fieldRegistry[nf.type].zod(nf),
+    nf.type === 'time'
+      ? `${nf.name}: z.string().regex(/^([01]\\d|2[0-3]):[0-5]\\d$/)${nf.optional ? '.nullish()' : ''}`
+      : nf.type === 'date' || nf.type === 'datetime'
+        ? `${nf.name}: z.string()${nf.optional ? '.nullish()' : ''}`
+        : fieldRegistry[nf.type].zod(nf),
   );
 
   const relationLines = fields
@@ -761,6 +763,7 @@ function defaultLiteral(nf: NormalizedField): string {
     case 'text':
     case 'date':
     case 'datetime':
+    case 'time':
       return nf.default !== undefined ? JSON.stringify(String(nf.default)) : `''`;
     case 'int':
     case 'money':
@@ -854,6 +857,16 @@ function renderFormFieldBlock(nf: NormalizedField): string {
         `                </FormItem>\n` +
         `              )} />`
       );
+    case 'time':
+      return (
+        `              <FormField control={form.control} name="${nf.name}" render={({ field }) => (\n` +
+        `                <FormItem>\n` +
+        `                  <FormLabel>${fieldLabel}</FormLabel>\n` +
+        `                  <FormControl><Input type="time" {...field} value={field.value ?? ''} /></FormControl>\n` +
+        `                  <FormMessage />\n` +
+        `                </FormItem>\n` +
+        `              )} />`
+      );
     case 'enum': {
       const values = nf.values ?? [];
       const items = values
@@ -910,7 +923,7 @@ function emitForm(def: ModuleDef, entity: EntityDef, fields: NormalizedField[]):
     .filter((nf): nf is NormalizedField => !!nf);
   const relationFields = formFields.filter((nf) => nf.type === 'relation' && nf.relation);
 
-  const usesInput = formFields.some((nf) => (['string', 'int', 'date', 'datetime'] as const).includes(nf.type as never));
+  const usesInput = formFields.some((nf) => (['string', 'int', 'date', 'datetime', 'time'] as const).includes(nf.type as never));
   const usesTextarea = formFields.some((nf) => nf.type === 'text');
   const usesMoney = formFields.some((nf) => nf.type === 'money');
   const usesSwitch = formFields.some((nf) => nf.type === 'boolean');
@@ -929,6 +942,11 @@ function emitForm(def: ModuleDef, entity: EntityDef, fields: NormalizedField[]):
       // response holds a Date; the create schema holds a string (write-schema
       // note in renderEntitySchemaBlock) — convert to YYYY-MM-DD for the input.
       return `    ${key}: ${entityVar}?.${key} ? new Date(${entityVar}.${key}).toISOString().slice(0, 10) : '',`;
+    }
+    if (nf.type === 'time') {
+      // response holds a Date on a dummy 1970-01-01 — the HH:mm slice is what
+      // <input type="time"> expects.
+      return `    ${key}: ${entityVar}?.${key} ? new Date(${entityVar}.${key}).toISOString().slice(11, 16) : '',`;
     }
     return `    ${key}: ${entityVar}?.${key} ?? ${defaultLiteral(nf)},`;
   });

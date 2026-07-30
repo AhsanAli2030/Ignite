@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { applyIdentity, revertIdentity, applyRole, revertRole } from '../src/codemod/prisma';
 import type { IdentityPin } from '../src/types';
 
-const AUTH = '/Users/mac/work/ar/CodeCraftStarter/apps/api/prisma/schema/auth.prisma';
+const AUTH = new URL('../../../apps/api/prisma/schema/auth.prisma', import.meta.url).pathname;
 
 let failures = 0;
 function check(label: string, ok: boolean): void {

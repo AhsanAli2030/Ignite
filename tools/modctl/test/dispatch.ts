@@ -15,7 +15,7 @@ import { join, dirname } from 'node:path';
 import { applyPins, revertPins } from '../src/codemod';
 import { manifest } from '../../../template/modules/ecommerce.config';
 
-const REPO = '/Users/mac/work/ar/CodeCraftStarter';
+const REPO = new URL('../../..', import.meta.url).pathname.replace(/\/$/, '');
 const SRC_APPS = join(REPO, 'apps');
 const MIRROR = join(REPO, 'tools/modctl/test/.tmp-apps');
 

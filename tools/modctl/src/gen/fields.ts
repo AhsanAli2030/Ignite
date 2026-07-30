@@ -108,6 +108,7 @@ const FIELD_TYPES: readonly FieldType[] = [
   'boolean',
   'date',
   'datetime',
+  'time',
   'enum',
   'relation',
 ];
@@ -133,6 +134,10 @@ function coerceDefault(name: string, type: FieldType, raw: string): unknown {
       if (raw === 'true') return true;
       if (raw === 'false') return false;
       throw new Error(`field "${name}": default "${raw}" is not a valid boolean (expected "true" or "false")`);
+    case 'time':
+      // A time default would need @default on a DateTime @db.Time column —
+      // Prisma has no literal for that. No def needs one; fail loudly.
+      throw new Error(`field "${name}": time fields do not support defaults`);
     default:
       // string/text/date/datetime — kept as the raw shorthand text; enum/relation
       // never reach here (normalizeShorthand rejects them before parsing a default).
@@ -352,6 +357,8 @@ function prismaDefault(nf: NormalizedField): string {
       return String(nf.default).toLowerCase() === 'now'
         ? ' @default(now())'
         : ` @default(${JSON.stringify(String(nf.default))})`;
+    case 'time':
+      throw new Error(`field "${nf.name}": time fields do not support defaults`);
     default:
       return ` @default(${JSON.stringify(String(nf.default))})`;
   }
@@ -465,6 +472,28 @@ const datetimeField: FieldFragments = {
     `${dateCell(nf, 'toLocaleString')} }`,
 };
 
+/** A time column's cell: the response holds a Date (Prisma `@db.Time(0)`)
+ *  whose date part is a dummy — display only the HH:mm slice. Optional
+ *  fields render an em dash when absent, matching `dateCell`. */
+function timeCell(nf: NormalizedField): string {
+  const value = `row.original.${nf.name}`;
+  return nf.optional
+    ? `${value} ? new Date(${value}).toISOString().slice(11, 16) : '—'`
+    : `new Date(${value}).toISOString().slice(11, 16)`;
+}
+
+/** time = time-of-day. DB: `DateTime @db.Time(0)`; write wire: "HH:mm" string
+ *  (the schema emitters' createLines override); response: a Date whose date
+ *  part is a dummy 1970-01-01 (the service's dataValueExpr conversion). */
+const timeField: FieldFragments = {
+  prisma: (nf) => `${nf.name}  DateTime${opt(nf)} @db.Time(0)${attrs(nf)}`,
+  zod: (nf) => `${nf.name}: z.coerce.date()${zopt(nf)}`,
+  tsType: (nf) => `${nf.name}: Date${topt(nf)}`,
+  formControl: (nf) => `<Input type="time" name="${nf.name}" label="${label(nf.name)}" />`,
+  column: (nf) =>
+    `{ accessorKey: '${nf.name}', ${sortableHeader(nf)}, cell: ({ row }) => ${timeCell(nf)} }`,
+};
+
 function assertEnum(nf: NormalizedField): asserts nf is NormalizedField & { values: string[] } {
   if (!nf.values || nf.values.length === 0) {
     throw new Error(`field "${nf.name}": enum fragment requires "values" — did it skip normalizeField?`);
@@ -546,6 +575,7 @@ export const fieldRegistry: Record<FieldType, FieldFragments> = {
   boolean: booleanField,
   date: dateField,
   datetime: datetimeField,
+  time: timeField,
   enum: enumField,
   relation: relationField,
 };

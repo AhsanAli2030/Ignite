@@ -30,7 +30,9 @@ import { z } from 'zod';
  *  offers autocomplete on the well-known values without rejecting a future role. */
 export type Access = 'ADMIN' | 'USER' | 'public' | (string & {});
 
-/** The 9 field types the generator knows how to project (spec's field-type table). */
+/** The 10 field types the generator knows how to project (spec's field-type
+ *  table, plus `time` — a time-of-day added for shift-style schedules:
+ *  `DateTime @db.Time(0)` in Prisma, "HH:mm" string on the write wire). */
 export type FieldType =
   | 'string'
   | 'text'
@@ -39,6 +41,7 @@ export type FieldType =
   | 'boolean'
   | 'date'
   | 'datetime'
+  | 'time'
   | 'enum'
   | 'relation';
 
@@ -118,7 +121,7 @@ export interface EmitFile {
 // site; `loadDef` returns an `unknown`-shaped dynamic import at runtime).
 // ---------------------------------------------------------------------------
 
-const FIELD_TYPES = ['string', 'text', 'int', 'money', 'boolean', 'date', 'datetime', 'enum', 'relation'] as const;
+const FIELD_TYPES = ['string', 'text', 'int', 'money', 'boolean', 'date', 'datetime', 'time', 'enum', 'relation'] as const;
 
 const ON_DELETE_VALUES = ['Cascade', 'Restrict', 'SetNull', 'NoAction'] as const;
 

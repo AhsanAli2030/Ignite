@@ -17,7 +17,7 @@ import { applyNav, revertNav } from '../src/codemod/nav';
 import { applySeed, revertSeed } from '../src/codemod/seed';
 import type { SourceFile } from 'ts-morph';
 
-const ROOT = '/Users/mac/work/ar/CodeCraftStarter';
+const ROOT = new URL('../../..', import.meta.url).pathname.replace(/\/$/, '');
 const TMP = `${ROOT}/tools/modctl/test/.tmp`;
 mkdirSync(TMP, { recursive: true });
 

@@ -13,7 +13,7 @@ import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync } from 'node
 import { join } from 'node:path';
 import { copyFiles } from '../src/copy';
 
-const REPO = '/Users/mac/work/ar/CodeCraftStarter';
+const REPO = new URL('../../..', import.meta.url).pathname.replace(/\/$/, '');
 const TMP = join(REPO, 'tools/modctl/test/.tmp-ensure-sync');
 const FROM = join(TMP, 'from');
 const TO = join(TMP, 'to');

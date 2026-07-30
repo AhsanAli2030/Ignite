@@ -86,6 +86,12 @@ function dataFieldKey(nf: NormalizedField): string {
  *  `new Date(undefined)` is Invalid Date (a Prisma 500 at runtime, first hit
  *  live by todo's `dueDate`). Optional dates therefore null-guard. */
 function dataValueExpr(nf: NormalizedField, key: string): string {
+  if (nf.type === 'time') {
+    // "HH:mm" wire string -> a Date on a dummy 1970-01-01, matching what
+    // Prisma's `@db.Time(0)` stores/returns (only the time part persists).
+    const wrap = 'new Date(`1970-01-01T${dto.' + key + '}:00.000Z`)';
+    return nf.optional ? `dto.${key} != null ? ${wrap} : null` : wrap;
+  }
   if (nf.type !== 'date' && nf.type !== 'datetime') return `dto.${key}`;
   return nf.optional ? `dto.${key} != null ? new Date(dto.${key}) : null` : `new Date(dto.${key})`;
 }
@@ -242,11 +248,14 @@ function renderEntitySchemaBlock(entity: EntityDef, fields: NormalizedField[]): 
   // Write schemas (Create/Update) represent date/datetime as ISO strings — what a
   // native <input type="date"> yields, and it keeps react-hook-form's resolver
   // generics unified (z.coerce.date's input≠output type otherwise breaks them).
+  // `time` is an "HH:mm" string (what <input type="time"> yields), regex-guarded.
   // The response schema (fullLines below) keeps z.coerce.date() → a real Date.
   const createLines = fields.map((nf) =>
-    nf.type === 'date' || nf.type === 'datetime'
-      ? `${nf.name}: z.string()${nf.optional ? '.nullish()' : ''}`
-      : fieldRegistry[nf.type].zod(nf),
+    nf.type === 'time'
+      ? `${nf.name}: z.string().regex(/^([01]\\d|2[0-3]):[0-5]\\d$/)${nf.optional ? '.nullish()' : ''}`
+      : nf.type === 'date' || nf.type === 'datetime'
+        ? `${nf.name}: z.string()${nf.optional ? '.nullish()' : ''}`
+        : fieldRegistry[nf.type].zod(nf),
   );
 
   // Response-only: alongside each relation's `<name>Id` FK line already in
