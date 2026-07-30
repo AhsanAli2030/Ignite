@@ -110,16 +110,18 @@ export interface DailyStatusResult {
 }
 ```
 
-Precedence, evaluated in order:
+**D10 (amendment, found while file-mapping for the plan):** leave is *already* representable today via `AttendanceRecord` rows typed `LEAVE_FULL`/`LEAVE_HALF`/`LEAVE_SHORT`/`PROBATION_LEAVE_*` — the existing `bucketOf()` classifies all of these as bucket `'leave'`, distinct from `'office'`/`'home'`/`'break'`. This predates and is independent of the new `LeaveRequest` table (D1), which represents a forward-looking request/approval, not a retroactively-entered record. Both must count as leave. Precedence, evaluated in order:
 
-1. `calendarDay.holidayName` set → **Holiday**. Punches that day, if any, still contribute to `workedMinutes` underneath — the status label doesn't discard the underlying data.
+1. `calendarDay.holidayName` set → **Holiday**. Records that day, if any, still contribute to `workedMinutes` underneath — the status label doesn't discard the underlying data.
 2. `calendarDay.isWorkingDay === false` and no holiday → **Weekly-Off**.
-3. `onApprovedLeave` and no punches that day → **On Leave**. (A day with both approved leave and a punch is not disambiguated by this minimal table — see §5 risk.)
-4. No punches, cutoff not yet passed (D7) → `pending: true`, `status: null`.
-5. No punches, cutoff passed → **Absent**.
-6. Has punches → `workedMinutes` via the existing `attendedMinutes()` helper; `overtimeMinutes = max(0, workedMinutes - minimumMinutes)` (unapproved, D4); then:
-   - No shift configured → required minutes = `committedDailyMinutes ?? 480` (the same 480-minute/8-hour default `attendance.compute.ts`'s existing `requiredMinutes()` already uses, kept consistent rather than inventing a second default). **Present** if `workedMinutes` meets that; else **Half-Day**; `dataQuality: 'no-shift-configured'`; Late is never reported in this branch (no start time to compare against).
-   - Shift configured: let `earliestCheckIn` = the minimum `checkIn` across that day's `records` (the day's first arrival, regardless of how many in/out segments follow). `earliestCheckIn > shiftStart + graceMinutes` → **Late**; else `workedMinutes < halfDayThresholdMinutes` → **Half-Day**; else **Present**.
+3. No `AttendanceRecord` rows that day, and `onApprovedLeave` (from the new `LeaveRequest` table) → **On Leave**.
+4. No `AttendanceRecord` rows, no approved leave, cutoff not yet passed (D7) → `pending: true`, `status: null`.
+5. No `AttendanceRecord` rows, no approved leave, cutoff passed → **Absent**.
+6. Has `AttendanceRecord` rows that day → compute `workedMinutes` via the existing `attendedMinutes()` helper (`'office'`/`'home'` buckets only) and `leaveMinutes` the same way but filtered to bucket `'leave'` (D10). `overtimeMinutes = max(0, workedMinutes - minimumMinutes)` (unapproved, D4). Then:
+   - `workedMinutes === 0` and `leaveMinutes > 0` (a pure leave day entered as records, e.g. `LEAVE_FULL`) → **On Leave**. This takes priority over the branches below — a day with zero attended minutes is never labeled Half-Day just because a leave-typed record happens to exist.
+   - Otherwise (some worked minutes, whether or not `leaveMinutes` is also &gt; 0 — a half-day-leave-plus-partial-work day resolves purely on worked minutes, which already produces the right label; pro-rating required-minutes down for the leave portion is a refinement left for sub-project D, not attempted here):
+     - No shift configured → required minutes = `committedDailyMinutes ?? 480` (the same 480-minute/8-hour default `attendance.compute.ts`'s existing `requiredMinutes()` already uses, kept consistent rather than inventing a second default). **Present** if `workedMinutes` meets that; else **Half-Day**; `dataQuality: 'no-shift-configured'`; Late is never reported in this branch (no start time to compare against).
+     - Shift configured: let `earliestCheckIn` = the minimum `checkIn` across that day's `records` (the day's first arrival, regardless of how many in/out segments follow). `earliestCheckIn > shiftStart + graceMinutes` → **Late**; else `workedMinutes < halfDayThresholdMinutes` → **Half-Day**; else **Present**.
 
 ---
 
@@ -137,7 +139,7 @@ Precedence, evaluated in order:
 ## 5. Risks / verify-during-implementation
 
 - **Policy-change retroactivity.** Because computation is on-demand (D2) and always reads the *current* `Shift` row, editing a shift's grace period today changes the computed status for *past* dates too when queried — which conflicts with the PRD's "policy changes apply prospectively only, never recalculate locked periods" (FR-035/046). There is no pay-period lock yet (that's sub-project F). Accepted as a **known, temporary gap** until F exists to snapshot/freeze; not solved here to avoid building policy-versioning machinery before anything needs it.
-- **Leave + punch on the same day.** The minimal `LeaveRequest` table has no half-day flag, so a day that's partially worked and partially on leave resolves to whichever the precedence table picks (punches present → status 6, not On-Leave) rather than a blended result. Sub-project D's half-day leave support will need to revisit this precedence rule, not just add a column.
+- **Leave + work on the same day.** A day that's partially worked and partially on leave (D10: a mixed `LEAVE_HALF` + `OFFICE` day, already present in the seed data) resolves purely on worked minutes against the shift's thresholds — it is not pro-rated down for the leave portion, so it may land as Half-Day when a more precise system would say "half-day, and the other half was approved leave specifically." Sub-project D's half-day leave support may want to revisit this, not just add a column.
 - **Query cost at scale.** On-demand computation over a wide date range × many employees (HR's org-wide dashboard, sub-project E) is N×M joins per request. Fine at the PRD's stated scale (NFR-02: ~3,000 employees); worth revisiting only if it's actually slow.
 - **`no-shift-configured` employees.** Until every employee has a shift assigned (sub-project A's rollout concern, not this spec's), a meaningful fraction of results may carry the degraded flag. Acceptable for now since it's surfaced, not hidden.
 
@@ -145,7 +147,7 @@ Precedence, evaluated in order:
 
 ## 6. Acceptance
 
-- `GET /apis/v1/attendance/status?employeeId=&from=&to=` returns a correct status for each date in the existing seeded attendance data, matching the precedence table in §3 by inspection (holiday day → Holiday even if punched; weekly-off day → Weekly-Off; a late punch beyond grace → Late; a short day → Half-Day; a day with neither punch nor leave, in the past → Absent; today, before cutoff, no punch → `pending: true`).
+- `GET /apis/v1/attendance/status?employeeId=&from=&to=` returns a correct status for each date in the existing seeded attendance data, matching the precedence table in §3 by inspection: a holiday day → Holiday even if punched; a weekly-off day → Weekly-Off; a full `LEAVE_FULL`/`PROBATION_LEAVE_FULL` day (seed mode 0) → On Leave, not Half-Day; a half-leave-plus-office day (seed mode 5) → Half-Day or Present per worked minutes; a late punch beyond grace → Late; a day with neither records nor approved leave, in the past → Absent; today, before cutoff, no records → `pending: true`.
 - Non-admin requests are scoped to their own `employeeId` regardless of the query param (same guarantee `records.service.ts` already provides).
 - `Shift` and `LeaveRequest` migrate cleanly via `prisma db push` alongside the existing three models; no changes to `Employee`/`AttendanceRecord`/`CalendarDay` shapes beyond the new `shiftId` column.
 - The self-check script (D9) runs and passes for every row in the precedence table.
