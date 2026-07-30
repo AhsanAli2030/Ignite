@@ -1,0 +1,58 @@
+// Attendance module — employee roster, attendance records, and the
+// working-day calendar. No @@map: attendance.sql.ts's raw SQL references
+// these table/column names (AttendanceRecord, checkIn, checkOut, …) directly,
+// so the literal Prisma names must stay exactly as the source module used them.
+
+model Employee {
+  id                    String    @id @default(cuid())
+  userId                String    @unique
+  user                  User      @relation(fields: [userId], references: [id])
+  name                  String
+  joinedOn              DateTime? @db.Date
+  confirmedOn           DateTime? @db.Date
+  committedDailyMinutes Int?
+  timezone              String
+  active                Boolean   @default(true)
+  attendanceRecords     AttendanceRecord[]
+  @@index([userId])
+}
+
+enum AttendanceType {
+  OFFICE
+  HOME
+  BREAK
+  HOLIDAY
+  LEAVE_FULL
+  LEAVE_HALF
+  LEAVE_SHORT
+  PROBATION_LEAVE_FULL
+  PROBATION_LEAVE_HALF
+  PROBATION_LEAVE_SHORT
+}
+
+model AttendanceRecord {
+  id          String         @id @default(cuid())
+  employeeId  String
+  employee    Employee       @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  date        DateTime       @db.Date
+  checkIn     DateTime
+  checkOut    DateTime
+  type        AttendanceType
+  description String?        @db.Text
+  originTz    String
+  createdById String
+  updatedById String?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  @@index([employeeId, date])
+  @@index([date])
+}
+
+model CalendarDay {
+  date            DateTime @id @db.Date
+  isWorkingDay    Boolean
+  expectedMinutes Int?
+  holidayName     String?
+  updatedById     String
+  updatedAt       DateTime @updatedAt
+}
