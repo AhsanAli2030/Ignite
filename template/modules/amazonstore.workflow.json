@@ -97,11 +97,12 @@
               "filter": { "state": ["PENDING", "PAID", "PACKING"] }
             },
             {
-              "type": "table",
+              "type": "cards",
               "entity": "ProductReview",
               "title": "Reviews awaiting moderation",
               "filter": { "state": ["PENDING"] },
-              "fields": ["product", "customer", "rating", "title"]
+              "titleField": "title",
+              "fields": ["product", "customer", "rating", "submittedAt"]
             },
             { "type": "stats", "workflow": "reviewModeration", "title": "Reviews" }
           ]
@@ -109,8 +110,37 @@
         {
           "roles": "USER",
           "blocks": [
-            { "type": "table", "entity": "Product", "title": "Catalog" },
+            {
+              "type": "cards",
+              "entity": "Product",
+              "title": "Catalog",
+              "titleField": "title",
+              "fields": ["category", "brand", "status"]
+            },
             { "type": "diagram", "workflow": "orderFulfillment" }
+          ]
+        }
+      ]
+    },
+    {
+      "route": "catalog",
+      "nav": { "label": "Catalog" },
+      "variants": [
+        {
+          "roles": "ADMIN|USER",
+          "blocks": [
+            {
+              "type": "cards",
+              "entity": "Product",
+              "titleField": "title",
+              "fields": ["category", "brand", "status", "isFeatured"]
+            },
+            {
+              "type": "table",
+              "entity": "ProductVariant",
+              "title": "Variants & prices",
+              "fields": ["sku", "product", "variantName", "priceCents", "stock"]
+            }
           ]
         }
       ]

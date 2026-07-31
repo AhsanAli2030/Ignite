@@ -385,7 +385,7 @@ const ENUM_BADGE_COLORS = [
   'bg-danger-soft text-danger',
 ];
 
-function enumColorMapLiteral(values: string[]): string {
+export function enumColorMapLiteral(values: string[]): string {
   const entries = values.map((v, i) => `${JSON.stringify(v)}: '${ENUM_BADGE_COLORS[i % ENUM_BADGE_COLORS.length]}'`);
   return `{ ${entries.join(', ')} }`;
 }

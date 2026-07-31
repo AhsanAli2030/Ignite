@@ -292,21 +292,17 @@ export const amazonstore: ModuleDef = {
       seams: ['statusLabel'],
     },
   ],
+  // Deliberately few nav items — every entity page still exists by URL, but
+  // the nav carries only the surfaces a person works in daily (plus the
+  // auto-appended Dashboard/Catalog views and workflow diagrams).
   nav: {
     section: 'Amazon Store',
     items: [
       { label: 'Products', to: 'product', roles: ['ADMIN', 'USER'] },
-      { label: 'Variants', to: 'product-variant', roles: ['ADMIN', 'USER'] },
-      { label: 'Categories', to: 'category', roles: ['ADMIN', 'USER'] },
-      { label: 'Brands', to: 'brand', roles: ['ADMIN', 'USER'] },
-      { label: 'Inventory', to: 'inventory-level', roles: ['ADMIN'] },
-      { label: 'Warehouses', to: 'warehouse', roles: ['ADMIN'] },
       { label: 'Orders', to: 'order', roles: ['ADMIN'] },
-      { label: 'Order Items', to: 'order-item', roles: ['ADMIN'] },
       { label: 'Shipments', to: 'shipment', roles: ['ADMIN'] },
-      { label: 'Customers', to: 'customer', roles: ['ADMIN'] },
-      { label: 'Addresses', to: 'address', roles: ['ADMIN'] },
       { label: 'Reviews', to: 'product-review', roles: ['ADMIN'] },
+      { label: 'Customers', to: 'customer', roles: ['ADMIN'] },
     ],
   },
   seed: true,

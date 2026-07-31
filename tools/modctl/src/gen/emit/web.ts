@@ -89,11 +89,13 @@
  */
 import type { Access, EntityDef, EmitFile, ModuleDef, NormalizedField } from '../def';
 import {
+  enumColorMapLiteral,
   fieldRegistry,
   label,
   sortableHeader,
   labelFieldsOf,
   labelJoin,
+  labelJoinNullable,
   normalizeEntityFields,
   pascalCase,
   relationStubColumns,
@@ -2408,19 +2410,52 @@ export function StatTiles({ items }: { items: { label: string; value: number; co
   return { path: 'web/src/components/views/view-blocks.tsx', contents, shared: true };
 }
 
+/** A card's `<dd>` value expression for one field — the card-grid analogue
+ *  of `fieldRegistry[*].column`, kept inline-simple (no component imports). */
+function cardValueExpr(nf: NormalizedField): string {
+  const v = `row.${nf.name}`;
+  switch (nf.type) {
+    case 'relation':
+      return labelJoinNullable(labelFieldsOf(nf), v);
+    case 'money':
+      return nf.optional ? `${v} != null ? \`$\${(${v} / 100).toFixed(2)}\` : '—'` : `\`$\${(${v} / 100).toFixed(2)}\``;
+    case 'date':
+      return nf.optional ? `${v} ? new Date(${v}).toLocaleDateString() : '—'` : `new Date(${v}).toLocaleDateString()`;
+    case 'datetime':
+      return nf.optional ? `${v} ? new Date(${v}).toLocaleString() : '—'` : `new Date(${v}).toLocaleString()`;
+    case 'time':
+      return nf.optional
+        ? `${v} ? new Date(${v}).toISOString().slice(11, 16) : '—'`
+        : `new Date(${v}).toISOString().slice(11, 16)`;
+    case 'boolean':
+      return `${v} ? 'Yes' : 'No'`;
+    default:
+      return nf.optional ? `${v} ?? '—'` : v;
+  }
+}
+
 function renderViewVariant(
   def: ModuleDef,
   title: string,
   variant: View['variants'][number],
   vi: number,
   listVariantEntities: Set<string>,
+  workflowBySubject: Map<string, Workflow>,
 ): string {
   const q = (s: string) => `'${s}'`;
-  const tables = variant.blocks.filter((b) => b.type === 'table');
-  const wfsUsed = [...new Set(variant.blocks.filter((b) => b.type !== 'table').map((b) => b.workflow as string))];
-  const entitiesUsed = [...new Set(tables.map((b) => b.entity as string))];
+  const entityBlocks = variant.blocks.filter((b) => b.type === 'table' || b.type === 'cards');
+  const wfsUsed = [
+    ...new Set(variant.blocks.filter((b) => b.type === 'stats' || b.type === 'diagram').map((b) => b.workflow as string)),
+  ];
+  const entitiesUsed = [...new Set(entityBlocks.map((b) => b.entity as string))];
   const needsOwn = variant.blocks.some((b) => b.scope === 'own');
-  const needsRolesForCols = entitiesUsed.some((e) => listVariantEntities.has(e));
+  const needsRolesForCols = variant.blocks.some(
+    (b) => b.type === 'table' && listVariantEntities.has(b.entity as string),
+  );
+
+  const labels = resolveRelationLabels(def);
+  const normalizedOf = (model: string) =>
+    normalizeEntityFields(def.entities.find((e) => e.model === model) as EntityDef, labels);
 
   const lines: string[] = [];
   lines.push(`function Variant${vi}() {`);
@@ -2430,7 +2465,7 @@ function renderViewVariant(
   for (const e of entitiesUsed) lines.push(`  const ${lowerFirst(e)}Page = use${e}List({ limit: 100 });`);
 
   variant.blocks.forEach((b, bi) => {
-    if (b.type !== 'table') return;
+    if (b.type !== 'table' && b.type !== 'cards') return;
     const src = `${lowerFirst(b.entity as string)}Page`;
     const filters = [
       ...(b.filter?.state ? [`.filter((row) => [${b.filter.state.map(q).join(', ')}].includes(row.state))`] : []),
@@ -2438,6 +2473,7 @@ function renderViewVariant(
     ].join('');
     const rowDeps = [`${src}.data`, ...(b.scope === 'own' ? ['user?.id'] : [])];
     lines.push(`  const rows${bi} = useMemo(() => (${src}.data?.data ?? [])${filters}, [${rowDeps.join(', ')}]);`);
+    if (b.type !== 'table') return;
     const colArgs = [
       ...(listVariantEntities.has(b.entity as string) ? ['roles'] : []),
       ...(b.fields ? [`fields: [${b.fields.map(q).join(', ')}]`] : []),
@@ -2475,6 +2511,48 @@ function renderViewVariant(
         `          <DataTable columns={columns${bi}} data={rows${bi}} loading={${lowerFirst(b.entity as string)}Page.isLoading} searchPlaceholder="Search…" />`,
       );
       lines.push(`        </section>`);
+    } else if (b.type === 'cards') {
+      const nfs = normalizedOf(b.entity as string);
+      const byName = new Map(nfs.map((nf) => [nf.name, nf]));
+      const entityDef = def.entities.find((e) => e.model === b.entity) as EntityDef;
+      const titleField = b.titleField ?? pickDisplayField(nfs)?.name ?? 'id';
+      const bodyFields = (b.fields ?? entityDef.ui?.list ?? [])
+        .filter((n) => n !== titleField)
+        .map((n) => byName.get(n))
+        .filter((nf): nf is NormalizedField => !!nf);
+      const wf = workflowBySubject.get(b.entity as string);
+      const stateBadge = wf
+        ? `                  <Badge className={cn('border-transparent', (${enumColorMapLiteral(wf.states)} as Record<string, string>)[row.state])}>{row.state}</Badge>\n`
+        : '';
+      const src = `${lowerFirst(b.entity as string)}Page`;
+      lines.push(`        <section className="space-y-2">`);
+      lines.push(
+        `          <h2 className="text-sm font-medium text-foreground">${b.title ?? pluralize(label(b.entity as string))}</h2>`,
+      );
+      lines.push(`          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">`);
+      lines.push(`            {rows${bi}.map((row) => (`);
+      lines.push(`              <div key={row.id} className="rounded-lg border border-border bg-card p-4 shadow-[var(--shadow-sm)]">`);
+      lines.push(`                <div className="flex items-start justify-between gap-2">`);
+      lines.push(`                  <p className="min-w-0 truncate font-medium text-foreground">{row.${titleField}}</p>`);
+      if (stateBadge) lines.push(stateBadge.trimEnd());
+      lines.push(`                </div>`);
+      if (bodyFields.length > 0) {
+        lines.push(`                <dl className="mt-3 space-y-1.5 text-sm">`);
+        for (const nf of bodyFields) {
+          lines.push(`                  <div className="flex items-baseline justify-between gap-3">`);
+          lines.push(`                    <dt className="shrink-0 text-muted-foreground">${label(nf.name)}</dt>`);
+          lines.push(`                    <dd className="min-w-0 truncate text-right text-foreground">{${cardValueExpr(nf)}}</dd>`);
+          lines.push(`                  </div>`);
+        }
+        lines.push(`                </dl>`);
+      }
+      lines.push(`              </div>`);
+      lines.push(`            ))}`);
+      lines.push(`          </div>`);
+      lines.push(`          {rows${bi}.length === 0 && !${src}.isLoading && (`);
+      lines.push(`            <p className="text-sm text-muted-foreground">Nothing here yet.</p>`);
+      lines.push(`          )}`);
+      lines.push(`        </section>`);
     } else {
       lines.push(`        <section className="h-[480px] overflow-hidden rounded-lg border border-border">`);
       lines.push(
@@ -2490,20 +2568,32 @@ function renderViewVariant(
   return lines.join('\n');
 }
 
-function emitViewPage(def: ModuleDef, view: View, listVariantEntities: Set<string>): EmitFile {
+function emitViewPage(
+  def: ModuleDef,
+  view: View,
+  listVariantEntities: Set<string>,
+  workflowBySubject: Map<string, Workflow>,
+): EmitFile {
   const q = (s: string) => `'${s}'`;
   const title = view.nav?.label ?? label(view.route);
 
   const usedEntities = new Set<string>();
+  const tableEntities = new Set<string>();
   const usedWorkflows = new Set<string>();
   let anyTable = false;
   let anyStats = false;
   let anyDiagram = false;
+  let anyStateCard = false;
   for (const variant of view.variants) {
     for (const b of variant.blocks) {
-      if (b.type === 'table') {
-        anyTable = true;
+      if (b.type === 'table' || b.type === 'cards') {
         usedEntities.add(b.entity as string);
+        if (b.type === 'table') {
+          anyTable = true;
+          tableEntities.add(b.entity as string);
+        } else if (workflowBySubject.has(b.entity as string)) {
+          anyStateCard = true;
+        }
       } else {
         usedWorkflows.add(b.workflow as string);
         if (b.type === 'stats') anyStats = true;
@@ -2515,14 +2605,16 @@ function emitViewPage(def: ModuleDef, view: View, listVariantEntities: Set<strin
   const importLines = [
     `'use client';`,
     ``,
-    ...(anyTable ? [`import { useMemo } from 'react';`] : []),
+    ...(usedEntities.size > 0 ? [`import { useMemo } from 'react';`] : []),
     `import { PageHeader } from '@/components/common';`,
     ...(anyTable ? [`import { DataTable } from '@/components/data-table';`] : []),
+    ...(anyStateCard ? [`import { Badge } from '@/components/ui/badge';`] : []),
     ...(anyStats ? [`import { STATE_TEXT_COLORS, StatTiles } from '@/components/views/view-blocks';`] : []),
     ...(anyDiagram ? [`import { WorkflowDiagram } from '@/components/workflow/workflow-diagram';`] : []),
     `import { useAuthStore } from '@/lib/stores';`,
+    ...(anyStateCard ? [`import { cn } from '@/lib/utils';`] : []),
   ];
-  for (const model of [...usedEntities].sort()) {
+  for (const model of [...tableEntities].sort()) {
     importLines.push(`import { get${model}Columns } from '@/modules/${def.name}/${kebabCase(model)}.columns';`);
   }
   const hookNames = [
@@ -2552,7 +2644,7 @@ function emitViewPage(def: ModuleDef, view: View, listVariantEntities: Set<strin
   ].join('\n');
 
   const variantFns = view.variants
-    .map((variant, vi) => renderViewVariant(def, title, variant, vi, listVariantEntities))
+    .map((variant, vi) => renderViewVariant(def, title, variant, vi, listVariantEntities, workflowBySubject))
     .join('\n\n');
 
   const contents =
@@ -2725,7 +2817,7 @@ export function emitWeb(
   if (presentation.views.length > 0) files.push(emitViewBlocksShared());
   const listVariantEntities = new Set(listVariantsByEntity.keys());
   for (const view of presentation.views) {
-    files.push(emitViewPage(def, view, listVariantEntities));
+    files.push(emitViewPage(def, view, listVariantEntities, workflowBySubject));
   }
 
   const nav = emitNav(def, workflows, presentation.views);

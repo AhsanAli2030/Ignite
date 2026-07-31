@@ -1,5 +1,7 @@
-@import 'tailwindcss';
-@import 'tw-animate-css';
+/* source(): pin Tailwind's class scanning to this app — with turbopack.root at
+   the monorepo root, bare auto-detection would sweep the whole repo. */
+@import 'tailwindcss' source('../..');
+@import './tw-animate.css';
 
 @custom-variant dark (&:is(.dark *));
 

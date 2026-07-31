@@ -79,17 +79,22 @@ export interface UiVariantDef {
 }
 
 /** One block of a view variant (Layer 3). `stats`/`diagram` reference a
- *  workflow of this doc; `table` references an exposed entity of the def. */
+ *  workflow of this doc; `table` and `cards` reference an exposed entity of
+ *  the def (`cards` renders the same rows as a card grid instead of a
+ *  DataTable). */
 export interface ViewBlockDef {
-  type: 'stats' | 'table' | 'diagram';
+  type: 'stats' | 'table' | 'diagram' | 'cards';
   workflow?: string;
   entity?: string;
   title?: string;
-  /** table — column subset (same vocabulary as a ui variant's `list`). */
+  /** table/cards — field subset (same vocabulary as a ui variant's `list`). */
   fields?: string[];
-  /** table — client-side over the fetched page (documented ceiling). */
+  /** cards — the field used as each card's heading (defaults to the entity's
+   *  name/title/first-string field). */
+  titleField?: string;
+  /** table/cards — client-side over the fetched page (documented ceiling). */
   filter?: { state?: string[] };
-  /** table — only rows the signed-in user created (entity must be audited). */
+  /** table/cards — only rows the signed-in user created (entity must be audited). */
   scope?: 'own';
 }
 
@@ -187,11 +192,12 @@ const UiVariantSchema = z.strictObject({
 });
 
 const ViewBlockSchema = z.strictObject({
-  type: z.enum(['stats', 'table', 'diagram']),
+  type: z.enum(['stats', 'table', 'diagram', 'cards']),
   workflow: z.string().min(1).optional(),
   entity: z.string().min(1).optional(),
   title: z.string().min(1).optional(),
   fields: z.array(z.string().min(1)).min(1).optional(),
+  titleField: z.string().min(1).optional(),
   filter: z.strictObject({ state: z.array(z.string().min(1)).min(1).optional() }).optional(),
   scope: z.literal('own').optional(),
 });
@@ -563,14 +569,17 @@ export function validateWorkflows(def: ModuleDef, doc: WorkflowDoc): string[] {
           if (!workflowNames.has(block.workflow)) {
             throw new Error(`${bAt}.workflow: "${block.workflow}" is not a workflow of this doc`);
           }
-          if (block.entity || block.fields || block.filter || block.scope) {
+          if (block.entity || block.fields || block.filter || block.scope || block.titleField) {
             throw new Error(`${bAt}: a ${block.type} block only takes "workflow" and "title"`);
           }
           return;
         }
-        // table
-        if (!block.entity) throw new Error(`${bAt}: a table block requires "entity"`);
-        if (block.workflow) throw new Error(`${bAt}: a table block takes "entity", not "workflow"`);
+        // table / cards — same entity-backed checks
+        if (!block.entity) throw new Error(`${bAt}: a ${block.type} block requires "entity"`);
+        if (block.workflow) throw new Error(`${bAt}: a ${block.type} block takes "entity", not "workflow"`);
+        if (block.titleField && block.type !== 'cards') {
+          throw new Error(`${bAt}.titleField: only a cards block takes a titleField`);
+        }
         const entity = entityByModel.get(block.entity);
         if (!entity) throw new Error(`${bAt}.entity: "${block.entity}" is not a model of this def`);
         if (entity.expose === 'none') throw new Error(`${bAt}.entity: "${block.entity}" is expose:'none' — no list endpoint`);
@@ -589,6 +598,9 @@ export function validateWorkflows(def: ModuleDef, doc: WorkflowDoc): string[] {
           if (f === 'state') throw new Error(`${bAt}.fields[${fi}]: "state" is auto-appended — remove it`);
           if (!fieldNames.has(f)) throw new Error(`${bAt}.fields[${fi}]: "${f}" is not a field of "${block.entity}"`);
         });
+        if (block.titleField && !fieldNames.has(block.titleField)) {
+          throw new Error(`${bAt}.titleField: "${block.titleField}" is not a field of "${block.entity}"`);
+        }
         if (block.filter?.state) {
           const wf = (doc.workflows ?? []).find((w) => w.subject === block.entity);
           if (!wf) throw new Error(`${bAt}.filter.state: "${block.entity}" is not a workflow subject — no state to filter`);
