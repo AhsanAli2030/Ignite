@@ -97,7 +97,9 @@ export const clinic: ModuleDef = {
         scheduledAt: 'datetime',
         durationMinutes: 'int=30',
         appointmentType: { values: ['CONSULTATION', 'FOLLOW_UP', 'PROCEDURE', 'SCREENING', 'EMERGENCY'] },
-        status: { values: ['SCHEDULED', 'CHECKED_IN', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED', 'NO_SHOW'] },
+        // Appointment lifecycle is a WORKFLOW (clinic.workflow.json's
+        // appointmentFlow) — the generated `state` column replaces the old
+        // authored status enum.
         reason: 'string',
         notes: 'text?',
         patient: { relation: 'Patient', onDelete: 'Cascade' },
@@ -105,7 +107,7 @@ export const clinic: ModuleDef = {
       },
       api: { list: 'ADMIN', detail: 'ADMIN', create: 'ADMIN', update: 'ADMIN', delete: 'ADMIN' },
       ui: {
-        list: ['scheduledAt', 'patient', 'doctor', 'appointmentType', 'reason', 'status'],
+        list: ['scheduledAt', 'patient', 'doctor', 'appointmentType', 'reason'],
         form: [
           'scheduledAt',
           'durationMinutes',
@@ -113,7 +115,6 @@ export const clinic: ModuleDef = {
           'doctor',
           'appointmentType',
           'reason',
-          'status',
           'notes',
         ],
       },

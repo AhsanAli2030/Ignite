@@ -1,0 +1,75 @@
+{
+  "workflows": [
+    {
+      "name": "appointmentFlow",
+      "subject": "Appointment",
+      "initial": "SCHEDULED",
+      "states": ["SCHEDULED", "CHECKED_IN", "IN_PROGRESS", "COMPLETED", "CANCELLED", "NO_SHOW"],
+      "final": ["COMPLETED", "CANCELLED", "NO_SHOW"],
+      "transitions": [
+        {
+          "action": "checkIn",
+          "from": "SCHEDULED",
+          "to": "CHECKED_IN",
+          "roles": "ADMIN",
+          "guard": "Reject check-in more than 30 minutes before scheduledAt."
+        },
+        {
+          "action": "begin",
+          "from": "CHECKED_IN",
+          "to": "IN_PROGRESS",
+          "roles": "ADMIN"
+        },
+        {
+          "action": "complete",
+          "from": "IN_PROGRESS",
+          "to": "COMPLETED",
+          "roles": "ADMIN",
+          "effect": "Leave a pointer note for any prescriptions issued during the visit."
+        },
+        {
+          "action": "cancel",
+          "from": ["SCHEDULED", "CHECKED_IN"],
+          "to": "CANCELLED",
+          "roles": "ADMIN",
+          "guard": "Require a note with the cancellation reason."
+        },
+        {
+          "action": "markNoShow",
+          "from": "SCHEDULED",
+          "to": "NO_SHOW",
+          "roles": "ADMIN",
+          "guard": "Reject before scheduledAt plus a 15-minute grace period."
+        }
+      ]
+    }
+  ],
+  "views": [
+    {
+      "route": "front-desk",
+      "nav": { "label": "Front Desk" },
+      "variants": [
+        {
+          "roles": "ADMIN",
+          "blocks": [
+            { "type": "stats", "workflow": "appointmentFlow" },
+            {
+              "type": "cards",
+              "entity": "Appointment",
+              "title": "Waiting room",
+              "titleField": "reason",
+              "filter": { "state": ["CHECKED_IN", "IN_PROGRESS"] },
+              "fields": ["patient", "doctor", "scheduledAt", "appointmentType"]
+            },
+            {
+              "type": "table",
+              "entity": "Appointment",
+              "title": "Today's schedule",
+              "filter": { "state": ["SCHEDULED"] }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

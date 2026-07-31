@@ -88,7 +88,9 @@ export const factory: ModuleDef = {
         completedQty: 'int=0',
         rejectedQty: 'int=0',
         priority: { values: ['LOW', 'NORMAL', 'HIGH', 'URGENT'] },
-        status: { values: ['PLANNED', 'RELEASED', 'IN_PROGRESS', 'ON_HOLD', 'COMPLETED', 'CANCELLED'] },
+        // WorkOrder lifecycle is a WORKFLOW (factory.workflow.json's
+        // workOrderFlow) — the generated `state` column replaces the old
+        // authored status enum (incl. the ON_HOLD ⇄ IN_PROGRESS loop).
         // Plain string on purpose: buyers and purchase orders are a separate
         // module, and modelling them here drags commercial scope in.
         buyerName: 'string',
@@ -98,20 +100,19 @@ export const factory: ModuleDef = {
       },
       api: { list: 'ADMIN|USER', detail: 'ADMIN|USER', create: 'ADMIN', update: 'ADMIN', delete: 'ADMIN' },
       ui: {
-        list: ['orderNumber', 'style', 'quantity', 'completedQty', 'status', 'priority', 'dueDate'],
+        list: ['orderNumber', 'style', 'quantity', 'completedQty', 'priority', 'dueDate'],
         form: [
           'orderNumber',
           'style',
           'quantity',
           'buyerName',
           'priority',
-          'status',
           'plannedStart',
           'dueDate',
           'notes',
         ],
       },
-      seams: ['completedQtyLabel', 'statusLabel'],
+      seams: ['completedQtyLabel'],
     },
     {
       model: 'ProductionStep',

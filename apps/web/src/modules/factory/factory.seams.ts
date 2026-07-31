@@ -40,18 +40,20 @@ export function completedQtyLabel(workOrder: {
   completedQty: number;
   quantity: number;
   dueDate: string | Date;
-  status: string;
+  // The workOrderFlow workflow's generated state column (was the authored
+  // `status` enum before factory.workflow.json took the lifecycle over).
+  state: string;
 }): Labelled {
   const { completedQty, quantity } = workOrder;
   const pct = quantity > 0 ? Math.round((completedQty / quantity) * 100) : 0;
   const text = `${completedQty} / ${quantity} · ${pct}%`;
 
-  if (workOrder.status === 'CANCELLED') return { text, tone: 'outline' };
+  if (workOrder.state === 'CANCELLED') return { text, tone: 'outline' };
 
   // A closed order is never an alarm. It can legitimately finish under its
   // target quantity — the shortfall is rejected units, not lateness — so
   // COMPLETED must be checked before the ratio and before the due date.
-  if (workOrder.status === 'COMPLETED') return { text, tone: 'default' };
+  if (workOrder.state === 'COMPLETED') return { text, tone: 'default' };
   if (completedQty >= quantity && quantity > 0) return { text, tone: 'default' };
 
   const due = new Date(workOrder.dueDate);

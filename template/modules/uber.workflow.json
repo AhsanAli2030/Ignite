@@ -1,0 +1,69 @@
+{
+  "workflows": [
+    {
+      "name": "tripLifecycle",
+      "subject": "Trip",
+      "initial": "REQUESTED",
+      "states": ["REQUESTED", "ACCEPTED", "IN_PROGRESS", "COMPLETED", "CANCELLED"],
+      "final": ["COMPLETED", "CANCELLED"],
+      "transitions": [
+        {
+          "action": "accept",
+          "from": "REQUESTED",
+          "to": "ACCEPTED",
+          "roles": "ADMIN",
+          "guard": "Require an assigned driver whose status is ACTIVE."
+        },
+        {
+          "action": "start",
+          "from": "ACCEPTED",
+          "to": "IN_PROGRESS",
+          "roles": "ADMIN",
+          "effect": "Stamp startedAt with the current time."
+        },
+        {
+          "action": "complete",
+          "from": "IN_PROGRESS",
+          "to": "COMPLETED",
+          "roles": "ADMIN",
+          "guard": "Require actualFareCents to be set.",
+          "effect": "Stamp completedAt and increment the driver's totalTrips."
+        },
+        {
+          "action": "cancel",
+          "from": ["REQUESTED", "ACCEPTED"],
+          "to": "CANCELLED",
+          "roles": "ADMIN",
+          "guard": "Require a note with the cancellation reason."
+        }
+      ]
+    }
+  ],
+  "views": [
+    {
+      "route": "dispatch",
+      "nav": { "label": "Dispatch" },
+      "variants": [
+        {
+          "roles": "ADMIN",
+          "blocks": [
+            { "type": "stats", "workflow": "tripLifecycle" },
+            {
+              "type": "table",
+              "entity": "Trip",
+              "title": "Live board",
+              "filter": { "state": ["REQUESTED", "ACCEPTED", "IN_PROGRESS"] }
+            },
+            {
+              "type": "cards",
+              "entity": "Driver",
+              "title": "Drivers",
+              "titleField": "name",
+              "fields": ["phone", "vehicleModel", "status", "totalTrips"]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

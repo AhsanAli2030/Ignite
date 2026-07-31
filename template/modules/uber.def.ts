@@ -48,7 +48,8 @@ export const uber: ModuleDef = {
         dropoffLongitude: 'string',
         estimatedFareCents: 'money',
         actualFareCents: 'money?',
-        status: { values: ['REQUESTED', 'ACCEPTED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'] },
+        // Trip lifecycle is a WORKFLOW (uber.workflow.json's tripLifecycle) —
+        // the generated `state` column replaces the old authored status enum.
         requestedAt: 'datetime',
         startedAt: 'datetime?',
         completedAt: 'datetime?',
@@ -64,10 +65,10 @@ export const uber: ModuleDef = {
         delete: 'ADMIN',
       },
       ui: {
-        list: ['pickupLocation', 'dropoffLocation', 'estimatedFareCents', 'status', 'requestedAt', 'driver'],
-        form: ['pickupLocation', 'pickupLatitude', 'pickupLongitude', 'dropoffLocation', 'dropoffLatitude', 'dropoffLongitude', 'estimatedFareCents', 'status', 'driver'],
+        list: ['pickupLocation', 'dropoffLocation', 'estimatedFareCents', 'requestedAt', 'driver'],
+        form: ['pickupLocation', 'pickupLatitude', 'pickupLongitude', 'dropoffLocation', 'dropoffLatitude', 'dropoffLongitude', 'estimatedFareCents', 'requestedAt', 'driver'],
       },
-      seams: ['tripStatus', 'tripDuration'],
+      seams: ['tripDuration'],
     },
     {
       model: 'Promotion',
