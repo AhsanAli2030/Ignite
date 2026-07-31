@@ -681,6 +681,15 @@ function emitWorkflowController(def: ModuleDef, wf: Workflow, subjectEntity: Ent
     `    return this.${serviceVar}.legal(id, user);\n` +
     `  }`;
 
+  // Two literal segments so it can never collide with the subject
+  // controller's single-segment ':id' route on the same base path.
+  const countsMethod =
+    `  ${accessDecorator(allRoles.join('|'))}\n` +
+    `  @Get('workflow/counts')\n` +
+    `  counts() {\n` +
+    `    return this.${serviceVar}.counts();\n` +
+    `  }`;
+
   const historyMethod =
     `  ${historyDecorator}\n` +
     `  @Get(':id/history')\n` +
@@ -698,7 +707,7 @@ function emitWorkflowController(def: ModuleDef, wf: Workflow, subjectEntity: Ent
     `@Controller('${basePath}')\n` +
     `export class ${wfPascal}Controller {\n` +
     `  constructor(private ${serviceVar}: ${wfPascal}Service) {}\n\n` +
-    `${[...transitionMethods, legalMethod, historyMethod].join('\n\n')}\n` +
+    `${[...transitionMethods, legalMethod, countsMethod, historyMethod].join('\n\n')}\n` +
     `}\n`;
 
   return { path: `api/src/${def.name}/${wfKebab}.controller.ts`, contents };
@@ -783,6 +792,13 @@ function emitWorkflowService(def: ModuleDef, wf: Workflow): EmitFile {
     `    return ${machineVar}.transitions\n` +
     `      .filter((t) => (t.from as readonly string[]).includes(row.state) && (t.roles as readonly string[]).includes(actor.role))\n` +
     `      .map((t) => ({ action: t.action, to: t.to }));\n` +
+    `  }\n\n` +
+    `  /** Live record count per state — the diagram's per-state badges. */\n` +
+    `  async counts(): Promise<Record<${wfPascal}State, number>> {\n` +
+    `    const rows = await this.prisma.${accessor}.groupBy({ by: ['state'], _count: { _all: true } });\n` +
+    `    const out = Object.fromEntries(${machineVar}.states.map((s) => [s, 0])) as Record<${wfPascal}State, number>;\n` +
+    `    for (const r of rows) out[r.state] += r._count._all;\n` +
+    `    return out;\n` +
     `  }\n\n` +
     `  history(id: string) {\n` +
     `    return this.prisma.${transitionAccessor}.findMany({\n` +

@@ -382,6 +382,7 @@ function emitApiClient(def: ModuleDef, entities: NormalizedEntity[], workflows: 
         '    apiClient.post<' + wf.subject + 'Dto>(`' + path + '/${id}/transition/${action}`, body),\n' +
         `  legal: (id: string) =>\n` +
         '    apiClient.get<{ action: ' + wfPascal + 'Action; to: ' + wfPascal + 'State }[]>(`' + path + '/${id}/transitions`),\n' +
+        `  counts: () => apiClient.get<Record<${wfPascal}State, number>>('${path}/workflow/counts'),\n` +
         '  history: (id: string) => apiClient.get<' + wfPascal + 'HistoryEntry[]>(`' + path + '/${id}/history`),\n' +
         `};`,
     );
@@ -546,6 +547,15 @@ function emitHooks(def: ModuleDef, entities: NormalizedEntity[], workflows: Work
         `    queryKey: ['${def.name}', '${wf.name}', 'history', id],\n` +
         `    queryFn: () => ${wf.name}Api.history(id),\n` +
         `    enabled: enabled && !!id,\n` +
+        `  });\n` +
+        `}`,
+    );
+    blocks.push(
+      `export function use${wfPascal}Counts() {\n` +
+        `  return useQuery({\n` +
+        `    queryKey: ['${def.name}', '${wf.name}', 'counts'],\n` +
+        `    queryFn: () => ${wf.name}Api.counts(),\n` +
+        `    staleTime: 30_000,\n` +
         `  });\n` +
         `}`,
     );
@@ -1631,7 +1641,7 @@ import {
   useReactFlow,
 } from '@xyflow/react';
 import ELK from 'elkjs/lib/elk.bundled.js';
-import { Loader2, Maximize2 } from 'lucide-react';
+import { Loader2, Maximize2, ShieldCheck, Zap } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -1669,6 +1679,10 @@ const STATE_COLORS = [
   'bg-danger-soft text-danger',
 ];
 
+/** Role dot colors — assigned to the machine's roles in sorted order, so the
+ *  same role gets the same dot on every edge chip, the legend, and the lens. */
+const ROLE_COLORS = ['bg-primary', 'bg-info', 'bg-success', 'bg-warning', 'bg-danger'];
+
 function titleCase(camel: string): string {
   const spaced = camel.replace(/([a-z0-9])([A-Z])/g, '$1 $2');
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
@@ -1689,6 +1703,10 @@ interface StateNodeData extends Record<string, unknown> {
   colorClass: string;
   isInitial: boolean;
   isFinal: boolean;
+  /** Live record count for this state (absent until the counts query lands). */
+  count?: number;
+  dimmed?: boolean;
+  focused?: boolean;
 }
 
 type StateNodeType = Node<StateNodeData, 'state'>;
@@ -1697,13 +1715,20 @@ function StateNode({ data }: NodeProps<StateNodeType>) {
   return (
     <div
       className={cn(
-        'flex h-10 w-full items-center justify-center rounded-full border px-4 font-mono text-xs font-semibold shadow-[var(--shadow-sm)]',
+        'relative flex h-10 w-full items-center justify-center rounded-full border px-4 font-mono text-xs font-semibold shadow-[var(--shadow-sm)] transition-opacity',
         data.colorClass,
         data.isInitial ? 'border-primary' : 'border-transparent',
         data.isFinal && 'border-current border-dashed',
+        data.focused && 'ring-2 ring-primary/40',
+        data.dimmed && 'opacity-20',
       )}
     >
       {data.state}
+      {data.count !== undefined && (
+        <span className="absolute -right-2 -top-2 rounded-full border border-border bg-card px-1.5 font-mono text-[10px] leading-4 text-muted-foreground shadow-[var(--shadow-sm)]">
+          {data.count}
+        </span>
+      )}
       <Handle type="target" position={Position.Top} className="!h-2 !w-2 !border-0 !bg-transparent" />
       <Handle type="source" position={Position.Bottom} className="!h-2 !w-2 !border-0 !bg-transparent" />
     </div>
@@ -1714,7 +1739,11 @@ function StateNode({ data }: NodeProps<StateNodeType>) {
 
 interface TransitionEdgeData extends Record<string, unknown> {
   action: string;
-  hasContract: boolean;
+  hasGuard: boolean;
+  hasEffect: boolean;
+  /** One resolved ROLE_COLORS class per allowed role, in sorted-role order. */
+  roleDots: string[];
+  dimmed: boolean;
   selected: boolean;
   onSelect: () => void;
 }
@@ -1734,26 +1763,37 @@ function TransitionEdge({ sourceX, sourceY, targetX, targetY, sourcePosition, ta
 
   return (
     <>
-      <path
-        className="react-flow__edge-path"
-        d={path}
-        fill="none"
-        stroke={color}
-        strokeWidth={d.selected ? 2 : 1.5}
-        markerEnd={markerEnd}
-      />
+      <g opacity={d.dimmed ? 0.15 : 1} style={{ transition: 'opacity .16s ease' }}>
+        <path
+          className="react-flow__edge-path"
+          d={path}
+          fill="none"
+          stroke={color}
+          strokeWidth={d.selected ? 2 : 1.5}
+          markerEnd={markerEnd}
+        />
+      </g>
       <EdgeLabelRenderer>
         <button
           type="button"
           onClick={d.onSelect}
           className={cn(
-            'pointer-events-auto absolute rounded-md border bg-card px-2 py-0.5 font-mono text-[10px] shadow-[var(--shadow-sm)] transition-colors',
+            'pointer-events-auto absolute inline-flex items-center gap-1.5 rounded-md border bg-card px-2 py-0.5 font-mono text-[10px] shadow-[var(--shadow-sm)] transition-all',
             d.selected ? 'border-primary text-primary' : 'border-border text-muted-foreground hover:text-foreground',
+            d.dimmed && 'opacity-30',
           )}
           style={{ transform: \`translate(-50%, -50%) translate(\${labelX}px, \${labelY}px)\` }}
         >
           {d.action}
-          {d.hasContract && <span className="ml-1 text-warning">●</span>}
+          {d.hasGuard && <ShieldCheck className="h-3 w-3 text-warning" />}
+          {d.hasEffect && <Zap className="h-3 w-3 text-info" />}
+          {d.roleDots.length > 0 && (
+            <span className="inline-flex items-center gap-0.5">
+              {d.roleDots.map((dot, i) => (
+                <span key={i} className={cn('h-1.5 w-1.5 rounded-full', dot)} />
+              ))}
+            </span>
+          )}
         </button>
       </EdgeLabelRenderer>
     </>
@@ -1794,14 +1834,37 @@ function pillSize(state: string): { width: number; height: number } {
 const nodeTypes = { state: StateNode };
 const edgeTypes = { transition: TransitionEdge };
 
-function Canvas({ machine, moduleName }: { machine: WorkflowMachine; moduleName: string }) {
+type Selection = { kind: 'transition'; action: string } | { kind: 'state'; state: string } | null;
+
+interface CanvasProps {
+  machine: WorkflowMachine;
+  moduleName: string;
+  /** Live record count per state (e.g. from the generated counts endpoint). */
+  counts?: Record<string, number>;
+}
+
+function Canvas({ machine, moduleName, counts }: CanvasProps) {
   const rf = useReactFlow();
   const { resolvedTheme } = useTheme();
   const mounted = useMounted();
   const [nodes, setNodes, onNodesChange] = useNodesState<StateNodeType>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
   const [loading, setLoading] = React.useState(true);
-  const [selectedAction, setSelectedAction] = React.useState<string | null>(null);
+  const [selection, setSelection] = React.useState<Selection>(null);
+  const [roleLens, setRoleLens] = React.useState<string | null>(null);
+
+  const roles = React.useMemo(
+    () => [...new Set(machine.transitions.flatMap((t) => [...t.roles]))].sort(),
+    [machine],
+  );
+  const roleDotByRole = React.useMemo(
+    () => new Map(roles.map((r, i) => [r, ROLE_COLORS[i % ROLE_COLORS.length]])),
+    [roles],
+  );
+  const transitionByAction = React.useMemo(
+    () => new Map(machine.transitions.map((t) => [t.action, t])),
+    [machine],
+  );
 
   React.useEffect(() => {
     let cancelled = false;
@@ -1852,7 +1915,10 @@ function Canvas({ machine, moduleName }: { machine: WorkflowMachine; moduleName:
           markerEnd: { type: MarkerType.ArrowClosed },
           data: {
             action: e.transition.action,
-            hasContract: !!(e.transition.guard || e.transition.effect),
+            hasGuard: !!e.transition.guard,
+            hasEffect: !!e.transition.effect,
+            roleDots: [...e.transition.roles].sort().map((r) => roleDotByRole.get(r) ?? 'bg-muted-foreground'),
+            dimmed: false,
             selected: false,
             onSelect: () => {},
           },
@@ -1864,35 +1930,80 @@ function Canvas({ machine, moduleName }: { machine: WorkflowMachine; moduleName:
     return () => {
       cancelled = true;
     };
-  }, [machine, rf, setNodes, setEdges]);
+  }, [machine, rf, setNodes, setEdges, roleDotByRole]);
 
-  // Overlay selection onto the laid-out edges without re-running layout.
+  // The states a lensed role can touch (source or target of one of its
+  // transitions) — everything else dims, showing that role's reachable map.
+  const lensStates = React.useMemo(() => {
+    if (!roleLens) return null;
+    const s = new Set<string>();
+    for (const t of machine.transitions) {
+      if (!t.roles.includes(roleLens)) continue;
+      for (const from of t.from) s.add(from);
+      s.add(t.to);
+    }
+    return s;
+  }, [machine, roleLens]);
+
+  // Overlay selection/lens/counts onto the laid-out graph without re-layout.
+  const displayNodes = React.useMemo(
+    () =>
+      nodes.map((n) => ({
+        ...n,
+        data: {
+          ...n.data,
+          count: counts?.[n.id],
+          dimmed: lensStates ? !lensStates.has(n.id) : false,
+          focused: selection?.kind === 'state' && selection.state === n.id,
+        },
+      })),
+    [nodes, counts, lensStates, selection],
+  );
   const displayEdges = React.useMemo(
     () =>
       edges.map((e) => {
         const action = (e.data as TransitionEdgeData).action;
+        const t = transitionByAction.get(action);
         return {
           ...e,
-          data: { ...e.data, selected: action === selectedAction, onSelect: () => setSelectedAction(action) },
+          data: {
+            ...e.data,
+            dimmed: !!roleLens && !!t && !t.roles.includes(roleLens),
+            selected: selection?.kind === 'transition' && selection.action === action,
+            onSelect: () => setSelection({ kind: 'transition', action }),
+          },
         };
       }),
-    [edges, selectedAction],
+    [edges, selection, roleLens, transitionByAction],
   );
 
-  const selected = selectedAction ? machine.transitions.find((t) => t.action === selectedAction) ?? null : null;
+  const selectedTransition =
+    selection?.kind === 'transition' ? transitionByAction.get(selection.action) ?? null : null;
+  const selectedState = selection?.kind === 'state' ? selection.state : null;
+  const outgoing = selectedState ? machine.transitions.filter((t) => t.from.includes(selectedState)) : [];
+  const incoming = selectedState ? machine.transitions.filter((t) => t.to === selectedState) : [];
   const seamsFile = \`api/src/\${moduleName}/\${kebabCase(machine.name)}.seams.ts\`;
+
+  const roleBadges = (transitionRoles: readonly string[]) => (
+    <span className="inline-flex items-center gap-0.5">
+      {[...transitionRoles].sort().map((r) => (
+        <span key={r} className={cn('h-1.5 w-1.5 rounded-full', roleDotByRole.get(r))} />
+      ))}
+    </span>
+  );
 
   return (
     <div className="relative h-full min-h-0">
       <ReactFlow
-        nodes={nodes}
+        nodes={displayNodes}
         edges={displayEdges}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
-        onEdgeClick={(_e, edge) => setSelectedAction((edge.data as TransitionEdgeData).action)}
-        onPaneClick={() => setSelectedAction(null)}
+        onNodeClick={(_e, node) => setSelection({ kind: 'state', state: node.id })}
+        onEdgeClick={(_e, edge) => setSelection({ kind: 'transition', action: (edge.data as TransitionEdgeData).action })}
+        onPaneClick={() => setSelection(null)}
         minZoom={0.2}
         maxZoom={2.5}
         fitView
@@ -1908,11 +2019,40 @@ function Canvas({ machine, moduleName }: { machine: WorkflowMachine; moduleName:
 
       {/* floating toolbar */}
       <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-3">
-        <div className="pointer-events-auto rounded-lg border border-border bg-card px-3 py-1.5 shadow-[var(--shadow-sm)]">
-          <p className="text-xs font-medium text-foreground">{titleCase(machine.name)}</p>
-          <p className="font-mono text-[10px] text-muted-foreground">
-            {machine.subject} · {machine.states.length} states · {machine.transitions.length} transitions
-          </p>
+        <div className="pointer-events-auto flex items-center gap-3">
+          <div className="rounded-lg border border-border bg-card px-3 py-1.5 shadow-[var(--shadow-sm)]">
+            <p className="text-xs font-medium text-foreground">{titleCase(machine.name)}</p>
+            <p className="font-mono text-[10px] text-muted-foreground">
+              {machine.subject} · {machine.states.length} states · {machine.transitions.length} transitions
+            </p>
+          </div>
+          {/* role lens: dim everything the picked role can't do */}
+          <div className="flex items-center gap-1 rounded-lg border border-border bg-card p-1 shadow-[var(--shadow-sm)]">
+            <button
+              type="button"
+              onClick={() => setRoleLens(null)}
+              className={cn(
+                'rounded-md px-3 py-1 text-xs font-medium transition-colors',
+                roleLens === null ? 'bg-primary-soft text-primary' : 'text-muted-foreground hover:text-foreground',
+              )}
+            >
+              All
+            </button>
+            {roles.map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => setRoleLens(roleLens === r ? null : r)}
+                className={cn(
+                  'flex items-center gap-1.5 rounded-md px-3 py-1 font-mono text-xs font-medium transition-colors',
+                  roleLens === r ? 'bg-primary-soft text-primary' : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                <span className={cn('h-1.5 w-1.5 rounded-full', roleDotByRole.get(r))} />
+                {r}
+              </button>
+            ))}
+          </div>
         </div>
         <Button
           variant="outline"
@@ -1925,24 +2065,45 @@ function Canvas({ machine, moduleName }: { machine: WorkflowMachine; moduleName:
         </Button>
       </div>
 
+      {/* legend */}
+      <div className="pointer-events-none absolute bottom-3 right-3 flex flex-col gap-1 rounded-lg border border-border bg-card px-3 py-2 font-mono text-[10px] text-muted-foreground shadow-[var(--shadow-sm)]">
+        <span className="flex items-center gap-1.5">
+          <span className="h-3 w-6 shrink-0 rounded-full border border-primary" /> initial
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="h-3 w-6 shrink-0 rounded-full border border-dashed border-muted-foreground" /> final
+        </span>
+        <span className="flex items-center gap-1.5">
+          <ShieldCheck className="h-3 w-3 shrink-0 text-warning" /> guard
+        </span>
+        <span className="flex items-center gap-1.5">
+          <Zap className="h-3 w-3 shrink-0 text-info" /> effect
+        </span>
+        {roles.map((r) => (
+          <span key={r} className="flex items-center gap-1.5">
+            <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', roleDotByRole.get(r))} /> {r}
+          </span>
+        ))}
+      </div>
+
       {loading && (
         <div className="absolute inset-0 flex items-center justify-center bg-background/40 backdrop-blur-sm">
           <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
         </div>
       )}
 
-      <Sheet open={!!selected} onOpenChange={(o) => !o && setSelectedAction(null)}>
+      <Sheet open={!!(selectedTransition || selectedState)} onOpenChange={(o) => !o && setSelection(null)}>
         <SheetContent side="right" className="w-[380px] overflow-y-auto sm:max-w-[380px]">
-          {selected && (
+          {selectedTransition && (
             <>
               <SheetHeader className="space-y-2">
-                <SheetTitle className="font-mono text-lg">{titleCase(selected.action)}</SheetTitle>
+                <SheetTitle className="font-mono text-lg">{titleCase(selectedTransition.action)}</SheetTitle>
                 <div className="flex flex-wrap items-center gap-1.5 text-sm">
-                  {selected.from.map((s) => (
+                  {selectedTransition.from.map((s) => (
                     <Badge key={s} variant="outline" className="font-mono text-[10px]">{s}</Badge>
                   ))}
                   <span className="text-muted-foreground">→</span>
-                  <Badge variant="outline" className="font-mono text-[10px]">{selected.to}</Badge>
+                  <Badge variant="outline" className="font-mono text-[10px]">{selectedTransition.to}</Badge>
                 </div>
               </SheetHeader>
 
@@ -1950,38 +2111,110 @@ function Canvas({ machine, moduleName }: { machine: WorkflowMachine; moduleName:
                 <div>
                   <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Roles</p>
                   <div className="flex flex-wrap gap-1.5">
-                    {selected.roles.map((r) => (
-                      <Badge key={r} variant="secondary" className="font-mono text-[10px]">{r}</Badge>
+                    {selectedTransition.roles.map((r) => (
+                      <Badge key={r} variant="secondary" className="gap-1.5 font-mono text-[10px]">
+                        <span className={cn('h-1.5 w-1.5 rounded-full', roleDotByRole.get(r))} />
+                        {r}
+                      </Badge>
                     ))}
                   </div>
                 </div>
 
-                {selected.guard && (
+                {selectedTransition.guard && (
                   <div>
-                    <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Guard</p>
-                    <p className="text-sm text-foreground">{selected.guard}</p>
+                    <p className="mb-2 flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+                      <ShieldCheck className="h-3 w-3 text-warning" /> Guard
+                    </p>
+                    <p className="text-sm text-foreground">{selectedTransition.guard}</p>
                     <p className="mt-2 font-mono text-[11px] text-muted-foreground">
-                      {stubName('guard', selected.action)}() — {seamsFile}
+                      {stubName('guard', selectedTransition.action)}() — {seamsFile}
                     </p>
                   </div>
                 )}
 
-                {selected.effect && (
+                {selectedTransition.effect && (
                   <div>
-                    <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Effect</p>
-                    <p className="text-sm text-foreground">{selected.effect}</p>
+                    <p className="mb-2 flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+                      <Zap className="h-3 w-3 text-info" /> Effect
+                    </p>
+                    <p className="text-sm text-foreground">{selectedTransition.effect}</p>
                     <p className="mt-2 font-mono text-[11px] text-muted-foreground">
-                      {stubName('effect', selected.action)}() — {seamsFile}
+                      {stubName('effect', selectedTransition.action)}() — {seamsFile}
                     </p>
                   </div>
                 )}
 
-                {!selected.guard && !selected.effect && (
+                {!selectedTransition.guard && !selectedTransition.effect && (
                   <>
                     <Separator />
                     <p className="text-sm text-muted-foreground">No guard or effect — a pure state change.</p>
                   </>
                 )}
+              </div>
+            </>
+          )}
+
+          {selectedState && (
+            <>
+              <SheetHeader className="space-y-2">
+                <SheetTitle className="font-mono text-lg">{selectedState}</SheetTitle>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {selectedState === machine.initial && (
+                    <Badge variant="outline" className="font-mono text-[10px]">initial</Badge>
+                  )}
+                  {machine.final.includes(selectedState) && (
+                    <Badge variant="outline" className="border-dashed font-mono text-[10px]">final</Badge>
+                  )}
+                  {counts?.[selectedState] !== undefined && (
+                    <Badge variant="secondary" className="font-mono text-[10px]">
+                      {counts[selectedState]} record{counts[selectedState] === 1 ? '' : 's'}
+                    </Badge>
+                  )}
+                </div>
+              </SheetHeader>
+
+              <div className="mt-6 space-y-6 px-4 pb-6">
+                <div>
+                  <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+                    Outgoing · {outgoing.length}
+                  </p>
+                  {outgoing.length === 0 && <p className="text-sm text-muted-foreground">None — terminal state.</p>}
+                  {outgoing.map((t) => (
+                    <button
+                      key={t.action}
+                      type="button"
+                      onClick={() => setSelection({ kind: 'transition', action: t.action })}
+                      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left font-mono text-[12px] text-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-primary"
+                    >
+                      <span className="min-w-0 flex-1 truncate">
+                        {t.action} → {t.to}
+                      </span>
+                      {t.guard && <ShieldCheck className="h-3 w-3 shrink-0 text-warning" />}
+                      {t.effect && <Zap className="h-3 w-3 shrink-0 text-info" />}
+                      {roleBadges(t.roles)}
+                    </button>
+                  ))}
+                </div>
+
+                <div>
+                  <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+                    Incoming · {incoming.length}
+                  </p>
+                  {incoming.length === 0 && <p className="text-sm text-muted-foreground">None — entry only.</p>}
+                  {incoming.map((t) => (
+                    <button
+                      key={t.action}
+                      type="button"
+                      onClick={() => setSelection({ kind: 'transition', action: t.action })}
+                      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left font-mono text-[12px] text-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-primary"
+                    >
+                      <span className="min-w-0 flex-1 truncate">
+                        {t.from.join(', ')} — {t.action}
+                      </span>
+                      {roleBadges(t.roles)}
+                    </button>
+                  ))}
+                </div>
               </div>
             </>
           )}
@@ -1993,11 +2226,14 @@ function Canvas({ machine, moduleName }: { machine: WorkflowMachine; moduleName:
 
 /** Interactive state-diagram viewer for a generated workflow machine —
  *  renders straight from the machine const, so it can never drift from the
- *  transition endpoints generated off the same JSON. */
-export function WorkflowDiagram({ machine, moduleName }: { machine: WorkflowMachine; moduleName: string }) {
+ *  transition endpoints generated off the same JSON. Click a state for its
+ *  in/out transitions, a transition for its roles + guard/effect contract;
+ *  the role lens dims everything a picked role can't do; \`counts\` overlays
+ *  live per-state record totals. */
+export function WorkflowDiagram({ machine, moduleName, counts }: CanvasProps) {
   return (
     <ReactFlowProvider>
-      <Canvas machine={machine} moduleName={moduleName} />
+      <Canvas machine={machine} moduleName={moduleName} counts={counts} />
     </ReactFlowProvider>
   );
 }
@@ -2006,15 +2242,19 @@ export function WorkflowDiagram({ machine, moduleName }: { machine: WorkflowMach
 }
 
 function emitWorkflowDiagramPage(def: ModuleDef, wf: Workflow): EmitFile {
-  const wfKebab = kebabCase(pascalCase(wf.name));
+  const wfPascal = pascalCase(wf.name);
+  const wfKebab = kebabCase(wfPascal);
   const contents =
+    `'use client';\n\n` +
     `import { WorkflowDiagram } from '@/components/workflow/workflow-diagram';\n` +
-    `import { ${wf.name}Machine } from '@/modules/${def.name}/${wfKebab}.machine';\n\n` +
+    `import { ${wf.name}Machine } from '@/modules/${def.name}/${wfKebab}.machine';\n` +
+    `import { use${wfPascal}Counts } from '@/modules/${def.name}/${def.name}.hooks';\n\n` +
     `export default function Page() {\n` +
+    `  const { data: counts } = use${wfPascal}Counts();\n\n` +
     `  // Full-bleed: the canvas fills the shell's main area below the 4rem header.\n` +
     `  return (\n` +
     `    <div className="h-[calc(100vh-4rem)]">\n` +
-    `      <WorkflowDiagram machine={${wf.name}Machine} moduleName="${def.name}" />\n` +
+    `      <WorkflowDiagram machine={${wf.name}Machine} moduleName="${def.name}" counts={counts} />\n` +
     `    </div>\n` +
     `  );\n` +
     `}\n`;
