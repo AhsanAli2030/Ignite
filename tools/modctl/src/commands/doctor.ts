@@ -43,6 +43,12 @@ export async function runDoctor(name: string): Promise<number> {
     if (doc) {
       try {
         const warnings = validateWorkflows(await loadDef(name), doc);
+        for (const v of doc.ui ?? []) {
+          ok.push(`ui variant ${v.entity} — ${v.roles}`);
+        }
+        for (const view of doc.views ?? []) {
+          ok.push(`view ${view.route} — ${view.variants.length} variant(s)`);
+        }
         for (const wf of normalizeWorkflows(doc)) {
           ok.push(`workflow ${wf.name} — ${wf.states.length} states, ${wf.transitions.length} transitions`);
           const expected = wf.transitions.flatMap((t) => [

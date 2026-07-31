@@ -33,7 +33,7 @@ import { emitApi } from './emit/api';
 import { emitPrisma } from './emit/prisma';
 import { emitScaffolds } from './emit/scaffold';
 import { emitWeb } from './emit/web';
-import { loadWorkflows, normalizeWorkflows, validateWorkflows } from './workflow';
+import { loadWorkflows, normalizePresentation, normalizeWorkflows, validateWorkflows } from './workflow';
 import { writeOutputs } from './writer';
 import type { WriteOutputsResult } from './writer';
 
@@ -115,11 +115,14 @@ export async function generate(name: string, opts: GenerateOptions = {}): Promis
   const doc = loadWorkflows(name);
   const workflowWarnings = doc ? validateWorkflows(def, doc) : [];
   const workflows = doc ? normalizeWorkflows(doc) : [];
+  // The doc's presentation half (per-role ui variants + views) — consumed by
+  // the web emitter only; prisma/api/scaffold are presentation-blind.
+  const presentation = doc ? normalizePresentation(doc) : { ui: [], views: [] };
 
   const files: EmitFile[] = [
     emitPrisma(def, workflows),
     ...emitApi(def, workflows),
-    ...emitWeb(def, workflows),
+    ...emitWeb(def, workflows, presentation),
     ...emitScaffolds(def, workflows),
   ];
 

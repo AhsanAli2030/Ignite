@@ -87,7 +87,7 @@
  * Every `EmitFile` returned here is `[gen]` (no `owned` key at all, matching
  * `emitPrisma`/`emitApi`'s convention of omitting rather than `owned: false`).
  */
-import type { EntityDef, EmitFile, ModuleDef, NormalizedField } from '../def';
+import type { Access, EntityDef, EmitFile, ModuleDef, NormalizedField } from '../def';
 import {
   fieldRegistry,
   label,
@@ -100,7 +100,7 @@ import {
   resolveRelationLabels,
   safeIdent,
 } from '../fields';
-import type { Workflow } from '../workflow';
+import type { ModulePresentation, UiVariant, View, Workflow } from '../workflow';
 
 // ---------------------------------------------------------------------------
 // Name-formatting helpers — duplicated from `emit/api.ts` (not imported: see
@@ -756,33 +756,18 @@ function labelSeamsByField(entity: EntityDef, listFields: NormalizedField[]): Ma
   return byField;
 }
 
-/** A `<field>Label` seam's column entry: the cell calls the seam with the
- *  row and renders the result as a `Badge`. The seam's return-value
- *  vocabulary (`'in' | 'low' | 'out'` — the only one this convention has
- *  today; see the `stockLabel` contract Task 7 scaffolds) drives the badge
- *  variant. Deterministic: purely a function of `nf`/`seamName`. */
-function renderLabelSeamColumn(nf: NormalizedField, seamName: string): string {
-  return (
-    `    {\n` +
-    `      accessorKey: '${nf.name}',\n` +
-    `      ${sortableHeader(nf)},\n` +
-    `      cell: ({ row }) => {\n` +
-    `        const s = ${seamName}(row.original);\n` +
-    `        const b = typeof s === 'string' ? { text: s, tone: 'default' as const } : s;\n` +
-    `        return <Badge variant={b.tone}>{b.text}</Badge>;\n` +
-    `      },\n` +
-    `    },`
-  );
-}
-
-function emitColumns(def: ModuleDef, entity: EntityDef, fields: NormalizedField[], workflow?: Workflow): EmitFile {
+function emitColumns(
+  def: ModuleDef,
+  entity: EntityDef,
+  fields: NormalizedField[],
+  workflow?: Workflow,
+  listVariants: UiVariant[] = [],
+): EmitFile {
   const model = entity.model;
-  const byName = new Map(fields.map((nf) => [nf.name, nf]));
-  const listFields = (entity.ui?.list ?? [])
-    .map((n) => byName.get(n))
-    .filter((nf): nf is NormalizedField => !!nf);
 
-  const labelSeams = labelSeamsByField(entity, listFields);
+  // Every field gets a map entry (not just ui.list) — role variants and view
+  // table blocks may name any declared field.
+  const labelSeams = labelSeamsByField(entity, fields);
 
   const canUpdate = hasOp(entity, 'update');
   const canDelete = hasOp(entity, 'delete');
@@ -797,41 +782,54 @@ function emitColumns(def: ModuleDef, entity: EntityDef, fields: NormalizedField[
     : null;
 
   const usesBadge =
-    labelSeams.size > 0 || !!stateField || listFields.some((nf) => nf.type === 'boolean' || nf.type === 'enum');
-  const usesCn = !!stateField || listFields.some((nf) => !labelSeams.has(nf.name) && nf.type === 'enum');
-  const usesFormatCents = listFields.some((nf) => !labelSeams.has(nf.name) && nf.type === 'money');
+    labelSeams.size > 0 || !!stateField || fields.some((nf) => nf.type === 'boolean' || nf.type === 'enum');
+  const usesCn = !!stateField || fields.some((nf) => !labelSeams.has(nf.name) && nf.type === 'enum');
+  const usesFormatCents = fields.some((nf) => !labelSeams.has(nf.name) && nf.type === 'money');
   const usedSeamNames = [...new Set(labelSeams.values())].sort();
 
-  const columnLines = listFields
-    .map((nf) => {
-      const seamName = labelSeams.get(nf.name);
-      const column = seamName ? renderLabelSeamColumn(nf, seamName) : `    ${fieldRegistry[nf.type].column(nf)},`;
-      return withFilterFn(column, nf);
-    })
-    .join('\n');
+  /** One field's ColumnDef literal (seam-overridden, filterFn-spliced). */
+  const fieldColumnExpr = (nf: NormalizedField): string => {
+    const seamName = labelSeams.get(nf.name);
+    const literal = seamName
+      ? `{\n` +
+        `    accessorKey: '${nf.name}',\n` +
+        `    ${sortableHeader(nf)},\n` +
+        `    cell: ({ row }) => {\n` +
+        `      const s = ${seamName}(row.original);\n` +
+        `      const b = typeof s === 'string' ? { text: s, tone: 'default' as const } : s;\n` +
+        `      return <Badge variant={b.tone}>{b.text}</Badge>;\n` +
+        `    },\n` +
+        `  }`
+      : fieldRegistry[nf.type].column(nf);
+    return withFilterFn(literal, nf);
+  };
 
-  const stateColumn = stateField ? withFilterFn(`    ${fieldRegistry.enum.column(stateField)},`, stateField) : '';
+  const fieldEntries = fields.map((nf) => `  ${nf.name}: ${fieldColumnExpr(nf)},`).join('\n');
 
-  // The workflow's per-row menu — a fully self-contained component (reads the
-  // signed-in roles itself), so `get<Model>Columns`'s signature is unchanged.
+  const defaultFields = `[${(entity.ui?.list ?? []).map((n) => `'${n}'`).join(', ')}]`;
+
+  const variantsConst =
+    listVariants.length > 0
+      ? `/** Per-role list variants from the module JSON — first match wins;\n` +
+        ` *  DEFAULT_FIELDS (the def's ui.list) is the fallback. */\n` +
+        `const LIST_VARIANTS: { roles: string[]; fields: string[] }[] = [\n` +
+        listVariants
+          .map(
+            (v) =>
+              `  { roles: [${v.roles.map((r) => `'${r}'`).join(', ')}], fields: [${(v.list ?? []).map((n) => `'${n}'`).join(', ')}] },`,
+          )
+          .join('\n') +
+        `\n];\n\n`
+      : '';
+
+  const stateColumnConst = stateField
+    ? `const STATE_COLUMN: ColumnDef<${model}Dto> = ${withFilterFn(fieldRegistry.enum.column(stateField), stateField)};\n\n`
+    : '';
+
   const workflowColumn = workflow
     ? `    {\n` +
       `      id: '${workflow.name}',\n` +
       `      cell: ({ row }) => <${pascalCase(workflow.name)}RowActions row={row.original} />,\n` +
-      `      enableSorting: false,\n` +
-      `      enableHiding: false,\n` +
-      `    },`
-    : '';
-
-  const actionsBlock = hasActions
-    ? `    {\n` +
-      `      id: 'actions',\n` +
-      `      cell: ({ row }) => (\n` +
-      `        <DataTableRowActions\n` +
-      `          row={row.original}\n` +
-      actionParamNames.map((n) => `          ${n}={${n}}`).join('\n') +
-      `\n        />\n` +
-      `      ),\n` +
       `      enableSorting: false,\n` +
       `      enableHiding: false,\n` +
       `    },`
@@ -855,23 +853,65 @@ function emitColumns(def: ModuleDef, entity: EntityDef, fields: NormalizedField[
   }
   importLines.push(`import type { ${model}Dto } from './${def.name}.schema';`);
 
-  const interfaceBlock = hasActions
-    ? `interface ${model}ColumnsActions {\n` +
-      actionParamNames.map((n) => `  ${n}: (row: ${model}Dto) => void;`).join('\n') +
-      `\n}\n\n`
+  // Options are all optional: an absent onEdit/onDelete hides that menu item
+  // (capability gating — the list passes a handler only when the signed-in
+  // role may perform the op); `fields` (view table blocks) beats a matching
+  // role variant, which beats the def's ui.list.
+  const optionLines = [
+    ...actionParamNames.map((n) => `  ${n}?: (row: ${model}Dto) => void;`),
+    ...(listVariants.length > 0 ? [`  roles?: string[];`] : []),
+    `  fields?: string[];`,
+  ].join('\n');
+
+  const destructure = [
+    ...actionParamNames,
+    ...(listVariants.length > 0 ? ['roles = []'] : []),
+    'fields',
+  ].join(', ');
+
+  const namesExpr =
+    listVariants.length > 0
+      ? `fields ?? LIST_VARIANTS.find((v) => v.roles.some((r) => roles.includes(r)))?.fields ?? DEFAULT_FIELDS`
+      : `fields ?? DEFAULT_FIELDS`;
+
+  const actionsConst = hasActions
+    ? `  const actionsColumn: ColumnDef<${model}Dto> = {\n` +
+      `    id: 'actions',\n` +
+      `    cell: ({ row }) => (\n` +
+      `      <DataTableRowActions\n` +
+      `        row={row.original}\n` +
+      actionParamNames.map((n) => `        ${n}={${n}}`).join('\n') +
+      `\n      />\n` +
+      `    ),\n` +
+      `    enableSorting: false,\n` +
+      `    enableHiding: false,\n` +
+      `  };\n`
     : '';
 
-  const fnSignature = hasActions
-    ? `export function get${model}Columns({ ${actionParamNames.join(', ')} }: ${model}ColumnsActions): ColumnDef<${model}Dto>[] {`
-    : `export function get${model}Columns(): ColumnDef<${model}Dto>[] {`;
-
-  const bodyLines = [columnLines, stateColumn, workflowColumn, actionsBlock].filter(Boolean).join('\n');
+  const returnLines = [
+    `    ...columns,`,
+    ...(workflow ? [`    STATE_COLUMN,`] : []),
+    ...(workflow ? [workflowColumn] : []),
+    ...(hasActions ? [`    ...(${actionParamNames.join(' || ')} ? [actionsColumn] : []),`] : []),
+  ].join('\n');
 
   const contents =
     `${importLines.join('\n')}\n\n` +
-    interfaceBlock +
-    `${fnSignature}\n` +
-    `  return [\n${bodyLines}\n  ];\n` +
+    `/** One ColumnDef per declared field — assembled by get${model}Columns\n` +
+    ` *  (explicit \`fields\`, a matching role variant, or the def's ui.list). */\n` +
+    `const FIELD_COLUMNS: Record<string, ColumnDef<${model}Dto>> = {\n` +
+    `${fieldEntries}\n` +
+    `};\n\n` +
+    `/** The def's ui.list — the fallback data-column set. */\n` +
+    `const DEFAULT_FIELDS = ${defaultFields};\n\n` +
+    variantsConst +
+    stateColumnConst +
+    `interface ${model}ColumnsOptions {\n${optionLines}\n}\n\n` +
+    `export function get${model}Columns({ ${destructure} }: ${model}ColumnsOptions = {}): ColumnDef<${model}Dto>[] {\n` +
+    `  const names = ${namesExpr};\n` +
+    `  const columns = names.map((n) => FIELD_COLUMNS[n]).filter(Boolean) as ColumnDef<${model}Dto>[];\n` +
+    actionsConst +
+    `  return [\n${returnLines}\n  ];\n` +
     `}\n`;
 
   return { path: `web/src/modules/${def.name}/${kebabCase(model)}.columns.tsx`, contents };
@@ -1040,8 +1080,9 @@ function renderFormFieldBlock(nf: NormalizedField): string {
   }
 }
 
-function emitForm(def: ModuleDef, entity: EntityDef, fields: NormalizedField[]): EmitFile {
+function emitForm(def: ModuleDef, entity: EntityDef, fields: NormalizedField[], formVariants: UiVariant[] = []): EmitFile {
   const model = entity.model;
+  const hasFormVariants = formVariants.length > 0;
   // The edited record's prop/param name. `Class` -> `class` is reserved and
   // can't be a binding, so it becomes `classEntity`.
   const entityVar = safeIdent(lowerFirst(model), 'Entity');
@@ -1061,7 +1102,16 @@ function emitForm(def: ModuleDef, entity: EntityDef, fields: NormalizedField[]):
   const usesSelect = formFields.some((nf) => nf.type === 'enum');
   const usesCombobox = relationFields.length > 0;
 
-  const fieldBlocks = formFields.map((nf) => renderFormFieldBlock(nf)).join('\n\n');
+  // With form variants, every field wraps in a visibility test — hidden
+  // fields still submit their toForm defaults, so the write contract holds.
+  const fieldBlocks = formFields
+    .map((nf) => {
+      const block = renderFormFieldBlock(nf);
+      return hasFormVariants
+        ? `              {visibleFields.has('${nf.name}') && (\n${block}\n              )}`
+        : block;
+    })
+    .join('\n\n');
 
   const optionHookLines = relationFields.map(
     (nf) => `  const { data: ${lowerFirst(nf.relation as string)}Options = [] } = use${nf.relation}Options();`,
@@ -1085,12 +1135,14 @@ function emitForm(def: ModuleDef, entity: EntityDef, fields: NormalizedField[]):
   const importLines: string[] = [
     `'use client';`,
     ``,
+    ...(hasFormVariants ? [`import { useMemo } from 'react';`] : []),
     `import { useForm } from 'react-hook-form';`,
     `import { zodResolver } from '@hookform/resolvers/zod';`,
     `import {\n  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,\n} from '@/components/ui/dialog';`,
     `import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';`,
     `import { Button } from '@/components/ui/button';`,
   ];
+  if (hasFormVariants) importLines.push(`import { useAuthStore } from '@/lib/stores';`);
   if (usesInput) importLines.push(`import { Input } from '@/components/ui/input';`);
   if (usesTextarea) importLines.push(`import { Textarea } from '@/components/ui/textarea';`);
   if (usesSwitch) importLines.push(`import { Switch } from '@/components/ui/switch';`);
@@ -1108,8 +1160,33 @@ function emitForm(def: ModuleDef, entity: EntityDef, fields: NormalizedField[]):
   importLines.push(`import { ${model}Create } from './${def.name}.schema';`);
   importLines.push(`import type { ${model}CreateDto, ${model}Dto } from './${def.name}.schema';`);
 
+  const variantConsts = hasFormVariants
+    ? `const NO_ROLES: string[] = [];\n\n` +
+      `/** Per-role form fieldsets from the module JSON — first match wins;\n` +
+      ` *  DEFAULT_FORM_FIELDS (the def's ui.form) is the fallback. Hidden\n` +
+      ` *  fields still submit their toForm defaults. */\n` +
+      `const FORM_VARIANTS: { roles: string[]; fields: string[] }[] = [\n` +
+      formVariants
+        .map(
+          (v) =>
+            `  { roles: [${v.roles.map((r) => `'${r}'`).join(', ')}], fields: [${(v.form ?? []).map((n) => `'${n}'`).join(', ')}] },`,
+        )
+        .join('\n') +
+      `\n];\n\n` +
+      `const DEFAULT_FORM_FIELDS = [${(entity.ui?.form ?? []).map((n) => `'${n}'`).join(', ')}];\n\n`
+    : '';
+
+  const variantBody = hasFormVariants
+    ? `  const roles = useAuthStore((s) => s.user?.roles ?? NO_ROLES);\n` +
+      `  const visibleFields = useMemo(\n` +
+      `    () => new Set(FORM_VARIANTS.find((v) => v.roles.some((r) => roles.includes(r)))?.fields ?? DEFAULT_FORM_FIELDS),\n` +
+      `    [roles],\n` +
+      `  );\n\n`
+    : '';
+
   const contents =
     `${importLines.join('\n')}\n\n` +
+    variantConsts +
     `interface ${model}FormProps {\n` +
     `  open: boolean;\n` +
     `  onOpenChange: (open: boolean) => void;\n` +
@@ -1117,6 +1194,7 @@ function emitForm(def: ModuleDef, entity: EntityDef, fields: NormalizedField[]):
     `  onSubmit: (data: ${model}CreateDto) => Promise<void>;\n` +
     `}\n\n` +
     `export function ${model}Form({ open, onOpenChange, ${entityVar}, onSubmit }: ${model}FormProps) {\n` +
+    variantBody +
     (optionHookLines.length ? `${optionHookLines.join('\n')}\n\n` : '') +
     `  const form = useForm<${model}CreateDto>({\n` +
     `    resolver: zodResolver(${model}Create),\n` +
@@ -1175,7 +1253,20 @@ function pickDisplayField(fields: NormalizedField[]): NormalizedField | undefine
   );
 }
 
-function emitList(def: ModuleDef, entity: EntityDef, fields: NormalizedField[]): EmitFile {
+/** `'public'` -> `true`; a role string -> a runtime intersection test against
+ *  the signed-in `roles` var — the single place an `Access` string becomes a
+ *  client-side capability expression (UX only; the server guard is the
+ *  boundary). */
+function capabilityExpr(access: Access): string {
+  if (access === 'public') return 'true';
+  const allowed = access
+    .split('|')
+    .map((r) => r.trim())
+    .filter(Boolean);
+  return `[${allowed.map((r) => `'${r}'`).join(', ')}].some((r) => roles.includes(r))`;
+}
+
+function emitList(def: ModuleDef, entity: EntityDef, fields: NormalizedField[], hasListVariants = false): EmitFile {
   const model = entity.model;
   // Must match `emitForm`'s prop name — it's passed straight through as one.
   const entityVar = safeIdent(lowerFirst(model), 'Entity');
@@ -1197,6 +1288,10 @@ function emitList(def: ModuleDef, entity: EntityDef, fields: NormalizedField[]):
     ...(canCreate || canUpdate || canDelete ? [`use${model}Mutations`] : []),
   ];
 
+  // Capability gating needs the signed-in roles; a pure-readonly entity with
+  // no list variants renders identically for everyone and skips the store.
+  const needsRoles = canCreate || canUpdate || canDelete || hasListVariants;
+
   const importLines: string[] = [
     `'use client';`,
     ``,
@@ -1207,6 +1302,7 @@ function emitList(def: ModuleDef, entity: EntityDef, fields: NormalizedField[]):
     `import { Button } from '@/components/ui/button';`,
     `import { useModal${canDelete ? ', useConfirmModal' : ''} } from '@/hooks';`,
   ];
+  if (needsRoles) importLines.push(`import { useAuthStore } from '@/lib/stores';`);
   if (hookImports.length > 0) {
     importLines.push(`import { ${hookImports.join(', ')} } from './${def.name}.hooks';`);
   }
@@ -1215,15 +1311,30 @@ function emitList(def: ModuleDef, entity: EntityDef, fields: NormalizedField[]):
   const schemaTypeImports = [...(hasForm ? [`${model}CreateDto`] : []), `${model}Dto`];
   importLines.push(`import type { ${schemaTypeImports.join(', ')} } from './${def.name}.schema';`);
 
+  // Handlers are passed only when the signed-in role may perform the op —
+  // an absent handler hides that row-menu item (see get<Model>Columns).
   const columnsArgEntries = [
-    ...(canUpdate ? ['onEdit: formModal.openEdit'] : []),
-    ...(canDelete ? ['onDelete: deleteModal.open'] : []),
+    ...(canUpdate ? ['onEdit: canUpdate ? formModal.openEdit : undefined'] : []),
+    ...(canDelete ? ['onDelete: canDelete ? deleteModal.open : undefined'] : []),
+    ...(hasListVariants ? ['roles'] : []),
   ];
   const columnsCallArgs = columnsArgEntries.length ? `{ ${columnsArgEntries.join(', ')} }` : '';
-  const columnsDeps = [...(canUpdate ? ['formModal.openEdit'] : []), ...(canDelete ? ['deleteModal.open'] : [])];
+  const columnsDeps = [
+    ...(canUpdate ? ['canUpdate', 'formModal.openEdit'] : []),
+    ...(canDelete ? ['canDelete', 'deleteModal.open'] : []),
+    ...(hasListVariants ? ['roles'] : []),
+  ];
 
   const body: string[] = [];
+  if (needsRoles) {
+    body.push(`const NO_ROLES: string[] = [];`);
+    body.push('');
+  }
   body.push(`export function ${model}List() {`);
+  if (needsRoles) body.push(`  const roles = useAuthStore((s) => s.user?.roles ?? NO_ROLES);`);
+  if (canCreate) body.push(`  const canCreate = ${capabilityExpr(entity.api!.create as Access)};`);
+  if (canUpdate) body.push(`  const canUpdate = ${capabilityExpr(entity.api!.update as Access)};`);
+  if (canDelete) body.push(`  const canDelete = ${capabilityExpr(entity.api!.delete as Access)};`);
   if (canList) {
     body.push(`  const { data: page, isLoading } = use${model}List({ limit: 100 });`);
     body.push(`  const rows = useMemo(() => page?.data ?? [], [page]);`);
@@ -1290,7 +1401,9 @@ function emitList(def: ModuleDef, entity: EntityDef, fields: NormalizedField[]):
   // below. Single-word models are unaffected (`label('Student')` === 'Student').
   body.push(`        title="${pluralize(label(model))}"`);
   body.push(`        description="Manage ${pluralNoun}."`);
-  if (canCreate) body.push(`        actions={<Button onClick={formModal.openCreate}>Add ${displayNoun}</Button>}`);
+  if (canCreate) {
+    body.push(`        actions={canCreate ? <Button onClick={formModal.openCreate}>Add ${displayNoun}</Button> : undefined}`);
+  }
   body.push(`      />`);
   body.push('');
   body.push(`      <div className="space-y-6 p-6">`);
@@ -2262,6 +2375,196 @@ function emitWorkflowDiagramPage(def: ModuleDef, wf: Workflow): EmitFile {
 }
 
 // ---------------------------------------------------------------------------
+// Views (spec: 2026-07-31-role-views-design.md, Layer 3) — ONE shared
+// presentational file plus a generated page per view route. The page is a
+// client component: the first variant whose roles intersect the signed-in
+// user's renders; its blocks compose the module's ALREADY-generated hooks,
+// columns factories, machine consts, and diagram — the view layer adds no
+// data machinery of its own. `filter.state` / `scope:"own"` apply
+// client-side over the fetched page (limit 100) — the spec's named ceiling.
+// ---------------------------------------------------------------------------
+
+function emitViewBlocksShared(): EmitFile {
+  const contents = `import { cn } from '@/lib/utils';
+
+/** Text colors matching the generated state badge/diagram color cycle, by
+ *  state index — a stats tile and its state's badge agree by construction. */
+export const STATE_TEXT_COLORS = ['text-primary', 'text-info', 'text-success', 'text-warning', 'text-danger'];
+
+/** Count tiles for a view's stats block — presentation only. */
+export function StatTiles({ items }: { items: { label: string; value: number; colorClass?: string }[] }) {
+  return (
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      {items.map((it) => (
+        <div key={it.label} className="rounded-lg border border-border bg-card p-3 shadow-[var(--shadow-sm)]">
+          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">{it.label}</p>
+          <p className={cn('mt-1 text-2xl font-semibold tabular-nums', it.colorClass)}>{it.value}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
+`;
+  return { path: 'web/src/components/views/view-blocks.tsx', contents, shared: true };
+}
+
+function renderViewVariant(
+  def: ModuleDef,
+  title: string,
+  variant: View['variants'][number],
+  vi: number,
+  listVariantEntities: Set<string>,
+): string {
+  const q = (s: string) => `'${s}'`;
+  const tables = variant.blocks.filter((b) => b.type === 'table');
+  const wfsUsed = [...new Set(variant.blocks.filter((b) => b.type !== 'table').map((b) => b.workflow as string))];
+  const entitiesUsed = [...new Set(tables.map((b) => b.entity as string))];
+  const needsOwn = variant.blocks.some((b) => b.scope === 'own');
+  const needsRolesForCols = entitiesUsed.some((e) => listVariantEntities.has(e));
+
+  const lines: string[] = [];
+  lines.push(`function Variant${vi}() {`);
+  if (needsOwn || needsRolesForCols) lines.push(`  const user = useAuthStore((s) => s.user);`);
+  if (needsRolesForCols) lines.push(`  const roles = user?.roles ?? NO_ROLES;`);
+  for (const w of wfsUsed) lines.push(`  const ${w}Counts = use${pascalCase(w)}Counts().data;`);
+  for (const e of entitiesUsed) lines.push(`  const ${lowerFirst(e)}Page = use${e}List({ limit: 100 });`);
+
+  variant.blocks.forEach((b, bi) => {
+    if (b.type !== 'table') return;
+    const src = `${lowerFirst(b.entity as string)}Page`;
+    const filters = [
+      ...(b.filter?.state ? [`.filter((row) => [${b.filter.state.map(q).join(', ')}].includes(row.state))`] : []),
+      ...(b.scope === 'own' ? [`.filter((row) => row.createdById === user?.id)`] : []),
+    ].join('');
+    const rowDeps = [`${src}.data`, ...(b.scope === 'own' ? ['user?.id'] : [])];
+    lines.push(`  const rows${bi} = useMemo(() => (${src}.data?.data ?? [])${filters}, [${rowDeps.join(', ')}]);`);
+    const colArgs = [
+      ...(listVariantEntities.has(b.entity as string) ? ['roles'] : []),
+      ...(b.fields ? [`fields: [${b.fields.map(q).join(', ')}]`] : []),
+    ];
+    const colDeps = listVariantEntities.has(b.entity as string) ? ['roles'] : [];
+    lines.push(
+      `  const columns${bi} = useMemo(() => get${b.entity}Columns(${colArgs.length ? `{ ${colArgs.join(', ')} }` : ''}), [${colDeps.join(', ')}]);`,
+    );
+  });
+
+  lines.push('');
+  lines.push(`  return (`);
+  lines.push(`    <div className="flex h-full flex-col">`);
+  lines.push(`      <PageHeader title="${title}" description="${variant.roles.join(' / ')} view" />`);
+  lines.push(`      <div className="space-y-6 p-6">`);
+  variant.blocks.forEach((b, bi) => {
+    if (b.type === 'stats') {
+      const tiles =
+        `[...${b.workflow}Machine.states].map((s, i) => ` +
+        `({ label: s, value: ${b.workflow}Counts?.[s] ?? 0, colorClass: STATE_TEXT_COLORS[i % STATE_TEXT_COLORS.length] }))`;
+      if (b.title) {
+        lines.push(`        <section className="space-y-2">`);
+        lines.push(`          <h2 className="text-sm font-medium text-foreground">${b.title}</h2>`);
+        lines.push(`          <StatTiles items={${tiles}} />`);
+        lines.push(`        </section>`);
+      } else {
+        lines.push(`        <StatTiles items={${tiles}} />`);
+      }
+    } else if (b.type === 'table') {
+      lines.push(`        <section className="space-y-2">`);
+      lines.push(
+        `          <h2 className="text-sm font-medium text-foreground">${b.title ?? pluralize(label(b.entity as string))}</h2>`,
+      );
+      lines.push(
+        `          <DataTable columns={columns${bi}} data={rows${bi}} loading={${lowerFirst(b.entity as string)}Page.isLoading} searchPlaceholder="Search…" />`,
+      );
+      lines.push(`        </section>`);
+    } else {
+      lines.push(`        <section className="h-[480px] overflow-hidden rounded-lg border border-border">`);
+      lines.push(
+        `          <WorkflowDiagram machine={${b.workflow}Machine} moduleName="${def.name}" counts={${b.workflow}Counts} />`,
+      );
+      lines.push(`        </section>`);
+    }
+  });
+  lines.push(`      </div>`);
+  lines.push(`    </div>`);
+  lines.push(`  );`);
+  lines.push(`}`);
+  return lines.join('\n');
+}
+
+function emitViewPage(def: ModuleDef, view: View, listVariantEntities: Set<string>): EmitFile {
+  const q = (s: string) => `'${s}'`;
+  const title = view.nav?.label ?? label(view.route);
+
+  const usedEntities = new Set<string>();
+  const usedWorkflows = new Set<string>();
+  let anyTable = false;
+  let anyStats = false;
+  let anyDiagram = false;
+  for (const variant of view.variants) {
+    for (const b of variant.blocks) {
+      if (b.type === 'table') {
+        anyTable = true;
+        usedEntities.add(b.entity as string);
+      } else {
+        usedWorkflows.add(b.workflow as string);
+        if (b.type === 'stats') anyStats = true;
+        else anyDiagram = true;
+      }
+    }
+  }
+
+  const importLines = [
+    `'use client';`,
+    ``,
+    ...(anyTable ? [`import { useMemo } from 'react';`] : []),
+    `import { PageHeader } from '@/components/common';`,
+    ...(anyTable ? [`import { DataTable } from '@/components/data-table';`] : []),
+    ...(anyStats ? [`import { STATE_TEXT_COLORS, StatTiles } from '@/components/views/view-blocks';`] : []),
+    ...(anyDiagram ? [`import { WorkflowDiagram } from '@/components/workflow/workflow-diagram';`] : []),
+    `import { useAuthStore } from '@/lib/stores';`,
+  ];
+  for (const model of [...usedEntities].sort()) {
+    importLines.push(`import { get${model}Columns } from '@/modules/${def.name}/${kebabCase(model)}.columns';`);
+  }
+  const hookNames = [
+    ...[...usedEntities].sort().map((m) => `use${m}List`),
+    ...[...usedWorkflows].sort().map((w) => `use${pascalCase(w)}Counts`),
+  ];
+  if (hookNames.length > 0) {
+    importLines.push(`import { ${hookNames.join(', ')} } from '@/modules/${def.name}/${def.name}.hooks';`);
+  }
+  for (const w of [...usedWorkflows].sort()) {
+    importLines.push(`import { ${w}Machine } from '@/modules/${def.name}/${kebabCase(pascalCase(w))}.machine';`);
+  }
+
+  const pageFn = [
+    `export default function Page() {`,
+    `  const roles = useAuthStore((s) => s.user?.roles ?? NO_ROLES);`,
+    ...view.variants.map(
+      (variant, vi) =>
+        `  if ([${variant.roles.map(q).join(', ')}].some((r) => roles.includes(r))) return <Variant${vi} />;`,
+    ),
+    `  return (`,
+    `    <div className="flex h-full flex-col">`,
+    `      <PageHeader title="${title}" description="No view is available for your role." />`,
+    `    </div>`,
+    `  );`,
+    `}`,
+  ].join('\n');
+
+  const variantFns = view.variants
+    .map((variant, vi) => renderViewVariant(def, title, variant, vi, listVariantEntities))
+    .join('\n\n');
+
+  const contents =
+    `${importLines.join('\n')}\n\n` +
+    `const NO_ROLES: string[] = [];\n\n` +
+    `${pageFn}\n\n` +
+    `${variantFns}\n`;
+
+  return { path: `web/src/app/(app)/${def.name}/${view.route}/page.tsx`, contents };
+}
+
+// ---------------------------------------------------------------------------
 // <name>.nav.ts — from `def.nav`, passed through as-authored (the def's own
 // `roles` per item is the single source — this emitter doesn't recompute it
 // from `entity.api`; it's the def author's job to keep them aligned, exactly
@@ -2273,8 +2576,19 @@ function emitWorkflowDiagramPage(def: ModuleDef, wf: Workflow): EmitFile {
 
 const NAV_ICON = 'Layers';
 
-function emitNav(def: ModuleDef, workflows: Workflow[] = []): EmitFile | null {
+function emitNav(def: ModuleDef, workflows: Workflow[] = [], views: View[] = []): EmitFile | null {
   if (!def.nav) return null;
+
+  // A view route gets a nav item when it declares `nav` — roles = the union
+  // of its variants' roles (anyone with a variant to see).
+  const viewItems = views
+    .filter((view) => view.nav)
+    .map((view) => {
+      const roles = [...new Set(view.variants.flatMap((v) => v.roles))].sort();
+      return `    { id: '${view.route}', label: '${view.nav!.label}', icon: ${NAV_ICON}, path: '/${def.name}/${view.route}', roles: [${roles
+        .map((r) => `'${r}'`)
+        .join(', ')}] },`;
+    });
 
   // A workflow's diagram page gets an auto-appended nav item — roles = the
   // sorted union of its transitions' roles (anyone who can ever act on the
@@ -2288,6 +2602,7 @@ function emitNav(def: ModuleDef, workflows: Workflow[] = []): EmitFile | null {
   });
 
   const items = [
+    ...viewItems,
     ...def.nav.items.map(
       (item) =>
         `    { id: '${item.to}', label: '${item.label}', icon: ${NAV_ICON}, path: '/${def.name}/${item.to}', roles: [${item.roles
@@ -2348,10 +2663,30 @@ function emitRouteWrapper(def: ModuleDef, entity: EntityDef): EmitFile {
  * create/edit wiring at all), `<entity>-list.tsx`, the route wrapper — and
  * finally `<name>.nav.ts` (only if `def.nav` is set).
  */
-export function emitWeb(def: ModuleDef, workflows: Workflow[] = []): EmitFile[] {
+export function emitWeb(
+  def: ModuleDef,
+  workflows: Workflow[] = [],
+  presentation: ModulePresentation = { ui: [], views: [] },
+): EmitFile[] {
   const entities = normalizeEntities(def);
   const exposed = entities.filter(({ entity }) => entity.expose !== 'none');
   const workflowBySubject = new Map(workflows.map((wf) => [wf.subject, wf]));
+
+  // Per-role ui variants, grouped by entity and split by concern (a variant
+  // may override list, form, or both).
+  const listVariantsByEntity = new Map<string, UiVariant[]>();
+  const formVariantsByEntity = new Map<string, UiVariant[]>();
+  for (const v of presentation.ui) {
+    for (const [key, map] of [
+      ['list', listVariantsByEntity],
+      ['form', formVariantsByEntity],
+    ] as const) {
+      if (!v[key]) continue;
+      const arr = map.get(v.entity) ?? [];
+      arr.push(v);
+      map.set(v.entity, arr);
+    }
+  }
 
   const files: EmitFile[] = [
     emitSchema(def, entities, workflows),
@@ -2362,15 +2697,17 @@ export function emitWeb(def: ModuleDef, workflows: Workflow[] = []): EmitFile[] 
   if (anyMoneyFieldInUi(entities)) files.push(emitMoney(def));
 
   for (const { entity, fields } of exposed) {
-    files.push(emitColumns(def, entity, fields, workflowBySubject.get(entity.model)));
+    files.push(
+      emitColumns(def, entity, fields, workflowBySubject.get(entity.model), listVariantsByEntity.get(entity.model) ?? []),
+    );
     // A `readonly` entity (no `create`/`update` op) gets no form: nothing to
     // submit, and its `ui.form` is typically empty/absent (the pilot's
     // `Category`), which would otherwise emit a form whose `toForm()` can't
     // satisfy the entity's full `<Model>CreateDto` shape.
     if (hasOp(entity, 'create') || hasOp(entity, 'update')) {
-      files.push(emitForm(def, entity, fields));
+      files.push(emitForm(def, entity, fields, formVariantsByEntity.get(entity.model) ?? []));
     }
-    files.push(emitList(def, entity, fields));
+    files.push(emitList(def, entity, fields, (listVariantsByEntity.get(entity.model) ?? []).length > 0));
     files.push(emitRouteWrapper(def, entity));
   }
 
@@ -2384,7 +2721,14 @@ export function emitWeb(def: ModuleDef, workflows: Workflow[] = []): EmitFile[] 
     files.push(emitWorkflowDiagramPage(def, wf));
   }
 
-  const nav = emitNav(def, workflows);
+  // Views, after the workflow surface (their blocks compose both).
+  if (presentation.views.length > 0) files.push(emitViewBlocksShared());
+  const listVariantEntities = new Set(listVariantsByEntity.keys());
+  for (const view of presentation.views) {
+    files.push(emitViewPage(def, view, listVariantEntities));
+  }
+
+  const nav = emitNav(def, workflows, presentation.views);
   if (nav) files.push(nav);
 
   return files;

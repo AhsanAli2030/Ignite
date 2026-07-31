@@ -23,7 +23,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import type { ModuleDef } from './def';
+import type { EntityDef, ModuleDef } from './def';
+import { normalizeField } from './fields';
 
 // ---------------------------------------------------------------------------
 // Shared type contract — the emitters (prisma/api/web/scaffold) consume the
@@ -62,8 +63,53 @@ export interface WorkflowDefJson {
   transitions: WorkflowTransitionDef[];
 }
 
+/** Per-role override of an entity's columns/form fields (spec:
+ *  2026-07-31-role-views-design.md, Layer 2). First-declared variant whose
+ *  roles intersect the signed-in user's wins; the def's `ui` is the fallback. */
+export interface UiVariantDef {
+  entity: string;
+  /** `'|'`-joined role names, the workflow-roles convention. */
+  roles: string;
+  /** Data columns only — the state badge / workflow menu / actions column
+   *  still auto-append. Naming `state` is an error (generator-owned). */
+  list?: string[];
+  /** Fields to SHOW; hidden fields submit their toForm defaults, so the
+   *  write contract never changes. */
+  form?: string[];
+}
+
+/** One block of a view variant (Layer 3). `stats`/`diagram` reference a
+ *  workflow of this doc; `table` references an exposed entity of the def. */
+export interface ViewBlockDef {
+  type: 'stats' | 'table' | 'diagram';
+  workflow?: string;
+  entity?: string;
+  title?: string;
+  /** table — column subset (same vocabulary as a ui variant's `list`). */
+  fields?: string[];
+  /** table — client-side over the fetched page (documented ceiling). */
+  filter?: { state?: string[] };
+  /** table — only rows the signed-in user created (entity must be audited). */
+  scope?: 'own';
+}
+
+export interface ViewVariantDef {
+  roles: string;
+  blocks: ViewBlockDef[];
+}
+
+/** A generated route (`/(app)/<module>/<route>`) whose content is the first
+ *  variant matching the signed-in user's roles. */
+export interface ViewDef {
+  route: string;
+  nav?: { label: string };
+  variants: ViewVariantDef[];
+}
+
 export interface WorkflowDoc {
-  workflows: WorkflowDefJson[];
+  workflows?: WorkflowDefJson[];
+  ui?: UiVariantDef[];
+  views?: ViewDef[];
 }
 
 /** A transition after normalization: `from` always an array, `roles` split. */
@@ -84,6 +130,31 @@ export interface Workflow {
   states: string[];
   final: string[];
   transitions: WorkflowTransition[];
+}
+
+/** Normalized ui variant — `roles` split into an array. */
+export interface UiVariant {
+  entity: string;
+  roles: string[];
+  list?: string[];
+  form?: string[];
+}
+
+export interface ViewVariant {
+  roles: string[];
+  blocks: ViewBlockDef[];
+}
+
+export interface View {
+  route: string;
+  nav?: { label: string };
+  variants: ViewVariant[];
+}
+
+/** The doc's presentation half, consumed by the web emitter only. */
+export interface ModulePresentation {
+  ui: UiVariant[];
+  views: View[];
 }
 
 // ---------------------------------------------------------------------------
@@ -108,8 +179,38 @@ const WorkflowDefSchema = z.strictObject({
   transitions: z.array(WorkflowTransitionSchema).min(1),
 });
 
+const UiVariantSchema = z.strictObject({
+  entity: z.string().min(1),
+  roles: z.string().min(1),
+  list: z.array(z.string().min(1)).min(1).optional(),
+  form: z.array(z.string().min(1)).min(1).optional(),
+});
+
+const ViewBlockSchema = z.strictObject({
+  type: z.enum(['stats', 'table', 'diagram']),
+  workflow: z.string().min(1).optional(),
+  entity: z.string().min(1).optional(),
+  title: z.string().min(1).optional(),
+  fields: z.array(z.string().min(1)).min(1).optional(),
+  filter: z.strictObject({ state: z.array(z.string().min(1)).min(1).optional() }).optional(),
+  scope: z.literal('own').optional(),
+});
+
+const ViewVariantSchema = z.strictObject({
+  roles: z.string().min(1),
+  blocks: z.array(ViewBlockSchema).min(1),
+});
+
+const ViewSchema = z.strictObject({
+  route: z.string().min(1),
+  nav: z.strictObject({ label: z.string().min(1) }).optional(),
+  variants: z.array(ViewVariantSchema).min(1),
+});
+
 export const WorkflowDocSchema = z.strictObject({
-  workflows: z.array(WorkflowDefSchema).min(1),
+  workflows: z.array(WorkflowDefSchema).min(1).optional(),
+  ui: z.array(UiVariantSchema).min(1).optional(),
+  views: z.array(ViewSchema).min(1).optional(),
 });
 
 // ---------------------------------------------------------------------------
@@ -171,7 +272,7 @@ function normalizeTransition(t: WorkflowTransitionDef): WorkflowTransition {
 }
 
 export function normalizeWorkflows(doc: WorkflowDoc): Workflow[] {
-  return doc.workflows.map((wf) => ({
+  return (doc.workflows ?? []).map((wf) => ({
     name: wf.name,
     subject: wf.subject,
     initial: wf.initial,
@@ -181,10 +282,54 @@ export function normalizeWorkflows(doc: WorkflowDoc): Workflow[] {
   }));
 }
 
+/** The doc's presentation half (`ui` + `views`) with roles split — what
+ *  `emitWeb` consumes alongside the normalized workflows. */
+export function normalizePresentation(doc: WorkflowDoc): ModulePresentation {
+  return {
+    ui: (doc.ui ?? []).map((v) => ({
+      entity: v.entity,
+      roles: splitRoles(v.roles),
+      ...(v.list ? { list: v.list } : {}),
+      ...(v.form ? { form: v.form } : {}),
+    })),
+    views: (doc.views ?? []).map((view) => ({
+      route: view.route,
+      ...(view.nav ? { nav: view.nav } : {}),
+      variants: view.variants.map((variant) => ({ roles: splitRoles(variant.roles), blocks: variant.blocks })),
+    })),
+  };
+}
+
 /** camelCase -> PascalCase, same rules as `./fields.ts`'s `pascalCase`
  *  (duplicated — small helper, per-file convention). */
 function pascal(name: string): string {
   return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+/** PascalCase -> kebab route segment, the emitters' shared convention. */
+function kebab(name: string): string {
+  return name.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
+}
+
+function splitRoles(raw: string): string[] {
+  return raw
+    .split('|')
+    .map((r) => r.trim())
+    .filter(Boolean);
+}
+
+/** Parses + checks a `'|'`-joined roles string: throws on `'public'` or an
+ *  empty list, WARNS (into `warnings`) on a role outside the chassis enum. */
+function checkRoles(raw: string, at: string, warnings: string[]): string[] {
+  const roles = splitRoles(raw);
+  if (roles.length === 0) throw new Error(`${at}: no role names in "${raw}"`);
+  for (const r of roles) {
+    if (r === 'public') throw new Error(`${at}: 'public' is not allowed — role-gated surfaces need a signed-in role`);
+    if (!KNOWN_ROLES.includes(r)) {
+      warnings.push(`${at}: role "${r}" is outside the chassis Role enum (${KNOWN_ROLES.join(', ')}) — it will never match until that role exists`);
+    }
+  }
+  return roles;
 }
 
 /**
@@ -203,12 +348,16 @@ export function validateWorkflows(def: ModuleDef, doc: WorkflowDoc): string[] {
     throw err;
   }
 
+  if (!doc.workflows && !doc.ui && !doc.views) {
+    throw new Error('workflow doc must declare at least one of "workflows", "ui", "views"');
+  }
+
   const warnings: string[] = [];
   const modelNames = new Set(def.entities.map((e) => e.model));
   const wfNames = new Set<string>();
   const subjects = new Set<string>();
 
-  doc.workflows.forEach((wf, wfIndex) => {
+  (doc.workflows ?? []).forEach((wf, wfIndex) => {
     const wfPath = `workflows[${wfIndex}]`;
 
     if (!IDENT_RE.test(wf.name)) {
@@ -328,6 +477,121 @@ export function validateWorkflows(def: ModuleDef, doc: WorkflowDoc): string[] {
         warnings.push(`${wf.name}: state ${s} has no outgoing transitions and is not final`);
       }
     }
+  });
+
+  // --- ui variants (Layer 2) ---
+  const entityByModel = new Map<string, EntityDef>(def.entities.map((e) => [e.model, e]));
+  const uiRolesSeen = new Map<string, Set<string>>();
+  (doc.ui ?? []).forEach((v, i) => {
+    const at = `ui[${i}]`;
+    const entity = entityByModel.get(v.entity);
+    if (!entity) {
+      throw new Error(`${at}.entity: "${v.entity}" is not a model of this def (known models: ${[...modelNames].join(', ')})`);
+    }
+    if (entity.expose === 'none') {
+      throw new Error(`${at}.entity: "${v.entity}" is expose:'none' — it has no generated UI to vary`);
+    }
+    if (!v.list && !v.form) throw new Error(`${at}: declares neither "list" nor "form" — nothing to override`);
+    const roles = checkRoles(v.roles, `${at}.roles`, warnings);
+    const seen = uiRolesSeen.get(v.entity) ?? new Set<string>();
+    for (const r of roles) {
+      if (seen.has(r)) {
+        throw new Error(`${at}.roles: role "${r}" already matches an earlier ui variant for "${v.entity}" — one variant per role per entity`);
+      }
+      seen.add(r);
+    }
+    uiRolesSeen.set(v.entity, seen);
+
+    const fieldNames = new Set(Object.keys(entity.fields));
+    for (const key of ['list', 'form'] as const) {
+      (v[key] ?? []).forEach((f, fi) => {
+        if (f === 'state') {
+          throw new Error(`${at}.${key}[${fi}]: "state" is generator-owned (workflow state) and auto-appended — remove it`);
+        }
+        if (!fieldNames.has(f)) {
+          throw new Error(`${at}.${key}[${fi}]: "${f}" is not a field of "${v.entity}" (known fields: ${[...fieldNames].join(', ')})`);
+        }
+      });
+    }
+
+    // A form variant hiding a required, defaultless field breaks create for a
+    // role that can create — warn (spec's named ceiling: role inference for
+    // hidden required relations is deliberately not built).
+    if (v.form) {
+      const createAccess = entity.api?.create;
+      const canCreate =
+        createAccess === 'public' ||
+        (createAccess !== undefined && splitRoles(createAccess).some((r) => roles.includes(r)));
+      if (canCreate) {
+        const shown = new Set(v.form);
+        for (const [name, raw] of Object.entries(entity.fields)) {
+          const nf = normalizeField(name, raw);
+          if (!nf.optional && nf.default === undefined && !shown.has(name)) {
+            warnings.push(
+              `${at}.form: hides required field "${name}" of "${v.entity}" — creates by ${roles.join('/')} will fail without it`,
+            );
+          }
+        }
+      }
+    }
+  });
+
+  // --- views (Layer 3) ---
+  const ROUTE_RE = /^[a-z][a-z0-9-]*$/;
+  const routes = new Set<string>();
+  const reservedRoutes = new Set<string>([
+    'workflows',
+    ...def.entities.filter((e) => e.expose !== 'none').map((e) => kebab(e.model)),
+  ]);
+  const workflowNames = new Set((doc.workflows ?? []).map((wf) => wf.name));
+  (doc.views ?? []).forEach((view, vi) => {
+    const at = `views[${vi}]`;
+    if (!ROUTE_RE.test(view.route)) throw new Error(`${at}.route: "${view.route}" must match ${ROUTE_RE}`);
+    if (routes.has(view.route)) throw new Error(`${at}.route: duplicate route "${view.route}"`);
+    if (reservedRoutes.has(view.route)) {
+      throw new Error(`${at}.route: "${view.route}" collides with a generated entity/workflow route`);
+    }
+    routes.add(view.route);
+
+    view.variants.forEach((variant, vvi) => {
+      const vAt = `${at}.variants[${vvi}]`;
+      checkRoles(variant.roles, `${vAt}.roles`, warnings);
+      variant.blocks.forEach((block, bi) => {
+        const bAt = `${vAt}.blocks[${bi}]`;
+        if (block.type === 'stats' || block.type === 'diagram') {
+          if (!block.workflow) throw new Error(`${bAt}: a ${block.type} block requires "workflow"`);
+          if (!workflowNames.has(block.workflow)) {
+            throw new Error(`${bAt}.workflow: "${block.workflow}" is not a workflow of this doc`);
+          }
+          if (block.entity || block.fields || block.filter || block.scope) {
+            throw new Error(`${bAt}: a ${block.type} block only takes "workflow" and "title"`);
+          }
+          return;
+        }
+        // table
+        if (!block.entity) throw new Error(`${bAt}: a table block requires "entity"`);
+        if (block.workflow) throw new Error(`${bAt}: a table block takes "entity", not "workflow"`);
+        const entity = entityByModel.get(block.entity);
+        if (!entity) throw new Error(`${bAt}.entity: "${block.entity}" is not a model of this def`);
+        if (entity.expose === 'none') throw new Error(`${bAt}.entity: "${block.entity}" is expose:'none' — no list endpoint`);
+        const fieldNames = new Set(Object.keys(entity.fields));
+        (block.fields ?? []).forEach((f, fi) => {
+          if (f === 'state') throw new Error(`${bAt}.fields[${fi}]: "state" is auto-appended — remove it`);
+          if (!fieldNames.has(f)) throw new Error(`${bAt}.fields[${fi}]: "${f}" is not a field of "${block.entity}"`);
+        });
+        if (block.filter?.state) {
+          const wf = (doc.workflows ?? []).find((w) => w.subject === block.entity);
+          if (!wf) throw new Error(`${bAt}.filter.state: "${block.entity}" is not a workflow subject — no state to filter`);
+          const states = new Set(wf.states);
+          block.filter.state.forEach((s, si) => {
+            if (!states.has(s)) throw new Error(`${bAt}.filter.state[${si}]: "${s}" is not a state of the "${wf.name}" workflow`);
+          });
+        }
+        if (block.scope === 'own' && !entity.audit) {
+          throw new Error(`${bAt}.scope: "own" needs audit:true on "${block.entity}" (createdById is the owner column)`);
+        }
+      });
+    });
   });
 
   return warnings;

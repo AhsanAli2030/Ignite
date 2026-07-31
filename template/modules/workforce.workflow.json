@@ -36,5 +36,40 @@
         }
       ]
     }
+  ],
+  "ui": [
+    {
+      "entity": "LeaveRequest",
+      "roles": "USER",
+      "list": ["startDate", "endDate", "reason"]
+    }
+  ],
+  "views": [
+    {
+      "route": "dashboard",
+      "nav": { "label": "Dashboard" },
+      "variants": [
+        {
+          "roles": "ADMIN",
+          "blocks": [
+            { "type": "stats", "workflow": "leaveApproval" },
+            {
+              "type": "table",
+              "entity": "LeaveRequest",
+              "title": "Awaiting approval",
+              "filter": { "state": ["SUBMITTED"] }
+            },
+            { "type": "table", "entity": "Shift", "title": "Shifts", "fields": ["name", "startTime", "endTime", "active"] }
+          ]
+        },
+        {
+          "roles": "USER",
+          "blocks": [
+            { "type": "stats", "workflow": "leaveApproval" },
+            { "type": "table", "entity": "LeaveRequest", "title": "My leave", "scope": "own" }
+          ]
+        }
+      ]
+    }
   ]
 }
