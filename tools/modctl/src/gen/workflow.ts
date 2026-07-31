@@ -555,7 +555,7 @@ export function validateWorkflows(def: ModuleDef, doc: WorkflowDoc): string[] {
 
     view.variants.forEach((variant, vvi) => {
       const vAt = `${at}.variants[${vvi}]`;
-      checkRoles(variant.roles, `${vAt}.roles`, warnings);
+      const variantRoles = checkRoles(variant.roles, `${vAt}.roles`, warnings);
       variant.blocks.forEach((block, bi) => {
         const bAt = `${vAt}.blocks[${bi}]`;
         if (block.type === 'stats' || block.type === 'diagram') {
@@ -574,6 +574,16 @@ export function validateWorkflows(def: ModuleDef, doc: WorkflowDoc): string[] {
         const entity = entityByModel.get(block.entity);
         if (!entity) throw new Error(`${bAt}.entity: "${block.entity}" is not a model of this def`);
         if (entity.expose === 'none') throw new Error(`${bAt}.entity: "${block.entity}" is expose:'none' — no list endpoint`);
+        const listAccess = entity.api?.list;
+        if (listAccess === undefined) {
+          throw new Error(`${bAt}.entity: "${block.entity}" declares no list op — a table block needs one`);
+        }
+        if (listAccess !== 'public' && !splitRoles(listAccess).some((r) => variantRoles.includes(r))) {
+          warnings.push(
+            `${bAt}: none of this variant's roles (${variantRoles.join('/')}) can call "${block.entity}"'s list op ` +
+              `(${listAccess}) — the table will always 403`,
+          );
+        }
         const fieldNames = new Set(Object.keys(entity.fields));
         (block.fields ?? []).forEach((f, fi) => {
           if (f === 'state') throw new Error(`${bAt}.fields[${fi}]: "state" is auto-appended — remove it`);

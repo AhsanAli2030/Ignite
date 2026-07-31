@@ -24,16 +24,26 @@ interface Args {
   dry: boolean;
   force: boolean;
   check: boolean;
+  /** `--key=value` flags (e.g. --modules=a,b --web-port=3200 --root=path). */
+  kv: Map<string, string>;
 }
 
 function parse(argv: string[]): Args {
   const [cmd = '', ...rest] = argv;
-  const flags = new Set(rest.filter((a) => a.startsWith('--')));
+  const flags = new Set(rest.filter((a) => a.startsWith('--') && !a.includes('=')));
+  const kv = new Map<string, string>();
+  for (const a of rest) {
+    if (!a.startsWith('--') || !a.includes('=')) continue;
+    const eq = a.indexOf('=');
+    kv.set(a.slice(2, eq), a.slice(eq + 1));
+  }
   const name = rest.find((a) => !a.startsWith('--'));
-  return { cmd, name, dry: flags.has('--dry'), force: flags.has('--force'), check: flags.has('--check') };
+  return { cmd, name, dry: flags.has('--dry'), force: flags.has('--force'), check: flags.has('--check'), kv };
 }
 
-const USAGE = 'usage: modctl <install|remove|list|doctor|gen> [module] [--dry|--check] [--force]';
+const USAGE =
+  'usage: modctl <install|remove|list|doctor|gen|project> [name] [--dry|--check] [--force] [--root=<dir>]\n' +
+  '       modctl project <name> --modules=<a,b> [--web-port=3200] [--api-port=3201]';
 
 /** `gen`'s own report printer — mirrors `runInstall`'s dry-run listing style
  *  (`+`-prefixed file lists, a `! warning` line, a one-line summary), scoped
@@ -77,14 +87,26 @@ async function main(): Promise<number> {
       if (!args.name) throw new Error('usage: modctl doctor <module>');
       return runDoctor(args.name);
     case 'install': {
-      if (!args.name) throw new Error('usage: modctl install <module> [--dry] [--force]');
+      if (!args.name) throw new Error('usage: modctl install <module> [--dry] [--force] [--root=<dir>]');
       const { runInstall } = await import('./commands/install');
-      return runInstall(args.name, { dry: args.dry, force: args.force });
+      return runInstall(args.name, { dry: args.dry, force: args.force, root: args.kv.get('root') });
     }
     case 'remove': {
-      if (!args.name) throw new Error('usage: modctl remove <module> [--dry] [--force]');
+      if (!args.name) throw new Error('usage: modctl remove <module> [--dry] [--force] [--root=<dir>]');
       const { runRemove } = await import('./commands/remove');
-      return runRemove(args.name, { dry: args.dry, force: args.force });
+      return runRemove(args.name, { dry: args.dry, force: args.force, root: args.kv.get('root') });
+    }
+    case 'project': {
+      const modules = (args.kv.get('modules') ?? '').split(',').map((m) => m.trim()).filter(Boolean);
+      if (!args.name || modules.length === 0) {
+        throw new Error('usage: modctl project <name> --modules=<a,b> [--web-port=3200] [--api-port=3201]');
+      }
+      const { runProjectCreate } = await import('./commands/project');
+      return runProjectCreate(args.name, {
+        modules,
+        webPort: Number(args.kv.get('web-port') ?? 3200),
+        apiPort: Number(args.kv.get('api-port') ?? 3201),
+      });
     }
     case 'gen': {
       if (!args.name) throw new Error('usage: modctl gen <module> [--check] [--force]');

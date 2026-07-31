@@ -92,19 +92,21 @@ export function moduleTouchesDb(manifest: ModuleManifest): boolean {
   );
 }
 
-/** A module is installed iff the base dir of its first web glob exists under apps/. */
-export function isInstalled(manifest: ModuleManifest): boolean {
+/** A module is installed iff the base dir of its first web glob exists under
+ *  the app tree (`root` — the repo's apps/ by default, or a generated
+ *  project's root). */
+export function isInstalled(manifest: ModuleManifest, root: string = APPS): boolean {
   const firstWeb = manifest.files.find((f) => f.startsWith('web/')) ?? manifest.files[0];
   if (!firstWeb) return false;
-  return existsSync(join(APPS, globBaseDir(firstWeb)));
+  return existsSync(join(root, globBaseDir(firstWeb)));
 }
 
-export async function installedModules(): Promise<string[]> {
+export async function installedModules(root: string = APPS): Promise<string[]> {
   const out: string[] = [];
   for (const name of listModuleNames()) {
     if (name === 'chassis') continue;
     try {
-      if (isInstalled(await resolveManifest(name))) out.push(name);
+      if (isInstalled(await resolveManifest(name), root)) out.push(name);
     } catch {
       // Skip a module whose manifest can't be resolved (e.g. an invalid def).
     }

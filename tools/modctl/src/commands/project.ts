@@ -1,0 +1,146 @@
+/**
+ * `modctl project <name>` — materialize a standalone generated project under
+ * gen-projects/<name>: a clean chassis (the repo's apps/ tree minus every
+ * installed module, stripped with modctl's own remove machinery), its own
+ * env (DB name, ports), workspace registration, then `install --root` for
+ * each requested module.
+ *
+ * Projects are gitignored (gen-projects/.gitignore) and share the repo's
+ * node_modules via bun workspaces ("gen-projects/&ast;/&ast;"), so creation
+ * costs one `bun install` and no dependency duplication.
+ *
+ *   modctl project shop --modules=amazonstore --web-port=3200 --api-port=3201
+ */
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import { execa } from 'execa';
+import { APPS, REPO, installedModules, resolveManifest } from '../manifests';
+import { deleteFiles } from '../copy';
+import { revertPins } from '../codemod';
+import { runInstall } from './install';
+
+export interface ProjectOpts {
+  modules: string[];
+  webPort: number;
+  apiPort: number;
+}
+
+const NAME_RE = /^[a-z][a-z0-9-]*$/;
+
+/** Dirs/files never copied into a project: dependencies, build output, and
+ *  the real app's own env (projects get freshly written env files). */
+const COPY_EXCLUDE = new Set(['node_modules', '.next', 'dist', '.turbo', '.env', '.env.local']);
+
+function patchJson(path: string, patch: (json: Record<string, unknown>) => void): void {
+  const json = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
+  patch(json);
+  writeFileSync(path, `${JSON.stringify(json, null, 2)}\n`, 'utf8');
+}
+
+/** Replace (or append) a KEY=... line in dotenv-style text. */
+function setEnvLine(text: string, key: string, value: string): string {
+  const line = `${key}=${value}`;
+  const re = new RegExp(`^${key}=.*$`, 'm');
+  return re.test(text) ? text.replace(re, line) : `${text.trimEnd()}\n${line}\n`;
+}
+
+export async function runProjectCreate(name: string, opts: ProjectOpts): Promise<number> {
+  if (!NAME_RE.test(name)) {
+    console.error(`✗ project name "${name}" must match ${NAME_RE}`);
+    return 1;
+  }
+  const projectsDir = join(REPO, 'gen-projects');
+  const root = join(projectsDir, name);
+  if (existsSync(root)) {
+    console.error(`✗ ${root} already exists.`);
+    return 1;
+  }
+  const dbName = `${name.replace(/-/g, '_')}_db`;
+
+  console.log(`project ${name} → gen-projects/${name}\n`);
+
+  // ── 1. gen-projects/ is a gitignored holding pen ───────────────────────────
+  mkdirSync(projectsDir, { recursive: true });
+  const gitignore = join(projectsDir, '.gitignore');
+  if (!existsSync(gitignore)) writeFileSync(gitignore, '*\n', 'utf8');
+
+  // ── 2. Copy the chassis-bearing apps/ tree ─────────────────────────────────
+  cpSync(APPS, root, {
+    recursive: true,
+    filter: (src) => !COPY_EXCLUDE.has(basename(src)),
+  });
+  console.log('  chassis: copied apps/ (sans deps/build/env)');
+
+  // ── 3. Strip every installed module — modctl's own remove machinery,
+  //       minus the DB steps (the project has no DB yet). Pins revert FIRST,
+  //       across all modules, while every pin target still exists (a module's
+  //       identity pin may live in another module's schema file — e.g.
+  //       workforce's back-relation in attendance.prisma); files delete after.
+  const strip: { mod: string; manifest: Awaited<ReturnType<typeof resolveManifest>> }[] = [];
+  for (const mod of await installedModules()) {
+    strip.push({ mod, manifest: await resolveManifest(mod) });
+  }
+  for (const { manifest } of strip) revertPins(manifest.pins, { apps: root });
+  for (const { mod, manifest } of strip) {
+    const { files } = deleteFiles(manifest.files, root);
+    console.log(`  strip:   ${mod} (${files.length} file(s))`);
+  }
+
+  // ── 4. Identity: unique workspace names + per-project web port ─────────────
+  patchJson(join(root, 'web', 'package.json'), (json) => {
+    json.name = `${name}-web`;
+    (json.scripts as Record<string, string>).dev = `next dev -p ${opts.webPort}`;
+  });
+  patchJson(join(root, 'api', 'package.json'), (json) => {
+    json.name = `${name}-api`;
+  });
+  writeFileSync(
+    join(root, 'package.json'),
+    `${JSON.stringify(
+      {
+        name: `${name}-project`,
+        private: true,
+        scripts: {
+          dev: `concurrently -n web,api -c cyan,magenta "bun --cwd web dev" "bun --cwd api start:dev"`,
+        },
+      },
+      null,
+      2,
+    )}\n`,
+    'utf8',
+  );
+
+  // ── 5. Env: own DB + ports (from the copied .env.example dev defaults) ─────
+  let apiEnv = readFileSync(join(root, 'api', '.env.example'), 'utf8');
+  apiEnv = setEnvLine(apiEnv, 'DATABASE_URL', `"mysql://root:root@localhost:3306/${dbName}"`);
+  apiEnv = setEnvLine(apiEnv, 'PORT', String(opts.apiPort));
+  writeFileSync(join(root, 'api', '.env'), apiEnv, 'utf8');
+  let webEnv = readFileSync(join(root, 'web', '.env.example'), 'utf8');
+  webEnv = setEnvLine(webEnv, 'NEXT_PUBLIC_API_URL', `http://localhost:${opts.apiPort}`);
+  writeFileSync(join(root, 'web', '.env.local'), webEnv, 'utf8');
+  console.log(`  env:     db=${dbName} api=:${opts.apiPort} web=:${opts.webPort}`);
+
+  // ── 6. Workspace registration + one install for the whole repo ─────────────
+  const rootPkg = join(REPO, 'package.json');
+  let workspacesAdded = false;
+  patchJson(rootPkg, (json) => {
+    const ws = json.workspaces as string[];
+    if (!ws.includes('gen-projects/*/*')) {
+      ws.push('gen-projects/*/*');
+      workspacesAdded = true;
+    }
+  });
+  console.log(`  deps:    bun install${workspacesAdded ? ' (workspaces + gen-projects/*/*)' : ''} …`);
+  await execa('bun', ['install'], { cwd: REPO, stdio: 'inherit' });
+
+  // ── 7. Install the requested modules into the project ──────────────────────
+  for (const mod of opts.modules) {
+    console.log('');
+    const code = await runInstall(mod, { root });
+    if (code !== 0) return code;
+  }
+
+  console.log(`\n✓ project ${name} ready.`);
+  console.log(`  → bun --cwd gen-projects/${name} dev   (web :${opts.webPort} · api :${opts.apiPort} · db ${dbName})`);
+  return 0;
+}

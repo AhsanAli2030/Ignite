@@ -19,12 +19,13 @@ import type { CommandOpts } from './types';
 
 export async function runRemove(name: string, opts: CommandOpts = {}): Promise<number> {
   const manifest = await resolveManifest(name);
-  const installed = isInstalled(manifest);
+  const root = opts.root ?? APPS;
+  const installed = isInstalled(manifest, root);
 
   // ── Dry run (read-only) ────────────────────────────────────────────────────
   if (opts.dry) {
-    const willDelete = deleteFiles(manifest.files, APPS, { dry: true }).files;
-    const { collected, kept } = await gc(manifest.uses, { dry: true, exclude: [name] });
+    const willDelete = deleteFiles(manifest.files, root, { dry: true }).files;
+    const { collected, kept } = await gc(manifest.uses, { dry: true, exclude: [name], root });
     console.log(`remove ${name} — plan (dry run, nothing changed)`);
     if (!installed) console.log('  note: not currently installed');
     console.log('\n  revert pins:');
@@ -50,29 +51,31 @@ export async function runRemove(name: string, opts: CommandOpts = {}): Promise<n
     console.error(`✗ ${name} is not installed.`);
     return 1;
   }
-  if (!opts.force && !(await isTreeClean(['apps']))) {
+  // Generated projects are gitignored — the dirty-tree guard only protects the
+  // repo's real apps/ tree.
+  if (!opts.root && !opts.force && !(await isTreeClean(['apps']))) {
     console.error('✗ apps/ has uncommitted changes. Commit them first, or pass --force.');
     return 1;
   }
 
   // ── Execute ────────────────────────────────────────────────────────────────
   console.log(`remove ${name}\n`);
-  const summary = revertPins(manifest.pins, { apps: APPS });
+  const summary = revertPins(manifest.pins, { apps: root });
   for (const change of summary.changes) console.log(`  pin:    ${change}`);
 
-  const { files, dirs } = deleteFiles(manifest.files, APPS);
+  const { files, dirs } = deleteFiles(manifest.files, root);
   console.log(`  files:  deleted ${files.length} (+${dirs.length} empty dir(s))`);
 
-  const { collected } = await gc(manifest.uses, { exclude: [name] });
+  const { collected } = await gc(manifest.uses, { exclude: [name], root });
   console.log(`  shared: ${collected.length ? `collected ${collected.join(', ')}` : 'none collectible'}`);
 
   if (moduleTouchesDb(manifest)) {
     console.log('\n  db: prisma db push --accept-data-loss …');
     await execa('bunx', ['prisma', 'db', 'push', '--accept-data-loss'], {
-      cwd: join(APPS, 'api'),
+      cwd: join(root, 'api'),
       stdio: 'inherit',
     });
-    await runPrune(manifest.pins.prune ?? []);
+    await runPrune(manifest.pins.prune ?? [], root);
   } else {
     console.log('\n  db:     skipped (UI-only — no schema or seed changes)');
   }
@@ -83,7 +86,7 @@ export async function runRemove(name: string, opts: CommandOpts = {}): Promise<n
 }
 
 /** Run the prune statements through the app's own Prisma adapter (same wiring as seed.ts). */
-async function runPrune(statements: string[]): Promise<void> {
+async function runPrune(statements: string[], root: string): Promise<void> {
   if (!statements.length) return;
   console.log(`  prune:  ${statements.length} statement(s) …`);
   const script = [
@@ -94,5 +97,5 @@ async function runPrune(statements: string[]): Promise<void> {
     `for (const sql of ${JSON.stringify(statements)}) await prisma.$executeRawUnsafe(sql);`,
     'await prisma.$disconnect();',
   ].join('\n');
-  await execa('bun', ['-e', script], { cwd: join(APPS, 'api'), stdio: 'inherit' });
+  await execa('bun', ['-e', script], { cwd: join(root, 'api'), stdio: 'inherit' });
 }

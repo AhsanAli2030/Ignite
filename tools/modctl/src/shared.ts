@@ -39,11 +39,14 @@ export async function resolve(uses: string[]): Promise<string[]> {
  * the lib). Additions-only sync silently dropped the modified-file case, leaving
  * stale barrels in apps/. GC still reclaims whole unreferenced libs on remove.
  */
-export async function ensureShared(uses: string[], opts: { dry?: boolean } = {}): Promise<{ copied: string[] }> {
+export async function ensureShared(
+  uses: string[],
+  opts: { dry?: boolean; root?: string } = {},
+): Promise<{ copied: string[] }> {
   const copied: string[] = [];
   for (const name of await resolve(uses)) {
     const lib = await loadShared(name);
-    copyFiles(lib.files, TEMPLATE, APPS, opts); // overwrite: apps/ shared libs mirror template/
+    copyFiles(lib.files, TEMPLATE, opts.root ?? APPS, opts); // overwrite: app-tree shared libs mirror template/
     copied.push(name);
   }
   return { copied };
@@ -54,7 +57,7 @@ export async function ensureShared(uses: string[], opts: { dry?: boolean } = {})
  * modules, skipping any module in `exclude` (the one being removed — so a dry
  * plan reports GC as-if-removed even while its files are still on disk).
  */
-async function referencedLibs(exclude: Set<string>): Promise<Set<string>> {
+async function referencedLibs(exclude: Set<string>, root?: string): Promise<Set<string>> {
   const refs = new Set<string>();
   const add = async (uses: string[]): Promise<void> => {
     for (const lib of await resolve(uses)) refs.add(lib);
@@ -63,7 +66,7 @@ async function referencedLibs(exclude: Set<string>): Promise<Set<string>> {
   for (const name of listModuleNames()) {
     if (name === 'chassis' || exclude.has(name)) continue;
     const m = await resolveManifest(name);
-    if (isInstalled(m)) await add(m.uses);
+    if (isInstalled(m, root)) await add(m.uses);
   }
   return refs;
 }
@@ -75,9 +78,9 @@ async function referencedLibs(exclude: Set<string>): Promise<Set<string>> {
  */
 export async function gc(
   removedUses: string[],
-  opts: { dry?: boolean; exclude?: string[] } = {},
+  opts: { dry?: boolean; exclude?: string[]; root?: string } = {},
 ): Promise<{ collected: string[]; kept: string[] }> {
-  const refs = await referencedLibs(new Set(opts.exclude ?? []));
+  const refs = await referencedLibs(new Set(opts.exclude ?? []), opts.root);
   const collected: string[] = [];
   const kept: string[] = [];
   for (const name of await resolve(removedUses)) {
@@ -85,7 +88,7 @@ export async function gc(
       kept.push(name);
       continue;
     }
-    deleteFiles((await loadShared(name)).files, APPS, opts);
+    deleteFiles((await loadShared(name)).files, opts.root ?? APPS, opts);
     collected.push(name);
   }
   return { collected, kept };

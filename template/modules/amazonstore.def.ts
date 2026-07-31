@@ -179,15 +179,16 @@ export const amazonstore: ModuleDef = {
       },
     },
     {
+      // Order lifecycle is a WORKFLOW (amazonstore.workflow.json's
+      // orderFulfillment) — the generated `state` column replaces the old
+      // authored `status` enum; transitions, guards, and the diagram come
+      // from the JSON, not from a hand-set select field.
       model: 'Order',
       expose: 'crud',
       audit: true,
       fields: {
         orderNumber: 'string!unique',
         placedAt: 'datetime',
-        status: {
-          values: ['PENDING', 'PAID', 'PACKING', 'SHIPPED', 'DELIVERED', 'CANCELLED', 'REFUNDED'],
-        },
         subtotalCents: 'money',
         shippingCents: 'money',
         taxCents: 'money',
@@ -198,12 +199,11 @@ export const amazonstore: ModuleDef = {
       },
       api: { list: 'ADMIN', detail: 'ADMIN', create: 'ADMIN', update: 'ADMIN', delete: 'ADMIN' },
       ui: {
-        list: ['orderNumber', 'placedAt', 'customer', 'totalCents', 'status'],
+        list: ['orderNumber', 'placedAt', 'customer', 'totalCents'],
         form: [
           'orderNumber',
           'customer',
           'placedAt',
-          'status',
           'subtotalCents',
           'shippingCents',
           'taxCents',
@@ -212,7 +212,6 @@ export const amazonstore: ModuleDef = {
           'notes',
         ],
       },
-      seams: ['statusLabel'],
     },
     {
       model: 'OrderItem',
@@ -233,6 +232,8 @@ export const amazonstore: ModuleDef = {
       seams: ['statusLabel'],
     },
     {
+      // Review moderation is a WORKFLOW (amazonstore.workflow.json's
+      // reviewModeration) — see the Order comment above.
       model: 'ProductReview',
       expose: 'crud',
       fields: {
@@ -240,7 +241,6 @@ export const amazonstore: ModuleDef = {
         title: 'string?',
         body: 'text?',
         isVerifiedPurchase: 'boolean=false',
-        status: { values: ['PENDING', 'PUBLISHED', 'REJECTED'] },
         helpfulVotes: 'int=0',
         submittedAt: 'datetime',
         product: { relation: 'Product', onDelete: 'Cascade' },
@@ -248,10 +248,9 @@ export const amazonstore: ModuleDef = {
       },
       api: { list: 'ADMIN', detail: 'ADMIN', create: 'ADMIN', update: 'ADMIN', delete: 'ADMIN' },
       ui: {
-        list: ['product', 'customer', 'rating', 'title', 'isVerifiedPurchase', 'status'],
-        form: ['product', 'customer', 'rating', 'title', 'body', 'isVerifiedPurchase', 'status', 'helpfulVotes', 'submittedAt'],
+        list: ['product', 'customer', 'rating', 'title', 'isVerifiedPurchase'],
+        form: ['product', 'customer', 'rating', 'title', 'body', 'isVerifiedPurchase', 'helpfulVotes', 'submittedAt'],
       },
-      seams: ['statusLabel'],
     },
     {
       model: 'Shipment',

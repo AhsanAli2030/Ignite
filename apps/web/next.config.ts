@@ -1,9 +1,24 @@
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { NextConfig } from 'next';
 
-// Monorepo root — next is hoisted to the workspace root by bun.
-const workspaceRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+// Monorepo root — next is hoisted to the workspace root by bun. Found by
+// walking up to the package.json that declares "workspaces", so the same
+// config works from apps/web AND from a generated project at any depth
+// (gen-projects/<name>/web).
+function findWorkspaceRoot(from: string): string {
+  let dir = from;
+  for (;;) {
+    const pkg = path.join(dir, 'package.json');
+    if (existsSync(pkg) && JSON.parse(readFileSync(pkg, 'utf8')).workspaces) return dir;
+    const parent = path.dirname(dir);
+    if (parent === dir) return from;
+    dir = parent;
+  }
+}
+
+const workspaceRoot = findWorkspaceRoot(path.dirname(fileURLToPath(import.meta.url)));
 
 const nextConfig: NextConfig = {
   turbopack: {
