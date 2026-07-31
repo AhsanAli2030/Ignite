@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import type { WorkOrderFlowCtx } from './work-order-flow.machine';
 
 /**
@@ -8,30 +9,32 @@ import type { WorkOrderFlowCtx } from './work-order-flow.machine';
  * ./work-order-flow.seams.contract.md for what each function must do.
  */
 
-// TODO(seam): Require quantity > 0 and dueDate on or after plannedStart.
-// Veto "release" by throwing (e.g. BadRequestException); runs inside
-// apply's $transaction — reads through ctx.tx are atomic with the transition.
+// Require quantity > 0 and dueDate on or after plannedStart.
 export async function guardRelease(ctx: WorkOrderFlowCtx): Promise<void> {
-  throw new Error('unimplemented: guardRelease');
+  const { row } = ctx;
+  if (row.quantity <= 0) throw new BadRequestException('quantity must be > 0 to release');
+  if (row.dueDate < row.plannedStart) {
+    throw new BadRequestException('dueDate is before plannedStart — fix the schedule before releasing');
+  }
 }
 
-// TODO(seam): Require a note naming the blocker.
-// Veto "hold" by throwing (e.g. BadRequestException); runs inside
-// apply's $transaction — reads through ctx.tx are atomic with the transition.
+// Require a note naming the blocker.
 export async function guardHold(ctx: WorkOrderFlowCtx): Promise<void> {
-  throw new Error('unimplemented: guardHold');
+  if (!ctx.note?.trim()) throw new BadRequestException('A note naming the blocker is required to hold');
 }
 
-// TODO(seam): Require completedQty + rejectedQty to equal quantity.
-// Veto "complete" by throwing (e.g. BadRequestException); runs inside
-// apply's $transaction — reads through ctx.tx are atomic with the transition.
+// Require completedQty + rejectedQty to equal quantity.
 export async function guardComplete(ctx: WorkOrderFlowCtx): Promise<void> {
-  throw new Error('unimplemented: guardComplete');
+  const { row } = ctx;
+  const accounted = row.completedQty + row.rejectedQty;
+  if (accounted !== row.quantity) {
+    throw new BadRequestException(
+      `completedQty + rejectedQty (${accounted}) must equal quantity (${row.quantity}) before completing`,
+    );
+  }
 }
 
-// TODO(seam): Require a note with the cancellation reason.
-// Veto "cancel" by throwing (e.g. BadRequestException); runs inside
-// apply's $transaction — reads through ctx.tx are atomic with the transition.
+// Require a note with the cancellation reason.
 export async function guardCancel(ctx: WorkOrderFlowCtx): Promise<void> {
-  throw new Error('unimplemented: guardCancel');
+  if (!ctx.note?.trim()) throw new BadRequestException('A note with the cancellation reason is required');
 }
