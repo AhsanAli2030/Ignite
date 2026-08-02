@@ -142,7 +142,19 @@ export async function generate(name: string, opts: GenerateOptions = {}): Promis
   ];
 
   const byPath = new Map<string, EmitFile>();
-  for (const file of files) byPath.set(file.path, file);
+  for (const file of files) {
+    // An `[owned]` file must never displace a `[gen]` one: owned files are
+    // written once with no banner and are unrecoverable by --force, so a
+    // stray path in `<name>.defaults/` would quietly freeze generated output.
+    const prior = byPath.get(file.path);
+    if (prior && !prior.owned && file.owned) {
+      throw new Error(
+        `template/modules/${name}.defaults/${file.path} collides with a generated file — ` +
+          `shipped defaults may only cover [owned] paths (seams, seeds, custom components)`,
+      );
+    }
+    byPath.set(file.path, file);
+  }
 
   const result = writeOutputs([...byPath.values()], {
     root: opts.root ?? APPS,

@@ -353,7 +353,10 @@ function renderControllerMethod(
       }
       if (listFilters.own) {
         params.push(`@Query('own') own?: string`);
-        filterEntries.push(`ownerId: own === '1' ? user.id : undefined`);
+        // A repeated ?own=1&own=1 reaches us as '1,1' (the global transform
+        // pipe joins arrays) — take the first value so the scope can't be
+        // silently switched off by duplicating the param.
+        filterEntries.push(`ownerId: own?.split(',')[0] === '1' ? user.id : undefined`);
       }
       if (filterEntries.length > 0) args.push(`{ ${filterEntries.join(', ')} }`);
       const sig = params.length > 2 ? `\n    ${params.join(',\n    ')},\n  ` : params.join(', ');

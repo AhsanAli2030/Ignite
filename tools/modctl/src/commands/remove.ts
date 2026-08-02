@@ -117,7 +117,11 @@ async function usersHoldingRoles(roles: string[], root: string): Promise<number 
   ].join('\n');
   try {
     const { stdout } = await execa('bun', ['-e', script], { cwd: join(root, 'api') });
-    const n = Number(stdout.trim().split('\n').pop());
+    const last = stdout.trim().split('\n').pop() ?? '';
+    // Empty output means the probe produced nothing, NOT "zero holders" —
+    // Number('') is 0, which would let removal proceed on a failed check.
+    if (last.trim() === '') return null;
+    const n = Number(last);
     return Number.isFinite(n) ? n : null;
   } catch {
     return null;
