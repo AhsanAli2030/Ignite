@@ -547,6 +547,8 @@ export function validateWorkflows(def: ModuleDef, doc: WorkflowDoc): string[] {
   const routes = new Set<string>();
   const reservedRoutes = new Set<string>([
     'workflows',
+    // The generated data-model page lives at <module>/system/erd.
+    'system',
     ...def.entities.filter((e) => e.expose !== 'none').map((e) => kebab(e.model)),
   ]);
   const workflowNames = new Set((doc.workflows ?? []).map((wf) => wf.name));

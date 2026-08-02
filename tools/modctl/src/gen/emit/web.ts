@@ -2377,6 +2377,757 @@ function emitWorkflowDiagramPage(def: ModuleDef, wf: Workflow): EmitFile {
 }
 
 // ---------------------------------------------------------------------------
+// ERD — the module's data model as a diagram (spec:
+// 2026-08-03-module-platform-roadmap-design.md, Phase A). Same split as the
+// workflow viewer: ONE shared canvas component (`shared: true`), a generated
+// per-module data const, and a thin route. The const is projected from the
+// SAME normalized def the Prisma emitter consumes — including the workflow
+// `state` columns and `<Wf>Transition` tables — so the diagram cannot drift
+// from the schema it documents.
+// ---------------------------------------------------------------------------
+
+/** The column type label shown in the ERD — the Prisma type a field maps to
+ *  (see `../fields.ts`'s registry), not the TS/zod one. */
+function erdColumnType(nf: NormalizedField, model: string): string {
+  switch (nf.type) {
+    case 'int':
+    case 'money':
+      return 'Int';
+    case 'boolean':
+      return 'Boolean';
+    case 'date':
+    case 'datetime':
+    case 'time':
+      return 'DateTime';
+    case 'enum':
+      return `${model}${pascalCase(nf.name)}`;
+    default:
+      return 'String';
+  }
+}
+
+function erdColumnLiteral(
+  name: string,
+  type: string,
+  opts: { pk?: boolean; fk?: boolean; unique?: boolean; nullable?: boolean } = {},
+): string {
+  const parts = [`name: '${name}'`, `type: '${type}'`];
+  if (opts.pk) parts.push('isPrimaryKey: true');
+  if (opts.fk) parts.push('isForeignKey: true');
+  if (opts.unique) parts.push('isUnique: true');
+  if (opts.nullable) parts.push('nullable: true');
+  return `{ ${parts.join(', ')} }`;
+}
+
+function emitErdShared(): EmitFile {
+  const contents = `'use client';
+
+import '@xyflow/react/dist/style.css';
+
+import * as React from 'react';
+import {
+  Background,
+  BackgroundVariant,
+  Controls,
+  type Edge,
+  type EdgeProps,
+  getSmoothStepPath,
+  Handle,
+  type Node,
+  type NodeProps,
+  Position,
+  ReactFlow,
+  ReactFlowProvider,
+  useEdgesState,
+  useNodesState,
+  useReactFlow,
+} from '@xyflow/react';
+import ELK from 'elkjs/lib/elk.bundled.js';
+import { KeyRound, Link2, Loader2, Maximize2 } from 'lucide-react';
+import { useTheme } from 'next-themes';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { useMounted } from '@/lib/hooks';
+import { cn } from '@/lib/utils';
+
+/** One column of a generated \`<module>.erd.ts\` doc. */
+export interface ErdColumn {
+  name: string;
+  type: string;
+  isPrimaryKey?: boolean;
+  isForeignKey?: boolean;
+  isUnique?: boolean;
+  nullable?: boolean;
+}
+
+export interface ErdTable {
+  id: string;
+  name: string;
+  columns: ErdColumn[];
+  /** The def's \`expose\` — schema-only tables read differently to API-backed ones. */
+  expose?: 'none' | 'readonly' | 'crud';
+  /** External target: the model lives in another module's schema (name only). */
+  ghost?: boolean;
+  comment?: string;
+}
+
+export interface ErdRelation {
+  id: string;
+  fromTable: string;
+  toTable: string;
+  fromColumns: string[];
+  toColumns: string[];
+  onDelete?: string;
+  optional?: boolean;
+  oneToOne?: boolean;
+  external?: boolean;
+}
+
+export interface ErdDoc {
+  module: string;
+  tables: ErdTable[];
+  relations: ErdRelation[];
+}
+
+type DetailLevel = 'keys' | 'full';
+
+// --- nodes ------------------------------------------------------------------
+
+interface TableNodeData extends Record<string, unknown> {
+  table: ErdTable;
+  level: DetailLevel;
+  dimmed?: boolean;
+  focused?: boolean;
+}
+
+type TableNodeType = Node<TableNodeData, 'table'>;
+
+function ColRow({ col }: { col: ErdColumn }) {
+  return (
+    <div className="flex h-[24px] items-center gap-2 px-3 text-[12px]">
+      <span className="flex w-4 shrink-0 justify-center">
+        {col.isPrimaryKey ? (
+          <KeyRound className="h-3 w-3 text-primary" />
+        ) : col.isForeignKey ? (
+          <Link2 className="h-3 w-3 text-info" />
+        ) : null}
+      </span>
+      <span className={cn('min-w-0 flex-1 truncate font-mono text-foreground', col.isPrimaryKey && 'font-semibold')}>
+        {col.name}
+      </span>
+      <span
+        className={cn(
+          'shrink-0 pl-2 font-mono text-[11px]',
+          col.nullable ? 'italic text-muted-foreground/70' : 'text-muted-foreground',
+        )}
+      >
+        {col.type}
+        {col.nullable ? ' ?' : ''}
+      </span>
+    </div>
+  );
+}
+
+function TableNode({ data }: NodeProps<TableNodeType>) {
+  const { table, level, dimmed, focused } = data;
+  const cols = level === 'keys' ? table.columns.filter((c) => c.isPrimaryKey || c.isForeignKey) : table.columns;
+
+  return (
+    <div
+      className={cn(
+        'h-full w-full overflow-hidden rounded-lg border bg-card shadow-[var(--shadow-sm)] transition-opacity',
+        focused ? 'border-primary ring-2 ring-primary/40' : 'border-border',
+        table.ghost && 'border-dashed opacity-80',
+        dimmed && 'opacity-20',
+      )}
+    >
+      <Handle type="target" position={Position.Left} className="!h-2 !w-2 !border-0 !bg-transparent" />
+      <Handle type="source" position={Position.Right} className="!h-2 !w-2 !border-0 !bg-transparent" />
+
+      <div
+        className="flex h-10 shrink-0 items-center gap-2 rounded-t-[7px] border-b border-border px-3"
+        style={{ borderTop: \`3px solid \${table.ghost ? 'var(--border-strong)' : 'var(--primary)'}\` }}
+      >
+        <span className="min-w-0 flex-1 truncate font-mono text-[13px] font-semibold text-foreground">{table.name}</span>
+        {table.ghost && <span className="shrink-0 rounded bg-muted px-1.5 text-[10px] text-muted-foreground">external</span>}
+      </div>
+
+      {!table.ghost && (
+        <div className="py-1">
+          {cols.length > 0 ? (
+            cols.map((c) => <ColRow key={c.name} col={c} />)
+          ) : (
+            <div className="px-3 py-1 text-[11px] text-muted-foreground">no key columns</div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// --- edges ------------------------------------------------------------------
+
+interface RelationEdgeData extends Record<string, unknown> {
+  optional?: boolean;
+  oneToOne?: boolean;
+  external?: boolean;
+  emphasis?: 'normal' | 'hot' | 'dim';
+}
+
+/** Outward + perpendicular unit vectors for a handle side. */
+function axes(pos: Position): [number, number, number, number] {
+  switch (pos) {
+    case Position.Left:
+      return [-1, 0, 0, 1];
+    case Position.Right:
+      return [1, 0, 0, 1];
+    case Position.Top:
+      return [0, -1, 1, 0];
+    default:
+      return [0, 1, 1, 0];
+  }
+}
+
+/** Crow's-foot notation: a "one" tick, or the three-pronged "many" foot,
+ *  plus an optional-circle when the FK is nullable. */
+function endGlyph(x: number, y: number, pos: Position, kind: 'one' | 'many', optional: boolean, key: string) {
+  const [ox, oy, px, py] = axes(pos);
+  const els: React.ReactNode[] = [];
+  if (kind === 'many') {
+    const ax = x + ox * 12;
+    const ay = y + oy * 12;
+    els.push(
+      <line key={\`\${key}-f1\`} x1={ax} y1={ay} x2={x + px * 6} y2={y + py * 6} />,
+      <line key={\`\${key}-f2\`} x1={ax} y1={ay} x2={x} y2={y} />,
+      <line key={\`\${key}-f3\`} x1={ax} y1={ay} x2={x - px * 6} y2={y - py * 6} />,
+    );
+  } else {
+    const cx = x + ox * 8;
+    const cy = y + oy * 8;
+    els.push(<line key={\`\${key}-one\`} x1={cx + px * 5} y1={cy + py * 5} x2={cx - px * 5} y2={cy - py * 5} />);
+  }
+  if (optional) els.push(<circle key={\`\${key}-opt\`} cx={x + ox * 18} cy={y + oy * 18} r={3.2} fill="var(--card)" />);
+  return els;
+}
+
+function RelationEdge({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data }: EdgeProps) {
+  const [path] = getSmoothStepPath({
+    sourceX,
+    sourceY,
+    sourcePosition,
+    targetX,
+    targetY,
+    targetPosition,
+    borderRadius: 12,
+  });
+  const d = (data ?? {}) as RelationEdgeData;
+  const emphasis = d.emphasis ?? 'normal';
+  const color = emphasis === 'hot' ? 'var(--primary)' : d.external ? 'var(--info)' : 'var(--border-strong)';
+  const sw = emphasis === 'hot' ? 2 : 1.5;
+
+  return (
+    <g opacity={emphasis === 'dim' ? 0.12 : 1} style={{ transition: 'opacity .16s ease' }}>
+      <path
+        className="react-flow__edge-path"
+        d={path}
+        fill="none"
+        stroke={color}
+        strokeWidth={sw}
+        strokeDasharray={d.external ? '6 4' : undefined}
+      />
+      <g stroke={color} strokeWidth={sw} fill="none" strokeLinecap="round">
+        {/* source = the FK holder (many, or one for a unique FK) */}
+        {endGlyph(sourceX, sourceY, sourcePosition, d.oneToOne ? 'one' : 'many', !!d.optional, 's')}
+        {/* target = the referenced row (always one) */}
+        {endGlyph(targetX, targetY, targetPosition, 'one', false, 't')}
+      </g>
+    </g>
+  );
+}
+
+// --- layout -----------------------------------------------------------------
+
+const elk = new ELK();
+
+const LAYOUT_OPTIONS: Record<string, string> = {
+  'elk.algorithm': 'layered',
+  'elk.direction': 'RIGHT',
+  'elk.spacing.nodeNode': '60',
+  'elk.layered.spacing.nodeNodeBetweenLayers': '120',
+  'elk.edgeRouting': 'ORTHOGONAL',
+  'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
+  'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
+  'elk.separateConnectedComponents': 'true',
+  'elk.spacing.componentComponent': '100',
+};
+
+const MONO = '"SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace';
+const measureCache = new Map<string, number>();
+let measureCtx: CanvasRenderingContext2D | null = null;
+function textWidth(text: string, font: string): number {
+  if (typeof document === 'undefined') return text.length * 8; // SSR estimate; re-measured on client
+  const key = \`\${font}|\${text}\`;
+  const hit = measureCache.get(key);
+  if (hit !== undefined) return hit;
+  if (!measureCtx) measureCtx = document.createElement('canvas').getContext('2d');
+  measureCtx!.font = font;
+  const w = measureCtx!.measureText(text).width;
+  measureCache.set(key, w);
+  return w;
+}
+
+const ROW_H = 24;
+const NODE_CHROME = 40 + 8 + 4; // header + body padding + borders
+const ROW_CHROME = 72;
+const HEAD_CHROME = 30;
+
+/** Sized BEFORE layout so the rendered node matches the box ELK positioned. */
+function nodeSize(table: ErdTable, level: DetailLevel): { width: number; height: number } {
+  const headW = HEAD_CHROME + textWidth(table.name, \`600 13px \${MONO}\`) + (table.ghost ? 64 : 0);
+  if (table.ghost) return { width: Math.ceil(Math.min(360, Math.max(160, headW))), height: 40 };
+  const cols = level === 'keys' ? table.columns.filter((c) => c.isPrimaryKey || c.isForeignKey) : table.columns;
+  const widest = cols.reduce(
+    (m, c) => Math.max(m, textWidth(c.name, \`12px \${MONO}\`) + textWidth(c.type, \`11px \${MONO}\`)),
+    0,
+  );
+  const width = Math.ceil(Math.min(520, Math.max(220, Math.max(headW, ROW_CHROME + widest))));
+  return { width, height: NODE_CHROME + ROW_H * Math.max(1, cols.length) };
+}
+
+// --- canvas -----------------------------------------------------------------
+
+const nodeTypes = { table: TableNode };
+const edgeTypes = { relation: RelationEdge };
+
+function Canvas({ doc }: { doc: ErdDoc }) {
+  const rf = useReactFlow();
+  const { resolvedTheme } = useTheme();
+  const mounted = useMounted();
+  const [level, setLevel] = React.useState<DetailLevel>('keys');
+  const [nodes, setNodes, onNodesChange] = useNodesState<TableNodeType>([]);
+  const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
+  const [loading, setLoading] = React.useState(true);
+  const [selectedId, setSelectedId] = React.useState<string | null>(null);
+  const [focusId, setFocusId] = React.useState<string | null>(null);
+
+  const tableById = React.useMemo(() => new Map(doc.tables.map((t) => [t.id, t])), [doc]);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    (async () => {
+      // Deterministic: id-sorted inputs, self-relations dropped from layout.
+      const children = [...doc.tables]
+        .sort((a, b) => a.id.localeCompare(b.id))
+        .map((t) => ({ id: t.id, ...nodeSize(t, level) }));
+      const elkEdges = [...doc.relations]
+        .filter((r) => r.fromTable !== r.toTable)
+        .sort((a, b) => a.id.localeCompare(b.id))
+        .map((r) => ({ id: r.id, sources: [r.fromTable], targets: [r.toTable] }));
+
+      const res = await elk.layout({ id: 'root', layoutOptions: LAYOUT_OPTIONS, children, edges: elkEdges });
+      if (cancelled) return;
+      const boxes = new Map((res.children ?? []).map((c) => [c.id, c]));
+
+      setNodes(
+        doc.tables.map((t) => {
+          const box = boxes.get(t.id);
+          return {
+            id: t.id,
+            type: 'table' as const,
+            position: { x: box?.x ?? 0, y: box?.y ?? 0 },
+            style: { width: box?.width ?? 220, height: box?.height ?? 80 },
+            data: { table: t, level },
+          };
+        }),
+      );
+      setEdges(
+        doc.relations.map((r) => ({
+          id: r.id,
+          source: r.fromTable,
+          target: r.toTable,
+          type: 'relation',
+          data: { optional: r.optional, oneToOne: r.oneToOne, external: r.external, emphasis: 'normal' },
+        })),
+      );
+      setLoading(false);
+      requestAnimationFrame(() => rf.fitView({ padding: 0.2, duration: 300 }));
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [doc, level, rf, setNodes, setEdges]);
+
+  // Neighbourhood of the focused table — overlaid without re-running layout.
+  const near = React.useMemo(() => {
+    if (!focusId) return null;
+    const s = new Set<string>([focusId]);
+    for (const r of doc.relations) {
+      if (r.fromTable === focusId) s.add(r.toTable);
+      if (r.toTable === focusId) s.add(r.fromTable);
+    }
+    return s;
+  }, [doc, focusId]);
+
+  const displayNodes = React.useMemo(
+    () =>
+      nodes.map((n) => ({
+        ...n,
+        data: { ...n.data, dimmed: near ? !near.has(n.id) : false, focused: n.id === focusId },
+      })),
+    [nodes, near, focusId],
+  );
+  const displayEdges = React.useMemo(
+    () =>
+      edges.map((e) => ({
+        ...e,
+        data: {
+          ...e.data,
+          emphasis: !focusId ? 'normal' : e.source === focusId || e.target === focusId ? 'hot' : 'dim',
+        },
+      })),
+    [edges, focusId],
+  );
+
+  const selected = selectedId ? tableById.get(selectedId) ?? null : null;
+  const outbound = selected ? doc.relations.filter((r) => r.fromTable === selected.id) : [];
+  const inbound = selected ? doc.relations.filter((r) => r.toTable === selected.id) : [];
+
+  return (
+    <div className="relative h-full min-h-0">
+      <ReactFlow
+        nodes={displayNodes}
+        edges={displayEdges}
+        nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
+        onNodesChange={onNodesChange}
+        onEdgesChange={onEdgesChange}
+        onNodeClick={(_e, node) => setFocusId(node.id)}
+        onNodeDoubleClick={(_e, node) => {
+          setFocusId(node.id);
+          setSelectedId(node.id);
+        }}
+        onPaneClick={() => {
+          setFocusId(null);
+          setSelectedId(null);
+        }}
+        minZoom={0.1}
+        maxZoom={2.5}
+        fitView
+        colorMode={mounted && resolvedTheme === 'dark' ? 'dark' : 'light'}
+        panOnScroll
+        zoomOnScroll={false}
+        zoomOnPinch
+        proOptions={{ hideAttribution: true }}
+      >
+        <Background variant={BackgroundVariant.Dots} gap={24} size={1} color="var(--border)" />
+        <Controls showInteractive={false} className="!border !border-border !bg-card !shadow-[var(--shadow-sm)]" />
+      </ReactFlow>
+
+      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-3">
+        <div className="pointer-events-auto flex items-center gap-3">
+          <div className="rounded-lg border border-border bg-card px-3 py-1.5 shadow-[var(--shadow-sm)]">
+            <p className="text-xs font-medium text-foreground">Data model</p>
+            <p className="font-mono text-[10px] text-muted-foreground">
+              {doc.module} · {doc.tables.length} tables · {doc.relations.length} relations
+            </p>
+          </div>
+          <div className="flex items-center gap-1 rounded-lg border border-border bg-card p-1 shadow-[var(--shadow-sm)]">
+            {(['keys', 'full'] as DetailLevel[]).map((l) => (
+              <button
+                key={l}
+                type="button"
+                onClick={() => setLevel(l)}
+                className={cn(
+                  'rounded-md px-3 py-1 text-xs font-medium transition-colors',
+                  level === l ? 'bg-primary-soft text-primary' : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                {l === 'keys' ? 'Keys' : 'All columns'}
+              </button>
+            ))}
+          </div>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          className="pointer-events-auto gap-1.5"
+          onClick={() => rf.fitView({ padding: 0.2, duration: 300 })}
+        >
+          <Maximize2 className="h-3.5 w-3.5" />
+          Fit
+        </Button>
+      </div>
+
+      <div className="pointer-events-none absolute bottom-3 right-3 flex flex-col gap-1 rounded-lg border border-border bg-card px-3 py-2 font-mono text-[10px] text-muted-foreground shadow-[var(--shadow-sm)]">
+        <span className="flex items-center gap-1.5">
+          <KeyRound className="h-3 w-3 shrink-0 text-primary" /> primary key
+        </span>
+        <span className="flex items-center gap-1.5">
+          <Link2 className="h-3 w-3 shrink-0 text-info" /> foreign key
+        </span>
+        <span>○ nullable · ⋔ many</span>
+        <span>double-click a table for detail</span>
+      </div>
+
+      {loading && (
+        <div className="absolute inset-0 flex items-center justify-center bg-background/40 backdrop-blur-sm">
+          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+        </div>
+      )}
+
+      <Sheet open={!!selected} onOpenChange={(o) => !o && setSelectedId(null)}>
+        <SheetContent side="right" className="w-[380px] overflow-y-auto sm:max-w-[380px]">
+          {selected && (
+            <>
+              <SheetHeader className="space-y-2">
+                <SheetTitle className="font-mono text-lg">{selected.name}</SheetTitle>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {selected.expose && (
+                    <Badge variant="secondary" className="font-mono text-[10px]">expose: {selected.expose}</Badge>
+                  )}
+                  {selected.ghost && (
+                    <Badge variant="outline" className="border-dashed font-mono text-[10px]">external</Badge>
+                  )}
+                </div>
+                {selected.comment && <p className="text-sm text-muted-foreground">{selected.comment}</p>}
+              </SheetHeader>
+
+              <div className="mt-6 space-y-6 px-4 pb-6">
+                {selected.columns.length > 0 && (
+                  <div>
+                    <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+                      Columns · {selected.columns.length}
+                    </p>
+                    <div className="rounded-lg border border-border">
+                      {selected.columns.map((c, i) => (
+                        <div
+                          key={c.name}
+                          className={cn('flex items-center gap-2 px-3 py-1.5 text-[12px]', i > 0 && 'border-t border-border')}
+                        >
+                          <span className="flex w-4 justify-center">
+                            {c.isPrimaryKey ? (
+                              <KeyRound className="h-3 w-3 text-primary" />
+                            ) : c.isForeignKey ? (
+                              <Link2 className="h-3 w-3 text-info" />
+                            ) : null}
+                          </span>
+                          <span className="font-mono text-foreground">{c.name}</span>
+                          {c.isUnique && !c.isPrimaryKey && (
+                            <Badge className="rounded bg-muted px-1 py-0 text-[9px] text-muted-foreground">UQ</Badge>
+                          )}
+                          <span
+                            className={cn(
+                              'ml-auto font-mono text-[11px]',
+                              c.nullable ? 'italic text-muted-foreground/70' : 'text-muted-foreground',
+                            )}
+                          >
+                            {c.type}
+                            {c.nullable ? ' ?' : ''}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {outbound.length > 0 && (
+                  <div>
+                    <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+                      References · {outbound.length}
+                    </p>
+                    {outbound.map((r) => (
+                      <button
+                        key={r.id}
+                        type="button"
+                        onClick={() => {
+                          setFocusId(r.toTable);
+                          setSelectedId(r.toTable);
+                        }}
+                        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left font-mono text-[12px] text-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-primary"
+                      >
+                        <Link2 className="h-3 w-3 shrink-0 text-info" />
+                        <span className="min-w-0 flex-1 truncate">
+                          {r.fromColumns.join(',')} → {r.toTable}
+                        </span>
+                        {r.onDelete && <span className="shrink-0 text-[10px] text-muted-foreground">{r.onDelete}</span>}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {inbound.length > 0 && (
+                  <div>
+                    <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+                      Referenced by · {inbound.length}
+                    </p>
+                    {inbound.map((r) => (
+                      <button
+                        key={r.id}
+                        type="button"
+                        onClick={() => {
+                          setFocusId(r.fromTable);
+                          setSelectedId(r.fromTable);
+                        }}
+                        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left font-mono text-[12px] text-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-primary"
+                      >
+                        <Link2 className="h-3 w-3 shrink-0 text-info" />
+                        <span className="min-w-0 flex-1 truncate">
+                          {r.fromTable}.{r.fromColumns.join(',')}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </SheetContent>
+      </Sheet>
+    </div>
+  );
+}
+
+/** Read-only entity-relationship diagram for a generated module, rendered
+ *  from its \`<module>.erd.ts\` doc — projected from the same def as the
+ *  Prisma schema, so it cannot drift. */
+export function ErdDiagram({ doc }: { doc: ErdDoc }) {
+  return (
+    <ReactFlowProvider>
+      <Canvas doc={doc} />
+    </ReactFlowProvider>
+  );
+}
+`;
+  return { path: 'web/src/components/erd/erd-diagram.tsx', contents, shared: true };
+}
+
+function emitModuleErd(def: ModuleDef, workflows: Workflow[]): EmitFile {
+  const labels = resolveRelationLabels(def);
+  const workflowBySubject = new Map(workflows.map((wf) => [wf.subject, wf]));
+  const tableBlocks: string[] = [];
+  const relationLiterals: string[] = [];
+  /** External relation targets live in another module's schema — drawn as
+   *  ghost tables (name only), exactly as the showcase ERD does. */
+  const ghosts = new Map<string, string>();
+
+  for (const entity of def.entities) {
+    const fields = normalizeEntityFields(entity, labels);
+    const cols: string[] = [erdColumnLiteral('id', 'String', { pk: true })];
+
+    for (const nf of fields) {
+      if (nf.type === 'relation' && nf.relation) {
+        cols.push(
+          erdColumnLiteral(`${nf.name}Id`, 'String', { fk: true, unique: nf.unique, nullable: nf.optional }),
+        );
+        relationLiterals.push(
+          `  { id: '${entity.model}.${nf.name}', fromTable: '${entity.model}', toTable: '${nf.relation}', ` +
+            `fromColumns: ['${nf.name}Id'], toColumns: ['id'], onDelete: '${nf.onDelete}'` +
+            `${nf.optional ? ', optional: true' : ''}${nf.unique ? ', oneToOne: true' : ''}` +
+            `${nf.external ? ', external: true' : ''} },`,
+        );
+        if (nf.external) ghosts.set(nf.relation, nf.external.schema);
+        continue;
+      }
+      cols.push(
+        erdColumnLiteral(nf.name, erdColumnType(nf, entity.model), {
+          unique: nf.unique,
+          nullable: nf.optional,
+        }),
+      );
+    }
+
+    const wf = workflowBySubject.get(entity.model);
+    if (wf) cols.push(erdColumnLiteral('state', `${entity.model}State`));
+    if (entity.audit) {
+      cols.push(erdColumnLiteral('createdById', 'String', { nullable: true }));
+      cols.push(erdColumnLiteral('updatedById', 'String', { nullable: true }));
+    }
+    cols.push(erdColumnLiteral('createdAt', 'DateTime'));
+    cols.push(erdColumnLiteral('updatedAt', 'DateTime'));
+
+    const note = wf ? `, comment: 'Subject of the ${wf.name} workflow'` : '';
+    tableBlocks.push(
+      `  {\n    id: '${entity.model}',\n    name: '${entity.model}',\n    expose: '${entity.expose}'${note},\n` +
+        `    columns: [\n${cols.map((c) => `      ${c},`).join('\n')}\n    ],\n  },`,
+    );
+  }
+
+  // Workflow history tables — real models, so they belong on the diagram.
+  for (const wf of workflows) {
+    const model = `${pascalCase(wf.name)}Transition`;
+    const fk = `${lowerFirst(wf.subject)}Id`;
+    const stateEnum = `${wf.subject}State`;
+    const cols = [
+      erdColumnLiteral('id', 'String', { pk: true }),
+      erdColumnLiteral(fk, 'String', { fk: true }),
+      erdColumnLiteral('from', stateEnum),
+      erdColumnLiteral('to', stateEnum),
+      erdColumnLiteral('action', 'String'),
+      erdColumnLiteral('actorId', 'String'),
+      erdColumnLiteral('note', 'String', { nullable: true }),
+      erdColumnLiteral('createdAt', 'DateTime'),
+    ];
+    tableBlocks.push(
+      `  {\n    id: '${model}',\n    name: '${model}',\n    expose: 'none',\n` +
+        `    comment: 'Transition history of the ${wf.name} workflow',\n` +
+        `    columns: [\n${cols.map((c) => `      ${c},`).join('\n')}\n    ],\n  },`,
+    );
+    relationLiterals.push(
+      `  { id: '${model}.${lowerFirst(wf.subject)}', fromTable: '${model}', toTable: '${wf.subject}', ` +
+        `fromColumns: ['${fk}'], toColumns: ['id'], onDelete: 'Cascade' },`,
+    );
+  }
+
+  for (const [model, schema] of ghosts) {
+    tableBlocks.push(
+      `  { id: '${model}', name: '${model}', ghost: true, comment: 'Lives in ${schema}', columns: [] },`,
+    );
+  }
+
+  const contents =
+    `import type { ErdDoc } from '@/components/erd/erd-diagram';\n\n` +
+    `/** The ${def.name} module's data model — projected from the same def the\n` +
+    ` *  Prisma schema is generated from, so the two can never disagree. */\n` +
+    `export const ${def.name}Erd: ErdDoc = {\n` +
+    `  module: '${def.name}',\n` +
+    `  tables: [\n${tableBlocks.join('\n')}\n  ],\n` +
+    `  relations: [\n${relationLiterals.join('\n')}\n  ],\n` +
+    `};\n`;
+
+  return { path: `web/src/modules/${def.name}/${def.name}.erd.ts`, contents };
+}
+
+function emitErdPage(def: ModuleDef): EmitFile {
+  const contents =
+    `'use client';\n\n` +
+    `import { PageHeader } from '@/components/common';\n` +
+    `import { ErdDiagram } from '@/components/erd/erd-diagram';\n` +
+    `import { useAuthStore } from '@/lib/stores';\n` +
+    `import { ${def.name}Erd } from '@/modules/${def.name}/${def.name}.erd';\n\n` +
+    `export default function Page() {\n` +
+    `  const roles = useAuthStore((s) => s.user?.roles ?? []);\n` +
+    `  // Admin surface (nav is ADMIN-gated too). The doc is a compile-time\n` +
+    `  // const describing schema shape — not user data — so this is UX, like\n` +
+    `  // every other client-side role check in the app.\n` +
+    `  if (!roles.includes('ADMIN')) {\n` +
+    `    return (\n` +
+    `      <div className="flex h-full flex-col">\n` +
+    `        <PageHeader title="Data Model" description="Administrators only." />\n` +
+    `      </div>\n` +
+    `    );\n` +
+    `  }\n` +
+    `  return (\n` +
+    `    <div className="h-[calc(100vh-4rem)]">\n` +
+    `      <ErdDiagram doc={${def.name}Erd} />\n` +
+    `    </div>\n` +
+    `  );\n` +
+    `}\n`;
+  return { path: `web/src/app/(app)/${def.name}/system/erd/page.tsx`, contents };
+}
+
+// ---------------------------------------------------------------------------
 // Views (spec: 2026-07-31-role-views-design.md, Layer 3) — ONE shared
 // presentational file plus a generated page per view route. The page is a
 // client component: the first variant whose roles intersect the signed-in
@@ -2693,6 +3444,10 @@ function emitNav(def: ModuleDef, workflows: Workflow[] = [], views: View[] = [])
       .join(', ')}] },`;
   });
 
+  // Every module's data-model page — admin surface, last in the section.
+  const erdItem =
+    `    { id: 'system/erd', label: 'Data Model', icon: ${NAV_ICON}, path: '/${def.name}/system/erd', roles: ['ADMIN'] },`;
+
   const items = [
     ...viewItems,
     ...def.nav.items.map(
@@ -2702,6 +3457,7 @@ function emitNav(def: ModuleDef, workflows: Workflow[] = [], views: View[] = [])
           .join(', ')}] },`,
     ),
     ...workflowItems,
+    erdItem,
   ].join('\n');
 
   const contents =
@@ -2812,6 +3568,11 @@ export function emitWeb(
     files.push(emitWorkflowHistoryDialog(def, wf));
     files.push(emitWorkflowDiagramPage(def, wf));
   }
+
+  // Data model — every module gets its ERD page (spec: Phase A).
+  files.push(emitErdShared());
+  files.push(emitModuleErd(def, workflows));
+  files.push(emitErdPage(def));
 
   // Views, after the workflow surface (their blocks compose both).
   if (presentation.views.length > 0) files.push(emitViewBlocksShared());
