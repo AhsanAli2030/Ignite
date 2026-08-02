@@ -365,7 +365,11 @@ function emitWorkflowSeamsContract(def: ModuleDef, wf: Workflow, stubs: Workflow
  * `owned: true` only changes how `../writer.ts` treats the result at write
  * time (scaffold-once instead of overwrite-every-run).
  */
-export function emitScaffolds(def: ModuleDef, workflows: Workflow[] = []): EmitFile[] {
+export function emitScaffolds(
+  def: ModuleDef,
+  workflows: Workflow[] = [],
+  defaults: Map<string, string> = new Map(),
+): EmitFile[] {
   const files: EmitFile[] = [];
 
   const seams = collectSeams(def);
@@ -387,6 +391,23 @@ export function emitScaffolds(def: ModuleDef, workflows: Workflow[] = []): EmitF
 
   if (def.seed) {
     files.push(emitSeedScaffold(def));
+  }
+
+  // A module's shipped defaults (template/modules/<name>.defaults/) REPLACE
+  // the throw-stub for any path they cover, and any extra file they carry is
+  // scaffolded alongside. Both remain `[owned]`: written once, never
+  // regenerated, free to edit afterwards — the stub was only ever a
+  // placeholder for exactly this content.
+  if (defaults.size > 0) {
+    const withDefaults = files.map((file) => {
+      const shipped = defaults.get(file.path);
+      return shipped === undefined ? file : { ...file, contents: shipped };
+    });
+    const claimed = new Set(withDefaults.map((f) => f.path));
+    for (const [path, contents] of defaults) {
+      if (!claimed.has(path)) withDefaults.push({ path, contents, owned: true });
+    }
+    return withDefaults;
   }
 
   return files;

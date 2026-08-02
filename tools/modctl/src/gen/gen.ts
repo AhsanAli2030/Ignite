@@ -33,6 +33,7 @@ import { emitApi } from './emit/api';
 import { emitPrisma } from './emit/prisma';
 import { emitScaffolds } from './emit/scaffold';
 import { emitWeb } from './emit/web';
+import { loadDefaults } from './defaults';
 import { loadWorkflows, normalizePresentation, normalizeWorkflows, validateWorkflows } from './workflow';
 import { writeOutputs } from './writer';
 import type { WriteOutputsResult } from './writer';
@@ -123,7 +124,7 @@ export async function generate(name: string, opts: GenerateOptions = {}): Promis
     emitPrisma(def, workflows),
     ...emitApi(def, workflows),
     ...emitWeb(def, workflows, presentation),
-    ...emitScaffolds(def, workflows),
+    ...emitScaffolds(def, workflows, loadDefaults(name)),
   ];
 
   const byPath = new Map<string, EmitFile>();

@@ -8,6 +8,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import fg from 'fast-glob';
 import { loadDef } from '../gen/def';
+import { loadDefaults } from '../gen/defaults';
 import { loadWorkflows, normalizeWorkflows, validateWorkflows } from '../gen/workflow';
 import { resolveManifest, isDefModule, listSharedNames, fgGlob, TEMPLATE, APPS } from '../manifests';
 
@@ -105,10 +106,49 @@ export async function runDoctor(name: string): Promise<number> {
     else problems.push(`pin target missing under apps/: ${target}`);
   }
 
+  // ── Shippable checklist (spec: 2026-08-03 roadmap, Phase B) ───────────────
+  // A module is "shippable" when installing it yields a WORKING app: JSON
+  // behaviour, defaults for every seam it declares, and seed fixtures.
+  // Reported, never fatal — a module may legitimately still be in progress.
+  const ship: string[] = [];
+  if (isDef) {
+    const def = await loadDef(name);
+    const doc = loadWorkflows(name);
+    const defaults = loadDefaults(name);
+    const has = (suffix: string) => [...defaults.keys()].some((p) => p.endsWith(suffix));
+
+    ship.push(`${doc ? 'yes' : 'no '} module JSON (workflows/ui/views)`);
+
+    const webSeams = def.entities.flatMap((e) => e.seams ?? []);
+    ship.push(
+      webSeams.length === 0
+        ? `yes web seams (none declared)`
+        : `${has(`${name}.seams.ts`) ? 'yes' : 'no '} web seam defaults (${webSeams.length} declared)`,
+    );
+
+    const wfSeams = (doc?.workflows ?? []).filter((wf) =>
+      wf.transitions.some((t) => t.guard || t.effect),
+    );
+    ship.push(
+      wfSeams.length === 0
+        ? `yes workflow seams (none declared)`
+        : `${wfSeams.every((wf) => has(`${wfKebab(wf.name)}.seams.ts`)) ? 'yes' : 'no '} workflow guard/effect defaults (${wfSeams.length} workflow(s))`,
+    );
+
+    ship.push(def.seed ? `${has(`seed-${name}.ts`) ? 'yes' : 'no '} seed fixtures` : `yes seed (opted out)`);
+    ship.push(`yes data-model diagram (generated for every module)`);
+    ship.push(`${problems.length === 0 ? 'yes' : 'no '} doctor clean`);
+  }
+
   console.log(`doctor ${name}`);
   for (const line of ok) console.log(`  ok   ${line}`);
   for (const line of warns) console.log(`  warn ${line}`);
   for (const line of problems) console.log(` FAIL  ${line}`);
+  if (ship.length > 0) {
+    const shippable = ship.every((l) => l.startsWith('yes'));
+    console.log(`\n  shippable: ${shippable ? 'YES' : 'not yet'}`);
+    for (const line of ship) console.log(`    ${line.startsWith('yes') ? '✓' : '·'} ${line.slice(4)}`);
+  }
   console.log(problems.length === 0 ? '\nOK' : `\n${problems.length} PROBLEM(S)`);
   return problems.length === 0 ? 0 : 1;
 }
