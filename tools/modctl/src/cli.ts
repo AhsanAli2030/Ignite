@@ -109,9 +109,9 @@ async function main(): Promise<number> {
       });
     }
     case 'gen': {
-      if (!args.name) throw new Error('usage: modctl gen <module> [--check] [--force]');
+      if (!args.name) throw new Error('usage: modctl gen <module> [--check] [--force] [--root=<dir>]');
       const { generate } = await import('./gen/gen');
-      const result = await generate(args.name, { check: args.check, force: args.force });
+      const result = await generate(args.name, { check: args.check, force: args.force, root: args.kv.get('root') });
       printGenResult(args.name, args.check, result);
       return 0;
     }

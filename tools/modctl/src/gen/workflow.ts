@@ -112,6 +112,10 @@ export interface ViewDef {
 }
 
 export interface WorkflowDoc {
+  /** Roles this module introduces (`["VENDOR"]`) — added to the chassis
+   *  `Role` enum by the install's roles pin, so `@Roles('VENDOR')` and the
+   *  JSON's role references become real. */
+  roles?: string[];
   workflows?: WorkflowDefJson[];
   ui?: UiVariantDef[];
   views?: ViewDef[];
@@ -214,6 +218,7 @@ const ViewSchema = z.strictObject({
 });
 
 export const WorkflowDocSchema = z.strictObject({
+  roles: z.array(z.string().min(1)).min(1).optional(),
   workflows: z.array(WorkflowDefSchema).min(1).optional(),
   ui: z.array(UiVariantSchema).min(1).optional(),
   views: z.array(ViewSchema).min(1).optional(),
@@ -257,10 +262,14 @@ const IDENT_RE = /^[a-z][A-Za-z0-9]*$/;
 const STATE_RE = /^[A-Za-z][A-Za-z0-9_]*$/;
 
 /** The chassis `Role` enum's members (apps/api/prisma/schema/auth.prisma).
- *  Open-world like the def DSL's `Access` — an unknown role only WARNS,
- *  because the guard tests `roles.includes(user.role)` and a typo'd role
- *  silently never matches rather than erroring. */
-const KNOWN_ROLES = ['ADMIN', 'USER'];
+ *  A module may introduce more via its JSON's top-level `roles` — those are
+ *  added to the enum by the install's roles pin, so they count as known.
+ *  Anything else only WARNS: the guard tests `roles.includes(user.role)`, so
+ *  a typo'd role silently never matches rather than erroring. */
+const CHASSIS_ROLES = ['ADMIN', 'USER'];
+
+/** Prisma enum members: SCREAMING_SNAKE by convention here. */
+const ROLE_RE = /^[A-Z][A-Z0-9_]*$/;
 
 function normalizeTransition(t: WorkflowTransitionDef): WorkflowTransition {
   const out: WorkflowTransition = {
@@ -326,13 +335,13 @@ function splitRoles(raw: string): string[] {
 
 /** Parses + checks a `'|'`-joined roles string: throws on `'public'` or an
  *  empty list, WARNS (into `warnings`) on a role outside the chassis enum. */
-function checkRoles(raw: string, at: string, warnings: string[]): string[] {
+function checkRoles(raw: string, at: string, warnings: string[], known: string[]): string[] {
   const roles = splitRoles(raw);
   if (roles.length === 0) throw new Error(`${at}: no role names in "${raw}"`);
   for (const r of roles) {
     if (r === 'public') throw new Error(`${at}: 'public' is not allowed — role-gated surfaces need a signed-in role`);
-    if (!KNOWN_ROLES.includes(r)) {
-      warnings.push(`${at}: role "${r}" is outside the chassis Role enum (${KNOWN_ROLES.join(', ')}) — it will never match until that role exists`);
+    if (!known.includes(r)) {
+      warnings.push(`${at}: role "${r}" is not a known role (${known.join(', ')}) — declare it in the doc's "roles" or it will never match`);
     }
   }
   return roles;
@@ -359,6 +368,15 @@ export function validateWorkflows(def: ModuleDef, doc: WorkflowDoc): string[] {
   }
 
   const warnings: string[] = [];
+  // Chassis roles plus the ones this module introduces (its roles pin adds
+  // them to the enum on install), validated first so later role references
+  // can be checked against the full set.
+  (doc.roles ?? []).forEach((r, i) => {
+    if (!ROLE_RE.test(r)) throw new Error(`roles[${i}]: "${r}" must be a Prisma enum member (${ROLE_RE})`);
+    if (CHASSIS_ROLES.includes(r)) throw new Error(`roles[${i}]: "${r}" is already a chassis role — remove it`);
+    if ((doc.roles ?? []).indexOf(r) !== i) throw new Error(`roles[${i}]: duplicate role "${r}"`);
+  });
+  const knownRoles = [...CHASSIS_ROLES, ...(doc.roles ?? [])];
   const modelNames = new Set(def.entities.map((e) => e.model));
   const wfNames = new Set<string>();
   const subjects = new Set<string>();
@@ -445,10 +463,10 @@ export function validateWorkflows(def: ModuleDef, doc: WorkflowDoc): string[] {
         if (r === 'public') {
           throw new Error(`${tPath}.roles: 'public' is not allowed — a transition needs an actor for actorId`);
         }
-        if (!KNOWN_ROLES.includes(r)) {
+        if (!knownRoles.includes(r)) {
           warnings.push(
             `${wf.name}: transition "${t.action}" names role "${r}" outside the chassis Role enum ` +
-              `(${KNOWN_ROLES.join(', ')}) — it will never match until that role exists`,
+              `(${knownRoles.join(', ')}) — declare it in the doc's "roles" or it will never match`,
           );
         }
       });
@@ -498,7 +516,7 @@ export function validateWorkflows(def: ModuleDef, doc: WorkflowDoc): string[] {
       throw new Error(`${at}.entity: "${v.entity}" is expose:'none' — it has no generated UI to vary`);
     }
     if (!v.list && !v.form) throw new Error(`${at}: declares neither "list" nor "form" — nothing to override`);
-    const roles = checkRoles(v.roles, `${at}.roles`, warnings);
+    const roles = checkRoles(v.roles, `${at}.roles`, warnings, knownRoles);
     const seen = uiRolesSeen.get(v.entity) ?? new Set<string>();
     for (const r of roles) {
       if (seen.has(r)) {
@@ -563,7 +581,7 @@ export function validateWorkflows(def: ModuleDef, doc: WorkflowDoc): string[] {
 
     view.variants.forEach((variant, vvi) => {
       const vAt = `${at}.variants[${vvi}]`;
-      const variantRoles = checkRoles(variant.roles, `${vAt}.roles`, warnings);
+      const variantRoles = checkRoles(variant.roles, `${vAt}.roles`, warnings, knownRoles);
       variant.blocks.forEach((block, bi) => {
         const bAt = `${vAt}.blocks[${bi}]`;
         if (block.type === 'stats' || block.type === 'diagram') {

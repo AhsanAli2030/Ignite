@@ -58,6 +58,22 @@ export async function runRemove(name: string, opts: CommandOpts = {}): Promise<n
     return 1;
   }
 
+  // Reverting a roles pin drops enum members. If any User still holds one,
+  // the column's value stops being a legal enum member and every read of the
+  // table fails — so removal blocks until those users are reassigned.
+  if (manifest.pins.roles?.length && !opts.force) {
+    const holders = await usersHoldingRoles(manifest.pins.roles, root);
+    if (holders === null) {
+      console.log(`  ! could not check role holders (db unreachable) — continuing`);
+    } else if (holders > 0) {
+      console.error(
+        `✗ ${holders} user(s) still hold ${manifest.pins.roles.join('/')}. ` +
+          `Reassign them (or pass --force to drop the enum member anyway).`,
+      );
+      return 1;
+    }
+  }
+
   // ── Execute ────────────────────────────────────────────────────────────────
   console.log(`remove ${name}\n`);
   const summary = revertPins(manifest.pins, { apps: root });
@@ -83,6 +99,29 @@ export async function runRemove(name: string, opts: CommandOpts = {}): Promise<n
   console.log(`\n✓ removed ${name}.`);
   console.log('  → Restart your dev servers (web + api) to pick up the changes.');
   return 0;
+}
+
+/** How many users hold any of `roles` — `null` when the database can't be
+ *  reached (a project may legitimately not have one yet). Raw SQL, because
+ *  the generated client's enum type no longer has to match what's in the DB. */
+async function usersHoldingRoles(roles: string[], root: string): Promise<number | null> {
+  const list = roles.map((r) => `'${r.replace(/'/g, "''")}'`).join(', ');
+  const script = [
+    "import 'dotenv/config';",
+    "import { PrismaClient } from '@prisma/client';",
+    "import { createPrismaAdapter } from './src/prisma/create-prisma-adapter';",
+    'const prisma = new PrismaClient({ adapter: createPrismaAdapter() });',
+    `const rows = await prisma.$queryRawUnsafe('SELECT COUNT(*) AS n FROM User WHERE role IN (${list})');`,
+    'console.log(String(rows[0].n));',
+    'await prisma.$disconnect();',
+  ].join('\n');
+  try {
+    const { stdout } = await execa('bun', ['-e', script], { cwd: join(root, 'api') });
+    const n = Number(stdout.trim().split('\n').pop());
+    return Number.isFinite(n) ? n : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Run the prune statements through the app's own Prisma adapter (same wiring as seed.ts). */

@@ -52,9 +52,11 @@ export async function resolveManifest(name: string): Promise<ModuleManifest> {
   if (isDefModule(name)) {
     const { loadDef, validateDef } = await import('./gen/def');
     const { defToManifest } = await import('./gen/manifest');
+    const { loadWorkflows } = await import('./gen/workflow');
     const def = await loadDef(name);
     validateDef(def);
-    return defToManifest(def);
+    // Roles declared in the module JSON ride along as a roles pin.
+    return defToManifest(def, loadWorkflows(name)?.roles ?? []);
   }
   return loadModule(name);
 }

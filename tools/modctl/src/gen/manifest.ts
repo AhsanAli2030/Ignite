@@ -212,7 +212,7 @@ function seedPins(def: ModuleDef): SeedPin[] {
  * new required env var, and nothing in `../def.ts`'s `ModuleDef` shape has a
  * slot to author either from, so there is nothing to derive.
  */
-export function defToManifest(def: ModuleDef): ModuleManifest {
+export function defToManifest(def: ModuleDef, declaredRoles: string[] = []): ModuleManifest {
   return {
     name: def.name,
     description: authoredDescription(def) ?? defaultDescription(def),
@@ -223,7 +223,10 @@ export function defToManifest(def: ModuleDef): ModuleManifest {
       apiModules: apiModulePins(def),
       nav: navPins(def),
       seed: seedPins(def),
-      roles: [],
+      // Roles a module's JSON declares (`"roles": ["VENDOR"]`) become enum
+      // members via the existing roles pin — added on install, reverted on
+      // remove (guarded against orphaning rows; see commands/remove.ts).
+      roles: declaredRoles,
       env: [],
     },
   };
