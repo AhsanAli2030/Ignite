@@ -511,6 +511,12 @@ function renderServiceMethod(
         ...(listFilters.states
           ? [
               `    if (filters.states?.length) {\n` +
+                `      // Reject unknown states with a 400 — passing them through to\n` +
+                `      // Prisma raises an enum error, i.e. a 500 on user input.\n` +
+                `      const unknown = filters.states.filter((s) => !LIST_STATES.includes(s as ${model}State));\n` +
+                `      if (unknown.length > 0) {\n` +
+                '        throw new BadRequestException(`unknown state(s): ${unknown.join(", ")}`);\n' +
+                `      }\n` +
                 `      where.state = { in: filters.states as ${model}State[] };\n` +
                 `    }`,
             ]
@@ -635,9 +641,13 @@ function emitService(def: ModuleDef, entity: EntityDef, fields: NormalizedField[
   schemaTypes.add(`${model}Dto`);
 
   const listFiltered = opSet.has('list') && !!(listFilters.states || listFilters.own);
-  const importLines: string[] = [
-    `import { Injectable${needsNotFound ? ', NotFoundException' : ''} } from '@nestjs/common';`,
-  ];
+  const listValidatesStates = opSet.has('list') && !!listFilters.states;
+  const nestSvcImports = [
+    'Injectable',
+    ...(listValidatesStates ? ['BadRequestException'] : []),
+    ...(needsNotFound ? ['NotFoundException'] : []),
+  ].sort();
+  const importLines: string[] = [`import { ${nestSvcImports.join(', ')} } from '@nestjs/common';`];
   if (listFiltered) {
     // The filtered query is typed against Prisma's own where-input; a state
     // filter additionally casts to the generated enum.
@@ -652,8 +662,14 @@ function emitService(def: ModuleDef, entity: EntityDef, fields: NormalizedField[
     renderServiceMethod(op, model, accessor, audited, includeExpr, fields, listFilters),
   );
 
+  const statesConst = listValidatesStates
+    ? `/** The subject's workflow states — the only values ?state= accepts. */\n` +
+      `const LIST_STATES: ${model}State[] = [${(listFilters.states ?? []).map((s) => `'${s}'`).join(', ')}];\n\n`
+    : '';
+
   const contents =
     `${importLines.join('\n')}\n\n` +
+    statesConst +
     `@Injectable()\n` +
     `export class ${model}Service {\n` +
     `  constructor(private prisma: PrismaService) {}\n\n` +
