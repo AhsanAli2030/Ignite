@@ -105,6 +105,20 @@ export type GenerateResult = WriteOutputsResult;
  * see `./writer.ts`'s `WriteOutputsResult` for what `written`/`skipped`/
  * `scaffolded`/`warned` each mean.
  */
+/** Every `custom` view block's component, deduped and declaration-ordered —
+ *  each gets an `[owned]` placeholder so a custom block never dangles. */
+function customComponents(presentation: { views: { variants: { blocks: { type: string; component?: string }[] }[] }[] }): string[] {
+  const seen = new Set<string>();
+  for (const view of presentation.views) {
+    for (const variant of view.variants) {
+      for (const block of variant.blocks) {
+        if (block.type === 'custom' && block.component) seen.add(block.component);
+      }
+    }
+  }
+  return [...seen];
+}
+
 export async function generate(name: string, opts: GenerateOptions = {}): Promise<GenerateResult> {
   const def = await loadDef(name);
   validateDef(def);
@@ -124,7 +138,7 @@ export async function generate(name: string, opts: GenerateOptions = {}): Promis
     emitPrisma(def, workflows),
     ...emitApi(def, workflows),
     ...emitWeb(def, workflows, presentation),
-    ...emitScaffolds(def, workflows, loadDefaults(name)),
+    ...emitScaffolds(def, workflows, loadDefaults(name), customComponents(presentation)),
   ];
 
   const byPath = new Map<string, EmitFile>();

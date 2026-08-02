@@ -365,12 +365,42 @@ function emitWorkflowSeamsContract(def: ModuleDef, wf: Workflow, stubs: Workflow
  * `owned: true` only changes how `../writer.ts` treats the result at write
  * time (scaffold-once instead of overwrite-every-run).
  */
+/** The `[owned]` body behind a view's `custom` block — the hybrid seam. A
+ *  visible placeholder card, not a throw: an unfilled custom block should
+ *  make the page look incomplete, never crash it. */
+function emitCustomComponent(def: ModuleDef, component: string): EmitFile {
+  const kebab = component.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
+  const contents =
+    `'use client';\n\n` +
+    `/**\n` +
+    ` * [owned] Bespoke component for the "${def.name}" module, mounted by a\n` +
+    ` * \`custom\` view block. Scaffolded once — never regenerated — so the body\n` +
+    ` * is yours (or an LLM's) to write. Compose the module's GENERATED pieces\n` +
+    ` * (../${def.name}.hooks, ../${def.name}.schema, ../*.machine) rather than\n` +
+    ` * fetching by hand, and never edit a [gen] file from here.\n` +
+    ` */\n` +
+    `export function ${component}() {\n` +
+    `  return (\n` +
+    `    <div className="rounded-lg border border-dashed border-border p-6 text-center">\n` +
+    `      <p className="text-sm font-medium text-foreground">${component}</p>\n` +
+    `      <p className="mt-1 text-sm text-muted-foreground">\n` +
+    `        Custom block — implement this component in\n` +
+    `        <span className="ml-1 font-mono text-xs">modules/${def.name}/custom/${kebab}.tsx</span>\n` +
+    `      </p>\n` +
+    `    </div>\n` +
+    `  );\n` +
+    `}\n`;
+  return { path: `web/src/modules/${def.name}/custom/${kebab}.tsx`, contents, owned: true };
+}
+
 export function emitScaffolds(
   def: ModuleDef,
   workflows: Workflow[] = [],
   defaults: Map<string, string> = new Map(),
+  customComponents: string[] = [],
 ): EmitFile[] {
   const files: EmitFile[] = [];
+  for (const component of customComponents) files.push(emitCustomComponent(def, component));
 
   const seams = collectSeams(def);
   if (seams.length > 0) {

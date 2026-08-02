@@ -83,9 +83,15 @@ export interface UiVariantDef {
  *  the def (`cards` renders the same rows as a card grid instead of a
  *  DataTable). */
 export interface ViewBlockDef {
-  type: 'stats' | 'table' | 'diagram' | 'cards';
+  /** `custom` is the hybrid seam: the generator scaffolds the slot and an
+   *  [owned] component file; the component's body is bespoke (hand- or
+   *  LLM-authored) and consumes the module's generated hooks/schemas. */
+  type: 'stats' | 'table' | 'diagram' | 'cards' | 'custom';
   workflow?: string;
   entity?: string;
+  /** custom — PascalCase component name, owned at
+   *  `web/src/modules/<name>/custom/<kebab>.tsx`. */
+  component?: string;
   title?: string;
   /** table/cards — field subset (same vocabulary as a ui variant's `list`). */
   fields?: string[];
@@ -196,9 +202,10 @@ const UiVariantSchema = z.strictObject({
 });
 
 const ViewBlockSchema = z.strictObject({
-  type: z.enum(['stats', 'table', 'diagram', 'cards']),
+  type: z.enum(['stats', 'table', 'diagram', 'cards', 'custom']),
   workflow: z.string().min(1).optional(),
   entity: z.string().min(1).optional(),
+  component: z.string().min(1).optional(),
   title: z.string().min(1).optional(),
   fields: z.array(z.string().min(1)).min(1).optional(),
   titleField: z.string().min(1).optional(),
@@ -584,6 +591,17 @@ export function validateWorkflows(def: ModuleDef, doc: WorkflowDoc): string[] {
       const variantRoles = checkRoles(variant.roles, `${vAt}.roles`, warnings, knownRoles);
       variant.blocks.forEach((block, bi) => {
         const bAt = `${vAt}.blocks[${bi}]`;
+        if (block.type === 'custom') {
+          if (!block.component) throw new Error(`${bAt}: a custom block requires "component"`);
+          if (!/^[A-Z][A-Za-z0-9]*$/.test(block.component)) {
+            throw new Error(`${bAt}.component: "${block.component}" must be a PascalCase component name`);
+          }
+          if (block.entity || block.workflow || block.fields || block.filter || block.scope || block.titleField) {
+            throw new Error(`${bAt}: a custom block only takes "component" and "title"`);
+          }
+          return;
+        }
+        if (block.component) throw new Error(`${bAt}.component: only a custom block takes a component`);
         if (block.type === 'stats' || block.type === 'diagram') {
           if (!block.workflow) throw new Error(`${bAt}: a ${block.type} block requires "workflow"`);
           if (!workflowNames.has(block.workflow)) {

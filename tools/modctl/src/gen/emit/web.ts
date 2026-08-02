@@ -3318,6 +3318,12 @@ function renderViewVariant(
       lines.push(`            <p className="text-sm text-muted-foreground">Nothing here yet.</p>`);
       lines.push(`          )}`);
       lines.push(`        </section>`);
+    } else if (b.type === 'custom') {
+      // The hybrid seam: generated slot, [owned] component body.
+      lines.push(`        <section className="space-y-2">`);
+      if (b.title) lines.push(`          <h2 className="text-sm font-medium text-foreground">${b.title}</h2>`);
+      lines.push(`          <${b.component} />`);
+      lines.push(`        </section>`);
     } else {
       lines.push(`        <section className="h-[480px] overflow-hidden rounded-lg border border-border">`);
       lines.push(
@@ -3349,8 +3355,13 @@ function emitViewPage(
   let anyStats = false;
   let anyDiagram = false;
   let anyStateCard = false;
+  const customComponents = new Set<string>();
   for (const variant of view.variants) {
     for (const b of variant.blocks) {
+      if (b.type === 'custom') {
+        customComponents.add(b.component as string);
+        continue;
+      }
       if (b.type === 'table' || b.type === 'cards') {
         usedEntities.add(b.entity as string);
         if (b.type === 'table') {
@@ -3391,6 +3402,9 @@ function emitViewPage(
   }
   for (const w of [...usedWorkflows].sort()) {
     importLines.push(`import { ${w}Machine } from '@/modules/${def.name}/${kebabCase(pascalCase(w))}.machine';`);
+  }
+  for (const c of [...customComponents].sort()) {
+    importLines.push(`import { ${c} } from '@/modules/${def.name}/custom/${kebabCase(c)}';`);
   }
 
   const pageFn = [
