@@ -15,6 +15,14 @@ regenerable from def + JSON, not runtime plugins.
    server-side ownership scoping — are greenlit and land **before tier 2**.
 3. "Custom logic" = the existing seams story; made real by modules shipping
    working default implementations.
+4. **Hybrid generation** (approved 2026-08-03): deterministic generator owns
+   structure, an LLM owns meaning, the type system is the treaty. The LLM
+   plugs in at three points — module authoring (def + JSON + defaults from a
+   prompt), seam filling, and bespoke owned features — and NEVER edits a
+   `[gen]` file (sha guard + tsc + doctor enforce the boundary). LLM output
+   is always committed source (scaffold-once), never regenerated per
+   install. Decision ladder for any request: JSON vocabulary → extend the
+   vocabulary (third repeat) → seam → bespoke owned file.
 
 ## Gap analysis (from installing shop/factory/amazonstore for real)
 
@@ -55,19 +63,51 @@ shipped seam defaults + shipped seed fixtures + diagrams + doctor green.
      generated list endpoints (`createdById = caller`), replacing the
      client-side-only filter.
    - The JSON gains per-role row scoping (a VENDOR sees only rows reachable
-     through their vendor record) enforced in generated services. The exact
-     declaration shape (identity linkage from User to the scoping entity,
-     relation paths) gets its own deep design pass when this phase starts —
-     it is the subtle piece; see docs/rbac-implementation-plan.md's
-     extension seams.
-4. **Doctor.** A `shippable` checklist section: JSON present, defaults
+     through their vendor record) enforced in generated services — across
+     EVERY surface at once: list, detail, create (owner stamped), update,
+     delete, and workflow transitions. Half-done scoping is a security bug,
+     not a UX bug; the phase's deep design pass is adversarial. Identity
+     linkage from User to the scoping entity is the subtle piece; see
+     docs/rbac-implementation-plan.md's extension seams.
+   - **State filters go server-side too**: views' `filter.state` becomes a
+     real query param on subject entities' list endpoints. The client-side
+     limit-100 ceiling is acceptable for demos, silently wrong at
+     marketplace scale.
+4. **Role-removal safety.** Removing a module whose JSON declared a role
+   must not orphan data: remove blocks (or prompts a migration) while any
+   User row still holds that role — reverting the enum member under live
+   rows breaks every read of the table.
+5. **Doctor.** A `shippable` checklist section: JSON present, defaults
    present, seeds non-empty, diagrams, zero warnings.
+6. **Hybrid layer.**
+   - `modctl fill <module> [--root]` — the LLM step as a command: reads the
+     seam contracts + typed ctx, writes the owned implementations and seed
+     fixtures, gated on a tsc + doctor loop before acceptance (neighboring
+     generated code is the style guide). Fill authors a module's shipped
+     defaults at authoring time; installs stay deterministic.
+   - `{ "type": "custom", "component": "<Name>" }` view block — the
+     deterministic side scaffolds the page and slot; the component is an
+     owned file (LLM- or hand-authored) consuming generated hooks/schemas.
+   - An owned extensions convention (`web/src/modules/<name>/custom/`,
+     `api/src/<name>/custom/`) the generator never writes into.
+7. **`project:sync`.** Re-copy chassis + shared-lib files into an existing
+   generated project (sha-guarded like [gen] writes, so hand-edited chassis
+   files warn instead of clobbering). Today projects are snapshots — a
+   chassis fix (e.g. the tw-animate scanner bug) reaches new projects only.
 
 ## Phase C — the commerce line (flagship; three modules)
 
+**Framing (explicit):** all three tiers are the **seller/operations console**
+of a Daraz/Alibaba-class business — staff, vendor, and buyer *back-office*
+surfaces. The public storefront (anonymous browsing, buyer signup, cart,
+checkout, payments, webhook/system actor) is a separate, large effort named
+**Phase E (storefront) — possible, not planned**. Naming this prevents the
+demo-expectation gap.
+
 - **store-lite** — single-vendor store: curated amazonstore (catalog,
   fulfillment + moderation workflows, dashboard/catalog views) brought to
-  the standard with shipped defaults. May ship before B completes.
+  the standard with shipped defaults. May ship before B completes. The old
+  `ecommerce` def + config are **retired** when it lands (catalog hygiene).
 - **store-market** — marketplace (Daraz-class): `Vendor` entity + `VENDOR`
   role, vendor onboarding workflow (APPLIED → VERIFIED → SUSPENDED),
   commission fields, vendor-scoped products/orders, vendor dashboard view
@@ -76,6 +116,11 @@ shipped seam defaults + shipped seed fixtures + diagrams + doctor green.
   RFQ → Quote → Order workflows, tiered/MOQ pricing entities,
   buyer/supplier view variants.
 
+Tier defaults (seams/seeds) are authored via `modctl fill` — the tiers are
+the first proof of the full hybrid loop: JSON → deterministic app →
+LLM-filled meaning → frozen as a shippable module. The three defs share
+Prisma model names and are never co-installed (one store per project).
+
 ## Phase D — breadth sweep (the catalog)
 
 Bring remaining defs (uber, clinic, restaurant, realty, gym, school,
@@ -83,8 +128,18 @@ delivery, cloud, events, airbnb, todo) to the Module Standard. The catalog
 is `modctl list` + per-module doc; a browsable in-app catalog page is a
 possible later addition, deliberately not in scope now.
 
+**Definition of done per module:** doctor `shippable` green AND one honest
+browser pass (install → login both roles → exercise each workflow + view).
+The instant-install promise transfers the QA burden to the catalog; a wide
+but quietly-broken catalog is WordPress's plugin-quality disease, inherited.
+
 ## Order & ceilings
 
-A → B → C → D; store-lite may run ahead of B. Not in scope anywhere: def
-inheritance, runtime plugin loading, app-wide cross-module ERD aggregation
-(per-module ERD only in A), in-app catalog storefront.
+A → B → C → D; store-lite may run ahead of B. Known pressure points, revisit
+when hit: one-workflow-per-subject (returns/disputes on Order at tier 3 may
+force the `stateField` upgrade path), no timers/system actor (auto-cancel
+unpaid orders; payment webhooks run as an interactive role), and
+`emit/web.ts` (~2.4k lines) wants a per-concern file split before Phase C
+piles on. Not in scope anywhere: def inheritance, runtime plugin loading,
+app-wide cross-module ERD aggregation (per-module ERD only in A), in-app
+catalog storefront page. Public storefront = Phase E, possible/unplanned.
