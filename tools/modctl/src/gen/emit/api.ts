@@ -251,12 +251,18 @@ function renderEntitySchemaBlock(entity: EntityDef, fields: NormalizedField[], w
   // generics unified (z.coerce.date's input≠output type otherwise breaks them).
   // `time` is an "HH:mm" string (what <input type="time"> yields), regex-guarded.
   // The response schema (fullLines below) keeps z.coerce.date() → a real Date.
+  // A field with a DB default is OPTIONAL on create: the form may legitimately
+  // omit it (it isn't in `ui.form`), and Prisma fills it. Emitting it as
+  // required made zodResolver fail on a field with no visible input — the
+  // submit button silently did nothing.
+  const optionalOnCreate = (nf: NormalizedField): string =>
+    nf.default !== undefined && !nf.optional ? '.optional()' : '';
   const createLines = fields.map((nf) =>
     nf.type === 'time'
       ? `${nf.name}: z.string().regex(/^([01]\\d|2[0-3]):[0-5]\\d$/)${nf.optional ? '.nullish()' : ''}`
       : nf.type === 'date' || nf.type === 'datetime'
         ? `${nf.name}: z.string()${nf.optional ? '.nullish()' : ''}`
-        : fieldRegistry[nf.type].zod(nf),
+        : `${fieldRegistry[nf.type].zod(nf)}${optionalOnCreate(nf)}`,
   );
 
   // Response-only: alongside each relation's `<name>Id` FK line already in

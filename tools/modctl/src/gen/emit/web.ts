@@ -191,12 +191,18 @@ function renderEntitySchemaBlock(entity: EntityDef, fields: NormalizedField[], w
   // native <input type="date"> yields, and it keeps react-hook-form's resolver
   // generics unified (z.coerce.date's input≠output type otherwise breaks them).
   // The response schema (fullLines below) keeps z.coerce.date() → a real Date.
+  // A field with a DB default is OPTIONAL on create: the form may legitimately
+  // omit it (it isn't in `ui.form`), and Prisma fills it. Emitting it as
+  // required made zodResolver fail on a field with no visible input — the
+  // submit button silently did nothing.
+  const optionalOnCreate = (nf: NormalizedField): string =>
+    nf.default !== undefined && !nf.optional ? '.optional()' : '';
   const createLines = fields.map((nf) =>
     nf.type === 'time'
       ? `${nf.name}: z.string().regex(/^([01]\\d|2[0-3]):[0-5]\\d$/)${nf.optional ? '.nullish()' : ''}`
       : nf.type === 'date' || nf.type === 'datetime'
         ? `${nf.name}: z.string()${nf.optional ? '.nullish()' : ''}`
-        : fieldRegistry[nf.type].zod(nf),
+        : `${fieldRegistry[nf.type].zod(nf)}${optionalOnCreate(nf)}`,
   );
 
   const relationLines = fields
@@ -1560,6 +1566,7 @@ function emitWorkflowActions(def: ModuleDef, wf: Workflow): EmitFile {
     `import { ${wfPascal}HistoryDialog } from './${wfKebab}-history-dialog';\n` +
     `import { ${wfPascal}TransitionDialog } from './${wfKebab}-transition-dialog';\n` +
     `import type { ${subjectDto} } from './${def.name}.schema';\n\n` +
+    `const NO_ROLES: string[] = [];\n\n` +
     `interface PendingTransition {\n` +
     `  action: ${wfPascal}Action;\n` +
     `  to: ${wfPascal}State;\n` +
@@ -1568,7 +1575,7 @@ function emitWorkflowActions(def: ModuleDef, wf: Workflow): EmitFile {
     ` *  and the signed-in user's roles. Cosmetic filtering — the API re-checks\n` +
     ` *  state (409) and role (403) on apply. */\n` +
     `export function ${wfPascal}RowActions({ row }: { row: ${subjectDto} }) {\n` +
-    `  const roles = useAuthStore((s) => s.user?.roles ?? []);\n` +
+    `  const roles = useAuthStore((s) => s.user?.roles ?? NO_ROLES);\n` +
     `  const [pending, setPending] = useState<PendingTransition | null>(null);\n` +
     `  const [historyOpen, setHistoryOpen] = useState(false);\n\n` +
     `  const legal = ${machineVar}.transitions.filter(\n` +
@@ -3122,8 +3129,9 @@ function emitErdPage(def: ModuleDef): EmitFile {
     `import { ErdDiagram } from '@/components/erd/erd-diagram';\n` +
     `import { useAuthStore } from '@/lib/stores';\n` +
     `import { ${def.name}Erd } from '@/modules/${def.name}/${def.name}.erd';\n\n` +
+    `const NO_ROLES: string[] = [];\n\n` +
     `export default function Page() {\n` +
-    `  const roles = useAuthStore((s) => s.user?.roles ?? []);\n` +
+    `  const roles = useAuthStore((s) => s.user?.roles ?? NO_ROLES);\n` +
     `  // Admin surface (nav is ADMIN-gated too). The doc is a compile-time\n` +
     `  // const describing schema shape — not user data — so this is UX, like\n` +
     `  // every other client-side role check in the app.\n` +
