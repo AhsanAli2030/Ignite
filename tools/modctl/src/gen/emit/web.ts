@@ -293,6 +293,7 @@ function collectRelationOptionTargets(entities: NormalizedEntity[]): RelationOpt
 function emitApiClient(def: ModuleDef, entities: NormalizedEntity[], workflows: Workflow[]): EmitFile {
   const exposed = entities.filter(({ entity }) => entity.expose !== 'none');
   const relationTargets = collectRelationOptionTargets(entities);
+  const workflowBySubject = new Map(workflows.map((wf) => [wf.subject, wf]));
 
   const schemaTypes = new Set<string>();
   const blocks: string[] = [];
@@ -305,8 +306,16 @@ function emitApiClient(def: ModuleDef, entities: NormalizedEntity[], workflows: 
 
     if (hasOp(entity, 'list')) {
       schemaTypes.add(`${model}Dto`);
+      // Server-side filters (Phase B): `state` (workflow subjects) and `own`
+      // (audited, non-public lists) are query params, not client-side passes.
+      const wf = workflowBySubject.get(model);
+      const filterProps = [
+        ...(wf ? ['state?: string'] : []),
+        ...(entity.audit && entity.api?.list !== undefined && entity.api.list !== 'public' ? ['own?: 1'] : []),
+      ];
+      const paramsType = [`page?: number`, `limit?: number`, ...filterProps].join('; ');
       lines.push(
-        `  list: (params: { page?: number; limit?: number } = {}) =>\n` +
+        `  list: (params: { ${paramsType} } = {}) =>\n` +
           `    apiClient.get<PaginatedResponse<${model}Dto>>('${path}', { params: strParams(params) }),`,
       );
     }
@@ -425,6 +434,7 @@ function emitApiClient(def: ModuleDef, entities: NormalizedEntity[], workflows: 
 function emitHooks(def: ModuleDef, entities: NormalizedEntity[], workflows: Workflow[]): EmitFile {
   const exposed = entities.filter(({ entity }) => entity.expose !== 'none');
   const relationTargets = collectRelationOptionTargets(entities);
+  const workflowBySubject = new Map(workflows.map((wf) => [wf.subject, wf]));
 
   const apiNames = new Set<string>();
   const schemaTypes = new Set<string>();
@@ -437,8 +447,14 @@ function emitHooks(def: ModuleDef, entities: NormalizedEntity[], workflows: Work
 
     if (hasOp(entity, 'list')) {
       apiNames.add(`${varName}Api`);
+      const wf = workflowBySubject.get(model);
+      const filterProps = [
+        ...(wf ? ['state?: string'] : []),
+        ...(entity.audit && entity.api?.list !== undefined && entity.api.list !== 'public' ? ['own?: 1'] : []),
+      ];
+      const paramsType = [`page?: number`, `limit?: number`, ...filterProps].join('; ');
       blocks.push(
-        `export function use${model}List(params: { page?: number; limit?: number } = {}) {\n` +
+        `export function use${model}List(params: { ${paramsType} } = {}) {\n` +
           `  return useQuery({ queryKey: [${keyBase}, 'list', params], queryFn: () => ${varName}Api.list(params) });\n` +
           `}`,
       );
@@ -3194,12 +3210,9 @@ function renderViewVariant(
   workflowBySubject: Map<string, Workflow>,
 ): string {
   const q = (s: string) => `'${s}'`;
-  const entityBlocks = variant.blocks.filter((b) => b.type === 'table' || b.type === 'cards');
   const wfsUsed = [
     ...new Set(variant.blocks.filter((b) => b.type === 'stats' || b.type === 'diagram').map((b) => b.workflow as string)),
   ];
-  const entitiesUsed = [...new Set(entityBlocks.map((b) => b.entity as string))];
-  const needsOwn = variant.blocks.some((b) => b.scope === 'own');
   const needsRolesForCols = variant.blocks.some(
     (b) => b.type === 'table' && listVariantEntities.has(b.entity as string),
   );
@@ -3210,20 +3223,21 @@ function renderViewVariant(
 
   const lines: string[] = [];
   lines.push(`function Variant${vi}() {`);
-  if (needsOwn || needsRolesForCols) lines.push(`  const user = useAuthStore((s) => s.user);`);
-  if (needsRolesForCols) lines.push(`  const roles = user?.roles ?? NO_ROLES;`);
+  if (needsRolesForCols) lines.push(`  const roles = useAuthStore((s) => s.user?.roles ?? NO_ROLES);`);
   for (const w of wfsUsed) lines.push(`  const ${w}Counts = use${pascalCase(w)}Counts().data;`);
-  for (const e of entitiesUsed) lines.push(`  const ${lowerFirst(e)}Page = use${e}List({ limit: 100 });`);
 
+  // One query per entity block: its `filter.state` / `scope:"own"` are real
+  // query params (Phase B), so the server does the narrowing — a client-side
+  // pass would silently drop matches past the fetched page.
   variant.blocks.forEach((b, bi) => {
     if (b.type !== 'table' && b.type !== 'cards') return;
-    const src = `${lowerFirst(b.entity as string)}Page`;
-    const filters = [
-      ...(b.filter?.state ? [`.filter((row) => [${b.filter.state.map(q).join(', ')}].includes(row.state))`] : []),
-      ...(b.scope === 'own' ? [`.filter((row) => row.createdById === user?.id)`] : []),
-    ].join('');
-    const rowDeps = [`${src}.data`, ...(b.scope === 'own' ? ['user?.id'] : [])];
-    lines.push(`  const rows${bi} = useMemo(() => (${src}.data?.data ?? [])${filters}, [${rowDeps.join(', ')}]);`);
+    const params = [
+      'limit: 100',
+      ...(b.filter?.state ? [`state: ${q(b.filter.state.join(','))}`] : []),
+      ...(b.scope === 'own' ? ['own: 1 as const'] : []),
+    ];
+    lines.push(`  const page${bi} = use${b.entity}List({ ${params.join(', ')} });`);
+    lines.push(`  const rows${bi} = useMemo(() => page${bi}.data?.data ?? [], [page${bi}.data]);`);
     if (b.type !== 'table') return;
     const colArgs = [
       ...(listVariantEntities.has(b.entity as string) ? ['roles'] : []),
@@ -3259,7 +3273,7 @@ function renderViewVariant(
         `          <h2 className="text-sm font-medium text-foreground">${b.title ?? pluralize(label(b.entity as string))}</h2>`,
       );
       lines.push(
-        `          <DataTable columns={columns${bi}} data={rows${bi}} loading={${lowerFirst(b.entity as string)}Page.isLoading} searchPlaceholder="Search…" />`,
+        `          <DataTable columns={columns${bi}} data={rows${bi}} loading={page${bi}.isLoading} searchPlaceholder="Search…" />`,
       );
       lines.push(`        </section>`);
     } else if (b.type === 'cards') {
@@ -3275,7 +3289,7 @@ function renderViewVariant(
       const stateBadge = wf
         ? `                  <Badge className={cn('border-transparent', (${enumColorMapLiteral(wf.states)} as Record<string, string>)[row.state])}>{row.state}</Badge>\n`
         : '';
-      const src = `${lowerFirst(b.entity as string)}Page`;
+      const src = `page${bi}`;
       lines.push(`        <section className="space-y-2">`);
       lines.push(
         `          <h2 className="text-sm font-medium text-foreground">${b.title ?? pluralize(label(b.entity as string))}</h2>`,

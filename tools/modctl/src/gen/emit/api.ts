@@ -316,19 +316,54 @@ function emitSchema(def: ModuleDef, entities: NormalizedEntity[], workflows: Wor
 // <entity>.controller.ts — one per `expose !== 'none'` entity.
 // ---------------------------------------------------------------------------
 
-function renderControllerMethod(op: Op, access: Access, model: string, varName: string, audited: boolean): string {
+/** What a `list` route additionally accepts (spec: 2026-08-03 roadmap,
+ *  Phase B — these filters used to be applied client-side over the fetched
+ *  page, which is silently wrong past the page limit). */
+interface ListFilters {
+  /** Workflow subject: `?state=A,B` narrows to those states. */
+  states?: string[];
+  /** Audited + non-public list: `?own=1` narrows to the caller's own rows. */
+  own?: boolean;
+}
+
+function renderControllerMethod(
+  op: Op,
+  access: Access,
+  model: string,
+  varName: string,
+  audited: boolean,
+  listFilters: ListFilters = {},
+): string {
   const decorator = accessDecorator(access);
   const routeArg = ROUTE_PATH[op] ? `'${ROUTE_PATH[op]}'` : '';
   const httpDecorator = `@${HTTP_DECORATOR[op]}(${routeArg})`;
 
   switch (op) {
-    case 'list':
+    case 'list': {
+      // `user` is decorator-injected and required (the `own` filter is only
+      // offered on non-public list routes), so it leads — a required
+      // parameter can't follow the optional query ones.
+      const params = listFilters.own ? [`@CurrentUser() user: AuthUser`] : [];
+      params.push(`@Query('page') page?: string`, `@Query('limit') limit?: string`);
+      const args = ['page ? Number(page) : undefined', 'limit ? Number(limit) : undefined'];
+      const filterEntries: string[] = [];
+      if (listFilters.states) {
+        params.push(`@Query('state') state?: string`);
+        filterEntries.push(`states: state ? state.split(',') : undefined`);
+      }
+      if (listFilters.own) {
+        params.push(`@Query('own') own?: string`);
+        filterEntries.push(`ownerId: own === '1' ? user.id : undefined`);
+      }
+      if (filterEntries.length > 0) args.push(`{ ${filterEntries.join(', ')} }`);
+      const sig = params.length > 2 ? `\n    ${params.join(',\n    ')},\n  ` : params.join(', ');
       return (
         `  ${decorator}\n  ${httpDecorator}\n` +
-        `  list(@Query('page') page?: string, @Query('limit') limit?: string) {\n` +
-        `    return this.${varName}.list(page ? Number(page) : undefined, limit ? Number(limit) : undefined);\n` +
+        `  list(${sig}) {\n` +
+        `    return this.${varName}.list(${args.join(', ')});\n` +
         `  }`
       );
+    }
     case 'detail':
       return (
         `  ${decorator}\n  ${httpDecorator}\n` +
@@ -366,8 +401,19 @@ function renderControllerMethod(op: Op, access: Access, model: string, varName: 
   }
 }
 
-function emitController(def: ModuleDef, entity: EntityDef): EmitFile {
+/** Which list filters an entity's list route offers: `state` for a workflow
+ *  subject, `own` for an audited entity whose list isn't public (a public
+ *  route has no caller to scope to). */
+function listFiltersFor(entity: EntityDef, workflow?: Workflow): ListFilters {
+  const out: ListFilters = {};
+  if (workflow) out.states = workflow.states;
+  if (entity.audit && entity.api?.list !== undefined && entity.api.list !== 'public') out.own = true;
+  return out;
+}
+
+function emitController(def: ModuleDef, entity: EntityDef, workflow?: Workflow): EmitFile {
   const model = entity.model;
+  const listFilters = listFiltersFor(entity, workflow);
   // Injected-service binding. `Class` -> `class` is a reserved word and a hard
   // parse error as a constructor parameter, so it becomes `classService`.
   const varName = safeIdent(lowerFirst(model), 'Service');
@@ -400,6 +446,8 @@ function emitController(def: ModuleDef, entity: EntityDef): EmitFile {
       schemaImports.add(`${model}${suffix}Dto`);
       if (audited) needsCurrentUser = true;
     }
+    // The `own` filter scopes to the caller, so the list route needs them too.
+    if (op === 'list' && listFilters.own) needsCurrentUser = true;
   }
 
   const importLines: string[] = [`import { ${[...nestImports].sort().join(', ')} } from '@nestjs/common';`];
@@ -414,7 +462,9 @@ function emitController(def: ModuleDef, entity: EntityDef): EmitFile {
     importLines.push(`import { ${[...schemaImports].sort().join(', ')} } from './${def.name}.schema';`);
   }
 
-  const methodBlocks = ops.map(({ op, access }) => renderControllerMethod(op, access, model, varName, audited));
+  const methodBlocks = ops.map(({ op, access }) =>
+    renderControllerMethod(op, access, model, varName, audited, listFilters),
+  );
 
   const contents =
     `${importLines.join('\n')}\n\n` +
@@ -438,21 +488,58 @@ function renderServiceMethod(
   audited: boolean,
   includeExpr: string | null,
   fields: NormalizedField[],
+  listFilters: ListFilters = {},
 ): string {
   const includeLine = includeExpr ? `      include: ${includeExpr},\n` : '';
   const includeArg = includeExpr ? `, include: ${includeExpr}` : '';
 
   switch (op) {
-    case 'list':
+    case 'list': {
+      const hasFilters = !!(listFilters.states || listFilters.own);
+      if (!hasFilters) {
+        return (
+          `  async list(page?: number, limit?: number): Promise<PaginatedResponse<${model}Dto>> {\n` +
+          `    const rows = await this.prisma.${accessor}.findMany({\n` +
+          includeLine +
+          `      orderBy: { createdAt: 'desc' },\n` +
+          `    });\n` +
+          `    return paginate(rows, page, limit);\n` +
+          `  }`
+        );
+      }
+      const whereLines = [
+        ...(listFilters.states
+          ? [
+              `    if (filters.states?.length) {\n` +
+                `      where.state = { in: filters.states as ${model}State[] };\n` +
+                `    }`,
+            ]
+          : []),
+        ...(listFilters.own ? [`    if (filters.ownerId) where.createdById = filters.ownerId;`] : []),
+      ].join('\n');
+      const filterType = [
+        ...(listFilters.states ? ['states?: string[]'] : []),
+        ...(listFilters.own ? ['ownerId?: string'] : []),
+      ].join('; ');
       return (
-        `  async list(page?: number, limit?: number): Promise<PaginatedResponse<${model}Dto>> {\n` +
+        `  /** Filters are applied in the QUERY, not over a fetched page — the\n` +
+        `   *  client-side equivalent silently drops rows past the page limit. */\n` +
+        `  async list(\n` +
+        `    page?: number,\n` +
+        `    limit?: number,\n` +
+        `    filters: { ${filterType} } = {},\n` +
+        `  ): Promise<PaginatedResponse<${model}Dto>> {\n` +
+        `    const where: Prisma.${model}WhereInput = {};\n` +
+        `${whereLines}\n` +
         `    const rows = await this.prisma.${accessor}.findMany({\n` +
+        `      where,\n` +
         includeLine +
         `      orderBy: { createdAt: 'desc' },\n` +
         `    });\n` +
         `    return paginate(rows, page, limit);\n` +
         `  }`
       );
+    }
 
     case 'detail':
       return (
@@ -519,8 +606,9 @@ function renderServiceMethod(
   }
 }
 
-function emitService(def: ModuleDef, entity: EntityDef, fields: NormalizedField[]): EmitFile {
+function emitService(def: ModuleDef, entity: EntityDef, fields: NormalizedField[], workflow?: Workflow): EmitFile {
   const model = entity.model;
+  const listFilters = listFiltersFor(entity, workflow);
   const accessor = lowerFirst(model); // Prisma Client's model delegate, e.g. `this.prisma.product`
   const fileBase = kebabCase(model);
   const ops = declaredOps(entity);
@@ -546,14 +634,23 @@ function emitService(def: ModuleDef, entity: EntityDef, fields: NormalizedField[
   if (opSet.has('update')) schemaTypes.add(`${model}UpdateDto`);
   schemaTypes.add(`${model}Dto`);
 
+  const listFiltered = opSet.has('list') && !!(listFilters.states || listFilters.own);
   const importLines: string[] = [
     `import { Injectable${needsNotFound ? ', NotFoundException' : ''} } from '@nestjs/common';`,
-    `import { PrismaService } from '../prisma/prisma.service';`,
   ];
+  if (listFiltered) {
+    // The filtered query is typed against Prisma's own where-input; a state
+    // filter additionally casts to the generated enum.
+    const prismaTypes = [...(listFilters.states ? [`${model}State`] : []), 'Prisma'];
+    importLines.push(`import type { ${prismaTypes.join(', ')} } from '@prisma/client';`);
+  }
+  importLines.push(`import { PrismaService } from '../prisma/prisma.service';`);
   if (opSet.has('list')) importLines.push(`import { paginate, PaginatedResponse } from '../common/pagination';`);
   importLines.push(`import { ${[...schemaTypes].sort().join(', ')} } from './${def.name}.schema';`);
 
-  const methodBlocks = ops.map(({ op }) => renderServiceMethod(op, model, accessor, audited, includeExpr, fields));
+  const methodBlocks = ops.map(({ op }) =>
+    renderServiceMethod(op, model, accessor, audited, includeExpr, fields, listFilters),
+  );
 
   const contents =
     `${importLines.join('\n')}\n\n` +
@@ -877,9 +974,10 @@ export function emitApi(def: ModuleDef, workflows: Workflow[] = []): EmitFile[] 
     emitSchema(def, entities, workflows),
   ];
 
+  const workflowBySubject = new Map(workflows.map((wf) => [wf.subject, wf]));
   for (const { entity, fields } of exposed) {
-    files.push(emitController(def, entity));
-    files.push(emitService(def, entity, fields));
+    files.push(emitController(def, entity, workflowBySubject.get(entity.model)));
+    files.push(emitService(def, entity, fields, workflowBySubject.get(entity.model)));
   }
 
   // Workflow surface, after the entity pairs, in declaration order.
