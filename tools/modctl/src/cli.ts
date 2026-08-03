@@ -42,8 +42,9 @@ function parse(argv: string[]): Args {
 }
 
 const USAGE =
-  'usage: modctl <install|remove|list|doctor|gen|project> [name] [--dry|--check] [--force] [--root=<dir>]\n' +
-  '       modctl project <name> --modules=<a,b> [--web-port=3200] [--api-port=3201]';
+  'usage: modctl <install|remove|list|doctor|gen|project|project:sync> [name] [--dry|--check] [--force] [--root=<dir>]\n' +
+  '       modctl project <name> --modules=<a,b> [--web-port=3200] [--api-port=3201]\n' +
+  '       modctl project:sync <name> [--dry] [--force]   (push chassis fixes into a project)';
 
 /** `gen`'s own report printer — mirrors `runInstall`'s dry-run listing style
  *  (`+`-prefixed file lists, a `! warning` line, a one-line summary), scoped
@@ -95,6 +96,11 @@ async function main(): Promise<number> {
       if (!args.name) throw new Error('usage: modctl remove <module> [--dry] [--force] [--root=<dir>]');
       const { runRemove } = await import('./commands/remove');
       return runRemove(args.name, { dry: args.dry, force: args.force, root: args.kv.get('root') });
+    }
+    case 'project:sync': {
+      if (!args.name) throw new Error('usage: modctl project:sync <name> [--dry] [--force]');
+      const { runProjectSync } = await import('./commands/sync');
+      return runProjectSync(args.name, { dry: args.dry, force: args.force });
     }
     case 'project': {
       const modules = (args.kv.get('modules') ?? '').split(',').map((m) => m.trim()).filter(Boolean);
