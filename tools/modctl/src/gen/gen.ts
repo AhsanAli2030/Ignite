@@ -34,7 +34,7 @@ import { emitPrisma } from './emit/prisma';
 import { emitScaffolds } from './emit/scaffold';
 import { emitWeb } from './emit/web';
 import { loadDefaults } from './defaults';
-import { loadWorkflows, normalizePresentation, normalizeWorkflows, validateWorkflows } from './workflow';
+import { loadWorkflows, normalizePresentation, normalizeScopes, normalizeWorkflows, validateWorkflows } from './workflow';
 import { writeOutputs } from './writer';
 import type { WriteOutputsResult } from './writer';
 
@@ -133,11 +133,14 @@ export async function generate(name: string, opts: GenerateOptions = {}): Promis
   // The doc's presentation half (per-role ui variants + views) — consumed by
   // the web emitter only; prisma/api/scaffold are presentation-blind.
   const presentation = doc ? normalizePresentation(doc) : { ui: [], views: [] };
+  // Per-role row ownership — consumed by the API emitter, which enforces it
+  // on every read and write surface.
+  const scopes = doc ? normalizeScopes(doc) : [];
 
   const files: EmitFile[] = [
     emitPrisma(def, workflows),
-    ...emitApi(def, workflows),
-    ...emitWeb(def, workflows, presentation),
+    ...emitApi(def, workflows, scopes),
+    ...emitWeb(def, workflows, presentation, scopes),
     ...emitScaffolds(def, workflows, loadDefaults(name), customComponents(presentation)),
   ];
 

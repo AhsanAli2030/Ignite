@@ -102,7 +102,7 @@ import {
   resolveRelationLabels,
   safeIdent,
 } from '../fields';
-import type { ModulePresentation, UiVariant, View, Workflow } from '../workflow';
+import type { ModulePresentation, Scope, UiVariant, View, Workflow } from '../workflow';
 
 // ---------------------------------------------------------------------------
 // Name-formatting helpers — duplicated from `emit/api.ts` (not imported: see
@@ -184,7 +184,12 @@ function renderZodObject(lines: string[]): string {
   return `z.object({\n${body}\n})`;
 }
 
-function renderEntitySchemaBlock(entity: EntityDef, fields: NormalizedField[], workflowStates?: string[]): string {
+function renderEntitySchemaBlock(
+  entity: EntityDef,
+  fields: NormalizedField[],
+  workflowStates?: string[],
+  scopeFk?: string,
+): string {
   const model = entity.model;
   const fieldLines = fields.map((nf) => fieldRegistry[nf.type].zod(nf));
   // Write schemas (Create/Update) represent date/datetime as ISO strings — what a
@@ -196,7 +201,10 @@ function renderEntitySchemaBlock(entity: EntityDef, fields: NormalizedField[], w
   // required made zodResolver fail on a field with no visible input — the
   // submit button silently did nothing.
   const optionalOnCreate = (nf: NormalizedField): string =>
-    nf.default !== undefined && !nf.optional ? '.optional()' : '';
+    // Defaulted fields are filled by the database; a scoped entity's owner FK
+    // is stamped from the caller's identity and must NOT be demanded of (or
+    // trusted from) the client.
+    (nf.default !== undefined && !nf.optional) || dataFieldKey(nf) === scopeFk ? '.optional()' : '';
   const createLines = fields.map((nf) =>
     nf.type === 'time'
       ? `${nf.name}: z.string().regex(/^([01]\\d|2[0-3]):[0-5]\\d$/)${nf.optional ? '.nullish()' : ''}`
@@ -241,10 +249,16 @@ function renderEntitySchemaBlock(entity: EntityDef, fields: NormalizedField[], w
   );
 }
 
-function emitSchema(def: ModuleDef, entities: NormalizedEntity[], workflows: Workflow[]): EmitFile {
+function emitSchema(
+  def: ModuleDef,
+  entities: NormalizedEntity[],
+  workflows: Workflow[],
+  scopes: Scope[] = [],
+): EmitFile {
   const statesBySubject = new Map(workflows.map((wf) => [wf.subject, wf.states]));
+  const scopeFkByEntity = new Map(scopes.flatMap((s) => s.entities.map((e) => [e.entity, e.fk] as const)));
   const blocks = entities.map(({ entity, fields }) =>
-    renderEntitySchemaBlock(entity, fields, statesBySubject.get(entity.model)),
+    renderEntitySchemaBlock(entity, fields, statesBySubject.get(entity.model), scopeFkByEntity.get(entity.model)),
   );
   const contents = `import { z } from 'zod';\n\n${blocks.join('\n\n')}\n`;
   return { path: `web/src/modules/${def.name}/${def.name}.schema.ts`, contents };
@@ -3551,6 +3565,7 @@ export function emitWeb(
   def: ModuleDef,
   workflows: Workflow[] = [],
   presentation: ModulePresentation = { ui: [], views: [] },
+  scopes: Scope[] = [],
 ): EmitFile[] {
   const entities = normalizeEntities(def);
   const exposed = entities.filter(({ entity }) => entity.expose !== 'none');
@@ -3573,7 +3588,7 @@ export function emitWeb(
   }
 
   const files: EmitFile[] = [
-    emitSchema(def, entities, workflows),
+    emitSchema(def, entities, workflows, scopes),
     emitApiClient(def, entities, workflows),
     emitHooks(def, entities, workflows),
   ];

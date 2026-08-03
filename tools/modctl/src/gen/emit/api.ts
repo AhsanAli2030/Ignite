@@ -44,7 +44,7 @@ import {
   resolveRelationLabels,
   safeIdent,
 } from '../fields';
-import type { Workflow } from '../workflow';
+import type { Scope, Workflow } from '../workflow';
 
 // ---------------------------------------------------------------------------
 // Name-formatting helpers — local to this emitter (not shared with
@@ -243,7 +243,12 @@ function renderZodObject(lines: string[]): string {
  *  consts (legal in TS — value and type live in separate namespaces — but a
  *  distinct name reads clearer at every call site) nor with `@prisma/client`'s
  *  own generated `Product` model type, which service.ts also has in scope. */
-function renderEntitySchemaBlock(entity: EntityDef, fields: NormalizedField[], workflowStates?: string[]): string {
+function renderEntitySchemaBlock(
+  entity: EntityDef,
+  fields: NormalizedField[],
+  workflowStates?: string[],
+  scopeFk?: string,
+): string {
   const model = entity.model;
   const fieldLines = fields.map((nf) => fieldRegistry[nf.type].zod(nf));
   // Write schemas (Create/Update) represent date/datetime as ISO strings — what a
@@ -256,7 +261,10 @@ function renderEntitySchemaBlock(entity: EntityDef, fields: NormalizedField[], w
   // required made zodResolver fail on a field with no visible input — the
   // submit button silently did nothing.
   const optionalOnCreate = (nf: NormalizedField): string =>
-    nf.default !== undefined && !nf.optional ? '.optional()' : '';
+    // Defaulted fields are filled by the database; a scoped entity's owner FK
+    // is stamped from the caller's identity and must NOT be demanded of (or
+    // trusted from) the client.
+    (nf.default !== undefined && !nf.optional) || dataFieldKey(nf) === scopeFk ? '.optional()' : '';
   const createLines = fields.map((nf) =>
     nf.type === 'time'
       ? `${nf.name}: z.string().regex(/^([01]\\d|2[0-3]):[0-5]\\d$/)${nf.optional ? '.nullish()' : ''}`
@@ -309,10 +317,16 @@ function renderEntitySchemaBlock(entity: EntityDef, fields: NormalizedField[], w
   );
 }
 
-function emitSchema(def: ModuleDef, entities: NormalizedEntity[], workflows: Workflow[]): EmitFile {
+function emitSchema(
+  def: ModuleDef,
+  entities: NormalizedEntity[],
+  workflows: Workflow[],
+  scopes: Scope[] = [],
+): EmitFile {
   const statesBySubject = new Map(workflows.map((wf) => [wf.subject, wf.states]));
+  const scopeFkByEntity = new Map(scopes.flatMap((s) => s.entities.map((e) => [e.entity, e.fk] as const)));
   const blocks = entities.map(({ entity, fields }) =>
-    renderEntitySchemaBlock(entity, fields, statesBySubject.get(entity.model)),
+    renderEntitySchemaBlock(entity, fields, statesBySubject.get(entity.model), scopeFkByEntity.get(entity.model)),
   );
   const contents = `import { z } from 'zod';\n\n${blocks.join('\n\n')}\n`;
   return { path: `api/src/${def.name}/${def.name}.schema.ts`, contents };
@@ -339,6 +353,7 @@ function renderControllerMethod(
   varName: string,
   audited: boolean,
   listFilters: ListFilters = {},
+  scoped = false,
 ): string {
   const decorator = accessDecorator(access);
   const routeArg = ROUTE_PATH[op] ? `'${ROUTE_PATH[op]}'` : '';
@@ -346,10 +361,10 @@ function renderControllerMethod(
 
   switch (op) {
     case 'list': {
-      // `user` is decorator-injected and required (the `own` filter is only
-      // offered on non-public list routes), so it leads — a required
-      // parameter can't follow the optional query ones.
-      const params = listFilters.own ? [`@CurrentUser() user: AuthUser`] : [];
+      // `user` is decorator-injected and required (the `own` filter and row
+      // scoping are only offered on non-public list routes), so it leads — a
+      // required parameter can't follow the optional query ones.
+      const params = listFilters.own || scoped ? [`@CurrentUser() user: AuthUser`] : [];
       params.push(`@Query('page') page?: string`, `@Query('limit') limit?: string`);
       const args = ['page ? Number(page) : undefined', 'limit ? Number(limit) : undefined'];
       const filterEntries: string[] = [];
@@ -364,7 +379,8 @@ function renderControllerMethod(
         // silently switched off by duplicating the param.
         filterEntries.push(`ownerId: own?.split(',')[0] === '1' ? user.id : undefined`);
       }
-      if (filterEntries.length > 0) args.push(`{ ${filterEntries.join(', ')} }`);
+      if (filterEntries.length > 0 || scoped) args.push(`{ ${filterEntries.join(', ')} }`);
+      if (scoped) args.unshift('user');
       const sig = params.length > 2 ? `\n    ${params.join(',\n    ')},\n  ` : params.join(', ');
       return (
         `  ${decorator}\n  ${httpDecorator}\n` +
@@ -376,13 +392,13 @@ function renderControllerMethod(
     case 'detail':
       return (
         `  ${decorator}\n  ${httpDecorator}\n` +
-        `  detail(@Param('id') id: string) {\n` +
-        `    return this.${varName}.detail(id);\n` +
+        `  detail(@Param('id') id: string${scoped ? ', @CurrentUser() user: AuthUser' : ''}) {\n` +
+        `    return this.${varName}.detail(id${scoped ? ', user' : ''});\n` +
         `  }`
       );
     case 'create': {
-      const userParam = audited ? ', @CurrentUser() user: AuthUser' : '';
-      const call = audited ? 'dto, user.id' : 'dto';
+      const userParam = audited || scoped ? ', @CurrentUser() user: AuthUser' : '';
+      const call = [audited ? 'dto, user.id' : 'dto', ...(scoped ? ['user'] : [])].join(', ');
       return (
         `  ${decorator}\n  ${httpDecorator}\n` +
         `  create(@Body(new ZodValidationPipe(${model}Create)) dto: ${model}CreateDto${userParam}) {\n` +
@@ -391,8 +407,8 @@ function renderControllerMethod(
       );
     }
     case 'update': {
-      const userParam = audited ? ', @CurrentUser() user: AuthUser' : '';
-      const call = audited ? 'id, dto, user.id' : 'id, dto';
+      const userParam = audited || scoped ? ', @CurrentUser() user: AuthUser' : '';
+      const call = [audited ? 'id, dto, user.id' : 'id, dto', ...(scoped ? ['user'] : [])].join(', ');
       return (
         `  ${decorator}\n  ${httpDecorator}\n` +
         `  update(@Param('id') id: string, @Body(new ZodValidationPipe(${model}Update)) dto: ${model}UpdateDto${userParam}) {\n` +
@@ -403,8 +419,8 @@ function renderControllerMethod(
     case 'delete':
       return (
         `  ${decorator}\n  ${httpDecorator}\n  @HttpCode(204)\n` +
-        `  remove(@Param('id') id: string) {\n` +
-        `    return this.${varName}.delete(id);\n` +
+        `  remove(@Param('id') id: string${scoped ? ', @CurrentUser() user: AuthUser' : ''}) {\n` +
+        `    return this.${varName}.delete(id${scoped ? ', user' : ''});\n` +
         `  }`
       );
   }
@@ -420,9 +436,20 @@ function listFiltersFor(entity: EntityDef, workflow?: Workflow): ListFilters {
   return out;
 }
 
-function emitController(def: ModuleDef, entity: EntityDef, workflow?: Workflow): EmitFile {
+/** The scope covering this entity, if any (one role per entity — the
+ *  validator rejects duplicates). */
+function scopeFor(model: string, scopes: Scope[]): { role: string; principal: string; userFk: string; fk: string } | undefined {
+  for (const s of scopes) {
+    const hit = s.entities.find((e) => e.entity === model);
+    if (hit) return { role: s.role, principal: s.principal, userFk: s.userFk, fk: hit.fk };
+  }
+  return undefined;
+}
+
+function emitController(def: ModuleDef, entity: EntityDef, workflow?: Workflow, scopes: Scope[] = []): EmitFile {
   const model = entity.model;
   const listFilters = listFiltersFor(entity, workflow);
+  const scope = scopeFor(model, scopes);
   // Injected-service binding. `Class` -> `class` is a reserved word and a hard
   // parse error as a constructor parameter, so it becomes `classService`.
   const varName = safeIdent(lowerFirst(model), 'Service');
@@ -455,8 +482,10 @@ function emitController(def: ModuleDef, entity: EntityDef, workflow?: Workflow):
       schemaImports.add(`${model}${suffix}Dto`);
       if (audited) needsCurrentUser = true;
     }
-    // The `own` filter scopes to the caller, so the list route needs them too.
-    if (op === 'list' && listFilters.own) needsCurrentUser = true;
+    // The `own` filter and row scoping both need the caller.
+    if (op === 'list' && (listFilters.own || scope)) needsCurrentUser = true;
+    if (scope && (op === 'detail' || op === 'delete')) needsCurrentUser = true;
+    if (scope && (op === 'create' || op === 'update')) needsCurrentUser = true;
   }
 
   const importLines: string[] = [`import { ${[...nestImports].sort().join(', ')} } from '@nestjs/common';`];
@@ -472,7 +501,7 @@ function emitController(def: ModuleDef, entity: EntityDef, workflow?: Workflow):
   }
 
   const methodBlocks = ops.map(({ op, access }) =>
-    renderControllerMethod(op, access, model, varName, audited, listFilters),
+    renderControllerMethod(op, access, model, varName, audited, listFilters, !!scope),
   );
 
   const contents =
@@ -490,6 +519,48 @@ function emitController(def: ModuleDef, entity: EntityDef, workflow?: Workflow):
 // <entity>.service.ts — Prisma CRUD + audit stamping + DTO return typing.
 // ---------------------------------------------------------------------------
 
+/** The generated ownership guard for a scoped entity. `scopeWhere` resolves
+ *  the caller's principal record and returns a Prisma filter; every read and
+ *  write funnels through it, so a scoped role can neither see nor touch a row
+ *  it does not own. Roles outside the scope are unaffected (empty filter). */
+function renderScopeHelper(model: string, scope: { role: string; principal: string; userFk: string; fk: string }): string {
+  const principalAccessor = lowerFirst(scope.principal);
+  return (
+    `  /** Rows the caller owns. A ${scope.role} without a ${scope.principal} record
+` +
+    `   *  gets 403 rather than an unscoped view — failing closed. */
+` +
+    `  private async scopeWhere(actor: AuthUser): Promise<Prisma.${model}WhereInput> {
+` +
+    `    if (actor.role !== '${scope.role}') return {};
+` +
+    `    const principal = await this.prisma.${principalAccessor}.findFirst({
+` +
+    `      where: { ${scope.userFk}: actor.id },
+` +
+    `      select: { id: true },
+` +
+    `    });
+` +
+    `    if (!principal) throw new ForbiddenException('No ${scope.principal} record for this account');
+` +
+    `    return { ${scope.fk}: principal.id };
+` +
+    `  }
+
+` +
+    `  /** The owner id to stamp on create — undefined for unscoped roles. */
+` +
+    `  private async scopeOwnerId(actor: AuthUser): Promise<string | undefined> {
+` +
+    `    const where = await this.scopeWhere(actor);
+` +
+    `    return (where as { ${scope.fk}?: string }).${scope.fk};
+` +
+    `  }`
+  );
+}
+
 function renderServiceMethod(
   op: Op,
   model: string,
@@ -498,13 +569,14 @@ function renderServiceMethod(
   includeExpr: string | null,
   fields: NormalizedField[],
   listFilters: ListFilters = {},
+  scopedFk?: string,
 ): string {
   const includeLine = includeExpr ? `      include: ${includeExpr},\n` : '';
   const includeArg = includeExpr ? `, include: ${includeExpr}` : '';
 
   switch (op) {
     case 'list': {
-      const hasFilters = !!(listFilters.states || listFilters.own);
+      const hasFilters = !!(listFilters.states || listFilters.own || scopedFk);
       if (!hasFilters) {
         return (
           `  async list(page?: number, limit?: number): Promise<PaginatedResponse<${model}Dto>> {\n` +
@@ -536,16 +608,20 @@ function renderServiceMethod(
         ...(listFilters.states ? ['states?: string[]'] : []),
         ...(listFilters.own ? ['ownerId?: string'] : []),
       ].join('; ');
+      const actorParam = scopedFk ? `    actor: AuthUser,\n` : '';
+      const scopeLine = scopedFk ? `    Object.assign(where, await this.scopeWhere(actor));\n` : '';
       return (
         `  /** Filters are applied in the QUERY, not over a fetched page — the\n` +
         `   *  client-side equivalent silently drops rows past the page limit. */\n` +
         `  async list(\n` +
+        actorParam +
         `    page?: number,\n` +
         `    limit?: number,\n` +
         `    filters: { ${filterType} } = {},\n` +
         `  ): Promise<PaginatedResponse<${model}Dto>> {\n` +
         `    const where: Prisma.${model}WhereInput = {};\n` +
         `${whereLines}\n` +
+        scopeLine +
         `    const rows = await this.prisma.${accessor}.findMany({\n` +
         `      where,\n` +
         includeLine +
@@ -557,9 +633,22 @@ function renderServiceMethod(
     }
 
     case 'detail':
+      if (!scopedFk) {
+        return (
+          `  async detail(id: string): Promise<${model}Dto> {\n` +
+          `    const found = await this.prisma.${accessor}.findUnique({ where: { id }${includeArg} });\n` +
+          `    if (!found) throw new NotFoundException('${model} not found');\n` +
+          `    return found;\n` +
+          `  }`
+        );
+      }
       return (
-        `  async detail(id: string): Promise<${model}Dto> {\n` +
-        `    const found = await this.prisma.${accessor}.findUnique({ where: { id }${includeArg} });\n` +
+        `  async detail(id: string, actor: AuthUser): Promise<${model}Dto> {\n` +
+        `    // findFirst + scope, not findUnique: a row owned by someone else\n` +
+        `    // must read as absent, never as forbidden — 403 would confirm it exists.\n` +
+        `    const found = await this.prisma.${accessor}.findFirst({\n` +
+        `      where: { id, ...(await this.scopeWhere(actor)) }${includeArg ? `,\n      include: ${includeExpr}` : ''},\n` +
+        `    });\n` +
         `    if (!found) throw new NotFoundException('${model} not found');\n` +
         `    return found;\n` +
         `  }`
@@ -573,11 +662,21 @@ function renderServiceMethod(
         })
         .join('\n');
       const auditLines = audited ? `\n        createdById: userId,\n        updatedById: userId,` : '';
-      const params = audited ? `dto: ${model}CreateDto, userId: string` : `dto: ${model}CreateDto`;
+      const params = [
+        audited ? `dto: ${model}CreateDto, userId: string` : `dto: ${model}CreateDto`,
+        ...(scopedFk ? ['actor: AuthUser'] : []),
+      ].join(', ');
+      // The owner is taken from the caller, never from the payload — otherwise
+      // a scoped role could create rows under someone else's ownership.
+      const ownerLines = scopedFk
+        ? `    const ownerId = await this.scopeOwnerId(actor);\n`
+        : '';
+      const ownerData = scopedFk ? `\n        ...(ownerId ? { ${scopedFk}: ownerId } : {}),` : '';
       return (
         `  async create(${params}): Promise<${model}Dto> {\n` +
+        ownerLines +
         `    const created = await this.prisma.${accessor}.create({\n` +
-        `      data: {\n${dataLines}${auditLines}\n      },\n` +
+        `      data: {\n${dataLines}${auditLines}${ownerData}\n      },\n` +
         (includeExpr ? `      include: ${includeExpr},\n` : '') +
         `    });\n` +
         `    return created;\n` +
@@ -593,12 +692,16 @@ function renderServiceMethod(
         })
         .join('\n');
       const auditLine = audited ? `\n        updatedById: userId,` : '';
-      const params = audited
-        ? `id: string, dto: ${model}UpdateDto, userId: string`
-        : `id: string, dto: ${model}UpdateDto`;
+      const params = [
+        audited ? `id: string, dto: ${model}UpdateDto, userId: string` : `id: string, dto: ${model}UpdateDto`,
+        ...(scopedFk ? ['actor: AuthUser'] : []),
+      ].join(', ');
+      const lookup = scopedFk
+        ? `    const existing = await this.prisma.${accessor}.findFirst({ where: { id, ...(await this.scopeWhere(actor)) } });\n`
+        : `    const existing = await this.prisma.${accessor}.findUnique({ where: { id } });\n`;
       return (
         `  async update(${params}): Promise<${model}Dto> {\n` +
-        `    const existing = await this.prisma.${accessor}.findUnique({ where: { id } });\n` +
+        lookup +
         `    if (!existing) throw new NotFoundException('${model} not found');\n` +
         `    const updated = await this.prisma.${accessor}.update({\n` +
         `      where: { id },\n` +
@@ -612,8 +715,10 @@ function renderServiceMethod(
 
     case 'delete':
       return (
-        `  async delete(id: string): Promise<void> {\n` +
-        `    const existing = await this.prisma.${accessor}.findUnique({ where: { id } });\n` +
+        `  async delete(id: string${scopedFk ? ', actor: AuthUser' : ''}): Promise<void> {\n` +
+        (scopedFk
+          ? `    const existing = await this.prisma.${accessor}.findFirst({ where: { id, ...(await this.scopeWhere(actor)) } });\n`
+          : `    const existing = await this.prisma.${accessor}.findUnique({ where: { id } });\n`) +
         `    if (!existing) throw new NotFoundException('${model} not found');\n` +
         `    await this.prisma.${accessor}.delete({ where: { id } });\n` +
         `  }`
@@ -621,9 +726,16 @@ function renderServiceMethod(
   }
 }
 
-function emitService(def: ModuleDef, entity: EntityDef, fields: NormalizedField[], workflow?: Workflow): EmitFile {
+function emitService(
+  def: ModuleDef,
+  entity: EntityDef,
+  fields: NormalizedField[],
+  workflow?: Workflow,
+  scopes: Scope[] = [],
+): EmitFile {
   const model = entity.model;
   const listFilters = listFiltersFor(entity, workflow);
+  const scope = scopeFor(model, scopes);
   const accessor = lowerFirst(model); // Prisma Client's model delegate, e.g. `this.prisma.product`
   const fileBase = kebabCase(model);
   const ops = declaredOps(entity);
@@ -649,27 +761,30 @@ function emitService(def: ModuleDef, entity: EntityDef, fields: NormalizedField[
   if (opSet.has('update')) schemaTypes.add(`${model}UpdateDto`);
   schemaTypes.add(`${model}Dto`);
 
-  const listFiltered = opSet.has('list') && !!(listFilters.states || listFilters.own);
+  const listFiltered = opSet.has('list') && !!(listFilters.states || listFilters.own || scope);
   const listValidatesStates = opSet.has('list') && !!listFilters.states;
   const nestSvcImports = [
     'Injectable',
     ...(listValidatesStates ? ['BadRequestException'] : []),
+    ...(scope ? ['ForbiddenException'] : []),
     ...(needsNotFound ? ['NotFoundException'] : []),
   ].sort();
   const importLines: string[] = [`import { ${nestSvcImports.join(', ')} } from '@nestjs/common';`];
-  if (listFiltered) {
+  if (listFiltered || scope) {
     // The filtered query is typed against Prisma's own where-input; a state
     // filter additionally casts to the generated enum.
     const prismaTypes = [...(listFilters.states ? [`${model}State`] : []), 'Prisma'];
     importLines.push(`import type { ${prismaTypes.join(', ')} } from '@prisma/client';`);
   }
+  if (scope) importLines.push(`import type { AuthUser } from '../common/decorators/current-user.decorator';`);
   importLines.push(`import { PrismaService } from '../prisma/prisma.service';`);
   if (opSet.has('list')) importLines.push(`import { paginate, PaginatedResponse } from '../common/pagination';`);
   importLines.push(`import { ${[...schemaTypes].sort().join(', ')} } from './${def.name}.schema';`);
 
   const methodBlocks = ops.map(({ op }) =>
-    renderServiceMethod(op, model, accessor, audited, includeExpr, fields, listFilters),
+    renderServiceMethod(op, model, accessor, audited, includeExpr, fields, listFilters, scope?.fk),
   );
+  if (scope) methodBlocks.unshift(renderScopeHelper(model, scope));
 
   const statesConst = listValidatesStates
     ? `/** The subject's workflow states — the only values ?state= accepts. */\n` +
@@ -835,7 +950,8 @@ function emitWorkflowController(def: ModuleDef, wf: Workflow, subjectEntity: Ent
   return { path: `api/src/${def.name}/${wfKebab}.controller.ts`, contents };
 }
 
-function emitWorkflowService(def: ModuleDef, wf: Workflow): EmitFile {
+function emitWorkflowService(def: ModuleDef, wf: Workflow, scopes: Scope[] = []): EmitFile {
+  const scope = scopeFor(wf.subject, scopes);
   const wfPascal = pascalCase(wf.name);
   const wfKebab = kebabCase(wfPascal);
   const machineVar = `${wf.name}Machine`;
@@ -860,7 +976,7 @@ function emitWorkflowService(def: ModuleDef, wf: Workflow): EmitFile {
       : `/** No NL guard/effect annotations on this workflow — empty dispatch maps. */\n`;
 
   const importLines = [
-    `import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';`,
+    `import { ConflictException, ${scope ? 'ForbiddenException, ' : ''}Injectable, NotFoundException } from '@nestjs/common';`,
     `import type { ${wf.subject} } from '@prisma/client';`,
     `import type { AuthUser } from '../common/decorators/current-user.decorator';`,
     `import { PrismaService } from '../prisma/prisma.service';`,
@@ -879,11 +995,29 @@ function emitWorkflowService(def: ModuleDef, wf: Workflow): EmitFile {
     `@Injectable()\n` +
     `export class ${wfPascal}Service {\n` +
     `  constructor(private prisma: PrismaService) {}\n\n` +
+    (scope
+      ? `  /** A ${scope.role} may only drive the workflow on rows it owns.\n` +
+        `   *  Mismatch reads as absent, matching the CRUD routes' 404. */\n` +
+        `  private async assertOwned(row: { ${scope.fk}: string }, actor: AuthUser): Promise<void> {\n` +
+        `    if (actor.role !== '${scope.role}') return;\n` +
+        `    const principal = await this.prisma.${lowerFirst(scope.principal)}.findFirst({\n` +
+        `      where: { ${scope.userFk}: actor.id },\n` +
+        `      select: { id: true },\n` +
+        `    });\n` +
+        `    if (!principal) throw new ForbiddenException('No ${scope.principal} record for this account');\n` +
+        `    if (row.${scope.fk} !== principal.id) throw new NotFoundException('${wf.subject} not found');\n` +
+        `  }\n\n`
+      : '') +
     `  async apply(id: string, action: ${wfPascal}Action, actor: AuthUser, note?: string | null): Promise<${wf.subject}> {\n` +
     `    const t = ${machineVar}.transitions.find((x) => x.action === action)!;\n` +
     `    return this.prisma.$transaction(async (tx) => {\n` +
     `      const row = await tx.${accessor}.findUnique({ where: { id } });\n` +
     `      if (!row) throw new NotFoundException('${wf.subject} not found');\n` +
+    (scope
+      ? `      // Ownership is re-checked here, not just on the CRUD routes: a\n` +
+        `      // transition mutates the row, so a scoped role must own it.\n` +
+        `      await this.assertOwned(row, actor);\n`
+      : '') +
     `      if (!(t.from as readonly string[]).includes(row.state)) {\n` +
     '        throw new ConflictException(`Cannot ${action} a ${row.state} ' +
     wf.subject +
@@ -902,7 +1036,10 @@ function emitWorkflowService(def: ModuleDef, wf: Workflow): EmitFile {
     `      });\n` +
     `      const updated = (await tx.${accessor}.findUnique({ where: { id } }))!;\n` +
     `      await effects[action]?.({ ...ctx, row: updated });\n` +
-    `      return updated;\n` +
+    `      // Re-read when an effect ran: it may have written to this row\n` +
+    `      // (a commission, a timestamp), and the caller should receive the\n` +
+    `      // final state rather than the pre-effect snapshot.\n` +
+    `      return effects[action] ? (await tx.${accessor}.findUnique({ where: { id } }))! : updated;\n` +
     `    });\n` +
     `  }\n\n` +
     `  /** The transitions legal RIGHT NOW for this record and this caller —\n` +
@@ -911,6 +1048,7 @@ function emitWorkflowService(def: ModuleDef, wf: Workflow): EmitFile {
     `  async legal(id: string, actor: AuthUser): Promise<{ action: ${wfPascal}Action; to: ${wfPascal}State }[]> {\n` +
     `    const row = await this.prisma.${accessor}.findUnique({ where: { id } });\n` +
     `    if (!row) throw new NotFoundException('${wf.subject} not found');\n` +
+    (scope ? `    await this.assertOwned(row, actor);\n` : '') +
     `    return ${machineVar}.transitions\n` +
     `      .filter((t) => (t.from as readonly string[]).includes(row.state) && (t.roles as readonly string[]).includes(actor.role))\n` +
     `      .map((t) => ({ action: t.action, to: t.to }));\n` +
@@ -988,7 +1126,7 @@ function emitModule(def: ModuleDef, exposedEntities: EntityDef[], workflows: Wor
  * (every entity), then a `<entity>.controller.ts` + `<entity>.service.ts`
  * pair per `expose !== 'none'` entity, in `def.entities` declaration order.
  */
-export function emitApi(def: ModuleDef, workflows: Workflow[] = []): EmitFile[] {
+export function emitApi(def: ModuleDef, workflows: Workflow[] = [], scopes: Scope[] = []): EmitFile[] {
   const entities = normalizeEntities(def);
   const exposed = entities.filter(({ entity }) => entity.expose !== 'none');
 
@@ -996,13 +1134,14 @@ export function emitApi(def: ModuleDef, workflows: Workflow[] = []): EmitFile[] 
     emitZodValidationPipe(),
     emitPagination(),
     emitModule(def, exposed.map(({ entity }) => entity), workflows),
-    emitSchema(def, entities, workflows),
+    emitSchema(def, entities, workflows, scopes),
   ];
 
   const workflowBySubject = new Map(workflows.map((wf) => [wf.subject, wf]));
   for (const { entity, fields } of exposed) {
-    files.push(emitController(def, entity, workflowBySubject.get(entity.model)));
-    files.push(emitService(def, entity, fields, workflowBySubject.get(entity.model)));
+    const wf = workflowBySubject.get(entity.model);
+    files.push(emitController(def, entity, wf, scopes));
+    files.push(emitService(def, entity, fields, wf, scopes));
   }
 
   // Workflow surface, after the entity pairs, in declaration order.
@@ -1010,7 +1149,7 @@ export function emitApi(def: ModuleDef, workflows: Workflow[] = []): EmitFile[] 
     const subjectEntity = def.entities.find((e) => e.model === wf.subject)!;
     files.push(emitWorkflowMachine(def, wf));
     files.push(emitWorkflowController(def, wf, subjectEntity));
-    files.push(emitWorkflowService(def, wf));
+    files.push(emitWorkflowService(def, wf, scopes));
   }
 
   return files;

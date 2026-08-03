@@ -117,11 +117,31 @@ export interface ViewDef {
   variants: ViewVariantDef[];
 }
 
+/** Per-role row ownership (spec: 2026-08-03 roadmap, Phase B/C). Declares
+ *  that a role only ever sees rows reachable from ITS OWN principal record —
+ *  a marketplace vendor seeing only their products and orders. Enforced in
+ *  the generated services on every surface: list, detail, create (the owner
+ *  is stamped, never trusted from the payload), update, delete, and workflow
+ *  transitions. Roles NOT named here are unaffected. */
+export interface ScopeDef {
+  /** The role this scoping applies to; must be declared in `roles`. */
+  role: string;
+  /** The entity that represents the caller — e.g. `Vendor`. */
+  principal: string;
+  /** The principal's relation field pointing at the chassis `User`, giving
+   *  the FK the resolver matches the signed-in account against. */
+  userField: string;
+  /** Which entities are scoped, and the relation on each that leads to the
+   *  principal (`Product.vendor` -> `vendorId`). */
+  entities: { entity: string; via: string }[];
+}
+
 export interface WorkflowDoc {
   /** Roles this module introduces (`["VENDOR"]`) — added to the chassis
    *  `Role` enum by the install's roles pin, so `@Roles('VENDOR')` and the
    *  JSON's role references become real. */
   roles?: string[];
+  scopes?: ScopeDef[];
   workflows?: WorkflowDefJson[];
   ui?: UiVariantDef[];
   views?: ViewDef[];
@@ -164,6 +184,15 @@ export interface View {
   route: string;
   nav?: { label: string };
   variants: ViewVariant[];
+}
+
+/** Normalized scope: the resolved principal + the entities it owns. */
+export interface Scope {
+  role: string;
+  principal: string;
+  /** FK column on the principal pointing at User (`userField` + 'Id'). */
+  userFk: string;
+  entities: { entity: string; via: string; fk: string }[];
 }
 
 /** The doc's presentation half, consumed by the web emitter only. */
@@ -224,8 +253,18 @@ const ViewSchema = z.strictObject({
   variants: z.array(ViewVariantSchema).min(1),
 });
 
+const ScopeSchema = z.strictObject({
+  role: z.string().min(1),
+  principal: z.string().min(1),
+  userField: z.string().min(1),
+  entities: z
+    .array(z.strictObject({ entity: z.string().min(1), via: z.string().min(1) }))
+    .min(1),
+});
+
 export const WorkflowDocSchema = z.strictObject({
   roles: z.array(z.string().min(1)).min(1).optional(),
+  scopes: z.array(ScopeSchema).min(1).optional(),
   workflows: z.array(WorkflowDefSchema).min(1).optional(),
   ui: z.array(UiVariantSchema).min(1).optional(),
   views: z.array(ViewSchema).min(1).optional(),
@@ -306,6 +345,15 @@ export function normalizeWorkflows(doc: WorkflowDoc): Workflow[] {
 
 /** The doc's presentation half (`ui` + `views`) with roles split — what
  *  `emitWeb` consumes alongside the normalized workflows. */
+export function normalizeScopes(doc: WorkflowDoc): Scope[] {
+  return (doc.scopes ?? []).map((s) => ({
+    role: s.role,
+    principal: s.principal,
+    userFk: `${s.userField}Id`,
+    entities: s.entities.map((e) => ({ entity: e.entity, via: e.via, fk: `${e.via}Id` })),
+  }));
+}
+
 export function normalizePresentation(doc: WorkflowDoc): ModulePresentation {
   return {
     ui: (doc.ui ?? []).map((v) => ({
@@ -555,6 +603,12 @@ export function validateWorkflows(def: ModuleDef, doc: WorkflowDoc): string[] {
         (createAccess !== undefined && splitRoles(createAccess).some((r) => roles.includes(r)));
       if (canCreate) {
         const shown = new Set(v.form);
+        // A scoped entity's owner relation is stamped from the caller's
+        // identity — hiding it from that role's form is required, not a bug.
+        for (const s of doc.scopes ?? []) {
+          if (!roles.includes(s.role)) continue;
+          for (const e of s.entities) if (e.entity === v.entity) shown.add(e.via);
+        }
         for (const [name, raw] of Object.entries(entity.fields)) {
           const nf = normalizeField(name, raw);
           if (!nf.optional && nf.default === undefined && !shown.has(name)) {
@@ -651,6 +705,58 @@ export function validateWorkflows(def: ModuleDef, doc: WorkflowDoc): string[] {
           throw new Error(`${bAt}.scope: "own" needs audit:true on "${block.entity}" (createdById is the owner column)`);
         }
       });
+    });
+  });
+
+  // --- scopes (per-role row ownership) ---
+  const scopedPairs = new Set<string>();
+  (doc.scopes ?? []).forEach((s, si) => {
+    const at = `scopes[${si}]`;
+    if (!(doc.roles ?? []).includes(s.role)) {
+      throw new Error(
+        `${at}.role: "${s.role}" must be declared in this doc's "roles" — scoping a chassis or ` +
+          `undeclared role would silently never match`,
+      );
+    }
+    const principal = entityByModel.get(s.principal);
+    if (!principal) throw new Error(`${at}.principal: "${s.principal}" is not a model of this def`);
+    const userRel = principal.fields[s.userField];
+    if (userRel === undefined) {
+      throw new Error(`${at}.userField: "${s.userField}" is not a field of "${s.principal}"`);
+    }
+    if (typeof userRel !== 'object' || (userRel as { relation?: unknown }).relation !== 'User') {
+      throw new Error(
+        `${at}.userField: "${s.principal}.${s.userField}" must be a relation to User — it is what ` +
+          `links a signed-in account to its ${s.principal} record`,
+      );
+    }
+    s.entities.forEach((e, ei) => {
+      const eAt = `${at}.entities[${ei}]`;
+      const entity = entityByModel.get(e.entity);
+      if (!entity) throw new Error(`${eAt}.entity: "${e.entity}" is not a model of this def`);
+      if (entity.expose === 'none') throw new Error(`${eAt}.entity: "${e.entity}" is expose:'none' — nothing to scope`);
+      const via = entity.fields[e.via];
+      if (via === undefined) throw new Error(`${eAt}.via: "${e.via}" is not a field of "${e.entity}"`);
+      if (typeof via !== 'object' || (via as { relation?: unknown }).relation !== s.principal) {
+        throw new Error(`${eAt}.via: "${e.entity}.${e.via}" must be a relation to "${s.principal}"`);
+      }
+      if ((via as { optional?: unknown }).optional === true) {
+        throw new Error(
+          `${eAt}.via: "${e.entity}.${e.via}" is optional — an ownerless row would be invisible to ` +
+            `every scoped role and unreachable`,
+        );
+      }
+      const key = `${s.role}:${e.entity}`;
+      if (scopedPairs.has(key)) throw new Error(`${eAt}: "${e.entity}" is already scoped for role "${s.role}"`);
+      scopedPairs.add(key);
+      // A scoped entity must actually be reachable by the role, or the scope
+      // is dead configuration.
+      const listAccess = entity.api?.list;
+      if (listAccess !== undefined && listAccess !== 'public' && !splitRoles(listAccess).includes(s.role)) {
+        warnings.push(
+          `${eAt}: "${e.entity}" is scoped for ${s.role} but its list op (${listAccess}) excludes that role`,
+        );
+      }
     });
   });
 
