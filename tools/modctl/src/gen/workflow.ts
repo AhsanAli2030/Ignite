@@ -86,22 +86,43 @@ export interface ViewBlockDef {
   /** `custom` is the hybrid seam: the generator scaffolds the slot and an
    *  [owned] component file; the component's body is bespoke (hand- or
    *  LLM-authored) and consumes the module's generated hooks/schemas. */
-  type: 'stats' | 'table' | 'diagram' | 'cards' | 'custom';
+  type: 'stats' | 'table' | 'diagram' | 'cards' | 'custom' | 'kpi' | 'chart' | 'queue';
   workflow?: string;
   entity?: string;
   /** custom — PascalCase component name, owned at
    *  `web/src/modules/<name>/custom/<kebab>.tsx`. */
   component?: string;
   title?: string;
-  /** table/cards — field subset (same vocabulary as a ui variant's `list`). */
+  /** table/cards/queue — field subset (same vocabulary as a ui variant's `list`). */
   fields?: string[];
-  /** cards — the field used as each card's heading (defaults to the entity's
-   *  name/title/first-string field). */
+  /** cards/queue — the field used as each item's heading (defaults to the
+   *  entity's name/title/first-string field). */
   titleField?: string;
-  /** table/cards — client-side over the fetched page (documented ceiling). */
+  /** table/cards/queue — a real `?state=` query param, not a client-side pass. */
   filter?: { state?: string[] };
-  /** table/cards — only rows the signed-in user created (entity must be audited). */
+  /** table/cards/queue — only rows the signed-in user created (entity must be audited). */
   scope?: 'own';
+  /**
+   * Width on the view's 12-column grid; defaults to 12 (full width). This is
+   * the whole layout vocabulary — no nested rows, no explicit row breaks.
+   * Blocks flow, and a row is however many spans fit in 12.
+   */
+  span?: number;
+  /**
+   * kpi/chart — which `/summary` number to show:
+   *   `total`               the row count
+   *   `by.<field>`          the whole tally (charts only — a chart needs a series)
+   *   `by.<field>.<value>`  one bucket of it (kpi only — a tile needs one number)
+   *   `sum.<field>` / `avg.<field>`   over a money or int column
+   */
+  metric?: string;
+  /** kpi/chart — the `/summary` window. Defaults to `all`. */
+  period?: 'today' | '7d' | '30d' | 'all';
+  /** chart — which of the hand-rolled chart components renders the series. */
+  kind?: 'donut' | 'bar' | 'column' | 'gauge' | 'progress' | 'split';
+  /** queue — render each row's legal workflow transitions inline. Requires the
+   *  entity to be a workflow subject; without one there is nothing to offer. */
+  actions?: boolean;
 }
 
 export interface ViewVariantDef {
@@ -231,7 +252,7 @@ const UiVariantSchema = z.strictObject({
 });
 
 const ViewBlockSchema = z.strictObject({
-  type: z.enum(['stats', 'table', 'diagram', 'cards', 'custom']),
+  type: z.enum(['stats', 'table', 'diagram', 'cards', 'custom', 'kpi', 'chart', 'queue']),
   workflow: z.string().min(1).optional(),
   entity: z.string().min(1).optional(),
   component: z.string().min(1).optional(),
@@ -240,6 +261,11 @@ const ViewBlockSchema = z.strictObject({
   titleField: z.string().min(1).optional(),
   filter: z.strictObject({ state: z.array(z.string().min(1)).min(1).optional() }).optional(),
   scope: z.literal('own').optional(),
+  span: z.number().int().min(1).max(12).optional(),
+  metric: z.string().min(1).optional(),
+  period: z.enum(['today', '7d', '30d', 'all']).optional(),
+  kind: z.enum(['donut', 'bar', 'column', 'gauge', 'progress', 'split']).optional(),
+  actions: z.boolean().optional(),
 });
 
 const ViewVariantSchema = z.strictObject({
@@ -379,6 +405,81 @@ function pascal(name: string): string {
 /** PascalCase -> kebab route segment, the emitters' shared convention. */
 function kebab(name: string): string {
   return name.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
+}
+
+/** An authored field's enum members, or null if it isn't an enum. Reads the
+ *  RAW def shape rather than importing `normalizeField` — this validator runs
+ *  over the JSON doc and only needs to tell three field kinds apart. */
+function enumValuesOf(raw: unknown): string[] | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const values = (raw as { values?: unknown }).values;
+  return Array.isArray(values) ? (values as string[]) : null;
+}
+
+/** Is this authored field a `money`/`int` column, i.e. summable? */
+function isNumericField(raw: unknown): boolean {
+  return typeof raw === 'string' && /^(money|int)\b/.test(raw);
+}
+
+/**
+ * Resolves a `kpi`/`chart` `metric` against the entity, or throws.
+ *
+ * The point is that `/summary`'s vocabulary is CLOSED: a metric names a field
+ * the endpoint actually groups or aggregates, and a bucket that field actually
+ * has. Getting this wrong would otherwise surface as a tile reading 0 forever
+ * — the most expensive kind of bug, because it looks like data.
+ */
+function checkMetric(
+  metric: string,
+  blockType: 'kpi' | 'chart',
+  entity: { fields: Record<string, unknown> },
+  workflow: WorkflowDefJson | undefined,
+  at: string,
+): void {
+  if (metric === 'total') {
+    if (blockType === 'chart') throw new Error(`${at}: "total" is a single number — a chart needs "by.<field>"`);
+    return;
+  }
+
+  const [head, field, value, ...rest] = metric.split('.');
+  if (!field || rest.length > 0) {
+    throw new Error(`${at}: "${metric}" must be "total", "by.<field>[.<value>]", "sum.<field>" or "avg.<field>"`);
+  }
+
+  if (head === 'sum' || head === 'avg') {
+    if (value !== undefined) throw new Error(`${at}: "${head}.<field>" takes no third segment`);
+    if (blockType === 'chart') throw new Error(`${at}: "${head}" is a single number — a chart needs "by.<field>"`);
+    if (!isNumericField(entity.fields[field])) {
+      throw new Error(`${at}: "${field}" is not a money/int field — nothing to ${head}`);
+    }
+    return;
+  }
+
+  if (head !== 'by') {
+    throw new Error(`${at}: "${metric}" must be "total", "by.<field>[.<value>]", "sum.<field>" or "avg.<field>"`);
+  }
+
+  // `state` is not a declared field — the workflow generates that column.
+  const members = field === 'state' ? (workflow ? workflow.states : null) : enumValuesOf(entity.fields[field]);
+  if (!members) {
+    throw new Error(
+      field === 'state'
+        ? `${at}: "state" needs this entity to be a workflow subject`
+        : `${at}: "${field}" is not an enum field — /summary only tallies enums and state`,
+    );
+  }
+
+  if (blockType === 'chart') {
+    if (value !== undefined) throw new Error(`${at}: a chart takes the whole tally — drop ".${value}"`);
+    return;
+  }
+  // kpi: a tile shows ONE number, so it must name a bucket.
+  if (value === undefined) {
+    throw new Error(`${at}: a kpi needs one bucket — "by.${field}.<value>", not the whole tally`);
+  }
+  if (!members.includes(value)) {
+    throw new Error(`${at}: "${value}" is not a value of "${field}" (${members.join(', ')})`);
+  }
 }
 
 function splitRoles(raw: string): string[] {
@@ -656,6 +757,41 @@ export function validateWorkflows(def: ModuleDef, doc: WorkflowDoc): string[] {
           return;
         }
         if (block.component) throw new Error(`${bAt}.component: only a custom block takes a component`);
+
+        // Keys that belong to exactly one block type. Caught here rather than
+        // ignored silently, so a `kind` on a kpi block is an error at generate
+        // time and not a chart that never appears.
+        if (block.metric !== undefined && block.type !== 'kpi' && block.type !== 'chart') {
+          throw new Error(`${bAt}.metric: only a kpi or chart block takes a metric`);
+        }
+        if (block.period !== undefined && block.type !== 'kpi' && block.type !== 'chart') {
+          throw new Error(`${bAt}.period: only a kpi or chart block takes a period`);
+        }
+        if (block.kind !== undefined && block.type !== 'chart') {
+          throw new Error(`${bAt}.kind: only a chart block takes a kind`);
+        }
+        if (block.actions !== undefined && block.type !== 'queue') {
+          throw new Error(`${bAt}.actions: only a queue block takes actions`);
+        }
+
+        if (block.type === 'kpi' || block.type === 'chart') {
+          if (!block.entity) throw new Error(`${bAt}: a ${block.type} block requires "entity"`);
+          if (!block.metric) throw new Error(`${bAt}: a ${block.type} block requires "metric"`);
+          if (block.type === 'chart' && !block.kind) throw new Error(`${bAt}: a chart block requires "kind"`);
+          if (block.workflow || block.fields || block.filter || block.scope || block.titleField) {
+            const takes = block.type === 'chart' ? '"entity", "metric", "kind"' : '"entity", "metric"';
+            throw new Error(`${bAt}: a ${block.type} block only takes ${takes}, "period", "span" and "title"`);
+          }
+          const entity = entityByModel.get(block.entity);
+          if (!entity) throw new Error(`${bAt}.entity: "${block.entity}" is not a model of this def`);
+          if (entity.api?.list === undefined) {
+            throw new Error(`${bAt}.entity: "${block.entity}" declares no list op — /summary rides on it`);
+          }
+          const wf = (doc.workflows ?? []).find((w) => w.subject === block.entity);
+          checkMetric(block.metric, block.type, entity, wf, `${bAt}.metric`);
+          return;
+        }
+
         if (block.type === 'stats' || block.type === 'diagram') {
           if (!block.workflow) throw new Error(`${bAt}: a ${block.type} block requires "workflow"`);
           if (!workflowNames.has(block.workflow)) {
@@ -666,11 +802,16 @@ export function validateWorkflows(def: ModuleDef, doc: WorkflowDoc): string[] {
           }
           return;
         }
-        // table / cards — same entity-backed checks
+        // table / cards / queue — same entity-backed checks
         if (!block.entity) throw new Error(`${bAt}: a ${block.type} block requires "entity"`);
         if (block.workflow) throw new Error(`${bAt}: a ${block.type} block takes "entity", not "workflow"`);
-        if (block.titleField && block.type !== 'cards') {
-          throw new Error(`${bAt}.titleField: only a cards block takes a titleField`);
+        if (block.titleField && block.type !== 'cards' && block.type !== 'queue') {
+          throw new Error(`${bAt}.titleField: only a cards or queue block takes a titleField`);
+        }
+        if (block.actions && !(doc.workflows ?? []).some((w) => w.subject === block.entity)) {
+          throw new Error(
+            `${bAt}.actions: "${block.entity}" is not a workflow subject — there are no transitions to render`,
+          );
         }
         const entity = entityByModel.get(block.entity);
         if (!entity) throw new Error(`${bAt}.entity: "${block.entity}" is not a model of this def`);
