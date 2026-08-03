@@ -38,6 +38,7 @@
 import type { Access, EntityDef, EmitFile, ModuleDef, NormalizedField } from '../def';
 import {
   fieldRegistry,
+  labelFieldsOf,
   normalizeEntityFields,
   pascalCase,
   relationStubColumns,
@@ -366,7 +367,21 @@ interface ListFilters {
   states?: string[];
   /** Audited + non-public list: `?own=1` narrows to the caller's own rows. */
   own?: boolean;
+  /** `?q=` — Prisma paths matched with `contains`, e.g. `title` or
+   *  `patient.lastName`. Empty/absent means the entity offers no search. */
+  search?: string[];
+  /** `?sort=field:dir` whitelist. Scalars of `ui.list` plus `createdAt`. */
+  sortable?: string[];
+  /** The column `?from`/`?to` range over. Always set when a list exists. */
+  dateField?: string;
+  /** `?<name>Id=` exact-match filters, one per relation in `ui.list`. */
+  relations?: { param: string; fk: string }[];
 }
+
+/** Scalar types a `?sort=` may name — relations are excluded on purpose
+ *  (`orderBy: { patient: { lastName } }` needs relation-aware whitelisting;
+ *  see the spec's Limitations). */
+const SORTABLE_TYPES = new Set(['string', 'text', 'int', 'money', 'boolean', 'date', 'datetime', 'time', 'enum']);
 
 function renderControllerMethod(
   op: Op,
@@ -400,6 +415,25 @@ function renderControllerMethod(
         // pipe joins arrays) — take the first value so the scope can't be
         // silently switched off by duplicating the param.
         filterEntries.push(`ownerId: own?.split(',')[0] === '1' ? user.id : undefined`);
+      }
+      // The remaining filters are plain scalars. Each takes `.split(',')[0]`
+      // for the same reason `own` does: a repeated param arrives joined, and
+      // `?sort=a:asc,b:desc` must not reach the whitelist check as one string.
+      if (listFilters.search?.length) {
+        params.push(`@Query('q') q?: string`);
+        filterEntries.push(`q: q?.split(',')[0] || undefined`);
+      }
+      if (listFilters.sortable?.length) {
+        params.push(`@Query('sort') sort?: string`);
+        filterEntries.push(`sort: sort?.split(',')[0] || undefined`);
+      }
+      if (listFilters.dateField) {
+        params.push(`@Query('from') from?: string`, `@Query('to') to?: string`);
+        filterEntries.push(`from: from?.split(',')[0] || undefined`, `to: to?.split(',')[0] || undefined`);
+      }
+      for (const rel of listFilters.relations ?? []) {
+        params.push(`@Query('${rel.param}') ${rel.param}?: string`);
+        filterEntries.push(`${rel.param}: ${rel.param}?.split(',')[0] || undefined`);
       }
       if (filterEntries.length > 0 || scoped) args.push(`{ ${filterEntries.join(', ')} }`);
       if (scoped) args.unshift('user');
@@ -450,11 +484,46 @@ function renderControllerMethod(
 
 /** Which list filters an entity's list route offers: `state` for a workflow
  *  subject, `own` for an audited entity whose list isn't public (a public
- *  route has no caller to scope to). */
-function listFiltersFor(entity: EntityDef, workflow?: Workflow): ListFilters {
+ *  route has no caller to scope to), plus the four derived from `ui.list` —
+ *  search paths, the sort whitelist, the date column and the relation FKs.
+ *
+ *  All four are derived from what the list already SHOWS: a filter over a
+ *  column the user can't see is a filter no generated UI can offer. */
+function listFiltersFor(entity: EntityDef, fields: NormalizedField[], workflow?: Workflow): ListFilters {
   const out: ListFilters = {};
   if (workflow) out.states = workflow.states;
   if (entity.audit && entity.api?.list !== undefined && entity.api.list !== 'public') out.own = true;
+
+  const listed = entity.ui?.list ?? [];
+  const byName = new Map(fields.map((f) => [f.name, f]));
+  const inList = listed.map((n) => byName.get(n)).filter((f): f is NormalizedField => !!f);
+
+  // ?q — text columns of the list, plus each relation's display columns as
+  // nested paths (`patient.lastName`). `ui.search` replaces the whole set.
+  const search = entity.ui?.search
+    ? entity.ui.search.flatMap((n) => {
+        const nf = byName.get(n);
+        if (!nf) return [];
+        return nf.type === 'relation' ? labelFieldsOf(nf).map((lf) => `${nf.name}.${lf}`) : [nf.name];
+      })
+    : inList.flatMap((nf) => {
+        if (nf.type === 'string' || nf.type === 'text') return [nf.name];
+        if (nf.type === 'relation') return labelFieldsOf(nf).map((lf) => `${nf.name}.${lf}`);
+        return [];
+      });
+  // An `id`-only relation label would search a cuid — never useful, always a
+  // wasted OR branch.
+  const usefulSearch = search.filter((p) => !p.endsWith('.id'));
+  if (usefulSearch.length > 0) out.search = usefulSearch;
+
+  out.sortable = [...inList.filter((nf) => SORTABLE_TYPES.has(nf.type)).map((nf) => nf.name), 'createdAt'];
+
+  out.dateField =
+    entity.ui?.dateField ?? inList.find((nf) => nf.type === 'date' || nf.type === 'datetime')?.name ?? 'createdAt';
+
+  const relations = inList.filter((nf) => nf.type === 'relation').map((nf) => ({ param: `${nf.name}Id`, fk: `${nf.name}Id` }));
+  if (relations.length > 0) out.relations = relations;
+
   return out;
 }
 
@@ -468,9 +537,15 @@ function scopeFor(model: string, scopes: Scope[]): { role: string; principal: st
   return undefined;
 }
 
-function emitController(def: ModuleDef, entity: EntityDef, workflow?: Workflow, scopes: Scope[] = []): EmitFile {
+function emitController(
+  def: ModuleDef,
+  entity: EntityDef,
+  fields: NormalizedField[],
+  workflow?: Workflow,
+  scopes: Scope[] = [],
+): EmitFile {
   const model = entity.model;
-  const listFilters = listFiltersFor(entity, workflow);
+  const listFilters = listFiltersFor(entity, fields, workflow);
   const scope = scopeFor(model, scopes);
   // Injected-service binding. `Class` -> `class` is a reserved word and a hard
   // parse error as a constructor parameter, so it becomes `classService`.
@@ -583,6 +658,14 @@ function renderScopeHelper(model: string, scope: { role: string; principal: stri
   );
 }
 
+/** One `?q` path -> its Prisma `contains` clause. `title` becomes
+ *  `{ title: { contains: filters.q } }`; the nested `patient.lastName` becomes
+ *  `{ patient: { lastName: { contains: filters.q } } }`. */
+function searchClause(path: string): string {
+  const parts = path.split('.');
+  return parts.reduceRight((inner, part) => `{ ${part}: ${inner} }`, `{ contains: filters.q }`);
+}
+
 function renderServiceMethod(
   op: Op,
   model: string,
@@ -612,11 +695,66 @@ function renderServiceMethod(
             ]
           : []),
         ...(listFilters.own ? [`    if (filters.ownerId) where.createdById = filters.ownerId;`] : []),
+        // ?q — one `contains` per searchable path, OR'd together. `where.OR`
+        // ANDs with the other keys, so a search narrows WITHIN the current
+        // state/own filter rather than replacing it.
+        //
+        // No `mode: 'insensitive'`: Prisma rejects it on MySQL, whose default
+        // utf8mb4_0900_ai_ci collation already compares case-insensitively.
+        ...(listFilters.search?.length
+          ? [
+              `    if (filters.q) {\n` +
+                `      where.OR = [\n` +
+                listFilters.search.map((p) => `        ${searchClause(p)},`).join('\n') +
+                `\n      ];\n` +
+                `    }`,
+            ]
+          : []),
+        ...(listFilters.dateField
+          ? [
+              `    if (filters.from || filters.to) {\n` +
+                `      const range: { gte?: Date; lte?: Date } = {};\n` +
+                `      for (const [param, raw] of [['from', filters.from], ['to', filters.to]] as const) {\n` +
+                `        if (!raw) continue;\n` +
+                `        const parsed = new Date(raw);\n` +
+                `        if (Number.isNaN(parsed.getTime())) {\n` +
+                '          throw new BadRequestException(`invalid ${param} date: ${raw}`);\n' +
+                `        }\n` +
+                `        if (param === 'from') range.gte = parsed;\n` +
+                `        else range.lte = parsed;\n` +
+                `      }\n` +
+                `      where.${listFilters.dateField} = range;\n` +
+                `    }`,
+            ]
+          : []),
+        ...(listFilters.relations ?? []).map(
+          (rel) => `    if (filters.${rel.param}) where.${rel.fk} = filters.${rel.param};`,
+        ),
       ].join('\n');
       const filterProps = [
         ...(listFilters.states ? ['states?: string[]'] : []),
         ...(listFilters.own ? ['ownerId?: string'] : []),
+        ...(listFilters.search?.length ? ['q?: string'] : []),
+        ...(listFilters.sortable?.length ? ['sort?: string'] : []),
+        ...(listFilters.dateField ? ['from?: string', 'to?: string'] : []),
+        ...(listFilters.relations ?? []).map((rel) => `${rel.param}?: string`),
       ];
+      // ?sort=field:dir against a whitelist. An unknown field is a 400, not a
+      // silent fallback to createdAt — a typo that quietly sorts by the wrong
+      // column is the failure nobody notices.
+      const orderByLines = listFilters.sortable?.length
+        ? `    let orderBy: Prisma.${model}OrderByWithRelationInput = { createdAt: 'desc' };\n` +
+          `    if (filters.sort) {\n` +
+          `      const [field, dir] = filters.sort.split(':');\n` +
+          `      if (!(SORTABLE as readonly string[]).includes(field)) {\n` +
+          '        throw new BadRequestException(`unknown sort field: ${field}`);\n' +
+          `      }\n` +
+          `      orderBy = { [field]: dir === 'asc' ? 'asc' : 'desc' } as Prisma.${model}OrderByWithRelationInput;\n` +
+          `    }\n`
+        : '';
+      // `orderBy` (shorthand) when the whitelist made it a local, else the
+      // literal — `orderBy: orderBy` would be a lint-flagged redundancy.
+      const orderByLine = orderByLines ? `        orderBy,\n` : `        orderBy: { createdAt: 'desc' },\n`;
       // An entity with no filters still takes the argument (as an empty object
       // type) so the controller's call shape is identical either way.
       const filterType = filterProps.length > 0 ? `{ ${filterProps.join('; ')} }` : 'Record<string, never>';
@@ -637,12 +775,13 @@ function renderServiceMethod(
         `    const where: Prisma.${model}WhereInput = {};\n` +
         (whereLines ? `${whereLines}\n` : '') +
         scopeLine +
+        orderByLines +
         `    const take = positiveOr(limit, 10);\n` +
         `    const [rows, total] = await this.prisma.$transaction([\n` +
         `      this.prisma.${accessor}.findMany({\n` +
         `        where,\n` +
         (includeExpr ? `        include: ${includeExpr},\n` : '') +
-        `        orderBy: { createdAt: 'desc' },\n` +
+        orderByLine +
         `        skip: (positiveOr(page, 1) - 1) * take,\n` +
         `        take,\n` +
         `      }),\n` +
@@ -755,7 +894,7 @@ function emitService(
   scopes: Scope[] = [],
 ): EmitFile {
   const model = entity.model;
-  const listFilters = listFiltersFor(entity, workflow);
+  const listFilters = listFiltersFor(entity, fields, workflow);
   const scope = scopeFor(model, scopes);
   const accessor = lowerFirst(model); // Prisma Client's model delegate, e.g. `this.prisma.product`
   const fileBase = kebabCase(model);
@@ -783,9 +922,13 @@ function emitService(
   schemaTypes.add(`${model}Dto`);
 
   const listValidatesStates = opSet.has('list') && !!listFilters.states;
+  // A 400 can come from three places now: an unknown state, an unknown sort
+  // field, or an unparseable from/to date.
+  const listRejectsInput =
+    opSet.has('list') && (listValidatesStates || !!listFilters.sortable?.length || !!listFilters.dateField);
   const nestSvcImports = [
     'Injectable',
-    ...(listValidatesStates ? ['BadRequestException'] : []),
+    ...(listRejectsInput ? ['BadRequestException'] : []),
     ...(scope ? ['ForbiddenException'] : []),
     ...(needsNotFound ? ['NotFoundException'] : []),
   ].sort();
@@ -815,9 +958,18 @@ function emitService(
       `const LIST_STATES: ${model}State[] = [${(listFilters.states ?? []).map((s) => `'${s}'`).join(', ')}];\n\n`
     : '';
 
+  const sortableConst =
+    opSet.has('list') && listFilters.sortable?.length
+      ? `/** The only columns ?sort= accepts — the list's own scalars, plus\n` +
+        ` *  createdAt. Relations are absent by design (see the spec's\n` +
+        ` *  Limitations: sorting by a relation's label needs a nested orderBy). */\n` +
+        `const SORTABLE = [${listFilters.sortable.map((s) => `'${s}'`).join(', ')}] as const;\n\n`
+      : '';
+
   const contents =
     `${importLines.join('\n')}\n\n` +
     statesConst +
+    sortableConst +
     `@Injectable()\n` +
     `export class ${model}Service {\n` +
     `  constructor(private prisma: PrismaService) {}\n\n` +
@@ -1173,7 +1325,7 @@ export function emitApi(def: ModuleDef, workflows: Workflow[] = [], scopes: Scop
   const workflowBySubject = new Map(workflows.map((wf) => [wf.subject, wf]));
   for (const { entity, fields } of exposed) {
     const wf = workflowBySubject.get(entity.model);
-    files.push(emitController(def, entity, wf, scopes));
+    files.push(emitController(def, entity, fields, wf, scopes));
     files.push(emitService(def, entity, fields, wf, scopes));
   }
 

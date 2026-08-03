@@ -109,7 +109,24 @@ export interface EntityDef {
    */
   fields: Record<string, string | Record<string, unknown>>;
   api?: { list?: Access; detail?: Access; create?: Access; update?: Access; delete?: Access };
-  ui?: { list?: string[]; form?: string[] };
+  ui?: {
+    list?: string[];
+    form?: string[];
+    /**
+     * The field `?from`/`?to` and `/summary?period=` filter on. Defaults to
+     * the first `date`/`datetime` in `list`, falling back to `createdAt`.
+     * Must name a `date`/`datetime` field — declare it when the entity has
+     * several and the first one in `list` isn't the meaningful one (a
+     * booking's `scheduledAt` rather than its `remindedAt`).
+     */
+    dateField?: string;
+    /**
+     * Override for the `?q` field set. The default is every `string`/`text`
+     * field in `list` plus each relation's display columns; name fields here
+     * to narrow or widen that.
+     */
+    search?: string[];
+  };
   seams?: string[];
 }
 
@@ -172,6 +189,8 @@ const EntityDefSchema = z.strictObject({
     .strictObject({
       list: z.array(z.string()).optional(),
       form: z.array(z.string()).optional(),
+      dateField: z.string().min(1).optional(),
+      search: z.array(z.string().min(1)).min(1).optional(),
     })
     .optional(),
   seams: z.array(z.string()).optional(),
@@ -261,7 +280,8 @@ const SHORTHAND_RE = new RegExp(`^(?:${FIELD_TYPES.join('|')})(?:!(?:unique)?)?\
 /**
  * `ModuleDefSchema.parse` (structural) plus the cross-field checks the
  * schema can't express on its own:
- *  - every `ui.list`/`ui.form` name exists in that entity's `fields`;
+ *  - every `ui.list`/`ui.form`/`ui.search` name exists in that entity's
+ *    `fields`, and `ui.dateField` names one that is a date/datetime;
  *  - every relation field names a model present in `def.entities` and
  *    carries an explicit `onDelete`;
  *  - no `api` op on an `expose:'none'` entity;
@@ -284,8 +304,8 @@ export function validateDef(def: ModuleDef): void {
     const entityPath = `entities[${entityIndex}]`;
     const fieldNames = new Set(Object.keys(entity.fields));
 
-    // every ui.list / ui.form name exists in this entity's fields
-    (['list', 'form'] as const).forEach((uiKey) => {
+    // every ui.list / ui.form / ui.search name exists in this entity's fields
+    (['list', 'form', 'search'] as const).forEach((uiKey) => {
       const names = entity.ui?.[uiKey];
       if (!names) return;
       names.forEach((fieldName, i) => {
@@ -297,6 +317,27 @@ export function validateDef(def: ModuleDef): void {
         }
       });
     });
+
+    // ui.dateField names a real date/datetime field — a `?from`/`?to` range
+    // over anything else compiles and then filters on the wrong column.
+    const dateField = entity.ui?.dateField;
+    if (dateField) {
+      if (!fieldNames.has(dateField)) {
+        throw new Error(
+          `${entityPath}.ui.dateField: "${dateField}" is not a field of ${entityPath} ` +
+            `(model "${entity.model}"); known fields: ${[...fieldNames].join(', ') || '(none)'}`,
+        );
+      }
+      const raw = entity.fields[dateField];
+      // Only the shorthand string form can be a date; the object form is
+      // reserved for relations and enums.
+      const type = typeof raw === 'string' ? /^[a-z]+/.exec(raw)?.[0] : undefined;
+      if (type !== 'date' && type !== 'datetime') {
+        throw new Error(
+          `${entityPath}.ui.dateField: "${dateField}" is ${type ?? 'not a scalar'}, not a date/datetime`,
+        );
+      }
+    }
 
     for (const [fieldName, fieldDef] of Object.entries(entity.fields)) {
       const fieldPath = `${entityPath}.fields.${fieldName}`;
