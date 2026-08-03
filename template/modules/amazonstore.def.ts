@@ -207,11 +207,18 @@ export const amazonstore: ModuleDef = {
           'subtotalCents',
           'shippingCents',
           'taxCents',
-          'totalCents',
           'currency',
           'notes',
         ],
       },
+      // An order is written WITH its lines, in one transaction — see
+      // docs/superpowers/specs/2026-08-03-nested-writes-and-computed-fields-design.md.
+      children: [{ entity: 'OrderItem', as: 'items' }],
+      // `totalCents` is the money the customer is charged, so it is never
+      // taken from the request: `computeOrderTotalCents` derives it from the
+      // resolved lines plus shipping and tax. `subtotalCents` stays authored
+      // for now — the spec deliberately scoped this to the two fields above.
+      computed: ['totalCents'],
     },
     {
       model: 'OrderItem',
@@ -224,11 +231,14 @@ export const amazonstore: ModuleDef = {
         order: { relation: 'Order', onDelete: 'Cascade' },
         variant: { relation: 'ProductVariant', onDelete: 'Restrict' },
       },
-      api: { list: 'ADMIN', detail: 'ADMIN', create: 'ADMIN', update: 'ADMIN', delete: 'ADMIN' },
+      // Reads only: a line is written through its Order, so the order's total
+      // can never disagree with the rows it is the sum of.
+      api: { list: 'ADMIN', detail: 'ADMIN' },
       ui: {
         list: ['order', 'variant', 'quantity', 'lineTotalCents', 'status'],
-        form: ['order', 'variant', 'quantity', 'unitPriceCents', 'lineTotalCents', 'status'],
+        form: ['order', 'variant', 'quantity', 'unitPriceCents', 'status'],
       },
+      computed: ['lineTotalCents'],
       seams: ['statusLabel'],
     },
     {

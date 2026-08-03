@@ -259,13 +259,14 @@ function renderEntitySchemaBlock(
         `export const ${model}CreateNested = ${model}Create.omit({ ${nestedVia}: true });\n` +
         `export type ${model}CreateNestedDto = z.infer<typeof ${model}CreateNested>;\n` +
         `export type ${model}Resolved = ${model}CreateNestedDto` +
+        // `tsType` already yields the whole `name: type` pair.
         ([...computed].length === 0
           ? ';'
           : ` & {\n` +
             [...computed]
               .map((name) => {
                 const nf = fields.find((f) => f.name === name) as NormalizedField;
-                return `  ${name}: ${fieldRegistry[nf.type].tsType(nf)};`;
+                return `  ${fieldRegistry[nf.type].tsType(nf)};`;
               })
               .join('\n') +
             `\n};`);

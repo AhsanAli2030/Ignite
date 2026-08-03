@@ -378,13 +378,14 @@ function renderEntitySchemaBlock(
         `export const ${model}CreateNested = ${model}Create.omit({ ${nestedVia}: true });\n` +
         `export type ${model}CreateNestedDto = z.infer<typeof ${model}CreateNested>;\n` +
         `export type ${model}Resolved = ${model}CreateNestedDto` +
+        // `tsType` already yields the whole `name: type` pair.
         ([...computed].length === 0
           ? ';'
           : ` & {\n` +
             [...computed]
               .map((name) => {
                 const nf = fields.find((f) => f.name === name) as NormalizedField;
-                return `  ${name}: ${fieldRegistry[nf.type].tsType(nf)};`;
+                return `  ${fieldRegistry[nf.type].tsType(nf)};`;
               })
               .join('\n') +
             `\n};`);
@@ -791,11 +792,25 @@ function searchClause(path: string): string {
   return parts.reduceRight((inner, part) => `{ ${part}: ${inner} }`, `{ contains: filters.q }`);
 }
 
+/**
+ * The Prisma back-relation array field on the parent, for a child model.
+ *
+ * MUST match `emit/prisma.ts`'s `backRelationFieldName` — the nested write
+ * addresses the relation by this exact name. It is NOT `ChildDef.as`: that is
+ * the API payload key, which the def may rename freely (`OrderItem` is
+ * `orderItems` in the schema but `items` on the wire).
+ */
+function backRelationFieldName(childModel: string): string {
+  return pluralize(lowerFirst(childModel));
+}
+
 /** A parent's child, with everything the write path needs about it. */
 export interface NestedChild {
   child: ChildDef;
   /** Prisma delegate for the child model (`orderItem`). */
   accessor: string;
+  /** The parent's Prisma relation field (`orderItems`). */
+  relationField: string;
   fields: NormalizedField[];
   computed: string[];
 }
@@ -1047,7 +1062,7 @@ function renderServiceMethod(
           // The owner comes from the caller, never the payload — otherwise a
           // scoped role could create rows under someone else's ownership.
           ...(scopedFk ? [`${pad}...(ownerId ? { ${scopedFk}: ownerId } : {}),`] : []),
-          ...nested.map((n) => `${pad}${n.child.as}: ${renderChildCreateData(n, pad)},`),
+          ...nested.map((n) => `${pad}${n.relationField}: ${renderChildCreateData(n, pad)},`),
         ].join('\n');
 
       const ownerLine = scopedFk ? `    const ownerId = await this.scopeOwnerId(actor);\n` : '';
@@ -1107,13 +1122,13 @@ function renderServiceMethod(
           ),
           ...(audited ? [`${pad}updatedById: userId,`] : []),
           ...nested.map(
-            (n) => `${pad}...(dto.${n.child.as} ? { ${n.child.as}: ${renderChildCreateData(n, pad)} } : {}),`,
+            (n) => `${pad}...(dto.${n.child.as} ? { ${n.relationField}: ${renderChildCreateData(n, pad)} } : {}),`,
           ),
         ].join('\n');
 
       const scopeWhere = scopedFk ? `, ...(await this.scopeWhere(actor))` : '';
       const finder = scopedFk ? 'findFirst' : 'findUnique';
-      const childInclude = nested.length > 0 ? `, include: { ${nested.map((n) => `${n.child.as}: true`).join(', ')} }` : '';
+      const childInclude = nested.length > 0 ? `, include: { ${nested.map((n) => `${n.relationField}: true`).join(', ')} }` : '';
       // The seam wants a whole record; `dto` is partial on update. Merging the
       // stored row under it gives "the record as it will be" — a coercion,
       // because `existing` holds Dates where the DTO holds ISO strings, and
@@ -1151,7 +1166,7 @@ function renderServiceMethod(
             `${renderChildResolve(n, `dto.${n.child.as}`, { pad: '        ', declare: false })}\n` +
             `      } else {\n` +
             `        // Already-stored rows; their computed columns are current.\n` +
-            `        ${n.child.as} = existing.${n.child.as} as unknown as ${n.child.entity}Resolved[];\n` +
+            `        ${n.child.as} = existing.${n.relationField} as unknown as ${n.child.entity}Resolved[];\n` +
             `      }`,
         )
         .join('\n');
@@ -1222,6 +1237,7 @@ function emitService(
     return {
       child,
       accessor: lowerFirst(child.entity),
+      relationField: backRelationFieldName(child.entity),
       fields: normalizeEntityFields(childEntity, resolveRelationLabels(def)),
       computed: childEntity.computed ?? [],
     };
