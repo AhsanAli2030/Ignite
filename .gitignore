@@ -4,6 +4,13 @@ dist/
 *.tsbuildinfo
 .env
 .env.local
+.claude/settings.local.json
 .DS_Store
+
+# Uploaded files (image/file fields). Bytes live on disk beside the API; the
+# database column holds only a key. Never committed.
+# Anchored to `api/uploads` on purpose — a bare `uploads/` would also swallow
+# the SOURCE directory `api/src/uploads/`, which git duly refused to add.
+api/uploads/
 
 workplace-central-cc
