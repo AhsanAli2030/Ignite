@@ -38,6 +38,7 @@
 import type { Access, ChildDef, EntityDef, EmitFile, ModuleDef, NormalizedField } from '../def';
 import { childrenOf, isNestedOnlyChild } from '../def';
 import {
+  computeSeamName,
   fieldRegistry,
   normalizeEntityFields,
   pascalCase,
@@ -89,15 +90,15 @@ function dataFieldKey(nf: NormalizedField): string {
  *  null/undefined (`.nullish()`), and `new Date(null)` is epoch while
  *  `new Date(undefined)` is Invalid Date (a Prisma 500 at runtime, first hit
  *  live by todo's `dueDate`). Optional dates therefore null-guard. */
-function dataValueExpr(nf: NormalizedField, key: string): string {
+function dataValueExpr(nf: NormalizedField, key: string, src = 'dto'): string {
   if (nf.type === 'time') {
     // "HH:mm" wire string -> a Date on a dummy 1970-01-01, matching what
     // Prisma's `@db.Time(0)` stores/returns (only the time part persists).
-    const wrap = 'new Date(`1970-01-01T${dto.' + key + '}:00.000Z`)';
-    return nf.optional ? `dto.${key} != null ? ${wrap} : null` : wrap;
+    const wrap = 'new Date(`1970-01-01T${' + src + '.' + key + '}:00.000Z`)';
+    return nf.optional ? `${src}.${key} != null ? ${wrap} : null` : wrap;
   }
-  if (nf.type !== 'date' && nf.type !== 'datetime') return `dto.${key}`;
-  return nf.optional ? `dto.${key} != null ? new Date(dto.${key}) : null` : `new Date(dto.${key})`;
+  if (nf.type !== 'date' && nf.type !== 'datetime') return `${src}.${key}`;
+  return nf.optional ? `${src}.${key} != null ? new Date(${src}.${key}) : null` : `new Date(${src}.${key})`;
 }
 
 // ---------------------------------------------------------------------------
@@ -773,6 +774,57 @@ function searchClause(path: string): string {
   return parts.reduceRight((inner, part) => `{ ${part}: ${inner} }`, `{ contains: filters.q }`);
 }
 
+/** A parent's child, with everything the write path needs about it. */
+export interface NestedChild {
+  child: ChildDef;
+  /** Prisma delegate for the child model (`orderItem`). */
+  accessor: string;
+  fields: NormalizedField[];
+  computed: string[];
+}
+
+/**
+ * The "resolve then compute" preamble for one child collection: the nested
+ * rows as sent, each carrying its own computed values, typed `<Child>Resolved`
+ * so the parent's seam receives something the type system vouches for.
+ *
+ * `src` is the expression yielding the raw rows. `declare: false` assigns to
+ * an already-declared binding (update's `let`, set on either branch).
+ */
+function renderChildResolve(
+  nested: NestedChild,
+  src: string,
+  opts: { pad: string; declare: boolean },
+): string {
+  const { child, computed } = nested;
+  const { pad, declare } = opts;
+  const lhs = declare ? `const ${child.as}: ${child.entity}Resolved[]` : child.as;
+  return (
+    `${pad}${lhs} = ${src}.map((row) => ({\n` +
+    `${pad}  ...row,\n` +
+    computed.map((f) => `${pad}  ${f}: ${computeSeamName(child.entity, f)}(row),\n`).join('') +
+    `${pad}}));`
+  );
+}
+
+/** The Prisma `create:` payload for a resolved child array — each row mapped
+ *  through the CHILD's own value expressions, because a nested date arrives as
+ *  an ISO string exactly like a top-level one does. The parent FK is omitted:
+ *  Prisma sets it from the relation. */
+function renderChildCreateData(nested: NestedChild, pad: string): string {
+  const rowLines = nested.fields
+    .filter((nf) => dataFieldKey(nf) !== nested.child.viaFk)
+    .map((nf) => `${pad}    ${dataFieldKey(nf)}: ${dataValueExpr(nf, dataFieldKey(nf), 'row')},`)
+    .join('\n');
+  return (
+    `{\n` +
+    `${pad}  create: ${nested.child.as}.map((row) => ({\n` +
+    `${rowLines}\n` +
+    `${pad}  })),\n` +
+    `${pad}}`
+  );
+}
+
 function renderServiceMethod(
   op: Op,
   model: string,
@@ -782,8 +834,11 @@ function renderServiceMethod(
   fields: NormalizedField[],
   listFilters: ListFilters = {},
   scopedFk?: string,
+  computed: string[] = [],
+  nested: NestedChild[] = [],
 ): string {
   const includeArg = includeExpr ? `, include: ${includeExpr}` : '';
+  const computedSet = new Set(computed);
 
   switch (op) {
     case 'list': {
@@ -952,60 +1007,151 @@ function renderServiceMethod(
       );
 
     case 'create': {
-      const dataLines = fields
-        .map((nf) => {
-          const key = dataFieldKey(nf);
-          return `        ${key}: ${dataValueExpr(nf, key)},`;
-        })
-        .join('\n');
-      const auditLines = audited ? `\n        createdById: userId,\n        updatedById: userId,` : '';
       const params = [
         audited ? `dto: ${model}CreateDto, userId: string` : `dto: ${model}CreateDto`,
         ...(scopedFk ? ['actor: AuthUser'] : []),
       ].join(', ');
-      // The owner is taken from the caller, never from the payload — otherwise
-      // a scoped role could create rows under someone else's ownership.
-      const ownerLines = scopedFk
-        ? `    const ownerId = await this.scopeOwnerId(actor);\n`
-        : '';
-      const ownerData = scopedFk ? `\n        ...(ownerId ? { ${scopedFk}: ownerId } : {}),` : '';
+
+      // Every `data:` line, built at whatever indent the caller needs — the
+      // nested form sits two levels deeper inside the transaction callback.
+      // A computed field is never read from the payload: the schema strips it
+      // from the DTO entirely, and its value comes from the seam call below.
+      const dataBody = (pad: string): string =>
+        [
+          ...fields
+            .filter((nf) => !computedSet.has(nf.name))
+            .map((nf) => `${pad}${dataFieldKey(nf)}: ${dataValueExpr(nf, dataFieldKey(nf))},`),
+          ...computed.map(
+            (f) =>
+              `${pad}${f}: ${computeSeamName(model, f)}(dto` +
+              `${nested.length ? `, ${nested.map((n) => n.child.as).join(', ')}` : ''}),`,
+          ),
+          ...(audited ? [`${pad}createdById: userId,`, `${pad}updatedById: userId,`] : []),
+          // The owner comes from the caller, never the payload — otherwise a
+          // scoped role could create rows under someone else's ownership.
+          ...(scopedFk ? [`${pad}...(ownerId ? { ${scopedFk}: ownerId } : {}),`] : []),
+          ...nested.map((n) => `${pad}${n.child.as}: ${renderChildCreateData(n, pad)},`),
+        ].join('\n');
+
+      const ownerLine = scopedFk ? `    const ownerId = await this.scopeOwnerId(actor);\n` : '';
+
+      // Plain path — no children, so nothing to keep consistent across rows
+      // and no transaction to justify.
+      if (nested.length === 0) {
+        return (
+          `  async create(${params}): Promise<${model}Dto> {\n` +
+          ownerLine +
+          `    const created = await this.prisma.${accessor}.create({\n` +
+          `      data: {\n${dataBody('        ')}\n      },\n` +
+          (includeExpr ? `      include: ${includeExpr},\n` : '') +
+          `    });\n` +
+          `    return created;\n` +
+          `  }`
+        );
+      }
+
+      // Parent + lines in ONE transaction: a rejected line must not be able to
+      // leave a half-written parent behind. Children resolve first, because
+      // the parent's own compute reads them.
       return (
         `  async create(${params}): Promise<${model}Dto> {\n` +
-        ownerLines +
-        `    const created = await this.prisma.${accessor}.create({\n` +
-        `      data: {\n${dataLines}${auditLines}${ownerData}\n      },\n` +
-        (includeExpr ? `      include: ${includeExpr},\n` : '') +
+        ownerLine +
+        `    return this.prisma.$transaction(async (tx) => {\n` +
+        `${nested.map((n) => renderChildResolve(n, `(dto.${n.child.as} ?? [])`, { pad: '      ', declare: true })).join('\n')}\n` +
+        `      return tx.${accessor}.create({\n` +
+        `        data: {\n${dataBody('          ')}\n        },\n` +
+        (includeExpr ? `        include: ${includeExpr},\n` : '') +
+        `      });\n` +
         `    });\n` +
-        `    return created;\n` +
         `  }`
       );
     }
 
     case 'update': {
-      const spreadLines = fields
-        .map((nf) => {
-          const key = dataFieldKey(nf);
-          return `        ...(dto.${key} !== undefined && { ${key}: ${dataValueExpr(nf, key)} }),`;
-        })
-        .join('\n');
-      const auditLine = audited ? `\n        updatedById: userId,` : '';
       const params = [
         audited ? `id: string, dto: ${model}UpdateDto, userId: string` : `id: string, dto: ${model}UpdateDto`,
         ...(scopedFk ? ['actor: AuthUser'] : []),
       ].join(', ');
-      const lookup = scopedFk
-        ? `    const existing = await this.prisma.${accessor}.findFirst({ where: { id, ...(await this.scopeWhere(actor)) } });\n`
-        : `    const existing = await this.prisma.${accessor}.findUnique({ where: { id } });\n`;
+      const dataBody = (pad: string): string =>
+        [
+          ...fields
+            .filter((nf) => !computedSet.has(nf.name))
+            .map(
+              (nf) =>
+                `${pad}...(dto.${dataFieldKey(nf)} !== undefined && ` +
+                `{ ${dataFieldKey(nf)}: ${dataValueExpr(nf, dataFieldKey(nf))} }),`,
+            ),
+          // Recomputed unconditionally, NOT only when children were sent:
+          // changing shippingCents alone must move the total.
+          ...computed.map(
+            (f) =>
+              `${pad}${f}: ${computeSeamName(model, f)}(merged` +
+              `${nested.length ? `, ${nested.map((n) => n.child.as).join(', ')}` : ''}),`,
+          ),
+          ...(audited ? [`${pad}updatedById: userId,`] : []),
+          ...nested.map(
+            (n) => `${pad}...(dto.${n.child.as} ? { ${n.child.as}: ${renderChildCreateData(n, pad)} } : {}),`,
+          ),
+        ].join('\n');
+
+      const scopeWhere = scopedFk ? `, ...(await this.scopeWhere(actor))` : '';
+      const finder = scopedFk ? 'findFirst' : 'findUnique';
+      const childInclude = nested.length > 0 ? `, include: { ${nested.map((n) => `${n.child.as}: true`).join(', ')} }` : '';
+      // The seam wants a whole record; `dto` is partial on update. Merging the
+      // stored row under it gives "the record as it will be" — a coercion,
+      // because `existing` holds Dates where the DTO holds ISO strings, and
+      // the seam only ever reads the scalars it names.
+      const mergedLine =
+        computed.length > 0
+          ? `      const merged = { ...existing, ...dto } as unknown as ${model}CreateDto;\n`
+          : '';
+
+      if (nested.length === 0) {
+        return (
+          `  async update(${params}): Promise<${model}Dto> {\n` +
+          `    const existing = await this.prisma.${accessor}.${finder}({ where: { id${scopeWhere} } });\n` +
+          `    if (!existing) throw new NotFoundException('${model} not found');\n` +
+          (mergedLine ? mergedLine.replace(/^ {6}/, '    ') : '') +
+          `    const updated = await this.prisma.${accessor}.update({\n` +
+          `      where: { id },\n` +
+          `      data: {\n${dataBody('        ')}\n      },\n` +
+          (includeExpr ? `      include: ${includeExpr},\n` : '') +
+          `    });\n` +
+          `    return updated;\n` +
+          `  }`
+        );
+      }
+
+      // `dto.<children>` absent leaves the rows alone; present replaces them
+      // all. Either way the parent's computed values are recomputed from
+      // whichever set is now current.
+      const resolves = nested
+        .map(
+          (n) =>
+            `      let ${n.child.as}: ${n.child.entity}Resolved[];\n` +
+            `      if (dto.${n.child.as}) {\n` +
+            `        await tx.${n.accessor}.deleteMany({ where: { ${n.child.viaFk}: id } });\n` +
+            `${renderChildResolve(n, `dto.${n.child.as}`, { pad: '        ', declare: false })}\n` +
+            `      } else {\n` +
+            `        // Already-stored rows; their computed columns are current.\n` +
+            `        ${n.child.as} = existing.${n.child.as} as unknown as ${n.child.entity}Resolved[];\n` +
+            `      }`,
+        )
+        .join('\n');
+
       return (
         `  async update(${params}): Promise<${model}Dto> {\n` +
-        lookup +
-        `    if (!existing) throw new NotFoundException('${model} not found');\n` +
-        `    const updated = await this.prisma.${accessor}.update({\n` +
-        `      where: { id },\n` +
-        `      data: {\n${spreadLines}${auditLine}\n      },\n` +
-        (includeExpr ? `      include: ${includeExpr},\n` : '') +
+        `    return this.prisma.$transaction(async (tx) => {\n` +
+        `      const existing = await tx.${accessor}.${finder}({ where: { id${scopeWhere} }${childInclude} });\n` +
+        `      if (!existing) throw new NotFoundException('${model} not found');\n` +
+        `${resolves}\n` +
+        mergedLine +
+        `      return tx.${accessor}.update({\n` +
+        `        where: { id },\n` +
+        `        data: {\n${dataBody('          ')}\n        },\n` +
+        (includeExpr ? `        include: ${includeExpr},\n` : '') +
+        `      });\n` +
         `    });\n` +
-        `    return updated;\n` +
         `  }`
       );
     }
@@ -1053,10 +1199,26 @@ function emitService(
   const opSet = new Set(ops.map((o) => o.op));
   const needsNotFound = opSet.has('detail') || opSet.has('update') || opSet.has('delete');
 
+  // This entity's children, with everything the write path needs about each.
+  const nested: NestedChild[] = (childrenOf(def).get(model) ?? []).map((child) => {
+    const childEntity = def.entities.find((e) => e.model === child.entity) as EntityDef;
+    return {
+      child,
+      accessor: lowerFirst(child.entity),
+      fields: normalizeEntityFields(childEntity, resolveRelationLabels(def)),
+      computed: childEntity.computed ?? [],
+    };
+  });
+  const computed = entity.computed ?? [];
+
   const schemaTypes = new Set<string>();
   if (opSet.has('create')) schemaTypes.add(`${model}CreateDto`);
   if (opSet.has('update')) schemaTypes.add(`${model}UpdateDto`);
   if (opSet.has('list')) schemaTypes.add(`${model}Summary`);
+  // `update` merges the stored row into a CreateDto for the seam, so it needs
+  // that type even when it doesn't otherwise.
+  if (computed.length > 0) schemaTypes.add(`${model}CreateDto`);
+  for (const n of nested) schemaTypes.add(`${n.child.entity}Resolved`);
   schemaTypes.add(`${model}Dto`);
 
   const listValidatesStates = opSet.has('list') && !!listFilters.states;
@@ -1092,9 +1254,20 @@ function emitService(
   }
   importLines.push(`import { ${[...schemaTypes].sort().join(', ')} } from './${def.name}.schema';`);
 
+  // Compute seams — this entity's own, plus each child's (the parent resolves
+  // its lines before computing over them). The `[owned]` seams file finally
+  // has generated importers.
+  const seamNames = [
+    ...computed.map((f) => computeSeamName(model, f)),
+    ...nested.flatMap((n) => n.computed.map((f) => computeSeamName(n.child.entity, f))),
+  ].sort();
+  if (seamNames.length > 0) {
+    importLines.push(`import { ${seamNames.join(', ')} } from './${def.name}.seams';`);
+  }
+
   const summaryShape = summaryShapeFor(fields, workflow);
   const methodBlocks = ops.flatMap(({ op }) => [
-    renderServiceMethod(op, model, accessor, audited, includeExpr, fields, listFilters, scope?.fk),
+    renderServiceMethod(op, model, accessor, audited, includeExpr, fields, listFilters, scope?.fk, computed, nested),
     // `summary` rides with `list`: same access, same scoping, same date column.
     ...(op === 'list'
       ? [

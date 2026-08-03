@@ -94,6 +94,18 @@ export function pascalCase(name: string): string {
   return label(name).replace(/\s+/g, '');
 }
 
+/**
+ * The `[owned]` seam that fills one computed field: `Order` + `totalCents` ->
+ * `computeOrderTotalCents`.
+ *
+ * The single source for this name. `emit/api.ts` emits the call and
+ * `emit/scaffold.ts` emits the stub; if they derived it separately, a rename
+ * would produce a service importing a function nobody wrote.
+ */
+export function computeSeamName(model: string, field: string): string {
+  return `compute${model}${pascalCase(field)}`;
+}
+
 // ---------------------------------------------------------------------------
 // normalizeField
 // ---------------------------------------------------------------------------
