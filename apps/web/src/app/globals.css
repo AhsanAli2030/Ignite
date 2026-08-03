@@ -1,7 +1,10 @@
-/* source(): pin Tailwind's class scanning to this app — with turbopack.root at
-   the monorepo root, bare auto-detection would sweep the whole repo. */
-@import 'tailwindcss' source('../..');
-@import './tw-animate.css';
+/* source('..') scopes Tailwind's class scanning to src/ ONLY.
+   It must not point at the package root: that contains .next/ and
+   node_modules/, and an explicit source() bypasses gitignore — so the
+   scanner harvests garbage candidates out of compiled build chunks
+   (and then re-scans its own corrupt output on the next rebuild). */
+@import 'tailwindcss' source('..');
+@import 'tw-animate-css';
 
 @custom-variant dark (&:is(.dark *));
 
