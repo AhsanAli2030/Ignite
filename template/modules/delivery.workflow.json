@@ -1,0 +1,227 @@
+{
+  "workflows": [
+    {
+      "name": "orderFlow",
+      "subject": "DeliveryOrder",
+      "initial": "PLACED",
+      "states": [
+        "PLACED",
+        "ACCEPTED",
+        "PREPARING",
+        "AWAITING_COURIER",
+        "ON_THE_WAY",
+        "DELIVERED",
+        "CANCELLED"
+      ],
+      "final": [
+        "DELIVERED",
+        "CANCELLED"
+      ],
+      "transitions": [
+        {
+          "action": "accept",
+          "from": "PLACED",
+          "to": "ACCEPTED",
+          "roles": "ADMIN",
+          "guard": "Refuse when the vendor is not OPEN, and refuse when the order's subtotal is below that vendor's minimum order value."
+        },
+        {
+          "action": "startPreparing",
+          "from": "ACCEPTED",
+          "to": "PREPARING",
+          "roles": "ADMIN"
+        },
+        {
+          "action": "readyForPickup",
+          "from": "PREPARING",
+          "to": "AWAITING_COURIER",
+          "roles": "ADMIN"
+        },
+        {
+          "action": "dispatch",
+          "from": "AWAITING_COURIER",
+          "to": "ON_THE_WAY",
+          "roles": "ADMIN",
+          "guard": "Refuse unless a courier run exists for this order and it has not failed \u2014 food must not leave the kitchen with nobody carrying it."
+        },
+        {
+          "action": "deliver",
+          "from": "ON_THE_WAY",
+          "to": "DELIVERED",
+          "roles": "ADMIN",
+          "effect": "Award the diner loyalty points, one per whole pound of the order total."
+        },
+        {
+          "action": "cancel",
+          "from": [
+            "PLACED",
+            "ACCEPTED",
+            "PREPARING",
+            "AWAITING_COURIER"
+          ],
+          "to": "CANCELLED",
+          "roles": "ADMIN",
+          "guard": "Require a note with the cancellation reason."
+        }
+      ]
+    },
+    {
+      "name": "courierRun",
+      "subject": "Delivery",
+      "initial": "ASSIGNED",
+      "states": [
+        "ASSIGNED",
+        "HEADING_TO_VENDOR",
+        "PICKED_UP",
+        "DELIVERED",
+        "FAILED"
+      ],
+      "final": [
+        "DELIVERED",
+        "FAILED"
+      ],
+      "transitions": [
+        {
+          "action": "headToVendor",
+          "from": "ASSIGNED",
+          "to": "HEADING_TO_VENDOR",
+          "roles": "ADMIN",
+          "guard": "Refuse unless the courier is ONLINE or already ON_DELIVERY \u2014 a suspended or offline rider must not be sent out.",
+          "effect": "Mark the courier ON_DELIVERY."
+        },
+        {
+          "action": "collect",
+          "from": "HEADING_TO_VENDOR",
+          "to": "PICKED_UP",
+          "roles": "ADMIN",
+          "effect": "Stamp pickedUpAt with the collection time."
+        },
+        {
+          "action": "complete",
+          "from": "PICKED_UP",
+          "to": "DELIVERED",
+          "roles": "ADMIN",
+          "effect": "Stamp deliveredAt and put the courier back ONLINE for the next run."
+        },
+        {
+          "action": "fail",
+          "from": [
+            "ASSIGNED",
+            "HEADING_TO_VENDOR",
+            "PICKED_UP"
+          ],
+          "to": "FAILED",
+          "roles": "ADMIN",
+          "guard": "Require a note explaining what went wrong.",
+          "effect": "Record the note as the failureReason and put the courier back ONLINE \u2014 a failed run must not strand the rider ON_DELIVERY."
+        }
+      ]
+    }
+  ],
+  "views": [
+    {
+      "route": "operations",
+      "nav": {
+        "label": "Operations"
+      },
+      "variants": [
+        {
+          "roles": "ADMIN",
+          "blocks": [
+            {
+              "type": "kpi",
+              "entity": "DeliveryOrder",
+              "metric": "sum.totalCents",
+              "title": "Revenue",
+              "period": "7d",
+              "span": 3
+            },
+            {
+              "type": "kpi",
+              "entity": "DeliveryOrder",
+              "metric": "by.state.PLACED",
+              "title": "Unaccepted",
+              "span": 3
+            },
+            {
+              "type": "chart",
+              "entity": "DeliveryOrder",
+              "kind": "bar",
+              "metric": "by.state",
+              "title": "Orders by stage",
+              "span": 6
+            },
+            {
+              "type": "queue",
+              "entity": "DeliveryOrder",
+              "title": "Kitchen queue",
+              "titleField": "orderNumber",
+              "filter": {
+                "state": [
+                  "PLACED"
+                ]
+              },
+              "fields": [
+                "vendor",
+                "placedAt",
+                "totalCents"
+              ],
+              "actions": true,
+              "span": 6
+            },
+            {
+              "type": "queue",
+              "entity": "DeliveryOrder",
+              "title": "Ready \u2014 needs a rider",
+              "titleField": "orderNumber",
+              "filter": {
+                "state": [
+                  "AWAITING_COURIER"
+                ]
+              },
+              "fields": [
+                "vendor",
+                "diner",
+                "totalCents"
+              ],
+              "actions": true,
+              "span": 6
+            },
+            {
+              "type": "queue",
+              "entity": "Delivery",
+              "title": "On the road",
+              "filter": {
+                "state": [
+                  "HEADING_TO_VENDOR",
+                  "PICKED_UP"
+                ]
+              },
+              "fields": [
+                "courier",
+                "assignedAt",
+                "distanceMetres"
+              ],
+              "actions": true,
+              "span": 7
+            },
+            {
+              "type": "chart",
+              "entity": "Delivery",
+              "kind": "split",
+              "metric": "by.state",
+              "title": "Courier runs",
+              "span": 5
+            },
+            {
+              "type": "table",
+              "entity": "Vendor",
+              "title": "Vendors",
+              "span": 12
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -52,20 +52,45 @@
         {
           "roles": "ADMIN",
           "blocks": [
-            { "type": "stats", "workflow": "appointmentFlow" },
             {
-              "type": "cards",
+              "type": "kpi",
+              "entity": "Appointment",
+              "metric": "by.state.SCHEDULED",
+              "title": "Scheduled",
+              "span": 3
+            },
+            {
+              "type": "kpi",
+              "entity": "Appointment",
+              "metric": "by.state.CHECKED_IN",
+              "title": "Waiting",
+              "span": 3
+            },
+            {
+              "type": "chart",
+              "entity": "Appointment",
+              "kind": "donut",
+              "metric": "by.appointmentType",
+              "title": "Visit types (30d)",
+              "period": "30d",
+              "span": 6
+            },
+            {
+              "type": "queue",
               "entity": "Appointment",
               "title": "Waiting room",
               "titleField": "reason",
               "filter": { "state": ["CHECKED_IN", "IN_PROGRESS"] },
-              "fields": ["patient", "doctor", "scheduledAt", "appointmentType"]
+              "fields": ["patient", "doctor", "scheduledAt"],
+              "actions": true,
+              "span": 5
             },
             {
               "type": "table",
               "entity": "Appointment",
               "title": "Today's schedule",
-              "filter": { "state": ["SCHEDULED"] }
+              "filter": { "state": ["SCHEDULED"] },
+              "span": 7
             }
           ]
         }

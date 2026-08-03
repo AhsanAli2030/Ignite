@@ -3331,6 +3331,52 @@ function cardValueExpr(nf: NormalizedField): string {
   }
 }
 
+/**
+ * A block's grid width as a LITERAL class string.
+ *
+ * Tailwind scans the generated app's `src/` for whole class names, so a
+ * computed `col-span-${n}` produces an unstyled grid — the same failure that
+ * caused the CSS corruption fixed in `ebdc879`. Every value the vocabulary
+ * allows is spelled out here, and `span` is validated to 1..12 upstream.
+ *
+ * Narrow spans collapse to full width on small screens: a 3-of-12 tile is a
+ * tile on a desktop and a squashed unreadable box on a phone.
+ */
+const SPAN_CLASS: Record<number, string> = {
+  1: 'col-span-6 md:col-span-1',
+  2: 'col-span-6 md:col-span-2',
+  3: 'col-span-6 md:col-span-3',
+  4: 'col-span-6 md:col-span-4',
+  5: 'col-span-12 md:col-span-5',
+  6: 'col-span-12 md:col-span-6',
+  7: 'col-span-12 md:col-span-7',
+  8: 'col-span-12 md:col-span-8',
+  9: 'col-span-12 md:col-span-9',
+  10: 'col-span-12 md:col-span-10',
+  11: 'col-span-12 md:col-span-11',
+  12: 'col-span-12',
+};
+
+/** The `/summary` field access for a validated `metric`. Shape mirrors
+ *  `renderSummaryType`: `{ total, by, sum, avg }`. */
+function metricExpr(summaryVar: string, metric: string): string {
+  if (metric === 'total') return `${summaryVar}?.total`;
+  const [head, field, value] = metric.split('.');
+  if (head === 'by') {
+    return value === undefined ? `${summaryVar}?.by.${field} ?? {}` : `${summaryVar}?.by.${field}?.['${value}']`;
+  }
+  return `${summaryVar}?.${head}.${field}`;
+}
+
+/** A kpi's default label when the block doesn't give one — the bucket reads
+ *  better than the raw metric path ("Scheduled", not "by.state.SCHEDULED"). */
+function metricLabel(metric: string): string {
+  if (metric === 'total') return 'Total';
+  const [head, field, value] = metric.split('.');
+  if (head === 'by') return value ? enumOptionLabel(value) : label(field);
+  return `${head === 'sum' ? 'Total' : 'Average'} ${label(field).toLowerCase()}`;
+}
+
 function renderViewVariant(
   def: ModuleDef,
   title: string,
@@ -3351,18 +3397,37 @@ function renderViewVariant(
   const normalizedOf = (model: string) =>
     normalizeEntityFields(def.entities.find((e) => e.model === model) as EntityDef, labels);
 
+  // One `use<Entity>Summary` per (entity, period) actually used — a row of six
+  // tiles off one entity must not fire six identical requests.
+  const summaryKeys = [
+    ...new Set(
+      variant.blocks
+        .filter((b) => b.type === 'kpi' || b.type === 'chart')
+        .map((b) => `${b.entity}|${b.period ?? 'all'}`),
+    ),
+  ];
+  const summaryVar = (entity: string, period: string) =>
+    `${lowerFirst(entity)}${period === 'all' ? 'All' : pascalCase(period.replace('7d', 'Last7d').replace('30d', 'Last30d'))}Summary`;
+
   const lines: string[] = [];
   lines.push(`function Variant${vi}() {`);
   if (needsRolesForCols) lines.push(`  const roles = useAuthStore((s) => s.user?.roles ?? NO_ROLES);`);
   for (const w of wfsUsed) lines.push(`  const ${w}Counts = use${pascalCase(w)}Counts().data;`);
+  for (const key of summaryKeys) {
+    const [entity, period] = key.split('|');
+    lines.push(
+      `  const ${summaryVar(entity, period)} = use${entity}Summary(${period === 'all' ? '' : q(period)});`,
+    );
+  }
 
-  // One query per entity block: its `filter.state` / `scope:"own"` are real
-  // query params (Phase B), so the server does the narrowing — a client-side
-  // pass would silently drop matches past the fetched page.
+  // One query per entity block: `filter.state` / `scope:"own"` are real query
+  // params, so the server narrows — a client-side pass would silently drop
+  // matches past the page. `limit` is the block's own display cap, and the
+  // rows shown are genuinely the first N of the filtered set.
   variant.blocks.forEach((b, bi) => {
-    if (b.type !== 'table' && b.type !== 'cards') return;
+    if (b.type !== 'table' && b.type !== 'cards' && b.type !== 'queue') return;
     const params = [
-      'limit: 100',
+      b.type === 'queue' ? 'limit: 25' : 'limit: 50',
       ...(b.filter?.state ? [`state: ${q(b.filter.state.join(','))}`] : []),
       ...(b.scope === 'own' ? ['own: 1 as const'] : []),
     ];
@@ -3383,30 +3448,104 @@ function renderViewVariant(
   lines.push(`  return (`);
   lines.push(`    <div className="flex h-full flex-col">`);
   lines.push(`      <PageHeader title="${title}" description="${variant.roles.join(' / ')} view" />`);
-  lines.push(`      <div className="space-y-6 p-6">`);
+  lines.push(`      <div className="grid grid-cols-12 items-start gap-4 p-6">`);
+
   variant.blocks.forEach((b, bi) => {
+    const span = SPAN_CLASS[b.span ?? 12];
+    const open = (extra = '') => lines.push(`        <div className="${span}${extra}">`);
+    const close = () => lines.push(`        </div>`);
+
+    if (b.type === 'kpi') {
+      const sv = `${summaryVar(b.entity as string, b.period ?? 'all')}`;
+      const metric = b.metric as string;
+      const isMoney = metric.startsWith('sum.') || metric.startsWith('avg.');
+      const moneyField = isMoney ? normalizedOf(b.entity as string).find((nf) => nf.name === metric.split('.')[1]) : undefined;
+      const fmt = moneyField?.type === 'money' ? ` format="money"` : '';
+      const hint = b.period && b.period !== 'all' ? ` hint="${b.period === 'today' ? 'today' : `last ${b.period.replace('d', ' days')}`}"` : '';
+      open();
+      lines.push(
+        `          <KpiTile label="${b.title ?? metricLabel(metric)}" value={${metricExpr(`${sv}.data`, metric)}}${fmt}${hint} loading={${sv}.isLoading} />`,
+      );
+      close();
+      return;
+    }
+
+    if (b.type === 'chart') {
+      const sv = `${summaryVar(b.entity as string, b.period ?? 'all')}`;
+      open();
+      lines.push(
+        `          <SectionCard title="${b.title ?? metricLabel(b.metric as string)}" loading={${sv}.isLoading}>`,
+      );
+      lines.push(`            <ChartBlock kind="${b.kind}" data={${metricExpr(`${sv}.data`, b.metric as string)}} />`);
+      lines.push(`          </SectionCard>`);
+      close();
+      return;
+    }
+
     if (b.type === 'stats') {
       const tiles =
         `[...${b.workflow}Machine.states].map((s, i) => ` +
         `({ label: s, value: ${b.workflow}Counts?.[s] ?? 0, colorClass: STATE_TEXT_COLORS[i % STATE_TEXT_COLORS.length] }))`;
+      open();
       if (b.title) {
-        lines.push(`        <section className="space-y-2">`);
-        lines.push(`          <h2 className="text-sm font-medium text-foreground">${b.title}</h2>`);
-        lines.push(`          <StatTiles items={${tiles}} />`);
-        lines.push(`        </section>`);
+        lines.push(`          <SectionCard title="${b.title}" bare>`);
+        lines.push(`            <StatTiles items={${tiles}} />`);
+        lines.push(`          </SectionCard>`);
       } else {
-        lines.push(`        <StatTiles items={${tiles}} />`);
+        lines.push(`          <StatTiles items={${tiles}} />`);
       }
-    } else if (b.type === 'table') {
-      lines.push(`        <section className="space-y-2">`);
+      close();
+      return;
+    }
+
+    if (b.type === 'table') {
+      open();
       lines.push(
-        `          <h2 className="text-sm font-medium text-foreground">${b.title ?? pluralize(label(b.entity as string))}</h2>`,
+        `          <SectionCard title="${b.title ?? pluralize(label(b.entity as string))}" bare>`,
       );
       lines.push(
-        `          <DataTable columns={columns${bi}} data={rows${bi}} loading={page${bi}.isLoading} searchPlaceholder="Search…" />`,
+        `            <DataTable columns={columns${bi}} data={rows${bi}} loading={page${bi}.isLoading} searchPlaceholder="Search…" />`,
       );
-      lines.push(`        </section>`);
-    } else if (b.type === 'cards') {
+      lines.push(`          </SectionCard>`);
+      close();
+      return;
+    }
+
+    if (b.type === 'queue') {
+      const nfs = normalizedOf(b.entity as string);
+      const byName = new Map(nfs.map((nf) => [nf.name, nf]));
+      const entityDef = def.entities.find((e) => e.model === b.entity) as EntityDef;
+      const titleField = b.titleField ?? pickDisplayField(nfs)?.name ?? 'id';
+      const metaFields = (b.fields ?? entityDef.ui?.list ?? [])
+        .filter((n) => n !== titleField)
+        .map((n) => byName.get(n))
+        .filter((nf): nf is NormalizedField => !!nf);
+      const wf = workflowBySubject.get(b.entity as string);
+      const badge = wf
+        ? `, badge: { label: row.state, className: (${enumColorMapLiteral(wf.states)} as Record<string, string>)[row.state] }`
+        : '';
+      const meta = metaFields.length
+        ? `, meta: [${metaFields.map((nf) => `{ label: '${label(nf.name)}', value: ${cardValueExpr(nf)} }`).join(', ')}]`
+        : '';
+      // Reuses the module's already-generated row menu rather than emitting a
+      // second transition UI that could disagree with it.
+      const actions = b.actions && wf ? `, actions: <${pascalCase(wf.name)}RowActions row={row} />` : '';
+      open();
+      lines.push(
+        `          <SectionCard title="${b.title ?? pluralize(label(b.entity as string))}" loading={page${bi}.isLoading}>`,
+      );
+      lines.push(`            <QueueList`);
+      lines.push(`              items={rows${bi}.map((row) => ({`);
+      lines.push(`                id: row.id,`);
+      lines.push(`                title: String(row.${titleField} ?? '—')${badge}${meta}${actions},`);
+      lines.push(`              }))}`);
+      lines.push(`            />`);
+      lines.push(`          </SectionCard>`);
+      close();
+      return;
+    }
+
+    if (b.type === 'cards') {
       const nfs = normalizedOf(b.entity as string);
       const byName = new Map(nfs.map((nf) => [nf.name, nf]));
       const entityDef = def.entities.find((e) => e.model === b.entity) as EntityDef;
@@ -3417,51 +3556,55 @@ function renderViewVariant(
         .filter((nf): nf is NormalizedField => !!nf);
       const wf = workflowBySubject.get(b.entity as string);
       const stateBadge = wf
-        ? `                  <Badge className={cn('border-transparent', (${enumColorMapLiteral(wf.states)} as Record<string, string>)[row.state])}>{row.state}</Badge>\n`
+        ? `                    <Badge className={cn('border-transparent', (${enumColorMapLiteral(wf.states)} as Record<string, string>)[row.state])}>{row.state}</Badge>\n`
         : '';
-      const src = `page${bi}`;
-      lines.push(`        <section className="space-y-2">`);
+      open();
       lines.push(
-        `          <h2 className="text-sm font-medium text-foreground">${b.title ?? pluralize(label(b.entity as string))}</h2>`,
+        `          <SectionCard title="${b.title ?? pluralize(label(b.entity as string))}" bare loading={page${bi}.isLoading} empty={rows${bi}.length === 0}>`,
       );
-      lines.push(`          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">`);
-      lines.push(`            {rows${bi}.map((row) => (`);
-      lines.push(`              <div key={row.id} className="rounded-lg border border-border bg-card p-4 shadow-[var(--shadow-sm)]">`);
-      lines.push(`                <div className="flex items-start justify-between gap-2">`);
-      lines.push(`                  <p className="min-w-0 truncate font-medium text-foreground">{row.${titleField}}</p>`);
+      lines.push(`            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">`);
+      lines.push(`              {rows${bi}.map((row) => (`);
+      lines.push(`                <div key={row.id} className="rounded-lg border border-border bg-card p-4 shadow-[var(--shadow-sm)]">`);
+      lines.push(`                  <div className="flex items-start justify-between gap-2">`);
+      lines.push(`                    <p className="min-w-0 truncate font-medium text-foreground">{row.${titleField}}</p>`);
       if (stateBadge) lines.push(stateBadge.trimEnd());
-      lines.push(`                </div>`);
+      lines.push(`                  </div>`);
       if (bodyFields.length > 0) {
-        lines.push(`                <dl className="mt-3 space-y-1.5 text-sm">`);
+        lines.push(`                  <dl className="mt-3 space-y-1.5 text-sm">`);
         for (const nf of bodyFields) {
-          lines.push(`                  <div className="flex items-baseline justify-between gap-3">`);
-          lines.push(`                    <dt className="shrink-0 text-muted-foreground">${label(nf.name)}</dt>`);
-          lines.push(`                    <dd className="min-w-0 truncate text-right text-foreground">{${cardValueExpr(nf)}}</dd>`);
-          lines.push(`                  </div>`);
+          lines.push(`                    <div className="flex items-baseline justify-between gap-3">`);
+          lines.push(`                      <dt className="shrink-0 text-muted-foreground">${label(nf.name)}</dt>`);
+          lines.push(`                      <dd className="min-w-0 truncate text-right text-foreground">{${cardValueExpr(nf)}}</dd>`);
+          lines.push(`                    </div>`);
         }
-        lines.push(`                </dl>`);
+        lines.push(`                  </dl>`);
       }
-      lines.push(`              </div>`);
-      lines.push(`            ))}`);
-      lines.push(`          </div>`);
-      lines.push(`          {rows${bi}.length === 0 && !${src}.isLoading && (`);
-      lines.push(`            <p className="text-sm text-muted-foreground">Nothing here yet.</p>`);
-      lines.push(`          )}`);
-      lines.push(`        </section>`);
-    } else if (b.type === 'custom') {
-      // The hybrid seam: generated slot, [owned] component body.
-      lines.push(`        <section className="space-y-2">`);
-      if (b.title) lines.push(`          <h2 className="text-sm font-medium text-foreground">${b.title}</h2>`);
-      lines.push(`          <${b.component} />`);
-      lines.push(`        </section>`);
-    } else {
-      lines.push(`        <section className="h-[480px] overflow-hidden rounded-lg border border-border">`);
-      lines.push(
-        `          <WorkflowDiagram machine={${b.workflow}Machine} moduleName="${def.name}" counts={${b.workflow}Counts} />`,
-      );
-      lines.push(`        </section>`);
+      lines.push(`                </div>`);
+      lines.push(`              ))}`);
+      lines.push(`            </div>`);
+      lines.push(`          </SectionCard>`);
+      close();
+      return;
     }
+
+    if (b.type === 'custom') {
+      // The hybrid seam: generated slot, [owned] component body.
+      open();
+      lines.push(`          <SectionCard${b.title ? ` title="${b.title}"` : ''} bare>`);
+      lines.push(`            <${b.component} />`);
+      lines.push(`          </SectionCard>`);
+      close();
+      return;
+    }
+
+    // diagram
+    open(' h-[480px] overflow-hidden rounded-lg border border-border');
+    lines.push(
+      `          <WorkflowDiagram machine={${b.workflow}Machine} moduleName="${def.name}" counts={${b.workflow}Counts} />`,
+    );
+    close();
   });
+
   lines.push(`      </div>`);
   lines.push(`    </div>`);
   lines.push(`  );`);
@@ -3479,34 +3622,60 @@ function emitViewPage(
   const title = view.nav?.label ?? label(view.route);
 
   const usedEntities = new Set<string>();
+  const summaryEntities = new Set<string>();
   const tableEntities = new Set<string>();
   const usedWorkflows = new Set<string>();
+  const actionWorkflows = new Set<string>();
   let anyTable = false;
   let anyStats = false;
   let anyDiagram = false;
   let anyStateCard = false;
+  let anyKpi = false;
+  let anyChart = false;
+  let anySectionCard = false;
+  let anyQueue = false;
   const customComponents = new Set<string>();
   for (const variant of view.variants) {
     for (const b of variant.blocks) {
+      // Every block but a bare `stats` and a `kpi` sits in a SectionCard.
+      if (b.type !== 'kpi' && !(b.type === 'stats' && !b.title) && b.type !== 'diagram') anySectionCard = true;
       if (b.type === 'custom') {
         customComponents.add(b.component as string);
         continue;
       }
-      if (b.type === 'table' || b.type === 'cards') {
+      if (b.type === 'kpi' || b.type === 'chart') {
+        summaryEntities.add(b.entity as string);
+        if (b.type === 'kpi') anyKpi = true;
+        else anyChart = true;
+        continue;
+      }
+      if (b.type === 'table' || b.type === 'cards' || b.type === 'queue') {
         usedEntities.add(b.entity as string);
         if (b.type === 'table') {
           anyTable = true;
           tableEntities.add(b.entity as string);
+        } else if (b.type === 'queue') {
+          anyQueue = true;
+          const wf = workflowBySubject.get(b.entity as string);
+          if (b.actions && wf) actionWorkflows.add(wf.name);
         } else if (workflowBySubject.has(b.entity as string)) {
           anyStateCard = true;
         }
-      } else {
-        usedWorkflows.add(b.workflow as string);
-        if (b.type === 'stats') anyStats = true;
-        else anyDiagram = true;
+        continue;
       }
+      usedWorkflows.add(b.workflow as string);
+      if (b.type === 'stats') anyStats = true;
+      else anyDiagram = true;
     }
   }
+
+  const viewImports = [
+    ...(anyChart ? ['ChartBlock'] : []),
+    ...(anyKpi ? ['KpiTile'] : []),
+    ...(anyQueue ? ['QueueList'] : []),
+    ...(anySectionCard ? ['SectionCard'] : []),
+    ...(anyStats ? ['STATE_TEXT_COLORS', 'StatTiles'] : []),
+  ].sort();
 
   const importLines = [
     `'use client';`,
@@ -3515,7 +3684,7 @@ function emitViewPage(
     `import { PageHeader } from '@/components/common';`,
     ...(anyTable ? [`import { DataTable } from '@/components/data-table';`] : []),
     ...(anyStateCard ? [`import { Badge } from '@/components/ui/badge';`] : []),
-    ...(anyStats ? [`import { STATE_TEXT_COLORS, StatTiles } from '@/components/views/view-blocks';`] : []),
+    ...(viewImports.length > 0 ? [`import { ${viewImports.join(', ')} } from '@/components/views';`] : []),
     ...(anyDiagram ? [`import { WorkflowDiagram } from '@/components/workflow/workflow-diagram';`] : []),
     `import { useAuthStore } from '@/lib/stores';`,
     ...(anyStateCard ? [`import { cn } from '@/lib/utils';`] : []),
@@ -3525,6 +3694,7 @@ function emitViewPage(
   }
   const hookNames = [
     ...[...usedEntities].sort().map((m) => `use${m}List`),
+    ...[...summaryEntities].sort().map((m) => `use${m}Summary`),
     ...[...usedWorkflows].sort().map((w) => `use${pascalCase(w)}Counts`),
   ];
   if (hookNames.length > 0) {
@@ -3532,6 +3702,12 @@ function emitViewPage(
   }
   for (const w of [...usedWorkflows].sort()) {
     importLines.push(`import { ${w}Machine } from '@/modules/${def.name}/${kebabCase(pascalCase(w))}.machine';`);
+  }
+  // The module's own row-action menu, reused by a queue with `actions: true`.
+  for (const w of [...actionWorkflows].sort()) {
+    importLines.push(
+      `import { ${pascalCase(w)}RowActions } from '@/modules/${def.name}/${kebabCase(pascalCase(w))}-actions';`,
+    );
   }
   for (const c of [...customComponents].sort()) {
     importLines.push(`import { ${c} } from '@/modules/${def.name}/custom/${kebabCase(c)}';`);
