@@ -102,6 +102,7 @@ import {
   resolveRelationLabels,
   safeIdent,
 } from '../fields';
+import { listFiltersFor, listParamProps } from '../list-query';
 import type { ModulePresentation, Scope, UiVariant, View, Workflow } from '../workflow';
 
 // ---------------------------------------------------------------------------
@@ -257,9 +258,23 @@ function emitSchema(
 ): EmitFile {
   const statesBySubject = new Map(workflows.map((wf) => [wf.subject, wf.states]));
   const scopeFkByEntity = new Map(scopes.flatMap((s) => s.entities.map((e) => [e.entity, e.fk] as const)));
-  const blocks = entities.map(({ entity, fields }) =>
+  const blocks = entities.flatMap(({ entity, fields }) => [
     renderEntitySchemaBlock(entity, fields, statesBySubject.get(entity.model), scopeFkByEntity.get(entity.model)),
-  );
+    // Mirrors the API's own `<Model>Summary` (emit/api.ts's `renderSummaryType`)
+    // — the `/summary` response has no zod schema because nothing validates it
+    // client-side; it's a read-only shape the tiles project.
+    ...(hasOp(entity, 'list')
+      ? [
+          `/** \`GET /<entities>/summary?period=today|7d|30d|all\`. */\n` +
+            `export interface ${entity.model}Summary {\n` +
+            `  total: number;\n` +
+            `  by: Record<string, Record<string, number>>;\n` +
+            `  sum: Record<string, number>;\n` +
+            `  avg: Record<string, number>;\n` +
+            `}`,
+        ]
+      : []),
+  ]);
   const contents = `import { z } from 'zod';\n\n${blocks.join('\n\n')}\n`;
   return { path: `web/src/modules/${def.name}/${def.name}.schema.ts`, contents };
 }
@@ -318,7 +333,7 @@ function emitApiClient(def: ModuleDef, entities: NormalizedEntity[], workflows: 
   const schemaTypes = new Set<string>();
   const blocks: string[] = [];
 
-  for (const { entity } of exposed) {
+  for (const { entity, fields } of exposed) {
     const model = entity.model;
     const varName = lowerFirst(model);
     const path = `/${basePath(def, model)}`;
@@ -326,17 +341,22 @@ function emitApiClient(def: ModuleDef, entities: NormalizedEntity[], workflows: 
 
     if (hasOp(entity, 'list')) {
       schemaTypes.add(`${model}Dto`);
-      // Server-side filters (Phase B): `state` (workflow subjects) and `own`
-      // (audited, non-public lists) are query params, not client-side passes.
-      const wf = workflowBySubject.get(model);
-      const filterProps = [
-        ...(wf ? ['state?: string'] : []),
-        ...(entity.audit && entity.api?.list !== undefined && entity.api.list !== 'public' ? ['own?: 1'] : []),
-      ];
-      const paramsType = [`page?: number`, `limit?: number`, ...filterProps].join('; ');
+      schemaTypes.add(`${model}Summary`);
+      // Every filter is a server query param — `listParamProps` is the same
+      // derivation the controller's `@Query()` set comes from, so the two
+      // cannot drift into a param one side sends and the other ignores.
+      const paramsType = [
+        `page?: number`,
+        `limit?: number`,
+        ...listParamProps(listFiltersFor(entity, fields, workflowBySubject.get(model))),
+      ].join('; ');
       lines.push(
         `  list: (params: { ${paramsType} } = {}) =>\n` +
           `    apiClient.get<PaginatedResponse<${model}Dto>>('${path}', { params: strParams(params) }),`,
+      );
+      lines.push(
+        `  summary: (params: { period?: string } = {}) =>\n` +
+          `    apiClient.get<${model}Summary>('${path}/summary', { params: strParams(params) }),`,
       );
     }
     if (hasOp(entity, 'detail')) {
@@ -460,22 +480,37 @@ function emitHooks(def: ModuleDef, entities: NormalizedEntity[], workflows: Work
   const schemaTypes = new Set<string>();
   const blocks: string[] = [];
 
-  for (const { entity } of exposed) {
+  for (const { entity, fields } of exposed) {
     const model = entity.model;
     const varName = lowerFirst(model);
     const keyBase = `'${def.name}', '${varName}'`;
 
     if (hasOp(entity, 'list')) {
       apiNames.add(`${varName}Api`);
-      const wf = workflowBySubject.get(model);
-      const filterProps = [
-        ...(wf ? ['state?: string'] : []),
-        ...(entity.audit && entity.api?.list !== undefined && entity.api.list !== 'public' ? ['own?: 1'] : []),
-      ];
-      const paramsType = [`page?: number`, `limit?: number`, ...filterProps].join('; ');
+      const paramsType = [
+        `page?: number`,
+        `limit?: number`,
+        ...listParamProps(listFiltersFor(entity, fields, workflowBySubject.get(model))),
+      ].join('; ');
       blocks.push(
+        // `placeholderData: keepPreviousData` — paging and typing in the search
+        // box both change `params`, i.e. the query key. Without it the table
+        // empties to a spinner on every keystroke and every page step.
         `export function use${model}List(params: { ${paramsType} } = {}) {\n` +
-          `  return useQuery({ queryKey: [${keyBase}, 'list', params], queryFn: () => ${varName}Api.list(params) });\n` +
+          `  return useQuery({\n` +
+          `    queryKey: [${keyBase}, 'list', params],\n` +
+          `    queryFn: () => ${varName}Api.list(params),\n` +
+          `    placeholderData: keepPreviousData,\n` +
+          `  });\n` +
+          `}`,
+      );
+      blocks.push(
+        `export function use${model}Summary(period?: string) {\n` +
+          `  return useQuery({\n` +
+          `    queryKey: [${keyBase}, 'summary', period ?? 'all'],\n` +
+          `    queryFn: () => ${varName}Api.summary({ period }),\n` +
+          `    staleTime: 30_000,\n` +
+          `  });\n` +
           `}`,
       );
     }
@@ -599,7 +634,9 @@ function emitHooks(def: ModuleDef, entities: NormalizedEntity[], workflows: Work
     );
   }
 
-  const importLines = [`import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';`];
+  const anyList = exposed.some(({ entity }) => hasOp(entity, 'list'));
+  const rqImports = [...(anyList ? ['keepPreviousData'] : []), 'useMutation', 'useQuery', 'useQueryClient'];
+  const importLines = [`import { ${rqImports.join(', ')} } from '@tanstack/react-query';`];
   importLines.push(`import { ${[...apiNames].sort().join(', ')} } from './${def.name}.api';`);
   if (schemaTypes.size > 0) {
     importLines.push(`import type { ${[...schemaTypes].sort().join(', ')} } from './${def.name}.schema';`);

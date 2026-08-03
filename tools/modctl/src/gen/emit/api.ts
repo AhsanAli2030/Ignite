@@ -38,13 +38,14 @@
 import type { Access, EntityDef, EmitFile, ModuleDef, NormalizedField } from '../def';
 import {
   fieldRegistry,
-  labelFieldsOf,
   normalizeEntityFields,
   pascalCase,
   relationStubColumns,
   resolveRelationLabels,
   safeIdent,
 } from '../fields';
+import type { ListFilters, SummaryShape } from '../list-query';
+import { listFiltersFor, summaryShapeFor } from '../list-query';
 import type { Scope, Workflow } from '../workflow';
 
 // ---------------------------------------------------------------------------
@@ -340,28 +341,6 @@ function renderEntitySchemaBlock(
   );
 }
 
-/**
- * What an entity's `/summary` can report — the FIXED vocabulary, derived from
- * the model rather than authored: one `by.<field>` tally per enum (plus the
- * workflow's `state`), and `sum`/`avg` over every money/int field.
- *
- * Deliberately not a query language. No filter expressions, no arbitrary
- * group-by — a view names one of these, or it names nothing.
- */
-export interface SummaryShape {
-  /** Fields to `groupBy` — enums, and `state` for a workflow subject. */
-  grouped: string[];
-  /** Fields to `_sum`/`_avg` — money and int. */
-  numeric: string[];
-}
-
-function summaryShapeFor(fields: NormalizedField[], workflow?: Workflow): SummaryShape {
-  return {
-    grouped: [...(workflow ? ['state'] : []), ...fields.filter((f) => f.type === 'enum').map((f) => f.name)],
-    numeric: fields.filter((f) => f.type === 'money' || f.type === 'int').map((f) => f.name),
-  };
-}
-
 /** The `<Model>Summary` response type. Emitted for every listable entity —
  *  including one with nothing to tally, whose maps are simply empty — so the
  *  shape a view block consumes never varies by module. */
@@ -397,29 +376,9 @@ function emitSchema(
 // <entity>.controller.ts — one per `expose !== 'none'` entity.
 // ---------------------------------------------------------------------------
 
-/** What a `list` route additionally accepts (spec: 2026-08-03 roadmap,
- *  Phase B — these filters used to be applied client-side over the fetched
- *  page, which is silently wrong past the page limit). */
-interface ListFilters {
-  /** Workflow subject: `?state=A,B` narrows to those states. */
-  states?: string[];
-  /** Audited + non-public list: `?own=1` narrows to the caller's own rows. */
-  own?: boolean;
-  /** `?q=` — Prisma paths matched with `contains`, e.g. `title` or
-   *  `patient.lastName`. Empty/absent means the entity offers no search. */
-  search?: string[];
-  /** `?sort=field:dir` whitelist. Scalars of `ui.list` plus `createdAt`. */
-  sortable?: string[];
-  /** The column `?from`/`?to` range over. Always set when a list exists. */
-  dateField?: string;
-  /** `?<name>Id=` exact-match filters, one per relation in `ui.list`. */
-  relations?: { param: string; fk: string }[];
-}
-
-/** Scalar types a `?sort=` may name — relations are excluded on purpose
- *  (`orderBy: { patient: { lastName } }` needs relation-aware whitelisting;
- *  see the spec's Limitations). */
-const SORTABLE_TYPES = new Set(['string', 'text', 'int', 'money', 'boolean', 'date', 'datetime', 'time', 'enum']);
+// `ListFilters` / `listFiltersFor` / `SummaryShape` / `summaryShapeFor` live in
+// `../list-query.ts` — the web emitter derives its params type from the same
+// values, and a client/server split of that derivation drifts silently.
 
 function renderControllerMethod(
   op: Op,
@@ -518,51 +477,6 @@ function renderControllerMethod(
         `  }`
       );
   }
-}
-
-/** Which list filters an entity's list route offers: `state` for a workflow
- *  subject, `own` for an audited entity whose list isn't public (a public
- *  route has no caller to scope to), plus the four derived from `ui.list` —
- *  search paths, the sort whitelist, the date column and the relation FKs.
- *
- *  All four are derived from what the list already SHOWS: a filter over a
- *  column the user can't see is a filter no generated UI can offer. */
-function listFiltersFor(entity: EntityDef, fields: NormalizedField[], workflow?: Workflow): ListFilters {
-  const out: ListFilters = {};
-  if (workflow) out.states = workflow.states;
-  if (entity.audit && entity.api?.list !== undefined && entity.api.list !== 'public') out.own = true;
-
-  const listed = entity.ui?.list ?? [];
-  const byName = new Map(fields.map((f) => [f.name, f]));
-  const inList = listed.map((n) => byName.get(n)).filter((f): f is NormalizedField => !!f);
-
-  // ?q — text columns of the list, plus each relation's display columns as
-  // nested paths (`patient.lastName`). `ui.search` replaces the whole set.
-  const search = entity.ui?.search
-    ? entity.ui.search.flatMap((n) => {
-        const nf = byName.get(n);
-        if (!nf) return [];
-        return nf.type === 'relation' ? labelFieldsOf(nf).map((lf) => `${nf.name}.${lf}`) : [nf.name];
-      })
-    : inList.flatMap((nf) => {
-        if (nf.type === 'string' || nf.type === 'text') return [nf.name];
-        if (nf.type === 'relation') return labelFieldsOf(nf).map((lf) => `${nf.name}.${lf}`);
-        return [];
-      });
-  // An `id`-only relation label would search a cuid — never useful, always a
-  // wasted OR branch.
-  const usefulSearch = search.filter((p) => !p.endsWith('.id'));
-  if (usefulSearch.length > 0) out.search = usefulSearch;
-
-  out.sortable = [...inList.filter((nf) => SORTABLE_TYPES.has(nf.type)).map((nf) => nf.name), 'createdAt'];
-
-  out.dateField =
-    entity.ui?.dateField ?? inList.find((nf) => nf.type === 'date' || nf.type === 'datetime')?.name ?? 'createdAt';
-
-  const relations = inList.filter((nf) => nf.type === 'relation').map((nf) => ({ param: `${nf.name}Id`, fk: `${nf.name}Id` }));
-  if (relations.length > 0) out.relations = relations;
-
-  return out;
 }
 
 /** The scope covering this entity, if any (one role per entity — the
