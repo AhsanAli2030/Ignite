@@ -35,7 +35,8 @@
  * Every `EmitFile` returned here is `[gen]` (no `owned` key at all, matching
  * `emitPrisma`'s convention of omitting rather than `owned: false`).
  */
-import type { Access, EntityDef, EmitFile, ModuleDef, NormalizedField } from '../def';
+import type { Access, ChildDef, EntityDef, EmitFile, ModuleDef, NormalizedField } from '../def';
+import { childrenOf, isNestedOnlyChild } from '../def';
 import {
   fieldRegistry,
   normalizeEntityFields,
@@ -272,6 +273,8 @@ function renderEntitySchemaBlock(
   fields: NormalizedField[],
   workflowStates?: string[],
   scopeFk?: string,
+  children: ChildDef[] = [],
+  nestedVia?: string,
 ): string {
   const model = entity.model;
   const fieldLines = fields.map((nf) => fieldRegistry[nf.type].zod(nf));
@@ -289,13 +292,28 @@ function renderEntitySchemaBlock(
     // is stamped from the caller's identity and must NOT be demanded of (or
     // trusted from) the client.
     (nf.default !== undefined && !nf.optional) || dataFieldKey(nf) === scopeFk ? '.optional()' : '';
-  const createLines = fields.map((nf) =>
-    nf.type === 'time'
-      ? `${nf.name}: z.string().regex(/^([01]\\d|2[0-3]):[0-5]\\d$/)${nf.optional ? '.nullish()' : ''}`
-      : nf.type === 'date' || nf.type === 'datetime'
-        ? `${nf.name}: z.string()${nf.optional ? '.nullish()' : ''}`
-        : `${fieldRegistry[nf.type].zod(nf)}${optionalOnCreate(nf)}`,
-  );
+  // A computed field is filled by the server from a seam, so it must not be
+  // acceptable on the wire — a client that could post `totalCents` makes the
+  // whole computation decorative. It stays in `fieldLines` (the RESPONSE
+  // schema) because it is still a real column that is still returned.
+  const computed = new Set(entity.computed ?? []);
+  const createLines = fields
+    .filter((nf) => !computed.has(nf.name))
+    .map((nf) =>
+      nf.type === 'time'
+        ? `${nf.name}: z.string().regex(/^([01]\\d|2[0-3]):[0-5]\\d$/)${nf.optional ? '.nullish()' : ''}`
+        : nf.type === 'date' || nf.type === 'datetime'
+          ? `${nf.name}: z.string()${nf.optional ? '.nullish()' : ''}`
+          : `${fieldRegistry[nf.type].zod(nf)}${optionalOnCreate(nf)}`,
+    );
+
+  // A parent accepts its children inline. OPTIONAL by design: a required array
+  // would break every generated form, which does not send one yet. Absent
+  // means "no children"; a domain that demands lines enforces it in a compute
+  // seam or a workflow guard.
+  for (const child of children) {
+    createLines.push(`${child.as}: z.array(${child.entity}CreateNested).optional()`);
+  }
 
   // Response-only: alongside each relation's `<name>Id` FK line already in
   // `fieldLines`, the full/response object also gets the loaded related row
@@ -331,9 +349,33 @@ function renderEntitySchemaBlock(
     'updatedAt: z.coerce.date()',
   ];
 
+  // A nested child's write shape: its own Create minus the parent FK (the
+  // parent supplies it). `<Model>Resolved` is that plus the child's computed
+  // fields — what the parent's own compute seam receives, so an aggregate over
+  // `lineTotalCents` is reading a value the type system guarantees is there.
+  const nestedBlocks =
+    nestedVia === undefined
+      ? ''
+      : `\n\n` +
+        `export const ${model}CreateNested = ${model}Create.omit({ ${nestedVia}: true });\n` +
+        `export type ${model}CreateNestedDto = z.infer<typeof ${model}CreateNested>;\n` +
+        `export type ${model}Resolved = ${model}CreateNestedDto` +
+        ([...computed].length === 0
+          ? ';'
+          : ` & {\n` +
+            [...computed]
+              .map((name) => {
+                const nf = fields.find((f) => f.name === name) as NormalizedField;
+                return `  ${name}: ${fieldRegistry[nf.type].tsType(nf)};`;
+              })
+              .join('\n') +
+            `\n};`);
+
   return (
     `export const ${model}Create = ${renderZodObject(createLines)};\n` +
-    `export type ${model}CreateDto = z.infer<typeof ${model}Create>;\n\n` +
+    `export type ${model}CreateDto = z.infer<typeof ${model}Create>;` +
+    nestedBlocks +
+    `\n\n` +
     `export const ${model}Update = ${model}Create.partial();\n` +
     `export type ${model}UpdateDto = z.infer<typeof ${model}Update>;\n\n` +
     `export const ${model} = ${renderZodObject(fullLines)};\n` +
@@ -364,8 +406,27 @@ function emitSchema(
 ): EmitFile {
   const statesBySubject = new Map(workflows.map((wf) => [wf.subject, wf.states]));
   const scopeFkByEntity = new Map(scopes.flatMap((s) => s.entities.map((e) => [e.entity, e.fk] as const)));
-  const blocks = entities.flatMap(({ entity, fields }) => [
-    renderEntitySchemaBlock(entity, fields, statesBySubject.get(entity.model), scopeFkByEntity.get(entity.model)),
+  const kids = childrenOf(def);
+  const viaByChild = new Map([...kids.values()].flat().map((c) => [c.entity, c.viaFk] as const));
+
+  // A parent's Create references `<Child>CreateNested`, a `const` — so every
+  // nested child's block must be DECLARED FIRST. `amazonstore` lists Order
+  // before OrderItem, which would emit a use-before-declaration TDZ error.
+  const ordered = [...entities].sort((a, b) => {
+    const aChild = viaByChild.has(a.entity.model) ? 0 : 1;
+    const bChild = viaByChild.has(b.entity.model) ? 0 : 1;
+    return aChild - bChild;
+  });
+
+  const blocks = ordered.flatMap(({ entity, fields }) => [
+    renderEntitySchemaBlock(
+      entity,
+      fields,
+      statesBySubject.get(entity.model),
+      scopeFkByEntity.get(entity.model),
+      kids.get(entity.model) ?? [],
+      viaByChild.get(entity.model),
+    ),
     ...(entity.api?.list !== undefined ? [renderSummaryType(entity.model)] : []),
   ]);
   const contents = `import { z } from 'zod';\n\n${blocks.join('\n\n')}\n`;
