@@ -1456,7 +1456,10 @@ function emitList(
     body.push(`  const [globalFilter, setGlobalFilter] = useState('');`);
     body.push(`  const q = useDebounced(globalFilter, 300);`);
     body.push('');
-    if (listFilters.facets?.length) {
+    // Needed by the `state` column too, not just the derived facets: a
+    // workflow subject with no enum/boolean column in `ui.list` still renders
+    // a faceted state filter, and would otherwise call an undefined helper.
+    if (listFilters.facets?.length || listFilters.states) {
       body.push(
         `  // A faceted filter's value is a string[]; the API takes it comma-joined.\n` +
           `  const facet = (id: string) => {\n` +
