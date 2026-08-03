@@ -147,6 +147,23 @@ function declaredOps(entity: EntityDef): { op: Op; access: Access }[] {
   return CANONICAL_OPS.filter((op) => api[op] !== undefined).map((op) => ({ op, access: api[op] as Access }));
 }
 
+/**
+ * The ops this entity actually exposes. A nested-only child's writes are
+ * dropped: it is reachable for writing only through its parent, so its
+ * parent's computed totals cannot disagree with its rows.
+ *
+ * `validateDef` already errors if such a child DECLARES a write op, so in
+ * practice this filters nothing — it lives here so the controller and service
+ * can never grow a write route for a nested-only child regardless of how the
+ * def evolves.
+ */
+function exposedOps(entity: EntityDef, def: ModuleDef): { op: Op; access: Access }[] {
+  const nestedOnly = isNestedOnlyChild(entity.model, def);
+  return declaredOps(entity).filter(
+    ({ op }) => !(nestedOnly && (op === 'create' || op === 'update' || op === 'delete')),
+  );
+}
+
 /** `'public'` -> `@Public()`; any role string -> `@Roles('<role>')` — the
  *  single place `Access` is projected onto a guard decorator (spec:
  *  "api.<op> -> @Roles guard ... single source -> no drift"). Single-quoted
@@ -584,7 +601,7 @@ function emitController(
   const varName = safeIdent(lowerFirst(model), 'Service');
   const fileBase = kebabCase(model);
   const basePath = `${def.name}/${pluralize(kebabCase(model))}`;
-  const ops = declaredOps(entity);
+  const ops = exposedOps(entity, def);
   const audited = !!entity.audit;
 
   const nestImports = new Set<string>(['Controller']);
@@ -1181,7 +1198,7 @@ function emitService(
   const scope = scopeFor(model, scopes);
   const accessor = lowerFirst(model); // Prisma Client's model delegate, e.g. `this.prisma.product`
   const fileBase = kebabCase(model);
-  const ops = declaredOps(entity);
+  const ops = exposedOps(entity, def);
   const audited = !!entity.audit;
 
   const relations = fields.filter((f) => f.type === 'relation');
