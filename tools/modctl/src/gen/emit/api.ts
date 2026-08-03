@@ -340,6 +340,43 @@ function renderEntitySchemaBlock(
   );
 }
 
+/**
+ * What an entity's `/summary` can report — the FIXED vocabulary, derived from
+ * the model rather than authored: one `by.<field>` tally per enum (plus the
+ * workflow's `state`), and `sum`/`avg` over every money/int field.
+ *
+ * Deliberately not a query language. No filter expressions, no arbitrary
+ * group-by — a view names one of these, or it names nothing.
+ */
+export interface SummaryShape {
+  /** Fields to `groupBy` — enums, and `state` for a workflow subject. */
+  grouped: string[];
+  /** Fields to `_sum`/`_avg` — money and int. */
+  numeric: string[];
+}
+
+function summaryShapeFor(fields: NormalizedField[], workflow?: Workflow): SummaryShape {
+  return {
+    grouped: [...(workflow ? ['state'] : []), ...fields.filter((f) => f.type === 'enum').map((f) => f.name)],
+    numeric: fields.filter((f) => f.type === 'money' || f.type === 'int').map((f) => f.name),
+  };
+}
+
+/** The `<Model>Summary` response type. Emitted for every listable entity —
+ *  including one with nothing to tally, whose maps are simply empty — so the
+ *  shape a view block consumes never varies by module. */
+function renderSummaryType(model: string): string {
+  return (
+    `/** \`GET /<entities>/summary?period=today|7d|30d|all\` — see SummaryShape. */\n` +
+    `export interface ${model}Summary {\n` +
+    `  total: number;\n` +
+    `  by: Record<string, Record<string, number>>;\n` +
+    `  sum: Record<string, number>;\n` +
+    `  avg: Record<string, number>;\n` +
+    `}`
+  );
+}
+
 function emitSchema(
   def: ModuleDef,
   entities: NormalizedEntity[],
@@ -348,9 +385,10 @@ function emitSchema(
 ): EmitFile {
   const statesBySubject = new Map(workflows.map((wf) => [wf.subject, wf.states]));
   const scopeFkByEntity = new Map(scopes.flatMap((s) => s.entities.map((e) => [e.entity, e.fk] as const)));
-  const blocks = entities.map(({ entity, fields }) =>
+  const blocks = entities.flatMap(({ entity, fields }) => [
     renderEntitySchemaBlock(entity, fields, statesBySubject.get(entity.model), scopeFkByEntity.get(entity.model)),
-  );
+    ...(entity.api?.list !== undefined ? [renderSummaryType(entity.model)] : []),
+  ]);
   const contents = `import { z } from 'zod';\n\n${blocks.join('\n\n')}\n`;
   return { path: `api/src/${def.name}/${def.name}.schema.ts`, contents };
 }
@@ -537,6 +575,18 @@ function scopeFor(model: string, scopes: Scope[]): { role: string; principal: st
   return undefined;
 }
 
+/** The `/summary` route. Access mirrors the entity's `list` — a summary must
+ *  never be readable by someone who cannot read the rows it counts. */
+function renderSummaryControllerMethod(access: Access, varName: string, scoped: boolean): string {
+  const params = [`@Query('period') period?: string`, ...(scoped ? [`@CurrentUser() user?: AuthUser`] : [])];
+  return (
+    `  ${accessDecorator(access)}\n  @Get('summary')\n` +
+    `  summary(${params.join(', ')}) {\n` +
+    `    return this.${varName}.summary(period${scoped ? ', user' : ''});\n` +
+    `  }`
+  );
+}
+
 function emitController(
   def: ModuleDef,
   entity: EntityDef,
@@ -597,9 +647,14 @@ function emitController(
     importLines.push(`import { ${[...schemaImports].sort().join(', ')} } from './${def.name}.schema';`);
   }
 
-  const methodBlocks = ops.map(({ op, access }) =>
+  // `summary` is spliced in directly AFTER `list` and before anything else.
+  // `ROUTE_PATH.detail` is ':id', and Nest matches in declaration order, so a
+  // `@Get('summary')` declared after it resolves as `detail('summary')` —
+  // a 404-or-worse that no type check catches.
+  const methodBlocks = ops.flatMap(({ op, access }) => [
     renderControllerMethod(op, access, model, varName, audited, listFilters, !!scope),
-  );
+    ...(op === 'list' ? [renderSummaryControllerMethod(access, varName, !!scope)] : []),
+  ]);
 
   const contents =
     `${importLines.join('\n')}\n\n` +
@@ -654,6 +709,77 @@ function renderScopeHelper(model: string, scope: { role: string; principal: stri
 ` +
     `    return (where as { ${scope.fk}?: string }).${scope.fk};
 ` +
+    `  }`
+  );
+}
+
+/**
+ * The service's `summary` method — one `count`, one `groupBy` per grouped
+ * field and (when there is anything numeric) one `aggregate`, all in a single
+ * `$transaction` so every number in a dashboard describes the same instant.
+ *
+ * A scoped entity narrows by `scopeWhere` exactly as `list` does: a role that
+ * can only see its own rows must not be able to count everyone else's.
+ */
+function renderSummaryServiceMethod(
+  model: string,
+  accessor: string,
+  shape: SummaryShape,
+  dateField: string,
+  scoped: boolean,
+): string {
+  // The INTERACTIVE `$transaction(async (tx) => …)`, not the array form.
+  // Prisma's `groupBy` generic cannot resolve `GetHavingFields` when the call
+  // sits inside a `$transaction([...])` array literal — every one fails to
+  // compile with "Type of property 'AND' circularly references itself". Awaited
+  // one at a time against `tx`, each call infers on its own, and the queries
+  // still share a single snapshot so every number describes the same instant.
+  //
+  // `orderBy` on each groupBy also makes the tally order deterministic.
+  const queries = [
+    `      const total = await tx.${accessor}.count({ where });`,
+    ...shape.grouped.map(
+      (f) =>
+        `      const by${f.charAt(0).toUpperCase()}${f.slice(1)} = await tx.${accessor}.groupBy({\n` +
+        `        by: ['${f}'],\n` +
+        `        where,\n` +
+        `        _count: { _all: true },\n` +
+        `        orderBy: { ${f}: 'asc' },\n` +
+        `      });`,
+    ),
+    ...(shape.numeric.length > 0
+      ? [
+          `      const agg = await tx.${accessor}.aggregate({\n` +
+            `        where,\n` +
+            `        _sum: { ${shape.numeric.map((f) => `${f}: true`).join(', ')} },\n` +
+            `        _avg: { ${shape.numeric.map((f) => `${f}: true`).join(', ')} },\n` +
+            `      });`,
+        ]
+      : []),
+  ];
+  const byEntries = shape.grouped
+    .map((f) => `${f}: tally(by${f.charAt(0).toUpperCase()}${f.slice(1)}, '${f}')`)
+    .join(', ');
+  // `_avg` comes back as a Decimal-ish number or null; `?? 0` keeps the
+  // response shape total so a tile never renders "null".
+  const sumEntries = shape.numeric.map((f) => `${f}: agg._sum.${f} ?? 0`).join(', ');
+  const avgEntries = shape.numeric.map((f) => `${f}: agg._avg.${f} ?? 0`).join(', ');
+
+  return (
+    `  async summary(period?: string${scoped ? ', actor?: AuthUser' : ''}): Promise<${model}Summary> {\n` +
+    `    const where: Prisma.${model}WhereInput = {};\n` +
+    `    const since = periodSince(period);\n` +
+    `    if (since) where.${dateField} = { gte: since };\n` +
+    (scoped ? `    if (actor) Object.assign(where, await this.scopeWhere(actor));\n` : '') +
+    `    return this.prisma.$transaction(async (tx) => {\n` +
+    `${queries.join('\n')}\n` +
+    `      return {\n` +
+    `        total,\n` +
+    `        by: { ${byEntries} },\n` +
+    `        sum: { ${sumEntries} },\n` +
+    `        avg: { ${avgEntries} },\n` +
+    `      };\n` +
+    `    });\n` +
     `  }`
   );
 }
@@ -919,6 +1045,7 @@ function emitService(
   const schemaTypes = new Set<string>();
   if (opSet.has('create')) schemaTypes.add(`${model}CreateDto`);
   if (opSet.has('update')) schemaTypes.add(`${model}UpdateDto`);
+  if (opSet.has('list')) schemaTypes.add(`${model}Summary`);
   schemaTypes.add(`${model}Dto`);
 
   const listValidatesStates = opSet.has('list') && !!listFilters.states;
@@ -944,13 +1071,28 @@ function emitService(
   if (scope) importLines.push(`import type { AuthUser } from '../common/decorators/current-user.decorator';`);
   importLines.push(`import { PrismaService } from '../prisma/prisma.service';`);
   if (opSet.has('list')) {
-    importLines.push(`import { paginated, PaginatedResponse, positiveOr } from '../common/pagination';`);
+    importLines.push(
+      `import { paginated, PaginatedResponse, periodSince, positiveOr, tally } from '../common/pagination';`,
+    );
   }
   importLines.push(`import { ${[...schemaTypes].sort().join(', ')} } from './${def.name}.schema';`);
 
-  const methodBlocks = ops.map(({ op }) =>
+  const summaryShape = summaryShapeFor(fields, workflow);
+  const methodBlocks = ops.flatMap(({ op }) => [
     renderServiceMethod(op, model, accessor, audited, includeExpr, fields, listFilters, scope?.fk),
-  );
+    // `summary` rides with `list`: same access, same scoping, same date column.
+    ...(op === 'list'
+      ? [
+          renderSummaryServiceMethod(
+            model,
+            accessor,
+            summaryShape,
+            listFilters.dateField ?? 'createdAt',
+            !!scope,
+          ),
+        ]
+      : []),
+  ]);
   if (scope) methodBlocks.unshift(renderScopeHelper(model, scope));
 
   const statesConst = listValidatesStates
