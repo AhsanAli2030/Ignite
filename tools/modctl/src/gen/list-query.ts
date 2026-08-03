@@ -32,6 +32,16 @@ export interface ListFilters {
   dateField?: string;
   /** `?<name>Id=` exact-match filters, one per relation in `ui.list`. */
   relations?: { param: string; fk: string }[];
+  /**
+   * `?<field>=A,B` — the faceted column filters the toolbar already renders
+   * for every enum/boolean column of `ui.list`.
+   *
+   * These used to be purely client-side, which was defensible while the page
+   * held every row. It stops being defensible the moment the query has a real
+   * LIMIT: a facet would then filter the ten rows on screen and call it the
+   * answer. `state` is absent here — a workflow subject already has `?state=`.
+   */
+  facets?: { field: string; type: 'enum' | 'boolean'; values: string[] }[];
 }
 
 /**
@@ -90,6 +100,17 @@ export function listFiltersFor(entity: EntityDef, fields: NormalizedField[], wor
     .map((nf) => ({ param: `${nf.name}Id`, fk: `${nf.name}Id` }));
   if (relations.length > 0) out.relations = relations;
 
+  // Mirrors emit/web.ts's `filterableFields` — enums and booleans are exactly
+  // the columns the toolbar gives a faceted filter to.
+  const facets = inList
+    .filter((nf) => nf.type === 'enum' || nf.type === 'boolean')
+    .map((nf) => ({
+      field: nf.name,
+      type: nf.type as 'enum' | 'boolean',
+      values: nf.type === 'boolean' ? ['true', 'false'] : (nf.values ?? []),
+    }));
+  if (facets.length > 0) out.facets = facets;
+
   return out;
 }
 
@@ -111,5 +132,12 @@ export function listParamProps(filters: ListFilters): string[] {
     ...(filters.sortable?.length ? ['sort?: string'] : []),
     ...(filters.dateField ? ['from?: string', 'to?: string'] : []),
     ...(filters.relations ?? []).map((rel) => `${rel.param}?: string`),
+    ...(filters.facets ?? []).map((f) => `${f.field}?: string`),
   ];
+}
+
+/** `appointmentType` -> `APPOINTMENT_TYPE_VALUES`, the emitted whitelist const
+ *  a facet's values are checked against (same role as `LIST_STATES`). */
+export function facetConstName(field: string): string {
+  return `${field.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toUpperCase()}_VALUES`;
 }

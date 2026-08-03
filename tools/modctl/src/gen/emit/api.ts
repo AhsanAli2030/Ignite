@@ -45,7 +45,7 @@ import {
   safeIdent,
 } from '../fields';
 import type { ListFilters, SummaryShape } from '../list-query';
-import { listFiltersFor, summaryShapeFor } from '../list-query';
+import { facetConstName, listFiltersFor, summaryShapeFor } from '../list-query';
 import type { Scope, Workflow } from '../workflow';
 
 // ---------------------------------------------------------------------------
@@ -432,6 +432,12 @@ function renderControllerMethod(
         params.push(`@Query('${rel.param}') ${rel.param}?: string`);
         filterEntries.push(`${rel.param}: ${rel.param}?.split(',')[0] || undefined`);
       }
+      // Facets are genuinely multi-valued ("show CHECKUP and FOLLOW_UP"), so
+      // unlike the scalars above they keep the whole comma-separated string.
+      for (const facet of listFilters.facets ?? []) {
+        params.push(`@Query('${facet.field}') ${facet.field}?: string`);
+        filterEntries.push(`${facet.field}: ${facet.field} || undefined`);
+      }
       if (filterEntries.length > 0 || scoped) args.push(`{ ${filterEntries.join(', ')} }`);
       if (scoped) args.unshift('user');
       const sig = params.length > 2 ? `\n    ${params.join(',\n    ')},\n  ` : params.join(', ');
@@ -770,6 +776,24 @@ function renderServiceMethod(
         ...(listFilters.relations ?? []).map(
           (rel) => `    if (filters.${rel.param}) where.${rel.fk} = filters.${rel.param};`,
         ),
+        ...(listFilters.facets ?? []).map((facet) =>
+          facet.type === 'boolean'
+            ? `    if (filters.${facet.field}) {\n` +
+              `      // Selecting both options narrows nothing — leave the column alone.\n` +
+              `      const values = filters.${facet.field}.split(',');\n` +
+              `      if (values.length === 1) where.${facet.field} = values[0] === 'true';\n` +
+              `    }`
+            : `    if (filters.${facet.field}) {\n` +
+              `      const values = filters.${facet.field}.split(',');\n` +
+              `      const unknown = values.filter((v) => !(${facetConstName(facet.field)} as readonly string[]).includes(v));\n` +
+              `      if (unknown.length > 0) {\n` +
+              '        throw new BadRequestException(`unknown ' +
+              facet.field +
+              ': ${unknown.join(", ")}`);\n' +
+              `      }\n` +
+              `      where.${facet.field} = { in: values as (typeof ${facetConstName(facet.field)})[number][] };\n` +
+              `    }`,
+        ),
       ].join('\n');
       const filterProps = [
         ...(listFilters.states ? ['states?: string[]'] : []),
@@ -778,23 +802,35 @@ function renderServiceMethod(
         ...(listFilters.sortable?.length ? ['sort?: string'] : []),
         ...(listFilters.dateField ? ['from?: string', 'to?: string'] : []),
         ...(listFilters.relations ?? []).map((rel) => `${rel.param}?: string`),
+        ...(listFilters.facets ?? []).map((facet) => `${facet.field}?: string`),
       ];
       // ?sort=field:dir against a whitelist. An unknown field is a 400, not a
       // silent fallback to createdAt — a typo that quietly sorts by the wrong
       // column is the failure nobody notices.
+      // `id` is the tiebreaker on EVERY sort, and it is not decoration.
+      // OFFSET pagination runs one query per page, so any two rows tied on the
+      // sort column can swap between those queries — the same row comes back
+      // on two pages while another is never returned at all. `createdAt` ties
+      // constantly (anything bulk-inserted shares a timestamp), so without a
+      // unique final key the page boundaries are simply unsound.
       const orderByLines = listFilters.sortable?.length
-        ? `    let orderBy: Prisma.${model}OrderByWithRelationInput = { createdAt: 'desc' };\n` +
+        ? `    let orderBy: Prisma.${model}OrderByWithRelationInput[] = [{ createdAt: 'desc' }, { id: 'asc' }];\n` +
           `    if (filters.sort) {\n` +
           `      const [field, dir] = filters.sort.split(':');\n` +
           `      if (!(SORTABLE as readonly string[]).includes(field)) {\n` +
           '        throw new BadRequestException(`unknown sort field: ${field}`);\n' +
           `      }\n` +
-          `      orderBy = { [field]: dir === 'asc' ? 'asc' : 'desc' } as Prisma.${model}OrderByWithRelationInput;\n` +
+          `      orderBy = [\n` +
+          `        { [field]: dir === 'asc' ? 'asc' : 'desc' } as Prisma.${model}OrderByWithRelationInput,\n` +
+          `        { id: 'asc' },\n` +
+          `      ];\n` +
           `    }\n`
         : '';
       // `orderBy` (shorthand) when the whitelist made it a local, else the
       // literal — `orderBy: orderBy` would be a lint-flagged redundancy.
-      const orderByLine = orderByLines ? `        orderBy,\n` : `        orderBy: { createdAt: 'desc' },\n`;
+      const orderByLine = orderByLines
+        ? `        orderBy,\n`
+        : `        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],\n`;
       // An entity with no filters still takes the argument (as an empty object
       // type) so the controller's call shape is identical either way.
       const filterType = filterProps.length > 0 ? `{ ${filterProps.join('; ')} }` : 'Record<string, never>';
@@ -966,7 +1002,11 @@ function emitService(
   // A 400 can come from three places now: an unknown state, an unknown sort
   // field, or an unparseable from/to date.
   const listRejectsInput =
-    opSet.has('list') && (listValidatesStates || !!listFilters.sortable?.length || !!listFilters.dateField);
+    opSet.has('list') &&
+    (listValidatesStates ||
+      !!listFilters.sortable?.length ||
+      !!listFilters.dateField ||
+      (listFilters.facets ?? []).some((f) => f.type === 'enum'));
   const nestSvcImports = [
     'Injectable',
     ...(listRejectsInput ? ['BadRequestException'] : []),
@@ -1022,10 +1062,25 @@ function emitService(
         `const SORTABLE = [${listFilters.sortable.map((s) => `'${s}'`).join(', ')}] as const;\n\n`
       : '';
 
+  // One whitelist per enum facet, same role as LIST_STATES: an unrecognised
+  // value must be a 400, not a Prisma enum error surfacing as a 500.
+  const facetConsts =
+    opSet.has('list')
+      ? (listFilters.facets ?? [])
+          .filter((f) => f.type === 'enum')
+          .map(
+            (f) =>
+              `/** The only values ?${f.field}= accepts. */\n` +
+              `const ${facetConstName(f.field)} = [${f.values.map((v) => `'${v}'`).join(', ')}] as const;\n\n`,
+          )
+          .join('')
+      : '';
+
   const contents =
     `${importLines.join('\n')}\n\n` +
     statesConst +
     sortableConst +
+    facetConsts +
     `@Injectable()\n` +
     `export class ${model}Service {\n` +
     `  constructor(private prisma: PrismaService) {}\n\n` +

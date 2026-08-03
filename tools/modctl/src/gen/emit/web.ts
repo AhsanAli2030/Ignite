@@ -1341,8 +1341,41 @@ function capabilityExpr(access: Access): string {
   return `[${allowed.map((r) => `'${r}'`).join(', ')}].some((r) => roles.includes(r))`;
 }
 
-function emitList(def: ModuleDef, entity: EntityDef, fields: NormalizedField[], hasListVariants = false): EmitFile {
+/**
+ * `useDebounced` — emitted once, module-independent, for the same reason as
+ * the API's `common/pagination.ts`: every generated list page imports it.
+ *
+ * It is NOT added to `@/lib/hooks`'s barrel: that file is chassis, so writing
+ * to it would need a codemod and a `project:sync` before any module could
+ * build. A standalone module lives at a path the generator owns outright.
+ */
+function emitUseDebounced(): EmitFile {
+  const contents =
+    `'use client';\n\n` +
+    `import { useEffect, useState } from 'react';\n\n` +
+    `/** Trails \`value\` by \`ms\`. Used for the list search box: every keystroke\n` +
+    ` *  changes the query key, and an undebounced one would fire a request per\n` +
+    ` *  character. */\n` +
+    `export function useDebounced<T>(value: T, ms: number): T {\n` +
+    `  const [debounced, setDebounced] = useState(value);\n` +
+    `  useEffect(() => {\n` +
+    `    const timer = setTimeout(() => setDebounced(value), ms);\n` +
+    `    return () => clearTimeout(timer);\n` +
+    `  }, [value, ms]);\n` +
+    `  return debounced;\n` +
+    `}\n`;
+  return { path: 'web/src/lib/use-debounced.ts', contents, shared: true };
+}
+
+function emitList(
+  def: ModuleDef,
+  entity: EntityDef,
+  fields: NormalizedField[],
+  hasListVariants = false,
+  workflow?: Workflow,
+): EmitFile {
   const model = entity.model;
+  const listFilters = listFiltersFor(entity, fields, workflow);
   // Must match `emitForm`'s prop name — it's passed straight through as one.
   const entityVar = safeIdent(lowerFirst(model), 'Entity');
   const kebab = kebabCase(model);
@@ -1367,15 +1400,18 @@ function emitList(def: ModuleDef, entity: EntityDef, fields: NormalizedField[], 
   // no list variants renders identically for everyone and skips the store.
   const needsRoles = canCreate || canUpdate || canDelete || hasListVariants;
 
+  const reactImports = ['useMemo', ...(canList ? ['useEffect', 'useState'] : [])].sort();
   const importLines: string[] = [
     `'use client';`,
     ``,
-    `import { useMemo } from 'react';`,
+    `import { ${reactImports.join(', ')} } from 'react';`,
+    ...(canList ? [`import type { ColumnFiltersState, SortingState } from '@tanstack/react-table';`] : []),
     `import { toast } from 'sonner';`,
     `import { PageHeader${canDelete ? ', ConfirmDialog' : ''} } from '@/components/common';`,
     `import { DataTable } from '@/components/data-table';`,
     `import { Button } from '@/components/ui/button';`,
     `import { useModal${canDelete ? ', useConfirmModal' : ''} } from '@/hooks';`,
+    ...(canList ? [`import { useDebounced } from '@/lib/use-debounced';`] : []),
   ];
   if (needsRoles) importLines.push(`import { useAuthStore } from '@/lib/stores';`);
   if (hookImports.length > 0) {
@@ -1411,8 +1447,44 @@ function emitList(def: ModuleDef, entity: EntityDef, fields: NormalizedField[], 
   if (canUpdate) body.push(`  const canUpdate = ${capabilityExpr(entity.api!.update as Access)};`);
   if (canDelete) body.push(`  const canDelete = ${capabilityExpr(entity.api!.delete as Access)};`);
   if (canList) {
-    body.push(`  const { data: page, isLoading } = use${model}List({ limit: 100 });`);
+    // Server-driven table. `DataTable` already declares every controlled prop
+    // and flips to manualPagination/Sorting/Filtering on their presence — the
+    // component needs no change, only state to drive it.
+    body.push(`  const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 10 });`);
+    body.push(`  const [sorting, setSorting] = useState<SortingState>([]);`);
+    body.push(`  const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);`);
+    body.push(`  const [globalFilter, setGlobalFilter] = useState('');`);
+    body.push(`  const q = useDebounced(globalFilter, 300);`);
+    body.push('');
+    if (listFilters.facets?.length) {
+      body.push(
+        `  // A faceted filter's value is a string[]; the API takes it comma-joined.\n` +
+          `  const facet = (id: string) => {\n` +
+          `    const v = columnFilters.find((f) => f.id === id)?.value;\n` +
+          `    return Array.isArray(v) && v.length > 0 ? v.join(',') : undefined;\n` +
+          `  };`,
+      );
+    }
+    const listParams = [
+      `page: pagination.pageIndex + 1`,
+      `limit: pagination.pageSize`,
+      ...(listFilters.search?.length ? [`q: q || undefined`] : []),
+      ...(listFilters.sortable?.length
+        ? [`sort: sorting[0] ? \`\${sorting[0].id}:\${sorting[0].desc ? 'desc' : 'asc'}\` : undefined`]
+        : []),
+      ...(listFilters.states ? [`state: facet('state')`] : []),
+      ...(listFilters.facets ?? []).map((f) => `${f.field}: facet('${f.field}')`),
+    ];
+    body.push(`  const { data: page, isLoading } = use${model}List({\n    ${listParams.join(',\n    ')},\n  });`);
     body.push(`  const rows = useMemo(() => page?.data ?? [], [page]);`);
+    body.push('');
+    body.push(
+      `  // Narrowing while on page 3 would otherwise ask the server for page 3 of\n` +
+        `  // a one-page result and render nothing.\n` +
+        `  useEffect(() => {\n` +
+        `    setPagination((p) => (p.pageIndex === 0 ? p : { ...p, pageIndex: 0 }));\n` +
+        `  }, [q, sorting, columnFilters]);`,
+    );
   } else {
     body.push(`  const rows: ${model}Dto[] = [];`);
     body.push(`  const isLoading = false;`);
@@ -1482,13 +1554,31 @@ function emitList(def: ModuleDef, entity: EntityDef, fields: NormalizedField[], 
   body.push(`      />`);
   body.push('');
   body.push(`      <div className="space-y-6 p-6">`);
-  // No filter wiring here: a filterable column carries its own options in
-  // `meta.filterOptions` (see `withFilterFn`), and `DataTableColumnHeader`
-  // renders the control. The list stays the same shape whether or not the
-  // entity has filterable fields.
-  body.push(
-    `        <DataTable columns={columns} data={rows} loading={isLoading} searchPlaceholder="Search ${pluralNoun}…" />`,
-  );
+  // A filterable column carries its own options in `meta.filterOptions` (see
+  // `withFilterFn`) and `DataTableColumnHeader` renders the control; what is
+  // wired here is where the chosen value GOES — to the server, not to a
+  // client-side pass over the current page.
+  if (canList) {
+    body.push(`        <DataTable`);
+    body.push(`          columns={columns}`);
+    body.push(`          data={rows}`);
+    body.push(`          loading={isLoading}`);
+    body.push(`          searchPlaceholder="Search ${pluralNoun}…"`);
+    body.push(`          pagination={pagination}`);
+    body.push(`          onPaginationChange={setPagination}`);
+    body.push(`          pageCount={page?.pagination.totalPages ?? 0}`);
+    body.push(`          sorting={sorting}`);
+    body.push(`          onSortingChange={setSorting}`);
+    body.push(`          columnFilters={columnFilters}`);
+    body.push(`          onColumnFiltersChange={setColumnFilters}`);
+    body.push(`          globalFilter={globalFilter}`);
+    body.push(`          onGlobalFilterChange={setGlobalFilter}`);
+    body.push(`        />`);
+  } else {
+    body.push(
+      `        <DataTable columns={columns} data={rows} loading={isLoading} searchPlaceholder="Search ${pluralNoun}…" />`,
+    );
+  }
   body.push(`      </div>`);
 
   if (hasForm) {
@@ -3643,9 +3733,20 @@ export function emitWeb(
     if (hasOp(entity, 'create') || hasOp(entity, 'update')) {
       files.push(emitForm(def, entity, fields, formVariantsByEntity.get(entity.model) ?? []));
     }
-    files.push(emitList(def, entity, fields, (listVariantsByEntity.get(entity.model) ?? []).length > 0));
+    files.push(
+      emitList(
+        def,
+        entity,
+        fields,
+        (listVariantsByEntity.get(entity.model) ?? []).length > 0,
+        workflowBySubject.get(entity.model),
+      ),
+    );
     files.push(emitRouteWrapper(def, entity));
   }
+
+  // Every generated list page debounces its search box.
+  if (exposed.some(({ entity }) => hasOp(entity, 'list'))) files.push(emitUseDebounced());
 
   // Workflow surface, after the entity files, in declaration order.
   if (workflows.length > 0) files.push(emitWorkflowDiagramShared());
