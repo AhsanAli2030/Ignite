@@ -179,7 +179,7 @@ Then against the running API:
 
 ## UI Contract: line-items editor
 
-UI approved: pending user review (prototyped 2026-08-03 against the real API in `gen-projects/shop`)
+UI approved: 2026-08-03 (prototyped against the real API in `gen-projects/shop`)
 
 | Screen | Route | Key components |
 |--------|-------|----------------|
