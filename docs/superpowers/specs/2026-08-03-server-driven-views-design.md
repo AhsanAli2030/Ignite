@@ -205,6 +205,20 @@ Two KPI tiles and a donut on one row; the actionable queue beside the schedule t
 
 ---
 
+## Found during implementation
+
+Four things the design did not anticipate, all now handled:
+
+1. **`orderBy` needs a unique tiebreaker.** OFFSET pagination issues one query per page, so rows tied on the sort column can swap between them — pages 1 and 2 of the test data shared two rows while two others were unreachable. `createdAt` ties constantly (anything bulk-inserted shares a timestamp). Every generated `orderBy` now ends `{ id: 'asc' }`. Caught by running it against 158 rows; `tsc` cannot see this.
+
+2. **Faceted column filters had to become server-side too.** They filtered client-side over the fetched page — defensible while the page held every row, indefensible once the query has a real `LIMIT`, at which point a facet filters the ten rows on screen and calls it the answer. Enum/boolean columns of `ui.list` gained `?<field>=A,B` with an emitted whitelist, mirroring `?state=`.
+
+3. **`groupBy` will not compile inside `$transaction([...])`.** Prisma cannot resolve `GetHavingFields` in the array form; every call fails with *"Type of property 'AND' circularly references itself"*. `/summary` uses the interactive `$transaction(async (tx) => …)` instead — same single snapshot, clean inference.
+
+4. **The derivation had to be shared, not duplicated.** `gen/list-query.ts` now feeds the controller's `@Query()` set, the api client's params type and the hook signature from one place. Deriving it separately per emitter is how a client ends up sending a param the server never reads: unfiltered results, no error, and nothing type-checks across HTTP to catch it.
+
+Also fixed in passing: `ui/chart.tsx` left the `charts` lib on 2026-08-03, but it lives under `components/ui/` so the **`ui`** lib's `**` kept redistributing it — `apps/web` deleted its copy and `ensureShared` restored one in every project, costing ~10 tsc errors each. The `ui` lib now excludes it.
+
 ## Limitations (deliberate, documented)
 
 - **Sort is scalar-only.** `orderBy: { patient: { lastName: 'asc' } }` is expressible in Prisma but needs relation-aware whitelisting; deferred until a module asks. Relation columns render unsorted.
