@@ -185,11 +185,15 @@ function emitZodValidationPipe(): EmitFile {
 }
 
 // ---------------------------------------------------------------------------
-// paginate() — emitted once, module-independent, for the same reason as the
-// pipe above: every generated `list` service imports it. It used to be shipped
-// only by the hand-written attendance module, so removing that module broke
-// every *generated* module's build. Owning it here makes the generated API
-// self-contained.
+// common/pagination.ts — emitted once, module-independent, for the same reason
+// as the pipe above: every generated `list` service imports it. It used to be
+// shipped only by the hand-written attendance module, so removing that module
+// broke every *generated* module's build. Owning it here makes the generated
+// API self-contained.
+//
+// Holds the four query-shape helpers every service shares: `positiveOr`
+// (clamping), `paginated` (the page envelope), and `periodSince`/`tally` (the
+// `/summary` window and its groupBy projection).
 // ---------------------------------------------------------------------------
 
 function emitPagination(): EmitFile {
@@ -203,17 +207,35 @@ function emitPagination(): EmitFile {
     ` *  \`start\` NaN — an empty page and a \`pagination.page\` of null on the wire.\n` +
     ` *  Values below 1 are clamped rather than rejected: a page index is\n` +
     ` *  1-based, and \`?limit=0\` would divide by zero in \`totalPages\`. */\n` +
-    `function positiveOr(value: number | undefined, fallback: number): number {\n` +
+    `export function positiveOr(value: number | undefined, fallback: number): number {\n` +
     `  return Number.isFinite(value) && (value as number) >= 1 ? Math.floor(value as number) : fallback;\n` +
     `}\n\n` +
-    `/** Slices an already-loaded row set into one page + its envelope. */\n` +
-    `export function paginate<T>(rows: T[], rawPage?: number, rawLimit?: number): PaginatedResponse<T> {\n` +
+    `/** Builds the envelope around one ALREADY-NARROWED page. \`rows\` is the page\n` +
+    ` *  itself (the query's \`take\` limited it) and \`total\` the matching row count\n` +
+    ` *  from a sibling \`count()\` — nothing is sliced here, because nothing beyond\n` +
+    ` *  the page was ever loaded. */\n` +
+    `export function paginated<T>(rows: T[], total: number, rawPage?: number, rawLimit?: number): PaginatedResponse<T> {\n` +
     `  const page = positiveOr(rawPage, 1);\n` +
     `  const limit = positiveOr(rawLimit, 10);\n` +
-    `  const total = rows.length;\n` +
-    `  const totalPages = Math.max(1, Math.ceil(total / limit));\n` +
-    `  const start = (page - 1) * limit;\n` +
-    `  return { data: rows.slice(start, start + limit), pagination: { page, limit, total, totalPages } };\n` +
+    `  return { data: rows, pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) } };\n` +
+    `}\n\n` +
+    `/** The \`?period=\` window shared by every generated \`/summary\` endpoint —\n` +
+    ` *  midnight-aligned so \`today\` means the calendar day, not the last 24h.\n` +
+    ` *  \`all\` (or an unrecognised value) means no date clause at all. */\n` +
+    `export function periodSince(period?: string): Date | undefined {\n` +
+    `  const days = period === 'today' ? 0 : period === '7d' ? 7 : period === '30d' ? 30 : undefined;\n` +
+    `  if (days === undefined) return undefined;\n` +
+    `  const d = new Date();\n` +
+    `  d.setHours(0, 0, 0, 0);\n` +
+    `  d.setDate(d.getDate() - days);\n` +
+    `  return d;\n` +
+    `}\n\n` +
+    `/** Prisma \`groupBy\` rows -> \`{ value: count }\`, for a \`/summary\` \`by\` map. */\n` +
+    `export function tally<K extends string>(\n` +
+    `  rows: ({ _count: { _all: number } } & Record<K, string>)[],\n` +
+    `  key: K,\n` +
+    `): Record<string, number> {\n` +
+    `  return Object.fromEntries(rows.map((r) => [r[key], r._count._all]));\n` +
     `}\n`;
   return { path: 'api/src/common/pagination.ts', contents, shared: true };
 }
@@ -571,23 +593,10 @@ function renderServiceMethod(
   listFilters: ListFilters = {},
   scopedFk?: string,
 ): string {
-  const includeLine = includeExpr ? `      include: ${includeExpr},\n` : '';
   const includeArg = includeExpr ? `, include: ${includeExpr}` : '';
 
   switch (op) {
     case 'list': {
-      const hasFilters = !!(listFilters.states || listFilters.own || scopedFk);
-      if (!hasFilters) {
-        return (
-          `  async list(page?: number, limit?: number): Promise<PaginatedResponse<${model}Dto>> {\n` +
-          `    const rows = await this.prisma.${accessor}.findMany({\n` +
-          includeLine +
-          `      orderBy: { createdAt: 'desc' },\n` +
-          `    });\n` +
-          `    return paginate(rows, page, limit);\n` +
-          `  }`
-        );
-      }
       const whereLines = [
         ...(listFilters.states
           ? [
@@ -604,30 +613,42 @@ function renderServiceMethod(
           : []),
         ...(listFilters.own ? [`    if (filters.ownerId) where.createdById = filters.ownerId;`] : []),
       ].join('\n');
-      const filterType = [
+      const filterProps = [
         ...(listFilters.states ? ['states?: string[]'] : []),
         ...(listFilters.own ? ['ownerId?: string'] : []),
-      ].join('; ');
+      ];
+      // An entity with no filters still takes the argument (as an empty object
+      // type) so the controller's call shape is identical either way.
+      const filterType = filterProps.length > 0 ? `{ ${filterProps.join('; ')} }` : 'Record<string, never>';
       const actorParam = scopedFk ? `    actor: AuthUser,\n` : '';
       const scopeLine = scopedFk ? `    Object.assign(where, await this.scopeWhere(actor));\n` : '';
+      // The page is narrowed by the QUERY (skip/take + a sibling count), not by
+      // slicing a fully-loaded table in Node — the latter reads every row on
+      // every request and makes ?limit a response-size knob rather than a
+      // query one. Filters are likewise applied in the query: the client-side
+      // equivalent silently drops matches past the page limit.
       return (
-        `  /** Filters are applied in the QUERY, not over a fetched page — the\n` +
-        `   *  client-side equivalent silently drops rows past the page limit. */\n` +
         `  async list(\n` +
         actorParam +
         `    page?: number,\n` +
         `    limit?: number,\n` +
-        `    filters: { ${filterType} } = {},\n` +
+        `    filters: ${filterType} = {},\n` +
         `  ): Promise<PaginatedResponse<${model}Dto>> {\n` +
         `    const where: Prisma.${model}WhereInput = {};\n` +
-        `${whereLines}\n` +
+        (whereLines ? `${whereLines}\n` : '') +
         scopeLine +
-        `    const rows = await this.prisma.${accessor}.findMany({\n` +
-        `      where,\n` +
-        includeLine +
-        `      orderBy: { createdAt: 'desc' },\n` +
-        `    });\n` +
-        `    return paginate(rows, page, limit);\n` +
+        `    const take = positiveOr(limit, 10);\n` +
+        `    const [rows, total] = await this.prisma.$transaction([\n` +
+        `      this.prisma.${accessor}.findMany({\n` +
+        `        where,\n` +
+        (includeExpr ? `        include: ${includeExpr},\n` : '') +
+        `        orderBy: { createdAt: 'desc' },\n` +
+        `        skip: (positiveOr(page, 1) - 1) * take,\n` +
+        `        take,\n` +
+        `      }),\n` +
+        `      this.prisma.${accessor}.count({ where }),\n` +
+        `    ]);\n` +
+        `    return paginated(rows, total, page, limit);\n` +
         `  }`
       );
     }
@@ -761,7 +782,6 @@ function emitService(
   if (opSet.has('update')) schemaTypes.add(`${model}UpdateDto`);
   schemaTypes.add(`${model}Dto`);
 
-  const listFiltered = opSet.has('list') && !!(listFilters.states || listFilters.own || scope);
   const listValidatesStates = opSet.has('list') && !!listFilters.states;
   const nestSvcImports = [
     'Injectable',
@@ -770,15 +790,19 @@ function emitService(
     ...(needsNotFound ? ['NotFoundException'] : []),
   ].sort();
   const importLines: string[] = [`import { ${nestSvcImports.join(', ')} } from '@nestjs/common';`];
-  if (listFiltered || scope) {
-    // The filtered query is typed against Prisma's own where-input; a state
-    // filter additionally casts to the generated enum.
+  if (opSet.has('list') || scope) {
+    // `list` always declares `where: Prisma.<M>WhereInput` now (the unfiltered
+    // fork is gone), so Prisma's types are needed whenever a list exists — not
+    // only when a filter narrows it. A state filter additionally casts to the
+    // generated enum.
     const prismaTypes = [...(listFilters.states ? [`${model}State`] : []), 'Prisma'];
     importLines.push(`import type { ${prismaTypes.join(', ')} } from '@prisma/client';`);
   }
   if (scope) importLines.push(`import type { AuthUser } from '../common/decorators/current-user.decorator';`);
   importLines.push(`import { PrismaService } from '../prisma/prisma.service';`);
-  if (opSet.has('list')) importLines.push(`import { paginate, PaginatedResponse } from '../common/pagination';`);
+  if (opSet.has('list')) {
+    importLines.push(`import { paginated, PaginatedResponse, positiveOr } from '../common/pagination';`);
+  }
   importLines.push(`import { ${[...schemaTypes].sort().join(', ')} } from './${def.name}.schema';`);
 
   const methodBlocks = ops.map(({ op }) =>
@@ -893,9 +917,18 @@ function emitWorkflowController(def: ModuleDef, wf: Workflow, subjectEntity: Ent
   // roles (anyone who can ever act may ask what they can do now); history
   // with the subject's own api.detail access, falling back to that union.
   const allRoles = [...new Set(wf.transitions.flatMap((t) => t.roles))].sort();
+  // History inherits the subject's own detail access — EXCEPT `public`. A
+  // subject may legitimately be world-readable (a published event) while its
+  // audit trail is not: every history row carries the `actorId` who acted and
+  // the free-text `note` they left. A public subject therefore falls back to
+  // the transition-role union — "anyone who could ever act here may read what
+  // was done". This also keeps every route on this controller role-gated, so
+  // the emitted imports never need `Public`.
   const detailAccess = subjectEntity.api?.detail;
   const historyDecorator =
-    detailAccess !== undefined ? accessDecorator(detailAccess) : accessDecorator(allRoles.join('|'));
+    detailAccess !== undefined && detailAccess !== 'public'
+      ? accessDecorator(detailAccess)
+      : accessDecorator(allRoles.join('|'));
 
   const transitionMethods = wf.transitions.map((t) => {
     return (
