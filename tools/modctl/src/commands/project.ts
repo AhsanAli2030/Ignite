@@ -101,7 +101,13 @@ export async function runProjectCreate(name: string, opts: ProjectOpts): Promise
         name: `${name}-project`,
         private: true,
         scripts: {
-          dev: `concurrently -n web,api -c cyan,magenta "bun --cwd web dev" "bun --cwd api start:dev"`,
+          // Every generated project shares the workspace's node_modules, so
+          // they also share ONE generated Prisma client — whichever project
+          // ran `prisma generate` last wins. Regenerating on dev makes
+          // switching projects correct automatically. (Running two projects
+          // at once still needs per-project client output — see the platform
+          // roadmap.)
+          dev: `bun --cwd api prisma:generate && concurrently -n web,api -c cyan,magenta "bun --cwd web dev" "bun --cwd api start:dev"`,
         },
       },
       null,
