@@ -33,6 +33,10 @@
  */
 import type { ModuleDef } from './def';
 import { normalizeField, pascalCase } from './fields';
+// The RAW authored shape — `resolveManifest` passes `loadWorkflows()`'s doc
+// straight through, before normalization. Only block types and the view count
+// matter here, and those are identical either side of it.
+import type { ViewDef } from './workflow';
 import type { ApiModulePin, IdentityPin, ModuleManifest, NavPin, SeedPin } from '../types';
 
 function lowerFirst(s: string): string {
@@ -207,16 +211,36 @@ function seedPins(def: ModuleDef): SeedPin[] {
  * garbage-collectible, in any `apps/web`), so resolving/syncing them for a
  * generated module is always a no-op against the real app.
  *
+ * Two libs are CONDITIONAL on the module's presentation, because unlike the
+ * triple above they are not already present in every `apps/web`:
+ *  - `views` — `components/views/**`, imported only by a generated view page,
+ *    so a module declaring no `views` must not drag it (or its own dep,
+ *    `charts`) in.
+ *  - `charts` — pulled directly when some block is `type: 'chart'`. `views`
+ *    already depends on it, so this is belt-and-braces for readability; the
+ *    shared resolver dedupes the closure either way.
+ *
  * `identity: []` for the pilot (no entity relations to `User`); `roles: []`/
  * `env: []` — the pilot introduces neither a new `Role` enum member nor a
  * new required env var, and nothing in `../def.ts`'s `ModuleDef` shape has a
  * slot to author either from, so there is nothing to derive.
  */
-export function defToManifest(def: ModuleDef, declaredRoles: string[] = []): ModuleManifest {
+export function defToManifest(
+  def: ModuleDef,
+  declaredRoles: string[] = [],
+  views: ViewDef[] = [],
+): ModuleManifest {
+  const blocks = views.flatMap((v) => v.variants.flatMap((variant) => variant.blocks));
   return {
     name: def.name,
     description: authoredDescription(def) ?? defaultDescription(def),
-    uses: ['ui', 'data-table', 'common'],
+    uses: [
+      'ui',
+      'data-table',
+      'common',
+      ...(views.length > 0 ? ['views'] : []),
+      ...(blocks.some((b) => b.type === 'chart') ? ['charts'] : []),
+    ],
     files: fileGlobs(def),
     pins: {
       identity: identityPins(def),

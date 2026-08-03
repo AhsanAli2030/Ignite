@@ -3302,29 +3302,10 @@ function emitErdPage(def: ModuleDef): EmitFile {
 // client-side over the fetched page (limit 100) — the spec's named ceiling.
 // ---------------------------------------------------------------------------
 
-function emitViewBlocksShared(): EmitFile {
-  const contents = `import { cn } from '@/lib/utils';
-
-/** Text colors matching the generated state badge/diagram color cycle, by
- *  state index — a stats tile and its state's badge agree by construction. */
-export const STATE_TEXT_COLORS = ['text-primary', 'text-info', 'text-success', 'text-warning', 'text-danger'];
-
-/** Count tiles for a view's stats block — presentation only. */
-export function StatTiles({ items }: { items: { label: string; value: number; colorClass?: string }[] }) {
-  return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-      {items.map((it) => (
-        <div key={it.label} className="rounded-lg border border-border bg-card p-3 shadow-[var(--shadow-sm)]">
-          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">{it.label}</p>
-          <p className={cn('mt-1 text-2xl font-semibold tabular-nums', it.colorClass)}>{it.value}</p>
-        </div>
-      ))}
-    </div>
-  );
-}
-`;
-  return { path: 'web/src/components/views/view-blocks.tsx', contents, shared: true };
-}
+// `StatTiles` / `STATE_TEXT_COLORS` are NOT emitted here any more. They, and
+// the rest of `components/views/**`, are authored `.tsx` in the `views` shared
+// lib (`template/shared/views/`) — see that config for why building them by
+// string concatenation was the thing worth undoing.
 
 /** A card's `<dd>` value expression for one field — the card-grid analogue
  *  of `fieldRegistry[*].column`, kept inline-simple (no component imports). */
@@ -3764,7 +3745,6 @@ export function emitWeb(
   files.push(emitErdPage(def));
 
   // Views, after the workflow surface (their blocks compose both).
-  if (presentation.views.length > 0) files.push(emitViewBlocksShared());
   const listVariantEntities = new Set(listVariantsByEntity.keys());
   for (const view of presentation.views) {
     files.push(emitViewPage(def, view, listVariantEntities, workflowBySubject));

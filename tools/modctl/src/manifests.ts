@@ -55,8 +55,10 @@ export async function resolveManifest(name: string): Promise<ModuleManifest> {
     const { loadWorkflows } = await import('./gen/workflow');
     const def = await loadDef(name);
     validateDef(def);
-    // Roles declared in the module JSON ride along as a roles pin.
-    return defToManifest(def, loadWorkflows(name)?.roles ?? []);
+    // Roles declared in the module JSON ride along as a roles pin; its views
+    // decide whether the `views`/`charts` shared libs are part of the module.
+    const doc = loadWorkflows(name);
+    return defToManifest(def, doc?.roles ?? [], doc?.views ?? []);
   }
   return loadModule(name);
 }
