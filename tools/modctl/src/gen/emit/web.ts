@@ -87,7 +87,7 @@
  * Every `EmitFile` returned here is `[gen]` (no `owned` key at all, matching
  * `emitPrisma`/`emitApi`'s convention of omitting rather than `owned: false`).
  */
-import type { Access, ChildDef, EntityDef, EmitFile, ModuleDef, NormalizedField } from '../def';
+import type { Access, ChildDef, EntityDef, EmitFile, ModuleDef, NormalizedField, RelationLabel } from '../def';
 import { childrenOf } from '../def';
 import {
   enumColorMapLiteral,
@@ -1072,6 +1072,9 @@ function defaultLiteral(nf: NormalizedField): string {
     case 'enum':
       return JSON.stringify(nf.default !== undefined ? String(nf.default) : nf.values?.[0] ?? '');
     case 'relation':
+    // A file field's form value is its storage key; empty means "none yet".
+    case 'image':
+    case 'file':
       return `''`;
   }
 }
@@ -1210,6 +1213,23 @@ function renderFormFieldBlock(nf: NormalizedField, arrayName?: string): string {
         `                    options={${optionsVar}}\n` +
         `                    placeholder="Select ${fieldLabel.toLowerCase()}…"\n` +
         `                  />\n` +
+        `                  <FormMessage />\n` +
+        `                </FormItem>\n` +
+        `              )} />`
+      );
+    }
+    case 'image':
+    case 'file': {
+      // The form value is the storage KEY; the control does the upload and
+      // hands back a key, so the entity's write payload stays ordinary JSON.
+      const control = nf.type === 'image' ? 'ImageField' : 'FileField';
+      return (
+        `              <FormField control={form.control} name=${formFieldName(nf, arrayName)} render={({ field }) => (\n` +
+        `                <FormItem className="col-span-2">\n` +
+        `                  <FormLabel>${fieldLabel}</FormLabel>\n` +
+        `                  <FormControl>\n` +
+        `                    <${control} value={field.value ?? ''} onChange={field.onChange} />\n` +
+        `                  </FormControl>\n` +
         `                  <FormMessage />\n` +
         `                </FormItem>\n` +
         `              )} />`
@@ -3489,6 +3509,10 @@ function cardValueExpr(nf: NormalizedField): string {
         : `new Date(${v}).toISOString().slice(11, 16)`;
     case 'boolean':
       return `${v} ? 'Yes' : 'No'`;
+    case 'image':
+    case 'file':
+      // The key carries the original name after the first '-'.
+      return `${v} ? ${v}.slice(${v}.indexOf('-') + 1) : '—'`;
     default:
       return nf.optional ? `${v} ?? '—'` : v;
   }

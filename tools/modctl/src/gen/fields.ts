@@ -123,6 +123,8 @@ const FIELD_TYPES: readonly FieldType[] = [
   'time',
   'enum',
   'relation',
+  'image',
+  'file',
 ];
 
 const ON_DELETE_VALUES = ['Cascade', 'Restrict', 'SetNull', 'NoAction'] as const;
@@ -150,6 +152,11 @@ function coerceDefault(name: string, type: FieldType, raw: string): unknown {
       // A time default would need @default on a DateTime @db.Time column —
       // Prisma has no literal for that. No def needs one; fail loudly.
       throw new Error(`field "${name}": time fields do not support defaults`);
+    case 'image':
+    case 'file':
+      // There is no literal for "a file". A default could only be a storage
+      // key pointing at bytes nobody uploaded.
+      throw new Error(`field "${name}": ${type} fields do not support defaults`);
     default:
       // string/text/date/datetime — kept as the raw shorthand text; enum/relation
       // never reach here (normalizeShorthand rejects them before parsing a default).
@@ -409,6 +416,21 @@ export function sortableHeader(nf: NormalizedField): string {
   return `header: ({ column }) => <DataTableColumnHeader column={column} title=${JSON.stringify(label(nf.name))} />`;
 }
 
+/**
+ * `image` and `file` — a String column holding a storage KEY (see
+ * `common/storage.ts`), never the bytes and never a URL. One shape serves
+ * both; they differ only in accepted mime and in how `emit/web.ts` renders
+ * them (thumbnail vs download link), which is hand-built there rather than
+ * spliced from these fragments.
+ */
+const fileLikeField: FieldFragments = {
+  prisma: (nf) => `${nf.name}  String${opt(nf)}${attrs(nf)}`,
+  zod: (nf) => `${nf.name}: z.string()${zopt(nf)}`,
+  tsType: (nf) => `${nf.name}: string${topt(nf)}`,
+  formControl: (nf) => `<Input name="${nf.name}" label="${label(nf.name)}" />`,
+  column: (nf) => `{ accessorKey: '${nf.name}', ${sortableHeader(nf)} }`,
+};
+
 const stringField: FieldFragments = {
   prisma: (nf) => `${nf.name}  String${opt(nf)}${attrs(nf)}`,
   zod: (nf) => `${nf.name}: z.string()${zopt(nf)}`,
@@ -599,4 +621,6 @@ export const fieldRegistry: Record<FieldType, FieldFragments> = {
   time: timeField,
   enum: enumField,
   relation: relationField,
+  image: fileLikeField,
+  file: fileLikeField,
 };

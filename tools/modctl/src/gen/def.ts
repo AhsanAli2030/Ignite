@@ -30,9 +30,10 @@ import { z } from 'zod';
  *  offers autocomplete on the well-known values without rejecting a future role. */
 export type Access = 'ADMIN' | 'USER' | 'public' | (string & {});
 
-/** The 10 field types the generator knows how to project (spec's field-type
- *  table, plus `time` — a time-of-day added for shift-style schedules:
- *  `DateTime @db.Time(0)` in Prisma, "HH:mm" string on the write wire). */
+/** The 12 field types the generator knows how to project (spec's field-type
+ *  table, plus `time` — a time-of-day for shift-style schedules — and
+ *  `image`/`file`, which are String columns holding a storage KEY, never the
+ *  bytes: see the file-and-image spec). */
 export type FieldType =
   | 'string'
   | 'text'
@@ -43,7 +44,9 @@ export type FieldType =
   | 'datetime'
   | 'time'
   | 'enum'
-  | 'relation';
+  | 'relation'
+  | 'image'
+  | 'file';
 
 /**
  * A field after shorthand parsing (Task 2's `normalizeField`). Not part of
