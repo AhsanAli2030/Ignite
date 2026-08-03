@@ -53,8 +53,16 @@
  * convention of `emitPrisma`/`emitApi`/`emitWeb`, which omit the key
  * entirely for their (always `[gen]`) output.
  */
-import type { EntityDef, EmitFile, ModuleDef } from '../def';
-import { normalizeField, pascalCase } from '../fields';
+import type { EntityDef, EmitFile, ModuleDef, NormalizedField } from '../def';
+import { childrenOf, normalizeChildren } from '../def';
+import {
+  computeSeamName,
+  fieldRegistry,
+  normalizeEntityFields,
+  normalizeField,
+  pascalCase,
+  resolveRelationLabels,
+} from '../fields';
 import type { Workflow } from '../workflow';
 
 /** The `Badge` variants a seam may select (apps/web/src/components/ui/badge.tsx). */
@@ -202,17 +210,116 @@ function emitWebSeams(def: ModuleDef, seams: SeamSpec[]): EmitFile {
 // api/src/<name>/<name>.seams.ts — reserved placeholder (see file header).
 // ---------------------------------------------------------------------------
 
-function emitApiSeamsPlaceholder(def: ModuleDef): EmitFile {
-  const contents =
+/** One compute seam: the field it fills, and the signature the generated
+ *  service calls it with. */
+interface ComputeSpec {
+  name: string;
+  model: string;
+  field: string;
+  params: string;
+  returnType: string;
+  intent: string;
+}
+
+/**
+ * A compute stub per `computed` field, across every entity.
+ *
+ * A parent (an entity with `children`) receives its already-resolved child
+ * arrays after the dto, because that is the only moment the arithmetic can
+ * see them. A leaf takes just its own row.
+ */
+function collectComputeSpecs(def: ModuleDef): ComputeSpec[] {
+  const labels = resolveRelationLabels(def);
+  const specs: ComputeSpec[] = [];
+  for (const entity of def.entities) {
+    const computed = entity.computed ?? [];
+    if (computed.length === 0) continue;
+    const fields = normalizeEntityFields(entity, labels);
+    const children = normalizeChildren(entity, def);
+    const nestedVia = [...childrenOf(def).values()].flat().find((c) => c.entity === entity.model);
+
+    // A nested child's own row type is its `CreateNested` shape; a top-level
+    // entity's is its `CreateDto`.
+    const dtoType = nestedVia ? `${entity.model}CreateNestedDto` : `${entity.model}CreateDto`;
+    const extraParams = children.map((c) => `${c.as}: ${c.entity}Resolved[]`);
+
+    for (const field of computed) {
+      const nf = fields.find((f) => f.name === field) as NormalizedField;
+      specs.push({
+        name: computeSeamName(entity.model, field),
+        model: entity.model,
+        field,
+        params: [`dto: ${dtoType}`, ...extraParams].join(', '),
+        returnType: fieldRegistry[nf.type].tsType(nf),
+        intent:
+          children.length > 0
+            ? `${computeSeamName(entity.model, field)}(dto, ${children.map((c) => c.as).join(', ')}) -> ` +
+              `${entity.model}.${field} from the record and its resolved rows.`
+            : `${computeSeamName(entity.model, field)}(dto) -> ${entity.model}.${field} from the row's own values.`,
+      });
+    }
+  }
+  return specs;
+}
+
+/** Types the compute stubs mention, so the seams file can import them. */
+function computeSeamImports(def: ModuleDef, specs: ComputeSpec[]): string[] {
+  const types = new Set<string>();
+  const nestedModels = new Set([...childrenOf(def).values()].flat().map((c) => c.entity));
+  for (const spec of specs) {
+    types.add(nestedModels.has(spec.model) ? `${spec.model}CreateNestedDto` : `${spec.model}CreateDto`);
+    const entity = def.entities.find((e) => e.model === spec.model) as EntityDef;
+    for (const c of normalizeChildren(entity, def)) types.add(`${c.entity}Resolved`);
+  }
+  return [...types].sort();
+}
+
+/**
+ * `api/src/<name>/<name>.seams.ts` — the server-side `[owned]` seams file.
+ *
+ * It used to be an empty placeholder whose own header said nothing imported
+ * it. As of computed fields that is no longer true: the generated service
+ * imports a `compute<Model><Field>` from here for every computed column.
+ *
+ * The stubs THROW. A stub that returned `0` would silently write zero into a
+ * money column, which is precisely the failure computed fields exist to
+ * prevent — better an obvious 500 on the first request than a quiet wrong
+ * number in the database.
+ */
+function emitApiSeams(def: ModuleDef, specs: ComputeSpec[]): EmitFile {
+  const header =
     `/**\n` +
-    ` * [owned] Reserved for bespoke API-side (server-only) seam functions for\n` +
-    ` * the "${def.name}" module. Nothing generated here imports from this file\n` +
-    ` * yet — every seam this module currently declares is a web/column seam\n` +
-    ` * (see the sibling web/src/modules/${def.name}/${def.name}.seams.ts).\n` +
-    ` * Scaffolded once by \`module:gen\`; never regenerated or overwritten — add\n` +
-    ` * server-side bespoke functions here as this module grows.\n` +
+    ` * [owned] Bespoke API-side (server-only) seam functions for the\n` +
+    ` * "${def.name}" module. Scaffolded once by \`module:gen\`; never regenerated\n` +
+    ` * or overwritten, so it's yours to fill in and keep.\n` +
+    (specs.length > 0
+      ? ` *\n` +
+        ` * The generated services import the compute* functions below — one per\n` +
+        ` * \`computed\` field. Each is called inside the entity's write\n` +
+        ` * transaction, so whatever it returns is what gets stored.\n`
+      : ` *\n` +
+        ` * Nothing generated imports from this file yet — add server-side\n` +
+        ` * bespoke functions here as this module grows.\n`) +
     ` */\n`;
-  return { path: `api/src/${def.name}/${def.name}.seams.ts`, contents, owned: true };
+
+  if (specs.length === 0) return { path: `api/src/${def.name}/${def.name}.seams.ts`, contents: header, owned: true };
+
+  const imports = computeSeamImports(def, specs);
+  const body = specs
+    .map(
+      (s) =>
+        `// TODO(seam): ${s.intent}\n` +
+        `export function ${s.name}(${s.params}): ${s.returnType} {\n` +
+        `  throw new Error('unimplemented: ${s.name}');\n` +
+        `}`,
+    )
+    .join('\n\n');
+
+  return {
+    path: `api/src/${def.name}/${def.name}.seams.ts`,
+    contents: `${header}import type { ${imports.join(', ')} } from './${def.name}.schema';\n\n${body}\n`,
+    owned: true,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -220,13 +327,22 @@ function emitApiSeamsPlaceholder(def: ModuleDef): EmitFile {
 // (human or AI) fills the stubs in.
 // ---------------------------------------------------------------------------
 
-function emitSeamsContract(def: ModuleDef, seams: SeamSpec[]): EmitFile {
+function emitSeamsContract(def: ModuleDef, seams: SeamSpec[], computeSpecs: ComputeSpec[] = []): EmitFile {
   const lines = seams.map((s) => `- ${s.intent}`).join('\n');
+  // Compute seams live in the API-side file, so they are called out separately
+  // — the brief has to say WHERE each function goes, not only what it does.
+  const computeSection =
+    computeSpecs.length > 0
+      ? `\n## Server-side (\`api/src/${def.name}/${def.name}.seams.ts\`)\n\n` +
+        `Called inside the entity's write transaction; the return value is what gets stored.\n\n` +
+        `${computeSpecs.map((s) => `- ${s.intent}`).join('\n')}\n`
+      : '';
   const contents =
     `# ${def.name} — seam contract\n\n` +
     `One line per seam scaffolded in \`${def.name}.seams.ts\`, describing the intent an\n` +
     `implementation (hand-written or AI-filled) must satisfy.\n\n` +
-    `${lines}\n`;
+    `${lines}\n` +
+    computeSection;
   return { path: `web/src/modules/${def.name}/${def.name}.seams.contract.md`, contents, owned: true };
 }
 
@@ -403,10 +519,15 @@ export function emitScaffolds(
   for (const component of customComponents) files.push(emitCustomComponent(def, component));
 
   const seams = collectSeams(def);
+  const computeSpecs = collectComputeSpecs(def);
   if (seams.length > 0) {
     files.push(emitWebSeams(def, seams));
-    files.push(emitApiSeamsPlaceholder(def));
-    files.push(emitSeamsContract(def, seams));
+    files.push(emitSeamsContract(def, seams, computeSpecs));
+  }
+  // The API seams file exists whenever there is a web seam (its historical
+  // trigger) OR a computed field to fill.
+  if (seams.length > 0 || computeSpecs.length > 0) {
+    files.push(emitApiSeams(def, computeSpecs));
   }
 
   // Workflow guard/effect stubs — only for workflows with >=1 NL annotation

@@ -135,6 +135,18 @@ export async function runDoctor(name: string): Promise<number> {
         : `${wfSeams.every((wf) => has(`${wfKebab(wf.name)}.seams.ts`)) ? 'yes' : 'no '} workflow guard/effect defaults (${wfSeams.length} workflow(s))`,
     );
 
+    // Compute seams live in the API-side seams file. Same rule as every other
+    // seam — but stricter in consequence: an unimplemented one THROWS on the
+    // first write, so a module with computed fields and no defaults is not
+    // merely incomplete, it is broken on contact.
+    const computedFields = def.entities.flatMap((e) => (e.computed ?? []).map((f) => `${e.model}.${f}`));
+    ship.push(
+      computedFields.length === 0
+        ? `yes compute seams (none declared)`
+        : `${[...defaults.keys()].some((p) => p.endsWith(`api/src/${name}/${name}.seams.ts`)) ? 'yes' : 'no '} ` +
+          `compute seam defaults (${computedFields.length} computed field(s))`,
+    );
+
     ship.push(def.seed ? `${has(`seed-${name}.ts`) ? 'yes' : 'no '} seed fixtures` : `yes seed (opted out)`);
     ship.push(`yes data-model diagram (generated for every module)`);
     ship.push(`${problems.length === 0 ? 'yes' : 'no '} doctor clean`);
