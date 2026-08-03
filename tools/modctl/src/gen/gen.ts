@@ -27,7 +27,7 @@
  */
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadDef, validateDef } from './def';
+import { collectDefWarnings, loadDef, validateDef } from './def';
 import type { EmitFile } from './def';
 import { emitApi } from './emit/api';
 import { emitPrisma } from './emit/prisma';
@@ -165,8 +165,10 @@ export async function generate(name: string, opts: GenerateOptions = {}): Promis
     check: opts.check,
     force: opts.force,
   });
-  // Validation warnings (dead-end states, unknown roles) ride the existing
-  // warned channel the CLI already prints — they never fail the run.
+  // Validation warnings (dead-end states, unknown roles, computed-field drift)
+  // ride the existing warned channel the CLI already prints — they never fail
+  // the run.
   result.warned.unshift(...workflowWarnings.map((w) => `workflow: ${w}`));
+  result.warned.unshift(...collectDefWarnings(def).map((w) => `def: ${w}`));
   return result;
 }

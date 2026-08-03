@@ -128,6 +128,36 @@ export interface EntityDef {
     search?: string[];
   };
   seams?: string[];
+  /**
+   * Child rows written THROUGH this entity — an order's lines, an invoice's
+   * items. The parent's create/update accept them nested and write everything
+   * in one transaction, so a half-written parent is not reachable.
+   *
+   * `'OrderItem'` is shorthand for `{ entity: 'OrderItem' }`; `via` and `as`
+   * are derived when omitted (see `normalizeChildren`).
+   */
+  children?: (string | {
+    entity: string;
+    /** The child's relation field pointing back here. Derived when the child
+     *  has exactly one such relation; required when it has several. */
+    via?: string;
+    /** Key the nested array takes in the write payload. Defaults to the
+     *  camelCase plural of the model (`OrderItem` -> `orderItems`). */
+    as?: string;
+    /** `'nested-only'` (default) drops the child's own write routes so its
+     *  parent's computed totals can never disagree with its rows.
+     *  `'independent'` leaves the child exactly as it is today. */
+    childWrites?: 'nested-only' | 'independent';
+  })[];
+  /**
+   * Fields the SERVER fills, from a `compute<Model><Field>` seam.
+   *
+   * They stay real columns — so `?sort=` and `/summary`'s `sum`/`avg` keep
+   * working — but are stripped from `<Model>Create`/`<Model>Update`, so a
+   * client can never post one. Money belongs here: a total the caller supplies
+   * is a trust boundary with nothing on it.
+   */
+  computed?: string[];
 }
 
 export interface ModuleDef {
@@ -194,6 +224,21 @@ const EntityDefSchema = z.strictObject({
     })
     .optional(),
   seams: z.array(z.string()).optional(),
+  children: z
+    .array(
+      z.union([
+        z.string().min(1),
+        z.strictObject({
+          entity: z.string().min(1),
+          via: z.string().min(1).optional(),
+          as: z.string().min(1).optional(),
+          childWrites: z.enum(['nested-only', 'independent']).optional(),
+        }),
+      ]),
+    )
+    .min(1)
+    .optional(),
+  computed: z.array(z.string().min(1)).min(1).optional(),
 });
 
 const NavDefSchema = z.strictObject({
@@ -277,6 +322,123 @@ function isRelationFieldDef(fieldDef: string | Record<string, unknown>): fieldDe
  */
 const SHORTHAND_RE = new RegExp(`^(?:${FIELD_TYPES.join('|')})(?:!(?:unique)?)?\\??(?:=.*)?$`);
 
+// ---------------------------------------------------------------------------
+// children — composition, normalized. The parent owns the write; the child is
+// reachable only through it (unless the def opts out per entity).
+// ---------------------------------------------------------------------------
+
+/** One authored `children` entry after derivation. */
+export interface ChildDef {
+  entity: string;
+  /** The child's relation field pointing at the parent. */
+  via: string;
+  /** That relation's FK column — what the nested payload must NOT carry, since
+   *  the parent supplies it. */
+  viaFk: string;
+  /** Payload key for the nested array. */
+  as: string;
+  childWrites: 'nested-only' | 'independent';
+}
+
+/** `OrderItem` -> `orderItems`. Predictable beats clever; `as` overrides it. */
+function defaultAs(model: string): string {
+  const camel = model.charAt(0).toLowerCase() + model.slice(1);
+  return camel.endsWith('s') ? `${camel}es` : `${camel}s`;
+}
+
+/** The raw field's relation target, or undefined for a non-relation. */
+function relationTargetOf(raw: unknown): string | undefined {
+  if (typeof raw !== 'object' || raw === null) return undefined;
+  const rel = (raw as { relation?: unknown }).relation;
+  return typeof rel === 'string' ? rel : undefined;
+}
+
+/**
+ * Resolves an entity's `children`. `via` is DERIVED from the child's single
+ * relation back to the parent — zero or several is an error, never a guess:
+ * picking the wrong edge would silently write rows onto the wrong parent.
+ */
+export function normalizeChildren(entity: EntityDef, def: ModuleDef): ChildDef[] {
+  return (entity.children ?? []).map((raw) => {
+    const authored = typeof raw === 'string' ? { entity: raw } : raw;
+    const child = def.entities.find((e) => e.model === authored.entity);
+    if (!child) {
+      throw new Error(`${entity.model}.children: "${authored.entity}" is not a model of this def`);
+    }
+
+    const backRefs = Object.entries(child.fields)
+      .filter(([, f]) => relationTargetOf(f) === entity.model)
+      .map(([name]) => name);
+
+    let via = authored.via;
+    if (via) {
+      if (!backRefs.includes(via)) {
+        throw new Error(
+          `${entity.model}.children."${authored.entity}".via: "${via}" is not a relation from ` +
+            `${authored.entity} to ${entity.model} (has: ${backRefs.join(', ') || 'none'})`,
+        );
+      }
+    } else if (backRefs.length === 1) {
+      via = backRefs[0];
+    } else {
+      throw new Error(
+        `${entity.model}.children."${authored.entity}": ${backRefs.length === 0 ? 'no' : `${backRefs.length}`} ` +
+          `relation(s) from ${authored.entity} to ${entity.model} — ` +
+          (backRefs.length === 0
+            ? `add one, or this is not a child`
+            : `name the right one with "via" (${backRefs.join(', ')})`),
+      );
+    }
+
+    return {
+      entity: authored.entity,
+      via,
+      viaFk: `${via}Id`,
+      as: authored.as ?? defaultAs(authored.entity),
+      childWrites: authored.childWrites ?? 'nested-only',
+    };
+  });
+}
+
+/** Parent model -> its resolved children, for every entity declaring any. */
+export function childrenOf(def: ModuleDef): Map<string, ChildDef[]> {
+  return new Map(
+    def.entities.filter((e) => (e.children ?? []).length > 0).map((e) => [e.model, normalizeChildren(e, def)]),
+  );
+}
+
+/** Is this model written only through a parent? Its own write routes are then
+ *  not emitted, so the parent's computed totals cannot drift from its rows. */
+export function isNestedOnlyChild(model: string, def: ModuleDef): boolean {
+  for (const kids of childrenOf(def).values()) {
+    if (kids.some((k) => k.entity === model && k.childWrites === 'nested-only')) return true;
+  }
+  return false;
+}
+
+/**
+ * Non-fatal def warnings, for `gen`'s existing `warned` channel.
+ *
+ * `validateDef` throws, and this case must not fail the run: the def asked for
+ * `'independent'` deliberately. It still gets said out loud on every generate,
+ * because the failure it invites is silent.
+ */
+export function collectDefWarnings(def: ModuleDef): string[] {
+  const out: string[] = [];
+  for (const parent of def.entities) {
+    const computed = parent.computed ?? [];
+    if (computed.length === 0) continue;
+    for (const child of normalizeChildren(parent, def)) {
+      if (child.childWrites !== 'independent') continue;
+      out.push(
+        `${child.entity} is childWrites:'independent' while ${parent.model} computes ${computed.join(', ')} — ` +
+          `writing a ${child.entity} directly leaves those values stale`,
+      );
+    }
+  }
+  return out;
+}
+
 /**
  * `ModuleDefSchema.parse` (structural) plus the cross-field checks the
  * schema can't express on its own:
@@ -317,6 +479,22 @@ export function validateDef(def: ModuleDef): void {
         }
       });
     });
+
+    // A computed field must exist, and must not be asked of a form: the
+    // server fills it, so a form control could never supply one.
+    for (const name of entity.computed ?? []) {
+      if (!fieldNames.has(name)) {
+        throw new Error(
+          `${entityPath}.computed: "${name}" is not a field of ${entityPath} (model "${entity.model}"); ` +
+            `known fields: ${[...fieldNames].join(', ') || '(none)'}`,
+        );
+      }
+      if ((entity.ui?.form ?? []).includes(name)) {
+        throw new Error(
+          `${entityPath}.ui.form: "${name}" is computed — the server fills it, so a form field could never supply it`,
+        );
+      }
+    }
 
     // ui.dateField names a real date/datetime field — a `?from`/`?to` range
     // over anything else compiles and then filters on the wrong column.
@@ -416,4 +594,53 @@ export function validateDef(def: ModuleDef): void {
       }
     }
   });
+
+  validateChildren(def);
+}
+
+/**
+ * Cross-entity composition rules. Separate from the per-entity loop above
+ * because every one of these needs the whole def in view.
+ */
+function validateChildren(def: ModuleDef): void {
+  const claimedBy = new Map<string, string>();
+
+  for (const parent of def.entities) {
+    // Resolves `via`/`as` and throws on an unresolvable or ambiguous edge.
+    for (const child of normalizeChildren(parent, def)) {
+      const prior = claimedBy.get(child.entity);
+      if (prior) {
+        throw new Error(
+          `"${child.entity}" is claimed as a child by both ${prior} and ${parent.model} — a row belongs to one parent`,
+        );
+      }
+      claimedBy.set(child.entity, parent.model);
+
+      if (child.childWrites !== 'nested-only') continue;
+
+      const childEntity = def.entities.find((e) => e.model === child.entity) as EntityDef;
+      const writeOps = (['create', 'update', 'delete'] as const).filter((op) => childEntity.api?.[op] !== undefined);
+      if (writeOps.length > 0) {
+        throw new Error(
+          `"${child.entity}" declares api.${writeOps.join('/')} but is a nested-only child of ${parent.model} — ` +
+            `remove them, or set childWrites:'independent'`,
+        );
+      }
+
+      // Replace-all update deletes and recreates the child rows, so their ids
+      // are not stable. An FK from anywhere else would break on a routine
+      // parent edit — with referential actions deciding how loudly.
+      for (const other of def.entities) {
+        if (other.model === child.entity) continue;
+        for (const [fieldName, raw] of Object.entries(other.fields)) {
+          if (relationTargetOf(raw) !== child.entity) continue;
+          throw new Error(
+            `${other.model}.${fieldName} points at "${child.entity}", a nested-only child of ${parent.model}. ` +
+              `Its rows are deleted and recreated on every parent update, so that reference would break. ` +
+              `Point at ${parent.model} instead, or set childWrites:'independent'`,
+          );
+        }
+      }
+    }
+  }
 }
