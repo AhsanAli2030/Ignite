@@ -33,7 +33,11 @@ export const uber: ModuleDef = {
         list: ['name', 'email', 'phone', 'status', 'isVerified', 'totalTrips', 'averageRating'],
         form: ['name', 'email', 'phone', 'licenseNumber', 'licenseExpiry', 'vehicleModel', 'vehicleYear', 'licensePlate', 'status', 'isVerified'],
       },
-      seams: ['statusBadge', 'verificationStatus'],
+      // Only `<field>Label` seams have a generated call site (emit/web.ts's
+      // labelSeamsByField wires them into that field's column); the old
+      // `statusBadge`/`verificationStatus` names produced unwired stubs.
+      // `isVerified` needs none — booleans already render as a badge.
+      seams: ['statusLabel'],
     },
     {
       model: 'Trip',
@@ -68,7 +72,8 @@ export const uber: ModuleDef = {
         list: ['pickupLocation', 'dropoffLocation', 'estimatedFareCents', 'requestedAt', 'driver'],
         form: ['pickupLocation', 'pickupLatitude', 'pickupLongitude', 'dropoffLocation', 'dropoffLatitude', 'dropoffLongitude', 'estimatedFareCents', 'requestedAt', 'driver'],
       },
-      seams: ['tripDuration'],
+      // No seam: the workflow's generated `state` badge column already carries
+      // the live-board signal, and duration is derivable from the stamps.
     },
     {
       model: 'Promotion',

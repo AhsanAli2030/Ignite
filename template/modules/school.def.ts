@@ -86,7 +86,12 @@ export const school: ModuleDef = {
         list: ['name', 'code', 'subject', 'gradeLevel', 'capacity', 'teacher', 'status'],
         form: ['name', 'code', 'subject', 'gradeLevel', 'capacity', 'room', 'schedule', 'status', 'teacher'],
       },
-      seams: ['enrollmentCount'],
+      // Was `enrollmentCount`, which matched no field and so scaffolded a stub
+      // with no generated call site — `<field>Label` is the only wired seam
+      // shape. A live enrollment count needs an aggregate on the list DTO,
+      // which the generator does not emit; the capacity check that count was
+      // reaching for now lives server-side in enrollmentFlow's guardAccept.
+      seams: ['gradeLevelLabel'],
     },
     {
       model: 'Enrollment',
@@ -95,7 +100,9 @@ export const school: ModuleDef = {
       fields: {
         enrollmentDate: 'date',
         grade: 'string?',
-        status: { values: ['ENROLLED', 'DROPPED', 'COMPLETED'] },
+        // Enrollment lifecycle is a WORKFLOW (school.workflow.json's
+        // enrollmentFlow) — the generated `state` column replaces the old
+        // authored status enum and adds the APPLIED step the enum never had.
         student: { relation: 'Student', onDelete: 'Cascade' },
         class: { relation: 'Class', onDelete: 'Cascade' },
       },
@@ -107,8 +114,8 @@ export const school: ModuleDef = {
         delete: 'ADMIN',
       },
       ui: {
-        list: ['enrollmentDate', 'student', 'class', 'grade', 'status'],
-        form: ['enrollmentDate', 'student', 'class', 'grade', 'status'],
+        list: ['enrollmentDate', 'student', 'class', 'grade'],
+        form: ['enrollmentDate', 'student', 'class', 'grade'],
       },
     },
     {

@@ -191,9 +191,8 @@ export const delivery: ModuleDef = {
       fields: {
         orderNumber: 'string!unique',
         placedAt: 'datetime',
-        status: {
-          values: ['PLACED', 'ACCEPTED', 'PREPARING', 'AWAITING_COURIER', 'ON_THE_WAY', 'DELIVERED', 'CANCELLED'],
-        },
+        // The order is a WORKFLOW (delivery.workflow.json's orderFlow) — the
+        // generated `state` column replaces the old authored status enum.
         subtotalCents: 'money',
         deliveryFeeCents: 'money',
         discountCents: 'money=0',
@@ -205,13 +204,12 @@ export const delivery: ModuleDef = {
       },
       api: { list: 'ADMIN', detail: 'ADMIN', create: 'ADMIN', update: 'ADMIN', delete: 'ADMIN' },
       ui: {
-        list: ['orderNumber', 'placedAt', 'diner', 'vendor', 'totalCents', 'status'],
+        list: ['orderNumber', 'placedAt', 'diner', 'vendor', 'totalCents'],
         form: [
           'orderNumber',
           'diner',
           'vendor',
           'placedAt',
-          'status',
           'subtotalCents',
           'deliveryFeeCents',
           'discountCents',
@@ -220,7 +218,8 @@ export const delivery: ModuleDef = {
           'note',
         ],
       },
-      seams: ['statusLabel'],
+      // `statusLabel` retired with the status enum — orderFlow's generated
+      // `state` badge column replaces it.
     },
     {
       model: 'DeliveryOrderItem',
@@ -249,14 +248,15 @@ export const delivery: ModuleDef = {
         deliveredAt: 'datetime?',
         distanceMetres: 'int',
         tipCents: 'money=0',
-        status: { values: ['ASSIGNED', 'HEADING_TO_VENDOR', 'PICKED_UP', 'DELIVERED', 'FAILED'] },
+        // The courier run is a WORKFLOW (delivery.workflow.json's courierRun) —
+        // the generated `state` column replaces the old authored status enum.
         failureReason: 'string?',
         order: { relation: 'DeliveryOrder', onDelete: 'Cascade' },
         courier: { relation: 'Courier', onDelete: 'Restrict' },
       },
       api: { list: 'ADMIN', detail: 'ADMIN', create: 'ADMIN', update: 'ADMIN', delete: 'ADMIN' },
       ui: {
-        list: ['order', 'courier', 'assignedAt', 'deliveredAt', 'distanceMetres', 'status'],
+        list: ['order', 'courier', 'assignedAt', 'deliveredAt', 'distanceMetres'],
         form: [
           'order',
           'courier',
@@ -265,11 +265,11 @@ export const delivery: ModuleDef = {
           'deliveredAt',
           'distanceMetres',
           'tipCents',
-          'status',
           'failureReason',
         ],
       },
-      seams: ['statusLabel'],
+      // `statusLabel` retired with the status enum — courierRun's generated
+      // `state` badge column replaces it.
     },
     {
       model: 'VendorReview',

@@ -213,7 +213,10 @@ export const amazonstore: ModuleDef = {
       },
       // An order is written WITH its lines, in one transaction — see
       // docs/superpowers/specs/2026-08-03-nested-writes-and-computed-fields-design.md.
-      children: [{ entity: 'OrderItem', as: 'items' }],
+      // `rowTotal` is display only — the form multiplies two values the user
+      // just typed. The stored `lineTotalCents` still comes from the server
+      // seam, which is free to price differently.
+      children: [{ entity: 'OrderItem', as: 'items', rowTotal: ['quantity', 'unitPriceCents'] }],
       // `totalCents` is the money the customer is charged, so it is never
       // taken from the request: `computeOrderTotalCents` derives it from the
       // resolved lines plus shipping and tax. `subtotalCents` stays authored

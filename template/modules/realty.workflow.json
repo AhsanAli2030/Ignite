@@ -1,0 +1,74 @@
+{
+  "workflows": [
+    {
+      "name": "offerFlow",
+      "subject": "Offer",
+      "initial": "SUBMITTED",
+      "states": ["SUBMITTED", "ACCEPTED", "REJECTED", "WITHDRAWN", "EXPIRED"],
+      "final": ["ACCEPTED", "REJECTED", "WITHDRAWN", "EXPIRED"],
+      "transitions": [
+        {
+          "action": "accept",
+          "from": "SUBMITTED",
+          "to": "ACCEPTED",
+          "roles": "ADMIN",
+          "guard": "Refuse unless financing is approved, and refuse outright if this property already has an accepted offer.",
+          "effect": "Move the property to UNDER_OFFER, and reject every other live offer on it so the pipeline cannot show two winners."
+        },
+        {
+          "action": "reject",
+          "from": "SUBMITTED",
+          "to": "REJECTED",
+          "roles": "ADMIN",
+          "guard": "Require a note — the agent has to be able to tell the buyer why."
+        },
+        {
+          "action": "withdraw",
+          "from": "SUBMITTED",
+          "to": "WITHDRAWN",
+          "roles": "ADMIN"
+        },
+        {
+          "action": "expire",
+          "from": "SUBMITTED",
+          "to": "EXPIRED",
+          "roles": "ADMIN",
+          "guard": "Refuse unless the offer carries an expiresOn date that has actually passed."
+        }
+      ]
+    }
+  ],
+  "views": [
+    {
+      "route": "pipeline",
+      "nav": { "label": "Pipeline" },
+      "variants": [
+        {
+          "roles": "ADMIN",
+          "blocks": [
+            { "type": "stats", "workflow": "offerFlow" },
+            {
+              "type": "table",
+              "entity": "Offer",
+              "title": "Live offers",
+              "filter": { "state": ["SUBMITTED"] }
+            },
+            {
+              "type": "cards",
+              "entity": "Property",
+              "title": "Listings",
+              "titleField": "title",
+              "fields": ["city", "propertyType", "listingType", "priceCents", "bedrooms", "agent"]
+            },
+            {
+              "type": "table",
+              "entity": "Viewing",
+              "title": "Upcoming viewings",
+              "fields": ["scheduledAt", "property", "client", "agent", "status"]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

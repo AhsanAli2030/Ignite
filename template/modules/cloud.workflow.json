@@ -1,0 +1,73 @@
+{
+  "workflows": [
+    {
+      "name": "instanceLifecycle",
+      "subject": "Instance",
+      "initial": "PENDING",
+      "states": ["PENDING", "RUNNING", "STOPPING", "STOPPED", "TERMINATED"],
+      "final": ["TERMINATED"],
+      "transitions": [
+        {
+          "action": "start",
+          "from": ["PENDING", "STOPPED"],
+          "to": "RUNNING",
+          "roles": "ADMIN",
+          "guard": "Refuse to start an instance whose owning account is not ACTIVE — a suspended account must not accrue new compute."
+        },
+        {
+          "action": "stop",
+          "from": "RUNNING",
+          "to": "STOPPING",
+          "roles": "ADMIN"
+        },
+        {
+          "action": "confirmStopped",
+          "from": "STOPPING",
+          "to": "STOPPED",
+          "roles": "ADMIN"
+        },
+        {
+          "action": "terminate",
+          "from": ["PENDING", "STOPPED"],
+          "to": "TERMINATED",
+          "roles": "ADMIN",
+          "guard": "Require a note — termination is irreversible and someone has to own the decision.",
+          "effect": "Detach every volume still attached to this instance and return it to AVAILABLE, so the storage outlives the compute instead of being orphaned IN_USE."
+        }
+      ]
+    }
+  ],
+  "views": [
+    {
+      "route": "console",
+      "nav": { "label": "Console" },
+      "variants": [
+        {
+          "roles": "ADMIN",
+          "blocks": [
+            { "type": "stats", "workflow": "instanceLifecycle" },
+            {
+              "type": "table",
+              "entity": "Instance",
+              "title": "Running fleet",
+              "filter": { "state": ["RUNNING"] }
+            },
+            {
+              "type": "table",
+              "entity": "Instance",
+              "title": "Idle — stopped but still billing for storage",
+              "filter": { "state": ["STOPPED"] }
+            },
+            {
+              "type": "cards",
+              "entity": "Bucket",
+              "title": "Buckets",
+              "titleField": "name",
+              "fields": ["region", "storageClass", "sizeGib", "publicAccess", "account"]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

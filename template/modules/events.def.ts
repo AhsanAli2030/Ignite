@@ -18,12 +18,14 @@ export const events: ModuleDef = {
         location: 'string',
         startsOn: 'date', // ← the unexercised type: DateTime @db.Date
         capacity: 'int',
-        published: 'boolean=true',
+        // Publication is a WORKFLOW (events.workflow.json's eventLifecycle) —
+        // the generated `state` column replaces the old authored `published`
+        // boolean, which could not express "cancelled" or "already ran".
       },
       api: { list: 'public', detail: 'public', create: 'ADMIN', update: 'ADMIN', delete: 'ADMIN' },
       ui: {
-        list: ['title', 'location', 'startsOn', 'capacity', 'published'],
-        form: ['title', 'location', 'startsOn', 'capacity', 'published'],
+        list: ['title', 'location', 'startsOn', 'capacity'],
+        form: ['title', 'location', 'startsOn', 'capacity'],
       },
     },
   ],

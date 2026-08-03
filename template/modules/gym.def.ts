@@ -124,12 +124,13 @@ export const gym: ModuleDef = {
         durationMinutes: 'int',
         capacity: 'int',
         room: 'string?',
-        status: { values: ['SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'] },
+        // Class lifecycle is a WORKFLOW (gym.workflow.json's classSchedule) —
+        // the generated `state` column replaces the old authored status enum.
         trainer: { relation: 'Trainer', onDelete: 'Restrict' },
       },
       api: { list: 'ADMIN', detail: 'ADMIN', create: 'ADMIN', update: 'ADMIN', delete: 'ADMIN' },
       ui: {
-        list: ['name', 'category', 'trainer', 'startsAt', 'durationMinutes', 'capacity', 'status'],
+        list: ['name', 'category', 'trainer', 'startsAt', 'durationMinutes', 'capacity'],
         form: [
           'name',
           'description',
@@ -139,10 +140,13 @@ export const gym: ModuleDef = {
           'durationMinutes',
           'capacity',
           'room',
-          'status',
         ],
       },
-      seams: ['spotsRemaining'],
+      // Was `spotsRemaining`, which matched no field and so scaffolded a stub
+      // with no generated call site — `<field>Label` is the only wired seam
+      // shape. Free capacity needs a booking COUNT on the list DTO, which the
+      // generator does not emit; the category badge is what can be earned here.
+      seams: ['categoryLabel'],
     },
     {
       model: 'Booking',
@@ -150,14 +154,15 @@ export const gym: ModuleDef = {
       audit: false,
       fields: {
         bookedAt: 'datetime=now',
-        status: { values: ['BOOKED', 'ATTENDED', 'NO_SHOW', 'CANCELLED'] },
+        // Attendance is a WORKFLOW (gym.workflow.json's bookingFlow) — the
+        // generated `state` column replaces the old authored status enum.
         member: { relation: 'Member', onDelete: 'Cascade' },
         gymClass: { relation: 'GymClass', onDelete: 'Cascade' },
       },
       api: { list: 'ADMIN', detail: 'ADMIN', create: 'ADMIN', update: 'ADMIN', delete: 'ADMIN' },
       ui: {
-        list: ['member', 'gymClass', 'bookedAt', 'status'],
-        form: ['member', 'gymClass', 'bookedAt', 'status'],
+        list: ['member', 'gymClass', 'bookedAt'],
+        form: ['member', 'gymClass', 'bookedAt'],
       },
     },
   ],

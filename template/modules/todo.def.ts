@@ -48,7 +48,10 @@ export const todo: ModuleDef = {
         title: 'string',
         notes: 'text?',
         list: { relation: 'TodoList', onDelete: 'Cascade' },
-        status: { values: ['TODO', 'IN_PROGRESS', 'BLOCKED', 'DONE', 'CANCELLED'] },
+        // Task lifecycle is a WORKFLOW (todo.workflow.json's todoLifecycle) —
+        // the generated `state` column replaces the old authored status enum,
+        // and with it come the legal-transitions menu, the history dialog and
+        // the `completedAt` stamping that a bare enum could never enforce.
         priority: { values: ['LOW', 'MEDIUM', 'HIGH', 'URGENT'] },
         dueDate: 'date?',
         completedAt: 'datetime?',
@@ -65,12 +68,11 @@ export const todo: ModuleDef = {
         delete: 'ADMIN',
       },
       ui: {
-        list: ['title', 'list', 'status', 'priority', 'dueDate', 'assigneeName'],
+        list: ['title', 'list', 'priority', 'dueDate', 'assigneeName'],
         form: [
           'title',
           'notes',
           'list',
-          'status',
           'priority',
           'dueDate',
           'assigneeName',
@@ -78,7 +80,10 @@ export const todo: ModuleDef = {
           'completedAt',
         ],
       },
-      seams: ['statusLabel', 'dueDateLabel'],
+      // `statusLabel` retired with the status enum — the workflow's generated
+      // `state` badge column replaces it. `<field>Label` is the only seam name
+      // with a generated call site, so `dueDate` is the one left.
+      seams: ['dueDateLabel'],
     },
   ],
   nav: {

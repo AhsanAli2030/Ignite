@@ -47,7 +47,11 @@ export const restaurant: ModuleDef = {
           'isAvailable',
         ],
       },
-      seams: ['dietaryBadges'],
+      // Was `dietaryBadges`, which named no field — `<field>Label` is the only
+      // wired seam shape, so it scaffolded a stub with no generated call site.
+      // The dietary flags are three separate booleans with their own columns;
+      // `category` is the field a menu actually needs collapsing into a badge.
+      seams: ['categoryLabel'],
     },
     {
       model: 'DiningTable',
@@ -107,13 +111,15 @@ export const restaurant: ModuleDef = {
         guestEmail: 'string?',
         partySize: 'int',
         reservedFor: 'datetime',
-        status: { values: ['PENDING', 'CONFIRMED', 'SEATED', 'COMPLETED', 'CANCELLED', 'NO_SHOW'] },
+        // The booking lifecycle is a WORKFLOW (restaurant.workflow.json's
+        // reservationFlow) — the generated `state` column replaces the old
+        // authored status enum and now settles the table alongside it.
         specialRequests: 'text?',
         diningTable: { relation: 'DiningTable', onDelete: 'Restrict' },
       },
       api: { list: 'ADMIN', detail: 'ADMIN', create: 'ADMIN', update: 'ADMIN', delete: 'ADMIN' },
       ui: {
-        list: ['reservedFor', 'guestName', 'partySize', 'diningTable', 'status'],
+        list: ['reservedFor', 'guestName', 'partySize', 'diningTable'],
         form: [
           'guestName',
           'guestPhone',
@@ -121,7 +127,6 @@ export const restaurant: ModuleDef = {
           'partySize',
           'reservedFor',
           'diningTable',
-          'status',
           'specialRequests',
         ],
       },
@@ -134,7 +139,9 @@ export const restaurant: ModuleDef = {
         orderNumber: 'string!unique',
         placedAt: 'datetime=now',
         orderType: { values: ['DINE_IN', 'TAKEAWAY', 'DELIVERY'] },
-        status: { values: ['OPEN', 'IN_KITCHEN', 'SERVED', 'PAID', 'CANCELLED'] },
+        // The ticket lifecycle is a WORKFLOW (restaurant.workflow.json's
+        // orderFlow) — the generated `state` column replaces the old authored
+        // status enum and drives the order's LINES with it.
         totalCents: 'money',
         notes: 'text?',
         // SetNull: a takeaway or delivery order has no table, and the FK must be
@@ -144,8 +151,8 @@ export const restaurant: ModuleDef = {
       },
       api: { list: 'ADMIN', detail: 'ADMIN', create: 'ADMIN', update: 'ADMIN', delete: 'ADMIN' },
       ui: {
-        list: ['orderNumber', 'placedAt', 'orderType', 'diningTable', 'server', 'totalCents', 'status'],
-        form: ['orderNumber', 'placedAt', 'orderType', 'diningTable', 'server', 'totalCents', 'status', 'notes'],
+        list: ['orderNumber', 'placedAt', 'orderType', 'diningTable', 'server', 'totalCents'],
+        form: ['orderNumber', 'placedAt', 'orderType', 'diningTable', 'server', 'totalCents', 'notes'],
       },
     },
     {

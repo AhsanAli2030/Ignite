@@ -1,0 +1,122 @@
+{
+  "workflows": [
+    {
+      "name": "reservationFlow",
+      "subject": "Reservation",
+      "initial": "PENDING",
+      "states": ["PENDING", "CONFIRMED", "SEATED", "COMPLETED", "CANCELLED", "NO_SHOW"],
+      "final": ["COMPLETED", "CANCELLED", "NO_SHOW"],
+      "transitions": [
+        {
+          "action": "confirm",
+          "from": "PENDING",
+          "to": "CONFIRMED",
+          "roles": "ADMIN",
+          "guard": "Refuse when the party is larger than the assigned table seats, and refuse when that table already has another confirmed or seated reservation within two hours of this one."
+        },
+        {
+          "action": "seat",
+          "from": "CONFIRMED",
+          "to": "SEATED",
+          "roles": "ADMIN",
+          "guard": "Refuse to seat more than 30 minutes before reservedFor.",
+          "effect": "Mark the assigned table OCCUPIED."
+        },
+        {
+          "action": "complete",
+          "from": "SEATED",
+          "to": "COMPLETED",
+          "roles": "ADMIN",
+          "effect": "Release the table back to AVAILABLE."
+        },
+        {
+          "action": "cancel",
+          "from": ["PENDING", "CONFIRMED"],
+          "to": "CANCELLED",
+          "roles": "ADMIN",
+          "guard": "Require a note with the cancellation reason."
+        },
+        {
+          "action": "markNoShow",
+          "from": "CONFIRMED",
+          "to": "NO_SHOW",
+          "roles": "ADMIN",
+          "guard": "Refuse before reservedFor plus a 20-minute grace period."
+        }
+      ]
+    },
+    {
+      "name": "orderFlow",
+      "subject": "FoodOrder",
+      "initial": "OPEN",
+      "states": ["OPEN", "IN_KITCHEN", "SERVED", "PAID", "CANCELLED"],
+      "final": ["PAID", "CANCELLED"],
+      "transitions": [
+        {
+          "action": "sendToKitchen",
+          "from": "OPEN",
+          "to": "IN_KITCHEN",
+          "roles": "ADMIN",
+          "guard": "Refuse to fire an order with no lines on it.",
+          "effect": "Move every ORDERED line to PREPARING."
+        },
+        {
+          "action": "serve",
+          "from": "IN_KITCHEN",
+          "to": "SERVED",
+          "roles": "ADMIN",
+          "effect": "Mark every line that is not cancelled as SERVED."
+        },
+        {
+          "action": "settle",
+          "from": "SERVED",
+          "to": "PAID",
+          "roles": "ADMIN",
+          "effect": "Recompute totalCents from the order's own non-cancelled lines, so the bill matches what actually left the kitchen."
+        },
+        {
+          "action": "cancel",
+          "from": ["OPEN", "IN_KITCHEN"],
+          "to": "CANCELLED",
+          "roles": "ADMIN",
+          "guard": "Require a note with the reason.",
+          "effect": "Cancel every line on the order."
+        }
+      ]
+    }
+  ],
+  "views": [
+    {
+      "route": "service",
+      "nav": { "label": "Service" },
+      "variants": [
+        {
+          "roles": "ADMIN",
+          "blocks": [
+            { "type": "stats", "workflow": "reservationFlow", "title": "Reservations" },
+            { "type": "stats", "workflow": "orderFlow", "title": "Orders" },
+            {
+              "type": "table",
+              "entity": "Reservation",
+              "title": "Arriving — to confirm",
+              "filter": { "state": ["PENDING"] }
+            },
+            {
+              "type": "table",
+              "entity": "FoodOrder",
+              "title": "In the kitchen",
+              "filter": { "state": ["IN_KITCHEN"] }
+            },
+            {
+              "type": "cards",
+              "entity": "DiningTable",
+              "title": "Floor",
+              "titleField": "tableNumber",
+              "fields": ["zone", "seats", "status"]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

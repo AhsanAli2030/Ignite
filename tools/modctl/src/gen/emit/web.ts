@@ -242,10 +242,15 @@ function renderEntitySchemaBlock(
   // seeds it on create).
   const workflowLines = workflowStates ? [`state: z.enum(${JSON.stringify(workflowStates)})`] : [];
 
+  // Response-only: a parent returns its children, so an edit form can render
+  // what a replace-all write is about to replace.
+  const childLines = children.map((c) => `${c.as}: z.array(${c.entity}).optional()`);
+
   const fullLines = [
     'id: z.string()',
     ...fieldLines,
     ...relationLines,
+    ...childLines,
     ...workflowLines,
     ...(entity.audit ? ['createdById: z.string().nullish()', 'updatedById: z.string().nullish()'] : []),
     'createdAt: z.coerce.date()',
@@ -1074,13 +1079,23 @@ function defaultLiteral(nf: NormalizedField): string {
 /** One `<FormField>` block per field type, wired to the *real* shadcn
  *  components (not `fieldRegistry[type].formControl`'s literal fragment —
  *  see file header). */
-function renderFormFieldBlock(nf: NormalizedField): string {
+/**
+ * The `name=` a `<FormField>` binds to. A row inside a field array addresses
+ * `items.0.quantity`, which must be an emitted TEMPLATE LITERAL because the
+ * index is a runtime value: `name={`items.${index}.quantity`}`.
+ */
+function formFieldName(nf: NormalizedField, arrayName?: string): string {
+  const key = dataFieldKey(nf);
+  return arrayName === undefined ? `"${key}"` : '{`' + arrayName + '.${index}.' + key + '`}';
+}
+
+function renderFormFieldBlock(nf: NormalizedField, arrayName?: string): string {
   const fieldLabel = label(nf.name);
 
   switch (nf.type) {
     case 'string':
       return (
-        `              <FormField control={form.control} name="${nf.name}" render={({ field }) => (\n` +
+        `              <FormField control={form.control} name=${formFieldName(nf, arrayName)} render={({ field }) => (\n` +
         `                <FormItem>\n` +
         `                  <FormLabel>${fieldLabel}</FormLabel>\n` +
         `                  <FormControl><Input {...field} value={field.value ?? ''} /></FormControl>\n` +
@@ -1090,7 +1105,7 @@ function renderFormFieldBlock(nf: NormalizedField): string {
       );
     case 'text':
       return (
-        `              <FormField control={form.control} name="${nf.name}" render={({ field }) => (\n` +
+        `              <FormField control={form.control} name=${formFieldName(nf, arrayName)} render={({ field }) => (\n` +
         `                <FormItem className="col-span-2">\n` +
         `                  <FormLabel>${fieldLabel}</FormLabel>\n` +
         `                  <FormControl><Textarea {...field} value={field.value ?? ''} /></FormControl>\n` +
@@ -1100,7 +1115,7 @@ function renderFormFieldBlock(nf: NormalizedField): string {
       );
     case 'int':
       return (
-        `              <FormField control={form.control} name="${nf.name}" render={({ field }) => (\n` +
+        `              <FormField control={form.control} name=${formFieldName(nf, arrayName)} render={({ field }) => (\n` +
         `                <FormItem>\n` +
         `                  <FormLabel>${fieldLabel}</FormLabel>\n` +
         `                  <FormControl>\n` +
@@ -1112,7 +1127,7 @@ function renderFormFieldBlock(nf: NormalizedField): string {
       );
     case 'money':
       return (
-        `              <FormField control={form.control} name="${nf.name}" render={({ field }) => (\n` +
+        `              <FormField control={form.control} name=${formFieldName(nf, arrayName)} render={({ field }) => (\n` +
         `                <FormItem>\n` +
         `                  <FormLabel>${fieldLabel}</FormLabel>\n` +
         `                  <FormControl>\n` +
@@ -1124,7 +1139,7 @@ function renderFormFieldBlock(nf: NormalizedField): string {
       );
     case 'boolean':
       return (
-        `              <FormField control={form.control} name="${nf.name}" render={({ field }) => (\n` +
+        `              <FormField control={form.control} name=${formFieldName(nf, arrayName)} render={({ field }) => (\n` +
         `                <FormItem className="col-span-2 flex flex-row items-center justify-between rounded-md border p-3">\n` +
         `                  <FormLabel className="!mt-0">${fieldLabel}</FormLabel>\n` +
         `                  <FormControl><Switch checked={field.value ?? false} onCheckedChange={field.onChange} /></FormControl>\n` +
@@ -1133,7 +1148,7 @@ function renderFormFieldBlock(nf: NormalizedField): string {
       );
     case 'date':
       return (
-        `              <FormField control={form.control} name="${nf.name}" render={({ field }) => (\n` +
+        `              <FormField control={form.control} name=${formFieldName(nf, arrayName)} render={({ field }) => (\n` +
         `                <FormItem>\n` +
         `                  <FormLabel>${fieldLabel}</FormLabel>\n` +
         `                  <FormControl><Input type="date" {...field} value={field.value ?? ''} /></FormControl>\n` +
@@ -1143,7 +1158,7 @@ function renderFormFieldBlock(nf: NormalizedField): string {
       );
     case 'datetime':
       return (
-        `              <FormField control={form.control} name="${nf.name}" render={({ field }) => (\n` +
+        `              <FormField control={form.control} name=${formFieldName(nf, arrayName)} render={({ field }) => (\n` +
         `                <FormItem>\n` +
         `                  <FormLabel>${fieldLabel}</FormLabel>\n` +
         `                  <FormControl><Input type="datetime-local" {...field} value={field.value ?? ''} /></FormControl>\n` +
@@ -1153,7 +1168,7 @@ function renderFormFieldBlock(nf: NormalizedField): string {
       );
     case 'time':
       return (
-        `              <FormField control={form.control} name="${nf.name}" render={({ field }) => (\n` +
+        `              <FormField control={form.control} name=${formFieldName(nf, arrayName)} render={({ field }) => (\n` +
         `                <FormItem>\n` +
         `                  <FormLabel>${fieldLabel}</FormLabel>\n` +
         `                  <FormControl><Input type="time" {...field} value={field.value ?? ''} /></FormControl>\n` +
@@ -1170,7 +1185,7 @@ function renderFormFieldBlock(nf: NormalizedField): string {
         )
         .join('\n');
       return (
-        `              <FormField control={form.control} name="${nf.name}" render={({ field }) => (\n` +
+        `              <FormField control={form.control} name=${formFieldName(nf, arrayName)} render={({ field }) => (\n` +
         `                <FormItem>\n` +
         `                  <FormLabel>${fieldLabel}</FormLabel>\n` +
         `                  <Select onValueChange={field.onChange} value={field.value}>\n` +
@@ -1185,7 +1200,7 @@ function renderFormFieldBlock(nf: NormalizedField): string {
     case 'relation': {
       const optionsVar = `${lowerFirst(nf.relation ?? '')}Options`;
       return (
-        `              <FormField control={form.control} name="${nf.name}Id" render={({ field }) => (\n` +
+        `              <FormField control={form.control} name=${formFieldName(nf, arrayName)} render={({ field }) => (\n` +
         `                <FormItem className="col-span-2">\n` +
         `                  <FormLabel>${fieldLabel}</FormLabel>\n` +
         `                  <Combobox\n` +
@@ -1203,7 +1218,57 @@ function renderFormFieldBlock(nf: NormalizedField): string {
   }
 }
 
-function emitForm(def: ModuleDef, entity: EntityDef, fields: NormalizedField[], formVariants: UiVariant[] = []): EmitFile {
+/**
+ * One `<LineItemsField>` per declared child: the repeater comes from the
+ * reviewed chassis component, the per-row FIELDS from this emitter (only it
+ * knows the child's field types). The child's own parent-FK is excluded —
+ * the nested payload omits it, since the parent supplies it.
+ */
+function renderLineItemsBlock(def: ModuleDef, child: ChildDef, labels: Map<string, RelationLabel>): string {
+  const childEntity = def.entities.find((e) => e.model === child.entity) as EntityDef;
+  const childFields = normalizeEntityFields(childEntity, labels);
+  const byName = new Map(childFields.map((nf) => [nf.name, nf]));
+  const computed = new Set(childEntity.computed ?? []);
+  const rowFields = (childEntity.ui?.form ?? [])
+    .map((n) => byName.get(n))
+    .filter((nf): nf is NormalizedField => !!nf && nf.name !== child.via && !computed.has(nf.name));
+
+  const newRow = `{ ${rowFields.map((nf) => `${dataFieldKey(nf)}: ${defaultLiteral(nf)}`).join(', ')} }`;
+  const rowBlocks = rowFields.map((nf) => renderLineRowField(nf, child.as)).join('\n');
+
+  return (
+    `              <LineItemsField\n` +
+    `                control={form.control}\n` +
+    `                name="${child.as}"\n` +
+    `                label="${pluralize(label(child.entity))}"\n` +
+    `                addLabel="Add ${label(child.entity).toLowerCase()}"\n` +
+    `                emptyMessage="No ${pluralize(label(child.entity).toLowerCase())} yet."\n` +
+    `                newRow={${newRow}}\n` +
+    (child.rowTotal?.length ? `                rowTotal={[${child.rowTotal.map((f) => `'${f}'`).join(', ')}]}\n` : '') +
+    `                renderRow={(index) => (\n` +
+    `                  <>\n` +
+    `${rowBlocks}\n` +
+    `                  </>\n` +
+    `                )}\n` +
+    `              />`
+  );
+}
+
+/** A row field is the standard block, re-indented for its deeper nesting. */
+function renderLineRowField(nf: NormalizedField, arrayName: string): string {
+  return renderFormFieldBlock(nf, arrayName)
+    .split('\n')
+    .map((line) => `      ${line}`)
+    .join('\n');
+}
+
+function emitForm(
+  def: ModuleDef,
+  entity: EntityDef,
+  fields: NormalizedField[],
+  formVariants: UiVariant[] = [],
+  children: ChildDef[] = [],
+): EmitFile {
   const model = entity.model;
   const hasFormVariants = formVariants.length > 0;
   // The edited record's prop/param name. `Class` -> `class` is reserved and
@@ -1218,12 +1283,29 @@ function emitForm(def: ModuleDef, entity: EntityDef, fields: NormalizedField[], 
     .filter((nf): nf is NormalizedField => !!nf);
   const relationFields = formFields.filter((nf) => nf.type === 'relation' && nf.relation);
 
-  const usesInput = formFields.some((nf) => (['string', 'int', 'date', 'datetime', 'time'] as const).includes(nf.type as never));
-  const usesTextarea = formFields.some((nf) => nf.type === 'text');
-  const usesMoney = formFields.some((nf) => nf.type === 'money');
-  const usesSwitch = formFields.some((nf) => nf.type === 'boolean');
-  const usesSelect = formFields.some((nf) => nf.type === 'enum');
-  const usesCombobox = relationFields.length > 0;
+  // The children's row fields render inside this same form, so they decide
+  // which controls and which relation-option hooks it needs just as much as
+  // the parent's own fields do.
+  const childRowFields = children.flatMap((c) => {
+    const childEntity = def.entities.find((e) => e.model === c.entity) as EntityDef;
+    const cf = normalizeEntityFields(childEntity, resolveRelationLabels(def));
+    const cByName = new Map(cf.map((nf) => [nf.name, nf]));
+    const computedSet = new Set(childEntity.computed ?? []);
+    return (childEntity.ui?.form ?? [])
+      .map((n) => cByName.get(n))
+      .filter((nf): nf is NormalizedField => !!nf && nf.name !== c.via && !computedSet.has(nf.name));
+  });
+  const childRelationTargets = [
+    ...new Set(childRowFields.filter((nf) => nf.type === 'relation' && nf.relation).map((nf) => nf.relation as string)),
+  ].sort();
+  const allFormFields = [...formFields, ...childRowFields];
+
+  const usesInput = allFormFields.some((nf) => (['string', 'int', 'date', 'datetime', 'time'] as const).includes(nf.type as never));
+  const usesTextarea = allFormFields.some((nf) => nf.type === 'text');
+  const usesMoney = allFormFields.some((nf) => nf.type === 'money');
+  const usesSwitch = allFormFields.some((nf) => nf.type === 'boolean');
+  const usesSelect = allFormFields.some((nf) => nf.type === 'enum');
+  const usesCombobox = relationFields.length > 0 || childRelationTargets.length > 0;
 
   // With form variants, every field wraps in a visibility test — hidden
   // fields still submit their toForm defaults, so the write contract holds.
@@ -1236,9 +1318,18 @@ function emitForm(def: ModuleDef, entity: EntityDef, fields: NormalizedField[], 
     })
     .join('\n\n');
 
-  const optionHookLines = relationFields.map(
-    (nf) => `  const { data: ${lowerFirst(nf.relation as string)}Options = [] } = use${nf.relation}Options();`,
-  );
+  const labels = resolveRelationLabels(def);
+  const childBlocks = children.map((c) => renderLineItemsBlock(def, c, labels)).join('\n\n');
+  const allBlocks = [fieldBlocks, childBlocks].filter(Boolean).join('\n\n');
+
+  const optionHookLines = [
+    ...new Set([
+      ...relationFields.map((nf) => nf.relation as string),
+      ...childRelationTargets,
+    ]),
+  ]
+    .sort()
+    .map((target) => `  const { data: ${lowerFirst(target)}Options = [] } = use${target}Options();`);
 
   const toFormLines = formFields.map((nf) => {
     const key = dataFieldKey(nf);
@@ -1254,6 +1345,21 @@ function emitForm(def: ModuleDef, entity: EntityDef, fields: NormalizedField[], 
     }
     return `    ${key}: ${entityVar}?.${key} ?? ${defaultLiteral(nf)},`;
   });
+
+  // The rows the record already has. Without this the array starts empty and
+  // a save would REPLACE every stored line with nothing — the parent's write
+  // is replace-all, so the form must be shown what it is about to replace.
+  for (const c of children) {
+    const childEntity = def.entities.find((e) => e.model === c.entity) as EntityDef;
+    const cf = normalizeEntityFields(childEntity, resolveRelationLabels(def));
+    const cByName = new Map(cf.map((nf) => [nf.name, nf]));
+    const computedSet = new Set(childEntity.computed ?? []);
+    const rowFields = (childEntity.ui?.form ?? [])
+      .map((n) => cByName.get(n))
+      .filter((nf): nf is NormalizedField => !!nf && nf.name !== c.via && !computedSet.has(nf.name));
+    const picks = rowFields.map((nf) => `${dataFieldKey(nf)}: row.${dataFieldKey(nf)}`).join(', ');
+    toFormLines.push(`    ${c.as}: (${entityVar}?.${c.as} ?? []).map((row) => ({ ${picks} })),`);
+  }
 
   const importLines: string[] = [
     `'use client';`,
@@ -1276,8 +1382,14 @@ function emitForm(def: ModuleDef, entity: EntityDef, fields: NormalizedField[], 
   }
   if (usesCombobox) importLines.push(`import { Combobox } from '@/components/ui/combobox';`);
   if (usesMoney) importLines.push(`import { MoneyInput } from './money';`);
-  if (usesCombobox) {
-    const hookNames = [...new Set(relationFields.map((nf) => `use${nf.relation}Options`))].sort();
+  if (children.length > 0) importLines.push(`import { LineItemsField } from '@/components/form';`);
+  if (usesCombobox || childRelationTargets.length > 0) {
+    const hookNames = [
+      ...new Set([
+        ...relationFields.map((nf) => `use${nf.relation}Options`),
+        ...childRelationTargets.map((t) => `use${t}Options`),
+      ]),
+    ].sort();
     importLines.push(`import { ${hookNames.join(', ')} } from './${def.name}.hooks';`);
   }
   importLines.push(`import { ${model}Create } from './${def.name}.schema';`);
@@ -1338,7 +1450,7 @@ function emitForm(def: ModuleDef, entity: EntityDef, fields: NormalizedField[], 
     `        </DialogHeader>\n\n` +
     `        <Form {...form}>\n` +
     `          <form onSubmit={form.handleSubmit(submit)}>\n` +
-    `            <div className="grid max-h-[60vh] grid-cols-2 gap-4 overflow-y-auto p-1">\n${fieldBlocks}\n            </div>\n\n` +
+    `            <div className="grid max-h-[60vh] grid-cols-2 gap-4 overflow-y-auto p-1">\n${allBlocks}\n            </div>\n\n` +
     `            <DialogFooter className="mt-4">\n` +
     `              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>\n` +
     `              <Button type="submit" disabled={form.formState.isSubmitting}>\n` +
@@ -3939,7 +4051,9 @@ export function emitWeb(
     // `Category`), which would otherwise emit a form whose `toForm()` can't
     // satisfy the entity's full `<Model>CreateDto` shape.
     if (hasOp(entity, 'create') || hasOp(entity, 'update')) {
-      files.push(emitForm(def, entity, fields, formVariantsByEntity.get(entity.model) ?? []));
+      files.push(
+        emitForm(def, entity, fields, formVariantsByEntity.get(entity.model) ?? [], childrenOf(def).get(entity.model) ?? []),
+      );
     }
     files.push(
       emitList(

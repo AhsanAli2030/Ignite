@@ -118,7 +118,10 @@ export const clinic: ModuleDef = {
           'notes',
         ],
       },
-      seams: ['appointmentSlot'],
+      // `<field>Label` is the only seam name with a generated call site
+      // (emit/web.ts's labelSeamsByField) — `appointmentSlot` matched no
+      // field, so it scaffolded an unwired stub.
+      seams: ['appointmentTypeLabel'],
     },
     {
       model: 'Prescription',

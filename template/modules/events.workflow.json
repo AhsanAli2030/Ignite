@@ -1,0 +1,75 @@
+{
+  "workflows": [
+    {
+      "name": "eventLifecycle",
+      "subject": "Event",
+      "initial": "DRAFT",
+      "states": ["DRAFT", "PUBLISHED", "COMPLETED", "CANCELLED"],
+      "final": ["COMPLETED", "CANCELLED"],
+      "transitions": [
+        {
+          "action": "publish",
+          "from": "DRAFT",
+          "to": "PUBLISHED",
+          "roles": "ADMIN",
+          "guard": "Refuse to publish an event with no capacity, or one whose startsOn day has already passed."
+        },
+        {
+          "action": "complete",
+          "from": "PUBLISHED",
+          "to": "COMPLETED",
+          "roles": "ADMIN",
+          "guard": "Refuse to complete an event whose startsOn day has not arrived yet."
+        },
+        {
+          "action": "cancel",
+          "from": ["DRAFT", "PUBLISHED"],
+          "to": "CANCELLED",
+          "roles": "ADMIN",
+          "guard": "Require a note with the cancellation reason."
+        }
+      ]
+    }
+  ],
+  "views": [
+    {
+      "route": "programme",
+      "nav": { "label": "Programme" },
+      "variants": [
+        {
+          "roles": "ADMIN",
+          "blocks": [
+            { "type": "stats", "workflow": "eventLifecycle" },
+            {
+              "type": "table",
+              "entity": "Event",
+              "title": "Awaiting publication",
+              "filter": { "state": ["DRAFT"] }
+            },
+            {
+              "type": "cards",
+              "entity": "Event",
+              "title": "On sale",
+              "titleField": "title",
+              "filter": { "state": ["PUBLISHED"] },
+              "fields": ["location", "startsOn", "capacity"]
+            }
+          ]
+        },
+        {
+          "roles": "USER",
+          "blocks": [
+            {
+              "type": "cards",
+              "entity": "Event",
+              "title": "What's on",
+              "titleField": "title",
+              "filter": { "state": ["PUBLISHED"] },
+              "fields": ["location", "startsOn", "capacity"]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

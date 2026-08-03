@@ -172,5 +172,50 @@ Then against the running API:
 
 ## Follow-on (not this spec)
 
-1. **Line-items editor** — `ui-prototyping` pass → UI Contract → its own short spec. The only UI-bearing piece.
+1. ~~**Line-items editor**~~ — done; see the UI Contract below.
 2. **`file`/`image` field type** — independent; storage adapter, upload endpoint, image control.
+
+---
+
+## UI Contract: line-items editor
+
+UI approved: pending user review (prototyped 2026-08-03 against the real API in `gen-projects/shop`)
+
+| Screen | Route | Key components |
+|--------|-------|----------------|
+| Order create/edit dialog | `/(app)/amazonstore/order` (dialog) | `OrderForm` → `LineItemsField` → per-row `FormField` (`Combobox`, `Input`, `MoneyInput`, `Select`) |
+
+### Component
+
+`LineItemsField` (`components/form/line-items-field.tsx`, the `forms` shared lib) owns the repeater — add, remove, empty state, row figure. The **per-row fields come from the generator** via `renderRow(index)`, because only it knows a child's field types. Same split as the view blocks: reviewed `.tsx` owns the shape, generated code owns the field wiring.
+
+Props: `control`, `name`, `label`, `addLabel`, `emptyMessage`, `newRow`, `rowTotal?`, `formatTotal?`, `renderRow`.
+
+### Money on screen
+
+The row figure is `rowTotal`'s fields multiplied — arithmetic on values the user just typed, and **declared in the def, never guessed**:
+
+```ts
+children: [{ entity: 'OrderItem', as: 'items', rowTotal: ['quantity', 'unitPriceCents'] }]
+```
+
+It is deliberately **not** the record's `lineTotalCents`, and there is **no order-level total in the form**, because those come from server seams that may apply tax, tiers or discounts the browser cannot see. The block carries the line "Totals are calculated on save."
+
+Verified live: 4 × $12.25 → **$49.00**, 2 × $8.00 → **$16.00**, updating as typed.
+
+### Data contracts
+
+The real API must satisfy — and, as of this branch, does:
+
+| Need | Endpoint | Shape |
+|---|---|---|
+| Submit lines with the parent | `POST /amazonstore/orders` | `OrderCreate` with `items?: OrderItemCreateNested[]`; `totalCents` absent (stripped) |
+| Replace lines | `PATCH /amazonstore/orders/:id` | `items` present replaces all; absent leaves them untouched |
+| **Prefill on edit** | `GET /amazonstore/orders/:id` **and** the list | response includes `items: OrderItem[]` |
+| Row relation options | `GET /amazonstore/product-variants` | via `useProductVariantOptions` |
+
+> ⚠️ The prefill row is not optional. `useFieldArray` submits the array it holds, and the parent's write is replace-all — so a form that opened with an empty array would **delete every stored line on save**. The parent's reads were extended to include its children specifically to close that.
+
+### Known rough edge
+
+The generated label for `unitPriceCents` reads "Unit Price Cents" beside a `$`-prefixed money input. Pre-existing `label()` behaviour for `*Cents` fields across every generated form, not introduced here.

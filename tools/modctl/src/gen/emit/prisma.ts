@@ -30,6 +30,7 @@
  *    import `banner`/`stamp`.
  */
 import type { EntityDef, EmitFile, ModuleDef, NormalizedField } from '../def';
+import { childrenOf } from '../def';
 import { fieldRegistry, normalizeField, pascalCase } from '../fields';
 import type { Workflow } from '../workflow';
 
@@ -221,6 +222,12 @@ export function emitPrisma(def: ModuleDef, workflows: Workflow[] = []): EmitFile
     fields: Object.entries(entity.fields).map(([name, raw]) => normalizeField(name, raw)),
   }));
 
+  // `parentModel.childModel` -> the back-relation name the def asked for.
+  const childAliases = new Map<string, string>();
+  for (const [parent, kids] of childrenOf(def)) {
+    for (const kid of kids) childAliases.set(`${parent}.${kid.entity}`, kid.as);
+  }
+
   // Pass 1 — back-relation array lines, keyed by target model. A relation
   // field is only ever authored on its owning ("many") side; the target
   // ("one") side's array field is always derived, never authored.
@@ -232,7 +239,16 @@ export function emitPrisma(def: ModuleDef, workflows: Workflow[] = []): EmitFile
       // its back-reference is wired there via an identity pin (see
       // `../manifest.ts`'s `identityPins`), never emitted into this file.
       if (nf.external) continue;
-      const line: FieldLine = { name: backRelationFieldName(entity.model), type: `${entity.model}[]`, rest: '' };
+      // A declared child names its own back-relation via `as`, so the Prisma
+      // field, the API `include`, the response key and the nested write
+      // payload are all the same word. Renaming it on the way out instead
+      // would mean a mapping step on every read path.
+      const declaredAs = childAliases.get(`${nf.relation}.${entity.model}`);
+      const line: FieldLine = {
+        name: declaredAs ?? backRelationFieldName(entity.model),
+        type: `${entity.model}[]`,
+        rest: '',
+      };
       const list = backRelationsByModel.get(nf.relation);
       if (list) list.push(line);
       else backRelationsByModel.set(nf.relation, [line]);

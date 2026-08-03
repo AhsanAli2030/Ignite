@@ -240,6 +240,10 @@ export function defToManifest(
       'common',
       ...(views.length > 0 ? ['views'] : []),
       ...(blocks.some((b) => b.type === 'chart') ? ['charts'] : []),
+      // `forms` is otherwise excluded on purpose (see the note above —
+      // `emitForm` hand-builds its FormField wiring). A parent with children
+      // is the one case that needs it, for `LineItemsField`.
+      ...(def.entities.some((e) => (e.children ?? []).length > 0) ? ['forms'] : []),
     ],
     files: fileGlobs(def),
     pins: {

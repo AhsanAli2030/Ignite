@@ -130,7 +130,10 @@ export const realty: ModuleDef = {
           'agent',
         ],
       },
-      seams: ['priceLabel'],
+      // Was `priceLabel`, which named no field — the money column is
+      // `priceCents`, and `<field>Label` is the only wired seam shape, so the
+      // old name scaffolded a stub with no generated call site.
+      seams: ['priceCentsLabel'],
     },
     {
       model: 'Viewing',
@@ -159,7 +162,9 @@ export const realty: ModuleDef = {
         amountCents: 'money',
         offeredOn: 'date',
         expiresOn: 'date?',
-        status: { values: ['SUBMITTED', 'ACCEPTED', 'REJECTED', 'WITHDRAWN', 'EXPIRED'] },
+        // The offer chain is a WORKFLOW (realty.workflow.json's offerFlow) —
+        // the generated `state` column replaces the old authored status enum,
+        // and accepting one offer now settles the property and its rivals.
         financingApproved: 'boolean=false',
         notes: 'text?',
         property: { relation: 'Property', onDelete: 'Cascade' },
@@ -167,14 +172,13 @@ export const realty: ModuleDef = {
       },
       api: { list: 'ADMIN', detail: 'ADMIN', create: 'ADMIN', update: 'ADMIN', delete: 'ADMIN' },
       ui: {
-        list: ['property', 'client', 'amountCents', 'offeredOn', 'financingApproved', 'status'],
+        list: ['property', 'client', 'amountCents', 'offeredOn', 'financingApproved'],
         form: [
           'property',
           'client',
           'amountCents',
           'offeredOn',
           'expiresOn',
-          'status',
           'financingApproved',
           'notes',
         ],

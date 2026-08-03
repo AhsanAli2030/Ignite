@@ -1,0 +1,67 @@
+{
+  "workflows": [
+    {
+      "name": "enrollmentFlow",
+      "subject": "Enrollment",
+      "initial": "APPLIED",
+      "states": ["APPLIED", "ENROLLED", "COMPLETED", "DROPPED"],
+      "final": ["COMPLETED", "DROPPED"],
+      "transitions": [
+        {
+          "action": "accept",
+          "from": "APPLIED",
+          "to": "ENROLLED",
+          "roles": "ADMIN",
+          "guard": "Refuse when the class already holds as many ENROLLED students as its capacity allows."
+        },
+        {
+          "action": "complete",
+          "from": "ENROLLED",
+          "to": "COMPLETED",
+          "roles": "ADMIN",
+          "guard": "Refuse to complete an enrollment that has no grade recorded — a completed course with no result is not a record of anything."
+        },
+        {
+          "action": "drop",
+          "from": ["APPLIED", "ENROLLED"],
+          "to": "DROPPED",
+          "roles": "ADMIN",
+          "guard": "Require a note with the reason the student left the class."
+        }
+      ]
+    }
+  ],
+  "views": [
+    {
+      "route": "registry",
+      "nav": { "label": "Registry" },
+      "variants": [
+        {
+          "roles": "ADMIN",
+          "blocks": [
+            { "type": "stats", "workflow": "enrollmentFlow" },
+            {
+              "type": "table",
+              "entity": "Enrollment",
+              "title": "Awaiting a place",
+              "filter": { "state": ["APPLIED"] }
+            },
+            {
+              "type": "table",
+              "entity": "Enrollment",
+              "title": "Currently enrolled",
+              "filter": { "state": ["ENROLLED"] }
+            },
+            {
+              "type": "cards",
+              "entity": "Class",
+              "title": "Classes",
+              "titleField": "name",
+              "fields": ["code", "subject", "gradeLevel", "capacity", "teacher"]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

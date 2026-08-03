@@ -39,7 +39,11 @@ export const airbnb: ModuleDef = {
         list: ['title', 'city', 'propertyType', 'maxGuests', 'pricePerNightCents', 'status', 'isVerified', 'averageRating'],
         form: ['title', 'description', 'propertyType', 'maxGuests', 'bedroomCount', 'bathroomCount', 'pricePerNightCents', 'location', 'city', 'country', 'latitude', 'longitude', 'amenities', 'status'],
       },
-      seams: ['propertyTypeIcon', 'priceLabel'],
+      // Both old names matched no field, so each scaffolded a stub with no
+      // generated call site — `<field>Label` is the only wired shape. Renamed
+      // onto the fields they were always about: `propertyType` and the money
+      // column, which is `pricePerNightCents`, not `price`.
+      seams: ['propertyTypeLabel', 'pricePerNightCentsLabel'],
     },
     {
       model: 'Booking',
@@ -50,7 +54,9 @@ export const airbnb: ModuleDef = {
         checkOutDate: 'date',
         numberOfGuests: 'int',
         totalPriceCents: 'money',
-        status: { values: ['PENDING', 'CONFIRMED', 'CHECKED_IN', 'CHECKED_OUT', 'CANCELLED'] },
+        // The stay is a WORKFLOW (airbnb.workflow.json's stayFlow) — the
+        // generated `state` column replaces the old authored status enum, and
+        // confirming now prices the booking from its own dates.
         guestName: 'string',
         guestEmail: 'string',
         guestPhone: 'string?',
@@ -66,10 +72,14 @@ export const airbnb: ModuleDef = {
         delete: 'ADMIN',
       },
       ui: {
-        list: ['checkInDate', 'checkOutDate', 'guestName', 'numberOfGuests', 'totalPriceCents', 'status', 'property'],
-        form: ['checkInDate', 'checkOutDate', 'numberOfGuests', 'guestName', 'guestEmail', 'guestPhone', 'specialRequests', 'status', 'property'],
+        list: ['checkInDate', 'checkOutDate', 'guestName', 'numberOfGuests', 'totalPriceCents', 'property'],
+        form: ['checkInDate', 'checkOutDate', 'numberOfGuests', 'guestName', 'guestEmail', 'guestPhone', 'confirmationCode', 'totalPriceCents', 'specialRequests', 'property'],
       },
-      seams: ['bookingStatus', 'nightCount'],
+      // `bookingStatus` retired with the status enum — the workflow's `state`
+      // badge column replaces it. `nightCount` named no field; the same number
+      // is earned on the checkOutDate column, which the seam receives the whole
+      // row for.
+      seams: ['checkOutDateLabel'],
     },
     {
       model: 'Review',
@@ -98,9 +108,11 @@ export const airbnb: ModuleDef = {
       },
       ui: {
         list: ['rating', 'authorName', 'comment', 'verifiedBooking', 'createdAtDate', 'property'],
-        form: ['rating', 'comment', 'authorName', 'authorEmail', 'cleanliness', 'accuracy', 'communication', 'checkIn', 'value', 'verifiedBooking', 'property'],
+        form: ['rating', 'comment', 'authorName', 'authorEmail', 'createdAtDate', 'cleanliness', 'accuracy', 'communication', 'checkIn', 'value', 'verifiedBooking', 'property'],
       },
-      seams: ['ratingStars'],
+      // Was `ratingStars` — no such field, so no call site. `rating` is the
+      // field, and stars are exactly what its column should render.
+      seams: ['ratingLabel'],
     },
     {
       model: 'Favorite',
@@ -119,7 +131,7 @@ export const airbnb: ModuleDef = {
       },
       ui: {
         list: ['guestEmail', 'savedAt', 'property'],
-        form: ['guestEmail', 'property'],
+        form: ['guestEmail', 'savedAt', 'property'],
       },
     },
   ],

@@ -357,10 +357,15 @@ function renderEntitySchemaBlock(
   // seeds it on create).
   const workflowLines = workflowStates ? [`state: z.enum(${JSON.stringify(workflowStates)})`] : [];
 
+  // Response-only: a parent returns its children, so an edit form can render
+  // what a replace-all write is about to replace.
+  const childLines = children.map((c) => `${c.as}: z.array(${c.entity}).optional()`);
+
   const fullLines = [
     'id: z.string()',
     ...fieldLines,
     ...relationLines,
+    ...childLines,
     ...workflowLines,
     ...(entity.audit ? ['createdById: z.string().nullish()', 'updatedById: z.string().nullish()'] : []),
     'createdAt: z.coerce.date()',
@@ -792,18 +797,6 @@ function searchClause(path: string): string {
   return parts.reduceRight((inner, part) => `{ ${part}: ${inner} }`, `{ contains: filters.q }`);
 }
 
-/**
- * The Prisma back-relation array field on the parent, for a child model.
- *
- * MUST match `emit/prisma.ts`'s `backRelationFieldName` — the nested write
- * addresses the relation by this exact name. It is NOT `ChildDef.as`: that is
- * the API payload key, which the def may rename freely (`OrderItem` is
- * `orderItems` in the schema but `items` on the wire).
- */
-function backRelationFieldName(childModel: string): string {
-  return pluralize(lowerFirst(childModel));
-}
-
 /** A parent's child, with everything the write path needs about it. */
 export interface NestedChild {
   child: ChildDef;
@@ -1221,13 +1214,6 @@ function emitService(
   // schema's nested relation shape (`renderEntitySchemaBlock`'s
   // `relationLines`, built from the same `relationStubColumns`) instead of
   // loading (and typing) the full related row.
-  const includeExpr =
-    relations.length > 0
-      ? `{ ${relations
-          .map((r) => `${r.name}: { select: { ${relationStubColumns(r).map((c) => `${c}: true`).join(', ')} } }`)
-          .join(', ')} }`
-      : null;
-
   const opSet = new Set(ops.map((o) => o.op));
   const needsNotFound = opSet.has('detail') || opSet.has('update') || opSet.has('delete');
 
@@ -1237,12 +1223,26 @@ function emitService(
     return {
       child,
       accessor: lowerFirst(child.entity),
-      relationField: backRelationFieldName(child.entity),
+      // emit/prisma.ts names the back-relation from `as`, so one word
+      // serves the payload, the include and the response alike.
+      relationField: child.as,
       fields: normalizeEntityFields(childEntity, resolveRelationLabels(def)),
       computed: childEntity.computed ?? [],
     };
   });
   const computed = entity.computed ?? [];
+
+  // A parent RETURNS its children. Without this an edit form renders zero
+  // rows, and since the client submits the array it holds, saving would wipe
+  // every existing line — replace-all is only safe if the client was shown
+  // what it is replacing.
+  const includeParts = [
+    ...relations.map(
+      (r) => `${r.name}: { select: { ${relationStubColumns(r).map((c) => `${c}: true`).join(', ')} } }`,
+    ),
+    ...nested.map((n) => `${n.relationField}: true`),
+  ];
+  const includeExpr = includeParts.length > 0 ? `{ ${includeParts.join(', ')} }` : null;
 
   const schemaTypes = new Set<string>();
   if (opSet.has('create')) schemaTypes.add(`${model}CreateDto`);

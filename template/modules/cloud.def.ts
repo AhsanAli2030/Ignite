@@ -59,7 +59,10 @@ export const cloud: ModuleDef = {
         type: {
           values: ['T3_MICRO', 'T3_SMALL', 'T3_MEDIUM', 'M5_LARGE', 'M5_XLARGE', 'C5_2XLARGE', 'R5_LARGE', 'G4DN_XLARGE'],
         },
-        state: { values: ['PENDING', 'RUNNING', 'STOPPING', 'STOPPED', 'TERMINATED'] },
+        // The instance lifecycle is a WORKFLOW (cloud.workflow.json's
+        // instanceLifecycle) — the generated `state` column replaces the
+        // identically-shaped authored enum, and terminating now detaches the
+        // instance's volumes instead of orphaning them IN_USE.
         region: { values: REGIONS },
         availabilityZone: 'string',
         vcpus: 'int',
@@ -72,12 +75,11 @@ export const cloud: ModuleDef = {
       },
       api: { list: 'ADMIN', detail: 'ADMIN', create: 'ADMIN', update: 'ADMIN', delete: 'ADMIN' },
       ui: {
-        list: ['name', 'instanceId', 'type', 'region', 'account', 'monthlyRateCents', 'state'],
+        list: ['name', 'instanceId', 'type', 'region', 'account', 'monthlyRateCents'],
         form: [
           'name',
           'instanceId',
           'type',
-          'state',
           'region',
           'availabilityZone',
           'vcpus',
@@ -89,7 +91,11 @@ export const cloud: ModuleDef = {
           'account',
         ],
       },
-      seams: ['instanceHealth'],
+      // Was `instanceHealth`, which named no field and so scaffolded a stub
+      // with no generated call site — `<field>Label` is the only wired shape.
+      // Live health would need a metrics source the module does not have; the
+      // instance TYPE is the field an operator actually scans a fleet by.
+      seams: ['typeLabel'],
     },
     {
       model: 'Volume',
@@ -148,7 +154,10 @@ export const cloud: ModuleDef = {
           'account',
         ],
       },
-      seams: ['exposureRisk'],
+      // Was `exposureRisk`, which named no field. The risk it was reaching for
+      // IS a field — `publicAccess` — so naming the seam after it both wires it
+      // up and puts the warning on the column an auditor already looks at.
+      seams: ['publicAccessLabel'],
     },
     {
       model: 'FileSystem',

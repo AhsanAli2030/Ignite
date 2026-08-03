@@ -148,6 +148,16 @@ export interface EntityDef {
      *  parent's computed totals can never disagree with its rows.
      *  `'independent'` leaves the child exactly as it is today. */
     childWrites?: 'nested-only' | 'independent';
+    /**
+     * Numeric fields the line-items form multiplies for a DISPLAY-ONLY row
+     * figure (`['quantity', 'unitPriceCents']` -> "$20.00").
+     *
+     * Declared rather than guessed: the form is doing arithmetic on values the
+     * user just typed, and must not be mistaken for the record's computed
+     * column — that one comes from a server seam which may apply tax or tiered
+     * pricing the browser cannot see. Omit it and no figure is shown.
+     */
+    rowTotal?: string[];
   })[];
   /**
    * Fields the SERVER fills, from a `compute<Model><Field>` seam.
@@ -233,6 +243,7 @@ const EntityDefSchema = z.strictObject({
           via: z.string().min(1).optional(),
           as: z.string().min(1).optional(),
           childWrites: z.enum(['nested-only', 'independent']).optional(),
+          rowTotal: z.array(z.string().min(1)).min(1).optional(),
         }),
       ]),
     )
@@ -338,6 +349,8 @@ export interface ChildDef {
   /** Payload key for the nested array. */
   as: string;
   childWrites: 'nested-only' | 'independent';
+  /** Display-only: numeric fields the form multiplies per row. */
+  rowTotal?: string[];
 }
 
 /** `OrderItem` -> `orderItems`. Predictable beats clever; `as` overrides it. */
@@ -396,6 +409,7 @@ export function normalizeChildren(entity: EntityDef, def: ModuleDef): ChildDef[]
       viaFk: `${via}Id`,
       as: authored.as ?? defaultAs(authored.entity),
       childWrites: authored.childWrites ?? 'nested-only',
+      rowTotal: authored.rowTotal,
     };
   });
 }
