@@ -2052,6 +2052,16 @@ export function emitApi(
         return `${c.as}: { select: { ${cf.map((f) => `${f}: true`).join(', ')} } }`;
       });
 
+      // The variant publishes a stub of its PARENT, so a cart line can name
+      // what it holds. Without it the cart shows a variant label where a
+      // product title belongs.
+      if (storefront && entity.model === storefront.variant.entity) {
+        const productEntity = def.entities.find((e) => e.model === storefront.product.entity) as EntityDef;
+        const pf = ['id', ...(productEntity.ui?.public ?? [])];
+        const rel = fields.find((nf) => nf.type === 'relation' && nf.relation === storefront.product.entity);
+        if (rel) selects.push(`${rel.name}: { select: { ${pf.map((f) => `${f}: true`).join(', ')} } }`);
+      }
+
       if (storefront && entity.model === storefront.product.entity) {
         const variantEntity = def.entities.find((e) => e.model === storefront.variant.entity) as EntityDef;
         const vf = ['id', ...(variantEntity.ui?.public ?? [])];

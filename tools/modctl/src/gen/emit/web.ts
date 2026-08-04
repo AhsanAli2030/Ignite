@@ -4116,6 +4116,10 @@ function emitShopPages(def: ModuleDef, sf: StorefrontDef): EmitFile[] {
     `export interface ShopVariantDto {\n` +
     `  id: string;\n  ${sf.variant.label ?? 'label'}?: string | null;\n  ${sf.variant.price}: number;\n` +
     (sf.variant.stock ? `  ${sf.variant.stock}?: number | null;\n` : '') +
+    `  ${lowerFirst(sf.product.entity)}?: {\n` +
+    `    ${sf.product.title}: string;\n    ${sf.product.slug}: string;\n` +
+    (sf.product.image ? `    ${sf.product.image}?: string | null;\n` : '') +
+    `  } | null;\n` +
     `}\n\n` +
     `export interface ShopProductDto {\n` +
     `  id: string;\n  ${sf.product.title}: string;\n  ${sf.product.slug}: string;\n` +
@@ -4255,8 +4259,9 @@ function emitShopPages(def: ModuleDef, sf: StorefrontDef): EmitFile[] {
     `              id: v.id,\n` +
     (sf.variant.label ? `              label: v.${sf.variant.label},\n` : '') +
     `              priceCents: v.${sf.variant.price},\n` +
-    `              productTitle: ${sf.variant.label ? `v.${sf.variant.label} ?? 'Item'` : `'Item'`},\n` +
-    `              productSlug: '',\n` +
+    `              productTitle: v.${lowerFirst(sf.product.entity)}?.${sf.product.title} ?? 'Item',\n` +
+    `              productSlug: v.${lowerFirst(sf.product.entity)}?.${sf.product.slug} ?? '',\n` +
+    (sf.product.image ? `              image: v.${lowerFirst(sf.product.entity)}?.${sf.product.image},\n` : '') +
     `            },\n` +
     `          } as ResolvedCartLine;\n` +
     `        } catch {\n` +
@@ -4275,6 +4280,48 @@ function emitShopPages(def: ModuleDef, sf: StorefrontDef): EmitFile[] {
     `  return <CartPanel lines={resolved} loading={loading} />;\n` +
     `}\n`;
 
+  const checkout =
+    `'use client';\n\n` +
+    `import { useEffect, useState } from 'react';\n` +
+    `import { CheckoutForm, useCartStore } from '@/components/shop';\n` +
+    `import type { ResolvedCartLine } from '@/components/shop';\n` +
+    `import { shopApi } from '@/modules/${def.name}/shop.api';\n\n` +
+    `export default function CheckoutPage() {\n` +
+    `  const lines = useCartStore((s) => s.lines);\n` +
+    `  const [resolved, setResolved] = useState<ResolvedCartLine[]>([]);\n\n` +
+    `  // Same resolution as the cart: ids in, current prices out. The estimate\n` +
+    `  // shown is over these; the charged total comes back from the server.\n` +
+    `  useEffect(() => {\n` +
+    `    let cancelled = false;\n` +
+    `    Promise.all(\n` +
+    `      lines.map(async (line) => {\n` +
+    `        try {\n` +
+    `          const v = await shopApi.variant(line.variantId);\n` +
+    `          return {\n` +
+    `            variantId: line.variantId,\n` +
+    `            qty: line.qty,\n` +
+    `            variant: {\n` +
+    `              id: v.id,\n` +
+    (sf.variant.label ? `              label: v.${sf.variant.label},\n` : '') +
+    `              priceCents: v.${sf.variant.price},\n` +
+    `              productTitle: v.${lowerFirst(sf.product.entity)}?.${sf.product.title} ?? 'Item',\n` +
+    `              productSlug: v.${lowerFirst(sf.product.entity)}?.${sf.product.slug} ?? '',\n` +
+    `            },\n` +
+    `          } as ResolvedCartLine;\n` +
+    `        } catch {\n` +
+    `          return null;\n` +
+    `        }\n` +
+    `      }),\n` +
+    `    ).then((rows) => {\n` +
+    `      if (!cancelled) setResolved(rows.filter((r): r is ResolvedCartLine => r !== null));\n` +
+    `    });\n` +
+    `    return () => {\n` +
+    `      cancelled = true;\n` +
+    `    };\n` +
+    `  }, [lines]);\n\n` +
+    `  return <CheckoutForm lines={resolved} onPlace={shopApi.checkout} />;\n` +
+    `}\n`;
+
   return [
     { path: `web/src/modules/${def.name}/shop.api.ts`, contents: shopApi },
     // Mounted at /shop, not /. The chassis owns `app/page.tsx`, and two pages
@@ -4285,6 +4332,7 @@ function emitShopPages(def: ModuleDef, sf: StorefrontDef): EmitFile[] {
     { path: `web/src/app/(shop)/shop/page.tsx`, contents: catalog },
     { path: `web/src/app/(shop)/shop/p/[slug]/page.tsx`, contents: detail },
     { path: `web/src/app/(shop)/shop/cart/page.tsx`, contents: cart },
+    { path: `web/src/app/(shop)/shop/checkout/page.tsx`, contents: checkout },
   ];
 }
 
