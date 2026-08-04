@@ -1,4 +1,32 @@
 import type { PrismaClient } from '@prisma/client';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+
+/**
+ * Seeded product artwork.
+ *
+ * Written as SVG rather than shipped as binaries: the repo stays free of blobs,
+ * the files are a few hundred bytes, and a catalog of flat gradients reads far
+ * better than a grid of "No image" boxes. The key format matches `saveUpload`'s
+ * (`<id>-<name>`), so these behave like any uploaded file — served through the
+ * same guarded route, replaceable from the admin form, unlinked on delete.
+ */
+async function seedProductImage(slug: string, from: string, to: string, initial: string): Promise<string> {
+  const key = `seed-${slug}.svg`;
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" role="img">` +
+    `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">` +
+    `<stop offset="0%" stop-color="${from}"/><stop offset="100%" stop-color="${to}"/>` +
+    `</linearGradient></defs>` +
+    `<rect width="400" height="400" fill="url(#g)"/>` +
+    `<text x="50%" y="50%" dy="0.36em" text-anchor="middle" fill="rgba(255,255,255,0.9)" ` +
+    `font-family="ui-sans-serif,system-ui,sans-serif" font-size="150" font-weight="600">${initial}</text>` +
+    `</svg>`;
+  const root = resolve(process.env.UPLOAD_DIR ?? './uploads');
+  await mkdir(root, { recursive: true });
+  await writeFile(join(root, key), svg, 'utf8');
+  return key;
+}
 
 /**
  * [owned] Seed fixtures for the "amazonstore" module. Scaffolded once by
@@ -29,6 +57,7 @@ export async function seedAmazonstore(prisma: PrismaClient) {
       isFeatured: true,
       categoryId: category.id,
       brandId: brand.id,
+      image: await seedProductImage('acme-wireless-headphones', '#6366f1', '#8b5cf6', 'A'),
     },
   });
   const variant = await prisma.productVariant.create({
@@ -119,6 +148,7 @@ async function seedWave2(prisma: PrismaClient) {
       isFeatured: false,
       categoryId: category.id,
       brandId: brand.id,
+          image: await seedProductImage('acme-studio-mic', '#0ea5e9', '#06b6d4', 'M'),
     },
   });
   const micVariant = await prisma.productVariant.create({
@@ -151,6 +181,7 @@ async function seedWave2(prisma: PrismaClient) {
       isFeatured: false,
       categoryId: home.id,
       brandId: nimbus.id,
+          image: await seedProductImage('nimbus-desk-lamp', '#f59e0b', '#ef4444', 'N'),
     },
   });
   await prisma.productVariant.create({

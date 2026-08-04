@@ -4,7 +4,6 @@ import { useState } from 'react';
 import { Check, ShoppingBag } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { uploadUrl } from '@/components/form';
 import { useCartStore } from './cart.store';
 
 export interface ShopVariant {
@@ -54,7 +53,7 @@ export function ProductDetail({ product }: { product: ShopProductDetail }) {
       <div className="aspect-square overflow-hidden rounded-xl border border-border bg-muted">
         {product.image ? (
           // eslint-disable-next-line @next/next/no-img-element -- proxied, non-static
-          <img src={uploadUrl(product.image)} alt={product.title} className="h-full w-full object-cover" />
+          <img src={product.image} alt={product.title} className="h-full w-full object-cover" />
         ) : (
           <div className="flex h-full items-center justify-center text-sm text-muted-foreground">No image</div>
         )}

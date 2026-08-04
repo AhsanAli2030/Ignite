@@ -1911,12 +1911,13 @@ function emitModule(
   if (hasStorefront) {
     importLines.push(`import { CheckoutController } from './checkout.controller';`);
     importLines.push(`import { CheckoutService } from './checkout.service';`);
+    importLines.push(`import { ShopFilesController } from './shop-files.controller';`);
   }
 
   const classNames = [...exposedEntities.map((e) => e.model), ...workflows.map((wf) => pascalCase(wf.name))];
   const publicNames = publicEntities.map((e) => `${e.model}Public`);
   const all = [...classNames, ...publicNames, ...(hasStorefront ? ['Checkout'] : [])];
-  const controllers = all.map((n) => `${n}Controller`).join(', ');
+  const controllers = [...all.map((n) => `${n}Controller`), ...(hasStorefront ? ['ShopFilesController'] : [])].join(', ');
   const providers = all.map((n) => `${n}Service`).join(', ');
   const moduleClass = `${pascalCase(def.name)}Module`;
 
@@ -1947,6 +1948,61 @@ function emitModule(
  * (every entity), then a `<entity>.controller.ts` + `<entity>.service.ts`
  * pair per `expose !== 'none'` entity, in `def.entities` declaration order.
  */
+/**
+ * `GET /<module>/shop/files/:key` — public bytes, but only for a key a
+ * PUBLISHED record actually points at.
+ *
+ * A storefront's product photographs are public content by nature, and the
+ * authenticated proxy the back office uses cannot serve them: a shopper has no
+ * session, so every image 401s. But the answer is not a blanket public uploads
+ * route — that would mint a permanent unauthenticated URL for every file the
+ * app ever stores, including invoices and scans.
+ *
+ * So the route checks. One indexed lookup per request confirms the key is the
+ * value of a published image column on a published row; anything else is a
+ * 404. Public exposure follows `ui.public`, exactly like every other field.
+ */
+function emitShopFiles(def: ModuleDef, sf: StorefrontDef, publishedImages: { model: string; field: string }[]): EmitFile[] {
+  const checks = publishedImages
+    .map(
+      ({ model, field }) =>
+        `      (await tx.${lowerFirst(model)}.count({ where: { ${field}: key } })) > 0`,
+    )
+    .join(' ||\n');
+
+  const controller =
+    `import { Controller, Get, NotFoundException, Param, Res } from '@nestjs/common';\n` +
+    `import type { Response } from 'express';\n` +
+    `import { createReadStream, existsSync } from 'node:fs';\n` +
+    `import { extname } from 'node:path';\n` +
+    `import { Public } from '../common/decorators/public.decorator';\n` +
+    `import { resolveUpload } from '../common/storage';\n` +
+    `import { PrismaService } from '../prisma/prisma.service';\n\n` +
+    `const CONTENT_TYPES: Record<string, string> = {\n` +
+    `  '.png': 'image/png',\n  '.jpg': 'image/jpeg',\n  '.jpeg': 'image/jpeg',\n` +
+    `  '.gif': 'image/gif',\n  '.webp': 'image/webp',\n  '.svg': 'image/svg+xml',\n};\n\n` +
+    `@Controller('${def.name}/shop/files')\n` +
+    `export class ShopFilesController {\n` +
+    `  constructor(private prisma: PrismaService) {}\n\n` +
+    `  /** Public, but never blanket: the key must be referenced by a published\n` +
+    `   *  image column. An unreferenced key is a 404, not a download. */\n` +
+    `  @Public()\n` +
+    `  @Get(':key')\n` +
+    `  async serve(@Param('key') key: string, @Res() res: Response) {\n` +
+    `    const path = resolveUpload(key);\n` +
+    `    const referenced = await this.prisma.$transaction(async (tx) =>\n` +
+    `${checks || '      false'}\n` +
+    `    );\n` +
+    `    if (!referenced || !existsSync(path)) throw new NotFoundException('file not found');\n` +
+    `    res.setHeader('Content-Type', CONTENT_TYPES[extname(key).toLowerCase()] ?? 'application/octet-stream');\n` +
+    `    res.setHeader('Cache-Control', 'public, max-age=3600');\n` +
+    `    createReadStream(path).pipe(res);\n` +
+    `  }\n` +
+    `}\n`;
+
+  return [{ path: `api/src/${def.name}/shop-files.controller.ts`, contents: controller }];
+}
+
 /**
  * `POST /<module>/shop/checkout` — the only public WRITE a storefront has.
  *
@@ -2032,7 +2088,17 @@ export function emitApi(
     emitSchema(def, entities, workflows, scopes, !!storefront),
   ];
 
-  if (storefront) files.push(...emitCheckout(def, storefront));
+  if (storefront) {
+    files.push(...emitCheckout(def, storefront));
+    // Image columns that are actually published — the only keys the public
+    // file route will serve.
+    const publishedImages = entities.flatMap(({ entity, fields }) =>
+      (entity.ui?.public ?? [])
+        .filter((name) => fields.find((nf) => nf.name === name)?.type === 'image')
+        .map((field) => ({ model: entity.model, field })),
+    );
+    files.push(...emitShopFiles(def, storefront, publishedImages));
+  }
 
   const workflowBySubject = new Map(workflows.map((wf) => [wf.subject, wf]));
   for (const { entity, fields } of exposed) {

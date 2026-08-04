@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { Minus, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { uploadUrl } from '@/components/form';
 import { useCartStore } from './cart.store';
 import type { ShopVariant } from './product-detail';
 
@@ -72,7 +71,7 @@ export function CartPanel({
             >
               {line.variant.image ? (
                 // eslint-disable-next-line @next/next/no-img-element -- proxied, non-static
-                <img src={uploadUrl(line.variant.image)} alt={line.variant.productTitle} className="h-full w-full object-cover" />
+                <img src={line.variant.image} alt={line.variant.productTitle} className="h-full w-full object-cover" />
               ) : null}
             </Link>
 

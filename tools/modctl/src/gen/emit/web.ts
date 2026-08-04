@@ -4127,6 +4127,10 @@ function emitShopPages(def: ModuleDef, sf: StorefrontDef): EmitFile[] {
     (sf.product.description ? `  ${sf.product.description}?: string | null;\n` : '') +
     `  ${pluralize(lowerFirst(sf.variant.entity))}?: ShopVariantDto[];\n` +
     `}\n\n` +
+    `/** Public bytes for a published image key — served by the shop's own\n` +
+    ` *  reference-checked route, not the authenticated proxy the back office\n` +
+    ` *  uses (a shopper has no session, so that one 401s). */\n` +
+    `export const shopFileUrl = (key: string) => \`\${BASE}/files/\${encodeURIComponent(key)}\`;\n\n` +
     `export const shopApi = {\n` +
     `  products: (q: string) =>\n` +
     `    get<{ data: ShopProductDto[] }>(\`/${pluralize(kebabCase(product))}?limit=24\${q ? \`&q=\${encodeURIComponent(q)}\` : ''}\`),\n` +
@@ -4159,7 +4163,7 @@ function emitShopPages(def: ModuleDef, sf: StorefrontDef): EmitFile[] {
     `import { useEffect, useState } from 'react';\n` +
     `import { ProductGrid } from '@/components/shop';\n` +
     `import type { ShopProduct } from '@/components/shop';\n` +
-    `import { shopApi } from '@/modules/${def.name}/shop.api';\n\n` +
+    `import { shopApi, shopFileUrl } from '@/modules/${def.name}/shop.api';\n\n` +
     `export default function CatalogPage() {\n` +
     `  const [query, setQuery] = useState('');\n` +
     `  const [products, setProducts] = useState<ShopProduct[]>([]);\n` +
@@ -4179,7 +4183,7 @@ function emitShopPages(def: ModuleDef, sf: StorefrontDef): EmitFile[] {
     `              id: p.id,\n` +
     `              title: p.${sf.product.title},\n` +
     `              slug: p.${sf.product.slug},\n` +
-    (sf.product.image ? `              image: p.${sf.product.image},\n` : '') +
+    (sf.product.image ? `              image: p.${sf.product.image} ? shopFileUrl(p.${sf.product.image}) : null,\n` : '') +
     (sf.product.description ? `              description: p.${sf.product.description},\n` : '') +
     `              fromCents: p.${pluralize(lowerFirst(sf.variant.entity))}?.length\n` +
     `                ? Math.min(...p.${pluralize(lowerFirst(sf.variant.entity))}.map((v) => v.${sf.variant.price}))\n` +
@@ -4203,7 +4207,7 @@ function emitShopPages(def: ModuleDef, sf: StorefrontDef): EmitFile[] {
     `import { use, useEffect, useState } from 'react';\n` +
     `import { ProductDetail } from '@/components/shop';\n` +
     `import type { ShopProductDetail } from '@/components/shop';\n` +
-    `import { shopApi } from '@/modules/${def.name}/shop.api';\n\n` +
+    `import { shopApi, shopFileUrl } from '@/modules/${def.name}/shop.api';\n\n` +
     `export default function ProductPage({ params }: { params: Promise<{ slug: string }> }) {\n` +
     `  const { slug } = use(params);\n` +
     `  const [product, setProduct] = useState<ShopProductDetail | null>(null);\n` +
@@ -4216,7 +4220,7 @@ function emitShopPages(def: ModuleDef, sf: StorefrontDef): EmitFile[] {
     `          id: p.id,\n` +
     `          title: p.${sf.product.title},\n` +
     `          slug: p.${sf.product.slug},\n` +
-    (sf.product.image ? `          image: p.${sf.product.image},\n` : '') +
+    (sf.product.image ? `          image: p.${sf.product.image} ? shopFileUrl(p.${sf.product.image}) : null,\n` : '') +
     (sf.product.description ? `          description: p.${sf.product.description},\n` : '') +
     `          variants: (p.${pluralize(lowerFirst(sf.variant.entity))} ?? []).map((v) => ({\n` +
     `            id: v.id,\n` +
@@ -4238,7 +4242,7 @@ function emitShopPages(def: ModuleDef, sf: StorefrontDef): EmitFile[] {
     `import { useEffect, useState } from 'react';\n` +
     `import { CartPanel, useCartStore } from '@/components/shop';\n` +
     `import type { ResolvedCartLine } from '@/components/shop';\n` +
-    `import { shopApi } from '@/modules/${def.name}/shop.api';\n\n` +
+    `import { shopApi, shopFileUrl } from '@/modules/${def.name}/shop.api';\n\n` +
     `export default function CartPage() {\n` +
     `  const lines = useCartStore((s) => s.lines);\n` +
     `  const [resolved, setResolved] = useState<ResolvedCartLine[]>([]);\n` +
@@ -4261,7 +4265,7 @@ function emitShopPages(def: ModuleDef, sf: StorefrontDef): EmitFile[] {
     `              priceCents: v.${sf.variant.price},\n` +
     `              productTitle: v.${lowerFirst(sf.product.entity)}?.${sf.product.title} ?? 'Item',\n` +
     `              productSlug: v.${lowerFirst(sf.product.entity)}?.${sf.product.slug} ?? '',\n` +
-    (sf.product.image ? `              image: v.${lowerFirst(sf.product.entity)}?.${sf.product.image},\n` : '') +
+    (sf.product.image ? `              image: v.${lowerFirst(sf.product.entity)}?.${sf.product.image}\n                ? shopFileUrl(v.${lowerFirst(sf.product.entity)}!.${sf.product.image}!)\n                : null,\n` : '') +
     `            },\n` +
     `          } as ResolvedCartLine;\n` +
     `        } catch {\n` +
