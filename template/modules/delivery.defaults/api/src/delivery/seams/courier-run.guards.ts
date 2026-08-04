@@ -39,14 +39,6 @@ export async function effectHeadToVendor(ctx: CourierRunCtx): Promise<void> {
   });
 }
 
-// Stamp pickedUpAt with the collection time.
-export async function effectCollect(ctx: CourierRunCtx): Promise<void> {
-  await ctx.tx.delivery.update({
-    where: { id: ctx.row.id },
-    data: { pickedUpAt: new Date() },
-  });
-}
-
 // Stamp deliveredAt and put the courier back ONLINE for the next run.
 export async function effectComplete(ctx: CourierRunCtx): Promise<void> {
   const { tx, row } = ctx;

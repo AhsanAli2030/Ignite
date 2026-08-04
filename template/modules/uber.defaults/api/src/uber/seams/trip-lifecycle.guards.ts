@@ -9,33 +9,6 @@ import type { TripLifecycleCtx } from '../workflows/trip-lifecycle.machine';
  * ./trip-lifecycle.seams.contract.md for what each function must do.
  */
 
-// Require an assigned driver whose status is ACTIVE. The read runs through
-// ctx.tx, so a driver suspended in a concurrent transaction can't slip
-// through between the check and the transition.
-export async function guardAccept(ctx: TripLifecycleCtx): Promise<void> {
-  const { row, tx } = ctx;
-  if (!row.driverId) {
-    throw new BadRequestException('Assign a driver before accepting this trip');
-  }
-  const driver = await tx.driver.findUnique({
-    where: { id: row.driverId },
-    select: { name: true, status: true },
-  });
-  if (!driver) {
-    throw new BadRequestException('The assigned driver no longer exists');
-  }
-  if (driver.status !== 'ACTIVE') {
-    throw new ConflictException(
-      `${driver.name} is ${driver.status} — only an ACTIVE driver can take a trip`,
-    );
-  }
-}
-
-// Stamp startedAt with the current time.
-export async function effectStart(ctx: TripLifecycleCtx): Promise<void> {
-  await ctx.tx.trip.update({ where: { id: ctx.row.id }, data: { startedAt: new Date() } });
-}
-
 // Require actualFareCents to be set — the metered fare, not the estimate.
 export async function guardComplete(ctx: TripLifecycleCtx): Promise<void> {
   if (ctx.row.actualFareCents == null) {

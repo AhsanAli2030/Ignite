@@ -21,14 +21,30 @@
           "from": "REQUESTED",
           "to": "ACCEPTED",
           "roles": "ADMIN",
-          "guard": "Require an assigned driver whose status is ACTIVE."
+          "pre": {
+            "requireFields": [
+              "driver"
+            ],
+            "relatedState": [
+              {
+                "relation": "driver",
+                "in": [
+                  "ACTIVE"
+                ]
+              }
+            ]
+          }
         },
         {
           "action": "start",
           "from": "ACCEPTED",
           "to": "IN_PROGRESS",
           "roles": "ADMIN",
-          "effect": "Stamp startedAt with the current time."
+          "post": {
+            "stamp": [
+              "startedAt"
+            ]
+          }
         },
         {
           "action": "complete",
