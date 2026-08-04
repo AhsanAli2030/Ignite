@@ -496,6 +496,46 @@ git commit -m "chore(apps): regen into four-zone web layout"
 
 ---
 
+## Execution record (2026-08-04)
+
+Executed inline. Commits: `b934a34` (zones.ts), `3dbf918` (api crud/),
+`9fd7e85` (api workflows/), `0124c01` (api seams/ + custom/), `ade2206`
+(apps backend regen), `67e4ba9` (web crud/ + workflows/), `29cda45`
+(web seams/), `f89bfe5` (apps web regen).
+
+**Result: green everywhere.** 14 gen-projects × both sides = 28 `tsc` runs,
+all exit 0, zero errors, **zero TS2307** (no import path broke). `apps/api`
+and `apps/web` exit 0. All 17 modules `doctor` OK. All 5 modctl proof
+scripts exit 0. Every project's second `--check` reports
+`0 file(s) would change; 0 would be removed`.
+
+**Four corrections found during execution:**
+
+1. **Stale `[owned]` seams files had to be deleted by hand, per project.**
+   The removal pass correctly *refuses* to delete them (they may hold work) and
+   warns instead — but the old copies import `./<wf>.machine`, which moved to
+   `workflows/`, so they break `tsc` if left. Safe to delete because the real
+   content lives in `template/modules/*.defaults/` and is re-scaffolded at the
+   new path. Added to the sweep as a `find -maxdepth 1 -name '*.seams.ts'
+   -delete` between two `gen` runs. Not anticipated by the plan.
+2. **The shipped `.defaults/` seam files needed their own import shift** —
+   23 api files: `./<wf>.machine` → `../workflows/<wf>.machine`, chassis
+   `../X` → `../../X`, `./<mod>.schema` → `../<mod>.schema`. The 14 web seam
+   defaults needed nothing (no relative imports). Not anticipated by the plan.
+3. **`tsc` in a gen-project needs `bun run prisma:generate` first** — the
+   shared hoisted client otherwise yields ~100 phantom errors. Diagnostic:
+   real path breakage is TS2307; everything else property/export-shaped is the
+   shared-client artifact. gym went 103 → 0 errors with no code change.
+4. **`apps/` regen surfaced two pre-existing breakages** (flagged as expected
+   in the Phase 1 record, now fixed): `common/pagination.ts`'s `paginate()`
+   became `paginated()` — envelope-only, no slicing — so attendance's single
+   caller now slices explicitly; and todo's stale `[owned]` web seam still read
+   the pre-workflow `status` field instead of the generated `state` column.
+
+Both planned spec deviations held up: `zones.ts` (~15 lines) was sufficient —
+no path-authority module needed — and dropping the web `system/` zone kept both
+sides on the same four zones.
+
 ## Self-review record
 
 - **Spec coverage:** four zones both sides ✓ (Tasks 2,3,4,6,7); root-file list ✓ (Global Constraints); always-wired custom module ✓ (Task 4 Steps 3–4); routes excluded ✓; doctor path ✓ (Task 4 Step 5); defaults trees moved ✓ (Tasks 4/7); import treaty enforced by construction — `crud/`+`workflows/` reach `seams/` by `../seams/`, nothing imports `custom/` but the one module line ✓.
