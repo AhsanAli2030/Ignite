@@ -398,6 +398,41 @@ git commit -m "chore(gen): sweep stale [gen] files from catalog"
 
 ---
 
+## Execution record (2026-08-04)
+
+Executed inline. Commits: `71a44a4` (Task 1), `afa8370` (Task 2), `da2c0f9` (Task 3).
+
+**Task 4 outcome: the catalog is already clean — nothing to sweep.**
+
+- All 14 gen-projects: `0 would be removed; 0 file(s) would change` (931 files
+  total). Double result — the removal scan produces no false positives, and
+  the zero-diff regen guarantee survives the change.
+- `apps/` installed def modules (factory, todo, workforce): 0 removals each.
+- `bun test/removal.ts`: 18/18 ok.
+- Doctor clean on factory, todo, workforce (the new `generate --check` path
+  running against a real installed tree) and on gym.
+
+**Three plan corrections found during execution:**
+
+1. **`gen-projects/` is gitignored** (`gen-projects/.gitignore` is `*`, 0
+   tracked files). Step 4's `git status` acceptance check and Step 6's
+   `git add -A … gen-projects/` therefore only ever concern `apps/`. The
+   projects are regenerable scratch, not reviewable artifacts.
+2. **`apps/` carries pre-existing drift** unrelated to this phase — factory
+   27, todo 28, workforce 14 files would be rewritten (defs/generator evolved
+   since those modules were last generated). Deliberately NOT corrected here:
+   removals were zero, so running a real `gen` would have put unrelated churn
+   in this phase's commit. Worth a separate pass.
+3. **Step 5's tsc spot-check was vacuous** (nothing got deleted, so no import
+   could have broken). Replaced with a stronger live proof: planted two real
+   stale `[gen]` files in `gen-projects/gym` (a copied service, and a nested
+   `oldzone/dead.ts`), ran a real `module:gen gym --root=…`, and confirmed →
+   both removed, `oldzone/` pruned, `member.service.ts` and both `[owned]`
+   seams files intact, and a follow-up `--check` back to `0 changed, 0
+   removed, 71 up to date`.
+
+No commit for Task 4 — there was no stale tracked output to delete.
+
 ## Self-review record
 
 - **Spec coverage:** scan-based ✓ (Task 1), exact-banner authority ✓, three namespace dirs ✓, `[owned]`→report-only via doctor ✓ (Task 2), `[shared]` untouchable ✓, `custom/` never scanned ✓, lives in `writer.ts` so apps/ and gen-projects get it identically ✓ (Task 4 exercises both).
