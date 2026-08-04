@@ -4,8 +4,16 @@
       "name": "classSchedule",
       "subject": "GymClass",
       "initial": "SCHEDULED",
-      "states": ["SCHEDULED", "IN_PROGRESS", "COMPLETED", "CANCELLED"],
-      "final": ["COMPLETED", "CANCELLED"],
+      "states": [
+        "SCHEDULED",
+        "IN_PROGRESS",
+        "COMPLETED",
+        "CANCELLED"
+      ],
+      "final": [
+        "COMPLETED",
+        "CANCELLED"
+      ],
       "transitions": [
         {
           "action": "begin",
@@ -19,15 +27,44 @@
           "from": "IN_PROGRESS",
           "to": "COMPLETED",
           "roles": "ADMIN",
-          "effect": "Every booking still sitting at BOOKED when the class ends is a no-show — move each to NO_SHOW and record a bookingFlow history row for it."
+          "post": {
+            "cascade": [
+              {
+                "entity": "Booking",
+                "from": [
+                  "BOOKED"
+                ],
+                "to": "NO_SHOW",
+                "action": "markNoShow",
+                "note": "Auto-marked when the class was completed."
+              }
+            ]
+          }
         },
         {
           "action": "cancel",
-          "from": ["SCHEDULED", "IN_PROGRESS"],
+          "from": [
+            "SCHEDULED",
+            "IN_PROGRESS"
+          ],
           "to": "CANCELLED",
           "roles": "ADMIN",
-          "guard": "Require a note with the reason the class is off.",
-          "effect": "Cancel every booking still attached to this class, recording a bookingFlow history row for each so members can see why."
+          "pre": {
+            "requireNote": "A note with the reason the class is off is required"
+          },
+          "post": {
+            "cascade": [
+              {
+                "entity": "Booking",
+                "from": [
+                  "BOOKED"
+                ],
+                "to": "CANCELLED",
+                "action": "cancel",
+                "note": "Class cancelled: {note}"
+              }
+            ]
+          }
         }
       ]
     },
@@ -35,8 +72,17 @@
       "name": "bookingFlow",
       "subject": "Booking",
       "initial": "BOOKED",
-      "states": ["BOOKED", "ATTENDED", "NO_SHOW", "CANCELLED"],
-      "final": ["ATTENDED", "NO_SHOW", "CANCELLED"],
+      "states": [
+        "BOOKED",
+        "ATTENDED",
+        "NO_SHOW",
+        "CANCELLED"
+      ],
+      "final": [
+        "ATTENDED",
+        "NO_SHOW",
+        "CANCELLED"
+      ],
       "transitions": [
         {
           "action": "attend",
@@ -50,14 +96,14 @@
           "from": "BOOKED",
           "to": "NO_SHOW",
           "roles": "ADMIN",
-          "guard": "Refuse before the class has started — an early no-show is just an absent member."
+          "guard": "Refuse before the class has started \u2014 an early no-show is just an absent member."
         },
         {
           "action": "cancel",
           "from": "BOOKED",
           "to": "CANCELLED",
           "roles": "ADMIN",
-          "guard": "Refuse a cancellation inside the 2-hour window before the class starts — that spot can no longer be resold."
+          "guard": "Refuse a cancellation inside the 2-hour window before the class starts \u2014 that spot can no longer be resold."
         }
       ]
     }
@@ -65,33 +111,66 @@
   "views": [
     {
       "route": "front-desk",
-      "nav": { "label": "Front Desk" },
+      "nav": {
+        "label": "Front Desk"
+      },
       "variants": [
         {
           "roles": "ADMIN",
           "blocks": [
-            { "type": "stats", "workflow": "classSchedule", "title": "Classes" },
-            { "type": "stats", "workflow": "bookingFlow", "title": "Bookings" },
+            {
+              "type": "stats",
+              "workflow": "classSchedule",
+              "title": "Classes"
+            },
+            {
+              "type": "stats",
+              "workflow": "bookingFlow",
+              "title": "Bookings"
+            },
             {
               "type": "cards",
               "entity": "GymClass",
               "title": "On the floor now",
               "titleField": "name",
-              "filter": { "state": ["IN_PROGRESS"] },
-              "fields": ["trainer", "room", "startsAt", "capacity"]
+              "filter": {
+                "state": [
+                  "IN_PROGRESS"
+                ]
+              },
+              "fields": [
+                "trainer",
+                "room",
+                "startsAt",
+                "capacity"
+              ]
             },
             {
               "type": "table",
               "entity": "GymClass",
               "title": "Coming up",
-              "filter": { "state": ["SCHEDULED"] },
-              "fields": ["name", "category", "trainer", "startsAt", "capacity"]
+              "filter": {
+                "state": [
+                  "SCHEDULED"
+                ]
+              },
+              "fields": [
+                "name",
+                "category",
+                "trainer",
+                "startsAt",
+                "capacity"
+              ]
             },
             {
               "type": "table",
               "entity": "Booking",
               "title": "Expected in",
-              "filter": { "state": ["BOOKED"] }
+              "filter": {
+                "state": [
+                  "BOOKED"
+                ]
+              }
             }
           ]
         }

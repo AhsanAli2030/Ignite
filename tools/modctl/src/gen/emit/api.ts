@@ -40,6 +40,8 @@ import { childrenOf, isNestedOnlyChild } from '../def';
 import {
   computeSeamName,
   fieldRegistry,
+  label,
+  labelFieldsOf,
   normalizeEntityFields,
   pascalCase,
   relationStubColumns,
@@ -1704,6 +1706,157 @@ function renderRequireNote(t: WorkflowTransition): string[] {
   ];
 }
 
+/** `requireFields` — the subject field must be set and non-empty. */
+function renderRequireFields(wf: Workflow, t: WorkflowTransition): string[] {
+  const out: string[] = [];
+  for (const name of t.pre?.requireFields ?? []) {
+    const msg = `${label(name)} is required before you can ${t.action} this ${label(wf.subject).toLowerCase()}`;
+    out.push(
+      `    if (ctx.row.${name} === null || ctx.row.${name} === undefined || ctx.row.${name} === '') {`,
+      `      throw new BadRequestException(${JSON.stringify(msg)});`,
+      `    }`,
+    );
+  }
+  return out;
+}
+
+/** `range` — numeric bounds on an int/money column of the subject. */
+function renderRange(t: WorkflowTransition): string[] {
+  const out: string[] = [];
+  for (const r of t.pre?.range ?? []) {
+    const bounds: string[] = [];
+    if (r.min !== undefined) bounds.push(`ctx.row.${r.field} < ${r.min}`);
+    if (r.max !== undefined) bounds.push(`ctx.row.${r.field} > ${r.max}`);
+    const range =
+      r.min !== undefined && r.max !== undefined
+        ? `between ${r.min} and ${r.max}`
+        : r.min !== undefined
+          ? `at least ${r.min}`
+          : `at most ${r.max}`;
+    const msg = r.message ?? `${label(r.field)} must be ${range}`;
+    out.push(
+      `    if (${bounds.join(' || ')}) {`,
+      `      throw new BadRequestException(${JSON.stringify(msg)});`,
+      `    }`,
+    );
+  }
+  return out;
+}
+
+/**
+ * `relatedState` — the only precondition that reads the database, so it is
+ * emitted last (cheap in-memory checks reject first).
+ *
+ * The read goes through `ctx.tx`, which is what makes it atomic with the
+ * transition: a related row changed by a concurrent transaction between the
+ * check and the write cannot slip through. The derived message selects the
+ * target's own label columns, so it names the row ("Marcus Bell is SUSPENDED")
+ * rather than printing an id — matching the hand-written messages it replaces.
+ */
+function renderRelatedState(
+  def: ModuleDef,
+  t: WorkflowTransition,
+  subjectFields: NormalizedField[],
+  workflows: Workflow[],
+): string[] {
+  const out: string[] = [];
+  for (const r of t.pre?.relatedState ?? []) {
+    const nf = subjectFields.find((f) => f.name === r.relation)!;
+    const target = def.entities.find((e) => e.model === nf.relation)!;
+    const accessor = lowerFirst(target.model);
+    // A workflow subject's state lives in the generated `state` column; any
+    // other model's in its authored `status` enum. validateRules already
+    // proved every named value is legal for whichever this is.
+    const col = workflows.some((w) => w.subject === target.model) ? 'state' : 'status';
+    const labels = labelFieldsOf(nf).filter((f) => f !== 'id');
+    const select = [...new Set([...labels, col])].map((f) => `${f}: true`).join(', ');
+    const naming = labels.map((f) => '${related.' + f + '}').join(' ');
+    const subject = naming ? naming : label(r.relation);
+    const msg = r.message
+      ? JSON.stringify(r.message)
+      : '`' + `${subject} is ` + '${related.' + col + '}' + ` — must be ${r.in.join(' or ')}` + '`';
+    out.push(
+      `    {`,
+      `      const related = ctx.row.${r.relation}Id`,
+      `        ? await ctx.tx.${accessor}.findUnique({ where: { id: ctx.row.${r.relation}Id }, select: { ${select} } })`,
+      `        : null;`,
+      `      if (!related) {`,
+      `        throw new BadRequestException(${JSON.stringify(`This record has no ${label(r.relation).toLowerCase()}`)});`,
+      `      }`,
+      `      if (!${JSON.stringify(r.in)}.includes(related.${col})) {`,
+      `        throw new ConflictException(${msg});`,
+      `      }`,
+      `    }`,
+    );
+  }
+  return out;
+}
+
+/** `stamp` — set datetime columns on the subject to now. */
+function renderStamp(wf: Workflow, t: WorkflowTransition): string[] {
+  const names = t.post?.stamp ?? [];
+  if (names.length === 0) return [];
+  const data = names.map((n) => `${n}: new Date()`).join(', ');
+  return [
+    `    await ctx.tx.${lowerFirst(wf.subject)}.update({ where: { id: ctx.row.id }, data: { ${data} } });`,
+  ];
+}
+
+/**
+ * `cascade` — bulk-settle related rows, and when they belong to another
+ * workflow, write that workflow's history rows too.
+ *
+ * The history insert is not optional: `validateCascade` refuses a cascade onto
+ * a workflow subject that names no `action`, and proves the triple is a legal
+ * transition of that machine. Settling in bulk rather than calling the other
+ * workflow's service is deliberate — a nested apply() would open a second
+ * transaction and re-check guards that do not apply to a bulk settle.
+ */
+function renderCascade(def: ModuleDef, wf: Workflow, t: WorkflowTransition, workflows: Workflow[]): string[] {
+  const out: string[] = [];
+  for (const c of t.post?.cascade ?? []) {
+    const target = def.entities.find((e) => e.model === c.entity)!;
+    const targetWf = workflows.find((w) => w.subject === c.entity);
+    const accessor = lowerFirst(target.model);
+    const fk = `${c.via ?? lowerFirst(wf.subject)}Id`;
+    const col = targetWf ? 'state' : (c.field ?? 'status');
+    const where = `{ ${fk}: ctx.row.id, ${col}: { in: ${JSON.stringify(c.from)} } }`;
+
+    if (!targetWf) {
+      out.push(
+        `    await ctx.tx.${accessor}.updateMany({ where: ${where}, data: { ${col}: ${JSON.stringify(c.to)} } });`,
+      );
+      continue;
+    }
+
+    const historyAccessor = lowerFirst(`${pascalCase(targetWf.name)}Transition`);
+    const note = c.note
+      ? '`' +
+        c.note.replace(/\{note\}/g, '${ctx.note?.trim() ?? \'\'}').replace(/\{subject\}/g, wf.subject) +
+        '`'
+      : 'null';
+    out.push(
+      `    {`,
+      `      const settled = await ctx.tx.${accessor}.findMany({ where: ${where}, select: { id: true, ${col}: true } });`,
+      `      if (settled.length > 0) {`,
+      `        await ctx.tx.${accessor}.updateMany({ where: ${where}, data: { ${col}: ${JSON.stringify(c.to)} } });`,
+      `        await ctx.tx.${historyAccessor}.createMany({`,
+      `          data: settled.map((settledRow) => ({`,
+      `            ${accessor}Id: settledRow.id,`,
+      `            from: settledRow.${col},`,
+      `            to: ${JSON.stringify(c.to)},`,
+      `            action: ${JSON.stringify(c.action)},`,
+      `            actorId: ctx.actor.id,`,
+      `            note: ${note},`,
+      `          })),`,
+      `        });`,
+      `      }`,
+      `    }`,
+    );
+  }
+  return out;
+}
+
 /**
  * Compiles a workflow's `pre`/`post` keys into named dispatch maps.
  *
@@ -1712,21 +1865,33 @@ function renderRequireNote(t: WorkflowTransition): string[] {
  * every workflow, with empty maps when the JSON declares no keys, so the
  * service's shape never varies between modules.
  */
-function emitWorkflowRules(def: ModuleDef, wf: Workflow): EmitFile {
+function emitWorkflowRules(def: ModuleDef, wf: Workflow, workflows: Workflow[]): EmitFile {
   const wfPascal = pascalCase(wf.name);
   const wfKebab = kebabCase(wfPascal);
+  const subjectEntity = def.entities.find((e) => e.model === wf.subject)!;
+  const subjectFields = normalizeEntityFields(subjectEntity, resolveRelationLabels(def));
 
+  const exceptions = new Set<string>();
   const preBodies: string[] = [];
   const postBodies: string[] = [];
   for (const t of wf.transitions) {
-    const preLines = [...renderRequireNote(t)];
+    // Order within a transition: no-DB checks first, the one that reads last.
+    const preLines = [
+      ...renderRequireNote(t),
+      ...renderRequireFields(wf, t),
+      ...renderRange(t),
+      ...renderRelatedState(def, t, subjectFields, workflows),
+    ];
     if (preLines.length > 0) {
       preBodies.push(`  ${t.action}: async (ctx: ${wfPascal}Ctx): Promise<void> => {\n${preLines.join('\n')}\n  },`);
+      exceptions.add('BadRequestException');
+      if ((t.pre?.relatedState ?? []).length > 0) exceptions.add('ConflictException');
+    }
+    const postLines = [...renderStamp(wf, t), ...renderCascade(def, wf, t, workflows)];
+    if (postLines.length > 0) {
+      postBodies.push(`  ${t.action}: async (ctx: ${wfPascal}Ctx): Promise<void> => {\n${postLines.join('\n')}\n  },`);
     }
   }
-
-  const exceptions = new Set<string>();
-  if (preBodies.length > 0) exceptions.add('BadRequestException');
 
   const dispatchType = `Partial<Record<${wfPascal}Action, (ctx: ${wfPascal}Ctx) => Promise<void>>>`;
   const map = (entries: string[]) => (entries.length > 0 ? `{\n${entries.join('\n')}\n}` : '{}');
@@ -2282,7 +2447,7 @@ export function emitApi(
   for (const wf of workflows) {
     const subjectEntity = def.entities.find((e) => e.model === wf.subject)!;
     files.push(emitWorkflowMachine(def, wf));
-    files.push(emitWorkflowRules(def, wf));
+    files.push(emitWorkflowRules(def, wf, workflows));
     files.push(emitWorkflowController(def, wf, subjectEntity));
     files.push(emitWorkflowService(def, wf, scopes));
   }
