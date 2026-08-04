@@ -395,6 +395,16 @@ function renderEntitySchemaBlock(
               .join('\n') +
             `\n};`);
 
+  // Derived from the RESPONSE schema by `.pick`, so it cannot drift from the
+  // real shape as fields come and go.
+  const publicBlock =
+    (entity.ui?.public ?? []).length > 0
+      ? `\n\nexport const ${model}Public = ${model}.pick({ ` +
+        ['id', ...(entity.ui?.public ?? [])].map((f) => `${f}: true`).join(', ') +
+        ` });\n` +
+        `export type ${model}PublicDto = z.infer<typeof ${model}Public>;`
+      : '';
+
   return (
     `export const ${model}Create = ${renderZodObject(createLines)};\n` +
     `export type ${model}CreateDto = z.infer<typeof ${model}Create>;` +
@@ -403,7 +413,8 @@ function renderEntitySchemaBlock(
     `export const ${model}Update = ${model}Create.partial();\n` +
     `export type ${model}UpdateDto = z.infer<typeof ${model}Update>;\n\n` +
     `export const ${model} = ${renderZodObject(fullLines)};\n` +
-    `export type ${model}Dto = z.infer<typeof ${model}>;`
+    `export type ${model}Dto = z.infer<typeof ${model}>;` +
+    publicBlock
   );
 }
 
@@ -590,6 +601,124 @@ function renderSummaryControllerMethod(access: Access, varName: string, scoped: 
     `    return this.${varName}.summary(period${scoped ? ', user' : ''});\n` +
     `  }`
   );
+}
+
+/**
+ * The PUBLIC read surface for one entity — an unauthenticated catalog.
+ *
+ * A separate controller and service rather than a flag on the admin ones,
+ * because the two differ in the only way that matters: what comes back. The
+ * admin route returns the full DTO; this one returns exactly `ui.public`.
+ *
+ * ⚠️ The protection is the Prisma `select`, NOT the DTO type. Narrowing only
+ * the type would still put every column on the wire — TypeScript is not a
+ * runtime filter.
+ */
+function emitPublicController(def: ModuleDef, entity: EntityDef): EmitFile {
+  const model = entity.model;
+  const varName = safeIdent(lowerFirst(model), 'Service');
+  const fileBase = kebabCase(model);
+  const basePath = `${def.name}/shop/${pluralize(kebabCase(model))}`;
+  const contents =
+    `import { Controller, Get, Param, Query } from '@nestjs/common';\n` +
+    `import { Public } from '../common/decorators/public.decorator';\n` +
+    `import { ${model}PublicService } from './${fileBase}-public.service';\n\n` +
+    `@Controller('${basePath}')\n` +
+    `export class ${model}PublicController {\n` +
+    `  constructor(private ${varName}: ${model}PublicService) {}\n\n` +
+    `  @Public()\n  @Get()\n` +
+    `  list(\n` +
+    `    @Query('page') page?: string,\n` +
+    `    @Query('limit') limit?: string,\n` +
+    `    @Query('q') q?: string,\n` +
+    `  ) {\n` +
+    `    return this.${varName}.list(page ? Number(page) : undefined, limit ? Number(limit) : undefined, {\n` +
+    `      q: q?.split(',')[0] || undefined,\n` +
+    `    });\n` +
+    `  }\n\n` +
+    `  @Public()\n  @Get(':slugOrId')\n` +
+    `  detail(@Param('slugOrId') slugOrId: string) {\n` +
+    `    return this.${varName}.detail(slugOrId);\n` +
+    `  }\n` +
+    `}\n`;
+  return { path: `api/src/${def.name}/${fileBase}-public.controller.ts`, contents };
+}
+
+function emitPublicService(
+  def: ModuleDef,
+  entity: EntityDef,
+  fields: NormalizedField[],
+  listFilters: ListFilters,
+  childSelect: string | null,
+): EmitFile {
+  const model = entity.model;
+  const accessor = lowerFirst(model);
+  const fileBase = kebabCase(model);
+  const publicFields = entity.ui?.public ?? [];
+  const byName = new Map(fields.map((nf) => [nf.name, nf]));
+
+  // Relations in the projection are selected as their label stub, matching
+  // how the admin `include` exposes them.
+  const selectEntries = ['id: true'];
+  for (const name of publicFields) {
+    const nf = byName.get(name);
+    if (nf?.type === 'relation') {
+      selectEntries.push(
+        `${name}: { select: { ${relationStubColumns(nf).map((c) => `${c}: true`).join(', ')} } }`,
+      );
+    } else {
+      selectEntries.push(`${name}: true`);
+    }
+  }
+  if (childSelect) selectEntries.push(childSelect);
+  const select = `{ ${selectEntries.join(', ')} }`;
+
+  // Search reuses the admin derivation, narrowed to fields this surface
+  // actually exposes — searching a column the caller cannot see would leak it
+  // one query at a time.
+  const searchPaths = (listFilters.search ?? []).filter((p) => publicFields.includes(p.split('.')[0]));
+  const slugField = publicFields.find((f) => f === 'slug');
+
+  const contents =
+    `import { Injectable, NotFoundException } from '@nestjs/common';\n` +
+    `import type { Prisma } from '@prisma/client';\n` +
+    `import { PrismaService } from '../prisma/prisma.service';\n` +
+    `import { paginated, PaginatedResponse, positiveOr } from '../common/pagination';\n` +
+    `import { ${model}PublicDto } from './${def.name}.schema';\n\n` +
+    `/** Public reads. The \`select\` below IS the access control — the DTO type\n` +
+    ` *  narrows what callers see in TypeScript, this narrows what leaves the\n` +
+    ` *  database. */\n` +
+    `@Injectable()\n` +
+    `export class ${model}PublicService {\n` +
+    `  constructor(private prisma: PrismaService) {}\n\n` +
+    `  async list(page?: number, limit?: number, filters: { q?: string } = {}): Promise<PaginatedResponse<${model}PublicDto>> {\n` +
+    `    const where: Prisma.${model}WhereInput = {};\n` +
+    (searchPaths.length > 0
+      ? `    if (filters.q) {\n      where.OR = [\n` +
+        searchPaths.map((p) => `        ${searchClause(p)},`).join('\n') +
+        `\n      ];\n    }\n`
+      : '') +
+    `    const take = positiveOr(limit, 24);\n` +
+    `    const [rows, total] = await this.prisma.$transaction([\n` +
+    `      this.prisma.${accessor}.findMany({\n` +
+    `        where,\n        select: ${select},\n` +
+    `        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],\n` +
+    `        skip: (positiveOr(page, 1) - 1) * take,\n        take,\n      }),\n` +
+    `      this.prisma.${accessor}.count({ where }),\n` +
+    `    ]);\n` +
+    `    return paginated(rows, total, page, limit);\n` +
+    `  }\n\n` +
+    `  async detail(slugOrId: string): Promise<${model}PublicDto> {\n` +
+    (slugField
+      ? `    // Addressable by slug — a shop URL should read /p/blue-widget.\n` +
+        `    const found = await this.prisma.${accessor}.findFirst({\n` +
+        `      where: { OR: [{ id: slugOrId }, { slug: slugOrId }] },\n      select: ${select},\n    });\n`
+      : `    const found = await this.prisma.${accessor}.findUnique({ where: { id: slugOrId }, select: ${select} });\n`) +
+    `    if (!found) throw new NotFoundException('${model} not found');\n` +
+    `    return found;\n` +
+    `  }\n` +
+    `}\n`;
+  return { path: `api/src/${def.name}/${fileBase}-public.service.ts`, contents };
 }
 
 function emitController(
@@ -1683,9 +1812,18 @@ function emitModule(def: ModuleDef, exposedEntities: EntityDef[], workflows: Wor
     importLines.push(`import { ${wfPascal}Service } from './${fileBase}.service';`);
   }
 
+  // A published entity also gets its narrowed public pair.
+  const publicEntities = exposedEntities.filter((e) => (e.ui?.public ?? []).length > 0);
+  for (const entity of publicEntities) {
+    const fileBase = kebabCase(entity.model);
+    importLines.push(`import { ${entity.model}PublicController } from './${fileBase}-public.controller';`);
+    importLines.push(`import { ${entity.model}PublicService } from './${fileBase}-public.service';`);
+  }
+
   const classNames = [...exposedEntities.map((e) => e.model), ...workflows.map((wf) => pascalCase(wf.name))];
-  const controllers = classNames.map((n) => `${n}Controller`).join(', ');
-  const providers = classNames.map((n) => `${n}Service`).join(', ');
+  const publicNames = publicEntities.map((e) => `${e.model}Public`);
+  const controllers = [...classNames, ...publicNames].map((n) => `${n}Controller`).join(', ');
+  const providers = [...classNames, ...publicNames].map((n) => `${n}Service`).join(', ');
   const moduleClass = `${pascalCase(def.name)}Module`;
 
   const contents =
@@ -1731,6 +1869,25 @@ export function emitApi(def: ModuleDef, workflows: Workflow[] = [], scopes: Scop
     const wf = workflowBySubject.get(entity.model);
     files.push(emitController(def, entity, fields, wf, scopes));
     files.push(emitService(def, entity, fields, wf, scopes));
+    if ((entity.ui?.public ?? []).length > 0) {
+      // A published parent also publishes its children — a product detail page
+      // needs its variants, and they arrive in the same narrowed select.
+      const kids = childrenOf(def).get(entity.model) ?? [];
+      const childSelect =
+        kids.length > 0
+          ? kids
+              .map((c) => {
+                const childEntity = def.entities.find((e) => e.model === c.entity) as EntityDef;
+                const cf = ['id', ...(childEntity.ui?.public ?? [])];
+                return `${c.as}: { select: { ${cf.map((f) => `${f}: true`).join(', ')} } }`;
+              })
+              .join(', ')
+          : null;
+      files.push(emitPublicController(def, entity));
+      files.push(
+        emitPublicService(def, entity, fields, listFiltersFor(entity, fields, wf), childSelect),
+      );
+    }
   }
 
   // Workflow surface, after the entity pairs, in declaration order.

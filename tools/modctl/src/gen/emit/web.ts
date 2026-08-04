@@ -276,6 +276,14 @@ function renderEntitySchemaBlock(
               .join('\n') +
             `\n};`);
 
+  const publicBlock =
+    (entity.ui?.public ?? []).length > 0
+      ? `\n\nexport const ${model}Public = ${model}.pick({ ` +
+        ['id', ...(entity.ui?.public ?? [])].map((f) => `${f}: true`).join(', ') +
+        ` });\n` +
+        `export type ${model}PublicDto = z.infer<typeof ${model}Public>;`
+      : '';
+
   return (
     `export const ${model}Create = ${renderZodObject(createLines)};\n` +
     `export type ${model}CreateDto = z.infer<typeof ${model}Create>;` +
@@ -284,7 +292,8 @@ function renderEntitySchemaBlock(
     `export const ${model}Update = ${model}Create.partial();\n` +
     `export type ${model}UpdateDto = z.infer<typeof ${model}Update>;\n\n` +
     `export const ${model} = ${renderZodObject(fullLines)};\n` +
-    `export type ${model}Dto = z.infer<typeof ${model}>;`
+    `export type ${model}Dto = z.infer<typeof ${model}>;` +
+    publicBlock
   );
 }
 

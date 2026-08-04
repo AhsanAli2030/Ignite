@@ -129,6 +129,16 @@ export interface EntityDef {
      * to narrow or widen that.
      */
     search?: string[];
+    /**
+     * Fields a PUBLIC (unauthenticated) caller may read. A whitelist, never a
+     * blacklist: a column added later is invisible to the storefront until
+     * someone deliberately names it here.
+     *
+     * Deliberately not derived from `list` — that exists for staff
+     * convenience, and a column added for the back office must never become
+     * world-readable as a side effect.
+     */
+    public?: string[];
   };
   seams?: string[];
   /**
@@ -250,6 +260,7 @@ const EntityDefSchema = z.strictObject({
       form: z.array(z.string()).optional(),
       dateField: z.string().min(1).optional(),
       search: z.array(z.string().min(1)).min(1).optional(),
+      public: z.array(z.string().min(1)).min(1).optional(),
     })
     .optional(),
   seams: z.array(z.string()).optional(),
@@ -500,7 +511,7 @@ export function validateDef(def: ModuleDef): void {
     const fieldNames = new Set(Object.keys(entity.fields));
 
     // every ui.list / ui.form / ui.search name exists in this entity's fields
-    (['list', 'form', 'search'] as const).forEach((uiKey) => {
+    (['list', 'form', 'search', 'public'] as const).forEach((uiKey) => {
       const names = entity.ui?.[uiKey];
       if (!names) return;
       names.forEach((fieldName, i) => {
