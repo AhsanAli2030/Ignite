@@ -1661,7 +1661,7 @@ function emitWorkflowMachine(def: ModuleDef, wf: Workflow): EmitFile {
   const contents =
     `import { z } from 'zod';\n` +
     `import type { ${wf.subject}, Prisma } from '@prisma/client';\n` +
-    `import type { AuthUser } from '../common/decorators/current-user.decorator';\n\n` +
+    `import type { AuthUser } from '${chassisUp('workflows')}common/decorators/current-user.decorator';\n\n` +
     `/** The ${wf.name} state machine — generated from template/modules/${def.name}.workflow.json.\n` +
     ` *  Single source for the transition service, the web copy, and the diagram page. */\n` +
     `export const ${machineVar} = ${renderMachineLiteral(wf)} as const;\n\n` +
@@ -1682,7 +1682,7 @@ function emitWorkflowMachine(def: ModuleDef, wf: Workflow): EmitFile {
     `  note?: string | null;\n` +
     `}\n`;
 
-  return { path: `api/src/${def.name}/${kebabCase(wfPascal)}.machine.ts`, contents };
+  return { path: `api/src/${def.name}/workflows/${kebabCase(wfPascal)}.machine.ts`, contents };
 }
 
 function emitWorkflowController(def: ModuleDef, wf: Workflow, subjectEntity: EntityDef): EmitFile {
@@ -1748,9 +1748,9 @@ function emitWorkflowController(def: ModuleDef, wf: Workflow, subjectEntity: Ent
 
   const contents =
     `import { Body, Controller, Get, Param, Post } from '@nestjs/common';\n` +
-    `import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';\n` +
-    `import { Roles } from '../common/decorators/roles.decorator';\n` +
-    `import { ZodValidationPipe } from '../common/zod-validation.pipe';\n` +
+    `import { AuthUser, CurrentUser } from '${chassisUp('workflows')}common/decorators/current-user.decorator';\n` +
+    `import { Roles } from '${chassisUp('workflows')}common/decorators/roles.decorator';\n` +
+    `import { ZodValidationPipe } from '${chassisUp('workflows')}common/zod-validation.pipe';\n` +
     `import { ${wfPascal}TransitionBody, ${wfPascal}TransitionBodyDto } from './${wfKebab}.machine';\n` +
     `import { ${wfPascal}Service } from './${wfKebab}.service';\n\n` +
     `@Controller('${basePath}')\n` +
@@ -1759,7 +1759,7 @@ function emitWorkflowController(def: ModuleDef, wf: Workflow, subjectEntity: Ent
     `${[...transitionMethods, legalMethod, countsMethod, historyMethod].join('\n\n')}\n` +
     `}\n`;
 
-  return { path: `api/src/${def.name}/${wfKebab}.controller.ts`, contents };
+  return { path: `api/src/${def.name}/workflows/${wfKebab}.controller.ts`, contents };
 }
 
 function emitWorkflowService(def: ModuleDef, wf: Workflow, scopes: Scope[] = []): EmitFile {
@@ -1790,8 +1790,8 @@ function emitWorkflowService(def: ModuleDef, wf: Workflow, scopes: Scope[] = [])
   const importLines = [
     `import { ConflictException, ${scope ? 'ForbiddenException, ' : ''}Injectable, NotFoundException } from '@nestjs/common';`,
     `import type { ${wf.subject} } from '@prisma/client';`,
-    `import type { AuthUser } from '../common/decorators/current-user.decorator';`,
-    `import { PrismaService } from '../prisma/prisma.service';`,
+    `import type { AuthUser } from '${chassisUp('workflows')}common/decorators/current-user.decorator';`,
+    `import { PrismaService } from '${chassisUp('workflows')}prisma/prisma.service';`,
     `import { ${machineVar} } from './${wfKebab}.machine';`,
     `import type { ${wfPascal}Action, ${wfPascal}Ctx, ${wfPascal}State } from './${wfKebab}.machine';`,
   ];
@@ -1880,7 +1880,7 @@ function emitWorkflowService(def: ModuleDef, wf: Workflow, scopes: Scope[] = [])
     `  }\n` +
     `}\n`;
 
-  return { path: `api/src/${def.name}/${wfKebab}.service.ts`, contents };
+  return { path: `api/src/${def.name}/workflows/${wfKebab}.service.ts`, contents };
 }
 
 // ---------------------------------------------------------------------------
@@ -1907,8 +1907,8 @@ function emitModule(
   for (const wf of workflows) {
     const wfPascal = pascalCase(wf.name);
     const fileBase = kebabCase(wfPascal);
-    importLines.push(`import { ${wfPascal}Controller } from './${fileBase}.controller';`);
-    importLines.push(`import { ${wfPascal}Service } from './${fileBase}.service';`);
+    importLines.push(`import { ${wfPascal}Controller } from './workflows/${fileBase}.controller';`);
+    importLines.push(`import { ${wfPascal}Service } from './workflows/${fileBase}.service';`);
   }
 
   // A published entity also gets its narrowed public pair.
