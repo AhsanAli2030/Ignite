@@ -78,7 +78,7 @@ function lowerFirst(s: string): string {
 
 /** A fully-resolved stub to render: the entity that declared the seam, its
  *  inferred parameter/return types, and a one-line intent description (also
- *  used verbatim for the seam's `*.seams.contract.md` entry). */
+ *  used verbatim as the stub's TODO line). */
 interface SeamSpec {
   name: string;
   paramName: string;
@@ -199,7 +199,7 @@ function emitWebSeams(def: ModuleDef, seams: SeamSpec[]): EmitFile {
     `/**\n` +
     ` * [owned] Bespoke web-side seam functions for the "${def.name}" module.\n` +
     ` * Scaffolded once by \`module:gen\` — this file is never regenerated or\n` +
-    ` * overwritten, so it's yours to fill in and keep. See ./${def.name}.seams.contract.md\n` +
+    ` * overwritten, so it's yours to fill in and keep.\n` +
     ` * for what each function below is expected to do.\n` +
     ` */\n\n` +
     `${seams.map(renderSeamStub).join('\n\n')}\n`;
@@ -325,28 +325,10 @@ function emitApiSeams(def: ModuleDef, specs: ComputeSpec[]): EmitFile {
 }
 
 // ---------------------------------------------------------------------------
-// <name>.seams.contract.md — one line per seam, the brief for whoever
+// (The separate *.seams.contract.md files were retired: the intent now
 // (human or AI) fills the stubs in.
 // ---------------------------------------------------------------------------
 
-function emitSeamsContract(def: ModuleDef, seams: SeamSpec[], computeSpecs: ComputeSpec[] = []): EmitFile {
-  const lines = seams.map((s) => `- ${s.intent}`).join('\n');
-  // Compute seams live in the API-side file, so they are called out separately
-  // — the brief has to say WHERE each function goes, not only what it does.
-  const computeSection =
-    computeSpecs.length > 0
-      ? `\n## Server-side (\`api/src/${def.name}/${def.name}.seams.ts\`)\n\n` +
-        `Called inside the entity's write transaction; the return value is what gets stored.\n\n` +
-        `${computeSpecs.map((s) => `- ${s.intent}`).join('\n')}\n`
-      : '';
-  const contents =
-    `# ${def.name} — seam contract\n\n` +
-    `One line per seam scaffolded in \`${def.name}.seams.ts\`, describing the intent an\n` +
-    `implementation (hand-written or AI-filled) must satisfy.\n\n` +
-    `${lines}\n` +
-    computeSection;
-  return { path: `web/src/modules/${def.name}/seams/${def.name}.seams.contract.md`, contents, owned: true };
-}
 
 // ---------------------------------------------------------------------------
 // api/prisma/seed-<name>.ts — the seed skeleton. No fixtures invented here
@@ -373,7 +355,7 @@ function emitSeedScaffold(def: ModuleDef): EmitFile {
 // Workflow guard/effect stubs — the API-side seams a workflow's NL
 // annotations produce (spec: 2026-07-30-workflow-codegen-design.md). One
 // `[owned]` pair per workflow with >=1 annotation:
-// `api/src/<name>/<wf-kebab>.seams.ts` + `.seams.contract.md`. Deliberately
+// `api/src/<name>/seams/<wf-kebab>.guards.ts`. Deliberately
 // per-workflow files, NOT the module-level `<name>.seams.ts` placeholder —
 // a workflow added to an already-installed module still gets its stubs
 // scaffolded (the placeholder already exists, so it would never be
@@ -438,29 +420,12 @@ function emitWorkflowSeams(def: ModuleDef, wf: Workflow, stubs: WorkflowStub[]):
     ` * (module "${def.name}"). Scaffolded once by \`module:gen\` — never\n` +
     ` * regenerated or overwritten, so it's yours to fill in and keep. The\n` +
     ` * generated ${wfKebab}.service.ts dispatches to these by name; see\n` +
-    ` * ./${wfKebab}.seams.contract.md for what each function must do.\n` +
+    ` * only what the rule vocabulary cannot express belongs here.\n` +
     ` */\n\n` +
     `${stubs.map((s) => renderWorkflowStub(wf, s)).join('\n\n')}\n`;
-  return { path: `api/src/${def.name}/seams/${wfKebab}.seams.ts`, contents, owned: true };
+  return { path: `api/src/${def.name}/seams/${wfKebab}.guards.ts`, contents, owned: true };
 }
 
-function emitWorkflowSeamsContract(def: ModuleDef, wf: Workflow, stubs: WorkflowStub[]): EmitFile {
-  const wfKebab = kebabCase(pascalCase(wf.name));
-  const lines = stubs
-    .map((s) =>
-      s.kind === 'guard'
-        ? `- ${s.name}(ctx) — veto \`${s.action}\` by throwing: ${s.intent}`
-        : `- ${s.name}(ctx) — after \`${s.action}\`: ${s.intent}`,
-    )
-    .join('\n');
-  const contents =
-    `# ${def.name}.${wf.name} — workflow seam contract\n\n` +
-    `One line per stub scaffolded in \`${wfKebab}.seams.ts\`, describing the intent an\n` +
-    `implementation (hand-written or AI-filled) must satisfy. Both guard and effect\n` +
-    `run inside the transition's $transaction (use \`ctx.tx\`).\n\n` +
-    `${lines}\n`;
-  return { path: `api/src/${def.name}/seams/${wfKebab}.seams.contract.md`, contents, owned: true };
-}
 
 // ---------------------------------------------------------------------------
 // emitScaffolds
@@ -554,7 +519,6 @@ export function emitScaffolds(
   const computeSpecs = collectComputeSpecs(def);
   if (seams.length > 0) {
     files.push(emitWebSeams(def, seams));
-    files.push(emitSeamsContract(def, seams, computeSpecs));
   }
   // The API seams file exists whenever there is a web seam (its historical
   // trigger) OR a computed field to fill.
@@ -568,7 +532,6 @@ export function emitScaffolds(
     const stubs = collectWorkflowStubs(wf);
     if (stubs.length > 0) {
       files.push(emitWorkflowSeams(def, wf, stubs));
-      files.push(emitWorkflowSeamsContract(def, wf, stubs));
     }
   }
 

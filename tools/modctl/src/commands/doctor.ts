@@ -57,7 +57,7 @@ export async function runDoctor(name: string): Promise<number> {
             ...(t.guard ? [stubName('guard', t.action)] : []),
             ...(t.effect ? [stubName('effect', t.action)] : []),
           ]);
-          const seamsPath = join(APPS, 'api', 'src', name, 'seams', `${wfKebab(wf.name)}.seams.ts`);
+          const seamsPath = join(APPS, 'api', 'src', name, 'seams', `${wfKebab(wf.name)}.guards.ts`);
           if (expected.length > 0 && existsSync(seamsPath)) {
             const source = readFileSync(seamsPath, 'utf8');
             for (const stub of expected) {
@@ -65,7 +65,7 @@ export async function runDoctor(name: string): Promise<number> {
                 ok.push(`workflow seam ${stub}`);
               } else {
                 problems.push(
-                  `workflow seam missing: ${stub} not exported by apps/api/src/${name}/${wfKebab(wf.name)}.seams.ts ` +
+                  `workflow seam missing: ${stub} not exported by apps/api/src/${name}/seams/${wfKebab(wf.name)}.guards.ts ` +
                     `(annotation added after scaffold? add the stub by hand)`,
                 );
               }
@@ -151,7 +151,7 @@ export async function runDoctor(name: string): Promise<number> {
     ship.push(
       wfSeams.length === 0
         ? `yes workflow seams (none declared)`
-        : `${wfSeams.every((wf) => has(`${wfKebab(wf.name)}.seams.ts`)) ? 'yes' : 'no '} workflow guard/effect defaults (${wfSeams.length} workflow(s))`,
+        : `${wfSeams.every((wf) => has(`${wfKebab(wf.name)}.guards.ts`)) ? 'yes' : 'no '} workflow guard/effect defaults (${wfSeams.length} workflow(s))`,
     );
 
     // Compute seams live in the API-side seams file. Same rule as every other

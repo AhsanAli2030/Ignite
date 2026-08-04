@@ -2020,7 +2020,7 @@ function emitWorkflowService(def: ModuleDef, wf: Workflow, scopes: Scope[] = [])
     `import { preRules, postRules } from './${wfKebab}.rules';`,
   ];
   if (seamImports.length > 0) {
-    importLines.push(`import { ${seamImports.join(', ')} } from '../seams/${wfKebab}.seams';`);
+    importLines.push(`import { ${seamImports.join(', ')} } from '../seams/${wfKebab}.guards';`);
   }
 
   const contents =
