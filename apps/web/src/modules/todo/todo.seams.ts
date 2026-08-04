@@ -11,34 +11,10 @@
 type Tone = 'default' | 'secondary' | 'destructive' | 'outline';
 type Labelled = { text: string; tone: Tone };
 
-/** `IN_PROGRESS` → `In Progress`. */
-function humanize(value: string): string {
-  return value
-    .toLowerCase()
-    .split('_')
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(' ');
-}
-
-export function statusLabel(todo: { status: string }): Labelled {
-  const text = humanize(todo.status);
-  switch (todo.status) {
-    case 'BLOCKED':
-      return { text, tone: 'destructive' };
-    case 'DONE':
-      return { text, tone: 'default' };
-    case 'CANCELLED':
-      return { text, tone: 'outline' };
-    default:
-      // TODO, IN_PROGRESS
-      return { text, tone: 'secondary' };
-  }
-}
-
 /**
  * Relative due date — `Overdue by 3d`, `Today`, `Tomorrow`, `in 5d`.
  *
- * Reads `status` as well as `dueDate`, which the generated cell allows because
+ * Reads `state` as well as `dueDate`, which the generated cell allows because
  * it calls this with the whole row. That matters: a finished task is never
  * overdue, so a DONE item past its date must not read as an alarm.
  *
@@ -48,13 +24,13 @@ export function statusLabel(todo: { status: string }): Labelled {
  * the same thing, so the `?` here is load-bearing: without it this file does
  * not typecheck against its own generated call site.
  */
-export function dueDateLabel(todo: { dueDate?: string | Date | null; status: string }): Labelled {
+export function dueDateLabel(todo: { dueDate?: string | Date | null; state: string }): Labelled {
   if (!todo.dueDate) return { text: '—', tone: 'outline' };
 
   const due = new Date(todo.dueDate);
   if (Number.isNaN(due.getTime())) return { text: '—', tone: 'outline' };
 
-  const closed = todo.status === 'DONE' || todo.status === 'CANCELLED';
+  const closed = todo.state === 'DONE' || todo.state === 'CANCELLED';
   const dateText = due.toLocaleDateString();
   if (closed) return { text: dateText, tone: 'outline' };
 

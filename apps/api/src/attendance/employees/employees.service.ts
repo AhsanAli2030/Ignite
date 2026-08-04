@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Employee, Prisma, Role, User } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { paginate, PaginatedResponse } from '../../common/pagination';
+import { paginated, PaginatedResponse, positiveOr } from '../../common/pagination';
 import { CreateEmployeeDto, QueryEmployeeDto, UpdateEmployeeDto } from './dto/employee.dto';
 
 export interface EmployeeDto {
@@ -49,7 +49,13 @@ export class EmployeesService {
     if (query.active !== undefined) where.active = query.active === 'true';
     if (query.search) where.OR = [{ name: { contains: query.search } }, { user: { email: { contains: query.search } } }];
     const rows = await this.prisma.employee.findMany({ where, include: { user: true }, orderBy: { name: 'asc' } });
-    return paginate(rows.map((r) => this.toDto(r)), query.page, query.limit);
+    // This query loads every match rather than a narrowed page, so the slicing
+    // the old `paginate` helper did has to happen here — `paginated` only
+    // builds the envelope around a page the query already limited.
+    const all = rows.map((r) => this.toDto(r));
+    const page = positiveOr(query.page, 1);
+    const limit = positiveOr(query.limit, 10);
+    return paginated(all.slice((page - 1) * limit, page * limit), all.length, page, limit);
   }
 
   async options(): Promise<{ label: string; value: string }[]> {
