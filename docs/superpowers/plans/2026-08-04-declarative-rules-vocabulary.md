@@ -860,6 +860,72 @@ git add -A apps/ && git commit -m "chore(apps): regen with compiled rules"
 
 ---
 
+## Execution record (2026-08-04)
+
+Executed inline, Tasks 1–4, 6, 7. **Task 5 (`labels`) was NOT done** — see
+"Not done" below. Tasks were reordered T6 → T7 → T5 so the seam rename landed
+before the catalog migration, avoiding renaming the same files twice.
+
+Commits: `d825bd5` (types+schemas), `616522f` (validation), `1e413b4`
+(rules.ts + requireNote), `155f669` (five remaining keys), `a9f57d7`
+(guards.ts naming, contract.md retired), `ba438be` (21 note guards),
+`7d40486` (migration), plus `fix(gen): requireFields names the relation`.
+
+**Green:** 14 gen-projects × both sides + `apps/` = 30 `tsc` runs, all exit 0,
+zero errors. All 17 modules `doctor` OK. All 5 proof scripts exit 0. Every
+project's second `--check`: `0 would change; 0 would be removed`.
+
+**Measured, not estimated** — rule keys now in the JSONs:
+
+| key | uses |
+|---|---:|
+| `requireNote` | 23 |
+| `stamp` | 3 |
+| `cascade` | 2 |
+| `requireFields` | 1 |
+| `relatedState` | 1 |
+| **total keys** | **30** |
+| English `guard` remaining | 37 |
+| English `effect` remaining | 23 |
+
+Hand-written guard/effect functions: **85 → 60**. gym's `class-schedule`
+guards went 91 → 29 lines, keeping only the time-window guard.
+
+**The spec's "~49 of 80" estimate was optimistic.** 30 conversions landed, not
+49. The gap is that many catalog guards *combine* a key-expressible check with
+something else in one function (a note check plus a count, a stamp plus a
+counter increment), and a partially-convertible function has to stay English
+until the whole body is covered. Converting those means splitting bodies by
+hand — real work, deliberately not rushed at the end of a long session.
+
+**Two findings:**
+
+1. **`requireFields` must name the RELATION, not the FK.** The validator
+   caught `driverId` is not a field of `Trip` — `driver` is. The emitter now
+   maps a relation to its FK column (`ctx.row.driverId`) while the author
+   writes `driver`. Found because the validator did its job.
+2. **Retired `contract.md` files are `[owned]`,** so the removal pass reports
+   them and refuses to delete — same hand-deletion step the Phase 2 seams
+   move needed. Cleared across all projects.
+
+**Verified by construction, not just by eye:** seven adversarial cases against
+`validateCascade` all produce precise errors and exit 1 — missing `action` on a
+workflow subject, an action that isn't a legal transition of the target
+machine, an unknown state, `field` on a workflow subject, an unrelated entity,
+and a non-datetime `stamp` target. The generated gym cascade writes both the
+`updateMany` and the `bookingFlowTransition.createMany`, with
+`from: settledRow.state` reading the real prior state.
+
+**Not done (carry-forward):**
+
+- **Task 5, the `labels` vocabulary** — untouched. The ~15 web label seams
+  (enum tone maps, numeric bands, money formats) are still hand-written. This
+  is self-contained and can be its own increment.
+- **The remaining 60 guard/effect functions**, of which a meaningful minority
+  are partially key-expressible and need their bodies split.
+- **Phase 3b** — `modctl fill`, the adversarial gate, and the diagram
+  rendering the keys.
+
 ## Self-review record
 
 - **Spec coverage:** all six keys ✓ (Tasks 1–4); `pre`/`post` grouping ✓; fixed dispatch order ✓ (Task 3 Step 3); `rules.ts` `[gen]` / `guards.ts` `[owned]` split ✓ (Tasks 3, 6); cascade history mandatory for workflow subjects, proven legal against the target machine ✓ (Task 2 Step 2 — the phase's correctness win); derived messages interpolating `labelFields` ✓ (Task 4 Step 3); `labels` tone/bands/money ✓ (Task 5); contract.md retired ✓ (Task 6 Step 3); residue moved verbatim, never regenerated ✓ (Task 7 Step 1).
