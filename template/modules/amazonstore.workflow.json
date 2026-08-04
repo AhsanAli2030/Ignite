@@ -244,5 +244,21 @@
       "quantity": "quantity",
       "unitPrice": "unitPriceCents"
     }
-  }
+  },
+  "roles": [
+    "CUSTOMER"
+  ],
+  "scopes": [
+    {
+      "role": "CUSTOMER",
+      "principal": "Customer",
+      "userField": "user",
+      "entities": [
+        {
+          "entity": "Order",
+          "via": "customer"
+        }
+      ]
+    }
+  ]
 }

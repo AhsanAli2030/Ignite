@@ -467,7 +467,15 @@ function renderCheckoutRequest(): string {
     `    .optional(),\n` +
     `  items: z.array(z.object({ variantId: z.string().min(1), quantity: z.number().int().positive() })).min(1),\n` +
     `});\n` +
-    `export type CheckoutRequestDto = z.infer<typeof CheckoutRequest>;`
+    `export type CheckoutRequestDto = z.infer<typeof CheckoutRequest>;\n\n` +
+    `/** Registration. The role is NOT a field — a caller does not get to pick\n` +
+    ` *  what they are; the server assigns CUSTOMER. */\n` +
+    `export const RegisterRequest = z.object({\n` +
+    `  email: z.string().email(),\n` +
+    `  password: z.string().min(8),\n` +
+    `  name: z.string().min(1),\n` +
+    `});\n` +
+    `export type RegisterRequestDto = z.infer<typeof RegisterRequest>;`
   );
 }
 
@@ -1228,7 +1236,7 @@ function renderServiceMethod(
     case 'create': {
       const params = [
         audited ? `dto: ${model}CreateDto, userId: string | null` : `dto: ${model}CreateDto`,
-        ...(scopedFk ? ['actor: AuthUser'] : []),
+        ...(scopedFk ? ['actor: AuthUser | null'] : []),
       ].join(', ');
 
       // Every `data:` line, built at whatever indent the caller needs — the
@@ -1252,7 +1260,9 @@ function renderServiceMethod(
           ...nested.map((n) => `${pad}${n.relationField}: ${renderChildCreateData(n, pad)},`),
         ].join('\n');
 
-      const ownerLine = scopedFk ? `    const ownerId = await this.scopeOwnerId(actor);\n` : '';
+      // A null actor (a public checkout) is unscoped: the caller supplied the
+      // owner explicitly and there is no session to derive one from.
+      const ownerLine = scopedFk ? `    const ownerId = actor ? await this.scopeOwnerId(actor) : undefined;\n` : '';
 
       // Plain path — no children, so nothing to keep consistent across rows
       // and no transaction to justify.
@@ -1912,6 +1922,8 @@ function emitModule(
     importLines.push(`import { CheckoutController } from './checkout.controller';`);
     importLines.push(`import { CheckoutService } from './checkout.service';`);
     importLines.push(`import { ShopFilesController } from './shop-files.controller';`);
+    // AuthService is injected by the checkout service (registration).
+    importLines.push(`import { AuthModule } from '../auth/auth.module';`);
   }
 
   const classNames = [...exposedEntities.map((e) => e.model), ...workflows.map((wf) => pascalCase(wf.name))];
@@ -1925,6 +1937,7 @@ function emitModule(
     `import { Module } from '@nestjs/common';\n` +
     `${importLines.join('\n')}\n\n` +
     `@Module({\n` +
+    (hasStorefront ? `  imports: [AuthModule],\n` : '') +
     `  controllers: [${controllers}],\n` +
     `  providers: [${providers}],\n` +
     `})\n` +
@@ -2021,11 +2034,13 @@ function emitCheckout(def: ModuleDef, sf: StorefrontDef): EmitFile[] {
   const orderService = `${order}Service`;
 
   const controller =
-    `import { Body, Controller, Post } from '@nestjs/common';\n` +
+    `import { Body, Controller, Post, Res } from '@nestjs/common';\n` +
+    `import type { Response } from 'express';\n` +
     `import { Public } from '../common/decorators/public.decorator';\n` +
+    `import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';\n` +
     `import { ZodValidationPipe } from '../common/zod-validation.pipe';\n` +
-    `import { CheckoutRequest } from './${def.name}.schema';\n` +
-    `import type { CheckoutRequestDto } from './${def.name}.schema';\n` +
+    `import { CheckoutRequest, RegisterRequest } from './${def.name}.schema';\n` +
+    `import type { CheckoutRequestDto, RegisterRequestDto } from './${def.name}.schema';\n` +
     `import { CheckoutService } from './checkout.service';\n\n` +
     `@Controller('${def.name}/shop')\n` +
     `export class CheckoutController {\n` +
@@ -2034,22 +2049,44 @@ function emitCheckout(def: ModuleDef, sf: StorefrontDef): EmitFile[] {
     `   *  money; every figure is resolved server-side. */\n` +
     `  @Public()\n` +
     `  @Post('checkout')\n` +
-    `  place(@Body(new ZodValidationPipe(CheckoutRequest)) dto: CheckoutRequestDto) {\n` +
-    `    return this.checkout.place(dto);\n` +
+    `  place(\n` +
+    `    @Body(new ZodValidationPipe(CheckoutRequest)) dto: CheckoutRequestDto,\n` +
+    `    // The route is public, but a SIGNED-IN shopper's order goes on their\n` +
+    `    // own account regardless of what the body's contact block says.\n` +
+    `    @CurrentUser() user?: AuthUser,\n` +
+    `  ) {\n` +
+    `    return this.checkout.place(dto, user);\n` +
+    `  }\n\n` +
+    `  /** Register and sign in. Public by necessity — it is how a shopper gets\n` +
+    `   *  an account in the first place. */\n` +
+    `  @Public()\n` +
+    `  @Post('register')\n` +
+    `  register(\n` +
+    `    @Body(new ZodValidationPipe(RegisterRequest)) dto: RegisterRequestDto,\n` +
+    `    @Res({ passthrough: true }) res: Response,\n` +
+    `  ) {\n` +
+    `    return this.checkout.register(dto, res);\n` +
     `  }\n` +
     `}\n`;
 
   const service =
     `import { BadRequestException, Injectable } from '@nestjs/common';\n` +
+    `import type { Response } from 'express';\n` +
+    `import { AuthService } from '../auth/auth.service';\n` +
+    `import { setAuthCookies } from '../auth/auth.cookies';\n` +
+    `import { ConfigService } from '@nestjs/config';\n` +
+    `import type { AuthUser } from '../common/decorators/current-user.decorator';\n` +
     `import { PrismaService } from '../prisma/prisma.service';\n` +
     `import { ${orderService} } from './${kebabCase(order)}.service';\n` +
-    `import type { CheckoutRequestDto } from './${def.name}.schema';\n` +
-    `import { buildCheckoutOrder, findOrCreateShopCustomer } from './${def.name}.seams';\n\n` +
+    `import type { CheckoutRequestDto, RegisterRequestDto } from './${def.name}.schema';\n` +
+    `import { buildCheckoutOrder, findOrCreateShopCustomer, registerShopCustomer } from './${def.name}.seams';\n\n` +
     `@Injectable()\n` +
     `export class CheckoutService {\n` +
     `  constructor(\n` +
     `    private prisma: PrismaService,\n` +
     `    private ${lowerFirst(order)}: ${orderService},\n` +
+    `    private auth: AuthService,\n` +
+    `    private config: ConfigService,\n` +
     `  ) {}\n\n` +
     `  /**\n` +
     `   * Resolve the shopper, build the order, and write it through the SAME\n` +
@@ -2057,11 +2094,38 @@ function emitCheckout(def: ModuleDef, sf: StorefrontDef): EmitFile[] {
     `   * from the same seams, computed inside the write transaction. Checkout\n` +
     `   * never prices anything itself.\n` +
     `   */\n` +
-    `  async place(dto: CheckoutRequestDto) {\n` +
+    `  async place(dto: CheckoutRequestDto, user?: AuthUser) {\n` +
     `    if (dto.items.length === 0) throw new BadRequestException('cart is empty');\n` +
-    `    const customerId = await findOrCreateShopCustomer(dto, this.prisma);\n` +
+    `    // A signed-in shopper's order goes on THEIR account. The body's contact\n` +
+    `    // block is ignored, so a different email cannot redirect the order.\n` +
+    `    const owned = user ? await this.prisma.customer.findFirst({ where: { userId: user.id }, select: { id: true } }) : null;\n` +
+    `    const customerId = owned?.id ?? (await findOrCreateShopCustomer(dto, this.prisma));\n` +
     `    // No userId: a guest has no account, and the audit columns are nullable.\n` +
-    `    return this.${lowerFirst(order)}.create(buildCheckoutOrder(dto, customerId), null);\n` +
+    `    return this.${lowerFirst(order)}.create(buildCheckoutOrder(dto, customerId), user?.id ?? null, user ?? null);\n` +
+    `  }\n\n` +
+    `  /**\n` +
+    `   * Register, then sign in. One transaction so a half-made account is not\n` +
+    `   * reachable, and the password is hashed by the chassis AuthService —\n` +
+    `   * never here.\n` +
+    `   */\n` +
+    `  async register(dto: RegisterRequestDto, res: Response) {\n` +
+    `    const email = dto.email.trim().toLowerCase();\n` +
+    `    await this.prisma.$transaction(async (tx) => {\n` +
+    `      if (await tx.user.findUnique({ where: { email }, select: { id: true } })) {\n` +
+    `        throw new BadRequestException('an account with that email already exists');\n` +
+    `      }\n` +
+    `      const existing = await tx.customer.findUnique({\n` +
+    `        where: { email },\n` +
+    `        select: { id: true, userId: true },\n` +
+    `      });\n` +
+    `      // THE guard: a customer already spoken for must never be re-pointed,\n` +
+    `      // or a second registration inherits someone else's order history.\n` +
+    `      if (existing?.userId) throw new BadRequestException('an account with that email already exists');\n` +
+    `      await registerShopCustomer(dto, email, existing?.id ?? null, tx, this.auth);\n` +
+    `    });\n` +
+    `    const session = await this.auth.login(email, dto.password);\n` +
+    `    setAuthCookies(res, { ...session, secure: this.config.get<string>('COOKIE_SECURE') === 'true' });\n` +
+    `    return { user: session.user, expiresAt: session.accessExpiresAt };\n` +
     `  }\n` +
     `}\n`;
 

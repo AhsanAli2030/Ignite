@@ -8,10 +8,12 @@
  * whatever it returns is what gets stored.
  */
 import { BadRequestException } from '@nestjs/common';
+import type { AuthService } from '../auth/auth.service';
 import type { PrismaService } from '../prisma/prisma.service';
 import type { TxClient } from '../common/tx';
 import type {
   CheckoutRequestDto,
+  RegisterRequestDto,
   OrderCreateDto,
   OrderItemCreateNestedDto,
   OrderItemResolved,
@@ -126,4 +128,51 @@ export function buildCheckoutOrder(dto: CheckoutRequestDto, customerId: string):
       status: 'PENDING' as const,
     })),
   } as OrderCreateDto;
+}
+
+/**
+ * Create the account behind a registration and attach it to a customer row.
+ *
+ * A seam because only this module knows what its Customer requires — a name
+ * split, a status, a joined date. The password is hashed by the chassis
+ * AuthService, never here: one hashing path, not two.
+ *
+ * `existingCustomerId` is a guest's row matched by email. Linking it is what
+ * lets a returning shopper find the orders they placed before registering;
+ * the caller has already refused to re-point a customer that has an account.
+ */
+export async function registerShopCustomer(
+  dto: RegisterRequestDto,
+  email: string,
+  existingCustomerId: string | null,
+  tx: TxClient,
+  auth: AuthService,
+): Promise<void> {
+  const [firstName, ...rest] = dto.name.trim().split(/\s+/);
+  const user = await auth.createUser(
+    {
+      email,
+      password: dto.password,
+      firstName: firstName || 'Customer',
+      lastName: rest.join(' ') || '—',
+      role: 'CUSTOMER',
+    },
+    tx as never,
+  );
+
+  if (existingCustomerId) {
+    await tx.customer.update({ where: { id: existingCustomerId }, data: { userId: user.id } });
+    return;
+  }
+
+  await tx.customer.create({
+    data: {
+      email,
+      firstName: firstName || 'Customer',
+      lastName: rest.join(' ') || '—',
+      joinedAt: new Date(),
+      status: 'ACTIVE',
+      userId: user.id,
+    },
+  });
 }

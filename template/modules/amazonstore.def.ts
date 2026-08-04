@@ -156,6 +156,13 @@ export const amazonstore: ModuleDef = {
         joinedAt: 'date',
         isMember: 'boolean=false',
         status: { values: ['ACTIVE', 'SUSPENDED', 'CLOSED'] },
+        // Links a shopper's account to their customer record. identityPins
+        // adds the back-reference to auth.prisma automatically.
+        user: {
+          relation: 'User',
+          external: { schema: 'api/prisma/schema/auth.prisma', labelFields: ['email'] },
+          onDelete: 'SetNull',
+        },
       },
       api: { list: 'ADMIN', detail: 'ADMIN', create: 'ADMIN', update: 'ADMIN', delete: 'ADMIN' },
       ui: {
@@ -204,7 +211,7 @@ export const amazonstore: ModuleDef = {
         notes: 'text?',
         customer: { relation: 'Customer', onDelete: 'Restrict' },
       },
-      api: { list: 'ADMIN', detail: 'ADMIN', create: 'ADMIN', update: 'ADMIN', delete: 'ADMIN' },
+      api: { list: 'ADMIN|CUSTOMER', detail: 'ADMIN|CUSTOMER', create: 'ADMIN', update: 'ADMIN', delete: 'ADMIN' },
       ui: {
         list: ['orderNumber', 'placedAt', 'customer', 'totalCents'],
         form: [

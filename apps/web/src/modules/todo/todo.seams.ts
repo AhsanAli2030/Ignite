@@ -41,8 +41,14 @@ export function statusLabel(todo: { status: string }): Labelled {
  * Reads `status` as well as `dueDate`, which the generated cell allows because
  * it calls this with the whole row. That matters: a finished task is never
  * overdue, so a DONE item past its date must not read as an alarm.
+ *
+ * `dueDate` is `date?` in the def, so the generated DTO types it with zod's
+ * `.nullish()` — an OPTIONAL property that also admits `null`. Under this
+ * app's `exactOptionalPropertyTypes`, a required `| undefined` param is not
+ * the same thing, so the `?` here is load-bearing: without it this file does
+ * not typecheck against its own generated call site.
  */
-export function dueDateLabel(todo: { dueDate: string | Date | null; status: string }): Labelled {
+export function dueDateLabel(todo: { dueDate?: string | Date | null; status: string }): Labelled {
   if (!todo.dueDate) return { text: '—', tone: 'outline' };
 
   const due = new Date(todo.dueDate);

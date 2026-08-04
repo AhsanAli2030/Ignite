@@ -63,6 +63,32 @@ export class AuthService {
     };
   }
 
+  /**
+   * Create an account. The ONLY place outside the seed that hashes a password
+   * — a generated storefront's registration calls this rather than reaching
+   * for bcrypt, because two hashing paths is how one of them ends up wrong
+   * (a different cost factor, a missed normalisation, a truncation).
+   *
+   * Runs inside the caller's transaction when one is given, so a registration
+   * that later fails cannot leave an orphaned account behind.
+   */
+  async createUser(
+    input: { email: string; password: string; firstName: string; lastName: string; role: string },
+    tx?: { user: { create: (args: unknown) => Promise<{ id: string }> } },
+  ): Promise<{ id: string }> {
+    const client = tx ?? this.prisma;
+    return (client as typeof this.prisma).user.create({
+      data: {
+        email: input.email.trim().toLowerCase(),
+        passwordHash: bcrypt.hashSync(input.password, 10),
+        firstName: input.firstName,
+        lastName: input.lastName,
+        role: input.role as never,
+      },
+      select: { id: true },
+    });
+  }
+
   async login(email: string, password: string): Promise<IssuedSession> {
     const user = await this.prisma.user.findUnique({ where: { email } });
     if (!user || !user.isActive || !bcrypt.compareSync(password, user.passwordHash)) {
