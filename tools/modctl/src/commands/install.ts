@@ -6,7 +6,9 @@
  * Two kinds of module, auto-detected:
  *   • generated — a `template/modules/<name>.def.ts` exists → the manifest is
  *     computed via `defToManifest` and the files are produced by `generate`
- *     (the codegen path); no template files are copied.
+ *     (the codegen path); no template files are copied. That whole half —
+ *     shared libs, files, pins — is `./gen.ts`'s `runGen`, called here so the
+ *     two commands can never drift apart; install adds only the DB step.
  *   • authored  — only a `<name>.config.ts` manifest → the classic copy path.
  * Everything after "materialize" (shared deps, pins, prisma) is shared.
  *
@@ -22,6 +24,7 @@ import { copyFiles } from '../copy';
 import { applyPins } from '../codemod';
 import { describePins } from '../describe';
 import { generate } from '../gen/gen';
+import { runGen } from './gen';
 import type { CommandOpts } from './types';
 
 export async function runInstall(name: string, opts: CommandOpts = {}): Promise<number> {
@@ -73,20 +76,20 @@ export async function runInstall(name: string, opts: CommandOpts = {}): Promise<
 
   // ── Execute ──────────────────────────────────────────────────────────────
   console.log(`install ${name}${isDef ? ' (generated)' : ''}\n`);
-  const { copied } = await ensureShared(manifest.uses, { root });
-  console.log(`  shared: ${copied.length ? `copied ${copied.join(', ')}` : 'all present'}`);
 
   if (isDef) {
-    const g = await generate(name, { force: opts.force, root });
-    console.log(`  files:  generated ${g.written.length}, scaffolded ${g.scaffolded.length}, skipped ${g.skipped.length}`);
-    for (const w of g.warned) console.log(`  !       ${w}`);
+    // Files + shared libs + pins, identical to a bare `modctl gen`.
+    const code = await runGen(name, { force: opts.force, root });
+    if (code !== 0) return code;
   } else {
+    const { copied } = await ensureShared(manifest.uses, { root });
+    console.log(`  shared: ${copied.length ? `copied ${copied.join(', ')}` : 'all present'}`);
     const { files } = copyFiles(manifest.files, TEMPLATE, root);
     console.log(`  files:  copied ${files.length}`);
+    const summary = applyPins(manifest.pins, { apps: root });
+    for (const change of summary.changes) console.log(`  pin:    ${change}`);
+    for (const w of summary.warnings) console.log(`  !       ${w}`);
   }
-
-  const summary = applyPins(manifest.pins, { apps: root });
-  for (const change of summary.changes) console.log(`  pin:    ${change}`);
 
   if (moduleTouchesDb(manifest)) {
     console.log('\n  db: prisma generate → db push → seed …');
@@ -96,7 +99,6 @@ export async function runInstall(name: string, opts: CommandOpts = {}): Promise<
   }
 
   console.log(`\n✓ installed ${name}.`);
-  for (const w of summary.warnings) console.log(`  ! ${w}`);
   console.log('  → Restart your dev servers (web + api) to pick up the changes.');
   return 0;
 }

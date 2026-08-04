@@ -15,8 +15,7 @@ This covers the **generated** path (`<name>.def.ts`). For hand-authored modules
 ```bash
 # 1. write template/modules/<name>.def.ts   (see "Anatomy" below)
 
-bun run module:gen <name>                              # emit ~44 files
-bun tools/modctl/src/cli.ts install <name> --force     # wire pins + push schema + seed
+bun run module:install <name>                          # files + pins + schema + seed
 
 # 2. fill in apps/api/prisma/seed-<name>.ts   (scaffolded empty on purpose)
 
@@ -33,13 +32,22 @@ checksum and skipped with a warning rather than clobbered (`--force` overrides).
 
 | Command | Does |
 |---|---|
-| `module:gen <name>` | Emits/updates files. **Does not wire pins.** |
-| `module:install <name> --force` | Wires pins, `prisma db push`, runs seed. |
+| `module:gen <name>` | Shared libs, files, **and pins**. No database. The inner loop. |
+| `module:gen <name> --check` | Read-only: plans the files, describes the pins. |
+| `module:install <name>` | Everything `gen` does, plus `prisma generate → push → seed`. |
 | `module:remove <name>` | Reverts pins, deletes files. |
 | `module:list` / `module:doctor <name>` | Catalog / validate a def. |
 
-`--force` on install is normally needed: `module:gen` already marks the module
-installed, so a plain `install` reports "already installed" and does nothing.
+**Which one:** `install` the first time (it creates the tables), `gen` every
+time after. The only thing `gen` withholds is the database, because that step
+is the one that is not safe to repeat — `prisma:seed` re-runs its fixtures and
+`prisma:generate` rewrites the single hoisted Prisma client that every
+gen-project shares, breaking whichever project is currently running. Everything
+else (shared libs, files, pins) is idempotent and runs on every `gen`.
+
+A second `install` needs `--force`: `gen` marks the module installed, so a plain
+re-`install` reports "already installed" and does nothing. Reach for it only
+when the schema changed and the DB needs the push.
 
 ---
 

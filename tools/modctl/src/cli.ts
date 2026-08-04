@@ -16,7 +16,6 @@
  */
 import { runList } from './commands/list';
 import { runDoctor } from './commands/doctor';
-import type { GenerateResult } from './gen/gen';
 
 interface Args {
   cmd: string;
@@ -45,39 +44,6 @@ const USAGE =
   'usage: modctl <install|remove|list|doctor|gen|project|project:sync> [name] [--dry|--check] [--force] [--root=<dir>]\n' +
   '       modctl project <name> --modules=<a,b> [--web-port=3200] [--api-port=3201]\n' +
   '       modctl project:sync <name> [--dry] [--force]   (push chassis fixes into a project)';
-
-/** `gen`'s own report printer — mirrors `runInstall`'s dry-run listing style
- *  (`+`-prefixed file lists, a `! warning` line, a one-line summary), scoped
- *  to `writeOutputs`'s four-way classification instead of install's copy/pin
- *  summary. `check` only relabels "written" as "would write" — every other
- *  bucket already reflects a real classification whether or not anything was
- *  actually written (see `./gen/gen.ts`'s `generate` / `./writer.ts`'s
- *  `writeOutputs` doc comments). */
-function printGenResult(name: string, check: boolean, result: GenerateResult): void {
-  console.log(check ? `gen ${name} — plan (--check, nothing written)` : `gen ${name}`);
-
-  const section = (title: string, items: string[]) => {
-    if (items.length === 0) return;
-    console.log(`  ${title} (${items.length}):`);
-    for (const item of items) console.log(`    + ${item}`);
-  };
-
-  section(check ? 'would write' : 'written', result.written);
-  section('scaffolded', result.scaffolded);
-  section('skipped (unchanged)', result.skipped);
-
-  if (result.warned.length > 0) {
-    console.log(`  warned (${result.warned.length}):`);
-    for (const w of result.warned) console.log(`    ! ${w}`);
-  }
-
-  const changed = result.written.length + result.scaffolded.length;
-  console.log(
-    check
-      ? `\n${changed} file(s) would change; ${result.skipped.length} already up to date; ${result.warned.length} warning(s).`
-      : `\n✓ ${changed} file(s) written; ${result.skipped.length} already up to date; ${result.warned.length} warning(s).`,
-  );
-}
 
 async function main(): Promise<number> {
   const args = parse(process.argv.slice(2));
@@ -116,10 +82,8 @@ async function main(): Promise<number> {
     }
     case 'gen': {
       if (!args.name) throw new Error('usage: modctl gen <module> [--check] [--force] [--root=<dir>]');
-      const { generate } = await import('./gen/gen');
-      const result = await generate(args.name, { check: args.check, force: args.force, root: args.kv.get('root') });
-      printGenResult(args.name, args.check, result);
-      return 0;
+      const { runGen } = await import('./commands/gen');
+      return runGen(args.name, { check: args.check, force: args.force, root: args.kv.get('root') });
     }
     default:
       console.error(`unknown command: ${args.cmd || '(none)'}\n${USAGE}`);
