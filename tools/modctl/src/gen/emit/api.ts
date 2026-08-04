@@ -217,6 +217,23 @@ function emitZodValidationPipe(): EmitFile {
 // `/summary` window and its groupBy projection).
 // ---------------------------------------------------------------------------
 
+/** The transaction client a compute seam receives — Prisma's client minus the
+ *  methods that make no sense inside a transaction. Emitted once, shared. */
+function emitTxType(): EmitFile {
+  const contents =
+    `import type { PrismaClient } from '@prisma/client';\n\n` +
+    `/**\n` +
+    ` * What a compute seam is handed alongside its dto: the SAME transaction the\n` +
+    ` * write runs in, so a value it reads cannot move between being read and the\n` +
+    ` * row being written.\n` +
+    ` */\n` +
+    `export type TxClient = Omit<\n` +
+    `  PrismaClient,\n` +
+    `  '$connect' | '$disconnect' | '$on' | '$transaction' | '$use' | '$extends'\n` +
+    `>;\n`;
+  return { path: 'api/src/common/tx.ts', contents, shared: true };
+}
+
 function emitPagination(): EmitFile {
   const contents =
     `export interface PaginatedResponse<T> {\n` +
@@ -952,12 +969,17 @@ function renderChildResolve(
 ): string {
   const { child, computed } = nested;
   const { pad, declare } = opts;
-  const lhs = declare ? `const ${child.as}: ${child.entity}Resolved[]` : child.as;
+  // A `for` loop, not `.map` — the seams are async, and `Array.map` with an
+  // async callback yields promises, which would be stored as [object Promise].
+  const decl = declare ? `${pad}const ${child.as}: ${child.entity}Resolved[] = [];\n` : `${pad}${child.as} = [];\n`;
   return (
-    `${pad}${lhs} = ${src}.map((row) => ({\n` +
-    `${pad}  ...row,\n` +
-    computed.map((f) => `${pad}  ${f}: ${computeSeamName(child.entity, f)}(row),\n`).join('') +
-    `${pad}}));`
+    decl +
+    `${pad}for (const row of ${src}) {\n` +
+    `${pad}  ${child.as}.push({\n` +
+    `${pad}    ...row,\n` +
+    computed.map((f) => `${pad}    ${f}: await ${computeSeamName(child.entity, f)}(row, tx),\n`).join('') +
+    `${pad}  });\n` +
+    `${pad}}`
   );
 }
 
@@ -1197,8 +1219,8 @@ function renderServiceMethod(
             .map((nf) => `${pad}${dataFieldKey(nf)}: ${dataValueExpr(nf, dataFieldKey(nf))},`),
           ...computed.map(
             (f) =>
-              `${pad}${f}: ${computeSeamName(model, f)}(dto` +
-              `${nested.length ? `, ${nested.map((n) => n.child.as).join(', ')}` : ''}),`,
+              `${pad}${f}: await ${computeSeamName(model, f)}(dto` +
+              `${nested.length ? `, ${nested.map((n) => n.child.as).join(', ')}` : ''}, tx),`,
           ),
           ...(audited ? [`${pad}createdById: userId,`, `${pad}updatedById: userId,`] : []),
           // The owner comes from the caller, never the payload — otherwise a
@@ -1211,7 +1233,7 @@ function renderServiceMethod(
 
       // Plain path — no children, so nothing to keep consistent across rows
       // and no transaction to justify.
-      if (nested.length === 0) {
+      if (nested.length === 0 && computed.length === 0) {
         return (
           `  async create(${params}): Promise<${model}Dto> {\n` +
           ownerLine +
@@ -1220,6 +1242,23 @@ function renderServiceMethod(
           (includeExpr ? `      include: ${includeExpr},\n` : '') +
           `    });\n` +
           `    return created;\n` +
+          `  }`
+        );
+      }
+
+      // Computed fields but no children: still a transaction, because the
+      // seam is handed `tx` so it can read a current value (a variant's price)
+      // in the same transaction that writes the row.
+      if (nested.length === 0) {
+        return (
+          `  async create(${params}): Promise<${model}Dto> {\n` +
+          ownerLine +
+          `    return this.prisma.$transaction(async (tx) => {\n` +
+          `      return tx.${accessor}.create({\n` +
+          `        data: {\n${dataBody('          ')}\n        },\n` +
+          (includeExpr ? `        include: ${includeExpr},\n` : '') +
+          `      });\n` +
+          `    });\n` +
           `  }`
         );
       }
@@ -1259,8 +1298,8 @@ function renderServiceMethod(
           // changing shippingCents alone must move the total.
           ...computed.map(
             (f) =>
-              `${pad}${f}: ${computeSeamName(model, f)}(merged` +
-              `${nested.length ? `, ${nested.map((n) => n.child.as).join(', ')}` : ''}),`,
+              `${pad}${f}: await ${computeSeamName(model, f)}(merged` +
+              `${nested.length ? `, ${nested.map((n) => n.child.as).join(', ')}` : ''}, tx),`,
           ),
           ...(audited ? [`${pad}updatedById: userId,`] : []),
           ...nested.map(
@@ -1280,16 +1319,37 @@ function renderServiceMethod(
           ? `      const merged = { ...existing, ...dto } as unknown as ${model}CreateDto;\n`
           : '';
 
+      if (nested.length === 0 && computed.length === 0) {
+        return (
+          `  async update(${params}): Promise<${model}Dto> {\n` +
+          `    const existing = await this.prisma.${accessor}.${finder}({ where: { id${scopeWhere} } });\n` +
+          `    if (!existing) throw new NotFoundException('${model} not found');\n` +
+          `    const updated = await this.prisma.${accessor}.update({\n` +
+          `      where: { id },\n` +
+          `      data: {\n${dataBody('        ')}\n      },\n` +
+          (includeExpr ? `      include: ${includeExpr},\n` : '') +
+          `    });\n` +
+          unlinkReplaced('    ') +
+          `    return updated;\n` +
+          `  }`
+        );
+      }
+
+      // Computed but childless — same reason as create: the seam needs `tx`.
+      // The unlink stays OUTSIDE the transaction; a filesystem delete cannot
+      // be rolled back.
       if (nested.length === 0) {
         return (
           `  async update(${params}): Promise<${model}Dto> {\n` +
           `    const existing = await this.prisma.${accessor}.${finder}({ where: { id${scopeWhere} } });\n` +
           `    if (!existing) throw new NotFoundException('${model} not found');\n` +
-          (mergedLine ? mergedLine.replace(/^ {6}/, '    ') : '') +
-          `    const updated = await this.prisma.${accessor}.update({\n` +
-          `      where: { id },\n` +
-          `      data: {\n${dataBody('        ')}\n      },\n` +
-          (includeExpr ? `      include: ${includeExpr},\n` : '') +
+          `    const updated = await this.prisma.$transaction(async (tx) => {\n` +
+          (mergedLine ? mergedLine : '') +
+          `      return tx.${accessor}.update({\n` +
+          `        where: { id },\n` +
+          `        data: {\n${dataBody('          ')}\n        },\n` +
+          (includeExpr ? `        include: ${includeExpr},\n` : '') +
+          `      });\n` +
           `    });\n` +
           unlinkReplaced('    ') +
           `    return updated;\n` +
@@ -1860,6 +1920,7 @@ export function emitApi(def: ModuleDef, workflows: Workflow[] = [], scopes: Scop
   const files: EmitFile[] = [
     emitZodValidationPipe(),
     emitPagination(),
+    emitTxType(),
     emitModule(def, exposed.map(({ entity }) => entity), workflows),
     emitSchema(def, entities, workflows, scopes),
   ];

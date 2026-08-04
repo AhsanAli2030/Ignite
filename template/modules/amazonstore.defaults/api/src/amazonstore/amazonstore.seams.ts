@@ -7,13 +7,17 @@
  * `computed` field. Each is called inside the entity's write
  * transaction, so whatever it returns is what gets stored.
  */
+import type { TxClient } from '../common/tx';
 import type { OrderCreateDto, OrderItemCreateNestedDto, OrderItemResolved } from './amazonstore.schema';
 
 /**
  * A line's own money. Quantity times unit price, in cents — no rounding
  * question arises because both operands are already integers.
  */
-export function computeOrderItemLineTotalCents(dto: OrderItemCreateNestedDto): number {
+export async function computeOrderItemLineTotalCents(
+  dto: OrderItemCreateNestedDto,
+  _tx: TxClient,
+): Promise<number> {
   return dto.unitPriceCents * dto.quantity;
 }
 
@@ -25,7 +29,11 @@ export function computeOrderItemLineTotalCents(dto: OrderItemCreateNestedDto): n
  * the total. If the two disagree, the lines win, because the lines are what
  * was actually ordered.
  */
-export function computeOrderTotalCents(dto: OrderCreateDto, items: OrderItemResolved[]): number {
+export async function computeOrderTotalCents(
+  dto: OrderCreateDto,
+  items: OrderItemResolved[],
+  _tx: TxClient,
+): Promise<number> {
   const lines = items.reduce((sum, item) => sum + item.lineTotalCents, 0);
   return lines + dto.shippingCents + dto.taxCents;
 }

@@ -249,8 +249,8 @@ function collectComputeSpecs(def: ModuleDef): ComputeSpec[] {
         name: computeSeamName(entity.model, field),
         model: entity.model,
         field,
-        params: [`dto: ${dtoType}`, ...extraParams].join(', '),
-        returnType: fieldRegistry[nf.type].tsType(nf),
+        params: [`dto: ${dtoType}`, ...extraParams, 'tx: TxClient'].join(', '),
+        returnType: `Promise<${fieldRegistry[nf.type].tsType(nf).split(': ').slice(1).join(': ')}>`,
         intent:
           children.length > 0
             ? `${computeSeamName(entity.model, field)}(dto, ${children.map((c) => c.as).join(', ')}) -> ` +
@@ -309,7 +309,7 @@ function emitApiSeams(def: ModuleDef, specs: ComputeSpec[]): EmitFile {
     .map(
       (s) =>
         `// TODO(seam): ${s.intent}\n` +
-        `export function ${s.name}(${s.params}): ${s.returnType} {\n` +
+        `export async function ${s.name}(${s.params}): ${s.returnType} {\n` +
         `  throw new Error('unimplemented: ${s.name}');\n` +
         `}`,
     )
@@ -317,7 +317,9 @@ function emitApiSeams(def: ModuleDef, specs: ComputeSpec[]): EmitFile {
 
   return {
     path: `api/src/${def.name}/${def.name}.seams.ts`,
-    contents: `${header}import type { ${imports.join(', ')} } from './${def.name}.schema';\n\n${body}\n`,
+    contents:
+      `${header}import type { TxClient } from '../common/tx';\n` +
+      `import type { ${imports.join(', ')} } from './${def.name}.schema';\n\n${body}\n`,
     owned: true,
   };
 }
