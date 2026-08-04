@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import type { EventLifecycleCtx } from './event-lifecycle.machine';
+import type { EventLifecycleCtx } from '../workflows/event-lifecycle.machine';
 
 /**
  * [owned] Guard/effect implementations for the "eventLifecycle" workflow

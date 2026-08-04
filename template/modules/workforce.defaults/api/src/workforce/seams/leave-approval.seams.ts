@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import type { LeaveApprovalCtx } from './leave-approval.machine';
+import type { LeaveApprovalCtx } from '../workflows/leave-approval.machine';
 
 /**
  * [owned] Guard/effect implementations for the "leaveApproval" workflow

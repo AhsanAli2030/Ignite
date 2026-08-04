@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import type { VendorOnboardingCtx } from './vendor-onboarding.machine';
+import type { VendorOnboardingCtx } from '../workflows/vendor-onboarding.machine';
 
 /**
  * [owned] Guard/effect implementations for the "vendorOnboarding" workflow.

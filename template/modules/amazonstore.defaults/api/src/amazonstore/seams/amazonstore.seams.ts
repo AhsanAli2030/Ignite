@@ -8,16 +8,16 @@
  * whatever it returns is what gets stored.
  */
 import { BadRequestException } from '@nestjs/common';
-import type { AuthService } from '../auth/auth.service';
-import type { PrismaService } from '../prisma/prisma.service';
-import type { TxClient } from '../common/tx';
+import type { AuthService } from '../../auth/auth.service';
+import type { PrismaService } from '../../prisma/prisma.service';
+import type { TxClient } from '../../common/tx';
 import type {
   CheckoutRequestDto,
   RegisterRequestDto,
   OrderCreateDto,
   OrderItemCreateNestedDto,
   OrderItemResolved,
-} from './amazonstore.schema';
+} from '../amazonstore.schema';
 
 /**
  * A line's unit price, read from the variant inside the write transaction.

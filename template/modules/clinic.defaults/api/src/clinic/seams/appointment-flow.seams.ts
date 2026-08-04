@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import type { AppointmentFlowCtx } from './appointment-flow.machine';
+import type { AppointmentFlowCtx } from '../workflows/appointment-flow.machine';
 
 /**
  * [owned] Guard/effect implementations for the "appointmentFlow" workflow

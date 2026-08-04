@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import type { QuoteFlowCtx } from './quote-flow.machine';
+import type { QuoteFlowCtx } from '../workflows/quote-flow.machine';
 
 /** [owned] Guards/effects for the "quoteFlow" workflow. Scaffolded once. */
 

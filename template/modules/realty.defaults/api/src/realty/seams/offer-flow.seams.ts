@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import type { OfferFlowCtx } from './offer-flow.machine';
+import type { OfferFlowCtx } from '../workflows/offer-flow.machine';
 
 /**
  * [owned] Guard/effect implementations for the "offerFlow" workflow

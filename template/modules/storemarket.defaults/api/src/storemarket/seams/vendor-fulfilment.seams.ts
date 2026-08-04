@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import type { VendorFulfilmentCtx } from './vendor-fulfilment.machine';
+import type { VendorFulfilmentCtx } from '../workflows/vendor-fulfilment.machine';
 
 /**
  * [owned] Guard/effect implementations for the "vendorFulfilment" workflow.

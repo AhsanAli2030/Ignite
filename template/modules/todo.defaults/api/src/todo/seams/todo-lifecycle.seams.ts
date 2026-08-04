@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import type { TodoLifecycleCtx } from './todo-lifecycle.machine';
+import type { TodoLifecycleCtx } from '../workflows/todo-lifecycle.machine';
 
 /**
  * [owned] Guard/effect implementations for the "todoLifecycle" workflow

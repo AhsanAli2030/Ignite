@@ -1,5 +1,5 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
-import type { InstanceLifecycleCtx } from './instance-lifecycle.machine';
+import type { InstanceLifecycleCtx } from '../workflows/instance-lifecycle.machine';
 
 /**
  * [owned] Guard/effect implementations for the "instanceLifecycle" workflow

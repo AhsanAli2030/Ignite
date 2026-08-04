@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
-import type { StayFlowCtx } from './stay-flow.machine';
+import type { StayFlowCtx } from '../workflows/stay-flow.machine';
 
 /**
  * [owned] Guard/effect implementations for the "stayFlow" workflow

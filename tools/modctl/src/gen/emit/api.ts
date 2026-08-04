@@ -1544,7 +1544,7 @@ function emitService(
     ...nested.flatMap((n) => n.computed.map((f) => computeSeamName(n.child.entity, f))),
   ].sort();
   if (seamNames.length > 0) {
-    importLines.push(`import { ${seamNames.join(', ')} } from '${rootUp('crud')}${def.name}.seams';`);
+    importLines.push(`import { ${seamNames.join(', ')} } from '../seams/${def.name}.seams';`);
   }
 
   const summaryShape = summaryShapeFor(fields, workflow);
@@ -1796,7 +1796,7 @@ function emitWorkflowService(def: ModuleDef, wf: Workflow, scopes: Scope[] = [])
     `import type { ${wfPascal}Action, ${wfPascal}Ctx, ${wfPascal}State } from './${wfKebab}.machine';`,
   ];
   if (seamImports.length > 0) {
-    importLines.push(`import { ${seamImports.join(', ')} } from './${wfKebab}.seams';`);
+    importLines.push(`import { ${seamImports.join(', ')} } from '../seams/${wfKebab}.seams';`);
   }
 
   const contents =
@@ -1926,6 +1926,10 @@ function emitModule(
     // AuthService is injected by the checkout service (registration).
     importLines.push(`import { AuthModule } from '../auth/auth.module';`);
   }
+  // The [owned] custom/ module is always present and always imported, so
+  // bespoke controllers/providers are wired the moment they're written.
+  const customModuleCls = `${pascalCase(def.name)}CustomModule`;
+  importLines.push(`import { ${customModuleCls} } from './custom/${def.name}.custom.module';`);
 
   const classNames = [...exposedEntities.map((e) => e.model), ...workflows.map((wf) => pascalCase(wf.name))];
   const publicNames = publicEntities.map((e) => `${e.model}Public`);
@@ -1938,7 +1942,7 @@ function emitModule(
     `import { Module } from '@nestjs/common';\n` +
     `${importLines.join('\n')}\n\n` +
     `@Module({\n` +
-    (hasStorefront ? `  imports: [AuthModule],\n` : '') +
+    `  imports: [${[...(hasStorefront ? ['AuthModule'] : []), customModuleCls].join(', ')}],\n` +
     `  controllers: [${controllers}],\n` +
     `  providers: [${providers}],\n` +
     `})\n` +
@@ -2080,7 +2084,7 @@ function emitCheckout(def: ModuleDef, sf: StorefrontDef): EmitFile[] {
     `import { PrismaService } from '${chassisUp('crud')}prisma/prisma.service';\n` +
     `import { ${orderService} } from './${kebabCase(order)}.service';\n` +
     `import type { CheckoutRequestDto, RegisterRequestDto } from '${rootUp('crud')}${def.name}.schema';\n` +
-    `import { buildCheckoutOrder, findOrCreateShopCustomer, registerShopCustomer } from '${rootUp('crud')}${def.name}.seams';\n\n` +
+    `import { buildCheckoutOrder, findOrCreateShopCustomer, registerShopCustomer } from '../seams/${def.name}.seams';\n\n` +
     `@Injectable()\n` +
     `export class CheckoutService {\n` +
     `  constructor(\n` +

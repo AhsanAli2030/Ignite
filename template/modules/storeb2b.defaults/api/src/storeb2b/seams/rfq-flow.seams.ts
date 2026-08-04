@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import type { RfqFlowCtx } from './rfq-flow.machine';
+import type { RfqFlowCtx } from '../workflows/rfq-flow.machine';
 
 /** [owned] Guards/effects for the "rfqFlow" workflow. Scaffolded once. */
 

@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import type { OrderFlowCtx } from './order-flow.machine';
+import type { OrderFlowCtx } from '../workflows/order-flow.machine';
 
 /**
  * [owned] Guard/effect implementations for the "orderFlow" workflow

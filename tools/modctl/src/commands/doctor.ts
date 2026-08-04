@@ -57,7 +57,7 @@ export async function runDoctor(name: string): Promise<number> {
             ...(t.guard ? [stubName('guard', t.action)] : []),
             ...(t.effect ? [stubName('effect', t.action)] : []),
           ]);
-          const seamsPath = join(APPS, 'api', 'src', name, `${wfKebab(wf.name)}.seams.ts`);
+          const seamsPath = join(APPS, 'api', 'src', name, 'seams', `${wfKebab(wf.name)}.seams.ts`);
           if (expected.length > 0 && existsSync(seamsPath)) {
             const source = readFileSync(seamsPath, 'utf8');
             for (const stub of expected) {

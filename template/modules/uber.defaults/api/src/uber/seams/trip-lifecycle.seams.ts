@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import type { TripLifecycleCtx } from './trip-lifecycle.machine';
+import type { TripLifecycleCtx } from '../workflows/trip-lifecycle.machine';
 
 /**
  * [owned] Guard/effect implementations for the "tripLifecycle" workflow

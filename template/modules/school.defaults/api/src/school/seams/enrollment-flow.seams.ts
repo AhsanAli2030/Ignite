@@ -1,5 +1,5 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
-import type { EnrollmentFlowCtx } from './enrollment-flow.machine';
+import type { EnrollmentFlowCtx } from '../workflows/enrollment-flow.machine';
 
 /**
  * [owned] Guard/effect implementations for the "enrollmentFlow" workflow

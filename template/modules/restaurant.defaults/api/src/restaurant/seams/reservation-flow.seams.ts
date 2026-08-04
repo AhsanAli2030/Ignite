@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
-import type { ReservationFlowCtx } from './reservation-flow.machine';
+import type { ReservationFlowCtx } from '../workflows/reservation-flow.machine';
 
 /**
  * [owned] Guard/effect implementations for the "reservationFlow" workflow

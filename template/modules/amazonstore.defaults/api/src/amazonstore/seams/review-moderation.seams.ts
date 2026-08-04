@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import type { ReviewModerationCtx } from './review-moderation.machine';
+import type { ReviewModerationCtx } from '../workflows/review-moderation.machine';
 
 /**
  * [owned] Guard/effect implementations for the "reviewModeration" workflow

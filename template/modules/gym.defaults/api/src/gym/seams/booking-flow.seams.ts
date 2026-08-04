@@ -1,5 +1,5 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
-import type { BookingFlowCtx } from './booking-flow.machine';
+import type { BookingFlowCtx } from '../workflows/booking-flow.machine';
 
 /**
  * [owned] Guard/effect implementations for the "bookingFlow" workflow

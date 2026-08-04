@@ -1,5 +1,5 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
-import type { CourierRunCtx } from './courier-run.machine';
+import type { CourierRunCtx } from '../workflows/courier-run.machine';
 
 /**
  * [owned] Guard/effect implementations for the "courierRun" workflow

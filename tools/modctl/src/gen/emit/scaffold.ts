@@ -302,7 +302,7 @@ function emitApiSeams(def: ModuleDef, specs: ComputeSpec[]): EmitFile {
         ` * bespoke functions here as this module grows.\n`) +
     ` */\n`;
 
-  if (specs.length === 0) return { path: `api/src/${def.name}/${def.name}.seams.ts`, contents: header, owned: true };
+  if (specs.length === 0) return { path: `api/src/${def.name}/seams/${def.name}.seams.ts`, contents: header, owned: true };
 
   const imports = computeSeamImports(def, specs);
   const body = specs
@@ -316,7 +316,7 @@ function emitApiSeams(def: ModuleDef, specs: ComputeSpec[]): EmitFile {
     .join('\n\n');
 
   return {
-    path: `api/src/${def.name}/${def.name}.seams.ts`,
+    path: `api/src/${def.name}/seams/${def.name}.seams.ts`,
     contents:
       `${header}import type { TxClient } from '../common/tx';\n` +
       `import type { ${imports.join(', ')} } from './${def.name}.schema';\n\n${body}\n`,
@@ -441,7 +441,7 @@ function emitWorkflowSeams(def: ModuleDef, wf: Workflow, stubs: WorkflowStub[]):
     ` * ./${wfKebab}.seams.contract.md for what each function must do.\n` +
     ` */\n\n` +
     `${stubs.map((s) => renderWorkflowStub(wf, s)).join('\n\n')}\n`;
-  return { path: `api/src/${def.name}/${wfKebab}.seams.ts`, contents, owned: true };
+  return { path: `api/src/${def.name}/seams/${wfKebab}.seams.ts`, contents, owned: true };
 }
 
 function emitWorkflowSeamsContract(def: ModuleDef, wf: Workflow, stubs: WorkflowStub[]): EmitFile {
@@ -459,7 +459,7 @@ function emitWorkflowSeamsContract(def: ModuleDef, wf: Workflow, stubs: Workflow
     `implementation (hand-written or AI-filled) must satisfy. Both guard and effect\n` +
     `run inside the transition's $transaction (use \`ctx.tx\`).\n\n` +
     `${lines}\n`;
-  return { path: `api/src/${def.name}/${wfKebab}.seams.contract.md`, contents, owned: true };
+  return { path: `api/src/${def.name}/seams/${wfKebab}.seams.contract.md`, contents, owned: true };
 }
 
 // ---------------------------------------------------------------------------
@@ -483,6 +483,34 @@ function emitWorkflowSeamsContract(def: ModuleDef, wf: Workflow, stubs: Workflow
  * `owned: true` only changes how `../writer.ts` treats the result at write
  * time (scaffold-once instead of overwrite-every-run).
  */
+/**
+ * `api/src/<name>/custom/<name>.custom.module.ts` — the wired home for bespoke
+ * API code. Always scaffolded, always imported by the `[gen]` module file.
+ *
+ * Unconditional on purpose. Before this existed, a module's hand-written
+ * endpoints had nowhere to live inside its own namespace and ended up in a
+ * sibling dir the generator knew nothing about (`api/src/factory-ops/`, see
+ * factory.def.ts's header) — invisible to install, remove, and doctor. An
+ * always-present empty module costs one file and makes the first bespoke
+ * controller a one-line edit instead of a wiring exercise.
+ */
+function emitApiCustomModule(def: ModuleDef): EmitFile {
+  const cls = `${pascalCase(def.name)}CustomModule`;
+  const contents =
+    `import { Module } from '@nestjs/common';\n\n` +
+    `/**\n` +
+    ` * [owned] Bespoke API code for the "${def.name}" module. The generator\n` +
+    ` * NEVER writes into custom/ — this file is scaffolded once and is yours.\n` +
+    ` *\n` +
+    ` * ${pascalCase(def.name)}Module imports this unconditionally, so anything you register\n` +
+    ` * here (controllers, providers) is wired from the first line you write.\n` +
+    ` * Empty is the normal state.\n` +
+    ` */\n` +
+    `@Module({})\n` +
+    `export class ${cls} {}\n`;
+  return { path: `api/src/${def.name}/custom/${def.name}.custom.module.ts`, contents, owned: true };
+}
+
 /** The `[owned]` body behind a view's `custom` block — the hybrid seam. A
  *  visible placeholder card, not a throw: an unfilled custom block should
  *  make the page look incomplete, never crash it. */
@@ -518,6 +546,8 @@ export function emitScaffolds(
   customComponents: string[] = [],
 ): EmitFile[] {
   const files: EmitFile[] = [];
+  // Unconditional — every module gets a wired custom/ home (see emitApiCustomModule).
+  files.push(emitApiCustomModule(def));
   for (const component of customComponents) files.push(emitCustomComponent(def, component));
 
   const seams = collectSeams(def);

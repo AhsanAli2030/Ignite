@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import type { ClassScheduleCtx } from './class-schedule.machine';
+import type { ClassScheduleCtx } from '../workflows/class-schedule.machine';
 
 /**
  * [owned] Guard/effect implementations for the "classSchedule" workflow
