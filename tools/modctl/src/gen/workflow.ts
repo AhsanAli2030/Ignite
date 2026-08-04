@@ -157,6 +157,29 @@ export interface ScopeDef {
   entities: { entity: string; via: string }[];
 }
 
+/**
+ * The public storefront, described as a ROLE MAPPING rather than a block
+ * vocabulary: catalog -> detail -> cart -> checkout is one canonical shape, so
+ * a def says which of its entities PLAY those roles instead of composing an
+ * arrangement that never varies.
+ *
+ * Nothing here is inferred. Getting `price` wrong would render a date where a
+ * price belongs, so every name is checked against the entity AND its type.
+ */
+export interface StorefrontDef {
+  product: {
+    entity: string;
+    title: string;
+    slug: string;
+    image?: string;
+    category?: string;
+    description?: string;
+  };
+  variant: { entity: string; price: string; stock?: string; label?: string };
+  /** Where a placed order lands — the same nested-write path an admin uses. */
+  checkout: { order: string; line: string; quantity: string; unitPrice: string };
+}
+
 export interface WorkflowDoc {
   /** Roles this module introduces (`["VENDOR"]`) — added to the chassis
    *  `Role` enum by the install's roles pin, so `@Roles('VENDOR')` and the
@@ -166,6 +189,7 @@ export interface WorkflowDoc {
   workflows?: WorkflowDefJson[];
   ui?: UiVariantDef[];
   views?: ViewDef[];
+  storefront?: StorefrontDef;
 }
 
 /** A transition after normalization: `from` always an array, `roles` split. */
@@ -288,12 +312,36 @@ const ScopeSchema = z.strictObject({
     .min(1),
 });
 
+const StorefrontSchema = z.strictObject({
+  product: z.strictObject({
+    entity: z.string().min(1),
+    title: z.string().min(1),
+    slug: z.string().min(1),
+    image: z.string().min(1).optional(),
+    category: z.string().min(1).optional(),
+    description: z.string().min(1).optional(),
+  }),
+  variant: z.strictObject({
+    entity: z.string().min(1),
+    price: z.string().min(1),
+    stock: z.string().min(1).optional(),
+    label: z.string().min(1).optional(),
+  }),
+  checkout: z.strictObject({
+    order: z.string().min(1),
+    line: z.string().min(1),
+    quantity: z.string().min(1),
+    unitPrice: z.string().min(1),
+  }),
+});
+
 export const WorkflowDocSchema = z.strictObject({
   roles: z.array(z.string().min(1)).min(1).optional(),
   scopes: z.array(ScopeSchema).min(1).optional(),
   workflows: z.array(WorkflowDefSchema).min(1).optional(),
   ui: z.array(UiVariantSchema).min(1).optional(),
   views: z.array(ViewSchema).min(1).optional(),
+  storefront: StorefrontSchema.optional(),
 });
 
 // ---------------------------------------------------------------------------
@@ -511,6 +559,76 @@ function checkRoles(raw: string, at: string, warnings: string[], known: string[]
  * Throws `Error` naming the offending path on the first hard failure; RETURNS
  * the (possibly empty) list of warnings. Pure — never writes anything.
  */
+/**
+ * Cross-checks the storefront role mapping against the def.
+ *
+ * Every rule is an ERROR, never a warning. A mis-mapped role does not crash —
+ * it renders a shop that quietly shows the wrong thing: a date where a price
+ * belongs, a stock count that is really a weight. That is worse than a build
+ * failure, so nothing here is inferred or forgiven.
+ */
+function validateStorefront(def: ModuleDef, sf: StorefrontDef): void {
+  const entityOf = (model: string, at: string): EntityDef => {
+    const found = def.entities.find((e) => e.model === model);
+    if (!found) throw new Error(`storefront.${at}.entity: "${model}" is not a model of this def`);
+    return found;
+  };
+
+  /** Checks a named field exists on the entity and suits the role it plays. */
+  const field = (entity: EntityDef, name: string, at: string, expect?: string[]): void => {
+    const raw = entity.fields[name];
+    if (raw === undefined) {
+      throw new Error(`storefront.${at}: "${name}" is not a field of ${entity.model}`);
+    }
+    if (!expect) return;
+    const nf = normalizeField(name, raw);
+    if (!expect.includes(nf.type)) {
+      throw new Error(
+        `storefront.${at}: "${name}" is ${nf.type}, but a ${at.split('.').pop()} must be ${expect.join(' or ')}`,
+      );
+    }
+  };
+
+  const product = entityOf(sf.product.entity, 'product');
+  field(product, sf.product.title, 'product.title', ['string']);
+  field(product, sf.product.slug, 'product.slug', ['string']);
+  if (sf.product.image) field(product, sf.product.image, 'product.image', ['image']);
+  if (sf.product.description) field(product, sf.product.description, 'product.description', ['string', 'text']);
+  if (sf.product.category) field(product, sf.product.category, 'product.category', ['relation']);
+
+  const variant = entityOf(sf.variant.entity, 'variant');
+  field(variant, sf.variant.price, 'variant.price', ['money']);
+  if (sf.variant.stock) field(variant, sf.variant.stock, 'variant.stock', ['int']);
+  if (sf.variant.label) field(variant, sf.variant.label, 'variant.label', ['string']);
+
+  // A variant must be reachable FROM a product — the detail page lists a
+  // product's variants, and without this edge there is nothing to list.
+  const variantToProduct = Object.entries(variant.fields).some(
+    ([, f]) => typeof f === 'object' && f !== null && (f as { relation?: string }).relation === product.model,
+  );
+  if (!variantToProduct) {
+    throw new Error(
+      `storefront.variant: ${variant.model} has no relation to ${product.model} — ` +
+        `a product detail page has no way to find its variants`,
+    );
+  }
+
+  const order = entityOf(sf.checkout.order, 'checkout.order');
+  const line = entityOf(sf.checkout.line, 'checkout.line');
+  field(line, sf.checkout.quantity, 'checkout.quantity', ['int']);
+  field(line, sf.checkout.unitPrice, 'checkout.unitPrice', ['money']);
+
+  // Checkout writes through the nested-write path, so the line must actually
+  // BE a declared child of the order — not merely related to it.
+  const isChild = (order.children ?? []).some((c) => (typeof c === 'string' ? c : c.entity) === line.model);
+  if (!isChild) {
+    throw new Error(
+      `storefront.checkout: ${line.model} is not declared in ${order.model}.children — ` +
+        `checkout writes the order and its lines in one transaction through that path`,
+    );
+  }
+}
+
 export function validateWorkflows(def: ModuleDef, doc: WorkflowDoc): string[] {
   try {
     WorkflowDocSchema.parse(doc);
@@ -519,8 +637,8 @@ export function validateWorkflows(def: ModuleDef, doc: WorkflowDoc): string[] {
     throw err;
   }
 
-  if (!doc.workflows && !doc.ui && !doc.views) {
-    throw new Error('workflow doc must declare at least one of "workflows", "ui", "views"');
+  if (!doc.workflows && !doc.ui && !doc.views && !doc.storefront) {
+    throw new Error('workflow doc must declare at least one of "workflows", "ui", "views", "storefront"');
   }
 
   const warnings: string[] = [];
@@ -900,6 +1018,8 @@ export function validateWorkflows(def: ModuleDef, doc: WorkflowDoc): string[] {
       }
     });
   });
+
+  if (doc.storefront) validateStorefront(def, doc.storefront);
 
   return warnings;
 }
