@@ -70,7 +70,7 @@ export const storemarket: ModuleDef = {
         list: ['title', 'sku', 'priceCents', 'stock', 'isActive', 'vendor'],
         form: ['title', 'sku', 'priceCents', 'stock', 'isActive'],
       },
-      seams: ['stockLabel'],
+      
     },
     {
       model: 'VendorOrder',

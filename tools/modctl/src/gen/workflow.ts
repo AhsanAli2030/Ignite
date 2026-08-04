@@ -254,6 +254,41 @@ export interface StorefrontDef {
   checkout: { order: string; line: string; quantity: string; unitPrice: string };
 }
 
+/**
+ * Declarative column labels — the web-side analogue of the rule keys.
+ *
+ * A field maps to either a STRUCTURED rule (compiled inline into the `[gen]`
+ * columns file, no seam involved) or an ENGLISH string (scaffolded as an
+ * `[owned]` seam, exactly as before). Same ladder as guards: names and
+ * literals only; anything needing a cross-field expression stays English.
+ *
+ * Replaces the `<field>Label` seam-naming convention, whose failure mode was
+ * silent — a misnamed seam simply never got a call site while doctor still
+ * reported the module shippable. A rule here names a real field or validation
+ * fails.
+ */
+export interface LabelBand {
+  /** Upper bound, exclusive. The final band omits it and is the fallback. */
+  lt?: number;
+  /** `{value}` is the only placeholder. */
+  text: string;
+  tone: 'default' | 'secondary' | 'destructive' | 'outline';
+}
+
+export interface LabelRule {
+  /** enum/state field: value -> Badge tone. `*` is the fallback. */
+  tone?: Record<string, string>;
+  /** enum/state field: value -> display text, overriding humanization. */
+  text?: Record<string, string>;
+  /** int/money field: ordered bands, first match wins. */
+  bands?: LabelBand[];
+  /** money field: symbol and decimal places. */
+  money?: { currency?: string; precision?: number };
+}
+
+/** entity -> field -> rule (structured) or intent (English -> owned seam). */
+export type LabelsDoc = Record<string, Record<string, LabelRule | string>>;
+
 export interface WorkflowDoc {
   /** Roles this module introduces (`["VENDOR"]`) — added to the chassis
    *  `Role` enum by the install's roles pin, so `@Roles('VENDOR')` and the
@@ -264,6 +299,7 @@ export interface WorkflowDoc {
   ui?: UiVariantDef[];
   views?: ViewDef[];
   storefront?: StorefrontDef;
+  labels?: LabelsDoc;
 }
 
 /** A transition after normalization: `from` always an array, `roles` split. */
@@ -324,6 +360,9 @@ export interface ModulePresentation {
   /** The public storefront, when the doc declares one. Passed through
    *  unchanged — it is a mapping, not a shape needing normalization. */
   storefront?: StorefrontDef;
+  /** Declarative column labels, entity -> field -> rule. Passed through
+   *  unchanged for the same reason as `storefront`. */
+  labels?: LabelsDoc;
 }
 
 // ---------------------------------------------------------------------------
@@ -458,6 +497,29 @@ const StorefrontSchema = z.strictObject({
   }),
 });
 
+const TONE_SCHEMA = z.enum(['default', 'secondary', 'destructive', 'outline']);
+
+const LabelBandSchema = z.strictObject({
+  lt: z.number().optional(),
+  text: z.string().min(1),
+  tone: TONE_SCHEMA,
+});
+
+const LabelRuleSchema = z.union([
+  z.string().min(1),
+  z.strictObject({
+    tone: z.record(z.string(), TONE_SCHEMA).optional(),
+    text: z.record(z.string(), z.string().min(1)).optional(),
+    bands: z.array(LabelBandSchema).min(1).optional(),
+    money: z
+      .strictObject({
+        currency: z.string().min(1).optional(),
+        precision: z.number().int().min(0).max(4).optional(),
+      })
+      .optional(),
+  }),
+]);
+
 export const WorkflowDocSchema = z.strictObject({
   roles: z.array(z.string().min(1)).min(1).optional(),
   scopes: z.array(ScopeSchema).min(1).optional(),
@@ -465,6 +527,7 @@ export const WorkflowDocSchema = z.strictObject({
   ui: z.array(UiVariantSchema).min(1).optional(),
   views: z.array(ViewSchema).min(1).optional(),
   storefront: StorefrontSchema.optional(),
+  labels: z.record(z.string(), z.record(z.string(), LabelRuleSchema)).optional(),
 });
 
 // ---------------------------------------------------------------------------
@@ -558,6 +621,7 @@ export function normalizeScopes(doc: WorkflowDoc): Scope[] {
 export function normalizePresentation(doc: WorkflowDoc): ModulePresentation {
   return {
     ...(doc.storefront ? { storefront: doc.storefront } : {}),
+    ...(doc.labels ? { labels: doc.labels } : {}),
     ui: (doc.ui ?? []).map((v) => ({
       entity: v.entity,
       roles: splitRoles(v.roles),
@@ -1150,6 +1214,7 @@ export function validateWorkflows(def: ModuleDef, doc: WorkflowDoc): string[] {
   if (doc.storefront) validateStorefront(def, doc.storefront);
 
   warnings.push(...validateRules(def, normalizeWorkflows(doc)));
+  if (doc.labels) validateLabels(def, doc.labels, normalizeWorkflows(doc));
 
   return warnings;
 }
@@ -1321,4 +1386,51 @@ function validateRules(def: ModuleDef, wfs: Workflow[]): string[] {
   }
 
   return warnings;
+}
+
+/**
+ * Every label rule must name a real entity + field, and the rule KIND must
+ * suit that field's type — a `bands` rule on a string column would render
+ * nothing, silently. This is the check the old `<field>Label` seam-naming
+ * convention never had.
+ */
+function validateLabels(def: ModuleDef, labels: LabelsDoc, wfs: Workflow[]): void {
+  for (const [model, byField] of Object.entries(labels)) {
+    const entity = def.entities.find((e) => e.model === model);
+    if (!entity) throw new Error(`labels: "${model}" is not a model of this def`);
+    const isSubject = wfs.some((w) => w.subject === model);
+
+    for (const [fieldName, rule] of Object.entries(byField)) {
+      const at = `labels.${model}.${fieldName}`;
+      // The generated `state` column is not an authored field but is labellable.
+      const generatedState = fieldName === 'state' && isSubject;
+      const raw = entity.fields[fieldName];
+      if (raw === undefined && !generatedState) {
+        throw new Error(`${at}: "${fieldName}" is not a field of ${model}`);
+      }
+      if (typeof rule === 'string') continue; // English -> owned seam
+
+      const nf = generatedState ? undefined : normalizeField(fieldName, raw!);
+      const type = generatedState ? 'enum' : nf!.type;
+      const values = generatedState ? wfs.find((w) => w.subject === model)!.states : (nf!.values ?? []);
+
+      if (rule.tone || rule.text) {
+        if (type !== 'enum') throw new Error(`${at}.tone: "${fieldName}" is ${type} — tone needs an enum or state field`);
+        for (const key of [...Object.keys(rule.tone ?? {}), ...Object.keys(rule.text ?? {})]) {
+          if (key !== '*' && !values.includes(key)) {
+            throw new Error(`${at}: "${key}" is not a value of ${fieldName} (${values.join(', ')})`);
+          }
+        }
+      }
+      if (rule.bands && type !== 'int' && type !== 'money') {
+        throw new Error(`${at}.bands: "${fieldName}" is ${type} — bands need int or money`);
+      }
+      if (rule.money && type !== 'money') {
+        throw new Error(`${at}.money: "${fieldName}" is ${type} — money needs a money field`);
+      }
+      if (!rule.tone && !rule.text && !rule.bands && !rule.money) {
+        throw new Error(`${at}: empty rule — declare tone, text, bands or money, or use an English string`);
+      }
+    }
+  }
 }

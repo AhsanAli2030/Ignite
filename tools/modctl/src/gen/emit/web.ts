@@ -104,7 +104,7 @@ import {
   safeIdent,
 } from '../fields';
 import { listFiltersFor, listParamProps } from '../list-query';
-import type { ModulePresentation, Scope, StorefrontDef, UiVariant, View, Workflow } from '../workflow';
+import type { LabelRule, ModulePresentation, Scope, StorefrontDef, UiVariant, View, Workflow } from '../workflow';
 
 // ---------------------------------------------------------------------------
 // Name-formatting helpers — duplicated from `emit/api.ts` (not imported: see
@@ -915,18 +915,89 @@ function labelSeamsByField(entity: EntityDef, listFields: NormalizedField[]): Ma
   return byField;
 }
 
+/**
+ * A declarative `labels` rule rendered straight into the `[gen]` columns file
+ * — no seam import, no `[owned]` file. Names and literals only, so the whole
+ * rule is knowable at generate time (spec: 2026-08-04 declarative-rules).
+ */
+function labelRuleColumn(nf: NormalizedField, rule: LabelRule): string {
+  const head = `{\n    accessorKey: '${nf.name}',\n    ${sortableHeader(nf)},\n`;
+
+  if (rule.bands) {
+    // Ordered thresholds, first match wins; the entry without `lt` is the
+    // fallback (validation guarantees the author wrote one or the chain simply
+    // falls through to the raw value).
+    const arms = rule.bands.map((b) => {
+      const text = '`' + b.text.replace(/\{value\}/g, '${value}') + '`';
+      const ret = `return <Badge variant="${b.tone}">{${text}}</Badge>;`;
+      return b.lt === undefined ? `      ${ret}\n` : `      if (value < ${b.lt}) ${ret}\n`;
+    });
+    // Only emit the raw-value fallback when the author left no catch-all band
+    // (every band carries an `lt`), so the arm chain never ends in dead code.
+    const hasCatchAll = rule.bands.some((b) => b.lt === undefined);
+    return (
+      head +
+      `    cell: ({ row }) => {\n` +
+      `      const value = row.original.${nf.name} ?? 0;\n` +
+      arms.join('') +
+      (hasCatchAll ? '' : `      return <span>{value}</span>;\n`) +
+      `    },\n  }`
+    );
+  }
+
+  if (rule.money) {
+    const symbol = { GBP: '£', EUR: '€', USD: '$' }[rule.money.currency ?? 'USD'] ?? '$';
+    const precision = rule.money.precision ?? 2;
+    return (
+      head +
+      `    cell: ({ row }) => (\n` +
+      `      <span className="tabular-nums">{\`${symbol}\${((row.original.${nf.name} ?? 0) / 100).toFixed(${precision})}\`}</span>\n` +
+      `    ),\n  }`
+    );
+  }
+
+  // tone / text on an enum or the generated state column.
+  const tones = Object.entries(rule.tone ?? {}).filter(([k]) => k !== '*');
+  const fallback = rule.tone?.['*'] ?? 'secondary';
+  const toneMap = `{ ${tones.map(([k, v]) => `${JSON.stringify(k)}: '${v}'`).join(', ')} }`;
+  const textMap = `{ ${Object.entries(rule.text ?? {}).map(([k, v]) => `${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(', ')} }`;
+  return (
+    head +
+    `    cell: ({ row }) => {\n` +
+    `      const value = String(row.original.${nf.name} ?? '');\n` +
+    `      const TONES: Record<string, 'default' | 'secondary' | 'destructive' | 'outline'> = ${toneMap};\n` +
+    `      const TEXTS: Record<string, string> = ${textMap};\n` +
+    `      const text =\n` +
+    `        TEXTS[value] ??\n` +
+    `        value\n` +
+    `          .toLowerCase()\n` +
+    `          .split('_')\n` +
+    `          .map((w) => w.charAt(0).toUpperCase() + w.slice(1))\n` +
+    `          .join(' ');\n` +
+    `      return <Badge variant={TONES[value] ?? '${fallback}'}>{text}</Badge>;\n` +
+    `    },\n  }`
+  );
+}
+
 function emitColumns(
   def: ModuleDef,
   entity: EntityDef,
   fields: NormalizedField[],
   workflow?: Workflow,
   listVariants: UiVariant[] = [],
+  labelRules: Record<string, LabelRule | string> = {},
 ): EmitFile {
   const model = entity.model;
 
   // Every field gets a map entry (not just ui.list) — role variants and view
   // table blocks may name any declared field.
   const labelSeams = labelSeamsByField(entity, fields);
+  // A structured `labels` rule is compiled inline and REPLACES any seam for
+  // that field — the seam would be dead code with no call site.
+  const structuredLabels = new Map<string, LabelRule>(
+    Object.entries(labelRules).filter((e): e is [string, LabelRule] => typeof e[1] !== 'string'),
+  );
+  for (const name of structuredLabels.keys()) labelSeams.delete(name);
 
   const canUpdate = hasOp(entity, 'update');
   const canDelete = hasOp(entity, 'delete');
@@ -948,6 +1019,8 @@ function emitColumns(
 
   /** One field's ColumnDef literal (seam-overridden, filterFn-spliced). */
   const fieldColumnExpr = (nf: NormalizedField): string => {
+    const rule = structuredLabels.get(nf.name);
+    if (rule) return labelRuleColumn(nf, rule);
     const seamName = labelSeams.get(nf.name);
     const literal = seamName
       ? `{\n` +
@@ -4504,7 +4577,14 @@ export function emitWeb(
 
   for (const { entity, fields } of exposed) {
     files.push(
-      emitColumns(def, entity, fields, workflowBySubject.get(entity.model), listVariantsByEntity.get(entity.model) ?? []),
+      emitColumns(
+        def,
+        entity,
+        fields,
+        workflowBySubject.get(entity.model),
+        listVariantsByEntity.get(entity.model) ?? [],
+        presentation.labels?.[entity.model] ?? {},
+      ),
     );
     // A `readonly` entity (no `create`/`update` op) gets no form: nothing to
     // submit, and its `ui.form` is typically empty/absent (the pilot's
