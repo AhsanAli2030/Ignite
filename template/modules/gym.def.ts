@@ -146,7 +146,6 @@ export const gym: ModuleDef = {
       // with no generated call site — `<field>Label` is the only wired seam
       // shape. Free capacity needs a booking COUNT on the list DTO, which the
       // generator does not emit; the category badge is what can be earned here.
-      seams: ['categoryLabel'],
     },
     {
       model: 'Booking',

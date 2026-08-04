@@ -51,7 +51,6 @@ export const restaurant: ModuleDef = {
       // wired seam shape, so it scaffolded a stub with no generated call site.
       // The dietary flags are three separate booleans with their own columns;
       // `category` is the field a menu actually needs collapsing into a badge.
-      seams: ['categoryLabel'],
     },
     {
       model: 'DiningTable',
