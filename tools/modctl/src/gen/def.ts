@@ -201,7 +201,23 @@ export interface EmitFile {
 // site; `loadDef` returns an `unknown`-shaped dynamic import at runtime).
 // ---------------------------------------------------------------------------
 
-const FIELD_TYPES = ['string', 'text', 'int', 'money', 'boolean', 'date', 'datetime', 'time', 'enum', 'relation'] as const;
+// Must stay in sync with `FieldType` above AND with `fields.ts`'s own
+// FIELD_TYPES — this copy only backs the fail-fast shorthand regex, so a stale
+// one rejects a perfectly valid field with a confusing "not a valid shorthand".
+const FIELD_TYPES = [
+  'string',
+  'text',
+  'int',
+  'money',
+  'boolean',
+  'date',
+  'datetime',
+  'time',
+  'enum',
+  'relation',
+  'image',
+  'file',
+] as const;
 
 const ON_DELETE_VALUES = ['Cascade', 'Restrict', 'SetNull', 'NoAction'] as const;
 

@@ -865,6 +865,26 @@ function renderServiceMethod(
   const includeArg = includeExpr ? `, include: ${includeExpr}` : '';
   const computedSet = new Set(computed);
 
+  /**
+   * Unlink a replaced file AFTER the database write commits — never inside a
+   * transaction. A filesystem delete cannot be rolled back, so an unlink in an
+   * aborting transaction destroys a file the database still points at.
+   * `deleteUpload` swallows its own failures: a missing file must not fail a
+   * legitimate write.
+   */
+  const fileFields = fields.filter((nf) => nf.type === 'image' || nf.type === 'file');
+  const unlinkReplaced = (pad: string): string =>
+    fileFields
+      .map(
+        (nf) =>
+          `${pad}if (dto.${nf.name} !== undefined && existing.${nf.name} && existing.${nf.name} !== dto.${nf.name}) {\n` +
+          `${pad}  await deleteUpload(existing.${nf.name});\n` +
+          `${pad}}\n`,
+      )
+      .join('');
+  const unlinkAll = (pad: string, src: string): string =>
+    fileFields.map((nf) => `${pad}await deleteUpload(${src}.${nf.name});\n`).join('');
+
   switch (op) {
     case 'list': {
       const whereLines = [
@@ -1142,6 +1162,7 @@ function renderServiceMethod(
           `      data: {\n${dataBody('        ')}\n      },\n` +
           (includeExpr ? `      include: ${includeExpr},\n` : '') +
           `    });\n` +
+          unlinkReplaced('    ') +
           `    return updated;\n` +
           `  }`
         );
@@ -1189,6 +1210,7 @@ function renderServiceMethod(
           : `    const existing = await this.prisma.${accessor}.findUnique({ where: { id } });\n`) +
         `    if (!existing) throw new NotFoundException('${model} not found');\n` +
         `    await this.prisma.${accessor}.delete({ where: { id } });\n` +
+        unlinkAll('    ', 'existing') +
         `  }`
       );
   }
@@ -1284,6 +1306,10 @@ function emitService(
     importLines.push(
       `import { paginated, PaginatedResponse, periodSince, positiveOr, tally } from '../common/pagination';`,
     );
+  }
+  // Orphan cleanup for image/file columns.
+  if (fields.some((nf) => nf.type === 'image' || nf.type === 'file') && (opSet.has('update') || opSet.has('delete'))) {
+    importLines.push(`import { deleteUpload } from '../common/storage';`);
   }
   importLines.push(`import { ${[...schemaTypes].sort().join(', ')} } from './${def.name}.schema';`);
 

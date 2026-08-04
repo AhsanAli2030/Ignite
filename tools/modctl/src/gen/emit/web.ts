@@ -928,7 +928,40 @@ function emitColumns(
         `      return <Badge variant={b.tone}>{b.text}</Badge>;\n` +
         `    },\n` +
         `  }`
-      : fieldRegistry[nf.type].column(nf);
+      : nf.type === 'image'
+        ? // A thumbnail through the web app's own proxy — never a direct API
+          // URL, which would be cross-origin and drop the session cookie.
+          `{\n` +
+          `    accessorKey: '${nf.name}',\n` +
+          `    header: '${label(nf.name)}',\n` +
+          `    enableSorting: false,\n` +
+          `    cell: ({ row }) =>\n` +
+          `      row.original.${nf.name} ? (\n` +
+          `        // eslint-disable-next-line @next/next/no-img-element -- proxied, non-static\n` +
+          `        <img\n` +
+          `          src={uploadUrl(row.original.${nf.name})}\n` +
+          `          alt={uploadFilename(row.original.${nf.name})}\n` +
+          `          className="h-8 w-8 rounded object-cover"\n` +
+          `        />\n` +
+          `      ) : (\n` +
+          `        <span className="text-muted-foreground">—</span>\n` +
+          `      ),\n` +
+          `  }`
+        : nf.type === 'file'
+          ? `{\n` +
+            `    accessorKey: '${nf.name}',\n` +
+            `    header: '${label(nf.name)}',\n` +
+            `    enableSorting: false,\n` +
+            `    cell: ({ row }) =>\n` +
+            `      row.original.${nf.name} ? (\n` +
+            `        <a href={uploadUrl(row.original.${nf.name})} target="_blank" rel="noreferrer" className="text-primary hover:underline">\n` +
+            `          {uploadFilename(row.original.${nf.name})}\n` +
+            `        </a>\n` +
+            `      ) : (\n` +
+            `        <span className="text-muted-foreground">—</span>\n` +
+            `      ),\n` +
+            `  }`
+          : fieldRegistry[nf.type].column(nf);
     return withFilterFn(literal, nf);
   };
 
@@ -972,6 +1005,10 @@ function emitColumns(
   if (usesBadge) importLines.push(`import { Badge } from '@/components/ui/badge';`);
   if (usesCn) importLines.push(`import { cn } from '@/lib/utils';`);
   if (usesFormatCents) importLines.push(`import { formatCents } from './money';`);
+  // A file/image column renders through the web app's own proxy.
+  if (fields.some((nf) => nf.type === 'image' || nf.type === 'file')) {
+    importLines.push(`import { uploadFilename, uploadUrl } from '@/components/form';`);
+  }
   if (usedSeamNames.length > 0) {
     importLines.push(`import { ${usedSeamNames.join(', ')} } from './${def.name}.seams';`);
   }
@@ -1402,7 +1439,17 @@ function emitForm(
   }
   if (usesCombobox) importLines.push(`import { Combobox } from '@/components/ui/combobox';`);
   if (usesMoney) importLines.push(`import { MoneyInput } from './money';`);
-  if (children.length > 0) importLines.push(`import { LineItemsField } from '@/components/form';`);
+  const uploadControls = [
+    ...new Set(
+      allFormFields
+        .filter((nf) => nf.type === 'image' || nf.type === 'file')
+        .map((nf) => (nf.type === 'image' ? 'ImageField' : 'FileField')),
+    ),
+  ].sort();
+  const formLibImports = [...(children.length > 0 ? ['LineItemsField'] : []), ...uploadControls];
+  if (formLibImports.length > 0) {
+    importLines.push(`import { ${formLibImports.join(', ')} } from '@/components/form';`);
+  }
   if (usesCombobox || childRelationTargets.length > 0) {
     const hookNames = [
       ...new Set([

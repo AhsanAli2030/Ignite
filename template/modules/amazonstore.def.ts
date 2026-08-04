@@ -59,13 +59,16 @@ export const amazonstore: ModuleDef = {
         bulletPoints: 'text?',
         status: { values: ['DRAFT', 'ACTIVE', 'ARCHIVED'] },
         isFeatured: 'boolean=false',
+        // The column holds a storage KEY, never the bytes and never a URL —
+        // see the file-and-image spec.
+        image: 'image?',
         category: { relation: 'Category', onDelete: 'Restrict' },
         brand: { relation: 'Brand', onDelete: 'SetNull' },
       },
       api: { list: 'ADMIN|USER', detail: 'ADMIN|USER', create: 'ADMIN', update: 'ADMIN', delete: 'ADMIN' },
       ui: {
-        list: ['title', 'category', 'brand', 'status', 'isFeatured'],
-        form: ['title', 'slug', 'description', 'bulletPoints', 'category', 'brand', 'status', 'isFeatured'],
+        list: ['image', 'title', 'category', 'brand', 'status', 'isFeatured'],
+        form: ['title', 'slug', 'image', 'description', 'bulletPoints', 'category', 'brand', 'status', 'isFeatured'],
       },
       seams: ['statusLabel'],
     },
