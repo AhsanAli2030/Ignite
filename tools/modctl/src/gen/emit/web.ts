@@ -4136,6 +4136,34 @@ function emitShopPages(def: ModuleDef, sf: StorefrontDef): EmitFile[] {
     `    get<{ data: ShopProductDto[] }>(\`/${pluralize(kebabCase(product))}?limit=24\${q ? \`&q=\${encodeURIComponent(q)}\` : ''}\`),\n` +
     `  product: (slug: string) => get<ShopProductDto>(\`/${pluralize(kebabCase(product))}/\${encodeURIComponent(slug)}\`),\n` +
     `  variant: (id: string) => get<ShopVariantDto>(\`/${pluralize(kebabCase(sf.variant.entity))}/\${encodeURIComponent(id)}\`),\n` +
+    `  /** The chassis session — same cookie the back office uses. */\n` +
+    `  signIn: async (email: string, password: string) => {\n` +
+    `    const res = await fetch(\`\${API_URL}/apis/v1/auth/login\`, {\n` +
+    `      method: 'POST',\n` +
+    `      headers: { 'Content-Type': 'application/json' },\n` +
+    `      credentials: 'include',\n` +
+    `      body: JSON.stringify({ email, password }),\n` +
+    `    });\n` +
+    `    if (!res.ok) throw new Error((await res.json().catch(() => null))?.message ?? 'Sign in failed');\n` +
+    `  },\n` +
+    `  registerAccount: async (name: string, email: string, password: string) => {\n` +
+    `    const res = await fetch(\`\${BASE}/register\`, {\n` +
+    `      method: 'POST',\n` +
+    `      headers: { 'Content-Type': 'application/json' },\n` +
+    `      credentials: 'include',\n` +
+    `      body: JSON.stringify({ name, email, password }),\n` +
+    `    });\n` +
+    `    if (!res.ok) throw new Error((await res.json().catch(() => null))?.message ?? 'Registration failed');\n` +
+    `  },\n` +
+    `  /** The signed-in shopper's own orders — row scoping decides which. */\n` +
+    `  myOrders: async () => {\n` +
+    `    const res = await fetch(\`\${API_URL}/apis/v1/${def.name}/${pluralize(kebabCase(sf.checkout.order))}?limit=25\`, {\n` +
+    `      credentials: 'include',\n` +
+    `      cache: 'no-store',\n` +
+    `    });\n` +
+    `    if (!res.ok) throw new Error('Not signed in');\n` +
+    `    return res.json() as Promise<{ data: { id: string; orderNumber: string; placedAt: string; totalCents: number; state?: string }[] }>;\n` +
+    `  },\n` +
     `  checkout: async (body: unknown) => {\n` +
     `    const res = await fetch(\`\${BASE}/checkout\`, {\n` +
     `      method: 'POST',\n` +
@@ -4326,6 +4354,81 @@ function emitShopPages(def: ModuleDef, sf: StorefrontDef): EmitFile[] {
     `  return <CheckoutForm lines={resolved} onPlace={shopApi.checkout} />;\n` +
     `}\n`;
 
+  const signIn =
+    `'use client';\n\n` +
+    `import { useRouter } from 'next/navigation';\n` +
+    `import { SignInForm } from '@/components/shop';\n` +
+    `import { shopApi } from '@/modules/${def.name}/shop.api';\n\n` +
+    `export default function SignInPage() {\n` +
+    `  const router = useRouter();\n` +
+    `  return (\n` +
+    `    <SignInForm\n` +
+    `      onSignIn={async (email, password) => {\n` +
+    `        await shopApi.signIn(email, password);\n` +
+    `        // refresh() so the header picks up the new session.\n` +
+    `        router.replace('/shop/account');\n` +
+    `        router.refresh();\n` +
+    `      }}\n` +
+    `    />\n` +
+    `  );\n` +
+    `}\n`;
+
+  const registerPage =
+    `'use client';\n\n` +
+    `import { useRouter } from 'next/navigation';\n` +
+    `import { RegisterForm } from '@/components/shop';\n` +
+    `import { shopApi } from '@/modules/${def.name}/shop.api';\n\n` +
+    `export default function RegisterPage() {\n` +
+    `  const router = useRouter();\n` +
+    `  return (\n` +
+    `    <RegisterForm\n` +
+    `      onRegister={async (name, email, password) => {\n` +
+    `        // Registration signs you in, so this goes straight to the account.\n` +
+    `        await shopApi.registerAccount(name, email, password);\n` +
+    `        router.replace('/shop/account');\n` +
+    `        router.refresh();\n` +
+    `      }}\n` +
+    `    />\n` +
+    `  );\n` +
+    `}\n`;
+
+  const account =
+    `'use client';\n\n` +
+    `import { useEffect, useState } from 'react';\n` +
+    `import { useRouter } from 'next/navigation';\n` +
+    `import { AccountOrders } from '@/components/shop';\n` +
+    `import type { AccountOrder } from '@/components/shop';\n` +
+    `import { shopApi } from '@/modules/${def.name}/shop.api';\n\n` +
+    `export default function AccountPage() {\n` +
+    `  const router = useRouter();\n` +
+    `  const [orders, setOrders] = useState<AccountOrder[]>([]);\n` +
+    `  const [loading, setLoading] = useState(true);\n\n` +
+    `  useEffect(() => {\n` +
+    `    shopApi\n` +
+    `      .myOrders()\n` +
+    `      .then((res) =>\n` +
+    `        setOrders(\n` +
+    `          res.data.map((o) => ({\n` +
+    `            id: o.id,\n` +
+    `            reference: o.orderNumber,\n` +
+    `            placedAt: o.placedAt,\n` +
+    `            totalCents: o.totalCents,\n` +
+    `            state: o.state,\n` +
+    `          })),\n` +
+    `        ),\n` +
+    `      )\n` +
+    `      // Not signed in is not an error here — it is the sign-in page.\n` +
+    `      .catch(() => router.replace('/shop/login'))\n` +
+    `      .finally(() => setLoading(false));\n` +
+    `  }, [router]);\n\n` +
+    `  return (\n` +
+    `    <div className="space-y-6">\n` +
+    `      <h1 className="text-xl font-semibold tracking-tight text-foreground">Your orders</h1>\n` +
+    `      <AccountOrders orders={orders} loading={loading} />\n` +
+    `    </div>\n` +
+    `  );\n` +
+    `}\n`;
+
   return [
     { path: `web/src/modules/${def.name}/shop.api.ts`, contents: shopApi },
     // Mounted at /shop, not /. The chassis owns `app/page.tsx`, and two pages
@@ -4337,6 +4440,9 @@ function emitShopPages(def: ModuleDef, sf: StorefrontDef): EmitFile[] {
     { path: `web/src/app/(shop)/shop/p/[slug]/page.tsx`, contents: detail },
     { path: `web/src/app/(shop)/shop/cart/page.tsx`, contents: cart },
     { path: `web/src/app/(shop)/shop/checkout/page.tsx`, contents: checkout },
+    { path: `web/src/app/(shop)/shop/login/page.tsx`, contents: signIn },
+    { path: `web/src/app/(shop)/shop/register/page.tsx`, contents: registerPage },
+    { path: `web/src/app/(shop)/shop/account/page.tsx`, contents: account },
   ];
 }
 
