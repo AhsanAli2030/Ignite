@@ -526,7 +526,7 @@ function emitApiClient(def: ModuleDef, entities: NormalizedEntity[], workflows: 
   const machineImports = workflows.map((wf) => {
     const wfPascal = pascalCase(wf.name);
     const types = [`${wfPascal}Action`, `${wfPascal}HistoryEntry`, `${wfPascal}State`];
-    return `import type { ${types.join(', ')} } from './${kebabCase(wfPascal)}.machine';`;
+    return `import type { ${types.join(', ')} } from './workflows/${kebabCase(wfPascal)}.machine';`;
   });
 
   const contents =
@@ -727,7 +727,7 @@ function emitHooks(def: ModuleDef, entities: NormalizedEntity[], workflows: Work
   }
   for (const wf of workflows) {
     const wfPascal = pascalCase(wf.name);
-    importLines.push(`import type { ${wfPascal}Action } from './${kebabCase(wfPascal)}.machine';`);
+    importLines.push(`import type { ${wfPascal}Action } from './workflows/${kebabCase(wfPascal)}.machine';`);
   }
 
   const contents = `'use client';\n\n${importLines.join('\n')}\n\n${blocks.join('\n\n')}\n`;
@@ -1035,19 +1035,19 @@ function emitColumns(
   );
   if (usesBadge) importLines.push(`import { Badge } from '@/components/ui/badge';`);
   if (usesCn) importLines.push(`import { cn } from '@/lib/utils';`);
-  if (usesFormatCents) importLines.push(`import { formatCents } from './money';`);
+  if (usesFormatCents) importLines.push(`import { formatCents } from '../money';`);
   // A file/image column renders through the web app's own proxy.
   if (fields.some((nf) => nf.type === 'image' || nf.type === 'file')) {
     importLines.push(`import { uploadFilename, uploadUrl } from '@/components/form';`);
   }
   if (usedSeamNames.length > 0) {
-    importLines.push(`import { ${usedSeamNames.join(', ')} } from './${def.name}.seams';`);
+    importLines.push(`import { ${usedSeamNames.join(', ')} } from '../${def.name}.seams';`);
   }
   if (workflow) {
     const wfPascal = pascalCase(workflow.name);
-    importLines.push(`import { ${wfPascal}RowActions } from './${kebabCase(wfPascal)}-actions';`);
+    importLines.push(`import { ${wfPascal}RowActions } from '../workflows/${kebabCase(wfPascal)}-actions';`);
   }
-  importLines.push(`import type { ${model}Dto } from './${def.name}.schema';`);
+  importLines.push(`import type { ${model}Dto } from '../${def.name}.schema';`);
 
   // Options are all optional: an absent onEdit/onDelete hides that menu item
   // (capability gating — the list passes a handler only when the signed-in
@@ -1110,7 +1110,7 @@ function emitColumns(
     `  return [\n${returnLines}\n  ];\n` +
     `}\n`;
 
-  return { path: `web/src/modules/${def.name}/${kebabCase(model)}.columns.tsx`, contents };
+  return { path: `web/src/modules/${def.name}/crud/${kebabCase(model)}.columns.tsx`, contents };
 }
 
 // ---------------------------------------------------------------------------
@@ -1469,7 +1469,7 @@ function emitForm(
     );
   }
   if (usesCombobox) importLines.push(`import { Combobox } from '@/components/ui/combobox';`);
-  if (usesMoney) importLines.push(`import { MoneyInput } from './money';`);
+  if (usesMoney) importLines.push(`import { MoneyInput } from '../money';`);
   const uploadControls = [
     ...new Set(
       allFormFields
@@ -1488,10 +1488,10 @@ function emitForm(
         ...childRelationTargets.map((t) => `use${t}Options`),
       ]),
     ].sort();
-    importLines.push(`import { ${hookNames.join(', ')} } from './${def.name}.hooks';`);
+    importLines.push(`import { ${hookNames.join(', ')} } from '../${def.name}.hooks';`);
   }
-  importLines.push(`import { ${model}Create } from './${def.name}.schema';`);
-  importLines.push(`import type { ${model}CreateDto, ${model}Dto } from './${def.name}.schema';`);
+  importLines.push(`import { ${model}Create } from '../${def.name}.schema';`);
+  importLines.push(`import type { ${model}CreateDto, ${model}Dto } from '../${def.name}.schema';`);
 
   const variantConsts = hasFormVariants
     ? `const NO_ROLES: string[] = [];\n\n` +
@@ -1565,7 +1565,7 @@ function emitForm(
     `  return {\n${toFormLines.join('\n')}\n  };\n` +
     `}\n`;
 
-  return { path: `web/src/modules/${def.name}/${kebab}-form.tsx`, contents };
+  return { path: `web/src/modules/${def.name}/crud/${kebab}-form.tsx`, contents };
 }
 
 // ---------------------------------------------------------------------------
@@ -1673,12 +1673,12 @@ function emitList(
   ];
   if (needsRoles) importLines.push(`import { useAuthStore } from '@/lib/stores';`);
   if (hookImports.length > 0) {
-    importLines.push(`import { ${hookImports.join(', ')} } from './${def.name}.hooks';`);
+    importLines.push(`import { ${hookImports.join(', ')} } from '../${def.name}.hooks';`);
   }
   importLines.push(`import { get${model}Columns } from './${kebab}.columns';`);
   if (hasForm) importLines.push(`import { ${model}Form } from './${kebab}-form';`);
   const schemaTypeImports = [...(hasForm ? [`${model}CreateDto`] : []), `${model}Dto`];
-  importLines.push(`import type { ${schemaTypeImports.join(', ')} } from './${def.name}.schema';`);
+  importLines.push(`import type { ${schemaTypeImports.join(', ')} } from '../${def.name}.schema';`);
 
   // Handlers are passed only when the signed-in role may perform the op —
   // an absent handler hides that row-menu item (see get<Model>Columns).
@@ -1875,7 +1875,7 @@ function emitList(
   body.push(`}`);
 
   const contents = `${importLines.join('\n')}\n\n${body.join('\n')}\n`;
-  return { path: `web/src/modules/${def.name}/${kebab}-list.tsx`, contents };
+  return { path: `web/src/modules/${def.name}/crud/${kebab}-list.tsx`, contents };
 }
 
 // ---------------------------------------------------------------------------
@@ -1941,7 +1941,7 @@ function emitWorkflowMachineWeb(def: ModuleDef, wf: Workflow): EmitFile {
     `  createdAt: string;\n` +
     `}\n`;
 
-  return { path: `web/src/modules/${def.name}/${kebabCase(wfPascal)}.machine.ts`, contents };
+  return { path: `web/src/modules/${def.name}/workflows/${kebabCase(wfPascal)}.machine.ts`, contents };
 }
 
 function emitWorkflowActions(def: ModuleDef, wf: Workflow): EmitFile {
@@ -1967,7 +1967,7 @@ function emitWorkflowActions(def: ModuleDef, wf: Workflow): EmitFile {
     `import type { ${wfPascal}Action, ${wfPascal}State } from './${wfKebab}.machine';\n` +
     `import { ${wfPascal}HistoryDialog } from './${wfKebab}-history-dialog';\n` +
     `import { ${wfPascal}TransitionDialog } from './${wfKebab}-transition-dialog';\n` +
-    `import type { ${subjectDto} } from './${def.name}.schema';\n\n` +
+    `import type { ${subjectDto} } from '../${def.name}.schema';\n\n` +
     `const NO_ROLES: string[] = [];\n\n` +
     `interface PendingTransition {\n` +
     `  action: ${wfPascal}Action;\n` +
@@ -2018,7 +2018,7 @@ function emitWorkflowActions(def: ModuleDef, wf: Workflow): EmitFile {
     `  );\n` +
     `}\n`;
 
-  return { path: `web/src/modules/${def.name}/${wfKebab}-actions.tsx`, contents };
+  return { path: `web/src/modules/${def.name}/workflows/${wfKebab}-actions.tsx`, contents };
 }
 
 function emitWorkflowTransitionDialog(def: ModuleDef, wf: Workflow): EmitFile {
@@ -2034,10 +2034,10 @@ function emitWorkflowTransitionDialog(def: ModuleDef, wf: Workflow): EmitFile {
     `import { Button } from '@/components/ui/button';\n` +
     `import {\n  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,\n} from '@/components/ui/dialog';\n` +
     `import { Textarea } from '@/components/ui/textarea';\n` +
-    `import { use${wfPascal}Transition } from './${def.name}.hooks';\n` +
+    `import { use${wfPascal}Transition } from '../${def.name}.hooks';\n` +
     `import { ${wf.name}ActionLabels } from './${wfKebab}.machine';\n` +
     `import type { ${wfPascal}Action, ${wfPascal}State } from './${wfKebab}.machine';\n` +
-    `import type { ${subjectDto} } from './${def.name}.schema';\n\n` +
+    `import type { ${subjectDto} } from '../${def.name}.schema';\n\n` +
     `interface ${wfPascal}TransitionDialogProps {\n` +
     `  row: ${subjectDto};\n` +
     `  action: ${wfPascal}Action;\n` +
@@ -2084,7 +2084,7 @@ function emitWorkflowTransitionDialog(def: ModuleDef, wf: Workflow): EmitFile {
     `  );\n` +
     `}\n`;
 
-  return { path: `web/src/modules/${def.name}/${wfKebab}-transition-dialog.tsx`, contents };
+  return { path: `web/src/modules/${def.name}/workflows/${wfKebab}-transition-dialog.tsx`, contents };
 }
 
 function emitWorkflowHistoryDialog(def: ModuleDef, wf: Workflow): EmitFile {
@@ -2098,8 +2098,8 @@ function emitWorkflowHistoryDialog(def: ModuleDef, wf: Workflow): EmitFile {
     `import { Badge } from '@/components/ui/badge';\n` +
     `import {\n  Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,\n} from '@/components/ui/dialog';\n` +
     `import { ScrollArea } from '@/components/ui/scroll-area';\n` +
-    `import { use${wfPascal}History } from './${def.name}.hooks';\n` +
-    `import type { ${subjectDto} } from './${def.name}.schema';\n\n` +
+    `import { use${wfPascal}History } from '../${def.name}.hooks';\n` +
+    `import type { ${subjectDto} } from '../${def.name}.schema';\n\n` +
     `interface ${wfPascal}HistoryDialogProps {\n` +
     `  row: ${subjectDto};\n` +
     `  open: boolean;\n` +
@@ -2142,7 +2142,7 @@ function emitWorkflowHistoryDialog(def: ModuleDef, wf: Workflow): EmitFile {
     `  );\n` +
     `}\n`;
 
-  return { path: `web/src/modules/${def.name}/${wfKebab}-history-dialog.tsx`, contents };
+  return { path: `web/src/modules/${def.name}/workflows/${wfKebab}-history-dialog.tsx`, contents };
 }
 
 // ---------------------------------------------------------------------------
@@ -2787,7 +2787,7 @@ function emitWorkflowDiagramPage(def: ModuleDef, wf: Workflow): EmitFile {
   const contents =
     `'use client';\n\n` +
     `import { WorkflowDiagram } from '@/components/workflow/workflow-diagram';\n` +
-    `import { ${wf.name}Machine } from '@/modules/${def.name}/${wfKebab}.machine';\n` +
+    `import { ${wf.name}Machine } from '@/modules/${def.name}/workflows/${wfKebab}.machine';\n` +
     `import { use${wfPascal}Counts } from '@/modules/${def.name}/${def.name}.hooks';\n\n` +
     `export default function Page() {\n` +
     `  const { data: counts } = use${wfPascal}Counts();\n\n` +
@@ -3955,7 +3955,7 @@ function emitViewPage(
     ...(anyStateCard ? [`import { cn } from '@/lib/utils';`] : []),
   ];
   for (const model of [...tableEntities].sort()) {
-    importLines.push(`import { get${model}Columns } from '@/modules/${def.name}/${kebabCase(model)}.columns';`);
+    importLines.push(`import { get${model}Columns } from '@/modules/${def.name}/crud/${kebabCase(model)}.columns';`);
   }
   const hookNames = [
     ...[...usedEntities].sort().map((m) => `use${m}List`),
@@ -3966,12 +3966,12 @@ function emitViewPage(
     importLines.push(`import { ${hookNames.join(', ')} } from '@/modules/${def.name}/${def.name}.hooks';`);
   }
   for (const w of [...usedWorkflows].sort()) {
-    importLines.push(`import { ${w}Machine } from '@/modules/${def.name}/${kebabCase(pascalCase(w))}.machine';`);
+    importLines.push(`import { ${w}Machine } from '@/modules/${def.name}/workflows/${kebabCase(pascalCase(w))}.machine';`);
   }
   // The module's own row-action menu, reused by a queue with `actions: true`.
   for (const w of [...actionWorkflows].sort()) {
     importLines.push(
-      `import { ${pascalCase(w)}RowActions } from '@/modules/${def.name}/${kebabCase(pascalCase(w))}-actions';`,
+      `import { ${pascalCase(w)}RowActions } from '@/modules/${def.name}/workflows/${kebabCase(pascalCase(w))}-actions';`,
     );
   }
   for (const c of [...customComponents].sort()) {
@@ -4085,7 +4085,7 @@ function emitRouteWrapper(def: ModuleDef, entity: EntityDef): EmitFile {
   const model = entity.model;
   const kebab = kebabCase(model);
   const contents =
-    `import { ${model}List } from '@/modules/${def.name}/${kebab}-list';\n\n` +
+    `import { ${model}List } from '@/modules/${def.name}/crud/${kebab}-list';\n\n` +
     `export default function Page() {\n` +
     `  return <${model}List />;\n` +
     `}\n`;
