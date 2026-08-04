@@ -49,6 +49,7 @@ import {
 import type { ListFilters, SummaryShape } from '../list-query';
 import { facetConstName, listFiltersFor, summaryShapeFor } from '../list-query';
 import type { Scope, StorefrontDef, Workflow } from '../workflow';
+import { chassisUp, rootUp } from '../zones';
 
 // ---------------------------------------------------------------------------
 // Name-formatting helpers — local to this emitter (not shared with
@@ -669,7 +670,7 @@ function emitPublicController(def: ModuleDef, entity: EntityDef): EmitFile {
   const basePath = `${def.name}/shop/${pluralize(kebabCase(model))}`;
   const contents =
     `import { Controller, Get, Param, Query } from '@nestjs/common';\n` +
-    `import { Public } from '../common/decorators/public.decorator';\n` +
+    `import { Public } from '${chassisUp('crud')}common/decorators/public.decorator';\n` +
     `import { ${model}PublicService } from './${fileBase}-public.service';\n\n` +
     `@Controller('${basePath}')\n` +
     `export class ${model}PublicController {\n` +
@@ -689,7 +690,7 @@ function emitPublicController(def: ModuleDef, entity: EntityDef): EmitFile {
     `    return this.${varName}.detail(slugOrId);\n` +
     `  }\n` +
     `}\n`;
-  return { path: `api/src/${def.name}/${fileBase}-public.controller.ts`, contents };
+  return { path: `api/src/${def.name}/crud/${fileBase}-public.controller.ts`, contents };
 }
 
 function emitPublicService(
@@ -730,9 +731,9 @@ function emitPublicService(
   const contents =
     `import { Injectable, NotFoundException } from '@nestjs/common';\n` +
     `import type { Prisma } from '@prisma/client';\n` +
-    `import { PrismaService } from '../prisma/prisma.service';\n` +
-    `import { paginated, PaginatedResponse, positiveOr } from '../common/pagination';\n` +
-    `import { ${model}PublicDto } from './${def.name}.schema';\n\n` +
+    `import { PrismaService } from '${chassisUp('crud')}prisma/prisma.service';\n` +
+    `import { paginated, PaginatedResponse, positiveOr } from '${chassisUp('crud')}common/pagination';\n` +
+    `import { ${model}PublicDto } from '${rootUp('crud')}${def.name}.schema';\n\n` +
     `/** Public reads. The \`select\` below IS the access control — the DTO type\n` +
     ` *  narrows what callers see in TypeScript, this narrows what leaves the\n` +
     ` *  database. */\n` +
@@ -766,7 +767,7 @@ function emitPublicService(
     `    return found;\n` +
     `  }\n` +
     `}\n`;
-  return { path: `api/src/${def.name}/${fileBase}-public.service.ts`, contents };
+  return { path: `api/src/${def.name}/crud/${fileBase}-public.service.ts`, contents };
 }
 
 function emitController(
@@ -818,15 +819,15 @@ function emitController(
   }
 
   const importLines: string[] = [`import { ${[...nestImports].sort().join(', ')} } from '@nestjs/common';`];
-  if (needsPublic) importLines.push(`import { Public } from '../common/decorators/public.decorator';`);
-  if (needsRoles) importLines.push(`import { Roles } from '../common/decorators/roles.decorator';`);
+  if (needsPublic) importLines.push(`import { Public } from '${chassisUp('crud')}common/decorators/public.decorator';`);
+  if (needsRoles) importLines.push(`import { Roles } from '${chassisUp('crud')}common/decorators/roles.decorator';`);
   if (needsCurrentUser) {
-    importLines.push(`import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';`);
+    importLines.push(`import { AuthUser, CurrentUser } from '${chassisUp('crud')}common/decorators/current-user.decorator';`);
   }
-  if (needsZodPipe) importLines.push(`import { ZodValidationPipe } from '../common/zod-validation.pipe';`);
+  if (needsZodPipe) importLines.push(`import { ZodValidationPipe } from '${chassisUp('crud')}common/zod-validation.pipe';`);
   importLines.push(`import { ${model}Service } from './${fileBase}.service';`);
   if (schemaImports.size > 0) {
-    importLines.push(`import { ${[...schemaImports].sort().join(', ')} } from './${def.name}.schema';`);
+    importLines.push(`import { ${[...schemaImports].sort().join(', ')} } from '${rootUp('crud')}${def.name}.schema';`);
   }
 
   // `summary` is spliced in directly AFTER `list` and before anything else.
@@ -846,7 +847,7 @@ function emitController(
     `${methodBlocks.join('\n\n')}\n` +
     `}\n`;
 
-  return { path: `api/src/${def.name}/${fileBase}.controller.ts`, contents };
+  return { path: `api/src/${def.name}/crud/${fileBase}.controller.ts`, contents };
 }
 
 // ---------------------------------------------------------------------------
@@ -1522,18 +1523,18 @@ function emitService(
     const prismaTypes = [...(listFilters.states ? [`${model}State`] : []), 'Prisma'];
     importLines.push(`import type { ${prismaTypes.join(', ')} } from '@prisma/client';`);
   }
-  if (scope) importLines.push(`import type { AuthUser } from '../common/decorators/current-user.decorator';`);
-  importLines.push(`import { PrismaService } from '../prisma/prisma.service';`);
+  if (scope) importLines.push(`import type { AuthUser } from '${chassisUp('crud')}common/decorators/current-user.decorator';`);
+  importLines.push(`import { PrismaService } from '${chassisUp('crud')}prisma/prisma.service';`);
   if (opSet.has('list')) {
     importLines.push(
-      `import { paginated, PaginatedResponse, periodSince, positiveOr, tally } from '../common/pagination';`,
+      `import { paginated, PaginatedResponse, periodSince, positiveOr, tally } from '${chassisUp('crud')}common/pagination';`,
     );
   }
   // Orphan cleanup for image/file columns.
   if (fields.some((nf) => nf.type === 'image' || nf.type === 'file') && (opSet.has('update') || opSet.has('delete'))) {
-    importLines.push(`import { deleteUpload } from '../common/storage';`);
+    importLines.push(`import { deleteUpload } from '${chassisUp('crud')}common/storage';`);
   }
-  importLines.push(`import { ${[...schemaTypes].sort().join(', ')} } from './${def.name}.schema';`);
+  importLines.push(`import { ${[...schemaTypes].sort().join(', ')} } from '${rootUp('crud')}${def.name}.schema';`);
 
   // Compute seams — this entity's own, plus each child's (the parent resolves
   // its lines before computing over them). The `[owned]` seams file finally
@@ -1543,7 +1544,7 @@ function emitService(
     ...nested.flatMap((n) => n.computed.map((f) => computeSeamName(n.child.entity, f))),
   ].sort();
   if (seamNames.length > 0) {
-    importLines.push(`import { ${seamNames.join(', ')} } from './${def.name}.seams';`);
+    importLines.push(`import { ${seamNames.join(', ')} } from '${rootUp('crud')}${def.name}.seams';`);
   }
 
   const summaryShape = summaryShapeFor(fields, workflow);
@@ -1602,7 +1603,7 @@ function emitService(
     `${methodBlocks.join('\n\n')}\n` +
     `}\n`;
 
-  return { path: `api/src/${def.name}/${fileBase}.service.ts`, contents };
+  return { path: `api/src/${def.name}/crud/${fileBase}.service.ts`, contents };
 }
 
 // ---------------------------------------------------------------------------
@@ -1899,8 +1900,8 @@ function emitModule(
     const model = entity.model;
     const fileBase = kebabCase(model);
     return [
-      `import { ${model}Controller } from './${fileBase}.controller';`,
-      `import { ${model}Service } from './${fileBase}.service';`,
+      `import { ${model}Controller } from './crud/${fileBase}.controller';`,
+      `import { ${model}Service } from './crud/${fileBase}.service';`,
     ];
   });
   for (const wf of workflows) {
@@ -1914,14 +1915,14 @@ function emitModule(
   const publicEntities = exposedEntities.filter((e) => (e.ui?.public ?? []).length > 0);
   for (const entity of publicEntities) {
     const fileBase = kebabCase(entity.model);
-    importLines.push(`import { ${entity.model}PublicController } from './${fileBase}-public.controller';`);
-    importLines.push(`import { ${entity.model}PublicService } from './${fileBase}-public.service';`);
+    importLines.push(`import { ${entity.model}PublicController } from './crud/${fileBase}-public.controller';`);
+    importLines.push(`import { ${entity.model}PublicService } from './crud/${fileBase}-public.service';`);
   }
 
   if (hasStorefront) {
-    importLines.push(`import { CheckoutController } from './checkout.controller';`);
-    importLines.push(`import { CheckoutService } from './checkout.service';`);
-    importLines.push(`import { ShopFilesController } from './shop-files.controller';`);
+    importLines.push(`import { CheckoutController } from './crud/checkout.controller';`);
+    importLines.push(`import { CheckoutService } from './crud/checkout.service';`);
+    importLines.push(`import { ShopFilesController } from './crud/shop-files.controller';`);
     // AuthService is injected by the checkout service (registration).
     importLines.push(`import { AuthModule } from '../auth/auth.module';`);
   }
@@ -1988,9 +1989,9 @@ function emitShopFiles(def: ModuleDef, sf: StorefrontDef, publishedImages: { mod
     `import type { Response } from 'express';\n` +
     `import { createReadStream, existsSync } from 'node:fs';\n` +
     `import { extname } from 'node:path';\n` +
-    `import { Public } from '../common/decorators/public.decorator';\n` +
-    `import { resolveUpload } from '../common/storage';\n` +
-    `import { PrismaService } from '../prisma/prisma.service';\n\n` +
+    `import { Public } from '${chassisUp('crud')}common/decorators/public.decorator';\n` +
+    `import { resolveUpload } from '${chassisUp('crud')}common/storage';\n` +
+    `import { PrismaService } from '${chassisUp('crud')}prisma/prisma.service';\n\n` +
     `const CONTENT_TYPES: Record<string, string> = {\n` +
     `  '.png': 'image/png',\n  '.jpg': 'image/jpeg',\n  '.jpeg': 'image/jpeg',\n` +
     `  '.gif': 'image/gif',\n  '.webp': 'image/webp',\n  '.svg': 'image/svg+xml',\n};\n\n` +
@@ -2013,7 +2014,7 @@ function emitShopFiles(def: ModuleDef, sf: StorefrontDef, publishedImages: { mod
     `  }\n` +
     `}\n`;
 
-  return [{ path: `api/src/${def.name}/shop-files.controller.ts`, contents: controller }];
+  return [{ path: `api/src/${def.name}/crud/shop-files.controller.ts`, contents: controller }];
 }
 
 /**
@@ -2036,11 +2037,11 @@ function emitCheckout(def: ModuleDef, sf: StorefrontDef): EmitFile[] {
   const controller =
     `import { Body, Controller, Post, Res } from '@nestjs/common';\n` +
     `import type { Response } from 'express';\n` +
-    `import { Public } from '../common/decorators/public.decorator';\n` +
-    `import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';\n` +
-    `import { ZodValidationPipe } from '../common/zod-validation.pipe';\n` +
-    `import { CheckoutRequest, RegisterRequest } from './${def.name}.schema';\n` +
-    `import type { CheckoutRequestDto, RegisterRequestDto } from './${def.name}.schema';\n` +
+    `import { Public } from '${chassisUp('crud')}common/decorators/public.decorator';\n` +
+    `import { AuthUser, CurrentUser } from '${chassisUp('crud')}common/decorators/current-user.decorator';\n` +
+    `import { ZodValidationPipe } from '${chassisUp('crud')}common/zod-validation.pipe';\n` +
+    `import { CheckoutRequest, RegisterRequest } from '${rootUp('crud')}${def.name}.schema';\n` +
+    `import type { CheckoutRequestDto, RegisterRequestDto } from '${rootUp('crud')}${def.name}.schema';\n` +
     `import { CheckoutService } from './checkout.service';\n\n` +
     `@Controller('${def.name}/shop')\n` +
     `export class CheckoutController {\n` +
@@ -2072,14 +2073,14 @@ function emitCheckout(def: ModuleDef, sf: StorefrontDef): EmitFile[] {
   const service =
     `import { BadRequestException, Injectable } from '@nestjs/common';\n` +
     `import type { Response } from 'express';\n` +
-    `import { AuthService } from '../auth/auth.service';\n` +
-    `import { setAuthCookies } from '../auth/auth.cookies';\n` +
+    `import { AuthService } from '${chassisUp('crud')}auth/auth.service';\n` +
+    `import { setAuthCookies } from '${chassisUp('crud')}auth/auth.cookies';\n` +
     `import { ConfigService } from '@nestjs/config';\n` +
-    `import type { AuthUser } from '../common/decorators/current-user.decorator';\n` +
-    `import { PrismaService } from '../prisma/prisma.service';\n` +
+    `import type { AuthUser } from '${chassisUp('crud')}common/decorators/current-user.decorator';\n` +
+    `import { PrismaService } from '${chassisUp('crud')}prisma/prisma.service';\n` +
     `import { ${orderService} } from './${kebabCase(order)}.service';\n` +
-    `import type { CheckoutRequestDto, RegisterRequestDto } from './${def.name}.schema';\n` +
-    `import { buildCheckoutOrder, findOrCreateShopCustomer, registerShopCustomer } from './${def.name}.seams';\n\n` +
+    `import type { CheckoutRequestDto, RegisterRequestDto } from '${rootUp('crud')}${def.name}.schema';\n` +
+    `import { buildCheckoutOrder, findOrCreateShopCustomer, registerShopCustomer } from '${rootUp('crud')}${def.name}.seams';\n\n` +
     `@Injectable()\n` +
     `export class CheckoutService {\n` +
     `  constructor(\n` +
@@ -2130,8 +2131,8 @@ function emitCheckout(def: ModuleDef, sf: StorefrontDef): EmitFile[] {
     `}\n`;
 
   return [
-    { path: `api/src/${def.name}/checkout.controller.ts`, contents: controller },
-    { path: `api/src/${def.name}/checkout.service.ts`, contents: service },
+    { path: `api/src/${def.name}/crud/checkout.controller.ts`, contents: controller },
+    { path: `api/src/${def.name}/crud/checkout.service.ts`, contents: service },
   ];
 }
 
