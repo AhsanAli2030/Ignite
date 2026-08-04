@@ -916,13 +916,46 @@ and a non-datetime `stamp` target. The generated gym cascade writes both the
 `updateMany` and the `bookingFlowTransition.createMany`, with
 `from: settledRow.state` reading the real prior state.
 
+### Task 5 (`labels`) — done in a follow-up pass
+
+Commits: `1ce85a7` (vocabulary), `refactor(modules): enum label seams to tone rules`.
+
+`labels` is a top-level doc key, `entity -> field -> rule | English`. Three
+structured forms — `tone` (enum/state value → Badge tone, with optional `text`
+overrides and a `*` fallback), `bands` (ordered `lt` thresholds for int/money,
+`{value}` the only placeholder), `money` (currency symbol + precision) — are
+compiled straight into the `[gen]` columns file with **no seam import**. An
+English string keeps the old seam path unchanged. A structured rule for a field
+deletes that field's seam entry, so a seam can never sit there with no call site.
+
+`validateLabels` closes the footgun the `<field>Label` naming convention had:
+the entity and field must exist, the rule kind must suit the field's type
+(`bands` on a string is an error), and every `tone`/`text` key must be a real
+enum value. Previously a misnamed seam silently never ran while doctor still
+reported the module shippable.
+
+Converted: storemarket `stockLabel` → `bands`; gym, restaurant and clinic
+enum labels → `tone`. **All four of those web seam files were deleted
+outright** — the modules now declare no web seams at all.
+
+| | before | after |
+|---|---:|---:|
+| web seam files | 14 | **10** |
+| label functions | 25 | **20** |
+
 **Not done (carry-forward):**
 
-- **Task 5, the `labels` vocabulary** — untouched. The ~15 web label seams
-  (enum tone maps, numeric bands, money formats) are still hand-written. This
-  is self-contained and can be its own increment.
+- **~20 label seams still hand-written.** Roughly half are convertible with
+  the shipped vocabulary (the remaining `statusLabel` family, more money
+  fields) and were left only for lack of session budget — each needs its tone
+  map read from the existing code rather than guessed. The rest genuinely
+  cannot be: airbnb's `ratingLabel` (star glyph repetition) and delivery's
+  `ratingTenthsLabel` (divide-by-10) need arithmetic; cloud's `typeLabel`
+  needs string splitting; `publicAccessLabel` is a boolean, not an enum;
+  factory's `completedQtyLabel`, todo's `dueDateLabel` and airbnb's
+  `checkOutDateLabel` are cross-field. All correctly stay English.
 - **The remaining 60 guard/effect functions**, of which a meaningful minority
-  are partially key-expressible and need their bodies split.
+  are partially key-expressible and need their bodies split by hand.
 - **Phase 3b** — `modctl fill`, the adversarial gate, and the diagram
   rendering the keys.
 
