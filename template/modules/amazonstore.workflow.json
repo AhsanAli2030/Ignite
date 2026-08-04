@@ -4,8 +4,20 @@
       "name": "orderFulfillment",
       "subject": "Order",
       "initial": "PENDING",
-      "states": ["PENDING", "PAID", "PACKING", "SHIPPED", "DELIVERED", "CANCELLED", "REFUNDED"],
-      "final": ["DELIVERED", "CANCELLED", "REFUNDED"],
+      "states": [
+        "PENDING",
+        "PAID",
+        "PACKING",
+        "SHIPPED",
+        "DELIVERED",
+        "CANCELLED",
+        "REFUNDED"
+      ],
+      "final": [
+        "DELIVERED",
+        "CANCELLED",
+        "REFUNDED"
+      ],
       "transitions": [
         {
           "action": "markPaid",
@@ -36,14 +48,21 @@
         },
         {
           "action": "cancel",
-          "from": ["PENDING", "PAID", "PACKING"],
+          "from": [
+            "PENDING",
+            "PAID",
+            "PACKING"
+          ],
           "to": "CANCELLED",
           "roles": "ADMIN",
           "guard": "Require a note; if the order was already PAID, the note must say how the refund is handled."
         },
         {
           "action": "refund",
-          "from": ["DELIVERED", "CANCELLED"],
+          "from": [
+            "DELIVERED",
+            "CANCELLED"
+          ],
           "to": "REFUNDED",
           "roles": "ADMIN",
           "effect": "Restock returned items into their warehouse inventory."
@@ -54,8 +73,15 @@
       "name": "reviewModeration",
       "subject": "ProductReview",
       "initial": "PENDING",
-      "states": ["PENDING", "PUBLISHED", "REJECTED"],
-      "final": ["PUBLISHED", "REJECTED"],
+      "states": [
+        "PENDING",
+        "PUBLISHED",
+        "REJECTED"
+      ],
+      "final": [
+        "PUBLISHED",
+        "REJECTED"
+      ],
       "transitions": [
         {
           "action": "publish",
@@ -66,7 +92,10 @@
         },
         {
           "action": "reject",
-          "from": ["PENDING", "PUBLISHED"],
+          "from": [
+            "PENDING",
+            "PUBLISHED"
+          ],
           "to": "REJECTED",
           "roles": "ADMIN",
           "guard": "Require a note explaining the rejection."
@@ -78,33 +107,62 @@
     {
       "entity": "Product",
       "roles": "USER",
-      "list": ["title", "category", "brand"]
+      "list": [
+        "title",
+        "category",
+        "brand"
+      ]
     }
   ],
   "views": [
     {
       "route": "dashboard",
-      "nav": { "label": "Dashboard" },
+      "nav": {
+        "label": "Dashboard"
+      },
       "variants": [
         {
           "roles": "ADMIN",
           "blocks": [
-            { "type": "stats", "workflow": "orderFulfillment", "title": "Orders" },
+            {
+              "type": "stats",
+              "workflow": "orderFulfillment",
+              "title": "Orders"
+            },
             {
               "type": "table",
               "entity": "Order",
               "title": "Needs action",
-              "filter": { "state": ["PENDING", "PAID", "PACKING"] }
+              "filter": {
+                "state": [
+                  "PENDING",
+                  "PAID",
+                  "PACKING"
+                ]
+              }
             },
             {
               "type": "cards",
               "entity": "ProductReview",
               "title": "Reviews awaiting moderation",
-              "filter": { "state": ["PENDING"] },
+              "filter": {
+                "state": [
+                  "PENDING"
+                ]
+              },
               "titleField": "title",
-              "fields": ["product", "customer", "rating", "submittedAt"]
+              "fields": [
+                "product",
+                "customer",
+                "rating",
+                "submittedAt"
+              ]
             },
-            { "type": "stats", "workflow": "reviewModeration", "title": "Reviews" }
+            {
+              "type": "stats",
+              "workflow": "reviewModeration",
+              "title": "Reviews"
+            }
           ]
         },
         {
@@ -115,16 +173,25 @@
               "entity": "Product",
               "title": "Catalog",
               "titleField": "title",
-              "fields": ["category", "brand", "status"]
+              "fields": [
+                "category",
+                "brand",
+                "status"
+              ]
             },
-            { "type": "diagram", "workflow": "orderFulfillment" }
+            {
+              "type": "diagram",
+              "workflow": "orderFulfillment"
+            }
           ]
         }
       ]
     },
     {
       "route": "catalog",
-      "nav": { "label": "Catalog" },
+      "nav": {
+        "label": "Catalog"
+      },
       "variants": [
         {
           "roles": "ADMIN|USER",
@@ -133,17 +200,49 @@
               "type": "cards",
               "entity": "Product",
               "titleField": "title",
-              "fields": ["category", "brand", "status", "isFeatured"]
+              "fields": [
+                "category",
+                "brand",
+                "status",
+                "isFeatured"
+              ]
             },
             {
               "type": "table",
               "entity": "ProductVariant",
               "title": "Variants & prices",
-              "fields": ["sku", "product", "variantName", "priceCents", "stock"]
+              "fields": [
+                "sku",
+                "product",
+                "variantName",
+                "priceCents",
+                "stock"
+              ]
             }
           ]
         }
       ]
     }
-  ]
+  ],
+  "storefront": {
+    "product": {
+      "entity": "Product",
+      "title": "title",
+      "slug": "slug",
+      "image": "image",
+      "description": "description"
+    },
+    "variant": {
+      "entity": "ProductVariant",
+      "price": "priceCents",
+      "stock": "stock",
+      "label": "variantName"
+    },
+    "checkout": {
+      "order": "Order",
+      "line": "OrderItem",
+      "quantity": "quantity",
+      "unitPrice": "unitPriceCents"
+    }
+  }
 }

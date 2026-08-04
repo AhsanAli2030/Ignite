@@ -58,7 +58,7 @@ export async function resolveManifest(name: string): Promise<ModuleManifest> {
     // Roles declared in the module JSON ride along as a roles pin; its views
     // decide whether the `views`/`charts` shared libs are part of the module.
     const doc = loadWorkflows(name);
-    return defToManifest(def, doc?.roles ?? [], doc?.views ?? []);
+    return defToManifest(def, doc?.roles ?? [], doc?.views ?? [], !!doc?.storefront);
   }
   return loadModule(name);
 }

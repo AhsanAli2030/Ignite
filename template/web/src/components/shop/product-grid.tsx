@@ -66,7 +66,7 @@ export function ProductGrid({
       ) : (
         <div className="grid grid-cols-2 gap-6 md:grid-cols-3 lg:grid-cols-4">
           {products.map((p) => (
-            <Link key={p.id} href={`/p/${p.slug}`} className="group block space-y-2">
+            <Link key={p.id} href={`/shop/p/${p.slug}`} className="group block space-y-2">
               <div className="aspect-square overflow-hidden rounded-lg border border-border bg-muted">
                 {p.image ? (
                   // eslint-disable-next-line @next/next/no-img-element -- proxied, non-static

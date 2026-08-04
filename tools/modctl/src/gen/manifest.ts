@@ -229,6 +229,7 @@ export function defToManifest(
   def: ModuleDef,
   declaredRoles: string[] = [],
   views: ViewDef[] = [],
+  hasStorefront = false,
 ): ModuleManifest {
   const blocks = views.flatMap((v) => v.variants.flatMap((variant) => variant.blocks));
   return {
@@ -244,6 +245,7 @@ export function defToManifest(
       // `emitForm` hand-builds its FormField wiring). Two cases need it:
       // a parent with children (LineItemsField) and any image/file field
       // (ImageField/FileField), since neither can be hand-built inline.
+      ...(hasStorefront ? ['shop'] : []),
       ...(def.entities.some(
         (e) =>
           (e.children ?? []).length > 0 ||

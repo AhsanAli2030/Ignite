@@ -18,7 +18,7 @@ export function ShopShell({ brand, children }: { brand: string; children: React.
     <div className="flex min-h-screen flex-col bg-background">
       <header className="sticky top-0 z-40 border-b border-border bg-background/80 backdrop-blur">
         <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-4 px-4">
-          <Link href="/" className="text-lg font-semibold tracking-tight text-foreground">
+          <Link href="/shop" className="text-lg font-semibold tracking-tight text-foreground">
             {brand}
           </Link>
           <CartButton />
@@ -48,7 +48,7 @@ function CartButton() {
 
   return (
     <Link
-      href="/cart"
+      href="/shop/cart"
       className="relative flex items-center gap-2 rounded-md px-3 py-2 text-sm text-foreground hover:bg-muted"
       aria-label={mounted && count > 0 ? `Cart, ${count} item${count === 1 ? '' : 's'}` : 'Cart'}
     >

@@ -104,7 +104,7 @@ import {
   safeIdent,
 } from '../fields';
 import { listFiltersFor, listParamProps } from '../list-query';
-import type { ModulePresentation, Scope, UiVariant, View, Workflow } from '../workflow';
+import type { ModulePresentation, Scope, StorefrontDef, UiVariant, View, Workflow } from '../workflow';
 
 // ---------------------------------------------------------------------------
 // Name-formatting helpers — duplicated from `emit/api.ts` (not imported: see
@@ -4088,6 +4088,206 @@ function emitRouteWrapper(def: ModuleDef, entity: EntityDef): EmitFile {
  * create/edit wiring at all), `<entity>-list.tsx`, the route wrapper — and
  * finally `<name>.nav.ts` (only if `def.nav` is set).
  */
+/**
+ * The public storefront pages.
+ *
+ * They live in their own route group, `(shop)`, whose layout does NOT wrap
+ * children in AuthProvider/AuthGuard — that is the entire mechanism by which
+ * they are public. Nothing here may assume a session.
+ *
+ * Data comes from the narrowed `/shop/*` endpoints, so a page physically
+ * cannot render a field the def did not publish.
+ */
+function emitShopPages(def: ModuleDef, sf: StorefrontDef): EmitFile[] {
+  const product = sf.product.entity;
+  const brand = label(def.name);
+  const api = `\${process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001'}`;
+
+  const shopApi =
+    `'use client';\n\n` +
+    `const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';\n` +
+    `const BASE = \`\${API_URL}/apis/v1/${def.name}/shop\`;\n\n` +
+    `/** Public reads — no credentials, because these routes take none. */\n` +
+    `async function get<T>(path: string): Promise<T> {\n` +
+    `  const res = await fetch(\`\${BASE}\${path}\`, { cache: 'no-store' });\n` +
+    `  if (!res.ok) throw new Error(\`Request failed (\${res.status})\`);\n` +
+    `  return res.json() as Promise<T>;\n` +
+    `}\n\n` +
+    `export interface ShopVariantDto {\n` +
+    `  id: string;\n  ${sf.variant.label ?? 'label'}?: string | null;\n  ${sf.variant.price}: number;\n` +
+    (sf.variant.stock ? `  ${sf.variant.stock}?: number | null;\n` : '') +
+    `}\n\n` +
+    `export interface ShopProductDto {\n` +
+    `  id: string;\n  ${sf.product.title}: string;\n  ${sf.product.slug}: string;\n` +
+    (sf.product.image ? `  ${sf.product.image}?: string | null;\n` : '') +
+    (sf.product.description ? `  ${sf.product.description}?: string | null;\n` : '') +
+    `  ${pluralize(lowerFirst(sf.variant.entity))}?: ShopVariantDto[];\n` +
+    `}\n\n` +
+    `export const shopApi = {\n` +
+    `  products: (q: string) =>\n` +
+    `    get<{ data: ShopProductDto[] }>(\`/${pluralize(kebabCase(product))}?limit=24\${q ? \`&q=\${encodeURIComponent(q)}\` : ''}\`),\n` +
+    `  product: (slug: string) => get<ShopProductDto>(\`/${pluralize(kebabCase(product))}/\${encodeURIComponent(slug)}\`),\n` +
+    `  variant: (id: string) => get<ShopVariantDto>(\`/${pluralize(kebabCase(sf.variant.entity))}/\${encodeURIComponent(id)}\`),\n` +
+    `  checkout: async (body: unknown) => {\n` +
+    `    const res = await fetch(\`\${BASE}/checkout\`, {\n` +
+    `      method: 'POST',\n` +
+    `      headers: { 'Content-Type': 'application/json' },\n` +
+    `      body: JSON.stringify(body),\n` +
+    `    });\n` +
+    `    const json = await res.json();\n` +
+    `    if (!res.ok) throw new Error(json?.message ?? 'Checkout failed');\n` +
+    `    return json as { id: string; orderNumber: string; totalCents: number };\n` +
+    `  },\n` +
+    `};\n`;
+
+  const layout =
+    `import { ShopShell } from '@/components/shop';\n\n` +
+    `/**\n` +
+    ` * (shop) — the PUBLIC frame. Note what is absent: no AuthProvider, no\n` +
+    ` * AuthGuard. That absence is the mechanism; a shopper never signs in.\n` +
+    ` */\n` +
+    `export default function ShopLayout({ children }: { children: React.ReactNode }) {\n` +
+    `  return <ShopShell brand="${brand}">{children}</ShopShell>;\n` +
+    `}\n`;
+
+  const catalog =
+    `'use client';\n\n` +
+    `import { useEffect, useState } from 'react';\n` +
+    `import { ProductGrid } from '@/components/shop';\n` +
+    `import type { ShopProduct } from '@/components/shop';\n` +
+    `import { shopApi } from '@/modules/${def.name}/shop.api';\n\n` +
+    `export default function CatalogPage() {\n` +
+    `  const [query, setQuery] = useState('');\n` +
+    `  const [products, setProducts] = useState<ShopProduct[]>([]);\n` +
+    `  const [loading, setLoading] = useState(true);\n\n` +
+    `  // Debounced because every keystroke is a server round-trip: the search\n` +
+    `  // is a real query, not a filter over one fetched page.\n` +
+    `  useEffect(() => {\n` +
+    `    let cancelled = false;\n` +
+    `    const timer = setTimeout(() => {\n` +
+    `      setLoading(true);\n` +
+    `      shopApi\n` +
+    `        .products(query)\n` +
+    `        .then((res) => {\n` +
+    `          if (cancelled) return;\n` +
+    `          setProducts(\n` +
+    `            res.data.map((p) => ({\n` +
+    `              id: p.id,\n` +
+    `              title: p.${sf.product.title},\n` +
+    `              slug: p.${sf.product.slug},\n` +
+    (sf.product.image ? `              image: p.${sf.product.image},\n` : '') +
+    (sf.product.description ? `              description: p.${sf.product.description},\n` : '') +
+    `              fromCents: p.${pluralize(lowerFirst(sf.variant.entity))}?.length\n` +
+    `                ? Math.min(...p.${pluralize(lowerFirst(sf.variant.entity))}.map((v) => v.${sf.variant.price}))\n` +
+    `                : null,\n` +
+    `            })),\n` +
+    `          );\n` +
+    `        })\n` +
+    `        .catch(() => !cancelled && setProducts([]))\n` +
+    `        .finally(() => !cancelled && setLoading(false));\n` +
+    `    }, 250);\n` +
+    `    return () => {\n` +
+    `      cancelled = true;\n` +
+    `      clearTimeout(timer);\n` +
+    `    };\n` +
+    `  }, [query]);\n\n` +
+    `  return <ProductGrid products={products} query={query} onQueryChange={setQuery} loading={loading} />;\n` +
+    `}\n`;
+
+  const detail =
+    `'use client';\n\n` +
+    `import { use, useEffect, useState } from 'react';\n` +
+    `import { ProductDetail } from '@/components/shop';\n` +
+    `import type { ShopProductDetail } from '@/components/shop';\n` +
+    `import { shopApi } from '@/modules/${def.name}/shop.api';\n\n` +
+    `export default function ProductPage({ params }: { params: Promise<{ slug: string }> }) {\n` +
+    `  const { slug } = use(params);\n` +
+    `  const [product, setProduct] = useState<ShopProductDetail | null>(null);\n` +
+    `  const [missing, setMissing] = useState(false);\n\n` +
+    `  useEffect(() => {\n` +
+    `    shopApi\n` +
+    `      .product(slug)\n` +
+    `      .then((p) =>\n` +
+    `        setProduct({\n` +
+    `          id: p.id,\n` +
+    `          title: p.${sf.product.title},\n` +
+    `          slug: p.${sf.product.slug},\n` +
+    (sf.product.image ? `          image: p.${sf.product.image},\n` : '') +
+    (sf.product.description ? `          description: p.${sf.product.description},\n` : '') +
+    `          variants: (p.${pluralize(lowerFirst(sf.variant.entity))} ?? []).map((v) => ({\n` +
+    `            id: v.id,\n` +
+    (sf.variant.label ? `            label: v.${sf.variant.label},\n` : '') +
+    `            priceCents: v.${sf.variant.price},\n` +
+    (sf.variant.stock ? `            stock: v.${sf.variant.stock},\n` : '') +
+    `          })),\n` +
+    `        }),\n` +
+    `      )\n` +
+    `      .catch(() => setMissing(true));\n` +
+    `  }, [slug]);\n\n` +
+    `  if (missing) return <p className="py-16 text-center text-sm text-muted-foreground">Product not found.</p>;\n` +
+    `  if (!product) return <div className="h-96 animate-pulse rounded-xl bg-muted" aria-hidden />;\n` +
+    `  return <ProductDetail product={product} />;\n` +
+    `}\n`;
+
+  const cart =
+    `'use client';\n\n` +
+    `import { useEffect, useState } from 'react';\n` +
+    `import { CartPanel, useCartStore } from '@/components/shop';\n` +
+    `import type { ResolvedCartLine } from '@/components/shop';\n` +
+    `import { shopApi } from '@/modules/${def.name}/shop.api';\n\n` +
+    `export default function CartPage() {\n` +
+    `  const lines = useCartStore((s) => s.lines);\n` +
+    `  const [resolved, setResolved] = useState<ResolvedCartLine[]>([]);\n` +
+    `  const [loading, setLoading] = useState(true);\n\n` +
+    `  // The cart stores ids and quantities only, so every price shown here is\n` +
+    `  // fetched now. A line whose variant no longer resolves is dropped.\n` +
+    `  useEffect(() => {\n` +
+    `    let cancelled = false;\n` +
+    `    setLoading(true);\n` +
+    `    Promise.all(\n` +
+    `      lines.map(async (line) => {\n` +
+    `        try {\n` +
+    `          const v = await shopApi.variant(line.variantId);\n` +
+    `          return {\n` +
+    `            variantId: line.variantId,\n` +
+    `            qty: line.qty,\n` +
+    `            variant: {\n` +
+    `              id: v.id,\n` +
+    (sf.variant.label ? `              label: v.${sf.variant.label},\n` : '') +
+    `              priceCents: v.${sf.variant.price},\n` +
+    `              productTitle: ${sf.variant.label ? `v.${sf.variant.label} ?? 'Item'` : `'Item'`},\n` +
+    `              productSlug: '',\n` +
+    `            },\n` +
+    `          } as ResolvedCartLine;\n` +
+    `        } catch {\n` +
+    `          return null;\n` +
+    `        }\n` +
+    `      }),\n` +
+    `    ).then((rows) => {\n` +
+    `      if (cancelled) return;\n` +
+    `      setResolved(rows.filter((r): r is ResolvedCartLine => r !== null));\n` +
+    `      setLoading(false);\n` +
+    `    });\n` +
+    `    return () => {\n` +
+    `      cancelled = true;\n` +
+    `    };\n` +
+    `  }, [lines]);\n\n` +
+    `  return <CartPanel lines={resolved} loading={loading} />;\n` +
+    `}\n`;
+
+  return [
+    { path: `web/src/modules/${def.name}/shop.api.ts`, contents: shopApi },
+    // Mounted at /shop, not /. The chassis owns `app/page.tsx`, and two pages
+    // resolving to the same path is a Next routing conflict — the chassis one
+    // silently wins, so the catalog would never render. A generated app is a
+    // back office WITH a shop, and the URL says so.
+    { path: `web/src/app/(shop)/shop/layout.tsx`, contents: layout },
+    { path: `web/src/app/(shop)/shop/page.tsx`, contents: catalog },
+    { path: `web/src/app/(shop)/shop/p/[slug]/page.tsx`, contents: detail },
+    { path: `web/src/app/(shop)/shop/cart/page.tsx`, contents: cart },
+  ];
+}
+
 export function emitWeb(
   def: ModuleDef,
   workflows: Workflow[] = [],
@@ -4167,6 +4367,8 @@ export function emitWeb(
 
   // Views, after the workflow surface (their blocks compose both).
   const listVariantEntities = new Set(listVariantsByEntity.keys());
+  if (presentation.storefront) files.push(...emitShopPages(def, presentation.storefront));
+
   for (const view of presentation.views) {
     files.push(emitViewPage(def, view, listVariantEntities, workflowBySubject));
   }

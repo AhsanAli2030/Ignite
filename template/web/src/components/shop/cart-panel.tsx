@@ -53,7 +53,7 @@ export function CartPanel({
       <div className="py-16 text-center">
         <p className="text-sm text-muted-foreground">Your cart is empty.</p>
         <Button asChild variant="outline" className="mt-4">
-          <Link href="/">Continue shopping</Link>
+          <Link href="/shop">Continue shopping</Link>
         </Button>
       </div>
     );
@@ -67,7 +67,7 @@ export function CartPanel({
         {lines.map((line) => (
           <li key={line.variantId} className="flex gap-4 py-4">
             <Link
-              href={`/p/${line.variant.productSlug}`}
+              href={`/shop/p/${line.variant.productSlug}`}
               className="h-20 w-20 shrink-0 overflow-hidden rounded-md border border-border bg-muted"
             >
               {line.variant.image ? (
@@ -77,7 +77,7 @@ export function CartPanel({
             </Link>
 
             <div className="min-w-0 flex-1">
-              <Link href={`/p/${line.variant.productSlug}`} className="text-sm font-medium text-foreground hover:underline">
+              <Link href={`/shop/p/${line.variant.productSlug}`} className="text-sm font-medium text-foreground hover:underline">
                 {line.variant.productTitle}
               </Link>
               {line.variant.label && <p className="text-xs text-muted-foreground">{line.variant.label}</p>}
@@ -132,7 +132,7 @@ export function CartPanel({
           Shipping and tax are calculated at checkout.
         </p>
         <Button asChild size="lg" className="mt-4 w-full">
-          <Link href="/checkout">Checkout</Link>
+          <Link href="/shop/checkout">Checkout</Link>
         </Button>
       </aside>
     </div>

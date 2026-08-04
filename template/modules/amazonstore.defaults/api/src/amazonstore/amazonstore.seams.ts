@@ -4,30 +4,64 @@
  * or overwritten, so it's yours to fill in and keep.
  *
  * The generated services import the compute* functions below — one per
- * `computed` field. Each is called inside the entity's write
- * transaction, so whatever it returns is what gets stored.
+ * `computed` field. Each is called inside the entity's write transaction, so
+ * whatever it returns is what gets stored.
  */
+import { BadRequestException } from '@nestjs/common';
+import type { PrismaService } from '../prisma/prisma.service';
 import type { TxClient } from '../common/tx';
-import type { OrderCreateDto, OrderItemCreateNestedDto, OrderItemResolved } from './amazonstore.schema';
+import type {
+  CheckoutRequestDto,
+  OrderCreateDto,
+  OrderItemCreateNestedDto,
+  OrderItemResolved,
+} from './amazonstore.schema';
 
 /**
- * A line's own money. Quantity times unit price, in cents — no rounding
- * question arises because both operands are already integers.
+ * A line's unit price, read from the variant inside the write transaction.
+ *
+ * This is the single most important function in the storefront: it is why a
+ * public checkout is safe. The caller sends a variant id and a quantity and
+ * has no way to say what anything costs — the price is whatever the database
+ * says at the moment the order is written.
  */
+export async function computeOrderItemUnitPriceCents(
+  dto: OrderItemCreateNestedDto,
+  tx: TxClient,
+): Promise<number> {
+  const variant = await tx.productVariant.findUnique({
+    where: { id: dto.variantId },
+    select: { priceCents: true, isActive: true },
+  });
+  if (!variant) throw new BadRequestException(`unknown variant: ${dto.variantId}`);
+  if (!variant.isActive) throw new BadRequestException('that option is no longer available');
+  return variant.priceCents;
+}
+
+/** Quantity times the variant's current price. Reads the price itself rather
+ *  than trusting the payload, for exactly the same reason as above. */
 export async function computeOrderItemLineTotalCents(
   dto: OrderItemCreateNestedDto,
+  tx: TxClient,
+): Promise<number> {
+  return (await computeOrderItemUnitPriceCents(dto, tx)) * dto.quantity;
+}
+
+/** The goods, before shipping and tax. */
+export async function computeOrderSubtotalCents(
+  _dto: OrderCreateDto,
+  items: OrderItemResolved[],
   _tx: TxClient,
 ): Promise<number> {
-  return dto.unitPriceCents * dto.quantity;
+  return items.reduce((sum, item) => sum + item.lineTotalCents, 0);
 }
 
 /**
  * What the customer is charged: the lines, plus shipping and tax.
  *
- * Deliberately derived from `items` rather than from `dto.subtotalCents` — the
- * caller's subtotal is an input like any other and carries no authority over
- * the total. If the two disagree, the lines win, because the lines are what
- * was actually ordered.
+ * Derived from `items`, never from a subtotal in the payload — the caller's
+ * figures carry no authority over the total. If they disagree, the lines win,
+ * because the lines are what was actually ordered.
  */
 export async function computeOrderTotalCents(
   dto: OrderCreateDto,
@@ -35,5 +69,61 @@ export async function computeOrderTotalCents(
   _tx: TxClient,
 ): Promise<number> {
   const lines = items.reduce((sum, item) => sum + item.lineTotalCents, 0);
-  return lines + dto.shippingCents + dto.taxCents;
+  return lines + (dto.shippingCents ?? 0) + (dto.taxCents ?? 0);
+}
+
+// ---------------------------------------------------------------------------
+// Checkout — the parts a generic storefront cannot know.
+// ---------------------------------------------------------------------------
+
+/**
+ * The shopper behind a checkout. Matched on email so a returning guest keeps
+ * one customer record rather than accumulating one per order.
+ */
+export async function findOrCreateShopCustomer(
+  dto: CheckoutRequestDto,
+  prisma: PrismaService,
+): Promise<string> {
+  const email = dto.contact.email.trim().toLowerCase();
+  const existing = await prisma.customer.findUnique({ where: { email }, select: { id: true } });
+  if (existing) return existing.id;
+
+  const [firstName, ...rest] = dto.contact.name.trim().split(/\s+/);
+  const created = await prisma.customer.create({
+    data: {
+      email,
+      firstName: firstName || 'Guest',
+      lastName: rest.join(' ') || '—',
+      joinedAt: new Date(),
+      status: 'ACTIVE',
+    },
+    select: { id: true },
+  });
+  return created.id;
+}
+
+/**
+ * Turns a checkout request into an order the generated write path accepts.
+ *
+ * Only the module knows what its order requires — a reference format, a
+ * currency, whether tax applies — which is why this is a seam rather than
+ * something the generator guesses at. Note what is NOT set here: every money
+ * column is computed, so nothing in this object can decide what is charged.
+ */
+export function buildCheckoutOrder(dto: CheckoutRequestDto, customerId: string): OrderCreateDto {
+  return {
+    // Human-readable and sortable; unique enough for a starter, and the column
+    // is @unique so a collision fails loudly rather than merging two orders.
+    orderNumber: `SO-${Date.now().toString(36).toUpperCase()}`,
+    placedAt: new Date().toISOString(),
+    shippingCents: 0,
+    taxCents: 0,
+    currency: 'USD',
+    customerId,
+    items: dto.items.map((item) => ({
+      variantId: item.variantId,
+      quantity: item.quantity,
+      status: 'PENDING' as const,
+    })),
+  } as OrderCreateDto;
 }

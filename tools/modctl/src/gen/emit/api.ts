@@ -2040,19 +2040,28 @@ export function emitApi(
     files.push(emitController(def, entity, fields, wf, scopes));
     files.push(emitService(def, entity, fields, wf, scopes));
     if ((entity.ui?.public ?? []).length > 0) {
-      // A published parent also publishes its children — a product detail page
-      // needs its variants, and they arrive in the same narrowed select.
+      // A published parent also publishes its children in the same narrowed
+      // select. Two sources: declared `children`, and — for the storefront's
+      // product — its variants, which are an ordinary relation rather than a
+      // child. Without the latter a product detail page has nothing to add to
+      // a cart, which is the whole point of the page.
       const kids = childrenOf(def).get(entity.model) ?? [];
-      const childSelect =
-        kids.length > 0
-          ? kids
-              .map((c) => {
-                const childEntity = def.entities.find((e) => e.model === c.entity) as EntityDef;
-                const cf = ['id', ...(childEntity.ui?.public ?? [])];
-                return `${c.as}: { select: { ${cf.map((f) => `${f}: true`).join(', ')} } }`;
-              })
-              .join(', ')
-          : null;
+      const selects = kids.map((c) => {
+        const childEntity = def.entities.find((e) => e.model === c.entity) as EntityDef;
+        const cf = ['id', ...(childEntity.ui?.public ?? [])];
+        return `${c.as}: { select: { ${cf.map((f) => `${f}: true`).join(', ')} } }`;
+      });
+
+      if (storefront && entity.model === storefront.product.entity) {
+        const variantEntity = def.entities.find((e) => e.model === storefront.variant.entity) as EntityDef;
+        const vf = ['id', ...(variantEntity.ui?.public ?? [])];
+        // The Prisma back-relation from product to variant, named the way
+        // emit/prisma.ts names one that no `children` alias renamed.
+        const backRef = pluralize(lowerFirst(storefront.variant.entity));
+        selects.push(`${backRef}: { select: { ${vf.map((f) => `${f}: true`).join(', ')} } }`);
+      }
+
+      const childSelect = selects.length > 0 ? selects.join(', ') : null;
       files.push(emitPublicController(def, entity));
       files.push(
         emitPublicService(def, entity, fields, listFiltersFor(entity, fields, wf), childSelect),

@@ -69,6 +69,9 @@ export const amazonstore: ModuleDef = {
       ui: {
         list: ['image', 'title', 'category', 'brand', 'status', 'isFeatured'],
         form: ['title', 'slug', 'image', 'description', 'bulletPoints', 'category', 'brand', 'status', 'isFeatured'],
+        // Whitelist for the storefront. `status`, `isFeatured` and `brand` are
+        // absent deliberately — staff columns are not shopper business.
+        public: ['title', 'slug', 'image', 'description'],
       },
       seams: ['statusLabel'],
     },
@@ -91,6 +94,7 @@ export const amazonstore: ModuleDef = {
       },
       api: { list: 'ADMIN|USER', detail: 'ADMIN|USER', create: 'ADMIN', update: 'ADMIN', delete: 'ADMIN' },
       ui: {
+        public: ['variantName', 'priceCents', 'stock'],
         list: ['sku', 'product', 'variantName', 'priceCents', 'stock', 'isActive'],
         form: [
           'product',
@@ -207,7 +211,6 @@ export const amazonstore: ModuleDef = {
           'orderNumber',
           'customer',
           'placedAt',
-          'subtotalCents',
           'shippingCents',
           'taxCents',
           'currency',
@@ -224,7 +227,7 @@ export const amazonstore: ModuleDef = {
       // taken from the request: `computeOrderTotalCents` derives it from the
       // resolved lines plus shipping and tax. `subtotalCents` stays authored
       // for now — the spec deliberately scoped this to the two fields above.
-      computed: ['totalCents'],
+      computed: ['subtotalCents', 'totalCents'],
     },
     {
       model: 'OrderItem',
@@ -242,9 +245,11 @@ export const amazonstore: ModuleDef = {
       api: { list: 'ADMIN', detail: 'ADMIN' },
       ui: {
         list: ['order', 'variant', 'quantity', 'lineTotalCents', 'status'],
-        form: ['order', 'variant', 'quantity', 'unitPriceCents', 'status'],
+        form: ['order', 'variant', 'quantity', 'status'],
       },
-      computed: ['lineTotalCents'],
+      // The price comes from the variant, read inside the write transaction —
+      // never from the caller. That is what makes a public checkout safe.
+      computed: ['unitPriceCents', 'lineTotalCents'],
       seams: ['statusLabel'],
     },
     {
