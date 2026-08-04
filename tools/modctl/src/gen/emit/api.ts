@@ -48,7 +48,7 @@ import {
 } from '../fields';
 import type { ListFilters, SummaryShape } from '../list-query';
 import { facetConstName, listFiltersFor, summaryShapeFor } from '../list-query';
-import type { Scope, StorefrontDef, Workflow } from '../workflow';
+import type { Scope, StorefrontDef, Workflow, WorkflowTransition } from '../workflow';
 import { chassisUp, rootUp } from '../zones';
 
 // ---------------------------------------------------------------------------
@@ -1685,6 +1685,64 @@ function emitWorkflowMachine(def: ModuleDef, wf: Workflow): EmitFile {
   return { path: `api/src/${def.name}/workflows/${kebabCase(wfPascal)}.machine.ts`, contents };
 }
 
+// ---------------------------------------------------------------------------
+// <wf>.rules.ts — the [gen] half of a transition's behaviour
+// ---------------------------------------------------------------------------
+
+/**
+ * `requireNote` — 21 uses across the catalog, the single most repeated rule.
+ * `true` takes the derived message; a string is the message verbatim.
+ */
+function renderRequireNote(t: WorkflowTransition): string[] {
+  const rule = t.pre?.requireNote;
+  if (rule === undefined) return [];
+  const message = typeof rule === 'string' ? rule : `A note is required to ${t.action} this record`;
+  return [
+    `    if (!ctx.note?.trim()) {`,
+    `      throw new BadRequestException(${JSON.stringify(message)});`,
+    `    }`,
+  ];
+}
+
+/**
+ * Compiles a workflow's `pre`/`post` keys into named dispatch maps.
+ *
+ * `[gen]`: regenerated every run and never hand-edited — the English half
+ * lives in `../seams/<wf>.guards.ts` and is dispatched separately. Emitted for
+ * every workflow, with empty maps when the JSON declares no keys, so the
+ * service's shape never varies between modules.
+ */
+function emitWorkflowRules(def: ModuleDef, wf: Workflow): EmitFile {
+  const wfPascal = pascalCase(wf.name);
+  const wfKebab = kebabCase(wfPascal);
+
+  const preBodies: string[] = [];
+  const postBodies: string[] = [];
+  for (const t of wf.transitions) {
+    const preLines = [...renderRequireNote(t)];
+    if (preLines.length > 0) {
+      preBodies.push(`  ${t.action}: async (ctx: ${wfPascal}Ctx): Promise<void> => {\n${preLines.join('\n')}\n  },`);
+    }
+  }
+
+  const exceptions = new Set<string>();
+  if (preBodies.length > 0) exceptions.add('BadRequestException');
+
+  const dispatchType = `Partial<Record<${wfPascal}Action, (ctx: ${wfPascal}Ctx) => Promise<void>>>`;
+  const map = (entries: string[]) => (entries.length > 0 ? `{\n${entries.join('\n')}\n}` : '{}');
+
+  const contents =
+    (exceptions.size > 0 ? `import { ${[...exceptions].sort().join(', ')} } from '@nestjs/common';\n` : '') +
+    `import type { ${wfPascal}Action, ${wfPascal}Ctx } from './${wfKebab}.machine';\n\n` +
+    `/** Compiled from the "pre"/"post" keys in template/modules/${def.name}.workflow.json.\n` +
+    ` *  Deterministic and regenerated every run — hand-written logic belongs in\n` +
+    ` *  ../seams/${wfKebab}.guards.ts, which runs immediately after each map here. */\n` +
+    `export const preRules: ${dispatchType} = ${map(preBodies)};\n\n` +
+    `export const postRules: ${dispatchType} = ${map(postBodies)};\n`;
+
+  return { path: `api/src/${def.name}/workflows/${wfKebab}.rules.ts`, contents };
+}
+
 function emitWorkflowController(def: ModuleDef, wf: Workflow, subjectEntity: EntityDef): EmitFile {
   const wfPascal = pascalCase(wf.name);
   const wfKebab = kebabCase(wfPascal);
@@ -1794,6 +1852,7 @@ function emitWorkflowService(def: ModuleDef, wf: Workflow, scopes: Scope[] = [])
     `import { PrismaService } from '${chassisUp('workflows')}prisma/prisma.service';`,
     `import { ${machineVar} } from './${wfKebab}.machine';`,
     `import type { ${wfPascal}Action, ${wfPascal}Ctx, ${wfPascal}State } from './${wfKebab}.machine';`,
+    `import { preRules, postRules } from './${wfKebab}.rules';`,
   ];
   if (seamImports.length > 0) {
     importLines.push(`import { ${seamImports.join(', ')} } from '../seams/${wfKebab}.seams';`);
@@ -1836,6 +1895,8 @@ function emitWorkflowService(def: ModuleDef, wf: Workflow, scopes: Scope[] = [])
     '`);\n' +
     `      }\n` +
     `      const ctx: ${wfPascal}Ctx = { tx, row, from: row.state, to: t.to, action, actor, note };\n` +
+    `      // Fixed order: compiled rules, then the [owned] English half.\n` +
+    `      await preRules[action]?.(ctx);\n` +
     `      await guards[action]?.(ctx);\n` +
     `      // Race-proof: the state is part of the update predicate, not just pre-checked —\n` +
     `      // a concurrent transition between the read and this write makes count 0.\n` +
@@ -1847,11 +1908,14 @@ function emitWorkflowService(def: ModuleDef, wf: Workflow, scopes: Scope[] = [])
     `        data: { ${accessor}Id: id, from: row.state, to: t.to, action, actorId: actor.id, note },\n` +
     `      });\n` +
     `      const updated = (await tx.${accessor}.findUnique({ where: { id } }))!;\n` +
+    `      await postRules[action]?.({ ...ctx, row: updated });\n` +
     `      await effects[action]?.({ ...ctx, row: updated });\n` +
-    `      // Re-read when an effect ran: it may have written to this row\n` +
-    `      // (a commission, a timestamp), and the caller should receive the\n` +
-    `      // final state rather than the pre-effect snapshot.\n` +
-    `      return effects[action] ? (await tx.${accessor}.findUnique({ where: { id } }))! : updated;\n` +
+    `      // Re-read when anything ran after the state write: a rule or an\n` +
+    `      // effect may have written to this row (a stamp, a commission), and\n` +
+    `      // the caller should receive the final state, not the snapshot.\n` +
+    `      return postRules[action] || effects[action]\n` +
+    `        ? (await tx.${accessor}.findUnique({ where: { id } }))!\n` +
+    `        : updated;\n` +
     `    });\n` +
     `  }\n\n` +
     `  /** The transitions legal RIGHT NOW for this record and this caller —\n` +
@@ -2218,6 +2282,7 @@ export function emitApi(
   for (const wf of workflows) {
     const subjectEntity = def.entities.find((e) => e.model === wf.subject)!;
     files.push(emitWorkflowMachine(def, wf));
+    files.push(emitWorkflowRules(def, wf));
     files.push(emitWorkflowController(def, wf, subjectEntity));
     files.push(emitWorkflowService(def, wf, scopes));
   }

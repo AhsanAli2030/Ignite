@@ -4,8 +4,18 @@
       "name": "leaveApproval",
       "subject": "LeaveRequest",
       "initial": "DRAFT",
-      "states": ["DRAFT", "SUBMITTED", "APPROVED", "REJECTED", "CANCELLED"],
-      "final": ["APPROVED", "REJECTED", "CANCELLED"],
+      "states": [
+        "DRAFT",
+        "SUBMITTED",
+        "APPROVED",
+        "REJECTED",
+        "CANCELLED"
+      ],
+      "final": [
+        "APPROVED",
+        "REJECTED",
+        "CANCELLED"
+      ],
       "transitions": [
         {
           "action": "submit",
@@ -19,18 +29,23 @@
           "from": "SUBMITTED",
           "to": "APPROVED",
           "roles": "ADMIN",
-          "effect": "Nothing else yet — attendance's status engine should count only APPROVED rows as leave; see attendance records.service."
+          "effect": "Nothing else yet \u2014 attendance's status engine should count only APPROVED rows as leave; see attendance records.service."
         },
         {
           "action": "reject",
           "from": "SUBMITTED",
           "to": "REJECTED",
           "roles": "ADMIN",
-          "guard": "Require a non-empty note explaining the rejection."
+          "pre": {
+            "requireNote": "A note explaining the rejection is required"
+          }
         },
         {
           "action": "cancel",
-          "from": ["DRAFT", "SUBMITTED"],
+          "from": [
+            "DRAFT",
+            "SUBMITTED"
+          ],
           "to": "CANCELLED",
           "roles": "ADMIN|USER"
         }
@@ -41,33 +56,68 @@
     {
       "entity": "LeaveRequest",
       "roles": "USER",
-      "list": ["startDate", "endDate", "reason"]
+      "list": [
+        "startDate",
+        "endDate",
+        "reason"
+      ]
     }
   ],
   "views": [
     {
       "route": "dashboard",
-      "nav": { "label": "Dashboard" },
+      "nav": {
+        "label": "Dashboard"
+      },
       "variants": [
         {
           "roles": "ADMIN",
           "blocks": [
-            { "type": "stats", "workflow": "leaveApproval" },
+            {
+              "type": "stats",
+              "workflow": "leaveApproval"
+            },
             {
               "type": "table",
               "entity": "LeaveRequest",
               "title": "Awaiting approval",
-              "filter": { "state": ["SUBMITTED"] }
+              "filter": {
+                "state": [
+                  "SUBMITTED"
+                ]
+              }
             },
-            { "type": "table", "entity": "Shift", "title": "Shifts", "fields": ["name", "startTime", "endTime", "active"] }
+            {
+              "type": "table",
+              "entity": "Shift",
+              "title": "Shifts",
+              "fields": [
+                "name",
+                "startTime",
+                "endTime",
+                "active"
+              ]
+            }
           ]
         },
         {
           "roles": "USER",
           "blocks": [
-            { "type": "stats", "workflow": "leaveApproval" },
-            { "type": "table", "entity": "LeaveRequest", "title": "My leave", "scope": "own" },
-            { "type": "custom", "component": "LeaveBalance", "title": "My balance" }
+            {
+              "type": "stats",
+              "workflow": "leaveApproval"
+            },
+            {
+              "type": "table",
+              "entity": "LeaveRequest",
+              "title": "My leave",
+              "scope": "own"
+            },
+            {
+              "type": "custom",
+              "component": "LeaveBalance",
+              "title": "My balance"
+            }
           ]
         }
       ]

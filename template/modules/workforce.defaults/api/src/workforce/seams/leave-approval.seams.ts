@@ -35,10 +35,3 @@ export async function guardSubmit(ctx: LeaveApprovalCtx): Promise<void> {
 // table directly — nothing extra to do on approve yet (see attendance
 // records.service for the consumer).
 export async function effectApprove(_ctx: LeaveApprovalCtx): Promise<void> {}
-
-// Require a non-empty note explaining the rejection.
-export async function guardReject(ctx: LeaveApprovalCtx): Promise<void> {
-  if (!ctx.note?.trim()) {
-    throw new BadRequestException('A note explaining the rejection is required');
-  }
-}
