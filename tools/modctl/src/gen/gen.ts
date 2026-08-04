@@ -139,7 +139,7 @@ export async function generate(name: string, opts: GenerateOptions = {}): Promis
 
   const files: EmitFile[] = [
     emitPrisma(def, workflows),
-    ...emitApi(def, workflows, scopes),
+    ...emitApi(def, workflows, scopes, presentation.storefront),
     ...emitWeb(def, workflows, presentation, scopes),
     ...emitScaffolds(def, workflows, loadDefaults(name), customComponents(presentation)),
   ];

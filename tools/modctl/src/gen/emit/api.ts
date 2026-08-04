@@ -48,7 +48,7 @@ import {
 } from '../fields';
 import type { ListFilters, SummaryShape } from '../list-query';
 import { facetConstName, listFiltersFor, summaryShapeFor } from '../list-query';
-import type { Scope, Workflow } from '../workflow';
+import type { Scope, StorefrontDef, Workflow } from '../workflow';
 
 // ---------------------------------------------------------------------------
 // Name-formatting helpers — local to this emitter (not shared with
@@ -450,11 +450,33 @@ function renderSummaryType(model: string): string {
   );
 }
 
+/** The checkout request. Note what is ABSENT: no price, no total, no order
+ *  number. A field that does not exist cannot be supplied. */
+function renderCheckoutRequest(): string {
+  return (
+    `export const CheckoutRequest = z.object({\n` +
+    `  contact: z.object({ email: z.string().email(), name: z.string().min(1) }),\n` +
+    `  address: z\n` +
+    `    .object({\n` +
+    `      line1: z.string().min(1),\n` +
+    `      line2: z.string().nullish(),\n` +
+    `      city: z.string().min(1),\n` +
+    `      postcode: z.string().min(1),\n` +
+    `      country: z.string().min(1),\n` +
+    `    })\n` +
+    `    .optional(),\n` +
+    `  items: z.array(z.object({ variantId: z.string().min(1), quantity: z.number().int().positive() })).min(1),\n` +
+    `});\n` +
+    `export type CheckoutRequestDto = z.infer<typeof CheckoutRequest>;`
+  );
+}
+
 function emitSchema(
   def: ModuleDef,
   entities: NormalizedEntity[],
   workflows: Workflow[],
   scopes: Scope[] = [],
+  hasStorefront = false,
 ): EmitFile {
   const statesBySubject = new Map(workflows.map((wf) => [wf.subject, wf.states]));
   const scopeFkByEntity = new Map(scopes.flatMap((s) => s.entities.map((e) => [e.entity, e.fk] as const)));
@@ -481,6 +503,7 @@ function emitSchema(
     ),
     ...(entity.api?.list !== undefined ? [renderSummaryType(entity.model)] : []),
   ]);
+  if (hasStorefront) blocks.push(renderCheckoutRequest());
   const contents = `import { z } from 'zod';\n\n${blocks.join('\n\n')}\n`;
   return { path: `api/src/${def.name}/${def.name}.schema.ts`, contents };
 }
@@ -1204,7 +1227,7 @@ function renderServiceMethod(
 
     case 'create': {
       const params = [
-        audited ? `dto: ${model}CreateDto, userId: string` : `dto: ${model}CreateDto`,
+        audited ? `dto: ${model}CreateDto, userId: string | null` : `dto: ${model}CreateDto`,
         ...(scopedFk ? ['actor: AuthUser'] : []),
       ].join(', ');
 
@@ -1856,7 +1879,12 @@ function emitWorkflowService(def: ModuleDef, wf: Workflow, scopes: Scope[] = [])
 // own import-free `@Module({...})`.
 // ---------------------------------------------------------------------------
 
-function emitModule(def: ModuleDef, exposedEntities: EntityDef[], workflows: Workflow[]): EmitFile {
+function emitModule(
+  def: ModuleDef,
+  exposedEntities: EntityDef[],
+  workflows: Workflow[],
+  hasStorefront = false,
+): EmitFile {
   const importLines = exposedEntities.flatMap((entity) => {
     const model = entity.model;
     const fileBase = kebabCase(model);
@@ -1880,10 +1908,16 @@ function emitModule(def: ModuleDef, exposedEntities: EntityDef[], workflows: Wor
     importLines.push(`import { ${entity.model}PublicService } from './${fileBase}-public.service';`);
   }
 
+  if (hasStorefront) {
+    importLines.push(`import { CheckoutController } from './checkout.controller';`);
+    importLines.push(`import { CheckoutService } from './checkout.service';`);
+  }
+
   const classNames = [...exposedEntities.map((e) => e.model), ...workflows.map((wf) => pascalCase(wf.name))];
   const publicNames = publicEntities.map((e) => `${e.model}Public`);
-  const controllers = [...classNames, ...publicNames].map((n) => `${n}Controller`).join(', ');
-  const providers = [...classNames, ...publicNames].map((n) => `${n}Service`).join(', ');
+  const all = [...classNames, ...publicNames, ...(hasStorefront ? ['Checkout'] : [])];
+  const controllers = all.map((n) => `${n}Controller`).join(', ');
+  const providers = all.map((n) => `${n}Service`).join(', ');
   const moduleClass = `${pascalCase(def.name)}Module`;
 
   const contents =
@@ -1913,7 +1947,80 @@ function emitModule(def: ModuleDef, exposedEntities: EntityDef[], workflows: Wor
  * (every entity), then a `<entity>.controller.ts` + `<entity>.service.ts`
  * pair per `expose !== 'none'` entity, in `def.entities` declaration order.
  */
-export function emitApi(def: ModuleDef, workflows: Workflow[] = [], scopes: Scope[] = []): EmitFile[] {
+/**
+ * `POST /<module>/shop/checkout` — the only public WRITE a storefront has.
+ *
+ * Deliberately not the admin `create` made public: that would let a stranger
+ * POST arbitrary orders with arbitrary fields. The request body has no price,
+ * no total and no order number — those fields do not exist in its schema, so
+ * they cannot be supplied.
+ *
+ * The order itself is built by an `[owned]` seam, because only the module
+ * knows what its order requires: a reference format, a currency, whether tax
+ * applies. The generator owns the plumbing (validate, resolve the customer,
+ * write through the nested path); the module owns the domain.
+ */
+function emitCheckout(def: ModuleDef, sf: StorefrontDef): EmitFile[] {
+  const order = sf.checkout.order;
+  const orderService = `${order}Service`;
+
+  const controller =
+    `import { Body, Controller, Post } from '@nestjs/common';\n` +
+    `import { Public } from '../common/decorators/public.decorator';\n` +
+    `import { ZodValidationPipe } from '../common/zod-validation.pipe';\n` +
+    `import { CheckoutRequest } from './${def.name}.schema';\n` +
+    `import type { CheckoutRequestDto } from './${def.name}.schema';\n` +
+    `import { CheckoutService } from './checkout.service';\n\n` +
+    `@Controller('${def.name}/shop')\n` +
+    `export class CheckoutController {\n` +
+    `  constructor(private checkout: CheckoutService) {}\n\n` +
+    `  /** Public on purpose — a shopper has no session. The body carries no\n` +
+    `   *  money; every figure is resolved server-side. */\n` +
+    `  @Public()\n` +
+    `  @Post('checkout')\n` +
+    `  place(@Body(new ZodValidationPipe(CheckoutRequest)) dto: CheckoutRequestDto) {\n` +
+    `    return this.checkout.place(dto);\n` +
+    `  }\n` +
+    `}\n`;
+
+  const service =
+    `import { BadRequestException, Injectable } from '@nestjs/common';\n` +
+    `import { PrismaService } from '../prisma/prisma.service';\n` +
+    `import { ${orderService} } from './${kebabCase(order)}.service';\n` +
+    `import type { CheckoutRequestDto } from './${def.name}.schema';\n` +
+    `import { buildCheckoutOrder, findOrCreateShopCustomer } from './${def.name}.seams';\n\n` +
+    `@Injectable()\n` +
+    `export class CheckoutService {\n` +
+    `  constructor(\n` +
+    `    private prisma: PrismaService,\n` +
+    `    private ${lowerFirst(order)}: ${orderService},\n` +
+    `  ) {}\n\n` +
+    `  /**\n` +
+    `   * Resolve the shopper, build the order, and write it through the SAME\n` +
+    `   * nested path an admin uses — so line totals and the order total come\n` +
+    `   * from the same seams, computed inside the write transaction. Checkout\n` +
+    `   * never prices anything itself.\n` +
+    `   */\n` +
+    `  async place(dto: CheckoutRequestDto) {\n` +
+    `    if (dto.items.length === 0) throw new BadRequestException('cart is empty');\n` +
+    `    const customerId = await findOrCreateShopCustomer(dto, this.prisma);\n` +
+    `    // No userId: a guest has no account, and the audit columns are nullable.\n` +
+    `    return this.${lowerFirst(order)}.create(buildCheckoutOrder(dto, customerId), null);\n` +
+    `  }\n` +
+    `}\n`;
+
+  return [
+    { path: `api/src/${def.name}/checkout.controller.ts`, contents: controller },
+    { path: `api/src/${def.name}/checkout.service.ts`, contents: service },
+  ];
+}
+
+export function emitApi(
+  def: ModuleDef,
+  workflows: Workflow[] = [],
+  scopes: Scope[] = [],
+  storefront?: StorefrontDef,
+): EmitFile[] {
   const entities = normalizeEntities(def);
   const exposed = entities.filter(({ entity }) => entity.expose !== 'none');
 
@@ -1921,9 +2028,11 @@ export function emitApi(def: ModuleDef, workflows: Workflow[] = [], scopes: Scop
     emitZodValidationPipe(),
     emitPagination(),
     emitTxType(),
-    emitModule(def, exposed.map(({ entity }) => entity), workflows),
-    emitSchema(def, entities, workflows, scopes),
+    emitModule(def, exposed.map(({ entity }) => entity), workflows, !!storefront),
+    emitSchema(def, entities, workflows, scopes, !!storefront),
   ];
+
+  if (storefront) files.push(...emitCheckout(def, storefront));
 
   const workflowBySubject = new Map(workflows.map((wf) => [wf.subject, wf]));
   for (const { entity, fields } of exposed) {

@@ -244,6 +244,9 @@ export interface Scope {
 export interface ModulePresentation {
   ui: UiVariant[];
   views: View[];
+  /** The public storefront, when the doc declares one. Passed through
+   *  unchanged — it is a mapping, not a shape needing normalization. */
+  storefront?: StorefrontDef;
 }
 
 // ---------------------------------------------------------------------------
@@ -430,6 +433,7 @@ export function normalizeScopes(doc: WorkflowDoc): Scope[] {
 
 export function normalizePresentation(doc: WorkflowDoc): ModulePresentation {
   return {
+    ...(doc.storefront ? { storefront: doc.storefront } : {}),
     ui: (doc.ui ?? []).map((v) => ({
       entity: v.entity,
       roles: splitRoles(v.roles),
