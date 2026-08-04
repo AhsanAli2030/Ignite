@@ -10,6 +10,7 @@ import fg from 'fast-glob';
 import { loadDef } from '../gen/def';
 import { loadDefaults } from '../gen/defaults';
 import { loadWorkflows, normalizeWorkflows, validateWorkflows } from '../gen/workflow';
+import { generate } from '../gen/gen';
 import { resolveManifest, isDefModule, listSharedNames, fgGlob, TEMPLATE, APPS } from '../manifests';
 
 /** camelCase workflow name -> kebab file segment (`leaveApproval` ->
@@ -76,6 +77,24 @@ export async function runDoctor(name: string): Promise<number> {
       } catch (err) {
         problems.push(`workflow invalid: ${(err as Error).message}`);
       }
+    }
+
+    // 1c. Stale output: what `module:gen` would remove or flag. `check` mode
+    //     classifies only — doctor stays read-only. Wrapped like the workflow
+    //     block above: `generate` throws on a defaults/[gen] path collision,
+    //     and doctor reports problems rather than crashing on them.
+    try {
+      const plan = await generate(name, { check: true });
+      for (const rel of plan.removed) {
+        warns.push(`stale [gen] file: ${rel} — \`module:gen ${name}\` will remove it`);
+      }
+      // Only the stray-file lines are forwarded — `plan.warned` also carries
+      // def/workflow warnings this command already reports itself.
+      for (const stray of plan.warned.filter((w) => w.includes('not [gen]-stamped'))) {
+        warns.push(stray);
+      }
+    } catch (err) {
+      problems.push(`generate failed: ${(err as Error).message}`);
     }
   } else {
     for (const glob of manifest.files) {

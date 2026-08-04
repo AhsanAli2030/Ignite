@@ -83,6 +83,7 @@ export function printGenResult(name: string, check: boolean, result: GenerateRes
   section(check ? 'would write' : 'written', result.written);
   section('scaffolded', result.scaffolded);
   section('skipped (unchanged)', result.skipped);
+  section(check ? 'would remove' : 'removed', result.removed);
 
   if (result.warned.length > 0) {
     console.log(`  warned (${result.warned.length}):`);
@@ -92,7 +93,7 @@ export function printGenResult(name: string, check: boolean, result: GenerateRes
   const changed = result.written.length + result.scaffolded.length;
   console.log(
     check
-      ? `\n${changed} file(s) would change; ${result.skipped.length} already up to date; ${result.warned.length} warning(s).`
-      : `\n✓ ${changed} file(s) written; ${result.skipped.length} already up to date; ${result.warned.length} warning(s).`,
+      ? `\n${changed} file(s) would change; ${result.removed.length} would be removed; ${result.skipped.length} already up to date; ${result.warned.length} warning(s).`
+      : `\n✓ ${changed} file(s) written; ${result.removed.length} removed; ${result.skipped.length} already up to date; ${result.warned.length} warning(s).`,
   );
 }
