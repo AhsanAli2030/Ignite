@@ -1706,13 +1706,21 @@ function renderRequireNote(t: WorkflowTransition): string[] {
   ];
 }
 
-/** `requireFields` — the subject field must be set and non-empty. */
-function renderRequireFields(wf: Workflow, t: WorkflowTransition): string[] {
+/**
+ * `requireFields` — the subject field must be set and non-empty.
+ *
+ * A relation is named by its RELATION field (`driver`), not its FK column:
+ * that is what the def declares and what the author reads. The row Prisma
+ * hands back carries the FK, so the emitted check reads `driverId`.
+ */
+function renderRequireFields(wf: Workflow, t: WorkflowTransition, subjectFields: NormalizedField[]): string[] {
   const out: string[] = [];
   for (const name of t.pre?.requireFields ?? []) {
+    const nf = subjectFields.find((f) => f.name === name);
+    const col = nf?.type === 'relation' ? `${name}Id` : name;
     const msg = `${label(name)} is required before you can ${t.action} this ${label(wf.subject).toLowerCase()}`;
     out.push(
-      `    if (ctx.row.${name} === null || ctx.row.${name} === undefined || ctx.row.${name} === '') {`,
+      `    if (ctx.row.${col} === null || ctx.row.${col} === undefined || ctx.row.${col} === '') {`,
       `      throw new BadRequestException(${JSON.stringify(msg)});`,
       `    }`,
     );
@@ -1878,7 +1886,7 @@ function emitWorkflowRules(def: ModuleDef, wf: Workflow, workflows: Workflow[]):
     // Order within a transition: no-DB checks first, the one that reads last.
     const preLines = [
       ...renderRequireNote(t),
-      ...renderRequireFields(wf, t),
+      ...renderRequireFields(wf, t, subjectFields),
       ...renderRange(t),
       ...renderRelatedState(def, t, subjectFields, workflows),
     ];
