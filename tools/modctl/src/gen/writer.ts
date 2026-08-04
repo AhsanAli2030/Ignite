@@ -14,10 +14,10 @@
  * ("Round-trip & seams", "Generator architecture", "Error handling") and
  * docs/superpowers/plans/2026-07-26-module-generator.md (Task 3).
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, isAbsolute, join } from 'node:path';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, isAbsolute, join, sep } from 'node:path';
 import type { EmitFile } from './def';
-import { isStale, stamp } from './banner';
+import { isStale, matchesModuleBanner, stamp } from './banner';
 
 export interface WriteOutputsOptions {
   /** Directory `EmitFile.path` is resolved under (`apps/`-relative paths are
@@ -56,6 +56,9 @@ export interface WriteOutputsResult {
    *  a human-readable message (path + reason), matching the codebase's
    *  existing `warnings: string[]` convention (tools/modctl/src/codemod). */
   warned: string[];
+  /** `[gen]` files deleted (or, under `check`, that would be) because the
+   *  current emit set no longer produces them. Apps-relative paths. */
+  removed: string[];
 }
 
 /** mkdir -p the parent, then write. The only place this module touches the
@@ -114,10 +117,50 @@ function assertContained(filePath: string): void {
  *
  * Creates parent directories as needed. Touches nothing outside `opts.root`.
  */
+/** The dirs a module's generated output is confined to — the removal scan
+ *  never looks anywhere else, so chassis and shared-lib files are out of
+ *  reach by construction. */
+function namespaceDirs(moduleName: string): string[] {
+  return [
+    `api/src/${moduleName}`,
+    `web/src/modules/${moduleName}`,
+    `web/src/app/(app)/${moduleName}`,
+  ];
+}
+
+/** Every file currently on disk under the module's namespace dirs, sorted
+ *  for deterministic report order. `custom/` segments are skipped entirely —
+ *  that zone is never scanned, reported, or removed. */
+function scanNamespace(root: string, moduleName: string): { rel: string; abs: string; nsRoot: string }[] {
+  const out: { rel: string; abs: string; nsRoot: string }[] = [];
+  for (const dir of namespaceDirs(moduleName)) {
+    const nsRoot = join(root, dir);
+    if (!existsSync(nsRoot)) continue;
+    for (const sub of (readdirSync(nsRoot, { recursive: true }) as string[]).sort()) {
+      const abs = join(nsRoot, sub);
+      if (!statSync(abs).isFile()) continue;
+      const rel = `${dir}/${sub.split(sep).join('/')}`;
+      if (rel.split('/').includes('custom')) continue;
+      out.push({ rel, abs, nsRoot });
+    }
+  }
+  return out;
+}
+
+/** Remove now-empty directories a deletion left behind, walking up to (but
+ *  never including) the namespace root the scan started from. */
+function pruneEmptyDirs(dir: string, stopAt: string): void {
+  let current = dir;
+  while (current !== stopAt && readdirSync(current).length === 0) {
+    rmdirSync(current);
+    current = dirname(current);
+  }
+}
+
 export function writeOutputs(files: EmitFile[], opts: WriteOutputsOptions): WriteOutputsResult {
   for (const file of files) assertContained(file.path);
 
-  const result: WriteOutputsResult = { written: [], skipped: [], scaffolded: [], warned: [] };
+  const result: WriteOutputsResult = { written: [], skipped: [], scaffolded: [], warned: [], removed: [] };
 
   for (const file of files) {
     const absPath = join(opts.root, file.path);
@@ -149,6 +192,30 @@ export function writeOutputs(files: EmitFile[], opts: WriteOutputsOptions): Writ
 
     result.written.push(file.path);
     if (!opts.check) writeFile(absPath, nextContents);
+  }
+
+  // Removal pass — the current emit set is the whole truth about what should
+  // exist; anything [gen]-stamped for this module that it no longer contains
+  // is a corpse from an earlier def/JSON and gets deleted. [owned] files have
+  // no banner and [shared] files a different one, so neither can ever match.
+  const emitted = new Set(files.map((f) => f.path));
+  for (const { rel, abs, nsRoot } of scanNamespace(opts.root, opts.moduleName)) {
+    if (emitted.has(rel)) continue;
+    if (!matchesModuleBanner(abs, opts.moduleName)) {
+      result.warned.push(
+        `${rel}: not produced by the current def/JSON and not [gen]-stamped — left alone (stale [owned]? delete by hand).`,
+      );
+      continue;
+    }
+    if (isStale(abs) && !opts.force) {
+      result.warned.push(`${rel}: stale [gen] file, but hand-edited — left alone (pass --force to remove).`);
+      continue;
+    }
+    result.removed.push(rel);
+    if (!opts.check) {
+      rmSync(abs);
+      pruneEmptyDirs(dirname(abs), nsRoot);
+    }
   }
 
   return result;

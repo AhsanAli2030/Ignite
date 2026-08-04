@@ -104,3 +104,17 @@ export function isStale(path: string): boolean {
   if (!parsed) return true;
   return hash(parsed.body) !== parsed.sha;
 }
+
+/**
+ * Does the file at `path` open with THIS module's exact `[gen]` banner line?
+ * `false` for a shared banner, an `[owned]` file (no banner), another
+ * module's banner, or a missing file. The writer's removal scan treats this
+ * as its only authority for "safe to delete": anything else on disk is not
+ * provably this module's generated output.
+ */
+export function matchesModuleBanner(path: string, moduleName: string): boolean {
+  if (!existsSync(path)) return false;
+  const text = readFileSync(path, 'utf8');
+  const end = text.indexOf('\n');
+  return (end === -1 ? text : text.slice(0, end)) === banner(moduleName);
+}
