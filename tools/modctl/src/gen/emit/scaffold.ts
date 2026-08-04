@@ -203,7 +203,7 @@ function emitWebSeams(def: ModuleDef, seams: SeamSpec[]): EmitFile {
     ` * for what each function below is expected to do.\n` +
     ` */\n\n` +
     `${seams.map(renderSeamStub).join('\n\n')}\n`;
-  return { path: `web/src/modules/${def.name}/${def.name}.seams.ts`, contents, owned: true };
+  return { path: `web/src/modules/${def.name}/seams/${def.name}.seams.ts`, contents, owned: true };
 }
 
 // ---------------------------------------------------------------------------
@@ -345,7 +345,7 @@ function emitSeamsContract(def: ModuleDef, seams: SeamSpec[], computeSpecs: Comp
     `implementation (hand-written or AI-filled) must satisfy.\n\n` +
     `${lines}\n` +
     computeSection;
-  return { path: `web/src/modules/${def.name}/${def.name}.seams.contract.md`, contents, owned: true };
+  return { path: `web/src/modules/${def.name}/seams/${def.name}.seams.contract.md`, contents, owned: true };
 }
 
 // ---------------------------------------------------------------------------

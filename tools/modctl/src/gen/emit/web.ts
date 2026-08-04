@@ -1041,7 +1041,7 @@ function emitColumns(
     importLines.push(`import { uploadFilename, uploadUrl } from '@/components/form';`);
   }
   if (usedSeamNames.length > 0) {
-    importLines.push(`import { ${usedSeamNames.join(', ')} } from '../${def.name}.seams';`);
+    importLines.push(`import { ${usedSeamNames.join(', ')} } from '../seams/${def.name}.seams';`);
   }
   if (workflow) {
     const wfPascal = pascalCase(workflow.name);
