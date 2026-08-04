@@ -469,6 +469,27 @@ export function isNestedOnlyChild(model: string, def: ModuleDef): boolean {
  */
 export function collectDefWarnings(def: ModuleDef): string[] {
   const out: string[] = [];
+
+  // An external relation in `ui.form` needs a combobox options source, and this
+  // module cannot mount one — the target model belongs to another schema. The
+  // emitted fetcher falls back to the conventional same-module path, which
+  // always 404s. It compiles (web.ts types that row inline), so nothing else
+  // says this out loud.
+  for (const entity of def.entities) {
+    if (entity.expose === 'none') continue;
+    for (const name of entity.ui?.form ?? []) {
+      const fieldDef = entity.fields[name];
+      if (fieldDef === undefined || !isRelationFieldDef(fieldDef)) continue;
+      const external = fieldDef.external as { optionsPath?: unknown } | undefined;
+      if (external === undefined || external.optionsPath !== undefined) continue;
+      out.push(
+        `${entity.model}.${name} is an external relation to ${String(fieldDef.relation)} in ui.form ` +
+          `without external.optionsPath — its combobox will 404 (point optionsPath at an endpoint ` +
+          `returning { label, value }[], or drop ${name} from ui.form)`,
+      );
+    }
+  }
+
   for (const parent of def.entities) {
     const computed = parent.computed ?? [];
     if (computed.length === 0) continue;

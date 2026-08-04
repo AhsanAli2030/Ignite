@@ -357,6 +357,13 @@ interface RelationOptionTarget {
    *  (the documented contract for `external.optionsPath`) — fetched as-is, no
    *  list-endpoint mapping. Unset for internal targets. */
   optionsPath?: string;
+  /** The target model lives OUTSIDE this def, so `emitSchema` never emits a
+   *  `<Model>Dto` for it (it only walks `def.entities`). Without this flag the
+   *  fetcher below imported a DTO that does not exist — see its own comment. */
+  external: boolean;
+  /** `id` + the label columns: exactly what the relation stub carries in the
+   *  schema and what the options hook reads off each row. */
+  stubColumns: string[];
 }
 
 function collectRelationOptionTargets(entities: NormalizedEntity[]): RelationOptionTarget[] {
@@ -373,6 +380,8 @@ function collectRelationOptionTargets(entities: NormalizedEntity[]): RelationOpt
           varName: lowerFirst(nf.relation),
           labelFields: labelFieldsOf(nf),
           optionsPath: nf.external?.optionsPath,
+          external: nf.external !== undefined,
+          stubColumns: relationStubColumns(nf),
         });
       }
     }
@@ -468,18 +477,31 @@ function emitApiClient(def: ModuleDef, entities: NormalizedEntity[], workflows: 
       );
       continue;
     }
-    schemaTypes.add(`${target.model}Dto`);
     const path = `/${basePath(def, target.model)}`;
+    // An EXTERNAL target has no `<Model>Dto`: `emitSchema` only walks
+    // `def.entities`, and an external target is by definition not one. Type the
+    // row inline off the stub columns instead — the same `{ id, ...labels }`
+    // shape the schema's relation stub and the API's `select` already use, and
+    // the only fields the options hook below reads.
+    const row = target.external
+      ? `{ ${target.stubColumns.map((c) => `${c}: string`).join('; ')} }`
+      : `${target.model}Dto`;
+    if (!target.external) schemaTypes.add(`${target.model}Dto`);
     blocks.push(
       `/**\n` +
         ` * Options source for the ${target.model} combobox — the generic list endpoint at the\n` +
-        ` * conventional path. NOTE: if ${target.model} is \`expose:'none'\` it has no controller\n` +
-        ` * (see \`api.ts\`'s \`emitApi\`'s own \`exposed\` filter), so this 404s until it's exposed\n` +
-        ` * (at least \`readonly\`) or a dedicated options endpoint is added — see this task's\n` +
-        ` * report for the full note.\n` +
+        ` * conventional path. NOTE: ${
+          target.external
+            ? `${target.model} lives outside this module, so this module never mounts that\n` +
+              ` * route — it 404s until \`external.optionsPath\` names a real one.`
+            : `if ${target.model} is \`expose:'none'\` it has no controller\n` +
+              ` * (see \`api.ts\`'s \`emitApi\`'s own \`exposed\` filter), so this 404s until it's exposed\n` +
+              ` * (at least \`readonly\`) or a dedicated options endpoint is added — see this task's\n` +
+              ` * report for the full note.`
+        }\n` +
         ` */\n` +
         `export const ${target.varName}OptionsApi = (params: { page?: number; limit?: number } = {}) =>\n` +
-        `  apiClient.get<PaginatedResponse<${target.model}Dto>>('${path}', { params: strParams(params) });`,
+        `  apiClient.get<PaginatedResponse<${row}>>('${path}', { params: strParams(params) });`,
     );
   }
 
