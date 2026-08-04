@@ -31,6 +31,74 @@ import { normalizeField } from './fields';
 // normalized `Workflow` shape; the `*Def` shapes mirror the authored JSON.
 // ---------------------------------------------------------------------------
 
+/**
+ * Zero-expression rule keys — the deterministic half of a transition's
+ * behaviour (spec: 2026-08-04 declarative-rules). Every key takes model,
+ * field and state NAMES plus literals; nothing else. No paths, no operators,
+ * no field-to-field comparisons: a rule needing any of those stays English
+ * and keeps its `[owned]` guard. A new key is promoted only on its third
+ * repeat across the catalog.
+ *
+ * Compiled by `emit/api.ts`'s `emitWorkflowRules` into a `[gen]`
+ * `workflows/<wf>.rules.ts`, and dispatched around the English seams:
+ *   preRules -> guards -> state write + history -> postRules -> effects
+ */
+export interface RangeRule {
+  field: string;
+  min?: number;
+  max?: number;
+  message?: string;
+}
+
+export interface RelatedStateRule {
+  /** A relation field on the subject; its target must live in this def. */
+  relation: string;
+  /** Legal states of the related row — its workflow `state`, or its
+   *  authored `status` enum when it has no workflow. */
+  in: string[];
+  message?: string;
+}
+
+export interface PreRules {
+  /** `true` for the derived message, or the message to throw. */
+  requireNote?: string | true;
+  /** Subject fields that must be non-null, non-undefined and non-empty. */
+  requireFields?: string[];
+  range?: RangeRule[];
+  relatedState?: RelatedStateRule[];
+}
+
+/**
+ * Bulk-settle related rows after the transition commits.
+ *
+ * When the target entity is itself a workflow subject, `action` is REQUIRED
+ * and the matching history rows are written too — `validateCascade` proves
+ * the `(from -> to, action)` triple is a legal transition of that other
+ * machine. That is the point of the key: settling another workflow's rows
+ * without recording why is exactly the audit hole the workflow exists to
+ * close, and here it is unrepresentable rather than merely discouraged.
+ */
+export interface CascadeRule {
+  entity: string;
+  from: string[];
+  to: string;
+  /** Required when `entity` is a workflow subject; forbidden otherwise. */
+  action?: string;
+  /** Column to write when `entity` has NO workflow. Defaults to `status`. */
+  field?: string;
+  /** The target's relation field pointing back at the subject. Derived when
+   *  the target has exactly one; required when it has several. */
+  via?: string;
+  /** History-row note. `{note}` and `{subject}` are the only placeholders. */
+  note?: string;
+}
+
+export interface PostRules {
+  /** `datetime` fields on the subject to set to now. */
+  stamp?: string[];
+  cascade?: CascadeRule[];
+}
+
 export interface WorkflowTransitionDef {
   action: string;
   /** Source state(s) — a single state or several sharing one action/target. */
@@ -40,11 +108,17 @@ export interface WorkflowTransitionDef {
    *  (`'ADMIN|USER'`). `'public'` is rejected — a transition needs an actor
    *  for the history row's `actorId`. */
   roles: string;
+  /** Deterministic preconditions — compiled, not implemented by hand. */
+  pre?: PreRules;
+  /** Deterministic postconditions — compiled, not implemented by hand. */
+  post?: PostRules;
   /** Natural-language guard contract — becomes a typed `[owned]` stub that
-   *  vetoes the transition by throwing; runs inside the apply $transaction. */
+   *  vetoes the transition by throwing; runs inside the apply $transaction.
+   *  Only for what `pre` cannot express; the two compose, `pre` first. */
   guard?: string;
   /** Natural-language effect contract — a typed `[owned]` stub run after the
-   *  state update + history insert, still inside the $transaction. */
+   *  state update + history insert, still inside the $transaction. Only for
+   *  what `post` cannot express; the two compose, `post` first. */
   effect?: string;
 }
 
@@ -198,6 +272,9 @@ export interface WorkflowTransition {
   from: string[];
   to: string;
   roles: string[];
+  pre?: PreRules;
+  /** Same as the authored shape, except every cascade's `from` is an array. */
+  post?: PostRules;
   guard?: string;
   effect?: string;
 }
@@ -253,11 +330,54 @@ export interface ModulePresentation {
 // zod meta-schema — mirrors the authored shapes above.
 // ---------------------------------------------------------------------------
 
+const RangeRuleSchema = z
+  .strictObject({
+    field: z.string().min(1),
+    min: z.number().optional(),
+    max: z.number().optional(),
+    message: z.string().min(1).optional(),
+  })
+  .refine((r) => r.min !== undefined || r.max !== undefined, {
+    message: 'range needs at least one of min/max',
+  });
+
+const RelatedStateRuleSchema = z.strictObject({
+  relation: z.string().min(1),
+  in: z.array(z.string().min(1)).min(1),
+  message: z.string().min(1).optional(),
+});
+
+const PreRulesSchema = z.strictObject({
+  requireNote: z.union([z.literal(true), z.string().min(1)]).optional(),
+  requireFields: z.array(z.string().min(1)).min(1).optional(),
+  range: z.array(RangeRuleSchema).min(1).optional(),
+  relatedState: z.array(RelatedStateRuleSchema).min(1).optional(),
+});
+
+const CascadeRuleSchema = z.strictObject({
+  entity: z.string().min(1),
+  // Always an array, unlike a transition's own `from`: one shape means no
+  // normalization pass and no authored/normalized type split for one key.
+  from: z.array(z.string().min(1)).min(1),
+  to: z.string().min(1),
+  action: z.string().min(1).optional(),
+  field: z.string().min(1).optional(),
+  via: z.string().min(1).optional(),
+  note: z.string().min(1).optional(),
+});
+
+const PostRulesSchema = z.strictObject({
+  stamp: z.array(z.string().min(1)).min(1).optional(),
+  cascade: z.array(CascadeRuleSchema).min(1).optional(),
+});
+
 const WorkflowTransitionSchema = z.strictObject({
   action: z.string().min(1),
   from: z.union([z.string().min(1), z.array(z.string().min(1)).min(1)]),
   to: z.string().min(1),
   roles: z.string().min(1),
+  pre: PreRulesSchema.optional(),
+  post: PostRulesSchema.optional(),
   guard: z.string().min(1).optional(),
   effect: z.string().min(1).optional(),
 });
@@ -404,6 +524,10 @@ function normalizeTransition(t: WorkflowTransitionDef): WorkflowTransition {
       .map((r) => r.trim())
       .filter(Boolean),
   };
+  // `pre`/`post` need no normalization — every key is already in its final
+  // shape (cascade's `from` is authored as an array; see CascadeRuleSchema).
+  if (t.pre !== undefined) out.pre = t.pre;
+  if (t.post !== undefined) out.post = t.post;
   if (t.guard !== undefined) out.guard = t.guard;
   if (t.effect !== undefined) out.effect = t.effect;
   return out;
