@@ -4,8 +4,16 @@
       "name": "eventLifecycle",
       "subject": "Event",
       "initial": "DRAFT",
-      "states": ["DRAFT", "PUBLISHED", "COMPLETED", "CANCELLED"],
-      "final": ["COMPLETED", "CANCELLED"],
+      "states": [
+        "DRAFT",
+        "PUBLISHED",
+        "COMPLETED",
+        "CANCELLED"
+      ],
+      "final": [
+        "COMPLETED",
+        "CANCELLED"
+      ],
       "transitions": [
         {
           "action": "publish",
@@ -23,10 +31,15 @@
         },
         {
           "action": "cancel",
-          "from": ["DRAFT", "PUBLISHED"],
+          "from": [
+            "DRAFT",
+            "PUBLISHED"
+          ],
           "to": "CANCELLED",
           "roles": "ADMIN",
-          "guard": "Require a note with the cancellation reason."
+          "pre": {
+            "requireNote": "A note with the cancellation reason is required"
+          }
         }
       ]
     }
@@ -34,25 +47,42 @@
   "views": [
     {
       "route": "programme",
-      "nav": { "label": "Programme" },
+      "nav": {
+        "label": "Programme"
+      },
       "variants": [
         {
           "roles": "ADMIN",
           "blocks": [
-            { "type": "stats", "workflow": "eventLifecycle" },
+            {
+              "type": "stats",
+              "workflow": "eventLifecycle"
+            },
             {
               "type": "table",
               "entity": "Event",
               "title": "Awaiting publication",
-              "filter": { "state": ["DRAFT"] }
+              "filter": {
+                "state": [
+                  "DRAFT"
+                ]
+              }
             },
             {
               "type": "cards",
               "entity": "Event",
               "title": "On sale",
               "titleField": "title",
-              "filter": { "state": ["PUBLISHED"] },
-              "fields": ["location", "startsOn", "capacity"]
+              "filter": {
+                "state": [
+                  "PUBLISHED"
+                ]
+              },
+              "fields": [
+                "location",
+                "startsOn",
+                "capacity"
+              ]
             }
           ]
         },
@@ -64,8 +94,16 @@
               "entity": "Event",
               "title": "What's on",
               "titleField": "title",
-              "filter": { "state": ["PUBLISHED"] },
-              "fields": ["location", "startsOn", "capacity"]
+              "filter": {
+                "state": [
+                  "PUBLISHED"
+                ]
+              },
+              "fields": [
+                "location",
+                "startsOn",
+                "capacity"
+              ]
             }
           ]
         }

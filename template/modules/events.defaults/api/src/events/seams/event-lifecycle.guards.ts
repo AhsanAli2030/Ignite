@@ -51,10 +51,3 @@ export async function guardComplete(ctx: EventLifecycleCtx): Promise<void> {
   }
 }
 
-// Require a note with the cancellation reason. Attendees are owed one, and
-// CANCELLED is final — this is the last chance to record why.
-export async function guardCancel(ctx: EventLifecycleCtx): Promise<void> {
-  if (!ctx.note?.trim()) {
-    throw new BadRequestException('A note with the cancellation reason is required');
-  }
-}

@@ -43,9 +43,3 @@ export async function guardComplete(ctx: EnrollmentFlowCtx): Promise<void> {
   }
 }
 
-// Require a note with the reason the student left the class.
-export async function guardDrop(ctx: EnrollmentFlowCtx): Promise<void> {
-  if (!ctx.note?.trim()) {
-    throw new BadRequestException('A note with the reason for dropping is required');
-  }
-}

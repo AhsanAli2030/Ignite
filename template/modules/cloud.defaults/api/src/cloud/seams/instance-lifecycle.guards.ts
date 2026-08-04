@@ -26,13 +26,6 @@ export async function guardStart(ctx: InstanceLifecycleCtx): Promise<void> {
   }
 }
 
-// Require a note — termination is irreversible.
-export async function guardTerminate(ctx: InstanceLifecycleCtx): Promise<void> {
-  if (!ctx.note?.trim()) {
-    throw new BadRequestException('Termination is irreversible — record why in a note');
-  }
-}
-
 // Detach every volume still attached to this instance and return it to
 // AVAILABLE.
 //

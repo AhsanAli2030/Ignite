@@ -18,11 +18,6 @@ export async function guardRelease(ctx: WorkOrderFlowCtx): Promise<void> {
   }
 }
 
-// Require a note naming the blocker.
-export async function guardHold(ctx: WorkOrderFlowCtx): Promise<void> {
-  if (!ctx.note?.trim()) throw new BadRequestException('A note naming the blocker is required to hold');
-}
-
 // Require completedQty + rejectedQty to equal quantity.
 export async function guardComplete(ctx: WorkOrderFlowCtx): Promise<void> {
   const { row } = ctx;
@@ -34,7 +29,3 @@ export async function guardComplete(ctx: WorkOrderFlowCtx): Promise<void> {
   }
 }
 
-// Require a note with the cancellation reason.
-export async function guardCancel(ctx: WorkOrderFlowCtx): Promise<void> {
-  if (!ctx.note?.trim()) throw new BadRequestException('A note with the cancellation reason is required');
-}

@@ -16,9 +16,3 @@ export async function guardPublish(ctx: ReviewModerationCtx): Promise<void> {
   }
 }
 
-// Require a note explaining the rejection.
-export async function guardReject(ctx: ReviewModerationCtx): Promise<void> {
-  if (!ctx.note?.trim()) {
-    throw new BadRequestException('A note explaining the rejection is required');
-  }
-}

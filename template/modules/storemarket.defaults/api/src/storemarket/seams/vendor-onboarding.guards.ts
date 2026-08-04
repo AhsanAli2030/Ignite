@@ -17,11 +17,6 @@ export async function guardVerify(ctx: VendorOnboardingCtx): Promise<void> {
   }
 }
 
-// Require a note explaining the suspension.
-export async function guardSuspend(ctx: VendorOnboardingCtx): Promise<void> {
-  if (!ctx.note?.trim()) throw new BadRequestException('A note explaining the suspension is required');
-}
-
 // Deactivate every listing belonging to this vendor.
 export async function effectSuspend(ctx: VendorOnboardingCtx): Promise<void> {
   await ctx.tx.listing.updateMany({ where: { vendorId: ctx.row.id }, data: { isActive: false } });

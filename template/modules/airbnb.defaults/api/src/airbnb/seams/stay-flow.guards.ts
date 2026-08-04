@@ -97,9 +97,3 @@ export async function effectCheckOut(ctx: StayFlowCtx): Promise<void> {
   });
 }
 
-// Require a note with the cancellation reason.
-export async function guardCancel(ctx: StayFlowCtx): Promise<void> {
-  if (!ctx.note?.trim()) {
-    throw new BadRequestException('A note with the cancellation reason is required');
-  }
-}

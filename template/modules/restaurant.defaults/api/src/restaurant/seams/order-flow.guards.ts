@@ -52,13 +52,6 @@ export async function effectSettle(ctx: OrderFlowCtx): Promise<void> {
   });
 }
 
-// Require a note with the reason.
-export async function guardCancel(ctx: OrderFlowCtx): Promise<void> {
-  if (!ctx.note?.trim()) {
-    throw new BadRequestException('A note with the reason for cancelling is required');
-  }
-}
-
 // Cancel every line on the order.
 export async function effectCancel(ctx: OrderFlowCtx): Promise<void> {
   await ctx.tx.orderLine.updateMany({

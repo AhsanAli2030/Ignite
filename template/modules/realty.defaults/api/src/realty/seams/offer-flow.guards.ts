@@ -69,13 +69,6 @@ export async function effectAccept(ctx: OfferFlowCtx): Promise<void> {
   });
 }
 
-// Require a note — the agent has to be able to tell the buyer why.
-export async function guardReject(ctx: OfferFlowCtx): Promise<void> {
-  if (!ctx.note?.trim()) {
-    throw new BadRequestException('A note with the reason for rejection is required');
-  }
-}
-
 // Refuse unless the offer carries an expiresOn date that has actually passed.
 // Expiry is a statement of fact, not a decision — withdraw or reject are the
 // transitions for "we are ending this early".

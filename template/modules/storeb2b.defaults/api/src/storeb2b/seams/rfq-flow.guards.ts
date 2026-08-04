@@ -21,7 +21,3 @@ export async function guardAward(ctx: RfqFlowCtx): Promise<void> {
 // re-checks that this request is AWARDED — nothing to do here but say so.
 export async function effectAward(_ctx: RfqFlowCtx): Promise<void> {}
 
-// Require a note with the cancellation reason.
-export async function guardCancel(ctx: RfqFlowCtx): Promise<void> {
-  if (!ctx.note?.trim()) throw new BadRequestException('A note with the cancellation reason is required');
-}

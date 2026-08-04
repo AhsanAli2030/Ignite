@@ -4,8 +4,17 @@
       "name": "tripLifecycle",
       "subject": "Trip",
       "initial": "REQUESTED",
-      "states": ["REQUESTED", "ACCEPTED", "IN_PROGRESS", "COMPLETED", "CANCELLED"],
-      "final": ["COMPLETED", "CANCELLED"],
+      "states": [
+        "REQUESTED",
+        "ACCEPTED",
+        "IN_PROGRESS",
+        "COMPLETED",
+        "CANCELLED"
+      ],
+      "final": [
+        "COMPLETED",
+        "CANCELLED"
+      ],
       "transitions": [
         {
           "action": "accept",
@@ -31,10 +40,15 @@
         },
         {
           "action": "cancel",
-          "from": ["REQUESTED", "ACCEPTED"],
+          "from": [
+            "REQUESTED",
+            "ACCEPTED"
+          ],
           "to": "CANCELLED",
           "roles": "ADMIN",
-          "guard": "Require a note with the cancellation reason."
+          "pre": {
+            "requireNote": "A note with the cancellation reason is required"
+          }
         }
       ]
     }
@@ -42,24 +56,40 @@
   "views": [
     {
       "route": "dispatch",
-      "nav": { "label": "Dispatch" },
+      "nav": {
+        "label": "Dispatch"
+      },
       "variants": [
         {
           "roles": "ADMIN",
           "blocks": [
-            { "type": "stats", "workflow": "tripLifecycle" },
+            {
+              "type": "stats",
+              "workflow": "tripLifecycle"
+            },
             {
               "type": "table",
               "entity": "Trip",
               "title": "Live board",
-              "filter": { "state": ["REQUESTED", "ACCEPTED", "IN_PROGRESS"] }
+              "filter": {
+                "state": [
+                  "REQUESTED",
+                  "ACCEPTED",
+                  "IN_PROGRESS"
+                ]
+              }
             },
             {
               "type": "cards",
               "entity": "Driver",
               "title": "Drivers",
               "titleField": "name",
-              "fields": ["phone", "vehicleModel", "status", "totalTrips"]
+              "fields": [
+                "phone",
+                "vehicleModel",
+                "status",
+                "totalTrips"
+              ]
             }
           ]
         }

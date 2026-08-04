@@ -55,7 +55,9 @@
           ],
           "to": "CANCELLED",
           "roles": "ADMIN",
-          "guard": "Require a note; if the order was already PAID, the note must say how the refund is handled."
+          "pre": {
+            "requireNote": "A note is required to cancel an order"
+          }
         },
         {
           "action": "refund",
@@ -98,7 +100,9 @@
           ],
           "to": "REJECTED",
           "roles": "ADMIN",
-          "guard": "Require a note explaining the rejection."
+          "pre": {
+            "requireNote": "A note explaining the rejection is required"
+          }
         }
       ]
     }

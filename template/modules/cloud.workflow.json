@@ -4,15 +4,26 @@
       "name": "instanceLifecycle",
       "subject": "Instance",
       "initial": "PENDING",
-      "states": ["PENDING", "RUNNING", "STOPPING", "STOPPED", "TERMINATED"],
-      "final": ["TERMINATED"],
+      "states": [
+        "PENDING",
+        "RUNNING",
+        "STOPPING",
+        "STOPPED",
+        "TERMINATED"
+      ],
+      "final": [
+        "TERMINATED"
+      ],
       "transitions": [
         {
           "action": "start",
-          "from": ["PENDING", "STOPPED"],
+          "from": [
+            "PENDING",
+            "STOPPED"
+          ],
           "to": "RUNNING",
           "roles": "ADMIN",
-          "guard": "Refuse to start an instance whose owning account is not ACTIVE — a suspended account must not accrue new compute."
+          "guard": "Refuse to start an instance whose owning account is not ACTIVE \u2014 a suspended account must not accrue new compute."
         },
         {
           "action": "stop",
@@ -28,11 +39,16 @@
         },
         {
           "action": "terminate",
-          "from": ["PENDING", "STOPPED"],
+          "from": [
+            "PENDING",
+            "STOPPED"
+          ],
           "to": "TERMINATED",
           "roles": "ADMIN",
-          "guard": "Require a note — termination is irreversible and someone has to own the decision.",
-          "effect": "Detach every volume still attached to this instance and return it to AVAILABLE, so the storage outlives the compute instead of being orphaned IN_USE."
+          "effect": "Detach every volume still attached to this instance and return it to AVAILABLE, so the storage outlives the compute instead of being orphaned IN_USE.",
+          "pre": {
+            "requireNote": "Termination is irreversible \u2014 record why in a note"
+          }
         }
       ]
     }
@@ -40,30 +56,49 @@
   "views": [
     {
       "route": "console",
-      "nav": { "label": "Console" },
+      "nav": {
+        "label": "Console"
+      },
       "variants": [
         {
           "roles": "ADMIN",
           "blocks": [
-            { "type": "stats", "workflow": "instanceLifecycle" },
             {
-              "type": "table",
-              "entity": "Instance",
-              "title": "Running fleet",
-              "filter": { "state": ["RUNNING"] }
+              "type": "stats",
+              "workflow": "instanceLifecycle"
             },
             {
               "type": "table",
               "entity": "Instance",
-              "title": "Idle — stopped but still billing for storage",
-              "filter": { "state": ["STOPPED"] }
+              "title": "Running fleet",
+              "filter": {
+                "state": [
+                  "RUNNING"
+                ]
+              }
+            },
+            {
+              "type": "table",
+              "entity": "Instance",
+              "title": "Idle \u2014 stopped but still billing for storage",
+              "filter": {
+                "state": [
+                  "STOPPED"
+                ]
+              }
             },
             {
               "type": "cards",
               "entity": "Bucket",
               "title": "Buckets",
               "titleField": "name",
-              "fields": ["region", "storageClass", "sizeGib", "publicAccess", "account"]
+              "fields": [
+                "region",
+                "storageClass",
+                "sizeGib",
+                "publicAccess",
+                "account"
+              ]
             }
           ]
         }

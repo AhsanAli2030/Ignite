@@ -61,7 +61,9 @@
           ],
           "to": "CANCELLED",
           "roles": "ADMIN",
-          "guard": "Require a note with the cancellation reason."
+          "pre": {
+            "requireNote": "A note with the cancellation reason is required"
+          }
         }
       ]
     },
@@ -112,8 +114,10 @@
           ],
           "to": "FAILED",
           "roles": "ADMIN",
-          "guard": "Require a note explaining what went wrong.",
-          "effect": "Record the note as the failureReason and put the courier back ONLINE \u2014 a failed run must not strand the rider ON_DELIVERY."
+          "effect": "Record the note as the failureReason and put the courier back ONLINE \u2014 a failed run must not strand the rider ON_DELIVERY.",
+          "pre": {
+            "requireNote": "A note explaining the failure is required"
+          }
         }
       ]
     }

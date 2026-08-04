@@ -14,22 +14,6 @@ import type { TodoLifecycleCtx } from '../workflows/todo-lifecycle.machine';
  * pre-effect snapshot.
  */
 
-// Require a note saying what the task is waiting on. A BLOCKED task with no
-// reason is unactionable by anyone but its author, which defeats the point of
-// a shared board.
-export async function guardBlock(ctx: TodoLifecycleCtx): Promise<void> {
-  if (!ctx.note?.trim()) {
-    throw new BadRequestException('Say what this task is blocked on — someone else has to be able to clear it');
-  }
-}
-
-// Require a note with the reason for dropping the task.
-export async function guardCancel(ctx: TodoLifecycleCtx): Promise<void> {
-  if (!ctx.note?.trim()) {
-    throw new BadRequestException('A note with the reason for cancelling is required');
-  }
-}
-
 // Stamp completedAt with the moment the task was finished. The workflow's
 // history row records *who* and *when* for the audit trail; completedAt is the
 // denormalised copy the list column and any "finished this week" filter read.

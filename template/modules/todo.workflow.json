@@ -4,8 +4,17 @@
       "name": "todoLifecycle",
       "subject": "Todo",
       "initial": "TODO",
-      "states": ["TODO", "IN_PROGRESS", "BLOCKED", "DONE", "CANCELLED"],
-      "final": ["DONE", "CANCELLED"],
+      "states": [
+        "TODO",
+        "IN_PROGRESS",
+        "BLOCKED",
+        "DONE",
+        "CANCELLED"
+      ],
+      "final": [
+        "DONE",
+        "CANCELLED"
+      ],
       "transitions": [
         {
           "action": "start",
@@ -15,10 +24,15 @@
         },
         {
           "action": "block",
-          "from": ["TODO", "IN_PROGRESS"],
+          "from": [
+            "TODO",
+            "IN_PROGRESS"
+          ],
           "to": "BLOCKED",
           "roles": "ADMIN|USER",
-          "guard": "Require a note saying what the task is waiting on — a blocked task with no reason cannot be unblocked by anyone else."
+          "pre": {
+            "requireNote": "Say what this task is blocked on \u2014 someone else has to be able to clear it"
+          }
         },
         {
           "action": "unblock",
@@ -28,24 +42,36 @@
         },
         {
           "action": "complete",
-          "from": ["TODO", "IN_PROGRESS"],
+          "from": [
+            "TODO",
+            "IN_PROGRESS"
+          ],
           "to": "DONE",
           "roles": "ADMIN|USER",
           "effect": "Stamp completedAt with the moment the task was finished."
         },
         {
           "action": "cancel",
-          "from": ["TODO", "IN_PROGRESS", "BLOCKED"],
+          "from": [
+            "TODO",
+            "IN_PROGRESS",
+            "BLOCKED"
+          ],
           "to": "CANCELLED",
           "roles": "ADMIN|USER",
-          "guard": "Require a note with the reason for dropping the task."
+          "pre": {
+            "requireNote": "A note with the reason for cancelling is required"
+          }
         },
         {
           "action": "reopen",
-          "from": ["DONE", "CANCELLED"],
+          "from": [
+            "DONE",
+            "CANCELLED"
+          ],
           "to": "TODO",
           "roles": "ADMIN|USER",
-          "effect": "Clear completedAt — the task is live again and must not read as finished."
+          "effect": "Clear completedAt \u2014 the task is live again and must not read as finished."
         }
       ]
     }
@@ -53,44 +79,76 @@
   "views": [
     {
       "route": "board",
-      "nav": { "label": "Board" },
+      "nav": {
+        "label": "Board"
+      },
       "variants": [
         {
           "roles": "ADMIN",
           "blocks": [
-            { "type": "stats", "workflow": "todoLifecycle" },
+            {
+              "type": "stats",
+              "workflow": "todoLifecycle"
+            },
             {
               "type": "table",
               "entity": "Todo",
-              "title": "Blocked — needs a decision",
-              "filter": { "state": ["BLOCKED"] }
+              "title": "Blocked \u2014 needs a decision",
+              "filter": {
+                "state": [
+                  "BLOCKED"
+                ]
+              }
             },
             {
               "type": "table",
               "entity": "Todo",
               "title": "In flight",
-              "filter": { "state": ["TODO", "IN_PROGRESS"] }
+              "filter": {
+                "state": [
+                  "TODO",
+                  "IN_PROGRESS"
+                ]
+              }
             },
             {
               "type": "table",
               "entity": "TodoList",
               "title": "Lists",
-              "fields": ["name", "colour", "isArchived"]
+              "fields": [
+                "name",
+                "colour",
+                "isArchived"
+              ]
             }
           ]
         },
         {
           "roles": "USER",
           "blocks": [
-            { "type": "stats", "workflow": "todoLifecycle" },
+            {
+              "type": "stats",
+              "workflow": "todoLifecycle"
+            },
             {
               "type": "cards",
               "entity": "Todo",
               "title": "My open tasks",
               "titleField": "title",
-              "filter": { "state": ["TODO", "IN_PROGRESS", "BLOCKED"] },
+              "filter": {
+                "state": [
+                  "TODO",
+                  "IN_PROGRESS",
+                  "BLOCKED"
+                ]
+              },
               "scope": "own",
-              "fields": ["list", "priority", "dueDate", "assigneeName"]
+              "fields": [
+                "list",
+                "priority",
+                "dueDate",
+                "assigneeName"
+              ]
             }
           ]
         }

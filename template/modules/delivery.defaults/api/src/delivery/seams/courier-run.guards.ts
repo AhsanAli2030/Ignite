@@ -60,13 +60,6 @@ export async function effectComplete(ctx: CourierRunCtx): Promise<void> {
   });
 }
 
-// Require a note explaining what went wrong.
-export async function guardFail(ctx: CourierRunCtx): Promise<void> {
-  if (!ctx.note?.trim()) {
-    throw new BadRequestException('A note explaining the failure is required');
-  }
-}
-
 // Record the note as the failureReason and put the courier back ONLINE.
 export async function effectFail(ctx: CourierRunCtx): Promise<void> {
   const { tx, row, note } = ctx;

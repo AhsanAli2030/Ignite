@@ -4,8 +4,19 @@
       "name": "reservationFlow",
       "subject": "Reservation",
       "initial": "PENDING",
-      "states": ["PENDING", "CONFIRMED", "SEATED", "COMPLETED", "CANCELLED", "NO_SHOW"],
-      "final": ["COMPLETED", "CANCELLED", "NO_SHOW"],
+      "states": [
+        "PENDING",
+        "CONFIRMED",
+        "SEATED",
+        "COMPLETED",
+        "CANCELLED",
+        "NO_SHOW"
+      ],
+      "final": [
+        "COMPLETED",
+        "CANCELLED",
+        "NO_SHOW"
+      ],
       "transitions": [
         {
           "action": "confirm",
@@ -31,10 +42,15 @@
         },
         {
           "action": "cancel",
-          "from": ["PENDING", "CONFIRMED"],
+          "from": [
+            "PENDING",
+            "CONFIRMED"
+          ],
           "to": "CANCELLED",
           "roles": "ADMIN",
-          "guard": "Require a note with the cancellation reason."
+          "pre": {
+            "requireNote": "A note with the cancellation reason is required"
+          }
         },
         {
           "action": "markNoShow",
@@ -49,8 +65,17 @@
       "name": "orderFlow",
       "subject": "FoodOrder",
       "initial": "OPEN",
-      "states": ["OPEN", "IN_KITCHEN", "SERVED", "PAID", "CANCELLED"],
-      "final": ["PAID", "CANCELLED"],
+      "states": [
+        "OPEN",
+        "IN_KITCHEN",
+        "SERVED",
+        "PAID",
+        "CANCELLED"
+      ],
+      "final": [
+        "PAID",
+        "CANCELLED"
+      ],
       "transitions": [
         {
           "action": "sendToKitchen",
@@ -76,11 +101,16 @@
         },
         {
           "action": "cancel",
-          "from": ["OPEN", "IN_KITCHEN"],
+          "from": [
+            "OPEN",
+            "IN_KITCHEN"
+          ],
           "to": "CANCELLED",
           "roles": "ADMIN",
-          "guard": "Require a note with the reason.",
-          "effect": "Cancel every line on the order."
+          "effect": "Cancel every line on the order.",
+          "pre": {
+            "requireNote": "A note with the reason for cancelling is required"
+          }
         }
       ]
     }
@@ -88,31 +118,53 @@
   "views": [
     {
       "route": "service",
-      "nav": { "label": "Service" },
+      "nav": {
+        "label": "Service"
+      },
       "variants": [
         {
           "roles": "ADMIN",
           "blocks": [
-            { "type": "stats", "workflow": "reservationFlow", "title": "Reservations" },
-            { "type": "stats", "workflow": "orderFlow", "title": "Orders" },
+            {
+              "type": "stats",
+              "workflow": "reservationFlow",
+              "title": "Reservations"
+            },
+            {
+              "type": "stats",
+              "workflow": "orderFlow",
+              "title": "Orders"
+            },
             {
               "type": "table",
               "entity": "Reservation",
-              "title": "Arriving — to confirm",
-              "filter": { "state": ["PENDING"] }
+              "title": "Arriving \u2014 to confirm",
+              "filter": {
+                "state": [
+                  "PENDING"
+                ]
+              }
             },
             {
               "type": "table",
               "entity": "FoodOrder",
               "title": "In the kitchen",
-              "filter": { "state": ["IN_KITCHEN"] }
+              "filter": {
+                "state": [
+                  "IN_KITCHEN"
+                ]
+              }
             },
             {
               "type": "cards",
               "entity": "DiningTable",
               "title": "Floor",
               "titleField": "tableNumber",
-              "fields": ["zone", "seats", "status"]
+              "fields": [
+                "zone",
+                "seats",
+                "status"
+              ]
             }
           ]
         }

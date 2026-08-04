@@ -4,8 +4,16 @@
       "name": "enrollmentFlow",
       "subject": "Enrollment",
       "initial": "APPLIED",
-      "states": ["APPLIED", "ENROLLED", "COMPLETED", "DROPPED"],
-      "final": ["COMPLETED", "DROPPED"],
+      "states": [
+        "APPLIED",
+        "ENROLLED",
+        "COMPLETED",
+        "DROPPED"
+      ],
+      "final": [
+        "COMPLETED",
+        "DROPPED"
+      ],
       "transitions": [
         {
           "action": "accept",
@@ -19,14 +27,19 @@
           "from": "ENROLLED",
           "to": "COMPLETED",
           "roles": "ADMIN",
-          "guard": "Refuse to complete an enrollment that has no grade recorded — a completed course with no result is not a record of anything."
+          "guard": "Refuse to complete an enrollment that has no grade recorded \u2014 a completed course with no result is not a record of anything."
         },
         {
           "action": "drop",
-          "from": ["APPLIED", "ENROLLED"],
+          "from": [
+            "APPLIED",
+            "ENROLLED"
+          ],
           "to": "DROPPED",
           "roles": "ADMIN",
-          "guard": "Require a note with the reason the student left the class."
+          "pre": {
+            "requireNote": "A note with the reason for dropping is required"
+          }
         }
       ]
     }
@@ -34,30 +47,49 @@
   "views": [
     {
       "route": "registry",
-      "nav": { "label": "Registry" },
+      "nav": {
+        "label": "Registry"
+      },
       "variants": [
         {
           "roles": "ADMIN",
           "blocks": [
-            { "type": "stats", "workflow": "enrollmentFlow" },
+            {
+              "type": "stats",
+              "workflow": "enrollmentFlow"
+            },
             {
               "type": "table",
               "entity": "Enrollment",
               "title": "Awaiting a place",
-              "filter": { "state": ["APPLIED"] }
+              "filter": {
+                "state": [
+                  "APPLIED"
+                ]
+              }
             },
             {
               "type": "table",
               "entity": "Enrollment",
               "title": "Currently enrolled",
-              "filter": { "state": ["ENROLLED"] }
+              "filter": {
+                "state": [
+                  "ENROLLED"
+                ]
+              }
             },
             {
               "type": "cards",
               "entity": "Class",
               "title": "Classes",
               "titleField": "name",
-              "fields": ["code", "subject", "gradeLevel", "capacity", "teacher"]
+              "fields": [
+                "code",
+                "subject",
+                "gradeLevel",
+                "capacity",
+                "teacher"
+              ]
             }
           ]
         }

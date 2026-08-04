@@ -60,13 +60,6 @@ export async function effectComplete(ctx: AppointmentFlowCtx): Promise<void> {
   });
 }
 
-// Require a note with the cancellation reason.
-export async function guardCancel(ctx: AppointmentFlowCtx): Promise<void> {
-  if (!ctx.note?.trim()) {
-    throw new BadRequestException('A note with the cancellation reason is required');
-  }
-}
-
 // Reject before scheduledAt plus a 15-minute grace period.
 export async function guardMarkNoShow(ctx: AppointmentFlowCtx): Promise<void> {
   const dueAt = new Date(ctx.row.scheduledAt.getTime() + NO_SHOW_GRACE_MINUTES * MINUTE);

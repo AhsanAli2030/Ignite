@@ -4,8 +4,17 @@
       "name": "stayFlow",
       "subject": "Booking",
       "initial": "PENDING",
-      "states": ["PENDING", "CONFIRMED", "CHECKED_IN", "CHECKED_OUT", "CANCELLED"],
-      "final": ["CHECKED_OUT", "CANCELLED"],
+      "states": [
+        "PENDING",
+        "CONFIRMED",
+        "CHECKED_IN",
+        "CHECKED_OUT",
+        "CANCELLED"
+      ],
+      "final": [
+        "CHECKED_OUT",
+        "CANCELLED"
+      ],
       "transitions": [
         {
           "action": "confirm",
@@ -27,14 +36,19 @@
           "from": "CHECKED_IN",
           "to": "CHECKED_OUT",
           "roles": "ADMIN",
-          "effect": "Increment the property's totalBookings — a stay only counts once the guest has actually been and gone."
+          "effect": "Increment the property's totalBookings \u2014 a stay only counts once the guest has actually been and gone."
         },
         {
           "action": "cancel",
-          "from": ["PENDING", "CONFIRMED"],
+          "from": [
+            "PENDING",
+            "CONFIRMED"
+          ],
           "to": "CANCELLED",
           "roles": "ADMIN",
-          "guard": "Require a note with the cancellation reason."
+          "pre": {
+            "requireNote": "A note with the cancellation reason is required"
+          }
         }
       ]
     }
@@ -42,30 +56,49 @@
   "views": [
     {
       "route": "front-desk",
-      "nav": { "label": "Front Desk" },
+      "nav": {
+        "label": "Front Desk"
+      },
       "variants": [
         {
           "roles": "ADMIN",
           "blocks": [
-            { "type": "stats", "workflow": "stayFlow" },
+            {
+              "type": "stats",
+              "workflow": "stayFlow"
+            },
             {
               "type": "table",
               "entity": "Booking",
               "title": "Requests to confirm",
-              "filter": { "state": ["PENDING"] }
+              "filter": {
+                "state": [
+                  "PENDING"
+                ]
+              }
             },
             {
               "type": "table",
               "entity": "Booking",
               "title": "In residence",
-              "filter": { "state": ["CHECKED_IN"] }
+              "filter": {
+                "state": [
+                  "CHECKED_IN"
+                ]
+              }
             },
             {
               "type": "cards",
               "entity": "Property",
               "title": "Listings",
               "titleField": "title",
-              "fields": ["city", "propertyType", "maxGuests", "pricePerNightCents", "averageRating"]
+              "fields": [
+                "city",
+                "propertyType",
+                "maxGuests",
+                "pricePerNightCents",
+                "averageRating"
+              ]
             }
           ]
         }

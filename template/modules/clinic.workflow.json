@@ -4,8 +4,19 @@
       "name": "appointmentFlow",
       "subject": "Appointment",
       "initial": "SCHEDULED",
-      "states": ["SCHEDULED", "CHECKED_IN", "IN_PROGRESS", "COMPLETED", "CANCELLED", "NO_SHOW"],
-      "final": ["COMPLETED", "CANCELLED", "NO_SHOW"],
+      "states": [
+        "SCHEDULED",
+        "CHECKED_IN",
+        "IN_PROGRESS",
+        "COMPLETED",
+        "CANCELLED",
+        "NO_SHOW"
+      ],
+      "final": [
+        "COMPLETED",
+        "CANCELLED",
+        "NO_SHOW"
+      ],
       "transitions": [
         {
           "action": "checkIn",
@@ -29,10 +40,15 @@
         },
         {
           "action": "cancel",
-          "from": ["SCHEDULED", "CHECKED_IN"],
+          "from": [
+            "SCHEDULED",
+            "CHECKED_IN"
+          ],
           "to": "CANCELLED",
           "roles": "ADMIN",
-          "guard": "Require a note with the cancellation reason."
+          "pre": {
+            "requireNote": "A note with the cancellation reason is required"
+          }
         },
         {
           "action": "markNoShow",
@@ -47,7 +63,9 @@
   "views": [
     {
       "route": "front-desk",
-      "nav": { "label": "Front Desk" },
+      "nav": {
+        "label": "Front Desk"
+      },
       "variants": [
         {
           "roles": "ADMIN",
@@ -80,8 +98,17 @@
               "entity": "Appointment",
               "title": "Waiting room",
               "titleField": "reason",
-              "filter": { "state": ["CHECKED_IN", "IN_PROGRESS"] },
-              "fields": ["patient", "doctor", "scheduledAt"],
+              "filter": {
+                "state": [
+                  "CHECKED_IN",
+                  "IN_PROGRESS"
+                ]
+              },
+              "fields": [
+                "patient",
+                "doctor",
+                "scheduledAt"
+              ],
               "actions": true,
               "span": 5
             },
@@ -89,7 +116,11 @@
               "type": "table",
               "entity": "Appointment",
               "title": "Today's schedule",
-              "filter": { "state": ["SCHEDULED"] },
+              "filter": {
+                "state": [
+                  "SCHEDULED"
+                ]
+              },
               "span": 7
             }
           ]

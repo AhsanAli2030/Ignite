@@ -1,17 +1,30 @@
 {
-  "roles": ["BUYER", "SUPPLIER"],
+  "roles": [
+    "BUYER",
+    "SUPPLIER"
+  ],
   "scopes": [
     {
       "role": "SUPPLIER",
       "principal": "Supplier",
       "userField": "user",
-      "entities": [{ "entity": "Quote", "via": "supplier" }]
+      "entities": [
+        {
+          "entity": "Quote",
+          "via": "supplier"
+        }
+      ]
     },
     {
       "role": "BUYER",
       "principal": "Buyer",
       "userField": "user",
-      "entities": [{ "entity": "Rfq", "via": "buyer" }]
+      "entities": [
+        {
+          "entity": "Rfq",
+          "via": "buyer"
+        }
+      ]
     }
   ],
   "workflows": [
@@ -19,8 +32,16 @@
       "name": "rfqFlow",
       "subject": "Rfq",
       "initial": "DRAFT",
-      "states": ["DRAFT", "OPEN", "AWARDED", "CANCELLED"],
-      "final": ["AWARDED", "CANCELLED"],
+      "states": [
+        "DRAFT",
+        "OPEN",
+        "AWARDED",
+        "CANCELLED"
+      ],
+      "final": [
+        "AWARDED",
+        "CANCELLED"
+      ],
       "transitions": [
         {
           "action": "publish",
@@ -39,10 +60,15 @@
         },
         {
           "action": "cancel",
-          "from": ["DRAFT", "OPEN"],
+          "from": [
+            "DRAFT",
+            "OPEN"
+          ],
           "to": "CANCELLED",
           "roles": "ADMIN|BUYER",
-          "guard": "Require a note with the cancellation reason."
+          "pre": {
+            "requireNote": "A note with the cancellation reason is required"
+          }
         }
       ]
     },
@@ -50,8 +76,18 @@
       "name": "quoteFlow",
       "subject": "Quote",
       "initial": "DRAFT",
-      "states": ["DRAFT", "SUBMITTED", "ACCEPTED", "DECLINED", "WITHDRAWN"],
-      "final": ["ACCEPTED", "DECLINED", "WITHDRAWN"],
+      "states": [
+        "DRAFT",
+        "SUBMITTED",
+        "ACCEPTED",
+        "DECLINED",
+        "WITHDRAWN"
+      ],
+      "final": [
+        "ACCEPTED",
+        "DECLINED",
+        "WITHDRAWN"
+      ],
       "transitions": [
         {
           "action": "submit",
@@ -72,11 +108,16 @@
           "from": "SUBMITTED",
           "to": "DECLINED",
           "roles": "ADMIN|BUYER",
-          "guard": "Require a note explaining the decision."
+          "pre": {
+            "requireNote": "A note explaining the decision is required"
+          }
         },
         {
           "action": "withdraw",
-          "from": ["DRAFT", "SUBMITTED"],
+          "from": [
+            "DRAFT",
+            "SUBMITTED"
+          ],
           "to": "WITHDRAWN",
           "roles": "ADMIN|SUPPLIER",
           "guard": "Require a note; refuse once the quote has been accepted."
@@ -88,64 +129,126 @@
     {
       "entity": "Quote",
       "roles": "SUPPLIER",
-      "list": ["reference", "rfq", "minQuantity", "unitPriceCents", "validUntil"],
-      "form": ["reference", "rfq", "minQuantity", "unitPriceCents", "leadTimeDays", "validUntil", "notes"]
+      "list": [
+        "reference",
+        "rfq",
+        "minQuantity",
+        "unitPriceCents",
+        "validUntil"
+      ],
+      "form": [
+        "reference",
+        "rfq",
+        "minQuantity",
+        "unitPriceCents",
+        "leadTimeDays",
+        "validUntil",
+        "notes"
+      ]
     },
     {
       "entity": "Rfq",
       "roles": "SUPPLIER",
-      "list": ["reference", "title", "quantity", "neededBy"]
+      "list": [
+        "reference",
+        "title",
+        "quantity",
+        "neededBy"
+      ]
     }
   ],
   "views": [
     {
       "route": "trade",
-      "nav": { "label": "Trade Desk" },
+      "nav": {
+        "label": "Trade Desk"
+      },
       "variants": [
         {
           "roles": "ADMIN",
           "blocks": [
-            { "type": "stats", "workflow": "rfqFlow", "title": "Requests" },
-            { "type": "stats", "workflow": "quoteFlow", "title": "Quotes" },
+            {
+              "type": "stats",
+              "workflow": "rfqFlow",
+              "title": "Requests"
+            },
+            {
+              "type": "stats",
+              "workflow": "quoteFlow",
+              "title": "Quotes"
+            },
             {
               "type": "table",
               "entity": "Rfq",
               "title": "Open requests",
-              "filter": { "state": ["OPEN"] }
+              "filter": {
+                "state": [
+                  "OPEN"
+                ]
+              }
             }
           ]
         },
         {
           "roles": "BUYER",
           "blocks": [
-            { "type": "stats", "workflow": "rfqFlow", "title": "My requests" },
+            {
+              "type": "stats",
+              "workflow": "rfqFlow",
+              "title": "My requests"
+            },
             {
               "type": "cards",
               "entity": "Quote",
               "title": "Quotes to review",
               "titleField": "reference",
-              "filter": { "state": ["SUBMITTED"] },
-              "fields": ["rfq", "minQuantity", "unitPriceCents", "leadTimeDays"]
+              "filter": {
+                "state": [
+                  "SUBMITTED"
+                ]
+              },
+              "fields": [
+                "rfq",
+                "minQuantity",
+                "unitPriceCents",
+                "leadTimeDays"
+              ]
             }
           ]
         },
         {
           "roles": "SUPPLIER",
           "blocks": [
-            { "type": "stats", "workflow": "quoteFlow", "title": "My quotes" },
+            {
+              "type": "stats",
+              "workflow": "quoteFlow",
+              "title": "My quotes"
+            },
             {
               "type": "table",
               "entity": "Rfq",
               "title": "Open requests to bid on",
-              "filter": { "state": ["OPEN"] }
+              "filter": {
+                "state": [
+                  "OPEN"
+                ]
+              }
             },
             {
               "type": "cards",
               "entity": "Quote",
               "title": "My drafts",
               "titleField": "reference",
-              "filter": { "state": ["DRAFT"] },
-              "fields": ["rfq", "unitPriceCents", "validUntil"]
+              "filter": {
+                "state": [
+                  "DRAFT"
+                ]
+              },
+              "fields": [
+                "rfq",
+                "unitPriceCents",
+                "validUntil"
+              ]
             }
           ]
         }

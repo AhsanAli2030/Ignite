@@ -4,8 +4,18 @@
       "name": "workOrderFlow",
       "subject": "WorkOrder",
       "initial": "PLANNED",
-      "states": ["PLANNED", "RELEASED", "IN_PROGRESS", "ON_HOLD", "COMPLETED", "CANCELLED"],
-      "final": ["COMPLETED", "CANCELLED"],
+      "states": [
+        "PLANNED",
+        "RELEASED",
+        "IN_PROGRESS",
+        "ON_HOLD",
+        "COMPLETED",
+        "CANCELLED"
+      ],
+      "final": [
+        "COMPLETED",
+        "CANCELLED"
+      ],
       "transitions": [
         {
           "action": "release",
@@ -25,7 +35,9 @@
           "from": "IN_PROGRESS",
           "to": "ON_HOLD",
           "roles": "ADMIN|USER",
-          "guard": "Require a note naming the blocker."
+          "pre": {
+            "requireNote": "A note naming the blocker is required to hold"
+          }
         },
         {
           "action": "resume",
@@ -42,10 +54,16 @@
         },
         {
           "action": "cancel",
-          "from": ["PLANNED", "RELEASED", "ON_HOLD"],
+          "from": [
+            "PLANNED",
+            "RELEASED",
+            "ON_HOLD"
+          ],
           "to": "CANCELLED",
           "roles": "ADMIN",
-          "guard": "Require a note with the cancellation reason."
+          "pre": {
+            "requireNote": "A note with the cancellation reason is required"
+          }
         }
       ]
     }
@@ -54,31 +72,55 @@
     {
       "entity": "WorkOrder",
       "roles": "USER",
-      "list": ["orderNumber", "style", "quantity", "completedQty", "dueDate"]
+      "list": [
+        "orderNumber",
+        "style",
+        "quantity",
+        "completedQty",
+        "dueDate"
+      ]
     }
   ],
   "views": [
     {
       "route": "floor",
-      "nav": { "label": "Shop Floor" },
+      "nav": {
+        "label": "Shop Floor"
+      },
       "variants": [
         {
           "roles": "ADMIN|USER",
           "blocks": [
-            { "type": "stats", "workflow": "workOrderFlow" },
+            {
+              "type": "stats",
+              "workflow": "workOrderFlow"
+            },
             {
               "type": "cards",
               "entity": "WorkOrder",
               "title": "On hold",
               "titleField": "orderNumber",
-              "filter": { "state": ["ON_HOLD"] },
-              "fields": ["style", "quantity", "completedQty", "dueDate"]
+              "filter": {
+                "state": [
+                  "ON_HOLD"
+                ]
+              },
+              "fields": [
+                "style",
+                "quantity",
+                "completedQty",
+                "dueDate"
+              ]
             },
             {
               "type": "table",
               "entity": "WorkOrder",
               "title": "In progress",
-              "filter": { "state": ["IN_PROGRESS"] }
+              "filter": {
+                "state": [
+                  "IN_PROGRESS"
+                ]
+              }
             }
           ]
         }

@@ -39,15 +39,6 @@ export async function guardShip(ctx: OrderFulfillmentCtx): Promise<void> {
   }
 }
 
-// Require a note; if the order was already PAID, the note must say how the
-// refund is handled (any non-empty note is accepted here — refund routing is
-// a human decision this guard only forces to be written down).
-export async function guardCancel(ctx: OrderFulfillmentCtx): Promise<void> {
-  if (!ctx.note?.trim()) {
-    throw new BadRequestException('A note is required to cancel an order');
-  }
-}
-
 // Restock returned items into their warehouse inventory.
 export async function effectRefund(ctx: OrderFulfillmentCtx): Promise<void> {
   const items = await ctx.tx.orderItem.findMany({ where: { orderId: ctx.row.id } });

@@ -24,11 +24,6 @@ export async function guardAccept(ctx: QuoteFlowCtx): Promise<void> {
   }
 }
 
-// Require a note explaining the decision.
-export async function guardDecline(ctx: QuoteFlowCtx): Promise<void> {
-  if (!ctx.note?.trim()) throw new BadRequestException('A note explaining the decision is required');
-}
-
 // Require a note; refuse once accepted.
 export async function guardWithdraw(ctx: QuoteFlowCtx): Promise<void> {
   if (!ctx.note?.trim()) throw new BadRequestException('A note is required to withdraw a quote');

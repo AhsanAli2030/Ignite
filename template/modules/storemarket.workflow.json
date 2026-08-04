@@ -1,13 +1,21 @@
 {
-  "roles": ["VENDOR"],
+  "roles": [
+    "VENDOR"
+  ],
   "scopes": [
     {
       "role": "VENDOR",
       "principal": "Vendor",
       "userField": "user",
       "entities": [
-        { "entity": "Listing", "via": "vendor" },
-        { "entity": "VendorOrder", "via": "vendor" }
+        {
+          "entity": "Listing",
+          "via": "vendor"
+        },
+        {
+          "entity": "VendorOrder",
+          "via": "vendor"
+        }
       ]
     }
   ],
@@ -16,8 +24,15 @@
       "name": "vendorOnboarding",
       "subject": "Vendor",
       "initial": "APPLIED",
-      "states": ["APPLIED", "VERIFIED", "SUSPENDED", "CLOSED"],
-      "final": ["CLOSED"],
+      "states": [
+        "APPLIED",
+        "VERIFIED",
+        "SUSPENDED",
+        "CLOSED"
+      ],
+      "final": [
+        "CLOSED"
+      ],
       "transitions": [
         {
           "action": "verify",
@@ -31,8 +46,10 @@
           "from": "VERIFIED",
           "to": "SUSPENDED",
           "roles": "ADMIN",
-          "guard": "Require a note explaining the suspension.",
-          "effect": "Deactivate every listing belonging to this vendor."
+          "effect": "Deactivate every listing belonging to this vendor.",
+          "pre": {
+            "requireNote": "A note explaining the suspension is required"
+          }
         },
         {
           "action": "reinstate",
@@ -42,7 +59,11 @@
         },
         {
           "action": "close",
-          "from": ["APPLIED", "VERIFIED", "SUSPENDED"],
+          "from": [
+            "APPLIED",
+            "VERIFIED",
+            "SUSPENDED"
+          ],
           "to": "CLOSED",
           "roles": "ADMIN",
           "guard": "Require a note; refuse while the vendor still has orders that are not settled."
@@ -53,8 +74,17 @@
       "name": "vendorFulfilment",
       "subject": "VendorOrder",
       "initial": "PLACED",
-      "states": ["PLACED", "ACCEPTED", "SHIPPED", "SETTLED", "CANCELLED"],
-      "final": ["SETTLED", "CANCELLED"],
+      "states": [
+        "PLACED",
+        "ACCEPTED",
+        "SHIPPED",
+        "SETTLED",
+        "CANCELLED"
+      ],
+      "final": [
+        "SETTLED",
+        "CANCELLED"
+      ],
       "transitions": [
         {
           "action": "accept",
@@ -78,10 +108,15 @@
         },
         {
           "action": "cancel",
-          "from": ["PLACED", "ACCEPTED"],
+          "from": [
+            "PLACED",
+            "ACCEPTED"
+          ],
           "to": "CANCELLED",
           "roles": "ADMIN|VENDOR",
-          "guard": "Require a note with the cancellation reason."
+          "pre": {
+            "requireNote": "A note with the cancellation reason is required"
+          }
         }
       ]
     }
@@ -90,57 +125,111 @@
     {
       "entity": "Listing",
       "roles": "VENDOR",
-      "list": ["title", "sku", "priceCents", "stock", "isActive"],
-      "form": ["title", "sku", "priceCents", "stock", "isActive"]
+      "list": [
+        "title",
+        "sku",
+        "priceCents",
+        "stock",
+        "isActive"
+      ],
+      "form": [
+        "title",
+        "sku",
+        "priceCents",
+        "stock",
+        "isActive"
+      ]
     },
     {
       "entity": "VendorOrder",
       "roles": "VENDOR",
-      "list": ["orderNumber", "buyerName", "placedAt", "totalCents"]
+      "list": [
+        "orderNumber",
+        "buyerName",
+        "placedAt",
+        "totalCents"
+      ]
     }
   ],
   "views": [
     {
       "route": "storefront",
-      "nav": { "label": "Overview" },
+      "nav": {
+        "label": "Overview"
+      },
       "variants": [
         {
           "roles": "ADMIN",
           "blocks": [
-            { "type": "stats", "workflow": "vendorOnboarding", "title": "Vendors" },
-            { "type": "stats", "workflow": "vendorFulfilment", "title": "Orders" },
+            {
+              "type": "stats",
+              "workflow": "vendorOnboarding",
+              "title": "Vendors"
+            },
+            {
+              "type": "stats",
+              "workflow": "vendorFulfilment",
+              "title": "Orders"
+            },
             {
               "type": "cards",
               "entity": "Vendor",
               "title": "Awaiting verification",
               "titleField": "name",
-              "filter": { "state": ["APPLIED"] },
-              "fields": ["contactEmail", "commissionBasisPoints"]
+              "filter": {
+                "state": [
+                  "APPLIED"
+                ]
+              },
+              "fields": [
+                "contactEmail",
+                "commissionBasisPoints"
+              ]
             },
             {
               "type": "table",
               "entity": "VendorOrder",
               "title": "Open orders",
-              "filter": { "state": ["PLACED", "ACCEPTED", "SHIPPED"] }
+              "filter": {
+                "state": [
+                  "PLACED",
+                  "ACCEPTED",
+                  "SHIPPED"
+                ]
+              }
             }
           ]
         },
         {
           "roles": "VENDOR",
           "blocks": [
-            { "type": "stats", "workflow": "vendorFulfilment", "title": "My orders" },
+            {
+              "type": "stats",
+              "workflow": "vendorFulfilment",
+              "title": "My orders"
+            },
             {
               "type": "table",
               "entity": "VendorOrder",
               "title": "Needs action",
-              "filter": { "state": ["PLACED", "ACCEPTED"] }
+              "filter": {
+                "state": [
+                  "PLACED",
+                  "ACCEPTED"
+                ]
+              }
             },
             {
               "type": "cards",
               "entity": "Listing",
               "title": "My listings",
               "titleField": "title",
-              "fields": ["sku", "priceCents", "stock", "isActive"]
+              "fields": [
+                "sku",
+                "priceCents",
+                "stock",
+                "isActive"
+              ]
             }
           ]
         }
