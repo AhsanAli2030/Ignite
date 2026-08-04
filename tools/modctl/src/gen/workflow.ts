@@ -1149,5 +1149,176 @@ export function validateWorkflows(def: ModuleDef, doc: WorkflowDoc): string[] {
 
   if (doc.storefront) validateStorefront(def, doc.storefront);
 
+  warnings.push(...validateRules(def, normalizeWorkflows(doc)));
+
+  return warnings;
+}
+
+// ---------------------------------------------------------------------------
+// Rule-key validation (spec: 2026-08-04 declarative-rules)
+// ---------------------------------------------------------------------------
+
+/**
+ * The state vocabulary of a model: its workflow's states when it is a
+ * subject, otherwise the values of its authored `status` enum. Empty when it
+ * has neither, which makes every state reference against it an error — right,
+ * because there is nothing for a rule to legally name.
+ */
+function stateValuesOf(entity: EntityDef, subjects: Map<string, Workflow>): string[] {
+  const wf = subjects.get(entity.model);
+  if (wf) return wf.states;
+  const raw = entity.fields['status'];
+  if (raw === undefined) return [];
+  return normalizeField('status', raw).values ?? [];
+}
+
+/**
+ * Cross-checks one cascade against the def AND against the target's own
+ * machine.
+ *
+ * The load-bearing rule: if the target is a workflow subject, `action` is
+ * mandatory and `(from -> to, action)` must be a transition that workflow
+ * actually declares. Settling another workflow's rows without recording the
+ * history is the audit hole the workflow exists to close — here it cannot be
+ * expressed, rather than being merely discouraged by a comment.
+ */
+function validateCascade(
+  def: ModuleDef,
+  wf: Workflow,
+  action: string,
+  c: CascadeRule,
+  subjects: Map<string, Workflow>,
+): void {
+  const at = `${wf.name}.${action}.post.cascade`;
+  const target = def.entities.find((e) => e.model === c.entity);
+  if (!target) throw new Error(`${at}: "${c.entity}" is not a model of this def`);
+
+  // The FK back to the subject — derived when the target has exactly one.
+  const backRefs = Object.entries(target.fields)
+    .map(([name, raw]) => ({ name, nf: normalizeField(name, raw) }))
+    .filter((f) => f.nf.type === 'relation' && f.nf.relation === wf.subject && !f.nf.external);
+  if (backRefs.length === 0) {
+    throw new Error(`${at}: ${c.entity} has no relation to ${wf.subject}`);
+  }
+  if (backRefs.length > 1 && !c.via) {
+    throw new Error(
+      `${at}: ${c.entity} has ${backRefs.length} relations to ${wf.subject} — name one with "via"`,
+    );
+  }
+  if (c.via && !backRefs.some((f) => f.name === c.via)) {
+    throw new Error(`${at}.via: "${c.via}" is not a relation from ${c.entity} to ${wf.subject}`);
+  }
+
+  const targetWf = subjects.get(c.entity);
+  const legal = stateValuesOf(target, subjects);
+  for (const s of [...c.from, c.to]) {
+    if (!legal.includes(s)) {
+      throw new Error(
+        `${at}: "${s}" is not a state of ${c.entity}${legal.length ? ` (${legal.join(', ')})` : ' — it has no workflow and no status enum'}`,
+      );
+    }
+  }
+
+  if (targetWf) {
+    if (!c.action) {
+      throw new Error(
+        `${at}: ${c.entity} is the subject of workflow "${targetWf.name}" — ` +
+          `set "action" so the transition history is recorded`,
+      );
+    }
+    const legalMove = targetWf.transitions.find(
+      (tt) => tt.action === c.action && tt.to === c.to && c.from.every((f) => tt.from.includes(f)),
+    );
+    if (!legalMove) {
+      throw new Error(
+        `${at}: "${c.action}" ${c.from.join('|')} -> ${c.to} is not a transition of "${targetWf.name}"`,
+      );
+    }
+    if (c.field) {
+      throw new Error(`${at}.field: ${c.entity} is a workflow subject — its column is always "state"`);
+    }
+  } else {
+    const col = c.field ?? 'status';
+    if (target.fields[col] === undefined) {
+      throw new Error(`${at}.field: "${col}" is not a field of ${c.entity}`);
+    }
+    if (c.action) {
+      throw new Error(`${at}.action: ${c.entity} has no workflow — there is no history to write`);
+    }
+  }
+}
+
+/**
+ * Every rule key, checked against the def in `validateDef`'s fail-fast style:
+ * a key that names a field, relation or state that does not exist fails
+ * `module:gen` loudly rather than emitting code that cannot compile.
+ */
+function validateRules(def: ModuleDef, wfs: Workflow[]): string[] {
+  const warnings: string[] = [];
+  const subjects = new Map(wfs.map((w) => [w.subject, w]));
+
+  for (const wf of wfs) {
+    const subject = def.entities.find((e) => e.model === wf.subject);
+    if (!subject) continue; // already reported by the subject check above
+    const fieldOf = (n: string) =>
+      subject.fields[n] === undefined ? undefined : normalizeField(n, subject.fields[n]!);
+
+    for (const t of wf.transitions) {
+      const at = `${wf.name}.${t.action}`;
+
+      for (const name of t.pre?.requireFields ?? []) {
+        if (!fieldOf(name)) {
+          throw new Error(`${at}.pre.requireFields: "${name}" is not a field of ${wf.subject}`);
+        }
+      }
+
+      for (const r of t.pre?.range ?? []) {
+        const nf = fieldOf(r.field);
+        if (!nf) throw new Error(`${at}.pre.range: "${r.field}" is not a field of ${wf.subject}`);
+        if (nf.type !== 'int' && nf.type !== 'money') {
+          throw new Error(`${at}.pre.range: "${r.field}" is ${nf.type} — range needs int or money`);
+        }
+        if (r.min !== undefined && r.max !== undefined && r.min > r.max) {
+          throw new Error(`${at}.pre.range: "${r.field}" has min ${r.min} above max ${r.max}`);
+        }
+      }
+
+      for (const r of t.pre?.relatedState ?? []) {
+        const nf = fieldOf(r.relation);
+        if (!nf || nf.type !== 'relation') {
+          throw new Error(`${at}.pre.relatedState: "${r.relation}" is not a relation on ${wf.subject}`);
+        }
+        if (nf.external) {
+          throw new Error(
+            `${at}.pre.relatedState: "${r.relation}" targets another module's model — use an English guard`,
+          );
+        }
+        const target = def.entities.find((e) => e.model === nf.relation);
+        if (!target) throw new Error(`${at}.pre.relatedState: unknown target "${nf.relation}"`);
+        const legal = stateValuesOf(target, subjects);
+        for (const v of r.in) {
+          if (!legal.includes(v)) {
+            throw new Error(
+              `${at}.pre.relatedState: "${v}" is not a state of ${target.model}` +
+                `${legal.length ? ` (${legal.join(', ')})` : ' — it has no workflow and no status enum'}`,
+            );
+          }
+        }
+      }
+
+      for (const name of t.post?.stamp ?? []) {
+        const nf = fieldOf(name);
+        if (!nf) throw new Error(`${at}.post.stamp: "${name}" is not a field of ${wf.subject}`);
+        if (nf.type !== 'datetime') {
+          throw new Error(`${at}.post.stamp: "${name}" is ${nf.type} — stamp needs datetime`);
+        }
+      }
+
+      for (const c of t.post?.cascade ?? []) {
+        validateCascade(def, wf, t.action, c, subjects);
+      }
+    }
+  }
+
   return warnings;
 }
