@@ -414,7 +414,8 @@ function renderWorkflowStub(wf: Workflow, stub: WorkflowStub): string {
 function emitWorkflowSeams(def: ModuleDef, wf: Workflow, stubs: WorkflowStub[]): EmitFile {
   const wfKebab = kebabCase(pascalCase(wf.name));
   const contents =
-    `import type { ${pascalCase(wf.name)}Ctx } from './${wfKebab}.machine';\n\n` +
+    // This file lives in seams/; the machine is in workflows/ (four-zone layout).
+    `import type { ${pascalCase(wf.name)}Ctx } from '../workflows/${wfKebab}.machine';\n\n` +
     `/**\n` +
     ` * [owned] Guard/effect implementations for the "${wf.name}" workflow\n` +
     ` * (module "${def.name}"). Scaffolded once by \`module:gen\` — never\n` +

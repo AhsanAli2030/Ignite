@@ -1,0 +1,241 @@
+{
+  "roles": ["EDITOR", "AUTHOR", "REVIEWER"],
+  "scopes": [
+    {
+      "role": "AUTHOR",
+      "principal": "Author",
+      "userField": "user",
+      "entities": [{ "entity": "Article", "via": "author" }]
+    },
+    {
+      "role": "REVIEWER",
+      "principal": "Reviewer",
+      "userField": "user",
+      "entities": [{ "entity": "Review", "via": "reviewer" }]
+    }
+  ],
+  "workflows": [
+    {
+      "name": "articleLifecycle",
+      "subject": "Article",
+      "initial": "SUBMITTED",
+      "states": [
+        "SUBMITTED",
+        "IN_REVIEW",
+        "REVIEWED",
+        "ACCEPTED",
+        "AWAITING_COPYRIGHT",
+        "PUBLISHED",
+        "REJECTED",
+        "REMOVED"
+      ],
+      "final": ["PUBLISHED", "REJECTED", "REMOVED"],
+      "transitions": [
+        {
+          "action": "sendForReview",
+          "from": "SUBMITTED",
+          "to": "IN_REVIEW",
+          "roles": "ADMIN|EDITOR",
+          "guard": "Refuse unless at least one Review has been assigned against this article — an article cannot enter review with no reviewer."
+        },
+        {
+          "action": "closeReview",
+          "from": "IN_REVIEW",
+          "to": "REVIEWED",
+          "roles": "ADMIN|EDITOR",
+          "guard": "Refuse while any Review on this article is still outstanding (returnedOn is null)."
+        },
+        {
+          "action": "accept",
+          "from": "REVIEWED",
+          "to": "ACCEPTED",
+          "roles": "ADMIN|EDITOR"
+        },
+        {
+          "action": "reject",
+          "from": ["SUBMITTED", "REVIEWED"],
+          "to": "REJECTED",
+          "roles": "ADMIN|EDITOR",
+          "pre": {
+            "requireNote": "A note explaining the rejection is required — the author is told why"
+          },
+          "post": {
+            "cascade": [
+              {
+                "entity": "Review",
+                "from": ["ASSIGNED", "OVERDUE"],
+                "to": "WITHDRAWN",
+                "action": "withdraw",
+                "note": "Article rejected: {note}"
+              }
+            ]
+          }
+        },
+        {
+          "action": "requestCopyright",
+          "from": "ACCEPTED",
+          "to": "AWAITING_COPYRIGHT",
+          "roles": "ADMIN|EDITOR"
+        },
+        {
+          "action": "publish",
+          "from": "AWAITING_COPYRIGHT",
+          "to": "PUBLISHED",
+          "roles": "ADMIN|EDITOR",
+          "pre": {
+            "requireFields": ["copyrightReceivedOn", "manuscript"]
+          },
+          "post": {
+            "stamp": ["publishedOn"]
+          }
+        },
+        {
+          "action": "remove",
+          "from": "PUBLISHED",
+          "to": "REMOVED",
+          "roles": "ADMIN|EDITOR",
+          "pre": {
+            "requireNote": "A note recording why a published article was withdrawn is required"
+          }
+        }
+      ]
+    },
+    {
+      "name": "reviewFlow",
+      "subject": "Review",
+      "initial": "ASSIGNED",
+      "states": ["ASSIGNED", "OVERDUE", "RETURNED", "WITHDRAWN"],
+      "final": ["RETURNED", "WITHDRAWN"],
+      "transitions": [
+        {
+          "action": "flagOverdue",
+          "from": "ASSIGNED",
+          "to": "OVERDUE",
+          "roles": "ADMIN|EDITOR",
+          "guard": "Refuse unless dueOn has actually passed — overdue is a statement of fact, not an opinion."
+        },
+        {
+          "action": "submitReview",
+          "from": ["ASSIGNED", "OVERDUE"],
+          "to": "RETURNED",
+          "roles": "ADMIN|REVIEWER",
+          "pre": {
+            "requireFields": ["contents"]
+          },
+          "post": {
+            "stamp": ["returnedOn"]
+          },
+          "guard": "Refuse while recommendation is still PENDING — a returned review must carry a verdict.",
+          "effect": "Decrement the reviewer's openReviews counter."
+        },
+        {
+          "action": "withdraw",
+          "from": ["ASSIGNED", "OVERDUE"],
+          "to": "WITHDRAWN",
+          "roles": "ADMIN|EDITOR",
+          "pre": {
+            "requireNote": "A note explaining why the review was withdrawn is required"
+          },
+          "effect": "Decrement the reviewer's openReviews counter."
+        }
+      ]
+    }
+  ],
+  "ui": [
+    {
+      "entity": "Review",
+      "roles": "REVIEWER",
+      "list": ["article", "sentOn", "dueOn", "recommendation"],
+      "form": ["contents", "recommendation"]
+    },
+    {
+      "entity": "Article",
+      "roles": "AUTHOR",
+      "list": ["title", "category", "submittedOn"]
+    }
+  ],
+  "views": [
+    {
+      "route": "desk",
+      "nav": { "label": "Editor's Desk" },
+      "variants": [
+        {
+          "roles": "ADMIN|EDITOR",
+          "blocks": [
+            { "type": "stats", "workflow": "articleLifecycle", "title": "Articles", "span": 6 },
+            { "type": "stats", "workflow": "reviewFlow", "title": "Reviews", "span": 6 },
+            {
+              "type": "queue",
+              "entity": "Article",
+              "title": "Awaiting a decision",
+              "filter": { "state": ["SUBMITTED", "REVIEWED"] },
+              "actions": true,
+              "span": 12
+            },
+            {
+              "type": "table",
+              "entity": "Review",
+              "title": "Outstanding reviews",
+              "filter": { "state": ["ASSIGNED", "OVERDUE"] },
+              "span": 12
+            }
+          ]
+        },
+        {
+          "roles": "REVIEWER",
+          "blocks": [
+            { "type": "stats", "workflow": "reviewFlow", "title": "My reviews", "span": 12 },
+            {
+              "type": "queue",
+              "entity": "Review",
+              "title": "Waiting on me",
+              "filter": { "state": ["ASSIGNED", "OVERDUE"] },
+              "scope": "own",
+              "actions": true,
+              "span": 12
+            }
+          ]
+        },
+        {
+          "roles": "AUTHOR",
+          "blocks": [
+            { "type": "stats", "workflow": "articleLifecycle", "title": "My submissions", "span": 12 },
+            {
+              "type": "cards",
+              "entity": "Article",
+              "title": "My articles",
+              "titleField": "title",
+              "scope": "own",
+              "fields": ["category", "submittedOn"],
+              "span": 12
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "labels": {
+    "Review": {
+      "recommendation": {
+        "tone": {
+          "ACCEPT": "default",
+          "ACCEPT_WITH_REVISIONS": "secondary",
+          "REJECT": "destructive",
+          "*": "outline"
+        }
+      }
+    },
+    "Reviewer": {
+      "openReviews": {
+        "bands": [
+          { "lt": 1, "text": "Free", "tone": "default" },
+          { "lt": 4, "text": "{value} open", "tone": "secondary" },
+          { "text": "{value} open · overloaded", "tone": "destructive" }
+        ]
+      },
+      "specialty": {
+        "tone": { "GENERAL": "outline", "*": "secondary" }
+      }
+    }
+  }
+}

@@ -873,7 +873,7 @@ function filterOptions(nf: NormalizedField): string {
   if (nf.type === 'boolean') {
     return `[{ label: 'Yes', value: 'true' }, { label: 'No', value: 'false' }]`;
   }
-  const opts = (nf.values ?? []).map((v) => `{ label: '${enumOptionLabel(v)}', value: '${v}' }`);
+  const opts = (nf.values ?? []).map((v) => `{ label: ${JSON.stringify(enumOptionLabel(v))}, value: '${v}' }`);
   return `[${opts.join(', ')}]`;
 }
 
@@ -3893,7 +3893,7 @@ function renderViewVariant(
         ? `, badge: { label: row.state, className: (${enumColorMapLiteral(wf.states)} as Record<string, string>)[row.state] }`
         : '';
       const meta = metaFields.length
-        ? `, meta: [${metaFields.map((nf) => `{ label: '${label(nf.name)}', value: ${cardValueExpr(nf)} }`).join(', ')}]`
+        ? `, meta: [${metaFields.map((nf) => `{ label: ${JSON.stringify(label(nf.name))}, value: ${cardValueExpr(nf)} }`).join(', ')}]`
         : '';
       // Reuses the module's already-generated row menu rather than emitting a
       // second transition UI that could disagree with it.
@@ -4130,7 +4130,7 @@ function emitNav(def: ModuleDef, workflows: Workflow[] = [], views: View[] = [])
     .filter((view) => view.nav)
     .map((view) => {
       const roles = [...new Set(view.variants.flatMap((v) => v.roles))].sort();
-      return `    { id: '${view.route}', label: '${view.nav!.label}', icon: ${NAV_ICON}, path: '/${def.name}/${view.route}', roles: [${roles
+      return `    { id: '${view.route}', label: ${JSON.stringify(view.nav!.label)}, icon: ${NAV_ICON}, path: '/${def.name}/${view.route}', roles: [${roles
         .map((r) => `'${r}'`)
         .join(', ')}] },`;
     });
@@ -4141,7 +4141,7 @@ function emitNav(def: ModuleDef, workflows: Workflow[] = [], views: View[] = [])
   const workflowItems = workflows.map((wf) => {
     const wfKebab = kebabCase(pascalCase(wf.name));
     const roles = [...new Set(wf.transitions.flatMap((t) => t.roles))].sort();
-    return `    { id: 'workflows/${wfKebab}', label: '${label(wf.name)}', icon: ${NAV_ICON}, path: '/${def.name}/workflows/${wfKebab}', roles: [${roles
+    return `    { id: 'workflows/${wfKebab}', label: ${JSON.stringify(label(wf.name))}, icon: ${NAV_ICON}, path: '/${def.name}/workflows/${wfKebab}', roles: [${roles
       .map((r) => `'${r}'`)
       .join(', ')}] },`;
   });
@@ -4154,7 +4154,7 @@ function emitNav(def: ModuleDef, workflows: Workflow[] = [], views: View[] = [])
     ...viewItems,
     ...def.nav.items.map(
       (item) =>
-        `    { id: '${item.to}', label: '${item.label}', icon: ${NAV_ICON}, path: '/${def.name}/${item.to}', roles: [${item.roles
+        `    { id: '${item.to}', label: ${JSON.stringify(item.label)}, icon: ${NAV_ICON}, path: '/${def.name}/${item.to}', roles: [${item.roles
           .map((r) => `'${r}'`)
           .join(', ')}] },`,
     ),
@@ -4169,7 +4169,7 @@ function emitNav(def: ModuleDef, workflows: Workflow[] = [], views: View[] = [])
     ` *  Installing the module appends this to the chassis nav registry (modules.registry.ts). */\n` +
     `export const ${def.name}Nav: NavSection = {\n` +
     `  id: '${def.name}',\n` +
-    `  label: '${def.nav.section}',\n` +
+    `  label: ${JSON.stringify(def.nav.section)},\n` +
     `  icon: ${NAV_ICON},\n` +
     `  items: [\n${items}\n  ],\n` +
     `};\n`;
