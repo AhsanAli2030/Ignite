@@ -67,30 +67,5 @@ export function completedQtyLabel(workOrder: {
  *   WorkOrder      PLANNED RELEASED IN_PROGRESS ON_HOLD COMPLETED CANCELLED
  *   ProductionStep PENDING IN_PROGRESS COMPLETED BLOCKED
  */
-export function statusLabel(row: { status: string }): Labelled {
-  const text = humanize(row.status);
-  switch (row.status) {
-    case 'ON_HOLD':
-    case 'CANCELLED':
-    case 'BLOCKED':
-      return { text, tone: 'destructive' };
-    case 'COMPLETED':
-      return { text, tone: 'default' };
-    default:
-      // PLANNED, RELEASED, PENDING, IN_PROGRESS
-      return { text, tone: 'secondary' };
-  }
-}
 
 /** AQL severity. CRITICAL means the garment cannot ship. */
-export function severityLabel(qualityCheck: { severity: string }): Labelled {
-  const text = humanize(qualityCheck.severity);
-  switch (qualityCheck.severity) {
-    case 'CRITICAL':
-      return { text, tone: 'destructive' };
-    case 'MAJOR':
-      return { text, tone: 'default' };
-    default:
-      return { text, tone: 'secondary' };
-  }
-}

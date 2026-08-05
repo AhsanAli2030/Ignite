@@ -43,7 +43,7 @@ export const airbnb: ModuleDef = {
       // generated call site — `<field>Label` is the only wired shape. Renamed
       // onto the fields they were always about: `propertyType` and the money
       // column, which is `pricePerNightCents`, not `price`.
-      seams: ['propertyTypeLabel', 'pricePerNightCentsLabel'],
+      seams: ['pricePerNightCentsLabel'],
     },
     {
       model: 'Booking',

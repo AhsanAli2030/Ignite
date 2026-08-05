@@ -73,7 +73,6 @@ export const amazonstore: ModuleDef = {
         // absent deliberately — staff columns are not shopper business.
         public: ['title', 'slug', 'image', 'description'],
       },
-      seams: ['statusLabel'],
     },
     {
       model: 'ProductVariant',
@@ -110,7 +109,7 @@ export const amazonstore: ModuleDef = {
           'isActive',
         ],
       },
-      seams: ['priceCentsLabel', 'stockLabel'],
+      seams: ['priceCentsLabel'],
     },
     {
       model: 'Warehouse',
@@ -169,7 +168,6 @@ export const amazonstore: ModuleDef = {
         list: ['firstName', 'lastName', 'email', 'joinedAt', 'isMember', 'status'],
         form: ['firstName', 'lastName', 'email', 'phone', 'joinedAt', 'isMember', 'status'],
       },
-      seams: ['statusLabel'],
     },
     {
       model: 'Address',
@@ -257,7 +255,6 @@ export const amazonstore: ModuleDef = {
       // The price comes from the variant, read inside the write transaction —
       // never from the caller. That is what makes a public checkout safe.
       computed: ['unitPriceCents', 'lineTotalCents'],
-      seams: ['statusLabel'],
     },
     {
       // Review moderation is a WORKFLOW (amazonstore.workflow.json's
@@ -317,7 +314,6 @@ export const amazonstore: ModuleDef = {
           'shipToCountry',
         ],
       },
-      seams: ['statusLabel'],
     },
   ],
   // Deliberately few nav items — every entity page still exists by URL, but

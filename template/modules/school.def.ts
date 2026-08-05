@@ -91,7 +91,6 @@ export const school: ModuleDef = {
       // shape. A live enrollment count needs an aggregate on the list DTO,
       // which the generator does not emit; the capacity check that count was
       // reaching for now lives server-side in enrollmentFlow's guardAccept.
-      seams: ['gradeLevelLabel'],
     },
     {
       model: 'Enrollment',

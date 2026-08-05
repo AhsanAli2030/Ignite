@@ -37,7 +37,6 @@ export const uber: ModuleDef = {
       // labelSeamsByField wires them into that field's column); the old
       // `statusBadge`/`verificationStatus` names produced unwired stubs.
       // `isVerified` needs none — booleans already render as a badge.
-      seams: ['statusLabel'],
     },
     {
       model: 'Trip',

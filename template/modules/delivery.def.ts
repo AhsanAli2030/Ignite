@@ -69,7 +69,7 @@ export const delivery: ModuleDef = {
           'status',
         ],
       },
-      seams: ['ratingTenthsLabel', 'statusLabel'],
+      seams: ['ratingTenthsLabel'],
     },
     {
       model: 'Dish',
@@ -110,7 +110,6 @@ export const delivery: ModuleDef = {
         list: ['firstName', 'lastName', 'email', 'joinedAt', 'loyaltyPoints', 'status'],
         form: ['firstName', 'lastName', 'email', 'phone', 'joinedAt', 'loyaltyPoints', 'status'],
       },
-      seams: ['statusLabel'],
     },
     {
       model: 'DeliveryAddress',
@@ -151,7 +150,7 @@ export const delivery: ModuleDef = {
         list: ['firstName', 'lastName', 'vehicle', 'zone', 'ratingTenths', 'status'],
         form: ['firstName', 'lastName', 'phone', 'vehicle', 'zone', 'activeSince', 'status'],
       },
-      seams: ['ratingTenthsLabel', 'statusLabel'],
+      seams: ['ratingTenthsLabel'],
     },
     {
       model: 'Voucher',
@@ -182,7 +181,6 @@ export const delivery: ModuleDef = {
           'status',
         ],
       },
-      seams: ['statusLabel'],
     },
     {
       model: 'DeliveryOrder',
@@ -288,7 +286,6 @@ export const delivery: ModuleDef = {
         list: ['vendor', 'diner', 'foodRating', 'deliveryRating', 'submittedAt', 'status'],
         form: ['vendor', 'diner', 'foodRating', 'deliveryRating', 'comment', 'submittedAt', 'status'],
       },
-      seams: ['statusLabel'],
     },
   ],
   nav: {

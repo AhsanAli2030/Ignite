@@ -152,7 +152,6 @@ export const factory: ModuleDef = {
           'notes',
         ],
       },
-      seams: ['statusLabel'],
     },
     {
       model: 'Operator',
@@ -215,7 +214,6 @@ export const factory: ModuleDef = {
           'notes',
         ],
       },
-      seams: ['severityLabel'],
     },
   ],
   nav: {

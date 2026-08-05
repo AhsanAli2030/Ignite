@@ -32,15 +32,6 @@ const BUSY = ['BUSY', 'ON_DELIVERY', 'PENDING', 'PENDING_APPROVAL', 'SCHEDULED']
 /** Something is wrong and a human should look. */
 const BAD = ['SUSPENDED', 'REJECTED'];
 
-export function statusLabel(row: { status: string }): Labelled {
-  const text = humanize(row.status);
-  if (GOOD.includes(row.status)) return { text, tone: 'default' };
-  if (BUSY.includes(row.status)) return { text, tone: 'secondary' };
-  if (BAD.includes(row.status)) return { text, tone: 'destructive' };
-  // CLOSED, OFFLINE, PAUSED, EXPIRED — deliberately quiet: dormant, not broken.
-  return { text, tone: 'outline' };
-}
-
 // ratingTenthsLabel(row) → Vendor and Courier both store a rating in tenths so
 // the schema needs no decimal type. A raw `47` in a column is meaningless; this
 // renders the 4.7 it stands for, and says so plainly when there is no score.

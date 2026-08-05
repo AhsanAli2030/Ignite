@@ -21,15 +21,6 @@ const PROPERTY_TYPE_TEXT: Record<string, string> = {
 /** Whole-property lets sit apart from the shared-building stock. */
 const WHOLE_PROPERTY = ['HOUSE', 'VILLA', 'CABIN'];
 
-// propertyTypeLabel(property) → humanized type, toned so whole-property lets
-// stand out from apartments and condos in a mixed listing table.
-export function propertyTypeLabel(property: { propertyType: string }): Labelled {
-  const text = PROPERTY_TYPE_TEXT[property.propertyType] ?? property.propertyType;
-  return WHOLE_PROPERTY.includes(property.propertyType)
-    ? { text, tone: 'default' }
-    : { text, tone: 'secondary' };
-}
-
 // pricePerNightCentsLabel(property) → the nightly rate in the property's own
 // currency, abbreviated. The generated money column always renders dollars;
 // this module stores a `currency` per property, so the raw column would quietly
