@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import { BadRequestException } from '@nestjs/common';
 import type { QuoteFlowCtx } from '../workflows/quote-flow.machine';
 
 /** [owned] Guards/effects for the "quoteFlow" workflow. Scaffolded once. */
@@ -24,8 +24,7 @@ export async function guardAccept(ctx: QuoteFlowCtx): Promise<void> {
   }
 }
 
-// Require a note; refuse once accepted.
-export async function guardWithdraw(ctx: QuoteFlowCtx): Promise<void> {
-  if (!ctx.note?.trim()) throw new BadRequestException('A note is required to withdraw a quote');
-  if (ctx.from === 'ACCEPTED') throw new ConflictException('an accepted quote cannot be withdrawn');
-}
+// (guardWithdraw retired: its note check is now `pre.requireNote`, and its
+// "refuse once accepted" branch was unreachable — ACCEPTED is not in the
+// withdraw transition's `from`, so the machine's own from-state check rejects
+// it with a 409 before any guard runs.)

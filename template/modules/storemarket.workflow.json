@@ -66,7 +66,10 @@
           ],
           "to": "CLOSED",
           "roles": "ADMIN",
-          "guard": "Require a note; refuse while the vendor still has orders that are not settled."
+          "pre": {
+            "requireNote": "A note is required to close a vendor"
+          },
+          "guard": "Refuse while the vendor still has orders that are not settled."
         }
       ]
     },

@@ -22,9 +22,10 @@ export async function effectSuspend(ctx: VendorOnboardingCtx): Promise<void> {
   await ctx.tx.listing.updateMany({ where: { vendorId: ctx.row.id }, data: { isActive: false } });
 }
 
-// Require a note; refuse while unsettled orders remain.
+// Refuse while unsettled orders remain. (The note requirement is now
+// `pre.requireNote` in the JSON and runs before this.) A count against a
+// related table is not expressible with the zero-expression keys.
 export async function guardClose(ctx: VendorOnboardingCtx): Promise<void> {
-  if (!ctx.note?.trim()) throw new BadRequestException('A note is required to close a vendor');
   const open = await ctx.tx.vendorOrder.count({
     where: { vendorId: ctx.row.id, state: { in: ['PLACED', 'ACCEPTED', 'SHIPPED'] } },
   });
