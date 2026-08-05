@@ -4,19 +4,19 @@ Approved 2026-08-04. Three sequenced changes to the generator
 (`tools/modctl/src/gen/`): the writer learns to **remove** stale output, the
 generated module tree gets a **four-zone layout**, and the workflow JSON gains
 a **zero-expression rule vocabulary** whose residue stays English and is
-LLM-filled once by `modctl fill`, committed as `[owned]` source. Together they
+implemented once against a `modctl fill` brief, committed as `[owned]` source.
+Together they
 make "regenerate a module from its definitions" literal: def + JSON (+ an
 authored seed) are the only hand-written artifacts for most modules.
 
 ## Decisions (user-approved)
 
-1. **Goal: zero hand-written seams where possible.** The `.defaults/` seam
-   files stop being hand-written source — structured keys replace the
-   repeated ~60%, `fill` writes the English residue. Seeds stay authored;
-   no seed-driven verification.
+1. **Goal: minimal hand-written seams.** Structured keys replace the repeated
+   shapes; only the residue is implemented by hand, once, against a `fill`
+   brief. Seeds stay authored; no seed-driven verification.
 2. **English is the authoring surface for custom logic.** Structured keys for
-   the repeated shapes (deterministic, no LLM); English strings for the rest
-   (LLM-compiled once, committed). Both live on the same transition.
+   the repeated shapes (compiled deterministically); English strings for the
+   rest (implemented once, committed). Both live on the same transition.
 3. **Vocabulary bucket: zero-expression + cascade** — names and literals
    only; no operators, no paths, no field-to-field comparisons. `pattern`
    and `counter` were considered and dropped (one catalog use each — below
