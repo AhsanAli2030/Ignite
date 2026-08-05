@@ -6,15 +6,6 @@ import type { VendorFulfilmentCtx } from '../workflows/vendor-fulfilment.machine
  * Scaffolded once by `module:gen` — never regenerated, so it's yours to keep.
  */
 
-// Refuse unless the owning vendor is VERIFIED.
-// @intent: Refuse unless the owning vendor is VERIFIED.
-export async function guardAccept(ctx: VendorFulfilmentCtx): Promise<void> {
-  const vendor = await ctx.tx.vendor.findUnique({ where: { id: ctx.row.vendorId } });
-  if (vendor?.state !== 'VERIFIED') {
-    throw new BadRequestException(`vendor is ${vendor?.state ?? 'missing'} — only a VERIFIED vendor may accept orders`);
-  }
-}
-
 // Record commissionCents as totalCents times the vendor's basis points.
 // @intent: Record commissionCents as totalCents times the vendor's commission basis points.
 export async function effectSettle(ctx: VendorFulfilmentCtx): Promise<void> {

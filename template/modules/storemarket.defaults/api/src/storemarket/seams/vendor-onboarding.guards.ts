@@ -18,12 +18,6 @@ export async function guardVerify(ctx: VendorOnboardingCtx): Promise<void> {
   }
 }
 
-// Deactivate every listing belonging to this vendor.
-// @intent: Deactivate every listing belonging to this vendor.
-export async function effectSuspend(ctx: VendorOnboardingCtx): Promise<void> {
-  await ctx.tx.listing.updateMany({ where: { vendorId: ctx.row.id }, data: { isActive: false } });
-}
-
 // Refuse while unsettled orders remain. (The note requirement is now
 // `pre.requireNote` in the JSON and runs before this.) A count against a
 // related table is not expressible with the zero-expression keys.
@@ -33,4 +27,9 @@ export async function guardClose(ctx: VendorOnboardingCtx): Promise<void> {
     where: { vendorId: ctx.row.id, state: { in: ['PLACED', 'ACCEPTED', 'SHIPPED'] } },
   });
   if (open > 0) throw new ConflictException(`${open} order(s) are not settled — settle or cancel them first`);
+}
+
+// @intent: Deactivate every listing belonging to this vendor.
+export async function effectSuspend(ctx: VendorOnboardingCtx): Promise<void> {
+  await ctx.tx.listing.updateMany({ where: { vendorId: ctx.row.id }, data: { isActive: false } });
 }

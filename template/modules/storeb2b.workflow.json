@@ -101,7 +101,17 @@
           "from": "SUBMITTED",
           "to": "ACCEPTED",
           "roles": "ADMIN|BUYER",
-          "guard": "Refuse unless the quote's request has been AWARDED."
+          "pre": {
+            "relatedState": [
+              {
+                "relation": "rfq",
+                "in": [
+                  "AWARDED"
+                ],
+                "message": "Award the request before accepting a quote against it"
+              }
+            ]
+          }
         },
         {
           "action": "decline",

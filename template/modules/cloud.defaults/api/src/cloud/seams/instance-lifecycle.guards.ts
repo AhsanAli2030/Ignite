@@ -11,22 +11,6 @@ import type { InstanceLifecycleCtx } from '../workflows/instance-lifecycle.machi
  * the diagram and the row-actions menu both tell the same story: stop it first.
  */
 
-// Refuse to start an instance whose owning account is not ACTIVE.
-// @intent: Refuse to start an instance whose owning account is not ACTIVE — a suspended account must not accrue new compute.
-export async function guardStart(ctx: InstanceLifecycleCtx): Promise<void> {
-  const account = await ctx.tx.account.findUnique({
-    where: { id: ctx.row.accountId },
-    select: { name: true, status: true },
-  });
-  if (!account) throw new NotFoundException('The account for this instance no longer exists');
-
-  if (account.status !== 'ACTIVE') {
-    throw new BadRequestException(
-      `Account ${account.name} is ${account.status.toLowerCase()} — restore it before starting new compute`,
-    );
-  }
-}
-
 // Detach every volume still attached to this instance and return it to
 // AVAILABLE.
 //

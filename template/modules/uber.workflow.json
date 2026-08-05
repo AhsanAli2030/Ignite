@@ -51,8 +51,12 @@
           "from": "IN_PROGRESS",
           "to": "COMPLETED",
           "roles": "ADMIN",
-          "guard": "Require actualFareCents to be set.",
-          "effect": "Stamp completedAt and increment the driver's totalTrips."
+          "effect": "Stamp completedAt and increment the driver's totalTrips.",
+          "pre": {
+            "requireFields": [
+              "actualFareCents"
+            ]
+          }
         },
         {
           "action": "cancel",

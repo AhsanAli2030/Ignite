@@ -16,22 +16,6 @@ import type { CourierRunCtx } from '../workflows/courier-run.machine';
 /** A rider may only be sent out from one of these. */
 const DISPATCHABLE = ['ONLINE', 'ON_DELIVERY'];
 
-// Refuse unless the courier is ONLINE or already ON_DELIVERY.
-// @intent: Refuse unless the courier is ONLINE or already ON_DELIVERY — a suspended or offline rider must not be sent out.
-export async function guardHeadToVendor(ctx: CourierRunCtx): Promise<void> {
-  const courier = await ctx.tx.courier.findUnique({
-    where: { id: ctx.row.courierId },
-    select: { firstName: true, lastName: true, status: true },
-  });
-  if (!courier) throw new NotFoundException('The courier for this run no longer exists');
-
-  if (!DISPATCHABLE.includes(courier.status)) {
-    throw new BadRequestException(
-      `${courier.firstName} ${courier.lastName} is ${courier.status.toLowerCase()} — reassign this run to an available rider`,
-    );
-  }
-}
-
 // Mark the courier ON_DELIVERY.
 // @intent: Mark the courier ON_DELIVERY.
 export async function effectHeadToVendor(ctx: CourierRunCtx): Promise<void> {

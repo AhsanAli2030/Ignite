@@ -46,10 +46,10 @@
           "from": "VERIFIED",
           "to": "SUSPENDED",
           "roles": "ADMIN",
-          "effect": "Deactivate every listing belonging to this vendor.",
           "pre": {
             "requireNote": "A note explaining the suspension is required"
-          }
+          },
+          "effect": "Deactivate every listing belonging to this vendor."
         },
         {
           "action": "reinstate",
@@ -94,7 +94,16 @@
           "from": "PLACED",
           "to": "ACCEPTED",
           "roles": "ADMIN|VENDOR",
-          "guard": "Refuse unless the owning vendor is VERIFIED."
+          "pre": {
+            "relatedState": [
+              {
+                "relation": "vendor",
+                "in": [
+                  "VERIFIED"
+                ]
+              }
+            ]
+          }
         },
         {
           "action": "ship",

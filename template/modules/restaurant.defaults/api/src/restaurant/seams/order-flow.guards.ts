@@ -20,24 +20,6 @@ export async function guardSendToKitchen(ctx: OrderFlowCtx): Promise<void> {
   }
 }
 
-// Move every ORDERED line to PREPARING.
-// @intent: Move every ORDERED line to PREPARING.
-export async function effectSendToKitchen(ctx: OrderFlowCtx): Promise<void> {
-  await ctx.tx.orderLine.updateMany({
-    where: { foodOrderId: ctx.row.id, status: 'ORDERED' },
-    data: { status: 'PREPARING' },
-  });
-}
-
-// Mark every line that is not cancelled as SERVED.
-// @intent: Mark every line that is not cancelled as SERVED.
-export async function effectServe(ctx: OrderFlowCtx): Promise<void> {
-  await ctx.tx.orderLine.updateMany({
-    where: { foodOrderId: ctx.row.id, status: { not: 'CANCELLED' } },
-    data: { status: 'SERVED' },
-  });
-}
-
 // Recompute totalCents from the order's own non-cancelled lines.
 //
 // The bill is derived at settle time rather than trusted from the column: lines
@@ -56,11 +38,3 @@ export async function effectSettle(ctx: OrderFlowCtx): Promise<void> {
   });
 }
 
-// Cancel every line on the order.
-// @intent: Cancel every line on the order.
-export async function effectCancel(ctx: OrderFlowCtx): Promise<void> {
-  await ctx.tx.orderLine.updateMany({
-    where: { foodOrderId: ctx.row.id, status: { not: 'CANCELLED' } },
-    data: { status: 'CANCELLED' },
-  });
-}

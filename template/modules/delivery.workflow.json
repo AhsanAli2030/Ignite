@@ -88,8 +88,18 @@
           "from": "ASSIGNED",
           "to": "HEADING_TO_VENDOR",
           "roles": "ADMIN",
-          "guard": "Refuse unless the courier is ONLINE or already ON_DELIVERY \u2014 a suspended or offline rider must not be sent out.",
-          "effect": "Mark the courier ON_DELIVERY."
+          "effect": "Mark the courier ON_DELIVERY.",
+          "pre": {
+            "relatedState": [
+              {
+                "relation": "courier",
+                "in": [
+                  "ONLINE",
+                  "ON_DELIVERY"
+                ]
+              }
+            ]
+          }
         },
         {
           "action": "collect",

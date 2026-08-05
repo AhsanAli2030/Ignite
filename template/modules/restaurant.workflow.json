@@ -83,14 +83,38 @@
           "to": "IN_KITCHEN",
           "roles": "ADMIN",
           "guard": "Refuse to fire an order with no lines on it.",
-          "effect": "Move every ORDERED line to PREPARING."
+          "post": {
+            "cascade": [
+              {
+                "entity": "OrderLine",
+                "from": [
+                  "ORDERED"
+                ],
+                "to": "PREPARING",
+                "field": "status"
+              }
+            ]
+          }
         },
         {
           "action": "serve",
           "from": "IN_KITCHEN",
           "to": "SERVED",
           "roles": "ADMIN",
-          "effect": "Mark every line that is not cancelled as SERVED."
+          "post": {
+            "cascade": [
+              {
+                "entity": "OrderLine",
+                "from": [
+                  "ORDERED",
+                  "PREPARING",
+                  "READY"
+                ],
+                "to": "SERVED",
+                "field": "status"
+              }
+            ]
+          }
         },
         {
           "action": "settle",
@@ -107,9 +131,23 @@
           ],
           "to": "CANCELLED",
           "roles": "ADMIN",
-          "effect": "Cancel every line on the order.",
           "pre": {
             "requireNote": "A note with the reason for cancelling is required"
+          },
+          "post": {
+            "cascade": [
+              {
+                "entity": "OrderLine",
+                "from": [
+                  "ORDERED",
+                  "PREPARING",
+                  "READY",
+                  "SERVED"
+                ],
+                "to": "CANCELLED",
+                "field": "status"
+              }
+            ]
           }
         }
       ]

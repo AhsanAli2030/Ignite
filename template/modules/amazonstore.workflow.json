@@ -90,7 +90,15 @@
           "from": "PENDING",
           "to": "PUBLISHED",
           "roles": "ADMIN",
-          "guard": "Require rating between 1 and 5."
+          "pre": {
+            "range": [
+              {
+                "field": "rating",
+                "min": 1,
+                "max": 5
+              }
+            ]
+          }
         },
         {
           "action": "reject",

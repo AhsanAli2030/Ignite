@@ -23,7 +23,16 @@
           ],
           "to": "RUNNING",
           "roles": "ADMIN",
-          "guard": "Refuse to start an instance whose owning account is not ACTIVE \u2014 a suspended account must not accrue new compute."
+          "pre": {
+            "relatedState": [
+              {
+                "relation": "account",
+                "in": [
+                  "ACTIVE"
+                ]
+              }
+            ]
+          }
         },
         {
           "action": "stop",

@@ -1724,9 +1724,14 @@ function renderRequireFields(wf: Workflow, t: WorkflowTransition, subjectFields:
   for (const name of t.pre?.requireFields ?? []) {
     const nf = subjectFields.find((f) => f.name === name);
     const col = nf?.type === 'relation' ? `${name}Id` : name;
+    // The empty-string arm only type-checks on a string column — comparing a
+    // number or a date to '' is a TS2367, not a runtime nicety.
+    const stringy = nf === undefined || nf.type === 'relation' || nf.type === 'string' || nf.type === 'text';
+    const checks = [`ctx.row.${col} === null`, `ctx.row.${col} === undefined`];
+    if (stringy) checks.push(`ctx.row.${col} === ''`);
     const msg = `${label(name)} is required before you can ${t.action} this ${label(wf.subject).toLowerCase()}`;
     out.push(
-      `    if (ctx.row.${col} === null || ctx.row.${col} === undefined || ctx.row.${col} === '') {`,
+      `    if (${checks.join(' || ')}) {`,
       `      throw new BadRequestException(${JSON.stringify(msg)});`,
       `    }`,
     );
