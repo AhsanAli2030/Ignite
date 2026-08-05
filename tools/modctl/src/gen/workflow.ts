@@ -1434,3 +1434,36 @@ function validateLabels(def: ModuleDef, labels: LabelsDoc, wfs: Workflow[]): voi
     }
   }
 }
+
+/**
+ * Plain-English one-liners for a transition's compiled rule keys, computed at
+ * generate time so the diagram never has to re-derive them client-side (and
+ * cannot drift from what `rules.ts` actually enforces).
+ *
+ * Deliberately terse and uniform — this is the machine's contract as a reader
+ * scanning the diagram needs it, not the thrown message.
+ */
+export function ruleSummary(t: WorkflowTransition): string[] {
+  const out: string[] = [];
+  const pre = t.pre;
+  if (pre?.requireNote) out.push('Requires a note');
+  for (const f of pre?.requireFields ?? []) out.push(`${f} must be set`);
+  for (const r of pre?.range ?? []) {
+    const bound =
+      r.min !== undefined && r.max !== undefined
+        ? `between ${r.min} and ${r.max}`
+        : r.min !== undefined
+          ? `at least ${r.min}`
+          : `at most ${r.max}`;
+    out.push(`${r.field} ${bound}`);
+  }
+  for (const r of pre?.relatedState ?? []) out.push(`${r.relation} must be ${r.in.join(' or ')}`);
+
+  const post = t.post;
+  for (const f of post?.stamp ?? []) out.push(`Stamps ${f}`);
+  for (const c of post?.cascade ?? []) {
+    const history = c.action ? `, recording "${c.action}" on each` : '';
+    out.push(`Settles ${c.entity} ${c.from.join('/')} to ${c.to}${history}`);
+  }
+  return out;
+}

@@ -51,6 +51,7 @@ import {
 import type { ListFilters, SummaryShape } from '../list-query';
 import { facetConstName, listFiltersFor, summaryShapeFor } from '../list-query';
 import type { Scope, StorefrontDef, Workflow, WorkflowTransition } from '../workflow';
+import { ruleSummary } from '../workflow';
 import { chassisUp, rootUp } from '../zones';
 
 // ---------------------------------------------------------------------------
@@ -1641,6 +1642,11 @@ function renderMachineLiteral(wf: Workflow): string {
       ];
       if (t.guard) parts.push(`guard: ${JSON.stringify(t.guard)}`);
       if (t.effect) parts.push(`effect: ${JSON.stringify(t.effect)}`);
+      // Compiled rule keys, phrased once at generate time — the diagram reads
+      // these rather than re-deriving them, so it can never disagree with
+      // what rules.ts enforces.
+      const rules = ruleSummary(t);
+      if (rules.length > 0) parts.push(`rules: ${JSON.stringify(rules)}`);
       return `    { ${parts.join(', ')} },`;
     })
     .join('\n');

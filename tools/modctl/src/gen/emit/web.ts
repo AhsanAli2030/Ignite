@@ -105,6 +105,7 @@ import {
 } from '../fields';
 import { listFiltersFor, listParamProps } from '../list-query';
 import type { LabelRule, ModulePresentation, Scope, StorefrontDef, UiVariant, View, Workflow } from '../workflow';
+import { ruleSummary } from '../workflow';
 
 // ---------------------------------------------------------------------------
 // Name-formatting helpers — duplicated from `emit/api.ts` (not imported: see
@@ -1974,6 +1975,11 @@ function renderMachineLiteral(wf: Workflow): string {
       ];
       if (t.guard) parts.push(`guard: ${JSON.stringify(t.guard)}`);
       if (t.effect) parts.push(`effect: ${JSON.stringify(t.effect)}`);
+      // Compiled rule keys, phrased once at generate time — the diagram reads
+      // these rather than re-deriving them, so it can never disagree with
+      // what rules.ts enforces.
+      const rules = ruleSummary(t);
+      if (rules.length > 0) parts.push(`rules: ${JSON.stringify(rules)}`);
       return `    { ${parts.join(', ')} },`;
     })
     .join('\n');
@@ -2269,6 +2275,9 @@ export interface WorkflowTransition {
   from: readonly string[];
   to: string;
   roles: readonly string[];
+  /** Plain-English summary of the transition's COMPILED rule keys, phrased by
+   *  the generator so this view can never disagree with what rules.ts does. */
+  rules?: readonly string[];
   guard?: string;
   effect?: string;
 }
@@ -2595,7 +2604,8 @@ function Canvas({ machine, moduleName, counts }: CanvasProps) {
   const selectedState = selection?.kind === 'state' ? selection.state : null;
   const outgoing = selectedState ? machine.transitions.filter((t) => t.from.includes(selectedState)) : [];
   const incoming = selectedState ? machine.transitions.filter((t) => t.to === selectedState) : [];
-  const seamsFile = \`api/src/\${moduleName}/\${kebabCase(machine.name)}.seams.ts\`;
+  const seamsFile = \`api/src/\${moduleName}/seams/\${kebabCase(machine.name)}.guards.ts\`;
+  const rulesFile = \`api/src/\${moduleName}/workflows/\${kebabCase(machine.name)}.rules.ts\`;
 
   const roleBadges = (transitionRoles: readonly string[]) => (
     <span className="inline-flex items-center gap-0.5">
@@ -2733,6 +2743,24 @@ function Canvas({ machine, moduleName, counts }: CanvasProps) {
                   </div>
                 </div>
 
+                {selectedTransition.rules && selectedTransition.rules.length > 0 && (
+                  <div>
+                    <p className="mb-2 flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+                      <ShieldCheck className="h-3 w-3 text-success" /> Rules
+                    </p>
+                    <ul className="space-y-1">
+                      {selectedTransition.rules.map((r) => (
+                        <li key={r} className="text-sm text-foreground">
+                          {r}
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="mt-2 font-mono text-[11px] text-muted-foreground">
+                      compiled — {rulesFile}
+                    </p>
+                  </div>
+                )}
+
                 {selectedTransition.guard && (
                   <div>
                     <p className="mb-2 flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
@@ -2757,12 +2785,14 @@ function Canvas({ machine, moduleName, counts }: CanvasProps) {
                   </div>
                 )}
 
-                {!selectedTransition.guard && !selectedTransition.effect && (
-                  <>
-                    <Separator />
-                    <p className="text-sm text-muted-foreground">No guard or effect — a pure state change.</p>
-                  </>
-                )}
+                {!selectedTransition.guard &&
+                  !selectedTransition.effect &&
+                  !selectedTransition.rules?.length && (
+                    <>
+                      <Separator />
+                      <p className="text-sm text-muted-foreground">No rules, guard or effect — a pure state change.</p>
+                    </>
+                  )}
               </div>
             </>
           )}
