@@ -22,10 +22,11 @@ authored seed) are the only hand-written artifacts for most modules.
    and `counter` were considered and dropped (one catalog use each — below
    the repo's third-repeat bar). Honest coverage: ~49 of 80 guard/effect
    functions, ~15 of 25 web labels. No module reaches zero English.
-4. **`fill` gate: tsc + doctor + adversarial second pass** (a second LLM call
-   gets only the sentence, the typed Ctx, the models in scope, and the code,
-   and must argue the code does NOT implement the sentence; disagreement
-   blocks and surfaces).
+4. **`fill` is deterministic and provider-agnostic** (corrected 2026-08-05;
+   originally specified as an API-calling step with an adversarial second
+   call). It computes the missing implementations and emits briefs; the agent
+   invoking it supplies the model. Gate = exit code, then the existing tsc +
+   doctor + drift checks.
 5. **Web labels: seam names die.** `EntityDef.seams: string[]` is retired;
    per-field label rules live in the JSON. Kills the `<field>Label`
    misnaming footgun (a rule names a real field or validation fails).
@@ -154,11 +155,37 @@ machine's full contract stays visible where people read it.
 
 ## `modctl fill <module>` — Phase 3b
 
-Reads the machine (sentences + typed Ctx) and the Prisma models in scope;
-writes **only missing exports** under the module's `seams/` paths — a
-writer-enforced allowlist, not a prompt convention. Existing functions are
-never rewritten. Each written function is stamped with the sentence it
-implements; gate = tsc + doctor + adversarial pass (decision 4).
+**Corrected 2026-08-05.** The original design had `fill` call a model directly
+(SDK dependency, API key, adversarial second pass as a second call). That was
+wrong: the agentic tool invoking `modctl fill` **already has a model** — it is
+the thing reading the output. Embedding an SDK would hard-code one vendor into
+a tool whose only job is to describe work, and would make the command unusable
+in any other harness.
+
+`fill` is therefore deterministic, offline, and provider-agnostic. It names no
+model, imports no SDK, and needs no credentials. It answers one question and
+gates on the answer:
+
+- **Computes the expected set** from the same three authored sources the
+  emitters read: transitions still carrying English `guard`/`effect`, `labels`
+  entries authored as English rather than a rule, and `computed` fields. A name
+  it reports is therefore always a name the generated code actually imports.
+- **Diffs against what the `seams/` files export**, and emits a self-contained
+  brief per gap: the exact file, the exact signature, the English intent
+  verbatim, and the notes an implementer needs (transaction semantics, that it
+  runs *after* the compiled rules so it must not duplicate them, which Badge
+  variants exist).
+- **Exit code is the gate** — 0 when complete, 1 when anything is missing —
+  so the same command works in a script, in CI, or as the loop condition of an
+  agent that writes the files and re-runs it. `--json` emits the briefs
+  machine-readably; `--check` lists names only.
+
+Whoever writes the implementation — an agent, a person — is out of scope. The
+verification that follows is the existing `tsc` + `doctor` + drift check, not a
+second model call.
+
+**Acceptance test:** `fill` over the whole catalog is a no-op. Verified
+2026-08-05 — 16 modules, 63 expected implementations, 0 missing.
 
 **Drift detection:** the `[gen]` machine carries the current sentence; the
 stamp carries the implemented one; doctor diffs them and flags stale

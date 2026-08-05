@@ -23,6 +23,7 @@ interface Args {
   dry: boolean;
   force: boolean;
   check: boolean;
+  json: boolean;
   /** `--key=value` flags (e.g. --modules=a,b --web-port=3200 --root=path). */
   kv: Map<string, string>;
 }
@@ -37,7 +38,15 @@ function parse(argv: string[]): Args {
     kv.set(a.slice(2, eq), a.slice(eq + 1));
   }
   const name = rest.find((a) => !a.startsWith('--'));
-  return { cmd, name, dry: flags.has('--dry'), force: flags.has('--force'), check: flags.has('--check'), kv };
+  return {
+    cmd,
+    name,
+    dry: flags.has('--dry'),
+    force: flags.has('--force'),
+    check: flags.has('--check'),
+    json: flags.has('--json'),
+    kv,
+  };
 }
 
 const USAGE =
@@ -84,6 +93,15 @@ async function main(): Promise<number> {
       if (!args.name) throw new Error('usage: modctl gen <module> [--check] [--force] [--root=<dir>]');
       const { runGen } = await import('./commands/gen');
       return runGen(args.name, { check: args.check, force: args.force, root: args.kv.get('root') });
+    }
+    case 'fill': {
+      if (!args.name) throw new Error('usage: modctl fill <module> [--check] [--json] [--root=<dir>]');
+      const { runFill } = await import('./commands/fill');
+      return runFill(args.name, {
+        check: args.check,
+        json: args.json,
+        root: args.kv.get('root'),
+      });
     }
     default:
       console.error(`unknown command: ${args.cmd || '(none)'}\n${USAGE}`);
