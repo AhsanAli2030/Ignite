@@ -10,6 +10,7 @@ import type { ReviewModerationCtx } from '../workflows/review-moderation.machine
  */
 
 // Require rating between 1 and 5.
+// @intent: Require rating between 1 and 5.
 export async function guardPublish(ctx: ReviewModerationCtx): Promise<void> {
   if (ctx.row.rating < 1 || ctx.row.rating > 5) {
     throw new BadRequestException(`rating ${ctx.row.rating} is outside 1–5 — fix the review before publishing`);

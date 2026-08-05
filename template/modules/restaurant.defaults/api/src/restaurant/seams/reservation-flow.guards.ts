@@ -23,6 +23,7 @@ const MINUTE = 60_000;
 
 // Refuse when the party is larger than the table seats, and refuse when that
 // table already has another confirmed or seated booking within two hours.
+// @intent: Refuse when the party is larger than the assigned table seats, and refuse when that table already has another confirmed or seated reservation within two hours of this one.
 export async function guardConfirm(ctx: ReservationFlowCtx): Promise<void> {
   const { tx, row } = ctx;
 
@@ -59,6 +60,7 @@ export async function guardConfirm(ctx: ReservationFlowCtx): Promise<void> {
 }
 
 // Refuse to seat more than 30 minutes before reservedFor.
+// @intent: Refuse to seat more than 30 minutes before reservedFor.
 export async function guardSeat(ctx: ReservationFlowCtx): Promise<void> {
   const opensAt = new Date(ctx.row.reservedFor.getTime() - EARLY_SEATING_MINUTES * MINUTE);
   if (Date.now() < opensAt.getTime()) {
@@ -69,6 +71,7 @@ export async function guardSeat(ctx: ReservationFlowCtx): Promise<void> {
 }
 
 // Mark the assigned table OCCUPIED.
+// @intent: Mark the assigned table OCCUPIED.
 export async function effectSeat(ctx: ReservationFlowCtx): Promise<void> {
   await ctx.tx.diningTable.update({
     where: { id: ctx.row.diningTableId },
@@ -77,6 +80,7 @@ export async function effectSeat(ctx: ReservationFlowCtx): Promise<void> {
 }
 
 // Release the table back to AVAILABLE.
+// @intent: Release the table back to AVAILABLE.
 export async function effectComplete(ctx: ReservationFlowCtx): Promise<void> {
   await ctx.tx.diningTable.update({
     where: { id: ctx.row.diningTableId },
@@ -85,6 +89,7 @@ export async function effectComplete(ctx: ReservationFlowCtx): Promise<void> {
 }
 
 // Refuse before reservedFor plus a 20-minute grace period.
+// @intent: Refuse before reservedFor plus a 20-minute grace period.
 export async function guardMarkNoShow(ctx: ReservationFlowCtx): Promise<void> {
   const dueAt = new Date(ctx.row.reservedFor.getTime() + NO_SHOW_GRACE_MINUTES * MINUTE);
   if (Date.now() < dueAt.getTime()) {

@@ -7,6 +7,7 @@ import type { VendorOnboardingCtx } from '../workflows/vendor-onboarding.machine
  */
 
 // Require a plausible contactEmail and a commission between 0 and 5000 bps.
+// @intent: Require a contactEmail that looks like an address and a commission between 0 and 5000 basis points.
 export async function guardVerify(ctx: VendorOnboardingCtx): Promise<void> {
   const { row } = ctx;
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(row.contactEmail)) {
@@ -18,6 +19,7 @@ export async function guardVerify(ctx: VendorOnboardingCtx): Promise<void> {
 }
 
 // Deactivate every listing belonging to this vendor.
+// @intent: Deactivate every listing belonging to this vendor.
 export async function effectSuspend(ctx: VendorOnboardingCtx): Promise<void> {
   await ctx.tx.listing.updateMany({ where: { vendorId: ctx.row.id }, data: { isActive: false } });
 }
@@ -25,6 +27,7 @@ export async function effectSuspend(ctx: VendorOnboardingCtx): Promise<void> {
 // Refuse while unsettled orders remain. (The note requirement is now
 // `pre.requireNote` in the JSON and runs before this.) A count against a
 // related table is not expressible with the zero-expression keys.
+// @intent: Refuse while the vendor still has orders that are not settled.
 export async function guardClose(ctx: VendorOnboardingCtx): Promise<void> {
   const open = await ctx.tx.vendorOrder.count({
     where: { vendorId: ctx.row.id, state: { in: ['PLACED', 'ACCEPTED', 'SHIPPED'] } },

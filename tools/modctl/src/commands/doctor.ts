@@ -11,6 +11,7 @@ import { loadDef } from '../gen/def';
 import { loadDefaults } from '../gen/defaults';
 import { loadWorkflows, normalizeWorkflows, validateWorkflows } from '../gen/workflow';
 import { generate } from '../gen/gen';
+import { stampedIntents } from './fill';
 import { resolveManifest, isDefModule, listSharedNames, fgGlob, TEMPLATE, APPS } from '../manifests';
 
 /** camelCase workflow name -> kebab file segment (`leaveApproval` ->
@@ -76,6 +77,33 @@ export async function runDoctor(name: string): Promise<number> {
         for (const w of warnings) warns.push(`workflow: ${w}`);
       } catch (err) {
         problems.push(`workflow invalid: ${(err as Error).message}`);
+      }
+    }
+
+    // 1b-ii. Intent drift: an English guard/effect can be reworded in the JSON
+    //        long after its implementation was written. Nothing else notices —
+    //        the code still compiles and the function quietly implements a
+    //        sentence the module no longer claims. Compare each implementation's
+    //        `@intent:` stamp against the current sentence.
+    if (doc) {
+      for (const wf of normalizeWorkflows(doc)) {
+        const seamsPath = join(APPS, 'api', 'src', name, 'seams', `${wfKebab(wf.name)}.guards.ts`);
+        if (!existsSync(seamsPath)) continue;
+        const stamped = stampedIntents(seamsPath);
+        for (const t of wf.transitions) {
+          for (const [kind, sentence] of [['guard', t.guard], ['effect', t.effect]] as const) {
+            if (!sentence) continue;
+            const fn = stubName(kind, t.action);
+            const was = stamped.get(fn);
+            if (was === undefined) {
+              warns.push(`intent unstamped: ${fn} — run \`modctl fill ${name} --stamp\` so drift can be detected`);
+            } else if (was !== sentence) {
+              problems.push(
+                `intent drift: ${fn} implements "${was}" but ${name}.workflow.json now says "${sentence}"`,
+              );
+            }
+          }
+        }
       }
     }
 

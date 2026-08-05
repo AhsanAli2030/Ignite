@@ -29,6 +29,7 @@ async function classStartsAt(ctx: BookingFlowCtx): Promise<Date> {
 }
 
 // Refuse to mark attendance before the class has actually started.
+// @intent: Refuse to mark attendance before the class has actually started.
 export async function guardAttend(ctx: BookingFlowCtx): Promise<void> {
   const startsAt = await classStartsAt(ctx);
   if (Date.now() < startsAt.getTime()) {
@@ -38,6 +39,7 @@ export async function guardAttend(ctx: BookingFlowCtx): Promise<void> {
 
 // Refuse before the class has started: until then a member is simply not here
 // yet, which is not the same thing as a no-show.
+// @intent: Refuse before the class has started — an early no-show is just an absent member.
 export async function guardMarkNoShow(ctx: BookingFlowCtx): Promise<void> {
   const startsAt = await classStartsAt(ctx);
   if (Date.now() < startsAt.getTime()) {
@@ -46,6 +48,7 @@ export async function guardMarkNoShow(ctx: BookingFlowCtx): Promise<void> {
 }
 
 // Refuse a cancellation inside the 2-hour window before the class starts.
+// @intent: Refuse a cancellation inside the 2-hour window before the class starts — that spot can no longer be resold.
 export async function guardCancel(ctx: BookingFlowCtx): Promise<void> {
   const startsAt = await classStartsAt(ctx);
   const cutoff = startsAt.getTime() - CANCELLATION_CUTOFF_HOURS * HOUR;

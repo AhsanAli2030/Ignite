@@ -19,6 +19,7 @@ const MINUTE = 60_000;
 
 // Refuse to start a class more than 15 minutes before startsAt. A window
 // against the wall clock — no zero-expression key covers this.
+// @intent: Refuse to start a class more than 15 minutes before startsAt.
 export async function guardBegin(ctx: ClassScheduleCtx): Promise<void> {
   const opensAt = new Date(ctx.row.startsAt.getTime() - EARLY_START_MINUTES * MINUTE);
   if (Date.now() < opensAt.getTime()) {

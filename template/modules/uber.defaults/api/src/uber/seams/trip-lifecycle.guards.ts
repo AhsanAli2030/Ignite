@@ -10,6 +10,7 @@ import type { TripLifecycleCtx } from '../workflows/trip-lifecycle.machine';
  */
 
 // Require actualFareCents to be set — the metered fare, not the estimate.
+// @intent: Require actualFareCents to be set.
 export async function guardComplete(ctx: TripLifecycleCtx): Promise<void> {
   if (ctx.row.actualFareCents == null) {
     throw new BadRequestException('Record the actual fare before completing this trip');
@@ -19,6 +20,7 @@ export async function guardComplete(ctx: TripLifecycleCtx): Promise<void> {
 // Stamp completedAt and increment the driver's totalTrips. A trip whose
 // driver row was deleted (onDelete: SetNull) still completes — there is just
 // no counter to bump.
+// @intent: Stamp completedAt and increment the driver's totalTrips.
 export async function effectComplete(ctx: TripLifecycleCtx): Promise<void> {
   const { row, tx } = ctx;
   await tx.trip.update({ where: { id: row.id }, data: { completedAt: new Date() } });

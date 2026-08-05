@@ -28,6 +28,7 @@ function day(at: Date): string {
 // Refuse to publish an event with no capacity, or one whose startsOn day has
 // already passed. Both are "you would be selling something that cannot
 // happen" — an empty room, or a date in the past.
+// @intent: Refuse to publish an event with no capacity, or one whose startsOn day has already passed.
 export async function guardPublish(ctx: EventLifecycleCtx): Promise<void> {
   const { row } = ctx;
   if (row.capacity <= 0) {
@@ -42,6 +43,7 @@ export async function guardPublish(ctx: EventLifecycleCtx): Promise<void> {
 
 // Refuse to complete an event whose startsOn day has not arrived yet.
 // Completing early would hide a live event from the programme.
+// @intent: Refuse to complete an event whose startsOn day has not arrived yet.
 export async function guardComplete(ctx: EventLifecycleCtx): Promise<void> {
   const { row } = ctx;
   if (row.startsOn.getTime() > todayUtc().getTime()) {

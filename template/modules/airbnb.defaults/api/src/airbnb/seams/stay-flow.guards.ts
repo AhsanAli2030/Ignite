@@ -20,6 +20,7 @@ function todayUtc(): Date {
 
 // Refuse when the dates are not a real stay, when the party is too large, or
 // when the property is already committed for those nights.
+// @intent: Refuse when checkOutDate is not after checkInDate, when the party is larger than the property's maxGuests, or when the property already holds a confirmed or checked-in booking overlapping those nights.
 export async function guardConfirm(ctx: StayFlowCtx): Promise<void> {
   const { tx, row } = ctx;
 
@@ -65,6 +66,7 @@ export async function guardConfirm(ctx: StayFlowCtx): Promise<void> {
 // Derived at confirm time rather than trusted from the column: the dates can be
 // edited while the request sits PENDING, and a stale total would either
 // undercharge the guest or invoice them for nights they are not staying.
+// @intent: Recompute totalPriceCents from the number of nights and the property's nightly rate, so the confirmed price always matches the dates that were actually confirmed.
 export async function effectConfirm(ctx: StayFlowCtx): Promise<void> {
   const { tx, row } = ctx;
   const property = await tx.property.findUnique({
@@ -81,6 +83,7 @@ export async function effectConfirm(ctx: StayFlowCtx): Promise<void> {
 }
 
 // Refuse to check a guest in before their checkInDate.
+// @intent: Refuse to check a guest in before their checkInDate.
 export async function guardCheckIn(ctx: StayFlowCtx): Promise<void> {
   if (todayUtc().getTime() < ctx.row.checkInDate.getTime()) {
     throw new BadRequestException(
@@ -90,6 +93,7 @@ export async function guardCheckIn(ctx: StayFlowCtx): Promise<void> {
 }
 
 // Increment the property's totalBookings — a stay counts once it is complete.
+// @intent: Increment the property's totalBookings — a stay only counts once the guest has actually been and gone.
 export async function effectCheckOut(ctx: StayFlowCtx): Promise<void> {
   await ctx.tx.property.update({
     where: { id: ctx.row.propertyId },

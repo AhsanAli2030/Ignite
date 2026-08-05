@@ -5,6 +5,7 @@ import type { QuoteFlowCtx } from '../workflows/quote-flow.machine';
 
 // Refuse unless the request is OPEN, the quote is still valid, and the price
 // is above zero.
+// @intent: Refuse unless the request is OPEN, the quote is still valid, and unitPriceCents is above zero.
 export async function guardSubmit(ctx: QuoteFlowCtx): Promise<void> {
   const rfq = await ctx.tx.rfq.findUnique({ where: { id: ctx.row.rfqId } });
   if (rfq?.state !== 'OPEN') {
@@ -17,6 +18,7 @@ export async function guardSubmit(ctx: QuoteFlowCtx): Promise<void> {
 }
 
 // Refuse unless the quote's request has been AWARDED.
+// @intent: Refuse unless the quote's request has been AWARDED.
 export async function guardAccept(ctx: QuoteFlowCtx): Promise<void> {
   const rfq = await ctx.tx.rfq.findUnique({ where: { id: ctx.row.rfqId } });
   if (rfq?.state !== 'AWARDED') {

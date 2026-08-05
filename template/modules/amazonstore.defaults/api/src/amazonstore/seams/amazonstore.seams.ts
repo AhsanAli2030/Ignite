@@ -27,6 +27,7 @@ import type {
  * has no way to say what anything costs — the price is whatever the database
  * says at the moment the order is written.
  */
+// @intent: Derive OrderItem.unitPriceCents on the server. It is stripped from the create/update payload, so whatever this returns is what gets stored.
 export async function computeOrderItemUnitPriceCents(
   dto: OrderItemCreateNestedDto,
   tx: TxClient,
@@ -42,6 +43,7 @@ export async function computeOrderItemUnitPriceCents(
 
 /** Quantity times the variant's current price. Reads the price itself rather
  *  than trusting the payload, for exactly the same reason as above. */
+// @intent: Derive OrderItem.lineTotalCents on the server. It is stripped from the create/update payload, so whatever this returns is what gets stored.
 export async function computeOrderItemLineTotalCents(
   dto: OrderItemCreateNestedDto,
   tx: TxClient,
@@ -50,6 +52,7 @@ export async function computeOrderItemLineTotalCents(
 }
 
 /** The goods, before shipping and tax. */
+// @intent: Derive Order.subtotalCents on the server. It is stripped from the create/update payload, so whatever this returns is what gets stored.
 export async function computeOrderSubtotalCents(
   _dto: OrderCreateDto,
   items: OrderItemResolved[],
@@ -65,6 +68,7 @@ export async function computeOrderSubtotalCents(
  * figures carry no authority over the total. If they disagree, the lines win,
  * because the lines are what was actually ordered.
  */
+// @intent: Derive Order.totalCents on the server. It is stripped from the create/update payload, so whatever this returns is what gets stored.
 export async function computeOrderTotalCents(
   dto: OrderCreateDto,
   items: OrderItemResolved[],

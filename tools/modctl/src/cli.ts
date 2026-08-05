@@ -24,6 +24,7 @@ interface Args {
   force: boolean;
   check: boolean;
   json: boolean;
+  stamp: boolean;
   /** `--key=value` flags (e.g. --modules=a,b --web-port=3200 --root=path). */
   kv: Map<string, string>;
 }
@@ -45,6 +46,7 @@ function parse(argv: string[]): Args {
     force: flags.has('--force'),
     check: flags.has('--check'),
     json: flags.has('--json'),
+    stamp: flags.has('--stamp'),
     kv,
   };
 }
@@ -95,11 +97,12 @@ async function main(): Promise<number> {
       return runGen(args.name, { check: args.check, force: args.force, root: args.kv.get('root') });
     }
     case 'fill': {
-      if (!args.name) throw new Error('usage: modctl fill <module> [--check] [--json] [--root=<dir>]');
+      if (!args.name) throw new Error('usage: modctl fill <module> [--check] [--json] [--stamp] [--root=<dir>]');
       const { runFill } = await import('./commands/fill');
       return runFill(args.name, {
         check: args.check,
         json: args.json,
+        stamp: args.stamp,
         root: args.kv.get('root'),
       });
     }

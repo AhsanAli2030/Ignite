@@ -12,6 +12,7 @@ const PENCE_PER_POINT = 100;
 
 // Refuse when the vendor is not OPEN, and refuse when the subtotal is below
 // that vendor's minimum order value.
+// @intent: Refuse when the vendor is not OPEN, and refuse when the order's subtotal is below that vendor's minimum order value.
 export async function guardAccept(ctx: OrderFlowCtx): Promise<void> {
   const { tx, row } = ctx;
 
@@ -38,6 +39,7 @@ export async function guardAccept(ctx: OrderFlowCtx): Promise<void> {
 // Dispatch is the moment the food leaves the kitchen, so this is the one place
 // the two workflows have to agree: an order cannot be ON_THE_WAY if nobody is
 // carrying it. The check is on the courierRun's own state, not on a flag.
+// @intent: Refuse unless a courier run exists for this order and it has not failed — food must not leave the kitchen with nobody carrying it.
 export async function guardDispatch(ctx: OrderFlowCtx): Promise<void> {
   const run = await ctx.tx.delivery.findFirst({
     where: { orderId: ctx.row.id, state: { not: 'FAILED' } },
@@ -49,6 +51,7 @@ export async function guardDispatch(ctx: OrderFlowCtx): Promise<void> {
 }
 
 // Award the diner loyalty points, one per whole pound of the order total.
+// @intent: Award the diner loyalty points, one per whole pound of the order total.
 export async function effectDeliver(ctx: OrderFlowCtx): Promise<void> {
   const points = Math.floor(ctx.row.totalCents / PENCE_PER_POINT);
   if (points <= 0) return;

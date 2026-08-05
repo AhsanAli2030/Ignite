@@ -14,19 +14,10 @@ import type { TodoLifecycleCtx } from '../workflows/todo-lifecycle.machine';
  * pre-effect snapshot.
  */
 
-// Stamp completedAt with the moment the task was finished. The workflow's
-// history row records *who* and *when* for the audit trail; completedAt is the
-// denormalised copy the list column and any "finished this week" filter read.
-export async function effectComplete(ctx: TodoLifecycleCtx): Promise<void> {
-  await ctx.tx.todo.update({
-    where: { id: ctx.row.id },
-    data: { completedAt: new Date() },
-  });
-}
-
 // Clear completedAt — the task is live again and must not read as finished.
 // Without this a reopened task keeps a completion date in the past, which is
 // worse than no date at all.
+// @intent: Clear completedAt — the task is live again and must not read as finished.
 export async function effectReopen(ctx: TodoLifecycleCtx): Promise<void> {
   await ctx.tx.todo.update({
     where: { id: ctx.row.id },

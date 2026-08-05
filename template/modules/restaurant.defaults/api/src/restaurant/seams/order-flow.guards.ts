@@ -12,6 +12,7 @@ import type { OrderFlowCtx } from '../workflows/order-flow.machine';
  */
 
 // Refuse to fire an order with no lines on it.
+// @intent: Refuse to fire an order with no lines on it.
 export async function guardSendToKitchen(ctx: OrderFlowCtx): Promise<void> {
   const lines = await ctx.tx.orderLine.count({ where: { foodOrderId: ctx.row.id } });
   if (lines === 0) {
@@ -20,6 +21,7 @@ export async function guardSendToKitchen(ctx: OrderFlowCtx): Promise<void> {
 }
 
 // Move every ORDERED line to PREPARING.
+// @intent: Move every ORDERED line to PREPARING.
 export async function effectSendToKitchen(ctx: OrderFlowCtx): Promise<void> {
   await ctx.tx.orderLine.updateMany({
     where: { foodOrderId: ctx.row.id, status: 'ORDERED' },
@@ -28,6 +30,7 @@ export async function effectSendToKitchen(ctx: OrderFlowCtx): Promise<void> {
 }
 
 // Mark every line that is not cancelled as SERVED.
+// @intent: Mark every line that is not cancelled as SERVED.
 export async function effectServe(ctx: OrderFlowCtx): Promise<void> {
   await ctx.tx.orderLine.updateMany({
     where: { foodOrderId: ctx.row.id, status: { not: 'CANCELLED' } },
@@ -40,6 +43,7 @@ export async function effectServe(ctx: OrderFlowCtx): Promise<void> {
 // The bill is derived at settle time rather than trusted from the column: lines
 // get voided mid-service, and a total captured when the order was opened would
 // charge the guest for food that never arrived.
+// @intent: Recompute totalCents from the order's own non-cancelled lines, so the bill matches what actually left the kitchen.
 export async function effectSettle(ctx: OrderFlowCtx): Promise<void> {
   const { tx, row } = ctx;
   const billed = await tx.orderLine.aggregate({
@@ -53,6 +57,7 @@ export async function effectSettle(ctx: OrderFlowCtx): Promise<void> {
 }
 
 // Cancel every line on the order.
+// @intent: Cancel every line on the order.
 export async function effectCancel(ctx: OrderFlowCtx): Promise<void> {
   await ctx.tx.orderLine.updateMany({
     where: { foodOrderId: ctx.row.id, status: { not: 'CANCELLED' } },

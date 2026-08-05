@@ -23,6 +23,7 @@ function hhmm(at: Date): string {
 }
 
 // Reject check-in more than 30 minutes before scheduledAt.
+// @intent: Reject check-in more than 30 minutes before scheduledAt.
 export async function guardCheckIn(ctx: AppointmentFlowCtx): Promise<void> {
   const opensAt = new Date(ctx.row.scheduledAt.getTime() - EARLY_CHECK_IN_MINUTES * MINUTE);
   if (Date.now() < opensAt.getTime()) {
@@ -36,6 +37,7 @@ export async function guardCheckIn(ctx: AppointmentFlowCtx): Promise<void> {
 // same patient+doctor pair, dated the day of the appointment. Appended rather
 // than overwritten so the clinician's own notes survive; COMPLETED is a final
 // state, so this runs at most once per appointment.
+// @intent: Leave a pointer note for any prescriptions issued during the visit.
 export async function effectComplete(ctx: AppointmentFlowCtx): Promise<void> {
   const { row, tx } = ctx;
   const dayStart = new Date(
@@ -61,6 +63,7 @@ export async function effectComplete(ctx: AppointmentFlowCtx): Promise<void> {
 }
 
 // Reject before scheduledAt plus a 15-minute grace period.
+// @intent: Reject before scheduledAt plus a 15-minute grace period.
 export async function guardMarkNoShow(ctx: AppointmentFlowCtx): Promise<void> {
   const dueAt = new Date(ctx.row.scheduledAt.getTime() + NO_SHOW_GRACE_MINUTES * MINUTE);
   if (Date.now() < dueAt.getTime()) {

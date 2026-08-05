@@ -18,7 +18,7 @@
  * something is missing. That makes it usable unchanged in a script, in CI, or as
  * the first step of an agent loop that writes the files and re-runs it.
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadDef } from '../gen/def';
 import { loadWorkflows, normalizeWorkflows } from '../gen/workflow';
@@ -146,12 +146,66 @@ function exportsOf(absPath: string): Set<string> {
   return new Set([...src.matchAll(/export\s+(?:async\s+)?function\s+(\w+)/g)].map((m) => m[1]!));
 }
 
+/** The marker that ties an implementation to the sentence it was written for. */
+const INTENT = '// @intent: ';
+
+/**
+ * Writes `// @intent: <sentence>` directly above each implemented function.
+ *
+ * The stamp exists because the English in the JSON can be edited long after the
+ * implementation is written, and nothing else would notice: the code still
+ * compiles, doctor still passes, and the function now quietly implements a
+ * sentence that is no longer what the module claims. Comparing the stamp to the
+ * current sentence is what makes that detectable.
+ *
+ * A hand-written comment can't serve as the stamp — measured across the catalog,
+ * those are paraphrases, and matching them heuristically false-positives on
+ * roughly half. This line is written mechanically and compared exactly.
+ *
+ * Idempotent: re-stamping an unchanged sentence rewrites the same bytes.
+ */
+function stampFile(absPath: string, wanted: Map<string, string>): { changed: boolean; text: string } {
+  const lines = readFileSync(absPath, 'utf8').split('\n');
+  const out: string[] = [];
+  let changed = false;
+
+  for (const line of lines) {
+    const decl = /^export\s+(?:async\s+)?function\s+(\w+)/.exec(line);
+    const intent = decl ? wanted.get(decl[1]!) : undefined;
+    if (intent !== undefined) {
+      // Drop a previous stamp so re-running replaces rather than stacks.
+      if (out.length > 0 && out[out.length - 1]!.startsWith(INTENT)) out.pop();
+      const stamp = `${INTENT}${intent}`;
+      out.push(stamp);
+      if (lines[lines.indexOf(line) - 1] !== stamp) changed = true;
+    }
+    out.push(line);
+  }
+  const text = out.join('\n');
+  return { changed: changed || text !== readFileSync(absPath, 'utf8'), text };
+}
+
+/** The sentence an existing implementation was stamped with, if any. */
+export function stampedIntents(absPath: string): Map<string, string> {
+  const found = new Map<string, string>();
+  if (!existsSync(absPath)) return found;
+  const lines = readFileSync(absPath, 'utf8').split('\n');
+  for (let i = 1; i < lines.length; i++) {
+    const decl = /^export\s+(?:async\s+)?function\s+(\w+)/.exec(lines[i]!);
+    const prev = lines[i - 1]!;
+    if (decl && prev.startsWith(INTENT)) found.set(decl[1]!, prev.slice(INTENT.length).trim());
+  }
+  return found;
+}
+
 export interface FillOptions {
   root?: string;
   /** List what's missing without printing the full briefs. */
   check?: boolean;
   /** Emit the briefs as JSON, for a caller that wants to consume them. */
   json?: boolean;
+  /** Write/refresh the `@intent:` stamp above every implementation that exists. */
+  stamp?: boolean;
 }
 
 export async function runFill(name: string, opts: FillOptions = {}): Promise<number> {
@@ -169,6 +223,25 @@ export async function runFill(name: string, opts: FillOptions = {}): Promise<num
     if (!present.has(brief.file)) present.set(brief.file, exportsOf(join(root, brief.file)));
   }
   const missing = briefs.filter((b) => !present.get(b.file)!.has(b.name));
+
+  if (opts.stamp) {
+    let touched = 0;
+    for (const [file, exported] of present) {
+      const abs = join(root, file);
+      if (!existsSync(abs)) continue;
+      const wanted = new Map(
+        briefs.filter((b) => b.file === file && exported.has(b.name)).map((b) => [b.name, b.intent]),
+      );
+      if (wanted.size === 0) continue;
+      const { changed, text } = stampFile(abs, wanted);
+      if (changed) {
+        writeFileSync(abs, text, 'utf8');
+        touched++;
+      }
+    }
+    console.log(`fill ${name} — stamped ${briefs.length - missing.length} implementation(s) across ${touched} changed file(s)`);
+    return missing.length === 0 ? 0 : 1;
+  }
 
   if (opts.json) {
     console.log(JSON.stringify({ module: name, expected: briefs.length, missing }, null, 2));

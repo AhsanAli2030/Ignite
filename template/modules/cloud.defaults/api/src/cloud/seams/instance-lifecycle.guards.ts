@@ -12,6 +12,7 @@ import type { InstanceLifecycleCtx } from '../workflows/instance-lifecycle.machi
  */
 
 // Refuse to start an instance whose owning account is not ACTIVE.
+// @intent: Refuse to start an instance whose owning account is not ACTIVE — a suspended account must not accrue new compute.
 export async function guardStart(ctx: InstanceLifecycleCtx): Promise<void> {
   const account = await ctx.tx.account.findUnique({
     where: { id: ctx.row.accountId },
@@ -33,6 +34,7 @@ export async function guardStart(ctx: InstanceLifecycleCtx): Promise<void> {
 // compute. Without this the volumes would keep pointing at a terminated
 // instance and stay IN_USE forever — un-attachable, still billed, and invisible
 // to anyone looking for free capacity.
+// @intent: Detach every volume still attached to this instance and return it to AVAILABLE, so the storage outlives the compute instead of being orphaned IN_USE.
 export async function effectTerminate(ctx: InstanceLifecycleCtx): Promise<void> {
   await ctx.tx.volume.updateMany({
     where: { instanceId: ctx.row.id },

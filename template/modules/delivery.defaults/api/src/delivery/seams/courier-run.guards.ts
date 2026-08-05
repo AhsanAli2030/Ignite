@@ -17,6 +17,7 @@ import type { CourierRunCtx } from '../workflows/courier-run.machine';
 const DISPATCHABLE = ['ONLINE', 'ON_DELIVERY'];
 
 // Refuse unless the courier is ONLINE or already ON_DELIVERY.
+// @intent: Refuse unless the courier is ONLINE or already ON_DELIVERY — a suspended or offline rider must not be sent out.
 export async function guardHeadToVendor(ctx: CourierRunCtx): Promise<void> {
   const courier = await ctx.tx.courier.findUnique({
     where: { id: ctx.row.courierId },
@@ -32,6 +33,7 @@ export async function guardHeadToVendor(ctx: CourierRunCtx): Promise<void> {
 }
 
 // Mark the courier ON_DELIVERY.
+// @intent: Mark the courier ON_DELIVERY.
 export async function effectHeadToVendor(ctx: CourierRunCtx): Promise<void> {
   await ctx.tx.courier.update({
     where: { id: ctx.row.courierId },
@@ -40,6 +42,7 @@ export async function effectHeadToVendor(ctx: CourierRunCtx): Promise<void> {
 }
 
 // Stamp deliveredAt and put the courier back ONLINE for the next run.
+// @intent: Stamp deliveredAt and put the courier back ONLINE for the next run.
 export async function effectComplete(ctx: CourierRunCtx): Promise<void> {
   const { tx, row } = ctx;
   await tx.delivery.update({
@@ -53,6 +56,7 @@ export async function effectComplete(ctx: CourierRunCtx): Promise<void> {
 }
 
 // Record the note as the failureReason and put the courier back ONLINE.
+// @intent: Record the note as the failureReason and put the courier back ONLINE — a failed run must not strand the rider ON_DELIVERY.
 export async function effectFail(ctx: CourierRunCtx): Promise<void> {
   const { tx, row, note } = ctx;
   await tx.delivery.update({

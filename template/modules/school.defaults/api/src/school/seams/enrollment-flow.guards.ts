@@ -15,6 +15,7 @@ import type { EnrollmentFlowCtx } from '../workflows/enrollment-flow.machine';
 // registrars accepting the last place at the same moment both see the same
 // pre-transition row, but only one transaction can commit this count. Reading
 // through a fresh client instead would let both through and overfill the class.
+// @intent: Refuse when the class already holds as many ENROLLED students as its capacity allows.
 export async function guardAccept(ctx: EnrollmentFlowCtx): Promise<void> {
   const { tx, row } = ctx;
 
@@ -37,6 +38,7 @@ export async function guardAccept(ctx: EnrollmentFlowCtx): Promise<void> {
 }
 
 // Refuse to complete an enrollment that has no grade recorded.
+// @intent: Refuse to complete an enrollment that has no grade recorded — a completed course with no result is not a record of anything.
 export async function guardComplete(ctx: EnrollmentFlowCtx): Promise<void> {
   if (!ctx.row.grade?.trim()) {
     throw new BadRequestException('Record a grade on this enrollment before completing it');

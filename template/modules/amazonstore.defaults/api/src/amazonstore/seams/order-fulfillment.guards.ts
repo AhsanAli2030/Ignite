@@ -10,6 +10,7 @@ import type { OrderFulfillmentCtx } from '../workflows/order-fulfillment.machine
  */
 
 // Verify totalCents equals subtotalCents + shippingCents + taxCents.
+// @intent: Verify totalCents equals subtotalCents + shippingCents + taxCents.
 export async function guardMarkPaid(ctx: OrderFulfillmentCtx): Promise<void> {
   const { row } = ctx;
   const expected = row.subtotalCents + row.shippingCents + row.taxCents;
@@ -19,6 +20,7 @@ export async function guardMarkPaid(ctx: OrderFulfillmentCtx): Promise<void> {
 }
 
 // Decrement InventoryLevel.quantityOnHand for each order item's variant.
+// @intent: Decrement InventoryLevel.quantityOnHand for each order item's variant.
 export async function effectPack(ctx: OrderFulfillmentCtx): Promise<void> {
   const items = await ctx.tx.orderItem.findMany({ where: { orderId: ctx.row.id } });
   for (const item of items) {
@@ -30,6 +32,7 @@ export async function effectPack(ctx: OrderFulfillmentCtx): Promise<void> {
 }
 
 // Require a Shipment row with a tracking number for this order.
+// @intent: Require a Shipment row with a tracking number for this order.
 export async function guardShip(ctx: OrderFulfillmentCtx): Promise<void> {
   const shipment = await ctx.tx.shipment.findFirst({
     where: { orderId: ctx.row.id, trackingNumber: { not: '' } },
@@ -40,6 +43,7 @@ export async function guardShip(ctx: OrderFulfillmentCtx): Promise<void> {
 }
 
 // Restock returned items into their warehouse inventory.
+// @intent: Restock returned items into their warehouse inventory.
 export async function effectRefund(ctx: OrderFulfillmentCtx): Promise<void> {
   const items = await ctx.tx.orderItem.findMany({ where: { orderId: ctx.row.id } });
   for (const item of items) {

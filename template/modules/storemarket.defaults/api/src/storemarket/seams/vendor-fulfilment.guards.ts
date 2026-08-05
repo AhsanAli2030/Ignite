@@ -7,6 +7,7 @@ import type { VendorFulfilmentCtx } from '../workflows/vendor-fulfilment.machine
  */
 
 // Refuse unless the owning vendor is VERIFIED.
+// @intent: Refuse unless the owning vendor is VERIFIED.
 export async function guardAccept(ctx: VendorFulfilmentCtx): Promise<void> {
   const vendor = await ctx.tx.vendor.findUnique({ where: { id: ctx.row.vendorId } });
   if (vendor?.state !== 'VERIFIED') {
@@ -15,6 +16,7 @@ export async function guardAccept(ctx: VendorFulfilmentCtx): Promise<void> {
 }
 
 // Record commissionCents as totalCents times the vendor's basis points.
+// @intent: Record commissionCents as totalCents times the vendor's commission basis points.
 export async function effectSettle(ctx: VendorFulfilmentCtx): Promise<void> {
   const vendor = await ctx.tx.vendor.findUnique({ where: { id: ctx.row.vendorId } });
   const bps = vendor?.commissionBasisPoints ?? 0;

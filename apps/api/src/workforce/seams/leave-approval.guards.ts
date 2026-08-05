@@ -12,6 +12,7 @@ import type { LeaveApprovalCtx } from '../workflows/leave-approval.machine';
 // Reject when endDate is before startDate, or when the employee already has an
 // APPROVED leave overlapping the requested range. Runs inside apply's
 // $transaction — the overlap read is atomic with the transition.
+// @intent: Reject when endDate is before startDate, or when the employee already has an APPROVED leave overlapping the requested range.
 export async function guardSubmit(ctx: LeaveApprovalCtx): Promise<void> {
   const { row, tx } = ctx;
   if (row.endDate < row.startDate) {
@@ -34,4 +35,5 @@ export async function guardSubmit(ctx: LeaveApprovalCtx): Promise<void> {
 // Attendance's status engine counts APPROVED rows as leave by reading this
 // table directly — nothing extra to do on approve yet (see attendance
 // records.service for the consumer).
+// @intent: Nothing else yet — attendance's status engine should count only APPROVED rows as leave; see attendance records.service.
 export async function effectApprove(_ctx: LeaveApprovalCtx): Promise<void> {}

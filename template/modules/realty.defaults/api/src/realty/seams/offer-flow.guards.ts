@@ -17,6 +17,7 @@ import type { OfferFlowCtx } from '../workflows/offer-flow.machine';
 
 // Refuse unless financing is approved, and refuse outright if this property
 // already has an accepted offer.
+// @intent: Refuse unless financing is approved, and refuse outright if this property already has an accepted offer.
 export async function guardAccept(ctx: OfferFlowCtx): Promise<void> {
   const { tx, row } = ctx;
 
@@ -35,6 +36,7 @@ export async function guardAccept(ctx: OfferFlowCtx): Promise<void> {
 }
 
 // Move the property to UNDER_OFFER, and reject every other live offer on it.
+// @intent: Move the property to UNDER_OFFER, and reject every other live offer on it so the pipeline cannot show two winners.
 export async function effectAccept(ctx: OfferFlowCtx): Promise<void> {
   const { tx, row, actor } = ctx;
 
@@ -72,6 +74,7 @@ export async function effectAccept(ctx: OfferFlowCtx): Promise<void> {
 // Refuse unless the offer carries an expiresOn date that has actually passed.
 // Expiry is a statement of fact, not a decision — withdraw or reject are the
 // transitions for "we are ending this early".
+// @intent: Refuse unless the offer carries an expiresOn date that has actually passed.
 export async function guardExpire(ctx: OfferFlowCtx): Promise<void> {
   const { expiresOn } = ctx.row;
   if (!expiresOn) {

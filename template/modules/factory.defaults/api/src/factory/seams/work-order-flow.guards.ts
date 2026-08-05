@@ -10,6 +10,7 @@ import type { WorkOrderFlowCtx } from '../workflows/work-order-flow.machine';
  */
 
 // Require quantity > 0 and dueDate on or after plannedStart.
+// @intent: Require quantity > 0 and dueDate on or after plannedStart.
 export async function guardRelease(ctx: WorkOrderFlowCtx): Promise<void> {
   const { row } = ctx;
   if (row.quantity <= 0) throw new BadRequestException('quantity must be > 0 to release');
@@ -19,6 +20,7 @@ export async function guardRelease(ctx: WorkOrderFlowCtx): Promise<void> {
 }
 
 // Require completedQty + rejectedQty to equal quantity.
+// @intent: Require completedQty + rejectedQty to equal quantity.
 export async function guardComplete(ctx: WorkOrderFlowCtx): Promise<void> {
   const { row } = ctx;
   const accounted = row.completedQty + row.rejectedQty;

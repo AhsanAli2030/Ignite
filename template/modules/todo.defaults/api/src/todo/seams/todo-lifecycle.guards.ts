@@ -17,6 +17,7 @@ import type { TodoLifecycleCtx } from '../workflows/todo-lifecycle.machine';
 // Clear completedAt — the task is live again and must not read as finished.
 // Without this a reopened task keeps a completion date in the past, which is
 // worse than no date at all.
+// @intent: Clear completedAt — the task is live again and must not read as finished.
 export async function effectReopen(ctx: TodoLifecycleCtx): Promise<void> {
   await ctx.tx.todo.update({
     where: { id: ctx.row.id },
