@@ -23,7 +23,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import type { EntityDef, ModuleDef } from './def';
+import type { EntityDef, ModuleDef, NormalizedField } from './def';
 import { normalizeField } from './fields';
 
 // ---------------------------------------------------------------------------
@@ -313,6 +313,83 @@ export interface WorkflowTransition {
   post?: PostRules;
   guard?: string;
   effect?: string;
+}
+
+/**
+ * The fields a transition's own dialog must collect — derived, never authored.
+ *
+ * `pre.requireFields` already says what the transition will reject you for; the
+ * dialog that asks for those values and the rule that demands them are then one
+ * source, and the dialog cannot drift into asking for the wrong thing. Without
+ * this the only dialog was a note box, so every `requireFields` transition was
+ * a dead end: the API 400'd and the UI offered no way to satisfy it.
+ *
+ * A relation is named by its RELATION field (`driver`), matching how
+ * `renderRequireFields` compiles it and checks the FK — so the control is a
+ * picker and the patch key is `driverId`.
+ */
+export function transitionFormFields(t: WorkflowTransition, subjectFields: NormalizedField[]): NormalizedField[] {
+  const want = new Set(t.pre?.requireFields ?? []);
+  return subjectFields.filter((nf) => want.has(nf.name));
+}
+
+/** The min/max a `pre.range` puts on one of those fields, if any. */
+export function transitionFieldRange(t: WorkflowTransition, field: string): RangeRule | undefined {
+  return (t.pre?.range ?? []).find((r) => r.field === field);
+}
+
+/**
+ * `ui.form` entries the generator refuses to render, because the machine — not
+ * the user — writes them.
+ *
+ * The source is a transition's `post.stamp`: the workflow sets that column, so
+ * a control for it offers an edit the next transition silently overwrites
+ * (delivery's `pickedUpAt` and todo's `completedAt` are both in `ui.form`
+ * today, both stamped).
+ *
+ * A scope's owner FK is deliberately NOT here, though it is also stamped: it is
+ * stamped only for the SCOPED role. Every other role creates rows for someone
+ * else and must be able to pick — an ADMIN assigning a review has to choose the
+ * reviewer. That is a per-role fieldset, which `ui.variants` already expresses.
+ *
+ * A field that is REQUIRED and undefaulted is never dropped: removing it would
+ * make the form unsubmittable. That case gets a warning instead — the def has a
+ * genuine conflict only its author can settle.
+ */
+export function machineWrittenFormFields(
+  def: ModuleDef,
+  workflows: Workflow[],
+): { dropped: Map<string, Set<string>>; warnings: string[] } {
+  const dropped = new Map<string, Set<string>>();
+  const warnings: string[] = [];
+
+  const consider = (model: string, field: string, why: string) => {
+    const entity = def.entities.find((e) => e.model === model);
+    const raw = entity?.fields[field];
+    if (!entity || raw === undefined || !(entity.ui?.form ?? []).includes(field)) return;
+    const nf = normalizeField(field, raw);
+    if (!nf.optional && nf.default === undefined) {
+      warnings.push(
+        `${model}.${field} is in ui.form but ${why} — it is required and undefaulted, so it is ` +
+          `left on the form rather than dropped (make it optional, give it a default, or take it out of ui.form)`,
+      );
+      return;
+    }
+    const set = dropped.get(model) ?? new Set<string>();
+    set.add(field);
+    dropped.set(model, set);
+    warnings.push(`${model}.${field} dropped from the form — ${why}`);
+  };
+
+  for (const wf of workflows) {
+    for (const t of wf.transitions) {
+      for (const field of t.post?.stamp ?? []) {
+        consider(wf.subject, field, `${wf.name}'s "${t.action}" stamps it`);
+      }
+    }
+  }
+
+  return { dropped, warnings };
 }
 
 /** The shape every emitter consumes (the `NormalizedField` analogue). */

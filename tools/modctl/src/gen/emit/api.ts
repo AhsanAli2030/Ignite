@@ -47,11 +47,14 @@ import {
   relationStubColumns,
   resolveRelationLabels,
   safeIdent,
+  writeZodLine,
 } from '../fields';
 import type { ListFilters, SummaryShape } from '../list-query';
 import { facetConstName, listFiltersFor, summaryShapeFor } from '../list-query';
+import type { OptionTarget } from '../options';
+import { mountedOptionTargets } from '../options';
 import type { Scope, StorefrontDef, Workflow, WorkflowTransition } from '../workflow';
-import { ruleSummary } from '../workflow';
+import { ruleSummary, transitionFormFields } from '../workflow';
 import { chassisUp, rootUp } from '../zones';
 
 // ---------------------------------------------------------------------------
@@ -338,13 +341,9 @@ function renderEntitySchemaBlock(
   const computed = new Set(entity.computed ?? []);
   const createLines = fields
     .filter((nf) => !computed.has(nf.name))
-    .map((nf) =>
-      nf.type === 'time'
-        ? `${nf.name}: z.string().regex(/^([01]\\d|2[0-3]):[0-5]\\d$/)${nf.optional ? '.nullish()' : ''}`
-        : nf.type === 'date' || nf.type === 'datetime'
-          ? `${nf.name}: z.string()${nf.optional ? '.nullish()' : ''}`
-          : `${fieldRegistry[nf.type].zod(nf)}${optionalOnCreate(nf)}`,
-    );
+    // `writeZodLine` is shared with the workflow transition bodies, so a
+    // column's wire shape is the same whichever form sends it.
+    .map((nf) => `${writeZodLine(nf)}${optionalOnCreate(nf)}`);
 
   // A parent accepts its children inline. OPTIONAL by design: a required array
   // would break every generated form, which does not send one yet. Absent
@@ -1662,9 +1661,36 @@ function renderMachineLiteral(wf: Workflow): string {
   );
 }
 
-function emitWorkflowMachine(def: ModuleDef, wf: Workflow): EmitFile {
+/**
+ * `<Wf><Action>Body` — the wire shape of a transition that needs values, one
+ * per action whose `pre.requireFields` names any.
+ *
+ * The fields are REQUIRED here even when the column itself is nullable: the
+ * transition rejects an empty one anyway, so demanding it in the schema turns a
+ * server round-trip into an inline form error. Same lines the create schema
+ * uses (`writeZodLine`), so the dialog and the record editor send the same
+ * shapes for the same columns.
+ */
+function renderTransitionBodies(wfPascal: string, wf: Workflow, subjectFields: NormalizedField[]): string[] {
+  return wf.transitions.flatMap((t) => {
+    const fields = transitionFormFields(t, subjectFields);
+    if (fields.length === 0) return [];
+    const cls = `${wfPascal}${pascalCase(t.action)}Body`;
+    const lines = fields.map((nf) => `    ${writeZodLine({ ...nf, optional: false })},`);
+    return [
+      `/** ${t.action} — pre.requireFields: ${fields.map((f) => f.name).join(', ')}. */\n` +
+        `export const ${cls} = ${wfPascal}TransitionBody.extend({\n` +
+        `  fields: z.object({\n${lines.join('\n')}\n  }),\n` +
+        `});\n` +
+        `export type ${cls}Dto = z.infer<typeof ${cls}>;`,
+    ];
+  });
+}
+
+function emitWorkflowMachine(def: ModuleDef, wf: Workflow, subjectFields: NormalizedField[]): EmitFile {
   const wfPascal = pascalCase(wf.name);
   const machineVar = `${wf.name}Machine`;
+  const bodies = renderTransitionBodies(wfPascal, wf, subjectFields);
 
   const contents =
     `import { z } from 'zod';\n` +
@@ -1677,6 +1703,7 @@ function emitWorkflowMachine(def: ModuleDef, wf: Workflow): EmitFile {
     `export type ${wfPascal}Action = (typeof ${machineVar}.transitions)[number]['action'];\n\n` +
     `export const ${wfPascal}TransitionBody = z.object({ note: z.string().nullish() });\n` +
     `export type ${wfPascal}TransitionBodyDto = z.infer<typeof ${wfPascal}TransitionBody>;\n\n` +
+    (bodies.length > 0 ? `${bodies.join('\n\n')}\n\n` : '') +
     `/** Guard/effect context — guards see the pre-transition row, effects the\n` +
     ` *  post-transition row; both run inside apply's $transaction (use ctx.tx\n` +
     ` *  for any reads/writes that must be atomic with the transition). */\n` +
@@ -1927,7 +1954,12 @@ function emitWorkflowRules(def: ModuleDef, wf: Workflow, workflows: Workflow[]):
   return { path: `api/src/${def.name}/workflows/${wfKebab}.rules.ts`, contents };
 }
 
-function emitWorkflowController(def: ModuleDef, wf: Workflow, subjectEntity: EntityDef): EmitFile {
+function emitWorkflowController(
+  def: ModuleDef,
+  wf: Workflow,
+  subjectEntity: EntityDef,
+  subjectFields: NormalizedField[],
+): EmitFile {
   const wfPascal = pascalCase(wf.name);
   const wfKebab = kebabCase(wfPascal);
   const serviceVar = wf.name;
@@ -1951,19 +1983,45 @@ function emitWorkflowController(def: ModuleDef, wf: Workflow, subjectEntity: Ent
       ? accessDecorator(detailAccess)
       : accessDecorator(allRoles.join('|'));
 
+  // A transition whose `pre.requireFields` names anything takes those values in
+  // its body and writes them inside `apply`'s transaction — so the dialog that
+  // asks for them is the same call that satisfies the rule demanding them. The
+  // per-action zod object IS the allowlist: no other column is reachable here.
+  const bodySchemas = new Map(
+    wf.transitions
+      .map((t) => [t, transitionFormFields(t, subjectFields)] as const)
+      .filter(([, fields]) => fields.length > 0)
+      .map(([t, fields]) => [t.action, { cls: `${wfPascal}${pascalCase(t.action)}Body`, fields }]),
+  );
+
   const transitionMethods = wf.transitions.map((t) => {
+    const body = bodySchemas.get(t.action);
+    const schema = body ? body.cls : `${wfPascal}TransitionBody`;
+    const patch = body
+      ? `, {\n` +
+        body.fields
+          .map((nf) => `      ${dataFieldKey(nf)}: ${dataValueExpr(nf, dataFieldKey(nf), 'dto.fields')},`)
+          .join('\n') +
+        `\n    }`
+      : '';
     return (
       `  ${accessDecorator(t.roles.join('|'))}\n` +
       `  @Post(':id/transition/${t.action}')\n` +
       `  ${t.action}(\n` +
       `    @Param('id') id: string,\n` +
-      `    @Body(new ZodValidationPipe(${wfPascal}TransitionBody)) dto: ${wfPascal}TransitionBodyDto,\n` +
+      `    @Body(new ZodValidationPipe(${schema})) dto: ${schema}Dto,\n` +
       `    @CurrentUser() user: AuthUser,\n` +
       `  ) {\n` +
-      `    return this.${serviceVar}.apply(id, '${t.action}', user, dto.note);\n` +
+      `    return this.${serviceVar}.apply(id, '${t.action}', user, dto.note${patch});\n` +
       `  }`
     );
   });
+
+  const machineImports = [
+    `${wfPascal}TransitionBody`,
+    `${wfPascal}TransitionBodyDto`,
+    ...[...bodySchemas.values()].flatMap((b) => [b.cls, `${b.cls}Dto`]),
+  ].sort();
 
   const legalMethod =
     `  ${accessDecorator(allRoles.join('|'))}\n` +
@@ -1993,7 +2051,7 @@ function emitWorkflowController(def: ModuleDef, wf: Workflow, subjectEntity: Ent
     `import { AuthUser, CurrentUser } from '${chassisUp('workflows')}common/decorators/current-user.decorator';\n` +
     `import { Roles } from '${chassisUp('workflows')}common/decorators/roles.decorator';\n` +
     `import { ZodValidationPipe } from '${chassisUp('workflows')}common/zod-validation.pipe';\n` +
-    `import { ${wfPascal}TransitionBody, ${wfPascal}TransitionBodyDto } from './${wfKebab}.machine';\n` +
+    `import { ${machineImports.join(', ')} } from './${wfKebab}.machine';\n` +
     `import { ${wfPascal}Service } from './${wfKebab}.service';\n\n` +
     `@Controller('${basePath}')\n` +
     `export class ${wfPascal}Controller {\n` +
@@ -2004,7 +2062,15 @@ function emitWorkflowController(def: ModuleDef, wf: Workflow, subjectEntity: Ent
   return { path: `api/src/${def.name}/workflows/${wfKebab}.controller.ts`, contents };
 }
 
-function emitWorkflowService(def: ModuleDef, wf: Workflow, scopes: Scope[] = []): EmitFile {
+function emitWorkflowService(
+  def: ModuleDef,
+  wf: Workflow,
+  scopes: Scope[] = [],
+  subjectFields: NormalizedField[] = [],
+): EmitFile {
+  // `Prisma` is only referenced by apply's `fields` param, which only exists
+  // when some transition collects values.
+  const takesFields = wf.transitions.some((t) => transitionFormFields(t, subjectFields).length > 0);
   const scope = scopeFor(wf.subject, scopes);
   const wfPascal = pascalCase(wf.name);
   const wfKebab = kebabCase(wfPascal);
@@ -2031,7 +2097,7 @@ function emitWorkflowService(def: ModuleDef, wf: Workflow, scopes: Scope[] = [])
 
   const importLines = [
     `import { ConflictException, ${scope ? 'ForbiddenException, ' : ''}Injectable, NotFoundException } from '@nestjs/common';`,
-    `import type { ${wf.subject} } from '@prisma/client';`,
+    `import type { ${wf.subject}${takesFields ? ', Prisma' : ''} } from '@prisma/client';`,
     `import type { AuthUser } from '${chassisUp('workflows')}common/decorators/current-user.decorator';`,
     `import { PrismaService } from '${chassisUp('workflows')}prisma/prisma.service';`,
     `import { ${machineVar} } from './${wfKebab}.machine';`,
@@ -2063,10 +2129,20 @@ function emitWorkflowService(def: ModuleDef, wf: Workflow, scopes: Scope[] = [])
         `    if (row.${scope.fk} !== principal.id) throw new NotFoundException('${wf.subject} not found');\n` +
         `  }\n\n`
       : '') +
-    `  async apply(id: string, action: ${wfPascal}Action, actor: AuthUser, note?: string | null): Promise<${wf.subject}> {\n` +
+    `  /** \`fields\` are the values a transition's own dialog collected — see the\n` +
+    `   *  controller's per-action body schema, which is their allowlist. Written\n` +
+    `   *  INSIDE this transaction and before the pre-rules, so a rule that demands\n` +
+    `   *  a value is satisfied by the same call that supplies it. */\n` +
+    `  async apply(\n` +
+    `    id: string,\n` +
+    `    action: ${wfPascal}Action,\n` +
+    `    actor: AuthUser,\n` +
+    `    note?: string | null,\n` +
+    (takesFields ? `    fields?: Prisma.${wf.subject}UncheckedUpdateInput,\n` : '') +
+    `  ): Promise<${wf.subject}> {\n` +
     `    const t = ${machineVar}.transitions.find((x) => x.action === action)!;\n` +
     `    return this.prisma.$transaction(async (tx) => {\n` +
-    `      const row = await tx.${accessor}.findUnique({ where: { id } });\n` +
+    `      ${takesFields ? 'let' : 'const'} row = await tx.${accessor}.findUnique({ where: { id } });\n` +
     `      if (!row) throw new NotFoundException('${wf.subject} not found');\n` +
     (scope
       ? `      // Ownership is re-checked here, not just on the CRUD routes: a\n` +
@@ -2078,6 +2154,12 @@ function emitWorkflowService(def: ModuleDef, wf: Workflow, scopes: Scope[] = [])
     wf.subject +
     '`);\n' +
     `      }\n` +
+    (takesFields
+      ? `      if (fields) {\n` +
+        `        await tx.${accessor}.update({ where: { id }, data: fields });\n` +
+        `        row = (await tx.${accessor}.findUnique({ where: { id } }))!;\n` +
+        `      }\n`
+      : '') +
     `      const ctx: ${wfPascal}Ctx = { tx, row, from: row.state, to: t.to, action, actor, note };\n` +
     `      // Fixed order: compiled rules, then the [owned] English half.\n` +
     `      await preRules[action]?.(ctx);\n` +
@@ -2138,11 +2220,103 @@ function emitWorkflowService(def: ModuleDef, wf: Workflow, scopes: Scope[] = [])
 // own import-free `@Module({...})`.
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// <module>-options.controller.ts — the combobox option sources.
+// One route per model this module's forms pick from, mounted regardless of the
+// target's `expose` and regardless of which schema it lives in. See
+// `../options.ts` for why this is not the target's own list route.
+// ---------------------------------------------------------------------------
+
+/** The shared query, emitted once per module as a file-local helper rather
+ *  than inlined per route — the route bodies are then one line each. */
+function renderOptionPicker(): string {
+  return (
+    `/** Structural view of a Prisma delegate — the one call this file makes.\n` +
+    ` *  \`any\` is deliberate: every delegate's \`findMany\` is generically typed to\n` +
+    ` *  its own model, and no shared nominal type spans them. */\n` +
+    `type OptionDelegate = { findMany: (args: any) => Promise<any[]> };\n\n` +
+    `const TAKE = 20;\n\n` +
+    `async function pick(\n` +
+    `  delegate: OptionDelegate,\n` +
+    `  labelFields: string[],\n` +
+    `  q?: string,\n` +
+    `  ids?: string,\n` +
+    `): Promise<{ value: string; label: string }[]> {\n` +
+    `  const select = Object.fromEntries([['id', true], ...labelFields.map((f) => [f, true])]);\n` +
+    `  const rows: Record<string, unknown>[] = await delegate.findMany({\n` +
+    `    where: q ? { OR: labelFields.map((f) => ({ [f]: { contains: q } })) } : {},\n` +
+    `    select,\n` +
+    `    orderBy: { [labelFields[0]]: 'asc' },\n` +
+    `    take: TAKE,\n` +
+    `  });\n` +
+    `  // Rows the caller already holds that this page did not reach. Without them a\n` +
+    `  // picker reads as unset the moment its own value sorts past TAKE — and an\n` +
+    `  // edit form that looks empty is an edit form that gets cleared.\n` +
+    `  const pinned = (ids ?? '')\n` +
+    `    .split(',')\n` +
+    `    .map((s) => s.trim())\n` +
+    `    .filter(Boolean)\n` +
+    `    .filter((id) => !rows.some((r) => r.id === id));\n` +
+    `  if (pinned.length > 0) {\n` +
+    `    rows.unshift(...(await delegate.findMany({ where: { id: { in: pinned } }, select })));\n` +
+    `  }\n` +
+    `  return rows.map((r) => ({\n` +
+    `    value: String(r.id),\n` +
+    `    label: labelFields.map((f) => r[f]).filter((v) => v != null && v !== '').join(' ') || String(r.id),\n` +
+    `  }));\n` +
+    `}`
+  );
+}
+
+function emitOptionsController(def: ModuleDef, targets: OptionTarget[]): EmitFile {
+  const cls = `${pascalCase(def.name)}OptionsController`;
+  const needsPublic = targets.some((t) => t.access === 'public');
+  const needsRoles = targets.some((t) => t.access !== 'public');
+
+  const importLines = [`import { Controller, Get, Query } from '@nestjs/common';`];
+  if (needsPublic) importLines.push(`import { Public } from '${chassisUp()}common/decorators/public.decorator';`);
+  if (needsRoles) importLines.push(`import { Roles } from '${chassisUp()}common/decorators/roles.decorator';`);
+  importLines.push(`import { PrismaService } from '${chassisUp()}prisma/prisma.service';`);
+
+  const methods = targets.map((t) => {
+    const labels = `[${t.labelFields.map((f) => `'${f}'`).join(', ')}]`;
+    return (
+      `  /** ${t.model} picker — labelled by ${t.labelFields.join(' + ')}. */\n` +
+      `  ${accessDecorator(t.access)}\n` +
+      `  @Get('${t.segment}')\n` +
+      `  ${t.varName}(@Query('q') q?: string, @Query('ids') ids?: string) {\n` +
+      `    return pick(this.prisma.${t.varName}, ${labels}, q, ids);\n` +
+      `  }`
+    );
+  });
+
+  const contents =
+    `${importLines.join('\n')}\n\n` +
+    `${renderOptionPicker()}\n\n` +
+    `/**\n` +
+    ` * Combobox option sources for this module's forms — \`{ value, label }[]\` and\n` +
+    ` * nothing else. \`?q=\` searches the label columns server-side (so a picker can\n` +
+    ` * reach past the first page); \`?ids=\` pins rows the caller already selected.\n` +
+    ` *\n` +
+    ` * Mounted for EVERY target, including \`expose:'none'\` models and models from\n` +
+    ` * another module's schema — a form needs candidates whether or not the target\n` +
+    ` * has CRUD of its own.\n` +
+    ` */\n` +
+    `@Controller('${def.name}/options')\n` +
+    `export class ${cls} {\n` +
+    `  constructor(private prisma: PrismaService) {}\n\n` +
+    `${methods.join('\n\n')}\n` +
+    `}\n`;
+
+  return { path: `api/src/${def.name}/${def.name}-options.controller.ts`, contents };
+}
+
 function emitModule(
   def: ModuleDef,
   exposedEntities: EntityDef[],
   workflows: Workflow[],
   hasStorefront = false,
+  hasOptions = false,
 ): EmitFile {
   const importLines = exposedEntities.flatMap((entity) => {
     const model = entity.model;
@@ -2174,6 +2348,9 @@ function emitModule(
     // AuthService is injected by the checkout service (registration).
     importLines.push(`import { AuthModule } from '../auth/auth.module';`);
   }
+  const optionsCls = `${pascalCase(def.name)}OptionsController`;
+  if (hasOptions) importLines.push(`import { ${optionsCls} } from './${def.name}-options.controller';`);
+
   // The [owned] custom/ module is always present and always imported, so
   // bespoke controllers/providers are wired the moment they're written.
   const customModuleCls = `${pascalCase(def.name)}CustomModule`;
@@ -2182,7 +2359,11 @@ function emitModule(
   const classNames = [...exposedEntities.map((e) => e.model), ...workflows.map((wf) => pascalCase(wf.name))];
   const publicNames = publicEntities.map((e) => `${e.model}Public`);
   const all = [...classNames, ...publicNames, ...(hasStorefront ? ['Checkout'] : [])];
-  const controllers = [...all.map((n) => `${n}Controller`), ...(hasStorefront ? ['ShopFilesController'] : [])].join(', ');
+  const controllers = [
+    ...all.map((n) => `${n}Controller`),
+    ...(hasStorefront ? ['ShopFilesController'] : []),
+    ...(hasOptions ? [optionsCls] : []),
+  ].join(', ');
   const providers = all.map((n) => `${n}Service`).join(', ');
   const moduleClass = `${pascalCase(def.name)}Module`;
 
@@ -2396,14 +2577,16 @@ export function emitApi(
 ): EmitFile[] {
   const entities = normalizeEntities(def);
   const exposed = entities.filter(({ entity }) => entity.expose !== 'none');
+  const optionTargets = mountedOptionTargets(def, workflows);
 
   const files: EmitFile[] = [
     emitZodValidationPipe(),
     emitPagination(),
     emitTxType(),
-    emitModule(def, exposed.map(({ entity }) => entity), workflows, !!storefront),
+    emitModule(def, exposed.map(({ entity }) => entity), workflows, !!storefront, optionTargets.length > 0),
     emitSchema(def, entities, workflows, scopes, !!storefront),
   ];
+  if (optionTargets.length > 0) files.push(emitOptionsController(def, optionTargets));
 
   if (storefront) {
     files.push(...emitCheckout(def, storefront));
@@ -2465,10 +2648,11 @@ export function emitApi(
   // Workflow surface, after the entity pairs, in declaration order.
   for (const wf of workflows) {
     const subjectEntity = def.entities.find((e) => e.model === wf.subject)!;
-    files.push(emitWorkflowMachine(def, wf));
+    const subjectFields = entities.find(({ entity }) => entity.model === wf.subject)!.fields;
+    files.push(emitWorkflowMachine(def, wf, subjectFields));
     files.push(emitWorkflowRules(def, wf, workflows));
-    files.push(emitWorkflowController(def, wf, subjectEntity));
-    files.push(emitWorkflowService(def, wf, scopes));
+    files.push(emitWorkflowController(def, wf, subjectEntity, subjectFields));
+    files.push(emitWorkflowService(def, wf, scopes, subjectFields));
   }
 
   return files;

@@ -120,7 +120,7 @@
           "to": "RETURNED",
           "roles": "ADMIN|REVIEWER",
           "pre": {
-            "requireFields": ["contents"]
+            "requireFields": ["contents", "recommendation"]
           },
           "post": {
             "stamp": ["returnedOn"]
@@ -145,8 +145,7 @@
     {
       "entity": "Review",
       "roles": "REVIEWER",
-      "list": ["article", "sentOn", "dueOn", "recommendation"],
-      "form": ["contents", "recommendation"]
+      "list": ["article", "sentOn", "dueOn", "recommendation"]
     },
     {
       "entity": "Article",

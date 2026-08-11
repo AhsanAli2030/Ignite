@@ -321,6 +321,25 @@ export function labelJoinNullable(fields: string[], target: string, fallback = "
     : `${target} ? ${labelJoin(fields, target)} : ${fallback}`;
 }
 
+/**
+ * The zod line for a field in a WRITE schema (create/update, and a workflow
+ * transition's body) — as distinct from a response schema.
+ *
+ * date/datetime/time travel as strings on the wire: that is what a native
+ * `<input type="date">` yields, and it keeps react-hook-form's resolver
+ * generics unified (`z.coerce.date`'s input type ≠ its output type otherwise
+ * breaks them). Everything else is the registry's own line.
+ */
+export function writeZodLine(nf: NormalizedField): string {
+  if (nf.type === 'time') {
+    return `${nf.name}: z.string().regex(/^([01]\\d|2[0-3]):[0-5]\\d$/)${nf.optional ? '.nullish()' : ''}`;
+  }
+  if (nf.type === 'date' || nf.type === 'datetime') {
+    return `${nf.name}: z.string()${nf.optional ? '.nullish()' : ''}`;
+  }
+  return fieldRegistry[nf.type].zod(nf);
+}
+
 /** `normalizeField` over an entity's whole field map, with each relation
  *  field's `relationLabel` resolved against the rest of the def — the entry
  *  point every emitter uses (they must all agree on the label, or the API's

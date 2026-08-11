@@ -102,10 +102,12 @@ import {
   relationStubColumns,
   resolveRelationLabels,
   safeIdent,
+  writeZodLine,
 } from '../fields';
 import { listFiltersFor, listParamProps } from '../list-query';
+import { optionsRoute, optionTargetsFor } from '../options';
 import type { LabelRule, ModulePresentation, Scope, StorefrontDef, UiVariant, View, Workflow } from '../workflow';
-import { ruleSummary } from '../workflow';
+import { machineWrittenFormFields, ruleSummary, transitionFieldRange, transitionFormFields } from '../workflow';
 
 // ---------------------------------------------------------------------------
 // Name-formatting helpers — duplicated from `emit/api.ts` (not imported: see
@@ -216,13 +218,9 @@ function renderEntitySchemaBlock(
   const computed = new Set(entity.computed ?? []);
   const createLines = fields
     .filter((nf) => !computed.has(nf.name))
-    .map((nf) =>
-      nf.type === 'time'
-        ? `${nf.name}: z.string().regex(/^([01]\\d|2[0-3]):[0-5]\\d$/)${nf.optional ? '.nullish()' : ''}`
-        : nf.type === 'date' || nf.type === 'datetime'
-          ? `${nf.name}: z.string()${nf.optional ? '.nullish()' : ''}`
-          : `${fieldRegistry[nf.type].zod(nf)}${optionalOnCreate(nf)}`,
-    );
+    // `writeZodLine` is shared with the workflow transition bodies, so a
+    // column's wire shape is the same whichever form sends it.
+    .map((nf) => `${writeZodLine(nf)}${optionalOnCreate(nf)}`);
   for (const child of children) {
     createLines.push(`${child.as}: z.array(${child.entity}CreateNested).optional()`);
   }
@@ -343,52 +341,11 @@ function emitSchema(
 }
 
 // ---------------------------------------------------------------------------
-// Relation option targets — every distinct model a `ui.form`-listed relation
-// field points at, across every exposed entity. Backs the `use<Model>Options`
-// hook + `<model>OptionsApi` fetcher (see file header's "relation-options
-// gap" note for the `expose:'none'` caveat).
+// Relation option targets — resolved by `../options.ts`, the contract this
+// emitter SHARES with `emit/api.ts` (which mounts the routes fetched here).
+// Deriving the route twice is what used to put a picker on a path nobody
+// served; there is deliberately no local copy of that derivation.
 // ---------------------------------------------------------------------------
-
-interface RelationOptionTarget {
-  model: string;
-  varName: string;
-  /** The target's display column(s) — what a combobox option's `label` shows. */
-  labelFields: string[];
-  /** External target: an existing endpoint already returning `{ label, value }[]`
-   *  (the documented contract for `external.optionsPath`) — fetched as-is, no
-   *  list-endpoint mapping. Unset for internal targets. */
-  optionsPath?: string;
-  /** The target model lives OUTSIDE this def, so `emitSchema` never emits a
-   *  `<Model>Dto` for it (it only walks `def.entities`). Without this flag the
-   *  fetcher below imported a DTO that does not exist — see its own comment. */
-  external: boolean;
-  /** `id` + the label columns: exactly what the relation stub carries in the
-   *  schema and what the options hook reads off each row. */
-  stubColumns: string[];
-}
-
-function collectRelationOptionTargets(entities: NormalizedEntity[]): RelationOptionTarget[] {
-  const seen = new Map<string, RelationOptionTarget>();
-  for (const { entity, fields } of entities) {
-    if (entity.expose === 'none') continue;
-    const formNames = new Set(entity.ui?.form ?? []);
-    for (const nf of fields) {
-      if (nf.type !== 'relation' || !nf.relation) continue;
-      if (!formNames.has(nf.name)) continue;
-      if (!seen.has(nf.relation)) {
-        seen.set(nf.relation, {
-          model: nf.relation,
-          varName: lowerFirst(nf.relation),
-          labelFields: labelFieldsOf(nf),
-          optionsPath: nf.external?.optionsPath,
-          external: nf.external !== undefined,
-          stubColumns: relationStubColumns(nf),
-        });
-      }
-    }
-  }
-  return [...seen.values()];
-}
 
 // ---------------------------------------------------------------------------
 // <name>.api.ts — apiClient wrappers, 1:1 with `api.ts`'s controller routes.
@@ -399,7 +356,7 @@ function collectRelationOptionTargets(entities: NormalizedEntity[]): RelationOpt
 
 function emitApiClient(def: ModuleDef, entities: NormalizedEntity[], workflows: Workflow[]): EmitFile {
   const exposed = entities.filter(({ entity }) => entity.expose !== 'none');
-  const relationTargets = collectRelationOptionTargets(entities);
+  const relationTargets = optionTargetsFor(def, workflows);
   const workflowBySubject = new Map(workflows.map((wf) => [wf.subject, wf]));
 
   const schemaTypes = new Set<string>();
@@ -466,43 +423,19 @@ function emitApiClient(def: ModuleDef, entities: NormalizedEntity[], workflows: 
   }
 
   for (const target of relationTargets) {
-    if (target.optionsPath) {
-      // External target with a dedicated options endpoint: already returns
-      // `{ label, value }[]` (the documented external.optionsPath contract) —
-      // fetched verbatim, no schema type and no mapping involved.
-      blocks.push(
-        `/** Options source for the ${target.model} combobox — an external module's dedicated\n` +
-          ` *  options endpoint (returns \`{ label, value }[]\` directly). */\n` +
-          `export const ${target.varName}OptionsApi = () =>\n` +
-          `  apiClient.get<{ label: string; value: string }[]>('${target.optionsPath}');`,
-      );
-      continue;
-    }
-    const path = `/${basePath(def, target.model)}`;
-    // An EXTERNAL target has no `<Model>Dto`: `emitSchema` only walks
-    // `def.entities`, and an external target is by definition not one. Type the
-    // row inline off the stub columns instead — the same `{ id, ...labels }`
-    // shape the schema's relation stub and the API's `select` already use, and
-    // the only fields the options hook below reads.
-    const row = target.external
-      ? `{ ${target.stubColumns.map((c) => `${c}: string`).join('; ')} }`
-      : `${target.model}Dto`;
-    if (!target.external) schemaTypes.add(`${target.model}Dto`);
+    const path = optionsRoute(def, target);
+    const source = target.optionsPath
+      ? `an authored module's own options endpoint (\`external.optionsPath\`)`
+      : `this module's generated options route`;
     blocks.push(
       `/**\n` +
-        ` * Options source for the ${target.model} combobox — the generic list endpoint at the\n` +
-        ` * conventional path. NOTE: ${
-          target.external
-            ? `${target.model} lives outside this module, so this module never mounts that\n` +
-              ` * route — it 404s until \`external.optionsPath\` names a real one.`
-            : `if ${target.model} is \`expose:'none'\` it has no controller\n` +
-              ` * (see \`api.ts\`'s \`emitApi\`'s own \`exposed\` filter), so this 404s until it's exposed\n` +
-              ` * (at least \`readonly\`) or a dedicated options endpoint is added — see this task's\n` +
-              ` * report for the full note.`
-        }\n` +
+        ` * Options source for the ${target.model} combobox — ${source},\n` +
+        ` * returning \`{ value, label }[]\` directly. \`q\` searches the label column(s)\n` +
+        ` * server-side; \`ids\` pins rows the form already holds so an edit dialog can\n` +
+        ` * always resolve its current selection.\n` +
         ` */\n` +
-        `export const ${target.varName}OptionsApi = (params: { page?: number; limit?: number } = {}) =>\n` +
-        `  apiClient.get<PaginatedResponse<${row}>>('${path}', { params: strParams(params) });`,
+        `export const ${target.varName}OptionsApi = (params: { q?: string; ids?: string } = {}) =>\n` +
+        `  apiClient.get<{ value: string; label: string }[]>('${path}', { params: strParams(params) });`,
     );
   }
 
@@ -514,7 +447,13 @@ function emitApiClient(def: ModuleDef, entities: NormalizedEntity[], workflows: 
     blocks.push(
       `/** ${wf.name} workflow — transition/legal/history endpoints (generated ${wfPascal}Controller). */\n` +
         `export const ${wf.name}Api = {\n` +
-        `  transition: (id: string, action: ${wfPascal}Action, body: { note?: string | null } = {}) =>\n` +
+        `  /** \`fields\` are the values the transition's own dialog collected; the\n` +
+        `   *  API's per-action body schema is what limits which are accepted. */\n` +
+        `  transition: (\n` +
+        `    id: string,\n` +
+        `    action: ${wfPascal}Action,\n` +
+        `    body: { note?: string | null; fields?: Record<string, unknown> } = {},\n` +
+        `  ) =>\n` +
         '    apiClient.post<' + wf.subject + 'Dto>(`' + path + '/${id}/transition/${action}`, body),\n' +
         `  legal: (id: string) =>\n` +
         '    apiClient.get<{ action: ' + wfPascal + 'Action; to: ' + wfPascal + 'State }[]>(`' + path + '/${id}/transitions`),\n' +
@@ -558,7 +497,7 @@ function emitApiClient(def: ModuleDef, entities: NormalizedEntity[], workflows: 
 
 function emitHooks(def: ModuleDef, entities: NormalizedEntity[], workflows: Workflow[]): EmitFile {
   const exposed = entities.filter(({ entity }) => entity.expose !== 'none');
-  const relationTargets = collectRelationOptionTargets(entities);
+  const relationTargets = optionTargetsFor(def, workflows);
   const workflowBySubject = new Map(workflows.map((wf) => [wf.subject, wf]));
 
   const apiNames = new Set<string>();
@@ -658,25 +597,17 @@ function emitHooks(def: ModuleDef, entities: NormalizedEntity[], workflows: Work
   for (const target of relationTargets) {
     apiNames.add(`${target.varName}OptionsApi`);
     blocks.push(
-      target.optionsPath
-        ? // External options endpoint already returns `{ label, value }[]`.
-          `export function use${target.model}Options() {\n` +
-            `  return useQuery({\n` +
-            `    queryKey: ['${def.name}', '${target.varName}', 'options'],\n` +
-            `    queryFn: () => ${target.varName}OptionsApi(),\n` +
-            `    staleTime: 60_000,\n` +
-            `  });\n` +
-            `}`
-        : `export function use${target.model}Options() {\n` +
-            `  return useQuery({\n` +
-            `    queryKey: ['${def.name}', '${target.varName}', 'options'],\n` +
-            `    queryFn: async () => {\n` +
-            `      const res = await ${target.varName}OptionsApi({ limit: 100 });\n` +
-            `      return res.data.map((row) => ({ value: row.id, label: ${labelJoin(target.labelFields, 'row')} }));\n` +
-            `    },\n` +
-            `    staleTime: 60_000,\n` +
-            `  });\n` +
-            `}`,
+      `/** ${target.model} combobox options. \`q\` is the picker's search box (already\n` +
+        ` *  debounced by the caller); \`ids\` is the value the form currently holds, so\n` +
+        ` *  the selected row comes back even when it sorts outside the first page. */\n` +
+        `export function use${target.model}Options(q = '', ids = '') {\n` +
+        `  return useQuery({\n` +
+        `    queryKey: ['${def.name}', '${target.varName}', 'options', q, ids],\n` +
+        `    queryFn: () => ${target.varName}OptionsApi({ q, ids }),\n` +
+        `    placeholderData: keepPreviousData,\n` +
+        `    staleTime: 60_000,\n` +
+        `  });\n` +
+        `}`,
     );
   }
 
@@ -690,8 +621,12 @@ function emitHooks(def: ModuleDef, entities: NormalizedEntity[], workflows: Work
       `export function use${wfPascal}Transition() {\n` +
         `  const qc = useQueryClient();\n` +
         `  return useMutation({\n` +
-        `    mutationFn: (v: { id: string; action: ${wfPascal}Action; note?: string | null }) =>\n` +
-        `      ${wf.name}Api.transition(v.id, v.action, { note: v.note }),\n` +
+        `    mutationFn: (v: {\n` +
+        `      id: string;\n` +
+        `      action: ${wfPascal}Action;\n` +
+        `      note?: string | null;\n` +
+        `      fields?: Record<string, unknown>;\n` +
+        `    }) => ${wf.name}Api.transition(v.id, v.action, { note: v.note, fields: v.fields }),\n` +
         `    onSuccess: () => {\n` +
         `      qc.invalidateQueries({ queryKey: ['${def.name}', '${lowerFirst(wf.subject)}'] });\n` +
         `      qc.invalidateQueries({ queryKey: ['${def.name}', '${wf.name}'] });\n` +
@@ -719,7 +654,9 @@ function emitHooks(def: ModuleDef, entities: NormalizedEntity[], workflows: Work
     );
   }
 
-  const anyList = exposed.some(({ entity }) => hasOp(entity, 'list'));
+  // Option hooks keep the previous page while a search is in flight, so the
+  // picker's list doesn't blank out between keystrokes.
+  const anyList = exposed.some(({ entity }) => hasOp(entity, 'list')) || relationTargets.length > 0;
   const rqImports = [...(anyList ? ['keepPreviousData'] : []), 'useMutation', 'useQuery', 'useQueryClient'];
   const importLines = [`import { ${rqImports.join(', ')} } from '@tanstack/react-query';`];
   importLines.push(`import { ${[...apiNames].sort().join(', ')} } from './${def.name}.api';`);
@@ -744,11 +681,22 @@ function emitHooks(def: ModuleDef, entities: NormalizedEntity[], workflows: Work
 // duplicating rather than sharing small helpers).
 // ---------------------------------------------------------------------------
 
-function anyMoneyFieldInUi(entities: NormalizedEntity[]): boolean {
-  return entities.some(({ entity, fields }) => {
+function anyMoneyFieldInUi(entities: NormalizedEntity[], workflows: Workflow[] = []): boolean {
+  const inEntityUi = entities.some(({ entity, fields }) => {
     if (entity.expose === 'none') return false;
     const names = new Set([...(entity.ui?.list ?? []), ...(entity.ui?.form ?? [])]);
     return fields.some((f) => f.type === 'money' && names.has(f.name));
+  });
+  if (inEntityUi) return true;
+  // A transition dialog renders controls too — uber collects `actualFareCents`
+  // on `complete`. Without this a module whose only money control is a
+  // transition field would import a `../money` nobody emitted.
+  return workflows.some((wf) => {
+    const subject = entities.find(({ entity }) => entity.model === wf.subject);
+    if (!subject) return false;
+    return wf.transitions.some((t) =>
+      transitionFormFields(t, subject.fields).some((nf) => nf.type === 'money'),
+    );
   });
 }
 
@@ -1229,20 +1177,60 @@ function defaultLiteral(nf: NormalizedField): string {
  * `items.0.quantity`, which must be an emitted TEMPLATE LITERAL because the
  * index is a runtime value: `name={`items.${index}.quantity`}`.
  */
-function formFieldName(nf: NormalizedField, arrayName?: string): string {
+function formFieldName(nf: NormalizedField, arrayName?: string, namePrefix = ''): string {
   const key = dataFieldKey(nf);
-  return arrayName === undefined ? `"${key}"` : '{`' + arrayName + '.${index}.' + key + '`}';
+  return arrayName === undefined ? `"${namePrefix}${key}"` : '{`' + arrayName + '.${index}.' + key + '`}';
 }
 
-function renderFormFieldBlock(nf: NormalizedField, arrayName?: string): string {
+/** The knobs a control needs beyond its field. All optional; the entity form
+ *  passes `fallbackExpr`, a repeater row passes `arrayName`, and a workflow
+ *  transition dialog passes `namePrefix` (its values live under `fields.`). */
+interface ControlOpts {
+  /** Repeater path — makes the name a runtime template `rows.${index}.key`. */
+  arrayName?: string;
+  /** Relations: expression for the current row's display label. */
+  fallbackExpr?: string;
+  /** Literal prefix on the react-hook-form path, e.g. `fields.`. */
+  namePrefix?: string;
+  /** `int` only: an expression yielding `{ min?, max? }`, spread onto the input
+   *  so a `pre.range` bound is enforced by the control, not only by the API. */
+  rangeExpr?: string;
+  /** Override the derived requiredness — a transition field is required by the
+   *  transition even when the column itself is nullable. */
+  required?: boolean;
+}
+
+/** The expression for a relation control's `fallbackLabel`: the display name
+ *  off the relation stub the response already nests (`review?.reviewer?.name`).
+ *  Undefined for anything that isn't a relation. */
+function relationFallbackExpr(nf: NormalizedField, entityVar: string): string | undefined {
+  if (nf.type !== 'relation' || !nf.relation) return undefined;
+  return labelJoinNullable(labelFieldsOf(nf), `${entityVar}?.${nf.name}`, "''");
+}
+
+/**
+ * One control. `fallbackExpr` (relations only) is an expression yielding the
+ * CURRENT row's display label — the relation stub the response already nests.
+ * The picker shows it while its options are in flight, so an edit dialog never
+ * renders a populated field as "Select …".
+ */
+function renderFormFieldBlock(nf: NormalizedField, opts: ControlOpts = {}): string {
+  const { arrayName, fallbackExpr, namePrefix = '', rangeExpr } = opts;
   const fieldLabel = label(nf.name);
+  // A field the schema will reject as empty says so BEFORE it is submitted. A
+  // DB default doesn't count: the column fills itself when the form omits it.
+  // (A boolean's own label is left alone — a switch is answered either way.)
+  const required = opts.required ?? (!nf.optional && nf.default === undefined);
+  const labelMarkup = required
+    ? `${fieldLabel}<span className="text-destructive ml-1">*</span>`
+    : fieldLabel;
 
   switch (nf.type) {
     case 'string':
       return (
-        `              <FormField control={form.control} name=${formFieldName(nf, arrayName)} render={({ field }) => (\n` +
+        `              <FormField control={form.control} name=${formFieldName(nf, arrayName, namePrefix)} render={({ field }) => (\n` +
         `                <FormItem>\n` +
-        `                  <FormLabel>${fieldLabel}</FormLabel>\n` +
+        `                  <FormLabel>${labelMarkup}</FormLabel>\n` +
         `                  <FormControl><Input {...field} value={field.value ?? ''} /></FormControl>\n` +
         `                  <FormMessage />\n` +
         `                </FormItem>\n` +
@@ -1250,9 +1238,9 @@ function renderFormFieldBlock(nf: NormalizedField, arrayName?: string): string {
       );
     case 'text':
       return (
-        `              <FormField control={form.control} name=${formFieldName(nf, arrayName)} render={({ field }) => (\n` +
+        `              <FormField control={form.control} name=${formFieldName(nf, arrayName, namePrefix)} render={({ field }) => (\n` +
         `                <FormItem className="col-span-2">\n` +
-        `                  <FormLabel>${fieldLabel}</FormLabel>\n` +
+        `                  <FormLabel>${labelMarkup}</FormLabel>\n` +
         `                  <FormControl><Textarea {...field} value={field.value ?? ''} /></FormControl>\n` +
         `                  <FormMessage />\n` +
         `                </FormItem>\n` +
@@ -1260,11 +1248,11 @@ function renderFormFieldBlock(nf: NormalizedField, arrayName?: string): string {
       );
     case 'int':
       return (
-        `              <FormField control={form.control} name=${formFieldName(nf, arrayName)} render={({ field }) => (\n` +
+        `              <FormField control={form.control} name=${formFieldName(nf, arrayName, namePrefix)} render={({ field }) => (\n` +
         `                <FormItem>\n` +
-        `                  <FormLabel>${fieldLabel}</FormLabel>\n` +
+        `                  <FormLabel>${labelMarkup}</FormLabel>\n` +
         `                  <FormControl>\n` +
-        `                    <Input type="number" {...field} value={field.value ?? ''} onChange={(e) => field.onChange(Number(e.target.value))} />\n` +
+        `                    <Input type="number"${rangeExpr ? ` {...(${rangeExpr})}` : ''} {...field} value={field.value ?? ''} onChange={(e) => field.onChange(Number(e.target.value))} />\n` +
         `                  </FormControl>\n` +
         `                  <FormMessage />\n` +
         `                </FormItem>\n` +
@@ -1272,9 +1260,9 @@ function renderFormFieldBlock(nf: NormalizedField, arrayName?: string): string {
       );
     case 'money':
       return (
-        `              <FormField control={form.control} name=${formFieldName(nf, arrayName)} render={({ field }) => (\n` +
+        `              <FormField control={form.control} name=${formFieldName(nf, arrayName, namePrefix)} render={({ field }) => (\n` +
         `                <FormItem>\n` +
-        `                  <FormLabel>${fieldLabel}</FormLabel>\n` +
+        `                  <FormLabel>${labelMarkup}</FormLabel>\n` +
         `                  <FormControl>\n` +
         `                    <MoneyInput value={field.value ?? 0} onChange={field.onChange} onBlur={field.onBlur} name={field.name} />\n` +
         `                  </FormControl>\n` +
@@ -1284,7 +1272,7 @@ function renderFormFieldBlock(nf: NormalizedField, arrayName?: string): string {
       );
     case 'boolean':
       return (
-        `              <FormField control={form.control} name=${formFieldName(nf, arrayName)} render={({ field }) => (\n` +
+        `              <FormField control={form.control} name=${formFieldName(nf, arrayName, namePrefix)} render={({ field }) => (\n` +
         `                <FormItem className="col-span-2 flex flex-row items-center justify-between rounded-md border p-3">\n` +
         `                  <FormLabel className="!mt-0">${fieldLabel}</FormLabel>\n` +
         `                  <FormControl><Switch checked={field.value ?? false} onCheckedChange={field.onChange} /></FormControl>\n` +
@@ -1293,9 +1281,9 @@ function renderFormFieldBlock(nf: NormalizedField, arrayName?: string): string {
       );
     case 'date':
       return (
-        `              <FormField control={form.control} name=${formFieldName(nf, arrayName)} render={({ field }) => (\n` +
+        `              <FormField control={form.control} name=${formFieldName(nf, arrayName, namePrefix)} render={({ field }) => (\n` +
         `                <FormItem>\n` +
-        `                  <FormLabel>${fieldLabel}</FormLabel>\n` +
+        `                  <FormLabel>${labelMarkup}</FormLabel>\n` +
         `                  <FormControl><Input type="date" {...field} value={field.value ?? ''} /></FormControl>\n` +
         `                  <FormMessage />\n` +
         `                </FormItem>\n` +
@@ -1303,9 +1291,9 @@ function renderFormFieldBlock(nf: NormalizedField, arrayName?: string): string {
       );
     case 'datetime':
       return (
-        `              <FormField control={form.control} name=${formFieldName(nf, arrayName)} render={({ field }) => (\n` +
+        `              <FormField control={form.control} name=${formFieldName(nf, arrayName, namePrefix)} render={({ field }) => (\n` +
         `                <FormItem>\n` +
-        `                  <FormLabel>${fieldLabel}</FormLabel>\n` +
+        `                  <FormLabel>${labelMarkup}</FormLabel>\n` +
         `                  <FormControl><Input type="datetime-local" {...field} value={field.value ?? ''} /></FormControl>\n` +
         `                  <FormMessage />\n` +
         `                </FormItem>\n` +
@@ -1313,9 +1301,9 @@ function renderFormFieldBlock(nf: NormalizedField, arrayName?: string): string {
       );
     case 'time':
       return (
-        `              <FormField control={form.control} name=${formFieldName(nf, arrayName)} render={({ field }) => (\n` +
+        `              <FormField control={form.control} name=${formFieldName(nf, arrayName, namePrefix)} render={({ field }) => (\n` +
         `                <FormItem>\n` +
-        `                  <FormLabel>${fieldLabel}</FormLabel>\n` +
+        `                  <FormLabel>${labelMarkup}</FormLabel>\n` +
         `                  <FormControl><Input type="time" {...field} value={field.value ?? ''} /></FormControl>\n` +
         `                  <FormMessage />\n` +
         `                </FormItem>\n` +
@@ -1330,10 +1318,13 @@ function renderFormFieldBlock(nf: NormalizedField, arrayName?: string): string {
         )
         .join('\n');
       return (
-        `              <FormField control={form.control} name=${formFieldName(nf, arrayName)} render={({ field }) => (\n` +
+        `              <FormField control={form.control} name=${formFieldName(nf, arrayName, namePrefix)} render={({ field }) => (\n` +
         `                <FormItem>\n` +
-        `                  <FormLabel>${fieldLabel}</FormLabel>\n` +
-        `                  <Select onValueChange={field.onChange} value={field.value}>\n` +
+        `                  <FormLabel>${labelMarkup}</FormLabel>\n` +
+        // `?? undefined`, not a bare pass-through: a nullish enum (a transition
+        // field, which is optional in the shared body shape) would otherwise
+        // hand `null` to a `value: string | undefined` prop.
+        `                  <Select onValueChange={field.onChange} value={field.value ?? undefined}>\n` +
         `                    <FormControl><SelectTrigger><SelectValue placeholder="Select ${fieldLabel.toLowerCase()}…" /></SelectTrigger></FormControl>\n` +
         `                    <SelectContent>\n${items}\n                    </SelectContent>\n` +
         `                  </Select>\n` +
@@ -1343,16 +1334,21 @@ function renderFormFieldBlock(nf: NormalizedField, arrayName?: string): string {
       );
     }
     case 'relation': {
-      const optionsVar = `${lowerFirst(nf.relation ?? '')}Options`;
+      const stem = lowerFirst(nf.relation ?? '');
+      // A row inside a repeater shares the parent's one option query — a search
+      // box per row would mean a query per row, all fetching the same list.
+      const fallback = arrayName === undefined && fallbackExpr ? `\n                    fallbackLabel={${fallbackExpr}}` : '';
       return (
-        `              <FormField control={form.control} name=${formFieldName(nf, arrayName)} render={({ field }) => (\n` +
+        `              <FormField control={form.control} name=${formFieldName(nf, arrayName, namePrefix)} render={({ field }) => (\n` +
         `                <FormItem className="col-span-2">\n` +
-        `                  <FormLabel>${fieldLabel}</FormLabel>\n` +
+        `                  <FormLabel>${labelMarkup}</FormLabel>\n` +
         `                  <Combobox\n` +
         `                    className="w-full"\n` +
         `                    value={field.value ?? ''}\n` +
         `                    onValueChange={field.onChange}\n` +
-        `                    options={${optionsVar}}\n` +
+        `                    options={${stem}Options}\n` +
+        `                    onSearchChange={set${nf.relation}Query}\n` +
+        `                    loading={${stem}Loading}${fallback}\n` +
         `                    placeholder="Select ${fieldLabel.toLowerCase()}…"\n` +
         `                  />\n` +
         `                  <FormMessage />\n` +
@@ -1366,9 +1362,9 @@ function renderFormFieldBlock(nf: NormalizedField, arrayName?: string): string {
       // hands back a key, so the entity's write payload stays ordinary JSON.
       const control = nf.type === 'image' ? 'ImageField' : 'FileField';
       return (
-        `              <FormField control={form.control} name=${formFieldName(nf, arrayName)} render={({ field }) => (\n` +
+        `              <FormField control={form.control} name=${formFieldName(nf, arrayName, namePrefix)} render={({ field }) => (\n` +
         `                <FormItem className="col-span-2">\n` +
-        `                  <FormLabel>${fieldLabel}</FormLabel>\n` +
+        `                  <FormLabel>${labelMarkup}</FormLabel>\n` +
         `                  <FormControl>\n` +
         `                    <${control} value={field.value ?? ''} onChange={field.onChange} />\n` +
         `                  </FormControl>\n` +
@@ -1418,7 +1414,7 @@ function renderLineItemsBlock(def: ModuleDef, child: ChildDef, labels: Map<strin
 
 /** A row field is the standard block, re-indented for its deeper nesting. */
 function renderLineRowField(nf: NormalizedField, arrayName: string): string {
-  return renderFormFieldBlock(nf, arrayName)
+  return renderFormFieldBlock(nf, { arrayName })
     .split('\n')
     .map((line) => `      ${line}`)
     .join('\n');
@@ -1430,6 +1426,7 @@ function emitForm(
   fields: NormalizedField[],
   formVariants: UiVariant[] = [],
   children: ChildDef[] = [],
+  machineWritten: Set<string> = new Set(),
 ): EmitFile {
   const model = entity.model;
   const hasFormVariants = formVariants.length > 0;
@@ -1440,7 +1437,13 @@ function emitForm(
   const displayNoun = label(model).toLowerCase();
 
   const byName = new Map(fields.map((nf) => [nf.name, nf]));
+  // `machineWritten` is dropped even when `ui.form` lists it: a column a
+  // transition stamps, or a scope's owner FK stamped from the caller's own
+  // identity, is not the user's to type. Leaving the control there offers an
+  // edit the next transition silently overwrites (delivery's `pickedUpAt`,
+  // todo's `completedAt`) or invites a client to claim someone else's row.
   const formFields = (entity.ui?.form ?? [])
+    .filter((n) => !machineWritten.has(n))
     .map((n) => byName.get(n))
     .filter((nf): nf is NormalizedField => !!nf);
   const relationFields = formFields.filter((nf) => nf.type === 'relation' && nf.relation);
@@ -1473,7 +1476,7 @@ function emitForm(
   // fields still submit their toForm defaults, so the write contract holds.
   const fieldBlocks = formFields
     .map((nf) => {
-      const block = renderFormFieldBlock(nf);
+      const block = renderFormFieldBlock(nf, { fallbackExpr: relationFallbackExpr(nf, entityVar) });
       return hasFormVariants
         ? `              {visibleFields.has('${nf.name}') && (\n${block}\n              )}`
         : block;
@@ -1484,14 +1487,33 @@ function emitForm(
   const childBlocks = children.map((c) => renderLineItemsBlock(def, c, labels)).join('\n\n');
   const allBlocks = [fieldBlocks, childBlocks].filter(Boolean).join('\n\n');
 
-  const optionHookLines = [
-    ...new Set([
-      ...relationFields.map((nf) => nf.relation as string),
-      ...childRelationTargets,
-    ]),
-  ]
-    .sort()
-    .map((target) => `  const { data: ${lowerFirst(target)}Options = [] } = use${target}Options();`);
+  // One search-backed option query per target, shared by every control that
+  // picks from it. `ids` names the values this record already holds — its own
+  // FKs plus its child rows' — so the server returns them however they sort.
+  const optionTargets = [
+    ...new Set([...relationFields.map((nf) => nf.relation as string), ...childRelationTargets]),
+  ].sort();
+  const optionHookLines = optionTargets.flatMap((target) => {
+    const stem = lowerFirst(target);
+    const held = [
+      ...formFields
+        .filter((nf) => nf.type === 'relation' && nf.relation === target)
+        .map((nf) => `${entityVar}?.${dataFieldKey(nf)}`),
+      ...children.flatMap((c) => {
+        const childEntity = def.entities.find((e) => e.model === c.entity) as EntityDef;
+        return normalizeEntityFields(childEntity, labels)
+          .filter((nf) => nf.type === 'relation' && nf.relation === target && nf.name !== c.via)
+          .map((nf) => `...(${entityVar}?.${c.as} ?? []).map((r) => r.${dataFieldKey(nf)})`);
+      }),
+    ];
+    return [
+      `  const [${stem}Query, set${target}Query] = useState('');`,
+      `  const { data: ${stem}Options = [], isFetching: ${stem}Loading } = use${target}Options(`,
+      `    useDebounced(${stem}Query, 250),`,
+      `    [${held.join(', ')}].filter(Boolean).join(','),`,
+      `  );`,
+    ];
+  });
 
   const toFormLines = formFields.map((nf) => {
     const key = dataFieldKey(nf);
@@ -1523,10 +1545,11 @@ function emitForm(
     toFormLines.push(`    ${c.as}: (${entityVar}?.${c.as} ?? []).map((row) => ({ ${picks} })),`);
   }
 
+  const reactImports = [...(hasFormVariants ? ['useMemo'] : []), ...(usesCombobox ? ['useState'] : [])];
   const importLines: string[] = [
     `'use client';`,
     ``,
-    ...(hasFormVariants ? [`import { useMemo } from 'react';`] : []),
+    ...(reactImports.length > 0 ? [`import { ${reactImports.join(', ')} } from 'react';`] : []),
     `import { useForm } from 'react-hook-form';`,
     `import { zodResolver } from '@hookform/resolvers/zod';`,
     `import {\n  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,\n} from '@/components/ui/dialog';`,
@@ -1542,7 +1565,10 @@ function emitForm(
       `import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';`,
     );
   }
-  if (usesCombobox) importLines.push(`import { Combobox } from '@/components/ui/combobox';`);
+  if (usesCombobox) {
+    importLines.push(`import { Combobox } from '@/components/ui/combobox';`);
+    importLines.push(`import { useDebounced } from '@/lib/use-debounced';`);
+  }
   if (usesMoney) importLines.push(`import { MoneyInput } from '../money';`);
   const uploadControls = [
     ...new Set(
@@ -1576,11 +1602,11 @@ function emitForm(
       formVariants
         .map(
           (v) =>
-            `  { roles: [${v.roles.map((r) => `'${r}'`).join(', ')}], fields: [${(v.form ?? []).map((n) => `'${n}'`).join(', ')}] },`,
+            `  { roles: [${v.roles.map((r) => `'${r}'`).join(', ')}], fields: [${(v.form ?? []).filter((n) => !machineWritten.has(n)).map((n) => `'${n}'`).join(', ')}] },`,
         )
         .join('\n') +
       `\n];\n\n` +
-      `const DEFAULT_FORM_FIELDS = [${(entity.ui?.form ?? []).map((n) => `'${n}'`).join(', ')}];\n\n`
+      `const DEFAULT_FORM_FIELDS = [${(entity.ui?.form ?? []).filter((n) => !machineWritten.has(n)).map((n) => `'${n}'`).join(', ')}];\n\n`
     : '';
 
   const variantBody = hasFormVariants
@@ -2100,42 +2126,214 @@ function emitWorkflowActions(def: ModuleDef, wf: Workflow): EmitFile {
   return { path: `web/src/modules/${def.name}/workflows/${wfKebab}-actions.tsx`, contents };
 }
 
-function emitWorkflowTransitionDialog(def: ModuleDef, wf: Workflow): EmitFile {
+/**
+ * `<wf>-transition-dialog.tsx` — the form a transition needs, derived from its
+ * own `pre` rules.
+ *
+ * This used to be a fixed `<Textarea placeholder="Note (optional)…">` for every
+ * action, which was wrong in two directions at once: a `pre.requireNote`
+ * transition labelled its MANDATORY note "optional" and 400'd, and a
+ * `pre.requireFields` transition offered no way at all to supply what it
+ * demanded — the API rejected it and the dialog had no control to fix it with.
+ *
+ * So the fieldset is read off the workflow JSON: `requireFields` becomes real
+ * controls (relations included — uber's `accept` picks a driver right here),
+ * `requireNote` marks the note required and carries its authored message, and
+ * `range` puts min/max on the input. One component serves every action, so the
+ * union of all fields is rendered and `ACTION_FIELDS` decides what shows.
+ */
+function emitWorkflowTransitionDialog(def: ModuleDef, wf: Workflow, subjectFields: NormalizedField[]): EmitFile {
   const wfPascal = pascalCase(wf.name);
   const wfKebab = kebabCase(wfPascal);
   const subjectDto = `${wf.subject}Dto`;
+  const subjectVar = 'row';
   const displayNoun = label(wf.subject).toLowerCase();
+
+  // The union of every transition's fields, in subject-field order so the
+  // dialog's layout is stable across actions.
+  const byAction = new Map(wf.transitions.map((t) => [t.action, transitionFormFields(t, subjectFields)]));
+  const unionNames = new Set([...byAction.values()].flat().map((nf) => nf.name));
+  const union = subjectFields.filter((nf) => unionNames.has(nf.name));
+  const relations = union.filter((nf) => nf.type === 'relation' && nf.relation);
+  const hasFields = union.length > 0;
+  const noteMessages = new Map(
+    wf.transitions
+      .filter((t) => t.pre?.requireNote !== undefined)
+      .map((t) => [t.action, t.pre?.requireNote === true ? 'A note is required' : String(t.pre?.requireNote)]),
+  );
+  const hasRequiredNote = noteMessages.size > 0;
+
+  // `fields.*` — everything optional in the base shape; the action decides what
+  // is actually required (superRefine below), because one schema serves all.
+  const fieldLines = union.map((nf) => `  ${writeZodLine({ ...nf, optional: true })},`);
+
+  // Keyed by the DATA key, not the field name: a relation is authored as
+  // `driver` but its value — in the zod object, the form path and the request
+  // body — is `driverId`. Keying by the authored name looked up a key that was
+  // never there, so every relation field failed "Required" forever.
+  const actionFields = wf.transitions
+    .map((t) => `  ${t.action}: [${(byAction.get(t.action) ?? []).map((nf) => `'${dataFieldKey(nf)}'`).join(', ')}],`)
+    .join('\n');
+  const noteRules = wf.transitions
+    .map((t) => `  ${t.action}: ${noteMessages.has(t.action) ? JSON.stringify(noteMessages.get(t.action)) : 'null'},`)
+    .join('\n');
+
+  const rangeLines = wf.transitions.flatMap((t) =>
+    (byAction.get(t.action) ?? []).flatMap((nf) => {
+      const r = transitionFieldRange(t, nf.name);
+      if (!r) return [];
+      const bounds = [r.min !== undefined ? `min: ${r.min}` : '', r.max !== undefined ? `max: ${r.max}` : '']
+        .filter(Boolean)
+        .join(', ');
+      return [`  '${t.action}.${dataFieldKey(nf)}': { ${bounds} },`];
+    }),
+  );
+
+  const optionLines = relations.flatMap((nf) => {
+    const target = nf.relation as string;
+    const stem = lowerFirst(target);
+    return [
+      `  const [${stem}Query, set${target}Query] = useState('');`,
+      `  const { data: ${stem}Options = [], isFetching: ${stem}Loading } = use${target}Options(`,
+      `    useDebounced(${stem}Query, 250),`,
+      `    ${subjectVar}.${dataFieldKey(nf)} ?? '',`,
+      `  );`,
+    ];
+  });
+
+  const controls = union.map((nf) => {
+    const block = renderFormFieldBlock(nf, {
+      namePrefix: 'fields.',
+      // Required by the TRANSITION, whatever the column allows: `contents` is
+      // `text?` on the model and still mandatory to return a review.
+      required: true,
+      fallbackExpr: relationFallbackExpr(nf, subjectVar),
+      // Per-ACTION, not per-field: the same column can carry different bounds
+      // under two transitions, so the lookup happens at render time.
+      rangeExpr: rangeLines.length > 0 ? 'RANGES[`${action}.' + dataFieldKey(nf) + '`]' : undefined,
+    });
+    return `            {ACTION_FIELDS[action].includes('${dataFieldKey(nf)}') && (\n${block}\n            )}`;
+  });
+
+  const controlImports = new Set<string>();
+  if (union.some((nf) => (['string', 'int', 'money', 'date', 'datetime', 'time'] as const).includes(nf.type as never))) {
+    controlImports.add(`import { Input } from '@/components/ui/input';`);
+  }
+  if (union.some((nf) => nf.type === 'text')) controlImports.add(`import { Textarea } from '@/components/ui/textarea';`);
+  if (union.some((nf) => nf.type === 'boolean')) controlImports.add(`import { Switch } from '@/components/ui/switch';`);
+  if (union.some((nf) => nf.type === 'enum')) {
+    controlImports.add(
+      `import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';`,
+    );
+  }
+  if (union.some((nf) => nf.type === 'money')) controlImports.add(`import { MoneyInput } from '../money';`);
+  if (union.some((nf) => nf.type === 'image' || nf.type === 'file')) {
+    const names = [...new Set(union.filter((nf) => nf.type === 'image' || nf.type === 'file').map((nf) => (nf.type === 'image' ? 'ImageField' : 'FileField')))].sort();
+    controlImports.add(`import { ${names.join(', ')} } from '@/components/form';`);
+  }
+  if (relations.length > 0) {
+    controlImports.add(`import { Combobox } from '@/components/ui/combobox';`);
+    controlImports.add(`import { useDebounced } from '@/lib/use-debounced';`);
+  }
+
+  const hookImports = [
+    `use${wfPascal}Transition`,
+    ...relations.map((nf) => `use${nf.relation}Options`),
+  ].sort();
 
   const contents =
     `'use client';\n\n` +
-    `import { useState } from 'react';\n` +
+    `import { useMemo, useState } from 'react';\n` +
+    `import { useForm } from 'react-hook-form';\n` +
+    `import { zodResolver } from '@hookform/resolvers/zod';\n` +
+    `import { z } from 'zod';\n` +
     `import { toast } from 'sonner';\n` +
+    `import { showErrorToast } from '@/lib/api-error';\n` +
     `import { Button } from '@/components/ui/button';\n` +
     `import {\n  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,\n} from '@/components/ui/dialog';\n` +
+    `import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';\n` +
     `import { Textarea } from '@/components/ui/textarea';\n` +
-    `import { use${wfPascal}Transition } from '../${def.name}.hooks';\n` +
+    [...controlImports].filter((l) => !l.includes('ui/textarea')).sort().join('\n') +
+    ([...controlImports].some((l) => !l.includes('ui/textarea')) ? '\n' : '') +
+    `import { ${hookImports.join(', ')} } from '../${def.name}.hooks';\n` +
     `import { ${wf.name}ActionLabels } from './${wfKebab}.machine';\n` +
     `import type { ${wfPascal}Action, ${wfPascal}State } from './${wfKebab}.machine';\n` +
     `import type { ${subjectDto} } from '../${def.name}.schema';\n\n` +
+    `/** What each action collects — compiled from its \`pre.requireFields\`. */\n` +
+    `const ACTION_FIELDS: Record<${wfPascal}Action, string[]> = {\n${actionFields}\n};\n\n` +
+    `/** Actions whose note is MANDATORY, with the message the API would throw —\n` +
+    ` *  said here instead, before the round trip. \`null\` means optional. */\n` +
+    `const NOTE_REQUIRED: Record<${wfPascal}Action, string | null> = {\n${noteRules}\n};\n\n` +
+    (rangeLines.length > 0
+      ? `/** \`pre.range\` bounds, keyed \`action.field\`. */\n` +
+        `const RANGES: Record<string, { min?: number; max?: number }> = {\n${rangeLines.join('\n')}\n};\n\n`
+      : '') +
+    `const TransitionForm = z.object({\n` +
+    `  note: z.string().nullish(),\n` +
+    (hasFields ? `  fields: z.object({\n${fieldLines.map((l) => `  ${l}`).join('\n')}\n  }),\n` : '') +
+    `});\n` +
+    `type TransitionFormValues = z.infer<typeof TransitionForm>;\n\n` +
     `interface ${wfPascal}TransitionDialogProps {\n` +
-    `  row: ${subjectDto};\n` +
+    `  ${subjectVar}: ${subjectDto};\n` +
     `  action: ${wfPascal}Action;\n` +
     `  to: ${wfPascal}State;\n` +
     `  open: boolean;\n` +
     `  onOpenChange: (open: boolean) => void;\n` +
     `}\n\n` +
-    `export function ${wfPascal}TransitionDialog({ row, action, to, open, onOpenChange }: ${wfPascal}TransitionDialogProps) {\n` +
-    `  const [note, setNote] = useState('');\n` +
-    `  const transition = use${wfPascal}Transition();\n\n` +
-    `  const confirm = async () => {\n` +
+    `export function ${wfPascal}TransitionDialog({ ${subjectVar}, action, to, open, onOpenChange }: ${wfPascal}TransitionDialogProps) {\n` +
+    `  const transition = use${wfPascal}Transition();\n` +
+    (optionLines.length > 0 ? `${optionLines.join('\n')}\n` : '') +
+    `\n` +
+    `  // One schema serves every action, so what is REQUIRED is decided per\n` +
+    `  // action here — the same conditions the API's pre-rules enforce.\n` +
+    `  const schema = useMemo(\n` +
+    `    () =>\n` +
+    `      TransitionForm.superRefine((v, ctx) => {\n` +
+    (hasRequiredNote
+      ? `        const noteMessage = NOTE_REQUIRED[action];\n` +
+        `        if (noteMessage && !v.note?.trim()) {\n` +
+        `          ctx.addIssue({ code: 'custom', path: ['note'], message: noteMessage });\n` +
+        `        }\n`
+      : '') +
+    (hasFields
+      ? `        for (const name of ACTION_FIELDS[action]) {\n` +
+        `          const value = (v.fields as Record<string, unknown>)[name];\n` +
+        `          if (value === undefined || value === null || value === '') {\n` +
+        `            ctx.addIssue({ code: 'custom', path: ['fields', name], message: 'Required' });\n` +
+        `          }\n` +
+        `        }\n`
+      : '') +
+    `      }),\n` +
+    `    [action],\n` +
+    `  );\n\n` +
+    `  const form = useForm<TransitionFormValues>({\n` +
+    `    resolver: zodResolver(schema),\n` +
+    `    defaultValues: toForm(${subjectVar}),\n` +
+    `  });\n\n` +
+    `  const submit = async (values: TransitionFormValues) => {\n` +
     `    try {\n` +
-    `      await transition.mutateAsync({ id: row.id, action, note: note.trim() || null });\n` +
+    (hasFields
+      ? `      // Only the fields THIS action declared — the API's per-action body\n` +
+        `      // schema rejects anything else, and it is the allowlist.\n` +
+        `      const all = (values.fields ?? {}) as Record<string, unknown>;\n` +
+        `      const fields = Object.fromEntries(ACTION_FIELDS[action].map((n) => [n, all[n]]));\n`
+      : '') +
+    `      await transition.mutateAsync({\n` +
+    `        id: ${subjectVar}.id,\n` +
+    `        action,\n` +
+    `        note: values.note?.trim() || null,\n` +
+    (hasFields ? `        ...(ACTION_FIELDS[action].length > 0 && { fields }),\n` : '') +
+    `      });\n` +
     '      toast.success(`${' +
     wf.name +
     'ActionLabels[action]} applied`);\n' +
     `      onOpenChange(false);\n` +
-    `    } catch {\n` +
-    `      toast.error('Could not apply this transition');\n` +
+    `    } catch (e) {\n` +
+    `      // The server's own reason, not a generic one: a guard's refusal is the\n` +
+    `      // only explanation of why this transition is illegal right now, and the\n` +
+    `      // apiClient rejects with the parsed body rather than an Error — which is\n` +
+    `      // exactly the shape showErrorToast knows how to read.\n` +
+    `      showErrorToast(e, 'Could not apply this transition');\n` +
     `    }\n` +
     `  };\n\n` +
     `  return (\n` +
@@ -2144,26 +2342,64 @@ function emitWorkflowTransitionDialog(def: ModuleDef, wf: Workflow): EmitFile {
     `        <DialogHeader>\n` +
     `          <DialogTitle>{${wf.name}ActionLabels[action]} ${displayNoun}</DialogTitle>\n` +
     `          <DialogDescription>\n` +
-    `            {row.state} → {to}\n` +
+    `            {${subjectVar}.state} → {to}\n` +
     `          </DialogDescription>\n` +
     `        </DialogHeader>\n\n` +
-    `        <Textarea\n` +
-    `          placeholder="Note (optional)…"\n` +
-    `          value={note}\n` +
-    `          onChange={(e) => setNote(e.target.value)}\n` +
-    `        />\n\n` +
-    `        <DialogFooter>\n` +
-    `          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>\n` +
-    `          <Button onClick={confirm} disabled={transition.isPending}>\n` +
-    `            {transition.isPending ? 'Applying…' : ${wf.name}ActionLabels[action]}\n` +
-    `          </Button>\n` +
-    `        </DialogFooter>\n` +
+    `        <Form {...form}>\n` +
+    `          <form onSubmit={form.handleSubmit(submit)}>\n` +
+    `            <div className="grid grid-cols-2 gap-4 p-1">\n` +
+    (controls.length > 0 ? `${controls.join('\n\n')}\n\n` : '') +
+    `              <FormField control={form.control} name="note" render={({ field }) => (\n` +
+    `                <FormItem className="col-span-2">\n` +
+    `                  <FormLabel>\n` +
+    `                    Note{NOTE_REQUIRED[action] && <span className="text-destructive ml-1">*</span>}\n` +
+    `                  </FormLabel>\n` +
+    `                  <FormControl>\n` +
+    `                    <Textarea\n` +
+    `                      {...field}\n` +
+    `                      value={field.value ?? ''}\n` +
+    `                      placeholder={NOTE_REQUIRED[action] ?? 'Note (optional)…'}\n` +
+    `                    />\n` +
+    `                  </FormControl>\n` +
+    `                  <FormMessage />\n` +
+    `                </FormItem>\n` +
+    `              )} />\n` +
+    `            </div>\n\n` +
+    `            <DialogFooter className="mt-4">\n` +
+    `              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>\n` +
+    `              <Button type="submit" disabled={transition.isPending}>\n` +
+    `                {transition.isPending ? 'Applying…' : ${wf.name}ActionLabels[action]}\n` +
+    `              </Button>\n` +
+    `            </DialogFooter>\n` +
+    `          </form>\n` +
+    `        </Form>\n` +
     `      </DialogContent>\n` +
     `    </Dialog>\n` +
     `  );\n` +
+    `}\n\n` +
+    `/** Prefilled from the row: a transition that asks for a value the record\n` +
+    ` *  already carries should show it, not blank it. */\n` +
+    `function toForm(${subjectVar}: ${subjectDto}): TransitionFormValues {\n` +
+    `  return {\n` +
+    `    note: '',\n` +
+    (hasFields ? `    fields: {\n${union.map((nf) => `      ${transitionPrefillLine(nf, subjectVar)}`).join('\n')}\n    },\n` : '') +
+    `  };\n` +
     `}\n`;
 
   return { path: `web/src/modules/${def.name}/workflows/${wfKebab}-transition-dialog.tsx`, contents };
+}
+
+/** One `toForm` line for a transition field — same date/time slicing the
+ *  entity form's own `toForm` does, since both feed native inputs. */
+function transitionPrefillLine(nf: NormalizedField, rowVar: string): string {
+  const key = dataFieldKey(nf);
+  if (nf.type === 'date' || nf.type === 'datetime') {
+    return `${key}: ${rowVar}.${key} ? new Date(${rowVar}.${key}).toISOString().slice(0, 10) : '',`;
+  }
+  if (nf.type === 'time') {
+    return `${key}: ${rowVar}.${key} ? new Date(${rowVar}.${key}).toISOString().slice(11, 16) : '',`;
+  }
+  return `${key}: ${rowVar}.${key} ?? ${defaultLiteral(nf)},`;
 }
 
 function emitWorkflowHistoryDialog(def: ModuleDef, wf: Workflow): EmitFile {
@@ -4580,6 +4816,10 @@ export function emitWeb(
   const entities = normalizeEntities(def);
   const exposed = entities.filter(({ entity }) => entity.expose !== 'none');
   const workflowBySubject = new Map(workflows.map((wf) => [wf.subject, wf]));
+  // Columns a transition or a scope writes — never hand-editable controls.
+  // The reasons ride `generate`'s warned channel (see gen.ts), so a dropped
+  // control is stated, not silently missing.
+  const { dropped: machineWritten } = machineWrittenFormFields(def, workflows);
 
   // Per-role ui variants, grouped by entity and split by concern (a variant
   // may override list, form, or both).
@@ -4603,7 +4843,7 @@ export function emitWeb(
     emitHooks(def, entities, workflows),
   ];
 
-  if (anyMoneyFieldInUi(entities)) files.push(emitMoney(def));
+  if (anyMoneyFieldInUi(entities, workflows)) files.push(emitMoney(def));
 
   for (const { entity, fields } of exposed) {
     files.push(
@@ -4622,7 +4862,14 @@ export function emitWeb(
     // satisfy the entity's full `<Model>CreateDto` shape.
     if (hasOp(entity, 'create') || hasOp(entity, 'update')) {
       files.push(
-        emitForm(def, entity, fields, formVariantsByEntity.get(entity.model) ?? [], childrenOf(def).get(entity.model) ?? []),
+        emitForm(
+          def,
+          entity,
+          fields,
+          formVariantsByEntity.get(entity.model) ?? [],
+          childrenOf(def).get(entity.model) ?? [],
+          machineWritten.get(entity.model) ?? new Set(),
+        ),
       );
     }
     files.push(
@@ -4637,15 +4884,19 @@ export function emitWeb(
     files.push(emitRouteWrapper(def, entity));
   }
 
-  // Every generated list page debounces its search box.
-  if (exposed.some(({ entity }) => hasOp(entity, 'list'))) files.push(emitUseDebounced());
+  // Every generated list page debounces its search box — and so does every
+  // relation picker, whose search box is a query per keystroke without it.
+  if (exposed.some(({ entity }) => hasOp(entity, 'list')) || optionTargetsFor(def, workflows).length > 0) {
+    files.push(emitUseDebounced());
+  }
 
   // Workflow surface, after the entity files, in declaration order.
   if (workflows.length > 0) files.push(emitWorkflowDiagramShared());
   for (const wf of workflows) {
+    const subjectFields = entities.find(({ entity }) => entity.model === wf.subject)!.fields;
     files.push(emitWorkflowMachineWeb(def, wf));
     files.push(emitWorkflowActions(def, wf));
-    files.push(emitWorkflowTransitionDialog(def, wf));
+    files.push(emitWorkflowTransitionDialog(def, wf, subjectFields));
     files.push(emitWorkflowHistoryDialog(def, wf));
     files.push(emitWorkflowDiagramPage(def, wf));
   }

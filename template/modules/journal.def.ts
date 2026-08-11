@@ -22,16 +22,22 @@ export const journal: ModuleDef = {
     {
       // SRS §3.3.1 "Author Data Entity" — name, email, and a pointer to the
       // articles they wrote (the back-relation is generated).
+      //
+      // The SRS's Email attribute is NOT a column here: it is the linked
+      // account's, reached through `user`. Carrying an `email!unique` beside a
+      // `User.email!unique` meant one person's address stored twice, typed
+      // twice, and free to disagree — and the form asked for it right before
+      // offering the account dropdown that already knows it.
       model: 'Author',
       expose: 'crud',
       audit: true,
       fields: {
         name: 'string',
-        email: 'string!unique',
         affiliation: 'string?',
         bio: 'text?',
         // Links a submitting author's account to their author record, so the
-        // AUTHOR scope can resolve "my articles" from the signed-in user.
+        // AUTHOR scope can resolve "my articles" from the signed-in user, and
+        // so the author's email has exactly one home.
         user: {
           relation: 'User',
           external: { schema: 'api/prisma/schema/auth.prisma', labelFields: ['email'] },
@@ -40,8 +46,11 @@ export const journal: ModuleDef = {
       },
       api: { list: 'ADMIN|EDITOR', detail: 'ADMIN|EDITOR', create: 'ADMIN|EDITOR', update: 'ADMIN|EDITOR', delete: 'ADMIN|EDITOR' },
       ui: {
-        list: ['name', 'email', 'affiliation'],
-        form: ['name', 'email', 'affiliation', 'bio', 'user'],
+        list: ['name', 'user', 'affiliation'],
+        // Account first: it is what identifies the person, and everything after
+        // it describes them. Asking for the details and only then offering the
+        // account link is the order that read as duplicate data entry.
+        form: ['user', 'name', 'affiliation', 'bio'],
       },
     },
     {
@@ -53,10 +62,11 @@ export const journal: ModuleDef = {
       model: 'Reviewer',
       expose: 'crud',
       audit: true,
+      // Email, as on Author, lives on the linked account rather than being
+      // retyped here — see that entity's note.
       fields: {
         name: 'string',
         memberId: 'int!unique',
-        email: 'string!unique',
         // SRS says Specialty "may be several". The generator has no
         // multi-valued enum or array scalar, so this holds the PRIMARY
         // specialty; a second one would need its own join entity.
@@ -76,8 +86,8 @@ export const journal: ModuleDef = {
       },
       api: { list: 'ADMIN|EDITOR', detail: 'ADMIN|EDITOR', create: 'ADMIN|EDITOR', update: 'ADMIN|EDITOR', delete: 'ADMIN|EDITOR' },
       ui: {
-        list: ['name', 'memberId', 'email', 'specialty', 'openReviews', 'isActive'],
-        form: ['name', 'memberId', 'email', 'specialty', 'history', 'isActive', 'user'],
+        list: ['name', 'user', 'memberId', 'specialty', 'openReviews', 'isActive'],
+        form: ['user', 'name', 'memberId', 'specialty', 'history', 'isActive'],
       },
     },
     {

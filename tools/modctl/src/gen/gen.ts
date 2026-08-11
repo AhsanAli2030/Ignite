@@ -34,7 +34,14 @@ import { emitPrisma } from './emit/prisma';
 import { emitScaffolds } from './emit/scaffold';
 import { emitWeb } from './emit/web';
 import { loadDefaults } from './defaults';
-import { loadWorkflows, normalizePresentation, normalizeScopes, normalizeWorkflows, validateWorkflows } from './workflow';
+import {
+  loadWorkflows,
+  machineWrittenFormFields,
+  normalizePresentation,
+  normalizeScopes,
+  normalizeWorkflows,
+  validateWorkflows,
+} from './workflow';
 import { writeOutputs } from './writer';
 import type { WriteOutputsResult } from './writer';
 
@@ -170,5 +177,11 @@ export async function generate(name: string, opts: GenerateOptions = {}): Promis
   // the run.
   result.warned.unshift(...workflowWarnings.map((w) => `workflow: ${w}`));
   result.warned.unshift(...collectDefWarnings(def).map((w) => `def: ${w}`));
+  // Controls the web emitter refused to render (a transition stamps the column,
+  // or a scope stamps the owner). Said out loud on every run: a missing control
+  // the author asked for must never be discovered by its absence.
+  result.warned.unshift(
+    ...machineWrittenFormFields(def, workflows).warnings.map((w) => `form: ${w}`),
+  );
   return result;
 }
