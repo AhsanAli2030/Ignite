@@ -8,6 +8,16 @@
 - Frontend foundation (in both apps): Next.js app router, shadcn `components/ui`, `data-table`, tanstack-query, zod. Backend: NestJS + Prisma. Build on this kit, never rescaffold.
 - Mock seam during prototyping: fixtures + zod in `src/lib/mock/<module>/`, mock route handlers in `src/app/api/mock/<module>/`. Promotion = real NestJS endpoints replace the mock handlers; UI code does not move.
 
+## Generating whole apps (app mode)
+
+- **A spec in, an app out.** A complete app (DB + API + web + demo data) is generated from
+  `specs/<app>/<app>.manifest.json` plus `specs/<app>/workflows/*.workflow.json`:
+  `bun run app:check|app:create|app:gen|app:test <app>`.
+- **Docs.** The format reference is `docs/app-spec/FORMAT.md`. The reference spec is `specs/shopcart/`
+  (ShopCart). The minimal example is `specs/booking/`. Output goes to `gen-projects/<app>`.
+- **Fix the source, not the output.** Fix generated-app bugs in `tools/modctl/src/app/**` or
+  `tools/modctl/runtime/**` (or in the spec), then `app:gen`. Never hand-edit `[gen]` files.
+
 ## Running the app
 
 - First time: `bun run setup` (creates .env files, installs deps, generates Prisma client).

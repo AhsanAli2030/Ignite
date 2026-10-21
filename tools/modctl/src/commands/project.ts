@@ -58,6 +58,32 @@ function setEnvLine(text: string, key: string, value: string): string {
 }
 
 export async function runProjectCreate(name: string, opts: ProjectOpts): Promise<number> {
+  const shell = await createProjectShell(name, opts);
+  if (typeof shell === 'number') return shell;
+  const { root, dbName } = shell;
+
+  // ── 7. Install the requested modules into the project ──────────────────────
+  for (const mod of opts.modules) {
+    console.log('');
+    const code = await runInstall(mod, { root });
+    if (code !== 0) return code;
+  }
+
+  console.log(`\n✓ project ${name} ready.`);
+  console.log(`  → bun --cwd gen-projects/${name} dev   (web :${opts.webPort} · api :${opts.apiPort} · db ${dbName})`);
+  return 0;
+}
+
+/**
+ * Steps 1–6 of `project`: a clean chassis copy under gen-projects/<name> with
+ * its own DB name, ports, env files and workspace registration — no modules.
+ * Shared by `project` (then installs catalog modules) and `app:create` (then
+ * generates an app from a spec). Returns an exit code on refusal.
+ */
+export async function createProjectShell(
+  name: string,
+  opts: { webPort: number; apiPort: number; extraApiEnv?: Record<string, string> },
+): Promise<{ root: string; dbName: string } | number> {
   if (!NAME_RE.test(name)) {
     console.error(`✗ project name "${name}" must match ${NAME_RE}`);
     return 1;
@@ -133,6 +159,7 @@ export async function runProjectCreate(name: string, opts: ProjectOpts): Promise
   let apiEnv = readFileSync(join(root, 'api', '.env.example'), 'utf8');
   apiEnv = setEnvLine(apiEnv, 'DATABASE_URL', `"${projectDatabaseUrl(dbName)}"`);
   apiEnv = setEnvLine(apiEnv, 'PORT', String(opts.apiPort));
+  for (const [k, v] of Object.entries(opts.extraApiEnv ?? {})) apiEnv = setEnvLine(apiEnv, k, v);
   writeFileSync(join(root, 'api', '.env'), apiEnv, 'utf8');
   let webEnv = readFileSync(join(root, 'web', '.env.example'), 'utf8');
   webEnv = setEnvLine(webEnv, 'NEXT_PUBLIC_API_URL', `http://localhost:${opts.apiPort}`);
@@ -151,15 +178,7 @@ export async function runProjectCreate(name: string, opts: ProjectOpts): Promise
   });
   console.log(`  deps:    bun install${workspacesAdded ? ' (workspaces + gen-projects/*/*)' : ''} …`);
   await execa('bun', ['install'], { cwd: REPO, stdio: 'inherit' });
-
-  // ── 7. Install the requested modules into the project ──────────────────────
-  for (const mod of opts.modules) {
-    console.log('');
-    const code = await runInstall(mod, { root });
-    if (code !== 0) return code;
-  }
-
-  console.log(`\n✓ project ${name} ready.`);
-  console.log(`  → bun --cwd gen-projects/${name} dev   (web :${opts.webPort} · api :${opts.apiPort} · db ${dbName})`);
-  return 0;
+  return { root, dbName };
 }
+
+export { setEnvLine, patchJson };

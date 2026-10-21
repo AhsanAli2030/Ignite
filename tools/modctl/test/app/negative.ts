@@ -1,0 +1,172 @@
+/**
+ * Negative fixtures for `app:check`: copy the ShopCart spec, plant ONE typical
+ * mistake per case, and assert the validator reports it — at the right file and
+ * JSON pointer, with a useful message. A clean copy must stay clean.
+ *
+ *   bun test/app/negative.ts
+ */
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { REPO } from '../../src/manifests';
+import { planApp } from '../../src/app/pipeline';
+
+type Json = any;
+interface Case {
+  name: string;
+  file: string; // relative to the spec folder
+  mutate?: (doc: Json) => void;
+  edit?: (text: string) => string; // raw-text mutation (for things JSON.parse would hide)
+  where: RegExp;
+  message: RegExp;
+  level?: 'error' | 'warning'; // default error
+}
+
+const SPEC = join(REPO, 'specs', 'shopcart');
+const M = 'shopcart.manifest.json';
+const entity = (doc: Json, name: string) => doc.backend.entities.find((e: Json) => e.model === name);
+const transition = (doc: Json, action: string) => doc.transitions.find((t: Json) => t.action === action);
+const procedure = (doc: Json, name: string) => doc.procedures.find((p: Json) => p.name === name);
+const page = (doc: Json, id: string) => doc.frontend.pages.find((p: Json) => p.id === id);
+function findBlock(node: Json, type: string): Json {
+  if (Array.isArray(node)) for (const x of node) {
+    const hit = findBlock(x, type);
+    if (hit) return hit;
+  }
+  else if (node && typeof node === 'object') {
+    if (node.type === type) return node;
+    for (const v of Object.values(node)) {
+      const hit = findBlock(v, type);
+      if (hit) return hit;
+    }
+  }
+  return undefined;
+}
+
+const cases: Case[] = [
+  {
+    name: 'a list column that is not a field',
+    file: M,
+    mutate: (d) => entity(d, 'Order').ui.list.push('totalCent'),
+    where: /shopcart\.manifest\.json#\/backend\/entities\/\d+\/ui\/list/,
+    message: /totalCent/,
+  },
+  {
+    name: 'a transition to an undeclared state',
+    file: 'workflows/order-fulfillment.workflow.json',
+    mutate: (d) => (transition(d, 'startProcessing').to = 'PROCESING'),
+    where: /order-fulfillment\.workflow\.json#\/transitions\/\d+/,
+    message: /PROCESING/,
+  },
+  {
+    name: 'a typo in an expression path (with a suggestion)',
+    file: 'workflows/payment.workflow.json',
+    mutate: (d) => (procedure(d, 'pay').pre.where[2].test = { '$row.attempt': { lt: '$settings.maxPaymentAttempts' } }),
+    where: /payment\.workflow\.json#\/procedures\/\d+\/pre/,
+    message: /no field "attempt".*attempts/,
+  },
+  {
+    name: 'an unknown role',
+    file: 'workflows/review-moderation.workflow.json',
+    mutate: (d) => (transition(d, 'publish').roles = 'SUPORT|ADMIN'),
+    where: /review-moderation\.workflow\.json#\/transitions\/\d+\/roles/,
+    message: /unknown role "SUPORT"/,
+  },
+  {
+    name: 'a link to a page that does not exist',
+    file: M,
+    mutate: (d) => (d.frontend.navbar.links[0].page = 'catalogue'),
+    where: /shopcart\.manifest\.json#\/frontend\/navbar/,
+    message: /catalogue/,
+  },
+  {
+    name: 'a trigger cycle between two workflows',
+    file: 'workflows/order-fulfillment.workflow.json',
+    mutate: (d) => transition(d, 'markPaid').effects.push({ transition: { workflow: 'paymentFlow', action: 'capture', targets: '$row.payments' } }),
+    where: /(order-fulfillment|payment)\.workflow\.json#\/transitions\/\d+\/effects/,
+    message: /trigger cycle/,
+  },
+  {
+    name: 'a duplicate JSON key',
+    file: M,
+    edit: (text) => text.replace('"title": "ShopCart",', '"title": "ShopCart",\n    "title": "Shop Cart",'),
+    where: /shopcart\.manifest\.json#\/app\/title/,
+    message: /duplicate key "title"/,
+  },
+  {
+    name: 'a path crossing two relations',
+    file: 'workflows/order-fulfillment.workflow.json',
+    mutate: (d) => transition(d, 'cancel').effects.push({ notify: { to: '$row.customer.user', title: 'For {$row.payments}', body: '{$row.shippingMethod.name}' } }, { set: { customerNote: '$row.customer.user.email' } }),
+    where: /order-fulfillment\.workflow\.json#\/transitions\/\d+\/effects/,
+    message: /more than one relation/,
+  },
+  {
+    name: 'a workflow state with no label',
+    file: M,
+    mutate: (d) => delete d.frontend.labels.states.orderFulfillment.EXPIRED,
+    where: /shopcart\.manifest\.json#\/frontend\/labels/,
+    message: /EXPIRED/,
+    level: 'warning', // the UI falls back to the humanized state name
+  },
+  {
+    name: 'an unknown key (every object is strict)',
+    file: M,
+    mutate: (d) => (d.app.colour = 'violet'),
+    where: /shopcart\.manifest\.json#\/app/,
+    message: /colour|unrecognized/i,
+  },
+  {
+    name: 'a value of the wrong type for a field',
+    file: 'workflows/order-fulfillment.workflow.json',
+    mutate: (d) => transition(d, 'cancel').effects.push({ set: { cancelledAt: true } }),
+    where: /order-fulfillment\.workflow\.json#\/transitions\/\d+\/effects/,
+    message: /cancelledAt|datetime|boolean/,
+  },
+  {
+    name: 'a non-public field on an anonymous page',
+    file: M,
+    mutate: (d) => (findBlock(page(d, 'product'), 'productDetail').variants.stock = 'reorderPoint'),
+    where: /shopcart\.manifest\.json#\/frontend\/pages\/product\/content\/\d+\/variants\/stock/,
+    message: /reorderPoint is not public/,
+  },
+];
+
+let failed = 0;
+const root = mkdtempSync(join(tmpdir(), 'app-negative-'));
+try {
+  const fresh = () => {
+    const dir = join(root, 'shopcart');
+    rmSync(dir, { recursive: true, force: true });
+    cpSync(SPEC, dir, { recursive: true });
+    return dir;
+  };
+  const clean = planApp('shopcart', { specDir: fresh() });
+  if (clean.diagnostics.errors.length) {
+    console.log(`✗ the unmodified copy has errors:\n${clean.diagnostics.format()}`);
+    process.exit(1);
+  }
+  console.log('  ✓ unmodified spec: 0 errors');
+  for (const c of cases) {
+    const dir = fresh();
+    const path = join(dir, c.file);
+    const text = readFileSync(path, 'utf8');
+    if (c.edit) writeFileSync(path, c.edit(text));
+    else {
+      const doc = JSON.parse(text);
+      c.mutate!(doc);
+      writeFileSync(path, JSON.stringify(doc, null, 2));
+    }
+    const diags = planApp('shopcart', { specDir: dir }).diagnostics;
+    const errors = c.level === 'warning' ? diags.warnings : diags.errors;
+    const hit = errors.find((e) => c.where.test(e.where) && c.message.test(e.message));
+    if (hit) console.log(`  ✓ ${c.name}\n      ${hit.where}: ${hit.message}`);
+    else {
+      failed++;
+      console.log(`  ✗ ${c.name} — not reported. Errors were:\n${errors.map((e) => `      ${e.where}: ${e.message}`).join('\n') || '      (none)'}`);
+    }
+  }
+} finally {
+  rmSync(root, { recursive: true, force: true });
+}
+console.log(`\n${failed ? '✗' : '✓'} negative fixtures: ${cases.length - failed}/${cases.length} mistakes caught`);
+process.exit(failed ? 1 : 0);

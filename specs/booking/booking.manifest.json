@@ -1,0 +1,58 @@
+{
+  "$schema": "../../tools/modctl/schema/app/manifest.v2.schema.json",
+  "version": 2,
+  "app": { "name": "booking", "title": "Booking", "currency": "USD", "dev": { "webPort": 3500, "apiPort": 3501 } },
+  "backend": {
+    "roles": [
+      { "name": "RECEPTION", "label": "Reception", "staff": true },
+      { "name": "PATIENT", "label": "Patient", "staff": false }
+    ],
+    "groups": { "STAFF": "ADMIN|RECEPTION" },
+    "scopes": [ { "role": "PATIENT", "principal": "Patient", "userField": "user",
+                  "entities": [ { "entity": "Appointment", "via": "patient" } ] } ],
+    "entities": [
+      { "model": "Patient", "label": ["fullName"],
+        "fields": { "user": { "relation": "User", "onDelete": "Cascade", "unique": true }, "fullName": "string", "email": "string!unique" },
+        "api": { "list": "@STAFF", "detail": "@STAFF" } },
+      { "model": "Appointment", "label": ["startsAt"],
+        "fields": { "patient": { "relation": "Patient", "onDelete": "Cascade", "inverse": "appointments" },
+                    "startsAt": "datetime", "reason": "text?", "confirmedAt": "datetime?" },
+        "system": ["confirmedAt"],
+        "api": { "list": "PATIENT|@STAFF", "detail": "PATIENT|@STAFF", "create": "PATIENT|@STAFF" },
+        "ui": { "list": ["patient", "startsAt", "state"], "form": ["patient", "startsAt", "reason"], "dateField": "startsAt" } }
+    ]
+  },
+  "frontend": {
+    "theme": { "preset": "nature", "font": "inter" },
+    "brand": { "name": "Booking" },
+    "auth": { "signInPage": "login", "registerPage": "register", "landing": { "PATIENT": "my-appointments", "*": "desk" } },
+    "surfaces": {
+      "site":  { "layout": "storefront", "access": "public", "basePath": "/", "home": "home" },
+      "me":    { "layout": "account", "access": "PATIENT", "basePath": "/me", "home": "my-appointments", "menu": "me" },
+      "admin": { "layout": "console", "access": "@STAFF", "basePath": "/admin", "home": "desk", "menu": "admin" }
+    },
+    "navbar": { "account": { "signedOut": [ { "label": "Sign in", "page": "login" } ], "byRole": {} } },
+    "menus": {
+      "me":    [ { "label": "Me", "items": [ { "label": "Appointments", "page": "my-appointments", "icon": "Calendar" } ] } ],
+      "admin": [ { "label": "Desk", "items": [ { "label": "Today", "page": "desk", "icon": "CalendarCheck",
+                                                  "badge": { "entity": "Appointment", "states": ["REQUESTED"] } } ] } ]
+    },
+    "pages": [
+      { "id": "home", "surface": "site", "path": "/", "title": "Book a visit",
+        "content": [ { "type": "hero", "heading": "See a doctor this week", "cta": { "label": "Book now", "page": "my-appointments" } } ] },
+      { "id": "login", "surface": "site", "path": "/login", "title": "Sign in", "content": [ { "type": "authForm", "mode": "signIn" } ] },
+      { "id": "register", "surface": "site", "path": "/register", "title": "Create account",
+        "content": [ { "type": "authForm", "mode": "register", "registration": "patientSignup" } ] },
+      { "id": "my-appointments", "surface": "me", "path": "/me", "title": "My appointments",
+        "content": [ { "type": "crud", "entity": "Appointment", "scope": "own", "create": true,
+                       "rowActions": { "transitions": true } } ] },
+      { "id": "desk", "surface": "admin", "path": "/admin", "title": "Front desk",
+        "content": [ { "type": "queue", "entity": "Appointment", "filter": { "state": ["REQUESTED"] },
+                       "titleField": "patient", "fields": ["startsAt", "reason"], "actions": true },
+                     { "type": "diagram", "workflows": ["appointmentFlow"] } ] }
+    ],
+    "labels": { "states": { "appointmentFlow": {
+      "REQUESTED": { "text": "Requested", "tone": "warning" }, "CONFIRMED": { "text": "Confirmed", "tone": "success" },
+      "CANCELLED": { "text": "Cancelled", "tone": "muted" }, "DONE": { "text": "Done", "tone": "info" } } } }
+  }
+}

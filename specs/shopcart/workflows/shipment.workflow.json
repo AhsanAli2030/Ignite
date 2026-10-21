@@ -1,0 +1,84 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "stateMachine",
+  "name": "shipmentTracking",
+  "label": "Shipment tracking",
+  "subject": "Shipment",
+  "initial": "LABEL_CREATED",
+  "states": ["LABEL_CREATED", "IN_TRANSIT", "OUT_FOR_DELIVERY", "DELIVERED", "EXCEPTION", "CANCELLED"],
+  "final": ["DELIVERED", "CANCELLED"],
+  "transitions": [
+    {
+      "action": "dispatch",
+      "label": "Dispatch",
+      "from": "LABEL_CREATED",
+      "to": "IN_TRANSIT",
+      "roles": "FULFILLMENT|ADMIN",
+      "effects": [
+        { "set": { "shippedAt": "$now" } },
+        { "transition": { "workflow": "orderFulfillment", "action": "ship", "target": "$row.order", "when": ["PROCESSING"], "require": true } },
+        { "find": "Order", "id": "$row.order", "as": "o" },
+        {
+          "notify": {
+            "to": "$o.customer.user",
+            "title": "Order {$o.orderNumber} has shipped",
+            "body": "{carrier} tracking number {trackingNumber}",
+            "link": "/account/orders/{$o.id}"
+          }
+        }
+      ]
+    },
+    {
+      "action": "outForDelivery",
+      "label": "Out for delivery",
+      "from": "IN_TRANSIT",
+      "to": "OUT_FOR_DELIVERY",
+      "roles": "FULFILLMENT|ADMIN",
+      "effects": [
+        { "find": "Order", "id": "$row.order", "as": "o" },
+        { "notify": { "to": "$o.customer.user", "title": "Order {$o.orderNumber} is out for delivery", "link": "/account/orders/{$o.id}" } }
+      ]
+    },
+    {
+      "action": "deliver",
+      "label": "Mark delivered",
+      "from": ["IN_TRANSIT", "OUT_FOR_DELIVERY"],
+      "to": "DELIVERED",
+      "roles": "FULFILLMENT|ADMIN",
+      "effects": [
+        { "set": { "deliveredAt": "$now" } },
+        { "transition": { "workflow": "orderFulfillment", "action": "deliver", "target": "$row.order", "when": ["SHIPPED"], "require": true } }
+      ]
+    },
+    {
+      "action": "reportException",
+      "label": "Report a problem",
+      "from": ["IN_TRANSIT", "OUT_FOR_DELIVERY"],
+      "to": "EXCEPTION",
+      "roles": "FULFILLMENT|SUPPORT|ADMIN",
+      "pre": { "requireNote": "Describe the delivery problem" },
+      "effects": [
+        { "notify": { "to": { "roles": ["SUPPORT"] }, "title": "Delivery problem on shipment {shipmentNumber}", "body": "{$note}", "link": "/admin/shipments/{$row.id}" } },
+        { "find": "Order", "id": "$row.order", "as": "o" },
+        { "notify": { "to": "$o.customer.user", "title": "Your delivery for order {$o.orderNumber} is delayed", "body": "We're on it and will update you soon.", "link": "/account/orders/{$o.id}" } }
+      ]
+    },
+    {
+      "action": "resolve",
+      "label": "Resume delivery",
+      "from": "EXCEPTION",
+      "to": "IN_TRANSIT",
+      "roles": "FULFILLMENT|SUPPORT|ADMIN",
+      "pre": { "requireNote": "What was done to fix it?" }
+    },
+    {
+      "action": "voidLabel",
+      "label": "Void label",
+      "from": "LABEL_CREATED",
+      "to": "CANCELLED",
+      "roles": "FULFILLMENT|ADMIN",
+      "pre": { "requireNote": "Why is the label voided?" },
+      "ui": { "danger": true }
+    }
+  ]
+}

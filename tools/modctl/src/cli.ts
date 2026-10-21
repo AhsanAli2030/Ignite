@@ -54,7 +54,9 @@ function parse(argv: string[]): Args {
 const USAGE =
   'usage: modctl <install|remove|list|doctor|gen|project|project:sync> [name] [--dry|--check] [--force] [--root=<dir>]\n' +
   '       modctl project <name> --modules=<a,b> [--web-port=3200] [--api-port=3201]\n' +
-  '       modctl project:sync <name> [--dry] [--force]   (push chassis fixes into a project)';
+  '       modctl project:sync <name> [--dry] [--force]   (push chassis fixes into a project)\n' +
+  '       modctl app:check|app:create|app:gen|app:test <app> [--spec=<dir>] [--replace] [--reset-db] [--no-scenarios]\n' +
+  '       modctl app:schemas   (write tools/modctl/schema/app/*.json)';
 
 async function main(): Promise<number> {
   const args = parse(process.argv.slice(2));
@@ -105,6 +107,36 @@ async function main(): Promise<number> {
         stamp: args.stamp,
         root: args.kv.get('root'),
       });
+    }
+    case 'app:check':
+    case 'app:create':
+    case 'app:gen':
+    case 'app:test': {
+      if (!args.name) throw new Error(`usage: modctl ${args.cmd} <app> [--spec=<dir>]`);
+      const app = await import('./commands/app');
+      const flags = new Set(process.argv.slice(2));
+      const opts = {
+        spec: args.kv.get('spec'),
+        force: args.force,
+        check: args.check,
+        json: args.json,
+        replace: flags.has('--replace'),
+        resetDb: flags.has('--reset-db'),
+        acceptDataLoss: flags.has('--accept-data-loss'),
+        seed: flags.has('--seed'),
+        scenarios: !flags.has('--no-scenarios'),
+        webPort: args.kv.has('web-port') ? Number(args.kv.get('web-port')) : undefined,
+        apiPort: args.kv.has('api-port') ? Number(args.kv.get('api-port')) : undefined,
+        only: args.kv.get('only'),
+      };
+      if (args.cmd === 'app:check') return app.runAppCheck(args.name, opts);
+      if (args.cmd === 'app:create') return app.runAppCreate(args.name, opts);
+      if (args.cmd === 'app:gen') return app.runAppGen(args.name, opts);
+      return app.runAppTest(args.name, opts);
+    }
+    case 'app:schemas': {
+      const app = await import('./commands/app');
+      return app.runAppSchemas();
     }
     default:
       console.error(`unknown command: ${args.cmd || '(none)'}\n${USAGE}`);

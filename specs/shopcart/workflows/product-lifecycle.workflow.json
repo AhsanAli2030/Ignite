@@ -1,0 +1,41 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "stateMachine",
+  "name": "productLifecycle",
+  "label": "Product lifecycle",
+  "subject": "Product",
+  "initial": "DRAFT",
+  "states": ["DRAFT", "ACTIVE", "ARCHIVED"],
+  "transitions": [
+    {
+      "action": "publish",
+      "label": "Publish",
+      "from": "DRAFT",
+      "to": "ACTIVE",
+      "roles": "@CATALOG",
+      "pre": {
+        "where": [{ "test": { "$row.description": { "isNull": false } }, "message": "Add a description before publishing" }],
+        "exists": [{ "entity": "ProductVariant", "where": { "product": "$row.id", "isActive": true }, "message": "Add at least one active variant before publishing" }]
+      },
+      "effects": [{ "set": { "publishedAt": "$now" } }]
+    },
+    {
+      "action": "unpublish",
+      "label": "Unpublish",
+      "from": "ACTIVE",
+      "to": "DRAFT",
+      "roles": "@CATALOG",
+      "pre": { "requireNote": "Why is it coming off the store?" }
+    },
+    {
+      "action": "archive",
+      "label": "Archive",
+      "from": ["DRAFT", "ACTIVE"],
+      "to": "ARCHIVED",
+      "roles": "@CATALOG",
+      "ui": { "confirm": "Archive this product? It disappears from the store.", "danger": true },
+      "effects": [{ "set": { "isFeatured": false } }]
+    },
+    { "action": "restore", "label": "Restore to draft", "from": "ARCHIVED", "to": "DRAFT", "roles": "@CATALOG" }
+  ]
+}

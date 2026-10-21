@@ -1,0 +1,820 @@
+/**
+ * Load an app spec folder and normalize it into the `AppModel` every other
+ * app-mode stage consumes (validator, emitters, seed, tests).
+ *
+ * Loading never throws on bad input: zod issues and normalization problems go
+ * to `Diagnostics` with a file#pointer, so `app:check` reports everything at once.
+ */
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { basename, isAbsolute, join, relative } from 'node:path';
+import type { z } from 'zod';
+import { REPO } from '../manifests';
+import { Diagnostics, pointer } from './diagnostics';
+import {
+  ManifestSchema,
+  SeedCatalogSchema,
+  SeedScenariosSchema,
+  SeedUsersSchema,
+  WorkflowFileSchema,
+  type CheckoutSpec,
+  type EntitySpec,
+  type FrontendSpec,
+  type InputField,
+  type ManifestSpec,
+  type Predicate,
+  type PreSpec,
+  type ProcedureSpec,
+  type RegistrationSpec,
+  type Step,
+  type TransitionSpec,
+  type WorkflowFile,
+} from './schema';
+
+// ── naming helpers (shared by every emitter) ──────────────────────────────────
+
+export const lowerFirst = (s: string): string => (s ? s[0].toLowerCase() + s.slice(1) : s);
+export const upperFirst = (s: string): string => (s ? s[0].toUpperCase() + s.slice(1) : s);
+export function pluralize(word: string): string {
+  if (/[^aeiou]y$/i.test(word)) return `${word.slice(0, -1)}ies`;
+  if (/(s|x|z|ch|sh)$/i.test(word)) return `${word}es`;
+  return `${word}s`;
+}
+export const kebab = (s: string): string => s.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
+export const humanize = (s: string): string =>
+  upperFirst(
+    s
+      .replace(/^is(?=[A-Z])/, '') // isActive → "Active"
+      .replace(/Cents$/, '')
+      .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+      .replace(/_/g, ' ')
+      .toLowerCase(),
+  );
+
+// ── model types ────────────────────────────────────────────────────────────────
+
+export type ScalarType = 'string' | 'text' | 'int' | 'money' | 'boolean' | 'date' | 'datetime';
+export type FieldType = ScalarType | 'enum' | 'relation';
+
+export interface FieldModel {
+  name: string;
+  type: FieldType;
+  optional: boolean;
+  unique: boolean;
+  default?: string | number | boolean;
+  /** enum */
+  values?: string[];
+  enumName?: string;
+  /** relation */
+  target?: string;
+  fk?: string;
+  onDelete?: 'Cascade' | 'Restrict' | 'SetNull' | 'NoAction';
+  inverse?: string;
+  external?: boolean;
+  system: boolean;
+}
+
+export interface InverseModel {
+  name: string;
+  source: string; // model holding the FK
+  field: string; // relation field on the source
+  fk: string;
+  unique: boolean;
+}
+
+export interface ScopeBinding {
+  role: string;
+  principal: string; // principal model (e.g. Customer)
+  via: string; // relation field on this entity pointing at the principal ('' for the principal itself)
+  fk: string; // FK column on this entity ('id' for the principal itself)
+}
+
+export interface EntityModel {
+  name: string;
+  delegate: string; // prisma client delegate: orderLine
+  plural: string; // OrderLines
+  path: string; // order-lines
+  expose: 'crud' | 'none';
+  audit: boolean;
+  fields: FieldModel[];
+  field: Map<string, FieldModel>;
+  inverses: InverseModel[];
+  label: string[];
+  system: Set<string>;
+  numbering?: { field: string; prefix: string; pad: number; start: number; seq: string };
+  unique: string[][];
+  api: Record<'list' | 'detail' | 'create' | 'update' | 'delete', string[]>;
+  ui: { list: string[]; form: string[]; search: string[]; dateField?: string; public: string[]; publicKey?: string };
+  publicWhere?: Predicate;
+  detailInclude: Record<string, string[]>;
+  invariants: NonNullable<EntitySpec['invariants']>;
+  hooks: { afterWrite: Step[]; afterDelete: Step[] };
+  workflow?: string;
+  states?: string[];
+  initial?: string;
+  scopes: Map<string, ScopeBinding>;
+  spec: EntitySpec;
+  where: string;
+}
+
+export interface TransitionModel {
+  action: string;
+  label: string;
+  from: string[];
+  to: string;
+  roles: string[]; // real roles (no 'system')
+  system: boolean; // may be fired by triggers/timers
+  http: boolean; // has an HTTP route (some non-system role)
+  input: Record<string, InputField>;
+  pre: PreSpec;
+  effects: Step[];
+  timeout?: { after: DurationRef; since: string; where?: Predicate };
+  note: 'none' | 'optional' | 'required';
+  noteMessage?: string;
+  requireFields: string[];
+  ui: NonNullable<TransitionSpec['ui']>;
+  where: string;
+}
+
+export interface WorkflowModel {
+  name: string;
+  label: string;
+  subject: string;
+  initial: string;
+  states: string[];
+  final: string[];
+  transitions: TransitionModel[];
+  transition: Map<string, TransitionModel>;
+  file: string;
+  where: string;
+}
+
+export interface ProcedureModel {
+  name: string;
+  kebab: string;
+  label: string;
+  subject?: string;
+  roles: string[];
+  when?: string[];
+  input: Record<string, InputField>;
+  pre: Omit<PreSpec, 'requireNote' | 'requireFields'>;
+  steps: Step[];
+  returns: ProcedureSpec['returns'];
+  ui: NonNullable<ProcedureSpec['ui']>;
+  where: string;
+}
+
+export type DurationRef = { ms: number } | { setting: string };
+
+export interface SettingModel {
+  name: string;
+  type: 'int' | 'money' | 'string' | 'boolean' | 'duration';
+  value: number | string | boolean;
+  label?: string;
+  env?: string;
+  public: boolean;
+}
+
+export interface RoleModel {
+  name: string;
+  label: string;
+  staff: boolean;
+  chassis: boolean;
+}
+
+export interface AppModel {
+  name: string;
+  title: string;
+  description?: string;
+  currency: string;
+  locale: string;
+  timezone: string;
+  webPort: number;
+  apiPort: number;
+  roles: RoleModel[];
+  role: Set<string>;
+  groups: Map<string, string[]>;
+  scopes: ManifestSpec['backend']['scopes'];
+  settings: Map<string, SettingModel>;
+  entities: EntityModel[];
+  entity: Map<string, EntityModel>;
+  workflows: WorkflowModel[];
+  workflow: Map<string, WorkflowModel>;
+  procedures: ProcedureModel[];
+  procedure: Map<string, ProcedureModel>;
+  fragments: Map<string, Step[]>;
+  checkout?: CheckoutSpec & { where: string };
+  registration?: RegistrationSpec & { where: string };
+  frontend: FrontendSpec;
+  manifest: ManifestSpec;
+  seed: { users?: z.infer<typeof SeedUsersSchema>; catalog?: Record<string, unknown>; scenarios?: z.infer<typeof SeedScenariosSchema> };
+  specDir: string;
+  manifestFile: string;
+  /** User back-references added to auth.prisma (identity pins). */
+  userInverses: InverseModel[];
+}
+
+export const CHASSIS_ROLES = ['ADMIN', 'USER'];
+export const RESERVED_MODELS = ['User', 'RefreshToken', 'Notification', 'AppSequence', 'WorkflowEvent', 'Role', 'Option'];
+export const RESERVED_FIELDS = ['id', 'state', 'createdAt', 'updatedAt', 'createdById', 'updatedById'];
+
+// ── loading ───────────────────────────────────────────────────────────────────
+
+export function resolveSpecDir(app: string, explicit?: string): string {
+  if (explicit) return isAbsolute(explicit) ? explicit : join(process.cwd(), explicit);
+  return join(REPO, 'specs', app);
+}
+
+function readJson(path: string, d: Diagnostics, where: string): unknown {
+  const text = readFileSync(path, 'utf8');
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch (err) {
+    d.error(where, `invalid JSON: ${(err as Error).message}`);
+    return undefined;
+  }
+  for (const dup of duplicateKeys(text)) d.error(`${where}${dup.pointer}`, `duplicate key "${dup.key}" (line ${dup.line}) — JSON keeps only the last one`);
+  return value;
+}
+
+/** JSON.parse silently keeps the last of two equal keys; find them (with a pointer) instead. */
+export function duplicateKeys(text: string): { key: string; pointer: string; line: number }[] {
+  const out: { key: string; pointer: string; line: number }[] = [];
+  // One frame per open container: its keys so far, or the index for arrays.
+  const stack: { keys?: Set<string>; index: number; key?: string }[] = [];
+  let expectKey = false;
+  let line = 1;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '\n') line++;
+    else if (ch === '"') {
+      let j = i + 1;
+      let s = '';
+      for (; j < text.length && text[j] !== '"'; j++) {
+        if (text[j] === '\\') s += text[++j];
+        else s += text[j];
+      }
+      const top = stack[stack.length - 1];
+      if (expectKey && top?.keys) {
+        const base = stack
+          .slice(0, -1)
+          .map((f) => (f.keys ? f.key : String(f.index)))
+          .join('/');
+        if (top.keys.has(s)) out.push({ key: s, pointer: `#/${base ? `${base}/` : ''}${s.replace(/~/g, '~0').replace(/\//g, '~1')}`, line });
+        top.keys.add(s);
+        top.key = s;
+        expectKey = false;
+      }
+      i = j;
+    } else if (ch === '{') {
+      stack.push({ keys: new Set(), index: 0 });
+      expectKey = true;
+    } else if (ch === '[') stack.push({ index: 0 });
+    else if (ch === '}' || ch === ']') stack.pop();
+    else if (ch === ',') {
+      const top = stack[stack.length - 1];
+      if (top?.keys) expectKey = true;
+      else if (top) top.index++;
+    }
+  }
+  return out;
+}
+
+function zodInto<T>(schema: z.ZodType<T>, value: unknown, d: Diagnostics, where: string): T | undefined {
+  const r = schema.safeParse(value);
+  if (r.success) return r.data;
+  // Union errors are noisy — keep the deepest issue per path.
+  const seen = new Set<string>();
+  for (const issue of r.error.issues) {
+    const key = pointer(issue.path);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    d.error(`${where}${key}`, issue.message);
+  }
+  return undefined;
+}
+
+export interface LoadResult {
+  model?: AppModel;
+  diagnostics: Diagnostics;
+}
+
+export function loadApp(app: string, opts: { specDir?: string } = {}): LoadResult {
+  const d = new Diagnostics();
+  const specDir = resolveSpecDir(app, opts.specDir);
+  const rel = (p: string) => relative(specDir, p) || basename(p);
+  if (!existsSync(specDir)) {
+    d.error(specDir, 'spec folder not found');
+    return { diagnostics: d };
+  }
+
+  const manifestFile = join(specDir, `${app}.manifest.json`);
+  if (!existsSync(manifestFile)) {
+    d.error(rel(manifestFile), `missing manifest (expected ${app}.manifest.json)`);
+    return { diagnostics: d };
+  }
+  const manifestRaw = readJson(manifestFile, d, rel(manifestFile));
+  const manifest = manifestRaw === undefined ? undefined : zodInto(ManifestSchema, manifestRaw, d, rel(manifestFile));
+
+  const wfDir = join(specDir, 'workflows');
+  const workflowFiles: { file: string; spec: WorkflowFile }[] = [];
+  if (existsSync(wfDir)) {
+    for (const f of readdirSync(wfDir).filter((n) => n.endsWith('.json')).sort()) {
+      const path = join(wfDir, f);
+      const raw = readJson(path, d, `workflows/${f}`);
+      if (raw === undefined) continue;
+      const spec = zodInto(WorkflowFileSchema, raw, d, `workflows/${f}`);
+      if (spec) workflowFiles.push({ file: `workflows/${f}`, spec });
+    }
+  }
+
+  const seedDir = join(specDir, 'seed');
+  const seed: AppModel['seed'] = {};
+  const seedFile = (name: string) => (existsSync(join(seedDir, name)) ? join(seedDir, name) : undefined);
+  const usersPath = seedFile('users.json');
+  if (usersPath) seed.users = zodInto(SeedUsersSchema, readJson(usersPath, d, 'seed/users.json'), d, 'seed/users.json');
+  const catalogPath = seedFile('catalog.json');
+  if (catalogPath) {
+    const parsed = zodInto(SeedCatalogSchema, readJson(catalogPath, d, 'seed/catalog.json'), d, 'seed/catalog.json');
+    if (parsed) {
+      const { $schema: _ignored, ...rest } = parsed as Record<string, unknown>;
+      seed.catalog = rest;
+    }
+  }
+  const scenariosPath = seedFile('scenarios.json');
+  if (scenariosPath) {
+    seed.scenarios = zodInto(SeedScenariosSchema, readJson(scenariosPath, d, 'seed/scenarios.json'), d, 'seed/scenarios.json');
+  }
+
+  if (!manifest || !d.ok) return { diagnostics: d };
+  if (manifest.app.name !== app) {
+    d.error(`${rel(manifestFile)}#/app/name`, `app.name "${manifest.app.name}" must equal the spec folder name "${app}"`);
+  }
+  const model = normalize(manifest, workflowFiles, seed, specDir, rel(manifestFile), d);
+  return { model, diagnostics: d };
+}
+
+// ── normalization ─────────────────────────────────────────────────────────────
+
+const SHORTHAND_RE = /^(string|text|int|money|boolean|date|datetime)(!unique)?(\?)?(?:=(.*))?$/;
+
+function parseShorthand(name: string, raw: string, d: Diagnostics, where: string): FieldModel | undefined {
+  const m = SHORTHAND_RE.exec(raw);
+  if (!m) {
+    d.error(where, `"${raw}" is not a field shorthand: <string|text|int|money|boolean|date|datetime>[!unique][?][=default]`);
+    return undefined;
+  }
+  const [, type, uniqueMark, optionalMark, def] = m;
+  const field: FieldModel = { name, type: type as ScalarType, optional: !!optionalMark, unique: !!uniqueMark, system: false };
+  if (def !== undefined) {
+    if (type === 'int' || type === 'money') {
+      if (!/^-?\d+$/.test(def)) d.error(where, `default "${def}" is not an integer`);
+      field.default = Number(def);
+    } else if (type === 'boolean') {
+      if (def !== 'true' && def !== 'false') d.error(where, `default "${def}" must be true or false`);
+      field.default = def === 'true';
+    } else if (type === 'date' || type === 'datetime') {
+      if (def !== 'now') d.error(where, `only "=now" is supported as a ${type} default`);
+      field.default = 'now';
+    } else {
+      field.default = def;
+    }
+  }
+  return field;
+}
+
+/** Expand "A|B|@GROUP" into role names. `system` passes through. */
+export function expandRoles(expr: string, groups: Map<string, string[]>, d?: Diagnostics, where = ''): string[] {
+  const out: string[] = [];
+  for (const raw of expr.split('|').map((s) => s.trim()).filter(Boolean)) {
+    if (raw.startsWith('@')) {
+      const g = groups.get(raw.slice(1));
+      if (!g) d?.error(where, `unknown role group "${raw}"`);
+      else out.push(...g);
+    } else out.push(raw);
+  }
+  return [...new Set(out)];
+}
+
+export function parseDuration(raw: string): number | undefined {
+  const m = /^(-)?P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(raw);
+  if (!m || raw === 'P' || raw === 'PT' || raw === '-P') return undefined;
+  const [, neg, dd, hh, mm, ss] = m;
+  const ms = ((+(dd ?? 0) * 24 + +(hh ?? 0)) * 60 + +(mm ?? 0)) * 60_000 + +(ss ?? 0) * 1000;
+  return neg ? -ms : ms;
+}
+
+export function durationRef(raw: string, settings: Map<string, SettingModel>, d: Diagnostics, where: string): DurationRef | undefined {
+  if (raw.startsWith('$settings.')) {
+    const key = raw.slice('$settings.'.length);
+    const s = settings.get(key);
+    if (!s) d.error(where, `unknown setting "${key}"`);
+    else if (s.type !== 'duration') d.error(where, `setting "${key}" is ${s.type}, expected a duration`);
+    return { setting: key };
+  }
+  const ms = parseDuration(raw);
+  if (ms === undefined) {
+    d.error(where, `"${raw}" is not an ISO-8601 duration like PT30M or P30D`);
+    return undefined;
+  }
+  return { ms };
+}
+
+function normalize(
+  manifest: ManifestSpec,
+  workflowFiles: { file: string; spec: WorkflowFile }[],
+  seed: AppModel['seed'],
+  specDir: string,
+  manifestFile: string,
+  d: Diagnostics,
+): AppModel {
+  const M = manifestFile;
+  const be = manifest.backend;
+
+  // roles + groups
+  const roles: RoleModel[] = [
+    { name: 'ADMIN', label: 'Administrator', staff: true, chassis: true },
+    { name: 'USER', label: 'User', staff: false, chassis: true },
+  ];
+  for (const [i, r] of be.roles.entries()) {
+    if (CHASSIS_ROLES.includes(r.name)) d.error(`${M}#/backend/roles/${i}`, `${r.name} is a chassis role — don't redeclare it`);
+    else if (r.name === 'SYSTEM') d.error(`${M}#/backend/roles/${i}`, 'SYSTEM is reserved for the system actor');
+    else roles.push({ name: r.name, label: r.label, staff: r.staff, chassis: false });
+  }
+  const role = new Set(roles.map((r) => r.name));
+  const groups = new Map<string, string[]>();
+  for (const [g, expr] of Object.entries(be.groups ?? {})) groups.set(g, expr.split('|').map((s) => s.trim()));
+  // Resolve nested groups after all are known.
+  for (const [g] of groups) groups.set(g, expandRoles(groups.get(g)!.join('|'), groups, d, `${M}#/backend/groups/${g}`));
+  for (const [g, members] of groups) {
+    for (const m of members) if (!role.has(m)) d.error(`${M}#/backend/groups/${g}`, `unknown role "${m}"`);
+  }
+  const roleList = (expr: string | undefined, where: string, allowSystem = false): string[] => {
+    if (!expr) return [];
+    const list = expandRoles(expr, groups, d, where);
+    for (const r of list) {
+      if (r === 'system' && allowSystem) continue;
+      if (!role.has(r)) d.error(where, `unknown role "${r}"`);
+    }
+    return list;
+  };
+
+  // settings
+  const settings = new Map<string, SettingModel>();
+  for (const [name, s] of Object.entries(be.settings ?? {})) {
+    const where = `${M}#/backend/settings/${name}`;
+    const t = s.type;
+    const v = s.value;
+    if ((t === 'int' || t === 'money') && (typeof v !== 'number' || !Number.isInteger(v))) d.error(where, 'value must be an integer');
+    if (t === 'boolean' && typeof v !== 'boolean') d.error(where, 'value must be a boolean');
+    if ((t === 'string' || t === 'duration') && typeof v !== 'string') d.error(where, 'value must be a string');
+    if (t === 'duration' && typeof v === 'string' && parseDuration(v) === undefined) d.error(where, `"${v}" is not an ISO-8601 duration`);
+    settings.set(name, { name, type: t, value: v, label: s.label, env: s.env, public: !!s.public });
+  }
+
+  // entities
+  const entities: EntityModel[] = [];
+  for (const [i, spec] of be.entities.entries()) {
+    const where = `${M}#/backend/entities/${i}`;
+    if (RESERVED_MODELS.includes(spec.model)) d.error(where, `model name "${spec.model}" is reserved`);
+    const fields: FieldModel[] = [];
+    for (const [name, def] of Object.entries(spec.fields)) {
+      const fw = `${where}/fields/${name}`;
+      if (RESERVED_FIELDS.includes(name)) {
+        d.error(fw, `field name "${name}" is reserved (generated automatically)`);
+        continue;
+      }
+      if (typeof def === 'string') {
+        const f = parseShorthand(name, def, d, fw);
+        if (f) fields.push(f);
+      } else if ('values' in def) {
+        if (def.default && !def.values.includes(def.default)) d.error(fw, `default "${def.default}" is not one of the values`);
+        fields.push({
+          name,
+          type: 'enum',
+          optional: !!def.optional,
+          unique: false,
+          values: def.values,
+          enumName: `${spec.model}${upperFirst(name)}`,
+          default: def.default,
+          system: false,
+        });
+      } else {
+        const optional = !!def.optional || def.onDelete === 'SetNull';
+        fields.push({
+          name,
+          type: 'relation',
+          optional,
+          unique: !!def.unique,
+          target: def.relation,
+          fk: `${name}Id`,
+          onDelete: def.onDelete,
+          inverse: def.inverse,
+          external: def.relation === 'User',
+          system: false,
+        });
+      }
+    }
+    const field = new Map(fields.map((f) => [f.name, f]));
+    const system = new Set(spec.system ?? []);
+    for (const s of system) {
+      const f = field.get(s);
+      if (!f) d.error(`${where}/system`, `unknown field "${s}"`);
+      else f.system = true;
+    }
+    const stringFields = fields.filter((f) => f.type === 'string').map((f) => f.name);
+    const label =
+      spec.label ??
+      (['name', 'title', 'code', 'label', 'number'].filter((n) => field.has(n)).slice(0, 1).length
+        ? ['name', 'title', 'code', 'label', 'number'].filter((n) => field.has(n)).slice(0, 1)
+        : stringFields.slice(0, 1));
+    const api = {
+      list: roleList(spec.api?.list, `${where}/api/list`),
+      detail: roleList(spec.api?.detail, `${where}/api/detail`),
+      create: roleList(spec.api?.create, `${where}/api/create`),
+      update: roleList(spec.api?.update, `${where}/api/update`),
+      delete: roleList(spec.api?.delete, `${where}/api/delete`),
+    };
+    const writable = fields.filter((f) => !f.system).map((f) => f.name);
+    entities.push({
+      name: spec.model,
+      delegate: lowerFirst(spec.model),
+      plural: pluralize(spec.model),
+      path: kebab(pluralize(spec.model)),
+      expose: spec.expose ?? 'crud',
+      audit: !!spec.audit,
+      fields,
+      field,
+      inverses: [],
+      label: label.length ? label : ['id'],
+      system,
+      numbering: spec.numbering
+        ? { ...spec.numbering, start: spec.numbering.start ?? 1, seq: lowerFirst(spec.model) }
+        : undefined,
+      unique: spec.unique ?? [],
+      api,
+      ui: {
+        list: spec.ui?.list ?? [...label, ...fields.filter((f) => !label.includes(f.name)).map((f) => f.name)].slice(0, 6),
+        form: spec.ui?.form ?? writable,
+        search: spec.ui?.search ?? stringFields.slice(0, 3),
+        dateField: spec.ui?.dateField,
+        public: spec.ui?.public ?? [],
+        publicKey: spec.ui?.publicKey ?? (field.get('slug')?.unique ? 'slug' : undefined),
+      },
+      publicWhere: spec.publicWhere,
+      detailInclude: spec.detail?.include ?? {},
+      invariants: spec.invariants ?? [],
+      hooks: { afterWrite: spec.hooks?.afterWrite ?? [], afterDelete: spec.hooks?.afterDelete ?? [] },
+      scopes: new Map(),
+      spec,
+      where,
+    });
+  }
+  const entity = new Map(entities.map((e) => [e.name, e]));
+  if (entity.size !== entities.length) d.error(`${M}#/backend/entities`, 'duplicate model names');
+
+  // relations → inverses (+ User identity back-references)
+  const userInverses: InverseModel[] = [];
+  for (const e of entities) {
+    for (const f of e.fields) {
+      if (f.type !== 'relation') continue;
+      const fw = `${e.where}/fields/${f.name}`;
+      const inv: InverseModel = {
+        name: f.inverse ?? (f.unique ? lowerFirst(e.name) : lowerFirst(pluralize(e.name))),
+        source: e.name,
+        field: f.name,
+        fk: f.fk!,
+        unique: f.unique,
+      };
+      if (f.external) {
+        if (userInverses.some((u) => u.name === inv.name)) d.error(fw, `User already has a back-relation "${inv.name}" — set "inverse"`);
+        userInverses.push(inv);
+        continue;
+      }
+      const target = entity.get(f.target!);
+      if (!target) {
+        d.error(fw, `unknown relation target "${f.target}"`);
+        continue;
+      }
+      if (target.inverses.some((x) => x.name === inv.name) || target.field.has(inv.name)) {
+        d.error(fw, `${target.name} already has a member named "${inv.name}" — set a distinct "inverse"`);
+      }
+      target.inverses.push(inv);
+      if (f.onDelete === 'SetNull' && !f.optional) d.error(fw, 'onDelete SetNull requires an optional relation');
+    }
+  }
+
+  // scopes
+  for (const [si, s] of (be.scopes ?? []).entries()) {
+    const where = `${M}#/backend/scopes/${si}`;
+    if (!role.has(s.role)) d.error(where, `unknown role "${s.role}"`);
+    const principal = entity.get(s.principal);
+    if (!principal) {
+      d.error(where, `unknown principal "${s.principal}"`);
+      continue;
+    }
+    const uf = principal.field.get(s.userField);
+    if (!uf || uf.type !== 'relation' || !uf.external) d.error(where, `${s.principal}.${s.userField} must be a relation to User`);
+    principal.scopes.set(s.role, { role: s.role, principal: s.principal, via: '', fk: 'id' });
+    for (const [ei, ent] of s.entities.entries()) {
+      const e = entity.get(ent.entity);
+      if (!e) {
+        d.error(`${where}/entities/${ei}`, `unknown entity "${ent.entity}"`);
+        continue;
+      }
+      const via = e.field.get(ent.via);
+      if (!via || via.type !== 'relation' || via.target !== s.principal) {
+        d.error(`${where}/entities/${ei}`, `${ent.entity}.${ent.via} must be a relation to ${s.principal}`);
+        continue;
+      }
+      if (via.optional) d.error(`${where}/entities/${ei}`, `${ent.entity}.${ent.via} must not be optional (owner)`);
+      e.scopes.set(s.role, { role: s.role, principal: s.principal, via: ent.via, fk: via.fk! });
+    }
+  }
+
+  // workflow files
+  const fragments = new Map<string, Step[]>();
+  const fragmentWhere = new Map<string, string>();
+  const addFragments = (frags: Record<string, Step[]> | undefined, file: string) => {
+    for (const [name, steps] of Object.entries(frags ?? {})) {
+      if (fragments.has(name)) d.error(`${file}#/fragments/${name}`, `fragment "${name}" also defined in ${fragmentWhere.get(name)}`);
+      fragments.set(name, steps);
+      fragmentWhere.set(name, file);
+    }
+  };
+  for (const { file, spec } of workflowFiles) {
+    if (spec.kind === 'stateMachine' || spec.kind === 'procedures' || spec.kind === 'fragments') addFragments(spec.fragments, file);
+  }
+  const inline = (steps: Step[], where: string, stack: string[] = []): Step[] => {
+    const out: Step[] = [];
+    for (const s of steps) {
+      if ('use' in s) {
+        const frag = fragments.get(s.use);
+        if (!frag) {
+          d.error(where, `unknown fragment "${s.use}"`);
+          continue;
+        }
+        if (stack.includes(s.use)) {
+          d.error(where, `fragment "${s.use}" is recursive (${[...stack, s.use].join(' → ')})`);
+          continue;
+        }
+        out.push(...inline(frag, `${fragmentWhere.get(s.use)}#/fragments/${s.use}`, [...stack, s.use]));
+      } else if ('each' in s) out.push({ ...s, do: inline(s.do, where, stack) });
+      else if ('if' in s) out.push({ ...s, then: inline(s.then, where, stack), ...(s.else ? { else: inline(s.else, where, stack) } : {}) });
+      else if ('charge' in s)
+        out.push({ charge: { ...s.charge, onSuccess: inline(s.charge.onSuccess, where, stack), onFailure: inline(s.charge.onFailure, where, stack) } });
+      else out.push(s);
+    }
+    return out;
+  };
+
+  const workflows: WorkflowModel[] = [];
+  const procedures: ProcedureModel[] = [];
+  let checkout: AppModel['checkout'];
+  let registration: AppModel['registration'];
+  const procedureOf = (p: ProcedureSpec, where: string): ProcedureModel => ({
+    name: p.name,
+    kebab: kebab(p.name),
+    label: p.label,
+    subject: p.subject,
+    roles: roleList(p.roles, `${where}/roles`),
+    when: p.when,
+    input: p.input ?? {},
+    pre: p.pre ?? {},
+    steps: inline(p.steps, `${where}/steps`),
+    returns: p.returns,
+    ui: p.ui ?? {},
+    where,
+  });
+
+  for (const { file, spec } of workflowFiles) {
+    if (spec.kind === 'stateMachine') {
+      const where = `${file}#`;
+      const subject = entity.get(spec.subject);
+      if (!subject) d.error(`${file}#/subject`, `unknown entity "${spec.subject}"`);
+      else if (subject.workflow) d.error(`${file}#/subject`, `${spec.subject} already has workflow "${subject.workflow}" (one state machine per entity)`);
+      const states = spec.states;
+      if (new Set(states).size !== states.length) d.error(`${file}#/states`, 'duplicate states');
+      if (!states.includes(spec.initial)) d.error(`${file}#/initial`, `initial "${spec.initial}" is not a state`);
+      const final = spec.final ?? [];
+      for (const f of final) if (!states.includes(f)) d.error(`${file}#/final`, `"${f}" is not a state`);
+      const transitions: TransitionModel[] = [];
+      for (const [ti, t] of spec.transitions.entries()) {
+        const tw = `${file}#/transitions/${ti}`;
+        const all = roleList(t.roles, `${tw}/roles`, true);
+        const realRoles = all.filter((r) => r !== 'system');
+        const from = Array.isArray(t.from) ? t.from : [t.from];
+        for (const s of [...from, t.to]) if (!states.includes(s)) d.error(tw, `"${s}" is not a state of ${spec.name}`);
+        transitions.push({
+          action: t.action,
+          label: t.label ?? humanize(t.action),
+          from,
+          to: t.to,
+          roles: realRoles,
+          system: all.includes('system'),
+          http: realRoles.length > 0,
+          input: t.input ?? {},
+          pre: t.pre ?? {},
+          effects: inline(t.effects ?? [], `${tw}/effects`),
+          timeout: t.timeout
+            ? (() => {
+                const after = durationRef(t.timeout!.after, settings, d, `${tw}/timeout/after`);
+                return after ? { after, since: t.timeout!.since, where: t.timeout!.where } : undefined;
+              })()
+            : undefined,
+          note: t.pre?.requireNote ? 'required' : realRoles.length ? 'optional' : 'none',
+          noteMessage: typeof t.pre?.requireNote === 'string' ? t.pre.requireNote : undefined,
+          requireFields: t.pre?.requireFields ?? [],
+          ui: t.ui ?? {},
+          where: tw,
+        });
+      }
+      const wf: WorkflowModel = {
+        name: spec.name,
+        label: spec.label ?? humanize(spec.name),
+        subject: spec.subject,
+        initial: spec.initial,
+        states,
+        final,
+        transitions,
+        transition: new Map(transitions.map((t) => [t.action, t])),
+        file,
+        where,
+      };
+      if (wf.transition.size !== transitions.length) d.error(`${file}#/transitions`, 'duplicate action names');
+      workflows.push(wf);
+      if (subject && !subject.workflow) {
+        subject.workflow = wf.name;
+        subject.states = states;
+        subject.initial = spec.initial;
+      }
+      for (const [pi, p] of (spec.procedures ?? []).entries()) procedures.push(procedureOf(p, `${file}#/procedures/${pi}`));
+    } else if (spec.kind === 'procedures') {
+      for (const [pi, p] of spec.procedures.entries()) procedures.push(procedureOf(p, `${file}#/procedures/${pi}`));
+    } else if (spec.kind === 'checkout') {
+      if (checkout) d.error(`${file}#`, `a second checkout capability (first: ${checkout.where})`);
+      checkout = {
+        ...spec,
+        stock: { ...spec.stock, onLine: inline(spec.stock.onLine ?? [], `${file}#/stock/onLine`) },
+        after: inline(spec.after ?? [], `${file}#/after`),
+        where: file,
+      };
+    } else if (spec.kind === 'registration') {
+      if (registration) d.error(`${file}#`, `a second registration capability (first: ${registration.where})`);
+      registration = { ...spec, after: inline(spec.after ?? [], `${file}#/after`), where: file };
+    }
+  }
+  const workflow = new Map(workflows.map((w) => [w.name, w]));
+  if (workflow.size !== workflows.length) d.error('workflows', 'duplicate workflow names');
+  const procedure = new Map(procedures.map((p) => [p.name, p]));
+  if (procedure.size !== procedures.length) {
+    const seen = new Set<string>();
+    for (const p of procedures) {
+      if (seen.has(p.name)) d.error(p.where, `duplicate procedure name "${p.name}"`);
+      seen.add(p.name);
+    }
+  }
+
+  // inline fragments inside entity hooks too
+  for (const e of entities) {
+    e.hooks.afterWrite = inline(e.hooks.afterWrite, `${e.where}/hooks/afterWrite`);
+    e.hooks.afterDelete = inline(e.hooks.afterDelete, `${e.where}/hooks/afterDelete`);
+  }
+
+  return {
+    name: manifest.app.name,
+    title: manifest.app.title,
+    description: manifest.app.description,
+    currency: manifest.app.currency,
+    locale: manifest.app.locale ?? 'en-US',
+    timezone: manifest.app.timezone ?? 'UTC',
+    webPort: manifest.app.dev?.webPort ?? 3300,
+    apiPort: manifest.app.dev?.apiPort ?? 3301,
+    roles,
+    role,
+    groups,
+    scopes: be.scopes,
+    settings,
+    entities,
+    entity,
+    workflows,
+    workflow,
+    procedures,
+    procedure,
+    fragments,
+    checkout,
+    registration,
+    frontend: manifest.frontend,
+    manifest,
+    seed,
+    specDir,
+    manifestFile: M,
+    userInverses,
+  };
+}
+
+/** Roles a role-expression grants, for the manifest side (no 'system'). */
+export function rolesOf(model: AppModel, expr: string | undefined): string[] {
+  if (!expr || expr === 'public') return [];
+  return expandRoles(expr, model.groups).filter((r) => r !== 'system');
+}

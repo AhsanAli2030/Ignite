@@ -1,0 +1,1140 @@
+/**
+ * API emitter (app mode): turns the AppModel into a NestJS module under
+ * `api/src/<app>/` that plugs into the platform runtime (`api/src/platform`).
+ *
+ *   <app>.settings.ts       typed settings (env-overridable)
+ *   <app>.schema.ts         zod DTOs (write whitelists)
+ *   <app>.meta.ts           EntityMeta per entity (+ compiled invariants/hooks)
+ *   workflows/<wf>.ts       WorkflowDef (+ compiled pre/probe/effects, timeouts)
+ *   procedures/<name>.ts    ProcedureDef (+ compiled pre/probe/run)
+ *   <app>.checkout.ts       CheckoutConfig   <app>.registration.ts  RegistrationConfig
+ *   <app>.registry.ts       fills the platform AppRegistry at init
+ *   controllers/*.ts        thin routes → platform services
+ *   <app>.module.ts
+ */
+import type { EmitFile } from '../../gen/def';
+import type { Diagnostics } from '../diagnostics';
+import { compileExpr, compilePredicate, staticWhere, type Binding, type Scope } from '../expr';
+import { kebab, lowerFirst, rolesOf, upperFirst, type AppModel, type EntityModel, type FieldModel, type WorkflowModel } from '../model';
+import type { Step } from '../schema';
+import { emitPrismaSchema } from './prisma';
+import {
+  compileData,
+  compileLinesChecks,
+  compilePre,
+  compileSteps,
+  hasCharge,
+  linesItemEntity,
+  Out,
+  zodForInput,
+  zodObjectForInputs,
+} from './steps';
+
+const q = (s: string) => JSON.stringify(s);
+const arr = (xs: readonly string[]) => `[${xs.map(q).join(', ')}]`;
+const pascal = (s: string) => upperFirst(s);
+
+export function scopeOf(model: AppModel, d: Diagnostics, where: string, vars: Record<string, Binding>): Scope {
+  return { model, d, where, vars: new Map(Object.entries(vars)), tx: 'tx' };
+}
+
+function inputVars(inputs: Record<string, unknown> | undefined): Record<string, Binding> {
+  return inputs && Object.keys(inputs).length ? { input: { ty: { k: 'input', fields: inputs as never }, js: 'ctx.input' } } : {};
+}
+
+/** A behaviour function body: `async (ctx: StepCtx<Row>) => { … }`. */
+function behaviour(rowType: string, body: (out: Out) => void, extraParams = '', ret = 'Promise<void>'): string {
+  const out = new Out('    ');
+  body(out);
+  return `async (ctx: StepCtx<${rowType}>${extraParams}): ${ret} => {\n    const { tx, rt } = ctx;\n    void tx;\n    void rt;\n${out.text()}\n  }`;
+}
+
+function zodField(f: FieldModel, optional: boolean): string {
+  const o = optional ? 'optional: true' : '';
+  switch (f.type) {
+    case 'string':
+      return `zf.string({ ${o} })`;
+    case 'text':
+      return `zf.text({ ${o} })`;
+    case 'int':
+      return `zf.int({ ${o} })`;
+    case 'money':
+      return `zf.int({ ${[o, 'min: 0'].filter(Boolean).join(', ')} })`;
+    case 'boolean':
+      return `zf.boolean({ ${o} })`;
+    case 'date':
+    case 'datetime':
+      return `zf.date({ ${o} })`;
+    case 'enum':
+      return `zf.enum(${JSON.stringify(f.values)} as [string, ...string[]], { ${o} })`;
+    case 'relation':
+      return `zf.id({ ${o} })`;
+  }
+}
+
+const col = (f: FieldModel) => (f.type === 'relation' ? f.fk! : f.name);
+
+// ── settings ──────────────────────────────────────────────────────────────────
+
+function settingsFile(model: AppModel): string {
+  const entries = [...model.settings.values()].map((s) => {
+    const env = s.env ? q(s.env) : 'undefined';
+    const fn = s.type === 'int' || s.type === 'money' ? 'num' : s.type === 'boolean' ? 'bool' : 'str';
+    return `  ${s.name}: ${fn}(${env}, ${JSON.stringify(s.value)}),`;
+  });
+  const pub = [...model.settings.values()].filter((s) => s.public).map((s) => `  ${s.name}: S.${s.name},`);
+  return `/** ${model.title} settings — spec values, overridable per environment. */
+const env = (k: string | undefined): string | undefined => (k ? process.env[k] : undefined);
+const num = (k: string | undefined, v: number): number => (env(k) !== undefined && env(k) !== '' ? Number(env(k)) : v);
+const str = (k: string | undefined, v: string): string => env(k) || v;
+const bool = (k: string | undefined, v: boolean): boolean => (env(k) === undefined || env(k) === '' ? v : env(k) === 'true');
+void bool;
+void str;
+void num;
+
+export const S = {
+${entries.join('\n')}
+};
+
+/** Settings the storefront may read (GET /${model.name}/settings). */
+export const PUBLIC_SETTINGS = {
+${pub.join('\n')}
+};
+`;
+}
+
+// ── DTO schemas ───────────────────────────────────────────────────────────────
+
+function writable(e: EntityModel): FieldModel[] {
+  return e.ui.form.map((n) => e.field.get(n)).filter((f): f is FieldModel => !!f && !f.system);
+}
+
+function schemaFile(model: AppModel): string {
+  const blocks: string[] = [];
+  for (const e of model.entities) {
+    if (!e.api.create.length && !e.api.update.length) continue;
+    const fields = writable(e);
+    const create = fields.map((f) => `  ${col(f)}: ${zodField(f, f.optional || f.default !== undefined)},`);
+    blocks.push(
+      `export const ${e.name}Create = z.object({\n${create.join('\n')}\n});\nexport const ${e.name}Update = ${e.name}Create.partial();`,
+    );
+  }
+  return `import { z } from 'zod';\nimport { zf } from '../platform/zod';\n\n${blocks.join('\n\n')}\n`;
+}
+
+// ── entity metadata ───────────────────────────────────────────────────────────
+
+function labelSelect(model: AppModel, target: string): { select: string[]; label: string[] } {
+  if (target === 'User') return { select: ['firstName', 'lastName', 'email'], label: ['firstName', 'lastName'] };
+  const t = model.entity.get(target);
+  const label = (t?.label ?? ['id']).filter((x) => x !== 'id');
+  return { select: label.map((l) => (t?.field.get(l)?.type === 'relation' ? t.field.get(l)!.fk! : l)), label };
+}
+
+function selectObj(fields: string[]): string {
+  return `{ ${['id: true', ...fields.map((f) => `${f}: true`)].join(', ')} }`;
+}
+
+function optionsRoles(model: AppModel, e: EntityModel): string[] {
+  const roles = new Set(e.api.list);
+  for (const other of model.entities) {
+    for (const f of writable(other)) {
+      if (f.type === 'relation' && f.target === e.name) for (const r of [...other.api.create, ...other.api.update]) roles.add(r);
+    }
+  }
+  for (const p of model.procedures) {
+    for (const inp of Object.values(p.input)) if (inp.type === 'ref' && inp.entity === e.name) for (const r of p.roles) roles.add(r);
+  }
+  for (const wf of model.workflows) {
+    for (const t of wf.transitions) {
+      for (const inp of Object.values(t.input)) if (inp.type === 'ref' && inp.entity === e.name) for (const r of t.roles) roles.add(r);
+    }
+  }
+  return [...roles];
+}
+
+/** Prisma select for one `detail.include` entry (forward relation or inverse list). */
+function includeEntry(model: AppModel, e: EntityModel, key: string, fields: string[], d: Diagnostics, publicOnly: boolean): { entity: string; js: string } | undefined {
+  const where = `${e.where}/detail/include/${key}`;
+  const fwd = e.field.get(key);
+  const inv = e.inverses.find((i) => i.name === key);
+  const childName = fwd?.type === 'relation' ? fwd.target! : inv?.source;
+  if (!childName) {
+    d.error(where, `${e.name} has no relation or back-relation "${key}"`);
+    return undefined;
+  }
+  const childE = model.entity.get(childName);
+  if (!childE) return undefined;
+  const parts = ['id: true'];
+  for (const f of fields) {
+    if (publicOnly && !childE.ui.public.includes(f)) continue;
+    if (f === 'state' && childE.workflow) {
+      parts.push('state: true');
+      continue;
+    }
+    if (f === 'createdAt') {
+      parts.push('createdAt: true');
+      continue;
+    }
+    const cf = childE.field.get(f);
+    if (!cf) {
+      d.error(where, `${childE.name} has no field "${f}"`);
+      continue;
+    }
+    if (cf.type === 'relation') {
+      const ls = labelSelect(model, cf.external ? 'User' : cf.target!);
+      parts.push(`${cf.fk}: true`, `${f}: { select: ${selectObj(ls.select)} }`);
+    } else parts.push(`${f}: true`);
+  }
+  let js = `{ select: { ${parts.join(', ')} }`;
+  if (inv) {
+    js += `, orderBy: { createdAt: 'asc' }`;
+    if (publicOnly && childE.publicWhere) js += `, where: ${JSON.stringify(staticWhere(childE.publicWhere, childE, model, d, `${childE.where}/publicWhere`))}`;
+  }
+  return { entity: childName, js: `${js} }` };
+}
+
+function metaFor(model: AppModel, e: EntityModel, d: Diagnostics): string {
+  const fields: string[] = [];
+  const relations: string[] = [];
+  for (const f of e.fields) {
+    const bits = [`type: ${q(f.type)}`];
+    if (f.optional) bits.push('optional: true');
+    if (f.values) bits.push(`values: ${arr(f.values)}`);
+    if (f.type === 'relation') {
+      bits.push(`target: ${q(f.external ? 'User' : f.target!)}`, `fk: ${q(f.fk!)}`);
+      if (f.external) bits.push('external: true');
+      const ls = labelSelect(model, f.external ? 'User' : f.target!);
+      relations.push(`    ${f.name}: { target: ${q(f.external ? 'User' : f.target!)}, fk: ${q(f.fk!)}, select: { ${ls.select.map((s) => `${s}: true`).join(', ')} }, label: ${arr(ls.label)} },`);
+    }
+    fields.push(`    ${f.name}: { ${bits.join(', ')} },`);
+  }
+  const scopes = [...e.scopes.values()].map((s) => {
+    const p = model.entity.get(s.principal)!;
+    const sc = model.scopes?.find((x) => x.role === s.role);
+    const userFk = p.field.get(sc?.userField ?? 'user')?.fk ?? 'userId';
+    return `    ${s.role}: { principal: ${q(p.delegate)}, userFk: ${q(userFk)}, fk: ${q(s.fk)} },`;
+  });
+  const listRel = e.ui.list.filter((n) => e.field.get(n)?.type === 'relation');
+  const sortable = new Set<string>(['createdAt', 'updatedAt']);
+  for (const n of e.ui.list) {
+    const f = e.field.get(n);
+    if (n === 'state' && e.workflow) sortable.add('state');
+    if (f && f.type !== 'text') sortable.add(n);
+  }
+  for (const n of listRel) sortable.add(n);
+  if (e.ui.dateField) sortable.add(e.ui.dateField);
+  if (e.workflow) sortable.add('state');
+  for (const f of e.fields) if (['int', 'money', 'date', 'datetime', 'string'].includes(f.type) && !e.ui.list.includes(f.name)) sortable.add(f.name);
+  const enums = e.fields.filter((f) => f.type === 'enum').map((f) => f.name);
+  const booleans = e.fields.filter((f) => f.type === 'boolean').map((f) => f.name);
+  const fks = e.fields.filter((f) => f.type === 'relation').map((f) => f.fk!);
+  const numeric = e.fields.filter((f) => f.type === 'int' || f.type === 'money').map((f) => f.name);
+  const system = [...e.system].flatMap((n) => {
+    const f = e.field.get(n);
+    return f?.type === 'relation' ? [n, f.fk!] : [n];
+  });
+  const includes: string[] = [];
+  const includeEntities: string[] = [];
+  for (const [key, flds] of Object.entries(e.detailInclude)) {
+    const inc = includeEntry(model, e, key, flds, d, false);
+    if (!inc) continue;
+    includes.push(`    ${key}: ${inc.js},`);
+    includeEntities.push(`    ${key}: ${q(inc.entity)},`);
+  }
+  // public projection
+  let pub = 'undefined';
+  if (e.ui.public.length) {
+    const sel = ['id: true', 'createdAt: true'];
+    if (e.workflow && !e.ui.public.includes('state')) {
+      /* state stays private unless listed */
+    }
+    for (const n of e.ui.public) {
+      const f = e.field.get(n);
+      if (!f) {
+        d.error(`${e.where}/ui/public`, `${e.name} has no field "${n}"`);
+        continue;
+      }
+      if (f.type === 'relation') {
+        const t = model.entity.get(f.target!);
+        const tf = (t?.ui.public.length ? t.ui.public : (t?.label ?? [])).filter((x) => t?.field.get(x)?.type !== 'relation');
+        sel.push(`${f.fk}: true`, `${n}: { select: ${selectObj(tf)} }`);
+      } else sel.push(`${n}: true`);
+    }
+    const pubIncludes: string[] = [];
+    for (const [key, flds] of Object.entries(e.detailInclude)) {
+      const fwd = e.field.get(key);
+      const inv = e.inverses.find((i) => i.name === key);
+      const childE = model.entity.get(fwd?.type === 'relation' ? fwd.target! : (inv?.source ?? ''));
+      if (!childE?.ui.public.length) continue;
+      const inc = includeEntry(model, e, key, flds, d, true);
+      if (inc) pubIncludes.push(`${key}: ${inc.js}`);
+    }
+    const pubFields = e.ui.public.map((n) => e.field.get(n)).filter((f): f is FieldModel => !!f);
+    const where = e.publicWhere ? JSON.stringify(staticWhere(e.publicWhere, e, model, d, `${e.where}/publicWhere`)) : '{}';
+    pub = `{
+    key: ${e.ui.publicKey ? q(e.ui.publicKey) : 'undefined'},
+    select: { ${sel.join(', ')} },
+    where: ${where},
+    include: { ${pubIncludes.join(', ')} },
+    search: ${arr(pubFields.filter((f) => f.type === 'string' || f.type === 'text').map((f) => f.name))},
+    sortable: ${arr(['createdAt', ...pubFields.filter((f) => !['text', 'relation'].includes(f.type)).map((f) => f.name)])},
+    filters: { enums: ${arr(pubFields.filter((f) => f.type === 'enum').map((f) => f.name))}, booleans: ${arr(pubFields.filter((f) => f.type === 'boolean').map((f) => f.name))}, fks: ${arr(pubFields.filter((f) => f.type === 'relation').map((f) => f.fk!))} },
+  }`;
+  }
+  // invariants + hooks
+  const rowType = e.name;
+  const rowScope = (where: string) => scopeOf(model, d, where, { row: { ty: { k: 'row', entity: e.name }, js: 'ctx.row' } });
+  const invByOp: Record<string, string[]> = { create: [], update: [], delete: [] };
+  for (const [i, inv] of e.invariants.entries()) {
+    const sc = rowScope(`${e.where}/invariants/${i}`);
+    const stmt = `if (!(${compilePredicate(inv.test, sc)})) rt.fail(${inv.status ?? 409}, ${q(inv.message)});`;
+    for (const op of inv.on ?? ['create', 'update']) invByOp[op].push(stmt);
+  }
+  const invParts = Object.entries(invByOp)
+    .filter(([, s]) => s.length)
+    .map(([op, s]) => `    ${op}: ${behaviour(rowType, (out) => s.forEach((x) => out.line(x)))},`);
+  const hookParts: string[] = [];
+  for (const kind of ['afterWrite', 'afterDelete'] as const) {
+    const steps = e.hooks[kind];
+    if (!steps.length) continue;
+    hookParts.push(
+      `    ${kind}: ${behaviour(rowType, (out) => {
+        compileSteps(steps, rowScope(`${e.where}/hooks/${kind}`), out, { model, subject: e, workflow: e.workflow }, `${e.where}/hooks/${kind}`);
+      })},`,
+    );
+  }
+  const hasWrite = e.api.create.length || e.api.update.length;
+  return `export const ${e.name}Meta: EntityMeta = {
+  name: ${q(e.name)},
+  delegate: ${q(e.delegate)},
+  path: ${q(e.path)},
+  label: ${arr(e.label)},
+  fields: {
+${fields.join('\n')}
+  },
+  relations: {
+${relations.join('\n')}
+  },
+  access: {
+    list: ${arr(e.api.list)},
+    detail: ${arr(e.api.detail)},
+    create: ${arr(e.api.create)},
+    update: ${arr(e.api.update)},
+    delete: ${arr(e.api.delete)},
+    options: ${arr(optionsRoles(model, e))},
+  },
+  scopes: {
+${scopes.join('\n')}
+  },
+  workflow: ${e.workflow ? `{ name: ${q(e.workflow)}, initial: ${q(e.initial!)}, states: ${arr(e.states!)} }` : 'undefined'},
+  search: ${arr(e.ui.search)},
+  sortable: ${arr([...sortable])},
+  facets: { enums: ${arr(enums)}, booleans: ${arr(booleans)}, fks: ${arr(fks)} },
+  dateField: ${e.ui.dateField ? q(e.ui.dateField) : 'undefined'},
+  numeric: ${arr(numeric)},
+  audit: ${e.audit},
+  numbering: ${e.numbering ? `{ field: ${q(e.numbering.field)}, seq: ${q(e.numbering.seq)}, prefix: ${q(e.numbering.prefix)}, pad: ${e.numbering.pad}, start: ${e.numbering.start} }` : 'undefined'},
+  createSchema: ${hasWrite && e.api.create.length ? `${e.name}Create` : 'undefined'},
+  updateSchema: ${hasWrite && e.api.update.length ? `${e.name}Update` : 'undefined'},
+  system: ${arr(system)},
+  detailInclude: {
+${includes.join('\n')}
+  },
+  includeEntities: {
+${includeEntities.join('\n')}
+  },
+  public: ${pub},
+  invariants: {
+${invParts.join('\n')}
+  },
+  hooks: {
+${hookParts.join('\n')}
+  },
+};`;
+}
+
+function metaFile(model: AppModel, d: Diagnostics): string {
+  const schemaImports = model.entities
+    .filter((e) => e.api.create.length || e.api.update.length)
+    .flatMap((e) => [...(e.api.create.length ? [`${e.name}Create`] : []), ...(e.api.update.length ? [`${e.name}Update`] : [])]);
+  const prismaTypes = model.entities.map((e) => e.name);
+  const metas = model.entities.map((e) => metaFor(model, e, d));
+  return `import type { ${prismaTypes.join(', ')} } from '@prisma/client';
+import type { EntityMeta, StepCtx } from '../platform/types';
+import { S } from './${model.name}.settings';
+${schemaImports.length ? `import { ${schemaImports.join(', ')} } from './${model.name}.schema';` : ''}
+
+void S;
+
+${metas.join('\n\n')}
+
+export const ENTITY_METAS: EntityMeta[] = [${model.entities.map((e) => `${e.name}Meta`).join(', ')}];
+`;
+}
+
+// ── workflows ─────────────────────────────────────────────────────────────────
+
+function workflowFile(model: AppModel, wf: WorkflowModel, d: Diagnostics): string {
+  const e = model.entity.get(wf.subject)!;
+  const defs: string[] = [];
+  const pre: string[] = [];
+  const probe: string[] = [];
+  const effects: string[] = [];
+  const timeouts: string[] = [];
+  let needsCharge = false;
+  for (const t of wf.transitions) {
+    const fieldsCols = t.requireFields.map((n) => {
+      const f = e.field.get(n);
+      if (!f) d.error(`${t.where}/pre/requireFields`, `${e.name} has no field "${n}"`);
+      return f;
+    });
+    const fieldsSchema = fieldsCols.length
+      ? `z.object({ ${fieldsCols.filter((f): f is FieldModel => !!f).map((f) => `${col(f)}: ${zodField(f, false)}`).join(', ')} })`
+      : 'undefined';
+    defs.push(
+      `    { action: ${q(t.action)}, label: ${q(t.label)}, from: ${arr(t.from)}, to: ${q(t.to)}, roles: ${arr(t.roles)}, system: ${t.system}, http: ${t.http}, note: ${q(t.note)}, noteMessage: ${t.noteMessage ? q(t.noteMessage) : 'undefined'}, fields: ${arr(fieldsCols.filter((f): f is FieldModel => !!f).map(col))}, fieldsSchema: ${fieldsSchema}, input: ${Object.keys(t.input).length ? zodObjectForInputs(t.input, model) : 'undefined'} },`,
+    );
+    const vars = { row: { ty: { k: 'row' as const, entity: e.name }, js: 'ctx.row' }, ...inputVars(t.input) };
+    const compiled = compilePre(t.pre, scopeOf(model, d, `${t.where}/pre`, vars), `${t.where}/pre`);
+    if (compiled.all.length) pre.push(`    ${t.action}: ${behaviour(e.name, (out) => compiled.all.forEach((s) => out.line(s)))},`);
+    if (compiled.probe.length) probe.push(`    ${t.action}: ${behaviour(e.name, (out) => compiled.probe.forEach((s) => out.line(s)))},`);
+    if (t.effects.length) {
+      needsCharge ||= hasCharge(t.effects);
+      effects.push(
+        `    ${t.action}: ${behaviour(e.name, (out) => {
+          if (hasCharge(t.effects)) out.line('let charge: ChargeResult = undefined as never;');
+          compileSteps(t.effects, scopeOf(model, d, `${t.where}/effects`, vars), out, { model, subject: e, workflow: wf.name }, `${t.where}/effects`);
+        })},`,
+      );
+    }
+    if (t.timeout) {
+      if (!t.system) d.error(`${t.where}/timeout`, 'a timed transition must include "system" in its roles');
+      const since = e.field.get(t.timeout.since);
+      if (!since || (since.type !== 'datetime' && since.type !== 'date')) d.error(`${t.where}/timeout/since`, `${e.name}.${t.timeout.since} must be a datetime field`);
+      const after = 'ms' in t.timeout.after ? `afterMs: ${t.timeout.after.ms}` : `setting: ${q(t.timeout.after.setting)}`;
+      const where = t.timeout.where ? JSON.stringify(staticWhere(t.timeout.where, e, model, d, `${t.where}/timeout/where`)) : '{}';
+      timeouts.push(`    { action: ${q(t.action)}, from: ${arr(t.from)}, since: ${q(t.timeout.since)}, ${after}, where: ${where} },`);
+    }
+  }
+  void needsCharge;
+  return `import type { ${e.name} } from '@prisma/client';
+import { z } from 'zod';
+import type { ChargeResult } from '../../platform/payments';
+import type { StepCtx, WorkflowDef } from '../../platform/types';
+import { zf } from '../../platform/zod';
+import { S } from '../${model.name}.settings';
+
+void z;
+void zf;
+void S;
+export type ${pascal(wf.name)}Charge = ChargeResult;
+
+/** ${wf.label} — ${e.name}: ${wf.states.join(' · ')} */
+export const ${wf.name}Workflow: WorkflowDef = {
+  name: ${q(wf.name)},
+  entity: ${q(e.name)},
+  initial: ${q(wf.initial)},
+  states: ${arr(wf.states)},
+  final: ${arr(wf.final)},
+  transitions: [
+${defs.join('\n')}
+  ],
+  pre: {
+${pre.join('\n')}
+  },
+  probe: {
+${probe.join('\n')}
+  },
+  effects: {
+${effects.join('\n')}
+  },
+  timeouts: [
+${timeouts.join('\n')}
+  ],
+};
+`;
+}
+
+// ── procedures ────────────────────────────────────────────────────────────────
+
+function procedureFile(model: AppModel, name: string, d: Diagnostics): string {
+  const p = model.procedure.get(name)!;
+  const e = p.subject ? model.entity.get(p.subject) : undefined;
+  if (p.subject && !e) d.error(`${p.where}/subject`, `unknown entity "${p.subject}"`);
+  if (p.when && e && !e.workflow) d.error(`${p.where}/when`, `${e.name} has no workflow — "when" needs states`);
+  for (const s of p.when ?? []) if (e?.states && !e.states.includes(s)) d.error(`${p.where}/when`, `"${s}" is not a state of ${e.name}`);
+  const rowType = e ? e.name : 'any';
+  const rowVars = e ? { row: { ty: { k: 'row' as const, entity: e.name }, js: 'ctx.row' } } : {};
+  // lines inputs need their item entity typed for `$l.item…`
+  const vars = { ...rowVars, ...inputVars(p.input) };
+  for (const [k, inp] of Object.entries(p.input)) {
+    if (inp.type === 'lines') linesItemEntity(inp.from, scopeOf(model, d, `${p.where}/input/${k}/from`, vars), `${p.where}/input/${k}/from`);
+  }
+  const compiled = compilePre(p.pre, scopeOf(model, d, `${p.where}/pre`, vars), `${p.where}/pre`);
+  const run = behaviour(
+    rowType,
+    (out) => {
+      if (hasCharge(p.steps)) out.line('let charge: ChargeResult = undefined as never;');
+      compileLinesChecks(p.input, scopeOf(model, d, `${p.where}/input`, vars), out, `${p.where}/input`);
+      const final = compileSteps(p.steps, scopeOf(model, d, `${p.where}/steps`, vars), out, { model, subject: e, workflow: e?.workflow }, `${p.where}/steps`);
+      const ret = Object.entries(p.returns ?? {}).map(([k, v]) => `${k}: ${compileExpr(v, final, `${p.where}/returns/${k}`).js}`);
+      out.line(`return { ${ret.join(', ')} };`);
+    },
+    '',
+    'Promise<Record<string, unknown>>',
+  );
+  return `${e ? `import type { ${e.name} } from '@prisma/client';\n` : ''}import { z } from 'zod';
+import type { ChargeResult } from '../../platform/payments';
+import type { ProcedureDef, StepCtx } from '../../platform/types';
+import { zf } from '../../platform/zod';
+import { S } from '../${model.name}.settings';
+
+void z;
+void zf;
+void S;
+export type ${pascal(p.name)}Charge = ChargeResult;
+
+/** ${p.label}${e ? ` (on ${e.name})` : ''} */
+export const ${p.name}Procedure: ProcedureDef = {
+  name: ${q(p.name)},
+  kebab: ${q(p.kebab)},
+  label: ${q(p.label)},
+  entity: ${e ? q(e.name) : 'undefined'},
+  roles: ${arr(p.roles)},
+  when: ${p.when ? arr(p.when) : 'undefined'},
+  input: ${Object.keys(p.input).length ? zodObjectForInputs(p.input, model) : 'undefined'},
+  probe: ${compiled.probe.length ? behaviour(rowType, (out) => compiled.probe.forEach((s) => out.line(s))) : 'undefined'},
+  pre: ${compiled.all.length ? behaviour(rowType, (out) => compiled.all.forEach((s) => out.line(s))) : 'undefined'},
+  run: ${run},
+};
+`;
+}
+
+// ── checkout + registration capabilities ──────────────────────────────────────
+
+function principalFor(model: AppModel, roles: string[]): { entity: EntityModel; userFk: string } | undefined {
+  const sc = (model.scopes ?? []).find((s) => roles.includes(s.role));
+  if (!sc) return undefined;
+  const p = model.entity.get(sc.principal)!;
+  return { entity: p, userFk: p.field.get(sc.userField)?.fk ?? 'userId' };
+}
+
+function fieldCol(model: AppModel, entityName: string, field: string | undefined, d: Diagnostics, where: string, types?: string[]): string {
+  if (!field) return 'undefined';
+  const e = model.entity.get(entityName);
+  const f = e?.field.get(field);
+  if (!e || !f) {
+    d.error(where, `${entityName} has no field "${field}"`);
+    return q(field);
+  }
+  if (types && !types.includes(f.type)) d.error(where, `${entityName}.${field} must be ${types.join(' or ')} (it is ${f.type})`);
+  return q(col(f));
+}
+
+function checkoutFile(model: AppModel, d: Diagnostics): string {
+  const c = model.checkout!;
+  const W = c.where;
+  const roles = rolesOf(model, c.roles);
+  const principal = principalFor(model, roles);
+  if (!principal) d.error(`${W}#/roles`, 'checkout roles need a scope principal (e.g. CUSTOMER → Customer)');
+  const V = model.entity.get(c.catalog.variant.entity);
+  const productField = V?.field.get(c.catalog.variant.product);
+  const P = productField?.target ? model.entity.get(productField.target) : undefined;
+  const O = model.entity.get(c.order.entity);
+  const L = model.entity.get(c.line.entity);
+  const Pay = model.entity.get(c.payment.record.entity);
+  const A = model.entity.get(c.address.entity);
+  const Ship = model.entity.get(c.shipping.entity);
+  const Cp = c.coupon ? model.entity.get(c.coupon.entity) : undefined;
+  const Led = c.stock.ledger ? model.entity.get(c.stock.ledger.entity) : undefined;
+  for (const [name, ent] of Object.entries({ variant: V, product: P, order: O, line: L, payment: Pay, address: A, shipping: Ship })) {
+    if (!ent) d.error(`${W}#`, `checkout: the ${name} entity can't be resolved`);
+  }
+  if (!V || !P || !O || !L || !Pay || !A || !Ship || !principal) return '// checkout capability could not be compiled — see app:check\nexport const CHECKOUT = undefined;\n';
+  const fc = (ent: EntityModel, f: string | undefined, where: string, types?: string[]) => fieldCol(model, ent.name, f, d, `${W}#/${where}`, types);
+  for (const s of c.catalog.product.states) if (!P.states?.includes(s)) d.error(`${W}#/catalog/product/states`, `"${s}" is not a ${P.name} state`);
+  const snapshot = new Out('    ');
+  const snapScope = scopeOf(model, d, `${W}#/line/snapshot`, { variant: { ty: { k: 'row', entity: V.name }, js: 'variant' } });
+  const snapParts = Object.entries(c.line.snapshot ?? {}).map(([k, v]) => {
+    if (!L.field.has(k)) d.error(`${W}#/line/snapshot/${k}`, `${L.name} has no field "${k}"`);
+    return `${k}: ${compileExpr(v, snapScope, `${W}#/line/snapshot/${k}`).js}`;
+  });
+  snapshot.line(`return { ${snapParts.join(', ')} };`);
+  const ledgerSet = Led
+    ? compileData(Led, c.stock.ledger!.set ?? {}, scopeOf(model, d, `${W}#/stock/ledger/set`, { order: { ty: { k: 'row', entity: O.name }, js: 'order' } }), `${W}#/stock/ledger/set`)
+    : '{}';
+  const onLine = c.stock.onLine?.length
+    ? behaviour(
+        'any',
+        (out) =>
+          compileSteps(
+            c.stock.onLine!,
+            scopeOf(model, d, `${W}#/stock/onLine`, {
+              order: { ty: { k: 'row', entity: O.name }, js: 'a.order' },
+              line: { ty: { k: 'row', entity: L.name }, js: 'a.line' },
+              variant: { ty: { k: 'row', entity: V.name }, js: 'a.variant' },
+              v: { ty: { k: 'adjust', entity: V.name }, js: 'a.v' },
+            }),
+            out,
+            { model },
+            `${W}#/stock/onLine`,
+          ),
+        ', a: { order: any; line: any; variant: any; v: { row: any; before: number; after: number } }',
+      )
+    : 'undefined';
+  const after = c.after?.length
+    ? behaviour(
+        'any',
+        (out) =>
+          compileSteps(
+            c.after!,
+            scopeOf(model, d, `${W}#/after`, {
+              order: { ty: { k: 'row', entity: O.name }, js: 'a.order' },
+              payment: { ty: { k: 'row', entity: Pay.name }, js: 'a.payment' },
+            }),
+            out,
+            { model },
+            `${W}#/after`,
+          ),
+        ', a: { order: any; payment: any }',
+      )
+    : 'undefined';
+  const pre = c.pre
+    ? compilePre(c.pre, scopeOf(model, d, `${W}#/pre`, { row: { ty: { k: 'row', entity: principal.entity.name }, js: 'ctx.row' } }), `${W}#/pre`)
+    : { all: [] };
+  const rateBps = compileExpr(c.tax.rateBps, scopeOf(model, d, `${W}#/tax/rateBps`, {}), `${W}#/tax/rateBps`).js;
+  const methods = Object.entries(c.payment.methods).map(([k, m]) => {
+    const cap = m.maxTotalCents !== undefined ? compileExpr(m.maxTotalCents, scopeOf(model, d, `${W}#/payment/methods/${k}`, {}), `${W}#/payment/methods/${k}`).js : undefined;
+    return `    ${k}: { label: ${q(m.label)}${cap ? `, maxTotalCents: () => Number(${cap})` : ''} },`;
+  });
+  const payMethodField = Pay.field.get(c.payment.record.method);
+  for (const k of Object.keys(c.payment.methods)) {
+    if (payMethodField?.values && !payMethodField.values.includes(k)) d.error(`${W}#/payment/methods/${k}`, `"${k}" is not a ${Pay.name}.${c.payment.record.method} value`);
+    const om = O.field.get(c.order.paymentMethod);
+    if (om?.values && !om.values.includes(k)) d.error(`${W}#/payment/methods/${k}`, `"${k}" is not a ${O.name}.${c.order.paymentMethod} value`);
+  }
+  const snap = Object.entries(c.order.addressSnapshot).map(([of, af]) => {
+    if (!O.field.has(of)) d.error(`${W}#/order/addressSnapshot/${of}`, `${O.name} has no field "${of}"`);
+    if (!A.field.has(af)) d.error(`${W}#/order/addressSnapshot/${of}`, `${A.name} has no field "${af}"`);
+    return `${of}: ${q(af)}`;
+  });
+  const cp = c.coupon;
+  const couponCfg =
+    cp && Cp
+      ? `{
+    delegate: ${q(Cp.delegate)},
+    code: ${fc(Cp, cp.code, 'coupon/code', ['string'])},
+    active: ${fc(Cp, cp.active, 'coupon/active', ['boolean'])},
+    kind: ${fc(Cp, cp.kind, 'coupon/kind', ['enum'])},
+    percentValue: ${q(cp.percent.value)},
+    percentField: ${fc(Cp, cp.percent.field, 'coupon/percent/field', ['int'])},
+    fixedValue: ${q(cp.fixed.value)},
+    fixedField: ${fc(Cp, cp.fixed.field, 'coupon/fixed/field', ['money', 'int'])},
+    minSubtotal: ${fc(Cp, cp.minSubtotal, 'coupon/minSubtotal', ['money', 'int'])},
+    startsAt: ${fc(Cp, cp.startsAt, 'coupon/startsAt', ['datetime', 'date'])},
+    endsAt: ${fc(Cp, cp.endsAt, 'coupon/endsAt', ['datetime', 'date'])},
+    maxUses: ${fc(Cp, cp.maxUses, 'coupon/maxUses', ['int'])},
+    usedCount: ${fc(Cp, cp.usedCount, 'coupon/usedCount', ['int'])},
+    maxUsesPerCustomer: ${fc(Cp, cp.maxUsesPerCustomer, 'coupon/maxUsesPerCustomer', ['int'])},
+    activeOrderStates: ${arr(cp.activeOrderStates)},
+    orderCouponFk: ${fc(O, c.order.coupon, 'order/coupon', ['relation'])},
+  }`
+      : 'undefined';
+  return `import type { StepCtx } from '../platform/types';
+import type { CheckoutConfig } from '../platform/checkout';
+import { S } from './${model.name}.settings';
+
+void S;
+
+/** Checkout capability (${c.where}). */
+export const CHECKOUT: CheckoutConfig = {
+  roles: ${arr(roles)},
+  principal: { entity: ${q(principal.entity.name)}, delegate: ${q(principal.entity.delegate)}, userFk: ${q(principal.userFk)} },
+  pre: ${pre.all.length ? behaviour(principal.entity.name === 'any' ? 'any' : 'any', (out) => pre.all.forEach((s) => out.line(s))) : 'undefined'},
+  variant: {
+    entity: ${q(V.name)},
+    delegate: ${q(V.delegate)},
+    productRel: ${q(c.catalog.variant.product)},
+    productFk: ${fc(V, c.catalog.variant.product, 'catalog/variant/product', ['relation'])},
+    price: ${fc(V, c.catalog.variant.price, 'catalog/variant/price', ['money'])},
+    stock: ${fc(V, c.catalog.variant.stock, 'catalog/variant/stock', ['int'])},
+    active: ${fc(V, c.catalog.variant.active, 'catalog/variant/active', ['boolean'])},
+    sku: ${fc(V, c.catalog.variant.sku, 'catalog/variant/sku', ['string'])},
+    label: ${fc(V, c.catalog.variant.label, 'catalog/variant/label', ['string'])},
+    image: ${fc(V, c.catalog.variant.image, 'catalog/variant/image', ['string'])},
+  },
+  product: { delegate: ${q(P.delegate)}, title: ${fc(P, c.catalog.product.title, 'catalog/product/title', ['string'])}, states: ${arr(c.catalog.product.states)}, image: ${fc(P, c.catalog.product.image, 'catalog/product/image', ['string'])} },
+  limits: { maxLines: ${c.limits.maxLines}, maxQuantityPerLine: ${c.limits.maxQuantityPerLine} },
+  address: { delegate: ${q(A.delegate)}, ownerFk: ${fc(A, c.address.owner, 'address/owner', ['relation'])} },
+  shipping: { delegate: ${q(Ship.delegate)}, price: ${fc(Ship, c.shipping.price, 'shipping/price', ['money'])}, freeOver: ${fc(Ship, c.shipping.freeOver, 'shipping/freeOver', ['money'])}, active: ${fc(Ship, c.shipping.active, 'shipping/active', ['boolean'])} },
+  coupon: ${couponCfg},
+  tax: { rateBps: () => Number(${rateBps}), base: ${q(c.tax.base)} },
+  payment: {
+    methods: {
+${methods.join('\n')}
+    },
+    entity: ${q(Pay.name)},
+    delegate: ${q(Pay.delegate)},
+    orderFk: ${fc(Pay, c.payment.record.order, 'payment/record/order', ['relation'])},
+    customerFk: ${fc(Pay, c.payment.record.customer, 'payment/record/customer', ['relation'])},
+    method: ${fc(Pay, c.payment.record.method, 'payment/record/method', ['enum'])},
+    amount: ${fc(Pay, c.payment.record.amount, 'payment/record/amount', ['money'])},
+  },
+  order: {
+    entity: ${q(O.name)},
+    delegate: ${q(O.delegate)},
+    customerFk: ${fc(O, c.order.customer, 'order/customer', ['relation'])},
+    placedAt: ${fc(O, c.order.placedAt, 'order/placedAt', ['datetime'])},
+    idempotencyKey: ${fc(O, c.order.idempotencyKey, 'order/idempotencyKey', ['string'])},
+    shippingMethodFk: ${fc(O, c.order.shippingMethod, 'order/shippingMethod', ['relation'])},
+    couponFk: ${fc(O, c.order.coupon, 'order/coupon', ['relation'])},
+    couponCode: ${fc(O, c.order.couponCode, 'order/couponCode', ['string'])},
+    paymentMethod: ${fc(O, c.order.paymentMethod, 'order/paymentMethod', ['enum'])},
+    note: ${fc(O, c.order.note, 'order/note', ['text', 'string'])},
+    totals: {
+      subtotal: ${fc(O, c.order.totals.subtotal, 'order/totals/subtotal', ['money'])},
+      discount: ${fc(O, c.order.totals.discount, 'order/totals/discount', ['money'])},
+      shipping: ${fc(O, c.order.totals.shipping, 'order/totals/shipping', ['money'])},
+      tax: ${fc(O, c.order.totals.tax, 'order/totals/tax', ['money'])},
+      total: ${fc(O, c.order.totals.total, 'order/totals/total', ['money'])},
+    },
+    counts: ${c.order.counts ? `{ lines: ${fc(O, c.order.counts.lines, 'order/counts/lines', ['int'])}, units: ${fc(O, c.order.counts.units, 'order/counts/units', ['int'])} }` : 'undefined'},
+    addressSnapshot: { ${snap.join(', ')} },
+  },
+  line: {
+    entity: ${q(L.name)},
+    delegate: ${q(L.delegate)},
+    orderFk: ${fc(L, c.line.order, 'line/order', ['relation'])},
+    variantFk: ${fc(L, c.line.variant, 'line/variant', ['relation'])},
+    quantity: ${fc(L, c.line.quantity, 'line/quantity', ['int'])},
+    unitPrice: ${fc(L, c.line.unitPrice, 'line/unitPrice', ['money'])},
+    lineTotal: ${fc(L, c.line.lineTotal, 'line/lineTotal', ['money'])},
+    snapshot: async (ctx: StepCtx, variant: any): Promise<Record<string, unknown>> => {
+    const { tx, rt } = ctx;
+    void tx;
+    void rt;
+${snapshot.text()}
+  },
+  },
+  ledger: ${
+    Led
+      ? `{
+    entity: ${q(Led.name)},
+    delegate: ${q(Led.delegate)},
+    variantFk: ${fc(Led, c.stock.ledger!.variant, 'stock/ledger/variant', ['relation'])},
+    quantity: ${fc(Led, c.stock.ledger!.quantity, 'stock/ledger/quantity', ['int'])},
+    balanceAfter: ${fc(Led, c.stock.ledger!.balanceAfter, 'stock/ledger/balanceAfter', ['int'])},
+    set: async (ctx: StepCtx, order: any): Promise<Record<string, unknown>> => {
+      const { tx, rt } = ctx;
+      void tx;
+      void rt;
+      return ${ledgerSet};
+    },
+  }`
+      : 'undefined'
+  },
+  onLine: ${onLine},
+  after: ${after},
+};
+`;
+}
+
+function registrationFile(model: AppModel, d: Diagnostics): string {
+  const r = model.registration!;
+  const W = r.where;
+  const p = model.entity.get(r.principal);
+  if (!p) {
+    d.error(`${W}#/principal`, `unknown entity "${r.principal}"`);
+    return 'export const REGISTRATION = undefined;\n';
+  }
+  if (!model.role.has(r.role)) d.error(`${W}#/role`, `unknown role "${r.role}"`);
+  const uf = p.field.get(r.userField);
+  if (!uf?.external) d.error(`${W}#/userField`, `${p.name}.${r.userField} must be a relation to User`);
+  const ef = p.field.get(r.email);
+  if (!ef || ef.type !== 'string' || !ef.unique) d.error(`${W}#/email`, `${p.name}.${r.email} must be a unique string field`);
+  const schemaParts = [`  email: z.string().trim().email('Enter a valid email').max(191),`, `  password: z.string().min(${r.password.minLength}, 'Use at least ${r.password.minLength} characters').max(72),`];
+  const fields: string[] = [];
+  for (const [name, spec] of Object.entries(r.fields)) {
+    const f = p.field.get(name);
+    if (!f) {
+      d.error(`${W}#/fields/${name}`, `${p.name} has no field "${name}"`);
+      continue;
+    }
+    let z = zodField(f, !spec.required);
+    if (spec.max && (f.type === 'string' || f.type === 'text')) z = z.replace('({ ', `({ max: ${spec.max}, `);
+    schemaParts.push(`  ${name}: ${z},`);
+    fields.push(`{ name: ${q(name)}${spec.user ? `, user: ${q(spec.user)}` : ''} }`);
+  }
+  const after = r.after?.length
+    ? behaviour(
+        'any',
+        (out) =>
+          compileSteps(
+            r.after!,
+            scopeOf(model, d, `${W}#/after`, {
+              user: { ty: { k: 'user' }, js: 'a.user' },
+              principal: { ty: { k: 'row', entity: p.name }, js: 'a.principal' },
+            }),
+            out,
+            { model },
+            `${W}#/after`,
+          ),
+        ', a: { user: any; principal: any }',
+      )
+    : 'undefined';
+  return `import { z } from 'zod';
+import type { RegistrationConfig } from '../platform/registration';
+import type { StepCtx } from '../platform/types';
+import { zf } from '../platform/zod';
+
+void zf;
+
+/** Registration capability (${W}). */
+export const REGISTRATION: RegistrationConfig = {
+  role: ${q(r.role)},
+  principal: { entity: ${q(p.name)}, delegate: ${q(p.delegate)}, userFk: ${q(uf?.fk ?? 'userId')} },
+  emailField: ${q(r.email)},
+  fields: [${fields.join(', ')}],
+  schema: z.object({
+${schemaParts.join('\n')}
+  }),
+  after: ${after},
+};
+`;
+}
+
+// ── registry, controllers, module ─────────────────────────────────────────────
+
+function registryFile(model: AppModel): string {
+  const A = pascal(model.name);
+  const wfImports = model.workflows.map((w) => `import { ${w.name}Workflow } from './workflows/${kebab(w.name)}';`);
+  const procImports = model.procedures.map((p) => `import { ${p.name}Procedure } from './procedures/${p.kebab}';`);
+  const principals = (model.scopes ?? []).map((s) => {
+    const p = model.entity.get(s.principal)!;
+    return `    this.registry.principals.set(${q(s.role)}, { delegate: ${q(p.delegate)}, userFk: ${q(p.field.get(s.userField)?.fk ?? 'userId')}, entity: ${q(p.name)} });`;
+  });
+  return `import { Injectable, OnModuleInit } from '@nestjs/common';
+import { AppRegistry } from '../platform/registry';
+import { ENTITY_METAS } from './${model.name}.meta';
+import { S } from './${model.name}.settings';
+${model.checkout ? `import { CHECKOUT } from './${model.name}.checkout';` : ''}
+${model.registration ? `import { REGISTRATION } from './${model.name}.registration';` : ''}
+${wfImports.join('\n')}
+${procImports.join('\n')}
+
+/** Declares this app to the platform runtime. */
+@Injectable()
+export class ${A}Registry implements OnModuleInit {
+  constructor(private registry: AppRegistry) {}
+
+  onModuleInit(): void {
+    this.registry.currency = ${q(model.currency)};
+    this.registry.locale = ${q(model.locale)};
+    this.registry.settings = S;
+    for (const meta of ENTITY_METAS) this.registry.entities.set(meta.name, meta);
+${model.workflows.map((w) => `    this.registry.workflows.set(${q(w.name)}, ${w.name}Workflow);`).join('\n')}
+${model.procedures.map((p) => `    this.registry.procedures.set(${q(p.name)}, ${p.name}Procedure);`).join('\n')}
+${principals.join('\n')}
+${model.checkout ? '    this.registry.checkout = CHECKOUT;' : ''}
+${model.registration ? '    this.registry.registration = REGISTRATION;' : ''}
+  }
+}
+`;
+}
+
+const rolesDecorator = (roles: string[]) => `@Roles(${roles.map(q).join(', ')})`;
+
+function entityController(model: AppModel, e: EntityModel): string | undefined {
+  const rowProcs = model.procedures.filter((p) => p.subject === e.name);
+  const hasActions = !!e.workflow || rowProcs.length > 0;
+  const ops = e.api;
+  if (e.expose === 'none' && !hasActions) return undefined;
+  const C = `${e.name}Controller`;
+  const m = `${e.name}Meta`;
+  const methods: string[] = [];
+  if (ops.list.length) {
+    methods.push(`  ${rolesDecorator(ops.list)}
+  @Get()
+  list(@CurrentUser() user: AuthUser, @Query() query: Record<string, string>) {
+    return this.crud.list(${m}, user, query);
+  }
+
+  ${rolesDecorator(ops.list)}
+  @Get('summary')
+  summary(@CurrentUser() user: AuthUser, @Query() query: Record<string, string>) {
+    return this.crud.summary(${m}, user, query);
+  }`);
+  }
+  const opt = optionsRoles(model, e);
+  if (opt.length) {
+    methods.push(`  ${rolesDecorator(opt)}
+  @Get('options')
+  options(@CurrentUser() user: AuthUser, @Query() query: Record<string, string>) {
+    return this.crud.options(${m}, user, query);
+  }`);
+  }
+  if (ops.detail.length) {
+    methods.push(`  ${rolesDecorator(ops.detail)}
+  @Get(':id')
+  detail(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.crud.detail(${m}, user, id);
+  }`);
+  }
+  if (ops.create.length) {
+    methods.push(`  ${rolesDecorator(ops.create)}
+  @Post()
+  create(@CurrentUser() user: AuthUser, @Body() body: unknown) {
+    return this.crud.create(${m}, user, body);
+  }`);
+  }
+  if (ops.update.length) {
+    methods.push(`  ${rolesDecorator(ops.update)}
+  @Patch(':id')
+  update(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() body: unknown) {
+    return this.crud.update(${m}, user, id, body);
+  }`);
+  }
+  if (ops.delete.length) {
+    methods.push(`  ${rolesDecorator(ops.delete)}
+  @Delete(':id')
+  @HttpCode(204)
+  remove(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.crud.remove(${m}, user, id);
+  }`);
+  }
+  if (e.workflow) {
+    methods.push(`  @Post(':id/transition/:action')
+  @HttpCode(200)
+  transition(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('action') action: string, @Body() body: { note?: string; fields?: unknown; input?: unknown }) {
+    return this.workflows.http(${q(e.name)}, id, action, user, body ?? {});
+  }
+
+  @Get(':id/history')
+  history(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.workflows.history(${q(e.name)}, id, user);
+  }`);
+  }
+  if (hasActions) {
+    methods.push(`  @Get(':id/actions')
+  actions(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.workflows.available(${q(e.name)}, id, user);
+  }`);
+  }
+  if (rowProcs.length) {
+    methods.push(`  @Post(':id/actions/:name')
+  @HttpCode(200)
+  run(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('name') name: string, @Body() body: unknown) {
+    return this.procedures.run(PROCEDURE_BY_KEBAB[name] ?? name, ${q(e.name)}, id, user, body);
+  }`);
+  }
+  return `import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
+import { AuthUser, CurrentUser } from '../../common/decorators/current-user.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
+import { CrudService } from '../../platform/crud';
+import { ProcedureEngine } from '../../platform/procedures';
+import { WorkflowEngine } from '../../platform/workflow';
+import { ${m} } from '../${model.name}.meta';
+import { PROCEDURE_BY_KEBAB } from '../${model.name}.routes';
+
+void Body;
+void Delete;
+void HttpCode;
+void Patch;
+void Post;
+void Query;
+void Roles;
+void PROCEDURE_BY_KEBAB;
+
+@Controller(${q(`${model.name}/${e.path}`)})
+export class ${C} {
+  constructor(
+    private crud: CrudService,
+    private workflows: WorkflowEngine,
+    private procedures: ProcedureEngine,
+  ) {}
+
+${methods.join('\n\n')}
+}
+`;
+}
+
+function shopController(model: AppModel): string {
+  const pubs = model.entities.filter((e) => e.ui.public.length);
+  const methods = pubs.map(
+    (e) => `  @Public()
+  @Get(${q(e.path)})
+  list${e.plural}(@Query() query: Record<string, string>) {
+    return this.crud.publicList(${e.name}Meta, query);
+  }
+
+  @Public()
+  @Get(${q(`${e.path}/:key`)})
+  get${e.name}(@Param('key') key: string) {
+    return this.crud.publicDetail(${e.name}Meta, key);
+  }`,
+  );
+  return `import { Controller, Get, Param, Query } from '@nestjs/common';
+import { Public } from '../../common/decorators/public.decorator';
+import { CrudService } from '../../platform/crud';
+import { ${pubs.map((e) => `${e.name}Meta`).join(', ')} } from '../${model.name}.meta';
+
+/** Anonymous storefront reads — \`ui.public\` fields only, rows matching \`publicWhere\`. */
+@Controller(${q(`${model.name}/shop`)})
+export class ${pascal(model.name)}ShopController {
+  constructor(private crud: CrudService) {}
+
+${methods.join('\n\n')}
+}
+`;
+}
+
+function appController(model: AppModel): string {
+  const A = pascal(model.name);
+  const principal = (model.scopes ?? [])[0];
+  const pe = principal ? model.entity.get(principal.principal) : undefined;
+  const collection = model.procedures.filter((p) => !p.subject);
+  return `import { Body, Controller, Get, HttpCode, NotFoundException, Param, Post, Res } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { Response } from 'express';
+import { AuthUser, CurrentUser } from '../../common/decorators/current-user.decorator';
+import { Public } from '../../common/decorators/public.decorator';
+import { PrismaService } from '../../prisma/prisma.service';
+import { CheckoutEngine } from '../../platform/checkout';
+import { ProcedureEngine } from '../../platform/procedures';
+import { RegistrationService } from '../../platform/registration';
+import { ScopeService } from '../../platform/scope';
+import type { Tx } from '../../platform/types';
+import { PUBLIC_SETTINGS } from '../${model.name}.settings';
+import { PROCEDURE_BY_KEBAB } from '../${model.name}.routes';
+
+void Res;
+void Public;
+
+@Controller(${q(model.name)})
+export class ${A}AppController {
+  constructor(
+    private prisma: PrismaService,
+    private config: ConfigService,
+    private procedures: ProcedureEngine,
+    private checkout: CheckoutEngine,
+    private registration: RegistrationService,
+    private scope: ScopeService,
+  ) {}
+
+  @Public()
+  @Get('settings')
+  settings() {
+    return PUBLIC_SETTINGS;
+  }
+${
+  collection.length
+    ? `
+  @Post('actions/:name')
+  @HttpCode(200)
+  run(@CurrentUser() user: AuthUser, @Param('name') name: string, @Body() body: unknown) {
+    return this.procedures.run(PROCEDURE_BY_KEBAB[name] ?? name, null, null, user, body);
+  }
+`
+    : ''
+}${
+    model.checkout
+      ? `
+  @Post('checkout/quote')
+  @HttpCode(200)
+  quote(@CurrentUser() user: AuthUser, @Body() body: unknown) {
+    return this.checkout.quote(user, body);
+  }
+
+  @Post('checkout/place')
+  @HttpCode(201)
+  place(@CurrentUser() user: AuthUser, @Body() body: unknown) {
+    return this.checkout.place(user, body);
+  }
+`
+      : ''
+  }${
+    model.registration
+      ? `
+  @Public()
+  @Post('account/register')
+  @HttpCode(201)
+  register(@Body() body: unknown, @Res({ passthrough: true }) res: Response) {
+    return this.registration.register(body, res, this.config.get<string>('COOKIE_SECURE') === 'true');
+  }
+`
+      : ''
+  }${
+    pe
+      ? `
+  /** The signed-in user's own ${pe.name} profile. */
+  @Get(${q(`me/${kebab(pe.name)}`)})
+  async me(@CurrentUser() user: AuthUser) {
+    const row = await this.scope.principalRow(this.prisma as unknown as Tx, user);
+    if (!row) throw new NotFoundException({ message: 'No ${pe.name.toLowerCase()} profile for this account', statusCode: 404 });
+    return row;
+  }
+`
+      : ''
+  }}
+`;
+}
+
+function routesFile(model: AppModel): string {
+  return `/** URL segment (kebab) → procedure name. */
+export const PROCEDURE_BY_KEBAB: Record<string, string> = {
+${model.procedures.map((p) => `  ${q(p.kebab)}: ${q(p.name)},`).join('\n')}
+};
+`;
+}
+
+function moduleFile(model: AppModel, controllers: string[]): string {
+  const A = pascal(model.name);
+  return `import { Module } from '@nestjs/common';
+import { ${A}Registry } from './${model.name}.registry';
+${controllers.map((c) => `import { ${c.split(':')[0]} } from './controllers/${c.split(':')[1]}';`).join('\n')}
+
+@Module({
+  controllers: [${controllers.map((c) => c.split(':')[0]).join(', ')}],
+  providers: [${A}Registry],
+})
+export class ${A}Module {}
+`;
+}
+
+// ── entry ─────────────────────────────────────────────────────────────────────
+
+export function emitAppApi(model: AppModel, d: Diagnostics): EmitFile[] {
+  const base = `api/src/${model.name}`;
+  const files: EmitFile[] = [];
+  const push = (path: string, contents: string) => files.push({ path, contents });
+  push(`api/prisma/schema/${model.name}.prisma`, emitPrismaSchema(model));
+  push(`${base}/${model.name}.settings.ts`, settingsFile(model));
+  push(`${base}/${model.name}.schema.ts`, schemaFile(model));
+  push(`${base}/${model.name}.meta.ts`, metaFile(model, d));
+  push(`${base}/${model.name}.routes.ts`, routesFile(model));
+  for (const wf of model.workflows) push(`${base}/workflows/${kebab(wf.name)}.ts`, workflowFile(model, wf, d));
+  for (const p of model.procedures) push(`${base}/procedures/${p.kebab}.ts`, procedureFile(model, p.name, d));
+  if (model.checkout) push(`${base}/${model.name}.checkout.ts`, checkoutFile(model, d));
+  if (model.registration) push(`${base}/${model.name}.registration.ts`, registrationFile(model, d));
+  push(`${base}/${model.name}.registry.ts`, registryFile(model));
+  const controllers: string[] = [];
+  for (const e of model.entities) {
+    const c = entityController(model, e);
+    if (!c) continue;
+    push(`${base}/controllers/${kebab(e.name)}.controller.ts`, c);
+    controllers.push(`${e.name}Controller:${kebab(e.name)}.controller`);
+  }
+  if (model.entities.some((e) => e.ui.public.length)) {
+    push(`${base}/controllers/shop.controller.ts`, shopController(model));
+    controllers.push(`${pascal(model.name)}ShopController:shop.controller`);
+  }
+  push(`${base}/controllers/app.controller.ts`, appController(model));
+  controllers.push(`${pascal(model.name)}AppController:app.controller`);
+  push(`${base}/${model.name}.module.ts`, moduleFile(model, controllers));
+  void lowerFirst;
+  void zodForInput;
+  return files;
+}
+
+export type { Step };

@@ -1,0 +1,239 @@
+/**
+ * appkit — the app runtime for generated web apps. Generated code is a typed
+ * `AppSpec` (src/app-gen/spec.ts) plus one-line route files; everything a user
+ * sees is rendered by the reviewed components in this folder.
+ */
+
+export type Tone = 'neutral' | 'muted' | 'primary' | 'info' | 'success' | 'warning' | 'danger';
+export type FieldType = 'string' | 'text' | 'int' | 'money' | 'boolean' | 'date' | 'datetime' | 'enum' | 'relation';
+
+export interface FieldSpec {
+  name: string;
+  label: string;
+  type: FieldType;
+  optional: boolean;
+  values?: string[];
+  target?: string;
+  fk?: string;
+  system?: boolean;
+}
+
+export interface EntitySpec {
+  name: string;
+  label: string;
+  plural: string;
+  path: string;
+  labelFields: string[];
+  fields: Record<string, FieldSpec>;
+  list: string[];
+  form: string[];
+  search: boolean;
+  dateField?: string;
+  workflow?: string;
+  access: Record<'list' | 'detail' | 'create' | 'update' | 'delete', string[]>;
+  /** Scoped role → the relation that is always the caller's own principal (never asked for). */
+  owner: Record<string, string>;
+  publicKey?: string;
+  sortable: string[];
+  facets: { enums: string[]; booleans: string[]; fks: string[] };
+}
+
+export type InputType = 'string' | 'text' | 'int' | 'money' | 'boolean' | 'date' | 'datetime' | 'enum' | 'ref' | 'lines' | 'card';
+
+export interface InputSpec {
+  name: string;
+  label: string;
+  type: InputType;
+  required: boolean;
+  min?: number;
+  max?: number;
+  values?: string[];
+  valueLabels?: Record<string, string>;
+  default?: unknown;
+  entity?: string;
+  lines?: { include: string; display: string[]; maxQty: unknown; minQty: number; min: number; max: number };
+}
+
+export interface TransitionSpec {
+  action: string;
+  label: string;
+  from: string[];
+  to: string;
+  roles: string[];
+  http: boolean;
+  note: 'none' | 'optional' | 'required';
+  noteLabel?: string;
+  noteMessage?: string;
+  input: InputSpec[];
+  confirm?: string;
+  danger?: boolean;
+}
+
+export interface WorkflowSpec {
+  name: string;
+  label: string;
+  entity: string;
+  initial: string;
+  states: string[];
+  final: string[];
+  transitions: TransitionSpec[];
+}
+
+export interface ProcedureSpec {
+  name: string;
+  kebab: string;
+  label: string;
+  entity?: string;
+  roles: string[];
+  when?: string[];
+  input: InputSpec[];
+  confirm?: string;
+  successToast?: string;
+  danger?: boolean;
+}
+
+export interface PageLink {
+  page: string;
+  param?: Record<string, string>;
+}
+
+/** A block exactly as authored in the manifest (validated by the generator). */
+export interface BlockSpec {
+  type: string;
+  title?: string;
+  description?: string;
+  span?: number;
+  roles?: string[];
+  [k: string]: any;
+}
+
+export interface LoadSpec {
+  entity?: string;
+  source?: 'api' | 'public';
+  by?: Record<string, string>;
+  principal?: string;
+}
+
+export interface PageSpec {
+  id: string;
+  surface: string;
+  path: string;
+  title: string;
+  roles?: string[];
+  load: Record<string, LoadSpec>;
+  blocks: BlockSpec[];
+}
+
+export interface FlowStepSpec {
+  id: string;
+  title: string;
+  kind: 'choose' | 'review' | 'pay';
+  [k: string]: any;
+}
+
+export interface FlowSpec {
+  id: string;
+  surface: string;
+  path: string;
+  title: string;
+  roles: string[];
+  checkout: string;
+  steps: FlowStepSpec[];
+  onSuccess: { redirect: PageLink; toast?: string };
+}
+
+export interface NavLink {
+  label: string;
+  page: string;
+  query?: Record<string, string>;
+}
+
+export interface MenuItem {
+  label: string;
+  page?: string;
+  href?: string;
+  icon?: string;
+  roles?: string[];
+  badge?: { entity: string; states: string[] };
+}
+
+export interface MenuSection {
+  label: string;
+  roles?: string[];
+  items: MenuItem[];
+}
+
+export interface SurfaceSpec {
+  id: string;
+  layout: 'storefront' | 'account' | 'console';
+  access: 'public' | string[];
+  basePath: string;
+  home: string;
+  menu?: string;
+}
+
+export interface StateLabel {
+  text: string;
+  tone: Tone;
+  customerText?: string;
+}
+
+export interface AppSpec {
+  app: { name: string; title: string; description?: string; currency: string; locale: string };
+  brand: { name: string; tagline?: string; logoUrl?: string };
+  theme: { preset: string; font: string; mode?: 'light' | 'dark' | 'system' };
+  auth: {
+    signInPage: string;
+    registerPage?: string;
+    landing: { roles: string[]; page: string }[];
+    demoAccounts: { label: string; email: string; password: string }[];
+  };
+  roles: { name: string; label: string; staff: boolean }[];
+  surfaces: Record<string, SurfaceSpec>;
+  navbar: {
+    links: NavLink[];
+    categories?: { entity: string; title: string; link: PageLink; sort?: string; label?: string };
+    search?: { page: string; param: string; placeholder?: string };
+    cart?: { page: string };
+    notifications?: { roles: string[]; page: string };
+    account: { signedOut: NavLink[]; byRole: { roles: string[]; links: NavLink[] }[] };
+  };
+  footer?: { note?: string; columns?: { title: string; links: NavLink[] }[] };
+  menus: Record<string, MenuSection[]>;
+  pages: Record<string, PageSpec>;
+  flows: Record<string, FlowSpec>;
+  entities: Record<string, EntitySpec>;
+  /** entity → detail.include key → child entity */
+  includes: Record<string, Record<string, string>>;
+  workflows: Record<string, WorkflowSpec>;
+  procedures: Record<string, ProcedureSpec>;
+  checkout?: {
+    name: string;
+    methods: Record<string, { label: string }>;
+    order: { entity: string; number: string };
+    payment: { entity: string; amount: string };
+  };
+  registration?: { name: string; minPassword: number; fields: { name: string; label: string; type: FieldType; required: boolean; max?: number }[] };
+  labels: {
+    states: Record<string, Record<string, StateLabel>>;
+    enums: Record<string, Record<string, { text?: string; tone?: Tone }>>;
+    bands: Record<string, { lt?: number; text: string; tone: Tone }[]>;
+    formats: Record<string, { rating?: { scale: number } }>;
+  };
+  erd: {
+    module: string;
+    tables: { id: string; name: string; columns: { name: string; type: string; isPrimaryKey?: boolean; isForeignKey?: boolean; isUnique?: boolean; nullable?: boolean }[]; expose?: 'none' | 'readonly' | 'crud' }[];
+    relations: { id: string; fromTable: string; toTable: string; fromColumns: string[]; toColumns: string[]; onDelete?: string; optional?: boolean; oneToOne?: boolean }[];
+  };
+}
+
+/** What every block receives besides its own spec. */
+export interface PageCtx {
+  pageId: string;
+  surface: string;
+  params: Record<string, string>;
+  query: Record<string, string>;
+  records: Record<string, any>;
+  roles: string[];
+  audience: 'staff' | 'customer';
+}

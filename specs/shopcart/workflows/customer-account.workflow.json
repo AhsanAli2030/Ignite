@@ -1,0 +1,35 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "stateMachine",
+  "name": "customerAccount",
+  "label": "Customer account",
+  "subject": "Customer",
+  "initial": "ACTIVE",
+  "states": ["ACTIVE", "SUSPENDED"],
+  "transitions": [
+    {
+      "action": "suspend",
+      "label": "Suspend",
+      "from": "ACTIVE",
+      "to": "SUSPENDED",
+      "roles": "SUPPORT|ADMIN",
+      "pre": { "requireNote": "Reason for suspending the account" },
+      "ui": { "danger": true, "confirm": "Suspend this customer? They won't be able to place orders, write reviews or request returns." },
+      "effects": [
+        { "set": { "suspendedAt": "$now" } },
+        { "notify": { "to": "$row.user", "title": "Your account has been suspended", "body": "{$note}", "link": "/account" } }
+      ]
+    },
+    {
+      "action": "reinstate",
+      "label": "Reinstate",
+      "from": "SUSPENDED",
+      "to": "ACTIVE",
+      "roles": "SUPPORT|ADMIN",
+      "effects": [
+        { "set": { "suspendedAt": null } },
+        { "notify": { "to": "$row.user", "title": "Your account is active again", "link": "/account" } }
+      ]
+    }
+  ]
+}

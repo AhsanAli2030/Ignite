@@ -1,0 +1,35 @@
+import { Injectable } from '@nestjs/common';
+import type { EntityMeta, ProcedureDef, WorkflowDef } from './types';
+import type { CheckoutConfig } from './checkout';
+import type { RegistrationConfig } from './registration';
+
+/**
+ * Everything the generated app declares, keyed by name. Filled once by the
+ * app's `<App>Registry` provider at module init; read by every engine. Keeps
+ * the engines free of imports from generated code (no DI cycles).
+ */
+@Injectable()
+export class AppRegistry {
+  readonly entities = new Map<string, EntityMeta>();
+  readonly workflows = new Map<string, WorkflowDef>();
+  readonly procedures = new Map<string, ProcedureDef>();
+  checkout?: CheckoutConfig;
+  registration?: RegistrationConfig;
+  currency = 'USD';
+  locale = 'en-US';
+  /** Effective settings (spec values with env overrides) — timers read durations here. */
+  settings: Record<string, unknown> = {};
+  /** Roles → principal lookup for `$actor.<principal>` and scoping. */
+  principals = new Map<string, { delegate: string; userFk: string; entity: string }>();
+
+  entity(name: string): EntityMeta {
+    const meta = this.entities.get(name);
+    if (!meta) throw new Error(`unknown entity ${name}`);
+    return meta;
+  }
+
+  workflowFor(entity: string): WorkflowDef | undefined {
+    for (const wf of this.workflows.values()) if (wf.entity === entity) return wf;
+    return undefined;
+  }
+}

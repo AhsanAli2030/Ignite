@@ -1,0 +1,109 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "stateMachine",
+  "name": "reviewModeration",
+  "label": "Review moderation",
+  "subject": "ProductReview",
+  "initial": "PENDING",
+  "states": ["PENDING", "PUBLISHED", "REJECTED"],
+  "final": ["REJECTED"],
+  "transitions": [
+    {
+      "action": "publish",
+      "label": "Publish",
+      "from": "PENDING",
+      "to": "PUBLISHED",
+      "roles": "SUPPORT|CATALOG_MANAGER|ADMIN",
+      "effects": [
+        { "set": { "moderatedAt": "$now" } },
+        { "use": "rateProduct" },
+        { "notify": { "to": "$row.customer.user", "title": "Your review “{title}” is live", "link": "/account/reviews" } }
+      ]
+    },
+    {
+      "action": "reject",
+      "label": "Reject",
+      "from": "PENDING",
+      "to": "REJECTED",
+      "roles": "SUPPORT|CATALOG_MANAGER|ADMIN",
+      "pre": { "requireNote": "Explain why the review isn't published" },
+      "ui": { "danger": true },
+      "effects": [
+        { "set": { "moderatedAt": "$now" } },
+        { "notify": { "to": "$row.customer.user", "title": "Your review “{title}” wasn't published", "body": "{$note}", "link": "/account/reviews" } }
+      ]
+    },
+    {
+      "action": "unpublish",
+      "label": "Unpublish",
+      "from": "PUBLISHED",
+      "to": "REJECTED",
+      "roles": "SUPPORT|ADMIN",
+      "pre": { "requireNote": "Why is it coming down?" },
+      "ui": { "danger": true },
+      "effects": [{ "use": "rateProduct" }]
+    }
+  ],
+  "fragments": {
+    "rateProduct": [
+      {
+        "aggregate": {
+          "entity": "Product",
+          "id": "$row.product",
+          "set": {
+            "ratingAvg": { "fn": "avg", "of": "ProductReview.rating", "via": "product", "where": { "state": "PUBLISHED" }, "scale": 10 },
+            "ratingCount": { "fn": "count", "of": "ProductReview", "via": "product", "where": { "state": "PUBLISHED" } }
+          }
+        }
+      }
+    ]
+  },
+  "procedures": [
+    {
+      "name": "submitReview",
+      "label": "Write a review",
+      "subject": "Product",
+      "roles": "CUSTOMER",
+      "when": ["ACTIVE"],
+      "pre": {
+        "where": [{ "test": { "$actor.customer.state": "ACTIVE" }, "message": "This account can't post reviews" }],
+        "exists": [
+          {
+            "entity": "OrderLine",
+            "where": {
+              "order.customer": "$actor.customer.id",
+              "order.state": ["DELIVERED", "COMPLETED", "RETURNED"],
+              "variant.product": "$row.id"
+            },
+            "message": "Only customers who received this product can review it"
+          }
+        ],
+        "notExists": [{ "entity": "ProductReview", "where": { "product": "$row.id", "customer": "$actor.customer.id" }, "message": "You've already reviewed this product" }]
+      },
+      "input": {
+        "rating": { "type": "int", "required": true, "min": 1, "max": 5, "label": "Rating" },
+        "title": { "type": "string", "required": true, "min": 3, "max": 120, "label": "Title" },
+        "body": { "type": "text", "required": true, "min": 10, "max": 2000, "label": "Your review" }
+      },
+      "steps": [
+        {
+          "create": "ProductReview",
+          "as": "review",
+          "data": {
+            "product": "$row.id",
+            "customer": "$actor.customer.id",
+            "rating": "$input.rating",
+            "title": "$input.title",
+            "body": "$input.body",
+            "authorName": { "fmt": "{$actor.customer.firstName} {$actor.customer.lastName}" },
+            "isVerifiedPurchase": true,
+            "submittedAt": "$now"
+          }
+        },
+        { "notify": { "to": { "roles": ["SUPPORT", "CATALOG_MANAGER"] }, "title": "New review to moderate: {$review.title}", "link": "/admin/reviews" } }
+      ],
+      "returns": { "reviewId": "$review.id" },
+      "ui": { "successToast": "Thanks! Your review will appear once it's approved." }
+    }
+  ]
+}

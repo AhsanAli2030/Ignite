@@ -1,0 +1,145 @@
+import { SPEC, readPath } from './spec';
+import type { FieldSpec, StateLabel, Tone } from './types';
+
+const money = new Intl.NumberFormat(SPEC.app.locale, { style: 'currency', currency: SPEC.app.currency });
+
+export function formatMoney(cents: unknown): string {
+  if (cents === null || cents === undefined || cents === '') return '—';
+  return money.format(Number(cents) / 100);
+}
+
+export function formatDate(v: unknown): string {
+  if (!v) return '—';
+  const d = new Date(String(v));
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString(SPEC.app.locale, { dateStyle: 'medium', timeZone: 'UTC' });
+}
+
+export function formatDateTime(v: unknown): string {
+  if (!v) return '—';
+  const d = new Date(String(v));
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString(SPEC.app.locale, { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+export function timeAgo(v: unknown): string {
+  if (!v) return '';
+  const ms = Date.now() - new Date(String(v)).getTime();
+  const m = Math.round(ms / 60_000);
+  if (Math.abs(m) < 1) return 'just now';
+  if (Math.abs(m) < 60) return m > 0 ? `${m} min ago` : `in ${-m} min`;
+  const h = Math.round(m / 60);
+  if (Math.abs(h) < 24) return h > 0 ? `${h} h ago` : `in ${-h} h`;
+  const d = Math.round(h / 24);
+  if (Math.abs(d) < 30) return d > 0 ? `${d} d ago` : `in ${-d} d`;
+  return formatDate(v);
+}
+
+export const humanize = (s: string) =>
+  s
+    .replace(/Cents$/, '')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/_/g, ' ')
+    .toLowerCase()
+    .replace(/^./, (c) => c.toUpperCase());
+
+/** Workflow state → label + tone (customer wording when the audience is a customer). */
+export function stateLabel(workflow: string | undefined, state: string, audience: 'staff' | 'customer' = 'staff'): StateLabel {
+  const l = workflow ? SPEC.labels.states[workflow]?.[state] : undefined;
+  if (!l) return { text: humanize(state), tone: 'neutral' };
+  return { ...l, text: audience === 'customer' && l.customerText ? l.customerText : l.text };
+}
+
+export function enumLabel(entity: string, field: string, value: string): { text: string; tone?: Tone } {
+  const l = SPEC.labels.enums[`${entity}.${field}`]?.[value];
+  return { text: l?.text ?? humanize(value), tone: l?.tone };
+}
+
+export function bandLabel(entity: string, field: string, value: number): { text: string; tone: Tone; showsValue: boolean } | undefined {
+  const bands = SPEC.labels.bands[`${entity}.${field}`];
+  if (!bands) return undefined;
+  const b = bands.find((x) => x.lt === undefined || value < x.lt) ?? bands[bands.length - 1];
+  return { text: b.text.replace('{value}', String(value)), tone: b.tone, showsValue: b.text.includes('{value}') };
+}
+
+export function ratingScale(entity: string, field: string): number | undefined {
+  return SPEC.labels.formats[`${entity}.${field}`]?.rating?.scale;
+}
+
+export function fieldLabel(f: FieldSpec | undefined, name: string): string {
+  if (name === 'state') return 'Status';
+  if (name === 'createdAt') return 'Created';
+  if (name === 'updatedAt') return 'Updated';
+  return f?.label ?? humanize(name);
+}
+
+/** The display label of a record (its `_label`, or its label fields). */
+export function recordLabel(row: any, labelFields: string[] = []): string {
+  if (!row) return '';
+  if (row._label) return String(row._label);
+  const text = labelFields.map((f) => row[f]).filter((v) => v !== null && v !== undefined && v !== '').join(' ');
+  return text || String(row.name ?? row.title ?? row.email ?? row.id ?? '');
+}
+
+/**
+ * Templates: "{$page.order.orderNumber}", "{orderNumber}" (from `row`),
+ * "{money:refundCents}", "{date:placedAt}".
+ */
+export function interpolate(text: string | undefined, ctx: Record<string, any>, row?: Record<string, any>): string {
+  if (!text) return '';
+  return text.replace(/\{([^{}]+)\}/g, (_, raw: string) => {
+    let token = raw.trim();
+    let fmt = '';
+    const colon = token.indexOf(':');
+    if (colon > 0 && ['money', 'date', 'datetime'].includes(token.slice(0, colon))) {
+      fmt = token.slice(0, colon);
+      token = token.slice(colon + 1).trim();
+    }
+    const v = token.startsWith('$') ? readPath(ctx, token.slice(1)) : row?.[token];
+    if (v === undefined || v === null) return '';
+    if (fmt === 'money') return formatMoney(v);
+    if (fmt === 'date') return formatDate(v);
+    if (fmt === 'datetime') return formatDateTime(v);
+    return String(v);
+  });
+}
+
+/** Client-side evaluation of the spec's JSON expressions (used for UI hints only — the server decides). */
+export function evalExpr(e: unknown, vars: Record<string, any>): any {
+  if (e === null || typeof e === 'number' || typeof e === 'boolean') return e;
+  if (typeof e === 'string') return e.startsWith('$') ? readPath(vars, e.slice(1)) : e;
+  if (typeof e !== 'object') return undefined;
+  const o = e as Record<string, any>;
+  const n = (x: unknown) => Number(evalExpr(x, vars) ?? 0);
+  if ('add' in o) return (o.add as unknown[]).reduce<number>((s, x) => s + n(x), 0);
+  if ('sub' in o) return n(o.sub[0]) - n(o.sub[1]);
+  if ('mul' in o) return n(o.mul[0]) * n(o.mul[1]);
+  if ('neg' in o) return -n(o.neg);
+  if ('min' in o) return Math.min(...(o.min as unknown[]).map(n));
+  if ('max' in o) return Math.max(...(o.max as unknown[]).map(n));
+  if ('coalesce' in o) return (o.coalesce as unknown[]).map((x) => evalExpr(x, vars)).find((x) => x !== null && x !== undefined);
+  if ('lit' in o) return o.lit;
+  return undefined;
+}
+
+export const TONE_CLASS: Record<Tone, string> = {
+  neutral: 'bg-muted text-foreground border-border',
+  muted: 'bg-muted text-muted-foreground border-transparent',
+  primary: 'bg-primary-soft text-primary border-transparent',
+  info: 'bg-info-soft text-info border-transparent',
+  success: 'bg-success-soft text-success border-transparent',
+  warning: 'bg-warning-soft text-warning border-transparent',
+  danger: 'bg-danger-soft text-danger border-transparent',
+};
+
+export function centsFromInput(v: string): number | null {
+  const cleaned = v.replace(/[^0-9.\-]/g, '');
+  if (cleaned === '' || cleaned === '-' || cleaned === '.') return null;
+  const n = Number(cleaned);
+  return Number.isFinite(n) ? Math.round(n * 100) : null;
+}
+
+export function inputFromCents(c: unknown): string {
+  if (c === null || c === undefined || c === '') return '';
+  return (Number(c) / 100).toFixed(2);
+}

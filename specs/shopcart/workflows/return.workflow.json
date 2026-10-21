@@ -1,0 +1,157 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "stateMachine",
+  "name": "returnFlow",
+  "label": "Returns",
+  "subject": "ReturnRequest",
+  "initial": "REQUESTED",
+  "states": ["REQUESTED", "APPROVED", "REJECTED", "WITHDRAWN", "RECEIVED", "REFUNDED"],
+  "final": ["REJECTED", "WITHDRAWN", "REFUNDED"],
+  "transitions": [
+    {
+      "action": "approve",
+      "label": "Approve",
+      "from": "REQUESTED",
+      "to": "APPROVED",
+      "roles": "SUPPORT|ADMIN",
+      "effects": [
+        { "set": { "decidedAt": "$now" } },
+        { "notify": { "to": "$row.customer.user", "title": "Return {rmaNumber} approved", "body": "Please send the items back with the RMA number on the parcel.", "link": "/account/returns/{$row.id}" } }
+      ]
+    },
+    {
+      "action": "reject",
+      "label": "Reject",
+      "from": "REQUESTED",
+      "to": "REJECTED",
+      "roles": "SUPPORT|ADMIN",
+      "pre": { "requireNote": "Explain why the return is rejected" },
+      "ui": { "danger": true },
+      "effects": [
+        { "set": { "decidedAt": "$now" } },
+        { "use": "releaseReturnedQty" },
+        { "notify": { "to": "$row.customer.user", "title": "Return {rmaNumber} was not approved", "body": "{$note}", "link": "/account/returns/{$row.id}" } }
+      ]
+    },
+    {
+      "action": "withdraw",
+      "label": "Withdraw return",
+      "from": ["REQUESTED", "APPROVED"],
+      "to": "WITHDRAWN",
+      "roles": "CUSTOMER|SUPPORT|ADMIN",
+      "ui": { "confirm": "Withdraw this return request?" },
+      "effects": [{ "use": "releaseReturnedQty" }]
+    },
+    {
+      "action": "receive",
+      "label": "Mark received",
+      "from": "APPROVED",
+      "to": "RECEIVED",
+      "roles": "FULFILLMENT|ADMIN",
+      "input": { "restock": { "type": "boolean", "default": true, "label": "Put the items back in stock" } },
+      "effects": [
+        { "set": { "receivedAt": "$now", "restocked": { "coalesce": ["$input.restock", true] } } },
+        {
+          "if": { "$row.restocked": true },
+          "then": [
+            {
+              "each": "$row.lines",
+              "as": "rl",
+              "do": [
+                { "find": "OrderLine", "id": "$rl.orderLine", "as": "ol" },
+                { "adjust": "ProductVariant", "id": "$ol.variant", "field": "stockOnHand", "by": "$rl.quantity", "as": "v" },
+                {
+                  "create": "StockMovement",
+                  "data": { "variant": "$ol.variant", "kind": "RESTOCK_RETURN", "quantity": "$rl.quantity", "balanceAfter": "$v.after", "reference": "$row.rmaNumber" }
+                }
+              ]
+            }
+          ]
+        },
+        { "notify": { "to": { "roles": ["SUPPORT"] }, "title": "Return {rmaNumber} received — ready to refund", "link": "/admin/returns/{$row.id}" } }
+      ]
+    },
+    {
+      "action": "refund",
+      "label": "Issue refund",
+      "from": "RECEIVED",
+      "to": "REFUNDED",
+      "roles": "SUPPORT|ADMIN",
+      "ui": { "confirm": "Refund {money:refundCents} to the customer?" },
+      "effects": [
+        { "set": { "refundedAt": "$now" } },
+        { "find": "Payment", "where": { "order": "$row.order", "state": "CAPTURED" }, "as": "pay", "message": "There is no captured payment to refund" },
+        { "adjust": "Payment", "id": "$pay.id", "field": "refundedCents", "by": "$row.refundCents", "max": "$pay.amountCents", "message": "The refund would exceed the amount paid" },
+        { "create": "Refund", "data": { "payment": "$pay.id", "returnRequest": "$row.id", "amountCents": "$row.refundCents", "reason": "RETURN", "issuedAt": "$now" } },
+        { "adjust": "Order", "id": "$row.order", "field": "unitsReturned", "by": "$row.unitCount", "as": "o" },
+        {
+          "if": { "$o.after": { "gte": "$o.unitCount" } },
+          "then": [{ "transition": { "workflow": "orderFulfillment", "action": "markReturned", "target": "$row.order", "when": ["DELIVERED"] } }]
+        },
+        { "notify": { "to": "$row.customer.user", "title": "Refund of {money:refundCents} issued for return {rmaNumber}", "link": "/account/returns/{$row.id}" } }
+      ]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "requestReturn",
+      "label": "Request a return",
+      "subject": "Order",
+      "roles": "CUSTOMER|SUPPORT",
+      "when": ["DELIVERED"],
+      "pre": {
+        "within": [{ "since": "$row.deliveredAt", "for": "$settings.returnWindow", "message": "The 30-day return window has closed" }],
+        "where": [{ "test": { "$row.customer.state": "ACTIVE" }, "message": "This account can't request returns — please contact support" }]
+      },
+      "input": {
+        "reason": { "type": "enumOf", "of": "ReturnRequest.reason", "required": true, "label": "Reason" },
+        "comment": { "type": "text", "max": 1000, "label": "Anything else we should know?" },
+        "lines": {
+          "type": "lines",
+          "from": "$row.lines",
+          "quantity": { "min": 1, "max": { "sub": ["$item.quantity", "$item.returnedQty"] } },
+          "min": 1,
+          "max": 20,
+          "display": ["productName", "variantName", "sku"],
+          "label": "Items to return"
+        }
+      },
+      "steps": [
+        { "create": "ReturnRequest", "as": "rr", "data": { "order": "$row.id", "customer": "$row.customer", "reason": "$input.reason", "comment": "$input.comment" } },
+        {
+          "each": "$input.lines",
+          "as": "l",
+          "do": [
+            { "adjust": "OrderLine", "id": "$l.item", "field": "returnedQty", "by": "$l.quantity", "max": "$l.item.quantity", "message": "You can't return more than you bought", "as": "ol" },
+            {
+              "create": "ReturnLine",
+              "data": {
+                "returnRequest": "$rr.id",
+                "orderLine": "$l.item",
+                "quantity": "$l.quantity",
+                "summary": { "fmt": "{$l.quantity} × {$ol.productName} ({$ol.variantName})" },
+                "amountCents": {
+                  "mulDiv": [{ "mul": ["$l.quantity", "$ol.unitPriceCents"] }, { "sub": ["$row.totalCents", "$row.shippingCents"] }, "$row.subtotalCents"],
+                  "round": "floor"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "aggregate": {
+            "entity": "ReturnRequest",
+            "id": "$rr.id",
+            "set": {
+              "refundCents": { "fn": "sum", "of": "ReturnLine.amountCents", "via": "returnRequest" },
+              "unitCount": { "fn": "sum", "of": "ReturnLine.quantity", "via": "returnRequest" }
+            }
+          }
+        },
+        { "notify": { "to": { "roles": ["SUPPORT"] }, "title": "Return requested on order {orderNumber}", "link": "/admin/returns/{$rr.id}" } }
+      ],
+      "returns": { "returnRequestId": "$rr.id" },
+      "ui": { "successToast": "Return requested — we'll review it shortly" }
+    }
+  ]
+}

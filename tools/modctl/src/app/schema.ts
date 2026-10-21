@@ -1,0 +1,952 @@
+/**
+ * App-mode input formats. An app is TWO kinds of input:
+ *
+ *   specs/<app>/<app>.manifest.json        the MANIFEST — `app` + `backend` (data, roles,
+ *                                           scopes, settings) + `frontend` (semantic UI)
+ *   specs/<app>/workflows/*.workflow.json  the WORKFLOWS — behaviour (state machines,
+ *                                           procedures, fragments, capabilities)
+ *
+ * plus optional demo data in `seed/`. Every file is validated by the zod
+ * schemas below (`strictObject` — unknown keys are errors, never silently
+ * dropped) and the same schemas are exported as JSON Schema for editors
+ * (`tools/modctl/schema/app/*.v2.schema.json`, see `../commands/app.ts`).
+ *
+ * Structural validation lives here; everything that needs the whole spec
+ * (references, expression typing, role/data access) lives in `./validate.ts`.
+ * The human reference is `docs/app-spec/FORMAT.md`.
+ */
+import { z } from 'zod';
+
+// ── shared vocabulary ──────────────────────────────────────────────────────────
+
+const IDENT = /^[a-z][a-zA-Z0-9]*$/; // camelCase identifier (actions, procedures, fields)
+const PASCAL = /^[A-Z][A-Za-z0-9]*$/; // model names
+const SCREAMING = /^[A-Z][A-Z0-9_]*$/; // enum values, states, roles
+
+export const Ident = z.string().regex(IDENT, 'must be camelCase (letters/digits, lowercase first)');
+export const Pascal = z.string().regex(PASCAL, 'must be PascalCase');
+export const Screaming = z.string().regex(SCREAMING, 'must be SCREAMING_SNAKE_CASE');
+
+/** `"ADMIN|SUPPORT|@STAFF"` — roles and `@groups`; `system` only in transition roles. */
+export const RoleExpr = z.string().min(1);
+
+/** ISO-8601 duration (`PT30M`, `P30D`, `-PT24H`) or `$settings.<duration setting>`. */
+export const Duration = z.string().min(2);
+
+/**
+ * Expressions are JSON values — no parser, no JavaScript:
+ *   literals (string/number/boolean/null), `"$path"` strings, and single-key
+ *   operator objects. Typed and compiled by `./expr.ts`.
+ */
+export type Expr =
+  | null
+  | boolean
+  | number
+  | string
+  | { lit: unknown }
+  | { fmt: string }
+  | { add: Expr[] }
+  | { sub: [Expr, Expr] }
+  | { mul: [Expr, Expr] }
+  | { neg: Expr }
+  | { min: Expr[] }
+  | { max: Expr[] }
+  | { coalesce: Expr[] }
+  | { mulDiv: [Expr, Expr, Expr]; round?: 'halfUp' | 'floor' }
+  | { shift: [Expr, string] };
+
+export const ExprSchema: z.ZodType<Expr> = z.lazy(() =>
+  z.union([
+    z.null(),
+    z.boolean(),
+    z.number(),
+    z.string(),
+    z.strictObject({ lit: z.unknown() }),
+    z.strictObject({ fmt: z.string() }),
+    z.strictObject({ add: z.array(ExprSchema).min(2) }),
+    z.strictObject({ sub: z.tuple([ExprSchema, ExprSchema]) }),
+    z.strictObject({ mul: z.tuple([ExprSchema, ExprSchema]) }),
+    z.strictObject({ neg: ExprSchema }),
+    z.strictObject({ min: z.array(ExprSchema).min(2) }),
+    z.strictObject({ max: z.array(ExprSchema).min(2) }),
+    z.strictObject({ coalesce: z.array(ExprSchema).min(2) }),
+    z.strictObject({ mulDiv: z.tuple([ExprSchema, ExprSchema, ExprSchema]), round: z.enum(['halfUp', 'floor']).optional() }),
+    z.strictObject({ shift: z.tuple([ExprSchema, Duration]) }),
+  ]),
+) as z.ZodType<Expr>;
+
+/**
+ * Predicates: `{ "<path or field>": <cond>, ... }` (keys AND-ed) plus the
+ * combinators `all` / `any` / `not`. A cond is a bare value (equality), an
+ * array (membership) or an operator object (`eq ne gt gte lt lte in nin isNull`).
+ * Structure is checked by `./expr.ts`, which knows whether a predicate is
+ * absolute (`$row.x` keys → TS boolean) or entity-relative (field keys → Prisma where).
+ */
+export type Predicate = Record<string, unknown>;
+export const PredicateSchema = z.record(z.string(), z.unknown());
+
+export const Tone = z.enum(['neutral', 'muted', 'primary', 'info', 'success', 'warning', 'danger']);
+export type Tone = z.infer<typeof Tone>;
+
+// ── steps (behaviour vocabulary shared by transitions, procedures, hooks, capabilities) ──
+
+export type Step =
+  | { assert: Predicate; message: string; status?: number }
+  | { set: Record<string, Expr>; on?: string }
+  | { update: string; where: Predicate; set: Record<string, Expr> }
+  | { adjust: string; id: Expr; field: string; by: Expr; min?: Expr; max?: Expr; message?: string; as?: string }
+  | { create: string; data: Record<string, Expr>; as?: string }
+  | { find: string; id?: Expr; where?: Predicate; orderBy?: string; as: string; require?: boolean; message?: string }
+  | { each: string; as: string; do: Step[] }
+  | { if: Predicate; then: Step[]; else?: Step[] }
+  | {
+      transition: {
+        workflow?: string;
+        action: string;
+        target?: string;
+        targets?: string;
+        when?: string[];
+        where?: Predicate;
+        note?: string;
+        input?: Record<string, Expr>;
+        require?: boolean;
+      };
+    }
+  | { notify: { to: NotifyTarget | NotifyTarget[]; title: string; body?: string; link?: string } }
+  | {
+      aggregate: {
+        entity: string;
+        id: Expr;
+        set: Record<string, { fn: 'count' | 'sum' | 'avg' | 'min' | 'max'; of: string; via: string; where?: Predicate; scale?: number }>;
+      };
+    }
+  | { charge: { amount: Expr; card: string; reference?: Expr; onSuccess: Step[]; onFailure: Step[] } }
+  | { use: string };
+
+export type NotifyTarget = string | { roles: string[] };
+
+const NotifyTargetSchema = z.union([z.string(), z.strictObject({ roles: z.array(z.string()).min(1) })]);
+const Status = z.union([z.literal(400), z.literal(403), z.literal(404), z.literal(409), z.literal(422)]);
+
+export const StepSchema: z.ZodType<Step> = z.lazy(() =>
+  z.union([
+    z.strictObject({ assert: PredicateSchema, message: z.string(), status: Status.optional() }),
+    z.strictObject({ set: z.record(z.string(), ExprSchema), on: z.string().optional() }),
+    z.strictObject({ update: Pascal, where: PredicateSchema, set: z.record(z.string(), ExprSchema) }),
+    z.strictObject({
+      adjust: Pascal,
+      id: ExprSchema,
+      field: Ident,
+      by: ExprSchema,
+      min: ExprSchema.optional(),
+      max: ExprSchema.optional(),
+      message: z.string().optional(),
+      as: Ident.optional(),
+    }),
+    z.strictObject({ create: Pascal, data: z.record(z.string(), ExprSchema), as: Ident.optional() }),
+    z.strictObject({
+      find: Pascal,
+      id: ExprSchema.optional(),
+      where: PredicateSchema.optional(),
+      orderBy: z.string().optional(),
+      as: Ident,
+      require: z.boolean().optional(),
+      message: z.string().optional(),
+    }),
+    z.strictObject({ each: z.string(), as: Ident, do: z.array(StepSchema).min(1) }),
+    z.strictObject({ if: PredicateSchema, then: z.array(StepSchema), else: z.array(StepSchema).optional() }),
+    z.strictObject({
+      transition: z.strictObject({
+        workflow: Ident.optional(),
+        action: Ident,
+        target: z.string().optional(),
+        targets: z.string().optional(),
+        when: z.array(Screaming).optional(),
+        where: PredicateSchema.optional(),
+        note: z.string().optional(),
+        input: z.record(z.string(), ExprSchema).optional(),
+        require: z.boolean().optional(),
+      }),
+    }),
+    z.strictObject({
+      notify: z.strictObject({
+        to: z.union([NotifyTargetSchema, z.array(NotifyTargetSchema).min(1)]),
+        title: z.string(),
+        body: z.string().optional(),
+        link: z.string().optional(),
+      }),
+    }),
+    z.strictObject({
+      aggregate: z.strictObject({
+        entity: Pascal,
+        id: ExprSchema,
+        set: z.record(
+          z.string(),
+          z.strictObject({
+            fn: z.enum(['count', 'sum', 'avg', 'min', 'max']),
+            of: z.string(),
+            via: Ident,
+            where: PredicateSchema.optional(),
+            scale: z.number().int().positive().optional(),
+          }),
+        ),
+      }),
+    }),
+    z.strictObject({
+      charge: z.strictObject({
+        amount: ExprSchema,
+        card: z.string(),
+        reference: ExprSchema.optional(),
+        onSuccess: z.array(StepSchema),
+        onFailure: z.array(StepSchema),
+      }),
+    }),
+    z.strictObject({ use: Ident }),
+  ]),
+) as z.ZodType<Step>;
+
+// ── manifest: app + backend ────────────────────────────────────────────────────
+
+export const FIELD_TYPES = ['string', 'text', 'int', 'money', 'boolean', 'date', 'datetime'] as const;
+export const OnDelete = z.enum(['Cascade', 'Restrict', 'SetNull', 'NoAction']);
+
+const EnumFieldSchema = z.strictObject({
+  values: z.array(Screaming).min(1),
+  optional: z.boolean().optional(),
+  default: Screaming.optional(),
+});
+const RelationFieldSchema = z.strictObject({
+  relation: z.string().regex(PASCAL),
+  onDelete: OnDelete,
+  optional: z.boolean().optional(),
+  unique: z.boolean().optional(),
+  inverse: Ident.optional(),
+});
+/** `"type[!unique][?][=default]"` shorthand, an enum, or a relation. */
+export const FieldDefSchema = z.union([z.string().min(3), EnumFieldSchema, RelationFieldSchema]);
+
+export const AccessSchema = z
+  .strictObject({
+    list: RoleExpr.optional(),
+    detail: RoleExpr.optional(),
+    create: RoleExpr.optional(),
+    update: RoleExpr.optional(),
+    delete: RoleExpr.optional(),
+  })
+  .optional();
+
+export const EntitySchema = z.strictObject({
+  model: Pascal,
+  expose: z.enum(['crud', 'none']).optional(),
+  audit: z.boolean().optional(),
+  label: z.array(Ident).min(1).optional(),
+  fields: z.record(Ident, FieldDefSchema),
+  system: z.array(Ident).optional(),
+  numbering: z
+    .strictObject({ field: Ident, prefix: z.string(), pad: z.number().int().min(1).max(12), start: z.number().int().min(0).optional() })
+    .optional(),
+  unique: z.array(z.array(Ident).min(2)).optional(),
+  api: AccessSchema,
+  ui: z
+    .strictObject({
+      list: z.array(z.string()).optional(),
+      form: z.array(Ident).optional(),
+      search: z.array(Ident).optional(),
+      dateField: Ident.optional(),
+      public: z.array(Ident).optional(),
+      publicKey: Ident.optional(),
+    })
+    .optional(),
+  publicWhere: PredicateSchema.optional(),
+  detail: z.strictObject({ include: z.record(Ident, z.array(Ident)) }).optional(),
+  invariants: z
+    .array(
+      z.strictObject({
+        on: z.array(z.enum(['create', 'update', 'delete'])).min(1).optional(),
+        test: PredicateSchema,
+        message: z.string(),
+        status: Status.optional(),
+      }),
+    )
+    .optional(),
+  hooks: z
+    .strictObject({ afterWrite: z.array(StepSchema).optional(), afterDelete: z.array(StepSchema).optional() })
+    .optional(),
+});
+export type EntitySpec = z.infer<typeof EntitySchema>;
+
+export const SettingSchema = z.strictObject({
+  type: z.enum(['int', 'money', 'string', 'boolean', 'duration']),
+  value: z.union([z.number(), z.string(), z.boolean()]),
+  label: z.string().optional(),
+  env: z.string().regex(/^[A-Z][A-Z0-9_]*$/).optional(),
+  public: z.boolean().optional(),
+});
+
+export const BackendSchema = z.strictObject({
+  roles: z.array(z.strictObject({ name: Screaming, label: z.string(), staff: z.boolean(), description: z.string().optional() })),
+  groups: z.record(Screaming, RoleExpr).optional(),
+  scopes: z
+    .array(
+      z.strictObject({
+        role: Screaming,
+        principal: Pascal,
+        userField: Ident,
+        entities: z.array(z.strictObject({ entity: Pascal, via: Ident })).min(1),
+      }),
+    )
+    .optional(),
+  settings: z.record(Ident, SettingSchema).optional(),
+  entities: z.array(EntitySchema).min(1),
+});
+export type BackendSpec = z.infer<typeof BackendSchema>;
+
+// ── manifest: frontend (semantic UI) ──────────────────────────────────────────
+
+const Span = z.number().int().min(1).max(12);
+const PageLink = z.strictObject({ page: z.string(), param: z.record(z.string(), z.string()).optional() });
+const Period = z.enum(['today', '7d', '30d', 'all']);
+const RowActions = z.strictObject({
+  transitions: z.union([z.literal(true), z.array(Ident)]).optional(),
+  procedures: z.array(Ident).optional(),
+});
+const ListFilter = z.strictObject({
+  state: z.array(Screaming).optional(),
+  where: z.record(z.string(), z.unknown()).optional(),
+});
+const Tab = z.strictObject({ label: z.string(), state: z.array(Screaming).optional(), where: z.record(z.string(), z.unknown()).optional() });
+
+const BlockBase = {
+  title: z.string().optional(),
+  description: z.string().optional(),
+  span: Span.optional(),
+  roles: RoleExpr.optional(),
+};
+
+const block = <T extends z.ZodRawShape>(type: string, shape: T) =>
+  z.strictObject({ type: z.literal(type), ...BlockBase, ...shape });
+
+export const BlockSchema = z.discriminatedUnion('type', [
+  // storefront
+  block('hero', {
+    heading: z.string(),
+    subheading: z.string().optional(),
+    imageUrl: z.string().optional(),
+    cta: z.strictObject({ label: z.string(), page: z.string(), query: z.record(z.string(), z.string()).optional() }).optional(),
+  }),
+  block('banner', { text: z.string(), tone: Tone.optional(), link: z.strictObject({ label: z.string(), page: z.string() }).optional() }),
+  block('richText', { markdown: z.string() }),
+  block('categoryTiles', {
+    entity: Pascal,
+    titleField: Ident,
+    imageField: Ident.optional(),
+    link: PageLink,
+    sort: z.string().optional(),
+    limit: z.number().int().positive().optional(),
+  }),
+  block('productGrid', {
+    entity: Pascal,
+    card: z.strictObject({
+      title: Ident,
+      price: Ident,
+      compareAt: Ident.optional(),
+      image: Ident.optional(),
+      subtitle: z.string().optional(),
+      rating: z.strictObject({ avg: Ident, count: Ident, scale: z.number().int().positive() }).optional(),
+      badge: z.strictObject({ field: Ident, text: z.string() }).optional(),
+    }),
+    link: PageLink,
+    filter: z.record(z.string(), z.unknown()).optional(),
+    exclude: z.string().optional(),
+    search: z.boolean().optional(),
+    facets: z.array(Ident).optional(),
+    sortOptions: z.array(z.strictObject({ label: z.string(), value: z.string() })).optional(),
+    sort: z.string().optional(),
+    limit: z.number().int().positive().optional(),
+    pageSize: z.number().int().positive().optional(),
+  }),
+  block('productDetail', {
+    record: Ident,
+    title: Ident,
+    description: Ident.optional(),
+    highlights: Ident.optional(),
+    image: Ident.optional(),
+    brand: Ident.optional(),
+    category: z.strictObject({ field: Ident, link: PageLink }).optional(),
+    rating: z.strictObject({ avg: Ident, count: Ident, scale: z.number().int().positive() }).optional(),
+    variants: z.strictObject({
+      from: Ident,
+      label: Ident,
+      price: Ident,
+      compareAt: Ident.optional(),
+      stock: Ident,
+      image: Ident.optional(),
+      options: z.array(Ident).optional(),
+      maxQty: z.number().int().positive().optional(),
+    }),
+    cart: z.string(),
+  }),
+  block('reviews', {
+    record: Ident,
+    entity: Pascal,
+    via: Ident,
+    rating: Ident,
+    heading: Ident.optional(),
+    body: Ident.optional(),
+    author: Ident.optional(),
+    date: Ident.optional(),
+    verified: Ident.optional(),
+    summary: z.strictObject({ avg: Ident, count: Ident, scale: z.number().int().positive() }).optional(),
+    write: z.strictObject({ procedure: Ident }).optional(),
+  }),
+  block('cart', {
+    variant: z.strictObject({
+      entity: Pascal,
+      label: Ident,
+      price: Ident,
+      stock: Ident,
+      image: Ident.optional(),
+      product: z.strictObject({ field: Ident, title: Ident, image: Ident.optional(), link: PageLink.optional() }),
+    }),
+    checkout: z.string(),
+    continue: z.string().optional(),
+  }),
+  block('payment', { procedure: Ident, payment: z.string(), testCards: z.boolean().optional(), done: PageLink.optional() }),
+  block('authForm', { mode: z.enum(['signIn', 'register']), registration: Ident.optional() }),
+  // data
+  block('table', {
+    entity: Pascal,
+    columns: z.array(z.string()).optional(),
+    tabs: z.array(Tab).optional(),
+    filter: ListFilter.optional(),
+    scope: z.literal('own').optional(),
+    search: z.boolean().optional(),
+    facets: z.array(Ident).optional(),
+    sort: z.string().optional(),
+    pageSize: z.number().int().positive().optional(),
+    limit: z.number().int().positive().optional(),
+    rowLink: PageLink.optional(),
+    rowActions: RowActions.optional(),
+    create: z.boolean().optional(),
+    empty: z.string().optional(),
+  }),
+  block('cards', {
+    entity: Pascal,
+    titleField: Ident,
+    fields: z.array(z.string()).optional(),
+    image: Ident.optional(),
+    filter: ListFilter.optional(),
+    scope: z.literal('own').optional(),
+    sort: z.string().optional(),
+    limit: z.number().int().positive().optional(),
+    rowLink: PageLink.optional(),
+    rowActions: RowActions.optional(),
+    create: z.boolean().optional(),
+    edit: z.boolean().optional(),
+    remove: z.boolean().optional(),
+    empty: z.string().optional(),
+  }),
+  block('record', {
+    record: Ident,
+    header: z.strictObject({ title: z.string(), subtitle: z.string().optional(), state: z.boolean().optional() }).optional(),
+    sections: z.array(z.strictObject({ title: z.string().optional(), fields: z.array(z.string()).min(1) })).optional(),
+    edit: z.boolean().optional(),
+    audience: z.enum(['staff', 'customer']).optional(),
+  }),
+  block('related', {
+    record: Ident,
+    include: Ident.optional(),
+    entity: Pascal.optional(),
+    via: Ident.optional(),
+    columns: z.array(z.string()).min(1),
+    rowLink: PageLink.optional(),
+    rowActions: RowActions.optional(),
+    create: z.boolean().optional(),
+    empty: z.string().optional(),
+  }),
+  block('form', {
+    entity: Pascal,
+    mode: z.enum(['create', 'edit']),
+    record: Ident.optional(),
+    fields: z.array(Ident).optional(),
+    onSuccess: z.strictObject({ page: z.string().optional(), toast: z.string().optional() }).optional(),
+  }),
+  block('crud', {
+    entity: Pascal,
+    columns: z.array(z.string()).optional(),
+    tabs: z.array(Tab).optional(),
+    search: z.boolean().optional(),
+    facets: z.array(Ident).optional(),
+    sort: z.string().optional(),
+    rowLink: PageLink.optional(),
+    rowActions: RowActions.optional(),
+    create: z.boolean().optional(),
+    edit: z.boolean().optional(),
+    remove: z.boolean().optional(),
+    scope: z.literal('own').optional(),
+  }),
+  block('kpi', {
+    entity: Pascal,
+    metric: z.string(),
+    filter: z.strictObject({ state: z.array(Screaming).optional() }).optional(),
+    period: Period.optional(),
+    format: z.enum(['count', 'money']).optional(),
+    link: z.string().optional(),
+  }),
+  block('chart', {
+    entity: Pascal,
+    metric: z.string(),
+    kind: z.enum(['donut', 'bar']),
+    period: Period.optional(),
+    filter: z.strictObject({ state: z.array(Screaming).optional() }).optional(),
+  }),
+  block('stats', { workflow: Ident }),
+  block('queue', {
+    entity: Pascal,
+    filter: ListFilter,
+    titleField: z.string(),
+    fields: z.array(z.string()).optional(),
+    actions: z.union([z.boolean(), z.array(Ident)]).optional(),
+    procedures: z.array(Ident).optional(),
+    rowLink: PageLink.optional(),
+    limit: z.number().int().positive().optional(),
+    empty: z.string().optional(),
+  }),
+  block('diagram', { workflows: z.array(Ident).min(1) }),
+  block('erd', {}),
+  block('staffUsers', {}),
+  // workflow
+  block('workflowActions', {
+    record: Ident,
+    workflow: Ident.optional(),
+    procedures: z.array(Ident).optional(),
+    exclude: z.array(Ident).optional(),
+    audience: z.enum(['staff', 'customer']).optional(),
+    links: z.record(Ident, PageLink).optional(),
+  }),
+  block('timeline', { record: Ident, workflow: Ident, audience: z.enum(['staff', 'customer']).optional(), showNotes: z.boolean().optional() }),
+  block('procedureForm', {
+    procedure: Ident,
+    record: Ident.optional(),
+    submitLabel: z.string().optional(),
+    onSuccess: z.strictObject({ page: z.string().optional(), toast: z.string().optional() }).optional(),
+  }),
+  block('notifications', { limit: z.number().int().positive().optional() }),
+]);
+export type BlockSpec = z.infer<typeof BlockSchema>;
+
+export const BlockRefSchema = z.strictObject({
+  block: z.string(),
+  span: Span.optional(),
+  roles: RoleExpr.optional(),
+  title: z.string().optional(),
+});
+
+const LoadSchema = z.union([
+  z.strictObject({ entity: Pascal, source: z.enum(['api', 'public']).optional(), by: z.record(z.string(), z.string()) }),
+  z.strictObject({ principal: Pascal }),
+]);
+
+export const PageSchema = z.strictObject({
+  id: z.string().regex(/^[a-z][a-z0-9-]*$/),
+  surface: Ident,
+  path: z.string().startsWith('/'),
+  title: z.string(),
+  roles: RoleExpr.optional(),
+  load: z.record(Ident, LoadSchema).optional(),
+  content: z.array(z.union([BlockRefSchema, BlockSchema])),
+});
+export type PageSpec = z.infer<typeof PageSchema>;
+
+const FlowStepSchema = z.discriminatedUnion('kind', [
+  z.strictObject({
+    id: Ident,
+    title: z.string(),
+    kind: z.literal('choose'),
+    input: Ident,
+    source: z
+      .strictObject({
+        entity: Pascal,
+        scope: z.literal('own').optional(),
+        source: z.literal('public').optional(),
+        title: z.string(),
+        lines: z.array(z.string()).optional(),
+        price: Ident.optional(),
+        sort: z.string().optional(),
+        default: z.record(z.string(), z.unknown()).optional(),
+      })
+      .optional(),
+    options: z.literal('payment.methods').optional(),
+    create: z.strictObject({ entity: Pascal, label: z.string() }).optional(),
+  }),
+  z.strictObject({
+    id: Ident,
+    title: z.string(),
+    kind: z.literal('review'),
+    fields: z
+      .array(z.strictObject({ input: Ident, label: z.string(), type: z.enum(['string', 'text']).optional(), apply: z.literal('quote').optional() }))
+      .optional(),
+    submit: z.strictObject({ label: z.string() }),
+  }),
+  z.strictObject({
+    id: Ident,
+    title: z.string(),
+    kind: z.literal('pay'),
+    procedure: Ident,
+    when: z.strictObject({ input: Ident, equals: z.string() }),
+    skipLabel: z.string().optional(),
+  }),
+]);
+
+export const FlowSchema = z.strictObject({
+  id: z.string().regex(/^[a-z][a-z0-9-]*$/),
+  surface: Ident,
+  path: z.string().startsWith('/'),
+  title: z.string(),
+  roles: RoleExpr,
+  binds: z.strictObject({ checkout: Ident }),
+  steps: z.array(FlowStepSchema).min(1),
+  onSuccess: z.strictObject({ redirect: PageLink, toast: z.string().optional() }),
+});
+export type FlowSpec = z.infer<typeof FlowSchema>;
+
+const MenuItemSchema = z.strictObject({
+  label: z.string(),
+  page: z.string().optional(),
+  href: z.string().optional(),
+  icon: z.string().optional(),
+  roles: RoleExpr.optional(),
+  badge: z.strictObject({ entity: Pascal, states: z.array(Screaming).min(1) }).optional(),
+});
+
+const NavLinkSchema = z.strictObject({ label: z.string(), page: z.string(), query: z.record(z.string(), z.string()).optional() });
+
+export const FrontendSchema = z.strictObject({
+  theme: z.strictObject({
+    preset: z.enum(['default', 'modern-minimal', 'violet-bloom', 'nature', 'graphite', 'bold-tech']),
+    font: z.enum(['modern-sans', 'serif-display', 'inter', 'manrope', 'plus-jakarta', 'roboto', 'geist', 'system']),
+    mode: z.enum(['light', 'dark', 'system']).optional(),
+  }),
+  brand: z.strictObject({ name: z.string(), tagline: z.string().optional(), logoUrl: z.string().optional() }),
+  auth: z.strictObject({
+    signInPage: z.string(),
+    registerPage: z.string().optional(),
+    landing: z.record(z.string(), z.string()),
+    demoAccounts: z.array(z.strictObject({ label: z.string(), email: z.string(), password: z.string() })).optional(),
+  }),
+  surfaces: z.record(
+    Ident,
+    z.strictObject({
+      layout: z.enum(['storefront', 'account', 'console']),
+      access: z.union([z.literal('public'), RoleExpr]),
+      basePath: z.string().startsWith('/'),
+      home: z.string(),
+      menu: z.string().optional(),
+    }),
+  ),
+  navbar: z.strictObject({
+    links: z.array(NavLinkSchema).optional(),
+    categories: z
+      .strictObject({ entity: Pascal, title: Ident, link: PageLink, sort: z.string().optional(), label: z.string().optional() })
+      .optional(),
+    search: z.strictObject({ page: z.string(), param: Ident, placeholder: z.string().optional() }).optional(),
+    cart: z.strictObject({ page: z.string() }).optional(),
+    notifications: z.strictObject({ roles: RoleExpr, page: z.string() }).optional(),
+    account: z.strictObject({
+      signedOut: z.array(NavLinkSchema),
+      byRole: z.record(z.string(), z.array(NavLinkSchema)),
+    }),
+  }),
+  footer: z
+    .strictObject({
+      note: z.string().optional(),
+      columns: z.array(z.strictObject({ title: z.string(), links: z.array(NavLinkSchema) })).optional(),
+    })
+    .optional(),
+  menus: z.record(Ident, z.array(z.strictObject({ label: z.string(), roles: RoleExpr.optional(), items: z.array(MenuItemSchema).min(1) }))),
+  blocks: z.record(z.string(), BlockSchema).optional(),
+  pages: z.array(PageSchema).min(1),
+  flows: z.array(FlowSchema).optional(),
+  labels: z
+    .strictObject({
+      entities: z.record(Pascal, z.strictObject({ name: z.string(), plural: z.string() })).optional(),
+      states: z.record(Ident, z.record(Screaming, z.strictObject({ text: z.string(), tone: Tone, customerText: z.string().optional() }))).optional(),
+      enums: z.record(z.string(), z.record(Screaming, z.strictObject({ text: z.string().optional(), tone: Tone.optional() }))).optional(),
+      bands: z.record(z.string(), z.array(z.strictObject({ lt: z.number().optional(), text: z.string(), tone: Tone }))).optional(),
+      fields: z.record(z.string(), z.string()).optional(),
+      formats: z.record(z.string(), z.strictObject({ rating: z.strictObject({ scale: z.number().int().positive() }) })).optional(),
+    })
+    .optional(),
+});
+export type FrontendSpec = z.infer<typeof FrontendSchema>;
+
+export const ManifestSchema = z.strictObject({
+  $schema: z.string().optional(),
+  version: z.literal(2),
+  app: z.strictObject({
+    name: z.string().regex(/^[a-z][a-z0-9]*$/, 'one lowercase word (letters/digits)'),
+    title: z.string(),
+    description: z.string().optional(),
+    currency: z.string().regex(/^[A-Z]{3}$/).default('USD'),
+    locale: z.string().optional(),
+    timezone: z.string().optional(),
+    dev: z.strictObject({ webPort: z.number().int(), apiPort: z.number().int() }).optional(),
+  }),
+  backend: BackendSchema,
+  frontend: FrontendSchema,
+});
+export type ManifestSpec = z.infer<typeof ManifestSchema>;
+
+// ── workflow files ─────────────────────────────────────────────────────────────
+
+export type InputField =
+  | { type: 'string' | 'text'; required?: boolean; min?: number; max?: number; pattern?: string; label?: string; default?: string }
+  | { type: 'int' | 'money'; required?: boolean; min?: number; max?: number; label?: string; default?: number }
+  | { type: 'boolean'; label?: string; default?: boolean }
+  | { type: 'date' | 'datetime'; required?: boolean; label?: string }
+  | { type: 'enum'; values: string[]; required?: boolean; label?: string; default?: string }
+  | { type: 'enumOf'; of: string; required?: boolean; label?: string; default?: string }
+  | { type: 'ref'; entity: string; where?: Predicate; required?: boolean; label?: string }
+  | { type: 'lines'; from: string; quantity: { min?: number; max: Expr }; min?: number; max?: number; display?: string[]; label?: string }
+  | { type: 'card'; label?: string };
+
+export const InputFieldSchema: z.ZodType<InputField> = z.discriminatedUnion('type', [
+  z.strictObject({
+    type: z.enum(['string', 'text']),
+    required: z.boolean().optional(),
+    min: z.number().int().optional(),
+    max: z.number().int().optional(),
+    pattern: z.string().optional(),
+    label: z.string().optional(),
+    default: z.string().optional(),
+  }),
+  z.strictObject({
+    type: z.enum(['int', 'money']),
+    required: z.boolean().optional(),
+    min: z.number().int().optional(),
+    max: z.number().int().optional(),
+    label: z.string().optional(),
+    default: z.number().int().optional(),
+  }),
+  z.strictObject({ type: z.literal('boolean'), label: z.string().optional(), default: z.boolean().optional() }),
+  z.strictObject({ type: z.enum(['date', 'datetime']), required: z.boolean().optional(), label: z.string().optional() }),
+  z.strictObject({
+    type: z.literal('enum'),
+    values: z.array(Screaming).min(1),
+    required: z.boolean().optional(),
+    label: z.string().optional(),
+    default: Screaming.optional(),
+  }),
+  z.strictObject({
+    type: z.literal('enumOf'),
+    of: z.string().regex(/^[A-Z][A-Za-z0-9]*\.[a-z][A-Za-z0-9]*$/),
+    required: z.boolean().optional(),
+    label: z.string().optional(),
+    default: Screaming.optional(),
+  }),
+  z.strictObject({
+    type: z.literal('ref'),
+    entity: Pascal,
+    where: PredicateSchema.optional(),
+    required: z.boolean().optional(),
+    label: z.string().optional(),
+  }),
+  z.strictObject({
+    type: z.literal('lines'),
+    from: z.string(),
+    quantity: z.strictObject({ min: z.number().int().optional(), max: ExprSchema }),
+    min: z.number().int().optional(),
+    max: z.number().int().optional(),
+    display: z.array(z.string()).optional(),
+    label: z.string().optional(),
+  }),
+  z.strictObject({ type: z.literal('card'), label: z.string().optional() }),
+]) as z.ZodType<InputField>;
+
+const PreSchema = z.strictObject({
+  requireNote: z.union([z.literal(true), z.string()]).optional(),
+  requireFields: z.array(Ident).optional(),
+  where: z.array(z.strictObject({ test: PredicateSchema, message: z.string(), status: Status.optional() })).optional(),
+  exists: z.array(z.strictObject({ entity: Pascal, where: PredicateSchema, message: z.string(), status: Status.optional() })).optional(),
+  notExists: z
+    .array(z.strictObject({ entity: Pascal, where: PredicateSchema, message: z.string(), status: Status.optional() }))
+    .optional(),
+  within: z.array(z.strictObject({ since: z.string(), for: Duration, message: z.string(), status: Status.optional() })).optional(),
+});
+export type PreSpec = z.infer<typeof PreSchema>;
+
+export const TransitionSchema = z.strictObject({
+  action: Ident,
+  label: z.string().optional(),
+  from: z.union([Screaming, z.array(Screaming).min(1)]),
+  to: Screaming,
+  roles: RoleExpr,
+  input: z.record(Ident, InputFieldSchema).optional(),
+  pre: PreSchema.optional(),
+  effects: z.array(StepSchema).optional(),
+  timeout: z.strictObject({ after: Duration, since: Ident, where: PredicateSchema.optional() }).optional(),
+  ui: z.strictObject({ confirm: z.string().optional(), danger: z.boolean().optional(), noteLabel: z.string().optional() }).optional(),
+});
+export type TransitionSpec = z.infer<typeof TransitionSchema>;
+
+export const ProcedureSchema = z.strictObject({
+  name: Ident,
+  label: z.string(),
+  subject: Pascal.optional(),
+  roles: RoleExpr,
+  when: z.array(Screaming).optional(),
+  input: z.record(Ident, InputFieldSchema).optional(),
+  pre: PreSchema.omit({ requireNote: true, requireFields: true }).optional(),
+  steps: z.array(StepSchema).min(1),
+  returns: z.record(Ident, ExprSchema).optional(),
+  ui: z.strictObject({ confirm: z.string().optional(), successToast: z.string().optional(), danger: z.boolean().optional() }).optional(),
+});
+export type ProcedureSpec = z.infer<typeof ProcedureSchema>;
+
+const Fragments = z.record(Ident, z.array(StepSchema).min(1));
+
+const StateMachineFileSchema = z.strictObject({
+  $schema: z.string().optional(),
+  kind: z.literal('stateMachine'),
+  name: Ident,
+  label: z.string().optional(),
+  subject: Pascal,
+  initial: Screaming,
+  states: z.array(Screaming).min(2),
+  final: z.array(Screaming).optional(),
+  transitions: z.array(TransitionSchema).min(1),
+  procedures: z.array(ProcedureSchema).optional(),
+  fragments: Fragments.optional(),
+});
+export type StateMachineSpec = z.infer<typeof StateMachineFileSchema>;
+
+const ProceduresFileSchema = z.strictObject({
+  $schema: z.string().optional(),
+  kind: z.literal('procedures'),
+  procedures: z.array(ProcedureSchema).min(1),
+  fragments: Fragments.optional(),
+});
+const FragmentsFileSchema = z.strictObject({ $schema: z.string().optional(), kind: z.literal('fragments'), fragments: Fragments });
+
+const F = Ident; // a field name on the mapped entity
+export const CheckoutFileSchema = z.strictObject({
+  $schema: z.string().optional(),
+  kind: z.literal('checkout'),
+  name: Ident,
+  label: z.string().optional(),
+  roles: RoleExpr,
+  pre: PreSchema.omit({ requireNote: true, requireFields: true }).optional(),
+  catalog: z.strictObject({
+    variant: z.strictObject({ entity: Pascal, product: F, price: F, stock: F, active: F, sku: F, label: F, image: F.optional() }),
+    product: z.strictObject({ title: F, states: z.array(Screaming).min(1), image: F.optional() }),
+  }),
+  limits: z.strictObject({ maxLines: z.number().int().positive(), maxQuantityPerLine: z.number().int().positive() }),
+  address: z.strictObject({ entity: Pascal, owner: F }),
+  shipping: z.strictObject({ entity: Pascal, price: F, freeOver: F.optional(), active: F }),
+  coupon: z
+    .strictObject({
+      entity: Pascal,
+      code: F,
+      active: F,
+      kind: F,
+      percent: z.strictObject({ value: Screaming, field: F }),
+      fixed: z.strictObject({ value: Screaming, field: F }),
+      minSubtotal: F.optional(),
+      startsAt: F.optional(),
+      endsAt: F.optional(),
+      maxUses: F.optional(),
+      usedCount: F,
+      maxUsesPerCustomer: F.optional(),
+      activeOrderStates: z.array(Screaming).min(1),
+    })
+    .optional(),
+  tax: z.strictObject({ rateBps: ExprSchema, base: z.enum(['subtotalMinusDiscount', 'subtotalMinusDiscountPlusShipping']) }),
+  payment: z.strictObject({
+    methods: z.record(Screaming, z.strictObject({ label: z.string(), maxTotalCents: ExprSchema.optional() })),
+    record: z.strictObject({ entity: Pascal, order: F, customer: F.optional(), method: F, amount: F }),
+  }),
+  order: z.strictObject({
+    entity: Pascal,
+    customer: F,
+    placedAt: F,
+    idempotencyKey: F,
+    shippingMethod: F,
+    coupon: F.optional(),
+    couponCode: F.optional(),
+    paymentMethod: F,
+    note: F.optional(),
+    totals: z.strictObject({ subtotal: F, discount: F, shipping: F, tax: F, total: F }),
+    counts: z.strictObject({ lines: F, units: F }).optional(),
+    addressSnapshot: z.record(F, F),
+  }),
+  line: z.strictObject({
+    entity: Pascal,
+    order: F,
+    variant: F,
+    quantity: F,
+    unitPrice: F,
+    lineTotal: F,
+    snapshot: z.record(F, ExprSchema).optional(),
+  }),
+  stock: z.strictObject({
+    ledger: z
+      .strictObject({ entity: Pascal, variant: F, quantity: F, balanceAfter: F, set: z.record(F, ExprSchema).optional() })
+      .optional(),
+    onLine: z.array(StepSchema).optional(),
+  }),
+  after: z.array(StepSchema).optional(),
+});
+export type CheckoutSpec = z.infer<typeof CheckoutFileSchema>;
+
+export const RegistrationFileSchema = z.strictObject({
+  $schema: z.string().optional(),
+  kind: z.literal('registration'),
+  name: Ident,
+  role: Screaming,
+  principal: Pascal,
+  userField: Ident,
+  email: Ident,
+  password: z.strictObject({ minLength: z.number().int().min(6) }),
+  fields: z.record(
+    Ident,
+    z.strictObject({ required: z.boolean().optional(), max: z.number().int().optional(), user: z.enum(['firstName', 'lastName']).optional() }),
+  ),
+  after: z.array(StepSchema).optional(),
+});
+export type RegistrationSpec = z.infer<typeof RegistrationFileSchema>;
+
+export const WorkflowFileSchema = z.discriminatedUnion('kind', [
+  StateMachineFileSchema,
+  ProceduresFileSchema,
+  FragmentsFileSchema,
+  CheckoutFileSchema,
+  RegistrationFileSchema,
+]);
+export type WorkflowFile = z.infer<typeof WorkflowFileSchema>;
+
+// ── seed files ─────────────────────────────────────────────────────────────────
+
+export const SeedUsersSchema = z.strictObject({
+  $schema: z.string().optional(),
+  users: z.array(
+    z.strictObject({ email: z.string().email(), password: z.string().min(6), firstName: z.string(), lastName: z.string(), role: Screaming }),
+  ),
+});
+
+export const SeedCatalogSchema = z.record(z.string(), z.unknown());
+
+export const ScenarioStepSchema = z.strictObject({
+  at: z.string().optional(),
+  as: z.string().optional(),
+  do: z.string(),
+  on: z.string().optional(),
+  with: z.record(z.string(), z.unknown()).optional(),
+  save: Ident.optional(),
+  expect: z.number().int().optional(),
+  note: z.string().optional(),
+});
+export const SeedScenariosSchema = z.strictObject({
+  $schema: z.string().optional(),
+  scenarios: z.array(z.strictObject({ name: z.string(), steps: z.array(ScenarioStepSchema).min(1) })),
+});
+export type ScenarioStep = z.infer<typeof ScenarioStepSchema>;

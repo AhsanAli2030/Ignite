@@ -1,0 +1,45 @@
+/**
+ * planApp — everything an app generates, in memory: files (platform kit,
+ * API module, seed, web app) and the pins that wire them into the chassis.
+ * `app:check` runs it to collect diagnostics; `app:create` / `app:gen` write it.
+ */
+import type { EmitFile } from '../gen/def';
+import type { ModulePins } from '../types';
+import { Diagnostics } from './diagnostics';
+import { emitAppApi } from './emit/api';
+import { emitPlatform } from './emit/platform';
+import { userInversePins } from './emit/prisma';
+import { emitSeed } from './emit/seed';
+import { emitAppWeb } from './emit/web';
+import { loadApp, upperFirst, type AppModel } from './model';
+import { validateApp } from './validate';
+
+export interface AppPlan {
+  model: AppModel;
+  files: EmitFile[];
+  pins: ModulePins;
+  diagnostics: Diagnostics;
+}
+
+export function planApp(app: string, opts: { specDir?: string } = {}): AppPlan | { diagnostics: Diagnostics } {
+  const { model, diagnostics: d } = loadApp(app, opts);
+  if (!model) return { diagnostics: d };
+  validateApp(model, d);
+  const files: EmitFile[] = [...emitPlatform(), ...emitAppApi(model, d), emitSeed(model, d), ...emitAppWeb(model, d)];
+  const byPath = new Map<string, EmitFile>();
+  for (const f of files) {
+    if (byPath.has(f.path)) d.error(f.path, 'emitted twice');
+    byPath.set(f.path, f);
+  }
+  const A = upperFirst(model.name);
+  const pins: ModulePins = {
+    apiModules: [
+      { name: 'PlatformModule', from: './platform/platform.module' },
+      { name: `${A}Module`, from: `./${model.name}/${model.name}.module` },
+    ],
+    roles: model.roles.filter((r) => !r.chassis).map((r) => r.name),
+    identity: userInversePins(model).map((p) => ({ schema: 'api/prisma/schema/auth.prisma', model: 'User', field: p.field, type: p.type })),
+    seed: [{ name: `seed${A}`, from: `./seed-${model.name}`, call: `await seed${A}(prisma);` }],
+  };
+  return { model, files: [...byPath.values()], pins, diagnostics: d };
+}

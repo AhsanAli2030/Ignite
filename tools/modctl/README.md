@@ -94,6 +94,41 @@ pre-install bytes.
   when neither the chassis nor any remaining installed module still uses it
   (e.g. `charts` is dropped when eCommerce leaves, but `ui`/`data-table` never are).
 
+## App mode — a whole app from a manifest + workflows
+
+Besides installing modules, modctl generates **complete applications** from a spec folder. Each
+generated app has a database, a NestJS API, a Next.js web app and seed data. You write:
+
+- one manifest, `specs/<app>/<app>.manifest.json` (`app` + `backend` + `frontend`);
+- any number of `specs/<app>/workflows/*.workflow.json` files (state machines, procedures, fragments,
+  and the `checkout` / `registration` capabilities);
+- optional `seed/` data.
+
+Behaviour is plain JSON (typed expressions and a step vocabulary) compiled to TypeScript. Nothing
+app-specific is hand-written.
+
+```bash
+bun run app:check  <app>           # validate (file#/json/pointer errors, "did you mean")
+bun run app:create <app>           # gen-projects/<app>: project shell + code + DB + seed + scenarios
+bun run app:gen    <app> [--seed]  # regenerate into it ([gen] files rewritten, prisma db push)
+bun run app:test   <app>           # API suite against <app>_test_db
+bun run app:schemas                # JSON Schemas for editor autocomplete (schema/app/*.v2.schema.json)
+```
+
+**Where things live**
+
+| Path | Contents |
+|---|---|
+| `src/app/` | `schema.ts` (input formats), `model.ts` (load + normalize), `expr.ts` (expressions), `validate.ts`, `emit/` (Prisma, API, web, seed), `pipeline.ts`, `scenarios.ts`, `test-runner.ts` |
+| `runtime/api/platform/` | The hand-written platform kit copied into every app: workflow engine, CRUD, checkout, registration, timers, notifications, payments |
+| `runtime/web/` | The hand-written UI kit (`appkit`) that renders typed blocks |
+| `test/app/` | `negative.ts` (validator fixtures), `crawl.ts`, `shopcart.api.ts`, `shopcart.journey.ts` |
+
+**Specs and docs**
+- The format reference is [`docs/app-spec/FORMAT.md`](../../docs/app-spec/FORMAT.md).
+- The reference app is [`specs/shopcart/`](../../specs/shopcart/README.md).
+- A minimal example is `specs/booking/`.
+
 ## Verifying the tool itself
 
 No test framework (per `CLAUDE.md`). The appliers are proven by round-trip
@@ -104,6 +139,7 @@ bun test/roundtrip.ts          # ts-morph appliers (apiModule/nav/seed)
 bun test/roundtrip-prisma.ts   # surgical Prisma appliers (identity/roles)
 bun test/dispatch.ts           # whole-manifest apply/revert on a temp apps/ mirror
 bun test/shared.ts             # resolver + GC (read-only)
+bun test/app/negative.ts       # app mode: app:check reports 12 planted mistakes
 ```
 
 Each asserts `revert ∘ apply == baseline` (clean uninstall) and idempotency.

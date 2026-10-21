@@ -1,0 +1,1086 @@
+# App spec format v2 — what the app generator takes
+
+The app generator (`tools/modctl`, app mode) turns **one manifest plus any number of workflow
+files** into a complete, running web application:
+
+- a MySQL schema,
+- a NestJS API with RBAC, row ownership, workflows, timers and notifications,
+- a Next.js storefront, customer account and back office,
+- demo data.
+
+Everything app-specific is JSON. There is no JavaScript in a spec and no hand-written code in the
+generated app. Behaviour is compiled to typed TypeScript at generation time, so the TypeScript
+compiler double-checks what the validator already checked.
+
+| File | Required | Describes |
+|---|---|---|
+| `specs/<app>/<app>.manifest.json` | yes | `app` (name, title, currency, ports), `backend` (roles, data model, access, settings), `frontend` (theme, surfaces, navigation, pages, blocks, flows, labels) |
+| `specs/<app>/workflows/*.workflow.json` | yes (zero or more files) | Behaviour: state machines, procedures, reusable fragments, plus the `checkout` and `registration` capabilities |
+| `specs/<app>/seed/users.json` | no | Staff accounts |
+| `specs/<app>/seed/catalog.json` | no | Reference data, as records keyed by a natural key |
+| `specs/<app>/seed/scenarios.json` | no | Business events replayed through the running API, which gives the app a realistic history |
+
+```bash
+bun run app:check  <app>            # validate everything; writes nothing
+bun run app:create <app>            # new project gen-projects/<app>: code + database + seed + scenarios
+bun run app:gen    <app> [--seed]   # regenerate into the existing project, then prisma db push (+ seed)
+bun --cwd gen-projects/<app> dev    # run the web app and the API together
+bun run app:schemas                 # rewrite the JSON Schemas used for editor autocomplete
+```
+
+The reference app is **ShopCart** (`specs/shopcart/`). It has:
+
+- 17 entities;
+- 7 state machines and 7 procedures;
+- the checkout and registration capabilities;
+- 43 pages plus a checkout flow.
+
+It is a working example of every feature on this page.
+
+**Contents**
+
+1. [Conventions](#1-conventions)
+2. [The manifest: `app`](#2-the-manifest-app)
+3. [The manifest: `backend`](#3-the-manifest-backend)
+4. [The manifest: `frontend`](#4-the-manifest-frontend)
+5. [Workflow files](#5-workflow-files)
+6. [Steps](#6-steps)
+7. [Expressions, predicates and templates](#7-expressions-predicates-and-templates)
+8. [Runtime semantics](#8-runtime-semantics)
+9. [The generated API](#9-the-generated-api)
+10. [Seed files](#10-seed-files)
+11. [Validation](#11-validation)
+12. [A minimal complete example](#12-a-minimal-complete-example)
+13. [Checking a generated app](#13-checking-a-generated-app)
+
+---
+
+## 1. Conventions
+
+| Thing | Case | Example |
+|---|---|---|
+| Model (entity) names | PascalCase | `Order`, `ProductVariant` |
+| Fields, actions, procedures, workflow names, aliases | camelCase | `placedAt`, `startProcessing`, `orderFulfillment` |
+| States, enum values, roles, groups | SCREAMING_SNAKE | `PENDING_PAYMENT`, `FULFILLMENT` |
+| Page and flow ids | kebab-case | `admin-order`, `checkout` |
+
+**Role expressions.** Any key that takes roles (`api.list`, `transition.roles`, `page.roles`, …)
+takes a string such as `"FULFILLMENT|ADMIN|@STAFF"`.
+
+- Roles are separated by `|`.
+- `@NAME` expands a group declared in `backend.groups`.
+- `system` is only allowed in transition roles. It means the action can be fired by another
+  workflow or a timer.
+- Every access rule is **deny by default**. An operation with no roles is closed, even to `ADMIN`.
+
+**Money.** The `money` type is an integer number of minor units (cents). The currency comes from
+`app.currency`. Arithmetic never uses floats.
+
+**Durations.** Durations are ISO-8601 strings (`PT30M`, `P30D`, `-PT24H`) or a reference to a
+`duration` setting (`"$settings.returnWindow"`).
+
+**Strict keys.** Every object is strict: an unknown key is an error, never silently dropped.
+
+**Editor support.** Add a `"$schema"` key to get autocomplete and inline errors:
+
+| File | `$schema` value |
+|---|---|
+| Manifest | `"../../tools/modctl/schema/app/manifest.v2.schema.json"` |
+| Workflow files | `"../../../tools/modctl/schema/app/workflow.v2.schema.json"` |
+| Seed files | `"../../../tools/modctl/schema/app/seed.v2.schema.json"` |
+
+---
+
+## 2. The manifest: `app`
+
+```jsonc
+{
+  "$schema": "../../tools/modctl/schema/app/manifest.v2.schema.json",
+  "version": 2,
+  "app": {
+    "name": "shopcart",            // one lowercase word: project folder, DB name (<name>_db), API prefix /<name>/…
+    "title": "ShopCart",           // browser title, emails, notifications
+    "description": "Online store",
+    "currency": "USD",             // ISO 4217; every money field is formatted with it
+    "locale": "en-US",             // number/date formatting
+    "timezone": "UTC",
+    "dev": { "webPort": 3300, "apiPort": 3301 }
+  },
+  "backend": { … },
+  "frontend": { … }
+}
+```
+
+---
+
+## 3. The manifest: `backend`
+
+```jsonc
+"backend": {
+  "roles":    [ { "name": "FULFILLMENT", "label": "Fulfillment", "staff": true } ],
+  "groups":   { "STAFF": "ADMIN|CATALOG_MANAGER|FULFILLMENT|SUPPORT", "OPS": "ADMIN|FULFILLMENT|SUPPORT" },
+  "scopes":   [ … ],
+  "settings": { … },
+  "entities": [ … ]
+}
+```
+
+### 3.1 Roles, groups and scopes
+
+**Roles.** `ADMIN` and `USER` always exist; they come from the auth chassis. List your own roles
+under `roles`. `staff: true` marks back-office roles, which can sign in to the console surface.
+
+**Scopes (row ownership).** A scope makes a role see only its own rows:
+
+```json
+"scopes": [{
+  "role": "CUSTOMER",
+  "principal": "Customer",
+  "userField": "user",
+  "entities": [ { "entity": "Order", "via": "customer" }, { "entity": "Address", "via": "customer" } ]
+}]
+```
+
+| Key | Meaning |
+|---|---|
+| `principal` | The entity that represents a signed-in person of that role. Here, `Customer`. |
+| `userField` | Its relation to the chassis `User`. Here, `Customer.user`. |
+| `entities[].via` | The relation from each scoped entity to the principal. |
+
+What the generated API enforces for the scoped role:
+
+- **Lists** contain only the person's own rows.
+- **Detail reads** of another person's row return **404**, not 403. This avoids revealing that the
+  record exists.
+- **Creates** fill the owner relation automatically. The client never sends it, and generated forms
+  hide that field for the scoped role.
+- **Updates** can never move a row to another owner.
+
+In expressions, `$actor.customer` is the signed-in person's principal row (see §7).
+
+### 3.2 Settings
+
+Settings are typed constants used by behaviour and capabilities. Each one can be overridden by an
+environment variable.
+
+```json
+"settings": {
+  "taxRateBps":   { "type": "int",      "value": 825,    "env": "TAX_RATE_BPS" },
+  "unpaidExpiry": { "type": "duration", "value": "PT30M" },
+  "returnWindow": { "type": "duration", "value": "P30D", "public": true },
+  "codMaxTotalCents": { "type": "money", "value": 50000, "public": true }
+}
+```
+
+| Key | Meaning |
+|---|---|
+| `type` | `int`, `money`, `string`, `boolean` or `duration`. |
+| `value` | The default value. |
+| `env` | An environment variable that overrides the value. |
+| `public` | When `true`, the value is exposed to the web app at `GET /<app>/settings`. |
+
+Read a setting as `$settings.<key>` (§7).
+
+### 3.3 Entities
+
+```jsonc
+{
+  "model": "Order",
+  "label": ["orderNumber"],                          // how a row is shown in pickers, links and notifications
+  "audit": true,                                     // + createdById / updatedById
+  "fields": {
+    "orderNumber":   "string!unique",
+    "customer":      { "relation": "Customer", "onDelete": "Restrict", "inverse": "orders" },
+    "paymentMethod": { "values": ["CARD", "COD"], "default": "CARD" },
+    "subtotalCents": "money",
+    "customerNote":  "text?",
+    "placedAt":      "datetime=now",
+    "unitsReturned": "int=0"
+  },
+  "system":    ["orderNumber", "subtotalCents", "placedAt", "unitsReturned"],
+  "numbering": { "field": "orderNumber", "prefix": "SC-", "pad": 6, "start": 100001 },
+  "unique":    [["customer", "checkoutKey"]],
+  "api":       { "list": "CUSTOMER|@OPS", "detail": "CUSTOMER|@OPS", "update": "@OPS" },
+  "ui": {
+    "list":   ["orderNumber", "customer", "totalCents", "state", "placedAt"],
+    "form":   ["customerNote"],
+    "search": ["orderNumber", "shipToName"],
+    "dateField": "placedAt"
+  },
+  "detail":     { "include": { "lines": ["sku", "productName", "quantity", "lineTotalCents"] } },
+  "invariants": [ { "on": ["create", "update"], "test": { "$row.totalCents": { "gte": 0 } }, "message": "Total can't be negative" } ],
+  "hooks":      { "afterWrite": [ … steps … ], "afterDelete": [ … steps … ] }
+}
+```
+
+#### Fields
+
+**Scalar shorthand.** A scalar field is a string of the form `<type>[!unique][?][=default]`.
+
+| Type | Stored as | Notes |
+|---|---|---|
+| `string` | VARCHAR(191) | single line |
+| `text` | TEXT | multi-line |
+| `int` | INT | |
+| `money` | INT | minor units; formatted with `app.currency` |
+| `boolean` | BOOLEAN | |
+| `date` | DATE | shown without a time; never shifted by time zone |
+| `datetime` | DATETIME(3) | |
+
+- `?` makes the field optional.
+- `!unique` adds a unique index.
+- `=…` sets the default:
+  - `int` and `money` take an integer;
+  - `boolean` takes `true` or `false`;
+  - `date` and `datetime` take only `=now`;
+  - other types take a literal string.
+
+**Enum.** An enum field is written as an object:
+
+```json
+{ "values": ["HOME", "WORK"], "default": "HOME", "optional": false }
+```
+
+The generated Prisma enum is named `<Model><Field>`, for example `AddressKind`.
+
+**Relation.** A relation field is also an object:
+
+```json
+{ "relation": "Customer", "onDelete": "Cascade|Restrict|SetNull|NoAction", "optional": true, "unique": true, "inverse": "orders" }
+```
+
+- The foreign-key column is `<field>Id`.
+- `inverse` names the list on the other side, so `Customer.orders` is usable in `detail.include`,
+  `related` blocks, `each` steps and `aggregate`. The default is the pluralised model name.
+- `unique: true` makes the relation one-to-one.
+- A relation to `"User"` links to the chassis user. For example, `Customer.user` with
+  `"unique": true` is how a principal is bound to a login.
+
+**Generated columns.** Every entity gets `id` (a cuid), `createdAt` and `updatedAt`.
+- `audit: true` adds `createdById` and `updatedById`.
+- The subject of a state machine also gets `state`, which defaults to the machine's initial state.
+
+#### Entity keys
+
+| Key | Meaning |
+|---|---|
+| `expose` | `"crud"` (default) generates `/<app>/<entities>` endpoints. `"none"` keeps the model internal: workflows can still read and write it. |
+| `label` | Display fields. The default is the first of `name`, `title`, `code`, `label` or `number`, otherwise the first string field. |
+| `system` | Server-owned fields. Clients can never write them; only workflows, procedures and capabilities can. They are excluded from create and update DTOs and forms. |
+| `numbering` | Human-readable numbers (`SC-100001`), allocated inside the creating transaction from `AppSequence`. |
+| `unique` | Composite unique constraints: a list of field lists. Relations are given by field name. |
+| `api` | Roles per operation: `list`, `detail`, `create`, `update`, `delete`. An operation that is missing is closed. |
+| `ui.list` | Default table columns. A relation column shows the related row's label. Use `field.sub` to show one field of the related row instead. |
+| `ui.form` | The create and edit form, which is also the **write whitelist**. The default is every non-system field. |
+| `ui.search` | Fields searched by `?q=`. The default is up to three string fields. |
+| `ui.dateField` | The field used by date-period filters, KPIs and charts. The default is `createdAt`. |
+| `ui.public` | Fields readable **without signing in**, via `GET /<app>/shop/<entities>`. When empty, the entity is not public. |
+| `ui.publicKey` | The field used to address a public record in a URL. The default is `slug` when it is unique, otherwise `id`. |
+| `publicWhere` | An entity-relative predicate that limits what anonymous reads can see, e.g. `{ "state": ["ACTIVE"] }`. Required when a workflow subject is public. |
+| `detail.include` | Child lists (inverse relations) and their fields, returned with `GET /<app>/<entities>/:id`. |
+| `invariants` | `{ on?, test, message, status? }`. A predicate over `$row`, checked on every create, update or delete (`on` defaults to create + update). A failure returns `status` (default 409) with the `message`. |
+| `hooks.afterWrite` / `hooks.afterDelete` | Steps (§6) that run in the **same transaction** as a CRUD create, update or delete, with `$row` bound to the written row. ShopCart uses them to keep one default address and to recompute a product's "from" price. |
+
+---
+
+## 4. The manifest: `frontend`
+
+The frontend is semantic. You choose typed **blocks** and bind them to entities, workflows and
+procedures. The generator ships one reviewed React implementation of each block. Pages contain
+no components and no code.
+
+```jsonc
+"frontend": {
+  "theme":    { "preset": "violet-bloom", "font": "modern-sans", "mode": "system" },
+  "brand":    { "name": "ShopCart", "tagline": "Everyday tech, delivered" },
+  "auth":     { "signInPage": "login", "registerPage": "register",
+                "landing": { "CUSTOMER": "account-home", "*": "admin-dashboard" },
+                "demoAccounts": [ { "label": "Customer · Alice", "email": "alice@example.com", "password": "customer123" } ] },
+  "surfaces": { … },
+  "navbar":   { … },
+  "footer":   { … },
+  "menus":    { … },
+  "blocks":   { "<id>": { …block… } },   // reusable blocks, referenced as { "block": "<id>" }
+  "pages":    [ … ],
+  "flows":    [ … ],
+  "labels":   { … }
+}
+```
+
+**Theme.**
+- `preset`: `default`, `modern-minimal`, `violet-bloom`, `nature`, `graphite` or `bold-tech`.
+- `font`: `modern-sans`, `serif-display`, `inter`, `manrope`, `plus-jakarta`, `roboto`, `geist` or `system`.
+
+**Auth.**
+- `landing` maps each role to the page it opens after sign-in. `"*"` is the fallback.
+- `demoAccounts` become one-click buttons on the sign-in page.
+
+### 4.1 Surfaces
+
+A surface is an area of the site with its own layout and access rule. Each surface becomes a
+Next.js route group.
+
+```json
+"surfaces": {
+  "shop":    { "layout": "storefront", "access": "public",   "basePath": "/",        "home": "home" },
+  "account": { "layout": "account",    "access": "CUSTOMER", "basePath": "/account", "home": "account-home", "menu": "account" },
+  "admin":   { "layout": "console",    "access": "@STAFF",   "basePath": "/admin",   "home": "admin-dashboard", "menu": "admin" }
+}
+```
+
+**Layouts**
+
+| Layout | What it renders |
+|---|---|
+| `storefront` | Header with brand, category menu, search, cart and account menu, plus a footer. |
+| `account` | Storefront header plus a side menu. |
+| `console` | Back-office shell with a side menu, notification bell and theme toggle. |
+
+**Access.** When someone outside `access` opens a page:
+- a signed-out visitor goes to the sign-in page with `?next=`;
+- a signed-in person goes to their own landing page.
+
+### 4.2 Navigation
+
+```jsonc
+"navbar": {
+  "links":      [ { "label": "Shop all", "page": "catalog" } ],
+  "categories": { "entity": "Category", "title": "name", "link": { "page": "category" }, "sort": "sortOrder:asc" },
+  "search":     { "page": "catalog", "param": "q", "placeholder": "Search products" },
+  "cart":       { "page": "cart" },
+  "notifications": { "roles": "CUSTOMER", "page": "account-notifications" },
+  "account": {
+    "signedOut": [ { "label": "Sign in", "page": "login" }, { "label": "Create account", "page": "register" } ],
+    "byRole":    { "CUSTOMER": [ { "label": "My orders", "page": "account-orders" } ], "*": [ { "label": "Back office", "page": "admin-dashboard" } ] }
+  }
+},
+"footer": { "note": "© ShopCart", "columns": [ { "title": "Help", "links": [ { "label": "Returns", "page": "account-returns" } ] } ] },
+"menus": {
+  "admin": [
+    { "label": "Sales", "items": [
+      { "label": "Orders", "page": "admin-orders", "icon": "ShoppingBag", "roles": "@OPS",
+        "badge": { "entity": "Order", "states": ["PAID"] } }      // live count of rows in those states
+    ] }
+  ]
+}
+```
+
+**Icons.** `icon` takes a [lucide](https://lucide.dev/icons) icon name.
+
+### 4.3 Pages
+
+```jsonc
+{
+  "id": "admin-order",
+  "surface": "admin",
+  "path": "/admin/orders/[id]",                 // Next.js route; [param] segments
+  "title": "Order {$page.order.orderNumber}",   // template (§7.4)
+  "roles": "@OPS",                              // optional; narrows the surface's access
+  "load": {
+    "order": { "entity": "Order", "by": { "id": "$param.id" } }     // → $page.order
+  },
+  "content": [
+    { "type": "record", "record": "order", "header": { "title": "orderNumber", "state": true }, "span": 8 },
+    { "type": "workflowActions", "record": "order", "workflow": "orderFulfillment", "procedures": ["createShipment"], "span": 4 },
+    { "type": "related", "record": "order", "include": "lines", "columns": ["sku", "quantity", "lineTotalCents"] },
+    { "type": "timeline", "record": "order", "workflow": "orderFulfillment" },
+    { "block": "lowStock", "span": 6 }          // a reusable block from frontend.blocks
+  ]
+}
+```
+
+**`load`** names the records a page needs. Blocks refer to them by name (`"record": "order"`) and
+templates read them as `$page.<name>`.
+- `{ entity, by, source? }` loads one record. `by` maps a field to a route parameter.
+  `source: "public"` reads it through the anonymous `/shop` API, so `by` must use `ui.publicKey`.
+- `{ "principal": "Customer" }` loads the signed-in person's principal row.
+
+**Layout.** The content is laid out on a 12-column grid; `span` defaults to 12. Every block also
+accepts `title`, `description` and `roles`. A block whose `roles` exclude the viewer is not rendered.
+
+### 4.4 Blocks
+
+`PageLink` is `{ "page": "<page id>", "param": { "<param>": "<field or $path>" } }`. When a
+`rowLink` points at a page with a single `[id]` parameter, the row's id is filled in automatically.
+
+**Storefront blocks**
+
+| Block | Purpose | Key props |
+|---|---|---|
+| `hero` | Large banner | `heading`, `subheading`, `imageUrl`, `cta { label, page, query }` |
+| `banner` | One-line notice | `text`, `tone`, `link` |
+| `richText` | Markdown text | `markdown` |
+| `categoryTiles` | Grid of public records with image tiles | `entity`, `titleField`, `imageField`, `link`, `sort`, `limit` |
+| `productGrid` | Public catalogue with search, facets, sorting and paging | `entity`, `card { title, price, compareAt, image, subtitle, rating { avg, count, scale }, badge { field, text } }`, `link`, `filter`, `exclude`, `search`, `facets`, `sortOptions`, `sort`, `limit`, `pageSize` |
+| `productDetail` | Gallery, variant picker, stock badge and add to cart | `record`, `title`, `description`, `highlights`, `image`, `brand`, `category { field, link }`, `rating`, `variants { from, label, price, compareAt, stock, image, options, maxQty }`, `cart` (cart page id) |
+| `reviews` | Published reviews plus a "write a review" dialog | `record`, `entity`, `via`, `rating`, `heading`, `body`, `author`, `date`, `verified`, `summary`, `write { procedure }` |
+| `cart` | Client-side cart with live prices and stock | `variant { entity, label, price, stock, image, product { field, title, image, link } }`, `checkout` (flow or page id), `continue` |
+| `payment` | Card form bound to a payment procedure; can show test cards | `procedure`, `payment` (`$page.x` path), `testCards`, `done` |
+| `authForm` | Sign-in or registration form | `mode: signIn \| register`, `registration` (capability name) |
+
+**Data blocks**
+
+| Block | Purpose | Key props |
+|---|---|---|
+| `table` | Server-paged list | `entity`, `columns`, `tabs [{ label, state, where }]`, `filter { state, where }`, `scope: "own"`, `search`, `facets`, `sort` (`"field:desc"`), `pageSize`, `limit`, `rowLink`, `rowActions { transitions: true \| [..], procedures }`, `create`, `empty` |
+| `crud` | `table` plus create, edit and delete dialogs built from `ui.form` | `table` props plus `edit`, `remove` |
+| `cards` | Card list | `entity`, `titleField`, `fields`, `image`, `filter`, `scope`, `sort`, `limit`, `rowLink`, `rowActions`, `create`, `edit`, `remove`, `empty` |
+| `record` | One record as sections of fields, with an optional edit dialog | `record`, `header { title, subtitle, state }`, `sections [{ title, fields }]`, `edit`, `audience` |
+| `related` | A child list of a loaded record | `record`, then either `include` (from `detail.include`) or `entity` + `via`; `columns`, `rowLink`, `rowActions`, `create`, `empty` |
+| `form` | Stand-alone create or edit form | `entity`, `mode`, `record`, `fields`, `onSuccess { page, toast }` |
+| `kpi` | One number | `entity`, `metric` (`count` or `sum:<field>`), `filter { state }`, `period` (`today`, `7d`, `30d`, `all`), `format` (`count` or `money`), `link` |
+| `chart` | Part-to-whole by state or enum value | `entity`, `metric` (`by.<field>`), `kind` (`donut` or `bar`), `period`, `filter`. A donut is drawn only when the field has at most 4 possible values, with colours fixed per value. With more values it becomes a bar list in declared order, e.g. the lifecycle order of states. |
+| `stats` | Count per state of a workflow | `workflow` |
+| `queue` | Work queue with inline actions | `entity`, `filter`, `titleField`, `fields`, `actions` (`true` or a list), `procedures`, `rowLink`, `limit`, `empty` |
+| `diagram` | Live state-machine diagrams | `workflows` |
+| `erd` | Entity-relationship diagram of the backend | none |
+| `staffUsers` | Chassis user administration (ADMIN) | none |
+
+**Workflow blocks**
+
+| Block | Purpose | Key props |
+|---|---|---|
+| `workflowActions` | The buttons for a record: the transitions and procedures the viewer may run now. Dialogs are built from each action's `input`, and an "unavailable" action shows the server's reason. | `record`, `workflow`, `procedures`, `exclude`, `audience`, `links` |
+| `timeline` | Workflow history, with notes and the cause of triggered changes | `record`, `workflow`, `audience`, `showNotes` |
+| `procedureForm` | A form for a collection procedure (e.g. "Receive stock") | `procedure`, `record`, `submitLabel`, `onSuccess` |
+| `notifications` | The signed-in person's notifications | `limit` |
+
+**`audience: "customer"`** makes a block customer-facing:
+- `labels.states.*.customerText` is shown instead of `text`;
+- internal notes are hidden;
+- system fields are shown read-only.
+
+### 4.5 Flows (wizards)
+
+A flow is a multi-step page bound to a capability. ShopCart's checkout:
+
+```jsonc
+{
+  "id": "checkout", "surface": "shop", "path": "/checkout", "title": "Checkout", "roles": "CUSTOMER",
+  "binds": { "checkout": "checkout" },                           // the checkout capability (§5.5)
+  "steps": [
+    { "id": "address", "kind": "choose", "title": "Delivery address", "input": "addressId",
+      "source": { "entity": "Address", "scope": "own", "title": "recipient", "lines": ["line1", "city"], "default": { "isDefault": true } },
+      "create": { "entity": "Address", "label": "Add a new address" } },
+    { "id": "delivery", "kind": "choose", "title": "Delivery option", "input": "shippingMethodId",
+      "source": { "entity": "ShippingMethod", "source": "public", "title": "name", "price": "priceCents", "sort": "sortOrder:asc" } },
+    { "id": "method", "kind": "choose", "title": "Payment method", "input": "paymentMethod", "options": "payment.methods" },
+    { "id": "review", "kind": "review", "title": "Review & place order",
+      "fields": [ { "input": "couponCode", "label": "Coupon code", "apply": "quote" }, { "input": "customerNote", "label": "Delivery instructions", "type": "text" } ],
+      "submit": { "label": "Place order" } },
+    { "id": "pay", "kind": "pay", "title": "Pay", "procedure": "pay", "when": { "input": "paymentMethod", "equals": "CARD" } }
+  ],
+  "onSuccess": { "redirect": { "page": "thank-you", "param": { "id": "$result.order.id" } }, "toast": "Order placed" }
+}
+```
+
+**Step kinds**
+
+| Kind | What it does |
+|---|---|
+| `choose` | Pick a record (`source`), with an optional inline create form, or pick one of the capability's options. |
+| `review` | Shows the server's quote and collects extra inputs. `apply: "quote"` re-quotes as the value is applied, e.g. a coupon. |
+| `pay` | Runs a payment procedure on the created payment, only when the `when` condition holds. |
+
+### 4.6 Labels
+
+```jsonc
+"labels": {
+  "entities": { "ReturnRequest": { "name": "Return", "plural": "Returns" } },
+  "states":   { "orderFulfillment": { "PAID": { "text": "Paid", "tone": "info", "customerText": "Payment received" } } },
+  "enums":    { "Order.paymentMethod": { "COD": { "text": "Cash on delivery" } } },
+  "bands":    { "ProductVariant.stockOnHand": [ { "lt": 1, "text": "Out of stock", "tone": "danger" }, { "lt": 6, "text": "Low stock", "tone": "warning" }, { "text": "In stock", "tone": "success" } ] },
+  "fields":   { "Order.totalCents": "Total" },
+  "formats":  { "ProductReview.rating": { "rating": { "scale": 5 } } }
+}
+```
+
+- **Tones:** `neutral`, `muted`, `primary`, `info`, `success`, `warning`, `danger`.
+- **States:** give every state of every workflow a label. A missing one is a warning: the UI falls back to the humanized state name in a neutral tone.
+- **Bands:** these turn a number into a badge. The first matching `lt` wins.
+
+---
+
+## 5. Workflow files
+
+Every file in `workflows/` declares a `kind`. Files are merged by name and the output does not
+depend on file order. Names must be unique across files.
+
+| `kind` | Contents |
+|---|---|
+| `stateMachine` | The lifecycle of one entity, plus optional `procedures` and `fragments`. |
+| `procedures` | Actions outside a lifecycle. |
+| `fragments` | Reusable step lists. |
+| `checkout` | The commerce capability: quote and place an order. |
+| `registration` | Public sign-up. |
+
+### 5.1 State machines
+
+```jsonc
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "stateMachine",
+  "name": "orderFulfillment",
+  "label": "Order fulfillment",
+  "subject": "Order",                                   // adds Order.state
+  "initial": "PENDING_PAYMENT",
+  "states": ["PENDING_PAYMENT", "PAID", "PROCESSING", "SHIPPED", "DELIVERED", "COMPLETED", "CANCELLED", "EXPIRED", "RETURNED"],
+  "final":  ["COMPLETED", "CANCELLED", "EXPIRED", "RETURNED"],
+  "transitions": [
+    {
+      "action": "cancel",
+      "label": "Cancel order",
+      "from": ["PENDING_PAYMENT", "PAID"],
+      "to": "CANCELLED",
+      "roles": "CUSTOMER|SUPPORT|ADMIN",
+      "pre": { "requireNote": "Tell us why you're cancelling" },
+      "effects": [
+        { "set": { "cancelledAt": "$now" } },
+        { "use": "releaseOrder" },
+        { "notify": { "to": "$row.customer.user", "title": "Order {orderNumber} cancelled", "link": "account-order" } }
+      ],
+      "ui": { "danger": true, "confirm": "Cancel this order?" }
+    },
+    {
+      "action": "expire",
+      "from": "PENDING_PAYMENT", "to": "EXPIRED", "roles": "system",
+      "timeout": { "after": "$settings.unpaidExpiry", "since": "placedAt", "where": { "paymentMethod": "CARD" } },
+      "effects": [ { "use": "releaseOrder" } ]
+    }
+  ],
+  "procedures": [ … ],
+  "fragments":  { … }
+}
+```
+
+**Transition keys**
+
+| Key | Meaning |
+|---|---|
+| `action` | camelCase name. HTTP route: `POST /<app>/<entities>/:id/transition/<action>`. |
+| `from` / `to` | A state or a list of states, and the target state. |
+| `roles` | Who may fire it. An action whose roles are only `system` has **no HTTP route**: only other workflows (`transition` steps) and timers can fire it. |
+| `input` | Typed dialog fields (§5.2), read as `$input.<name>`. Never persisted unless a step writes them. |
+| `pre` | Preconditions (§5.3), checked inside the transaction before anything is written. |
+| `effects` | Steps (§6) that run after the state change, in the same transaction. |
+| `timeout` | `{ after, since, where? }`: fire automatically as `system` once `since` (a datetime field) plus `after` has passed, for rows in `from` that match `where`. |
+| `ui` | `confirm` (confirmation text), `danger` (red button), `noteLabel`. |
+
+### 5.2 Input fields
+
+These are used by transitions, procedures and flows.
+
+| `type` | Extra keys | Value |
+|---|---|---|
+| `string`, `text` | `required`, `min`, `max`, `pattern`, `default` | string |
+| `int`, `money` | `required`, `min`, `max`, `default` | integer (money in minor units) |
+| `boolean` | `default` | boolean |
+| `date`, `datetime` | `required` | ISO string |
+| `enum` | `values`, `default` | one of `values` |
+| `enumOf` | `of: "Model.field"` | one of that enum field's values |
+| `ref` | `entity`, `where` | the id of a row the caller can read that matches `where` |
+| `lines` | `from: "$row.<inverse>"`, `quantity { min, max }`, `min`, `max`, `display` | `[{ item, quantity }]`, picked from a child list of the subject. `max` is an expression over `$item`, e.g. `{ "sub": ["$item.quantity", "$item.returnedQty"] }`. |
+| `card` | none | `{ number, expMonth, expYear, cvc, name }`. Luhn-checked and passed to the gateway; **never stored**. |
+
+Every input also takes `label`.
+
+### 5.3 Preconditions (`pre`)
+
+| Rule | Meaning |
+|---|---|
+| `requireNote: true \| "<prompt>"` | A non-empty note is required. It is stored in history and read as `$note`. |
+| `requireFields: [field…]` | These subject fields must be set. |
+| `where: [{ test, message, status? }]` | An absolute predicate (§7.3) that must hold. |
+| `exists` / `notExists: [{ entity, where, message, status? }]` | Some row must (or must not) match an entity-relative predicate. |
+| `within: [{ since, for, message }]` | `$now` must be within `for` (a duration) of the `since` datetime path. |
+
+A failure returns `status` (default **409**) with `message`, except for a missing note or missing
+`requireFields`, which return **400** because they are bad input.
+
+When the UI lists available actions (`GET …/:id/actions`), each action is evaluated against these
+rules. A disabled action is shown with its reason.
+
+### 5.4 Procedures
+
+```jsonc
+{
+  "name": "requestReturn",
+  "label": "Request a return",
+  "subject": "Order",                       // row procedure → POST /<app>/orders/:id/actions/request-return
+  "roles": "CUSTOMER|SUPPORT",
+  "when": ["DELIVERED"],                    // subject states in which it is offered
+  "input": {
+    "reason": { "type": "enumOf", "of": "ReturnRequest.reason", "required": true },
+    "lines":  { "type": "lines", "from": "$row.lines", "min": 1,
+                "quantity": { "min": 1, "max": { "sub": ["$item.quantity", "$item.returnedQty"] } },
+                "display": ["productName", "variantName"] }
+  },
+  "pre":   { "within": [ { "since": "$row.deliveredAt", "for": "$settings.returnWindow", "message": "The return window has closed" } ] },
+  "steps": [ { "create": "ReturnRequest", "as": "rma", "data": { "order": "$row.id", "reason": "$input.reason" } }, … ],
+  "returns": { "returnRequestId": "$rma.id" },
+  "ui": { "successToast": "Return requested" }
+}
+```
+
+- **Collection procedure.** Without a `subject`, a procedure is a collection action at
+  `POST /<app>/actions/<kebab-name>`, e.g. `receiveStock`.
+- **Response.** The response is `{ ok: true, ...returns }`.
+- **`charge` steps.** A procedure that contains a `charge` step instead responds with
+  `{ approved, message, … }`. A declined payment is committed, not rolled back.
+
+### 5.5 Fragments
+
+A fragment is a named list of steps. You inline it with `{ "use": "<name>" }`. Fragments may live
+in their own file (`"kind": "fragments"`) or inside a state machine. ShopCart's `releaseOrder`
+restocks every line, gives the coupon back, and voids or refunds the payment. It is shared by
+`cancel`, `abort` and `expire`.
+
+### 5.6 The `checkout` capability
+
+Checkout is built in. Your spec **maps it onto your own entities**; it does not define new ones.
+
+| Section | Maps |
+|---|---|
+| `catalog` | The variant entity and its product, price, stock, active, sku and label fields, plus the product's title and the product `states` that may be sold. |
+| `limits` | `maxLines` and `maxQuantityPerLine`. |
+| `address` | The address entity and its owner relation. Address fields are snapshotted onto the order via `order.addressSnapshot`. |
+| `shipping` | The shipping-method entity, with `price`, `freeOver` and `active`. |
+| `coupon` | The coupon entity: `code`, `active`, `kind` with `percent` / `fixed` value fields, `minSubtotal`, `startsAt` / `endsAt`, `maxUses`, `usedCount`, `maxUsesPerCustomer`, and `activeOrderStates` (orders that still count as a use). |
+| `tax` | `rateBps` (an expression, usually `$settings.taxRateBps`) and `base`: `subtotalMinusDiscount` or `subtotalMinusDiscountPlusShipping`. |
+| `payment` | `methods { CARD: { label }, COD: { label, maxTotalCents } }` and the payment `record` to create (entity, order, customer, method, amount). |
+| `order` | The order entity and where to write customer, `placedAt`, `idempotencyKey`, shipping method, coupon, payment method, note, totals, counts and the address snapshot. |
+| `line` | The line entity, plus `snapshot` (expressions over `$variant`, e.g. product name and sku at the time of sale). |
+| `stock` | `ledger` (a movement row per line, with `balanceAfter`) and `onLine` steps (`$order`, `$line`, `$variant`). |
+| `after` | Steps run once the order exists (`$order`, `$payment`), e.g. notifications. |
+
+What the generated `POST /<app>/checkout/quote` and `/place` endpoints guarantee:
+
+- Prices come from the database, never from the client. Only sellable products and active
+  variants are accepted.
+- Stock decrements are guarded and taken in a stable order. Two buyers can never both get the last
+  unit: the loser gets 409 and nothing is written.
+- Tax is computed with half-up rounding. Coupons give precise reasons when rejected.
+- `checkoutKey` makes placing an order idempotent: a retried request returns the same order.
+- Everything happens in one transaction: order, lines, ledger, coupon count and payment row.
+
+### 5.7 The `registration` capability
+
+```json
+{
+  "kind": "registration", "name": "customerSignup",
+  "role": "CUSTOMER", "principal": "Customer", "userField": "user", "email": "email",
+  "password": { "minLength": 8 },
+  "fields": { "firstName": { "required": true, "max": 60, "user": "firstName" }, "lastName": { "required": true, "user": "lastName" }, "phone": {} },
+  "after": [ { "notify": { "to": "$row.user", "title": "Welcome to ShopCart!" } } ]
+}
+```
+
+`POST /<app>/account/register` is public. In one transaction it creates:
+- the `User` with the given role;
+- the principal row (`$row`) with the listed fields.
+
+It then signs the new user in by setting the session cookies. This is the only public write in an
+app.
+
+---
+
+## 6. Steps
+
+Steps are the single behaviour vocabulary. They are used in transition `effects`, procedure
+`steps`, entity `hooks`, fragments, and capability `after` / `onLine`. Steps run in order, inside
+the caller's database transaction.
+
+| Step | Shape | Effect |
+|---|---|---|
+| `assert` | `{ "assert": <predicate>, "message": "…", "status": 409 }` | Stop with `status` unless the predicate holds. |
+| `set` | `{ "set": { field: expr }, "on": "$alias"? }` | Write fields on the subject (or on an alias, or on `$actor.<principal>`). |
+| `update` | `{ "update": "Model", "where": <entity predicate>, "set": { … } }` | Bulk update. |
+| `adjust` | `{ "adjust": "Model", "id": expr, "field": "stockOnHand", "by": expr, "min": 0, "max": expr?, "message": "…", "as": "alias"? }` | Guarded atomic increment or decrement. If the result would leave `[min, max]`, nothing is written and 409 is returned. `$alias.before` / `$alias.after` hold the values. |
+| `create` | `{ "create": "Model", "data": { … }, "as": "alias"? }` | Create a row. Numbering is applied. A workflow subject starts in its initial state with a history entry. |
+| `find` | `{ "find": "Model", "id"?: expr, "where"?: <entity predicate>, "orderBy"?: "field:desc", "as": "alias", "require"?: true, "message"?: "…" }` | Load one row into an alias. With `require`, a missing row is a 404. |
+| `each` | `{ "each": "$row.lines" \| "$input.lines", "as": "line", "do": [ … ] }` | Loop over a child list or a `lines` input. Capped at 200 items. |
+| `if` | `{ "if": <predicate>, "then": [ … ], "else": [ … ] }` | Branch. |
+| `transition` | `{ "transition": { "workflow": "paymentFlow", "action": "refund", "target": "$payment.id" \| "targets": "$row.payments", "when": ["CAPTURED"], "where"?: …, "note"?: "…", "input"?: { … }, "require"?: true } }` | Fire another workflow's action on related rows in the **same transaction**. It runs that action's full pipeline: pre, effects and history, with `cause` set. `when` skips rows in other states. `require` makes a skip an error. |
+| `notify` | `{ "notify": { "to": "$row.customer.user" \| { "roles": ["SUPPORT"] } \| [ … ], "title": "<template>", "body"?: "<template>", "link"?: "<page id>" } }` | In-app notification. The link opens that page for the subject record. |
+| `aggregate` | `{ "aggregate": { "entity": "Product", "id": "$row.product", "set": { "ratingAvg": { "fn": "avg", "of": "rating", "via": "reviews", "where": { "state": ["PUBLISHED"] }, "scale": 10 } } } }` | Recompute `count`, `sum`, `avg`, `min` or `max` over a relation into a field. `scale` stores `avg × scale` as an integer. |
+| `charge` | `{ "charge": { "amount": "$row.amountCents", "card": "$input.card", "reference": expr?, "onSuccess": [ … ], "onFailure": [ … ] } }` | Call the payment gateway. `$charge.reference`, `.brand`, `.last4`, `.message` and `.code` are available in both branches. |
+| `use` | `{ "use": "releaseOrder" }` | Inline a fragment. |
+
+---
+
+## 7. Expressions, predicates and templates
+
+Expressions are plain JSON. They are type-checked against your entities (money vs int, enum values,
+optionality) and compiled to TypeScript.
+
+### 7.1 Paths
+
+| Path | Available in | Value |
+|---|---|---|
+| `$row.<field>` | transitions, row procedures, hooks, invariants, registration `after` | The subject row. A relation field gives the related id. |
+| `$row.<relation>.<field>` | same | One hop through a relation, e.g. `$row.customer.email`. Two hops are an error: re-root with a `find` step. |
+| `$row.<inverse>` | `each`, `aggregate`, `targets`, `lines.from` | A child list. It may only be the last segment. |
+| `$input.<name>` | transitions and procedures with `input` | A dialog value. Inside `each` over a `lines` input, `$<as>.item` is the picked row id and `$<as>.quantity` the quantity. |
+| `$note` | transitions | The note given with the action. |
+| `$actor.id`, `$actor.role` | everywhere | The caller. Timers run as `system`. |
+| `$actor.<principal>` | everywhere | The caller's principal row, e.g. `$actor.customer`. |
+| `$now` | everywhere | The current time from the platform clock, which tests can shift. |
+| `$settings.<key>` | everywhere | A setting. |
+| `$<alias>…` | after the step that defined it | Rows from `create` / `find` / `adjust` (`as`), `each` loop variables, and `$charge` inside a charge branch. |
+| `$order`, `$line`, `$variant`, `$payment` | checkout `onLine`, `after`, `line.snapshot` | The capability's rows. |
+
+### 7.2 Operators
+
+```jsonc
+{ "add": [a, b, …] }   { "sub": [a, b] }   { "mul": [a, b] }   { "neg": a }
+{ "min": [a, b, …] }   { "max": [a, b, …] }   { "coalesce": [a, b, …] }
+{ "mulDiv": [a, b, c], "round": "floor" | "halfUp" }       // a × b ÷ c in integer math
+{ "shift": ["$row.deliveredAt", "P30D"] }                   // datetime + duration
+{ "fmt": "Order {orderNumber} — {money:totalCents}" }       // a string template (§7.4)
+{ "lit": <any JSON> }                                       // a literal that would otherwise look like an expression
+```
+
+A plain value (`5`, `"CARD"`, `true`, `null`) is a literal. A string starting with `$` is a path.
+
+ShopCart's prorated refund is computed with `mulDiv` and floor rounding:
+`{ "mulDiv": [ { "mul": ["$line.quantity", "$ol.unitPriceCents"] }, { "sub": ["$row.totalCents", "$row.shippingCents"] }, "$row.subtotalCents" ], "round": "floor" }`.
+Because it rounds down, refunds can never add up to more than the customer paid.
+
+### 7.3 Predicates
+
+A predicate is an object whose keys are AND-ed:
+
+```jsonc
+{ "$row.paymentMethod": "COD",                       // equality
+  "$row.state": ["PAID", "PROCESSING"],              // membership
+  "$row.totalCents": { "gt": 0, "lte": "$settings.codMaxTotalCents" },
+  "any": [ { "$input.restock": true }, { "not": { "$row.reason": "DEFECTIVE" } } ] }
+```
+
+- **Operators:** `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `in`, `nin`, `isNull`. Combinators: `all`,
+  `any`, `not`.
+- **Absolute predicates** have keys that are `$paths`. They are used by `assert`, `if`,
+  `pre.where` and invariants.
+- **Entity-relative predicates** have keys that are field names of the target entity. They are
+  used by `update.where`, `find.where`, `pre.exists` / `notExists`, `publicWhere`, timeouts,
+  `aggregate.where` and `ref.where`. A dotted key filters through a relation:
+
+```json
+{ "order": "$row.id", "state": { "nin": ["REJECTED", "WITHDRAWN"] }, "product.slug": "aria" }
+```
+
+### 7.4 Templates
+
+Templates are used by notification `title` and `body`, page `title`, and `fmt`.
+
+| Token | Value |
+|---|---|
+| `{field}` | A field of `$row`, or of the row the block shows. |
+| `{$path}` | Any path. On pages, `$page.<load>.<field>` and `$param.<name>`. |
+| `{money:x}`, `{date:x}`, `{datetime:x}` | Formatted with the app's currency and locale. |
+
+---
+
+## 8. Runtime semantics
+
+**Transactions and retries**
+- Every HTTP call runs in **one interactive transaction** (15 s timeout). This covers a transition,
+  a procedure, a CRUD write with its hooks, checkout and registration.
+- On a MySQL deadlock or serialization failure the whole call retries, up to 3 times.
+
+**The transition pipeline.** Each transition runs these steps in order:
+1. Ownership: scoped roles only ever reach their own rows.
+2. Role check.
+3. From-state check.
+4. `pre` rules.
+5. A compare-and-set state write. Of two concurrent clicks, exactly one wins; the other gets 409.
+6. A history row in `WorkflowEvent`: from, to, action, actor, role, note, cause and time.
+7. `effects`.
+
+**Triggers.** A `transition` step runs the target action's full pipeline as `system`, in the same
+transaction.
+- Its history row records `cause` (e.g. `paymentFlow.capture:<paymentId>`), so the timeline shows
+  why something happened.
+- The validator rejects trigger cycles, and the runtime caps nesting at depth 4.
+
+**Timers.** A scheduler inside the API fires due timeouts as `system`. A double fire is harmless,
+because the compare-and-set write rejects it.
+- It runs every 30 s, set by `APP_TIMER_INTERVAL_MS`.
+- `APP_TIMERS=off` disables it.
+
+**Notifications.** `notify` rows appear in the bell and on notification pages. They are delivered
+in-app only; there is no email or SMS.
+
+**Payments.** The simulated gateway responds to these test cards:
+
+| Card number | Result |
+|---|---|
+| `4242 4242 4242 4242` | Approved |
+| `4000 0000 0000 0002` | Declined |
+| `4000 0000 0000 9995` | Insufficient funds |
+
+It implements a `PaymentGateway` interface, which a real provider can replace.
+
+**Errors**
+
+| Situation | Status |
+|---|---|
+| Not found or not yours | 404 |
+| Role not allowed | 403 |
+| Wrong state, rule violated, out of stock, duplicate | 409 |
+| Bad input | 400 |
+| Declined charge | 200 with `{ "approved": false }`; the failed attempt is committed |
+
+---
+
+## 9. The generated API
+
+Everything lives under `http://localhost:<apiPort>/apis/v1`. Swagger is at `/apis/v1/docs`.
+
+| Route | From |
+|---|---|
+| `GET/POST /<app>/<entities>`, `GET/PATCH/DELETE /<app>/<entities>/:id` | Entity `api` access (`?q=`, `?state=`, `?<fk>Id=`, `?sort=field:desc`, `?page=`, `?limit=`, `?from=&to=` on `ui.dateField`) |
+| `GET /<app>/<entities>/summary`, `/options` | Counts by state (badges, KPIs) and picker options |
+| `POST /<app>/<entities>/:id/transition/<action>` | HTTP transitions, body `{ note?, input? }` |
+| `GET /<app>/<entities>/:id/actions`, `/history` | Available actions with reasons, and the workflow timeline |
+| `POST /<app>/<entities>/:id/actions/<procedure>` | Row procedures |
+| `POST /<app>/actions/<procedure>` | Collection procedures |
+| `GET /<app>/shop/<entities>[/:key]` | Anonymous reads of `ui.public` fields, filtered by `publicWhere` |
+| `POST /<app>/checkout/quote`, `/place` | The checkout capability |
+| `POST /<app>/account/register` | The registration capability |
+| `GET /<app>/me/<principal>` | The caller's principal row |
+| `GET /<app>/settings` | Public settings |
+| `GET /notifications`, `/notifications/unread-count`, `POST /notifications/:id/read`, `/read-all` | Notifications |
+| `/auth/login`, `/auth/logout`, `/auth/me`, `/auth/refresh` | Chassis authentication (httpOnly cookies) |
+
+---
+
+## 10. Seed files
+
+**`seed/users.json`**: staff accounts. They are upserted by email on every `--seed`.
+
+```json
+{ "users": [ { "email": "admin@shopcart.dev", "password": "admin123", "firstName": "Ada", "lastName": "Admin", "role": "ADMIN" } ] }
+```
+
+**`seed/catalog.json`**: reference data, keyed by model name and upserted by natural key.
+- The natural key is the `publicKey`, otherwise the first unique string field.
+- A relation is given by the related row's natural key.
+- A workflow subject may set `state`, which is recorded in history as a `seed` event.
+- A date may be relative, e.g. `"now-10d"`.
+
+```json
+{ "Category": [ { "slug": "audio", "name": "Audio", "sortOrder": 1 } ],
+  "Product":  [ { "slug": "aria-wireless-earbuds", "title": "Aria Wireless Earbuds", "category": "audio", "brand": "sonora", "state": "ACTIVE" } ] }
+```
+
+**`seed/scenarios.json`**: ordered business events, replayed through the **running API** with the
+platform clock shifted to each step's `at`. Every seeded order, payment, shipment and return
+therefore went through the real workflows, rules and notifications.
+
+```jsonc
+{ "scenarios": [ { "name": "Alice orders earbuds and reviews them", "steps": [
+  { "at": "-45d", "as": "alice@example.com", "do": "checkout", "save": "a1",
+    "with": { "items": [ { "sku": "AUD-ARIA-BLK", "quantity": 1 } ], "shipping": "STANDARD", "payment": "CARD", "coupon": "WELCOME10" } },
+  { "as": "alice@example.com", "do": "pay", "on": "$a1.payment", "with": { "card": { "number": "4242424242424242", "expMonth": 12, "expYear": 2030, "cvc": "123" } } },
+  { "at": "-44d", "as": "fulfillment@shopcart.dev", "do": "orderFulfillment.startProcessing", "on": "$a1.order" },
+  { "as": "support@shopcart.dev", "do": "customerAccount.suspend", "on": "Customer:email=bob@example.com", "with": { "note": "Chargeback" } },
+  { "at": "now", "do": "timers" }
+] } ] }
+```
+
+**Step keys**
+
+| Key | Meaning |
+|---|---|
+| `at` | When the step happens: an offset from now (`-45d`, `-2h`, `-20m`, `-1d+3h`) or `now`. The default is the previous step's time. |
+| `as` | The account to act as. The default is the first ADMIN in `users.json`. |
+| `do` | What to do (see the next table). |
+| `on` | The target record: `$alias[.path]`, or `Entity:field=value`. |
+| `with` | The request body. A procedure's `lines` input can be given by `sku`. |
+| `save` | Keep the response as `$alias` for later steps. Aliases are scenario-local. |
+| `expect` | The expected HTTP status. The default is any 2xx. |
+
+**Values of `do`**
+
+| Value | Action |
+|---|---|
+| `register` | Sign up through the registration capability. |
+| `checkout` | Place an order. |
+| `timers` | Run due timeouts now. |
+| `create:<Entity>` | Create a record through the CRUD API. |
+| `update:<Entity>` | Update a record through the CRUD API. |
+| `<workflow>.<action>` | Fire a transition. |
+| `<procedure>` | Run a procedure. |
+
+**Replay**
+- Scenarios run in file order, so put them in date order: order numbers then rise with the dates.
+- Each scenario runs once per database, recorded by a marker per scenario.
+- `bun run app:gen <app> --seed` replays only the scenarios that are not in the database yet.
+
+---
+
+## 11. Validation
+
+`bun run app:check <app>` loads and checks everything, and writes nothing.
+
+Every problem is reported as `file#/json/pointer` with a message and, where possible, a
+"did you mean …?" suggestion. Generation refuses to run while there are errors.
+
+| Area | Checks |
+|---|---|
+| Structure | Every file against its schema. Unknown keys and duplicate keys are errors. `JSON.parse` would silently keep the last of two equal keys. |
+| Names | Reserved model names (`User`, `Notification`, `WorkflowEvent`, …), duplicates, and case rules. |
+| Data | Relation targets and `onDelete` rules; `system` fields are not writable through forms; required fields are creatable; `publicKey`, `publicWhere` and `dateField` refer to valid fields; scopes resolve. |
+| Expressions | Every path resolves, with "did you mean" suggestions; at most one relation hop; every value written by `set` / `create` fits its field (money vs int vs boolean vs datetime, enum literals, a record where an id is needed). |
+| Workflows | States are reachable and there are no dead ends; final states have no outgoing transitions; timeouts use datetime fields; `system`-only actions are fired by something; no trigger cycles (reported at the effect that closes the loop). |
+| Capabilities | Checkout and registration mappings point at fields of the right type. |
+| Frontend | Page ids, routes and parameters are unique; every link targets an existing page; surfaces and menus resolve; every block's entity, fields, record, workflow and procedure exist; blocks on anonymous pages use only `ui.public` fields; a role that can see a block can also read its data. |
+| Seeds | Users have known roles; scenario actors and steps exist. |
+
+`bun tools/modctl/test/app/negative.ts` plants twelve typical mistakes in a copy of the ShopCart spec,
+one at a time, and asserts each is reported at the right file and pointer.
+
+---
+
+## 12. A minimal complete example
+
+An appointment-booking app, in two files.
+
+**`specs/booking/booking.manifest.json`**
+
+```json
+{
+  "$schema": "../../tools/modctl/schema/app/manifest.v2.schema.json",
+  "version": 2,
+  "app": { "name": "booking", "title": "Booking", "currency": "USD", "dev": { "webPort": 3500, "apiPort": 3501 } },
+  "backend": {
+    "roles": [
+      { "name": "RECEPTION", "label": "Reception", "staff": true },
+      { "name": "PATIENT", "label": "Patient", "staff": false }
+    ],
+    "groups": { "STAFF": "ADMIN|RECEPTION" },
+    "scopes": [ { "role": "PATIENT", "principal": "Patient", "userField": "user",
+                  "entities": [ { "entity": "Appointment", "via": "patient" } ] } ],
+    "entities": [
+      { "model": "Patient", "label": ["fullName"],
+        "fields": { "user": { "relation": "User", "onDelete": "Cascade", "unique": true }, "fullName": "string", "email": "string!unique" },
+        "api": { "list": "@STAFF", "detail": "@STAFF" } },
+      { "model": "Appointment", "label": ["startsAt"],
+        "fields": { "patient": { "relation": "Patient", "onDelete": "Cascade", "inverse": "appointments" },
+                    "startsAt": "datetime", "reason": "text?", "confirmedAt": "datetime?" },
+        "system": ["confirmedAt"],
+        "api": { "list": "PATIENT|@STAFF", "detail": "PATIENT|@STAFF", "create": "PATIENT|@STAFF" },
+        "ui": { "list": ["patient", "startsAt", "state"], "form": ["patient", "startsAt", "reason"], "dateField": "startsAt" } }
+    ]
+  },
+  "frontend": {
+    "theme": { "preset": "nature", "font": "inter" },
+    "brand": { "name": "Booking" },
+    "auth": { "signInPage": "login", "registerPage": "register", "landing": { "PATIENT": "my-appointments", "*": "desk" } },
+    "surfaces": {
+      "site":  { "layout": "storefront", "access": "public", "basePath": "/", "home": "home" },
+      "me":    { "layout": "account", "access": "PATIENT", "basePath": "/me", "home": "my-appointments", "menu": "me" },
+      "admin": { "layout": "console", "access": "@STAFF", "basePath": "/admin", "home": "desk", "menu": "admin" }
+    },
+    "navbar": { "account": { "signedOut": [ { "label": "Sign in", "page": "login" } ], "byRole": {} } },
+    "menus": {
+      "me":    [ { "label": "Me", "items": [ { "label": "Appointments", "page": "my-appointments", "icon": "Calendar" } ] } ],
+      "admin": [ { "label": "Desk", "items": [ { "label": "Today", "page": "desk", "icon": "CalendarCheck",
+                                                  "badge": { "entity": "Appointment", "states": ["REQUESTED"] } } ] } ]
+    },
+    "pages": [
+      { "id": "home", "surface": "site", "path": "/", "title": "Book a visit",
+        "content": [ { "type": "hero", "heading": "See a doctor this week", "cta": { "label": "Book now", "page": "my-appointments" } } ] },
+      { "id": "login", "surface": "site", "path": "/login", "title": "Sign in", "content": [ { "type": "authForm", "mode": "signIn" } ] },
+      { "id": "register", "surface": "site", "path": "/register", "title": "Create account",
+        "content": [ { "type": "authForm", "mode": "register", "registration": "patientSignup" } ] },
+      { "id": "my-appointments", "surface": "me", "path": "/me", "title": "My appointments",
+        "content": [ { "type": "crud", "entity": "Appointment", "scope": "own", "create": true,
+                       "rowActions": { "transitions": true } } ] },
+      { "id": "desk", "surface": "admin", "path": "/admin", "title": "Front desk",
+        "content": [ { "type": "queue", "entity": "Appointment", "filter": { "state": ["REQUESTED"] },
+                       "titleField": "patient", "fields": ["startsAt", "reason"], "actions": true },
+                     { "type": "diagram", "workflows": ["appointmentFlow"] } ] }
+    ],
+    "labels": { "states": { "appointmentFlow": {
+      "REQUESTED": { "text": "Requested", "tone": "warning" }, "CONFIRMED": { "text": "Confirmed", "tone": "success" },
+      "CANCELLED": { "text": "Cancelled", "tone": "muted" }, "DONE": { "text": "Done", "tone": "info" } } } }
+  }
+}
+```
+
+**`specs/booking/workflows/appointment.workflow.json`**
+
+```json
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "stateMachine",
+  "name": "appointmentFlow",
+  "subject": "Appointment",
+  "initial": "REQUESTED",
+  "states": ["REQUESTED", "CONFIRMED", "CANCELLED", "DONE"],
+  "final": ["CANCELLED", "DONE"],
+  "transitions": [
+    { "action": "confirm", "from": "REQUESTED", "to": "CONFIRMED", "roles": "@STAFF",
+      "effects": [ { "set": { "confirmedAt": "$now" } },
+                   { "notify": { "to": "$row.patient.user", "title": "Your visit on {date:startsAt} is confirmed" } } ] },
+    { "action": "cancel", "from": ["REQUESTED", "CONFIRMED"], "to": "CANCELLED", "roles": "PATIENT|@STAFF",
+      "pre": { "requireNote": true } },
+    { "action": "finish", "from": "CONFIRMED", "to": "DONE", "roles": "system",
+      "timeout": { "after": "PT2H", "since": "startsAt" } }
+  ]
+}
+```
+
+**`specs/booking/workflows/signup.workflow.json`**
+
+```json
+{ "kind": "registration", "name": "patientSignup", "role": "PATIENT", "principal": "Patient", "userField": "user",
+  "email": "email", "password": { "minLength": 8 }, "fields": { "fullName": { "required": true } } }
+```
+
+This example is checked in as `specs/booking/`. `bun run app:create booking` turns these three files
+into a running app (web :3500, API :3501) with:
+
+- patient sign-up;
+- patients booking and cancelling their own appointments;
+- a reception queue with a Confirm button and a red badge;
+- confirmation notifications;
+- an automatic `DONE` two hours after the start time;
+- a live workflow diagram.
+
+Sign in to the desk as the chassis admin (`admin@codecraft.dev` / `admin123`). Patients register at `/register`.
+
+---
+
+## 13. Checking a generated app
+
+| Command | What it proves |
+|---|---|
+| `bun run app:check <app>` | The spec is valid. Nothing is written while there are errors. |
+| `bun run app:gen <app> --check` | Generation is deterministic: a second run reports 0 changes. |
+| `bun run app:test <app> [--only=T05,G3]` | Runs the API suite. See below. |
+| `bun tools/modctl/test/app/crawl.ts <app> [--login=email:password] [--shots]` | Visits every page as anonymous and as every demo account, against the running app. Reports console errors, failed API calls, pages that never finish loading, blocks that say "no access", NaN / Invalid Date / `[object Object]`, and role gates that don't hold. |
+| `bun tools/modctl/test/app/shopcart.journey.ts` | ShopCart only. Clicks through the real UI from browse to returns (30 steps), with screenshots and a GIF. |
+
+**What `app:test` does**
+- It runs against an isolated `<app>_test_db`, on a second API instance at `apiPort + 10` with test
+  hooks on and timers off.
+- It runs these checks:
+  - **Generic, for any app:** public fields only, `publicWhere` honoured, list access per role,
+    no route for system-only actions, state = last history entry.
+  - **Scenario replay.**
+  - **The app's own business tests**, in `tools/modctl/test/app/<app>.api.ts`. ShopCart's cover checkout
+    math, coupons, the last-unit race, idempotency, payments, fulfilment, COD, cancellation, the 30-minute
+    expiry, prorated returns, reviews, suspension, security, inventory and ledger invariants.
+- The tests make their own data, so the test database is never reset.
+
+**Browser tools.** The crawler and the journey drive the installed Chrome through `playwright-core`.
+Install it outside the repo and point `EDGE_PLAYWRIGHT` at its `index.mjs`.
+
+**Running two generated apps at once.** Every project in `gen-projects/` shares the workspace's hoisted
+`@prisma/client`, so generating or starting one app swaps the client for all of them.
+- Each app's `dev` script regenerates its own client before starting.
+- Run one generated app's API at a time, or restart an app with its `dev` script after another app was
+  generated.

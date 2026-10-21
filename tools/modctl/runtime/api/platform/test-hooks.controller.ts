@@ -1,0 +1,65 @@
+import { Body, Controller, Get, HttpCode, NotFoundException, Param, Post } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
+import { Roles } from '../common/decorators/roles.decorator';
+import { Clock } from './clock';
+import { TimersService } from './timers';
+
+/**
+ * Deterministic time for tests and seeded history. Mounted always, answers
+ * 404 unless APP_TEST_HOOKS=true, and is ADMIN-only even then.
+ */
+@Controller('platform/test')
+export class TestHooksController {
+  constructor(
+    private clock: Clock,
+    private timers: TimersService,
+    private prisma: PrismaService,
+  ) {}
+
+  private guard(): void {
+    if (process.env.APP_TEST_HOOKS !== 'true') throw new NotFoundException();
+  }
+
+  @Roles('ADMIN')
+  @Get('clock')
+  getClock() {
+    this.guard();
+    return { now: this.clock.now().toISOString(), offsetMs: this.clock.offset };
+  }
+
+  @Roles('ADMIN')
+  @Post('clock')
+  @HttpCode(200)
+  setClock(@Body() body: { offsetMs?: number; at?: string }) {
+    this.guard();
+    if (body?.at) this.clock.setOffset(new Date(body.at).getTime() - Date.now());
+    else this.clock.setOffset(Number(body?.offsetMs ?? 0));
+    return { now: this.clock.now().toISOString(), offsetMs: this.clock.offset };
+  }
+
+  @Roles('ADMIN')
+  @Post('timers/run')
+  @HttpCode(200)
+  async runTimers(@Body() body: { asOf?: string }) {
+    this.guard();
+    return this.timers.tick(body?.asOf ? new Date(body.asOf) : this.clock.now());
+  }
+
+  /** Run-once markers (e.g. "seed scenarios already replayed into this database"). */
+  @Roles('ADMIN')
+  @Get('marker/:name')
+  async getMarker(@Param('name') name: string) {
+    this.guard();
+    const row = await this.prisma.appSequence.findUnique({ where: { name: `marker:${name}` } });
+    return { name, set: !!row, at: row?.updatedAt ?? null };
+  }
+
+  @Roles('ADMIN')
+  @Post('marker/:name')
+  @HttpCode(200)
+  async setMarker(@Param('name') name: string) {
+    this.guard();
+    await this.prisma.appSequence.upsert({ where: { name: `marker:${name}` }, create: { name: `marker:${name}`, value: 1 }, update: { value: { increment: 1 } } });
+    return { name, set: true };
+  }
+}
