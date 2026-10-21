@@ -1,0 +1,155 @@
+{
+  "workflows": [
+    {
+      "name": "purchaseOrderFlow",
+      "subject": "PurchaseOrder",
+      "initial": "DRAFT",
+      "states": ["DRAFT", "SUBMITTED", "APPROVED", "RECEIVED", "CANCELLED"],
+      "final": ["RECEIVED", "CANCELLED"],
+      "transitions": [
+        {
+          "action": "submit",
+          "from": "DRAFT",
+          "to": "SUBMITTED",
+          "roles": "ADMIN|USER",
+          "pre": {
+            "relatedState": [
+              {
+                "relation": "supplier",
+                "in": ["ACTIVE"],
+                "message": "This supplier is not active — choose another supplier or reactivate it first"
+              }
+            ]
+          },
+          "guard": "The order must have at least one line before it can be submitted.",
+          "post": { "stamp": ["submittedAt"] }
+        },
+        {
+          "action": "approve",
+          "from": "SUBMITTED",
+          "to": "APPROVED",
+          "roles": "ADMIN",
+          "pre": {
+            "requireFields": ["expectedDate"],
+            "relatedState": [
+              {
+                "relation": "supplier",
+                "in": ["ACTIVE"],
+                "message": "This supplier is on hold or inactive — an order to it cannot be approved"
+              }
+            ]
+          },
+          "post": { "stamp": ["approvedAt"] }
+        },
+        {
+          "action": "sendBack",
+          "from": ["SUBMITTED", "APPROVED"],
+          "to": "DRAFT",
+          "roles": "ADMIN",
+          "pre": {
+            "requireNote": "Say what has to change before this order can be approved"
+          }
+        },
+        {
+          "action": "receive",
+          "from": "APPROVED",
+          "to": "RECEIVED",
+          "roles": "ADMIN|USER",
+          "post": { "stamp": ["receivedAt"] },
+          "effect": "Add each line's quantity to its stock item's quantityOnHand, and re-derive that item's stockStatus."
+        },
+        {
+          "action": "cancel",
+          "from": ["DRAFT", "SUBMITTED", "APPROVED"],
+          "to": "CANCELLED",
+          "roles": "ADMIN",
+          "pre": {
+            "requireNote": "A reason is required to cancel a purchase order"
+          }
+        }
+      ]
+    }
+  ],
+  "views": [
+    {
+      "route": "dashboard",
+      "nav": { "label": "Dashboard" },
+      "variants": [
+        {
+          "roles": "ADMIN",
+          "blocks": [
+            { "type": "kpi", "entity": "PurchaseOrder", "metric": "by.state.SUBMITTED", "title": "Awaiting approval", "span": 3 },
+            { "type": "kpi", "entity": "PurchaseOrder", "metric": "by.state.APPROVED", "title": "Awaiting delivery", "span": 3 },
+            { "type": "kpi", "entity": "StockItem", "metric": "by.stockStatus.LOW", "title": "Low on stock", "span": 3 },
+            { "type": "kpi", "entity": "StockItem", "metric": "by.stockStatus.OUT", "title": "Out of stock", "span": 3 },
+            {
+              "type": "queue",
+              "entity": "PurchaseOrder",
+              "title": "Approval queue",
+              "titleField": "poNumber",
+              "fields": ["supplier", "orderDate", "totalCents"],
+              "filter": { "state": ["SUBMITTED"] },
+              "actions": true,
+              "span": 8
+            },
+            { "type": "chart", "entity": "StockItem", "metric": "by.stockStatus", "kind": "donut", "title": "Stock health", "span": 4 },
+            {
+              "type": "table",
+              "entity": "StockItem",
+              "title": "Stock levels",
+              "fields": ["sku", "name", "quantityOnHand", "reorderLevel", "reorderQuantity", "stockStatus", "preferredSupplier"]
+            },
+            { "type": "stats", "workflow": "purchaseOrderFlow", "title": "Purchase orders" }
+          ]
+        },
+        {
+          "roles": "USER",
+          "blocks": [
+            { "type": "kpi", "entity": "PurchaseOrder", "metric": "by.state.APPROVED", "title": "Awaiting delivery", "span": 4 },
+            { "type": "kpi", "entity": "StockItem", "metric": "by.stockStatus.LOW", "title": "Low on stock", "span": 4 },
+            { "type": "kpi", "entity": "StockItem", "metric": "by.stockStatus.OUT", "title": "Out of stock", "span": 4 },
+            {
+              "type": "queue",
+              "entity": "PurchaseOrder",
+              "title": "Deliveries to book in",
+              "titleField": "poNumber",
+              "fields": ["supplier", "expectedDate", "totalCents"],
+              "filter": { "state": ["APPROVED"] },
+              "actions": true
+            },
+            {
+              "type": "cards",
+              "entity": "PurchaseOrder",
+              "title": "My drafts",
+              "titleField": "poNumber",
+              "fields": ["supplier", "orderDate", "totalCents"],
+              "filter": { "state": ["DRAFT"] },
+              "scope": "own"
+            },
+            {
+              "type": "table",
+              "entity": "StockItem",
+              "title": "Stock levels",
+              "fields": ["sku", "name", "quantityOnHand", "reorderLevel", "stockStatus", "location"]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "labels": {
+    "StockItem": {
+      "stockStatus": {
+        "tone": { "OK": "outline", "LOW": "default", "OUT": "destructive" },
+        "text": { "OK": "In stock", "LOW": "Low — reorder", "OUT": "Out of stock" }
+      },
+      "quantityOnHand": "Show the quantity with its unit; highlight it when it is at or below reorderLevel (destructive when nothing is left), so low items stand out in every table."
+    },
+    "Supplier": {
+      "status": {
+        "tone": { "ACTIVE": "default", "ON_HOLD": "destructive", "INACTIVE": "outline" },
+        "text": { "ON_HOLD": "On hold" }
+      }
+    }
+  }
+}

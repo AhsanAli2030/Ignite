@@ -1,0 +1,44 @@
+{
+  "views": [
+    {
+      "route": "overview",
+      "nav": { "label": "Overview" },
+      "variants": [
+        {
+          "roles": "ADMIN|USER",
+          "blocks": [
+            { "type": "kpi", "entity": "Specimen", "metric": "total", "title": "Specimens", "span": 3 },
+            { "type": "kpi", "entity": "Specimen", "metric": "by.tier.GOLD", "title": "Gold", "span": 3 },
+            { "type": "kpi", "entity": "Specimen", "metric": "sum.priceCents", "title": "Value", "span": 3 },
+            { "type": "kpi", "entity": "Specimen", "metric": "avg.discountCents", "title": "Avg discount", "span": 3, "period": "30d" },
+            { "type": "chart", "entity": "Specimen", "kind": "donut", "metric": "by.tier", "title": "Tiers", "span": 4 },
+            { "type": "chart", "entity": "Specimen", "kind": "bar", "metric": "by.mood", "title": "Mood", "span": 4 },
+            { "type": "chart", "entity": "Specimen", "kind": "column", "metric": "by.tier", "title": "Tier columns", "span": 4 },
+            { "type": "chart", "entity": "Specimen", "kind": "gauge", "metric": "by.mood", "title": "Mood gauge", "span": 4 },
+            { "type": "chart", "entity": "Specimen", "kind": "progress", "metric": "by.tier", "title": "Tier progress", "span": 4 },
+            { "type": "chart", "entity": "Specimen", "kind": "split", "metric": "by.mood", "title": "Mood split", "span": 4 },
+            { "type": "cards", "entity": "Specimen", "title": "آج کے نمونے ✅", "titleField": "title", "fields": ["priceCents", "bornOn", "shelf", "keeper", "cover"], "span": 12 },
+            { "type": "queue", "entity": "Specimen", "title": "Expiring", "titleField": "code", "fields": ["keeper", "expiresOn", "discountCents"], "span": 6 },
+            { "type": "table", "entity": "Bulk", "title": "All bulk rows", "span": 6 },
+            { "type": "table", "entity": "Specimen", "title": "Mine", "scope": "own", "span": 12 },
+            { "type": "custom", "component": "SpecimenNotes" }
+          ]
+        }
+      ]
+    }
+  ],
+  "labels": {
+    "Specimen": {
+      "count": {
+        "bands": [
+          { "lt": 1, "text": "None", "tone": "destructive" },
+          { "lt": 10, "text": "Low · {value}", "tone": "secondary" },
+          { "text": "{value} units", "tone": "default" }
+        ]
+      },
+      "tier": { "tone": { "GOLD": "default", "*": "secondary" }, "text": { "GOLD": "گولڈ 🥇" } },
+      "priceCents": { "money": { "currency": "EUR", "precision": 2 } },
+      "discountCents": { "money": { "currency": "JPY", "precision": 0 } }
+    }
+  }
+}

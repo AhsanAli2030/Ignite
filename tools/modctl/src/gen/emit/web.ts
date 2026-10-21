@@ -4120,6 +4120,9 @@ function renderViewVariant(
       const byName = new Map(nfs.map((nf) => [nf.name, nf]));
       const entityDef = def.entities.find((e) => e.model === b.entity) as EntityDef;
       const titleField = b.titleField ?? pickDisplayField(nfs)?.name ?? 'id';
+      // A relation heading renders its label, not the nested row object.
+      const titleNf = byName.get(titleField);
+      const titleExpr = titleNf?.type === 'relation' ? cardValueExpr(titleNf) : `String(row.${titleField} ?? '—')`;
       const metaFields = (b.fields ?? entityDef.ui?.list ?? [])
         .filter((n) => n !== titleField)
         .map((n) => byName.get(n))
@@ -4141,7 +4144,7 @@ function renderViewVariant(
       lines.push(`            <QueueList`);
       lines.push(`              items={rows${bi}.map((row) => ({`);
       lines.push(`                id: row.id,`);
-      lines.push(`                title: String(row.${titleField} ?? '—')${badge}${meta}${actions},`);
+      lines.push(`                title: ${titleExpr}${badge}${meta}${actions},`);
       lines.push(`              }))}`);
       lines.push(`            />`);
       lines.push(`          </SectionCard>`);
@@ -4154,6 +4157,9 @@ function renderViewVariant(
       const byName = new Map(nfs.map((nf) => [nf.name, nf]));
       const entityDef = def.entities.find((e) => e.model === b.entity) as EntityDef;
       const titleField = b.titleField ?? pickDisplayField(nfs)?.name ?? 'id';
+      // A relation heading renders its label, not the nested row object.
+      const titleNf = byName.get(titleField);
+      const titleExpr = titleNf?.type === 'relation' ? cardValueExpr(titleNf) : `row.${titleField}`;
       const bodyFields = (b.fields ?? entityDef.ui?.list ?? [])
         .filter((n) => n !== titleField)
         .map((n) => byName.get(n))
@@ -4170,7 +4176,7 @@ function renderViewVariant(
       lines.push(`              {rows${bi}.map((row) => (`);
       lines.push(`                <div key={row.id} className="rounded-lg border border-border bg-card p-4 shadow-[var(--shadow-sm)]">`);
       lines.push(`                  <div className="flex items-start justify-between gap-2">`);
-      lines.push(`                    <p className="min-w-0 truncate font-medium text-foreground">{row.${titleField}}</p>`);
+      lines.push(`                    <p className="min-w-0 truncate font-medium text-foreground">{${titleExpr}}</p>`);
       if (stateBadge) lines.push(stateBadge.trimEnd());
       lines.push(`                  </div>`);
       if (bodyFields.length > 0) {

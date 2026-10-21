@@ -1959,10 +1959,14 @@ function emitWorkflowController(
   wf: Workflow,
   subjectEntity: EntityDef,
   subjectFields: NormalizedField[],
+  scopes: Scope[] = [],
 ): EmitFile {
   const wfPascal = pascalCase(wf.name);
   const wfKebab = kebabCase(wfPascal);
   const serviceVar = wf.name;
+  // A scoped subject's counts and history are per-caller reads, so they take
+  // the signed-in user — the service narrows them to the rows it owns.
+  const scoped = scopeFor(wf.subject, scopes) !== undefined;
   const basePath = `${def.name}/${pluralize(kebabCase(wf.subject))}`;
 
   // Deterministic access rules: each transition guards with its own roles;
@@ -2035,15 +2039,18 @@ function emitWorkflowController(
   const countsMethod =
     `  ${accessDecorator(allRoles.join('|'))}\n` +
     `  @Get('workflow/counts')\n` +
-    `  counts() {\n` +
-    `    return this.${serviceVar}.counts();\n` +
+    (scoped
+      ? `  counts(@CurrentUser() user: AuthUser) {\n` + `    return this.${serviceVar}.counts(user);\n`
+      : `  counts() {\n` + `    return this.${serviceVar}.counts();\n`) +
     `  }`;
 
   const historyMethod =
     `  ${historyDecorator}\n` +
     `  @Get(':id/history')\n` +
-    `  history(@Param('id') id: string) {\n` +
-    `    return this.${serviceVar}.history(id);\n` +
+    (scoped
+      ? `  history(@Param('id') id: string, @CurrentUser() user: AuthUser) {\n` +
+        `    return this.${serviceVar}.history(id, user);\n`
+      : `  history(@Param('id') id: string) {\n` + `    return this.${serviceVar}.history(id);\n`) +
     `  }`;
 
   const contents =
@@ -2127,6 +2134,16 @@ function emitWorkflowService(
         `    });\n` +
         `    if (!principal) throw new ForbiddenException('No ${scope.principal} record for this account');\n` +
         `    if (row.${scope.fk} !== principal.id) throw new NotFoundException('${wf.subject} not found');\n` +
+        `  }\n\n` +
+        `  /** Narrows a ${scope.role}'s aggregate reads to the rows it owns; other roles see all. */\n` +
+        `  private async ownerWhere(actor: AuthUser): Promise<{ ${scope.fk}?: string }> {\n` +
+        `    if (actor.role !== '${scope.role}') return {};\n` +
+        `    const principal = await this.prisma.${lowerFirst(scope.principal)}.findFirst({\n` +
+        `      where: { ${scope.userFk}: actor.id },\n` +
+        `      select: { id: true },\n` +
+        `    });\n` +
+        `    if (!principal) throw new ForbiddenException('No ${scope.principal} record for this account');\n` +
+        `    return { ${scope.fk}: principal.id };\n` +
         `  }\n\n`
       : '') +
     `  /** \`fields\` are the values a transition's own dialog collected — see the\n` +
@@ -2196,13 +2213,21 @@ function emitWorkflowService(
     `      .map((t) => ({ action: t.action, to: t.to }));\n` +
     `  }\n\n` +
     `  /** Live record count per state — the diagram's per-state badges. */\n` +
-    `  async counts(): Promise<Record<${wfPascal}State, number>> {\n` +
-    `    const rows = await this.prisma.${accessor}.groupBy({ by: ['state'], _count: { _all: true } });\n` +
+    (scope
+      ? `  async counts(actor: AuthUser): Promise<Record<${wfPascal}State, number>> {\n` +
+        `    const rows = await this.prisma.${accessor}.groupBy({ by: ['state'], where: await this.ownerWhere(actor), _count: { _all: true } });\n`
+      : `  async counts(): Promise<Record<${wfPascal}State, number>> {\n` +
+        `    const rows = await this.prisma.${accessor}.groupBy({ by: ['state'], _count: { _all: true } });\n`) +
     `    const out = Object.fromEntries(${machineVar}.states.map((s) => [s, 0])) as Record<${wfPascal}State, number>;\n` +
     `    for (const r of rows) out[r.state] += r._count._all;\n` +
     `    return out;\n` +
     `  }\n\n` +
-    `  history(id: string) {\n` +
+    (scope
+      ? `  async history(id: string, actor: AuthUser) {\n` +
+        `    const row = await this.prisma.${accessor}.findUnique({ where: { id }, select: { ${scope.fk}: true } });\n` +
+        `    if (!row) throw new NotFoundException('${wf.subject} not found');\n` +
+        `    await this.assertOwned(row, actor);\n`
+      : `  history(id: string) {\n`) +
     `    return this.prisma.${transitionAccessor}.findMany({\n` +
     `      where: { ${accessor}Id: id },\n` +
     `      orderBy: { createdAt: 'desc' },\n` +
@@ -2651,7 +2676,7 @@ export function emitApi(
     const subjectFields = entities.find(({ entity }) => entity.model === wf.subject)!.fields;
     files.push(emitWorkflowMachine(def, wf, subjectFields));
     files.push(emitWorkflowRules(def, wf, workflows));
-    files.push(emitWorkflowController(def, wf, subjectEntity, subjectFields));
+    files.push(emitWorkflowController(def, wf, subjectEntity, subjectFields, scopes));
     files.push(emitWorkflowService(def, wf, scopes, subjectFields));
   }
 

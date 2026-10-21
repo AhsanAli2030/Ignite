@@ -1,0 +1,120 @@
+import type { ModuleDef } from '../../tools/modctl/src/gen/def';
+
+/**
+ * edgeb — relations and nested writes: a Region→Branch→PurchaseOrder chain,
+ * every onDelete mode, every relation-label fallback (name, code,
+ * firstName+lastName with a null half, id-only), an optional external User,
+ * and an order written WITH its lines and a server-computed total.
+ */
+export const edgeb: ModuleDef = {
+  name: 'edgeb',
+  entities: [
+    {
+      model: 'Region',
+      expose: 'crud',
+      audit: true,
+      fields: { name: 'string!unique' },
+      api: { list: 'ADMIN|USER', detail: 'ADMIN|USER', create: 'ADMIN', update: 'ADMIN', delete: 'ADMIN' },
+      ui: { list: ['name'], form: ['name'] },
+    },
+    {
+      model: 'Branch',
+      expose: 'crud',
+      audit: true,
+      fields: {
+        name: 'string',
+        code: 'string!unique',
+        region: { relation: 'Region', onDelete: 'Cascade' },
+        manager: { relation: 'User', external: { schema: 'api/prisma/schema/auth.prisma', labelFields: ['email'] }, onDelete: 'SetNull' },
+      },
+      api: { list: 'ADMIN|USER', detail: 'ADMIN|USER', create: 'ADMIN', update: 'ADMIN', delete: 'ADMIN' },
+      ui: { list: ['name', 'code', 'region', 'manager'], form: ['name', 'code', 'region', 'manager'] },
+    },
+    {
+      model: 'Supplier',
+      expose: 'crud',
+      audit: true,
+      fields: { code: 'string!unique', rating: 'int?' },
+      api: { list: 'ADMIN|USER', detail: 'ADMIN|USER', create: 'ADMIN', update: 'ADMIN', delete: 'ADMIN' },
+      ui: { list: ['code', 'rating'], form: ['code', 'rating'] },
+    },
+    {
+      model: 'Contact',
+      expose: 'crud',
+      audit: true,
+      fields: { firstName: 'string', lastName: 'string?', supplier: { relation: 'Supplier', onDelete: 'NoAction' } },
+      api: { list: 'ADMIN|USER', detail: 'ADMIN|USER', create: 'ADMIN', update: 'ADMIN', delete: 'ADMIN' },
+      ui: { list: ['firstName', 'lastName', 'supplier'], form: ['firstName', 'lastName', 'supplier'] },
+    },
+    {
+      model: 'Part',
+      expose: 'crud',
+      audit: true,
+      fields: {
+        sku: 'string!unique',
+        unitPriceCents: 'money',
+        supplier: { relation: 'Supplier', onDelete: 'Restrict' },
+        buyer: { relation: 'Contact', onDelete: 'SetNull' },
+      },
+      api: { list: 'ADMIN|USER', detail: 'ADMIN|USER', create: 'ADMIN', update: 'ADMIN', delete: 'ADMIN' },
+      ui: { list: ['sku', 'unitPriceCents', 'supplier', 'buyer'], form: ['sku', 'unitPriceCents', 'supplier', 'buyer'] },
+    },
+    {
+      model: 'Sensor',
+      expose: 'crud',
+      fields: { serial: 'int!unique' },
+      api: { list: 'ADMIN|USER', detail: 'ADMIN|USER', create: 'ADMIN', update: 'ADMIN', delete: 'ADMIN' },
+      ui: { list: ['serial'], form: ['serial'] },
+    },
+    {
+      model: 'Gauge',
+      expose: 'crud',
+      fields: { reading: 'int', sensor: { relation: 'Sensor', onDelete: 'SetNull' } },
+      api: { list: 'ADMIN|USER', detail: 'ADMIN|USER', create: 'ADMIN|USER', update: 'ADMIN|USER', delete: 'ADMIN' },
+      ui: { list: ['reading', 'sensor'], form: ['reading', 'sensor'] },
+    },
+    {
+      model: 'PurchaseOrder',
+      expose: 'crud',
+      audit: true,
+      fields: {
+        reference: 'string!unique',
+        placedAt: 'datetime',
+        notes: 'text?',
+        totalCents: 'money',
+        branch: { relation: 'Branch', onDelete: 'Restrict' },
+      },
+      api: { list: 'ADMIN|USER', detail: 'ADMIN|USER', create: 'ADMIN|USER', update: 'ADMIN|USER', delete: 'ADMIN' },
+      ui: { list: ['reference', 'placedAt', 'branch', 'totalCents'], form: ['reference', 'placedAt', 'branch', 'notes'] },
+      children: [{ entity: 'PurchaseLine', as: 'lines', rowTotal: ['quantity', 'unitPriceCents'] }],
+      computed: ['totalCents'],
+    },
+    {
+      model: 'PurchaseLine',
+      expose: 'crud',
+      fields: {
+        purchaseOrder: { relation: 'PurchaseOrder', onDelete: 'Cascade' },
+        part: { relation: 'Part', onDelete: 'Restrict' },
+        quantity: 'int=1',
+        unitPriceCents: 'money',
+        lineNote: 'string?',
+      },
+      api: { list: 'ADMIN', detail: 'ADMIN' },
+      ui: { list: ['purchaseOrder', 'part', 'quantity', 'unitPriceCents'], form: ['purchaseOrder', 'part', 'quantity', 'unitPriceCents', 'lineNote'] },
+    },
+  ],
+  nav: {
+    section: 'Edge B',
+    items: [
+      { label: 'Regions', to: 'region', roles: ['ADMIN', 'USER'] },
+      { label: 'Branches', to: 'branch', roles: ['ADMIN', 'USER'] },
+      { label: 'Suppliers', to: 'supplier', roles: ['ADMIN', 'USER'] },
+      { label: 'Contacts', to: 'contact', roles: ['ADMIN', 'USER'] },
+      { label: 'Parts', to: 'part', roles: ['ADMIN', 'USER'] },
+      { label: 'Sensors', to: 'sensor', roles: ['ADMIN', 'USER'] },
+      { label: 'Gauges', to: 'gauge', roles: ['ADMIN', 'USER'] },
+      { label: 'Purchase orders', to: 'purchase-order', roles: ['ADMIN', 'USER'] },
+    ],
+  },
+  seed: true,
+};

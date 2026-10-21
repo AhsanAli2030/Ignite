@@ -1,0 +1,380 @@
+{
+  "roles": [
+    "AGENT",
+    "EMPLOYEE"
+  ],
+  "scopes": [
+    {
+      "role": "EMPLOYEE",
+      "principal": "Requester",
+      "userField": "user",
+      "entities": [
+        {
+          "entity": "Ticket",
+          "via": "requester"
+        }
+      ]
+    }
+  ],
+  "workflows": [
+    {
+      "name": "ticketFlow",
+      "subject": "Ticket",
+      "initial": "NEW",
+      "states": [
+        "NEW",
+        "IN_PROGRESS",
+        "WAITING_ON_REQUESTER",
+        "RESOLVED",
+        "CLOSED",
+        "CANCELLED"
+      ],
+      "final": [
+        "CLOSED",
+        "CANCELLED"
+      ],
+      "transitions": [
+        {
+          "action": "pickUp",
+          "from": "NEW",
+          "to": "IN_PROGRESS",
+          "roles": "AGENT",
+          "post": {
+            "stamp": [
+              "pickedUpAt"
+            ]
+          },
+          "guard": "Reject unless the acting user has an available support-agent profile.",
+          "effect": "Assign the ticket to the support agent who picked it up (the SupportAgent linked to the acting user)."
+        },
+        {
+          "action": "assign",
+          "from": "NEW",
+          "to": "IN_PROGRESS",
+          "roles": "ADMIN|AGENT",
+          "pre": {
+            "requireFields": [
+              "assignee"
+            ]
+          },
+          "post": {
+            "stamp": [
+              "pickedUpAt"
+            ]
+          },
+          "guard": "Reject when the chosen assignee is marked unavailable."
+        },
+        {
+          "action": "release",
+          "from": "IN_PROGRESS",
+          "to": "NEW",
+          "roles": "ADMIN|AGENT",
+          "pre": {
+            "requireNote": "Say why the ticket is going back to the queue"
+          },
+          "effect": "Clear the assignee and pickedUpAt so the ticket shows as unassigned in the queue again."
+        },
+        {
+          "action": "requestInfo",
+          "from": "IN_PROGRESS",
+          "to": "WAITING_ON_REQUESTER",
+          "roles": "ADMIN|AGENT",
+          "pre": {
+            "requireNote": "Tell the requester what you need from them"
+          }
+        },
+        {
+          "action": "provideInfo",
+          "from": "WAITING_ON_REQUESTER",
+          "to": "IN_PROGRESS",
+          "roles": "ADMIN|AGENT|EMPLOYEE",
+          "pre": {
+            "requireNote": "Add the information the agent asked for"
+          }
+        },
+        {
+          "action": "resolve",
+          "from": [
+            "IN_PROGRESS",
+            "WAITING_ON_REQUESTER"
+          ],
+          "to": "RESOLVED",
+          "roles": "ADMIN|AGENT",
+          "pre": {
+            "requireFields": [
+              "resolution"
+            ]
+          },
+          "post": {
+            "stamp": [
+              "resolvedAt"
+            ]
+          }
+        },
+        {
+          "action": "reopen",
+          "from": "RESOLVED",
+          "to": "IN_PROGRESS",
+          "roles": "ADMIN|AGENT|EMPLOYEE",
+          "pre": {
+            "requireNote": "Say what is still not working"
+          },
+          "effect": "Clear resolvedAt so the ticket no longer reads as resolved; keep the previous resolution text for the agent to revise."
+        },
+        {
+          "action": "close",
+          "from": "RESOLVED",
+          "to": "CLOSED",
+          "roles": "ADMIN|AGENT|EMPLOYEE",
+          "post": {
+            "stamp": [
+              "closedAt"
+            ]
+          }
+        },
+        {
+          "action": "cancel",
+          "from": [
+            "NEW",
+            "IN_PROGRESS",
+            "WAITING_ON_REQUESTER"
+          ],
+          "to": "CANCELLED",
+          "roles": "ADMIN|AGENT|EMPLOYEE",
+          "pre": {
+            "requireNote": "Say why the ticket is being withdrawn"
+          },
+          "post": {
+            "stamp": [
+              "closedAt"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "ui": [
+    {
+      "entity": "Ticket",
+      "roles": "EMPLOYEE",
+      "list": [
+        "title",
+        "category",
+        "priority",
+        "assignee",
+        "slaDueAt"
+      ],
+      "form": [
+        "title",
+        "description",
+        "category",
+        "priority"
+      ]
+    }
+  ],
+  "views": [
+    {
+      "route": "desk",
+      "nav": {
+        "label": "Service Desk"
+      },
+      "variants": [
+        {
+          "roles": "ADMIN|AGENT",
+          "blocks": [
+            {
+              "type": "kpi",
+              "entity": "Ticket",
+              "metric": "by.state.NEW",
+              "title": "Unassigned",
+              "span": 3
+            },
+            {
+              "type": "kpi",
+              "entity": "Ticket",
+              "metric": "by.state.IN_PROGRESS",
+              "title": "In progress",
+              "span": 3
+            },
+            {
+              "type": "kpi",
+              "entity": "Ticket",
+              "metric": "by.state.WAITING_ON_REQUESTER",
+              "title": "Waiting on requester",
+              "span": 3
+            },
+            {
+              "type": "kpi",
+              "entity": "Ticket",
+              "metric": "by.state.RESOLVED",
+              "title": "Awaiting confirmation",
+              "span": 3
+            },
+            {
+              "type": "custom",
+              "component": "UrgentQueue",
+              "title": "Urgent queue"
+            },
+            {
+              "type": "queue",
+              "entity": "Ticket",
+              "title": "Unassigned — pick one up",
+              "titleField": "title",
+              "filter": {
+                "state": [
+                  "NEW"
+                ]
+              },
+              "fields": [
+                "priority",
+                "category",
+                "requester",
+                "slaDueAt"
+              ],
+              "actions": true,
+              "span": 6
+            },
+            {
+              "type": "table",
+              "entity": "Ticket",
+              "title": "Being worked",
+              "filter": {
+                "state": [
+                  "IN_PROGRESS",
+                  "WAITING_ON_REQUESTER"
+                ]
+              },
+              "fields": [
+                "title",
+                "priority",
+                "assignee",
+                "slaDueAt"
+              ],
+              "span": 6
+            },
+            {
+              "type": "chart",
+              "entity": "Ticket",
+              "kind": "donut",
+              "metric": "by.priority",
+              "title": "All tickets by priority",
+              "span": 6
+            },
+            {
+              "type": "chart",
+              "entity": "Ticket",
+              "kind": "bar",
+              "metric": "by.category",
+              "title": "All tickets by category",
+              "span": 6
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "route": "my-tickets",
+      "nav": {
+        "label": "My Tickets"
+      },
+      "variants": [
+        {
+          "roles": "EMPLOYEE",
+          "blocks": [
+            {
+              "type": "stats",
+              "workflow": "ticketFlow",
+              "title": "My tickets"
+            },
+            {
+              "type": "queue",
+              "entity": "Ticket",
+              "title": "Resolved — please confirm or reopen",
+              "titleField": "title",
+              "filter": {
+                "state": [
+                  "RESOLVED"
+                ]
+              },
+              "fields": [
+                "resolution",
+                "assignee"
+              ],
+              "actions": true,
+              "span": 6
+            },
+            {
+              "type": "queue",
+              "entity": "Ticket",
+              "title": "Waiting on me",
+              "titleField": "title",
+              "filter": {
+                "state": [
+                  "WAITING_ON_REQUESTER"
+                ]
+              },
+              "fields": [
+                "assignee",
+                "priority"
+              ],
+              "actions": true,
+              "span": 6
+            },
+            {
+              "type": "cards",
+              "entity": "Ticket",
+              "title": "Open tickets",
+              "titleField": "title",
+              "filter": {
+                "state": [
+                  "NEW",
+                  "IN_PROGRESS",
+                  "WAITING_ON_REQUESTER"
+                ]
+              },
+              "fields": [
+                "priority",
+                "category",
+                "assignee",
+                "slaDueAt"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "labels": {
+    "Ticket": {
+      "priority": {
+        "tone": {
+          "URGENT": "destructive",
+          "HIGH": "default",
+          "MEDIUM": "secondary",
+          "LOW": "outline"
+        }
+      },
+      "state": {
+        "tone": {
+          "NEW": "default",
+          "WAITING_ON_REQUESTER": "outline",
+          "RESOLVED": "secondary",
+          "CLOSED": "outline",
+          "CANCELLED": "outline",
+          "*": "secondary"
+        },
+        "text": {
+          "WAITING_ON_REQUESTER": "Waiting on requester"
+        }
+      }
+    },
+    "SupportAgent": {
+      "team": {
+        "tone": {
+          "SERVICE_DESK": "default",
+          "*": "secondary"
+        }
+      }
+    }
+  }
+}

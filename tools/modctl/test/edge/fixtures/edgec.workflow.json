@@ -1,0 +1,92 @@
+{
+  "roles": ["AGENT", "CLIENT"],
+  "scopes": [
+    { "role": "AGENT", "principal": "Agent", "userField": "user", "entities": [{ "entity": "Ticket", "via": "agent" }] },
+    { "role": "CLIENT", "principal": "Client", "userField": "user", "entities": [{ "entity": "Request", "via": "client" }] }
+  ],
+  "workflows": [
+    {
+      "name": "projectFlow",
+      "subject": "Project",
+      "initial": "ACTIVE",
+      "states": ["ACTIVE", "ARCHIVED"],
+      "final": ["ARCHIVED"],
+      "transitions": [
+        {
+          "action": "archive",
+          "from": "ACTIVE",
+          "to": "ARCHIVED",
+          "roles": "ADMIN",
+          "post": { "cascade": [{ "entity": "Ticket", "from": ["NEW", "TRIAGED", "ASSIGNED"], "to": "CANCELLED", "action": "cancel", "note": "Project archived" }] }
+        }
+      ]
+    },
+    {
+      "name": "ticketFlow",
+      "subject": "Ticket",
+      "initial": "NEW",
+      "states": ["NEW", "TRIAGED", "ASSIGNED", "IN_PROGRESS", "WAITING", "BLOCKED", "REVIEW", "QA", "DONE", "CLOSED", "REOPENED", "CANCELLED"],
+      "final": ["CLOSED", "CANCELLED"],
+      "transitions": [
+        { "action": "triage", "from": "NEW", "to": "TRIAGED", "roles": "ADMIN|AGENT" },
+        { "action": "assign", "from": ["TRIAGED", "REOPENED"], "to": "ASSIGNED", "roles": "ADMIN|AGENT", "pre": { "requireFields": ["agent"] } },
+        { "action": "start", "from": "ASSIGNED", "to": "IN_PROGRESS", "roles": "ADMIN|AGENT", "pre": { "relatedState": [{ "relation": "project", "in": ["ACTIVE"] }] } },
+        { "action": "reschedule", "from": "IN_PROGRESS", "to": "IN_PROGRESS", "roles": "ADMIN|AGENT", "pre": { "requireNote": "Say why it moves", "requireFields": ["dueOn"] } },
+        { "action": "wait", "from": "IN_PROGRESS", "to": "WAITING", "roles": "ADMIN|AGENT", "pre": { "requireNote": true } },
+        { "action": "resume", "from": ["WAITING", "BLOCKED"], "to": "IN_PROGRESS", "roles": "ADMIN|AGENT" },
+        { "action": "block", "from": "IN_PROGRESS", "to": "BLOCKED", "roles": "ADMIN|AGENT", "pre": { "requireFields": ["followUpAt"] } },
+        { "action": "review", "from": "IN_PROGRESS", "to": "REVIEW", "roles": "ADMIN|AGENT", "pre": { "requireFields": ["estimateHours"], "range": [{ "field": "estimateHours", "min": 1, "max": 40 }] } },
+        { "action": "qa", "from": "REVIEW", "to": "QA", "roles": "ADMIN", "effect": "Notify the QA channel that the ticket is ready." },
+        { "action": "pass", "from": "REVIEW", "to": "DONE", "roles": "ADMIN", "post": { "stamp": ["resolvedAt"] } },
+        { "action": "finish", "from": "QA", "to": "DONE", "roles": "ADMIN", "post": { "stamp": ["resolvedAt"] } },
+        { "action": "close", "from": "DONE", "to": "CLOSED", "roles": "ADMIN", "post": { "stamp": ["closedAt"] } },
+        { "action": "reopen", "from": ["DONE", "CLOSED"], "to": "REOPENED", "roles": "ADMIN", "pre": { "requireNote": "Say what was wrong" } },
+        { "action": "cancel", "from": ["NEW", "TRIAGED", "ASSIGNED"], "to": "CANCELLED", "roles": "ADMIN" }
+      ]
+    }
+  ],
+  "ui": [
+    { "entity": "Ticket", "roles": "AGENT", "list": ["title", "priority", "resolvedAt"], "form": ["title", "priority", "dueOn", "estimateHours"] },
+    { "entity": "Request", "roles": "CLIENT", "list": ["subject", "ticket"], "form": ["subject", "details", "ticket"] }
+  ],
+  "views": [
+    {
+      "route": "desk",
+      "nav": { "label": "Desk" },
+      "variants": [
+        {
+          "roles": "ADMIN",
+          "blocks": [
+            { "type": "stats", "workflow": "ticketFlow", "title": "Tickets" },
+            { "type": "stats", "workflow": "projectFlow", "title": "Projects" },
+            { "type": "kpi", "entity": "Ticket", "metric": "by.state.BLOCKED", "title": "Blocked", "span": 3 },
+            { "type": "queue", "entity": "Ticket", "title": "New tickets", "titleField": "title", "fields": ["priority", "agent"], "filter": { "state": ["NEW"] }, "actions": true, "span": 9 },
+            { "type": "diagram", "workflow": "ticketFlow" },
+            { "type": "table", "entity": "Request", "title": "Requests" }
+          ]
+        },
+        {
+          "roles": "AGENT",
+          "blocks": [
+            { "type": "stats", "workflow": "ticketFlow", "title": "My tickets" },
+            { "type": "cards", "entity": "Ticket", "title": "In hand", "titleField": "title", "fields": ["priority", "dueOn"], "filter": { "state": ["ASSIGNED", "IN_PROGRESS"] } },
+            { "type": "table", "entity": "Ticket", "title": "Created by me", "scope": "own" }
+          ]
+        },
+        {
+          "roles": "CLIENT",
+          "blocks": [
+            { "type": "kpi", "entity": "Ticket", "metric": "total", "title": "All tickets" },
+            { "type": "cards", "entity": "Request", "title": "My requests", "titleField": "subject", "fields": ["ticket"] }
+          ]
+        }
+      ]
+    }
+  ],
+  "labels": {
+    "Ticket": {
+      "state": { "tone": { "BLOCKED": "destructive", "DONE": "default", "*": "secondary" }, "text": { "IN_PROGRESS": "Working" } },
+      "priority": { "tone": { "HIGH": "destructive", "*": "outline" } }
+    }
+  }
+}

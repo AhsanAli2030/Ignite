@@ -1,0 +1,268 @@
+{
+  "roles": [
+    "LIBRARIAN",
+    "MEMBER"
+  ],
+  "scopes": [
+    {
+      "role": "MEMBER",
+      "principal": "LibraryMember",
+      "userField": "user",
+      "entities": [
+        {
+          "entity": "Loan",
+          "via": "member"
+        }
+      ]
+    }
+  ],
+  "workflows": [
+    {
+      "name": "loanFlow",
+      "subject": "Loan",
+      "initial": "REQUESTED",
+      "states": [
+        "REQUESTED",
+        "ISSUED",
+        "OVERDUE",
+        "RETURNED",
+        "REJECTED",
+        "CANCELLED"
+      ],
+      "final": [
+        "RETURNED",
+        "REJECTED",
+        "CANCELLED"
+      ],
+      "transitions": [
+        {
+          "action": "issue",
+          "from": "REQUESTED",
+          "to": "ISSUED",
+          "roles": "ADMIN|LIBRARIAN",
+          "pre": {
+            "requireFields": [
+              "dueDate"
+            ]
+          },
+          "post": {
+            "stamp": [
+              "issuedAt"
+            ]
+          },
+          "guard": "Reject when the book has no available copies left.",
+          "effect": "Take one copy off the shelf: decrement the book's availableCopies."
+        },
+        {
+          "action": "markOverdue",
+          "from": "ISSUED",
+          "to": "OVERDUE",
+          "roles": "ADMIN|LIBRARIAN",
+          "guard": "Reject until the due date has passed."
+        },
+        {
+          "action": "returnBook",
+          "from": [
+            "ISSUED",
+            "OVERDUE"
+          ],
+          "to": "RETURNED",
+          "roles": "ADMIN|LIBRARIAN",
+          "post": {
+            "stamp": [
+              "returnedAt"
+            ]
+          },
+          "effect": "Put the copy back on the shelf (increment availableCopies) and charge a late fine of 50 cents per day past the due date."
+        },
+        {
+          "action": "reject",
+          "from": "REQUESTED",
+          "to": "REJECTED",
+          "roles": "ADMIN|LIBRARIAN",
+          "pre": {
+            "requireNote": "Tell the member why the request was declined"
+          }
+        },
+        {
+          "action": "cancel",
+          "from": "REQUESTED",
+          "to": "CANCELLED",
+          "roles": "ADMIN|LIBRARIAN|MEMBER"
+        }
+      ]
+    }
+  ],
+  "ui": [
+    {
+      "entity": "Loan",
+      "roles": "MEMBER",
+      "list": [
+        "book",
+        "dueDate",
+        "issuedAt",
+        "returnedAt",
+        "fineCents"
+      ],
+      "form": [
+        "book",
+        "notes"
+      ]
+    }
+  ],
+  "views": [
+    {
+      "route": "desk",
+      "nav": {
+        "label": "Circulation Desk"
+      },
+      "variants": [
+        {
+          "roles": "ADMIN|LIBRARIAN",
+          "blocks": [
+            {
+              "type": "kpi",
+              "entity": "Loan",
+              "metric": "by.state.REQUESTED",
+              "title": "Requests",
+              "span": 3
+            },
+            {
+              "type": "kpi",
+              "entity": "Loan",
+              "metric": "by.state.ISSUED",
+              "title": "On loan",
+              "span": 3
+            },
+            {
+              "type": "kpi",
+              "entity": "Loan",
+              "metric": "by.state.OVERDUE",
+              "title": "Overdue",
+              "span": 3
+            },
+            {
+              "type": "kpi",
+              "entity": "Loan",
+              "metric": "sum.fineCents",
+              "title": "Fines charged",
+              "span": 3
+            },
+            {
+              "type": "queue",
+              "entity": "Loan",
+              "title": "Requests to handle",
+              "titleField": "book",
+              "filter": {
+                "state": [
+                  "REQUESTED"
+                ]
+              },
+              "fields": [
+                "member",
+                "notes"
+              ],
+              "actions": true,
+              "span": 5
+            },
+            {
+              "type": "table",
+              "entity": "Loan",
+              "title": "Out on loan",
+              "filter": {
+                "state": [
+                  "ISSUED",
+                  "OVERDUE"
+                ]
+              },
+              "span": 7
+            },
+            {
+              "type": "chart",
+              "entity": "Book",
+              "kind": "donut",
+              "metric": "by.genre",
+              "title": "Catalogue by genre",
+              "span": 6
+            },
+            {
+              "type": "stats",
+              "workflow": "loanFlow",
+              "title": "All loans",
+              "span": 6
+            }
+          ]
+        },
+        {
+          "roles": "MEMBER",
+          "blocks": [
+            {
+              "type": "stats",
+              "workflow": "loanFlow",
+              "title": "My loans"
+            },
+            {
+              "type": "cards",
+              "entity": "Loan",
+              "title": "Borrowed and requested",
+              "titleField": "book",
+              "filter": {
+                "state": [
+                  "REQUESTED",
+                  "ISSUED",
+                  "OVERDUE"
+                ]
+              },
+              "fields": [
+                "dueDate",
+                "fineCents"
+              ]
+            },
+            {
+              "type": "table",
+              "entity": "Book",
+              "title": "Catalogue",
+              "fields": [
+                "title",
+                "author",
+                "genre",
+                "availableCopies"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "labels": {
+    "Book": {
+      "genre": {
+        "tone": {
+          "REFERENCE": "outline",
+          "*": "secondary"
+        },
+        "text": {
+          "NON_FICTION": "Non-fiction"
+        }
+      },
+      "availableCopies": {
+        "bands": [
+          {
+            "lt": 1,
+            "text": "None left",
+            "tone": "destructive"
+          },
+          {
+            "lt": 2,
+            "text": "Last copy",
+            "tone": "secondary"
+          },
+          {
+            "text": "{value} available",
+            "tone": "default"
+          }
+        ]
+      }
+    }
+  }
+}

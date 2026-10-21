@@ -37,6 +37,19 @@ function patchJson(path: string, patch: (json: Record<string, unknown>) => void)
   writeFileSync(path, `${JSON.stringify(json, null, 2)}\n`, 'utf8');
 }
 
+/** The project's DATABASE_URL: the real app's server + credentials (apps/api/.env)
+ *  with only the database name swapped, so projects reach whatever MySQL the
+ *  developer already runs. Falls back to the README's root:root container. */
+function projectDatabaseUrl(dbName: string): string {
+  const fallback = `mysql://root:root@localhost:3306/${dbName}`;
+  const envPath = join(APPS, 'api', '.env');
+  if (!existsSync(envPath)) return fallback;
+  const match = readFileSync(envPath, 'utf8').match(/^DATABASE_URL=["']?(mysql:\/\/[^"'\s]+?)["']?\s*$/m);
+  if (!match) return fallback;
+  // Swap the last path segment (the db name), keeping any ?query intact.
+  return match[1].replace(/\/[^/?]*(\?.*)?$/, `/${dbName}$1`);
+}
+
 /** Replace (or append) a KEY=... line in dotenv-style text. */
 function setEnvLine(text: string, key: string, value: string): string {
   const line = `${key}=${value}`;
@@ -118,7 +131,7 @@ export async function runProjectCreate(name: string, opts: ProjectOpts): Promise
 
   // ── 5. Env: own DB + ports (from the copied .env.example dev defaults) ─────
   let apiEnv = readFileSync(join(root, 'api', '.env.example'), 'utf8');
-  apiEnv = setEnvLine(apiEnv, 'DATABASE_URL', `"mysql://root:root@localhost:3306/${dbName}"`);
+  apiEnv = setEnvLine(apiEnv, 'DATABASE_URL', `"${projectDatabaseUrl(dbName)}"`);
   apiEnv = setEnvLine(apiEnv, 'PORT', String(opts.apiPort));
   writeFileSync(join(root, 'api', '.env'), apiEnv, 'utf8');
   let webEnv = readFileSync(join(root, 'web', '.env.example'), 'utf8');

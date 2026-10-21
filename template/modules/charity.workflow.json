@@ -1,0 +1,128 @@
+{
+  "workflows": [
+    {
+      "name": "campaignLifecycle",
+      "subject": "Campaign",
+      "initial": "DRAFT",
+      "states": ["DRAFT", "ACTIVE", "CLOSED", "CANCELLED"],
+      "final": ["CLOSED", "CANCELLED"],
+      "transitions": [
+        {
+          "action": "launch",
+          "from": "DRAFT",
+          "to": "ACTIVE",
+          "roles": "ADMIN",
+          "pre": {
+            "range": [{ "field": "goalCents", "min": 100, "message": "Set a goal of at least 1.00 before launching" }]
+          },
+          "guard": "Refuse to launch a campaign whose endsOn day has already passed, or whose endsOn is before its startsOn."
+        },
+        {
+          "action": "close",
+          "from": "ACTIVE",
+          "to": "CLOSED",
+          "roles": "ADMIN",
+          "post": { "stamp": ["closedAt"] }
+        },
+        {
+          "action": "cancel",
+          "from": ["DRAFT", "ACTIVE"],
+          "to": "CANCELLED",
+          "roles": "ADMIN",
+          "pre": { "requireNote": "A note with the reason the campaign is cancelled is required" }
+        }
+      ]
+    },
+    {
+      "name": "donationFlow",
+      "subject": "Donation",
+      "initial": "RECEIVED",
+      "states": ["RECEIVED", "REFUNDED", "VOIDED"],
+      "final": ["REFUNDED", "VOIDED"],
+      "transitions": [
+        {
+          "action": "refund",
+          "from": "RECEIVED",
+          "to": "REFUNDED",
+          "roles": "ADMIN",
+          "pre": { "requireNote": "Say why the gift was refunded" },
+          "post": { "stamp": ["refundedAt"] }
+        },
+        {
+          "action": "voidEntry",
+          "from": "RECEIVED",
+          "to": "VOIDED",
+          "roles": "ADMIN",
+          "pre": { "requireNote": "Say why this entry is void (bounced cheque, recorded in error, ...)" }
+        }
+      ]
+    }
+  ],
+  "views": [
+    {
+      "route": "overview",
+      "nav": { "label": "Overview" },
+      "variants": [
+        {
+          "roles": "ADMIN",
+          "blocks": [
+            { "type": "kpi", "entity": "Campaign", "metric": "by.state.ACTIVE", "title": "Active campaigns", "span": 4 },
+            { "type": "kpi", "entity": "Donation", "metric": "by.state.RECEIVED", "title": "Gifts received", "span": 4 },
+            { "type": "kpi", "entity": "Donation", "metric": "sum.amountCents", "period": "30d", "title": "Recorded, last 30 days (incl. refunds)", "span": 4 },
+            { "type": "custom", "component": "CampaignProgress", "title": "Raised so far" },
+            { "type": "stats", "workflow": "campaignLifecycle", "title": "Campaigns" },
+            {
+              "type": "table",
+              "entity": "Campaign",
+              "title": "Drafts waiting to launch",
+              "filter": { "state": ["DRAFT"] },
+              "fields": ["title", "goalCents", "startsOn", "endsOn"]
+            },
+            {
+              "type": "queue",
+              "entity": "Donation",
+              "title": "Latest gifts",
+              "titleField": "receiptNumber",
+              "filter": { "state": ["RECEIVED"] },
+              "fields": ["campaign", "donor", "amountCents", "method", "receivedOn"],
+              "actions": true
+            }
+          ]
+        },
+        {
+          "roles": "USER",
+          "blocks": [
+            { "type": "kpi", "entity": "Campaign", "metric": "by.state.ACTIVE", "title": "Active campaigns", "span": 6 },
+            { "type": "kpi", "entity": "Donation", "metric": "by.state.RECEIVED", "title": "Gifts received", "span": 6 },
+            { "type": "custom", "component": "CampaignProgress", "title": "Raised so far" },
+            {
+              "type": "table",
+              "entity": "Donation",
+              "title": "Gifts I recorded",
+              "scope": "own",
+              "fields": ["receiptNumber", "campaign", "donor", "amountCents", "method", "receivedOn"]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "labels": {
+    "Campaign": {
+      "state": {
+        "tone": { "ACTIVE": "default", "DRAFT": "outline", "CLOSED": "secondary", "CANCELLED": "destructive" }
+      },
+      "goalCents": { "money": { "currency": "USD", "precision": 2 } }
+    },
+    "Donation": {
+      "state": {
+        "tone": { "RECEIVED": "default", "REFUNDED": "destructive", "VOIDED": "outline" }
+      },
+      "amountCents": { "money": { "currency": "USD", "precision": 2 } },
+      "method": {
+        "tone": { "CASH": "secondary", "CHEQUE": "outline", "*": "default" },
+        "text": { "BANK_TRANSFER": "Bank transfer" }
+      }
+    }
+  }
+}

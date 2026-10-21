@@ -1,0 +1,269 @@
+{
+  "roles": [
+    "GROOMER"
+  ],
+  "scopes": [
+    {
+      "role": "GROOMER",
+      "principal": "Groomer",
+      "userField": "user",
+      "entities": [
+        {
+          "entity": "GroomingAppointment",
+          "via": "groomer"
+        }
+      ]
+    }
+  ],
+  "workflows": [
+    {
+      "name": "groomingFlow",
+      "subject": "GroomingAppointment",
+      "initial": "SCHEDULED",
+      "states": [
+        "SCHEDULED",
+        "CHECKED_IN",
+        "COMPLETED",
+        "NO_SHOW",
+        "CANCELLED"
+      ],
+      "final": [
+        "COMPLETED",
+        "NO_SHOW",
+        "CANCELLED"
+      ],
+      "transitions": [
+        {
+          "action": "checkIn",
+          "from": "SCHEDULED",
+          "to": "CHECKED_IN",
+          "roles": "ADMIN|GROOMER",
+          "post": {
+            "stamp": [
+              "checkedInAt"
+            ]
+          },
+          "guard": "Reject check-in more than 60 minutes before scheduledAt."
+        },
+        {
+          "action": "complete",
+          "from": "CHECKED_IN",
+          "to": "COMPLETED",
+          "roles": "ADMIN|GROOMER",
+          "post": {
+            "stamp": [
+              "completedAt"
+            ]
+          },
+          "effect": "Record the visit on the pet: set the pet's lastGroomedOn to the day the appointment was completed."
+        },
+        {
+          "action": "markNoShow",
+          "from": "SCHEDULED",
+          "to": "NO_SHOW",
+          "roles": "ADMIN|GROOMER",
+          "guard": "Reject until 15 minutes after scheduledAt (the late-arrival grace period)."
+        },
+        {
+          "action": "cancel",
+          "from": [
+            "SCHEDULED",
+            "CHECKED_IN"
+          ],
+          "to": "CANCELLED",
+          "roles": "ADMIN|GROOMER",
+          "pre": {
+            "requireNote": "Say why the appointment was cancelled"
+          }
+        }
+      ]
+    }
+  ],
+  "ui": [
+    {
+      "entity": "GroomingAppointment",
+      "roles": "GROOMER",
+      "list": [
+        "scheduledAt",
+        "endsAt",
+        "pet",
+        "service",
+        "notes"
+      ]
+    }
+  ],
+  "views": [
+    {
+      "route": "board",
+      "nav": {
+        "label": "Salon Board"
+      },
+      "variants": [
+        {
+          "roles": "ADMIN",
+          "blocks": [
+            {
+              "type": "kpi",
+              "entity": "GroomingAppointment",
+              "metric": "by.state.SCHEDULED",
+              "title": "Booked",
+              "span": 3
+            },
+            {
+              "type": "kpi",
+              "entity": "GroomingAppointment",
+              "metric": "by.state.CHECKED_IN",
+              "title": "In the salon",
+              "span": 3
+            },
+            {
+              "type": "kpi",
+              "entity": "GroomingAppointment",
+              "metric": "by.state.COMPLETED",
+              "title": "Completed (30d)",
+              "period": "30d",
+              "span": 3
+            },
+            {
+              "type": "kpi",
+              "entity": "GroomingAppointment",
+              "metric": "by.state.NO_SHOW",
+              "title": "No-shows (30d)",
+              "period": "30d",
+              "span": 3
+            },
+            {
+              "type": "queue",
+              "entity": "GroomingAppointment",
+              "title": "In the salon",
+              "titleField": "pet",
+              "filter": {
+                "state": [
+                  "CHECKED_IN"
+                ]
+              },
+              "fields": [
+                "service",
+                "groomer",
+                "endsAt"
+              ],
+              "actions": true,
+              "span": 5
+            },
+            {
+              "type": "table",
+              "entity": "GroomingAppointment",
+              "title": "Booked (upcoming)",
+              "filter": {
+                "state": [
+                  "SCHEDULED"
+                ]
+              },
+              "fields": [
+                "scheduledAt",
+                "pet",
+                "service",
+                "groomer",
+                "priceCents"
+              ],
+              "span": 7
+            },
+            {
+              "type": "chart",
+              "entity": "GroomingAppointment",
+              "kind": "donut",
+              "metric": "by.state",
+              "title": "Outcomes (30d)",
+              "period": "30d",
+              "span": 6
+            },
+            {
+              "type": "chart",
+              "entity": "Pet",
+              "kind": "bar",
+              "metric": "by.size",
+              "title": "Pets by size",
+              "span": 6
+            }
+          ]
+        },
+        {
+          "roles": "GROOMER",
+          "blocks": [
+            {
+              "type": "stats",
+              "workflow": "groomingFlow",
+              "title": "My appointments"
+            },
+            {
+              "type": "queue",
+              "entity": "GroomingAppointment",
+              "title": "Up next",
+              "titleField": "pet",
+              "filter": {
+                "state": [
+                  "SCHEDULED",
+                  "CHECKED_IN"
+                ]
+              },
+              "fields": [
+                "scheduledAt",
+                "service",
+                "notes"
+              ],
+              "actions": true,
+              "span": 7
+            },
+            {
+              "type": "table",
+              "entity": "GroomingService",
+              "title": "Service menu",
+              "fields": [
+                "name",
+                "durationMinutes",
+                "priceCents"
+              ],
+              "span": 5
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "labels": {
+    "GroomingAppointment": {
+      "state": {
+        "tone": {
+          "SCHEDULED": "outline",
+          "CHECKED_IN": "secondary",
+          "COMPLETED": "default",
+          "NO_SHOW": "destructive",
+          "CANCELLED": "outline"
+        },
+        "text": {
+          "CHECKED_IN": "Checked in",
+          "NO_SHOW": "No-show"
+        }
+      }
+    },
+    "Pet": {
+      "temperament": {
+        "tone": {
+          "REACTIVE": "destructive",
+          "NERVOUS": "secondary",
+          "*": "outline"
+        }
+      }
+    },
+    "GroomingService": {
+      "durationMinutes": {
+        "bands": [
+          {
+            "text": "{value} min",
+            "tone": "outline"
+          }
+        ]
+      }
+    }
+  }
+}

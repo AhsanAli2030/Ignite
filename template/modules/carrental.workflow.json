@@ -1,0 +1,108 @@
+{
+  "workflows": [
+    {
+      "name": "rentalFlow",
+      "subject": "Rental",
+      "initial": "RESERVED",
+      "states": ["RESERVED", "PICKED_UP", "RETURNED", "CANCELLED"],
+      "final": ["RETURNED", "CANCELLED"],
+      "transitions": [
+        {
+          "action": "pickUp",
+          "from": "RESERVED",
+          "to": "PICKED_UP",
+          "roles": "ADMIN|USER",
+          "pre": {
+            "relatedState": [{ "relation": "car", "in": ["AVAILABLE"] }]
+          },
+          "post": {
+            "stamp": ["pickedUpAt"]
+          },
+          "guard": "Refuse to hand the car over before the rental's pickupDate, or when the customer's driving licence expires before the planned returnDate.",
+          "effect": "Mark the car RENTED, so it drops off the public availability page and cannot be handed to anyone else until it comes back."
+        },
+        {
+          "action": "returnCar",
+          "from": "PICKED_UP",
+          "to": "RETURNED",
+          "roles": "ADMIN|USER",
+          "post": {
+            "stamp": ["returnedAt"]
+          },
+          "effect": "Mark the car AVAILABLE again. If it came back after the planned returnDate, bill the extra days: move returnDate to the actual return day and recompute days and totalCents at the rental's daily rate."
+        },
+        {
+          "action": "cancel",
+          "from": "RESERVED",
+          "to": "CANCELLED",
+          "roles": "ADMIN|USER",
+          "pre": {
+            "requireNote": "Say why the reservation was cancelled"
+          }
+        }
+      ]
+    }
+  ],
+  "views": [
+    {
+      "route": "desk",
+      "nav": { "label": "Rental Desk" },
+      "variants": [
+        {
+          "roles": "ADMIN|USER",
+          "blocks": [
+            { "type": "kpi", "entity": "Car", "metric": "by.status.AVAILABLE", "title": "Cars available", "span": 4 },
+            { "type": "kpi", "entity": "Car", "metric": "by.status.MAINTENANCE", "title": "In maintenance", "span": 4 },
+            { "type": "kpi", "entity": "Customer", "metric": "total", "title": "Customers", "span": 4 },
+            { "type": "stats", "workflow": "rentalFlow", "title": "Rentals" },
+            {
+              "type": "queue",
+              "entity": "Rental",
+              "title": "Pickups to hand over",
+              "filter": { "state": ["RESERVED"] },
+              "titleField": "reference",
+              "fields": ["customer", "car", "pickupDate", "returnDate", "totalCents"],
+              "actions": true,
+              "span": 6
+            },
+            {
+              "type": "queue",
+              "entity": "Rental",
+              "title": "Out on rent — awaiting return",
+              "filter": { "state": ["PICKED_UP"] },
+              "titleField": "reference",
+              "fields": ["customer", "car", "returnDate"],
+              "actions": true,
+              "span": 6
+            },
+            { "type": "chart", "entity": "Car", "metric": "by.status", "kind": "donut", "title": "Fleet status", "span": 4 },
+            {
+              "type": "cards",
+              "entity": "Car",
+              "title": "Fleet",
+              "titleField": "name",
+              "fields": ["category", "plateNumber", "dailyRateCents", "status"],
+              "span": 8
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "labels": {
+    "Car": {
+      "status": {
+        "tone": { "AVAILABLE": "default", "RENTED": "secondary", "MAINTENANCE": "outline", "RETIRED": "destructive" }
+      }
+    },
+    "Rental": {
+      "days": {
+        "bands": [
+          { "lt": 2, "text": "{value} day", "tone": "outline" },
+          { "lt": 7, "text": "{value} days", "tone": "secondary" },
+          { "text": "{value} days · weekly+", "tone": "default" }
+        ]
+      }
+    }
+  }
+}

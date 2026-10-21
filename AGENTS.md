@@ -1,0 +1,29 @@
+# Process Rules
+
+- Pipeline (mandatory): superpowers:brainstorming → spec with module breakdown + draft Prisma models → ui-prototyping skill (app shell first, then per module) → user approves (UI Contract appended to spec) → deep design pass on API contract + database schema (think hard: endpoints, DTOs, Prisma models, relations, indexes — finalized before any backend code) → superpowers:writing-plans → implementation.
+- No implementation of a UI-bearing module before its UI Contract exists in the spec.
+- No TDD / per-step tests during implementation: behavior is already validated against mock data during prototyping. Optimize for speed; skip writing tests unless explicitly requested.
+- **Repo layout.** `apps/{web,api}` is the **real product** — slimmed to the `/home` app + auth only. The full design showcase (dashboards, tables, forms, ERD, eCommerce, …) lives as a **standalone reference app** in `template/{web,api}` on its own ports + `template_db`. Lift patterns/components FROM the template; don't rebuild them.
+- **Modules install via `modctl`, not by hand.** Vertical-slice modules (eCommerce, …) are defined by a manifest at `template/modules/<name>.config.ts` and installed into `apps/` with `bun run module:install <name>` / removed with `bun run module:remove <name>` (`module:list`, `module:doctor <name>` too). It copies the module's files + wires its pins via codemod, so the manual copy-and-wire drill is obsolete — reach for the tool. Full reference + "adding a new module" recipe: `tools/modctl/README.md`.
+- Frontend foundation (in both apps): Next.js app router, shadcn `components/ui`, `data-table`, tanstack-query, zod. Backend: NestJS + Prisma. Build on this kit, never rescaffold.
+- Mock seam during prototyping: fixtures + zod in `src/lib/mock/<module>/`, mock route handlers in `src/app/api/mock/<module>/`. Promotion = real NestJS endpoints replace the mock handlers; UI code does not move.
+
+## Running the app
+
+- First time: `bun run setup` (creates .env files, installs deps, generates Prisma client).
+- `bun run dev` (repo root) runs the **main app**: web on `:3000`, API on `:3001` (Swagger at `/apis/v1/docs`), DB `app_db`.
+- `bun run dev:template` runs the **standalone template**: web on `:3100`, API on `:3101`, DB `template_db`. Both app pairs can run at once (distinct ports/DBs).
+- Web env var: `NEXT_PUBLIC_API_URL=http://localhost:3001` (main) / `:3101` (template) — no `/apis/v1` suffix, `apiClient` appends it.
+- MySQL via Docker: `docker run --name app-mysql -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=app_db -p 3306:3306 -d mysql:8`. The template needs a second DB: `CREATE DATABASE template_db;`.
+- Push schema: `bun --cwd apps/api prisma:push` (or `--cwd template/api`). Seed: `… prisma:seed`.
+
+## Auth & RBAC
+
+- **Prisma schema is multi-file** (Prisma 7): `apps/api/prisma/schema/` — `schema.prisma` holds the datasource/generator, and each module gets its own file (`auth.prisma`, …). `prisma.config.ts` points at the folder.
+- **Model: roles-only, code-defined.** Roles live in the Prisma `enum Role` (`apps/api/prisma/schema/auth.prisma`). To add a role (e.g. `DOCTOR`), add the enum member, gate routes with `@Roles('DOCTOR', ...)`, and rebuild — access is not runtime-configurable by design. No permission tables; no per-user ownership scoping (see `docs/rbac-implementation-plan.md` for those extension seams).
+- **Backend is the boundary.** Guards are global (`APP_GUARD` in `app.module.ts`): every route requires a valid access token unless marked `@Public()` (login, refresh, logout, health). `@Roles('ADMIN')` enforces role (→ 403). Get the principal with `@CurrentUser()`.
+- **Session: httpOnly cookies + refresh rotation.** `POST /auth/login` sets `access_token` (~15m) + `refresh_token` (~7d, scoped to `/apis/v1/auth`); `POST /auth/refresh` rotates (revokes the old `jti` in the `RefreshToken` table, issues a new pair); `POST /auth/logout` revokes + clears; `GET /auth/me` returns the session user. Tokens are never in the response body or JS.
+- **App structure.** The main `apps/web` is **only the real app**: `/home` (`app/home/`) + login, gated by `AuthProvider` + `AuthGuard`. (The `/template/*` public design showcase was extracted to `template/web`; it no longer exists in the main app.) Login and root (`/`) redirect signed-in users to `/home`. `HomeShell` renders a role-based nav: **ADMIN → the real Users table** (`components/home/users-table.tsx`, fetches the admin-only `GET /users`); everyone else → a placeholder menu (Menu 1/2/3, each `UnderConstruction`).
+- **Frontend auth.** The `apiClient` sends `credentials: 'include'` and silently refreshes once on 401. `AuthProvider` establishes the session via `/auth/me`. Role gating on the client is UX only (the backend guard is authoritative); there are no admin-only *routes* today — admin content is role-adaptive at `/home`. Add an admin-only route + edge guard (`middleware.ts` reading the cookie via `jose`, using `AUTH_JWT_SECRET`) if you need one.
+- **Secrets/env.** API needs `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `JWT_ACCESS_TTL`, `JWT_REFRESH_TTL`, `COOKIE_SECURE` (set `true` behind HTTPS in prod, and use `SameSite=None` when web/api are cross-site). Web keeps `AUTH_JWT_SECRET` (= the API's `JWT_ACCESS_SECRET`, server-only) reserved for a future edge middleware.
+- **Seeded demo accounts** (from `prisma/seed.ts`, used by the login quick-access buttons): `admin@codecraft.dev` / `admin123` (ADMIN), `sam@codecraft.dev` / `user123` (USER).
