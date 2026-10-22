@@ -227,12 +227,14 @@
             "inverse": "products"
           },
           "fromPriceCents": "money?",
+          "fromCompareAtCents": "money?",
           "ratingAvg": "int=0",
           "ratingCount": "int=0",
           "publishedAt": "datetime?"
         },
         "system": [
           "fromPriceCents",
+          "fromCompareAtCents",
           "ratingAvg",
           "ratingCount",
           "publishedAt"
@@ -246,6 +248,7 @@
         },
         "ui": {
           "list": [
+            "imageUrl",
             "name",
             "category",
             "brand",
@@ -277,6 +280,7 @@
             "category",
             "brand",
             "fromPriceCents",
+            "fromCompareAtCents",
             "ratingAvg",
             "ratingCount",
             "publishedAt"
@@ -298,6 +302,11 @@
               "reorderPoint",
               "isActive",
               "imageUrl"
+            ],
+            "images": [
+              "url",
+              "alt",
+              "sortOrder"
             ]
           }
         }
@@ -442,6 +451,53 @@
               "use": "productFromPrice"
             }
           ]
+        }
+      },
+      {
+        "model": "ProductImage",
+        "label": [
+          "alt"
+        ],
+        "fields": {
+          "product": {
+            "relation": "Product",
+            "onDelete": "Cascade",
+            "inverse": "images"
+          },
+          "url": "string",
+          "alt": "string?",
+          "sortOrder": "int=0",
+          "ref": "string!unique?"
+        },
+        "api": {
+          "list": "@STAFF",
+          "detail": "@STAFF",
+          "create": "@CATALOG",
+          "update": "@CATALOG",
+          "delete": "@CATALOG"
+        },
+        "ui": {
+          "list": [
+            "url",
+            "product",
+            "alt",
+            "sortOrder"
+          ],
+          "form": [
+            "product",
+            "url",
+            "alt",
+            "sortOrder"
+          ],
+          "public": [
+            "product",
+            "url",
+            "alt",
+            "sortOrder"
+          ]
+        },
+        "publicWhere": {
+          "product.state": "ACTIVE"
         }
       },
       {
@@ -1016,6 +1072,7 @@
         "detail": {
           "include": {
             "lines": [
+              "imageUrl",
               "productName",
               "variantName",
               "sku",
@@ -1098,7 +1155,8 @@
           "quantity": "int",
           "unitPriceCents": "money",
           "lineTotalCents": "money",
-          "returnedQty": "int=0"
+          "returnedQty": "int=0",
+          "imageUrl": "string?"
         },
         "system": [
           "order",
@@ -1109,7 +1167,8 @@
           "quantity",
           "unitPriceCents",
           "lineTotalCents",
-          "returnedQty"
+          "returnedQty",
+          "imageUrl"
         ],
         "api": {
           "list": "@OPS",
@@ -1117,6 +1176,7 @@
         },
         "ui": {
           "list": [
+            "imageUrl",
             "order",
             "sku",
             "productName",
@@ -1569,12 +1629,14 @@
   "frontend": {
     "theme": {
       "preset": "violet-bloom",
-      "font": "modern-sans",
-      "mode": "system"
+      "font": "plus-jakarta",
+      "mode": "light",
+      "radius": "lg"
     },
     "brand": {
       "name": "ShopCart",
-      "tagline": "Good things, delivered."
+      "tagline": "Good things, delivered.",
+      "logoIcon": "ShoppingBag"
     },
     "auth": {
       "signInPage": "login",
@@ -1588,27 +1650,37 @@
         {
           "label": "Customer · Alice",
           "email": "alice@example.com",
-          "password": "customer123"
+          "password": "customer123",
+          "icon": "ShoppingBag",
+          "description": "Orders, returns & reviews"
         },
         {
           "label": "Admin",
           "email": "admin@shopcart.dev",
-          "password": "admin123"
+          "password": "admin123",
+          "icon": "ShieldCheck",
+          "description": "Every section, full access"
         },
         {
           "label": "Catalog manager",
           "email": "catalog@shopcart.dev",
-          "password": "catalog123"
+          "password": "catalog123",
+          "icon": "Package",
+          "description": "Products, stock & coupons"
         },
         {
           "label": "Fulfillment",
           "email": "fulfillment@shopcart.dev",
-          "password": "fulfill123"
+          "password": "fulfill123",
+          "icon": "Truck",
+          "description": "Pick, pack & ship orders"
         },
         {
           "label": "Support",
           "email": "support@shopcart.dev",
-          "password": "support123"
+          "password": "support123",
+          "icon": "Headset",
+          "description": "Returns, refunds & customers"
         }
       ]
     },
@@ -1658,7 +1730,8 @@
           }
         },
         "sort": "sortOrder:asc",
-        "label": "Categories"
+        "label": "Categories",
+        "image": "imageUrl"
       },
       "search": {
         "page": "catalog",
@@ -1705,6 +1778,14 @@
             }
           ]
         }
+      },
+      "announcement": {
+        "text": "Free standard shipping on orders over $75 · 30-day easy returns",
+        "icon": "Truck",
+        "link": {
+          "label": "Shop now",
+          "page": "catalog"
+        }
       }
     },
     "footer": {
@@ -1746,6 +1827,72 @@
               "page": "account-addresses"
             }
           ]
+        },
+        {
+          "title": "Help",
+          "links": [
+            {
+              "label": "Track an order",
+              "page": "account-orders"
+            },
+            {
+              "label": "Start a return",
+              "page": "account-returns"
+            },
+            {
+              "label": "Sign in",
+              "page": "login"
+            }
+          ]
+        }
+      ],
+      "about": "Thoughtfully designed tech and everyday essentials, picked for quality and built to last. Free shipping over $75 and 30-day returns on everything.",
+      "social": [
+        {
+          "network": "instagram",
+          "href": "https://instagram.com"
+        },
+        {
+          "network": "facebook",
+          "href": "https://facebook.com"
+        },
+        {
+          "network": "x",
+          "href": "https://x.com"
+        },
+        {
+          "network": "youtube",
+          "href": "https://youtube.com"
+        }
+      ],
+      "payments": [
+        "visa",
+        "mastercard",
+        "amex",
+        "paypal",
+        "applepay",
+        "googlepay"
+      ],
+      "trust": [
+        {
+          "icon": "Truck",
+          "title": "Free shipping over $75",
+          "text": "Tracked delivery on every order"
+        },
+        {
+          "icon": "RotateCcw",
+          "title": "30-day returns",
+          "text": "Free and easy, no questions asked"
+        },
+        {
+          "icon": "ShieldCheck",
+          "title": "Secure checkout",
+          "text": "Payments are encrypted end to end"
+        },
+        {
+          "icon": "Headset",
+          "title": "Real human support",
+          "text": "Here to help 7 days a week"
         }
       ]
     },
@@ -2007,13 +2154,63 @@
         "content": [
           {
             "type": "hero",
-            "heading": "Good things, delivered.",
-            "subheading": "Audio, computers, outdoor gear and more — free standard shipping over $75 and 30-day returns.",
-            "imageUrl": "https://picsum.photos/seed/shopcart-hero/1600/700",
+            "variant": "overlay",
+            "eyebrow": "New season · Tech & home",
+            "icon": "Sparkles",
+            "heading": "Everyday tech, beautifully made.",
+            "subheading": "Discover audio, computing and home essentials chosen for design, quality and longevity — delivered free over $75.",
+            "imageUrl": "https://images.unsplash.com/photo-1468495244123-6c6c332eeece?auto=format&fit=crop&w=2000&q=80",
             "cta": {
               "label": "Shop all products",
               "page": "catalog"
-            }
+            },
+            "secondaryCta": {
+              "label": "Featured picks",
+              "page": "catalog",
+              "query": {
+                "featured": "true"
+              }
+            },
+            "stats": [
+              {
+                "value": "4.8 ★",
+                "label": "Average rating"
+              },
+              {
+                "value": "48 h",
+                "label": "Typical delivery"
+              },
+              {
+                "value": "30 days",
+                "label": "Free returns"
+              }
+            ]
+          },
+          {
+            "type": "features",
+            "style": "bar",
+            "items": [
+              {
+                "icon": "Truck",
+                "title": "Free shipping",
+                "text": "On orders over $75"
+              },
+              {
+                "icon": "RotateCcw",
+                "title": "30-day returns",
+                "text": "No-fuss, free returns"
+              },
+              {
+                "icon": "ShieldCheck",
+                "title": "Secure checkout",
+                "text": "Encrypted payments"
+              },
+              {
+                "icon": "Headset",
+                "title": "Real support",
+                "text": "Here 7 days a week"
+              }
+            ]
           },
           {
             "type": "categoryTiles",
@@ -2028,11 +2225,12 @@
               }
             },
             "sort": "sortOrder:asc",
-            "limit": 8
+            "limit": 8,
+            "description": "From studio-grade audio to the perfect cup of coffee."
           },
           {
             "type": "productGrid",
-            "title": "Featured",
+            "title": "Featured picks",
             "entity": "Product",
             "card": {
               "title": "name",
@@ -2042,7 +2240,14 @@
                 "avg": "ratingAvg",
                 "count": "ratingCount",
                 "scale": 10
-              }
+              },
+              "brand": "brand",
+              "sale": true,
+              "new": {
+                "field": "publishedAt",
+                "days": 21
+              },
+              "compareAt": "fromCompareAtCents"
             },
             "link": {
               "page": "product",
@@ -2053,7 +2258,23 @@
             "filter": {
               "isFeatured": true
             },
-            "limit": 8
+            "limit": 4,
+            "description": "Hand-picked favourites our customers keep coming back for."
+          },
+          {
+            "type": "promo",
+            "eyebrow": "Audio week",
+            "heading": "Hear every detail.",
+            "text": "Studio-grade sound, all-day comfort and noise cancelling that lets you focus. Save up to 20% on headphones and earbuds this week.",
+            "image": "https://images.unsplash.com/photo-1484704849700-f032a568e944?auto=format&fit=crop&w=1400&q=80",
+            "cta": {
+              "label": "Shop audio",
+              "page": "catalog",
+              "query": {
+                "q": "headphones"
+              }
+            },
+            "tone": "dark"
           },
           {
             "type": "productGrid",
@@ -2067,7 +2288,14 @@
                 "avg": "ratingAvg",
                 "count": "ratingCount",
                 "scale": 10
-              }
+              },
+              "brand": "brand",
+              "sale": true,
+              "new": {
+                "field": "publishedAt",
+                "days": 21
+              },
+              "compareAt": "fromCompareAtCents"
             },
             "link": {
               "page": "product",
@@ -2076,14 +2304,56 @@
               }
             },
             "sort": "publishedAt:desc",
-            "limit": 8
+            "limit": 8,
+            "description": "Fresh in this month — be the first to try them."
           },
           {
-            "type": "banner",
-            "text": "Test store: pay with card 4242 4242 4242 4242 (approved) or 4000 0000 0000 0002 (declined), or choose cash on delivery.",
-            "tone": "info"
+            "type": "testimonials",
+            "title": "Loved by our customers",
+            "description": "Real reviews from verified buyers.",
+            "entity": "ProductReview",
+            "quote": "body",
+            "author": "authorName",
+            "heading": "title",
+            "rating": {
+              "field": "rating"
+            },
+            "product": {
+              "field": "product",
+              "title": "name",
+              "link": {
+                "page": "product",
+                "param": {
+                  "slug": "slug"
+                }
+              }
+            },
+            "sort": "submittedAt:desc",
+            "limit": 3
+          },
+          {
+            "type": "brandStrip",
+            "title": "Brands we love",
+            "entity": "Brand",
+            "name": "name"
+          },
+          {
+            "type": "cta",
+            "eyebrow": "New here?",
+            "heading": "Get 10% off your first order",
+            "text": "Create a free account and use code WELCOME10 at checkout. Track orders, save addresses and return in a click.",
+            "primary": {
+              "label": "Create an account",
+              "page": "register"
+            },
+            "secondary": {
+              "label": "Browse the catalog",
+              "page": "catalog"
+            },
+            "image": "https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?auto=format&fit=crop&w=1000&q=80"
           }
-        ]
+        ],
+        "layout": "full"
       },
       {
         "id": "catalog",
@@ -2106,7 +2376,14 @@
               "badge": {
                 "field": "isFeatured",
                 "text": "Featured"
-              }
+              },
+              "brand": "brand",
+              "sale": true,
+              "new": {
+                "field": "publishedAt",
+                "days": 21
+              },
+              "compareAt": "fromCompareAtCents"
             },
             "link": {
               "page": "product",
@@ -2147,7 +2424,11 @@
             "sort": "publishedAt:desc",
             "pageSize": 12
           }
-        ]
+        ],
+        "header": {
+          "eyebrow": "Shop",
+          "subtitle": "Thoughtfully designed tech and everyday essentials — free shipping over $75."
+        }
       },
       {
         "id": "category",
@@ -2166,8 +2447,11 @@
         "content": [
           {
             "type": "hero",
+            "variant": "compact",
+            "eyebrow": "Category",
             "heading": "{$page.category.name}",
-            "subheading": "{$page.category.description}"
+            "subheading": "{$page.category.description}",
+            "imageUrl": "{$page.category.imageUrl}"
           },
           {
             "type": "productGrid",
@@ -2180,7 +2464,14 @@
                 "avg": "ratingAvg",
                 "count": "ratingCount",
                 "scale": 10
-              }
+              },
+              "brand": "brand",
+              "sale": true,
+              "new": {
+                "field": "publishedAt",
+                "days": 21
+              },
+              "compareAt": "fromCompareAtCents"
             },
             "link": {
               "page": "product",
@@ -2260,9 +2551,48 @@
                 "optionColor",
                 "optionSize"
               ],
-              "maxQty": 10
+              "maxQty": 10,
+              "swatches": {
+                "Black": "#18181b",
+                "White": "#f4f4f5",
+                "Silver": "#c4c8cf",
+                "Blue": "#2563eb",
+                "Red": "#dc2626",
+                "Teal": "#0d9488",
+                "Steel": "#a1a1aa",
+                "Green": "#3f6b4b",
+                "Grey": "#71717a",
+                "Navy": "#1e3a5f",
+                "Graphite": "#3f3f46",
+                "Stainless": "#a8a29e",
+                "Forest": "#2f5d3a"
+              }
             },
-            "cart": "cart"
+            "cart": "cart",
+            "gallery": {
+              "from": "images",
+              "url": "url",
+              "alt": "alt"
+            },
+            "breadcrumbs": true,
+            "tabs": true,
+            "perks": [
+              {
+                "icon": "Truck",
+                "title": "Free delivery over $75",
+                "text": "Arrives in 2–5 business days"
+              },
+              {
+                "icon": "RotateCcw",
+                "title": "30-day returns",
+                "text": "Free and easy, no questions asked"
+              },
+              {
+                "icon": "ShieldCheck",
+                "title": "2-year warranty",
+                "text": "Covered against manufacturing defects"
+              }
+            ]
           },
           {
             "type": "reviews",
@@ -2287,12 +2617,19 @@
           },
           {
             "type": "productGrid",
-            "title": "More in this category",
+            "title": "You may also like",
             "entity": "Product",
             "card": {
               "title": "name",
               "price": "fromPriceCents",
-              "image": "imageUrl"
+              "image": "imageUrl",
+              "brand": "brand",
+              "sale": true,
+              "new": {
+                "field": "publishedAt",
+                "days": 21
+              },
+              "compareAt": "fromCompareAtCents"
             },
             "link": {
               "page": "product",
@@ -2306,7 +2643,8 @@
             "exclude": "$page.product.id",
             "limit": 4
           }
-        ]
+        ],
+        "layout": "full"
       },
       {
         "id": "cart",
@@ -2335,7 +2673,25 @@
               }
             },
             "checkout": "checkout",
-            "continue": "catalog"
+            "continue": "catalog",
+            "freeShipping": true,
+            "perks": [
+              {
+                "icon": "RotateCcw",
+                "title": "30-day returns",
+                "text": "Free and easy"
+              },
+              {
+                "icon": "ShieldCheck",
+                "title": "Secure payments",
+                "text": "Encrypted end to end"
+              },
+              {
+                "icon": "Headset",
+                "title": "Help 7 days a week",
+                "text": "Real people, real answers"
+              }
+            ]
           }
         ]
       },
@@ -2355,35 +2711,45 @@
         },
         "content": [
           {
-            "type": "banner",
-            "text": "Thanks for your order {$page.order.orderNumber}! We've emailed nothing — it's a demo — but your notifications are up to date.",
+            "type": "hero",
+            "variant": "centered",
+            "icon": "CircleCheckBig",
             "tone": "success",
-            "link": {
+            "heading": "Thank you for your order!",
+            "subheading": "Order {$page.order.orderNumber} is confirmed. We will let you know as it moves.",
+            "cta": {
               "label": "View order",
               "page": "account-order"
+            },
+            "secondaryCta": {
+              "label": "Keep shopping",
+              "page": "catalog"
             }
           },
           {
-            "type": "record",
+            "type": "progress",
+            "title": "Order status",
             "record": "order",
-            "audience": "customer",
-            "header": {
-              "title": "orderNumber",
-              "subtitle": "placedAt",
-              "state": true
-            },
-            "sections": [
-              {
-                "title": "Totals",
-                "fields": [
-                  "subtotalCents",
-                  "discountCents",
-                  "shippingCents",
-                  "taxCents",
-                  "totalCents",
-                  "paymentMethod"
-                ]
-              }
+            "workflow": "orderFulfillment",
+            "path": [
+              "PENDING_PAYMENT",
+              "PAID",
+              "PROCESSING",
+              "SHIPPED",
+              "DELIVERED"
+            ]
+          },
+          {
+            "type": "related",
+            "title": "Items",
+            "record": "order",
+            "include": "lines",
+            "columns": [
+              "imageUrl",
+              "productName",
+              "variantName",
+              "quantity",
+              "lineTotalCents"
             ]
           },
           {
@@ -2406,16 +2772,33 @@
             }
           },
           {
-            "type": "related",
-            "title": "Items",
+            "type": "record",
             "record": "order",
-            "include": "lines",
-            "columns": [
-              "productName",
-              "variantName",
-              "quantity",
-              "lineTotalCents"
-            ]
+            "audience": "customer",
+            "header": {
+              "title": "orderNumber",
+              "subtitle": "placedAt",
+              "state": true,
+              "facts": [
+                "totalCents",
+                "paymentMethod",
+                "unitCount"
+              ]
+            },
+            "sections": [
+              {
+                "title": "Totals",
+                "fields": [
+                  "subtotalCents",
+                  "discountCents",
+                  "shippingCents",
+                  "taxCents",
+                  "totalCents",
+                  "paymentMethod"
+                ]
+              }
+            ],
+            "span": 12
           }
         ]
       },
@@ -2427,9 +2810,40 @@
         "content": [
           {
             "type": "authForm",
-            "mode": "signIn"
+            "mode": "signIn",
+            "heading": "Welcome back",
+            "subheading": "Sign in to your ShopCart account."
           }
-        ]
+        ],
+        "layout": "auth",
+        "aside": {
+          "image": "https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&w=1400&q=80",
+          "heading": "Everything you love, delivered.",
+          "text": "Sign in to track your orders, manage returns and check out in seconds.",
+          "highlights": [
+            {
+              "icon": "Truck",
+              "title": "Free shipping over $75",
+              "text": "Fast, tracked delivery on every order"
+            },
+            {
+              "icon": "RotateCcw",
+              "title": "30-day easy returns",
+              "text": "Changed your mind? Send it back for free"
+            },
+            {
+              "icon": "ShieldCheck",
+              "title": "Secure checkout",
+              "text": "Your details are always encrypted"
+            }
+          ],
+          "quote": {
+            "text": "Ordered on Monday, unboxed on Wednesday. The packaging was beautiful and the earbuds sound incredible.",
+            "author": "Maya Rodriguez",
+            "role": "Verified buyer",
+            "rating": 5
+          }
+        }
       },
       {
         "id": "register",
@@ -2440,9 +2854,40 @@
           {
             "type": "authForm",
             "mode": "register",
-            "registration": "customerSignup"
+            "registration": "customerSignup",
+            "heading": "Create your account",
+            "subheading": "Join ShopCart — it takes less than a minute."
           }
-        ]
+        ],
+        "layout": "auth",
+        "aside": {
+          "image": "https://images.unsplash.com/photo-1556910103-1c02745aae4d?auto=format&fit=crop&w=1400&q=80",
+          "heading": "Join ShopCart in under a minute.",
+          "text": "Create a free account for faster checkout, live order tracking and member-only offers.",
+          "highlights": [
+            {
+              "icon": "Sparkles",
+              "title": "10% off your first order",
+              "text": "Use code WELCOME10 at checkout"
+            },
+            {
+              "icon": "PackageCheck",
+              "title": "Track every order",
+              "text": "Live updates from warehouse to door"
+            },
+            {
+              "icon": "BadgeCheck",
+              "title": "Reviews you can trust",
+              "text": "Only verified buyers can review"
+            }
+          ],
+          "quote": {
+            "text": "Checkout took thirty seconds and support sorted a return the same day. It is my go-to store now.",
+            "author": "Daniel Kim",
+            "role": "Customer since 2024",
+            "rating": 5
+          }
+        }
       },
       {
         "id": "account-home",
@@ -2455,6 +2900,46 @@
           }
         },
         "content": [
+          {
+            "type": "welcome",
+            "heading": "Welcome back, {$page.me.firstName}",
+            "text": "Here's everything happening with your orders.",
+            "record": "me",
+            "stats": [
+              {
+                "label": "Orders placed",
+                "icon": "ShoppingBag",
+                "entity": "Order",
+                "link": "account-orders"
+              },
+              {
+                "label": "On the way",
+                "icon": "Truck",
+                "entity": "Order",
+                "filter": {
+                  "state": [
+                    "PAID",
+                    "PROCESSING",
+                    "SHIPPED"
+                  ]
+                },
+                "link": "account-orders"
+              },
+              {
+                "label": "Open returns",
+                "icon": "RotateCcw",
+                "entity": "ReturnRequest",
+                "filter": {
+                  "state": [
+                    "REQUESTED",
+                    "APPROVED",
+                    "RECEIVED"
+                  ]
+                },
+                "link": "account-returns"
+              }
+            ]
+          },
           {
             "type": "table",
             "title": "Recent orders",
@@ -2478,6 +2963,49 @@
             "title": "Latest updates",
             "limit": 5,
             "span": 4
+          },
+          {
+            "type": "features",
+            "style": "cards",
+            "columns": 4,
+            "items": [
+              {
+                "icon": "Package",
+                "title": "Your orders",
+                "text": "Track, pay and manage",
+                "link": {
+                  "page": "account-orders",
+                  "label": "View orders"
+                }
+              },
+              {
+                "icon": "RotateCcw",
+                "title": "Returns",
+                "text": "Start or follow a return",
+                "link": {
+                  "page": "account-returns",
+                  "label": "View returns"
+                }
+              },
+              {
+                "icon": "MapPin",
+                "title": "Addresses",
+                "text": "Where we deliver",
+                "link": {
+                  "page": "account-addresses",
+                  "label": "Manage"
+                }
+              },
+              {
+                "icon": "UserRound",
+                "title": "Profile",
+                "text": "Your details & preferences",
+                "link": {
+                  "page": "account-profile",
+                  "label": "Edit profile"
+                }
+              }
+            ]
           }
         ]
       },
@@ -2503,7 +3031,11 @@
             },
             "empty": "You haven't placed any orders yet."
           }
-        ]
+        ],
+        "header": {
+          "icon": "Package",
+          "subtitle": "Track deliveries, pay outstanding orders and start returns."
+        }
       },
       {
         "id": "account-order",
@@ -2520,13 +3052,31 @@
         },
         "content": [
           {
+            "type": "progress",
+            "title": "Order status",
+            "record": "order",
+            "workflow": "orderFulfillment",
+            "path": [
+              "PENDING_PAYMENT",
+              "PAID",
+              "PROCESSING",
+              "SHIPPED",
+              "DELIVERED"
+            ]
+          },
+          {
             "type": "record",
             "record": "order",
             "audience": "customer",
             "header": {
               "title": "orderNumber",
               "subtitle": "placedAt",
-              "state": true
+              "state": true,
+              "facts": [
+                "totalCents",
+                "paymentMethod",
+                "unitCount"
+              ]
             },
             "sections": [
               {
@@ -2574,6 +3124,7 @@
             "record": "order",
             "include": "lines",
             "columns": [
+              "imageUrl",
               "productName",
               "variantName",
               "quantity",
@@ -2643,7 +3194,11 @@
             "audience": "customer",
             "showNotes": true
           }
-        ]
+        ],
+        "header": {
+          "breadcrumbs": true,
+          "subtitle": "Placed {date:$page.order.placedAt}"
+        }
       },
       {
         "id": "account-returns",
@@ -2669,7 +3224,11 @@
             },
             "empty": "No returns. You can request one from a delivered order."
           }
-        ]
+        ],
+        "header": {
+          "icon": "RotateCcw",
+          "subtitle": "Follow your returns and refunds."
+        }
       },
       {
         "id": "account-return",
@@ -2685,6 +3244,18 @@
           }
         },
         "content": [
+          {
+            "type": "progress",
+            "title": "Return status",
+            "record": "rma",
+            "workflow": "returnFlow",
+            "path": [
+              "REQUESTED",
+              "APPROVED",
+              "RECEIVED",
+              "REFUNDED"
+            ]
+          },
           {
             "type": "record",
             "record": "rma",
@@ -2748,7 +3319,11 @@
             "audience": "customer",
             "showNotes": true
           }
-        ]
+        ],
+        "header": {
+          "breadcrumbs": true,
+          "subtitle": "Requested {date:$page.rma.createdAt}"
+        }
       },
       {
         "id": "account-addresses",
@@ -2774,9 +3349,14 @@
             "create": true,
             "edit": true,
             "remove": true,
-            "empty": "No saved addresses yet."
+            "empty": "No saved addresses yet.",
+            "iconField": "kind"
           }
-        ]
+        ],
+        "header": {
+          "icon": "MapPin",
+          "subtitle": "Saved delivery addresses — set a default for a faster checkout."
+        }
       },
       {
         "id": "account-reviews",
@@ -2797,7 +3377,11 @@
             ],
             "empty": "You haven't written any reviews. Reviews can be written for products you've received."
           }
-        ]
+        ],
+        "header": {
+          "icon": "Star",
+          "subtitle": "The reviews you have shared."
+        }
       },
       {
         "id": "account-profile",
@@ -2839,7 +3423,11 @@
             "submitLabel": "Save profile",
             "span": 6
           }
-        ]
+        ],
+        "header": {
+          "icon": "UserRound",
+          "subtitle": "Your personal details and preferences."
+        }
       },
       {
         "id": "account-notifications",
@@ -2850,7 +3438,11 @@
           {
             "type": "notifications"
           }
-        ]
+        ],
+        "header": {
+          "icon": "Bell",
+          "subtitle": "Order updates and account messages."
+        }
       },
       {
         "id": "admin-dashboard",
@@ -2866,7 +3458,10 @@
             "period": "today",
             "span": 3,
             "roles": "@OPS",
-            "link": "admin-orders"
+            "link": "admin-orders",
+            "icon": "ShoppingBag",
+            "tone": "primary",
+            "compare": true
           },
           {
             "type": "kpi",
@@ -2885,7 +3480,10 @@
             },
             "format": "money",
             "span": 3,
-            "roles": "@OPS"
+            "roles": "@OPS",
+            "icon": "DollarSign",
+            "tone": "success",
+            "compare": true
           },
           {
             "type": "kpi",
@@ -2894,7 +3492,9 @@
             "metric": "by.state.PAID",
             "span": 3,
             "roles": "@OPS",
-            "link": "admin-fulfillment"
+            "link": "admin-fulfillment",
+            "icon": "PackageOpen",
+            "tone": "warning"
           },
           {
             "type": "kpi",
@@ -2903,7 +3503,15 @@
             "metric": "by.state.REQUESTED",
             "span": 3,
             "roles": "@OPS",
-            "link": "admin-returns"
+            "link": "admin-returns",
+            "icon": "RotateCcw",
+            "tone": "info"
+          },
+          {
+            "type": "stats",
+            "title": "Order pipeline",
+            "workflow": "orderFulfillment",
+            "roles": "ADMIN"
           },
           {
             "type": "chart",
@@ -2972,6 +3580,26 @@
             "empty": "No returns waiting."
           },
           {
+            "type": "kpi",
+            "title": "Live products",
+            "entity": "Product",
+            "metric": "by.state.ACTIVE",
+            "span": 6,
+            "roles": "@CATALOG",
+            "icon": "Package",
+            "tone": "success"
+          },
+          {
+            "type": "kpi",
+            "title": "Draft products",
+            "entity": "Product",
+            "metric": "by.state.DRAFT",
+            "span": 6,
+            "roles": "@CATALOG",
+            "icon": "PencilLine",
+            "tone": "muted"
+          },
+          {
             "type": "queue",
             "title": "Reviews to moderate",
             "entity": "ProductReview",
@@ -3013,30 +3641,25 @@
             },
             "span": 6,
             "roles": "@CATALOG|FULFILLMENT"
-          },
-          {
-            "type": "kpi",
-            "title": "Live products",
-            "entity": "Product",
-            "metric": "by.state.ACTIVE",
-            "span": 3,
-            "roles": "@CATALOG"
-          },
-          {
-            "type": "kpi",
-            "title": "Draft products",
-            "entity": "Product",
-            "metric": "by.state.DRAFT",
-            "span": 3,
-            "roles": "@CATALOG"
-          },
-          {
-            "type": "stats",
-            "title": "Order pipeline",
-            "workflow": "orderFulfillment",
-            "roles": "ADMIN"
           }
-        ]
+        ],
+        "header": {
+          "eyebrow": "Overview",
+          "subtitle": "Here's what's happening in your store.",
+          "actions": [
+            {
+              "label": "View orders",
+              "page": "admin-orders",
+              "icon": "ShoppingBag"
+            },
+            {
+              "label": "Inventory",
+              "page": "admin-inventory",
+              "icon": "Boxes",
+              "variant": "outline"
+            }
+          ]
+        }
       },
       {
         "id": "admin-orders",
@@ -3111,7 +3734,11 @@
               "transitions": true
             }
           }
-        ]
+        ],
+        "header": {
+          "icon": "ShoppingBag",
+          "subtitle": "Every order — filter by status or payment method."
+        }
       },
       {
         "id": "admin-order",
@@ -3129,13 +3756,31 @@
         },
         "content": [
           {
+            "type": "progress",
+            "title": "Order progress",
+            "record": "order",
+            "workflow": "orderFulfillment",
+            "path": [
+              "PENDING_PAYMENT",
+              "PAID",
+              "PROCESSING",
+              "SHIPPED",
+              "DELIVERED"
+            ]
+          },
+          {
             "type": "record",
             "record": "order",
             "audience": "staff",
             "header": {
               "title": "orderNumber",
               "subtitle": "placedAt",
-              "state": true
+              "state": true,
+              "facts": [
+                "totalCents",
+                "paymentMethod",
+                "unitCount"
+              ]
             },
             "edit": true,
             "sections": [
@@ -3194,6 +3839,7 @@
             "record": "order",
             "include": "lines",
             "columns": [
+              "imageUrl",
               "sku",
               "productName",
               "variantName",
@@ -3268,7 +3914,11 @@
             "audience": "staff",
             "showNotes": true
           }
-        ]
+        ],
+        "header": {
+          "breadcrumbs": true,
+          "subtitle": "Placed {date:$page.order.placedAt}"
+        }
       },
       {
         "id": "admin-fulfillment",
@@ -3399,7 +4049,11 @@
             "span": 6,
             "empty": "No returns on the way back."
           }
-        ]
+        ],
+        "header": {
+          "icon": "PackageOpen",
+          "subtitle": "Everything that needs a hand today, in one place."
+        }
       },
       {
         "id": "admin-shipments",
@@ -3462,7 +4116,11 @@
             },
             "edit": true
           }
-        ]
+        ],
+        "header": {
+          "icon": "Truck",
+          "subtitle": "Labels, dispatches and deliveries."
+        }
       },
       {
         "id": "admin-shipment",
@@ -3479,6 +4137,18 @@
           }
         },
         "content": [
+          {
+            "type": "progress",
+            "title": "Delivery progress",
+            "record": "shipment",
+            "workflow": "shipmentTracking",
+            "path": [
+              "LABEL_CREATED",
+              "IN_TRANSIT",
+              "OUT_FOR_DELIVERY",
+              "DELIVERED"
+            ]
+          },
           {
             "type": "record",
             "record": "shipment",
@@ -3518,7 +4188,10 @@
             "audience": "staff",
             "showNotes": true
           }
-        ]
+        ],
+        "header": {
+          "breadcrumbs": true
+        }
       },
       {
         "id": "admin-payments",
@@ -3578,7 +4251,11 @@
               "page": "admin-payment"
             }
           }
-        ]
+        ],
+        "header": {
+          "icon": "CreditCard",
+          "subtitle": "Card and cash-on-delivery payments, attempts and refunds."
+        }
       },
       {
         "id": "admin-payment",
@@ -3595,6 +4272,16 @@
           }
         },
         "content": [
+          {
+            "type": "progress",
+            "title": "Payment progress",
+            "record": "payment",
+            "workflow": "paymentFlow",
+            "path": [
+              "PENDING",
+              "CAPTURED"
+            ]
+          },
           {
             "type": "record",
             "record": "payment",
@@ -3652,7 +4339,10 @@
             "audience": "staff",
             "showNotes": true
           }
-        ]
+        ],
+        "header": {
+          "breadcrumbs": true
+        }
       },
       {
         "id": "admin-returns",
@@ -3716,7 +4406,11 @@
               "transitions": true
             }
           }
-        ]
+        ],
+        "header": {
+          "icon": "RotateCcw",
+          "subtitle": "Requests, inspections and refunds."
+        }
       },
       {
         "id": "admin-return",
@@ -3733,6 +4427,18 @@
           }
         },
         "content": [
+          {
+            "type": "progress",
+            "title": "Return progress",
+            "record": "rma",
+            "workflow": "returnFlow",
+            "path": [
+              "REQUESTED",
+              "APPROVED",
+              "RECEIVED",
+              "REFUNDED"
+            ]
+          },
           {
             "type": "record",
             "record": "rma",
@@ -3798,7 +4504,10 @@
             "audience": "staff",
             "showNotes": true
           }
-        ]
+        ],
+        "header": {
+          "breadcrumbs": true
+        }
       },
       {
         "id": "admin-products",
@@ -3857,7 +4566,11 @@
             "create": true,
             "edit": true
           }
-        ]
+        ],
+        "header": {
+          "icon": "Package",
+          "subtitle": "Your catalog — create, publish and archive products."
+        }
       },
       {
         "id": "admin-product",
@@ -3968,7 +4681,10 @@
             "audience": "staff",
             "showNotes": true
           }
-        ]
+        ],
+        "header": {
+          "breadcrumbs": true
+        }
       },
       {
         "id": "admin-inventory",
@@ -4004,7 +4720,11 @@
               ]
             }
           }
-        ]
+        ],
+        "header": {
+          "icon": "Boxes",
+          "subtitle": "Stock on hand by variant, lowest first."
+        }
       },
       {
         "id": "admin-variant",
@@ -4078,7 +4798,10 @@
               "reason"
             ]
           }
-        ]
+        ],
+        "header": {
+          "breadcrumbs": true
+        }
       },
       {
         "id": "admin-movements",
@@ -4104,7 +4827,11 @@
             ],
             "sort": "createdAt:desc"
           }
-        ]
+        ],
+        "header": {
+          "icon": "ArrowLeftRight",
+          "subtitle": "The stock ledger: every receipt, sale, return and adjustment."
+        }
       },
       {
         "id": "admin-categories",
@@ -4122,7 +4849,11 @@
             "remove": true,
             "sort": "sortOrder:asc"
           }
-        ]
+        ],
+        "header": {
+          "icon": "LayoutGrid",
+          "subtitle": "How the storefront is organised."
+        }
       },
       {
         "id": "admin-brands",
@@ -4139,7 +4870,11 @@
             "edit": true,
             "remove": true
           }
-        ]
+        ],
+        "header": {
+          "icon": "Tag",
+          "subtitle": "Brands shown across the store."
+        }
       },
       {
         "id": "admin-coupons",
@@ -4160,7 +4895,11 @@
             "edit": true,
             "remove": true
           }
-        ]
+        ],
+        "header": {
+          "icon": "TicketPercent",
+          "subtitle": "Discount codes, limits and schedules."
+        }
       },
       {
         "id": "admin-shipping",
@@ -4177,7 +4916,11 @@
             "remove": true,
             "sort": "sortOrder:asc"
           }
-        ]
+        ],
+        "header": {
+          "icon": "Truck",
+          "subtitle": "Delivery options, prices and free-shipping thresholds."
+        }
       },
       {
         "id": "admin-customers",
@@ -4222,7 +4965,11 @@
               "transitions": true
             }
           }
-        ]
+        ],
+        "header": {
+          "icon": "Users",
+          "subtitle": "Everyone with a ShopCart account."
+        }
       },
       {
         "id": "admin-customer",
@@ -4327,7 +5074,10 @@
             "audience": "staff",
             "showNotes": true
           }
-        ]
+        ],
+        "header": {
+          "breadcrumbs": true
+        }
       },
       {
         "id": "admin-reviews",
@@ -4389,7 +5139,11 @@
               "transitions": true
             }
           }
-        ]
+        ],
+        "header": {
+          "icon": "Star",
+          "subtitle": "Moderate what customers say about your products."
+        }
       },
       {
         "id": "admin-workflows",
@@ -4410,7 +5164,11 @@
               "customerAccount"
             ]
           }
-        ]
+        ],
+        "header": {
+          "icon": "Workflow",
+          "subtitle": "The live state machines behind every order, payment, shipment and return."
+        }
       },
       {
         "id": "admin-data-model",
@@ -4422,7 +5180,11 @@
           {
             "type": "erd"
           }
-        ]
+        ],
+        "header": {
+          "icon": "Database",
+          "subtitle": "Entities and relations generated from the manifest."
+        }
       },
       {
         "id": "admin-notifications",
@@ -4433,7 +5195,11 @@
           {
             "type": "notifications"
           }
-        ]
+        ],
+        "header": {
+          "icon": "Bell",
+          "subtitle": "Alerts for you and your team."
+        }
       },
       {
         "id": "admin-staff",
@@ -4445,7 +5211,11 @@
           {
             "type": "staffUsers"
           }
-        ]
+        ],
+        "header": {
+          "icon": "UserCog",
+          "subtitle": "Team members and what they can do."
+        }
       }
     ],
     "flows": [
@@ -4554,214 +5324,314 @@
       "entities": {
         "ProductVariant": {
           "name": "Variant",
-          "plural": "Variants"
+          "plural": "Variants",
+          "icon": "Boxes"
         },
         "StockMovement": {
           "name": "Stock movement",
-          "plural": "Stock movements"
+          "plural": "Stock movements",
+          "icon": "ArrowLeftRight"
         },
         "ShippingMethod": {
           "name": "Shipping method",
-          "plural": "Shipping methods"
+          "plural": "Shipping methods",
+          "icon": "Truck"
         },
         "ReturnRequest": {
           "name": "Return",
-          "plural": "Returns"
+          "plural": "Returns",
+          "icon": "RotateCcw"
         },
         "ReturnLine": {
           "name": "Return line",
-          "plural": "Return lines"
+          "plural": "Return lines",
+          "icon": "ListOrdered"
         },
         "OrderLine": {
           "name": "Order line",
-          "plural": "Order lines"
+          "plural": "Order lines",
+          "icon": "ListOrdered"
         },
         "ProductReview": {
           "name": "Review",
-          "plural": "Reviews"
+          "plural": "Reviews",
+          "icon": "Star"
+        },
+        "Category": {
+          "name": "Category",
+          "plural": "Categories",
+          "icon": "LayoutGrid"
+        },
+        "Brand": {
+          "name": "Brand",
+          "plural": "Brands",
+          "icon": "Tag"
+        },
+        "Product": {
+          "name": "Product",
+          "plural": "Products",
+          "icon": "Package"
+        },
+        "ProductImage": {
+          "name": "Product photo",
+          "plural": "Product photos",
+          "icon": "Image"
+        },
+        "Coupon": {
+          "name": "Coupon",
+          "plural": "Coupons",
+          "icon": "TicketPercent"
+        },
+        "Customer": {
+          "name": "Customer",
+          "plural": "Customers",
+          "icon": "Users"
+        },
+        "Address": {
+          "name": "Address",
+          "plural": "Addresses",
+          "icon": "MapPin"
+        },
+        "Order": {
+          "name": "Order",
+          "plural": "Orders",
+          "icon": "ShoppingBag"
+        },
+        "Payment": {
+          "name": "Payment",
+          "plural": "Payments",
+          "icon": "CreditCard"
+        },
+        "Refund": {
+          "name": "Refund",
+          "plural": "Refunds",
+          "icon": "Undo2"
+        },
+        "Shipment": {
+          "name": "Shipment",
+          "plural": "Shipments",
+          "icon": "Truck"
         }
       },
       "states": {
         "orderFulfillment": {
           "PENDING_PAYMENT": {
             "text": "Awaiting payment",
-            "tone": "warning"
+            "tone": "warning",
+            "icon": "Clock"
           },
           "PAID": {
             "text": "Paid",
             "tone": "info",
-            "customerText": "Confirmed"
+            "customerText": "Confirmed",
+            "icon": "BadgeCheck"
           },
           "PROCESSING": {
             "text": "Processing",
             "tone": "info",
-            "customerText": "Preparing"
+            "customerText": "Preparing",
+            "icon": "PackageOpen"
           },
           "SHIPPED": {
             "text": "Shipped",
-            "tone": "primary"
+            "tone": "primary",
+            "icon": "Truck"
           },
           "DELIVERED": {
             "text": "Delivered",
-            "tone": "success"
+            "tone": "success",
+            "icon": "PackageCheck"
           },
           "COMPLETED": {
             "text": "Completed",
             "tone": "success",
-            "customerText": "Delivered"
+            "customerText": "Delivered",
+            "icon": "CircleCheckBig"
           },
           "CANCELLED": {
             "text": "Cancelled",
-            "tone": "danger"
+            "tone": "danger",
+            "icon": "Ban"
           },
           "EXPIRED": {
             "text": "Expired",
             "tone": "muted",
-            "customerText": "Not paid in time"
+            "customerText": "Not paid in time",
+            "icon": "TimerOff"
           },
           "RETURNED": {
             "text": "Returned",
-            "tone": "neutral"
+            "tone": "neutral",
+            "icon": "RotateCcw"
           }
         },
         "paymentFlow": {
           "PENDING": {
             "text": "Pending",
             "tone": "warning",
-            "customerText": "Awaiting payment"
+            "customerText": "Awaiting payment",
+            "icon": "Clock"
           },
           "FAILED": {
             "text": "Failed",
             "tone": "danger",
-            "customerText": "Payment failed"
+            "customerText": "Payment failed",
+            "icon": "CircleX"
           },
           "CAPTURED": {
             "text": "Paid",
-            "tone": "success"
+            "tone": "success",
+            "icon": "CircleCheck"
           },
           "VOIDED": {
             "text": "Voided",
             "tone": "muted",
-            "customerText": "Not charged"
+            "customerText": "Not charged",
+            "icon": "Ban"
           },
           "REFUNDED": {
             "text": "Refunded",
-            "tone": "neutral"
+            "tone": "neutral",
+            "icon": "Undo2"
           }
         },
         "shipmentTracking": {
           "LABEL_CREATED": {
             "text": "Label created",
             "tone": "neutral",
-            "customerText": "Preparing"
+            "customerText": "Preparing",
+            "icon": "Tag"
           },
           "IN_TRANSIT": {
             "text": "In transit",
-            "tone": "info"
+            "tone": "info",
+            "icon": "Truck"
           },
           "OUT_FOR_DELIVERY": {
             "text": "Out for delivery",
-            "tone": "info"
+            "tone": "info",
+            "icon": "MapPin"
           },
           "DELIVERED": {
             "text": "Delivered",
-            "tone": "success"
+            "tone": "success",
+            "icon": "PackageCheck"
           },
           "EXCEPTION": {
             "text": "Exception",
             "tone": "danger",
-            "customerText": "Delayed"
+            "customerText": "Delayed",
+            "icon": "TriangleAlert"
           },
           "CANCELLED": {
             "text": "Cancelled",
-            "tone": "muted"
+            "tone": "muted",
+            "icon": "Ban"
           }
         },
         "returnFlow": {
           "REQUESTED": {
             "text": "Requested",
             "tone": "warning",
-            "customerText": "Under review"
+            "customerText": "Under review",
+            "icon": "Inbox"
           },
           "APPROVED": {
             "text": "Approved",
             "tone": "info",
-            "customerText": "Send items back"
+            "customerText": "Send items back",
+            "icon": "ThumbsUp"
           },
           "REJECTED": {
             "text": "Rejected",
             "tone": "danger",
-            "customerText": "Not approved"
+            "customerText": "Not approved",
+            "icon": "ThumbsDown"
           },
           "WITHDRAWN": {
             "text": "Withdrawn",
-            "tone": "muted"
+            "tone": "muted",
+            "icon": "Undo2"
           },
           "RECEIVED": {
             "text": "Received",
-            "tone": "info"
+            "tone": "info",
+            "icon": "PackageCheck"
           },
           "REFUNDED": {
             "text": "Refunded",
-            "tone": "success"
+            "tone": "success",
+            "icon": "BadgeDollarSign"
           }
         },
         "reviewModeration": {
           "PENDING": {
             "text": "Pending",
             "tone": "warning",
-            "customerText": "Awaiting moderation"
+            "customerText": "Awaiting moderation",
+            "icon": "Hourglass"
           },
           "PUBLISHED": {
             "text": "Published",
-            "tone": "success"
+            "tone": "success",
+            "icon": "Eye"
           },
           "REJECTED": {
             "text": "Rejected",
             "tone": "danger",
-            "customerText": "Not published"
+            "customerText": "Not published",
+            "icon": "EyeOff"
           }
         },
         "productLifecycle": {
           "DRAFT": {
             "text": "Draft",
-            "tone": "neutral"
+            "tone": "neutral",
+            "icon": "PencilLine"
           },
           "ACTIVE": {
             "text": "Live",
-            "tone": "success"
+            "tone": "success",
+            "icon": "CircleCheck"
           },
           "ARCHIVED": {
             "text": "Archived",
-            "tone": "muted"
+            "tone": "muted",
+            "icon": "Archive"
           }
         },
         "customerAccount": {
           "ACTIVE": {
             "text": "Active",
-            "tone": "success"
+            "tone": "success",
+            "icon": "UserCheck"
           },
           "SUSPENDED": {
             "text": "Suspended",
-            "tone": "danger"
+            "tone": "danger",
+            "icon": "UserX"
           }
         }
       },
       "enums": {
         "Order.paymentMethod": {
           "CARD": {
-            "text": "Card"
+            "text": "Card",
+            "icon": "CreditCard"
           },
           "COD": {
-            "text": "Cash on delivery"
+            "text": "Cash on delivery",
+            "icon": "Banknote"
           }
         },
         "Payment.method": {
           "CARD": {
-            "text": "Card"
+            "text": "Card",
+            "icon": "CreditCard"
           },
           "COD": {
-            "text": "Cash on delivery"
+            "text": "Cash on delivery",
+            "icon": "Banknote"
           }
         },
         "Coupon.kind": {
@@ -4841,6 +5711,20 @@
           "GOODWILL": {
             "text": "Goodwill"
           }
+        },
+        "Address.kind": {
+          "HOME": {
+            "text": "Home",
+            "icon": "House"
+          },
+          "WORK": {
+            "text": "Work",
+            "icon": "Briefcase"
+          },
+          "OTHER": {
+            "text": "Other",
+            "icon": "MapPin"
+          }
         }
       },
       "bands": {
@@ -4895,13 +5779,60 @@
         "Coupon.amountOffCents": "Amount off",
         "Coupon.minSubtotalCents": "Minimum order",
         "ShippingMethod.priceCents": "Price",
-        "ShippingMethod.freeOverCents": "Free over"
+        "ShippingMethod.freeOverCents": "Free over",
+        "Customer.marketingOptIn": "Email me offers and news",
+        "OrderLine.imageUrl": "Item",
+        "Product.imageUrl": "Photo",
+        "ProductImage.url": "Photo",
+        "Product.fromCompareAtCents": "Was",
+        "Address.line1": "Address line 1",
+        "Address.line2": "Address line 2"
       },
       "formats": {
         "Product.ratingAvg": {
           "rating": {
             "scale": 10
           }
+        },
+        "Product.imageUrl": {
+          "image": {
+            "size": "sm"
+          }
+        },
+        "ProductVariant.imageUrl": {
+          "image": {
+            "size": "sm"
+          }
+        },
+        "OrderLine.imageUrl": {
+          "image": {
+            "size": "sm"
+          }
+        },
+        "Category.imageUrl": {
+          "image": {
+            "size": "sm"
+          }
+        },
+        "ProductImage.url": {
+          "image": {
+            "size": "md"
+          }
+        },
+        "Order.customer": {
+          "avatar": true
+        },
+        "Payment.customer": {
+          "avatar": true
+        },
+        "ReturnRequest.customer": {
+          "avatar": true
+        },
+        "ProductReview.customer": {
+          "avatar": true
+        },
+        "Customer.firstName": {
+          "avatar": true
         }
       }
     }

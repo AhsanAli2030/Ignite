@@ -1,5 +1,6 @@
 import { Body, Controller, Get, HttpCode, NotFoundException, Param, Post } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { Public } from '../common/decorators/public.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { Clock } from './clock';
 import { TimersService } from './timers';
@@ -18,6 +19,14 @@ export class TestHooksController {
 
   private guard(): void {
     if (process.env.APP_TEST_HOOKS !== 'true') throw new NotFoundException();
+  }
+
+  /** Probe for tools: 404 unless hooks are on. Public, since behind auth every probe reads 401. */
+  @Public()
+  @Get('status')
+  status() {
+    this.guard();
+    return { hooks: true };
   }
 
   @Roles('ADMIN')

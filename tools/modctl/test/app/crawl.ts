@@ -8,10 +8,12 @@
  *   - NaN, Invalid Date, [object Object], undefined in visible text
  *   - gates: a role outside a surface must be sent away, not shown its content
  *
- *   bun test/app/crawl.ts <app> [--web=URL] [--api=URL] [--as=email|anonymous] [--only=page-id,…] [--login=email:password …] [--shots]
+ *   bun test/app/crawl.ts <app> [--web=URL] [--api=URL] [--as=email|anonymous] [--only=page-id,…] [--login=email:password …]
+ *                             [--shots] [--mobile] [--dark]
  *
+ * --mobile crawls at phone size (390×844, touch); --dark in dark mode.
  * playwright-core is loaded from EDGE_PLAYWRIGHT (installed outside the repo)
- * and drives the system Chrome. Screenshots: test/app/.out/<app>/shots/.
+ * and drives the system Chrome. Screenshots: test/app/.out/<app>/shots[-mobile][-dark]/.
  */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -49,7 +51,9 @@ const model: AppModel = loaded.model;
 const WEB = flag('web') ?? `http://localhost:${model.webPort}`;
 const API = `${flag('api') ?? `http://localhost:${model.apiPort}`}/apis/v1`;
 const ONLY = flag('only')?.split(',');
-const SHOTS = args.includes('--shots') ? join(import.meta.dir, '.out', app, 'shots') : undefined;
+const MOBILE = args.includes('--mobile');
+const DARK = args.includes('--dark');
+const SHOTS = args.includes('--shots') ? join(import.meta.dir, '.out', app, `shots${MOBILE ? '-mobile' : ''}${DARK ? '-dark' : ''}`) : undefined;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
 const fe = model.frontend;
@@ -93,7 +97,23 @@ async function main() {
 }
 
 async function crawlAs(browser: any, acct: Account) {
-  const ctx = await browser.newContext({ viewport: { width: 1360, height: 900 }, timezoneId: 'America/New_York' });
+  const ctx = await browser.newContext({
+    viewport: MOBILE ? { width: 390, height: 844 } : { width: 1360, height: 900 },
+    ...(MOBILE ? { isMobile: true, hasTouch: true } : {}),
+    colorScheme: DARK ? 'dark' : 'light',
+    timezoneId: 'America/New_York',
+  });
+  if (DARK) {
+    // As if the visitor picked dark with the toggle: next-themes' choice, plus the marker that
+    // stops AppBoot from re-applying the manifest's default mode (runtime/web/boot.tsx).
+    await ctx.addInitScript(
+      ([key, mode]: [string, string]) => {
+        localStorage.setItem('theme', 'dark');
+        if (mode) localStorage.setItem(key, mode);
+      },
+      [`appkit-mode-${model.name}`, fe.theme?.mode ?? ''],
+    );
+  }
   const who = acct.email ?? 'anonymous';
   // API calls go through the page's own fetch (cookies land in the browser context,
   // exactly as for a person); playwright's request API mis-parses cookies under bun.
@@ -220,12 +240,40 @@ async function visit(ctx: any, who: string, id: string, url: string) {
       const texts: string[] = await p.locator(`[data-query="${state}"]`).allInnerTexts().catch(() => []);
       for (const t of texts) add(level, `${what}${state === 'error' ? `: ${t.trim().slice(0, 160)}` : ''}`);
     }
-    if (SHOTS) await p.screenshot({ path: join(SHOTS, `${who.replace(/[^a-z0-9]+/gi, '_')}__${id}.png`), fullPage: true });
+    if (SHOTS) await shoot(p, join(SHOTS, `${who.replace(/[^a-z0-9]+/gi, '_')}__${id}.png`));
   } catch (err) {
     add('error', `navigation failed: ${(err as Error).message.split('\n')[0]}`);
   } finally {
     await p.close();
   }
+}
+
+/**
+ * Whole-page screenshot. Shells that scroll an inner pane (the console) and lazy images below the
+ * fold defeat `fullPage`, so the viewport first grows to the tallest scrolling content and the
+ * shot waits for every image to arrive (and fade in).
+ */
+async function shoot(p: any, path: string) {
+  const { width, height } = p.viewportSize();
+  const tall: number = await p.evaluate(() => {
+    let h = document.documentElement.scrollHeight;
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>('main, main *, body > div *'))) {
+      if (el.scrollHeight > el.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(el).overflowY)) {
+        h = Math.max(h, el.getBoundingClientRect().top + window.scrollY + el.scrollHeight + 64);
+      }
+    }
+    return Math.ceil(h);
+  });
+  if (tall > height) {
+    await p.setViewportSize({ width, height: Math.min(tall, 12_000) });
+    await p.waitForTimeout(250);
+  }
+  await p
+    .waitForFunction(() => Array.from(document.images).every((i) => i.complete), null, { timeout: 10_000 })
+    .catch(() => undefined);
+  await p.waitForTimeout(450); // image fade-in
+  await p.screenshot({ path, fullPage: true });
+  if (tall > height) await p.setViewportSize({ width, height });
 }
 
 async function gate(ctx: any, who: string, id: string, url: string, surface: string) {

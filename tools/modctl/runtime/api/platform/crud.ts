@@ -136,16 +136,19 @@ export class CrudService {
       range[op] = d;
     }
     if (Object.keys(range).length) and.push({ [dateField]: range });
-    if (q.period && q.period !== 'all') {
-      const days = q.period === 'today' ? 0 : q.period === '7d' ? 7 : q.period === '30d' ? 30 : -1;
-      if (days < 0) throw new BadRequestException({ message: 'period must be today|7d|30d|all', statusCode: 400 });
-      const since = this.rt.now();
-      since.setUTCHours(0, 0, 0, 0);
-      since.setUTCDate(since.getUTCDate() - days);
-      and.push({ [dateField]: { gte: since } });
-    }
+    if (q.period && q.period !== 'all') and.push({ [dateField]: { gte: this.periodStart(q.period) } });
     if (actor && q.own === '1' && meta.audit) and.push({ createdById: actor.id });
     return and.length ? { AND: and } : {};
+  }
+
+  /** Start of `today` / `7d` / `30d` (UTC midnight, platform clock). */
+  private periodStart(period: string): Date {
+    const days = period === 'today' ? 0 : period === '7d' ? 7 : period === '30d' ? 30 : -1;
+    if (days < 0) throw new BadRequestException({ message: 'period must be today|7d|30d|all', statusCode: 400 });
+    const since = this.rt.now();
+    since.setUTCHours(0, 0, 0, 0);
+    since.setUTCDate(since.getUTCDate() - days);
+    return since;
   }
 
   private orderBy(meta: EntityMeta, sort: string | undefined, sortable = meta.sortable): Record<string, unknown>[] {
@@ -200,7 +203,20 @@ export class CrudService {
         avg[f] = Number(agg._avg?.[f] ?? 0);
       }
     }
-    return { total, by, sum, avg };
+    // ?compare=1 with a period: the same figures for the window just before it (KPI change pills).
+    let previous: { total: number; sum: Record<string, number> } | undefined;
+    if (q.compare === '1' && q.period && q.period !== 'all') {
+      const start = this.periodStart(q.period);
+      // Same elapsed length as the current window, ending where it starts.
+      const span = Math.max(3_600_000, this.rt.now().getTime() - start.getTime());
+      const prevWhere = await this.listWhere(meta, actor, { ...q, period: undefined, from: new Date(start.getTime() - span).toISOString(), to: new Date(start.getTime() - 1).toISOString() });
+      const prevAgg = meta.numeric.length ? await db.aggregate({ where: prevWhere, _sum: Object.fromEntries(meta.numeric.map((f) => [f, true])) }) : undefined;
+      previous = {
+        total: await db.count({ where: prevWhere }),
+        sum: Object.fromEntries(meta.numeric.map((f) => [f, Number(prevAgg?._sum?.[f] ?? 0)])),
+      };
+    }
+    return { total, by, sum, avg, ...(previous ? { previous } : {}) };
   }
 
   // ── read one ──────────────────────────────────────────────────────────────

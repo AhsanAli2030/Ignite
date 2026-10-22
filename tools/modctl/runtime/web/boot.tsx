@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useTheme } from 'next-themes';
 import { useLayoutStore } from '@/lib/stores';
 import { errorStatus } from './api';
 import { SPEC } from './spec';
@@ -26,19 +27,43 @@ export function AppQueryProvider({ children }: { children: React.ReactNode }) {
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }
 
-/** First visit: apply the manifest's theme preset + font (users can change them later). */
+const RADIUS: Record<string, string> = { sm: '0.375rem', md: '0.625rem', lg: '0.875rem', xl: '1.125rem' };
+
+/**
+ * The manifest's theme, applied on every load (so editing the manifest reaches returning browsers):
+ * colour preset, the real web font (loaded by the root layout as --font-app), corner radius, and the
+ * default light/dark mode (only until the visitor picks one with the toggle).
+ */
 export function AppBoot() {
+  const { setTheme } = useTheme();
   React.useEffect(() => {
-    const key = `appkit-theme-${SPEC.app.name}`;
-    try {
-      if (localStorage.getItem(key)) return;
-      localStorage.setItem(key, '1');
-    } catch {
-      return;
-    }
     const st = useLayoutStore.getState();
-    st.setColorTheme(SPEC.theme.preset as never);
-    st.setFontTheme(SPEC.theme.font as never);
-  }, []);
-  return null;
+    // A manifest palette is compiled into design.css; the preset would only paint under it first.
+    st.setColorTheme((SPEC.design.palette ? 'default' : SPEC.theme.preset) as never);
+    const root = document.documentElement;
+    if (getComputedStyle(root).getPropertyValue('--font-app').trim()) {
+      // 'design-system' makes the preset provider use var(--font-primary); point that at the loaded font.
+      root.style.setProperty('--font-primary', 'var(--font-app)');
+      st.setFontTheme('design-system' as never);
+    } else {
+      st.setFontTheme(SPEC.theme.font as never);
+    }
+    const mode = SPEC.theme.mode;
+    if (mode) {
+      const key = `appkit-mode-${SPEC.app.name}`;
+      try {
+        if (localStorage.getItem(key) !== mode) {
+          localStorage.setItem(key, mode);
+          setTheme(mode);
+        }
+      } catch {
+        /* private mode: keep the default */
+      }
+    }
+  }, [setTheme]);
+  const radius = SPEC.theme.radius ? RADIUS[SPEC.theme.radius] : undefined;
+  // Wins over the preset's inline --radius (stylesheet !important beats inline styles).
+  return radius ? (
+    <style href="appkit-radius" precedence="default">{`:root{--radius:${radius} !important}`}</style>
+  ) : null;
 }

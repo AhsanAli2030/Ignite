@@ -54,7 +54,10 @@
         "aggregate": {
           "entity": "Product",
           "id": "$row.product",
-          "set": { "fromPriceCents": { "fn": "min", "of": "ProductVariant.priceCents", "via": "product", "where": { "isActive": true } } }
+          "set": {
+            "fromPriceCents": { "fn": "min", "of": "ProductVariant.priceCents", "via": "product", "where": { "isActive": true } },
+            "fromCompareAtCents": { "fn": "min", "of": "ProductVariant.compareAtCents", "via": "product", "where": { "isActive": true } }
+          }
         }
       }
     ]

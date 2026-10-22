@@ -30,7 +30,7 @@ It covers the whole lifecycle:
 | `workflows/registration.workflow.json` | Customer sign-up |
 | `workflows/_shared.fragments.json` | `releaseOrder`, `releaseReturnedQty`, `lowStockCheck` and `productFromPrice` |
 | `seed/users.json` | Staff accounts |
-| `seed/catalog.json` | 8 categories, 8 brands, 24 products with 41 variants, 4 shipping methods and 6 coupons |
+| `seed/catalog.json` | 8 categories, 8 brands, 24 products with 41 variants and 50 gallery photos, 4 shipping methods and 6 coupons. Photos are curated Unsplash links. |
 | `seed/scenarios.json` | 14 business scenarios replayed through the API with a shifted clock: three customers' orders over 60 days, ending in every state |
 
 ## Run it

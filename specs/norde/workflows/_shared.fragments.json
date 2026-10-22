@@ -1,0 +1,65 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "fragments",
+  "fragments": {
+    "releaseOrder": [
+      {
+        "each": "$row.lines",
+        "as": "line",
+        "do": [
+          { "adjust": "ProductVariant", "id": "$line.variant", "field": "stockOnHand", "by": "$line.quantity", "as": "v" },
+          {
+            "create": "StockMovement",
+            "data": { "variant": "$line.variant", "kind": "RESTOCK_CANCEL", "quantity": "$line.quantity", "balanceAfter": "$v.after", "reference": "$row.orderNumber" }
+          }
+        ]
+      },
+      { "if": { "$row.coupon": { "isNull": false } }, "then": [{ "adjust": "Coupon", "id": "$row.coupon", "field": "usedCount", "by": -1, "min": 0 }] },
+      { "transition": { "workflow": "paymentFlow", "action": "voidPayment", "targets": "$row.payments", "when": ["PENDING", "FAILED"] } },
+      {
+        "transition": {
+          "workflow": "paymentFlow",
+          "action": "refund",
+          "targets": "$row.payments",
+          "when": ["CAPTURED"],
+          "note": "Order {orderNumber} was cancelled",
+          "input": { "reason": "CANCELLATION" }
+        }
+      }
+    ],
+    "releaseReturnedQty": [
+      {
+        "each": "$row.lines",
+        "as": "rl",
+        "do": [{ "adjust": "OrderLine", "id": "$rl.orderLine", "field": "returnedQty", "by": { "neg": "$rl.quantity" }, "min": 0 }]
+      }
+    ],
+    "lowStockCheck": [
+      {
+        "if": { "all": [{ "$v.before": { "gt": "$v.reorderPoint" } }, { "$v.after": { "lte": "$v.reorderPoint" } }] },
+        "then": [
+          {
+            "notify": {
+              "to": { "roles": ["CATALOG_MANAGER"] },
+              "title": "Low stock: {$v.sku} {$v.name}",
+              "body": "{$v.after} left (reorder point {$v.reorderPoint})",
+              "link": "/admin/inventory/{$v.id}"
+            }
+          }
+        ]
+      }
+    ],
+    "productFromPrice": [
+      {
+        "aggregate": {
+          "entity": "Product",
+          "id": "$row.product",
+          "set": {
+            "fromPriceCents": { "fn": "min", "of": "ProductVariant.priceCents", "via": "product", "where": { "isActive": true } },
+            "fromCompareAtCents": { "fn": "min", "of": "ProductVariant.compareAtCents", "via": "product", "where": { "isActive": true } }
+          }
+        }
+      }
+    ]
+  }
+}

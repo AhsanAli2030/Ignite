@@ -1,0 +1,367 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "stateMachine",
+  "name": "orderFulfillment",
+  "label": "Order fulfillment",
+  "subject": "Order",
+  "initial": "PENDING_PAYMENT",
+  "states": [
+    "PENDING_PAYMENT",
+    "PAID",
+    "PROCESSING",
+    "SHIPPED",
+    "DELIVERED",
+    "COMPLETED",
+    "CANCELLED",
+    "EXPIRED",
+    "RETURNED"
+  ],
+  "final": [
+    "COMPLETED",
+    "CANCELLED",
+    "EXPIRED",
+    "RETURNED"
+  ],
+  "transitions": [
+    {
+      "action": "markPaid",
+      "label": "Mark paid",
+      "from": "PENDING_PAYMENT",
+      "to": "PAID",
+      "roles": "system",
+      "effects": [
+        {
+          "set": {
+            "paidAt": "$now"
+          }
+        },
+        {
+          "notify": {
+            "to": "$row.customer.user",
+            "title": "Payment received for order {orderNumber}",
+            "body": "We're getting your order ready.",
+            "link": "/account/orders/{$row.id}"
+          }
+        },
+        {
+          "notify": {
+            "to": {
+              "roles": [
+                "FULFILLMENT"
+              ]
+            },
+            "title": "Order {orderNumber} is paid and ready to process",
+            "link": "/admin/orders/{$row.id}"
+          }
+        }
+      ]
+    },
+    {
+      "action": "confirmCod",
+      "label": "Confirm COD order",
+      "from": "PENDING_PAYMENT",
+      "to": "PROCESSING",
+      "roles": "FULFILLMENT|SUPPORT|ADMIN",
+      "pre": {
+        "where": [
+          {
+            "test": {
+              "$row.paymentMethod": "COD"
+            },
+            "message": "Only cash-on-delivery orders can be confirmed without payment"
+          }
+        ]
+      },
+      "effects": [
+        {
+          "notify": {
+            "to": "$row.customer.user",
+            "title": "Order {orderNumber} confirmed",
+            "body": "Please have {money:totalCents} ready in cash on delivery.",
+            "link": "/account/orders/{$row.id}"
+          }
+        }
+      ]
+    },
+    {
+      "action": "startProcessing",
+      "label": "Start processing",
+      "from": "PAID",
+      "to": "PROCESSING",
+      "roles": "FULFILLMENT|ADMIN",
+      "effects": [
+        {
+          "notify": {
+            "to": "$row.customer.user",
+            "title": "We're preparing order {orderNumber}",
+            "link": "/account/orders/{$row.id}"
+          }
+        }
+      ]
+    },
+    {
+      "action": "ship",
+      "label": "Mark shipped",
+      "from": "PROCESSING",
+      "to": "SHIPPED",
+      "roles": "system",
+      "effects": [
+        {
+          "set": {
+            "shippedAt": "$now"
+          }
+        }
+      ]
+    },
+    {
+      "action": "deliver",
+      "label": "Mark delivered",
+      "from": "SHIPPED",
+      "to": "DELIVERED",
+      "roles": "system",
+      "effects": [
+        {
+          "set": {
+            "deliveredAt": "$now"
+          }
+        },
+        {
+          "transition": {
+            "workflow": "paymentFlow",
+            "action": "collectCod",
+            "targets": "$row.payments",
+            "when": [
+              "PENDING"
+            ],
+            "where": {
+              "method": "COD"
+            }
+          }
+        },
+        {
+          "notify": {
+            "to": "$row.customer.user",
+            "title": "Order {orderNumber} was delivered",
+            "body": "Enjoy! You can request a return within 30 days.",
+            "link": "/account/orders/{$row.id}"
+          }
+        }
+      ]
+    },
+    {
+      "action": "complete",
+      "label": "Complete",
+      "from": "DELIVERED",
+      "to": "COMPLETED",
+      "roles": "system",
+      "timeout": {
+        "after": "$settings.returnWindow",
+        "since": "deliveredAt"
+      },
+      "pre": {
+        "notExists": [
+          {
+            "entity": "ReturnRequest",
+            "where": {
+              "order": "$row.id",
+              "state": [
+                "REQUESTED",
+                "APPROVED",
+                "RECEIVED"
+              ]
+            },
+            "message": "A return is still open"
+          }
+        ]
+      },
+      "effects": [
+        {
+          "set": {
+            "completedAt": "$now"
+          }
+        }
+      ]
+    },
+    {
+      "action": "cancel",
+      "label": "Cancel order",
+      "from": [
+        "PENDING_PAYMENT",
+        "PAID"
+      ],
+      "to": "CANCELLED",
+      "roles": "CUSTOMER|SUPPORT|ADMIN",
+      "pre": {
+        "requireNote": "Tell us why the order is being cancelled"
+      },
+      "ui": {
+        "confirm": "Cancel this order? Anything already paid is refunded.",
+        "danger": true,
+        "noteLabel": "Reason"
+      },
+      "effects": [
+        {
+          "set": {
+            "cancelledAt": "$now"
+          }
+        },
+        {
+          "use": "releaseOrder"
+        },
+        {
+          "notify": {
+            "to": "$row.customer.user",
+            "title": "Order {orderNumber} was cancelled",
+            "body": "{$note}",
+            "link": "/account/orders/{$row.id}"
+          }
+        }
+      ]
+    },
+    {
+      "action": "abort",
+      "label": "Cancel during fulfillment",
+      "from": "PROCESSING",
+      "to": "CANCELLED",
+      "roles": "FULFILLMENT|SUPPORT|ADMIN",
+      "pre": {
+        "requireNote": "Explain why the order is being cancelled",
+        "notExists": [
+          {
+            "entity": "Shipment",
+            "where": {
+              "order": "$row.id",
+              "state": {
+                "nin": [
+                  "CANCELLED"
+                ]
+              }
+            },
+            "message": "Void the shipment label first"
+          }
+        ]
+      },
+      "ui": {
+        "danger": true
+      },
+      "effects": [
+        {
+          "set": {
+            "cancelledAt": "$now"
+          }
+        },
+        {
+          "use": "releaseOrder"
+        },
+        {
+          "notify": {
+            "to": "$row.customer.user",
+            "title": "Order {orderNumber} was cancelled",
+            "body": "{$note}",
+            "link": "/account/orders/{$row.id}"
+          }
+        }
+      ]
+    },
+    {
+      "action": "expire",
+      "label": "Expire unpaid order",
+      "from": "PENDING_PAYMENT",
+      "to": "EXPIRED",
+      "roles": "system",
+      "timeout": {
+        "after": "$settings.unpaidExpiry",
+        "since": "placedAt",
+        "where": {
+          "paymentMethod": "CARD"
+        }
+      },
+      "effects": [
+        {
+          "use": "releaseOrder"
+        },
+        {
+          "notify": {
+            "to": "$row.customer.user",
+            "title": "Order {orderNumber} expired",
+            "body": "It wasn't paid in time, so the items were released.",
+            "link": "/account/orders/{$row.id}"
+          }
+        }
+      ]
+    },
+    {
+      "action": "markReturned",
+      "label": "Mark returned",
+      "from": "DELIVERED",
+      "to": "RETURNED",
+      "roles": "system",
+      "effects": [
+        {
+          "set": {
+            "returnedAt": "$now"
+          }
+        }
+      ]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "createShipment",
+      "label": "Create shipment",
+      "subject": "Order",
+      "roles": "FULFILLMENT|ADMIN",
+      "when": [
+        "PROCESSING"
+      ],
+      "input": {
+        "carrier": {
+          "type": "enumOf",
+          "of": "Shipment.carrier",
+          "required": true,
+          "label": "Carrier"
+        },
+        "trackingNumber": {
+          "type": "string",
+          "required": true,
+          "min": 6,
+          "max": 40,
+          "label": "Tracking number"
+        }
+      },
+      "pre": {
+        "notExists": [
+          {
+            "entity": "Shipment",
+            "where": {
+              "order": "$row.id",
+              "state": {
+                "nin": [
+                  "CANCELLED"
+                ]
+              }
+            },
+            "message": "This order already has a shipment"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "create": "Shipment",
+          "as": "shipment",
+          "data": {
+            "order": "$row.id",
+            "carrier": "$input.carrier",
+            "trackingNumber": "$input.trackingNumber"
+          }
+        }
+      ],
+      "returns": {
+        "shipmentId": "$shipment.id"
+      },
+      "ui": {
+        "successToast": "Shipment created — dispatch it when it leaves the warehouse"
+      }
+    }
+  ]
+}

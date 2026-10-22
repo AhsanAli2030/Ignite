@@ -50,9 +50,19 @@ export function stateLabel(workflow: string | undefined, state: string, audience
   return { ...l, text: audience === 'customer' && l.customerText ? l.customerText : l.text };
 }
 
-export function enumLabel(entity: string, field: string, value: string): { text: string; tone?: Tone } {
+export function enumLabel(entity: string, field: string, value: string): { text: string; tone?: Tone; icon?: string } {
   const l = SPEC.labels.enums[`${entity}.${field}`]?.[value];
-  return { text: l?.text ?? humanize(value), tone: l?.tone };
+  return { text: l?.text ?? humanize(value), tone: l?.tone, icon: l?.icon };
+}
+
+/** Thumbnail / avatar presentation for a field (`labels.formats`). */
+export function fieldFormat(entity: string, field: string) {
+  return SPEC.labels.formats[`${entity}.${field}`];
+}
+
+/** Lower-case plural label of an entity ("payment methods" style wording for filters and counts). */
+export function pluralOf(entity: string): string {
+  return SPEC.labels.entities[entity]?.plural ?? SPEC.entities[entity]?.plural ?? humanize(entity);
 }
 
 export function bandLabel(entity: string, field: string, value: number): { text: string; tone: Tone; showsValue: boolean } | undefined {
@@ -121,6 +131,17 @@ export function evalExpr(e: unknown, vars: Record<string, any>): any {
   if ('lit' in o) return o.lit;
   return undefined;
 }
+
+/** Solid icon-chip colours per tone (KPI chips, timeline markers, tracker steps). */
+export const TONE_CHIP: Record<Tone, string> = {
+  neutral: 'bg-muted text-foreground',
+  muted: 'bg-muted text-muted-foreground',
+  primary: 'bg-primary-soft text-primary',
+  info: 'bg-info-soft text-info',
+  success: 'bg-success-soft text-success',
+  warning: 'bg-warning-soft text-warning',
+  danger: 'bg-danger-soft text-danger',
+};
 
 export const TONE_CLASS: Record<Tone, string> = {
   neutral: 'bg-muted text-foreground border-border',

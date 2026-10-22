@@ -1,0 +1,5893 @@
+{
+  "$schema": "../../tools/modctl/schema/app/manifest.v2.schema.json",
+  "version": 2,
+  "app": {
+    "name": "norde",
+    "title": "NORDE",
+    "description": "A considered store for everyday objects — audio, home, outdoor and the things in between.",
+    "currency": "USD",
+    "locale": "en-US",
+    "timezone": "UTC",
+    "dev": {
+      "webPort": 3600,
+      "apiPort": 3601
+    }
+  },
+  "backend": {
+    "roles": [
+      {
+        "name": "CATALOG_MANAGER",
+        "label": "Catalog manager",
+        "staff": true,
+        "description": "Products, variants, stock, categories, brands, coupons"
+      },
+      {
+        "name": "FULFILLMENT",
+        "label": "Fulfillment",
+        "staff": true,
+        "description": "Processes, ships and receives orders and returns"
+      },
+      {
+        "name": "SUPPORT",
+        "label": "Customer support",
+        "staff": true,
+        "description": "Customers, returns, refunds, review moderation"
+      },
+      {
+        "name": "CUSTOMER",
+        "label": "Customer",
+        "staff": false,
+        "description": "Shops, pays, tracks orders, returns, reviews"
+      }
+    ],
+    "groups": {
+      "STAFF": "ADMIN|CATALOG_MANAGER|FULFILLMENT|SUPPORT",
+      "OPS": "ADMIN|FULFILLMENT|SUPPORT",
+      "CATALOG": "ADMIN|CATALOG_MANAGER"
+    },
+    "scopes": [
+      {
+        "role": "CUSTOMER",
+        "principal": "Customer",
+        "userField": "user",
+        "entities": [
+          {
+            "entity": "Order",
+            "via": "customer"
+          },
+          {
+            "entity": "Address",
+            "via": "customer"
+          },
+          {
+            "entity": "Payment",
+            "via": "customer"
+          },
+          {
+            "entity": "ReturnRequest",
+            "via": "customer"
+          },
+          {
+            "entity": "ProductReview",
+            "via": "customer"
+          }
+        ]
+      }
+    ],
+    "settings": {
+      "taxRateBps": {
+        "type": "int",
+        "value": 825,
+        "label": "Sales tax (basis points)",
+        "env": "TAX_RATE_BPS"
+      },
+      "unpaidExpiry": {
+        "type": "duration",
+        "value": "PT30M",
+        "label": "Unpaid card orders expire after",
+        "env": "UNPAID_EXPIRY"
+      },
+      "returnWindow": {
+        "type": "duration",
+        "value": "P30D",
+        "label": "Return window after delivery",
+        "env": "RETURN_WINDOW",
+        "public": true
+      },
+      "maxPaymentAttempts": {
+        "type": "int",
+        "value": 5,
+        "label": "Card attempts per payment"
+      },
+      "codMaxTotalCents": {
+        "type": "money",
+        "value": 50000,
+        "label": "Cash on delivery limit",
+        "public": true
+      }
+    },
+    "entities": [
+      {
+        "model": "Category",
+        "label": [
+          "name"
+        ],
+        "fields": {
+          "name": "string",
+          "slug": "string!unique",
+          "description": "text?",
+          "imageUrl": "string?",
+          "sortOrder": "int=0",
+          "isActive": "boolean=true"
+        },
+        "api": {
+          "list": "@STAFF",
+          "detail": "@STAFF",
+          "create": "@CATALOG",
+          "update": "@CATALOG",
+          "delete": "@CATALOG"
+        },
+        "ui": {
+          "list": [
+            "name",
+            "slug",
+            "sortOrder",
+            "isActive"
+          ],
+          "form": [
+            "name",
+            "slug",
+            "description",
+            "imageUrl",
+            "sortOrder",
+            "isActive"
+          ],
+          "search": [
+            "name",
+            "slug"
+          ],
+          "public": [
+            "name",
+            "slug",
+            "description",
+            "imageUrl",
+            "sortOrder"
+          ]
+        },
+        "publicWhere": {
+          "isActive": true
+        }
+      },
+      {
+        "model": "Brand",
+        "label": [
+          "name"
+        ],
+        "fields": {
+          "name": "string!unique",
+          "slug": "string!unique",
+          "logoUrl": "string?",
+          "description": "text?",
+          "isActive": "boolean=true"
+        },
+        "api": {
+          "list": "@STAFF",
+          "detail": "@STAFF",
+          "create": "@CATALOG",
+          "update": "@CATALOG",
+          "delete": "@CATALOG"
+        },
+        "ui": {
+          "list": [
+            "name",
+            "slug",
+            "isActive"
+          ],
+          "form": [
+            "name",
+            "slug",
+            "logoUrl",
+            "description",
+            "isActive"
+          ],
+          "search": [
+            "name"
+          ],
+          "public": [
+            "name",
+            "slug",
+            "logoUrl"
+          ]
+        },
+        "publicWhere": {
+          "isActive": true
+        }
+      },
+      {
+        "model": "Product",
+        "audit": true,
+        "label": [
+          "name"
+        ],
+        "fields": {
+          "name": "string",
+          "slug": "string!unique",
+          "description": "text?",
+          "highlights": "text?",
+          "imageUrl": "string?",
+          "isFeatured": "boolean=false",
+          "category": {
+            "relation": "Category",
+            "onDelete": "Restrict",
+            "inverse": "products"
+          },
+          "brand": {
+            "relation": "Brand",
+            "onDelete": "Restrict",
+            "inverse": "products"
+          },
+          "fromPriceCents": "money?",
+          "fromCompareAtCents": "money?",
+          "ratingAvg": "int=0",
+          "ratingCount": "int=0",
+          "publishedAt": "datetime?"
+        },
+        "system": [
+          "fromPriceCents",
+          "fromCompareAtCents",
+          "ratingAvg",
+          "ratingCount",
+          "publishedAt"
+        ],
+        "api": {
+          "list": "@STAFF",
+          "detail": "@STAFF",
+          "create": "@CATALOG",
+          "update": "@CATALOG",
+          "delete": "ADMIN"
+        },
+        "ui": {
+          "list": [
+            "imageUrl",
+            "name",
+            "category",
+            "brand",
+            "fromPriceCents",
+            "ratingAvg",
+            "isFeatured"
+          ],
+          "form": [
+            "name",
+            "slug",
+            "description",
+            "highlights",
+            "imageUrl",
+            "category",
+            "brand",
+            "isFeatured"
+          ],
+          "search": [
+            "name",
+            "slug"
+          ],
+          "public": [
+            "name",
+            "slug",
+            "description",
+            "highlights",
+            "imageUrl",
+            "isFeatured",
+            "category",
+            "brand",
+            "fromPriceCents",
+            "fromCompareAtCents",
+            "ratingAvg",
+            "ratingCount",
+            "publishedAt"
+          ]
+        },
+        "publicWhere": {
+          "state": "ACTIVE"
+        },
+        "detail": {
+          "include": {
+            "variants": [
+              "sku",
+              "name",
+              "optionColor",
+              "optionSize",
+              "priceCents",
+              "compareAtCents",
+              "stockOnHand",
+              "reorderPoint",
+              "isActive",
+              "imageUrl"
+            ],
+            "images": [
+              "url",
+              "alt",
+              "sortOrder"
+            ]
+          }
+        }
+      },
+      {
+        "model": "ProductVariant",
+        "audit": true,
+        "label": [
+          "sku",
+          "name"
+        ],
+        "fields": {
+          "product": {
+            "relation": "Product",
+            "onDelete": "Cascade",
+            "inverse": "variants"
+          },
+          "sku": "string!unique",
+          "name": "string",
+          "optionColor": "string?",
+          "optionSize": "string?",
+          "priceCents": "money",
+          "compareAtCents": "money?",
+          "stockOnHand": "int=0",
+          "reorderPoint": "int=5",
+          "isActive": "boolean=true",
+          "imageUrl": "string?",
+          "weightGrams": "int?"
+        },
+        "system": [
+          "stockOnHand"
+        ],
+        "api": {
+          "list": "@STAFF",
+          "detail": "@STAFF",
+          "create": "@CATALOG",
+          "update": "@CATALOG",
+          "delete": "@CATALOG"
+        },
+        "ui": {
+          "list": [
+            "sku",
+            "product",
+            "name",
+            "priceCents",
+            "stockOnHand",
+            "reorderPoint",
+            "isActive"
+          ],
+          "form": [
+            "product",
+            "sku",
+            "name",
+            "optionColor",
+            "optionSize",
+            "priceCents",
+            "compareAtCents",
+            "reorderPoint",
+            "isActive",
+            "imageUrl",
+            "weightGrams"
+          ],
+          "search": [
+            "sku",
+            "name",
+            "product"
+          ],
+          "public": [
+            "product",
+            "sku",
+            "name",
+            "optionColor",
+            "optionSize",
+            "priceCents",
+            "compareAtCents",
+            "stockOnHand",
+            "imageUrl"
+          ]
+        },
+        "publicWhere": {
+          "isActive": true,
+          "product.state": "ACTIVE"
+        },
+        "invariants": [
+          {
+            "on": [
+              "create",
+              "update"
+            ],
+            "test": {
+              "$row.priceCents": {
+                "gt": 0
+              }
+            },
+            "message": "Price must be greater than zero",
+            "status": 400
+          },
+          {
+            "on": [
+              "create",
+              "update"
+            ],
+            "test": {
+              "any": [
+                {
+                  "$row.compareAtCents": {
+                    "isNull": true
+                  }
+                },
+                {
+                  "$row.compareAtCents": {
+                    "gt": "$row.priceCents"
+                  }
+                }
+              ]
+            },
+            "message": "The compare-at price must be higher than the price",
+            "status": 400
+          },
+          {
+            "on": [
+              "create",
+              "update"
+            ],
+            "test": {
+              "$row.reorderPoint": {
+                "gte": 0
+              }
+            },
+            "message": "Reorder point can't be negative",
+            "status": 400
+          }
+        ],
+        "hooks": {
+          "afterWrite": [
+            {
+              "use": "productFromPrice"
+            }
+          ],
+          "afterDelete": [
+            {
+              "use": "productFromPrice"
+            }
+          ]
+        }
+      },
+      {
+        "model": "ProductImage",
+        "label": [
+          "alt"
+        ],
+        "fields": {
+          "product": {
+            "relation": "Product",
+            "onDelete": "Cascade",
+            "inverse": "images"
+          },
+          "url": "string",
+          "alt": "string?",
+          "sortOrder": "int=0",
+          "ref": "string!unique?"
+        },
+        "api": {
+          "list": "@STAFF",
+          "detail": "@STAFF",
+          "create": "@CATALOG",
+          "update": "@CATALOG",
+          "delete": "@CATALOG"
+        },
+        "ui": {
+          "list": [
+            "url",
+            "product",
+            "alt",
+            "sortOrder"
+          ],
+          "form": [
+            "product",
+            "url",
+            "alt",
+            "sortOrder"
+          ],
+          "public": [
+            "product",
+            "url",
+            "alt",
+            "sortOrder"
+          ]
+        },
+        "publicWhere": {
+          "product.state": "ACTIVE"
+        }
+      },
+      {
+        "model": "StockMovement",
+        "audit": true,
+        "label": [
+          "kind",
+          "reference"
+        ],
+        "fields": {
+          "variant": {
+            "relation": "ProductVariant",
+            "onDelete": "Cascade",
+            "inverse": "movements"
+          },
+          "kind": {
+            "values": [
+              "RECEIVE",
+              "ADJUSTMENT",
+              "SALE",
+              "RESTOCK_CANCEL",
+              "RESTOCK_RETURN"
+            ]
+          },
+          "quantity": "int",
+          "balanceAfter": "int",
+          "reference": "string?",
+          "reason": "text?"
+        },
+        "system": [
+          "variant",
+          "kind",
+          "quantity",
+          "balanceAfter",
+          "reference",
+          "reason"
+        ],
+        "api": {
+          "list": "@CATALOG|FULFILLMENT",
+          "detail": "@CATALOG|FULFILLMENT"
+        },
+        "ui": {
+          "list": [
+            "createdAt",
+            "variant",
+            "kind",
+            "quantity",
+            "balanceAfter",
+            "reference"
+          ],
+          "search": [
+            "reference",
+            "variant"
+          ]
+        }
+      },
+      {
+        "model": "ShippingMethod",
+        "label": [
+          "name"
+        ],
+        "fields": {
+          "code": "string!unique",
+          "name": "string",
+          "description": "string?",
+          "priceCents": "money",
+          "freeOverCents": "money?",
+          "etaMinDays": "int=2",
+          "etaMaxDays": "int=5",
+          "sortOrder": "int=0",
+          "isActive": "boolean=true"
+        },
+        "api": {
+          "list": "@STAFF",
+          "detail": "@STAFF",
+          "create": "ADMIN",
+          "update": "ADMIN",
+          "delete": "ADMIN"
+        },
+        "ui": {
+          "list": [
+            "code",
+            "name",
+            "priceCents",
+            "freeOverCents",
+            "etaMinDays",
+            "etaMaxDays",
+            "isActive"
+          ],
+          "form": [
+            "code",
+            "name",
+            "description",
+            "priceCents",
+            "freeOverCents",
+            "etaMinDays",
+            "etaMaxDays",
+            "sortOrder",
+            "isActive"
+          ],
+          "public": [
+            "code",
+            "name",
+            "description",
+            "priceCents",
+            "freeOverCents",
+            "etaMinDays",
+            "etaMaxDays",
+            "sortOrder"
+          ]
+        },
+        "publicWhere": {
+          "isActive": true
+        },
+        "invariants": [
+          {
+            "on": [
+              "create",
+              "update"
+            ],
+            "test": {
+              "$row.etaMaxDays": {
+                "gte": "$row.etaMinDays"
+              }
+            },
+            "message": "Max delivery days must be at least the min",
+            "status": 400
+          },
+          {
+            "on": [
+              "create",
+              "update"
+            ],
+            "test": {
+              "$row.priceCents": {
+                "gte": 0
+              }
+            },
+            "message": "Price can't be negative",
+            "status": 400
+          }
+        ]
+      },
+      {
+        "model": "Coupon",
+        "label": [
+          "code"
+        ],
+        "fields": {
+          "code": "string!unique",
+          "description": "string?",
+          "kind": {
+            "values": [
+              "PERCENT",
+              "FIXED"
+            ]
+          },
+          "percentOff": "int?",
+          "amountOffCents": "money?",
+          "minSubtotalCents": "money=0",
+          "startsAt": "datetime?",
+          "endsAt": "datetime?",
+          "maxUses": "int?",
+          "maxUsesPerCustomer": "int?",
+          "usedCount": "int=0",
+          "isActive": "boolean=true"
+        },
+        "system": [
+          "usedCount"
+        ],
+        "api": {
+          "list": "@CATALOG|SUPPORT",
+          "detail": "@CATALOG|SUPPORT",
+          "create": "@CATALOG",
+          "update": "@CATALOG",
+          "delete": "@CATALOG"
+        },
+        "ui": {
+          "list": [
+            "code",
+            "kind",
+            "percentOff",
+            "amountOffCents",
+            "minSubtotalCents",
+            "usedCount",
+            "maxUses",
+            "endsAt",
+            "isActive"
+          ],
+          "form": [
+            "code",
+            "description",
+            "kind",
+            "percentOff",
+            "amountOffCents",
+            "minSubtotalCents",
+            "startsAt",
+            "endsAt",
+            "maxUses",
+            "maxUsesPerCustomer",
+            "isActive"
+          ],
+          "search": [
+            "code",
+            "description"
+          ]
+        },
+        "invariants": [
+          {
+            "on": [
+              "create",
+              "update"
+            ],
+            "test": {
+              "any": [
+                {
+                  "$row.kind": {
+                    "ne": "PERCENT"
+                  }
+                },
+                {
+                  "all": [
+                    {
+                      "$row.percentOff": {
+                        "gte": 1
+                      }
+                    },
+                    {
+                      "$row.percentOff": {
+                        "lte": 90
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "message": "A percent coupon needs a percent between 1 and 90",
+            "status": 400
+          },
+          {
+            "on": [
+              "create",
+              "update"
+            ],
+            "test": {
+              "any": [
+                {
+                  "$row.kind": {
+                    "ne": "FIXED"
+                  }
+                },
+                {
+                  "$row.amountOffCents": {
+                    "gt": 0
+                  }
+                }
+              ]
+            },
+            "message": "A fixed coupon needs an amount off",
+            "status": 400
+          },
+          {
+            "on": [
+              "create",
+              "update"
+            ],
+            "test": {
+              "any": [
+                {
+                  "$row.startsAt": {
+                    "isNull": true
+                  }
+                },
+                {
+                  "$row.endsAt": {
+                    "isNull": true
+                  }
+                },
+                {
+                  "$row.endsAt": {
+                    "gt": "$row.startsAt"
+                  }
+                }
+              ]
+            },
+            "message": "The end date must be after the start date",
+            "status": 400
+          },
+          {
+            "on": [
+              "delete"
+            ],
+            "test": {
+              "$row.usedCount": 0
+            },
+            "message": "This coupon has been used — deactivate it instead"
+          }
+        ]
+      },
+      {
+        "model": "Customer",
+        "audit": true,
+        "label": [
+          "firstName",
+          "lastName"
+        ],
+        "fields": {
+          "firstName": "string",
+          "lastName": "string",
+          "email": "string!unique",
+          "phone": "string?",
+          "marketingOptIn": "boolean=false",
+          "user": {
+            "relation": "User",
+            "onDelete": "Cascade",
+            "unique": true,
+            "inverse": "customer"
+          },
+          "suspendedAt": "datetime?"
+        },
+        "system": [
+          "email",
+          "user",
+          "suspendedAt"
+        ],
+        "api": {
+          "list": "@OPS",
+          "detail": "@OPS",
+          "update": "SUPPORT|ADMIN"
+        },
+        "ui": {
+          "list": [
+            "firstName",
+            "lastName",
+            "email",
+            "phone",
+            "marketingOptIn"
+          ],
+          "form": [
+            "firstName",
+            "lastName",
+            "phone",
+            "marketingOptIn"
+          ],
+          "search": [
+            "firstName",
+            "lastName",
+            "email"
+          ]
+        },
+        "detail": {
+          "include": {
+            "addresses": [
+              "kind",
+              "recipient",
+              "line1",
+              "city",
+              "postcode",
+              "country",
+              "isDefault"
+            ]
+          }
+        }
+      },
+      {
+        "model": "Address",
+        "label": [
+          "recipient",
+          "line1"
+        ],
+        "fields": {
+          "customer": {
+            "relation": "Customer",
+            "onDelete": "Cascade",
+            "inverse": "addresses"
+          },
+          "kind": {
+            "values": [
+              "HOME",
+              "WORK",
+              "OTHER"
+            ],
+            "default": "HOME"
+          },
+          "recipient": "string",
+          "line1": "string",
+          "line2": "string?",
+          "city": "string",
+          "region": "string?",
+          "postcode": "string",
+          "country": "string",
+          "phone": "string?",
+          "isDefault": "boolean=false"
+        },
+        "api": {
+          "list": "CUSTOMER|@OPS",
+          "detail": "CUSTOMER|@OPS",
+          "create": "CUSTOMER",
+          "update": "CUSTOMER",
+          "delete": "CUSTOMER"
+        },
+        "ui": {
+          "list": [
+            "recipient",
+            "line1",
+            "city",
+            "postcode",
+            "country",
+            "kind",
+            "isDefault"
+          ],
+          "form": [
+            "kind",
+            "recipient",
+            "line1",
+            "line2",
+            "city",
+            "region",
+            "postcode",
+            "country",
+            "phone",
+            "isDefault"
+          ],
+          "search": [
+            "recipient",
+            "line1",
+            "city"
+          ]
+        },
+        "hooks": {
+          "afterWrite": [
+            {
+              "if": {
+                "$row.isDefault": true
+              },
+              "then": [
+                {
+                  "update": "Address",
+                  "where": {
+                    "customer": "$row.customer",
+                    "id": {
+                      "ne": "$row.id"
+                    }
+                  },
+                  "set": {
+                    "isDefault": false
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "model": "Order",
+        "audit": true,
+        "label": [
+          "orderNumber"
+        ],
+        "numbering": {
+          "field": "orderNumber",
+          "prefix": "SC-",
+          "pad": 6,
+          "start": 100001
+        },
+        "fields": {
+          "orderNumber": "string!unique",
+          "placedAt": "datetime",
+          "customer": {
+            "relation": "Customer",
+            "onDelete": "Restrict",
+            "inverse": "orders"
+          },
+          "paymentMethod": {
+            "values": [
+              "CARD",
+              "COD"
+            ]
+          },
+          "shippingMethod": {
+            "relation": "ShippingMethod",
+            "onDelete": "Restrict",
+            "inverse": "orders"
+          },
+          "coupon": {
+            "relation": "Coupon",
+            "onDelete": "SetNull",
+            "optional": true,
+            "inverse": "orders"
+          },
+          "couponCode": "string?",
+          "subtotalCents": "money",
+          "discountCents": "money=0",
+          "shippingCents": "money=0",
+          "taxCents": "money=0",
+          "totalCents": "money",
+          "lineCount": "int=0",
+          "unitCount": "int=0",
+          "unitsReturned": "int=0",
+          "shipToName": "string",
+          "shipToLine1": "string",
+          "shipToLine2": "string?",
+          "shipToCity": "string",
+          "shipToRegion": "string?",
+          "shipToPostcode": "string",
+          "shipToCountry": "string",
+          "shipToPhone": "string?",
+          "customerNote": "text?",
+          "checkoutKey": "string!unique?",
+          "paidAt": "datetime?",
+          "shippedAt": "datetime?",
+          "deliveredAt": "datetime?",
+          "completedAt": "datetime?",
+          "cancelledAt": "datetime?",
+          "returnedAt": "datetime?"
+        },
+        "system": [
+          "orderNumber",
+          "placedAt",
+          "customer",
+          "paymentMethod",
+          "shippingMethod",
+          "coupon",
+          "couponCode",
+          "subtotalCents",
+          "discountCents",
+          "shippingCents",
+          "taxCents",
+          "totalCents",
+          "lineCount",
+          "unitCount",
+          "unitsReturned",
+          "checkoutKey",
+          "paidAt",
+          "shippedAt",
+          "deliveredAt",
+          "completedAt",
+          "cancelledAt",
+          "returnedAt"
+        ],
+        "api": {
+          "list": "CUSTOMER|@OPS",
+          "detail": "CUSTOMER|@OPS",
+          "update": "SUPPORT|ADMIN"
+        },
+        "ui": {
+          "list": [
+            "orderNumber",
+            "placedAt",
+            "customer",
+            "paymentMethod",
+            "totalCents"
+          ],
+          "form": [
+            "shipToName",
+            "shipToLine1",
+            "shipToLine2",
+            "shipToCity",
+            "shipToRegion",
+            "shipToPostcode",
+            "shipToCountry",
+            "shipToPhone",
+            "customerNote"
+          ],
+          "search": [
+            "orderNumber",
+            "customer",
+            "shipToName"
+          ],
+          "dateField": "placedAt"
+        },
+        "detail": {
+          "include": {
+            "lines": [
+              "imageUrl",
+              "productName",
+              "variantName",
+              "sku",
+              "quantity",
+              "unitPriceCents",
+              "lineTotalCents",
+              "returnedQty",
+              "variant"
+            ],
+            "payments": [
+              "paymentNumber",
+              "method",
+              "amountCents",
+              "refundedCents",
+              "attempts",
+              "cardBrand",
+              "cardLast4",
+              "failureReason",
+              "capturedAt",
+              "state"
+            ],
+            "shipments": [
+              "shipmentNumber",
+              "carrier",
+              "trackingNumber",
+              "shippedAt",
+              "deliveredAt",
+              "state"
+            ],
+            "returns": [
+              "rmaNumber",
+              "reason",
+              "unitCount",
+              "refundCents",
+              "state"
+            ],
+            "shippingMethod": [
+              "name",
+              "etaMinDays",
+              "etaMaxDays"
+            ]
+          }
+        },
+        "invariants": [
+          {
+            "on": [
+              "update"
+            ],
+            "test": {
+              "$row.state": [
+                "PENDING_PAYMENT",
+                "PAID",
+                "PROCESSING"
+              ]
+            },
+            "message": "The delivery address is locked once the order has shipped"
+          }
+        ]
+      },
+      {
+        "model": "OrderLine",
+        "label": [
+          "productName",
+          "variantName"
+        ],
+        "fields": {
+          "order": {
+            "relation": "Order",
+            "onDelete": "Cascade",
+            "inverse": "lines"
+          },
+          "variant": {
+            "relation": "ProductVariant",
+            "onDelete": "Restrict",
+            "inverse": "orderLines"
+          },
+          "productName": "string",
+          "variantName": "string",
+          "sku": "string",
+          "quantity": "int",
+          "unitPriceCents": "money",
+          "lineTotalCents": "money",
+          "returnedQty": "int=0",
+          "imageUrl": "string?"
+        },
+        "system": [
+          "order",
+          "variant",
+          "productName",
+          "variantName",
+          "sku",
+          "quantity",
+          "unitPriceCents",
+          "lineTotalCents",
+          "returnedQty",
+          "imageUrl"
+        ],
+        "api": {
+          "list": "@OPS",
+          "detail": "@OPS"
+        },
+        "ui": {
+          "list": [
+            "imageUrl",
+            "order",
+            "sku",
+            "productName",
+            "variantName",
+            "quantity",
+            "lineTotalCents",
+            "returnedQty"
+          ],
+          "search": [
+            "sku",
+            "productName"
+          ]
+        }
+      },
+      {
+        "model": "Payment",
+        "audit": true,
+        "label": [
+          "paymentNumber"
+        ],
+        "numbering": {
+          "field": "paymentNumber",
+          "prefix": "PAY-",
+          "pad": 6,
+          "start": 1
+        },
+        "fields": {
+          "paymentNumber": "string!unique",
+          "order": {
+            "relation": "Order",
+            "onDelete": "Restrict",
+            "inverse": "payments"
+          },
+          "customer": {
+            "relation": "Customer",
+            "onDelete": "Restrict",
+            "inverse": "payments"
+          },
+          "method": {
+            "values": [
+              "CARD",
+              "COD"
+            ]
+          },
+          "amountCents": "money",
+          "refundedCents": "money=0",
+          "attempts": "int=0",
+          "reference": "string?",
+          "cardBrand": "string?",
+          "cardLast4": "string?",
+          "failureReason": "string?",
+          "capturedAt": "datetime?"
+        },
+        "system": [
+          "paymentNumber",
+          "order",
+          "customer",
+          "method",
+          "amountCents",
+          "refundedCents",
+          "attempts",
+          "reference",
+          "cardBrand",
+          "cardLast4",
+          "failureReason",
+          "capturedAt"
+        ],
+        "api": {
+          "list": "CUSTOMER|@OPS",
+          "detail": "CUSTOMER|@OPS"
+        },
+        "ui": {
+          "list": [
+            "paymentNumber",
+            "order",
+            "customer",
+            "method",
+            "amountCents",
+            "refundedCents",
+            "attempts",
+            "capturedAt"
+          ],
+          "search": [
+            "paymentNumber",
+            "order"
+          ]
+        },
+        "detail": {
+          "include": {
+            "refunds": [
+              "refundNumber",
+              "amountCents",
+              "reason",
+              "issuedAt"
+            ]
+          }
+        }
+      },
+      {
+        "model": "Refund",
+        "audit": true,
+        "label": [
+          "refundNumber"
+        ],
+        "numbering": {
+          "field": "refundNumber",
+          "prefix": "RF-",
+          "pad": 6,
+          "start": 1
+        },
+        "fields": {
+          "refundNumber": "string!unique",
+          "payment": {
+            "relation": "Payment",
+            "onDelete": "Cascade",
+            "inverse": "refunds"
+          },
+          "returnRequest": {
+            "relation": "ReturnRequest",
+            "onDelete": "SetNull",
+            "optional": true,
+            "inverse": "refunds"
+          },
+          "amountCents": "money",
+          "reason": {
+            "values": [
+              "CANCELLATION",
+              "RETURN",
+              "GOODWILL"
+            ]
+          },
+          "issuedAt": "datetime"
+        },
+        "system": [
+          "refundNumber",
+          "payment",
+          "returnRequest",
+          "amountCents",
+          "reason",
+          "issuedAt"
+        ],
+        "api": {
+          "list": "SUPPORT|ADMIN",
+          "detail": "SUPPORT|ADMIN"
+        },
+        "ui": {
+          "list": [
+            "refundNumber",
+            "payment",
+            "returnRequest",
+            "amountCents",
+            "reason",
+            "issuedAt"
+          ],
+          "search": [
+            "refundNumber"
+          ],
+          "dateField": "issuedAt"
+        }
+      },
+      {
+        "model": "Shipment",
+        "audit": true,
+        "label": [
+          "shipmentNumber"
+        ],
+        "numbering": {
+          "field": "shipmentNumber",
+          "prefix": "SHP-",
+          "pad": 6,
+          "start": 1
+        },
+        "fields": {
+          "shipmentNumber": "string!unique",
+          "order": {
+            "relation": "Order",
+            "onDelete": "Restrict",
+            "inverse": "shipments"
+          },
+          "carrier": {
+            "values": [
+              "UPS",
+              "FEDEX",
+              "USPS",
+              "DHL",
+              "OTHER"
+            ]
+          },
+          "trackingNumber": "string",
+          "shippedAt": "datetime?",
+          "deliveredAt": "datetime?"
+        },
+        "system": [
+          "shipmentNumber",
+          "order",
+          "shippedAt",
+          "deliveredAt"
+        ],
+        "api": {
+          "list": "@OPS",
+          "detail": "@OPS",
+          "update": "FULFILLMENT|ADMIN"
+        },
+        "ui": {
+          "list": [
+            "shipmentNumber",
+            "order",
+            "carrier",
+            "trackingNumber",
+            "shippedAt",
+            "deliveredAt"
+          ],
+          "form": [
+            "carrier",
+            "trackingNumber"
+          ],
+          "search": [
+            "shipmentNumber",
+            "trackingNumber",
+            "order"
+          ]
+        },
+        "invariants": [
+          {
+            "on": [
+              "update"
+            ],
+            "test": {
+              "$row.state": "LABEL_CREATED"
+            },
+            "message": "A shipment can't be edited once it has been dispatched"
+          }
+        ]
+      },
+      {
+        "model": "ReturnRequest",
+        "audit": true,
+        "label": [
+          "rmaNumber"
+        ],
+        "numbering": {
+          "field": "rmaNumber",
+          "prefix": "RMA-",
+          "pad": 6,
+          "start": 1
+        },
+        "fields": {
+          "rmaNumber": "string!unique",
+          "order": {
+            "relation": "Order",
+            "onDelete": "Restrict",
+            "inverse": "returns"
+          },
+          "customer": {
+            "relation": "Customer",
+            "onDelete": "Restrict",
+            "inverse": "returns"
+          },
+          "reason": {
+            "values": [
+              "DAMAGED",
+              "DEFECTIVE",
+              "WRONG_ITEM",
+              "NOT_AS_DESCRIBED",
+              "NO_LONGER_NEEDED",
+              "OTHER"
+            ]
+          },
+          "comment": "text?",
+          "refundCents": "money=0",
+          "unitCount": "int=0",
+          "restocked": "boolean=false",
+          "decidedAt": "datetime?",
+          "receivedAt": "datetime?",
+          "refundedAt": "datetime?"
+        },
+        "system": [
+          "rmaNumber",
+          "order",
+          "customer",
+          "reason",
+          "comment",
+          "refundCents",
+          "unitCount",
+          "restocked",
+          "decidedAt",
+          "receivedAt",
+          "refundedAt"
+        ],
+        "api": {
+          "list": "CUSTOMER|@OPS",
+          "detail": "CUSTOMER|@OPS"
+        },
+        "ui": {
+          "list": [
+            "rmaNumber",
+            "order",
+            "customer",
+            "reason",
+            "unitCount",
+            "refundCents",
+            "createdAt"
+          ],
+          "search": [
+            "rmaNumber",
+            "order",
+            "customer"
+          ]
+        },
+        "detail": {
+          "include": {
+            "lines": [
+              "summary",
+              "quantity",
+              "amountCents"
+            ],
+            "refunds": [
+              "refundNumber",
+              "amountCents",
+              "reason",
+              "issuedAt"
+            ]
+          }
+        }
+      },
+      {
+        "model": "ReturnLine",
+        "label": [
+          "summary"
+        ],
+        "fields": {
+          "returnRequest": {
+            "relation": "ReturnRequest",
+            "onDelete": "Cascade",
+            "inverse": "lines"
+          },
+          "orderLine": {
+            "relation": "OrderLine",
+            "onDelete": "Restrict",
+            "inverse": "returnLines"
+          },
+          "quantity": "int",
+          "amountCents": "money",
+          "summary": "string"
+        },
+        "system": [
+          "returnRequest",
+          "orderLine",
+          "quantity",
+          "amountCents",
+          "summary"
+        ],
+        "api": {
+          "list": "@OPS",
+          "detail": "@OPS"
+        },
+        "ui": {
+          "list": [
+            "returnRequest",
+            "summary",
+            "quantity",
+            "amountCents"
+          ]
+        }
+      },
+      {
+        "model": "ProductReview",
+        "audit": true,
+        "label": [
+          "title"
+        ],
+        "fields": {
+          "product": {
+            "relation": "Product",
+            "onDelete": "Cascade",
+            "inverse": "reviews"
+          },
+          "customer": {
+            "relation": "Customer",
+            "onDelete": "Cascade",
+            "inverse": "reviews"
+          },
+          "rating": "int",
+          "title": "string",
+          "body": "text",
+          "authorName": "string",
+          "isVerifiedPurchase": "boolean=false",
+          "submittedAt": "datetime",
+          "moderatedAt": "datetime?"
+        },
+        "system": [
+          "product",
+          "customer",
+          "rating",
+          "title",
+          "body",
+          "authorName",
+          "isVerifiedPurchase",
+          "submittedAt",
+          "moderatedAt"
+        ],
+        "unique": [
+          [
+            "product",
+            "customer"
+          ]
+        ],
+        "api": {
+          "list": "CUSTOMER|SUPPORT|@CATALOG",
+          "detail": "CUSTOMER|SUPPORT|@CATALOG",
+          "delete": "CUSTOMER|ADMIN"
+        },
+        "ui": {
+          "list": [
+            "title",
+            "product",
+            "customer",
+            "rating",
+            "submittedAt"
+          ],
+          "search": [
+            "title",
+            "product",
+            "customer"
+          ],
+          "dateField": "submittedAt",
+          "public": [
+            "product",
+            "rating",
+            "title",
+            "body",
+            "authorName",
+            "isVerifiedPurchase",
+            "submittedAt"
+          ]
+        },
+        "publicWhere": {
+          "state": "PUBLISHED"
+        },
+        "hooks": {
+          "afterDelete": [
+            {
+              "use": "rateProduct"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {
+      "preset": "default",
+      "font": "jost",
+      "mode": "light"
+    },
+    "brand": {
+      "name": "NORDE",
+      "tagline": "Objects for a quieter life"
+    },
+    "auth": {
+      "signInPage": "login",
+      "registerPage": "register",
+      "landing": {
+        "CUSTOMER": "account-home",
+        "@STAFF": "admin-dashboard",
+        "*": "home"
+      },
+      "demoAccounts": [
+        {
+          "label": "Client · Alice",
+          "email": "alice@example.com",
+          "password": "customer123",
+          "icon": "ShoppingBag",
+          "description": "Orders, returns and reviews"
+        },
+        {
+          "label": "Admin",
+          "email": "admin@norde.dev",
+          "password": "admin123",
+          "icon": "ShieldCheck",
+          "description": "The whole studio"
+        },
+        {
+          "label": "Catalog manager",
+          "email": "catalog@norde.dev",
+          "password": "catalog123",
+          "icon": "Package",
+          "description": "Pieces, stock and offers"
+        },
+        {
+          "label": "Fulfillment",
+          "email": "fulfillment@norde.dev",
+          "password": "fulfill123",
+          "icon": "Truck",
+          "description": "Packing and dispatch"
+        },
+        {
+          "label": "Support",
+          "email": "support@norde.dev",
+          "password": "support123",
+          "icon": "Headset",
+          "description": "Client care and refunds"
+        }
+      ]
+    },
+    "surfaces": {
+      "shop": {
+        "layout": "storefront",
+        "access": "public",
+        "basePath": "/",
+        "home": "home"
+      },
+      "account": {
+        "layout": "account",
+        "access": "CUSTOMER",
+        "basePath": "/account",
+        "home": "account-home",
+        "menu": "account"
+      },
+      "admin": {
+        "layout": "console",
+        "access": "@STAFF",
+        "basePath": "/admin",
+        "home": "admin-dashboard",
+        "menu": "admin"
+      }
+    },
+    "navbar": {
+      "links": [
+        {
+          "label": "New in",
+          "page": "catalog"
+        },
+        {
+          "label": "The edit",
+          "page": "catalog",
+          "query": {
+            "featured": "true"
+          }
+        },
+        {
+          "label": "About",
+          "page": "about"
+        }
+      ],
+      "categories": {
+        "entity": "Category",
+        "title": "name",
+        "link": {
+          "page": "category",
+          "param": {
+            "slug": "slug"
+          }
+        },
+        "sort": "sortOrder:asc",
+        "label": "Shop",
+        "image": "imageUrl"
+      },
+      "search": {
+        "page": "catalog",
+        "param": "q",
+        "placeholder": "Search objects…"
+      },
+      "cart": {
+        "page": "cart"
+      },
+      "notifications": {
+        "roles": "CUSTOMER",
+        "page": "account-notifications"
+      },
+      "account": {
+        "signedOut": [
+          {
+            "label": "Sign in",
+            "page": "login"
+          },
+          {
+            "label": "Join",
+            "page": "register"
+          }
+        ],
+        "byRole": {
+          "CUSTOMER": [
+            {
+              "label": "My account",
+              "page": "account-home"
+            },
+            {
+              "label": "Orders",
+              "page": "account-orders"
+            },
+            {
+              "label": "Returns",
+              "page": "account-returns"
+            }
+          ],
+          "@STAFF": [
+            {
+              "label": "Studio",
+              "page": "admin-dashboard"
+            }
+          ]
+        }
+      },
+      "announcement": {
+        "text": "Complimentary delivery on orders over $75 · Returns within 30 days"
+      }
+    },
+    "footer": {
+      "note": "Demo store — payments are simulated. Card 4242 4242 4242 4242 succeeds; 4000 0000 0000 0002 is declined.",
+      "about": "NORDE gathers well-made objects for the home, the desk and the outdoors — chosen to be used daily and kept for years.",
+      "columns": [
+        {
+          "title": "Shop",
+          "links": [
+            {
+              "label": "New in",
+              "page": "catalog"
+            },
+            {
+              "label": "The edit",
+              "page": "catalog",
+              "query": {
+                "featured": "true"
+              }
+            },
+            {
+              "label": "Your bag",
+              "page": "cart"
+            }
+          ]
+        },
+        {
+          "title": "Client care",
+          "links": [
+            {
+              "label": "Orders",
+              "page": "account-orders"
+            },
+            {
+              "label": "Returns",
+              "page": "account-returns"
+            },
+            {
+              "label": "Addresses",
+              "page": "account-addresses"
+            }
+          ]
+        },
+        {
+          "title": "NORDE",
+          "links": [
+            {
+              "label": "About",
+              "page": "about"
+            },
+            {
+              "label": "Sign in",
+              "page": "login"
+            },
+            {
+              "label": "Join",
+              "page": "register"
+            }
+          ]
+        }
+      ],
+      "social": [
+        {
+          "network": "instagram",
+          "href": "https://instagram.com"
+        },
+        {
+          "network": "facebook",
+          "href": "https://facebook.com"
+        },
+        {
+          "network": "x",
+          "href": "https://x.com"
+        }
+      ],
+      "payments": [
+        "visa",
+        "mastercard",
+        "amex",
+        "paypal",
+        "applepay"
+      ]
+    },
+    "menus": {
+      "account": [
+        {
+          "label": "My account",
+          "items": [
+            {
+              "label": "Overview",
+              "page": "account-home",
+              "icon": "User"
+            },
+            {
+              "label": "Orders",
+              "page": "account-orders",
+              "icon": "Package"
+            },
+            {
+              "label": "Returns",
+              "page": "account-returns",
+              "icon": "Undo2"
+            },
+            {
+              "label": "Addresses",
+              "page": "account-addresses",
+              "icon": "MapPin"
+            },
+            {
+              "label": "Reviews",
+              "page": "account-reviews",
+              "icon": "Star"
+            },
+            {
+              "label": "Profile",
+              "page": "account-profile",
+              "icon": "Settings"
+            },
+            {
+              "label": "Notifications",
+              "page": "account-notifications",
+              "icon": "Bell"
+            }
+          ]
+        }
+      ],
+      "admin": [
+        {
+          "label": "Overview",
+          "items": [
+            {
+              "label": "Dashboard",
+              "page": "admin-dashboard",
+              "icon": "LayoutDashboard"
+            },
+            {
+              "label": "Notifications",
+              "page": "admin-notifications",
+              "icon": "Bell"
+            }
+          ]
+        },
+        {
+          "label": "Sales",
+          "roles": "@OPS",
+          "items": [
+            {
+              "label": "Orders",
+              "page": "admin-orders",
+              "icon": "ShoppingCart",
+              "badge": {
+                "entity": "Order",
+                "states": [
+                  "PAID"
+                ]
+              }
+            },
+            {
+              "label": "Payments",
+              "page": "admin-payments",
+              "icon": "CreditCard",
+              "badge": {
+                "entity": "Payment",
+                "states": [
+                  "FAILED"
+                ]
+              }
+            },
+            {
+              "label": "Returns",
+              "page": "admin-returns",
+              "icon": "Undo2",
+              "badge": {
+                "entity": "ReturnRequest",
+                "states": [
+                  "REQUESTED",
+                  "RECEIVED"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "label": "Fulfillment",
+          "roles": "FULFILLMENT|ADMIN",
+          "items": [
+            {
+              "label": "Work queue",
+              "page": "admin-fulfillment",
+              "icon": "PackageCheck",
+              "badge": {
+                "entity": "Order",
+                "states": [
+                  "PAID",
+                  "PROCESSING"
+                ]
+              }
+            },
+            {
+              "label": "Shipments",
+              "page": "admin-shipments",
+              "icon": "Truck",
+              "badge": {
+                "entity": "Shipment",
+                "states": [
+                  "EXCEPTION"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "label": "Catalog",
+          "roles": "@CATALOG|FULFILLMENT|SUPPORT",
+          "items": [
+            {
+              "label": "Products",
+              "page": "admin-products",
+              "icon": "Boxes",
+              "roles": "@CATALOG"
+            },
+            {
+              "label": "Inventory",
+              "page": "admin-inventory",
+              "icon": "Warehouse",
+              "roles": "@CATALOG|FULFILLMENT"
+            },
+            {
+              "label": "Stock movements",
+              "page": "admin-movements",
+              "icon": "ArrowLeftRight",
+              "roles": "@CATALOG|FULFILLMENT"
+            },
+            {
+              "label": "Categories",
+              "page": "admin-categories",
+              "icon": "FolderTree",
+              "roles": "@CATALOG"
+            },
+            {
+              "label": "Brands",
+              "page": "admin-brands",
+              "icon": "Tag",
+              "roles": "@CATALOG"
+            },
+            {
+              "label": "Coupons",
+              "page": "admin-coupons",
+              "icon": "TicketPercent",
+              "roles": "@CATALOG|SUPPORT"
+            }
+          ]
+        },
+        {
+          "label": "Customers",
+          "roles": "@OPS|CATALOG_MANAGER",
+          "items": [
+            {
+              "label": "Customers",
+              "page": "admin-customers",
+              "icon": "Users",
+              "roles": "@OPS"
+            },
+            {
+              "label": "Reviews",
+              "page": "admin-reviews",
+              "icon": "Star",
+              "roles": "SUPPORT|@CATALOG",
+              "badge": {
+                "entity": "ProductReview",
+                "states": [
+                  "PENDING"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "label": "Settings",
+          "roles": "ADMIN",
+          "items": [
+            {
+              "label": "Shipping methods",
+              "page": "admin-shipping",
+              "icon": "Truck"
+            },
+            {
+              "label": "Workflows",
+              "page": "admin-workflows",
+              "icon": "Workflow"
+            },
+            {
+              "label": "Data model",
+              "page": "admin-data-model",
+              "icon": "Database"
+            },
+            {
+              "label": "Staff accounts",
+              "page": "admin-staff",
+              "icon": "UserCog"
+            }
+          ]
+        }
+      ]
+    },
+    "blocks": {
+      "product-grid-card": {
+        "type": "productGrid",
+        "entity": "Product",
+        "card": {
+          "title": "name",
+          "price": "fromPriceCents",
+          "image": "imageUrl",
+          "rating": {
+            "avg": "ratingAvg",
+            "count": "ratingCount",
+            "scale": 10
+          },
+          "badge": {
+            "field": "isFeatured",
+            "text": "Featured"
+          }
+        },
+        "link": {
+          "page": "product",
+          "param": {
+            "slug": "slug"
+          }
+        },
+        "limit": 8
+      }
+    },
+    "pages": [
+      {
+        "id": "home",
+        "surface": "shop",
+        "path": "/",
+        "title": "ShopCart — good things, delivered",
+        "content": [
+          {
+            "type": "hero",
+            "variant": "overlay",
+            "align": "center",
+            "eyebrow": "The autumn edit",
+            "heading": "Objects for a quieter life",
+            "subheading": "Considered audio, home and outdoor pieces — chosen to be used every day and kept for years.",
+            "imageUrl": "https://images.unsplash.com/photo-1631679706909-1844bbd07221?auto=format&fit=crop&w=2000&q=80",
+            "cta": {
+              "label": "Shop the edit",
+              "page": "catalog",
+              "query": {
+                "featured": "true"
+              },
+              "style": "link"
+            },
+            "secondaryCta": {
+              "label": "New in",
+              "page": "catalog",
+              "style": "link"
+            }
+          },
+          {
+            "type": "productGrid",
+            "entity": "Product",
+            "card": {
+              "title": "name",
+              "price": "fromPriceCents",
+              "image": "imageUrl",
+              "brand": "brand",
+              "sale": true,
+              "new": {
+                "field": "publishedAt",
+                "days": 21
+              },
+              "compareAt": "fromCompareAtCents"
+            },
+            "link": {
+              "page": "product",
+              "param": {
+                "slug": "slug"
+              }
+            },
+            "eyebrow": "Curated",
+            "title": "The edit",
+            "description": "A short list of the pieces we reach for most.",
+            "filter": {
+              "isFeatured": true
+            },
+            "limit": 4
+          },
+          {
+            "type": "promo",
+            "eyebrow": "Home & kitchen",
+            "heading": "Slow mornings, done well",
+            "text": "A grinder that keeps its edge, a brewer that takes its time, a mug that warms the hands. The quiet ritual, made better.",
+            "image": "https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=1400&q=80",
+            "tone": "light",
+            "cta": {
+              "label": "Explore home & kitchen",
+              "page": "category",
+              "params": {
+                "slug": "home-kitchen"
+              },
+              "style": "link"
+            }
+          },
+          {
+            "type": "categoryTiles",
+            "entity": "Category",
+            "titleField": "name",
+            "imageField": "imageUrl",
+            "link": {
+              "page": "category",
+              "param": {
+                "slug": "slug"
+              }
+            },
+            "sort": "sortOrder:asc",
+            "eyebrow": "Collections",
+            "title": "Shop by collection",
+            "style": "caption",
+            "aspect": "portrait",
+            "columns": 4
+          },
+          {
+            "type": "productGrid",
+            "entity": "Product",
+            "card": {
+              "title": "name",
+              "price": "fromPriceCents",
+              "image": "imageUrl",
+              "brand": "brand",
+              "sale": true,
+              "new": {
+                "field": "publishedAt",
+                "days": 21
+              },
+              "compareAt": "fromCompareAtCents"
+            },
+            "link": {
+              "page": "product",
+              "param": {
+                "slug": "slug"
+              }
+            },
+            "eyebrow": "Just arrived",
+            "title": "New in",
+            "description": "The latest additions to the shelves.",
+            "sort": "publishedAt:desc",
+            "limit": 4
+          },
+          {
+            "type": "testimonials",
+            "style": "quote",
+            "eyebrow": "From our clients",
+            "entity": "ProductReview",
+            "quote": "body",
+            "author": "authorName",
+            "rating": {
+              "field": "rating"
+            },
+            "product": {
+              "field": "product",
+              "title": "name",
+              "link": {
+                "page": "product",
+                "param": {
+                  "slug": "slug"
+                }
+              }
+            },
+            "sort": "submittedAt:desc",
+            "limit": 1
+          },
+          {
+            "type": "brandStrip",
+            "title": "Makers we carry",
+            "entity": "Brand",
+            "name": "name"
+          },
+          {
+            "type": "cta",
+            "tone": "dark",
+            "eyebrow": "Membership",
+            "heading": "Join NORDE",
+            "text": "Members hear about new pieces first and receive 10% off their first order with code WELCOME10.",
+            "primary": {
+              "label": "Join NORDE",
+              "page": "register"
+            },
+            "secondary": {
+              "label": "Sign in",
+              "page": "login",
+              "style": "link"
+            },
+            "image": "https://images.unsplash.com/photo-1540932239986-30128078f3c5?auto=format&fit=crop&w=1000&q=80"
+          }
+        ],
+        "layout": "full"
+      },
+      {
+        "id": "catalog",
+        "surface": "shop",
+        "path": "/shop",
+        "title": "Shop",
+        "content": [
+          {
+            "type": "productGrid",
+            "entity": "Product",
+            "card": {
+              "title": "name",
+              "price": "fromPriceCents",
+              "image": "imageUrl",
+              "brand": "brand",
+              "sale": true,
+              "new": {
+                "field": "publishedAt",
+                "days": 21
+              },
+              "compareAt": "fromCompareAtCents"
+            },
+            "link": {
+              "page": "product",
+              "param": {
+                "slug": "slug"
+              }
+            },
+            "filter": {
+              "isFeatured": "$query.featured"
+            },
+            "search": true,
+            "facets": [
+              "category",
+              "brand"
+            ],
+            "sortOptions": [
+              {
+                "label": "Newest",
+                "value": "publishedAt:desc"
+              },
+              {
+                "label": "Price: low to high",
+                "value": "fromPriceCents:asc"
+              },
+              {
+                "label": "Price: high to low",
+                "value": "fromPriceCents:desc"
+              },
+              {
+                "label": "Top rated",
+                "value": "ratingAvg:desc"
+              },
+              {
+                "label": "Name",
+                "value": "name:asc"
+              }
+            ],
+            "sort": "publishedAt:desc",
+            "pageSize": 12
+          }
+        ],
+        "header": {
+          "eyebrow": "Collections",
+          "subtitle": "Everyday objects, considered — complimentary delivery over $75."
+        }
+      },
+      {
+        "id": "category",
+        "surface": "shop",
+        "path": "/shop/[slug]",
+        "title": "{$page.category.name}",
+        "load": {
+          "category": {
+            "entity": "Category",
+            "source": "public",
+            "by": {
+              "slug": "$param.slug"
+            }
+          }
+        },
+        "content": [
+          {
+            "type": "hero",
+            "variant": "compact",
+            "eyebrow": "Collection",
+            "heading": "{$page.category.name}",
+            "subheading": "{$page.category.description}",
+            "imageUrl": "{$page.category.imageUrl}",
+            "align": "center"
+          },
+          {
+            "type": "productGrid",
+            "entity": "Product",
+            "card": {
+              "title": "name",
+              "price": "fromPriceCents",
+              "image": "imageUrl",
+              "brand": "brand",
+              "sale": true,
+              "new": {
+                "field": "publishedAt",
+                "days": 21
+              },
+              "compareAt": "fromCompareAtCents"
+            },
+            "link": {
+              "page": "product",
+              "param": {
+                "slug": "slug"
+              }
+            },
+            "filter": {
+              "category": "$page.category.id"
+            },
+            "facets": [
+              "brand"
+            ],
+            "sortOptions": [
+              {
+                "label": "Newest",
+                "value": "publishedAt:desc"
+              },
+              {
+                "label": "Price: low to high",
+                "value": "fromPriceCents:asc"
+              },
+              {
+                "label": "Price: high to low",
+                "value": "fromPriceCents:desc"
+              }
+            ],
+            "pageSize": 12
+          }
+        ]
+      },
+      {
+        "id": "product",
+        "surface": "shop",
+        "path": "/product/[slug]",
+        "title": "{$page.product.name}",
+        "load": {
+          "product": {
+            "entity": "Product",
+            "source": "public",
+            "by": {
+              "slug": "$param.slug"
+            }
+          }
+        },
+        "content": [
+          {
+            "type": "productDetail",
+            "record": "product",
+            "title": "name",
+            "description": "description",
+            "highlights": "highlights",
+            "image": "imageUrl",
+            "brand": "brand",
+            "category": {
+              "field": "category",
+              "link": {
+                "page": "category",
+                "param": {
+                  "slug": "slug"
+                }
+              }
+            },
+            "rating": {
+              "avg": "ratingAvg",
+              "count": "ratingCount",
+              "scale": 10
+            },
+            "variants": {
+              "from": "variants",
+              "label": "name",
+              "price": "priceCents",
+              "compareAt": "compareAtCents",
+              "stock": "stockOnHand",
+              "image": "imageUrl",
+              "options": [
+                "optionColor",
+                "optionSize"
+              ],
+              "maxQty": 10,
+              "swatches": {
+                "Black": "#18181b",
+                "White": "#f4f4f5",
+                "Silver": "#c4c8cf",
+                "Blue": "#2563eb",
+                "Red": "#dc2626",
+                "Teal": "#0d9488",
+                "Steel": "#a1a1aa",
+                "Green": "#3f6b4b",
+                "Grey": "#71717a",
+                "Navy": "#1e3a5f",
+                "Graphite": "#3f3f46",
+                "Stainless": "#a8a29e",
+                "Forest": "#2f5d3a"
+              }
+            },
+            "cart": "cart",
+            "gallery": {
+              "from": "images",
+              "url": "url",
+              "alt": "alt"
+            },
+            "breadcrumbs": true,
+            "tabs": true,
+            "perks": [
+              {
+                "icon": "Truck",
+                "title": "Complimentary delivery over $75",
+                "text": "Dispatched within two working days"
+              },
+              {
+                "icon": "RotateCcw",
+                "title": "Returns within 30 days",
+                "text": "Collected from your door, free of charge"
+              },
+              {
+                "icon": "ShieldCheck",
+                "title": "Two-year guarantee",
+                "text": "On every piece we sell"
+              }
+            ],
+            "addLabel": "Add to bag",
+            "buyLabel": "Buy now"
+          },
+          {
+            "type": "reviews",
+            "title": "Reviews",
+            "record": "product",
+            "entity": "ProductReview",
+            "via": "product",
+            "rating": "rating",
+            "heading": "title",
+            "body": "body",
+            "author": "authorName",
+            "date": "submittedAt",
+            "verified": "isVerifiedPurchase",
+            "summary": {
+              "avg": "ratingAvg",
+              "count": "ratingCount",
+              "scale": 10
+            },
+            "write": {
+              "procedure": "submitReview"
+            },
+            "eyebrow": "Notes from clients"
+          },
+          {
+            "type": "productGrid",
+            "title": "Pairs well with",
+            "entity": "Product",
+            "card": {
+              "title": "name",
+              "price": "fromPriceCents",
+              "image": "imageUrl",
+              "brand": "brand",
+              "sale": true,
+              "new": {
+                "field": "publishedAt",
+                "days": 21
+              },
+              "compareAt": "fromCompareAtCents"
+            },
+            "link": {
+              "page": "product",
+              "param": {
+                "slug": "slug"
+              }
+            },
+            "filter": {
+              "category": "$page.product.category.id"
+            },
+            "exclude": "$page.product.id",
+            "limit": 4,
+            "eyebrow": "You may also like"
+          }
+        ],
+        "layout": "full"
+      },
+      {
+        "id": "cart",
+        "surface": "shop",
+        "path": "/bag",
+        "title": "Your bag",
+        "content": [
+          {
+            "type": "cart",
+            "variant": {
+              "entity": "ProductVariant",
+              "label": "name",
+              "price": "priceCents",
+              "stock": "stockOnHand",
+              "image": "imageUrl",
+              "product": {
+                "field": "product",
+                "title": "name",
+                "image": "imageUrl",
+                "link": {
+                  "page": "product",
+                  "param": {
+                    "slug": "slug"
+                  }
+                }
+              }
+            },
+            "checkout": "checkout",
+            "continue": "catalog",
+            "freeShipping": true,
+            "perks": [
+              {
+                "icon": "RotateCcw",
+                "title": "Returns within 30 days",
+                "text": "Collected from your door"
+              },
+              {
+                "icon": "ShieldCheck",
+                "title": "Secure payment",
+                "text": "Encrypted end to end"
+              },
+              {
+                "icon": "Gift",
+                "title": "Gift wrapping",
+                "text": "On request, at checkout"
+              }
+            ],
+            "title": "Your bag"
+          }
+        ]
+      },
+      {
+        "id": "thank-you",
+        "surface": "shop",
+        "path": "/checkout/thank-you/[id]",
+        "title": "Thank you!",
+        "roles": "CUSTOMER",
+        "load": {
+          "order": {
+            "entity": "Order",
+            "by": {
+              "id": "$param.id"
+            }
+          }
+        },
+        "content": [
+          {
+            "type": "hero",
+            "variant": "centered",
+            "icon": "CircleCheckBig",
+            "tone": "success",
+            "heading": "Thank you — your order is confirmed",
+            "subheading": "Order {$page.order.orderNumber} is with our studio. We will write as it makes its way to you.",
+            "cta": {
+              "label": "View your order",
+              "page": "account-order"
+            },
+            "secondaryCta": {
+              "label": "Continue browsing",
+              "page": "catalog",
+              "style": "link"
+            }
+          },
+          {
+            "type": "progress",
+            "title": "Order status",
+            "record": "order",
+            "workflow": "orderFulfillment",
+            "path": [
+              "PENDING_PAYMENT",
+              "PAID",
+              "PROCESSING",
+              "SHIPPED",
+              "DELIVERED"
+            ]
+          },
+          {
+            "type": "related",
+            "title": "Items",
+            "record": "order",
+            "include": "lines",
+            "columns": [
+              "imageUrl",
+              "productName",
+              "variantName",
+              "quantity",
+              "lineTotalCents"
+            ]
+          },
+          {
+            "type": "related",
+            "title": "Payment",
+            "record": "order",
+            "include": "payments",
+            "columns": [
+              "paymentNumber",
+              "method",
+              "amountCents",
+              "state",
+              "cardLast4",
+              "failureReason"
+            ],
+            "rowActions": {
+              "procedures": [
+                "pay"
+              ]
+            }
+          },
+          {
+            "type": "record",
+            "record": "order",
+            "audience": "customer",
+            "header": {
+              "title": "orderNumber",
+              "subtitle": "placedAt",
+              "state": true,
+              "facts": [
+                "totalCents",
+                "paymentMethod",
+                "unitCount"
+              ]
+            },
+            "sections": [
+              {
+                "title": "Totals",
+                "fields": [
+                  "subtotalCents",
+                  "discountCents",
+                  "shippingCents",
+                  "taxCents",
+                  "totalCents",
+                  "paymentMethod"
+                ]
+              }
+            ],
+            "span": 12
+          }
+        ]
+      },
+      {
+        "id": "about",
+        "surface": "shop",
+        "path": "/about",
+        "title": "About NORDE",
+        "layout": "full",
+        "content": [
+          {
+            "type": "hero",
+            "variant": "split",
+            "eyebrow": "About",
+            "heading": "Fewer, better things",
+            "subheading": "NORDE began with a simple idea: buy less, choose well, and keep what you love for longer. Every piece on our shelves is one we would live with ourselves.",
+            "imageUrl": "https://images.unsplash.com/photo-1519710164239-da123dc03ef4?auto=format&fit=crop&w=1400&q=80",
+            "cta": {
+              "label": "Shop the edit",
+              "page": "catalog",
+              "query": {
+                "featured": "true"
+              },
+              "style": "link"
+            }
+          },
+          {
+            "type": "features",
+            "style": "cards",
+            "columns": 3,
+            "eyebrow": "Our principles",
+            "title": "How we choose",
+            "items": [
+              {
+                "icon": "Gem",
+                "title": "Made to last",
+                "text": "We favour honest materials, repairable designs and makers who stand behind their work."
+              },
+              {
+                "icon": "Leaf",
+                "title": "A lighter footprint",
+                "text": "Plastic-free packaging, consolidated shipments and carbon-neutral delivery."
+              },
+              {
+                "icon": "Hand",
+                "title": "Chosen by hand",
+                "text": "Every piece is tested in daily life by our team before it reaches the shelves."
+              }
+            ]
+          },
+          {
+            "type": "promo",
+            "eyebrow": "Delivery & returns",
+            "heading": "Looked after, door to door",
+            "text": "Complimentary delivery on orders over $75, returns collected from your door within 30 days, and a two-year guarantee on everything we sell.",
+            "image": "https://images.unsplash.com/photo-1494438639946-1ebd1d20bf85?auto=format&fit=crop&w=1400&q=80",
+            "align": "right",
+            "tone": "light",
+            "cta": {
+              "label": "Start browsing",
+              "page": "catalog",
+              "style": "link"
+            }
+          },
+          {
+            "type": "cta",
+            "tone": "dark",
+            "eyebrow": "Membership",
+            "heading": "Join NORDE",
+            "text": "New pieces first, and 10% off your first order with code WELCOME10.",
+            "primary": {
+              "label": "Join NORDE",
+              "page": "register"
+            }
+          }
+        ]
+      },
+      {
+        "id": "login",
+        "surface": "shop",
+        "path": "/sign-in",
+        "title": "Sign in",
+        "content": [
+          {
+            "type": "authForm",
+            "mode": "signIn",
+            "heading": "Sign in",
+            "subheading": "Welcome back to NORDE."
+          }
+        ],
+        "layout": "auth",
+        "aside": {
+          "image": "https://images.unsplash.com/photo-1583847268964-b28dc8f51f92?auto=format&fit=crop&w=1400&q=80",
+          "heading": "Welcome back.",
+          "text": "Sign in to follow your orders, arrange returns and keep your details to hand.",
+          "highlights": [
+            {
+              "icon": "Truck",
+              "title": "Complimentary delivery",
+              "text": "On every order over $75"
+            },
+            {
+              "icon": "RotateCcw",
+              "title": "Returns within 30 days",
+              "text": "Collected from your door"
+            },
+            {
+              "icon": "Sparkles",
+              "title": "First to know",
+              "text": "Members see new pieces first"
+            }
+          ],
+          "quote": {
+            "text": "Beautifully packed and quietly perfect. The kind of shop you trust to choose well.",
+            "author": "Ines Laurent",
+            "role": "Client since 2023",
+            "rating": 5
+          }
+        }
+      },
+      {
+        "id": "register",
+        "surface": "shop",
+        "path": "/join",
+        "title": "Join NORDE",
+        "content": [
+          {
+            "type": "authForm",
+            "mode": "register",
+            "registration": "customerSignup",
+            "heading": "Join NORDE",
+            "subheading": "It takes less than a minute."
+          }
+        ],
+        "layout": "auth",
+        "aside": {
+          "image": "https://images.unsplash.com/photo-1586023492125-27b2c045efd7?auto=format&fit=crop&w=1400&q=80",
+          "heading": "Join NORDE.",
+          "text": "An account keeps your orders, addresses and returns in one calm place.",
+          "highlights": [
+            {
+              "icon": "Sparkles",
+              "title": "10% off your first order",
+              "text": "Use code WELCOME10 at checkout"
+            },
+            {
+              "icon": "PackageCheck",
+              "title": "Follow every order",
+              "text": "From our studio to your door"
+            },
+            {
+              "icon": "BadgeCheck",
+              "title": "Honest reviews",
+              "text": "Only clients who bought can review"
+            }
+          ],
+          "quote": {
+            "text": "Every piece I have bought here still earns its place a year later.",
+            "author": "Tomas Berg",
+            "role": "Client since 2024",
+            "rating": 5
+          }
+        }
+      },
+      {
+        "id": "account-home",
+        "surface": "account",
+        "path": "/account",
+        "title": "Hi {$page.me.firstName}",
+        "load": {
+          "me": {
+            "principal": "Customer"
+          }
+        },
+        "content": [
+          {
+            "type": "welcome",
+            "heading": "Welcome back, {$page.me.firstName}",
+            "text": "Here's everything happening with your orders.",
+            "record": "me",
+            "stats": [
+              {
+                "label": "Orders placed",
+                "icon": "ShoppingBag",
+                "entity": "Order",
+                "link": "account-orders"
+              },
+              {
+                "label": "On the way",
+                "icon": "Truck",
+                "entity": "Order",
+                "filter": {
+                  "state": [
+                    "PAID",
+                    "PROCESSING",
+                    "SHIPPED"
+                  ]
+                },
+                "link": "account-orders"
+              },
+              {
+                "label": "Open returns",
+                "icon": "RotateCcw",
+                "entity": "ReturnRequest",
+                "filter": {
+                  "state": [
+                    "REQUESTED",
+                    "APPROVED",
+                    "RECEIVED"
+                  ]
+                },
+                "link": "account-returns"
+              }
+            ]
+          },
+          {
+            "type": "table",
+            "title": "Recent orders",
+            "entity": "Order",
+            "scope": "own",
+            "columns": [
+              "orderNumber",
+              "placedAt",
+              "state",
+              "totalCents"
+            ],
+            "limit": 5,
+            "rowLink": {
+              "page": "account-order"
+            },
+            "empty": "No orders yet — time to go shopping!",
+            "span": 8
+          },
+          {
+            "type": "notifications",
+            "title": "Latest updates",
+            "limit": 5,
+            "span": 4
+          },
+          {
+            "type": "features",
+            "style": "cards",
+            "columns": 4,
+            "items": [
+              {
+                "icon": "Package",
+                "title": "Your orders",
+                "text": "Track, pay and manage",
+                "link": {
+                  "page": "account-orders",
+                  "label": "View orders"
+                }
+              },
+              {
+                "icon": "RotateCcw",
+                "title": "Returns",
+                "text": "Start or follow a return",
+                "link": {
+                  "page": "account-returns",
+                  "label": "View returns"
+                }
+              },
+              {
+                "icon": "MapPin",
+                "title": "Addresses",
+                "text": "Where we deliver",
+                "link": {
+                  "page": "account-addresses",
+                  "label": "Manage"
+                }
+              },
+              {
+                "icon": "UserRound",
+                "title": "Profile",
+                "text": "Your details & preferences",
+                "link": {
+                  "page": "account-profile",
+                  "label": "Edit profile"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "account-orders",
+        "surface": "account",
+        "path": "/account/orders",
+        "title": "Your orders",
+        "content": [
+          {
+            "type": "table",
+            "entity": "Order",
+            "scope": "own",
+            "columns": [
+              "orderNumber",
+              "placedAt",
+              "state",
+              "paymentMethod",
+              "totalCents"
+            ],
+            "rowLink": {
+              "page": "account-order"
+            },
+            "empty": "You haven't placed any orders yet."
+          }
+        ],
+        "header": {
+          "icon": "Package",
+          "subtitle": "Track deliveries, pay outstanding orders and start returns."
+        }
+      },
+      {
+        "id": "account-order",
+        "surface": "account",
+        "path": "/account/orders/[id]",
+        "title": "Order {$page.order.orderNumber}",
+        "load": {
+          "order": {
+            "entity": "Order",
+            "by": {
+              "id": "$param.id"
+            }
+          }
+        },
+        "content": [
+          {
+            "type": "progress",
+            "title": "Order status",
+            "record": "order",
+            "workflow": "orderFulfillment",
+            "path": [
+              "PENDING_PAYMENT",
+              "PAID",
+              "PROCESSING",
+              "SHIPPED",
+              "DELIVERED"
+            ]
+          },
+          {
+            "type": "record",
+            "record": "order",
+            "audience": "customer",
+            "header": {
+              "title": "orderNumber",
+              "subtitle": "placedAt",
+              "state": true,
+              "facts": [
+                "totalCents",
+                "paymentMethod",
+                "unitCount"
+              ]
+            },
+            "sections": [
+              {
+                "title": "Delivery",
+                "fields": [
+                  "shipToName",
+                  "shipToLine1",
+                  "shipToLine2",
+                  "shipToCity",
+                  "shipToRegion",
+                  "shipToPostcode",
+                  "shipToCountry",
+                  "shippingMethod"
+                ]
+              },
+              {
+                "title": "Totals",
+                "fields": [
+                  "subtotalCents",
+                  "couponCode",
+                  "discountCents",
+                  "shippingCents",
+                  "taxCents",
+                  "totalCents",
+                  "paymentMethod"
+                ]
+              }
+            ],
+            "span": 8
+          },
+          {
+            "type": "workflowActions",
+            "title": "Actions",
+            "record": "order",
+            "workflow": "orderFulfillment",
+            "procedures": [
+              "requestReturn"
+            ],
+            "audience": "customer",
+            "span": 4
+          },
+          {
+            "type": "related",
+            "title": "Items",
+            "record": "order",
+            "include": "lines",
+            "columns": [
+              "imageUrl",
+              "productName",
+              "variantName",
+              "quantity",
+              "unitPriceCents",
+              "lineTotalCents",
+              "returnedQty"
+            ]
+          },
+          {
+            "type": "related",
+            "title": "Payment",
+            "record": "order",
+            "include": "payments",
+            "columns": [
+              "paymentNumber",
+              "method",
+              "amountCents",
+              "refundedCents",
+              "state",
+              "cardLast4",
+              "failureReason"
+            ],
+            "rowActions": {
+              "procedures": [
+                "pay"
+              ]
+            },
+            "span": 6
+          },
+          {
+            "type": "related",
+            "title": "Shipment",
+            "record": "order",
+            "include": "shipments",
+            "columns": [
+              "carrier",
+              "trackingNumber",
+              "state",
+              "shippedAt",
+              "deliveredAt"
+            ],
+            "span": 6,
+            "empty": "Not shipped yet."
+          },
+          {
+            "type": "related",
+            "title": "Returns",
+            "record": "order",
+            "include": "returns",
+            "columns": [
+              "rmaNumber",
+              "reason",
+              "unitCount",
+              "refundCents",
+              "state"
+            ],
+            "rowLink": {
+              "page": "account-return"
+            },
+            "empty": "No returns."
+          },
+          {
+            "type": "timeline",
+            "title": "History",
+            "record": "order",
+            "workflow": "orderFulfillment",
+            "audience": "customer",
+            "showNotes": true
+          }
+        ],
+        "header": {
+          "breadcrumbs": true,
+          "subtitle": "Placed {date:$page.order.placedAt}"
+        }
+      },
+      {
+        "id": "account-returns",
+        "surface": "account",
+        "path": "/account/returns",
+        "title": "Your returns",
+        "content": [
+          {
+            "type": "table",
+            "entity": "ReturnRequest",
+            "scope": "own",
+            "columns": [
+              "rmaNumber",
+              "order",
+              "reason",
+              "unitCount",
+              "refundCents",
+              "state",
+              "createdAt"
+            ],
+            "rowLink": {
+              "page": "account-return"
+            },
+            "empty": "No returns. You can request one from a delivered order."
+          }
+        ],
+        "header": {
+          "icon": "RotateCcw",
+          "subtitle": "Follow your returns and refunds."
+        }
+      },
+      {
+        "id": "account-return",
+        "surface": "account",
+        "path": "/account/returns/[id]",
+        "title": "Return {$page.rma.rmaNumber}",
+        "load": {
+          "rma": {
+            "entity": "ReturnRequest",
+            "by": {
+              "id": "$param.id"
+            }
+          }
+        },
+        "content": [
+          {
+            "type": "progress",
+            "title": "Return status",
+            "record": "rma",
+            "workflow": "returnFlow",
+            "path": [
+              "REQUESTED",
+              "APPROVED",
+              "RECEIVED",
+              "REFUNDED"
+            ]
+          },
+          {
+            "type": "record",
+            "record": "rma",
+            "audience": "customer",
+            "header": {
+              "title": "rmaNumber",
+              "subtitle": "createdAt",
+              "state": true
+            },
+            "sections": [
+              {
+                "fields": [
+                  "order",
+                  "reason",
+                  "comment",
+                  "unitCount",
+                  "refundCents"
+                ]
+              }
+            ],
+            "span": 8
+          },
+          {
+            "type": "workflowActions",
+            "title": "Actions",
+            "record": "rma",
+            "workflow": "returnFlow",
+            "audience": "customer",
+            "span": 4
+          },
+          {
+            "type": "related",
+            "title": "Items",
+            "record": "rma",
+            "include": "lines",
+            "columns": [
+              "summary",
+              "quantity",
+              "amountCents"
+            ],
+            "span": 6
+          },
+          {
+            "type": "related",
+            "title": "Refunds",
+            "record": "rma",
+            "include": "refunds",
+            "columns": [
+              "refundNumber",
+              "amountCents",
+              "issuedAt"
+            ],
+            "span": 6,
+            "empty": "No refund yet."
+          },
+          {
+            "type": "timeline",
+            "title": "History",
+            "record": "rma",
+            "workflow": "returnFlow",
+            "audience": "customer",
+            "showNotes": true
+          }
+        ],
+        "header": {
+          "breadcrumbs": true,
+          "subtitle": "Requested {date:$page.rma.createdAt}"
+        }
+      },
+      {
+        "id": "account-addresses",
+        "surface": "account",
+        "path": "/account/addresses",
+        "title": "Addresses",
+        "content": [
+          {
+            "type": "cards",
+            "entity": "Address",
+            "scope": "own",
+            "titleField": "recipient",
+            "fields": [
+              "line1",
+              "line2",
+              "city",
+              "postcode",
+              "country",
+              "phone",
+              "kind",
+              "isDefault"
+            ],
+            "create": true,
+            "edit": true,
+            "remove": true,
+            "empty": "No saved addresses yet.",
+            "iconField": "kind"
+          }
+        ],
+        "header": {
+          "icon": "MapPin",
+          "subtitle": "Saved delivery addresses — set a default for a faster checkout."
+        }
+      },
+      {
+        "id": "account-reviews",
+        "surface": "account",
+        "path": "/account/reviews",
+        "title": "Your reviews",
+        "content": [
+          {
+            "type": "table",
+            "entity": "ProductReview",
+            "scope": "own",
+            "columns": [
+              "product",
+              "rating",
+              "title",
+              "state",
+              "submittedAt"
+            ],
+            "empty": "You haven't written any reviews. Reviews can be written for products you've received."
+          }
+        ],
+        "header": {
+          "icon": "Star",
+          "subtitle": "The reviews you have shared."
+        }
+      },
+      {
+        "id": "account-profile",
+        "surface": "account",
+        "path": "/account/profile",
+        "title": "Profile",
+        "load": {
+          "me": {
+            "principal": "Customer"
+          }
+        },
+        "content": [
+          {
+            "type": "record",
+            "record": "me",
+            "audience": "customer",
+            "header": {
+              "title": "firstName",
+              "subtitle": "email"
+            },
+            "sections": [
+              {
+                "fields": [
+                  "firstName",
+                  "lastName",
+                  "email",
+                  "phone",
+                  "marketingOptIn"
+                ]
+              }
+            ],
+            "span": 6
+          },
+          {
+            "type": "procedureForm",
+            "title": "Edit profile",
+            "procedure": "updateProfile",
+            "record": "me",
+            "submitLabel": "Save profile",
+            "span": 6
+          }
+        ],
+        "header": {
+          "icon": "UserRound",
+          "subtitle": "Your personal details and preferences."
+        }
+      },
+      {
+        "id": "account-notifications",
+        "surface": "account",
+        "path": "/account/notifications",
+        "title": "Notifications",
+        "content": [
+          {
+            "type": "notifications"
+          }
+        ],
+        "header": {
+          "icon": "Bell",
+          "subtitle": "Order updates and account messages."
+        }
+      },
+      {
+        "id": "admin-dashboard",
+        "surface": "admin",
+        "path": "/admin",
+        "title": "Dashboard",
+        "content": [
+          {
+            "type": "kpi",
+            "title": "Orders today",
+            "entity": "Order",
+            "metric": "total",
+            "period": "today",
+            "span": 3,
+            "roles": "@OPS",
+            "link": "admin-orders",
+            "icon": "ShoppingBag",
+            "tone": "primary",
+            "compare": true
+          },
+          {
+            "type": "kpi",
+            "title": "Revenue (30 days)",
+            "entity": "Order",
+            "metric": "sum.totalCents",
+            "period": "30d",
+            "filter": {
+              "state": [
+                "PAID",
+                "PROCESSING",
+                "SHIPPED",
+                "DELIVERED",
+                "COMPLETED"
+              ]
+            },
+            "format": "money",
+            "span": 3,
+            "roles": "@OPS",
+            "icon": "DollarSign",
+            "tone": "success",
+            "compare": true
+          },
+          {
+            "type": "kpi",
+            "title": "Ready to process",
+            "entity": "Order",
+            "metric": "by.state.PAID",
+            "span": 3,
+            "roles": "@OPS",
+            "link": "admin-fulfillment",
+            "icon": "PackageOpen",
+            "tone": "warning"
+          },
+          {
+            "type": "kpi",
+            "title": "Returns to review",
+            "entity": "ReturnRequest",
+            "metric": "by.state.REQUESTED",
+            "span": 3,
+            "roles": "@OPS",
+            "link": "admin-returns",
+            "icon": "RotateCcw",
+            "tone": "info"
+          },
+          {
+            "type": "stats",
+            "title": "Order pipeline",
+            "workflow": "orderFulfillment",
+            "roles": "ADMIN"
+          },
+          {
+            "type": "chart",
+            "title": "Orders by status (30 days)",
+            "entity": "Order",
+            "metric": "by.state",
+            "kind": "donut",
+            "period": "30d",
+            "span": 6,
+            "roles": "@OPS"
+          },
+          {
+            "type": "chart",
+            "title": "Payment methods (30 days)",
+            "entity": "Order",
+            "metric": "by.paymentMethod",
+            "kind": "bar",
+            "period": "30d",
+            "span": 6,
+            "roles": "@OPS"
+          },
+          {
+            "type": "queue",
+            "title": "Ready to process",
+            "entity": "Order",
+            "filter": {
+              "state": [
+                "PAID"
+              ]
+            },
+            "titleField": "orderNumber",
+            "fields": [
+              "customer",
+              "totalCents",
+              "placedAt"
+            ],
+            "actions": true,
+            "rowLink": {
+              "page": "admin-order"
+            },
+            "span": 6,
+            "roles": "FULFILLMENT|ADMIN",
+            "empty": "Nothing waiting."
+          },
+          {
+            "type": "queue",
+            "title": "Returns awaiting a decision",
+            "entity": "ReturnRequest",
+            "filter": {
+              "state": [
+                "REQUESTED"
+              ]
+            },
+            "titleField": "rmaNumber",
+            "fields": [
+              "order",
+              "reason",
+              "refundCents"
+            ],
+            "actions": true,
+            "rowLink": {
+              "page": "admin-return"
+            },
+            "span": 6,
+            "roles": "SUPPORT|ADMIN",
+            "empty": "No returns waiting."
+          },
+          {
+            "type": "kpi",
+            "title": "Live products",
+            "entity": "Product",
+            "metric": "by.state.ACTIVE",
+            "span": 6,
+            "roles": "@CATALOG",
+            "icon": "Package",
+            "tone": "success"
+          },
+          {
+            "type": "kpi",
+            "title": "Draft products",
+            "entity": "Product",
+            "metric": "by.state.DRAFT",
+            "span": 6,
+            "roles": "@CATALOG",
+            "icon": "PencilLine",
+            "tone": "muted"
+          },
+          {
+            "type": "queue",
+            "title": "Reviews to moderate",
+            "entity": "ProductReview",
+            "filter": {
+              "state": [
+                "PENDING"
+              ]
+            },
+            "titleField": "title",
+            "fields": [
+              "product",
+              "rating",
+              "customer"
+            ],
+            "actions": true,
+            "span": 6,
+            "roles": "SUPPORT|@CATALOG",
+            "empty": "All caught up."
+          },
+          {
+            "type": "table",
+            "title": "Lowest stock",
+            "entity": "ProductVariant",
+            "columns": [
+              "sku",
+              "name",
+              "stockOnHand",
+              "reorderPoint"
+            ],
+            "sort": "stockOnHand:asc",
+            "limit": 8,
+            "rowActions": {
+              "procedures": [
+                "receiveStock"
+              ]
+            },
+            "rowLink": {
+              "page": "admin-variant"
+            },
+            "span": 6,
+            "roles": "@CATALOG|FULFILLMENT"
+          }
+        ],
+        "header": {
+          "eyebrow": "Studio",
+          "subtitle": "Here's what's happening at NORDE today.",
+          "actions": [
+            {
+              "label": "View orders",
+              "page": "admin-orders",
+              "icon": "ShoppingBag"
+            },
+            {
+              "label": "Inventory",
+              "page": "admin-inventory",
+              "icon": "Boxes",
+              "variant": "outline"
+            }
+          ]
+        }
+      },
+      {
+        "id": "admin-orders",
+        "surface": "admin",
+        "path": "/admin/orders",
+        "title": "Orders",
+        "roles": "@OPS",
+        "content": [
+          {
+            "type": "table",
+            "entity": "Order",
+            "columns": [
+              "orderNumber",
+              "placedAt",
+              "customer",
+              "state",
+              "paymentMethod",
+              "totalCents"
+            ],
+            "tabs": [
+              {
+                "label": "All"
+              },
+              {
+                "label": "Awaiting payment",
+                "state": [
+                  "PENDING_PAYMENT"
+                ]
+              },
+              {
+                "label": "Paid",
+                "state": [
+                  "PAID"
+                ]
+              },
+              {
+                "label": "Processing",
+                "state": [
+                  "PROCESSING"
+                ]
+              },
+              {
+                "label": "Shipped",
+                "state": [
+                  "SHIPPED"
+                ]
+              },
+              {
+                "label": "Delivered",
+                "state": [
+                  "DELIVERED",
+                  "COMPLETED"
+                ]
+              },
+              {
+                "label": "Closed",
+                "state": [
+                  "CANCELLED",
+                  "EXPIRED",
+                  "RETURNED"
+                ]
+              }
+            ],
+            "search": true,
+            "facets": [
+              "paymentMethod"
+            ],
+            "rowLink": {
+              "page": "admin-order"
+            },
+            "rowActions": {
+              "transitions": true
+            }
+          }
+        ],
+        "header": {
+          "icon": "ShoppingBag",
+          "subtitle": "Every order — filter by status or payment method."
+        }
+      },
+      {
+        "id": "admin-order",
+        "surface": "admin",
+        "path": "/admin/orders/[id]",
+        "title": "Order {$page.order.orderNumber}",
+        "roles": "@OPS",
+        "load": {
+          "order": {
+            "entity": "Order",
+            "by": {
+              "id": "$param.id"
+            }
+          }
+        },
+        "content": [
+          {
+            "type": "progress",
+            "title": "Order progress",
+            "record": "order",
+            "workflow": "orderFulfillment",
+            "path": [
+              "PENDING_PAYMENT",
+              "PAID",
+              "PROCESSING",
+              "SHIPPED",
+              "DELIVERED"
+            ]
+          },
+          {
+            "type": "record",
+            "record": "order",
+            "audience": "staff",
+            "header": {
+              "title": "orderNumber",
+              "subtitle": "placedAt",
+              "state": true,
+              "facts": [
+                "totalCents",
+                "paymentMethod",
+                "unitCount"
+              ]
+            },
+            "edit": true,
+            "sections": [
+              {
+                "title": "Customer",
+                "fields": [
+                  "customer",
+                  "paymentMethod",
+                  "customerNote"
+                ]
+              },
+              {
+                "title": "Ship to",
+                "fields": [
+                  "shipToName",
+                  "shipToLine1",
+                  "shipToLine2",
+                  "shipToCity",
+                  "shipToRegion",
+                  "shipToPostcode",
+                  "shipToCountry",
+                  "shipToPhone",
+                  "shippingMethod"
+                ]
+              },
+              {
+                "title": "Totals",
+                "fields": [
+                  "subtotalCents",
+                  "couponCode",
+                  "discountCents",
+                  "shippingCents",
+                  "taxCents",
+                  "totalCents",
+                  "unitCount",
+                  "unitsReturned"
+                ]
+              }
+            ],
+            "span": 8
+          },
+          {
+            "type": "workflowActions",
+            "title": "Actions",
+            "record": "order",
+            "workflow": "orderFulfillment",
+            "procedures": [
+              "createShipment"
+            ],
+            "audience": "staff",
+            "span": 4
+          },
+          {
+            "type": "related",
+            "title": "Items",
+            "record": "order",
+            "include": "lines",
+            "columns": [
+              "imageUrl",
+              "sku",
+              "productName",
+              "variantName",
+              "quantity",
+              "unitPriceCents",
+              "lineTotalCents",
+              "returnedQty"
+            ]
+          },
+          {
+            "type": "related",
+            "title": "Payments",
+            "record": "order",
+            "include": "payments",
+            "columns": [
+              "paymentNumber",
+              "method",
+              "amountCents",
+              "refundedCents",
+              "attempts",
+              "state",
+              "cardLast4",
+              "failureReason"
+            ],
+            "rowLink": {
+              "page": "admin-payment"
+            },
+            "span": 6
+          },
+          {
+            "type": "related",
+            "title": "Shipments",
+            "record": "order",
+            "include": "shipments",
+            "columns": [
+              "shipmentNumber",
+              "carrier",
+              "trackingNumber",
+              "state"
+            ],
+            "rowLink": {
+              "page": "admin-shipment"
+            },
+            "rowActions": {
+              "transitions": true
+            },
+            "span": 6,
+            "empty": "No shipment yet."
+          },
+          {
+            "type": "related",
+            "title": "Returns",
+            "record": "order",
+            "include": "returns",
+            "columns": [
+              "rmaNumber",
+              "reason",
+              "unitCount",
+              "refundCents",
+              "state"
+            ],
+            "rowLink": {
+              "page": "admin-return"
+            },
+            "empty": "No returns."
+          },
+          {
+            "type": "timeline",
+            "title": "History",
+            "record": "order",
+            "workflow": "orderFulfillment",
+            "audience": "staff",
+            "showNotes": true
+          }
+        ],
+        "header": {
+          "breadcrumbs": true,
+          "subtitle": "Placed {date:$page.order.placedAt}"
+        }
+      },
+      {
+        "id": "admin-fulfillment",
+        "surface": "admin",
+        "path": "/admin/fulfillment",
+        "title": "Fulfillment work queue",
+        "roles": "FULFILLMENT|ADMIN",
+        "content": [
+          {
+            "type": "queue",
+            "title": "Paid — ready to process",
+            "entity": "Order",
+            "filter": {
+              "state": [
+                "PAID"
+              ]
+            },
+            "titleField": "orderNumber",
+            "fields": [
+              "customer",
+              "unitCount",
+              "totalCents",
+              "placedAt"
+            ],
+            "actions": true,
+            "rowLink": {
+              "page": "admin-order"
+            },
+            "span": 6,
+            "empty": "Nothing to process."
+          },
+          {
+            "type": "queue",
+            "title": "Cash on delivery — confirm",
+            "entity": "Order",
+            "filter": {
+              "state": [
+                "PENDING_PAYMENT"
+              ],
+              "where": {
+                "paymentMethod": "COD"
+              }
+            },
+            "titleField": "orderNumber",
+            "fields": [
+              "customer",
+              "totalCents",
+              "placedAt"
+            ],
+            "actions": [
+              "confirmCod"
+            ],
+            "rowLink": {
+              "page": "admin-order"
+            },
+            "span": 6,
+            "empty": "No COD orders waiting."
+          },
+          {
+            "type": "queue",
+            "title": "Processing — needs a shipment",
+            "entity": "Order",
+            "filter": {
+              "state": [
+                "PROCESSING"
+              ]
+            },
+            "titleField": "orderNumber",
+            "fields": [
+              "customer",
+              "unitCount",
+              "shipToCity"
+            ],
+            "procedures": [
+              "createShipment"
+            ],
+            "rowLink": {
+              "page": "admin-order"
+            },
+            "span": 6,
+            "empty": "Nothing to pack."
+          },
+          {
+            "type": "queue",
+            "title": "Shipments in progress",
+            "entity": "Shipment",
+            "filter": {
+              "state": [
+                "LABEL_CREATED",
+                "IN_TRANSIT",
+                "OUT_FOR_DELIVERY",
+                "EXCEPTION"
+              ]
+            },
+            "titleField": "shipmentNumber",
+            "fields": [
+              "order",
+              "carrier",
+              "trackingNumber"
+            ],
+            "actions": true,
+            "rowLink": {
+              "page": "admin-shipment"
+            },
+            "span": 6,
+            "empty": "No shipments on the road."
+          },
+          {
+            "type": "queue",
+            "title": "Approved returns — receive",
+            "entity": "ReturnRequest",
+            "filter": {
+              "state": [
+                "APPROVED"
+              ]
+            },
+            "titleField": "rmaNumber",
+            "fields": [
+              "order",
+              "unitCount"
+            ],
+            "actions": [
+              "receive"
+            ],
+            "rowLink": {
+              "page": "admin-return"
+            },
+            "span": 6,
+            "empty": "No returns on the way back."
+          }
+        ],
+        "header": {
+          "icon": "PackageOpen",
+          "subtitle": "Everything that needs a hand today, in one place."
+        }
+      },
+      {
+        "id": "admin-shipments",
+        "surface": "admin",
+        "path": "/admin/shipments",
+        "title": "Shipments",
+        "roles": "@OPS",
+        "content": [
+          {
+            "type": "crud",
+            "entity": "Shipment",
+            "columns": [
+              "shipmentNumber",
+              "order",
+              "carrier",
+              "trackingNumber",
+              "state",
+              "shippedAt",
+              "deliveredAt"
+            ],
+            "tabs": [
+              {
+                "label": "All"
+              },
+              {
+                "label": "Label created",
+                "state": [
+                  "LABEL_CREATED"
+                ]
+              },
+              {
+                "label": "On the way",
+                "state": [
+                  "IN_TRANSIT",
+                  "OUT_FOR_DELIVERY"
+                ]
+              },
+              {
+                "label": "Exceptions",
+                "state": [
+                  "EXCEPTION"
+                ]
+              },
+              {
+                "label": "Delivered",
+                "state": [
+                  "DELIVERED"
+                ]
+              }
+            ],
+            "search": true,
+            "facets": [
+              "carrier"
+            ],
+            "rowLink": {
+              "page": "admin-shipment"
+            },
+            "rowActions": {
+              "transitions": true
+            },
+            "edit": true
+          }
+        ],
+        "header": {
+          "icon": "Truck",
+          "subtitle": "Labels, dispatches and deliveries."
+        }
+      },
+      {
+        "id": "admin-shipment",
+        "surface": "admin",
+        "path": "/admin/shipments/[id]",
+        "title": "Shipment {$page.shipment.shipmentNumber}",
+        "roles": "@OPS",
+        "load": {
+          "shipment": {
+            "entity": "Shipment",
+            "by": {
+              "id": "$param.id"
+            }
+          }
+        },
+        "content": [
+          {
+            "type": "progress",
+            "title": "Delivery progress",
+            "record": "shipment",
+            "workflow": "shipmentTracking",
+            "path": [
+              "LABEL_CREATED",
+              "IN_TRANSIT",
+              "OUT_FOR_DELIVERY",
+              "DELIVERED"
+            ]
+          },
+          {
+            "type": "record",
+            "record": "shipment",
+            "audience": "staff",
+            "header": {
+              "title": "shipmentNumber",
+              "subtitle": "trackingNumber",
+              "state": true
+            },
+            "edit": true,
+            "sections": [
+              {
+                "fields": [
+                  "order",
+                  "carrier",
+                  "trackingNumber",
+                  "shippedAt",
+                  "deliveredAt"
+                ]
+              }
+            ],
+            "span": 8
+          },
+          {
+            "type": "workflowActions",
+            "title": "Actions",
+            "record": "shipment",
+            "workflow": "shipmentTracking",
+            "audience": "staff",
+            "span": 4
+          },
+          {
+            "type": "timeline",
+            "title": "Tracking history",
+            "record": "shipment",
+            "workflow": "shipmentTracking",
+            "audience": "staff",
+            "showNotes": true
+          }
+        ],
+        "header": {
+          "breadcrumbs": true
+        }
+      },
+      {
+        "id": "admin-payments",
+        "surface": "admin",
+        "path": "/admin/payments",
+        "title": "Payments",
+        "roles": "@OPS",
+        "content": [
+          {
+            "type": "table",
+            "entity": "Payment",
+            "columns": [
+              "paymentNumber",
+              "order",
+              "customer",
+              "method",
+              "amountCents",
+              "refundedCents",
+              "attempts",
+              "state"
+            ],
+            "tabs": [
+              {
+                "label": "All"
+              },
+              {
+                "label": "Pending",
+                "state": [
+                  "PENDING"
+                ]
+              },
+              {
+                "label": "Failed",
+                "state": [
+                  "FAILED"
+                ]
+              },
+              {
+                "label": "Captured",
+                "state": [
+                  "CAPTURED"
+                ]
+              },
+              {
+                "label": "Refunded / voided",
+                "state": [
+                  "REFUNDED",
+                  "VOIDED"
+                ]
+              }
+            ],
+            "search": true,
+            "facets": [
+              "method"
+            ],
+            "rowLink": {
+              "page": "admin-payment"
+            }
+          }
+        ],
+        "header": {
+          "icon": "CreditCard",
+          "subtitle": "Card and cash-on-delivery payments, attempts and refunds."
+        }
+      },
+      {
+        "id": "admin-payment",
+        "surface": "admin",
+        "path": "/admin/payments/[id]",
+        "title": "Payment {$page.payment.paymentNumber}",
+        "roles": "@OPS",
+        "load": {
+          "payment": {
+            "entity": "Payment",
+            "by": {
+              "id": "$param.id"
+            }
+          }
+        },
+        "content": [
+          {
+            "type": "progress",
+            "title": "Payment progress",
+            "record": "payment",
+            "workflow": "paymentFlow",
+            "path": [
+              "PENDING",
+              "CAPTURED"
+            ]
+          },
+          {
+            "type": "record",
+            "record": "payment",
+            "audience": "staff",
+            "header": {
+              "title": "paymentNumber",
+              "subtitle": "createdAt",
+              "state": true
+            },
+            "sections": [
+              {
+                "fields": [
+                  "order",
+                  "customer",
+                  "method",
+                  "amountCents",
+                  "refundedCents",
+                  "attempts",
+                  "cardBrand",
+                  "cardLast4",
+                  "reference",
+                  "failureReason",
+                  "capturedAt"
+                ]
+              }
+            ],
+            "span": 8
+          },
+          {
+            "type": "workflowActions",
+            "title": "Actions",
+            "record": "payment",
+            "workflow": "paymentFlow",
+            "audience": "staff",
+            "span": 4
+          },
+          {
+            "type": "related",
+            "title": "Refunds",
+            "record": "payment",
+            "include": "refunds",
+            "columns": [
+              "refundNumber",
+              "amountCents",
+              "reason",
+              "issuedAt"
+            ],
+            "empty": "No refunds."
+          },
+          {
+            "type": "timeline",
+            "title": "History",
+            "record": "payment",
+            "workflow": "paymentFlow",
+            "audience": "staff",
+            "showNotes": true
+          }
+        ],
+        "header": {
+          "breadcrumbs": true
+        }
+      },
+      {
+        "id": "admin-returns",
+        "surface": "admin",
+        "path": "/admin/returns",
+        "title": "Returns",
+        "roles": "@OPS",
+        "content": [
+          {
+            "type": "table",
+            "entity": "ReturnRequest",
+            "columns": [
+              "rmaNumber",
+              "order",
+              "customer",
+              "reason",
+              "unitCount",
+              "refundCents",
+              "state",
+              "createdAt"
+            ],
+            "tabs": [
+              {
+                "label": "All"
+              },
+              {
+                "label": "To decide",
+                "state": [
+                  "REQUESTED"
+                ]
+              },
+              {
+                "label": "On the way back",
+                "state": [
+                  "APPROVED"
+                ]
+              },
+              {
+                "label": "To refund",
+                "state": [
+                  "RECEIVED"
+                ]
+              },
+              {
+                "label": "Closed",
+                "state": [
+                  "REFUNDED",
+                  "REJECTED",
+                  "WITHDRAWN"
+                ]
+              }
+            ],
+            "search": true,
+            "facets": [
+              "reason"
+            ],
+            "rowLink": {
+              "page": "admin-return"
+            },
+            "rowActions": {
+              "transitions": true
+            }
+          }
+        ],
+        "header": {
+          "icon": "RotateCcw",
+          "subtitle": "Requests, inspections and refunds."
+        }
+      },
+      {
+        "id": "admin-return",
+        "surface": "admin",
+        "path": "/admin/returns/[id]",
+        "title": "Return {$page.rma.rmaNumber}",
+        "roles": "@OPS",
+        "load": {
+          "rma": {
+            "entity": "ReturnRequest",
+            "by": {
+              "id": "$param.id"
+            }
+          }
+        },
+        "content": [
+          {
+            "type": "progress",
+            "title": "Return progress",
+            "record": "rma",
+            "workflow": "returnFlow",
+            "path": [
+              "REQUESTED",
+              "APPROVED",
+              "RECEIVED",
+              "REFUNDED"
+            ]
+          },
+          {
+            "type": "record",
+            "record": "rma",
+            "audience": "staff",
+            "header": {
+              "title": "rmaNumber",
+              "subtitle": "createdAt",
+              "state": true
+            },
+            "sections": [
+              {
+                "fields": [
+                  "order",
+                  "customer",
+                  "reason",
+                  "comment",
+                  "unitCount",
+                  "refundCents",
+                  "restocked"
+                ]
+              }
+            ],
+            "span": 8
+          },
+          {
+            "type": "workflowActions",
+            "title": "Actions",
+            "record": "rma",
+            "workflow": "returnFlow",
+            "audience": "staff",
+            "span": 4
+          },
+          {
+            "type": "related",
+            "title": "Items",
+            "record": "rma",
+            "include": "lines",
+            "columns": [
+              "summary",
+              "quantity",
+              "amountCents"
+            ],
+            "span": 6
+          },
+          {
+            "type": "related",
+            "title": "Refunds",
+            "record": "rma",
+            "include": "refunds",
+            "columns": [
+              "refundNumber",
+              "amountCents",
+              "issuedAt"
+            ],
+            "span": 6,
+            "empty": "No refund yet."
+          },
+          {
+            "type": "timeline",
+            "title": "History",
+            "record": "rma",
+            "workflow": "returnFlow",
+            "audience": "staff",
+            "showNotes": true
+          }
+        ],
+        "header": {
+          "breadcrumbs": true
+        }
+      },
+      {
+        "id": "admin-products",
+        "surface": "admin",
+        "path": "/admin/products",
+        "title": "Products",
+        "roles": "@CATALOG",
+        "content": [
+          {
+            "type": "crud",
+            "entity": "Product",
+            "columns": [
+              "name",
+              "category",
+              "brand",
+              "state",
+              "fromPriceCents",
+              "ratingAvg",
+              "isFeatured"
+            ],
+            "tabs": [
+              {
+                "label": "All"
+              },
+              {
+                "label": "Live",
+                "state": [
+                  "ACTIVE"
+                ]
+              },
+              {
+                "label": "Drafts",
+                "state": [
+                  "DRAFT"
+                ]
+              },
+              {
+                "label": "Archived",
+                "state": [
+                  "ARCHIVED"
+                ]
+              }
+            ],
+            "search": true,
+            "facets": [
+              "category",
+              "brand",
+              "isFeatured"
+            ],
+            "rowLink": {
+              "page": "admin-product"
+            },
+            "rowActions": {
+              "transitions": true
+            },
+            "create": true,
+            "edit": true
+          }
+        ],
+        "header": {
+          "icon": "Package",
+          "subtitle": "Your catalog — create, publish and archive products."
+        }
+      },
+      {
+        "id": "admin-product",
+        "surface": "admin",
+        "path": "/admin/products/[id]",
+        "title": "{$page.product.name}",
+        "roles": "@CATALOG",
+        "load": {
+          "product": {
+            "entity": "Product",
+            "by": {
+              "id": "$param.id"
+            }
+          }
+        },
+        "content": [
+          {
+            "type": "record",
+            "record": "product",
+            "audience": "staff",
+            "header": {
+              "title": "name",
+              "subtitle": "slug",
+              "state": true
+            },
+            "edit": true,
+            "sections": [
+              {
+                "title": "Listing",
+                "fields": [
+                  "category",
+                  "brand",
+                  "isFeatured",
+                  "imageUrl",
+                  "fromPriceCents",
+                  "ratingAvg",
+                  "ratingCount",
+                  "publishedAt"
+                ]
+              },
+              {
+                "title": "Copy",
+                "fields": [
+                  "description",
+                  "highlights"
+                ]
+              }
+            ],
+            "span": 8
+          },
+          {
+            "type": "workflowActions",
+            "title": "Lifecycle",
+            "record": "product",
+            "workflow": "productLifecycle",
+            "audience": "staff",
+            "span": 4
+          },
+          {
+            "type": "related",
+            "title": "Variants",
+            "record": "product",
+            "entity": "ProductVariant",
+            "via": "product",
+            "columns": [
+              "sku",
+              "name",
+              "optionColor",
+              "optionSize",
+              "priceCents",
+              "stockOnHand",
+              "isActive"
+            ],
+            "rowLink": {
+              "page": "admin-variant"
+            },
+            "rowActions": {
+              "procedures": [
+                "receiveStock",
+                "adjustStock"
+              ]
+            },
+            "create": true
+          },
+          {
+            "type": "related",
+            "title": "Reviews",
+            "record": "product",
+            "entity": "ProductReview",
+            "via": "product",
+            "columns": [
+              "title",
+              "customer",
+              "rating",
+              "state",
+              "submittedAt"
+            ],
+            "rowActions": {
+              "transitions": true
+            },
+            "empty": "No reviews yet."
+          },
+          {
+            "type": "timeline",
+            "title": "History",
+            "record": "product",
+            "workflow": "productLifecycle",
+            "audience": "staff",
+            "showNotes": true
+          }
+        ],
+        "header": {
+          "breadcrumbs": true
+        }
+      },
+      {
+        "id": "admin-inventory",
+        "surface": "admin",
+        "path": "/admin/inventory",
+        "title": "Inventory",
+        "roles": "@CATALOG|FULFILLMENT",
+        "content": [
+          {
+            "type": "table",
+            "entity": "ProductVariant",
+            "columns": [
+              "sku",
+              "product",
+              "name",
+              "priceCents",
+              "stockOnHand",
+              "reorderPoint",
+              "isActive"
+            ],
+            "search": true,
+            "facets": [
+              "isActive"
+            ],
+            "sort": "stockOnHand:asc",
+            "rowLink": {
+              "page": "admin-variant"
+            },
+            "rowActions": {
+              "procedures": [
+                "receiveStock",
+                "adjustStock"
+              ]
+            }
+          }
+        ],
+        "header": {
+          "icon": "Boxes",
+          "subtitle": "Stock on hand by variant, lowest first."
+        }
+      },
+      {
+        "id": "admin-variant",
+        "surface": "admin",
+        "path": "/admin/inventory/[id]",
+        "title": "{$page.variant.sku} · {$page.variant.name}",
+        "roles": "@CATALOG|FULFILLMENT",
+        "load": {
+          "variant": {
+            "entity": "ProductVariant",
+            "by": {
+              "id": "$param.id"
+            }
+          }
+        },
+        "content": [
+          {
+            "type": "record",
+            "record": "variant",
+            "audience": "staff",
+            "header": {
+              "title": "sku",
+              "subtitle": "name"
+            },
+            "sections": [
+              {
+                "fields": [
+                  "product",
+                  "optionColor",
+                  "optionSize",
+                  "priceCents",
+                  "compareAtCents",
+                  "stockOnHand",
+                  "reorderPoint",
+                  "isActive",
+                  "weightGrams"
+                ]
+              }
+            ],
+            "span": 6
+          },
+          {
+            "type": "procedureForm",
+            "title": "Receive stock",
+            "procedure": "receiveStock",
+            "record": "variant",
+            "submitLabel": "Receive",
+            "span": 3
+          },
+          {
+            "type": "procedureForm",
+            "title": "Adjust stock",
+            "procedure": "adjustStock",
+            "record": "variant",
+            "submitLabel": "Adjust",
+            "span": 3,
+            "roles": "@CATALOG"
+          },
+          {
+            "type": "related",
+            "title": "Stock movements",
+            "record": "variant",
+            "entity": "StockMovement",
+            "via": "variant",
+            "columns": [
+              "createdAt",
+              "kind",
+              "quantity",
+              "balanceAfter",
+              "reference",
+              "reason"
+            ]
+          }
+        ],
+        "header": {
+          "breadcrumbs": true
+        }
+      },
+      {
+        "id": "admin-movements",
+        "surface": "admin",
+        "path": "/admin/stock-movements",
+        "title": "Stock movements",
+        "roles": "@CATALOG|FULFILLMENT",
+        "content": [
+          {
+            "type": "table",
+            "entity": "StockMovement",
+            "columns": [
+              "createdAt",
+              "variant",
+              "kind",
+              "quantity",
+              "balanceAfter",
+              "reference"
+            ],
+            "search": true,
+            "facets": [
+              "kind"
+            ],
+            "sort": "createdAt:desc"
+          }
+        ],
+        "header": {
+          "icon": "ArrowLeftRight",
+          "subtitle": "The stock ledger: every receipt, sale, return and adjustment."
+        }
+      },
+      {
+        "id": "admin-categories",
+        "surface": "admin",
+        "path": "/admin/categories",
+        "title": "Categories",
+        "roles": "@CATALOG",
+        "content": [
+          {
+            "type": "crud",
+            "entity": "Category",
+            "search": true,
+            "create": true,
+            "edit": true,
+            "remove": true,
+            "sort": "sortOrder:asc"
+          }
+        ],
+        "header": {
+          "icon": "LayoutGrid",
+          "subtitle": "How the storefront is organised."
+        }
+      },
+      {
+        "id": "admin-brands",
+        "surface": "admin",
+        "path": "/admin/brands",
+        "title": "Brands",
+        "roles": "@CATALOG",
+        "content": [
+          {
+            "type": "crud",
+            "entity": "Brand",
+            "search": true,
+            "create": true,
+            "edit": true,
+            "remove": true
+          }
+        ],
+        "header": {
+          "icon": "Tag",
+          "subtitle": "Brands shown across the store."
+        }
+      },
+      {
+        "id": "admin-coupons",
+        "surface": "admin",
+        "path": "/admin/coupons",
+        "title": "Coupons",
+        "roles": "@CATALOG|SUPPORT",
+        "content": [
+          {
+            "type": "crud",
+            "entity": "Coupon",
+            "search": true,
+            "facets": [
+              "kind",
+              "isActive"
+            ],
+            "create": true,
+            "edit": true,
+            "remove": true
+          }
+        ],
+        "header": {
+          "icon": "TicketPercent",
+          "subtitle": "Discount codes, limits and schedules."
+        }
+      },
+      {
+        "id": "admin-shipping",
+        "surface": "admin",
+        "path": "/admin/shipping-methods",
+        "title": "Shipping methods",
+        "roles": "ADMIN",
+        "content": [
+          {
+            "type": "crud",
+            "entity": "ShippingMethod",
+            "create": true,
+            "edit": true,
+            "remove": true,
+            "sort": "sortOrder:asc"
+          }
+        ],
+        "header": {
+          "icon": "Truck",
+          "subtitle": "Delivery options, prices and free-shipping thresholds."
+        }
+      },
+      {
+        "id": "admin-customers",
+        "surface": "admin",
+        "path": "/admin/customers",
+        "title": "Customers",
+        "roles": "@OPS",
+        "content": [
+          {
+            "type": "table",
+            "entity": "Customer",
+            "columns": [
+              "firstName",
+              "lastName",
+              "email",
+              "phone",
+              "state",
+              "marketingOptIn"
+            ],
+            "tabs": [
+              {
+                "label": "All"
+              },
+              {
+                "label": "Active",
+                "state": [
+                  "ACTIVE"
+                ]
+              },
+              {
+                "label": "Suspended",
+                "state": [
+                  "SUSPENDED"
+                ]
+              }
+            ],
+            "search": true,
+            "rowLink": {
+              "page": "admin-customer"
+            },
+            "rowActions": {
+              "transitions": true
+            }
+          }
+        ],
+        "header": {
+          "icon": "Users",
+          "subtitle": "Everyone with a ShopCart account."
+        }
+      },
+      {
+        "id": "admin-customer",
+        "surface": "admin",
+        "path": "/admin/customers/[id]",
+        "title": "{$page.customer.firstName} {$page.customer.lastName}",
+        "roles": "@OPS",
+        "load": {
+          "customer": {
+            "entity": "Customer",
+            "by": {
+              "id": "$param.id"
+            }
+          }
+        },
+        "content": [
+          {
+            "type": "record",
+            "record": "customer",
+            "audience": "staff",
+            "header": {
+              "title": "email",
+              "subtitle": "phone",
+              "state": true
+            },
+            "edit": true,
+            "sections": [
+              {
+                "fields": [
+                  "firstName",
+                  "lastName",
+                  "email",
+                  "phone",
+                  "marketingOptIn",
+                  "suspendedAt"
+                ]
+              }
+            ],
+            "span": 8
+          },
+          {
+            "type": "workflowActions",
+            "title": "Account",
+            "record": "customer",
+            "workflow": "customerAccount",
+            "audience": "staff",
+            "span": 4
+          },
+          {
+            "type": "related",
+            "title": "Orders",
+            "record": "customer",
+            "entity": "Order",
+            "via": "customer",
+            "columns": [
+              "orderNumber",
+              "placedAt",
+              "state",
+              "totalCents"
+            ],
+            "rowLink": {
+              "page": "admin-order"
+            }
+          },
+          {
+            "type": "related",
+            "title": "Addresses",
+            "record": "customer",
+            "include": "addresses",
+            "columns": [
+              "recipient",
+              "line1",
+              "city",
+              "postcode",
+              "country",
+              "isDefault"
+            ],
+            "span": 6
+          },
+          {
+            "type": "related",
+            "title": "Returns",
+            "record": "customer",
+            "entity": "ReturnRequest",
+            "via": "customer",
+            "columns": [
+              "rmaNumber",
+              "reason",
+              "refundCents",
+              "state"
+            ],
+            "rowLink": {
+              "page": "admin-return"
+            },
+            "span": 6
+          },
+          {
+            "type": "timeline",
+            "title": "Account history",
+            "record": "customer",
+            "workflow": "customerAccount",
+            "audience": "staff",
+            "showNotes": true
+          }
+        ],
+        "header": {
+          "breadcrumbs": true
+        }
+      },
+      {
+        "id": "admin-reviews",
+        "surface": "admin",
+        "path": "/admin/reviews",
+        "title": "Reviews",
+        "roles": "SUPPORT|@CATALOG",
+        "content": [
+          {
+            "type": "queue",
+            "title": "Waiting for moderation",
+            "entity": "ProductReview",
+            "filter": {
+              "state": [
+                "PENDING"
+              ]
+            },
+            "titleField": "title",
+            "fields": [
+              "product",
+              "customer",
+              "rating",
+              "body"
+            ],
+            "actions": true,
+            "empty": "No reviews waiting."
+          },
+          {
+            "type": "table",
+            "title": "All reviews",
+            "entity": "ProductReview",
+            "columns": [
+              "title",
+              "product",
+              "customer",
+              "rating",
+              "state",
+              "submittedAt"
+            ],
+            "tabs": [
+              {
+                "label": "All"
+              },
+              {
+                "label": "Published",
+                "state": [
+                  "PUBLISHED"
+                ]
+              },
+              {
+                "label": "Rejected",
+                "state": [
+                  "REJECTED"
+                ]
+              }
+            ],
+            "search": true,
+            "rowActions": {
+              "transitions": true
+            }
+          }
+        ],
+        "header": {
+          "icon": "Star",
+          "subtitle": "Moderate what customers say about your products."
+        }
+      },
+      {
+        "id": "admin-workflows",
+        "surface": "admin",
+        "path": "/admin/workflows",
+        "title": "Workflows",
+        "roles": "ADMIN",
+        "content": [
+          {
+            "type": "diagram",
+            "workflows": [
+              "orderFulfillment",
+              "paymentFlow",
+              "shipmentTracking",
+              "returnFlow",
+              "reviewModeration",
+              "productLifecycle",
+              "customerAccount"
+            ]
+          }
+        ],
+        "header": {
+          "icon": "Workflow",
+          "subtitle": "The live state machines behind every order, payment, shipment and return."
+        }
+      },
+      {
+        "id": "admin-data-model",
+        "surface": "admin",
+        "path": "/admin/data-model",
+        "title": "Data model",
+        "roles": "ADMIN",
+        "content": [
+          {
+            "type": "erd"
+          }
+        ],
+        "header": {
+          "icon": "Database",
+          "subtitle": "Entities and relations generated from the manifest."
+        }
+      },
+      {
+        "id": "admin-notifications",
+        "surface": "admin",
+        "path": "/admin/notifications",
+        "title": "Notifications",
+        "content": [
+          {
+            "type": "notifications"
+          }
+        ],
+        "header": {
+          "icon": "Bell",
+          "subtitle": "Alerts for you and your team."
+        }
+      },
+      {
+        "id": "admin-staff",
+        "surface": "admin",
+        "path": "/admin/staff",
+        "title": "Staff accounts",
+        "roles": "ADMIN",
+        "content": [
+          {
+            "type": "staffUsers"
+          }
+        ],
+        "header": {
+          "icon": "UserCog",
+          "subtitle": "Team members and what they can do."
+        }
+      }
+    ],
+    "flows": [
+      {
+        "id": "checkout",
+        "surface": "shop",
+        "path": "/checkout",
+        "title": "Checkout",
+        "roles": "CUSTOMER",
+        "binds": {
+          "checkout": "checkout"
+        },
+        "steps": [
+          {
+            "id": "address",
+            "title": "Delivery address",
+            "kind": "choose",
+            "input": "addressId",
+            "source": {
+              "entity": "Address",
+              "scope": "own",
+              "title": "recipient",
+              "lines": [
+                "line1",
+                "line2",
+                "city",
+                "postcode",
+                "country"
+              ],
+              "default": {
+                "isDefault": true
+              }
+            },
+            "create": {
+              "entity": "Address",
+              "label": "Add a new address"
+            }
+          },
+          {
+            "id": "delivery",
+            "title": "Delivery option",
+            "kind": "choose",
+            "input": "shippingMethodId",
+            "source": {
+              "entity": "ShippingMethod",
+              "source": "public",
+              "title": "name",
+              "lines": [
+                "description"
+              ],
+              "price": "priceCents",
+              "sort": "sortOrder:asc"
+            }
+          },
+          {
+            "id": "method",
+            "title": "Payment method",
+            "kind": "choose",
+            "input": "paymentMethod",
+            "options": "payment.methods"
+          },
+          {
+            "id": "review",
+            "title": "Review & place order",
+            "kind": "review",
+            "fields": [
+              {
+                "input": "couponCode",
+                "label": "Coupon code",
+                "apply": "quote"
+              },
+              {
+                "input": "customerNote",
+                "label": "Delivery instructions",
+                "type": "text"
+              }
+            ],
+            "submit": {
+              "label": "Place order"
+            }
+          },
+          {
+            "id": "pay",
+            "title": "Pay",
+            "kind": "pay",
+            "procedure": "pay",
+            "when": {
+              "input": "paymentMethod",
+              "equals": "CARD"
+            },
+            "skipLabel": "Pay later from your order page"
+          }
+        ],
+        "onSuccess": {
+          "redirect": {
+            "page": "thank-you",
+            "param": {
+              "id": "$result.order.id"
+            }
+          },
+          "toast": "Order placed"
+        }
+      }
+    ],
+    "labels": {
+      "entities": {
+        "ProductVariant": {
+          "name": "Variant",
+          "plural": "Variants",
+          "icon": "Boxes"
+        },
+        "StockMovement": {
+          "name": "Stock movement",
+          "plural": "Stock movements",
+          "icon": "ArrowLeftRight"
+        },
+        "ShippingMethod": {
+          "name": "Shipping method",
+          "plural": "Shipping methods",
+          "icon": "Truck"
+        },
+        "ReturnRequest": {
+          "name": "Return",
+          "plural": "Returns",
+          "icon": "RotateCcw"
+        },
+        "ReturnLine": {
+          "name": "Return line",
+          "plural": "Return lines",
+          "icon": "ListOrdered"
+        },
+        "OrderLine": {
+          "name": "Order line",
+          "plural": "Order lines",
+          "icon": "ListOrdered"
+        },
+        "ProductReview": {
+          "name": "Review",
+          "plural": "Reviews",
+          "icon": "Star"
+        },
+        "Category": {
+          "name": "Category",
+          "plural": "Categories",
+          "icon": "LayoutGrid"
+        },
+        "Brand": {
+          "name": "Brand",
+          "plural": "Brands",
+          "icon": "Tag"
+        },
+        "Product": {
+          "name": "Product",
+          "plural": "Products",
+          "icon": "Package"
+        },
+        "ProductImage": {
+          "name": "Product photo",
+          "plural": "Product photos",
+          "icon": "Image"
+        },
+        "Coupon": {
+          "name": "Coupon",
+          "plural": "Coupons",
+          "icon": "TicketPercent"
+        },
+        "Customer": {
+          "name": "Customer",
+          "plural": "Customers",
+          "icon": "Users"
+        },
+        "Address": {
+          "name": "Address",
+          "plural": "Addresses",
+          "icon": "MapPin"
+        },
+        "Order": {
+          "name": "Order",
+          "plural": "Orders",
+          "icon": "ShoppingBag"
+        },
+        "Payment": {
+          "name": "Payment",
+          "plural": "Payments",
+          "icon": "CreditCard"
+        },
+        "Refund": {
+          "name": "Refund",
+          "plural": "Refunds",
+          "icon": "Undo2"
+        },
+        "Shipment": {
+          "name": "Shipment",
+          "plural": "Shipments",
+          "icon": "Truck"
+        }
+      },
+      "states": {
+        "orderFulfillment": {
+          "PENDING_PAYMENT": {
+            "text": "Awaiting payment",
+            "tone": "warning",
+            "icon": "Clock"
+          },
+          "PAID": {
+            "text": "Paid",
+            "tone": "info",
+            "customerText": "Confirmed",
+            "icon": "BadgeCheck"
+          },
+          "PROCESSING": {
+            "text": "Processing",
+            "tone": "info",
+            "customerText": "Preparing",
+            "icon": "PackageOpen"
+          },
+          "SHIPPED": {
+            "text": "Shipped",
+            "tone": "primary",
+            "icon": "Truck"
+          },
+          "DELIVERED": {
+            "text": "Delivered",
+            "tone": "success",
+            "icon": "PackageCheck"
+          },
+          "COMPLETED": {
+            "text": "Completed",
+            "tone": "success",
+            "customerText": "Delivered",
+            "icon": "CircleCheckBig"
+          },
+          "CANCELLED": {
+            "text": "Cancelled",
+            "tone": "danger",
+            "icon": "Ban"
+          },
+          "EXPIRED": {
+            "text": "Expired",
+            "tone": "muted",
+            "customerText": "Not paid in time",
+            "icon": "TimerOff"
+          },
+          "RETURNED": {
+            "text": "Returned",
+            "tone": "neutral",
+            "icon": "RotateCcw"
+          }
+        },
+        "paymentFlow": {
+          "PENDING": {
+            "text": "Pending",
+            "tone": "warning",
+            "customerText": "Awaiting payment",
+            "icon": "Clock"
+          },
+          "FAILED": {
+            "text": "Failed",
+            "tone": "danger",
+            "customerText": "Payment failed",
+            "icon": "CircleX"
+          },
+          "CAPTURED": {
+            "text": "Paid",
+            "tone": "success",
+            "icon": "CircleCheck"
+          },
+          "VOIDED": {
+            "text": "Voided",
+            "tone": "muted",
+            "customerText": "Not charged",
+            "icon": "Ban"
+          },
+          "REFUNDED": {
+            "text": "Refunded",
+            "tone": "neutral",
+            "icon": "Undo2"
+          }
+        },
+        "shipmentTracking": {
+          "LABEL_CREATED": {
+            "text": "Label created",
+            "tone": "neutral",
+            "customerText": "Preparing",
+            "icon": "Tag"
+          },
+          "IN_TRANSIT": {
+            "text": "In transit",
+            "tone": "info",
+            "icon": "Truck"
+          },
+          "OUT_FOR_DELIVERY": {
+            "text": "Out for delivery",
+            "tone": "info",
+            "icon": "MapPin"
+          },
+          "DELIVERED": {
+            "text": "Delivered",
+            "tone": "success",
+            "icon": "PackageCheck"
+          },
+          "EXCEPTION": {
+            "text": "Exception",
+            "tone": "danger",
+            "customerText": "Delayed",
+            "icon": "TriangleAlert"
+          },
+          "CANCELLED": {
+            "text": "Cancelled",
+            "tone": "muted",
+            "icon": "Ban"
+          }
+        },
+        "returnFlow": {
+          "REQUESTED": {
+            "text": "Requested",
+            "tone": "warning",
+            "customerText": "Under review",
+            "icon": "Inbox"
+          },
+          "APPROVED": {
+            "text": "Approved",
+            "tone": "info",
+            "customerText": "Send items back",
+            "icon": "ThumbsUp"
+          },
+          "REJECTED": {
+            "text": "Rejected",
+            "tone": "danger",
+            "customerText": "Not approved",
+            "icon": "ThumbsDown"
+          },
+          "WITHDRAWN": {
+            "text": "Withdrawn",
+            "tone": "muted",
+            "icon": "Undo2"
+          },
+          "RECEIVED": {
+            "text": "Received",
+            "tone": "info",
+            "icon": "PackageCheck"
+          },
+          "REFUNDED": {
+            "text": "Refunded",
+            "tone": "success",
+            "icon": "BadgeDollarSign"
+          }
+        },
+        "reviewModeration": {
+          "PENDING": {
+            "text": "Pending",
+            "tone": "warning",
+            "customerText": "Awaiting moderation",
+            "icon": "Hourglass"
+          },
+          "PUBLISHED": {
+            "text": "Published",
+            "tone": "success",
+            "icon": "Eye"
+          },
+          "REJECTED": {
+            "text": "Rejected",
+            "tone": "danger",
+            "customerText": "Not published",
+            "icon": "EyeOff"
+          }
+        },
+        "productLifecycle": {
+          "DRAFT": {
+            "text": "Draft",
+            "tone": "neutral",
+            "icon": "PencilLine"
+          },
+          "ACTIVE": {
+            "text": "Live",
+            "tone": "success",
+            "icon": "CircleCheck"
+          },
+          "ARCHIVED": {
+            "text": "Archived",
+            "tone": "muted",
+            "icon": "Archive"
+          }
+        },
+        "customerAccount": {
+          "ACTIVE": {
+            "text": "Active",
+            "tone": "success",
+            "icon": "UserCheck"
+          },
+          "SUSPENDED": {
+            "text": "Suspended",
+            "tone": "danger",
+            "icon": "UserX"
+          }
+        }
+      },
+      "enums": {
+        "Order.paymentMethod": {
+          "CARD": {
+            "text": "Card",
+            "icon": "CreditCard"
+          },
+          "COD": {
+            "text": "Cash on delivery",
+            "icon": "Banknote"
+          }
+        },
+        "Payment.method": {
+          "CARD": {
+            "text": "Card",
+            "icon": "CreditCard"
+          },
+          "COD": {
+            "text": "Cash on delivery",
+            "icon": "Banknote"
+          }
+        },
+        "Coupon.kind": {
+          "PERCENT": {
+            "text": "Percent off"
+          },
+          "FIXED": {
+            "text": "Fixed amount"
+          }
+        },
+        "ReturnRequest.reason": {
+          "DAMAGED": {
+            "text": "Arrived damaged"
+          },
+          "DEFECTIVE": {
+            "text": "Defective"
+          },
+          "WRONG_ITEM": {
+            "text": "Wrong item"
+          },
+          "NOT_AS_DESCRIBED": {
+            "text": "Not as described"
+          },
+          "NO_LONGER_NEEDED": {
+            "text": "No longer needed"
+          },
+          "OTHER": {
+            "text": "Other"
+          }
+        },
+        "StockMovement.kind": {
+          "RECEIVE": {
+            "text": "Received",
+            "tone": "success"
+          },
+          "ADJUSTMENT": {
+            "text": "Adjustment",
+            "tone": "warning"
+          },
+          "SALE": {
+            "text": "Sale",
+            "tone": "info"
+          },
+          "RESTOCK_CANCEL": {
+            "text": "Restock (cancel)",
+            "tone": "neutral"
+          },
+          "RESTOCK_RETURN": {
+            "text": "Restock (return)",
+            "tone": "neutral"
+          }
+        },
+        "Shipment.carrier": {
+          "UPS": {
+            "text": "UPS"
+          },
+          "FEDEX": {
+            "text": "FedEx"
+          },
+          "USPS": {
+            "text": "USPS"
+          },
+          "DHL": {
+            "text": "DHL"
+          },
+          "OTHER": {
+            "text": "Other carrier"
+          }
+        },
+        "Refund.reason": {
+          "CANCELLATION": {
+            "text": "Cancellation"
+          },
+          "RETURN": {
+            "text": "Return"
+          },
+          "GOODWILL": {
+            "text": "Goodwill"
+          }
+        },
+        "Address.kind": {
+          "HOME": {
+            "text": "Home",
+            "icon": "House"
+          },
+          "WORK": {
+            "text": "Work",
+            "icon": "Briefcase"
+          },
+          "OTHER": {
+            "text": "Other",
+            "icon": "MapPin"
+          }
+        }
+      },
+      "bands": {
+        "ProductVariant.stockOnHand": [
+          {
+            "lt": 1,
+            "text": "Out of stock",
+            "tone": "danger"
+          },
+          {
+            "lt": 6,
+            "text": "Only {value} left",
+            "tone": "warning"
+          },
+          {
+            "text": "In stock",
+            "tone": "success"
+          }
+        ]
+      },
+      "fields": {
+        "ProductVariant.optionColor": "Colour",
+        "ProductVariant.optionSize": "Size",
+        "Order.totalCents": "Total",
+        "Order.subtotalCents": "Subtotal",
+        "Order.discountCents": "Discount",
+        "Order.shippingCents": "Shipping",
+        "Order.taxCents": "Tax",
+        "Order.shipToName": "Recipient",
+        "Order.shipToLine1": "Address",
+        "Order.shipToLine2": "Address line 2",
+        "Order.shipToCity": "City",
+        "Order.shipToRegion": "Region",
+        "Order.shipToPostcode": "Postcode",
+        "Order.shipToCountry": "Country",
+        "Order.shipToPhone": "Phone",
+        "Product.fromPriceCents": "From",
+        "Product.ratingAvg": "Rating",
+        "ProductVariant.priceCents": "Price",
+        "ProductVariant.compareAtCents": "Compare at",
+        "ProductVariant.stockOnHand": "In stock",
+        "OrderLine.unitPriceCents": "Unit price",
+        "OrderLine.lineTotalCents": "Line total",
+        "OrderLine.returnedQty": "Returned",
+        "Payment.amountCents": "Amount",
+        "Payment.refundedCents": "Refunded",
+        "Payment.cardLast4": "Card",
+        "ReturnRequest.refundCents": "Refund",
+        "ReturnRequest.unitCount": "Units",
+        "ReturnLine.amountCents": "Refund",
+        "Refund.amountCents": "Amount",
+        "Coupon.amountOffCents": "Amount off",
+        "Coupon.minSubtotalCents": "Minimum order",
+        "ShippingMethod.priceCents": "Price",
+        "ShippingMethod.freeOverCents": "Free over",
+        "Customer.marketingOptIn": "Email me offers and news",
+        "OrderLine.imageUrl": "Item",
+        "Product.imageUrl": "Photo",
+        "ProductImage.url": "Photo",
+        "Product.fromCompareAtCents": "Was",
+        "Address.line1": "Address line 1",
+        "Address.line2": "Address line 2"
+      },
+      "formats": {
+        "Product.ratingAvg": {
+          "rating": {
+            "scale": 10
+          }
+        },
+        "Product.imageUrl": {
+          "image": {
+            "size": "sm"
+          }
+        },
+        "ProductVariant.imageUrl": {
+          "image": {
+            "size": "sm"
+          }
+        },
+        "OrderLine.imageUrl": {
+          "image": {
+            "size": "sm"
+          }
+        },
+        "Category.imageUrl": {
+          "image": {
+            "size": "sm"
+          }
+        },
+        "ProductImage.url": {
+          "image": {
+            "size": "md"
+          }
+        },
+        "Order.customer": {
+          "avatar": true
+        },
+        "Payment.customer": {
+          "avatar": true
+        },
+        "ReturnRequest.customer": {
+          "avatar": true
+        },
+        "ProductReview.customer": {
+          "avatar": true
+        },
+        "Customer.firstName": {
+          "avatar": true
+        }
+      }
+    },
+    "design": {
+      "colors": {
+        "background": "#F5F1EA",
+        "foreground": "#161513",
+        "card": "#FAF7F2",
+        "muted": "#ECE6DB",
+        "mutedForeground": "#6E675C",
+        "primary": "#161513",
+        "primaryForeground": "#F5F1EA",
+        "accent": "#8A6A45",
+        "border": "#DCD4C6",
+        "dark": {
+          "background": "#11100E",
+          "foreground": "#ECE6DB",
+          "card": "#191816",
+          "muted": "#24221E",
+          "mutedForeground": "#A39B8E",
+          "primary": "#ECE6DB",
+          "primaryForeground": "#11100E",
+          "accent": "#C6A47C",
+          "border": "#34302A"
+        }
+      },
+      "typography": {
+        "heading": "cormorant",
+        "body": "jost",
+        "headingWeight": 500,
+        "headingTracking": "tight",
+        "labels": "upper",
+        "scale": "large"
+      },
+      "shape": {
+        "corners": "square",
+        "buttons": "square",
+        "shadows": "none"
+      },
+      "spacing": "airy",
+      "header": {
+        "layout": "centered",
+        "logo": "wordmark"
+      },
+      "footer": {
+        "tone": "dark"
+      },
+      "productCard": {
+        "style": "minimal",
+        "image": "portrait"
+      },
+      "sections": {
+        "align": "center"
+      },
+      "console": {
+        "sidebar": "dark"
+      },
+      "account": {
+        "nav": "tabs"
+      }
+    }
+  }
+}

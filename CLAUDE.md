@@ -14,7 +14,8 @@
   `specs/<app>/<app>.manifest.json` plus `specs/<app>/workflows/*.workflow.json`:
   `bun run app:check|app:create|app:gen|app:test <app>`.
 - **Docs.** The format reference is `docs/app-spec/FORMAT.md`. The reference spec is `specs/shopcart/`
-  (ShopCart). The minimal example is `specs/booking/`. Output goes to `gen-projects/<app>`.
+  (ShopCart). The minimal example is `specs/booking/`. `specs/norde/` is ShopCart's backend and
+  workflows with a different frontend manifest (its own `design`, §4.7). Output goes to `gen-projects/<app>`.
 - **Fix the source, not the output.** Fix generated-app bugs in `tools/modctl/src/app/**` or
   `tools/modctl/runtime/**` (or in the spec), then `app:gen`. Never hand-edit `[gen]` files.
 

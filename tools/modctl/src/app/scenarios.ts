@@ -181,8 +181,8 @@ export async function ensureApi(root: string, port: number): Promise<{ base: str
   try {
     const r = await fetch(`${base}/health`);
     if (r.ok) {
-      const probe = await fetch(`${base}/platform/test/clock`);
-      if (probe.status !== 404) return { base, stop: async () => undefined };
+      const probe = await fetch(`${base}/platform/test/status`);
+      if (probe.ok) return { base, stop: async () => undefined };
       throw new Error(`an API is already running on :${port} without APP_TEST_HOOKS=true — stop it first`);
     }
   } catch (err) {

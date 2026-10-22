@@ -21,7 +21,14 @@ const qs = (params: Record<string, unknown> = {}) => {
 export const api = {
   list: (e: string, params: Record<string, unknown> = {}) => apiClient.get<Page>(`${apiPrefix}/${entity(e).path}`, { params: qs(params) }),
   summary: (e: string, params: Record<string, unknown> = {}) =>
-    apiClient.get<{ total: number; by: Record<string, Record<string, number>>; sum: Record<string, number>; avg: Record<string, number> }>(
+    apiClient.get<{
+      total: number;
+      by: Record<string, Record<string, number>>;
+      sum: Record<string, number>;
+      avg: Record<string, number>;
+      /** with ?compare=1 and a period: the window just before it */
+      previous?: { total: number; sum: Record<string, number> };
+    }>(
       `${apiPrefix}/${entity(e).path}/summary`,
       { params: qs(params) },
     ),

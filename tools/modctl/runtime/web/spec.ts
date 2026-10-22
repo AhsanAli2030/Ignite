@@ -1,5 +1,5 @@
 import { SPEC } from '@/app-gen/spec';
-import type { EntitySpec, PageCtx, PageLink, ProcedureSpec, WorkflowSpec } from './types';
+import type { EntitySpec, FlowSpec, PageCtx, PageLink, PageSpec, ProcedureSpec, WorkflowSpec } from './types';
 
 export { SPEC };
 
@@ -91,3 +91,18 @@ export function roleLabel(role: string): string {
 }
 
 export const apiPrefix = `/${SPEC.app.name}`;
+
+const ROUTES: { re: RegExp; id: string; flow: boolean }[] = [
+  ...Object.values(SPEC.pages).map((p) => ({ id: p.id, flow: false, path: p.path })),
+  ...Object.values(SPEC.flows).map((f) => ({ id: f.id, flow: true, path: f.path })),
+]
+  // static segments first, so /checkout/thank-you/[id] never shadows a static route
+  .sort((a, b) => (a.path.match(/\[/g)?.length ?? 0) - (b.path.match(/\[/g)?.length ?? 0))
+  .map((r) => ({ id: r.id, flow: r.flow, re: new RegExp(`^${r.path.replace(/\[[^\]]+\]/g, '[^/]+').replace(/\/$/, '')}/?$`) }));
+
+/** The page (or flow) a URL path renders — lets layouts react to the page's `layout`. */
+export function pageForPath(pathname: string): { page?: PageSpec; flow?: FlowSpec } {
+  const hit = ROUTES.find((r) => r.re.test(pathname));
+  if (!hit) return {};
+  return hit.flow ? { flow: SPEC.flows[hit.id] } : { page: SPEC.pages[hit.id] };
+}

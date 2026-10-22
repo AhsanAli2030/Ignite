@@ -28,21 +28,14 @@ import {
   WorkflowActionsBlock,
   type BlockProps,
 } from './blocks-data';
-import {
-  AuthFormBlock,
-  BannerBlock,
-  CartBlock,
-  CategoryTilesBlock,
-  HeroBlock,
-  PaymentBlock,
-  ProductDetailBlock,
-  ProductGridBlock,
-  ReviewsBlock,
-  RichTextBlock,
-} from './blocks-shop';
+import { AuthFormBlock, AuthLayout } from './auth';
+import { ProgressBlock, WelcomeBlock } from './blocks-account';
+import { BrandStripBlock, CtaBlock, FeaturesBlock, HeroBlock, PromoBlock, TestimonialsBlock } from './blocks-marketing';
+import { BannerBlock, CartBlock, CategoryTilesBlock, PaymentBlock, ProductDetailBlock, ProductGridBlock, ReviewsBlock, RichTextBlock } from './blocks-shop';
 import { CheckoutFlow } from './checkout';
 import { interpolate } from './format';
 import { Gate } from './layouts';
+import { PageHeader } from './page-header';
 import { hasAny, SPEC } from './spec';
 import type { LoadSpec, PageCtx, PageSpec } from './types';
 import { Spinner, useRoles } from './ui';
@@ -51,6 +44,13 @@ const BLOCKS: Record<string, React.ComponentType<BlockProps>> = {
   hero: HeroBlock,
   banner: BannerBlock,
   richText: RichTextBlock,
+  features: FeaturesBlock,
+  promo: PromoBlock,
+  testimonials: TestimonialsBlock,
+  brandStrip: BrandStripBlock,
+  cta: CtaBlock,
+  progress: ProgressBlock,
+  welcome: WelcomeBlock,
   categoryTiles: CategoryTilesBlock,
   productGrid: ProductGridBlock,
   productDetail: ProductDetailBlock,
@@ -94,7 +94,11 @@ const SPAN: Record<number, string> = {
 };
 
 const kebab = (s: string) => s.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
-const HEADLESS = new Set(['hero', 'productDetail', 'authForm', 'cart']);
+/** Blocks that bring their own heading: a page starting with one doesn't repeat the title. */
+const HEADLESS = new Set(['hero', 'productDetail', 'authForm', 'welcome', 'cart']);
+/** In a `full` layout an overlay hero spans the viewport; everything else sits in the page container. */
+const fullBleed = (b: { type: string; variant?: string; imageUrl?: string }) => b.type === 'hero' && (b.variant ?? (b.imageUrl ? 'overlay' : 'centered')) === 'overlay';
+const WIDTH: Record<string, string> = { default: 'max-w-7xl', wide: 'max-w-[1440px]', narrow: 'max-w-3xl', full: 'max-w-7xl', auth: 'max-w-7xl' };
 
 function resolveRef(v: string, params: Record<string, string>, query: Record<string, string>): string | undefined {
   if (v.startsWith('$param.')) return params[v.slice(7)];
@@ -119,11 +123,14 @@ function Problem({ error }: { error: unknown }) {
   const status = errorStatus(error);
   const Icon = status === 403 ? Lock : SearchX;
   return (
-    <div className="mx-auto grid max-w-md place-items-center gap-3 py-20 text-center">
-      <Icon className="h-10 w-10 text-muted-foreground" />
-      <h1 className="text-xl font-semibold">{status === 403 ? 'No access' : status === 404 ? 'Not found' : 'Something went wrong'}</h1>
+    <div className="mx-auto grid max-w-md place-items-center gap-3 px-4 py-24 text-center">
+      <span className="mb-2 flex h-16 w-16 items-center justify-center rounded-full bg-muted text-muted-foreground ring-8 ring-muted/40">
+        <Icon className="h-7 w-7" />
+      </span>
+      {status ? <p className="text-sm font-semibold text-primary">{status}</p> : null}
+      <h1 className="text-2xl font-semibold tracking-tight">{status === 403 ? 'No access' : status === 404 ? 'Page not found' : 'Something went wrong'}</h1>
       <p className="text-sm text-muted-foreground">{status === 404 ? "We couldn't find what you were looking for." : errorMessage(error)}</p>
-      <Button asChild variant="outline">
+      <Button asChild className="mt-3 rounded-full">
         <Link href="/">Go home</Link>
       </Button>
     </div>
@@ -153,6 +160,18 @@ function PageBody({ page, params }: { page: PageSpec; params: Record<string, str
   React.useEffect(() => {
     if (title) document.title = `${title} · ${SPEC.brand.name}`;
   }, [title]);
+  const layout = page.layout ?? 'default';
+  const blocks = page.blocks.filter((b) => hasAny(roles, b.roles));
+  const render = (b: (typeof blocks)[number], i: number) => {
+    const C = BLOCKS[b.type];
+    return C ? <C key={i} block={b} ctx={ctx} /> : null;
+  };
+  if (layout === 'auth') {
+    return <AuthLayout page={page}>{loading ? <Spinner /> : failed ? <Problem error={failed} /> : blocks.map(render)}</AuthLayout>;
+  }
+  const isConsole = surface?.layout === 'console';
+  const storefront = surface?.layout === 'storefront';
+  const frame = cn(storefront && `mx-auto w-full ${WIDTH[layout]} px-4 sm:px-6`, isConsole && cn('mx-auto w-full px-4 py-6 sm:px-6 lg:px-8 lg:py-8', layout === 'narrow' && 'max-w-3xl'));
   if (loading) {
     return (
       <div className="flex min-h-[40vh] items-center justify-center">
@@ -161,11 +180,25 @@ function PageBody({ page, params }: { page: PageSpec; params: Record<string, str
     );
   }
   if (failed) return <Problem error={failed} />;
-  const blocks = page.blocks.filter((b) => hasAny(roles, b.roles));
-  const showTitle = surface?.layout !== 'storefront' || !(page.path === '/' || HEADLESS.has(blocks[0]?.type));
+  // A page that opens with a block carrying its own heading (hero, welcome, …) shows no title above it.
+  const showTitle = !page.header?.hidden && !HEADLESS.has(blocks[0]?.type) && !(storefront && (page.path === '/' || layout === 'full'));
+  const subtitle = page.header?.subtitle ? interpolate(page.header.subtitle, { page: records, params, query }) : undefined;
+  const header = showTitle && title ? <PageHeader title={title} subtitle={subtitle} header={page.header} page={page} /> : null;
+  if (layout === 'full' && storefront) {
+    // Edge-to-edge storefront: one section per block, generous vertical rhythm.
+    return (
+      <div className="pb-6">
+        {blocks.map((b, i) => (
+          <section key={i} className={cn(fullBleed(b) ? '' : cn('mx-auto w-full max-w-7xl px-4 sm:px-6', i === 0 ? 'pt-8' : 'pt-[var(--ds-gap-sm,3.5rem)] sm:pt-[var(--ds-gap,5rem)]'))}>
+            {render(b, i)}
+          </section>
+        ))}
+      </div>
+    );
+  }
   return (
-    <div className={cn(surface?.layout === 'console' && 'px-4 py-6 sm:px-6 lg:px-8')}>
-      {showTitle && title && <h1 className="mb-6 text-2xl font-bold tracking-tight">{title}</h1>}
+    <div className={cn(frame, storefront && 'py-8 lg:py-10')}>
+      {header}
       <div className="grid grid-cols-12 gap-6">
         {blocks.map((b, i) => {
           const C = BLOCKS[b.type];
@@ -206,8 +239,10 @@ export function FlowRenderer({ id }: { id: string }) {
   if (!flow) return <Problem error={{ status: 404 }} />;
   return (
     <Gate roles={flow.roles}>
-      <h1 className="mb-6 text-2xl font-bold tracking-tight">{flow.title}</h1>
-      <CheckoutFlow flow={flow} />
+      <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:py-10">
+        {!flow.header?.hidden && <PageHeader title={flow.title} subtitle={flow.header?.subtitle} header={flow.header} />}
+        <CheckoutFlow flow={flow} />
+      </div>
     </Gate>
   );
 }

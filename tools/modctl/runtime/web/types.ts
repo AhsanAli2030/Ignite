@@ -114,11 +114,41 @@ export interface LoadSpec {
   principal?: string;
 }
 
+export type PageLayout = 'default' | 'wide' | 'narrow' | 'full' | 'auth';
+
+export interface ActionLink {
+  label: string;
+  page: string;
+  query?: Record<string, string>;
+  icon?: string;
+  variant?: 'primary' | 'outline' | 'ghost';
+}
+
+export interface PageHeaderSpec {
+  eyebrow?: string;
+  subtitle?: string;
+  icon?: string;
+  actions?: ActionLink[];
+  breadcrumbs?: boolean;
+  hidden?: boolean;
+}
+
+export interface AuthAsideSpec {
+  image: string;
+  heading: string;
+  text?: string;
+  highlights?: { icon: string; title: string; text?: string }[];
+  quote?: { text: string; author: string; role?: string; rating?: number };
+}
+
 export interface PageSpec {
   id: string;
   surface: string;
   path: string;
   title: string;
+  layout: PageLayout;
+  header?: PageHeaderSpec;
+  aside?: AuthAsideSpec;
   roles?: string[];
   load: Record<string, LoadSpec>;
   blocks: BlockSpec[];
@@ -137,6 +167,7 @@ export interface FlowSpec {
   path: string;
   title: string;
   roles: string[];
+  header?: PageHeaderSpec;
   checkout: string;
   steps: FlowStepSpec[];
   onSuccess: { redirect: PageLink; toast?: string };
@@ -170,35 +201,67 @@ export interface SurfaceSpec {
   basePath: string;
   home: string;
   menu?: string;
+  canvas: 'plain' | 'tinted';
 }
 
 export interface StateLabel {
   text: string;
   tone: Tone;
   customerText?: string;
+  icon?: string;
+}
+
+export interface Perk {
+  icon: string;
+  title: string;
+  text?: string;
+}
+
+/**
+ * The manifest's design: layout choices the kit reads. The visual tokens (palette, fonts, corners,
+ * shadows, type scale) are compiled into web/src/app-gen/design.css and need no code here.
+ */
+export interface DesignSpec {
+  palette: boolean;
+  labels: 'normal' | 'upper';
+  header: { layout: 'classic' | 'centered'; logo: 'mark' | 'wordmark' };
+  footer: { tone: 'light' | 'dark' };
+  productCard: { style: 'standard' | 'minimal'; image: 'square' | 'portrait' };
+  sections: { align: 'left' | 'center' };
+  console: { sidebar: 'light' | 'dark' };
+  account: { nav: 'sidebar' | 'tabs' };
 }
 
 export interface AppSpec {
   app: { name: string; title: string; description?: string; currency: string; locale: string };
-  brand: { name: string; tagline?: string; logoUrl?: string };
-  theme: { preset: string; font: string; mode?: 'light' | 'dark' | 'system' };
+  brand: { name: string; tagline?: string; logoUrl?: string; logoIcon?: string };
+  theme: { preset: string; font: string; mode?: 'light' | 'dark' | 'system'; radius?: 'sm' | 'md' | 'lg' | 'xl' };
+  design: DesignSpec;
   auth: {
     signInPage: string;
     registerPage?: string;
     landing: { roles: string[]; page: string }[];
-    demoAccounts: { label: string; email: string; password: string }[];
+    demoAccounts: { label: string; email: string; password: string; icon?: string; description?: string }[];
   };
   roles: { name: string; label: string; staff: boolean }[];
   surfaces: Record<string, SurfaceSpec>;
   navbar: {
     links: NavLink[];
-    categories?: { entity: string; title: string; link: PageLink; sort?: string; label?: string };
+    announcement?: { text: string; icon?: string; link?: ActionLink };
+    categories?: { entity: string; title: string; link: PageLink; sort?: string; label?: string; image?: string };
     search?: { page: string; param: string; placeholder?: string };
     cart?: { page: string };
     notifications?: { roles: string[]; page: string };
     account: { signedOut: NavLink[]; byRole: { roles: string[]; links: NavLink[] }[] };
   };
-  footer?: { note?: string; columns?: { title: string; links: NavLink[] }[] };
+  footer?: {
+    note?: string;
+    about?: string;
+    columns?: { title: string; links: NavLink[] }[];
+    social: { network: 'instagram' | 'facebook' | 'x' | 'youtube' | 'linkedin'; href: string }[];
+    payments: ('visa' | 'mastercard' | 'amex' | 'paypal' | 'applepay' | 'googlepay')[];
+    trust: Perk[];
+  };
   menus: Record<string, MenuSection[]>;
   pages: Record<string, PageSpec>;
   flows: Record<string, FlowSpec>;
@@ -212,13 +275,15 @@ export interface AppSpec {
     methods: Record<string, { label: string }>;
     order: { entity: string; number: string };
     payment: { entity: string; amount: string };
+    shipping: { entity: string; price: string; freeOver?: string };
   };
   registration?: { name: string; minPassword: number; fields: { name: string; label: string; type: FieldType; required: boolean; max?: number }[] };
   labels: {
+    entities: Record<string, { name: string; plural: string; icon?: string }>;
     states: Record<string, Record<string, StateLabel>>;
-    enums: Record<string, Record<string, { text?: string; tone?: Tone }>>;
+    enums: Record<string, Record<string, { text?: string; tone?: Tone; icon?: string }>>;
     bands: Record<string, { lt?: number; text: string; tone: Tone }[]>;
-    formats: Record<string, { rating?: { scale: number } }>;
+    formats: Record<string, { rating?: { scale: number }; image?: { size?: 'xs' | 'sm' | 'md' | 'lg'; shape?: 'square' | 'circle' }; avatar?: boolean }>;
   };
   erd: {
     module: string;

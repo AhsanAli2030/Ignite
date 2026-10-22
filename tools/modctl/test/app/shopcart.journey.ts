@@ -90,7 +90,8 @@ async function main() {
       await c.waitForURL(/\/register/);
       await c.getByLabel(/first name/i).fill(CUSTOMER.first);
       await c.getByLabel(/last name/i).fill(CUSTOMER.last);
-      await c.getByLabel(/^email/i).fill(CUSTOMER.email);
+      // anchored both ends: the marketing opt-in is labelled "Email me offers and news"
+      await c.getByLabel(/^email\s*\*?$/i).fill(CUSTOMER.email);
       await c.getByLabel(/^password/i).fill(CUSTOMER.password);
       await c.getByRole('button', { name: /create (an |your )?account/i }).click();
       await c.waitForURL(/\/checkout/, { timeout: 15000 });
@@ -313,7 +314,7 @@ async function step(p: any, name: string, fn: () => Promise<void>) {
 
 async function signIn(p: any, who: { email: string; password: string }) {
   await p.goto(`${WEB}/login`);
-  await p.getByLabel(/^email/i).fill(who.email);
+  await p.getByLabel(/^email\s*\*?$/i).fill(who.email);
   await p.getByLabel(/^password/i).fill(who.password);
   await p.getByRole('button', { name: /^sign in$/i }).click();
   await p.waitForURL((u: URL) => !u.pathname.startsWith('/login'), { timeout: 15000 });

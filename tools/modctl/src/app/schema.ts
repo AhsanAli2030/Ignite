@@ -16,6 +16,7 @@
  * The human reference is `docs/app-spec/FORMAT.md`.
  */
 import { z } from 'zod';
+import { FONT_KEYS } from './fonts';
 
 // ── shared vocabulary ──────────────────────────────────────────────────────────
 
@@ -316,9 +317,25 @@ const ListFilter = z.strictObject({
 });
 const Tab = z.strictObject({ label: z.string(), state: z.array(Screaming).optional(), where: z.record(z.string(), z.unknown()).optional() });
 
+/** A lucide icon name (validated against lucide-react's exports by app:check). */
+export const IconName = z.string().regex(/^[A-Z][A-Za-z0-9]*$/, 'a lucide icon name, e.g. "ShoppingBag"');
+/** An absolute https URL or a site path. */
+export const ImageUrl = z.string().regex(/^(https:\/\/|\/)/, 'an https:// URL or a /path');
+const Cta = z.strictObject({
+  label: z.string(),
+  page: z.string(),
+  query: z.record(z.string(), z.string()).optional(),
+  params: z.record(z.string(), z.string()).optional(), // fixed route params, e.g. { "slug": "home-kitchen" }
+  icon: IconName.optional(),
+  style: z.enum(['button', 'link']).optional(), // link: an underlined text link instead of a button
+});
+const IconItem = z.strictObject({ icon: IconName, title: z.string(), text: z.string().optional(), link: Cta.omit({ label: true, style: true, params: true }).extend({ label: z.string().optional() }).optional() });
+const Perk = z.strictObject({ icon: IconName, title: z.string(), text: z.string().optional() });
+
 const BlockBase = {
   title: z.string().optional(),
   description: z.string().optional(),
+  eyebrow: z.string().optional(), // small overline above the title
   span: Span.optional(),
   roles: RoleExpr.optional(),
 };
@@ -332,10 +349,53 @@ export const BlockSchema = z.discriminatedUnion('type', [
     heading: z.string(),
     subheading: z.string().optional(),
     imageUrl: z.string().optional(),
-    cta: z.strictObject({ label: z.string(), page: z.string(), query: z.record(z.string(), z.string()).optional() }).optional(),
+    cta: Cta.optional(),
+    variant: z.enum(['split', 'overlay', 'centered', 'compact']).optional(),
+    eyebrow: z.string().optional(),
+    icon: IconName.optional(),
+    secondaryCta: Cta.optional(),
+    stats: z.array(z.strictObject({ value: z.string(), label: z.string() })).max(4).optional(),
+    tone: Tone.optional(),
+    align: z.enum(['left', 'center']).optional(),
   }),
   block('banner', { text: z.string(), tone: Tone.optional(), link: z.strictObject({ label: z.string(), page: z.string() }).optional() }),
   block('richText', { markdown: z.string() }),
+  block('features', {
+    items: z.array(IconItem).min(1).max(12),
+    style: z.enum(['bar', 'cards', 'steps', 'list']).optional(),
+    columns: z.union([z.literal(2), z.literal(3), z.literal(4)]).optional(),
+  }),
+  block('promo', {
+    eyebrow: z.string().optional(),
+    heading: z.string(),
+    text: z.string().optional(),
+    image: ImageUrl,
+    cta: Cta.optional(),
+    align: z.enum(['left', 'right']).optional(),
+    tone: z.enum(['light', 'dark', 'primary']).optional(),
+  }),
+  block('testimonials', {
+    entity: Pascal,
+    quote: Ident,
+    author: Ident,
+    heading: Ident.optional(),
+    rating: z.strictObject({ field: Ident, scale: z.number().int().positive().optional() }).optional(),
+    product: z.strictObject({ field: Ident, title: Ident, link: PageLink.optional() }).optional(),
+    filter: z.record(z.string(), z.unknown()).optional(),
+    sort: z.string().optional(),
+    limit: z.number().int().positive().max(12).optional(),
+    style: z.enum(['cards', 'quote']).optional(), // quote: one large pull quote
+  }),
+  block('brandStrip', { entity: Pascal, name: Ident, logo: Ident.optional(), link: PageLink.optional(), limit: z.number().int().positive().optional() }),
+  block('cta', {
+    eyebrow: z.string().optional(),
+    heading: z.string(),
+    text: z.string().optional(),
+    primary: Cta,
+    secondary: Cta.optional(),
+    image: ImageUrl.optional(),
+    tone: z.enum(['primary', 'dark', 'light']).optional(),
+  }),
   block('categoryTiles', {
     entity: Pascal,
     titleField: Ident,
@@ -343,6 +403,9 @@ export const BlockSchema = z.discriminatedUnion('type', [
     link: PageLink,
     sort: z.string().optional(),
     limit: z.number().int().positive().optional(),
+    style: z.enum(['overlay', 'caption']).optional(), // caption: the name under the image
+    aspect: z.enum(['portrait', 'square', 'landscape']).optional(),
+    columns: z.union([z.literal(2), z.literal(3), z.literal(4)]).optional(),
   }),
   block('productGrid', {
     entity: Pascal,
@@ -352,8 +415,11 @@ export const BlockSchema = z.discriminatedUnion('type', [
       compareAt: Ident.optional(),
       image: Ident.optional(),
       subtitle: z.string().optional(),
+      brand: Ident.optional(),
       rating: z.strictObject({ avg: Ident, count: Ident, scale: z.number().int().positive() }).optional(),
       badge: z.strictObject({ field: Ident, text: z.string() }).optional(),
+      sale: z.boolean().optional(),
+      new: z.strictObject({ field: Ident, days: z.number().int().positive() }).optional(),
     }),
     link: PageLink,
     filter: z.record(z.string(), z.unknown()).optional(),
@@ -383,8 +449,15 @@ export const BlockSchema = z.discriminatedUnion('type', [
       image: Ident.optional(),
       options: z.array(Ident).optional(),
       maxQty: z.number().int().positive().optional(),
+      swatches: z.record(z.string(), z.string().regex(/^#[0-9a-fA-F]{3,8}$/, 'a hex colour')).optional(),
     }),
     cart: z.string(),
+    gallery: z.strictObject({ from: Ident, url: Ident, alt: Ident.optional() }).optional(),
+    breadcrumbs: z.boolean().optional(),
+    perks: z.array(Perk).max(4).optional(),
+    tabs: z.boolean().optional(),
+    addLabel: z.string().optional(), // e.g. "Add to bag"
+    buyLabel: z.string().optional(),
   }),
   block('reviews', {
     record: Ident,
@@ -410,9 +483,11 @@ export const BlockSchema = z.discriminatedUnion('type', [
     }),
     checkout: z.string(),
     continue: z.string().optional(),
+    freeShipping: z.boolean().optional(),
+    perks: z.array(Perk).max(4).optional(),
   }),
   block('payment', { procedure: Ident, payment: z.string(), testCards: z.boolean().optional(), done: PageLink.optional() }),
-  block('authForm', { mode: z.enum(['signIn', 'register']), registration: Ident.optional() }),
+  block('authForm', { mode: z.enum(['signIn', 'register']), registration: Ident.optional(), heading: z.string().optional(), subheading: z.string().optional() }),
   // data
   block('table', {
     entity: Pascal,
@@ -435,6 +510,7 @@ export const BlockSchema = z.discriminatedUnion('type', [
     titleField: Ident,
     fields: z.array(z.string()).optional(),
     image: Ident.optional(),
+    iconField: Ident.optional(),
     filter: ListFilter.optional(),
     scope: z.literal('own').optional(),
     sort: z.string().optional(),
@@ -448,8 +524,8 @@ export const BlockSchema = z.discriminatedUnion('type', [
   }),
   block('record', {
     record: Ident,
-    header: z.strictObject({ title: z.string(), subtitle: z.string().optional(), state: z.boolean().optional() }).optional(),
-    sections: z.array(z.strictObject({ title: z.string().optional(), fields: z.array(z.string()).min(1) })).optional(),
+    header: z.strictObject({ title: z.string(), subtitle: z.string().optional(), state: z.boolean().optional(), facts: z.array(z.string()).max(4).optional() }).optional(),
+    sections: z.array(z.strictObject({ title: z.string().optional(), icon: IconName.optional(), fields: z.array(z.string()).min(1) })).optional(),
     edit: z.boolean().optional(),
     audience: z.enum(['staff', 'customer']).optional(),
   }),
@@ -492,6 +568,9 @@ export const BlockSchema = z.discriminatedUnion('type', [
     period: Period.optional(),
     format: z.enum(['count', 'money']).optional(),
     link: z.string().optional(),
+    icon: IconName.optional(),
+    tone: Tone.optional(),
+    compare: z.boolean().optional(),
   }),
   block('chart', {
     entity: Pascal,
@@ -525,6 +604,16 @@ export const BlockSchema = z.discriminatedUnion('type', [
     links: z.record(Ident, PageLink).optional(),
   }),
   block('timeline', { record: Ident, workflow: Ident, audience: z.enum(['staff', 'customer']).optional(), showNotes: z.boolean().optional() }),
+  block('progress', { record: Ident, workflow: Ident, path: z.array(Screaming).min(2).max(8) }),
+  block('welcome', {
+    heading: z.string(),
+    text: z.string().optional(),
+    record: Ident.optional(),
+    stats: z
+      .array(z.strictObject({ label: z.string(), icon: IconName.optional(), entity: Pascal, filter: z.strictObject({ state: z.array(Screaming).optional() }).optional(), link: z.string().optional() }))
+      .max(4)
+      .optional(),
+  }),
   block('procedureForm', {
     procedure: Ident,
     record: Ident.optional(),
@@ -547,11 +636,31 @@ const LoadSchema = z.union([
   z.strictObject({ principal: Pascal }),
 ]);
 
+const PageHeaderSchema = z.strictObject({
+  eyebrow: z.string().optional(),
+  subtitle: z.string().optional(),
+  icon: IconName.optional(),
+  actions: z.array(Cta.extend({ variant: z.enum(['primary', 'outline', 'ghost']).optional() })).max(3).optional(),
+  breadcrumbs: z.boolean().optional(),
+  hidden: z.boolean().optional(),
+});
+const AuthAsideSchema = z.strictObject({
+  image: ImageUrl,
+  heading: z.string(),
+  text: z.string().optional(),
+  highlights: z.array(z.strictObject({ icon: IconName, title: z.string(), text: z.string().optional() })).max(4).optional(),
+  quote: z.strictObject({ text: z.string(), author: z.string(), role: z.string().optional(), rating: z.number().int().min(1).max(5).optional() }).optional(),
+});
+export const PageLayout = z.enum(['default', 'wide', 'narrow', 'full', 'auth']);
+
 export const PageSchema = z.strictObject({
   id: z.string().regex(/^[a-z][a-z0-9-]*$/),
   surface: Ident,
   path: z.string().startsWith('/'),
   title: z.string(),
+  layout: PageLayout.optional(),
+  header: PageHeaderSchema.optional(),
+  aside: AuthAsideSchema.optional(),
   roles: RoleExpr.optional(),
   load: z.record(Ident, LoadSchema).optional(),
   content: z.array(z.union([BlockRefSchema, BlockSchema])),
@@ -604,6 +713,7 @@ export const FlowSchema = z.strictObject({
   path: z.string().startsWith('/'),
   title: z.string(),
   roles: RoleExpr,
+  header: PageHeaderSchema.optional(),
   binds: z.strictObject({ checkout: Ident }),
   steps: z.array(FlowStepSchema).min(1),
   onSuccess: z.strictObject({ redirect: PageLink, toast: z.string().optional() }),
@@ -621,18 +731,68 @@ const MenuItemSchema = z.strictObject({
 
 const NavLinkSchema = z.strictObject({ label: z.string(), page: z.string(), query: z.record(z.string(), z.string()).optional() });
 
+const Hex = z.string().regex(/^#(?:[0-9a-fA-F]{3}){1,2}$/, 'a hex colour such as #1a1a1a');
+const Palette = z.strictObject({
+  background: Hex,
+  foreground: Hex,
+  primary: Hex,
+  primaryForeground: Hex.optional(),
+  card: Hex.optional(),
+  muted: Hex.optional(),
+  mutedForeground: Hex.optional(),
+  accent: Hex.optional(),
+  border: Hex.optional(),
+});
+
+/**
+ * The design system, compiled into the app's own stylesheet (web/src/app-gen/design.css) and layout
+ * choices. Every key is optional; what is left out keeps the kit's default look.
+ */
+export const DesignSchema = z.strictObject({
+  colors: Palette.extend({ dark: Palette.optional() }).optional(),
+  typography: z
+    .strictObject({
+      heading: z.enum(FONT_KEYS).optional(),
+      body: z.enum(FONT_KEYS).optional(),
+      headingWeight: z.union([z.literal(300), z.literal(400), z.literal(500), z.literal(600), z.literal(700)]).optional(),
+      headingCase: z.enum(['normal', 'upper']).optional(),
+      headingTracking: z.enum(['tight', 'normal', 'wide']).optional(),
+      labels: z.enum(['normal', 'upper']).optional(),
+      scale: z.enum(['standard', 'large']).optional(),
+    })
+    .optional(),
+  shape: z
+    .strictObject({
+      corners: z.enum(['square', 'rounded']).optional(),
+      buttons: z.enum(['square', 'rounded', 'pill']).optional(),
+      shadows: z.enum(['none', 'soft']).optional(),
+    })
+    .optional(),
+  spacing: z.enum(['compact', 'comfortable', 'airy']).optional(),
+  header: z.strictObject({ layout: z.enum(['classic', 'centered']).optional(), logo: z.enum(['mark', 'wordmark']).optional() }).optional(),
+  footer: z.strictObject({ tone: z.enum(['light', 'dark']).optional() }).optional(),
+  productCard: z.strictObject({ style: z.enum(['standard', 'minimal']).optional(), image: z.enum(['square', 'portrait']).optional() }).optional(),
+  sections: z.strictObject({ align: z.enum(['left', 'center']).optional() }).optional(),
+  console: z.strictObject({ sidebar: z.enum(['light', 'dark']).optional() }).optional(),
+  account: z.strictObject({ nav: z.enum(['sidebar', 'tabs']).optional() }).optional(),
+});
+
 export const FrontendSchema = z.strictObject({
   theme: z.strictObject({
     preset: z.enum(['default', 'modern-minimal', 'violet-bloom', 'nature', 'graphite', 'bold-tech']),
-    font: z.enum(['modern-sans', 'serif-display', 'inter', 'manrope', 'plus-jakarta', 'roboto', 'geist', 'system']),
+    font: z.enum([...FONT_KEYS, 'system']),
     mode: z.enum(['light', 'dark', 'system']).optional(),
+    radius: z.enum(['sm', 'md', 'lg', 'xl']).optional(),
   }),
-  brand: z.strictObject({ name: z.string(), tagline: z.string().optional(), logoUrl: z.string().optional() }),
+  brand: z.strictObject({ name: z.string(), tagline: z.string().optional(), logoUrl: z.string().optional(), logoIcon: IconName.optional() }),
+  design: DesignSchema.optional(),
   auth: z.strictObject({
     signInPage: z.string(),
     registerPage: z.string().optional(),
     landing: z.record(z.string(), z.string()),
-    demoAccounts: z.array(z.strictObject({ label: z.string(), email: z.string(), password: z.string() })).optional(),
+    demoAccounts: z
+      .array(z.strictObject({ label: z.string(), email: z.string(), password: z.string(), icon: IconName.optional(), description: z.string().optional() }))
+      .optional(),
   }),
   surfaces: z.record(
     Ident,
@@ -642,12 +802,14 @@ export const FrontendSchema = z.strictObject({
       basePath: z.string().startsWith('/'),
       home: z.string(),
       menu: z.string().optional(),
+      canvas: z.enum(['plain', 'tinted']).optional(),
     }),
   ),
   navbar: z.strictObject({
     links: z.array(NavLinkSchema).optional(),
+    announcement: z.strictObject({ text: z.string(), icon: IconName.optional(), link: Cta.optional() }).optional(),
     categories: z
-      .strictObject({ entity: Pascal, title: Ident, link: PageLink, sort: z.string().optional(), label: z.string().optional() })
+      .strictObject({ entity: Pascal, title: Ident, link: PageLink, sort: z.string().optional(), label: z.string().optional(), image: Ident.optional() })
       .optional(),
     search: z.strictObject({ page: z.string(), param: Ident, placeholder: z.string().optional() }).optional(),
     cart: z.strictObject({ page: z.string() }).optional(),
@@ -660,7 +822,11 @@ export const FrontendSchema = z.strictObject({
   footer: z
     .strictObject({
       note: z.string().optional(),
+      about: z.string().optional(),
       columns: z.array(z.strictObject({ title: z.string(), links: z.array(NavLinkSchema) })).optional(),
+      social: z.array(z.strictObject({ network: z.enum(['instagram', 'facebook', 'x', 'youtube', 'linkedin']), href: z.string().url() })).optional(),
+      payments: z.array(z.enum(['visa', 'mastercard', 'amex', 'paypal', 'applepay', 'googlepay'])).optional(),
+      trust: z.array(Perk).max(4).optional(),
     })
     .optional(),
   menus: z.record(Ident, z.array(z.strictObject({ label: z.string(), roles: RoleExpr.optional(), items: z.array(MenuItemSchema).min(1) }))),
@@ -669,12 +835,23 @@ export const FrontendSchema = z.strictObject({
   flows: z.array(FlowSchema).optional(),
   labels: z
     .strictObject({
-      entities: z.record(Pascal, z.strictObject({ name: z.string(), plural: z.string() })).optional(),
-      states: z.record(Ident, z.record(Screaming, z.strictObject({ text: z.string(), tone: Tone, customerText: z.string().optional() }))).optional(),
-      enums: z.record(z.string(), z.record(Screaming, z.strictObject({ text: z.string().optional(), tone: Tone.optional() }))).optional(),
+      entities: z.record(Pascal, z.strictObject({ name: z.string(), plural: z.string(), icon: IconName.optional() })).optional(),
+      states: z
+        .record(Ident, z.record(Screaming, z.strictObject({ text: z.string(), tone: Tone, customerText: z.string().optional(), icon: IconName.optional() })))
+        .optional(),
+      enums: z.record(z.string(), z.record(Screaming, z.strictObject({ text: z.string().optional(), tone: Tone.optional(), icon: IconName.optional() }))).optional(),
       bands: z.record(z.string(), z.array(z.strictObject({ lt: z.number().optional(), text: z.string(), tone: Tone }))).optional(),
       fields: z.record(z.string(), z.string()).optional(),
-      formats: z.record(z.string(), z.strictObject({ rating: z.strictObject({ scale: z.number().int().positive() }) })).optional(),
+      formats: z
+        .record(
+          z.string(),
+          z.strictObject({
+            rating: z.strictObject({ scale: z.number().int().positive() }).optional(),
+            image: z.strictObject({ size: z.enum(['xs', 'sm', 'md', 'lg']).optional(), shape: z.enum(['square', 'circle']).optional() }).optional(),
+            avatar: z.boolean().optional(),
+          }),
+        )
+        .optional(),
     })
     .optional(),
 });

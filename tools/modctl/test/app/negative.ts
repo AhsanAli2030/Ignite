@@ -129,6 +129,48 @@ const cases: Case[] = [
     where: /shopcart\.manifest\.json#\/frontend\/pages\/product\/content\/\d+\/variants\/stock/,
     message: /reorderPoint is not public/,
   },
+  {
+    name: 'an icon name lucide does not have (with a suggestion)',
+    file: M,
+    mutate: (d) => (d.frontend.navbar.announcement.icon = 'Truk'),
+    where: /shopcart\.manifest\.json#\/frontend\/navbar\/announcement\/icon/,
+    message: /"Truk" is not a lucide icon.*Truck/,
+  },
+  {
+    name: 'a progress step that is not a state of its workflow',
+    file: M,
+    mutate: (d) => (findBlock(page(d, 'account-order'), 'progress').path = ['PENDING_PAYMENT', 'PAID', 'SHIPPED', 'DELIVERD']),
+    where: /shopcart\.manifest\.json#\/frontend\/pages\/account-order\/content\/\d+\/path/,
+    message: /"DELIVERD" is not a orderFulfillment state.*DELIVERED/,
+  },
+  {
+    name: 'a non-public field in testimonials on the storefront',
+    file: M,
+    mutate: (d) => (findBlock(page(d, 'home'), 'testimonials').author = 'customer'),
+    where: /shopcart\.manifest\.json#\/frontend\/pages\/home\/content\/\d+/,
+    message: /ProductReview\.customer is not public/,
+  },
+  {
+    name: 'a design colour that is not a hex value',
+    file: M,
+    mutate: (d) => (d.frontend.design = { colors: { background: '#f5f1ea', foreground: '#161513', primary: 'ink' } }),
+    where: /shopcart\.manifest\.json#\/frontend\/design\/colors\/primary/,
+    message: /hex colour/,
+  },
+  {
+    name: 'a design font the generator cannot load',
+    file: M,
+    mutate: (d) => (d.frontend.design = { typography: { heading: 'comic-sans' } }),
+    where: /shopcart\.manifest\.json#\/frontend\/design\/typography\/heading/,
+    message: /Invalid option/,
+  },
+  {
+    name: 'CTA route params that do not fit the target page',
+    file: M,
+    mutate: (d) => (findBlock(page(d, 'home'), 'hero').cta.params = { slug: 'audio' }),
+    where: /shopcart\.manifest\.json#\/frontend\/pages\/home\/content\/\d+\/cta\/params/,
+    message: /has no \[slug\] segment/,
+  },
 ];
 
 let failed = 0;

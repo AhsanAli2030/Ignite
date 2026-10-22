@@ -30,12 +30,16 @@ bun run app:schemas                 # rewrite the JSON Schemas used for editor a
 
 The reference app is **ShopCart** (`specs/shopcart/`). It has:
 
-- 17 entities;
+- 18 entities;
 - 7 state machines and 7 procedures;
 - the checkout and registration capabilities;
 - 43 pages plus a checkout flow.
 
 It is a working example of every feature on this page.
+
+**NORDE** (`specs/norde/`) is the same backend, workflows and catalog with a different frontend
+manifest: its own design (§4.7), chrome, routes, copy and pages. The two apps look nothing alike;
+the difference is the manifest alone.
 
 **Contents**
 
@@ -291,11 +295,13 @@ no components and no code.
 
 ```jsonc
 "frontend": {
-  "theme":    { "preset": "violet-bloom", "font": "modern-sans", "mode": "system" },
-  "brand":    { "name": "ShopCart", "tagline": "Everyday tech, delivered" },
+  "theme":    { "preset": "violet-bloom", "font": "plus-jakarta", "mode": "light", "radius": "lg" },
+  "brand":    { "name": "ShopCart", "tagline": "Everyday tech, delivered", "logoIcon": "ShoppingBag" },
+  "design":   { … },                        // the look, compiled to CSS (§4.7)
   "auth":     { "signInPage": "login", "registerPage": "register",
                 "landing": { "CUSTOMER": "account-home", "*": "admin-dashboard" },
-                "demoAccounts": [ { "label": "Customer · Alice", "email": "alice@example.com", "password": "customer123" } ] },
+                "demoAccounts": [ { "label": "Customer · Alice", "email": "alice@example.com", "password": "customer123",
+                                    "icon": "ShoppingBag", "description": "Orders, returns & reviews" } ] },
   "surfaces": { … },
   "navbar":   { … },
   "footer":   { … },
@@ -307,13 +313,23 @@ no components and no code.
 }
 ```
 
-**Theme.**
+**Theme.** It is applied on every load, so editing the manifest reaches returning visitors too.
 - `preset`: `default`, `modern-minimal`, `violet-bloom`, `nature`, `graphite` or `bold-tech`.
-- `font`: `modern-sans`, `serif-display`, `inter`, `manrope`, `plus-jakarta`, `roboto`, `geist` or `system`.
+- `font`: the body font. Sans-serif: `inter`, `plus-jakarta`, `manrope` (alias `modern-sans`), `roboto`,
+  `geist`, `dm-sans`, `jost`, `work-sans`, `space-grotesk`, `outfit`. Serif: `fraunces` (alias
+  `serif-display`), `cormorant`, `playfair`, `eb-garamond`, `dm-serif`, `libre-baskerville`, `bodoni`.
+  `system` loads no web font.
+  Every font except `system` is a real web font, loaded with `next/font`.
+- `mode`: `light`, `dark` or `system`. It is the default until the visitor picks one with the toggle.
+- `radius`: corner rounding, `sm`, `md`, `lg` or `xl`.
+
+**Brand.** `logoUrl` is an image. Without one, `logoIcon` (a lucide name) is drawn as the mark, and
+without either the brand's initial is.
 
 **Auth.**
 - `landing` maps each role to the page it opens after sign-in. `"*"` is the fallback.
-- `demoAccounts` become one-click buttons on the sign-in page.
+- `demoAccounts` become one-click role cards on the sign-in page: `label`, `email`, `password`, and
+  optionally `icon` and `description`.
 
 ### 4.1 Surfaces
 
@@ -336,6 +352,11 @@ Next.js route group.
 | `account` | Storefront header plus a side menu. |
 | `console` | Back-office shell with a side menu, notification bell and theme toggle. |
 
+On phones the account side menu becomes a scrollable row of pills above the page.
+
+**Canvas.** `canvas: "plain" | "tinted"` sets the page background. A tinted canvas sets white cards
+off the page. The default is `plain` for `storefront` and `tinted` for `account` and `console`.
+
 **Access.** When someone outside `access` opens a page:
 - a signed-out visitor goes to the sign-in page with `?next=`;
 - a signed-in person goes to their own landing page.
@@ -344,8 +365,9 @@ Next.js route group.
 
 ```jsonc
 "navbar": {
+  "announcement": { "text": "Free shipping on orders over $75", "icon": "Truck", "link": { "label": "Shop now", "page": "catalog" } },
   "links":      [ { "label": "Shop all", "page": "catalog" } ],
-  "categories": { "entity": "Category", "title": "name", "link": { "page": "category" }, "sort": "sortOrder:asc" },
+  "categories": { "entity": "Category", "title": "name", "image": "imageUrl", "link": { "page": "category" }, "sort": "sortOrder:asc" },
   "search":     { "page": "catalog", "param": "q", "placeholder": "Search products" },
   "cart":       { "page": "cart" },
   "notifications": { "roles": "CUSTOMER", "page": "account-notifications" },
@@ -354,7 +376,14 @@ Next.js route group.
     "byRole":    { "CUSTOMER": [ { "label": "My orders", "page": "account-orders" } ], "*": [ { "label": "Back office", "page": "admin-dashboard" } ] }
   }
 },
-"footer": { "note": "© ShopCart", "columns": [ { "title": "Help", "links": [ { "label": "Returns", "page": "account-returns" } ] } ] },
+"footer": {
+  "note": "© ShopCart",
+  "about": "Thoughtfully designed tech and everyday essentials.",
+  "columns": [ { "title": "Help", "links": [ { "label": "Returns", "page": "account-returns" } ] } ],
+  "social": [ { "network": "instagram", "href": "https://instagram.com" } ],   // instagram, facebook, x, youtube, linkedin
+  "payments": ["visa", "mastercard", "amex", "paypal", "applepay", "googlepay"],
+  "trust": [ { "icon": "Truck", "title": "Free shipping over $75", "text": "Tracked delivery on every order" } ]   // up to 4
+},
 "menus": {
   "admin": [
     { "label": "Sales", "items": [
@@ -365,7 +394,16 @@ Next.js route group.
 }
 ```
 
-**Icons.** `icon` takes a [lucide](https://lucide.dev/icons) icon name.
+- `announcement` is a slim bar above the storefront header.
+- `categories.image` turns the category menu into a mega-menu with thumbnails.
+
+**Icons.** Every `icon` (and `logoIcon`) anywhere in the frontend takes a
+[lucide](https://lucide.dev/icons) icon name. `app:check` verifies each name against lucide-react
+and suggests the closest match for a typo.
+
+**Images.** The fixed images of `promo`, `cta` and an auth page's `aside` must start with
+`https://` or `/`. A hero's `imageUrl` may also be a template, e.g. `"{$page.category.imageUrl}"`.
+For Unsplash URLs the kit requests responsive sizes (`srcset`).
 
 ### 4.3 Pages
 
@@ -395,8 +433,49 @@ templates read them as `$page.<name>`.
   `source: "public"` reads it through the anonymous `/shop` API, so `by` must use `ui.publicKey`.
 - `{ "principal": "Customer" }` loads the signed-in person's principal row.
 
-**Layout.** The content is laid out on a 12-column grid; `span` defaults to 12. Every block also
+**Grid.** The content is laid out on a 12-column grid; `span` defaults to 12. Every block also
 accepts `title`, `description` and `roles`. A block whose `roles` exclude the viewer is not rendered.
+
+**`layout`** sets the page's width and chrome.
+
+| Value | Effect |
+|---|---|
+| `default` | The standard container. |
+| `wide` | A wider container (1440px). |
+| `narrow` | A reading-width container. |
+| `full` | Storefront only: one section per block with generous spacing; a `hero` spans the full width. |
+| `auth` | A split screen with no store header or footer: the `aside` photo panel beside the page's blocks (sign-in, register). |
+
+**`header`** dresses the page title. The title itself stays in `title`.
+
+```jsonc
+"header": {
+  "eyebrow": "Overview",                               // small caps above the title
+  "subtitle": "Placed {date:$page.order.placedAt}",    // template (§7.4)
+  "icon": "ShoppingBag",
+  "breadcrumbs": true,                                 // home → the parent list page → this page
+  "actions": [ { "label": "View orders", "page": "admin-orders", "icon": "ShoppingBag" },
+               { "label": "Inventory", "page": "admin-inventory", "variant": "outline" } ],   // up to 3
+  "hidden": false
+}
+```
+
+The title is not shown when the first block brings its own heading: `hero`, `productDetail`,
+`authForm` or `welcome`. A storefront `full` page and the home page show none either.
+
+**`aside`** is allowed only with `layout: "auth"`. It is the photo panel of the split screen.
+
+```jsonc
+"aside": {
+  "image": "https://images.unsplash.com/photo-…",
+  "heading": "Everything you love, delivered.",
+  "text": "Sign in to track your orders, manage returns and check out in seconds.",
+  "highlights": [ { "icon": "Truck", "title": "Free shipping over $75", "text": "Tracked delivery" } ],   // up to 4
+  "quote": { "text": "Ordered on Monday, unboxed on Wednesday.", "author": "Maya Rodriguez", "role": "Verified buyer", "rating": 5 }
+}
+```
+
+A flow takes a `header` too.
 
 ### 4.4 Blocks
 
@@ -407,16 +486,33 @@ accepts `title`, `description` and `roles`. A block whose `roles` exclude the vi
 
 | Block | Purpose | Key props |
 |---|---|---|
-| `hero` | Large banner | `heading`, `subheading`, `imageUrl`, `cta { label, page, query }` |
+| `hero` | Large banner | `heading`, `subheading`, `imageUrl`, `cta { label, page, query, icon }`, `secondaryCta`, `eyebrow`, `icon`, `stats` (up to 4 `{ value, label }`), `tone`, `variant`: `overlay` (text over a full-bleed photo), `split` (text beside the photo), `compact` (a short banner, e.g. a category header) or `centered` (an icon, heading and buttons, e.g. a thank-you page) |
 | `banner` | One-line notice | `text`, `tone`, `link` |
 | `richText` | Markdown text | `markdown` |
 | `categoryTiles` | Grid of public records with image tiles | `entity`, `titleField`, `imageField`, `link`, `sort`, `limit` |
-| `productGrid` | Public catalogue with search, facets, sorting and paging | `entity`, `card { title, price, compareAt, image, subtitle, rating { avg, count, scale }, badge { field, text } }`, `link`, `filter`, `exclude`, `search`, `facets`, `sortOptions`, `sort`, `limit`, `pageSize` |
-| `productDetail` | Gallery, variant picker, stock badge and add to cart | `record`, `title`, `description`, `highlights`, `image`, `brand`, `category { field, link }`, `rating`, `variants { from, label, price, compareAt, stock, image, options, maxQty }`, `cart` (cart page id) |
+| `productGrid` | Public catalogue with search, facets, sorting and paging | `entity`, `card { title, price, compareAt, image, subtitle, brand, sale, new { field, days }, rating { avg, count, scale }, badge { field, text } }`, `link`, `filter`, `exclude`, `search`, `facets`, `sortOptions`, `sort` (defaults to the first option), `limit`, `pageSize`. `card.brand` is a relation shown above the title; `sale: true` shows a −% badge from `compareAt`; `new` badges rows whose `field` date is within `days`. |
+| `productDetail` | Gallery, variant picker, stock badge, add to cart and buy now | `record`, `title`, `description`, `highlights`, `image`, `brand`, `category { field, link }`, `rating`, `variants { from, label, price, compareAt, stock, image, options, maxQty, swatches { "<option value>": "#hex" } }`, `cart` (cart page id), `gallery { from, url, alt }` (a `detail.include` of photo rows), `breadcrumbs`, `perks` (up to 4 `{ icon, title, text }`), `tabs` (description and highlights as tabs) |
 | `reviews` | Published reviews plus a "write a review" dialog | `record`, `entity`, `via`, `rating`, `heading`, `body`, `author`, `date`, `verified`, `summary`, `write { procedure }` |
-| `cart` | Client-side cart with live prices and stock | `variant { entity, label, price, stock, image, product { field, title, image, link } }`, `checkout` (flow or page id), `continue` |
+| `cart` | Client-side cart with live prices and stock | `variant { entity, label, price, stock, image, product { field, title, image, link } }`, `checkout` (flow or page id), `continue`, `freeShipping: true` (a progress bar towards the lowest `freeOver` of the checkout's shipping methods), `perks` |
 | `payment` | Card form bound to a payment procedure; can show test cards | `procedure`, `payment` (`$page.x` path), `testCards`, `done` |
-| `authForm` | Sign-in or registration form | `mode: signIn \| register`, `registration` (capability name) |
+| `authForm` | Sign-in or registration form | `mode: signIn \| register`, `registration` (capability name), `heading`, `subheading` |
+
+**Marketing blocks** (storefront pages, typically with `layout: "full"`)
+
+| Block | Purpose | Key props |
+|---|---|---|
+| `features` | Icon benefits, steps or quick links | `items` (up to 12 `{ icon, title, text, link }`), `style`: `bar` (a trust strip), `cards`, `steps` or `list`; `columns` (2–4) |
+| `promo` | A photo beside a pitch | `eyebrow`, `heading`, `text`, `image`, `cta`, `align: left \| right`, `tone: light \| dark \| primary` |
+| `testimonials` | Quotes from published reviews | `entity`, `quote`, `author`, `heading`, `rating { field, scale }`, `product { field, title, link }`, `filter`, `sort`, `limit`. On a public page every field must be in `ui.public`. |
+| `brandStrip` | Brand wordmarks or logos | `entity`, `name`, `logo`, `link`, `limit` |
+| `cta` | A call-to-action band | `eyebrow`, `heading`, `text`, `primary`, `secondary`, `image`, `tone: primary \| dark \| light` |
+
+**Account blocks**
+
+| Block | Purpose | Key props |
+|---|---|---|
+| `welcome` | A greeting with an avatar and live counts of the viewer's rows | `heading` (template), `text`, `record` (e.g. the loaded principal), `stats` (up to 4 `{ label, icon, entity, filter { state }, link }`) |
+| `progress` | A tracker for one record's workflow | `record`, `workflow`, `path` (2–8 states). Each step shows when it was reached. An end state off the path (cancelled, expired, returned) is a flagged last step, and steps the record will never reach are shown as skipped. |
 
 **Data blocks**
 
@@ -424,14 +520,14 @@ accepts `title`, `description` and `roles`. A block whose `roles` exclude the vi
 |---|---|---|
 | `table` | Server-paged list | `entity`, `columns`, `tabs [{ label, state, where }]`, `filter { state, where }`, `scope: "own"`, `search`, `facets`, `sort` (`"field:desc"`), `pageSize`, `limit`, `rowLink`, `rowActions { transitions: true \| [..], procedures }`, `create`, `empty` |
 | `crud` | `table` plus create, edit and delete dialogs built from `ui.form` | `table` props plus `edit`, `remove` |
-| `cards` | Card list | `entity`, `titleField`, `fields`, `image`, `filter`, `scope`, `sort`, `limit`, `rowLink`, `rowActions`, `create`, `edit`, `remove`, `empty` |
-| `record` | One record as sections of fields, with an optional edit dialog | `record`, `header { title, subtitle, state }`, `sections [{ title, fields }]`, `edit`, `audience` |
+| `cards` | Card list | `entity`, `titleField`, `fields`, `image`, `iconField` (an enum whose `labels.enums` icons head each card), `filter`, `scope`, `sort`, `limit`, `rowLink`, `rowActions`, `create`, `edit`, `remove`, `empty` |
+| `record` | One record as sections of fields, with an optional edit dialog | `record`, `header { title, subtitle, state, facts }` (`facts`: up to 4 fields shown as a strip of key figures), `sections [{ title, icon, fields }]`, `edit`, `audience` |
 | `related` | A child list of a loaded record | `record`, then either `include` (from `detail.include`) or `entity` + `via`; `columns`, `rowLink`, `rowActions`, `create`, `empty` |
 | `form` | Stand-alone create or edit form | `entity`, `mode`, `record`, `fields`, `onSuccess { page, toast }` |
-| `kpi` | One number | `entity`, `metric` (`count` or `sum:<field>`), `filter { state }`, `period` (`today`, `7d`, `30d`, `all`), `format` (`count` or `money`), `link` |
+| `kpi` | One number | `entity`, `metric` (`count` or `sum:<field>`), `filter { state }`, `period` (`today`, `7d`, `30d`, `all`), `format` (`count` or `money`), `link`, `icon`, `tone`, `compare: true` (a change pill against the previous period of the same length) |
 | `chart` | Part-to-whole by state or enum value | `entity`, `metric` (`by.<field>`), `kind` (`donut` or `bar`), `period`, `filter`. A donut is drawn only when the field has at most 4 possible values, with colours fixed per value. With more values it becomes a bar list in declared order, e.g. the lifecycle order of states. |
 | `stats` | Count per state of a workflow | `workflow` |
-| `queue` | Work queue with inline actions | `entity`, `filter`, `titleField`, `fields`, `actions` (`true` or a list), `procedures`, `rowLink`, `limit`, `empty` |
+| `queue` | Work queue with inline actions | `entity`, `filter`, `titleField` (a relation shows the related record's label), `fields`, `actions` (`true` or a list), `procedures`, `rowLink`, `limit`, `empty`. Each row leads with its state's icon. |
 | `diagram` | Live state-machine diagrams | `workflows` |
 | `erd` | Entity-relationship diagram of the backend | none |
 | `staffUsers` | Chassis user administration (ADMIN) | none |
@@ -486,18 +582,82 @@ A flow is a multi-step page bound to a capability. ShopCart's checkout:
 
 ```jsonc
 "labels": {
-  "entities": { "ReturnRequest": { "name": "Return", "plural": "Returns" } },
-  "states":   { "orderFulfillment": { "PAID": { "text": "Paid", "tone": "info", "customerText": "Payment received" } } },
-  "enums":    { "Order.paymentMethod": { "COD": { "text": "Cash on delivery" } } },
+  "entities": { "ReturnRequest": { "name": "Return", "plural": "Returns", "icon": "RotateCcw" } },
+  "states":   { "orderFulfillment": { "PAID": { "text": "Paid", "tone": "info", "customerText": "Payment received", "icon": "BadgeCheck" } } },
+  "enums":    { "Order.paymentMethod": { "COD": { "text": "Cash on delivery", "icon": "Banknote" } } },
   "bands":    { "ProductVariant.stockOnHand": [ { "lt": 1, "text": "Out of stock", "tone": "danger" }, { "lt": 6, "text": "Low stock", "tone": "warning" }, { "text": "In stock", "tone": "success" } ] },
   "fields":   { "Order.totalCents": "Total" },
-  "formats":  { "ProductReview.rating": { "rating": { "scale": 5 } } }
+  "formats":  {
+    "ProductReview.rating": { "rating": { "scale": 5 } },
+    "OrderLine.imageUrl":   { "image": { "size": "sm", "shape": "square" } },   // a thumbnail in tables and records
+    "Order.customer":       { "avatar": true }                                   // initials avatar beside the name
+  }
 }
 ```
 
 - **Tones:** `neutral`, `muted`, `primary`, `info`, `success`, `warning`, `danger`.
+- **Icons:** an entity icon heads its pages, panels and empty states. State icons appear in badges,
+  timelines, trackers and queues, and enum icons wherever the value is shown.
+- **Formats:** `image.size` is `xs`, `sm`, `md` or `lg`; `image.shape` is `square` or `circle`.
 - **States:** give every state of every workflow a label. A missing one is a warning: the UI falls back to the humanized state name in a neutral tone.
 - **Bands:** these turn a number into a badge. The first matching `lt` wins.
+
+### 4.7 Design
+
+`design` is the site's look as data. The generator **compiles** it into the app's own stylesheet,
+`web/src/app-gen/design.css`: the palette, fonts, corners, shadows, type scale and spacing. It also
+passes the layout choices (header, footer, cards, admin, account) to the components. Every key is
+optional. Anything left out keeps the default look, so two manifests with different `design`
+sections produce two different websites from the same blocks.
+
+```jsonc
+"design": {
+  "colors": {                                    // hex; unset tones are mixed from foreground/background
+    "background": "#F5F1EA", "foreground": "#161513", "primary": "#161513", "primaryForeground": "#F5F1EA",
+    "card": "#FAF7F2", "muted": "#ECE6DB", "mutedForeground": "#6E675C", "accent": "#8A6A45", "border": "#DCD4C6",
+    "dark": { "background": "#11100E", "foreground": "#ECE6DB", "primary": "#ECE6DB", "accent": "#C6A47C" }
+  },
+  "typography": { "heading": "cormorant", "body": "jost", "headingWeight": 500, "headingTracking": "tight",
+                  "headingCase": "normal", "labels": "upper", "scale": "large" },
+  "shape":   { "corners": "square", "buttons": "square", "shadows": "none" },
+  "spacing": "airy",
+  "header":  { "layout": "centered", "logo": "wordmark" },
+  "footer":  { "tone": "dark" },
+  "productCard": { "style": "minimal", "image": "portrait" },
+  "sections": { "align": "center" },
+  "console": { "sidebar": "dark" },
+  "account": { "nav": "tabs" }
+}
+```
+
+| Key | Values | Effect |
+|---|---|---|
+| `colors` | `background`, `foreground`, `primary` required; the rest optional | The palette. It replaces the theme preset. `accent` colours eyebrows, stars, focus rings and the first chart series. `dark` is the dark-mode palette; without it, dark mode uses the default dark colours (a warning). |
+| `typography.heading` / `body` | a font from §4 | Headlines (hero, section and page titles, the wordmark) and body text, each loaded with `next/font`. `body` overrides `theme.font`. |
+| `typography.headingWeight` | `300`–`700` | Headline weight. |
+| `typography.headingTracking` / `headingCase` | `tight`, `normal`, `wide` / `normal`, `upper` | Headline letter-spacing and case. |
+| `typography.labels` | `normal`, `upper` | `upper` sets navigation, buttons, tabs, badges and eyebrows as small tracked capitals. Hero eyebrows then become type rather than pills. |
+| `typography.scale` | `standard`, `large` | `large` sets larger, display-sized headlines. |
+| `shape.corners` | `square`, `rounded` | `square` sets every corner to zero except true circles (avatars, switches, colour swatches). `rounded` follows `theme.radius`. |
+| `shape.buttons` | `square`, `rounded`, `pill` | Every button's corners. |
+| `shape.shadows` | `none`, `soft` | `none` removes card and panel shadows; menus and dialogs keep a faint one. Focus rings are unaffected. |
+| `spacing` | `compact`, `comfortable`, `airy` | The gap between sections on `full` pages and above the footer. |
+| `header.layout` | `classic`, `centered` | `classic`: brand, links and search on one row. `centered`: search, brand and account on one row, with the navigation centred below and the categories menu first. |
+| `header.logo` | `mark`, `wordmark` | `wordmark`: the brand name set in the heading font, letter-spaced. |
+| `footer.tone` | `light`, `dark` | `dark` renders the footer with the dark palette. |
+| `productCard.style` / `image` | `standard`, `minimal` / `square`, `portrait` | `minimal`: an unframed photo with one quiet tag, and the name and price set small underneath. |
+| `sections.align` | `left`, `center` | Section headings, and minimal product cards, are centred. |
+| `console.sidebar` | `light`, `dark` | The back office's side menu. |
+| `account.nav` | `sidebar`, `tabs` | The account area's menu: a side card, or underlined tabs across the top. |
+
+**Copy and composition** stay in the pages:
+- Every block takes an `eyebrow` (a small overline above its title).
+- A CTA (`cta`, `secondaryCta`, `primary`, `secondary`) takes `style: "link"` for an underlined text
+  link, and `params` for fixed route values, e.g. `{ "page": "category", "params": { "slug": "home-kitchen" } }`.
+- `hero` takes `align: "center"`; `categoryTiles` takes `style: "caption"`, `aspect` and `columns`.
+- `testimonials` takes `style: "quote"` for one large pull quote.
+- `productDetail` takes `addLabel` / `buyLabel` (e.g. "Add to bag"), and the `cart` block's `title` is
+  its heading.
 
 ---
 
@@ -840,7 +1000,7 @@ Everything lives under `http://localhost:<apiPort>/apis/v1`. Swagger is at `/api
 | Route | From |
 |---|---|
 | `GET/POST /<app>/<entities>`, `GET/PATCH/DELETE /<app>/<entities>/:id` | Entity `api` access (`?q=`, `?state=`, `?<fk>Id=`, `?sort=field:desc`, `?page=`, `?limit=`, `?from=&to=` on `ui.dateField`) |
-| `GET /<app>/<entities>/summary`, `/options` | Counts by state (badges, KPIs) and picker options |
+| `GET /<app>/<entities>/summary`, `/options` | Counts by state (badges, KPIs) and picker options. `summary?period=…&compare=1` adds `previous { total, sum }` for the window just before the period. |
 | `POST /<app>/<entities>/:id/transition/<action>` | HTTP transitions, body `{ note?, input? }` |
 | `GET /<app>/<entities>/:id/actions`, `/history` | Available actions with reasons, and the workflow timeline |
 | `POST /<app>/<entities>/:id/actions/<procedure>` | Row procedures |
@@ -938,7 +1098,7 @@ Every problem is reported as `file#/json/pointer` with a message and, where poss
 | Frontend | Page ids, routes and parameters are unique; every link targets an existing page; surfaces and menus resolve; every block's entity, fields, record, workflow and procedure exist; blocks on anonymous pages use only `ui.public` fields; a role that can see a block can also read its data. |
 | Seeds | Users have known roles; scenario actors and steps exist. |
 
-`bun tools/modctl/test/app/negative.ts` plants twelve typical mistakes in a copy of the ShopCart spec,
+`bun tools/modctl/test/app/negative.ts` plants fifteen typical mistakes in a copy of the ShopCart spec,
 one at a time, and asserts each is reported at the right file and pointer.
 
 ---
@@ -1061,7 +1221,7 @@ Sign in to the desk as the chassis admin (`admin@codecraft.dev` / `admin123`). P
 | `bun run app:check <app>` | The spec is valid. Nothing is written while there are errors. |
 | `bun run app:gen <app> --check` | Generation is deterministic: a second run reports 0 changes. |
 | `bun run app:test <app> [--only=T05,G3]` | Runs the API suite. See below. |
-| `bun tools/modctl/test/app/crawl.ts <app> [--login=email:password] [--shots]` | Visits every page as anonymous and as every demo account, against the running app. Reports console errors, failed API calls, pages that never finish loading, blocks that say "no access", NaN / Invalid Date / `[object Object]`, and role gates that don't hold. |
+| `bun tools/modctl/test/app/crawl.ts <app> [--login=email:password] [--shots] [--mobile] [--dark]` | Visits every page as anonymous and as every demo account, against the running app, at desktop size or at phone size (`--mobile`, 390×844), in light or dark mode. Reports console errors, failed API calls, pages that never finish loading, blocks that say "no access", NaN / Invalid Date / `[object Object]`, and role gates that don't hold. |
 | `bun tools/modctl/test/app/shopcart.journey.ts` | ShopCart only. Clicks through the real UI from browse to returns (30 steps), with screenshots and a GIF. |
 
 **What `app:test` does**

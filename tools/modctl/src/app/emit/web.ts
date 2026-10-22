@@ -2,7 +2,8 @@
  * Web emitter (app mode): the manifest's `frontend` section → a Next.js app.
  *
  *   web/src/app-gen/spec.ts     typed AppSpec (validated, roles expanded, refs resolved)
- *   web/src/app-gen/icons.ts    only the lucide icons the menus use
+ *   web/src/app-gen/icons.ts    every lucide icon the manifest names (checked against lucide-react)
+ *   web/src/app-gen/design.css  the manifest's `design`, compiled to CSS (palette, type, shape, spacing)
  *   web/src/app/layout.tsx      root layout (providers, theme boot, metadata)
  *   web/src/app/(<surface>)/layout.tsx + one page.tsx per page/flow
  *
@@ -10,8 +11,12 @@
  * (runtime/web) from the typed spec — the generator validates every reference
  * here so a bad manifest fails `app:check`, not the browser.
  */
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
 import type { EmitFile } from '../../gen/def';
+import { REPO } from '../../manifests';
 import type { Diagnostics } from '../diagnostics';
+import { FONTS, type FontDef } from '../fonts';
 import { suggest } from '../diagnostics';
 import { expandRoles, humanize, kebab, type AppModel, type EntityModel } from '../model';
 import type { BlockSpec, FlowSpec, InputField, PageSpec } from '../schema';
@@ -75,7 +80,16 @@ function checkPageLink(link: unknown, known: Known, d: Diagnostics, where: strin
   if (!link) return;
   const page = typeof link === 'string' ? link : (link as { page?: string }).page;
   if (!page) return;
-  if (!known.pages.has(page)) d.error(where, `unknown page "${page}"${suggest(page, known.pages.keys())}`);
+  if (!known.pages.has(page)) {
+    d.error(where, `unknown page "${page}"${suggest(page, known.pages.keys())}`);
+    return;
+  }
+  const fixed = typeof link === 'object' ? (link as { params?: Record<string, string> }).params : undefined;
+  if (fixed) {
+    const want = known.pages.get(page)!.params;
+    for (const k of Object.keys(fixed)) if (!want.includes(k)) d.error(`${where}/params`, `page "${page}" (${known.pages.get(page)!.path}) has no [${k}] segment`);
+    for (const k of want) if (!(k in fixed)) d.error(`${where}/params`, `page "${page}" needs a value for [${k}]`);
+  }
 }
 
 function checkFields(e: EntityModel | undefined, names: unknown, d: Diagnostics, where: string, extra: string[] = []): void {
@@ -104,7 +118,7 @@ function checkBlock(model: AppModel, b: BlockSpec, page: PageSpec | undefined, k
     }
     return model.entity.get(l.entity ?? l.principal ?? '');
   };
-  for (const key of ['link', 'rowLink', 'cta']) checkPageLink(bb[key], known, d, `${w}/${key}`);
+  for (const key of ['link', 'rowLink', 'cta', 'secondaryCta', 'primary', 'secondary']) checkPageLink(bb[key], known, d, `${w}/${key}`);
   if (typeof bb.link === 'string') checkPageLink(bb.link, known, d, `${w}/link`);
   switch (b.type) {
     case 'table':
@@ -115,6 +129,7 @@ function checkBlock(model: AppModel, b: BlockSpec, page: PageSpec | undefined, k
       checkFields(e, bb.fields, d, `${w}/fields`);
       checkFields(e, bb.facets, d, `${w}/facets`);
       if (e && b.type === 'cards' && typeof bb.titleField === 'string') checkFields(e, [bb.titleField], d, `${w}/titleField`);
+      if (e && b.type === 'cards') checkFields(e, [bb.image, bb.iconField].filter(Boolean), d, `${w}/image`);
       if (e && Array.isArray((bb.filter as Json | undefined)?.state)) for (const s of (bb.filter as Json).state as string[]) if (!e.states?.includes(s)) d.error(`${w}/filter/state`, `"${s}" is not a ${e.name} state`);
       for (const [ti, t] of ((bb.tabs as Json[]) ?? []).entries()) for (const s of (t.state as string[]) ?? []) if (e && !e.states?.includes(s)) d.error(`${w}/tabs/${ti}`, `"${s}" is not a ${e.name} state`);
       const ra = bb.rowActions as { procedures?: string[] } | undefined;
@@ -125,7 +140,7 @@ function checkBlock(model: AppModel, b: BlockSpec, page: PageSpec | undefined, k
     case 'record': {
       const e = recordEntity(bb.record);
       for (const [si, s] of ((bb.sections as Json[]) ?? []).entries()) checkFields(e, s.fields, d, `${w}/sections/${si}`);
-      if (e && bb.header) checkFields(e, [(bb.header as Json).title, (bb.header as Json).subtitle].filter(Boolean), d, `${w}/header`);
+      if (e && bb.header) checkFields(e, [(bb.header as Json).title, (bb.header as Json).subtitle, ...(((bb.header as Json).facts as string[]) ?? [])].filter(Boolean), d, `${w}/header`);
       break;
     }
     case 'related': {
@@ -208,7 +223,12 @@ function checkBlock(model: AppModel, b: BlockSpec, page: PageSpec | undefined, k
       const e = ent(bb.entity);
       if (e && !e.ui.public.length) d.error(`${w}/entity`, `${e.name} has no public fields (ui.public) — it can't be shown on the storefront`);
       const card = (bb.card as Json) ?? {};
-      const fields = b.type === 'productGrid' ? [card.title, card.price, card.image, card.compareAt, (card.rating as Json)?.avg, (card.rating as Json)?.count, (card.badge as Json)?.field] : [bb.titleField, bb.imageField];
+      const fields =
+        b.type === 'productGrid'
+          ? [card.title, card.price, card.image, card.compareAt, card.brand, (card.rating as Json)?.avg, (card.rating as Json)?.count, (card.badge as Json)?.field, (card.new as Json)?.field]
+          : [bb.titleField, bb.imageField];
+      if (b.type === 'productGrid' && card.sale && !card.compareAt) d.error(`${w}/card/sale`, 'a sale badge needs card.compareAt');
+      if (e && card.brand && e.field.get(String(card.brand))?.type !== 'relation') d.error(`${w}/card/brand`, `${e.name}.${card.brand} must be a relation (shown by its label)`);
       for (const f of fields.filter(Boolean) as string[]) if (e && !e.ui.public.includes(f)) d.error(w, `${e.name}.${f} is not public (add it to ui.public)`);
       for (const k of Object.keys((bb.filter as Json) ?? {})) if (e && !e.ui.public.includes(k)) d.error(`${w}/filter`, `${e.name}.${k} is not public`);
       for (const f of (bb.facets as string[]) ?? []) if (e && !e.ui.public.includes(f)) d.error(`${w}/facets`, `${e.name}.${f} is not public`);
@@ -238,6 +258,17 @@ function checkBlock(model: AppModel, b: BlockSpec, page: PageSpec | undefined, k
       const inv = e?.inverses.find((i) => i.name === v?.from);
       if (e && v && !inv) d.error(`${w}/variants/from`, `${e.name} has no child list "${v.from}"${suggest(String(v.from), e.inverses.map((i) => i.name))}`);
       else if (e && v && !e.detailInclude[v.from as string]) d.error(`${w}/variants/from`, `${e.name} has no detail.include "${v.from}"`);
+      const g = bb.gallery as Json | undefined;
+      if (e && g) {
+        const ginv = e.inverses.find((i) => i.name === g.from);
+        if (!ginv) d.error(`${w}/gallery/from`, `${e.name} has no child list "${g.from}"${suggest(String(g.from), e.inverses.map((i) => i.name))}`);
+        else {
+          if (!e.detailInclude[g.from as string]) d.error(`${w}/gallery/from`, `${e.name} has no detail.include "${g.from}"`);
+          const ge = model.entity.get(ginv.source)!;
+          need(ge, g.url, 'gallery/url');
+          need(ge, g.alt, 'gallery/alt');
+        }
+      }
       const child = inv ? model.entity.get(inv.source) : undefined;
       if (child) for (const k of ['label', 'price', 'compareAt', 'stock', 'image', ...((v.options as string[]) ?? []).map((_, i) => `options/${i}`)]) need(child, k.startsWith('options/') ? v.options[Number(k.slice(8))] : v[k], `variants/${k}`);
       break;
@@ -254,6 +285,7 @@ function checkBlock(model: AppModel, b: BlockSpec, page: PageSpec | undefined, k
       const e = ent(v?.entity, 'variant/entity');
       if (e && !e.ui.public.length) d.error(`${w}/variant`, `${e.name} has no public fields`);
       checkPageLink(bb.checkout, known, d, `${w}/checkout`);
+      if (bb.freeShipping && !model.checkout?.shipping.freeOver) d.error(`${w}/freeShipping`, 'freeShipping needs the checkout capability to map shipping.freeOver');
       break;
     }
     case 'form': {
@@ -264,6 +296,45 @@ function checkBlock(model: AppModel, b: BlockSpec, page: PageSpec | undefined, k
     case 'authForm':
       if (bb.mode === 'register' && !model.registration) d.error(w, 'a register form needs a "registration" workflow file');
       break;
+    case 'features':
+      for (const [i, it] of ((bb.items as Json[]) ?? []).entries()) checkPageLink(it.link, known, d, `${w}/items/${i}/link`);
+      break;
+    case 'testimonials':
+    case 'brandStrip': {
+      const e = ent(bb.entity);
+      const prod = bb.product as Json | undefined;
+      const fields = (b.type === 'testimonials' ? [bb.quote, bb.author, bb.heading, (bb.rating as Json)?.field, prod?.field] : [bb.name, bb.logo]).filter(Boolean) as string[];
+      checkFields(e, fields, d, w);
+      if (e && !e.ui.public.length) d.error(`${w}/entity`, `${e.name} has no public fields (ui.public) — it can't be shown here`);
+      if (e && page && model.frontend.surfaces[page.surface]?.access === 'public') {
+        for (const f of fields) if (e.field.has(f) && !e.ui.public.includes(f)) d.error(w, `${e.name}.${f} is not public (add it to ui.public)`);
+      }
+      const rel = prod?.field ? e?.field.get(String(prod.field)) : undefined;
+      if (prod && rel && rel.type !== 'relation') d.error(`${w}/product/field`, `${e!.name}.${prod.field} must be a relation`);
+      if (prod && rel?.type === 'relation') {
+        const t = model.entity.get(rel.target!);
+        if (t && !t.field.has(String(prod.title))) d.error(`${w}/product/title`, `${t.name} has no field "${prod.title}"${suggest(String(prod.title), t.field.keys())}`);
+      }
+      checkPageLink(prod?.link, known, d, `${w}/product/link`);
+      break;
+    }
+    case 'progress': {
+      recordEntity(bb.record);
+      const wf = model.workflow.get(String(bb.workflow));
+      if (!wf) d.error(`${w}/workflow`, `unknown workflow "${bb.workflow}"${suggest(String(bb.workflow), model.workflow.keys())}`);
+      else for (const s of (bb.path as string[]) ?? []) if (!wf.states.includes(s)) d.error(`${w}/path`, `"${s}" is not a ${wf.name} state${suggest(s, wf.states)}`);
+      break;
+    }
+    case 'welcome': {
+      if (bb.record) recordEntity(bb.record);
+      for (const [i, st] of ((bb.stats as Json[]) ?? []).entries()) {
+        const e = ent(st.entity, `stats/${i}/entity`);
+        for (const s of ((st.filter as Json)?.state as string[]) ?? []) if (e && !e.states?.includes(s)) d.error(`${w}/stats/${i}/filter/state`, `"${s}" is not a ${e.name} state`);
+        if (e && !e.api.list.length) d.error(`${w}/stats/${i}/entity`, `${e.name} has no list access`);
+        checkPageLink(st.link, known, d, `${w}/stats/${i}/link`);
+      }
+      break;
+    }
   }
 }
 
@@ -279,6 +350,9 @@ function sortableFor(e: EntityModel): string[] {
 function buildSpec(model: AppModel, d: Diagnostics): Json {
   const fe = model.frontend;
   const W = model.manifestFile;
+  if (fe.design?.colors && !fe.design.colors.dark) {
+    d.warn(`${W}#/frontend/design/colors`, 'no dark palette (colors.dark): the dark-mode toggle falls back to the default dark colours');
+  }
   const known: Known = { pages: new Map() };
   const allPages = [...fe.pages, ...(fe.flows ?? [])];
   for (const p of allPages) {
@@ -314,6 +388,7 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
     });
   const nb = fe.navbar;
   if (nb.search) checkPageLink(nb.search.page, known, d, `${W}#/frontend/navbar/search`);
+  if (nb.announcement?.link) checkPageLink(nb.announcement.link, known, d, `${W}#/frontend/navbar/announcement/link`);
   if (nb.cart) checkPageLink(nb.cart.page, known, d, `${W}#/frontend/navbar/cart`);
   if (nb.notifications) checkPageLink(nb.notifications.page, known, d, `${W}#/frontend/navbar/notifications`);
   if (nb.categories) {
@@ -370,7 +445,20 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
       checkBlock(model, b, p, known, d, `${pw}/content/${i}`);
       out.push({ ...b, roles: roles(model, b.roles, d, `${pw}/content/${i}/roles`) });
     }
-    pages[p.id] = { id: p.id, surface: p.surface, path: p.path, title: p.title, roles: roles(model, p.roles, d, `${pw}/roles`), load: p.load ?? {}, blocks: out };
+    if (p.aside && p.layout !== 'auth') d.error(`${pw}/aside`, 'an aside is only shown by layout "auth"');
+    for (const [i, a] of (p.header?.actions ?? []).entries()) checkPageLink(a, known, d, `${pw}/header/actions/${i}`);
+    pages[p.id] = {
+      id: p.id,
+      surface: p.surface,
+      path: p.path,
+      title: p.title,
+      layout: p.layout ?? 'default',
+      ...(p.header ? { header: p.header } : {}),
+      ...(p.aside ? { aside: p.aside } : {}),
+      roles: roles(model, p.roles, d, `${pw}/roles`),
+      load: p.load ?? {},
+      blocks: out,
+    };
   }
   const flows: Json = {};
   for (const f of fe.flows ?? []) {
@@ -385,6 +473,7 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
       if (s.kind === 'pay' && !model.procedure.has(s.procedure)) d.error(`${fw}/steps/${si}/procedure`, `unknown procedure "${s.procedure}"`);
     }
     checkPageLink(f.onSuccess.redirect, known, d, `${fw}/onSuccess/redirect`);
+    for (const [i, a] of (f.header?.actions ?? []).entries()) checkPageLink(a, known, d, `${fw}/header/actions/${i}`);
     const { binds, ...rest } = f;
     flows[f.id] = { ...rest, roles: roles(model, f.roles, d, `${fw}/roles`) ?? [], checkout: binds.checkout } as Json;
   }
@@ -519,13 +608,26 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
     app: { name: model.name, title: model.title, description: model.description, currency: model.currency, locale: model.locale },
     brand: fe.brand,
     theme: fe.theme,
+    design: designChoices(model),
     auth: { signInPage: fe.auth.signInPage, registerPage: fe.auth.registerPage, landing, demoAccounts: fe.auth.demoAccounts ?? [] },
     roles: model.roles.map((r) => ({ name: r.name, label: r.label, staff: r.staff })),
     surfaces: Object.fromEntries(
-      Object.entries(fe.surfaces).map(([id, s]) => [id, { id, layout: s.layout, access: s.access === 'public' ? 'public' : (roles(model, s.access, d, `${W}#/frontend/surfaces/${id}/access`) ?? []), basePath: s.basePath, home: s.home, menu: s.menu }]),
+      Object.entries(fe.surfaces).map(([id, s]) => [
+        id,
+        {
+          id,
+          layout: s.layout,
+          access: s.access === 'public' ? 'public' : (roles(model, s.access, d, `${W}#/frontend/surfaces/${id}/access`) ?? []),
+          basePath: s.basePath,
+          home: s.home,
+          menu: s.menu,
+          canvas: s.canvas ?? (s.layout === 'storefront' ? 'plain' : 'tinted'),
+        },
+      ]),
     ),
     navbar: {
       links: navLinks(nb.links, `${W}#/frontend/navbar/links`),
+      announcement: nb.announcement,
       categories: nb.categories,
       search: nb.search,
       cart: nb.cart,
@@ -535,7 +637,16 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
         byRole: Object.entries(nb.account.byRole).map(([expr, links]) => ({ roles: roles(model, expr, d, `${W}#/frontend/navbar/account/byRole`) ?? [], links: navLinks(links, `${W}#/frontend/navbar/account/byRole/${expr}`) })),
       },
     },
-    footer: fe.footer ? { note: fe.footer.note, columns: (fe.footer.columns ?? []).map((c, i) => ({ title: c.title, links: navLinks(c.links, `${W}#/frontend/footer/columns/${i}`) })) } : undefined,
+    footer: fe.footer
+      ? {
+          note: fe.footer.note,
+          about: fe.footer.about,
+          columns: (fe.footer.columns ?? []).map((c, i) => ({ title: c.title, links: navLinks(c.links, `${W}#/frontend/footer/columns/${i}`) })),
+          social: fe.footer.social ?? [],
+          payments: fe.footer.payments ?? [],
+          trust: fe.footer.trust ?? [],
+        }
+      : undefined,
     menus,
     pages,
     flows,
@@ -558,15 +669,56 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
             })),
           }
         : undefined,
-    labels: { states: lbl.states ?? {}, enums: lbl.enums ?? {}, bands: lbl.bands ?? {}, formats: lbl.formats ?? {} },
+    labels: { entities: lbl.entities ?? {}, states: lbl.states ?? {}, enums: lbl.enums ?? {}, bands: lbl.bands ?? {}, formats: lbl.formats ?? {} },
     erd,
   };
 }
 
+/**
+ * lucide-react's real icon names (undefined when the package can't be loaded here). Resolved from the
+ * chassis web app the generated projects copy: bun's isolated installs don't hoist it to the repo root.
+ */
+let lucideCache: Set<string> | null | undefined;
+function lucideNames(): Set<string> | undefined {
+  if (lucideCache === undefined) {
+    lucideCache = null;
+    for (const base of ['apps/web', 'template/web', '.']) {
+      try {
+        const m = createRequire(join(REPO, base, 'package.json'))('lucide-react') as Record<string, unknown>;
+        lucideCache = new Set(Object.keys(m).filter((k) => /^[A-Z]/.test(k) && !k.endsWith('Icon') && !k.startsWith('Lucide')));
+        break;
+      } catch {
+        /* try the next workspace */
+      }
+    }
+  }
+  return lucideCache ?? undefined;
+}
+
+/** Every icon the frontend names (menus, pages, blocks, labels, footer, demo accounts, brand), with its pointer. */
+function collectIcons(node: unknown, ptr: string, out: { name: string; where: string }[]): void {
+  if (Array.isArray(node)) node.forEach((x, i) => collectIcons(x, `${ptr}/${i}`, out));
+  else if (node && typeof node === 'object') {
+    for (const [k, v] of Object.entries(node)) {
+      if ((k === 'icon' || k === 'logoIcon') && typeof v === 'string') out.push({ name: v, where: `${ptr}/${k}` });
+      else collectIcons(v, `${ptr}/${k}`, out);
+    }
+  }
+}
+
 function iconsFile(model: AppModel, d: Diagnostics): string {
+  const found: { name: string; where: string }[] = [];
+  collectIcons(model.frontend, '#/frontend', found);
+  const known = lucideNames();
+  if (!known) d.warn(`${model.manifestFile}#/frontend`, 'lucide-react is not installed (bun install) — icon names were only format-checked');
   const names = new Set<string>(['Circle']);
-  for (const sections of Object.values(model.frontend.menus)) for (const s of sections) for (const i of s.items) if (i.icon) names.add(i.icon);
-  for (const n of names) if (!/^[A-Z][A-Za-z0-9]*$/.test(n)) d.error(`${model.manifestFile}#/frontend/menus`, `"${n}" is not a lucide icon name`);
+  for (const { name, where } of found) {
+    if (!/^[A-Z][A-Za-z0-9]*$/.test(name) || (known && !known.has(name))) {
+      d.error(`${model.manifestFile}${where}`, `"${name}" is not a lucide icon${known ? suggest(name, known) : ''} (https://lucide.dev/icons)`);
+      continue;
+    }
+    names.add(name);
+  }
   const list = [...names].sort();
   return `import type { LucideIcon } from 'lucide-react';
 import { ${list.join(', ')} } from 'lucide-react';
@@ -602,15 +754,180 @@ export default async function Page({ params }: { params: Promise<Record<string, 
 `;
 }
 
+type Design = NonNullable<AppModel['frontend']['design']>;
+type Palette = NonNullable<Design['colors']>;
+
+/** The design's structural choices, with defaults; the kit picks layouts from these. The look is in design.css. */
+function designChoices(model: AppModel): Json {
+  const ds: Design = model.frontend.design ?? {};
+  return {
+    palette: !!ds.colors, // the compiled stylesheet carries the colours, so AppBoot drops the preset
+    labels: ds.typography?.labels ?? 'normal',
+    header: { layout: ds.header?.layout ?? 'classic', logo: ds.header?.logo ?? 'mark' },
+    footer: { tone: ds.footer?.tone ?? 'light' },
+    productCard: { style: ds.productCard?.style ?? 'standard', image: ds.productCard?.image ?? 'square' },
+    sections: { align: ds.sections?.align ?? 'left' },
+    console: { sidebar: ds.console?.sidebar ?? 'light' },
+    account: { nav: ds.account?.nav ?? 'sidebar' },
+  };
+}
+
+/** Relative luminance of a #rgb / #rrggbb colour (0 = black, 1 = white). */
+function luminance(hex: string): number {
+  const h = hex.length === 4 ? hex.replace(/^#(.)(.)(.)$/, '#$1$1$2$2$3$3') : hex;
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(h.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** A palette as the chassis' CSS variables; unset tones are mixed from foreground and background. */
+function paletteVars(p: Palette): string {
+  const { foreground: fg, background: bg } = p;
+  const mix = (pct: number) => `color-mix(in oklab, ${fg} ${pct}%, ${bg})`;
+  const card = p.card ?? bg;
+  const muted = p.muted ?? mix(6);
+  const border = p.border ?? mix(14);
+  const onPrimary = p.primaryForeground ?? (luminance(p.primary) < 0.4 ? '#ffffff' : '#000000');
+  const ring = p.accent ?? p.primary;
+  const vars: Record<string, string> = {
+    background: bg,
+    foreground: fg,
+    card,
+    'card-foreground': fg,
+    'card-raised': card,
+    popover: card,
+    'popover-foreground': fg,
+    primary: p.primary,
+    'primary-foreground': onPrimary,
+    secondary: muted,
+    'secondary-foreground': fg,
+    muted,
+    'muted-foreground': p.mutedForeground ?? mix(62),
+    accent: muted, // shadcn's "accent" is a hover surface; the brand accent is --ds-accent
+    'accent-foreground': fg,
+    border,
+    'border-strong': mix(26),
+    input: border,
+    ring,
+    faint: mix(45),
+    'chart-grid': border,
+    sidebar: card,
+    'sidebar-foreground': fg,
+    'sidebar-primary': p.primary,
+    'sidebar-primary-foreground': onPrimary,
+    'sidebar-accent': muted,
+    'sidebar-accent-foreground': fg,
+    'sidebar-border': border,
+    'sidebar-ring': ring,
+    'ds-accent': p.accent ?? p.primary,
+    'ds-star': p.accent ?? p.primary,
+    // charts: the brand accent first, then ink and its tints
+    'chart-1': p.accent ?? p.primary,
+    'chart-2': p.primary,
+    'chart-3': mix(45),
+    'chart-4': `color-mix(in oklab, ${p.accent ?? p.primary} 55%, ${bg})`,
+    'chart-5': mix(25),
+  };
+  // !important: a theme preset sets its colours as inline styles on <html>.
+  return Object.entries(vars)
+    .map(([k, v]) => `  --${k}: ${v} !important;`)
+    .join('\n');
+}
+
+/** The body and heading fonts the root layout loads (theme.font unless design.typography.body). */
+function appFonts(model: AppModel): { body?: FontDef; heading?: FontDef; sameFont: boolean } {
+  const fe = model.frontend;
+  const bodyKey = fe.design?.typography?.body ?? fe.theme.font;
+  const headKey = fe.design?.typography?.heading;
+  const body = bodyKey in FONTS ? FONTS[bodyKey as keyof typeof FONTS] : undefined;
+  const heading = headKey && headKey !== bodyKey ? FONTS[headKey] : undefined;
+  return { body, heading, sameFont: !!headKey && headKey === bodyKey };
+}
+
+/**
+ * The manifest's design, compiled to the app's stylesheet. It is unlayered, so it wins over the kit's
+ * Tailwind utilities (which live in @layer utilities). The kit marks what the design styles with
+ * ds-* classes: ds-display (+ ds-hero / ds-section / ds-page sizes), ds-eyebrow, ds-nav, ds-pill (badges), ds-shape;
+ * shadcn components are matched by their data-slot. Nothing is emitted for what the manifest leaves out.
+ */
+function designCss(model: AppModel): string {
+  const ds: Design = model.frontend.design ?? {};
+  const out: string[] = [`/* GENERATED by codecraft from ${model.manifestFile}#/frontend/design. Do not edit: change the manifest and run app:gen. */`];
+  if (ds.colors) {
+    const { dark, ...light } = ds.colors;
+    out.push(`:root:not(.dark) {\n${paletteVars(light)}\n}`);
+    // .dark anywhere (not only <html>), so a dark footer or sidebar takes the brand's dark palette.
+    if (dark) out.push(`.dark {\n${paletteVars(dark)}\n}`);
+  }
+  const t = ds.typography ?? {};
+  const { heading, sameFont } = appFonts(model);
+  const display: string[] = [];
+  if (heading) display.push(`font-family: var(--font-heading), ${heading.generic};`);
+  else if (sameFont) display.push('font-family: var(--font-app);');
+  if (t.headingWeight) display.push(`font-weight: ${t.headingWeight};`);
+  if (t.headingTracking) display.push(`letter-spacing: ${{ tight: '-0.02em', normal: '0', wide: '0.06em' }[t.headingTracking]};`);
+  if (t.headingCase === 'upper') display.push('text-transform: uppercase;');
+  if (display.length) out.push(`.ds-display {\n  ${display.join('\n  ')}\n}`);
+  if (t.scale === 'large') {
+    out.push(
+      '.ds-hero { font-size: clamp(2.75rem, 1.4rem + 4.8vw, 6rem); line-height: 1.02; }',
+      '.ds-section { font-size: clamp(2rem, 1.3rem + 2.2vw, 3.25rem); line-height: 1.08; }',
+      '.ds-page { font-size: clamp(2rem, 1.5rem + 1.6vw, 3rem); line-height: 1.16; }', // truncated titles keep their descenders
+    );
+  }
+  if (t.labels === 'upper') {
+    out.push(
+      '.ds-nav, .ds-eyebrow, .ds-pill, [data-slot="button"], [data-slot="tabs-trigger"], [data-slot="badge"] { text-transform: uppercase; letter-spacing: 0.14em; }',
+      '[data-slot="button"] { font-size: 0.75rem; font-weight: 500; }',
+      '.ds-nav { font-size: 0.75rem; font-weight: 500; }',
+      '.ds-eyebrow { font-size: 0.6875rem; letter-spacing: 0.22em; }',
+    );
+  }
+  const sh = ds.shape ?? {};
+  if (sh.corners === 'square') {
+    out.push(
+      ':root { --radius: 0px !important; }',
+      // every rounded utility except true circles (avatars, switches, spinners); ds-pill (badges) and ds-shape
+      // (pill-shaped controls) mark the round things that follow the design instead
+      '[class*="rounded"]:not(.rounded-full), .ds-pill, .ds-shape, [data-slot="tabs-list"], [data-slot="tabs-trigger"] { border-radius: 0; }',
+    );
+  }
+  if (sh.buttons) out.push(`:root [data-slot="button"] { border-radius: ${{ square: '0', rounded: 'var(--radius)', pill: '9999px' }[sh.buttons]}; }`);
+  if (sh.shadows === 'none') {
+    out.push(
+      ':root { --shadow-sm: none !important; --shadow-lift: none !important; }',
+      // only the shadow layer: focus rings share box-shadow and must stay visible
+      '[class*="shadow"] { --tw-shadow: 0 0 #0000; }',
+      '[data-slot$="-content"] { --tw-shadow: 0 16px 40px -16px rgb(0 0 0 / 0.22); }',
+    );
+  }
+  const gap = ds.spacing && { compact: ['2.5rem', '3.5rem'], comfortable: undefined, airy: ['4.5rem', '7rem'] }[ds.spacing];
+  if (gap) out.push(`:root { --ds-gap-sm: ${gap[0]}; --ds-gap: ${gap[1]}; }`);
+  return `${out.join('\n\n')}\n`;
+}
+
 function rootLayout(model: AppModel): string {
   const fe = model.frontend;
+  const { body, heading } = appFonts(model);
+  const imports = [...new Set([body?.google, heading?.google].filter(Boolean))];
+  const loader = (f: FontDef, name: string, variable: string) =>
+    `const ${name} = ${f.google}({ subsets: ['latin'], variable: '${variable}', display: 'swap'${f.weight ? `, weight: ${JSON.stringify(f.weight)}` : ''} });\n`;
+  const fontDecl =
+    (body || heading ? `\n// The manifest's fonts, loaded for real: --font-app (body; AppBoot points the theme at it) and --font-heading.\n` : '') +
+    (body ? loader(body, 'appFont', '--font-app') : '') +
+    (heading ? loader(heading, 'headingFont', '--font-heading') : '');
+  const htmlClass = [body && 'appFont.variable', heading && 'headingFont.variable'].filter(Boolean) as string[];
+  const className = htmlClass.length === 1 ? ` className={${htmlClass[0]}}` : htmlClass.length ? ` className={\`\${${htmlClass[0]}} \${${htmlClass[1]}}\`}` : '';
   return `import type { Metadata } from 'next';
-import { ThemeProvider } from '@/components/theme';
+${imports.length ? `import { ${imports.join(', ')} } from 'next/font/google';\n` : ''}import { ThemeProvider } from '@/components/theme';
 import { ThemePresetProvider } from '@/components/theme-preset-provider';
 import { Toaster } from '@/components/ui/sonner';
 import { AppBoot, AppQueryProvider } from '@/appkit';
 import './globals.css';
-
+import '@/app-gen/design.css';
+${fontDecl}
 export const metadata: Metadata = {
   title: { default: ${JSON.stringify(model.title)}, template: ${JSON.stringify(`%s · ${fe.brand.name}`)} },
   description: ${JSON.stringify(model.description ?? fe.brand.tagline ?? model.title)},
@@ -618,7 +935,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="${model.locale?.split('-')[0] ?? 'en'}" data-scroll-behavior="smooth" suppressHydrationWarning>
+    <html lang="${model.locale?.split('-')[0] ?? 'en'}"${className} data-scroll-behavior="smooth" suppressHydrationWarning>
       <body className="antialiased" suppressHydrationWarning>
         <AppQueryProvider>
           <ThemeProvider>
@@ -654,6 +971,7 @@ function checkoutSpec(model: AppModel): Json {
     methods: Object.fromEntries(Object.entries(c.payment.methods).map(([k, m]) => [k, { label: m.label }])),
     order: { entity: c.order.entity, number: order?.numbering?.field ?? order?.label[0] ?? 'id' },
     payment: { entity: c.payment.record.entity, amount: c.payment.record.amount },
+    shipping: { entity: c.shipping.entity, price: c.shipping.price, freeOver: c.shipping.freeOver },
   };
 }
 
@@ -665,6 +983,7 @@ export function emitAppWeb(model: AppModel, d: Diagnostics): EmitFile[] {
       contents: `import type { AppSpec } from '@/appkit/types';\n\n/** ${model.title} — generated from specs/${model.name}/ (manifest + workflows). */\nexport const SPEC: AppSpec = ${JSON.stringify(spec, null, 2)};\n`,
     },
     { path: 'web/src/app-gen/icons.ts', contents: iconsFile(model, d) },
+    { path: 'web/src/app-gen/design.css', contents: designCss(model) },
     { path: 'web/src/app/layout.tsx', contents: rootLayout(model) },
   ];
   const surfaces = new Set<string>();

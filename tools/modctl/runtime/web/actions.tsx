@@ -171,9 +171,9 @@ export function RowActionsMenu({ actions, row, runner }: { actions: UiAction[]; 
 }
 
 /** Inline buttons (queues, record panels). */
-export function ActionButtons({ actions, row, runner, size = 'sm' }: { actions: UiAction[]; row: any; runner: ReturnType<typeof useActionRunner>; size?: 'sm' | 'default' }) {
+export function ActionButtons({ actions, row, runner, size = 'sm', className }: { actions: UiAction[]; row: any; runner: ReturnType<typeof useActionRunner>; size?: 'sm' | 'default'; className?: string }) {
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className={cn('flex flex-wrap gap-2', className)}>
       {actions.map((a, i) => {
         const key = `${a.kind}:${a.name}:${row?.id ?? ''}`;
         return (
@@ -181,7 +181,7 @@ export function ActionButtons({ actions, row, runner, size = 'sm' }: { actions: 
             key={key}
             size={size}
             variant={a.danger ? 'outline' : i === 0 ? 'default' : 'secondary'}
-            className={cn(a.danger && 'border-danger/40 text-danger hover:bg-danger-soft hover:text-danger')}
+            className={cn('rounded-lg', a.danger && 'border-danger/40 text-danger hover:bg-danger-soft hover:text-danger')}
             disabled={!a.enabled || runner.busy === key}
             title={a.reason}
             onClick={(e) => {

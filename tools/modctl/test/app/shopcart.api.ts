@@ -514,4 +514,32 @@ export const tests: TestCase[] = [
       for (const p of payments) t.assert(p.refundedCents <= p.amountCents, `${p.paymentNumber} refunded more than paid`);
     },
   },
+  {
+    id: 'T24',
+    name: 'the product gallery is public with its product: public fields only, and only while the product is live',
+    run: async (t) => {
+      const it = await product(t, { stock: 1, publish: false });
+      await t.post('product-images', { productId: it.productId, url: 'https://images.unsplash.com/photo-1572569511254-d8f925fe2cbb', alt: 'Side', sortOrder: 1 }, CAT);
+      await t.post('product-images', { productId: it.productId, url: '/img/front.jpg', alt: 'Front', sortOrder: 0 }, CAT);
+      const photos = async () => (await t.get(`shop/product-images?productId=${it.productId}&limit=10`, 'anonymous')).data.length;
+      t.eq(await photos(), 0, 'a draft product shows no photos');
+      await t.post(`products/${it.productId}/transition/publish`, {}, CAT);
+      t.eq(await photos(), 2, 'a live product lists its photos publicly');
+      const pub = await t.get(`shop/products/${it.slug}`, 'anonymous');
+      t.eq(pub.images?.length, 2, 'gallery rows on the public product detail');
+      for (const img of pub.images) t.eq(Object.keys(img).sort().join(','), 'alt,id,sortOrder,url', 'gallery rows carry only public fields');
+    },
+  },
+  {
+    id: 'T25',
+    name: 'summary ?compare=1 adds the previous period (the KPI change pill), and only for a bounded period',
+    run: async (t) => {
+      const plain = await t.get('orders/summary?period=30d');
+      t.assert(plain.previous === undefined, 'no previous without compare');
+      const cmp = await t.get('orders/summary?period=30d&compare=1');
+      t.eq(cmp.total, plain.total, 'compare leaves the current figures alone');
+      t.assert(typeof cmp.previous?.total === 'number' && typeof cmp.previous?.sum?.totalCents === 'number', `previous: ${JSON.stringify(cmp.previous)}`);
+      t.assert((await t.get('orders/summary?period=all&compare=1')).previous === undefined, 'no previous for all time');
+    },
+  },
 ];
