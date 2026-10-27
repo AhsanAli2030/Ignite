@@ -14,6 +14,7 @@
  */
 import type { EmitFile } from '../../gen/def';
 import type { Diagnostics } from '../diagnostics';
+import { suggest } from '../diagnostics';
 import { compileExpr, compilePredicate, staticWhere, type Binding, type Scope } from '../expr';
 import { kebab, lowerFirst, rolesOf, upperFirst, type AppModel, type EntityModel, type FieldModel, type WorkflowModel } from '../model';
 import type { Step } from '../schema';
@@ -349,7 +350,7 @@ ${includes.join('\n')}
   includeEntities: {
 ${includeEntities.join('\n')}
   },
-  public: ${pub},
+  public: ${pub},${filterMeta(e, d)}
   invariants: {
 ${invParts.join('\n')}
   },
@@ -357,6 +358,50 @@ ${invParts.join('\n')}
 ${hookParts.join('\n')}
   },
 };`;
+}
+
+/** Query params every list read reserves; a declared filter can't take one. */
+const RESERVED_PARAMS = ['q', 'state', 'page', 'limit', 'sort', 'from', 'to', 'period', 'own', 'ids', 'exclude', 'compare'];
+const FILTER_OPS: Record<string, readonly string[]> = {
+  int: ['eq', 'gte', 'lte', 'in'],
+  money: ['eq', 'gte', 'lte', 'in'],
+  date: ['eq', 'gte', 'lte'],
+  datetime: ['gte', 'lte'],
+  string: ['eq', 'in'],
+  text: [],
+  enum: ['eq', 'in'],
+  boolean: ['eq'],
+};
+
+/** `ui.filters` → the meta's `filters` (only emitted when declared). A filter on a public field also works on public reads. */
+function filterMeta(e: EntityModel, d: Diagnostics): string {
+  const entries = Object.entries(e.ui.filters);
+  if (!entries.length) return '';
+  const facets = new Set(e.fields.filter((f) => f.type === 'enum' || f.type === 'boolean').map((f) => f.name));
+  const fks = new Set(e.fields.filter((f) => f.type === 'relation').map((f) => f.fk!));
+  const parts: string[] = [];
+  for (const [param, spec] of entries) {
+    const where = `${e.where}/ui/filters/${param}`;
+    if (RESERVED_PARAMS.includes(param)) d.error(where, `"${param}" is a reserved query param (${RESERVED_PARAMS.join(', ')})`);
+    else if (facets.has(param) || fks.has(param)) d.error(where, `"${param}" is already a facet of ${e.name}; name the filter differently`);
+    const f = e.field.get(spec.field);
+    if (!f) {
+      d.error(`${where}/field`, `${e.name} has no field "${spec.field}"${suggest(spec.field, e.fields.map((x) => x.name))}`);
+      continue;
+    }
+    const ops = FILTER_OPS[f.type] ?? [];
+    if (!ops.includes(spec.op)) {
+      d.error(`${where}/op`, `"${spec.op}" doesn't apply to ${f.type} field ${e.name}.${f.name}${ops.length ? ` (use ${ops.join(', ')})` : ''}`);
+      continue;
+    }
+    const pub = e.ui.public.includes(f.name);
+    parts.push(`    ${q(param)}: { field: ${q(f.name)}, op: ${q(spec.op)}, type: ${q(f.type)}${pub ? ', public: true' : ''} },`);
+  }
+  return `
+  filters: {
+${parts.join('
+')}
+  },`;
 }
 
 function metaFile(model: AppModel, d: Diagnostics): string {
@@ -745,8 +790,7 @@ ${snapshot.text()}
 `;
 }
 
-function registrationFile(model: AppModel, d: Diagnostics): string {
-  const r = model.registration!;
+function registrationFile(model: AppModel, r: NonNullable<AppModel['registration']>, d: Diagnostics): string {
   const W = r.where;
   const p = model.entity.get(r.principal);
   if (!p) {
@@ -825,7 +869,9 @@ import { ENTITY_METAS } from './${model.name}.meta';
 import { S } from './${model.name}.settings';
 ${model.checkout ? `import { CHECKOUT } from './${model.name}.checkout';` : ''}
 ${model.registration ? `import { REGISTRATION } from './${model.name}.registration';` : ''}
-${wfImports.join('\n')}
+${extraRegistrations(model)
+  .map((r) => `import { REGISTRATION as ${registrationConst(r.name)} } from './${model.name}.registration.${kebab(r.name)}';`)
+  .join('\n')}${extraRegistrations(model).length ? '\n' : ''}${wfImports.join('\n')}
 ${procImports.join('\n')}
 
 /** Declares this app to the platform runtime. */
@@ -843,10 +889,20 @@ ${model.procedures.map((p) => `    this.registry.procedures.set(${q(p.name)}, ${
 ${principals.join('\n')}
 ${model.checkout ? '    this.registry.checkout = CHECKOUT;' : ''}
 ${model.registration ? '    this.registry.registration = REGISTRATION;' : ''}
-  }
+${
+  model.registrations.length > 1
+    ? model.registrations
+        .map((r, i) => `    this.registry.registrations.set(${q(kebab(r.name))}, ${i === 0 ? 'REGISTRATION' : registrationConst(r.name)});`)
+        .join('\n') + '\n'
+    : ''
+}  }
 }
 `;
 }
+
+/** Registrations after the default, each emitted to its own file and routed by name. */
+const extraRegistrations = (model: AppModel) => model.registrations.slice(1);
+const registrationConst = (name: string) => `REGISTRATION_${name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toUpperCase()}`;
 
 const rolesDecorator = (roles: string[]) => `@Roles(${roles.map(q).join(', ')})`;
 
@@ -998,6 +1054,8 @@ function appController(model: AppModel): string {
   const A = pascal(model.name);
   const principal = (model.scopes ?? [])[0];
   const pe = principal ? model.entity.get(principal.principal) : undefined;
+  // with several scoped roles, each principal gets its own `me/<principal>`, answering only its own role
+  const principals = (model.scopes ?? []).map((s) => model.entity.get(s.principal)).filter((e): e is EntityModel => !!e);
   const collection = model.procedures.filter((p) => !p.subject);
   return `import { Body, Controller, Get, HttpCode, NotFoundException, Param, Post, Res } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -1083,7 +1141,33 @@ ${
 `
       : ''
   }${
-    pe
+    model.registrations.length > 1
+      ? `
+  /** One of the app's registrations by name (${model.registrations.map((r) => kebab(r.name)).join(', ')}). */
+  @Public()
+  @Post('account/register/:name')
+  @HttpCode(201)
+  registerAs(@Param('name') name: string, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
+    return this.registration.register(body, res, this.config.get<string>('COOKIE_SECURE') === 'true', name);
+  }
+`
+      : ''
+  }${
+    principals.length > 1
+      ? principals
+          .map(
+            (e) => `
+  /** The signed-in user's own ${e.name} profile (404 for any other role). */
+  @Get(${q(`me/${kebab(e.name)}`)})
+  async me${e.name}(@CurrentUser() user: AuthUser) {
+    const row = await this.scope.principalRow(this.prisma as unknown as Tx, user, ${q(e.name)});
+    if (!row) throw new NotFoundException({ message: 'No ${e.name.toLowerCase()} profile for this account', statusCode: 404 });
+    return row;
+  }
+`,
+          )
+          .join('')
+      : pe
       ? `
   /** The signed-in user's own ${pe.name} profile. */
   @Get(${q(`me/${kebab(pe.name)}`)})
@@ -1134,7 +1218,8 @@ export function emitAppApi(model: AppModel, d: Diagnostics): EmitFile[] {
   for (const wf of model.workflows) push(`${base}/workflows/${kebab(wf.name)}.ts`, workflowFile(model, wf, d));
   for (const p of model.procedures) push(`${base}/procedures/${p.kebab}.ts`, procedureFile(model, p.name, d));
   if (model.checkout) push(`${base}/${model.name}.checkout.ts`, checkoutFile(model, d));
-  if (model.registration) push(`${base}/${model.name}.registration.ts`, registrationFile(model, d));
+  if (model.registration) push(`${base}/${model.name}.registration.ts`, registrationFile(model, model.registration, d));
+  for (const r of extraRegistrations(model)) push(`${base}/${model.name}.registration.${kebab(r.name)}.ts`, registrationFile(model, r, d));
   push(`${base}/${model.name}.registry.ts`, registryFile(model));
   const controllers: string[] = [];
   for (const e of model.entities) {

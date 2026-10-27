@@ -1,0 +1,7 @@
+{
+  "name": "ember-project",
+  "private": true,
+  "scripts": {
+    "dev": "bun --cwd api prisma:generate && concurrently -n web,api -c cyan,magenta \"bun --cwd web dev\" \"bun --cwd api start:dev\""
+  }
+}

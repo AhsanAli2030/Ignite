@@ -185,7 +185,9 @@ export function AuthFormBlock({ block, ctx }: BlockProps) {
   const [problem, setProblem] = React.useState<string>();
   const [busy, setBusy] = React.useState<string | null>(null);
   const isRegister = block.mode === 'register';
-  const reg = SPEC.registration;
+  // a named registration (one of several sign-ups) posts to its own route
+  const named = block.registration ? SPEC.registrations?.find((r) => r.name === block.registration) : undefined;
+  const reg = named ?? SPEC.registration;
   const set = (k: string, v: unknown) => setValues((s) => ({ ...s, [k]: v }));
 
   const signIn = async (email: string, password: string, who = 'form') => {
@@ -206,7 +208,7 @@ export function AuthFormBlock({ block, ctx }: BlockProps) {
     setBusy('form');
     setProblem(undefined);
     try {
-      const res = await api.register(values);
+      const res = await api.register(values, named?.route);
       const user = transformUser(res.user);
       login(user);
       toast.success(t('auth.register.welcome', { name: user.firstName }));

@@ -17,7 +17,7 @@ import { existsSync, openSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Session, ok, waitForHttp, type Res } from './client';
-import type { AppModel } from './model';
+import { kebab, type AppModel } from './model';
 import type { ScenarioStep } from './schema';
 
 const DAY = 86_400_000;
@@ -158,9 +158,12 @@ export class Replayer {
       if (dates.has(k) && typeof v === 'string' && RELATIVE_DATE.test(v)) body[k] = new Date(shiftedTime(v, Date.now() + this.offset)).toISOString();
     }
     let res: Res;
-    if (s.do === 'register') {
+    if (s.do === 'register' || s.do.startsWith('register:')) {
+      // `register:<name>` signs up through one of several registrations
+      const named = s.do.startsWith('register:') ? s.do.slice('register:'.length) : undefined;
+      if (named !== undefined && !this.model.registrations.some((r) => r.name === named)) throw new Error(`unknown registration "${named}"`);
       const fresh = new Session(this.base, body.email);
-      res = await fresh.post(`/${this.model.name}/account/register`, body);
+      res = await fresh.post(`/${this.model.name}/account/register${named !== undefined ? `/${kebab(named)}` : ''}`, body);
       if (res.status < 300) {
         this.sessions.set(body.email, fresh);
         this.passwords.set(body.email, body.password);
@@ -284,7 +287,7 @@ export async function replayScenarios(model: AppModel, root: string, opts: { por
       // One marker per scenario: a re-run skips finished scenarios and resumes at the failed one.
       const marker = `scenario-${slug(sc.name)}`;
       if (ok(await r.admin.get(`/platform/test/marker/${marker}`), 'marker').set) {
-        for (const s of sc.steps) if (s.do === 'register' && s.with?.email) r.passwords.set(String(s.with.email), String(s.with.password));
+        for (const s of sc.steps) if ((s.do === 'register' || s.do.startsWith('register:')) && s.with?.email) r.passwords.set(String(s.with.email), String(s.with.password));
         done++;
         continue;
       }

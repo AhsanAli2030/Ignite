@@ -85,12 +85,12 @@ export class TestKit {
     if (res.status !== expected) throw new Failure(`${method} ${path}: expected ${expected}, got ${res.status} ${JSON.stringify(res.body).slice(0, 300)}`);
     return res.body;
   }
-  /** Register a fresh principal through the registration capability. */
-  async register(extra: Record<string, unknown> = {}): Promise<{ email: string; password: string; session: Session }> {
+  /** Register a fresh principal through the registration capability (the default one, or `name`). */
+  async register(extra: Record<string, unknown> = {}, name?: string): Promise<{ email: string; password: string; session: Session }> {
     const email = `${this.uid('user')}@example.com`;
     const password = 'test-pass-123';
     // Every required sign-up field gets a sample value of its principal field's type.
-    const reg = this.model.registration;
+    const reg = name === undefined ? this.model.registration : this.model.registrations.find((r) => r.name === name);
     const principal = reg ? this.model.entity.get(reg.principal) : undefined;
     const sample = (name: string): unknown => {
       const f = principal?.field.get(name);
@@ -101,7 +101,7 @@ export class TestKit {
       return `Test ${this.uid(name)}`.slice(0, 60);
     };
     const fields = Object.fromEntries(Object.entries(reg?.fields ?? {}).filter(([, f]) => f.required).map(([k]) => [k, sample(k)]));
-    await this.step({ do: 'register', with: { email, password, ...fields, ...extra } });
+    await this.step({ do: name === undefined ? 'register' : `register:${name}`, with: { email, password, ...fields, ...extra } });
     return { email, password, session: await this.session(email) };
   }
   async clock(at: string): Promise<void> {
@@ -201,6 +201,7 @@ function genericChecks(model: AppModel): TestCase[] {
         const accounts: { role: string; session: Session }[] = [];
         for (const u of model.seed.users?.users ?? []) accounts.push({ role: u.role, session: await t.session(u.email) });
         if (model.registration) accounts.push({ role: model.registration.role, session: (await t.register()).session });
+        for (const r of model.registrations.slice(1)) accounts.push({ role: r.role, session: (await t.register({}, r.name)).session });
         for (const { role, session } of accounts) {
           for (const e of exposed) {
             const res = await session.get(`${app}/${e.path}?limit=1`);

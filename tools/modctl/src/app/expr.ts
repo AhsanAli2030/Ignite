@@ -324,6 +324,12 @@ export function compileExpr(e: Expr, scope: Scope, where = scope.where): Binding
     if (base.ty.k === 'scalar' && base.ty.t !== 'datetime' && base.ty.t !== 'date') d.error(where, '"shift" needs a datetime');
     return { ty: SCALAR('datetime'), js: `rt.shift(${base.js}, ${typeof dur === 'string' ? durationJs(dur, scope, where) : shiftByJs(dur, scope, where)})` };
   }
+  if ('days' in e) {
+    // whole days from the first date to the second (negative when it is earlier), e.g. a stay's nights
+    const parts = e.days.map((x) => compileExpr(x, scope, where));
+    for (const p of parts) if (p.ty.k === 'scalar' && p.ty.t !== 'date' && p.ty.t !== 'datetime') d.error(where, '"days" counts between two dates or datetimes');
+    return { ty: SCALAR('int'), js: `rt.days(${parts[0].js}, ${parts[1].js})`, nn: true };
+  }
   if ('if' in e) {
     const test = compilePredicate(e.if, scope, `${where}/if`);
     const a = compileExpr(e.then, scope, `${where}/then`);

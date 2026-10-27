@@ -132,7 +132,46 @@ export class CrudService {
     if (Object.keys(range).length) and.push({ [dateField]: range });
     if (q.period && q.period !== 'all') and.push({ [dateField]: { gte: this.periodStart(q.period) } });
     if (actor && q.own === '1' && meta.audit) and.push({ createdById: actor.id });
+    and.push(...this.declaredFilters(meta, q, false));
     return and.length ? { AND: and } : {};
+  }
+
+  /**
+   * The entity's declared filters (`ui.filters`) present in the query, as Prisma conditions. An empty
+   * param is ignored; a value of the wrong type is a 400. Public reads only use filters on public fields.
+   */
+  private declaredFilters(meta: EntityMeta, q: Query, publicOnly: boolean): Record<string, unknown>[] {
+    const out: Record<string, unknown>[] = [];
+    for (const [param, f] of Object.entries(meta.filters ?? {})) {
+      if (publicOnly && !f.public) continue;
+      const raw = q[param];
+      if (raw === undefined || raw === '') continue;
+      const one = (v: string): unknown => {
+        if (f.type === 'int' || f.type === 'money') {
+          if (!/^-?\d+$/.test(v)) throw new BadRequestException({ message: `${param} must be a whole number`, statusCode: 400 });
+          return Number(v);
+        }
+        if (f.type === 'date' || f.type === 'datetime') {
+          const d = new Date(v);
+          if (Number.isNaN(d.getTime())) throw new BadRequestException({ message: `${param} must be a date`, statusCode: 400 });
+          return d;
+        }
+        if (f.type === 'boolean') {
+          if (v !== 'true' && v !== 'false') throw new BadRequestException({ message: `${param} must be true or false`, statusCode: 400 });
+          return v === 'true';
+        }
+        if (f.type === 'enum') {
+          const allowed = meta.fields[f.field]?.values ?? [];
+          if (!allowed.includes(v)) throw new BadRequestException({ message: `unknown ${param}: ${v}`, statusCode: 400 });
+        }
+        return v;
+      };
+      if (f.op === 'in') {
+        const vals = csv(raw).map(one);
+        if (vals.length) out.push({ [f.field]: { in: vals } });
+      } else out.push({ [f.field]: f.op === 'eq' ? one(raw) : { [f.op]: one(raw) } });
+    }
+    return out;
   }
 
   /** `from` / `to` query params (ISO dates) as a Prisma range; an unparseable date is a 400. */
@@ -359,6 +398,7 @@ export class CrudService {
       if (vals.length === 1) and.push({ [fk]: vals[0] });
       else if (vals.length > 1) and.push({ [fk]: { in: vals } });
     }
+    and.push(...this.declaredFilters(meta, q, true));
     if (q.exclude) and.push({ id: { not: q.exclude } });
     const ids = csv(q.ids);
     if (ids.length) and.push({ id: { in: ids } });

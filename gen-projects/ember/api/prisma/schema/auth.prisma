@@ -1,0 +1,41 @@
+// Auth module — users, roles, and refresh-token rotation.
+
+// Roles are code-defined: access changes ship as code (add a member + guard + rebuild).
+// Add roles here as your app needs them (e.g. DOCTOR, NURSE) and gate routes with @Roles(...).
+enum Role {
+  ADMIN
+  USER
+  HOST
+  CHEF
+  GUEST
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  firstName    String
+  lastName     String
+  role         Role     @default(USER)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  refreshTokens RefreshToken[]
+  guest Guest? @relation("Guest_user")
+  notifications Notification[]
+}
+
+// One row per issued refresh token (id == the token's `jti`). Enables rotation
+// (revoke the old jti on refresh) and server-side logout/revocation.
+model RefreshToken {
+  id        String   @id // jti
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String // bcrypt hash of the raw refresh token — never store it raw
+  expiresAt DateTime
+  revoked   Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}

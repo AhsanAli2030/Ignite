@@ -100,6 +100,8 @@ export interface EntityMeta {
     sortable: readonly string[];
     filters: { enums: readonly string[]; booleans: readonly string[]; fks: readonly string[] };
   };
+  /** Declared list filters (`ui.filters`): query param → field, comparison and type; `public` ones apply to public reads too. */
+  filters?: Record<string, { field: string; op: 'eq' | 'gte' | 'lte' | 'in'; type: string; public?: boolean }>;
   invariants?: { create?: Behaviour; update?: Behaviour; delete?: Behaviour };
   hooks?: { afterWrite?: Behaviour; afterDelete?: Behaviour };
 }

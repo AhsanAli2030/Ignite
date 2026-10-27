@@ -6,6 +6,13 @@
 
 import type { TextKey, TextValue } from './text-defaults';
 
+/** A sign-up form's fields (the registration capability). */
+export interface SpecRegistration {
+  name: string;
+  minPassword: number;
+  fields: { name: string; label: string; type: FieldType; required: boolean; max?: number }[];
+}
+
 export type Tone = 'neutral' | 'muted' | 'primary' | 'info' | 'success' | 'warning' | 'danger';
 export type FieldType = 'string' | 'text' | 'int' | 'money' | 'boolean' | 'date' | 'datetime' | 'enum' | 'relation';
 
@@ -304,7 +311,9 @@ export interface AppSpec {
     payment: { entity: string; amount: string };
     shipping: { entity: string; price: string; freeOver?: string };
   };
-  registration?: { name: string; minPassword: number; fields: { name: string; label: string; type: FieldType; required: boolean; max?: number }[] };
+  registration?: SpecRegistration;
+  /** Present when the app has several sign-ups: each one, `route` being its `account/register/<route>` segment. */
+  registrations?: (SpecRegistration & { route: string })[];
   labels: {
     entities: Record<string, { name: string; plural: string; icon?: string }>;
     states: Record<string, Record<string, StateLabel>>;

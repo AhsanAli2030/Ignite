@@ -67,7 +67,9 @@ export const api = {
   settings: () => apiClient.get<Record<string, unknown>>(`${apiPrefix}/settings`, { skipAuth: true, noRedirect: true }),
   quote: (body: unknown) => apiClient.post<any>(`${apiPrefix}/checkout/quote`, body),
   place: (body: unknown) => apiClient.post<any>(`${apiPrefix}/checkout/place`, body),
-  register: (body: unknown) => apiClient.post<any>(`${apiPrefix}/account/register`, body, { skipAuth: true, noRedirect: true }),
+  /** The default sign-up, or one of several by its route segment. */
+  register: (body: unknown, route?: string) =>
+    apiClient.post<any>(`${apiPrefix}/account/register${route ? `/${route}` : ''}`, body, { skipAuth: true, noRedirect: true }),
   notifications: (params: Record<string, unknown> = {}) => apiClient.get<Page>('/notifications', { params: qs(params), noRedirect: true }),
   unreadCount: () => apiClient.get<{ count: number }>('/notifications/unread-count', { noRedirect: true }),
   markRead: (id: string) => apiClient.post(`/notifications/${id}/read`, {}, { noRedirect: true }),

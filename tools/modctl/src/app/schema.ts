@@ -56,6 +56,7 @@ export type Expr =
   | { coalesce: Expr[] }
   | { mulDiv: [Expr, Expr, Expr]; round?: 'halfUp' | 'floor' }
   | { shift: [Expr, string | ShiftBy] }
+  | { days: [Expr, Expr] }
   | { if: Predicate; then: Expr; else: Expr };
 
 /** `shift` by amounts taken from data, e.g. `{ "days": "$plan.durationDays" }`. */
@@ -83,6 +84,7 @@ export const ExprSchema: z.ZodType<Expr> = z.lazy(() =>
         z.union([Duration, z.strictObject({ days: ExprSchema.optional(), hours: ExprSchema.optional(), minutes: ExprSchema.optional() })]),
       ]),
     }),
+    z.strictObject({ days: z.tuple([ExprSchema, ExprSchema]) }),
     z.strictObject({ if: PredicateSchema, then: ExprSchema, else: ExprSchema }),
   ]),
 ) as z.ZodType<Expr>;
@@ -267,6 +269,8 @@ export const EntitySchema = z.strictObject({
       dateField: Ident.optional(),
       public: z.array(Ident).optional(),
       publicKey: Ident.optional(),
+      /** Query params the list endpoints accept: `?minPrice=` → `{ field: "nightlyCents", op: "gte" }`. */
+      filters: z.record(Ident, z.strictObject({ field: Ident, op: z.enum(['eq', 'gte', 'lte', 'in']) })).optional(),
     })
     .optional(),
   publicWhere: PredicateSchema.optional(),
@@ -677,7 +681,7 @@ const RunActionSchema = z.union([
   z.strictObject({ procedure: Ident, record: ViewPath.optional() }),
   z.strictObject({ transition: z.string().regex(/^[a-z][A-Za-z0-9]*\.[a-z][A-Za-z0-9]*$/, '"workflow.action"'), record: ViewPath }),
 ]);
-const FormActionSchema = z.union([z.strictObject({ auth: z.enum(['signIn', 'register']) }), RunActionSchema]);
+const FormActionSchema = z.union([z.strictObject({ auth: z.enum(['signIn', 'register']), registration: Ident.optional() }), RunActionSchema]);
 const ButtonActionSchema = z.union([z.enum(['submit', 'back', 'signOut', 'toggleTheme']), RunActionSchema, z.strictObject({ signInAs: ViewPath })]);
 const OnDoneSchema = z.strictObject({ to: ViewToSchema.optional(), toast: z.string().optional() });
 
@@ -1237,6 +1241,8 @@ export const RegistrationFileSchema = z.strictObject({
   $schema: z.string().optional(),
   kind: z.literal('registration'),
   name: Ident,
+  /** With several registrations: the one `POST /<app>/account/register` uses (otherwise the first file's). */
+  default: z.boolean().optional(),
   role: Screaming,
   principal: Pascal,
   userField: Ident,

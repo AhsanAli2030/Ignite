@@ -14,7 +14,10 @@ export class AppRegistry {
   readonly workflows = new Map<string, WorkflowDef>();
   readonly procedures = new Map<string, ProcedureDef>();
   checkout?: CheckoutConfig;
+  /** The default sign-up (`POST /<app>/account/register`). */
   registration?: RegistrationConfig;
+  /** Every sign-up by kebab name, when the app has more than one (`POST /<app>/account/register/<name>`). */
+  readonly registrations = new Map<string, RegistrationConfig>();
   currency = 'USD';
   locale = 'en-US';
   /** Effective settings (spec values with env overrides) — timers read durations here. */

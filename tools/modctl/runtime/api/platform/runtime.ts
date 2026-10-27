@@ -62,6 +62,14 @@ export class Runtime {
     const t = this.ms(d);
     return t == null ? null : new Date(t + ms);
   }
+  /** Whole days from `a` to `b`: exact for dates (stored at midnight UTC), elapsed full days for datetimes; 0 when either is missing. */
+  days(a: unknown, b: unknown): number {
+    const x = this.ms(a);
+    const y = this.ms(b);
+    if (x == null || y == null || Number.isNaN(x) || Number.isNaN(y)) return 0;
+    const diff = (y - x) / 86_400_000;
+    return diff < 0 ? -Math.floor(-diff) : Math.floor(diff);
+  }
   durationMs(iso: unknown): number {
     return parseIsoDuration(String(iso));
   }

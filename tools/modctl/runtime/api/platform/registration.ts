@@ -38,9 +38,10 @@ export class RegistrationService {
     private registry: AppRegistry,
   ) {}
 
-  async register(body: unknown, res: Response, secure: boolean) {
-    const cfg = this.registry.registration;
-    if (!cfg) throw new NotFoundException();
+  /** `name` picks one of several sign-ups (its kebab name); without it, the default one. */
+  async register(body: unknown, res: Response, secure: boolean, name?: string) {
+    const cfg = name === undefined ? this.registry.registration : this.registry.registrations.get(name);
+    if (!cfg) throw new NotFoundException({ message: name === undefined ? 'Sign-up is not available' : `No sign-up called "${name}"`, statusCode: 404 });
     const parsed = cfg.schema.safeParse(body ?? {});
     if (!parsed.success) throw new BadRequestException({ message: zodMessage(parsed.error), statusCode: 400 });
     const dto = parsed.data as Record<string, unknown> & { email: string; password: string };

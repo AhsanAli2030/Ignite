@@ -103,7 +103,16 @@ export interface EntityModel {
   numbering?: { field: string; prefix: string; pad: number; start: number; seq: string };
   unique: string[][];
   api: Record<'list' | 'detail' | 'create' | 'update' | 'delete', string[]>;
-  ui: { list: string[]; form: string[]; search: string[]; dateField?: string; public: string[]; publicKey?: string };
+  ui: {
+    list: string[];
+    form: string[];
+    search: string[];
+    dateField?: string;
+    public: string[];
+    publicKey?: string;
+    /** Declared list filters: query param → field and comparison. */
+    filters: Record<string, { field: string; op: 'eq' | 'gte' | 'lte' | 'in' }>;
+  };
   publicWhere?: Predicate;
   detailInclude: Record<string, string[]>;
   invariants: NonNullable<EntitySpec['invariants']>;
@@ -203,7 +212,10 @@ export interface AppModel {
   procedure: Map<string, ProcedureModel>;
   fragments: Map<string, Step[]>;
   checkout?: CheckoutSpec & { where: string };
+  /** The app's first (default) registration capability — `POST /<app>/account/register`. */
   registration?: RegistrationSpec & { where: string };
+  /** Every registration capability, the default first; more than one adds `POST /<app>/account/register/<name>`. */
+  registrations: (RegistrationSpec & { where: string })[];
   frontend: FrontendSpec;
   manifest: ManifestSpec;
   seed: { users?: z.infer<typeof SeedUsersSchema>; catalog?: Record<string, unknown>; scenarios?: z.infer<typeof SeedScenariosSchema> };
@@ -575,6 +587,7 @@ function normalize(
         dateField: spec.ui?.dateField,
         public: spec.ui?.public ?? [],
         publicKey: spec.ui?.publicKey ?? (field.get('slug')?.unique ? 'slug' : undefined),
+        filters: spec.ui?.filters ?? {},
       },
       publicWhere: spec.publicWhere,
       detailInclude: spec.detail?.include ?? {},
@@ -620,8 +633,11 @@ function normalize(
   }
 
   // scopes
+  const scopedRoles = new Set<string>();
   for (const [si, s] of (be.scopes ?? []).entries()) {
     const where = `${M}#/backend/scopes/${si}`;
+    if (scopedRoles.has(s.role)) d.error(`${where}/role`, `role ${s.role} has a second scope; a role has one principal`);
+    scopedRoles.add(s.role);
     if (!role.has(s.role)) d.error(where, `unknown role "${s.role}"`);
     const principal = entity.get(s.principal);
     if (!principal) {
@@ -643,6 +659,8 @@ function normalize(
         continue;
       }
       if (via.optional) d.error(`${where}/entities/${ei}`, `${ent.entity}.${ent.via} must not be optional (owner)`);
+      const bound = e.scopes.get(s.role);
+      if (bound) d.error(`${where}/entities/${ei}`, `${ent.entity} is already scoped for ${s.role} via "${bound.via}"; a role owns a row through one relation`);
       e.scopes.set(s.role, { role: s.role, principal: s.principal, via: ent.via, fk: via.fk! });
     }
   }
@@ -686,7 +704,7 @@ function normalize(
   const workflows: WorkflowModel[] = [];
   const procedures: ProcedureModel[] = [];
   let checkout: AppModel['checkout'];
-  let registration: AppModel['registration'];
+  const registrations: AppModel['registrations'] = [];
   const procedureOf = (p: ProcedureSpec, where: string): ProcedureModel => ({
     name: p.name,
     kebab: kebab(p.name),
@@ -775,10 +793,14 @@ function normalize(
         where: file,
       };
     } else if (spec.kind === 'registration') {
-      if (registration) d.error(`${file}#`, `a second registration capability (first: ${registration.where})`);
-      registration = { ...spec, after: inline(spec.after ?? [], `${file}#/after`), where: file };
+      const same = registrations.find((r) => r.name === spec.name);
+      if (same) d.error(`${file}#/name`, `a second registration named "${spec.name}" (first: ${same.where})`);
+      registrations.push({ ...spec, after: inline(spec.after ?? [], `${file}#/after`), where: file });
     }
   }
+  const defaults = registrations.filter((r) => r.default);
+  if (defaults.length > 1) d.error(`${defaults[1].where}#/default`, `two default registrations (${defaults.map((r) => r.name).join(', ')})`);
+  if (defaults.length) registrations.sort((a, b) => Number(!!b.default) - Number(!!a.default));
   const workflow = new Map(workflows.map((w) => [w.name, w]));
   if (workflow.size !== workflows.length) d.error('workflows', 'duplicate workflow names');
   const procedure = new Map(procedures.map((p) => [p.name, p]));
@@ -818,7 +840,8 @@ function normalize(
     procedure,
     fragments,
     checkout,
-    registration,
+    registration: registrations[0],
+    registrations,
     frontend: manifest.frontend,
     manifest,
     seed,

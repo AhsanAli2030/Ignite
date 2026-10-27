@@ -238,13 +238,16 @@ export function useSignIn(v: ViewCtx, done?: { href?: string }) {
   };
 }
 
-/** Create an account with the registration capability; signed in afterwards. `stay` keeps a wizard on its page. */
-export function useRegister(v: ViewCtx, o: { href?: string; toast?: string; stay?: boolean } = {}) {
+/**
+ * Create an account with the registration capability; signed in afterwards. `stay` keeps a wizard on its page;
+ * `route` names one of several sign-ups (its `account/register/<route>` segment).
+ */
+export function useRegister(v: ViewCtx, o: { href?: string; toast?: string; stay?: boolean; route?: string } = {}) {
   const router = useRouter();
   const login = useAuthStore((s) => s.login);
   const qc = useQueryClient();
   return async (values: Record<string, unknown>) => {
-    const res = await api.register(values);
+    const res = await api.register(values, o.route);
     const user = transformUser(res.user);
     login(user);
     await qc.invalidateQueries();

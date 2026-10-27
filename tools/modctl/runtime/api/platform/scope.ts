@@ -19,9 +19,10 @@ export class ScopeService {
     return row?.id ?? null;
   }
 
-  async principalRow(tx: Tx, actor: Actor): Promise<any | null> {
+  /** The caller's principal row; with `entity`, null unless the caller's role is principal-bound to it. */
+  async principalRow(tx: Tx, actor: Actor, entity?: string): Promise<any | null> {
     const p = this.registry.principals.get(actor.role);
-    if (!p) return null;
+    if (!p || (entity !== undefined && p.entity !== entity)) return null;
     return (tx as any)[p.delegate].findFirst({ where: { [p.userFk]: actor.id } });
   }
 

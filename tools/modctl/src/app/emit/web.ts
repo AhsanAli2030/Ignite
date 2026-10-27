@@ -378,8 +378,11 @@ function checkBlock(model: AppModel, b: BlockSpec, page: PageSpec | undefined, k
       if (bb.mode === 'register' && !model.registration) d.error(w, 'a register form needs a "registration" workflow file');
       if (bb.registration !== undefined) {
         if (bb.mode !== 'register') d.error(`${w}/registration`, 'only a register form uses "registration"');
-        else if (model.registration && bb.registration !== model.registration.name)
-          d.error(`${w}/registration`, `unknown registration "${bb.registration}" — the app's registration is "${model.registration.name}" (${model.registration.where})`);
+        else if (model.registration && !model.registrations.some((r) => r.name === bb.registration))
+          d.error(
+            `${w}/registration`,
+            `unknown registration "${bb.registration}"${suggest(String(bb.registration), model.registrations.map((r) => r.name))} — the app's registrations: ${model.registrations.map((r) => r.name).join(', ')}`,
+          );
       }
       if (bb.demo !== undefined && bb.mode !== 'signIn') d.error(`${w}/demo`, 'demo accounts are only offered on the sign-in form');
       break;
@@ -708,8 +711,21 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
       ...(p.ui.danger ? { danger: true } : {}),
     };
   }
-  const reg = model.registration;
-  const regPrincipal = reg ? model.entity.get(reg.principal) : undefined;
+  const regSpec = (reg: NonNullable<AppModel['registration']>) => {
+    const principal = model.entity.get(reg.principal);
+    if (!principal) return undefined;
+    return {
+      name: reg.name,
+      minPassword: reg.password.minLength,
+      fields: Object.entries(reg.fields).map(([n, f]) => ({
+        name: n,
+        label: fieldLabelOf(model, principal, n),
+        type: principal.field.get(n)?.type ?? 'string',
+        required: !!f.required,
+        ...(f.max ? { max: f.max } : {}),
+      })),
+    };
+  };
   // ERD
   const erd = {
     module: model.name,
@@ -784,20 +800,11 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
     workflows,
     procedures,
     checkout: model.checkout ? checkoutSpec(model) : undefined,
-    registration:
-      reg && regPrincipal
-        ? {
-            name: reg.name,
-            minPassword: reg.password.minLength,
-            fields: Object.entries(reg.fields).map(([n, f]) => ({
-              name: n,
-              label: fieldLabelOf(model, regPrincipal, n),
-              type: regPrincipal.field.get(n)?.type ?? 'string',
-              required: !!f.required,
-              ...(f.max ? { max: f.max } : {}),
-            })),
-          }
-        : undefined,
+    registration: model.registration ? regSpec(model.registration) : undefined,
+    // several sign-ups: each by name, with the route segment `POST …/account/register/<route>`
+    ...(model.registrations.length > 1
+      ? { registrations: model.registrations.map((r) => ({ ...regSpec(r)!, route: kebab(r.name) })).filter((r) => r.name) }
+      : {}),
     labels: { entities: lbl.entities ?? {}, states: lbl.states ?? {}, enums: lbl.enums ?? {}, bands: lbl.bands ?? {}, formats: lbl.formats ?? {} },
     text: checkText(fe.text, model.locale, d, `${W}#/frontend/text`),
     erd,

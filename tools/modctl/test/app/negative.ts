@@ -17,6 +17,7 @@ interface Case {
   file: string; // relative to the spec folder
   mutate?: (doc: Json) => void;
   edit?: (text: string) => string; // raw-text mutation (for things JSON.parse would hide)
+  add?: Record<string, Json>; // extra files written into the spec folder (e.g. a second workflow file)
   where: RegExp;
   message: RegExp;
   level?: 'error' | 'warning'; // default error
@@ -270,6 +271,50 @@ const cases: Case[] = [
     where: /shopcart\.manifest\.json#\/frontend\/pages\/register\/content\/0\/demo/,
     message: /only offered on the sign-in form/,
   },
+  {
+    name: 'two registrations with the same name',
+    file: 'workflows/registration.workflow.json',
+    mutate: () => {},
+    add: { 'workflows/registration-b.workflow.json': JSON.parse(readFileSync(join(SPEC, 'workflows/registration.workflow.json'), 'utf8')) },
+    where: /registration(-b)?\.workflow\.json#\/name/,
+    message: /a second registration named "customerSignup" \(first: workflows\/registration/,
+  },
+  {
+    name: 'two default registrations',
+    file: 'workflows/registration.workflow.json',
+    mutate: (d) => (d.default = true),
+    add: { 'workflows/registration-b.workflow.json': { ...JSON.parse(readFileSync(join(SPEC, 'workflows/registration.workflow.json'), 'utf8')), name: 'quickSignup', default: true } },
+    where: /registration(-b)?\.workflow\.json#\/default/,
+    message: /two default registrations/,
+  },
+  {
+    name: 'a view register form naming an unknown registration',
+    file: M,
+    mutate: (d) => {
+      page(d, 'register').view = [{ el: 'form', action: { auth: 'register', registration: 'customerSignUp' }, children: [{ el: 'button', action: 'submit', text: 'Go' }] }];
+      delete page(d, 'register').content;
+    },
+    where: /shopcart\.manifest\.json#\/frontend\/pages\/register\/view\/0\/action\/registration/,
+    message: /unknown registration "customerSignUp".*customerSignup/,
+  },
+  {
+    name: 'a role scoped to an entity through two relations',
+    file: M,
+    mutate: (d) => {
+      const order = entity(d, 'Order');
+      order.fields.giftFrom = { relation: 'Customer', onDelete: 'Restrict', inverse: 'giftOrders' };
+      d.backend.scopes[0].entities.push({ entity: 'Order', via: 'giftFrom' });
+    },
+    where: /shopcart\.manifest\.json#\/backend\/scopes\/0\/entities\/\d+/,
+    message: /Order is already scoped for CUSTOMER via "customer"/,
+  },
+  {
+    name: 'a role with two scopes',
+    file: M,
+    mutate: (d) => d.backend.scopes.push({ ...d.backend.scopes[0], entities: [{ entity: 'Address', via: 'customer' }] }),
+    where: /shopcart\.manifest\.json#\/backend\/scopes\/1\/role/,
+    message: /role CUSTOMER has a second scope/,
+  },
 ];
 
 let failed = 0;
@@ -291,6 +336,7 @@ try {
     const dir = fresh();
     const path = join(dir, c.file);
     const text = readFileSync(path, 'utf8');
+    for (const [rel, json] of Object.entries(c.add ?? {})) writeFileSync(join(dir, rel), JSON.stringify(json, null, 2));
     if (c.edit) writeFileSync(path, c.edit(text));
     else {
       const doc = JSON.parse(text);

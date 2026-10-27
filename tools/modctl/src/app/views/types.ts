@@ -55,7 +55,8 @@ export interface ViewSource {
 export type ViewTo = string | { page: string; params?: Record<string, string>; query?: Record<string, string>; next?: boolean };
 
 export type RunAction = { procedure: string; record?: string } | { transition: string; record: string };
-export type FormAction = { auth: 'signIn' | 'register' } | RunAction;
+/** `registration` names one of several sign-ups (the default one otherwise). */
+export type FormAction = { auth: 'signIn' | 'register'; registration?: string } | RunAction;
 export type ButtonAction = 'submit' | 'back' | 'signOut' | 'toggleTheme' | RunAction | { signInAs: string };
 export interface OnDone {
   to?: ViewTo;

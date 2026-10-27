@@ -17,7 +17,7 @@
  */
 import type { Diagnostics } from '../diagnostics';
 import { suggest } from '../diagnostics';
-import { humanize, type AppModel, type EntityModel, type FieldModel } from '../model';
+import { humanize, kebab, type AppModel, type EntityModel, type FieldModel } from '../model';
 import type { BlockSpec, InputField, PageSpec } from '../schema';
 import { textFor } from '../text';
 import type { ChromeSpec, ClassIf, FormAction, OnDone, RunAction, ViewChild, ViewCond, ViewNode, ViewSource, ViewTo, WizardStep } from './types';
@@ -854,10 +854,13 @@ class Compiler {
         ['email', { name: 'email', label: say('auth.email'), kind: 'email', required: true }],
         ['password', { name: 'password', label: say('auth.password'), kind: 'password', required: true }],
       ]);
+      if (a.registration !== undefined && a.auth !== 'register') this.d.error(`${where}/registration`, 'only a register form names a "registration"');
       if (a.auth === 'register') {
-        const reg = this.model.registration;
+        const regs = this.model.registrations;
+        const reg = a.registration === undefined ? this.model.registration : regs.find((r) => r.name === a.registration);
         if (!reg) {
-          this.d.error(`${where}/auth`, 'registering needs a "registration" workflow file');
+          if (a.registration === undefined || !regs.length) this.d.error(`${where}/auth`, 'registering needs a "registration" workflow file');
+          else this.d.error(`${where}/registration`, `unknown registration "${a.registration}"${suggest(a.registration, regs.map((r) => r.name))} (registrations: ${regs.map((r) => r.name).join(', ')})`);
           return { inputs, call: () => '' };
         }
         const pe = this.model.entity.get(reg.principal);
@@ -875,7 +878,9 @@ class Compiler {
         }
         const keys = [...inputs.keys()];
         f.kit.add('useRegister');
-        return { inputs, hookName: 'register', call: (x: string) => `register({ ${keys.map((k) => `${prop(k)}: ${x}.${k}`).join(', ')} })` };
+        // the default sign-up posts to account/register; another one to account/register/<route>
+        const route = reg !== this.model.registration ? kebab(reg.name) : undefined;
+        return { inputs, hookName: 'register', route, call: (x: string) => `register({ ${keys.map((k) => `${prop(k)}: ${x}.${k}`).join(', ')} })` };
       }
       f.kit.add('useSignIn');
       return { inputs, hookName: 'signIn', call: (x: string) => `signIn(${x}.email, ${x}.password)` };
@@ -910,7 +915,11 @@ class Compiler {
     const hooks: string[] = [];
     let submit: string;
     if ('auth' in n.action) {
-      if (n.action.auth === 'register') hooks.push(`const register = useRegister(v${done ? `, ${done.obj}` : ''});`);
+      if (n.action.auth === 'register') {
+        const route = 'route' in act ? act.route : undefined;
+        const opts = [...(done ? [done.obj.slice(2, -2)] : []), ...(route ? [`route: ${q(route)}`] : [])].filter(Boolean);
+        hooks.push(`const register = useRegister(v${opts.length ? `, { ${opts.join(', ')} }` : done ? `, ${done.obj}` : ''});`);
+      }
       else hooks.push(`const signIn = useSignIn(v${done?.href ? `, { href: ${done.href} }` : ''});`);
       submit = `(x) => ${act.call('x', '')}`;
     } else {
@@ -953,7 +962,10 @@ class Compiler {
     acts.forEach((a, i) => {
       if (!a || !n.steps[i].run) return;
       const run = n.steps[i].run!;
-      if ('auth' in run) hooks.push(run.auth === 'register' ? 'const register = useRegister(v, { stay: true });' : 'const signIn = useSignIn(v);');
+      if ('auth' in run) {
+        const route = 'route' in a && a.route ? `, route: ${q(a.route)}` : '';
+        hooks.push(run.auth === 'register' ? `const register = useRegister(v, { stay: true${route} });` : 'const signIn = useSignIn(v);');
+      }
       else hooks.push(`const run${i} = useRun(${a.run?.spec ?? '{ procedure: "" }'});`);
     });
     const steps = n.steps.map((st, i) => {
