@@ -21,6 +21,7 @@ import { childEntity, entity as entityOf, hasAny, linkFor, pathFor, readPath, re
 import type { BlockProps } from './blocks-data';
 import type { PageCtx, Perk } from './types';
 import { Avatar, EmptyState, Icon, ImageBox, Panel, QueryState, Spinner, Stars, ToneBadge, useRoles } from './ui';
+import { t, tn, tr } from './text';
 
 const resolve = (v: unknown, ctx: PageCtx) =>
   typeof v === 'string' && v.startsWith('$') ? readPath({ page: ctx.records, query: ctx.query, params: ctx.params }, v.slice(1)) : v;
@@ -123,7 +124,7 @@ export function CategoryTilesBlock({ block, ctx }: BlockProps) {
                 <span className="absolute inset-x-0 bottom-0 p-4">
                   <span className="block text-base font-semibold text-white">{row[block.titleField]}</span>
                   <span className="mt-1 inline-flex items-center gap-1 text-[13px] font-medium text-white/80 transition-colors group-hover:text-white">
-                    Shop now <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                    {t('categoryTiles.shopNow')} <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
                   </span>
                 </span>
               </Link>
@@ -148,7 +149,7 @@ function ProductCard({ row, card, entityName, href }: { row: any; card: any; ent
   if (look.style === 'minimal') {
     // Editorial: an unframed photo, one quiet tag, the name and price set small underneath.
     const centered = SPEC.design.sections.align === 'center';
-    const tag = isNew ? 'New' : salePct > 0 ? `−${salePct}%` : badge;
+    const tag = isNew ? t('productGrid.new') : salePct > 0 ? `−${salePct}%` : badge;
     return (
       <Link href={href ?? '#'} className="group flex flex-col outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4">
         <div className={cn('relative overflow-hidden bg-muted', aspect)}>
@@ -166,7 +167,7 @@ function ProductCard({ row, card, entityName, href }: { row: any; card: any; ent
           {(brand || card.subtitle) && <p className="ds-eyebrow mb-1.5 truncate text-[10px] uppercase tracking-[0.2em] text-muted-foreground">{brand || interpolate(card.subtitle, {}, row)}</p>}
           <p className="ds-nav line-clamp-2 text-[13px] font-medium leading-snug">{row[card.title]}</p>
           <p className="mt-1.5 flex items-baseline gap-2 text-sm tabular-nums text-muted-foreground">
-            {price != null ? <span className="text-foreground">{formatMoney(price)}</span> : <span>Unavailable</span>}
+            {price != null ? <span className="text-foreground">{formatMoney(price)}</span> : <span>{t('productGrid.unavailable')}</span>}
             {compare && compare > (price ?? 0) ? <span className="line-through">{formatMoney(compare)}</span> : null}
           </p>
         </div>
@@ -186,7 +187,7 @@ function ProductCard({ row, card, entityName, href }: { row: any; card: any; ent
         />
         <div className="absolute left-3 top-3 flex flex-col items-start gap-1.5">
           {salePct > 0 && <span className="rounded-full bg-danger px-2 py-0.5 text-[11px] font-semibold text-white shadow-sm">−{salePct}%</span>}
-          {isNew && <span className="rounded-full bg-foreground px-2 py-0.5 text-[11px] font-semibold text-background shadow-sm">New</span>}
+          {isNew && <span className="rounded-full bg-foreground px-2 py-0.5 text-[11px] font-semibold text-background shadow-sm">{t('productGrid.new')}</span>}
           {badge && <span className="rounded-full bg-background/90 px-2 py-0.5 text-[11px] font-semibold text-primary shadow-sm backdrop-blur">{badge}</span>}
         </div>
       </div>
@@ -199,7 +200,7 @@ function ProductCard({ row, card, entityName, href }: { row: any; card: any; ent
           </div>
         )}
         <p className="mt-auto flex items-baseline gap-2 pt-2 tabular-nums">
-          {price != null ? <span className={cn('text-[15px] font-semibold', salePct > 0 && 'text-danger')}>{formatMoney(price)}</span> : <span className="text-sm text-muted-foreground">Unavailable</span>}
+          {price != null ? <span className={cn('text-[15px] font-semibold', salePct > 0 && 'text-danger')}>{formatMoney(price)}</span> : <span className="text-sm text-muted-foreground">{t('productGrid.unavailable')}</span>}
           {compare && compare > (price ?? 0) ? <span className="text-sm text-muted-foreground line-through">{formatMoney(compare)}</span> : null}
         </p>
       </div>
@@ -210,7 +211,7 @@ function ProductCard({ row, card, entityName, href }: { row: any; card: any; ent
 function FacetSelect({ entityName, value, onChange }: { entityName: string; value: string; onChange: (v: string) => void }) {
   const q = useQuery({ queryKey: ['public', entityName, 'facet'], queryFn: () => api.publicList(entityName, { limit: 100 }) });
   const e = entityOf(entityName);
-  const all = `All ${pluralOf(entityName).toLowerCase()}`;
+  const all = t('productGrid.facetAll', { entities: pluralOf(entityName) });
   return (
     <Select value={value || '__all__'} onValueChange={(v) => onChange(v === '__all__' ? '' : v)}>
       <SelectTrigger className="ds-shape h-10 w-48 rounded-full bg-background" aria-label={e.plural}>
@@ -281,12 +282,12 @@ export function ProductGridBlock({ block, ctx }: BlockProps) {
       <SectionHeading eyebrow={fill(block.eyebrow, ctx)} title={fill(block.title, ctx)} description={fill(block.description, ctx)} />
       {showToolbar && (
         <div className="mb-8 flex flex-wrap items-center justify-between gap-3 border-b border-border/70 pb-5">
-          <p className="text-sm text-muted-foreground">{query.isLoading ? 'Loading…' : `${total} ${total === 1 ? e.label.toLowerCase() : noun}`}</p>
+          <p className="text-sm text-muted-foreground">{query.isLoading ? t('common.loading') : tn('productGrid.count', total, { entity: e.label, entities: noun })}</p>
           <div className="flex flex-wrap items-center gap-2">
             {block.search && (
               <div className="relative">
                 <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input value={q} onChange={(ev) => (setQ(ev.target.value), setPage(1))} placeholder={`Search ${noun}…`} className="ds-shape h-10 w-60 rounded-full bg-background pl-10" aria-label={`Search ${noun}`} />
+                <Input value={q} onChange={(ev) => (setQ(ev.target.value), setPage(1))} placeholder={t('productGrid.search.placeholder', { entities: noun })} className="ds-shape h-10 w-60 rounded-full bg-background pl-10" aria-label={t('productGrid.search.label', { entities: noun })} />
               </div>
             )}
             {(block.facets ?? []).map((name: string) => {
@@ -296,8 +297,8 @@ export function ProductGridBlock({ block, ctx }: BlockProps) {
             })}
             {block.sortOptions?.length ? (
               <Select value={sort} onValueChange={(v) => (setSort(v), setPage(1))}>
-                <SelectTrigger className="ds-shape h-10 w-48 rounded-full bg-background" aria-label="Sort">
-                  <SelectValue placeholder="Sort" />
+                <SelectTrigger className="ds-shape h-10 w-48 rounded-full bg-background" aria-label={t('productGrid.sort')}>
+                  <SelectValue placeholder={t('productGrid.sort')} />
                 </SelectTrigger>
                 <SelectContent>
                   {block.sortOptions.map((o: { label: string; value: string }) => (
@@ -316,8 +317,8 @@ export function ProductGridBlock({ block, ctx }: BlockProps) {
       ) : (
         <QueryState query={query}>
           {rows.length === 0 ? (
-            <EmptyState icon={SearchX} title={`No ${noun} match`}>
-              Try a different search or clear the filters.
+            <EmptyState icon={SearchX} title={t('productGrid.empty.title', { entities: noun })}>
+              {t('productGrid.empty.text')}
             </EmptyState>
           ) : (
             <div className={productGrid()}>
@@ -329,15 +330,15 @@ export function ProductGridBlock({ block, ctx }: BlockProps) {
         </QueryState>
       )}
       {!block.limit && pages > 1 && (
-        <nav className="mt-10 flex items-center justify-center gap-3" aria-label="Pagination">
+        <nav className="mt-10 flex items-center justify-center gap-3" aria-label={t('productGrid.pagination')}>
           <Button variant="outline" size="sm" className="rounded-full" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-            <ChevronLeft className="mr-1 h-4 w-4" /> Previous
+            <ChevronLeft className="mr-1 h-4 w-4" /> {t('productGrid.previous')}
           </Button>
           <span className="text-sm text-muted-foreground">
-            Page {page} of {pages}
+            {t('productGrid.page', { page, pages })}
           </span>
           <Button variant="outline" size="sm" className="rounded-full" disabled={page >= pages} onClick={() => setPage((p) => p + 1)}>
-            Next <ChevronRight className="ml-1 h-4 w-4" />
+            {t('productGrid.next')} <ChevronRight className="ml-1 h-4 w-4" />
           </Button>
         </nav>
       )}
@@ -349,13 +350,13 @@ function QtyStepper({ value, onChange, max, size = 'md' }: { value: number; onCh
   const h = size === 'sm' ? 'h-8 w-8' : 'h-11 w-11';
   return (
     <div className="ds-shape inline-flex items-center rounded-full border border-border bg-background">
-      <Button type="button" variant="ghost" size="icon" className={cn('rounded-full', h)} disabled={value <= 1} onClick={() => onChange(value - 1)} aria-label="Decrease">
+      <Button type="button" variant="ghost" size="icon" className={cn('rounded-full', h)} disabled={value <= 1} onClick={() => onChange(value - 1)} aria-label={t('input.qty.decrease')}>
         <Minus className="h-4 w-4" />
       </Button>
       <span className="w-8 text-center text-sm font-medium tabular-nums" aria-live="polite">
         {value}
       </span>
-      <Button type="button" variant="ghost" size="icon" className={cn('rounded-full', h)} disabled={value >= max} onClick={() => onChange(value + 1)} aria-label="Increase">
+      <Button type="button" variant="ghost" size="icon" className={cn('rounded-full', h)} disabled={value >= max} onClick={() => onChange(value + 1)} aria-label={t('input.qty.increase')}>
         <Plus className="h-4 w-4" />
       </Button>
     </div>
@@ -420,17 +421,16 @@ export function ProductDetailBlock({ block, ctx }: BlockProps) {
   const addToCart = (then?: () => void) => {
     add(selected.id, qty);
     if (then) return then();
-    const noun = /add to (\w+)/i.exec(block.addLabel ?? '')?.[1]?.toLowerCase() ?? 'cart';
-    toast.success(`Added ${qty} × ${row[titleField]} to your ${noun}`, { action: { label: `View ${noun}`, onClick: () => router.push(pathFor(block.cart)) } });
+    toast.success(tn('productDetail.added', qty, { product: row[titleField] }), { action: { label: t('productDetail.viewCart'), onClick: () => router.push(pathFor(block.cart)) } });
   };
   const storeHome = SPEC.surfaces[SPEC.pages[ctx.pageId]?.surface ?? '']?.home;
   const brandLabel = block.brand && row[block.brand] ? relatedLabel(productEntity, block.brand, row[block.brand]) : '';
   return (
     <section>
       {block.breadcrumbs && (
-        <nav aria-label="Breadcrumb" className="mb-6 flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
+        <nav aria-label={t('breadcrumb.label')} className="mb-6 flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
           <Link href={storeHome ? pathFor(storeHome) : '/'} className="hover:text-foreground">
-            Home
+            {t('breadcrumb.home')}
           </Link>
           {categoryLabel && (
             <>
@@ -457,14 +457,14 @@ export function ProductDetailBlock({ block, ctx }: BlockProps) {
             {salePct > 0 && <span className="absolute left-4 top-4 rounded-full bg-danger px-2.5 py-1 text-xs font-semibold text-white">−{salePct}%</span>}
           </div>
           {shots.length > 1 && (
-            <div className="mt-4 grid grid-cols-5 gap-3" role="tablist" aria-label="Product photos">
+            <div className="mt-4 grid grid-cols-5 gap-3" role="tablist" aria-label={t('productDetail.photos')}>
               {shots.slice(0, 5).map((s, i) => (
                 <button
                   key={s.src}
                   type="button"
                   role="tab"
                   aria-selected={i === active}
-                  aria-label={`Photo ${i + 1}`}
+                  aria-label={t('productDetail.photo', { n: i + 1 })}
                   onClick={() => setActive(i)}
                   className={cn('overflow-hidden rounded-xl bg-muted outline-none ring-offset-2 ring-offset-background transition focus-visible:ring-2 focus-visible:ring-ring', i === active ? 'ring-2 ring-primary' : 'opacity-70 hover:opacity-100')}
                 >
@@ -494,20 +494,20 @@ export function ProductDetailBlock({ block, ctx }: BlockProps) {
             <a href="#reviews" className="mt-3 inline-flex w-fit items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
               <Stars value={Number(row[block.rating.avg])} scale={block.rating.scale} size={16} />
               <span>
-                {(Number(row[block.rating.avg]) / block.rating.scale).toFixed(1)} · {ratingCount} review{ratingCount === 1 ? '' : 's'}
+                {(Number(row[block.rating.avg]) / block.rating.scale).toFixed(1)} · {tn('productDetail.reviews', ratingCount)}
               </span>
             </a>
           )}
           <div className="mt-6 flex flex-wrap items-baseline gap-3 tabular-nums">
             <span className={cn('text-3xl font-semibold', salePct > 0 && 'text-danger')}>{selected ? formatMoney(price) : '—'}</span>
             {compare && compare > (price ?? 0) ? <span className="text-lg text-muted-foreground line-through">{formatMoney(compare)}</span> : null}
-            {salePct > 0 && <ToneBadge tone="danger">Save {formatMoney(compare - price)}</ToneBadge>}
+            {salePct > 0 && <ToneBadge tone="danger">{t('productDetail.save', { amount: formatMoney(compare - price) })}</ToneBadge>}
           </div>
           {!block.tabs && description && <p className="mt-5 leading-relaxed text-muted-foreground">{description}</p>}
           {variants.length > 1 && (
             <div className="mt-7">
               <p className="mb-3 text-sm">
-                <span className="font-medium">{optionNames.length === 1 ? fieldLabel(variantEntity?.fields[optionNames[0]], optionNames[0]) : 'Option'}</span>
+                <span className="font-medium">{optionNames.length === 1 ? fieldLabel(variantEntity?.fields[optionNames[0]], optionNames[0]) : t('productDetail.option')}</span>
                 {selected && <span className="text-muted-foreground"> · {selected[optionNames[0] ?? v.label] ?? selected[v.label]}</span>}
               </p>
               <div className="flex flex-wrap gap-2.5">
@@ -521,7 +521,7 @@ export function ProductDetailBlock({ block, ctx }: BlockProps) {
                         key={x.id}
                         type="button"
                         onClick={pick}
-                        aria-label={`${x[swatchOption]}${out ? ' (out of stock)' : ''}`}
+                        aria-label={out ? t('productDetail.optionOut', { option: x[swatchOption] }) : x[swatchOption]}
                         aria-pressed={on}
                         title={x[swatchOption]}
                         className={cn(
@@ -564,12 +564,12 @@ export function ProductDetailBlock({ block, ctx }: BlockProps) {
             <QtyStepper value={qty} onChange={setQty} max={maxQty} />
             <Button size="lg" className="h-12 flex-1 rounded-full text-[15px]" disabled={!selected || stock <= 0} onClick={() => addToCart()}>
               <ShoppingBag className="mr-2 h-[18px] w-[18px]" />
-              {stock <= 0 ? 'Out of stock' : (block.addLabel ?? 'Add to cart')}
+              {stock <= 0 ? t('productDetail.outOfStock') : (block.addLabel ?? t('productDetail.add'))}
             </Button>
           </div>
           {stock > 0 && (
             <Button variant="outline" size="lg" className="mt-3 h-12 rounded-full text-[15px]" disabled={!selected} onClick={() => addToCart(() => router.push(pathFor(block.cart)))}>
-              {block.buyLabel ?? 'Buy now'}
+              {block.buyLabel ?? t('productDetail.buy')}
             </Button>
           )}
           <PerkList perks={block.perks} className="mt-8" />
@@ -589,7 +589,7 @@ export function ProductDetailBlock({ block, ctx }: BlockProps) {
           <TabsList className="h-11 rounded-full p-1">
             {description && (
               <TabsTrigger value="description" className="rounded-full px-5">
-                Description
+                {t('productDetail.description')}
               </TabsTrigger>
             )}
             {highlights.length > 0 && (
@@ -646,7 +646,7 @@ export function ReviewsBlock({ block, ctx }: BlockProps) {
     roles.length === 0 ? (
       <Button asChild variant="outline" className="w-full rounded-full">
         <Link href={`${pathFor(SPEC.auth.signInPage)}?next=${encodeURIComponent(pathname)}`}>
-          <PenLine className="mr-1.5 h-4 w-4" /> Sign in to review
+          <PenLine className="mr-1.5 h-4 w-4" /> {t('reviews.signIn')}
         </Link>
       </Button>
     ) : canWrite ? (
@@ -657,7 +657,7 @@ export function ReviewsBlock({ block, ctx }: BlockProps) {
   ) : null;
   return (
     <section id="reviews" className="scroll-mt-28">
-      <SectionHeading eyebrow={block.eyebrow} title={block.title ?? 'Reviews'} />
+      <SectionHeading eyebrow={block.eyebrow} title={block.title ?? t('reviews.title')} />
       <div className="grid gap-8 lg:grid-cols-[300px_1fr] lg:gap-12">
         <aside className="h-fit rounded-2xl border border-border/70 bg-card p-6">
           {count > 0 ? (
@@ -667,17 +667,17 @@ export function ReviewsBlock({ block, ctx }: BlockProps) {
                 <Stars value={avg} size={18} />
               </div>
               <p className="mt-1 text-sm text-muted-foreground">
-                Based on {count} review{count === 1 ? '' : 's'}
+                {tn('reviews.basedOn', count)}
               </p>
             </>
           ) : (
             <>
               <Stars value={0} size={18} />
-              <p className="mt-2 text-sm font-medium text-muted-foreground">No ratings yet</p>
+              <p className="mt-2 text-sm font-medium text-muted-foreground">{t('reviews.noRatings')}</p>
             </>
           )}
           {rows.length > 0 && (
-            <ul className="mt-5 grid gap-2" aria-label="Rating breakdown">
+            <ul className="mt-5 grid gap-2" aria-label={t('reviews.breakdown')}>
               {dist.map((d) => (
                 <li key={d.n} className="flex items-center gap-3 text-xs text-muted-foreground">
                   <span className="w-3 tabular-nums">{d.n}</span>
@@ -694,8 +694,8 @@ export function ReviewsBlock({ block, ctx }: BlockProps) {
         </aside>
         <QueryState query={q}>
           {rows.length === 0 ? (
-            <EmptyState icon={MessageSquareText} title="No reviews yet">
-              Be the first to share what you think.
+            <EmptyState icon={MessageSquareText} title={t('reviews.empty.title')}>
+              {t('reviews.empty.text')}
             </EmptyState>
           ) : (
             <ul className="grid gap-4">
@@ -703,14 +703,14 @@ export function ReviewsBlock({ block, ctx }: BlockProps) {
                 <li key={r.id} className="rounded-2xl border border-border/70 bg-card p-5 sm:p-6">
                   <div className="flex items-start justify-between gap-4">
                     <div className="flex items-center gap-3">
-                      <Avatar name={String((block.author && r[block.author]) || 'Customer')} size="sm" />
+                      <Avatar name={String((block.author && r[block.author]) || t('reviews.anonymous'))} size="sm" />
                       <div>
-                        <p className="text-sm font-semibold">{(block.author && r[block.author]) || 'Customer'}</p>
+                        <p className="text-sm font-semibold">{(block.author && r[block.author]) || t('reviews.anonymous')}</p>
                         <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                           {block.date && <span>{formatDate(r[block.date])}</span>}
                           {block.verified && r[block.verified] && (
                             <span className="inline-flex items-center gap-1 text-success">
-                              <BadgeCheck className="h-3.5 w-3.5" /> Verified purchase
+                              <BadgeCheck className="h-3.5 w-3.5" /> {t('reviews.verified')}
                             </span>
                           )}
                         </p>
@@ -754,7 +754,7 @@ function useFreeShippingThreshold(enabled: boolean): number | undefined {
 }
 
 export function CartBlock({ block }: BlockProps) {
-  const heading: string = block.title ?? 'Your cart';
+  const heading: string = block.title ?? t('cart.title');
   const vs = block.variant;
   const { lines, query, byId } = useCartRows(vs.entity);
   const setQty = useCart((s) => s.set);
@@ -774,12 +774,12 @@ export function CartBlock({ block }: BlockProps) {
         <span className="mb-2 flex h-20 w-20 items-center justify-center rounded-full bg-primary-soft text-primary ring-8 ring-primary-soft/40">
           <ShoppingBag className="h-9 w-9" />
         </span>
-        <h1 className="ds-display ds-section text-2xl font-semibold tracking-tight">{heading} is empty</h1>
-        <p className="text-sm text-muted-foreground">Looks like you haven&apos;t added anything yet.</p>
+        <h1 className="ds-display ds-section text-2xl font-semibold tracking-tight">{t('cart.empty.title', { title: heading })}</h1>
+        <p className="text-sm text-muted-foreground">{t('cart.empty.text')}</p>
         {block.continue && (
           <Button asChild className="mt-3 rounded-full px-6">
             <Link href={pathFor(block.continue)}>
-              Start shopping <ArrowRight className="ml-1.5 h-4 w-4" />
+              {t('cart.empty.cta')} <ArrowRight className="ml-1.5 h-4 w-4" />
             </Link>
           </Button>
         )}
@@ -793,12 +793,12 @@ export function CartBlock({ block }: BlockProps) {
         <div>
           <h1 className="ds-display ds-page text-[28px] font-semibold tracking-tight">{heading}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            {items} item{items === 1 ? '' : 's'}
+            {tn('cart.items', items)}
           </p>
         </div>
         {block.continue && (
           <Link href={pathFor(block.continue)} className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
-            <ChevronLeft className="h-4 w-4" /> Continue shopping
+            <ChevronLeft className="h-4 w-4" /> {t('cart.continue')}
           </Link>
         )}
       </div>
@@ -810,9 +810,9 @@ export function CartBlock({ block }: BlockProps) {
               if (!v) {
                 return (
                   <li key={l.variantId} className="flex items-center justify-between gap-3 p-5 text-sm text-muted-foreground">
-                    <span>An item in your cart is no longer available.</span>
+                    <span>{t('cart.line.unavailable')}</span>
                     <Button variant="ghost" size="sm" onClick={() => remove(l.variantId)}>
-                      Remove
+                      {t('common.remove')}
                     </Button>
                   </li>
                 );
@@ -835,15 +835,15 @@ export function CartBlock({ block }: BlockProps) {
                           <span className="line-clamp-2 font-medium">{title}</span>
                         )}
                         <p className="mt-0.5 text-sm text-muted-foreground">{v[vs.label]}</p>
-                        <p className="mt-0.5 text-sm text-muted-foreground tabular-nums">{formatMoney(v[vs.price])} each</p>
+                        <p className="mt-0.5 text-sm text-muted-foreground tabular-nums">{t('cart.line.each', { price: formatMoney(v[vs.price]) })}</p>
                       </div>
                       <span className="font-semibold tabular-nums">{formatMoney(Number(v[vs.price]) * l.qty)}</span>
                     </div>
-                    {stock < l.qty && <span className="mt-1 text-xs text-danger">Only {stock} left — reduce the quantity</span>}
+                    {stock < l.qty && <span className="mt-1 text-xs text-danger">{tn('cart.line.lowStock', stock)}</span>}
                     <div className="mt-auto flex items-center gap-3 pt-3">
                       <QtyStepper size="sm" value={l.qty} onChange={(n) => setQty(l.variantId, n)} max={Math.max(1, Math.min(10, stock))} />
-                      <button type="button" className="inline-flex items-center gap-1 rounded text-sm text-muted-foreground hover:text-danger" onClick={() => remove(l.variantId)} aria-label={`Remove ${title}`}>
-                        <Trash2 className="h-4 w-4" /> Remove
+                      <button type="button" className="inline-flex items-center gap-1 rounded text-sm text-muted-foreground hover:text-danger" onClick={() => remove(l.variantId)} aria-label={t('cart.line.remove', { item: title })}>
+                        <Trash2 className="h-4 w-4" /> {t('common.remove')}
                       </button>
                     </div>
                   </div>
@@ -853,16 +853,14 @@ export function CartBlock({ block }: BlockProps) {
           </ul>
         </QueryState>
         <aside className="h-fit rounded-2xl border border-border/70 bg-card p-6 lg:sticky lg:top-24">
-          <h2 className="text-lg font-semibold">Order summary</h2>
+          <h2 className="text-lg font-semibold">{t('order.summary')}</h2>
           {remaining !== undefined && (
             <div className="mt-5 rounded-xl bg-muted/60 p-4">
               <p className="text-sm">
                 {remaining > 0 ? (
-                  <>
-                    You&apos;re <span className="font-semibold">{formatMoney(remaining)}</span> away from free shipping
-                  </>
+                  tr('cart.freeShipping.remaining', { amount: <span className="font-semibold">{formatMoney(remaining)}</span> })
                 ) : (
-                  <span className="font-medium text-success">You&apos;ve unlocked free shipping</span>
+                  <span className="font-medium text-success">{t('cart.freeShipping.unlocked')}</span>
                 )}
               </p>
               <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-background" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(Math.min(100, (subtotal / (threshold ?? 1)) * 100))}>
@@ -872,26 +870,26 @@ export function CartBlock({ block }: BlockProps) {
           )}
           <dl className="mt-5 grid gap-2.5 text-sm">
             <div className="flex justify-between">
-              <dt className="text-muted-foreground">Subtotal</dt>
+              <dt className="text-muted-foreground">{t('order.subtotal')}</dt>
               <dd className="font-semibold tabular-nums">{formatMoney(subtotal)}</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-muted-foreground">Shipping &amp; tax</dt>
-              <dd className="text-muted-foreground">At checkout</dd>
+              <dt className="text-muted-foreground">{t('cart.shippingAndTax')}</dt>
+              <dd className="text-muted-foreground">{t('cart.atCheckout')}</dd>
             </div>
           </dl>
           <div className="mt-6 grid gap-3">
             {signedIn && !canCheckout ? (
-              <p className="rounded-xl bg-muted/60 p-3 text-xs text-muted-foreground">Checkout is for customer accounts.</p>
+              <p className="rounded-xl bg-muted/60 p-3 text-xs text-muted-foreground">{t('cart.customersOnly')}</p>
             ) : (
               <Button asChild size="lg" className="h-12 rounded-full text-[15px]" disabled={available.length === 0}>
                 <Link href={signedIn ? checkoutHref : `${pathFor(SPEC.auth.signInPage)}?next=${encodeURIComponent(checkoutHref)}`}>
-                  {signedIn ? 'Checkout' : 'Sign in to check out'} <ArrowRight className="ml-2 h-4 w-4" />
+                  {signedIn ? t('cart.checkout') : t('cart.signInToCheckout')} <ArrowRight className="ml-2 h-4 w-4" />
                 </Link>
               </Button>
             )}
             <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
-              <Lock className="h-3.5 w-3.5" /> Secure checkout
+              <Lock className="h-3.5 w-3.5" /> {t('cart.secure')}
             </p>
           </div>
           <PerkList perks={block.perks} className="mt-6" />
@@ -933,10 +931,10 @@ export function CardPaymentForm({
       const res = await api.runRow(p.entity!, paymentId, p.kebab, { card });
       await qc.invalidateQueries();
       if (res?.approved === false) {
-        setProblem(res.message ?? 'Your card was declined.');
+        setProblem(res.message ?? t('payment.declined'));
         setCard((c) => ({ ...c, cvc: '' }));
       } else {
-        toast.success('Payment approved');
+        toast.success(t('payment.approved'));
         onApproved(res);
       }
     } catch (err) {
@@ -950,9 +948,7 @@ export function CardPaymentForm({
       {testCards && (
         <div className="flex items-start gap-2.5 rounded-xl border border-info/30 bg-info-soft px-3.5 py-3 text-xs leading-relaxed text-info">
           <Info className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>
-            Test mode — use <b>4242 4242 4242 4242</b> (approved) or <b>4000 0000 0000 0002</b> (declined), any future expiry and any CVC.
-          </span>
+          <span>{tr('payment.testMode', { approved: <b>4242 4242 4242 4242</b>, declined: <b>4000 0000 0000 0002</b> })}</span>
         </div>
       )}
       <CardInput value={card} onChange={setCard} />
@@ -964,11 +960,11 @@ export function CardPaymentForm({
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" size="lg" className="h-12 rounded-full px-7 text-[15px]" disabled={busy}>
           {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Lock className="mr-2 h-4 w-4" />}
-          Pay {amountCents !== undefined ? formatMoney(amountCents) : ''}
+          {t('payment.pay', { amount: amountCents !== undefined ? formatMoney(amountCents) : '' }).trim()}
         </Button>
         {onSkip && (
           <Button type="button" variant="ghost" className="rounded-full" onClick={onSkip}>
-            {skipLabel ?? 'Pay later'}
+            {skipLabel ?? t('payment.later')}
           </Button>
         )}
       </div>
@@ -981,7 +977,7 @@ export function PaymentBlock({ block, ctx }: BlockProps) {
   const id = String(resolve(block.payment, ctx) ?? '');
   if (!id) return null;
   return (
-    <Panel title={block.title ?? 'Pay by card'} icon={CreditCard}>
+    <Panel title={block.title ?? t('payment.title')} icon={CreditCard}>
       <CardPaymentForm
         paymentId={id}
         procedure={block.procedure}

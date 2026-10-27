@@ -15,7 +15,7 @@
 import type { Diagnostics } from './diagnostics';
 import { suggest } from './diagnostics';
 import { lowerFirst, parseDuration, type AppModel, type EntityModel, type ScalarType } from './model';
-import type { Expr, InputField, Predicate } from './schema';
+import type { Expr, InputField, Predicate, ShiftBy } from './schema';
 
 export type Ty =
   | { k: 'scalar'; t: ScalarType | 'enum' | 'id'; values?: string[]; ref?: string }
@@ -322,10 +322,53 @@ export function compileExpr(e: Expr, scope: Scope, where = scope.where): Binding
     const [dt, dur] = e.shift;
     const base = compileExpr(dt, scope, where);
     if (base.ty.k === 'scalar' && base.ty.t !== 'datetime' && base.ty.t !== 'date') d.error(where, '"shift" needs a datetime');
-    return { ty: SCALAR('datetime'), js: `rt.shift(${base.js}, ${durationJs(dur, scope, where)})` };
+    return { ty: SCALAR('datetime'), js: `rt.shift(${base.js}, ${typeof dur === 'string' ? durationJs(dur, scope, where) : shiftByJs(dur, scope, where)})` };
+  }
+  if ('if' in e) {
+    const test = compilePredicate(e.if, scope, `${where}/if`);
+    const a = compileExpr(e.then, scope, `${where}/then`);
+    const b = compileExpr(e.else, scope, `${where}/else`);
+    return { ty: joinTy(a.ty, b.ty, scope, where), js: `(${test} ? ${a.js} : ${b.js})`, ...(a.nn && b.nn ? { nn: true } : {}) };
   }
   d.error(where, `unknown expression ${JSON.stringify(e)}`);
   return { ty: { k: 'any' }, js: 'undefined' };
+}
+
+/** The type of `{ if, then, else }`: both branches agree (int/money, date/datetime and string/enum mix). */
+function joinTy(a: Ty, b: Ty, scope: Scope, where: string): Ty {
+  if (a.k === 'any') return b;
+  if (b.k === 'any') return a;
+  if (a.k === 'scalar' && b.k === 'scalar') {
+    if (a.t === b.t) {
+      const values = a.values && b.values ? [...new Set([...a.values, ...b.values])] : undefined;
+      return SCALAR(a.t, { ...(values ? { values } : {}), ...(a.ref && a.ref === b.ref ? { ref: a.ref } : {}) });
+    }
+    const both = (x: string, y: string) => (a.t === x && b.t === y) || (a.t === y && b.t === x);
+    if (both('int', 'money')) return SCALAR('money');
+    if (both('date', 'datetime')) return SCALAR('datetime');
+    if (both('string', 'enum')) return SCALAR('string');
+  } else if (a.k === 'row' && b.k === 'row' && a.entity === b.entity) {
+    return a;
+  }
+  scope.d.error(where, `"then" and "else" give different types (${tyName(a)} and ${tyName(b)})`);
+  return a;
+}
+
+const tyName = (t: Ty): string => (t.k === 'scalar' ? t.t : t.k === 'row' ? `a ${t.entity}` : t.k);
+
+/** `{ days, hours, minutes }` (whole-number expressions over the data) → milliseconds. A null amount counts as 0. */
+function shiftByJs(by: ShiftBy, scope: Scope, where: string): string {
+  const UNIT = { days: 86_400_000, hours: 3_600_000, minutes: 60_000 } as const;
+  const terms: string[] = [];
+  for (const unit of ['days', 'hours', 'minutes'] as const) {
+    const x = by[unit];
+    if (x === undefined) continue;
+    const c = compileExpr(x, scope, where);
+    if (c.ty.k === 'scalar' && c.ty.t !== 'int') scope.d.error(where, `"shift" ${unit} needs a whole number (int), not ${c.ty.t}`);
+    terms.push(`Number(${c.js} ?? 0) * ${UNIT[unit]}`);
+  }
+  if (!terms.length) scope.d.error(where, '"shift" needs an ISO duration, a duration setting, or { days | hours | minutes }');
+  return terms.length ? `(${terms.join(' + ')})` : '0';
 }
 
 export function durationJs(raw: string, scope: Scope, where: string): string {
@@ -440,6 +483,9 @@ export function compilePredicate(p: Predicate, scope: Scope, where = scope.where
   return parts.length ? parts.join(' && ') : 'true';
 }
 
+/** A predicate value written in the spec itself (not a $path or an expression object). */
+const isLiteral = (raw: unknown) => raw === null || typeof raw === 'number' || typeof raw === 'boolean' || (typeof raw === 'string' && !raw.startsWith('$'));
+
 /**
  * Entity-relative predicate (keys are fields of `entity`, one hop allowed:
  * "order.state") → Prisma `where` object literal. Values may be expressions
@@ -491,6 +537,7 @@ export function compileWhere(p: Predicate, entity: EntityModel, scope: Scope, wh
     }
     const filters: string[] = [];
     let equality: string | undefined;
+    let dynamic = false;
     for (const [op, raw] of condOps(cond)) {
       checkLiteral(ty, raw, scope, where, `${entity.name}.${key}`);
       if (op === 'isNull') {
@@ -503,12 +550,20 @@ export function compileWhere(p: Predicate, entity: EntityModel, scope: Scope, wh
         continue;
       }
       const v = compileExpr(raw as Expr, scope, where).js;
+      if (!isLiteral(raw)) dynamic = true;
       if (op === 'eq') equality = v;
       else filters.push(`${{ ne: 'not', gt: 'gt', gte: 'gte', lt: 'lt', lte: 'lte' }[op]}: ${v}`);
     }
-    if (equality !== undefined && filters.length === 0) entries.push(`${column}: ${equality}`);
-    else if (equality !== undefined) entries.push(`${column}: { equals: ${equality}, ${filters.join(', ')} }`);
-    else entries.push(`${column}: { ${filters.join(', ')} }`);
+    // A value from data that is undefined at run time (e.g. $actor.member.id for someone without a
+    // member row) would make Prisma drop the condition and match every row: rt.where() turns it into
+    // a condition that matches nothing instead.
+    const filter =
+      equality !== undefined && filters.length === 0
+        ? equality
+        : equality !== undefined
+          ? `{ equals: ${equality}, ${filters.join(', ')} }`
+          : `{ ${filters.join(', ')} }`;
+    entries.push(`${column}: ${dynamic ? `rt.where(${filter})` : filter}`);
   }
   return `{ ${entries.join(', ')} }`;
 }

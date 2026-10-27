@@ -8,13 +8,14 @@ import { cn } from '@/lib/utils';
 import { pathFor, SPEC } from './spec';
 import type { ActionLink, PageHeaderSpec, PageSpec } from './types';
 import { Icon } from './ui';
+import { t } from './text';
 
 /** Home → parent list page → this page, derived from the surface's page paths (no manifest wiring). */
 export function crumbsFor(page: PageSpec, title: string): { label: string; href?: string }[] {
   const surface = SPEC.surfaces[page.surface];
   const home = surface ? SPEC.pages[surface.home] : undefined;
   const out: { label: string; href?: string }[] = [];
-  if (home && home.id !== page.id) out.push({ label: home.title.includes('{') ? 'Home' : home.title, href: pathFor(home.id) });
+  if (home && home.id !== page.id) out.push({ label: home.title.includes('{') ? t('breadcrumb.home') : home.title, href: pathFor(home.id) });
   const parent = Object.values(SPEC.pages)
     .filter((p) => p.surface === page.surface && p.id !== page.id && p.id !== home?.id && !p.path.includes('[') && page.path.startsWith(`${p.path}/`))
     .sort((a, b) => b.path.length - a.path.length)[0];
@@ -46,7 +47,7 @@ export function PageHeader({ title, subtitle, header, page, className }: { title
     <div className={cn('mb-7 flex flex-wrap items-end justify-between gap-4', className)}>
       <div className="min-w-0">
         {crumbs.length > 1 && (
-          <nav aria-label="Breadcrumb" className="mb-3 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+          <nav aria-label={t('breadcrumb.label')} className="mb-3 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
             {crumbs.map((c, i) => (
               <React.Fragment key={`${c.label}-${i}`}>
                 {i > 0 && <ChevronRight className="h-3 w-3 opacity-60" aria-hidden />}

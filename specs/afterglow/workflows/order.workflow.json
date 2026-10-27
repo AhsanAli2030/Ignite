@@ -1,0 +1,252 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "stateMachine",
+  "name": "orderFlow",
+  "label": "Ticket order",
+  "subject": "Order",
+  "initial": "PAID",
+  "states": [
+    "PAID",
+    "ADMITTED",
+    "REFUNDED",
+    "UNUSED"
+  ],
+  "final": [
+    "ADMITTED",
+    "REFUNDED",
+    "UNUSED"
+  ],
+  "transitions": [
+    {
+      "action": "admit",
+      "label": "Admit",
+      "from": "PAID",
+      "to": "ADMITTED",
+      "roles": "DOOR|PROMOTER|ADMIN",
+      "pre": {
+        "where": [
+          {
+            "test": {
+              "$now": {
+                "gte": "$row.doorsAt"
+              }
+            },
+            "message": "Doors aren't open yet. Scanning starts when doors open."
+          }
+        ]
+      },
+      "ui": {
+        "successToast": "Scanned in. Next!"
+      },
+      "effects": [
+        {
+          "set": {
+            "admittedAt": "$now"
+          }
+        },
+        {
+          "adjust": "Show",
+          "id": "$row.show",
+          "field": "admittedCount",
+          "by": "$row.quantity"
+        },
+        {
+          "aggregate": {
+            "entity": "Fan",
+            "id": "$row.fan",
+            "set": {
+              "showsAttended": {
+                "fn": "count",
+                "of": "Order",
+                "via": "fan",
+                "where": {
+                  "state": "ADMITTED"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "action": "refund",
+      "label": "Refund",
+      "from": "PAID",
+      "to": "REFUNDED",
+      "roles": "FAN",
+      "pre": {
+        "within": [
+          {
+            "since": "$row.refundUntil",
+            "for": "PT0S",
+            "message": "Refunds close 48 hours before the show."
+          }
+        ]
+      },
+      "ui": {
+        "danger": true,
+        "confirm": "Refund {quantity} × {tierName} for {showTitle}? The tickets go straight back on sale.",
+        "successToast": "Refunded. The money's on its way back to your card."
+      },
+      "effects": [
+        {
+          "set": {
+            "refundedAt": "$now"
+          }
+        },
+        {
+          "adjust": "TicketTier",
+          "id": "$row.tier",
+          "field": "sold",
+          "by": {
+            "neg": "$row.quantity"
+          },
+          "min": 0
+        },
+        {
+          "adjust": "TicketTier",
+          "id": "$row.tier",
+          "field": "left",
+          "by": "$row.quantity"
+        },
+        {
+          "use": "recountShow"
+        },
+        {
+          "notify": {
+            "to": "$row.fan.user",
+            "title": "Refunded: {showTitle}",
+            "body": "{quantity} × {tierName}, {money:totalCents} back to your card. Order {code}.",
+            "link": "/me"
+          }
+        },
+        {
+          "notify": {
+            "to": {
+              "roles": [
+                "PROMOTER"
+              ]
+            },
+            "title": "Refund: {code} for {showTitle}",
+            "body": "{quantity} × {tierName} went back on sale.",
+            "link": "/crew/orders"
+          }
+        }
+      ]
+    },
+    {
+      "action": "promoterRefund",
+      "label": "Refund order",
+      "from": "PAID",
+      "to": "REFUNDED",
+      "roles": "PROMOTER|ADMIN",
+      "pre": {
+        "requireNote": "Why is this order being refunded? The fan sees your note."
+      },
+      "ui": {
+        "danger": true,
+        "successToast": "Order refunded. The fan has been told.",
+        "noteLabel": "Note to the fan"
+      },
+      "effects": [
+        {
+          "set": {
+            "refundedAt": "$now"
+          }
+        },
+        {
+          "adjust": "TicketTier",
+          "id": "$row.tier",
+          "field": "sold",
+          "by": {
+            "neg": "$row.quantity"
+          },
+          "min": 0
+        },
+        {
+          "adjust": "TicketTier",
+          "id": "$row.tier",
+          "field": "left",
+          "by": "$row.quantity"
+        },
+        {
+          "use": "recountShow"
+        },
+        {
+          "notify": {
+            "to": "$row.fan.user",
+            "title": "Refunded: {showTitle}",
+            "body": "{$note} {money:totalCents} is on its way back to your card. Order {code}.",
+            "link": "/me"
+          }
+        }
+      ]
+    },
+    {
+      "action": "showCancelled",
+      "label": "Show cancelled",
+      "from": "PAID",
+      "to": "REFUNDED",
+      "roles": "system",
+      "effects": [
+        {
+          "set": {
+            "refundedAt": "$now"
+          }
+        },
+        {
+          "notify": {
+            "to": "$row.fan.user",
+            "title": "{showTitle} is cancelled",
+            "body": "{$note} You have been refunded {money:totalCents} for order {code}.",
+            "link": "/me"
+          }
+        }
+      ]
+    },
+    {
+      "action": "markUnused",
+      "label": "Not scanned",
+      "from": "PAID",
+      "to": "UNUSED",
+      "roles": "system"
+    }
+  ],
+  "fragments": {
+    "recountShow": [
+      {
+        "aggregate": {
+          "entity": "Show",
+          "id": "$row.show",
+          "set": {
+            "capacity": {
+              "fn": "sum",
+              "of": "TicketTier.capacity",
+              "via": "show"
+            },
+            "soldCount": {
+              "fn": "sum",
+              "of": "TicketTier.sold",
+              "via": "show"
+            },
+            "ticketsLeft": {
+              "fn": "sum",
+              "of": "TicketTier.left",
+              "via": "show"
+            },
+            "priceFromCents": {
+              "fn": "min",
+              "of": "TicketTier.priceCents",
+              "via": "show",
+              "where": {
+                "left": {
+                  "gt": 0
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  }
+}

@@ -128,6 +128,16 @@ export class CrudService {
     for (const fk of meta.facets.fks) if (q[fk]) and.push({ [fk]: q[fk] });
     const dateField = meta.dateField ?? 'createdAt';
     const range: Record<string, Date> = {};
+    Object.assign(range, this.dateRange(q));
+    if (Object.keys(range).length) and.push({ [dateField]: range });
+    if (q.period && q.period !== 'all') and.push({ [dateField]: { gte: this.periodStart(q.period) } });
+    if (actor && q.own === '1' && meta.audit) and.push({ createdById: actor.id });
+    return and.length ? { AND: and } : {};
+  }
+
+  /** `from` / `to` query params (ISO dates) as a Prisma range; an unparseable date is a 400. */
+  private dateRange(q: Query): Record<string, Date> {
+    const range: Record<string, Date> = {};
     for (const [param, op] of [['from', 'gte'], ['to', 'lte']] as const) {
       const raw = q[param];
       if (!raw) continue;
@@ -135,10 +145,7 @@ export class CrudService {
       if (Number.isNaN(d.getTime())) throw new BadRequestException({ message: `invalid ${param} date`, statusCode: 400 });
       range[op] = d;
     }
-    if (Object.keys(range).length) and.push({ [dateField]: range });
-    if (q.period && q.period !== 'all') and.push({ [dateField]: { gte: this.periodStart(q.period) } });
-    if (actor && q.own === '1' && meta.audit) and.push({ createdById: actor.id });
-    return and.length ? { AND: and } : {};
+    return range;
   }
 
   /** Start of `today` / `7d` / `30d` (UTC midnight, platform clock). */
@@ -355,6 +362,9 @@ export class CrudService {
     if (q.exclude) and.push({ id: { not: q.exclude } });
     const ids = csv(q.ids);
     if (ids.length) and.push({ id: { in: ids } });
+    // from / to on the entity's date field, when visitors may see that field (e.g. a public timetable)
+    const range = this.dateRange(q);
+    if (Object.keys(range).length && meta.dateField && pub.select[meta.dateField]) and.push({ [meta.dateField]: range });
     const { limit, page, skip } = this.page(q);
     const where = { AND: and };
     let orderBy: Record<string, unknown>[] = [{ createdAt: 'desc' }, { id: 'asc' }];

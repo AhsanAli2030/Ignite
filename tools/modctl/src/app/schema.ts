@@ -17,6 +17,7 @@
  */
 import { z } from 'zod';
 import { FONT_KEYS } from './fonts';
+import { HTML_TAGS, type ViewNode } from './views/types';
 
 // ── shared vocabulary ──────────────────────────────────────────────────────────
 
@@ -54,7 +55,11 @@ export type Expr =
   | { max: Expr[] }
   | { coalesce: Expr[] }
   | { mulDiv: [Expr, Expr, Expr]; round?: 'halfUp' | 'floor' }
-  | { shift: [Expr, string] };
+  | { shift: [Expr, string | ShiftBy] }
+  | { if: Predicate; then: Expr; else: Expr };
+
+/** `shift` by amounts taken from data, e.g. `{ "days": "$plan.durationDays" }`. */
+export type ShiftBy = { days?: Expr; hours?: Expr; minutes?: Expr };
 
 export const ExprSchema: z.ZodType<Expr> = z.lazy(() =>
   z.union([
@@ -72,7 +77,13 @@ export const ExprSchema: z.ZodType<Expr> = z.lazy(() =>
     z.strictObject({ max: z.array(ExprSchema).min(2) }),
     z.strictObject({ coalesce: z.array(ExprSchema).min(2) }),
     z.strictObject({ mulDiv: z.tuple([ExprSchema, ExprSchema, ExprSchema]), round: z.enum(['halfUp', 'floor']).optional() }),
-    z.strictObject({ shift: z.tuple([ExprSchema, Duration]) }),
+    z.strictObject({
+      shift: z.tuple([
+        ExprSchema,
+        z.union([Duration, z.strictObject({ days: ExprSchema.optional(), hours: ExprSchema.optional(), minutes: ExprSchema.optional() })]),
+      ]),
+    }),
+    z.strictObject({ if: PredicateSchema, then: ExprSchema, else: ExprSchema }),
   ]),
 ) as z.ZodType<Expr>;
 
@@ -487,7 +498,7 @@ export const BlockSchema = z.discriminatedUnion('type', [
     perks: z.array(Perk).max(4).optional(),
   }),
   block('payment', { procedure: Ident, payment: z.string(), testCards: z.boolean().optional(), done: PageLink.optional() }),
-  block('authForm', { mode: z.enum(['signIn', 'register']), registration: Ident.optional(), heading: z.string().optional(), subheading: z.string().optional() }),
+  block('authForm', { mode: z.enum(['signIn', 'register']), registration: Ident.optional(), heading: z.string().optional(), subheading: z.string().optional(), demo: z.boolean().optional() }),
   // data
   block('table', {
     entity: Pascal,
@@ -593,7 +604,13 @@ export const BlockSchema = z.discriminatedUnion('type', [
   }),
   block('diagram', { workflows: z.array(Ident).min(1) }),
   block('erd', {}),
-  block('staffUsers', {}),
+  block('staffUsers', {
+    /** Show only these staff roles (default: every staff role). */
+    show: z.array(Screaming).min(1).optional(),
+    columns: z.array(z.enum(['name', 'email', 'role', 'status', 'joined'])).min(1).optional(),
+    search: z.boolean().optional(),
+    empty: z.string().optional(),
+  }),
   // workflow
   block('workflowActions', {
     record: Ident,
@@ -633,8 +650,130 @@ export const BlockRefSchema = z.strictObject({
 
 const LoadSchema = z.union([
   z.strictObject({ entity: Pascal, source: z.enum(['api', 'public']).optional(), by: z.record(z.string(), z.string()) }),
-  z.strictObject({ principal: Pascal }),
+  /** `detail: true` loads the whole record (relations, includes), not just the profile row. */
+  z.strictObject({ principal: Pascal, detail: z.boolean().optional() }),
 ]);
+
+// ── views: a page's own markup (FORMAT.md §4.9; compiled by src/app/views) ─────
+
+const ViewClass = z.string().regex(/^[^"'`\\{}\n\r]*$/, 'Tailwind classes only (no quotes, backticks, braces or line breaks)');
+const ViewCondSchema = z.union([z.enum(['signedIn', 'signedOut']), PredicateSchema]);
+const ClassIfSchema = z.array(z.strictObject({ when: ViewCondSchema, class: ViewClass }));
+const ViewPath = z.string().regex(/^\$[A-Za-z][A-Za-z0-9_.]*$/, 'a $path, e.g. "$page.me" or "$s"');
+const ViewSourceSchema = z.strictObject({
+  entity: Pascal,
+  public: z.boolean().optional(),
+  filter: z.strictObject({ state: z.array(Screaming).optional(), where: z.record(z.string(), z.unknown()).optional() }).optional(),
+  sort: z.string().regex(/^[a-zA-Z0-9]+:(asc|desc)$/, '"field:asc" or "field:desc"').optional(),
+  limit: z.number().int().min(1).max(100).optional(),
+  range: z.strictObject({ from: z.string().optional(), days: z.number().int().min(1).max(366) }).optional(),
+  period: z.enum(['today', '7d', '30d']).optional(),
+});
+const ViewToSchema = z.union([
+  z.string(),
+  z.strictObject({ page: z.string(), params: z.record(z.string(), z.string()).optional(), query: z.record(z.string(), z.string()).optional(), next: z.boolean().optional() }),
+]);
+const RunActionSchema = z.union([
+  z.strictObject({ procedure: Ident, record: ViewPath.optional() }),
+  z.strictObject({ transition: z.string().regex(/^[a-z][A-Za-z0-9]*\.[a-z][A-Za-z0-9]*$/, '"workflow.action"'), record: ViewPath }),
+]);
+const FormActionSchema = z.union([z.strictObject({ auth: z.enum(['signIn', 'register']) }), RunActionSchema]);
+const ButtonActionSchema = z.union([z.enum(['submit', 'back', 'signOut', 'toggleTheme']), RunActionSchema, z.strictObject({ signInAs: ViewPath })]);
+const OnDoneSchema = z.strictObject({ to: ViewToSchema.optional(), toast: z.string().optional() });
+
+export const ViewNodeSchema: z.ZodType<ViewNode> = z.lazy(() => {
+  const kids = z.array(z.union([z.string(), ViewNodeSchema]));
+  const base = {
+    class: ViewClass.optional(),
+    classIf: ClassIfSchema.optional(),
+    when: ViewCondSchema.optional(),
+    roles: RoleExpr.optional(),
+    name: Ident.optional(),
+    text: z.string().optional(),
+    children: kids.optional(),
+  };
+  return z.discriminatedUnion('el', [
+    z.strictObject({ el: z.enum(HTML_TAGS), ...base, id: z.string().regex(/^[a-z][a-z0-9-]*$/).optional(), label: z.string().optional(), for: Ident.optional() }),
+    z.strictObject({ el: z.literal('img'), ...base, src: z.string(), alt: z.string().optional(), eager: z.boolean().optional() }),
+    z.strictObject({ el: z.literal('a'), ...base, to: ViewToSchema.optional(), href: z.string().optional(), exact: z.boolean().optional(), newTab: z.boolean().optional(), label: z.string().optional() }),
+    z.strictObject({ el: z.literal('icon'), ...base, icon: IconName, label: z.string().optional() }),
+    z.strictObject({
+      el: z.literal('each'),
+      ...base,
+      source: z.union([ViewSourceSchema, ViewPath]),
+      as: Ident,
+      groupBy: z.strictObject({ day: Ident }).optional(),
+      tag: z.enum(['div', 'ul', 'ol', 'tbody', 'section', 'dl']).optional(),
+      empty: kids.optional(),
+      loading: kids.optional(),
+    }),
+    z.strictObject({
+      el: z.literal('stat'),
+      ...base,
+      source: z.union([ViewSourceSchema, z.literal('notifications')]),
+      metric: z.string().regex(/^(total|(sum|avg)\.[a-zA-Z0-9]+)$/, 'total, sum.<field> or avg.<field>').optional(),
+      hideZero: z.boolean().optional(),
+    }),
+    z.strictObject({
+      el: z.literal('button'),
+      ...base,
+      action: ButtonActionSchema,
+      pendingText: z.string().optional(),
+      label: z.string().optional(),
+      unavailable: z.enum(['hide', 'disable']).optional(),
+      onDone: OnDoneSchema.optional(),
+    }),
+    z.strictObject({ el: z.literal('form'), ...base, action: FormActionSchema, onDone: OnDoneSchema.optional() }),
+    z.strictObject({
+      el: z.literal('input'),
+      ...base,
+      name: Ident,
+      part: z.enum(['number', 'expiry', 'cvc', 'name']).optional(),
+      type: z.enum(['text', 'email', 'password', 'tel', 'url', 'textarea', 'select', 'checkbox', 'number', 'date', 'datetime']).optional(),
+      placeholder: z.string().optional(),
+      autoComplete: z.string().optional(),
+      rows: z.number().int().min(1).max(20).optional(),
+      label: z.string().optional(),
+    }),
+    z.strictObject({
+      el: z.literal('choice'),
+      ...base,
+      name: Ident,
+      as: Ident,
+      label: z.string().optional(),
+      source: z.union([ViewSourceSchema, ViewPath]).optional(),
+      option: z.strictObject({ class: ViewClass.optional(), classIf: ClassIfSchema.optional(), children: kids }),
+    }),
+    z.strictObject({ el: z.literal('error'), ...base }),
+    z.strictObject({
+      el: z.literal('wizard'),
+      ...base,
+      steps: z
+        .array(z.strictObject({ id: Ident, title: z.string(), skip: z.literal('signedIn').optional(), run: FormActionSchema.optional(), class: ViewClass.optional(), children: kids }))
+        .min(2),
+      header: kids.optional(),
+      onDone: OnDoneSchema.optional(),
+    }),
+    z.strictObject({
+      el: z.literal('menu'),
+      ...base,
+      kind: z.enum(['dropdown', 'drawer']).optional(),
+      side: z.enum(['left', 'right']).optional(),
+      label: z.string(),
+      trigger: kids,
+      panel: z.strictObject({ class: ViewClass.optional(), children: kids }),
+    }),
+    z.strictObject({ el: z.literal('block'), ...base, block: z.union([z.string(), BlockSchema]) }),
+    z.strictObject({ el: z.literal('use'), view: Ident, when: ViewCondSchema.optional(), roles: RoleExpr.optional() }),
+  ]);
+}) as z.ZodType<ViewNode>;
+export const ViewChildrenSchema = z.array(z.union([z.string(), ViewNodeSchema]));
+const ChromeSchema = z.strictObject({
+  class: ViewClass.optional(),
+  main: ViewClass.optional(),
+  header: ViewChildrenSchema.optional(),
+  footer: ViewChildrenSchema.optional(),
+});
 
 const PageHeaderSchema = z.strictObject({
   eyebrow: z.string().optional(),
@@ -645,6 +784,10 @@ const PageHeaderSchema = z.strictObject({
   hidden: z.boolean().optional(),
 });
 const AuthAsideSchema = z.strictObject({
+  /** panel: a photo card beside the form; cover: a full-bleed photo with the form on a card. */
+  style: z.enum(['panel', 'cover']).optional(),
+  /** Where the photo card (panel) or the copy (cover) sits; the form takes the other side. */
+  side: z.enum(['left', 'right']).optional(),
   image: ImageUrl,
   heading: z.string(),
   text: z.string().optional(),
@@ -663,7 +806,10 @@ export const PageSchema = z.strictObject({
   aside: AuthAsideSchema.optional(),
   roles: RoleExpr.optional(),
   load: z.record(Ident, LoadSchema).optional(),
-  content: z.array(z.union([BlockRefSchema, BlockSchema])),
+  /** Kit blocks on the 12-column grid… */
+  content: z.array(z.union([BlockRefSchema, BlockSchema])).optional(),
+  /** …or the page's own markup (a view tree, compiled into the app's code). One of the two. */
+  view: ViewChildrenSchema.min(1).optional(),
 });
 export type PageSpec = z.infer<typeof PageSchema>;
 
@@ -704,6 +850,7 @@ const FlowStepSchema = z.discriminatedUnion('kind', [
     procedure: Ident,
     when: z.strictObject({ input: Ident, equals: z.string() }),
     skipLabel: z.string().optional(),
+    testCards: z.boolean().optional(), // show the payment simulator's test cards (default true)
   }),
 ]);
 
@@ -773,8 +920,11 @@ export const DesignSchema = z.strictObject({
   footer: z.strictObject({ tone: z.enum(['light', 'dark']).optional() }).optional(),
   productCard: z.strictObject({ style: z.enum(['standard', 'minimal']).optional(), image: z.enum(['square', 'portrait']).optional() }).optional(),
   sections: z.strictObject({ align: z.enum(['left', 'center']).optional() }).optional(),
-  console: z.strictObject({ sidebar: z.enum(['light', 'dark']).optional() }).optional(),
+  /** nav: the menu down the side or across the top; sidebar: light or dark (colours whichever bar is used). */
+  console: z.strictObject({ nav: z.enum(['sidebar', 'topbar']).optional(), sidebar: z.enum(['light', 'dark']).optional() }).optional(),
   account: z.strictObject({ nav: z.enum(['sidebar', 'tabs']).optional() }).optional(),
+  /** Raw CSS appended to the compiled design.css (keyframes, textures — what classes can't say). */
+  customCss: z.union([z.string(), z.array(z.string())]).optional(),
 });
 
 export const FrontendSchema = z.strictObject({
@@ -803,6 +953,8 @@ export const FrontendSchema = z.strictObject({
       home: z.string(),
       menu: z.string().optional(),
       canvas: z.enum(['plain', 'tinted']).optional(),
+      /** The surface's own header and footer (view trees) instead of the kit's chrome. */
+      chrome: ChromeSchema.optional(),
     }),
   ),
   navbar: z.strictObject({
@@ -833,6 +985,12 @@ export const FrontendSchema = z.strictObject({
   blocks: z.record(z.string(), BlockSchema).optional(),
   pages: z.array(PageSchema).min(1),
   flows: z.array(FlowSchema).optional(),
+  /** Named view fragments, included with { "el": "use", "view": "<name>" }. */
+  views: z.record(Ident, ViewChildrenSchema.min(1)).optional(),
+  /** The 404 page's own markup (inside the public surface's chrome). */
+  notFound: ViewChildrenSchema.min(1).optional(),
+  /** Overrides of the kit's words, by key (docs/app-spec/TEXT.md); checked by src/app/text.ts. */
+  text: z.record(z.string(), z.union([z.string(), z.record(z.string(), z.string())])).optional(),
   labels: z
     .strictObject({
       entities: z.record(Pascal, z.strictObject({ name: z.string(), plural: z.string(), icon: IconName.optional() })).optional(),
@@ -962,7 +1120,7 @@ export const TransitionSchema = z.strictObject({
   pre: PreSchema.optional(),
   effects: z.array(StepSchema).optional(),
   timeout: z.strictObject({ after: Duration, since: Ident, where: PredicateSchema.optional() }).optional(),
-  ui: z.strictObject({ confirm: z.string().optional(), danger: z.boolean().optional(), noteLabel: z.string().optional() }).optional(),
+  ui: z.strictObject({ confirm: z.string().optional(), successToast: z.string().optional(), danger: z.boolean().optional(), noteLabel: z.string().optional() }).optional(),
 });
 export type TransitionSpec = z.infer<typeof TransitionSchema>;
 
@@ -1113,7 +1271,10 @@ export const SeedUsersSchema = z.strictObject({
 export const SeedCatalogSchema = z.record(z.string(), z.unknown());
 
 export const ScenarioStepSchema = z.strictObject({
-  at: z.string().optional(),
+  at: z
+    .string()
+    .regex(/^(now)?([+-]\d+[dhm])*(@\d{1,2}:\d{2})?$/, '"now", an offset such as "-3d+2h", optionally at a local clock time ("-3d@19:00")')
+    .optional(),
   as: z.string().optional(),
   do: z.string(),
   on: z.string().optional(),

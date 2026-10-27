@@ -1,0 +1,41 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "registration",
+  "name": "guestSignup",
+  "role": "GUEST",
+  "principal": "Guest",
+  "userField": "user",
+  "email": "email",
+  "password": {
+    "minLength": 8
+  },
+  "fields": {
+    "firstName": {
+      "required": true,
+      "max": 60,
+      "user": "firstName"
+    },
+    "lastName": {
+      "required": true,
+      "max": 60,
+      "user": "lastName"
+    },
+    "phone": {
+      "required": true,
+      "max": 40
+    },
+    "allergies": {
+      "max": 300
+    }
+  },
+  "after": [
+    {
+      "notify": {
+        "to": "$user.id",
+        "title": "Welcome to EMBER, {$principal.firstName}",
+        "body": "Your table is a few taps away. Allergies? Add them to your profile and the kitchen sees them on every booking.",
+        "link": "/table"
+      }
+    }
+  ]
+}

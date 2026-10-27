@@ -1,0 +1,37 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "registration",
+  "name": "ownerSignup",
+  "role": "OWNER",
+  "principal": "Owner",
+  "userField": "user",
+  "email": "email",
+  "password": {
+    "minLength": 8
+  },
+  "fields": {
+    "firstName": {
+      "required": true,
+      "max": 60,
+      "user": "firstName"
+    },
+    "lastName": {
+      "required": true,
+      "max": 60,
+      "user": "lastName"
+    },
+    "phone": {
+      "max": 30
+    }
+  },
+  "after": [
+    {
+      "notify": {
+        "to": "$user.id",
+        "title": "Welcome to the pack, {$principal.firstName}!",
+        "body": "Add your pet, book a spa day and start your stamp card: every sixth groom is free.",
+        "link": "/pack"
+      }
+    }
+  ]
+}

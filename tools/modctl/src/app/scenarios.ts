@@ -5,11 +5,12 @@
  * event's `at` — so every seeded order, payment, shipment and return passed
  * the real workflows, triggers, guards and notifications.
  *
- * Step:  { at?: "-45d+2h", as?: email, do: <what>, on?: <target>, with?: {...}, save?: alias, expect?: status }
+ * Step:  { at?: "-45d+2h" | "-3d@19:00", as?: email, do: <what>, on?: <target>, with?: {...}, save?: alias, expect?: status }
  *   do:  register | checkout | timers | create:<Entity> | update:<Entity> | <workflow>.<action> | <procedure>
  *   on:  $alias[.path] | <Entity>:<field>=<value>
  * Each scenario runs once per database (one marker per scenario), so a re-run
  * resumes at the scenario that failed. Aliases (`save`) are scenario-local.
+ * A date or datetime input in `with` may be relative ("now+1d@10:00"): it is read against the step's clock.
  */
 import { execa, type ResultPromise } from 'execa';
 import { existsSync, openSync, readFileSync } from 'node:fs';
@@ -28,18 +29,39 @@ const slug = (s: string): string =>
     .replace(/^-|-$/g, '')
     .slice(0, 120);
 
+/** The day / hour / minute offsets of "-45d+2h" or "now+1d@10:00", in ms (the clock time after "@" aside). */
+export function offsetMs(spec: string): number {
+  let t = 0;
+  for (const m of spec.matchAll(/([+-]?\d+)([dhm])/g)) t += Number(m[1]) * { d: DAY, h: 3_600_000, m: 60_000 }[m[2] as 'd' | 'h' | 'm'];
+  return t;
+}
+
+/** "now", "-45d+2h", "now+1d@10:00": `from` moved by the offsets, then set to the local clock time after "@". */
+export function shiftedTime(spec: string, from: number): number {
+  const t = from + offsetMs(spec);
+  const clock = /@(\d{1,2}):(\d{2})$/.exec(spec);
+  if (!clock) return t;
+  const day = new Date(t);
+  day.setHours(Number(clock[1]), Number(clock[2]), 0, 0);
+  return day.getTime();
+}
+
 export function parseOffset(at: string | undefined): number {
   if (!at || at === 'now') return 0;
-  let total = 0;
-  for (const m of at.matchAll(/([+-]?\d+)([dhm])/g)) total += Number(m[1]) * { d: DAY, h: 3_600_000, m: 60_000 }[m[2] as 'd' | 'h' | 'm'];
-  return total;
+  const now = Date.now();
+  return shiftedTime(at, now) - now;
 }
+
+/** A relative date in a scenario's `with` (the seed catalog's syntax). */
+const RELATIVE_DATE = /^now([+-]\d+[dhm])*(@\d{1,2}:\d{2})?$/;
 
 export class Replayer {
   readonly sessions = new Map<string, Session>();
   readonly passwords = new Map<string, string>();
   readonly saved = new Map<string, any>();
   readonly admin: Session;
+  /** the platform clock's current offset, as the last `at` set it */
+  private offset = 0;
 
   constructor(
     readonly model: AppModel,
@@ -107,13 +129,34 @@ export class Replayer {
   }
 
   async setClock(at: string | undefined): Promise<void> {
-    ok(await this.admin.post('/platform/test/clock', { offsetMs: parseOffset(at) }), 'set clock');
+    this.offset = parseOffset(at);
+    ok(await this.admin.post('/platform/test/clock', { offsetMs: this.offset }), 'set clock');
+  }
+
+  /** The step's date and datetime inputs: only those take relative dates, so a free-text "now" stays text. */
+  private dateInputs(s: ScenarioStep): Set<string> {
+    const isDate = (t: string) => t === 'date' || t === 'datetime';
+    const of = (input: Record<string, { type: string }>) => new Set(Object.entries(input).filter(([, i]) => isDate(i.type)).map(([k]) => k));
+    if (s.do.startsWith('create:') || s.do.startsWith('update:')) {
+      return new Set((this.model.entity.get(s.do.slice(7))?.fields ?? []).filter((f) => isDate(f.type)).map((f) => f.name));
+    }
+    if (s.do.includes('.')) {
+      const [wf, action] = s.do.split('.');
+      const t = this.model.workflow.get(wf)?.transitions.find((x) => x.action === action);
+      return t ? of(t.input) : new Set();
+    }
+    const p = this.model.procedure.get(s.do);
+    return p ? of(p.input) : new Set();
   }
 
   async step(s: ScenarioStep): Promise<Res> {
     if (s.at !== undefined) await this.setClock(s.at);
     const who = await this.session(s.as);
     const body = this.resolve(s.with ?? {});
+    const dates = this.dateInputs(s);
+    for (const [k, v] of Object.entries(body)) {
+      if (dates.has(k) && typeof v === 'string' && RELATIVE_DATE.test(v)) body[k] = new Date(shiftedTime(v, Date.now() + this.offset)).toISOString();
+    }
     let res: Res;
     if (s.do === 'register') {
       const fresh = new Session(this.base, body.email);

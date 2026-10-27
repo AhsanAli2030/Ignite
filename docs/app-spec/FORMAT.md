@@ -14,7 +14,7 @@ compiler double-checks what the validator already checked.
 
 | File | Required | Describes |
 |---|---|---|
-| `specs/<app>/<app>.manifest.json` | yes | `app` (name, title, currency, ports), `backend` (roles, data model, access, settings), `frontend` (theme, surfaces, navigation, pages, blocks, flows, labels) |
+| `specs/<app>/<app>.manifest.json` | yes | `app` (name, title, currency, ports), `backend` (roles, data model, access, settings), `frontend` (theme, design, surfaces, navigation, pages, blocks, flows, labels, text) |
 | `specs/<app>/workflows/*.workflow.json` | yes (zero or more files) | Behaviour: state machines, procedures, reusable fragments, plus the `checkout` and `registration` capabilities |
 | `specs/<app>/seed/users.json` | no | Staff accounts |
 | `specs/<app>/seed/catalog.json` | no | Reference data, as records keyed by a natural key |
@@ -40,6 +40,17 @@ It is a working example of every feature on this page.
 **NORDE** (`specs/norde/`) is the same backend, workflows and catalog with a different frontend
 manifest: its own design (§4.7), chrome, routes, copy and pages. The two apps look nothing alike;
 the difference is the manifest alone.
+
+**VOLT** (`specs/volt/`) is a different business, a fitness studio, with its own data model and
+workflows: classes, bookings with a waitlist, memberships, check-in. Every one of its screens is
+written in the manifest as a view (§4.9), down to the elements and classes, and compiled into the
+app's own code. That includes sign-in, the three-step join wizard, the header and the footer.
+**EMBER**, **AFTERGLOW**, **FOUNDRY**, **Fluff & Co.** and **ATLAS** (`specs/ember`, `afterglow`,
+`foundry`, `fluff`, `atlas`) are five more businesses written the same way, each with its own look and
+flows ([GENERATOR.md](GENERATOR.md) §6).
+
+How the generator turns these files into a project, and the full list of templates it reuses, is in
+[GENERATOR.md](GENERATOR.md). Every word the UI shows is listed in [TEXT.md](TEXT.md).
 
 **Contents**
 
@@ -291,7 +302,8 @@ The generated Prisma enum is named `<Model><Field>`, for example `AddressKind`.
 
 The frontend is semantic. You choose typed **blocks** and bind them to entities, workflows and
 procedures. The generator ships one reviewed React implementation of each block. Pages contain
-no components and no code.
+no components and no code. A page may instead write its own markup as a **view** (§4.9), which the
+generator compiles into the app's own code.
 
 ```jsonc
 "frontend": {
@@ -309,16 +321,24 @@ no components and no code.
   "blocks":   { "<id>": { …block… } },   // reusable blocks, referenced as { "block": "<id>" }
   "pages":    [ … ],
   "flows":    [ … ],
+  "views":    { "<name>": [ … ] },        // view fragments, included with { "el": "use" } (§4.9)
+  "notFound": [ … ],                      // the 404 page as a view (§4.9)
   "labels":   { … }
 }
 ```
 
 **Theme.** It is applied on every load, so editing the manifest reaches returning visitors too.
 - `preset`: `default`, `modern-minimal`, `violet-bloom`, `nature`, `graphite` or `bold-tech`.
-- `font`: the body font. Sans-serif: `inter`, `plus-jakarta`, `manrope` (alias `modern-sans`), `roboto`,
-  `geist`, `dm-sans`, `jost`, `work-sans`, `space-grotesk`, `outfit`. Serif: `fraunces` (alias
-  `serif-display`), `cormorant`, `playfair`, `eb-garamond`, `dm-serif`, `libre-baskerville`, `bodoni`.
-  `system` loads no web font.
+- `font`: the body font.
+  - Sans-serif: `inter`, `plus-jakarta`, `manrope` (alias `modern-sans`), `roboto`, `geist`, `dm-sans`,
+    `jost`, `work-sans`, `space-grotesk`, `outfit`, `archivo`, `sora`, `figtree`, `rubik`.
+  - Rounded: `fredoka`, `nunito`, `baloo`.
+  - Serif: `fraunces` (alias `serif-display`), `cormorant`, `playfair`, `eb-garamond`, `dm-serif`,
+    `libre-baskerville`, `bodoni`, `instrument-serif`, `young-serif`, `gloock`.
+  - Monospace: `jetbrains-mono`, `ibm-plex-mono`, `space-mono`, `dm-mono`.
+  - Display faces, for headlines: `anton`, `bebas`, `oswald`, `barlow-condensed` (condensed), `syne`,
+    `unbounded`, `bricolage`, `righteous`, `shrikhand`. Script: `caveat`, `pacifico`.
+  - `system` loads no web font.
   Every font except `system` is a real web font, loaded with `next/font`.
 - `mode`: `light`, `dark` or `system`. It is the default until the visitor picks one with the toggle.
 - `radius`: corner rounding, `sm`, `md`, `lg` or `xl`.
@@ -360,6 +380,9 @@ off the page. The default is `plain` for `storefront` and `tinted` for `account`
 **Access.** When someone outside `access` opens a page:
 - a signed-out visitor goes to the sign-in page with `?next=`;
 - a signed-in person goes to their own landing page.
+
+**Chrome.** `chrome` replaces the layout's header and footer with the surface's own markup, written
+as a view (§4.9).
 
 ### 4.2 Navigation
 
@@ -431,7 +454,11 @@ For Unsplash URLs the kit requests responsive sizes (`srcset`).
 templates read them as `$page.<name>`.
 - `{ entity, by, source? }` loads one record. `by` maps a field to a route parameter.
   `source: "public"` reads it through the anonymous `/shop` API, so `by` must use `ui.publicKey`.
-- `{ "principal": "Customer" }` loads the signed-in person's principal row.
+- `{ "principal": "Customer" }` loads the signed-in person's principal row. Add `"detail": true` to
+  load its detail includes as well.
+
+**`view`** takes the place of `content`: the page's own markup (§4.9). A page has one or the other.
+A view page takes no `header` or `aside`, and `layout: "auth"` draws it without the surface's chrome.
 
 **Grid.** The content is laid out on a 12-column grid; `span` defaults to 12. Every block also
 accepts `title`, `description` and `roles`. A block whose `roles` exclude the viewer is not rendered.
@@ -444,7 +471,7 @@ accepts `title`, `description` and `roles`. A block whose `roles` exclude the vi
 | `wide` | A wider container (1440px). |
 | `narrow` | A reading-width container. |
 | `full` | Storefront only: one section per block with generous spacing; a `hero` spans the full width. |
-| `auth` | A split screen with no store header or footer: the `aside` photo panel beside the page's blocks (sign-in, register). |
+| `auth` | No store header or footer. With an `aside`: a photo panel beside the page's blocks, or a full photo behind them (sign-in, register). Without one: a centred column. |
 
 **`header`** dresses the page title. The title itself stays in `title`.
 
@@ -463,10 +490,12 @@ accepts `title`, `description` and `roles`. A block whose `roles` exclude the vi
 The title is not shown when the first block brings its own heading: `hero`, `productDetail`,
 `authForm` or `welcome`. A storefront `full` page and the home page show none either.
 
-**`aside`** is allowed only with `layout: "auth"`. It is the photo panel of the split screen.
+**`aside`** is allowed only with `layout: "auth"`. It is the photo side of the screen.
 
 ```jsonc
 "aside": {
+  "style": "panel",                     // panel: a photo card beside the form · cover: a full photo, the form on a card
+  "side": "left",                       // where the photo card (panel) or the copy (cover) sits; the form takes the other side
   "image": "https://images.unsplash.com/photo-…",
   "heading": "Everything you love, delivered.",
   "text": "Sign in to track your orders, manage returns and check out in seconds.",
@@ -495,7 +524,7 @@ A flow takes a `header` too.
 | `reviews` | Published reviews plus a "write a review" dialog | `record`, `entity`, `via`, `rating`, `heading`, `body`, `author`, `date`, `verified`, `summary`, `write { procedure }` |
 | `cart` | Client-side cart with live prices and stock | `variant { entity, label, price, stock, image, product { field, title, image, link } }`, `checkout` (flow or page id), `continue`, `freeShipping: true` (a progress bar towards the lowest `freeOver` of the checkout's shipping methods), `perks` |
 | `payment` | Card form bound to a payment procedure; can show test cards | `procedure`, `payment` (`$page.x` path), `testCards`, `done` |
-| `authForm` | Sign-in or registration form | `mode: signIn \| register`, `registration` (capability name), `heading`, `subheading` |
+| `authForm` | Sign-in or registration form | `mode: signIn \| register`, `registration` (the app's registration capability; register forms only), `heading`, `subheading`, `demo` (sign-in only; `false` hides the demo-account buttons) |
 
 **Marketing blocks** (storefront pages, typically with `layout: "full"`)
 
@@ -524,13 +553,13 @@ A flow takes a `header` too.
 | `record` | One record as sections of fields, with an optional edit dialog | `record`, `header { title, subtitle, state, facts }` (`facts`: up to 4 fields shown as a strip of key figures), `sections [{ title, icon, fields }]`, `edit`, `audience` |
 | `related` | A child list of a loaded record | `record`, then either `include` (from `detail.include`) or `entity` + `via`; `columns`, `rowLink`, `rowActions`, `create`, `empty` |
 | `form` | Stand-alone create or edit form | `entity`, `mode`, `record`, `fields`, `onSuccess { page, toast }` |
-| `kpi` | One number | `entity`, `metric` (`count` or `sum:<field>`), `filter { state }`, `period` (`today`, `7d`, `30d`, `all`), `format` (`count` or `money`), `link`, `icon`, `tone`, `compare: true` (a change pill against the previous period of the same length) |
+| `kpi` | One number | `entity`, `metric` (`total`, `sum.<field>`, `avg.<field>` or `by.state.<STATE>`), `filter { state }`, `period` (`today`, `7d`, `30d`, `all`), `format` (`count` or `money`), `link`, `icon`, `tone`, `compare: true` (a change pill against the previous period of the same length) |
 | `chart` | Part-to-whole by state or enum value | `entity`, `metric` (`by.<field>`), `kind` (`donut` or `bar`), `period`, `filter`. A donut is drawn only when the field has at most 4 possible values, with colours fixed per value. With more values it becomes a bar list in declared order, e.g. the lifecycle order of states. |
 | `stats` | Count per state of a workflow | `workflow` |
 | `queue` | Work queue with inline actions | `entity`, `filter`, `titleField` (a relation shows the related record's label), `fields`, `actions` (`true` or a list), `procedures`, `rowLink`, `limit`, `empty`. Each row leads with its state's icon. |
-| `diagram` | Live state-machine diagrams | `workflows` |
+| `diagram` | Live state-machine diagrams, with each transition's roles, conditions and effects listed under the diagram | `workflows` |
 | `erd` | Entity-relationship diagram of the backend | none |
-| `staffUsers` | Chassis user administration (ADMIN) | none |
+| `staffUsers` | The staff accounts (roles marked `staff`), from `GET /<app>/staff` | `show` (only these staff roles), `columns` (`name`, `email`, `role`, `status`, `joined`), `search`, `empty`. Admins only: the validator rejects it on a page or block other roles can see. |
 
 **Workflow blocks**
 
@@ -625,7 +654,7 @@ sections produce two different websites from the same blocks.
   "footer":  { "tone": "dark" },
   "productCard": { "style": "minimal", "image": "portrait" },
   "sections": { "align": "center" },
-  "console": { "sidebar": "dark" },
+  "console": { "nav": "topbar", "sidebar": "dark" },
   "account": { "nav": "tabs" }
 }
 ```
@@ -647,8 +676,15 @@ sections produce two different websites from the same blocks.
 | `footer.tone` | `light`, `dark` | `dark` renders the footer with the dark palette. |
 | `productCard.style` / `image` | `standard`, `minimal` / `square`, `portrait` | `minimal`: an unframed photo with one quiet tag, and the name and price set small underneath. |
 | `sections.align` | `left`, `center` | Section headings, and minimal product cards, are centred. |
-| `console.sidebar` | `light`, `dark` | The back office's side menu. |
+| `console.nav` | `sidebar`, `topbar` | The back office's menu: down the side, or across the top with each menu section as a dropdown (its badges summed on the section). Phones get a sheet either way. |
+| `console.sidebar` | `light`, `dark` | The colour of the back office's menu bar, side or top. |
 | `account.nav` | `sidebar`, `tabs` | The account area's menu: a side card, or underlined tabs across the top. |
+| `customCss` | a string, or a list of lines | Raw CSS appended to `design.css`, for what classes can't express: keyframes (a marquee), outlined text, textures. |
+
+`design.css` is not in a CSS layer, so it wins over Tailwind's utilities.
+- Square corners and no shadows also override the `rounded-*` and `shadow-*` classes of a view (§4.9).
+- The `customCss` rules are unlayered too, so a class that sets `display` beats `hidden` and `sm:flex`.
+  Wrap such classes in `@layer components { … }` when utilities should still win.
 
 **Copy and composition** stay in the pages:
 - Every block takes an `eyebrow` (a small overline above its title).
@@ -658,6 +694,239 @@ sections produce two different websites from the same blocks.
 - `testimonials` takes `style: "quote"` for one large pull quote.
 - `productDetail` takes `addLabel` / `buyLabel` (e.g. "Add to bag"), and the `cart` block's `title` is
   its heading.
+
+### 4.8 Text
+
+Every word the UI shows that is not data has a key: button labels, empty states, toasts, form hints,
+ARIA labels, the checkout, the 404 page. `text` overrides any of them. The keys, their defaults and
+their placeholders are listed in [TEXT.md](TEXT.md); editors complete them from the JSON Schema.
+
+```jsonc
+"text": {
+  "cart.title": "Your bag",
+  "auth.demo.title": "Explore as a guest",
+  "productDetail.added": { "other": "Added to your bag — {product}" },
+  "shell.cart": { "one": "Bag ({n} piece)", "other": "Bag ({n} pieces)" },
+  "page.notFound.title": "This page has moved on"
+}
+```
+
+- **Placeholders.** `{name}` is filled in by the UI. `{name|lower}`, `{name|upper}` and `{name|cap}`
+  change its case. `{brand}` works in every text, and a count-dependent text also has `{n}`. An override
+  may use only the placeholders its default has, and may leave any of them out.
+- **Counts.** A count-dependent key (marked *plural* in TEXT.md) takes a string, or plural forms: the
+  CLDR categories `zero`, `one`, `two`, `few`, `many`, `other` (`other` is required) and exact counts
+  (`"0": "No items"`). A form the app's `locale` never uses is a warning.
+- **Precedence.** A block's own property wins (`title`, `empty`, `addLabel`, `submitLabel`, …), then
+  `text`, then the default. Labels of entities, fields, states and enums stay in `labels` (§4.6).
+- **Validation.** An unknown key is an error, with a suggestion: a near spelling, or the same leaf under
+  another area (`cart.placeOrder` → `checkout.placeOrder`). So are an unknown placeholder or filter,
+  plural forms on a text that does not depend on a count, and plural forms without `other`.
+- The root layout's title template (`page.documentTitle`, default `{title} · {brand}`) and the 404 page's
+  title are resolved at generation time from the same table.
+
+### 4.9 Views
+
+A page can write its own markup instead of picking blocks. Its `view` is a tree of elements styled
+with Tailwind classes, and the generator **compiles** it into the app's own React code: one file per
+page, plus a server route that renders it. A surface can draw its own header and footer the same way
+(`chrome`), and so can the 404 page (`frontend.notFound`). Nothing in a view is interpreted at
+runtime, and no other app shares its markup. **VOLT** (`specs/volt/`) is written entirely in views.
+
+```jsonc
+{
+  "id": "schedule", "surface": "site", "path": "/schedule", "title": "Schedule",
+  "view": [
+    { "el": "section", "class": "mx-auto max-w-7xl px-6 py-16", "children": [
+      { "el": "h1", "class": "ds-display text-8xl", "text": "The week" },
+      { "el": "each", "as": "day", "groupBy": { "day": "startsAt" },
+        "source": { "entity": "ClassSession", "public": true, "range": { "days": 7 }, "sort": "startsAt:asc", "limit": 100 },
+        "empty": [ { "el": "p", "text": "No classes on the board this week." } ],
+        "children": [
+          { "el": "h2", "text": "{weekday:$day.date}" },
+          { "el": "each", "tag": "ul", "source": "$day.items", "as": "s", "children": [
+            { "el": "li", "class": "flex items-center gap-6 py-5", "children": [
+              { "el": "time", "class": "ds-display text-4xl text-primary", "text": "{time:$s.startsAt}" },
+              { "el": "p", "text": "{$s.title} · {$s.coachName}" },
+              { "el": "button", "roles": "MEMBER", "when": { "$s.spotsLeft": { "gt": 0 } },
+                "action": { "procedure": "book", "record": "$s" }, "text": "Book", "pendingText": "Booking…" },
+              { "el": "a", "when": "signedOut", "to": { "page": "login", "next": true }, "text": "Sign in to book" }
+            ] } ] } ] } ] } ]
+}
+```
+
+**Every element** takes:
+
+| Key | Meaning |
+|---|---|
+| `el` | The element (below). |
+| `class` | Tailwind classes. Quotes, backticks, braces and line breaks are refused. |
+| `classIf` | `[{ "when": <condition>, "class": "…" }]`: classes added while the condition holds. |
+| `when` | A condition (below). The element is left out while it is false. |
+| `roles` | A role expression (§3.1). Only those roles see the element. |
+| `text` or `children` | The content, not both. `text` is one template; `children` is a list of elements and template strings. |
+| `name` | Names the generated component, for elements that become one (lists, numbers, actions, forms). |
+
+**Plain HTML:** `div section header footer nav main aside article figure figcaption ul ol li dl dt dd
+blockquote details summary table thead tbody tr th td p span h1`–`h6 strong em small s label time
+code hr br`. These also take `id`, `label` (the `aria-label`) and, on a `label`, `for` (an input's
+name). HTML's content rules are checked:
+- a `p`, heading, `span`, link or button holds only inline content: text, `span strong em small s time
+  code br label`, images, icons, links and buttons;
+- a `td` or `th` sits in a `tr`, and a `tr` in a `thead` or `tbody`;
+- there is no link or button inside another.
+
+**Special elements**
+
+| `el` | Keys | What it does |
+|---|---|---|
+| `a` | `to` or `href`; `exact`, `newTab`, `label` | A link. `to` is a page id, or `{ page, params, query, next }`; the page and its `[param]`s are checked. `next: true` adds `?next=` with the current path, for a sign-in page to return to. `href` is for `https://`, `mailto:`, `tel:` and `#` links. A link to the current page (or one below it) gets `aria-current="page"`; with `exact`, only the exact path does. |
+| `img` | `src`, `alt`, `eager` | An image. `src` is an `https://` URL, a `/path` or a template. |
+| `icon` | `icon`, `label` | A lucide icon. |
+| `each` | `source`, `as`, `groupBy`, `tag`, `empty`, `loading` | Repeats its children for each row of `source`, with the row as `$<as>`. The source is a data source (below) or a list in scope: `$day.items`, `$wizard.steps`, `$auth.demoAccounts`. `groupBy: { "day": "<date field>" }` groups the rows by local day, as `$<as>.date` and `$<as>.items`. `tag` is the element around the rows (`div` when the `each` has a class, otherwise none). With `tag: "tbody"` the rows are `tr`s, and the `empty` and `loading` slots are rows in a `tbody` of their own. `empty` and `loading` stand in for the list when it has no rows or is still loading. |
+| `stat` | `source`, `metric`, `hideZero` | A live number. `source` is a data source, or `"notifications"` for the viewer's unread count. `metric` is `total` (the default), `sum.<field>` or `avg.<field>`. |
+| `button` | `action`, `pendingText`, `label`, `unavailable`, `onDone` | Runs an action (below). It is hidden while the viewer may not run it; with `unavailable: "disable"` it is disabled instead. |
+| `form` | `action`, `onDone` | A form for an action, with its `input`s, `choice`s, an `error` and a `submit` button. |
+| `input` | `name`, `type`, `placeholder`, `autoComplete`, `rows`, `label`, `part` | A field for one of the action's inputs. `type` defaults from the input's type: `text`, `email`, `password`, `tel`, `url`, `textarea`, `select`, `checkbox`, `number`, `date` or `datetime`. A number field takes the input's `min` and `max`. A `card` input is drawn in parts, each with `part`: `number`, `expiry`, `cvc` or `name`. |
+| `choice` | `name`, `as`, `source`, `option`, `label` | Radio cards for an input. Without a `source` they are the input's enum values (`$<as>.value`, `$<as>.label`); an `enumOf` input takes its field's values, labelled from `labels` (§4.6). With one, they are its rows, for an input that picks a record. `option` (`class`, `classIf`, `children`) draws one card. The chosen card has `aria-checked`, so `aria-checked:` classes style it. |
+| `error` | | Where the form's error appears: a declined card, a refused rule. |
+| `wizard` | `steps`, `header`, `onDone` | A form in steps (below). |
+| `menu` | `label`, `trigger`, `panel`, `kind`, `side` | A `dropdown` (the default) or a `drawer` that slides in from `side`. `trigger` holds the elements of the button that opens it; `panel` (`class`, `children`) is its content. |
+| `block` | `block` | Embeds a kit block (§4.4): written in place, or the id of one in `frontend.blocks`. Use it for a `crud` table, a `record` with edit, `notifications` or a `diagram`. |
+| `use` | `view` | Includes a fragment from `frontend.views` (below). It takes only `when` and `roles`. |
+
+**Data sources:** `{ "entity", "public"?, "filter"?, "sort"?, "limit"?, "range"?, "period"? }`.
+- **`public: true`** reads through the anonymous API and may show only `ui.public` fields. Without it,
+  rows come from the signed-in API, limited by the viewer's access and scope.
+- **On a page anyone can open,** a source must be public, or its element must be limited with `roles`.
+- **`filter`** is `{ "state": [states], "where": { "<field>": <value> } }`. A `where` field is an enum,
+  boolean or relation. A value may be a `$path`; the list waits until it is known.
+- **`sort`** is `"field:asc"` or `"field:desc"`. **`limit`** is 1–100.
+- **`range`** is `{ "days": 7, "from"?: "today" | "$path" }`: the rows whose `ui.dateField` falls within
+  that many days from `from` (local midnight today by default).
+- **`period`** (`"today"`, `"7d"` or `"30d"`) is a `stat`'s time window.
+
+A path crosses at most one relation, and a related row carries only its label fields (on a public
+source, its public fields). Copy anything else onto the row, or `load` the record.
+
+**Scope.** Templates and conditions read these roots:
+
+| Root | Holds |
+|---|---|
+| `$page.<name>` | A record from the page's `load` (§4.3). A `principal` load is `null` for a signed-out visitor, so a page anyone can open may show "your" things inside `when: "signedIn"`. |
+| `$params.<seg>` / `$query.<key>` | A route `[seg]` value / a query-string value. |
+| `$user` | The signed-in person: `id`, `email`, `firstName`, `lastName`, `fullName`. |
+| `$<as>` | The current row of an `each`, or option of a `choice`. |
+| `$form.<input>` | The current value of an input in the enclosing form or wizard. |
+| `$wizard` | `step`, `count`, and `steps`, each with `id`, `title`, `index` and `state` (`done`, `current` or `todo`). |
+| `$auth.demoAccounts` | The demo accounts: `label`, `email`, `password`, `icon`, `description`. |
+| `$now` | The current time, by the visitor's clock. It is blank while the page renders on the server, so server and browser agree in any time zone. It fills in once the page is live and refreshes every minute; until then, conditions on it are false. |
+
+A surface chrome reads only `$user` and `$auth`.
+
+**Templates.** In `text`, in a template string and in `img.src`, `{$path}` shows a value formatted
+by its type: money, a date, an enum or state label (§4.6), a related row's label.
+- `{fmt:$path}` picks the format: `money`, `date`, `datetime`, `time`, `weekday`, `day`, `month`,
+  `number`, `relative` or `raw`.
+- Dates show in the viewer's time zone; a date-only field shows its calendar date.
+- A brace that is not a placeholder is an error.
+- Templates compile to typed code; they are never interpolated at runtime.
+
+**Conditions** (`when`, `classIf`) are `"signedIn"`, `"signedOut"`, or a predicate over `$paths`
+(§7.3) with `all`, `any` and `not`:
+- `{ "$s.spotsLeft": { "gt": 0 } }`
+- `{ "$b.state": ["BOOKED", "WAITLISTED"] }`
+- `{ "$page.me.endsAt": { "gt": "$now" } }`
+
+A literal is checked against the field's enum values or states.
+
+**Actions** (`button.action`, `form.action`, a wizard step's `run`):
+
+| Action | What it runs |
+|---|---|
+| `{ "procedure": "book", "record": "$s" }` | A procedure (§5.4) on a row. A collection procedure takes no `record`. |
+| `{ "transition": "bookingFlow.cancel", "record": "$b" }` | A transition (§5.1) on a row. |
+| `{ "auth": "signIn" }`, `{ "auth": "register" }` | Signs in, or registers through the `registration` capability (§5.7). Forms and wizard steps only. |
+| `"submit"`, `"back"` | Submits the form; goes back one wizard step. |
+| `"signOut"`, `"toggleTheme"` | Signs out; switches between light and dark. |
+| `{ "signInAs": "$a" }` | Signs in as a demo account, inside an `each` over `$auth.demoAccounts`. |
+
+- A button on a row uses the kit's confirm and note dialogs. It is offered only while the viewer's
+  roles and the row's state allow the action. An action that needs input belongs in a form.
+- In a form, `"record": "$form.<name>"` lets the `choice` called `<name>` pick the row the action runs
+  on, such as the plan to buy.
+- `onDone: { "to": <page>, "toast": "…" }` goes to a page and shows a message after success, on a
+  button, a form or a wizard.
+  - Without a `toast`, the action's own wording shows: its `ui.successToast`, or the `message` a procedure
+    returns (§5.4).
+  - For a wizard, that is the wording of the last step that ran an action.
+  - So drop the `toast` when the procedure says something more specific, like an order code or "you're on
+    the waitlist".
+
+**Forms.** Every required input of the action must have an `input` or `choice` in the form:
+- sign-in needs `email` and `password`;
+- registering also needs the registration's required fields.
+
+A declined payment or a refused rule appears in the form's `error`, and the person stays on the page.
+
+**Wizards.** `steps` holds two or more `{ "id", "title", "children", "run"?, "skip"?, "class"? }`:
+- A step's `run` happens when the step is submitted. The wizard moves on only if it succeeds.
+- Each required input must be asked at or before the step that runs its action. A step can't be left
+  until the inputs it asks for are filled, if its own action or any later step's needs them.
+- `skip: "signedIn"` skips the step for someone already signed in.
+- `header` is drawn above every step, e.g. progress from `$wizard`.
+
+```jsonc
+{ "el": "wizard", "onDone": { "to": "me", "toast": "You're in. Let's train." },
+  "header": [ { "el": "p", "text": "Step {$wizard.step} of {$wizard.count}" } ],
+  "steps": [
+    { "id": "account", "title": "Account", "skip": "signedIn", "children": [ … email, password … ] },
+    { "id": "about", "title": "About you", "skip": "signedIn", "run": { "auth": "register" },
+      "children": [ … firstName, lastName, a choice of goal … ] },
+    { "id": "plan", "title": "Your plan", "run": { "procedure": "buyPlan", "record": "$form.plan" }, "children": [
+      { "el": "choice", "name": "plan", "as": "p", "source": { "entity": "Plan", "public": true, "sort": "sortOrder:asc" },
+        "option": { "class": "border-2 border-border p-5 aria-checked:border-primary", "children": [ "{$p.name} · {$p.priceCents}" ] } },
+      { "el": "input", "name": "card", "part": "number", "label": "Card number" },
+      { "el": "error" },
+      { "el": "button", "action": "submit", "pendingText": "Charging…", "text": "Pay & start" } ] } ] }
+```
+
+**Chrome.** A surface's `chrome` replaces the kit's frame for every page of the surface:
+
+```jsonc
+"site": { "layout": "storefront", "access": "public", "basePath": "/", "home": "home",
+          "chrome": { "class": "flex min-h-svh flex-col", "main": "flex-1",
+                      "header": [ … elements … ], "footer": [ … elements … ] } }
+```
+
+- `class` styles the wrapper, and `main` the element that holds the page.
+- The surface's `access` still guards it; its `layout` and `canvas` no longer frame it.
+- A page with `layout: "auth"` is drawn without the chrome (sign-in, join).
+- Kit blocks don't belong in a chrome.
+
+**Fragments.** `frontend.views` maps names to lists of elements; `{ "el": "use", "view": "<name>" }`
+includes one. A fragment sees the scope where it is used. A fragment that includes itself is an error.
+
+**The 404 page.** `frontend.notFound` is a list of elements. It is drawn inside the chrome of the
+surface at `/`, when that surface has one.
+
+**Design classes.** `design.css` (§4.7) gives views the design's type: `ds-display` (the heading
+font, weight, tracking and case), `ds-eyebrow`, `ds-nav` and `ds-pill`. Colour classes such as
+`bg-primary`, `text-muted-foreground` and `border-border` follow the palette in both modes. CSS that
+classes can't express, such as keyframes or outlined text, goes in `design.customCss`.
+
+**What the generator writes**
+
+| File | Contents |
+|---|---|
+| `web/src/app-gen/views/pages/<page-id>.tsx` | The page's markup, as a client component. Each element that loads data or runs an action becomes a small component of its own. |
+| `web/src/app/(<surface>)/<path>/page.tsx` | A server route: the page's `metadata` (its title), and the view inside `<Suspense>`. |
+| `web/src/app-gen/views/chrome/<surface>.tsx`, `web/src/app/(<surface>)/layout.tsx` | The surface's header, footer and gate. |
+| `web/src/app-gen/views/pages/_not-found.tsx`, `web/src/app/not-found.tsx` | The 404 page. |
+
+The views use the kit's view runtime (`web/src/appkit/view-runtime.tsx`) for behaviour only: queries,
+the session, actions and their dialogs, forms, wizards and formatting. Every element and class comes
+from the manifest. The output is deterministic, and nothing is written while a view has errors.
 
 ---
 
@@ -724,7 +993,7 @@ depend on file order. Names must be unique across files.
 | `pre` | Preconditions (§5.3), checked inside the transaction before anything is written. |
 | `effects` | Steps (§6) that run after the state change, in the same transaction. |
 | `timeout` | `{ after, since, where? }`: fire automatically as `system` once `since` (a datetime field) plus `after` has passed, for rows in `from` that match `where`. |
-| `ui` | `confirm` (confirmation text), `danger` (red button), `noteLabel`. |
+| `ui` | `confirm` (confirmation text), `successToast` (the message shown after it runs), `danger` (red button), `noteLabel`. |
 
 ### 5.2 Input fields
 
@@ -787,6 +1056,10 @@ rules. A disabled action is shown with its reason.
 - **Response.** The response is `{ ok: true, ...returns }`.
 - **`charge` steps.** A procedure that contains a `charge` step instead responds with
   `{ approved, message, … }`. A declined payment is committed, not rolled back.
+- **The message after a run.** The UI shows `ui.successToast`. Without one, it shows the `message` the
+  procedure returns, which can depend on the outcome (`if`, §7.2). VOLT's `book` re-reads the booking
+  it made and returns `{ "if": { "$placed.state": "WAITLISTED" }, "then": { "fmt": "The class is full:
+  you're #{$placed.position} on the waitlist." }, "else": "You're booked. See you there." }`.
 
 ### 5.5 Fragments
 
@@ -895,12 +1168,20 @@ optionality) and compiled to TypeScript.
 { "add": [a, b, …] }   { "sub": [a, b] }   { "mul": [a, b] }   { "neg": a }
 { "min": [a, b, …] }   { "max": [a, b, …] }   { "coalesce": [a, b, …] }
 { "mulDiv": [a, b, c], "round": "floor" | "halfUp" }       // a × b ÷ c in integer math
-{ "shift": ["$row.deliveredAt", "P30D"] }                   // datetime + duration
+{ "shift": ["$row.deliveredAt", "P30D"] }                   // datetime + duration (ISO, or a duration setting)
+{ "shift": ["$now", { "days": "$plan.durationDays" }] }     // datetime + whole days / hours / minutes from data
+{ "if": { "$b.state": "WAITLISTED" }, "then": a, "else": b } // a or b, by a predicate (§7.3)
 { "fmt": "Order {orderNumber} — {money:totalCents}" }       // a string template (§7.4)
 { "lit": <any JSON> }                                       // a literal that would otherwise look like an expression
 ```
 
 A plain value (`5`, `"CARD"`, `true`, `null`) is a literal. A string starting with `$` is a path.
+
+- **`shift` with data.** `days`, `hours` and `minutes` are whole-number expressions; a null amount counts
+  as zero.
+- **`if`** takes an absolute predicate. Both branches must give the same type, except that int and
+  money, date and datetime, and text and enum mix. Enum literals in either branch are checked against
+  the field they are assigned to.
 
 ShopCart's prorated refund is computed with `mulDiv` and floor rounding:
 `{ "mulDiv": [ { "mul": ["$line.quantity", "$ol.unitPriceCents"] }, { "sub": ["$row.totalCents", "$row.shippingCents"] }, "$row.subtotalCents" ], "round": "floor" }`.
@@ -1027,7 +1308,16 @@ Everything lives under `http://localhost:<apiPort>/apis/v1`. Swagger is at `/api
 - The natural key is the `publicKey`, otherwise the first unique string field.
 - A relation is given by the related row's natural key.
 - A workflow subject may set `state`, which is recorded in history as a `seed` event.
-- A date may be relative, e.g. `"now-10d"`.
+- A date may be relative: `"now-10d"`, `"now+1d12h"`. `@HH:MM` sets the local clock time on that
+  day, so `"now+2d@07:00"` is 07:00 two days from now on the machine that seeds. `app:check` reports a
+  malformed date.
+- **Re-seeding (`--seed`) updates an existing row with what the catalog fixes, and nothing the server or the
+  clock has moved since.** It leaves alone:
+  - `system` fields: counters and copies kept by workflows and hooks, such as seats left;
+  - the workflow `state`;
+  - dates written relative to "now".
+
+  New rows get every field.
 
 ```json
 { "Category": [ { "slug": "audio", "name": "Audio", "sortOrder": 1 } ],
@@ -1053,11 +1343,11 @@ therefore went through the real workflows, rules and notifications.
 
 | Key | Meaning |
 |---|---|
-| `at` | When the step happens: an offset from now (`-45d`, `-2h`, `-20m`, `-1d+3h`) or `now`. The default is the previous step's time. |
+| `at` | When the step happens: an offset from now (`-45d`, `-2h`, `-20m`, `-1d+3h`) or `now`. Add a local clock time with `@`: `-3d@19:00` is 19:00 three days ago. The default is the previous step's time. `app:check` reports a malformed one. |
 | `as` | The account to act as. The default is the first ADMIN in `users.json`. |
 | `do` | What to do (see the next table). |
 | `on` | The target record: `$alias[.path]`, or `Entity:field=value`. |
-| `with` | The request body. A procedure's `lines` input can be given by `sku`. |
+| `with` | The request body. A procedure's `lines` input can be given by `sku`. A date or datetime input may be relative, in the catalog's syntax (`"now+1d@10:00"`), counted from the step's own time: in a step at `-3d`, that is 10:00 two days ago. |
 | `save` | Keep the response as `$alias` for later steps. Aliases are scenario-local. |
 | `expect` | The expected HTTP status. The default is any 2xx. |
 
@@ -1095,11 +1385,12 @@ Every problem is reported as `file#/json/pointer` with a message and, where poss
 | Expressions | Every path resolves, with "did you mean" suggestions; at most one relation hop; every value written by `set` / `create` fits its field (money vs int vs boolean vs datetime, enum literals, a record where an id is needed). |
 | Workflows | States are reachable and there are no dead ends; final states have no outgoing transitions; timeouts use datetime fields; `system`-only actions are fired by something; no trigger cycles (reported at the effect that closes the loop). |
 | Capabilities | Checkout and registration mappings point at fields of the right type. |
-| Frontend | Page ids, routes and parameters are unique; every link targets an existing page; surfaces and menus resolve; every block's entity, fields, record, workflow and procedure exist; blocks on anonymous pages use only `ui.public` fields; a role that can see a block can also read its data. |
+| Frontend | Page ids, routes and parameters are unique; every link targets an existing page; surfaces and menus resolve; every block's entity, fields, record, workflow and procedure exist; blocks on anonymous pages use only `ui.public` fields; a role that can see a block can also read its data; checkout steps set only the inputs the checkout UI sends; the staff list is admin-only; a register form names the app's registration. |
+| Text | Keys, placeholders, filters and plural forms of `text` (§4.8). |
 | Seeds | Users have known roles; scenario actors and steps exist. |
 
-`bun tools/modctl/test/app/negative.ts` plants fifteen typical mistakes in a copy of the ShopCart spec,
-one at a time, and asserts each is reported at the right file and pointer.
+`bun tools/modctl/test/app/negative.ts` plants 32 typical mistakes in a copy of the ShopCart spec, one
+at a time, and asserts each is reported at the right file and pointer.
 
 ---
 
@@ -1223,6 +1514,9 @@ Sign in to the desk as the chassis admin (`admin@codecraft.dev` / `admin123`). P
 | `bun run app:test <app> [--only=T05,G3]` | Runs the API suite. See below. |
 | `bun tools/modctl/test/app/crawl.ts <app> [--login=email:password] [--shots] [--mobile] [--dark]` | Visits every page as anonymous and as every demo account, against the running app, at desktop size or at phone size (`--mobile`, 390×844), in light or dark mode. Reports console errors, failed API calls, pages that never finish loading, blocks that say "no access", NaN / Invalid Date / `[object Object]`, and role gates that don't hold. |
 | `bun tools/modctl/test/app/shopcart.journey.ts` | ShopCart only. Clicks through the real UI from browse to returns (30 steps), with screenshots and a GIF. |
+| `bun tools/modctl/test/app/volt.journey.ts` | VOLT only. Joins through the wizard (a declined card, then an approved one), books a class, puts a second member on a one-spot class's waitlist, cancels so they are promoted and told, checks them in at the desk, cancels the class, and checks the gates and the 404 (21 steps, screenshots and a GIF). |
+| `bun tools/modctl/test/app/{neutrality,text-lint,text,banner,removal-app,prune}.ts` | The generator itself: the reused templates name no app and hold no literal words, the text table, banners, stale-file removal and pruning ([GENERATOR.md](GENERATOR.md) §5). |
+| `bun tools/modctl/test/app/views.ts [--update]`, `views-negative.ts` | The view compiler: spot checks of VOLT's compiled code, determinism, recorded fingerprints of every view file (`--update` after an intended change), apps without views untouched; and one planted mistake per rule (§4.9). |
 
 **What `app:test` does**
 - It runs against an isolated `<app>_test_db`, on a second API instance at `apiPort + 10` with test
@@ -1233,14 +1527,17 @@ Sign in to the desk as the chassis admin (`admin@codecraft.dev` / `admin123`). P
   - **Scenario replay.**
   - **The app's own business tests**, in `tools/modctl/test/app/<app>.api.ts`. ShopCart's cover checkout
     math, coupons, the last-unit race, idempotency, payments, fulfilment, COD, cancellation, the 30-minute
-    expiry, prorated returns, reviews, suspension, security, inventory and ledger invariants.
+    expiry, prorated returns, reviews, suspension, security, inventory and ledger invariants. VOLT's
+    cover capacity, waitlist order and promotion, late cancels, the check-in window, no-shows, class
+    cancellation, plans (declined and approved) and pauses.
 - The tests make their own data, so the test database is never reset.
 
 **Browser tools.** The crawler and the journey drive the installed Chrome through `playwright-core`.
 Install it outside the repo and point `EDGE_PLAYWRIGHT` at its `index.mjs`.
 
-**Running two generated apps at once.** Every project in `gen-projects/` shares the workspace's hoisted
-`@prisma/client`, so generating or starting one app swaps the client for all of them.
-- Each app's `dev` script regenerates its own client before starting.
-- Run one generated app's API at a time, or restart an app with its `dev` script after another app was
-  generated.
+**Running several generated apps at once.** Each project has its own Prisma client, generated into
+`api/src/generated/prisma` and imported through `api/src/prisma/client.ts`. Apps with different data
+models therefore run side by side: ShopCart (:3300 / :3301), NORDE (:3600 / :3601) and VOLT
+(:3700 / :3701). Sign-in cookies are kept per host, not per port, so signing in to one `localhost` app
+signs you out of another in the same browser profile. Use a separate profile, or a private window, per
+app.

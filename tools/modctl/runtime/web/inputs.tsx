@@ -16,6 +16,7 @@ import { api } from './api';
 import { centsFromInput, enumLabel, evalExpr, formatMoney, inputFromCents } from './format';
 import { SPEC } from './spec';
 import type { EntitySpec, FieldSpec, InputSpec } from './types';
+import { t, tn } from './text';
 
 /** What any input control needs to know. */
 export interface Control {
@@ -54,7 +55,7 @@ function EnumSelect({ id, c, value, onChange }: { id?: string; c: Control; value
   return (
     <Select value={value ? String(value) : c.required ? undefined : NONE} onValueChange={(v) => onChange(v === NONE ? null : v)}>
       <SelectTrigger id={id} className="w-full">
-        <SelectValue placeholder={`Choose ${c.label.toLowerCase()}`} />
+        <SelectValue placeholder={t('input.choose', { field: c.label })} />
       </SelectTrigger>
       <SelectContent>
         {!c.required && <SelectItem value={NONE}>—</SelectItem>}
@@ -94,15 +95,15 @@ export function RelationSelect({ id, c, value, onChange }: { id?: string; c: Con
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button id={id} type="button" variant="outline" role="combobox" className="w-full justify-between font-normal">
-          <span className={cn('truncate', !value && 'text-muted-foreground')}>{value ? (label ?? 'Loading…') : `Choose ${c.label.toLowerCase()}`}</span>
+          <span className={cn('truncate', !value && 'text-muted-foreground')}>{value ? (label ?? t('common.loading')) : t('input.choose', { field: c.label })}</span>
           <ChevronsUpDown className="h-4 w-4 opacity-50" />
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
         <Command shouldFilter={false}>
-          <CommandInput placeholder="Search…" value={q} onValueChange={setQ} />
+          <CommandInput placeholder={t('input.search')} value={q} onValueChange={setQ} />
           <CommandList>
-            <CommandEmpty>{list.isLoading ? 'Loading…' : 'Nothing found.'}</CommandEmpty>
+            <CommandEmpty>{list.isLoading ? t('common.loading') : t('input.noResults')}</CommandEmpty>
             <CommandGroup>
               {!c.required && value && (
                 <CommandItem
@@ -112,7 +113,7 @@ export function RelationSelect({ id, c, value, onChange }: { id?: string; c: Con
                     setOpen(false);
                   }}
                 >
-                  <X className="mr-2 h-4 w-4" /> Clear
+                  <X className="mr-2 h-4 w-4" /> {t('input.clear')}
                 </CommandItem>
               )}
               {(list.data ?? []).map((o) => (
@@ -182,7 +183,7 @@ function RatingInput({ value, onChange }: { value: any; onChange: (v: number) =>
   return (
     <div className="flex gap-1" onMouseLeave={() => setHover(0)}>
       {[1, 2, 3, 4, 5].map((i) => (
-        <button key={i} type="button" aria-label={`${i} star${i > 1 ? 's' : ''}`} aria-pressed={v === i} onMouseEnter={() => setHover(i)} onClick={() => onChange(i)}>
+        <button key={i} type="button" aria-label={tn('input.ratingStar', i)} aria-pressed={v === i} onMouseEnter={() => setHover(i)} onClick={() => onChange(i)}>
           <Star className={cn('h-7 w-7 transition-colors', (hover || v) >= i ? 'fill-amber-400 text-amber-400' : 'text-muted-foreground/40')} />
         </button>
       ))}
@@ -199,27 +200,27 @@ export function LinesInput({ c, value, onChange, record }: { c: Control; value: 
     const rest = current.filter((l) => l.item !== id);
     onChange(n > 0 ? [...rest, { item: id, quantity: n }] : rest);
   };
-  if (!rows.length) return <p className="text-sm text-muted-foreground">Nothing to choose from.</p>;
+  if (!rows.length) return <p className="text-sm text-muted-foreground">{t('input.lines.empty')}</p>;
   return (
     <div className="divide-y divide-border rounded-lg border border-border">
       {rows.map((r) => {
         const max = Math.max(0, Number(evalExpr(c.lines?.maxQty, { item: r }) ?? 0));
         const n = qty(r.id);
-        const name = (c.lines?.display ?? []).slice(0, 2).map((d) => r[d]).filter(Boolean).join(' · ') || 'item';
+        const name = (c.lines?.display ?? []).slice(0, 2).map((d) => r[d]).filter(Boolean).join(' · ') || t('input.lines.item');
         return (
           <div key={r.id} className={cn('flex items-center gap-3 px-3 py-2.5', max === 0 && 'opacity-50')}>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium">{name}</p>
               <p className="text-xs text-muted-foreground">
-                {(c.lines?.display ?? []).slice(2).map((d) => r[d]).filter(Boolean).join(' · ')} {max === 0 ? '· nothing left to choose' : `· up to ${max}`}
+                {(c.lines?.display ?? []).slice(2).map((d) => r[d]).filter(Boolean).join(' · ')} {max === 0 ? `· ${t('input.lines.none')}` : `· ${t('input.lines.upTo', { n: max })}`}
               </p>
             </div>
             <div className="flex items-center gap-1">
-              <Button type="button" size="icon" variant="outline" className="h-8 w-8" disabled={n <= 0} onClick={() => set(r.id, n - 1)} aria-label={`Fewer: ${name}`}>
+              <Button type="button" size="icon" variant="outline" className="h-8 w-8" disabled={n <= 0} onClick={() => set(r.id, n - 1)} aria-label={t('input.lines.fewer', { item: name })}>
                 <Minus className="h-3.5 w-3.5" />
               </Button>
               <span className="w-6 text-center text-sm tabular-nums" aria-live="polite">{n}</span>
-              <Button type="button" size="icon" variant="outline" className="h-8 w-8" disabled={n >= max} onClick={() => set(r.id, n + 1)} aria-label={`More: ${name}`}>
+              <Button type="button" size="icon" variant="outline" className="h-8 w-8" disabled={n >= max} onClick={() => set(r.id, n + 1)} aria-label={t('input.lines.more', { item: name })}>
                 <Plus className="h-3.5 w-3.5" />
               </Button>
             </div>
@@ -249,11 +250,11 @@ export function CardInput({ value, onChange }: { value: any; onChange: (v: CardV
   return (
     <div className="grid gap-3">
       <div className="grid gap-1.5">
-        <Label htmlFor="cc-name">Name on card</Label>
-        <Input id="cc-name" autoComplete="cc-name" value={v.name ?? ''} onChange={(e) => onChange({ ...v, name: e.target.value })} placeholder="Jane Doe" />
+        <Label htmlFor="cc-name">{t('input.card.name')}</Label>
+        <Input id="cc-name" autoComplete="cc-name" value={v.name ?? ''} onChange={(e) => onChange({ ...v, name: e.target.value })} placeholder={t('input.card.namePlaceholder')} />
       </div>
       <div className="grid gap-1.5">
-        <Label htmlFor="cc-number">Card number</Label>
+        <Label htmlFor="cc-number">{t('input.card.number')}</Label>
         <div className="relative">
           <CreditCard className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -269,7 +270,7 @@ export function CardInput({ value, onChange }: { value: any; onChange: (v: CardV
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div className="grid gap-1.5">
-          <Label htmlFor="cc-exp">Expiry (MM/YY)</Label>
+          <Label htmlFor="cc-exp">{t('input.card.expiry')}</Label>
           <Input
             id="cc-exp"
             inputMode="numeric"
@@ -286,7 +287,7 @@ export function CardInput({ value, onChange }: { value: any; onChange: (v: CardV
           />
         </div>
         <div className="grid gap-1.5">
-          <Label htmlFor="cc-cvc">CVC</Label>
+          <Label htmlFor="cc-cvc">{t('input.card.cvc')}</Label>
           <Input id="cc-cvc" inputMode="numeric" autoComplete="cc-csc" value={v.cvc} placeholder="123" onChange={(e) => onChange({ ...v, cvc: e.target.value.replace(/\D/g, '').slice(0, 4) })} />
         </div>
       </div>
@@ -386,7 +387,7 @@ export function missingRequired(controls: Control[], values: Record<string, any>
   for (const c of controls) {
     if (!c.required || c.type === 'boolean') continue;
     const v = values[c.name];
-    if (v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0)) return `${c.label} is required`;
+    if (v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0)) return t('form.required', { field: c.label });
   }
   return undefined;
 }

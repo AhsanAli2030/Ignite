@@ -1869,12 +1869,12 @@
     "menus": {
       "account": [
         {
-          "label": "My account",
+          "label": "Your NORDE",
           "items": [
             {
               "label": "Overview",
               "page": "account-home",
-              "icon": "User"
+              "icon": "House"
             },
             {
               "label": "Orders",
@@ -1892,51 +1892,71 @@
               "icon": "MapPin"
             },
             {
-              "label": "Reviews",
+              "label": "Your notes",
               "page": "account-reviews",
-              "icon": "Star"
+              "icon": "PenLine"
             },
             {
-              "label": "Profile",
+              "label": "Details",
               "page": "account-profile",
-              "icon": "Settings"
+              "icon": "UserRound"
             },
             {
-              "label": "Notifications",
+              "label": "Messages",
               "page": "account-notifications",
-              "icon": "Bell"
+              "icon": "Mail"
             }
           ]
         }
       ],
       "admin": [
         {
-          "label": "Overview",
+          "label": "Today",
           "items": [
             {
-              "label": "Dashboard",
+              "label": "Today",
               "page": "admin-dashboard",
-              "icon": "LayoutDashboard"
-            },
-            {
-              "label": "Notifications",
-              "page": "admin-notifications",
-              "icon": "Bell"
+              "icon": "Sun"
             }
           ]
         },
         {
-          "label": "Sales",
+          "label": "Orders",
           "roles": "@OPS",
           "items": [
             {
-              "label": "Orders",
+              "label": "All orders",
               "page": "admin-orders",
-              "icon": "ShoppingCart",
+              "icon": "ShoppingBag",
               "badge": {
                 "entity": "Order",
                 "states": [
                   "PAID"
+                ]
+              }
+            },
+            {
+              "label": "Packing table",
+              "page": "admin-fulfillment",
+              "icon": "PackageCheck",
+              "roles": "FULFILLMENT|ADMIN",
+              "badge": {
+                "entity": "Order",
+                "states": [
+                  "PAID",
+                  "PROCESSING"
+                ]
+              }
+            },
+            {
+              "label": "Deliveries",
+              "page": "admin-shipments",
+              "icon": "Truck",
+              "roles": "FULFILLMENT|ADMIN",
+              "badge": {
+                "entity": "Shipment",
+                "states": [
+                  "EXCEPTION"
                 ]
               }
             },
@@ -1966,36 +1986,7 @@
           ]
         },
         {
-          "label": "Fulfillment",
-          "roles": "FULFILLMENT|ADMIN",
-          "items": [
-            {
-              "label": "Work queue",
-              "page": "admin-fulfillment",
-              "icon": "PackageCheck",
-              "badge": {
-                "entity": "Order",
-                "states": [
-                  "PAID",
-                  "PROCESSING"
-                ]
-              }
-            },
-            {
-              "label": "Shipments",
-              "page": "admin-shipments",
-              "icon": "Truck",
-              "badge": {
-                "entity": "Shipment",
-                "states": [
-                  "EXCEPTION"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "label": "Catalog",
+          "label": "Catalogue",
           "roles": "@CATALOG|FULFILLMENT|SUPPORT",
           "items": [
             {
@@ -2005,31 +1996,31 @@
               "roles": "@CATALOG"
             },
             {
-              "label": "Inventory",
+              "label": "Stock",
               "page": "admin-inventory",
               "icon": "Warehouse",
               "roles": "@CATALOG|FULFILLMENT"
             },
             {
-              "label": "Stock movements",
+              "label": "Stock ledger",
               "page": "admin-movements",
               "icon": "ArrowLeftRight",
               "roles": "@CATALOG|FULFILLMENT"
             },
             {
-              "label": "Categories",
+              "label": "Collections",
               "page": "admin-categories",
-              "icon": "FolderTree",
+              "icon": "LayoutGrid",
               "roles": "@CATALOG"
             },
             {
-              "label": "Brands",
+              "label": "Makers",
               "page": "admin-brands",
-              "icon": "Tag",
+              "icon": "Hammer",
               "roles": "@CATALOG"
             },
             {
-              "label": "Coupons",
+              "label": "Offers",
               "page": "admin-coupons",
               "icon": "TicketPercent",
               "roles": "@CATALOG|SUPPORT"
@@ -2037,11 +2028,11 @@
           ]
         },
         {
-          "label": "Customers",
+          "label": "Clients",
           "roles": "@OPS|CATALOG_MANAGER",
           "items": [
             {
-              "label": "Customers",
+              "label": "Clients",
               "page": "admin-customers",
               "icon": "Users",
               "roles": "@OPS"
@@ -2061,16 +2052,21 @@
           ]
         },
         {
-          "label": "Settings",
+          "label": "Studio",
           "roles": "ADMIN",
           "items": [
             {
-              "label": "Shipping methods",
+              "label": "Delivery options",
               "page": "admin-shipping",
               "icon": "Truck"
             },
             {
-              "label": "Workflows",
+              "label": "Messages",
+              "page": "admin-notifications",
+              "icon": "Bell"
+            },
+            {
+              "label": "How work flows",
               "page": "admin-workflows",
               "icon": "Workflow"
             },
@@ -2080,9 +2076,9 @@
               "icon": "Database"
             },
             {
-              "label": "Staff accounts",
+              "label": "Team",
               "page": "admin-staff",
-              "icon": "UserCog"
+              "icon": "UsersRound"
             }
           ]
         }
@@ -2103,7 +2099,7 @@
           },
           "badge": {
             "field": "isFeatured",
-            "text": "Featured"
+            "text": "Editor’s pick"
           }
         },
         "link": {
@@ -2508,7 +2504,6 @@
                 "text": "On every piece we sell"
               }
             ],
-            "addLabel": "Add to bag",
             "buyLabel": "Buy now"
           },
           {
@@ -2812,6 +2807,8 @@
         ],
         "layout": "auth",
         "aside": {
+          "style": "cover",
+          "side": "right",
           "image": "https://images.unsplash.com/photo-1583847268964-b28dc8f51f92?auto=format&fit=crop&w=1400&q=80",
           "heading": "Welcome back.",
           "text": "Sign in to follow your orders, arrange returns and keep your details to hand.",
@@ -2856,6 +2853,7 @@
         ],
         "layout": "auth",
         "aside": {
+          "side": "right",
           "image": "https://images.unsplash.com/photo-1586023492125-27b2c045efd7?auto=format&fit=crop&w=1400&q=80",
           "heading": "Join NORDE.",
           "text": "An account keeps your orders, addresses and returns in one calm place.",
@@ -2888,7 +2886,7 @@
         "id": "account-home",
         "surface": "account",
         "path": "/account",
-        "title": "Hi {$page.me.firstName}",
+        "title": "Your NORDE",
         "load": {
           "me": {
             "principal": "Customer"
@@ -2897,18 +2895,12 @@
         "content": [
           {
             "type": "welcome",
-            "heading": "Welcome back, {$page.me.firstName}",
-            "text": "Here's everything happening with your orders.",
+            "heading": "Hello, {$page.me.firstName}",
+            "text": "Your orders, returns and details, kept in one quiet place.",
             "record": "me",
             "stats": [
               {
-                "label": "Orders placed",
-                "icon": "ShoppingBag",
-                "entity": "Order",
-                "link": "account-orders"
-              },
-              {
-                "label": "On the way",
+                "label": "On their way",
                 "icon": "Truck",
                 "entity": "Order",
                 "filter": {
@@ -2921,8 +2913,20 @@
                 "link": "account-orders"
               },
               {
+                "label": "Delivered",
+                "icon": "PackageCheck",
+                "entity": "Order",
+                "filter": {
+                  "state": [
+                    "DELIVERED",
+                    "COMPLETED"
+                  ]
+                },
+                "link": "account-orders"
+              },
+              {
                 "label": "Open returns",
-                "icon": "RotateCcw",
+                "icon": "Undo2",
                 "entity": "ReturnRequest",
                 "filter": {
                   "state": [
@@ -2936,50 +2940,41 @@
             ]
           },
           {
-            "type": "table",
-            "title": "Recent orders",
+            "type": "cards",
+            "title": "Latest orders",
             "entity": "Order",
             "scope": "own",
-            "columns": [
-              "orderNumber",
+            "titleField": "orderNumber",
+            "fields": [
               "placedAt",
-              "state",
               "totalCents"
             ],
-            "limit": 5,
+            "sort": "placedAt:desc",
+            "limit": 3,
             "rowLink": {
               "page": "account-order"
             },
-            "empty": "No orders yet — time to go shopping!",
-            "span": 8
+            "empty": "Nothing yet — the collection is waiting."
           },
           {
             "type": "notifications",
-            "title": "Latest updates",
-            "limit": 5,
-            "span": 4
+            "title": "Messages",
+            "limit": 4,
+            "span": 6
           },
           {
             "type": "features",
             "style": "cards",
-            "columns": 4,
+            "columns": 2,
+            "span": 6,
             "items": [
               {
-                "icon": "Package",
-                "title": "Your orders",
-                "text": "Track, pay and manage",
-                "link": {
-                  "page": "account-orders",
-                  "label": "View orders"
-                }
-              },
-              {
-                "icon": "RotateCcw",
+                "icon": "Undo2",
                 "title": "Returns",
-                "text": "Start or follow a return",
+                "text": "30 days, collected from your door",
                 "link": {
                   "page": "account-returns",
-                  "label": "View returns"
+                  "label": "Your returns"
                 }
               },
               {
@@ -2990,15 +2985,6 @@
                   "page": "account-addresses",
                   "label": "Manage"
                 }
-              },
-              {
-                "icon": "UserRound",
-                "title": "Profile",
-                "text": "Your details & preferences",
-                "link": {
-                  "page": "account-profile",
-                  "label": "Edit profile"
-                }
               }
             ]
           }
@@ -3008,35 +2994,35 @@
         "id": "account-orders",
         "surface": "account",
         "path": "/account/orders",
-        "title": "Your orders",
+        "title": "Orders",
         "content": [
           {
-            "type": "table",
+            "type": "cards",
             "entity": "Order",
             "scope": "own",
-            "columns": [
-              "orderNumber",
+            "titleField": "orderNumber",
+            "fields": [
               "placedAt",
-              "state",
-              "paymentMethod",
+              "unitCount",
               "totalCents"
             ],
+            "sort": "placedAt:desc",
             "rowLink": {
               "page": "account-order"
             },
-            "empty": "You haven't placed any orders yet."
+            "empty": "No orders yet — the collection is waiting."
           }
         ],
         "header": {
-          "icon": "Package",
-          "subtitle": "Track deliveries, pay outstanding orders and start returns."
+          "eyebrow": "Your NORDE",
+          "subtitle": "Every order, newest first. Open one to follow it, pay, or send something back."
         }
       },
       {
         "id": "account-order",
         "surface": "account",
         "path": "/account/orders/[id]",
-        "title": "Order {$page.order.orderNumber}",
+        "title": "Your order {$page.order.orderNumber}",
         "load": {
           "order": {
             "entity": "Order",
@@ -3046,19 +3032,6 @@
           }
         },
         "content": [
-          {
-            "type": "progress",
-            "title": "Order status",
-            "record": "order",
-            "workflow": "orderFulfillment",
-            "path": [
-              "PENDING_PAYMENT",
-              "PAID",
-              "PROCESSING",
-              "SHIPPED",
-              "DELIVERED"
-            ]
-          },
           {
             "type": "record",
             "record": "order",
@@ -3075,28 +3048,27 @@
             },
             "sections": [
               {
-                "title": "Delivery",
+                "title": "Delivering to",
+                "icon": "MapPin",
                 "fields": [
                   "shipToName",
                   "shipToLine1",
                   "shipToLine2",
                   "shipToCity",
-                  "shipToRegion",
                   "shipToPostcode",
                   "shipToCountry",
                   "shippingMethod"
                 ]
               },
               {
-                "title": "Totals",
+                "title": "Amounts",
+                "icon": "Receipt",
                 "fields": [
                   "subtotalCents",
-                  "couponCode",
                   "discountCents",
                   "shippingCents",
                   "taxCents",
-                  "totalCents",
-                  "paymentMethod"
+                  "totalCents"
                 ]
               }
             ],
@@ -3104,7 +3076,7 @@
           },
           {
             "type": "workflowActions",
-            "title": "Actions",
+            "title": "What you can do",
             "record": "order",
             "workflow": "orderFulfillment",
             "procedures": [
@@ -3114,8 +3086,21 @@
             "span": 4
           },
           {
+            "type": "progress",
+            "title": "Where it is",
+            "record": "order",
+            "workflow": "orderFulfillment",
+            "path": [
+              "PENDING_PAYMENT",
+              "PAID",
+              "PROCESSING",
+              "SHIPPED",
+              "DELIVERED"
+            ]
+          },
+          {
             "type": "related",
-            "title": "Items",
+            "title": "What you ordered",
             "record": "order",
             "include": "lines",
             "columns": [
@@ -3123,10 +3108,23 @@
               "productName",
               "variantName",
               "quantity",
-              "unitPriceCents",
-              "lineTotalCents",
-              "returnedQty"
+              "lineTotalCents"
             ]
+          },
+          {
+            "type": "related",
+            "title": "Delivery",
+            "record": "order",
+            "include": "shipments",
+            "columns": [
+              "carrier",
+              "trackingNumber",
+              "state",
+              "shippedAt",
+              "deliveredAt"
+            ],
+            "span": 6,
+            "empty": "Not shipped yet."
           },
           {
             "type": "related",
@@ -3151,21 +3149,6 @@
           },
           {
             "type": "related",
-            "title": "Shipment",
-            "record": "order",
-            "include": "shipments",
-            "columns": [
-              "carrier",
-              "trackingNumber",
-              "state",
-              "shippedAt",
-              "deliveredAt"
-            ],
-            "span": 6,
-            "empty": "Not shipped yet."
-          },
-          {
-            "type": "related",
             "title": "Returns",
             "record": "order",
             "include": "returns",
@@ -3183,7 +3166,7 @@
           },
           {
             "type": "timeline",
-            "title": "History",
+            "title": "Updates",
             "record": "order",
             "workflow": "orderFulfillment",
             "audience": "customer",
@@ -3192,6 +3175,7 @@
         ],
         "header": {
           "breadcrumbs": true,
+          "eyebrow": "Order",
           "subtitle": "Placed {date:$page.order.placedAt}"
         }
       },
@@ -3199,37 +3183,35 @@
         "id": "account-returns",
         "surface": "account",
         "path": "/account/returns",
-        "title": "Your returns",
+        "title": "Returns",
         "content": [
           {
-            "type": "table",
+            "type": "cards",
             "entity": "ReturnRequest",
             "scope": "own",
-            "columns": [
-              "rmaNumber",
+            "titleField": "rmaNumber",
+            "fields": [
               "order",
               "reason",
-              "unitCount",
-              "refundCents",
-              "state",
-              "createdAt"
+              "refundCents"
             ],
+            "sort": "createdAt:desc",
             "rowLink": {
               "page": "account-return"
             },
-            "empty": "No returns. You can request one from a delivered order."
+            "empty": "No returns. You can send something back from a delivered order."
           }
         ],
         "header": {
-          "icon": "RotateCcw",
-          "subtitle": "Follow your returns and refunds."
+          "eyebrow": "Your NORDE",
+          "subtitle": "What you have sent back, and where the refund is."
         }
       },
       {
         "id": "account-return",
         "surface": "account",
         "path": "/account/returns/[id]",
-        "title": "Return {$page.rma.rmaNumber}",
+        "title": "Your return {$page.rma.rmaNumber}",
         "load": {
           "rma": {
             "entity": "ReturnRequest",
@@ -3239,18 +3221,6 @@
           }
         },
         "content": [
-          {
-            "type": "progress",
-            "title": "Return status",
-            "record": "rma",
-            "workflow": "returnFlow",
-            "path": [
-              "REQUESTED",
-              "APPROVED",
-              "RECEIVED",
-              "REFUNDED"
-            ]
-          },
           {
             "type": "record",
             "record": "rma",
@@ -3262,6 +3232,8 @@
             },
             "sections": [
               {
+                "title": "The return",
+                "icon": "Undo2",
                 "fields": [
                   "order",
                   "reason",
@@ -3275,15 +3247,27 @@
           },
           {
             "type": "workflowActions",
-            "title": "Actions",
+            "title": "What you can do",
             "record": "rma",
             "workflow": "returnFlow",
             "audience": "customer",
             "span": 4
           },
           {
+            "type": "progress",
+            "title": "Where it is",
+            "record": "rma",
+            "workflow": "returnFlow",
+            "path": [
+              "REQUESTED",
+              "APPROVED",
+              "RECEIVED",
+              "REFUNDED"
+            ]
+          },
+          {
             "type": "related",
-            "title": "Items",
+            "title": "Sent back",
             "record": "rma",
             "include": "lines",
             "columns": [
@@ -3295,7 +3279,7 @@
           },
           {
             "type": "related",
-            "title": "Refunds",
+            "title": "Your refund",
             "record": "rma",
             "include": "refunds",
             "columns": [
@@ -3308,7 +3292,7 @@
           },
           {
             "type": "timeline",
-            "title": "History",
+            "title": "Updates",
             "record": "rma",
             "workflow": "returnFlow",
             "audience": "customer",
@@ -3317,6 +3301,7 @@
         ],
         "header": {
           "breadcrumbs": true,
+          "eyebrow": "Return",
           "subtitle": "Requested {date:$page.rma.createdAt}"
         }
       },
@@ -3344,45 +3329,45 @@
             "create": true,
             "edit": true,
             "remove": true,
-            "empty": "No saved addresses yet.",
+            "empty": "No addresses yet — add one and checkout takes a moment.",
             "iconField": "kind"
           }
         ],
         "header": {
-          "icon": "MapPin",
-          "subtitle": "Saved delivery addresses — set a default for a faster checkout."
+          "eyebrow": "Your NORDE",
+          "subtitle": "Where we deliver. The default is chosen for you at checkout."
         }
       },
       {
         "id": "account-reviews",
         "surface": "account",
         "path": "/account/reviews",
-        "title": "Your reviews",
+        "title": "Your notes",
         "content": [
           {
-            "type": "table",
+            "type": "cards",
             "entity": "ProductReview",
             "scope": "own",
-            "columns": [
+            "titleField": "title",
+            "fields": [
               "product",
               "rating",
-              "title",
-              "state",
               "submittedAt"
             ],
-            "empty": "You haven't written any reviews. Reviews can be written for products you've received."
+            "sort": "submittedAt:desc",
+            "empty": "No notes yet. Once something has arrived, tell us how it lives with you."
           }
         ],
         "header": {
-          "icon": "Star",
-          "subtitle": "The reviews you have shared."
+          "eyebrow": "Your NORDE",
+          "subtitle": "What you have written about the pieces you own."
         }
       },
       {
         "id": "account-profile",
         "surface": "account",
         "path": "/account/profile",
-        "title": "Profile",
+        "title": "Details",
         "load": {
           "me": {
             "principal": "Customer"
@@ -3399,6 +3384,8 @@
             },
             "sections": [
               {
+                "title": "On file",
+                "icon": "UserRound",
                 "fields": [
                   "firstName",
                   "lastName",
@@ -3408,62 +3395,143 @@
                 ]
               }
             ],
-            "span": 6
+            "span": 5
           },
           {
             "type": "procedureForm",
-            "title": "Edit profile",
+            "title": "Change your details",
             "procedure": "updateProfile",
             "record": "me",
-            "submitLabel": "Save profile",
-            "span": 6
+            "submitLabel": "Save details",
+            "span": 7
           }
         ],
         "header": {
-          "icon": "UserRound",
-          "subtitle": "Your personal details and preferences."
+          "eyebrow": "Your NORDE",
+          "subtitle": "Your name, how to reach you, and whether we may write."
         }
       },
       {
         "id": "account-notifications",
         "surface": "account",
         "path": "/account/notifications",
-        "title": "Notifications",
+        "title": "Messages",
         "content": [
           {
             "type": "notifications"
           }
         ],
         "header": {
-          "icon": "Bell",
-          "subtitle": "Order updates and account messages."
+          "eyebrow": "Your NORDE",
+          "subtitle": "Updates on your orders and returns."
         }
       },
       {
         "id": "admin-dashboard",
         "surface": "admin",
         "path": "/admin",
-        "title": "Dashboard",
+        "title": "Today",
         "content": [
           {
-            "type": "kpi",
-            "title": "Orders today",
-            "entity": "Order",
-            "metric": "total",
-            "period": "today",
-            "span": 3,
+            "type": "welcome",
+            "heading": "Good to see you",
+            "text": "Three things decide the day — here is where they stand.",
             "roles": "@OPS",
-            "link": "admin-orders",
-            "icon": "ShoppingBag",
-            "tone": "primary",
-            "compare": true
+            "stats": [
+              {
+                "label": "To pack",
+                "icon": "PackageCheck",
+                "entity": "Order",
+                "filter": {
+                  "state": [
+                    "PAID"
+                  ]
+                },
+                "link": "admin-fulfillment"
+              },
+              {
+                "label": "Returns to decide",
+                "icon": "Undo2",
+                "entity": "ReturnRequest",
+                "filter": {
+                  "state": [
+                    "REQUESTED"
+                  ]
+                },
+                "link": "admin-returns"
+              },
+              {
+                "label": "Payments that failed",
+                "icon": "CreditCard",
+                "entity": "Payment",
+                "filter": {
+                  "state": [
+                    "FAILED"
+                  ]
+                },
+                "link": "admin-payments"
+              }
+            ]
+          },
+          {
+            "type": "welcome",
+            "heading": "Good to see you",
+            "text": "Here is what the catalogue needs today.",
+            "roles": "CATALOG_MANAGER",
+            "stats": [
+              {
+                "label": "Drafts",
+                "icon": "PencilLine",
+                "entity": "Product",
+                "filter": {
+                  "state": [
+                    "DRAFT"
+                  ]
+                },
+                "link": "admin-products"
+              },
+              {
+                "label": "Live pieces",
+                "icon": "Package",
+                "entity": "Product",
+                "filter": {
+                  "state": [
+                    "ACTIVE"
+                  ]
+                },
+                "link": "admin-products"
+              },
+              {
+                "label": "Reviews to read",
+                "icon": "Star",
+                "entity": "ProductReview",
+                "filter": {
+                  "state": [
+                    "PENDING"
+                  ]
+                },
+                "link": "admin-reviews"
+              }
+            ]
           },
           {
             "type": "kpi",
-            "title": "Revenue (30 days)",
+            "title": "Orders · 7 days",
+            "entity": "Order",
+            "metric": "total",
+            "period": "7d",
+            "compare": true,
+            "span": 4,
+            "roles": "@OPS",
+            "icon": "ShoppingBag",
+            "link": "admin-orders"
+          },
+          {
+            "type": "kpi",
+            "title": "Takings · 7 days",
             "entity": "Order",
             "metric": "sum.totalCents",
-            "period": "30d",
+            "period": "7d",
             "filter": {
               "state": [
                 "PAID",
@@ -3474,63 +3542,35 @@
               ]
             },
             "format": "money",
-            "span": 3,
+            "compare": true,
+            "span": 4,
             "roles": "@OPS",
-            "icon": "DollarSign",
-            "tone": "success",
-            "compare": true
+            "icon": "DollarSign"
           },
           {
             "type": "kpi",
-            "title": "Ready to process",
+            "title": "Average order · 7 days",
             "entity": "Order",
-            "metric": "by.state.PAID",
-            "span": 3,
+            "metric": "avg.totalCents",
+            "period": "7d",
+            "filter": {
+              "state": [
+                "PAID",
+                "PROCESSING",
+                "SHIPPED",
+                "DELIVERED",
+                "COMPLETED"
+              ]
+            },
+            "format": "money",
+            "compare": true,
+            "span": 4,
             "roles": "@OPS",
-            "link": "admin-fulfillment",
-            "icon": "PackageOpen",
-            "tone": "warning"
-          },
-          {
-            "type": "kpi",
-            "title": "Returns to review",
-            "entity": "ReturnRequest",
-            "metric": "by.state.REQUESTED",
-            "span": 3,
-            "roles": "@OPS",
-            "link": "admin-returns",
-            "icon": "RotateCcw",
-            "tone": "info"
-          },
-          {
-            "type": "stats",
-            "title": "Order pipeline",
-            "workflow": "orderFulfillment",
-            "roles": "ADMIN"
-          },
-          {
-            "type": "chart",
-            "title": "Orders by status (30 days)",
-            "entity": "Order",
-            "metric": "by.state",
-            "kind": "donut",
-            "period": "30d",
-            "span": 6,
-            "roles": "@OPS"
-          },
-          {
-            "type": "chart",
-            "title": "Payment methods (30 days)",
-            "entity": "Order",
-            "metric": "by.paymentMethod",
-            "kind": "bar",
-            "period": "30d",
-            "span": 6,
-            "roles": "@OPS"
+            "icon": "Scale"
           },
           {
             "type": "queue",
-            "title": "Ready to process",
+            "title": "To pack",
             "entity": "Order",
             "filter": {
               "state": [
@@ -3540,63 +3580,71 @@
             "titleField": "orderNumber",
             "fields": [
               "customer",
-              "totalCents",
-              "placedAt"
+              "unitCount",
+              "totalCents"
             ],
             "actions": true,
             "rowLink": {
               "page": "admin-order"
             },
-            "span": 6,
+            "limit": 6,
+            "span": 7,
             "roles": "FULFILLMENT|ADMIN",
-            "empty": "Nothing waiting."
+            "empty": "Everything is packed."
           },
           {
-            "type": "queue",
-            "title": "Returns awaiting a decision",
-            "entity": "ReturnRequest",
-            "filter": {
-              "state": [
-                "REQUESTED"
+            "type": "chart",
+            "title": "How clients pay · 30 days",
+            "entity": "Order",
+            "metric": "by.paymentMethod",
+            "kind": "donut",
+            "period": "30d",
+            "span": 5,
+            "roles": "@OPS"
+          },
+          {
+            "type": "table",
+            "title": "Latest orders",
+            "entity": "Order",
+            "columns": [
+              "orderNumber",
+              "customer",
+              "state",
+              "totalCents"
+            ],
+            "sort": "placedAt:desc",
+            "limit": 6,
+            "rowLink": {
+              "page": "admin-order"
+            },
+            "span": 7,
+            "roles": "@OPS"
+          },
+          {
+            "type": "table",
+            "title": "Running low",
+            "entity": "ProductVariant",
+            "columns": [
+              "sku",
+              "name",
+              "stockOnHand"
+            ],
+            "sort": "stockOnHand:asc",
+            "limit": 6,
+            "rowActions": {
+              "procedures": [
+                "receiveStock"
               ]
             },
-            "titleField": "rmaNumber",
-            "fields": [
-              "order",
-              "reason",
-              "refundCents"
-            ],
-            "actions": true,
             "rowLink": {
-              "page": "admin-return"
+              "page": "admin-variant"
             },
-            "span": 6,
-            "roles": "SUPPORT|ADMIN",
-            "empty": "No returns waiting."
-          },
-          {
-            "type": "kpi",
-            "title": "Live products",
-            "entity": "Product",
-            "metric": "by.state.ACTIVE",
-            "span": 6,
-            "roles": "@CATALOG",
-            "icon": "Package",
-            "tone": "success"
-          },
-          {
-            "type": "kpi",
-            "title": "Draft products",
-            "entity": "Product",
-            "metric": "by.state.DRAFT",
-            "span": 6,
-            "roles": "@CATALOG",
-            "icon": "PencilLine",
-            "tone": "muted"
+            "span": 5,
+            "roles": "@CATALOG|FULFILLMENT"
           },
           {
             "type": "queue",
-            "title": "Reviews to moderate",
+            "title": "Reviews to read",
             "entity": "ProductReview",
             "filter": {
               "state": [
@@ -3606,51 +3654,49 @@
             "titleField": "title",
             "fields": [
               "product",
-              "rating",
-              "customer"
+              "rating"
             ],
             "actions": true,
             "span": 6,
             "roles": "SUPPORT|@CATALOG",
-            "empty": "All caught up."
+            "empty": "Nothing to read."
           },
           {
-            "type": "table",
-            "title": "Lowest stock",
-            "entity": "ProductVariant",
-            "columns": [
-              "sku",
-              "name",
-              "stockOnHand",
-              "reorderPoint"
-            ],
-            "sort": "stockOnHand:asc",
-            "limit": 8,
-            "rowActions": {
-              "procedures": [
-                "receiveStock"
+            "type": "queue",
+            "title": "Returns to decide",
+            "entity": "ReturnRequest",
+            "filter": {
+              "state": [
+                "REQUESTED"
               ]
             },
+            "titleField": "rmaNumber",
+            "fields": [
+              "order",
+              "reason"
+            ],
+            "actions": true,
             "rowLink": {
-              "page": "admin-variant"
+              "page": "admin-return"
             },
             "span": 6,
-            "roles": "@CATALOG|FULFILLMENT"
+            "roles": "SUPPORT|ADMIN",
+            "empty": "No returns waiting."
           }
         ],
         "header": {
           "eyebrow": "Studio",
-          "subtitle": "Here's what's happening at NORDE today.",
+          "subtitle": "What needs a hand, and how the week is going.",
           "actions": [
             {
-              "label": "View orders",
-              "page": "admin-orders",
-              "icon": "ShoppingBag"
+              "label": "Packing table",
+              "page": "admin-fulfillment",
+              "icon": "PackageCheck"
             },
             {
-              "label": "Inventory",
+              "label": "Stock",
               "page": "admin-inventory",
-              "icon": "Boxes",
+              "icon": "Warehouse",
               "variant": "outline"
             }
           ]
@@ -3668,10 +3714,9 @@
             "entity": "Order",
             "columns": [
               "orderNumber",
-              "placedAt",
               "customer",
+              "placedAt",
               "state",
-              "paymentMethod",
               "totalCents"
             ],
             "tabs": [
@@ -3679,25 +3724,25 @@
                 "label": "All"
               },
               {
-                "label": "Awaiting payment",
+                "label": "Unpaid",
                 "state": [
                   "PENDING_PAYMENT"
                 ]
               },
               {
-                "label": "Paid",
+                "label": "To pack",
                 "state": [
                   "PAID"
                 ]
               },
               {
-                "label": "Processing",
+                "label": "Packing",
                 "state": [
                   "PROCESSING"
                 ]
               },
               {
-                "label": "Shipped",
+                "label": "On their way",
                 "state": [
                   "SHIPPED"
                 ]
@@ -3731,8 +3776,9 @@
           }
         ],
         "header": {
+          "eyebrow": "Studio",
           "icon": "ShoppingBag",
-          "subtitle": "Every order — filter by status or payment method."
+          "subtitle": "Every order, newest first — open one to pack it, ship it or refund it."
         }
       },
       {
@@ -3751,19 +3797,6 @@
         },
         "content": [
           {
-            "type": "progress",
-            "title": "Order progress",
-            "record": "order",
-            "workflow": "orderFulfillment",
-            "path": [
-              "PENDING_PAYMENT",
-              "PAID",
-              "PROCESSING",
-              "SHIPPED",
-              "DELIVERED"
-            ]
-          },
-          {
             "type": "record",
             "record": "order",
             "audience": "staff",
@@ -3780,7 +3813,7 @@
             "edit": true,
             "sections": [
               {
-                "title": "Customer",
+                "title": "Client",
                 "fields": [
                   "customer",
                   "paymentMethod",
@@ -3788,7 +3821,7 @@
                 ]
               },
               {
-                "title": "Ship to",
+                "title": "Deliver to",
                 "fields": [
                   "shipToName",
                   "shipToLine1",
@@ -3802,7 +3835,7 @@
                 ]
               },
               {
-                "title": "Totals",
+                "title": "Amounts",
                 "fields": [
                   "subtotalCents",
                   "couponCode",
@@ -3819,7 +3852,7 @@
           },
           {
             "type": "workflowActions",
-            "title": "Actions",
+            "title": "Next step",
             "record": "order",
             "workflow": "orderFulfillment",
             "procedures": [
@@ -3829,8 +3862,21 @@
             "span": 4
           },
           {
+            "type": "progress",
+            "title": "Where it is",
+            "record": "order",
+            "workflow": "orderFulfillment",
+            "path": [
+              "PENDING_PAYMENT",
+              "PAID",
+              "PROCESSING",
+              "SHIPPED",
+              "DELIVERED"
+            ]
+          },
+          {
             "type": "related",
-            "title": "Items",
+            "title": "Pieces",
             "record": "order",
             "include": "lines",
             "columns": [
@@ -3846,7 +3892,7 @@
           },
           {
             "type": "related",
-            "title": "Payments",
+            "title": "Payment",
             "record": "order",
             "include": "payments",
             "columns": [
@@ -3866,7 +3912,7 @@
           },
           {
             "type": "related",
-            "title": "Shipments",
+            "title": "Deliveries",
             "record": "order",
             "include": "shipments",
             "columns": [
@@ -3882,7 +3928,7 @@
               "transitions": true
             },
             "span": 6,
-            "empty": "No shipment yet."
+            "empty": "Not posted yet."
           },
           {
             "type": "related",
@@ -3903,7 +3949,7 @@
           },
           {
             "type": "timeline",
-            "title": "History",
+            "title": "Activity",
             "record": "order",
             "workflow": "orderFulfillment",
             "audience": "staff",
@@ -3912,19 +3958,20 @@
         ],
         "header": {
           "breadcrumbs": true,
-          "subtitle": "Placed {date:$page.order.placedAt}"
+          "subtitle": "Placed {date:$page.order.placedAt}",
+          "eyebrow": "Order"
         }
       },
       {
         "id": "admin-fulfillment",
         "surface": "admin",
         "path": "/admin/fulfillment",
-        "title": "Fulfillment work queue",
+        "title": "Packing table",
         "roles": "FULFILLMENT|ADMIN",
         "content": [
           {
             "type": "queue",
-            "title": "Paid — ready to process",
+            "title": "Paid — to pack",
             "entity": "Order",
             "filter": {
               "state": [
@@ -3943,11 +3990,11 @@
               "page": "admin-order"
             },
             "span": 6,
-            "empty": "Nothing to process."
+            "empty": "Nothing to pack."
           },
           {
             "type": "queue",
-            "title": "Cash on delivery — confirm",
+            "title": "Cash on delivery — to confirm",
             "entity": "Order",
             "filter": {
               "state": [
@@ -3970,11 +4017,11 @@
               "page": "admin-order"
             },
             "span": 6,
-            "empty": "No COD orders waiting."
+            "empty": "No cash orders waiting."
           },
           {
             "type": "queue",
-            "title": "Processing — needs a shipment",
+            "title": "Packing — needs a label",
             "entity": "Order",
             "filter": {
               "state": [
@@ -3994,11 +4041,11 @@
               "page": "admin-order"
             },
             "span": 6,
-            "empty": "Nothing to pack."
+            "empty": "Nothing on the bench."
           },
           {
             "type": "queue",
-            "title": "Shipments in progress",
+            "title": "On the road",
             "entity": "Shipment",
             "filter": {
               "state": [
@@ -4019,11 +4066,11 @@
               "page": "admin-shipment"
             },
             "span": 6,
-            "empty": "No shipments on the road."
+            "empty": "No parcels out."
           },
           {
             "type": "queue",
-            "title": "Approved returns — receive",
+            "title": "Coming back — to receive",
             "entity": "ReturnRequest",
             "filter": {
               "state": [
@@ -4042,19 +4089,20 @@
               "page": "admin-return"
             },
             "span": 6,
-            "empty": "No returns on the way back."
+            "empty": "Nothing on its way back."
           }
         ],
         "header": {
-          "icon": "PackageOpen",
-          "subtitle": "Everything that needs a hand today, in one place."
+          "eyebrow": "Studio",
+          "icon": "PackageCheck",
+          "subtitle": "Pay, pack, post: each stage of today’s parcels."
         }
       },
       {
         "id": "admin-shipments",
         "surface": "admin",
         "path": "/admin/shipments",
-        "title": "Shipments",
+        "title": "Deliveries",
         "roles": "@OPS",
         "content": [
           {
@@ -4074,7 +4122,7 @@
                 "label": "All"
               },
               {
-                "label": "Label created",
+                "label": "Labelled",
                 "state": [
                   "LABEL_CREATED"
                 ]
@@ -4113,8 +4161,9 @@
           }
         ],
         "header": {
+          "eyebrow": "Studio",
           "icon": "Truck",
-          "subtitle": "Labels, dispatches and deliveries."
+          "subtitle": "Parcels from label to doorstep."
         }
       },
       {
@@ -4132,18 +4181,6 @@
           }
         },
         "content": [
-          {
-            "type": "progress",
-            "title": "Delivery progress",
-            "record": "shipment",
-            "workflow": "shipmentTracking",
-            "path": [
-              "LABEL_CREATED",
-              "IN_TRANSIT",
-              "OUT_FOR_DELIVERY",
-              "DELIVERED"
-            ]
-          },
           {
             "type": "record",
             "record": "shipment",
@@ -4169,15 +4206,27 @@
           },
           {
             "type": "workflowActions",
-            "title": "Actions",
+            "title": "Next step",
             "record": "shipment",
             "workflow": "shipmentTracking",
             "audience": "staff",
             "span": 4
           },
           {
+            "type": "progress",
+            "title": "Where it is",
+            "record": "shipment",
+            "workflow": "shipmentTracking",
+            "path": [
+              "LABEL_CREATED",
+              "IN_TRANSIT",
+              "OUT_FOR_DELIVERY",
+              "DELIVERED"
+            ]
+          },
+          {
             "type": "timeline",
-            "title": "Tracking history",
+            "title": "Activity",
             "record": "shipment",
             "workflow": "shipmentTracking",
             "audience": "staff",
@@ -4185,7 +4234,8 @@
           }
         ],
         "header": {
-          "breadcrumbs": true
+          "breadcrumbs": true,
+          "eyebrow": "Delivery"
         }
       },
       {
@@ -4231,7 +4281,7 @@
                 ]
               },
               {
-                "label": "Refunded / voided",
+                "label": "Refunded or void",
                 "state": [
                   "REFUNDED",
                   "VOIDED"
@@ -4248,8 +4298,9 @@
           }
         ],
         "header": {
+          "eyebrow": "Studio",
           "icon": "CreditCard",
-          "subtitle": "Card and cash-on-delivery payments, attempts and refunds."
+          "subtitle": "Card and cash-on-delivery payments, retries and refunds."
         }
       },
       {
@@ -4267,16 +4318,6 @@
           }
         },
         "content": [
-          {
-            "type": "progress",
-            "title": "Payment progress",
-            "record": "payment",
-            "workflow": "paymentFlow",
-            "path": [
-              "PENDING",
-              "CAPTURED"
-            ]
-          },
           {
             "type": "record",
             "record": "payment",
@@ -4307,11 +4348,21 @@
           },
           {
             "type": "workflowActions",
-            "title": "Actions",
+            "title": "Next step",
             "record": "payment",
             "workflow": "paymentFlow",
             "audience": "staff",
             "span": 4
+          },
+          {
+            "type": "progress",
+            "title": "Where it is",
+            "record": "payment",
+            "workflow": "paymentFlow",
+            "path": [
+              "PENDING",
+              "CAPTURED"
+            ]
           },
           {
             "type": "related",
@@ -4328,7 +4379,7 @@
           },
           {
             "type": "timeline",
-            "title": "History",
+            "title": "Activity",
             "record": "payment",
             "workflow": "paymentFlow",
             "audience": "staff",
@@ -4336,7 +4387,8 @@
           }
         ],
         "header": {
-          "breadcrumbs": true
+          "breadcrumbs": true,
+          "eyebrow": "Payment"
         }
       },
       {
@@ -4403,8 +4455,9 @@
           }
         ],
         "header": {
-          "icon": "RotateCcw",
-          "subtitle": "Requests, inspections and refunds."
+          "eyebrow": "Studio",
+          "icon": "Undo2",
+          "subtitle": "From the request to the refund."
         }
       },
       {
@@ -4422,18 +4475,6 @@
           }
         },
         "content": [
-          {
-            "type": "progress",
-            "title": "Return progress",
-            "record": "rma",
-            "workflow": "returnFlow",
-            "path": [
-              "REQUESTED",
-              "APPROVED",
-              "RECEIVED",
-              "REFUNDED"
-            ]
-          },
           {
             "type": "record",
             "record": "rma",
@@ -4460,15 +4501,27 @@
           },
           {
             "type": "workflowActions",
-            "title": "Actions",
+            "title": "Next step",
             "record": "rma",
             "workflow": "returnFlow",
             "audience": "staff",
             "span": 4
           },
           {
+            "type": "progress",
+            "title": "Where it is",
+            "record": "rma",
+            "workflow": "returnFlow",
+            "path": [
+              "REQUESTED",
+              "APPROVED",
+              "RECEIVED",
+              "REFUNDED"
+            ]
+          },
+          {
             "type": "related",
-            "title": "Items",
+            "title": "Pieces",
             "record": "rma",
             "include": "lines",
             "columns": [
@@ -4493,7 +4546,7 @@
           },
           {
             "type": "timeline",
-            "title": "History",
+            "title": "Activity",
             "record": "rma",
             "workflow": "returnFlow",
             "audience": "staff",
@@ -4501,7 +4554,8 @@
           }
         ],
         "header": {
-          "breadcrumbs": true
+          "breadcrumbs": true,
+          "eyebrow": "Return"
         }
       },
       {
@@ -4540,7 +4594,7 @@
                 ]
               },
               {
-                "label": "Archived",
+                "label": "Retired",
                 "state": [
                   "ARCHIVED"
                 ]
@@ -4563,8 +4617,9 @@
           }
         ],
         "header": {
-          "icon": "Package",
-          "subtitle": "Your catalog — create, publish and archive products."
+          "eyebrow": "Studio",
+          "icon": "Boxes",
+          "subtitle": "Every piece in the collection — drafts, live and retired."
         }
       },
       {
@@ -4618,7 +4673,7 @@
           },
           {
             "type": "workflowActions",
-            "title": "Lifecycle",
+            "title": "Next step",
             "record": "product",
             "workflow": "productLifecycle",
             "audience": "staff",
@@ -4652,7 +4707,7 @@
           },
           {
             "type": "related",
-            "title": "Reviews",
+            "title": "What clients said",
             "record": "product",
             "entity": "ProductReview",
             "via": "product",
@@ -4670,7 +4725,7 @@
           },
           {
             "type": "timeline",
-            "title": "History",
+            "title": "Activity",
             "record": "product",
             "workflow": "productLifecycle",
             "audience": "staff",
@@ -4678,14 +4733,15 @@
           }
         ],
         "header": {
-          "breadcrumbs": true
+          "breadcrumbs": true,
+          "eyebrow": "Product"
         }
       },
       {
         "id": "admin-inventory",
         "surface": "admin",
         "path": "/admin/inventory",
-        "title": "Inventory",
+        "title": "Stock",
         "roles": "@CATALOG|FULFILLMENT",
         "content": [
           {
@@ -4717,8 +4773,9 @@
           }
         ],
         "header": {
-          "icon": "Boxes",
-          "subtitle": "Stock on hand by variant, lowest first."
+          "eyebrow": "Studio",
+          "icon": "Warehouse",
+          "subtitle": "What is on the shelf, lowest first."
         }
       },
       {
@@ -4763,7 +4820,7 @@
           },
           {
             "type": "procedureForm",
-            "title": "Receive stock",
+            "title": "Receive a delivery",
             "procedure": "receiveStock",
             "record": "variant",
             "submitLabel": "Receive",
@@ -4771,7 +4828,7 @@
           },
           {
             "type": "procedureForm",
-            "title": "Adjust stock",
+            "title": "Correct the count",
             "procedure": "adjustStock",
             "record": "variant",
             "submitLabel": "Adjust",
@@ -4780,7 +4837,7 @@
           },
           {
             "type": "related",
-            "title": "Stock movements",
+            "title": "Ledger",
             "record": "variant",
             "entity": "StockMovement",
             "via": "variant",
@@ -4795,14 +4852,15 @@
           }
         ],
         "header": {
-          "breadcrumbs": true
+          "breadcrumbs": true,
+          "eyebrow": "Stock"
         }
       },
       {
         "id": "admin-movements",
         "surface": "admin",
         "path": "/admin/stock-movements",
-        "title": "Stock movements",
+        "title": "Stock ledger",
         "roles": "@CATALOG|FULFILLMENT",
         "content": [
           {
@@ -4824,15 +4882,16 @@
           }
         ],
         "header": {
+          "eyebrow": "Studio",
           "icon": "ArrowLeftRight",
-          "subtitle": "The stock ledger: every receipt, sale, return and adjustment."
+          "subtitle": "Every unit in and out: receipts, sales, returns and counts."
         }
       },
       {
         "id": "admin-categories",
         "surface": "admin",
         "path": "/admin/categories",
-        "title": "Categories",
+        "title": "Collections",
         "roles": "@CATALOG",
         "content": [
           {
@@ -4846,15 +4905,16 @@
           }
         ],
         "header": {
+          "eyebrow": "Studio",
           "icon": "LayoutGrid",
-          "subtitle": "How the storefront is organised."
+          "subtitle": "The collections the shop is arranged by."
         }
       },
       {
         "id": "admin-brands",
         "surface": "admin",
         "path": "/admin/brands",
-        "title": "Brands",
+        "title": "Makers",
         "roles": "@CATALOG",
         "content": [
           {
@@ -4867,15 +4927,16 @@
           }
         ],
         "header": {
-          "icon": "Tag",
-          "subtitle": "Brands shown across the store."
+          "eyebrow": "Studio",
+          "icon": "Hammer",
+          "subtitle": "The workshops and studios behind each piece."
         }
       },
       {
         "id": "admin-coupons",
         "surface": "admin",
         "path": "/admin/coupons",
-        "title": "Coupons",
+        "title": "Offers",
         "roles": "@CATALOG|SUPPORT",
         "content": [
           {
@@ -4892,15 +4953,16 @@
           }
         ],
         "header": {
+          "eyebrow": "Studio",
           "icon": "TicketPercent",
-          "subtitle": "Discount codes, limits and schedules."
+          "subtitle": "Codes, limits and when they run."
         }
       },
       {
         "id": "admin-shipping",
         "surface": "admin",
         "path": "/admin/shipping-methods",
-        "title": "Shipping methods",
+        "title": "Delivery options",
         "roles": "ADMIN",
         "content": [
           {
@@ -4913,15 +4975,16 @@
           }
         ],
         "header": {
+          "eyebrow": "Studio",
           "icon": "Truck",
-          "subtitle": "Delivery options, prices and free-shipping thresholds."
+          "subtitle": "How parcels travel, what they cost, and when delivery is on us."
         }
       },
       {
         "id": "admin-customers",
         "surface": "admin",
         "path": "/admin/customers",
-        "title": "Customers",
+        "title": "Clients",
         "roles": "@OPS",
         "content": [
           {
@@ -4962,8 +5025,9 @@
           }
         ],
         "header": {
+          "eyebrow": "Studio",
           "icon": "Users",
-          "subtitle": "Everyone with a ShopCart account."
+          "subtitle": "Everyone with a NORDE account."
         }
       },
       {
@@ -5007,7 +5071,7 @@
           },
           {
             "type": "workflowActions",
-            "title": "Account",
+            "title": "Next step",
             "record": "customer",
             "workflow": "customerAccount",
             "audience": "staff",
@@ -5015,7 +5079,7 @@
           },
           {
             "type": "related",
-            "title": "Orders",
+            "title": "Their orders",
             "record": "customer",
             "entity": "Order",
             "via": "customer",
@@ -5031,7 +5095,7 @@
           },
           {
             "type": "related",
-            "title": "Addresses",
+            "title": "Their addresses",
             "record": "customer",
             "include": "addresses",
             "columns": [
@@ -5063,7 +5127,7 @@
           },
           {
             "type": "timeline",
-            "title": "Account history",
+            "title": "Activity",
             "record": "customer",
             "workflow": "customerAccount",
             "audience": "staff",
@@ -5071,7 +5135,8 @@
           }
         ],
         "header": {
-          "breadcrumbs": true
+          "breadcrumbs": true,
+          "eyebrow": "Client"
         }
       },
       {
@@ -5083,7 +5148,7 @@
         "content": [
           {
             "type": "queue",
-            "title": "Waiting for moderation",
+            "title": "To read",
             "entity": "ProductReview",
             "filter": {
               "state": [
@@ -5102,7 +5167,7 @@
           },
           {
             "type": "table",
-            "title": "All reviews",
+            "title": "Everything written",
             "entity": "ProductReview",
             "columns": [
               "title",
@@ -5136,15 +5201,16 @@
           }
         ],
         "header": {
+          "eyebrow": "Studio",
           "icon": "Star",
-          "subtitle": "Moderate what customers say about your products."
+          "subtitle": "What clients write, read before it is published."
         }
       },
       {
         "id": "admin-workflows",
         "surface": "admin",
         "path": "/admin/workflows",
-        "title": "Workflows",
+        "title": "How work flows",
         "roles": "ADMIN",
         "content": [
           {
@@ -5161,8 +5227,9 @@
           }
         ],
         "header": {
+          "eyebrow": "Studio",
           "icon": "Workflow",
-          "subtitle": "The live state machines behind every order, payment, shipment and return."
+          "subtitle": "Each order, payment, delivery and return moves through these steps."
         }
       },
       {
@@ -5177,30 +5244,32 @@
           }
         ],
         "header": {
+          "eyebrow": "Studio",
           "icon": "Database",
-          "subtitle": "Entities and relations generated from the manifest."
+          "subtitle": "The records behind the studio and how they connect."
         }
       },
       {
         "id": "admin-notifications",
         "surface": "admin",
         "path": "/admin/notifications",
-        "title": "Notifications",
+        "title": "Messages",
         "content": [
           {
             "type": "notifications"
           }
         ],
         "header": {
+          "eyebrow": "Studio",
           "icon": "Bell",
-          "subtitle": "Alerts for you and your team."
+          "subtitle": "Alerts for you and the team."
         }
       },
       {
         "id": "admin-staff",
         "surface": "admin",
         "path": "/admin/staff",
-        "title": "Staff accounts",
+        "title": "Team",
         "roles": "ADMIN",
         "content": [
           {
@@ -5208,8 +5277,9 @@
           }
         ],
         "header": {
-          "icon": "UserCog",
-          "subtitle": "Team members and what they can do."
+          "eyebrow": "Studio",
+          "icon": "UsersRound",
+          "subtitle": "Who works in the studio, and in which role."
         }
       }
     ],
@@ -5328,8 +5398,8 @@
           "icon": "ArrowLeftRight"
         },
         "ShippingMethod": {
-          "name": "Shipping method",
-          "plural": "Shipping methods",
+          "name": "Delivery option",
+          "plural": "Delivery options",
           "icon": "Truck"
         },
         "ReturnRequest": {
@@ -5353,14 +5423,14 @@
           "icon": "Star"
         },
         "Category": {
-          "name": "Category",
-          "plural": "Categories",
+          "name": "Collection",
+          "plural": "Collections",
           "icon": "LayoutGrid"
         },
         "Brand": {
-          "name": "Brand",
-          "plural": "Brands",
-          "icon": "Tag"
+          "name": "Maker",
+          "plural": "Makers",
+          "icon": "Hammer"
         },
         "Product": {
           "name": "Product",
@@ -5373,13 +5443,13 @@
           "icon": "Image"
         },
         "Coupon": {
-          "name": "Coupon",
-          "plural": "Coupons",
+          "name": "Offer",
+          "plural": "Offers",
           "icon": "TicketPercent"
         },
         "Customer": {
-          "name": "Customer",
-          "plural": "Customers",
+          "name": "Client",
+          "plural": "Clients",
           "icon": "Users"
         },
         "Address": {
@@ -5403,8 +5473,8 @@
           "icon": "Undo2"
         },
         "Shipment": {
-          "name": "Shipment",
-          "plural": "Shipments",
+          "name": "Delivery",
+          "plural": "Deliveries",
           "icon": "Truck"
         }
       },
@@ -5781,7 +5851,17 @@
         "ProductImage.url": "Photo",
         "Product.fromCompareAtCents": "Was",
         "Address.line1": "Address line 1",
-        "Address.line2": "Address line 2"
+        "Address.line2": "Address line 2",
+        "Product.category": "Collection",
+        "Product.brand": "Maker",
+        "Address.customer": "Client",
+        "Order.customer": "Client",
+        "Order.shippingMethod": "Delivery option",
+        "Order.coupon": "Offer",
+        "Payment.customer": "Client",
+        "ReturnRequest.customer": "Client",
+        "ProductReview.customer": "Client",
+        "Order.couponCode": "Offer code"
       },
       "formats": {
         "Product.ratingAvg": {
@@ -5883,11 +5963,79 @@
         "align": "center"
       },
       "console": {
+        "nav": "topbar",
         "sidebar": "dark"
       },
       "account": {
         "nav": "tabs"
       }
+    },
+    "text": {
+      "auth.demo.title": "Explore as a guest",
+      "auth.signIn.title": "Good to see you",
+      "auth.signIn.subtitle": "Sign in to your {brand} account.",
+      "auth.signIn.noAccount": "First time at {brand}?",
+      "auth.signIn.registerLink": "Join",
+      "auth.register.title": "Join {brand}",
+      "auth.register.subtitle": "An account keeps your orders and returns in one place.",
+      "auth.register.submit": "Join {brand}",
+      "shell.cart": {
+        "one": "Bag ({n} piece)",
+        "other": "Bag ({n} pieces)"
+      },
+      "cart.title": "Your bag",
+      "cart.empty.text": "Nothing in it yet — take your time.",
+      "cart.empty.cta": "Explore the collection",
+      "cart.items": {
+        "one": "{n} piece",
+        "other": "{n} pieces"
+      },
+      "cart.continue": "Continue browsing",
+      "cart.line.unavailable": "A piece in your bag is no longer available.",
+      "cart.checkout": "Proceed to checkout",
+      "cart.signInToCheckout": "Sign in to check out",
+      "cart.secure": "Encrypted, secure checkout",
+      "cart.shippingAndTax": "Delivery & tax",
+      "cart.freeShipping.remaining": "{amount} more for complimentary delivery",
+      "cart.freeShipping.unlocked": "Delivery is on us",
+      "productDetail.add": "Add to bag",
+      "productDetail.added": {
+        "other": "Added to your bag — {product}"
+      },
+      "productDetail.viewCart": "View bag",
+      "productDetail.description": "The piece",
+      "productGrid.count": {
+        "one": "{n} piece",
+        "other": "{n} pieces"
+      },
+      "productGrid.empty.title": "Nothing matches",
+      "productGrid.empty.text": "Try fewer words, or another collection.",
+      "productGrid.new": "New in",
+      "categoryTiles.shopNow": "Explore",
+      "reviews.title": "Notes from clients",
+      "reviews.empty.title": "No notes yet",
+      "reviews.empty.text": "Own this piece? Tell others how it lives with you.",
+      "reviews.signIn": "Sign in to write a note",
+      "reviews.anonymous": "A client",
+      "reviews.verified": "Owns this piece",
+      "checkout.empty.title": "Your bag is empty",
+      "checkout.backToCart": "Back to your bag",
+      "checkout.changeSomething": "Want to change something?",
+      "order.summary": "Your order",
+      "order.shipping": "Delivery",
+      "order.shippingPending": "Choose how it travels",
+      "payment.title": "Pay by card",
+      "payment.later": "I will pay later",
+      "notifications.title": "Messages",
+      "notifications.empty": "No messages — all quiet.",
+      "notifications.markAllRead": "Mark all as read",
+      "shell.viewSite": "Open the shop",
+      "timeline.title": "Activity",
+      "diagram.steps": "Each step",
+      "staff.empty": "No one on the team yet.",
+      "page.notFound.title": "This page has moved on",
+      "page.notFound.text": "Perhaps it was sold, or never existed. The collection is still here.",
+      "page.goHome": "Back to the shop"
     }
   }
 }

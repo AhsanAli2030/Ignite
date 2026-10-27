@@ -78,6 +78,12 @@ export function readPath(obj: any, path: string): any {
   return cur;
 }
 
+/** The home page of the public storefront surface (else `/`): where "Go home" and the 404 page lead. */
+export function publicHome(): string {
+  const s = Object.values(SPEC.surfaces).find((x) => x.access === 'public' && x.layout === 'storefront');
+  return s ? pathFor(s.home) : '/';
+}
+
 /** Where a signed-in user with these roles lands. */
 export function landingFor(roles: readonly string[]): string {
   for (const rule of SPEC.auth.landing) {

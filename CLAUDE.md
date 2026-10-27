@@ -13,9 +13,15 @@
 - **A spec in, an app out.** A complete app (DB + API + web + demo data) is generated from
   `specs/<app>/<app>.manifest.json` plus `specs/<app>/workflows/*.workflow.json`:
   `bun run app:check|app:create|app:gen|app:test <app>`.
-- **Docs.** The format reference is `docs/app-spec/FORMAT.md`. The reference spec is `specs/shopcart/`
-  (ShopCart). The minimal example is `specs/booking/`. `specs/norde/` is ShopCart's backend and
-  workflows with a different frontend manifest (its own `design`, §4.7). Output goes to `gen-projects/<app>`.
+- **Docs.** The format reference is `docs/app-spec/FORMAT.md`; how the generator works and every template
+  it reuses is `docs/app-spec/GENERATOR.md`; the UI's words (`frontend.text` keys) are `docs/app-spec/TEXT.md`;
+  a step-by-step walkthrough of one app from spec to running code is `docs/app-spec/PROCESS.md`.
+  The reference spec is `specs/shopcart/` (ShopCart). The minimal example is `specs/booking/`.
+  `specs/norde/` is ShopCart's backend and workflows with its own frontend manifest (design, screens,
+  menus, wording). `specs/volt/` (VOLT, a fitness studio) has its own backend and writes every screen as a **view**:
+  the markup is in the manifest and compiles to the app's own code (FORMAT.md §4.9). So do
+  `specs/{ember,afterglow,foundry,fluff,atlas}`: five more businesses, each with its own look and flows.
+  Output goes to `gen-projects/<app>`.
 - **Fix the source, not the output.** Fix generated-app bugs in `tools/modctl/src/app/**` or
   `tools/modctl/runtime/**` (or in the spec), then `app:gen`. Never hand-edit `[gen]` files.
 

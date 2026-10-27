@@ -203,6 +203,8 @@ export interface EmitFile {
    * a module is removed nor differs between defs.
    */
   shared?: boolean;
+  /** App mode: the repo path of the reused template a shared file is copied from (shown in its banner). */
+  source?: string;
 }
 
 // ---------------------------------------------------------------------------

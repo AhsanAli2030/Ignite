@@ -1,5 +1,6 @@
 import { SPEC, readPath } from './spec';
 import type { FieldSpec, StateLabel, Tone } from './types';
+import { t, tn } from './text';
 
 const money = new Intl.NumberFormat(SPEC.app.locale, { style: 'currency', currency: SPEC.app.currency });
 
@@ -26,12 +27,12 @@ export function timeAgo(v: unknown): string {
   if (!v) return '';
   const ms = Date.now() - new Date(String(v)).getTime();
   const m = Math.round(ms / 60_000);
-  if (Math.abs(m) < 1) return 'just now';
-  if (Math.abs(m) < 60) return m > 0 ? `${m} min ago` : `in ${-m} min`;
+  if (Math.abs(m) < 1) return t('time.justNow');
+  if (Math.abs(m) < 60) return m > 0 ? tn('time.minutesAgo', m) : tn('time.inMinutes', -m);
   const h = Math.round(m / 60);
-  if (Math.abs(h) < 24) return h > 0 ? `${h} h ago` : `in ${-h} h`;
+  if (Math.abs(h) < 24) return h > 0 ? tn('time.hoursAgo', h) : tn('time.inHours', -h);
   const d = Math.round(h / 24);
-  if (Math.abs(d) < 30) return d > 0 ? `${d} d ago` : `in ${-d} d`;
+  if (Math.abs(d) < 30) return d > 0 ? tn('time.daysAgo', d) : tn('time.inDays', -d);
   return formatDate(v);
 }
 
@@ -77,9 +78,9 @@ export function ratingScale(entity: string, field: string): number | undefined {
 }
 
 export function fieldLabel(f: FieldSpec | undefined, name: string): string {
-  if (name === 'state') return 'Status';
-  if (name === 'createdAt') return 'Created';
-  if (name === 'updatedAt') return 'Updated';
+  if (name === 'state') return t('field.state');
+  if (name === 'createdAt') return t('field.createdAt');
+  if (name === 'updatedAt') return t('field.updatedAt');
   return f?.label ?? humanize(name);
 }
 

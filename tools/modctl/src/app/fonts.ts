@@ -6,7 +6,7 @@
 export interface FontDef {
   google: string;
   weight?: string[];
-  generic: 'sans-serif' | 'serif';
+  generic: 'sans-serif' | 'serif' | 'monospace' | 'cursive';
 }
 
 export const FONTS = {
@@ -22,6 +22,24 @@ export const FONTS = {
   'work-sans': { google: 'Work_Sans', generic: 'sans-serif' },
   'space-grotesk': { google: 'Space_Grotesk', generic: 'sans-serif' },
   outfit: { google: 'Outfit', generic: 'sans-serif' },
+  archivo: { google: 'Archivo', generic: 'sans-serif' },
+  sora: { google: 'Sora', generic: 'sans-serif' },
+  figtree: { google: 'Figtree', generic: 'sans-serif' },
+  rubik: { google: 'Rubik', generic: 'sans-serif' },
+  // rounded
+  fredoka: { google: 'Fredoka', generic: 'sans-serif' },
+  nunito: { google: 'Nunito', generic: 'sans-serif' },
+  baloo: { google: 'Baloo_2', generic: 'sans-serif' },
+  // display
+  syne: { google: 'Syne', generic: 'sans-serif' },
+  unbounded: { google: 'Unbounded', generic: 'sans-serif' },
+  bricolage: { google: 'Bricolage_Grotesque', generic: 'sans-serif' },
+  righteous: { google: 'Righteous', weight: ['400'], generic: 'sans-serif' },
+  // condensed display
+  anton: { google: 'Anton', weight: ['400'], generic: 'sans-serif' },
+  bebas: { google: 'Bebas_Neue', weight: ['400'], generic: 'sans-serif' },
+  oswald: { google: 'Oswald', generic: 'sans-serif' },
+  'barlow-condensed': { google: 'Barlow_Condensed', weight: ['400', '500', '600', '700', '800'], generic: 'sans-serif' },
   // serif
   'serif-display': { google: 'Fraunces', generic: 'serif' },
   fraunces: { google: 'Fraunces', generic: 'serif' },
@@ -31,6 +49,18 @@ export const FONTS = {
   'dm-serif': { google: 'DM_Serif_Display', weight: ['400'], generic: 'serif' },
   'libre-baskerville': { google: 'Libre_Baskerville', weight: ['400', '700'], generic: 'serif' },
   bodoni: { google: 'Bodoni_Moda', generic: 'serif' },
+  'instrument-serif': { google: 'Instrument_Serif', weight: ['400'], generic: 'serif' },
+  'young-serif': { google: 'Young_Serif', weight: ['400'], generic: 'serif' },
+  gloock: { google: 'Gloock', weight: ['400'], generic: 'serif' },
+  shrikhand: { google: 'Shrikhand', weight: ['400'], generic: 'serif' },
+  // monospace
+  'jetbrains-mono': { google: 'JetBrains_Mono', generic: 'monospace' },
+  'ibm-plex-mono': { google: 'IBM_Plex_Mono', weight: ['400', '500', '600', '700'], generic: 'monospace' },
+  'space-mono': { google: 'Space_Mono', weight: ['400', '700'], generic: 'monospace' },
+  'dm-mono': { google: 'DM_Mono', weight: ['300', '400', '500'], generic: 'monospace' },
+  // script
+  caveat: { google: 'Caveat', generic: 'cursive' },
+  pacifico: { google: 'Pacifico', weight: ['400'], generic: 'cursive' },
 } satisfies Record<string, FontDef>;
 
 export type FontKey = keyof typeof FONTS;

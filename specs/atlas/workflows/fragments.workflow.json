@@ -1,0 +1,49 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "fragments",
+  "fragments": {
+    "recountSeats": [
+      {
+        "aggregate": {
+          "entity": "Departure",
+          "id": "$row.departure",
+          "set": {
+            "seatsSold": {
+              "fn": "sum",
+              "of": "Booking.travellers",
+              "via": "departure",
+              "where": {
+                "state": [
+                  "DEPOSIT_PAID",
+                  "PAID_IN_FULL",
+                  "TRAVELLED"
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "find": "Departure",
+        "id": "$row.departure",
+        "as": "dep"
+      },
+      {
+        "set": {
+          "seatsLeft": {
+            "max": [
+              0,
+              {
+                "sub": [
+                  "$dep.seatsTotal",
+                  "$dep.seatsSold"
+                ]
+              }
+            ]
+          }
+        },
+        "on": "$dep"
+      }
+    ]
+  }
+}

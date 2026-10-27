@@ -62,7 +62,7 @@ export const SOCIAL: Record<string, { label: string; Icon: Glyph }> = {
   },
 };
 
-/** Card-network / wallet badge: a small neutral tile with the method's name. */
+/** Card-network / wallet badge: a small neutral tile with the method's name (trademarks: text-lint-ignore). */
 export function PaymentBadge({ method }: { method: string }) {
   const base = 'inline-flex h-7 min-w-11 items-center justify-center rounded-md border border-border bg-card px-2 text-[10px] font-bold tracking-tight shadow-[0_1px_0_rgba(16,24,40,0.04)]';
   switch (method) {

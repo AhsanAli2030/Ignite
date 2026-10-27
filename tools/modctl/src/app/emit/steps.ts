@@ -79,15 +79,21 @@ const ACCEPTS: Record<string, string[]> = {
   relation: ['id'],
 };
 
+/** The values an expression can end up as: itself, or each branch of an `{ if, then, else }`. */
+const leaves = (x: Expr): Expr[] => (x !== null && typeof x === 'object' && 'if' in x ? [...leaves(x.then), ...leaves(x.else)] : [x]);
+
 function checkAssign(f: FieldModel, expr: Expr, b: Binding, scope: Scope, where: string): void {
-  if (expr === null) {
-    if (!f.optional) scope.d.error(where, `"${f.name}" is required — it can't be set to null`);
-    return;
+  for (const x of leaves(expr)) {
+    if (x === null && !f.optional) {
+      scope.d.error(where, `"${f.name}" is required — it can't be set to null`);
+      return;
+    }
+    if (f.type === 'enum' && typeof x === 'string' && !x.startsWith('$') && !f.values!.includes(x)) {
+      scope.d.error(where, `"${x}" is not a ${f.name} value (${f.values!.join(', ')})${suggest(x, f.values!)}`);
+      return;
+    }
   }
-  if (f.type === 'enum' && typeof expr === 'string' && !expr.startsWith('$') && !f.values!.includes(expr)) {
-    scope.d.error(where, `"${expr}" is not a ${f.name} value (${f.values!.join(', ')})${suggest(expr, f.values!)}`);
-    return;
-  }
+  if (expr === null) return;
   const want = f.type === 'relation' ? `a ${f.target} id` : f.type;
   if (b.ty.k === 'row') {
     scope.d.error(where, `"${f.name}" needs ${want}, not a whole record — use its ".id"`);

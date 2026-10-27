@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { ArrowDown, ArrowUp, Bell, CheckCheck, ChevronLeft, ChevronRight, CircleCheck, CircleDot, History, Lock, Pencil, Plus, Search, Trash2, Zap } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUp, Bell, CheckCheck, ChevronLeft, ChevronRight, CircleCheck, CircleDot, History, Lock, Pencil, Plus, Search, ShieldCheck, Trash2, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -15,16 +15,16 @@ import { DonutChart } from '@/components/charts/donut-chart';
 import { BarList } from '@/components/charts/bar-list';
 import { WorkflowDiagram } from '@/components/workflow/workflow-diagram';
 import { ErdDiagram } from '@/components/erd/erd-diagram';
-import { UsersTable } from '@/components/admin/users-table';
 import { cn } from '@/lib/utils';
 import { ActionButtons, rowActions, RowActionsMenu, useActionRunner, useRecordActions, fromProcedure } from './actions';
-import { api, errorMessage } from './api';
-import { enumLabel, fieldLabel, formatDateTime, formatMoney, interpolate, recordLabel, stateLabel, timeAgo, humanize, TONE_CHIP } from './format';
+import { api, errorMessage, type StaffUser } from './api';
+import { enumLabel, fieldLabel, formatDate, formatDateTime, formatMoney, interpolate, recordLabel, stateLabel, timeAgo, humanize, TONE_CHIP } from './format';
 import { EntityForm, EntityFormDialog } from './forms';
 import { controlFromInput, FieldInput, initialValue, missingRequired, RelationSelect } from './inputs';
-import { entity as entityOf, hasAny, linkFor, readPath, recordEntity, SPEC } from './spec';
-import type { BlockSpec, EntitySpec, PageCtx } from './types';
+import { entity as entityOf, hasAny, linkFor, readPath, recordEntity, roleLabel, SPEC } from './spec';
+import type { BlockSpec, EffectSpec, EntitySpec, PageCtx, TransitionSpec } from './types';
 import { Avatar, EmptyNote, FieldValue, Icon, ImageBox, Panel, QueryState, Spinner, StateBadge, ToneBadge, useRoles } from './ui';
+import { t, tn } from './text';
 
 export interface BlockProps {
   block: BlockSpec;
@@ -91,12 +91,12 @@ export function EntityTable(o: TableOpts) {
     const t = setTimeout(() => setDq(q), 300);
     return () => clearTimeout(t);
   }, [q]);
-  const t = o.tabs?.[tab];
+  const activeTab = o.tabs?.[tab];
   const limit = o.limit ?? o.pageSize ?? 20;
   const params: Record<string, unknown> = {
     ...o.baseParams,
-    ...(t?.state ? { state: t.state.join(',') } : {}),
-    ...filterParams(e, t?.where, o.ctx),
+    ...(activeTab?.state ? { state: activeTab.state.join(',') } : {}),
+    ...filterParams(e, activeTab?.where, o.ctx),
     ...(dq ? { q: dq } : {}),
     ...facetValues,
     sort,
@@ -118,10 +118,10 @@ export function EntityTable(o: TableOpts) {
     setPage(1);
   };
   const remove = async (row: any) => {
-    if (!window.confirm(`Delete this ${e.label.toLowerCase()}?`)) return;
+    if (!window.confirm(t('record.confirmDelete', { entity: e.label }))) return;
     try {
       await api.remove(e.name, row.id);
-      toast.success(`${e.label} deleted`);
+      toast.success(t('record.deleted', { entity: e.label }));
       await qc.invalidateQueries();
     } catch (err) {
       toast.error(errorMessage(err));
@@ -147,7 +147,7 @@ export function EntityTable(o: TableOpts) {
       {o.search && e.search && (
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={q} onChange={(ev) => (setQ(ev.target.value), setPage(1))} placeholder={`Search ${e.plural.toLowerCase()}…`} className="h-9 w-56 rounded-lg pl-9" aria-label={`Search ${e.plural.toLowerCase()}`} />
+          <Input value={q} onChange={(ev) => (setQ(ev.target.value), setPage(1))} placeholder={t('table.search.placeholder', { entities: e.plural })} className="h-9 w-56 rounded-lg pl-9" aria-label={t('table.search.label', { entities: e.plural })} />
         </div>
       )}
       {(o.facets ?? []).map((name) => {
@@ -172,10 +172,10 @@ export function EntityTable(o: TableOpts) {
               <SelectValue placeholder={f.label} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="__all__">{f.type === 'boolean' ? `${f.label}: any` : `All ${plural(f.label)}`}</SelectItem>
+              <SelectItem value="__all__">{f.type === 'boolean' ? t('table.facet.any', { field: f.label }) : t('table.facet.all', { fields: plural(f.label) })}</SelectItem>
               {values.map((v) => (
                 <SelectItem key={v} value={v}>
-                  {f.type === 'boolean' ? `${f.label}: ${v === 'true' ? 'yes' : 'no'}` : enumLabel(e.name, name, v).text}
+                  {f.type === 'boolean' ? t(v === 'true' ? 'table.facet.yes' : 'table.facet.no', { field: f.label }) : enumLabel(e.name, name, v).text}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -184,7 +184,7 @@ export function EntityTable(o: TableOpts) {
       })}
       {canCreate && (
         <Button size="sm" className="h-9 rounded-lg" onClick={() => setCreating(true)}>
-          <Plus className="mr-1.5 h-4 w-4" /> New {e.label.toLowerCase()}
+          <Plus className="mr-1.5 h-4 w-4" /> {t('record.new', { entity: e.label })}
         </Button>
       )}
     </div>
@@ -217,7 +217,7 @@ export function EntityTable(o: TableOpts) {
       <QueryState query={query}>
         {rows.length === 0 ? (
           <div className="p-5">
-            <EmptyNote icon={SPEC.labels.entities[e.name]?.icon}>{o.empty ?? `No ${e.plural.toLowerCase()} yet.`}</EmptyNote>
+            <EmptyNote icon={SPEC.labels.entities[e.name]?.icon}>{o.empty ?? t('table.empty', { entities: e.plural })}</EmptyNote>
           </div>
         ) : (
           <div className="mt-3 overflow-x-auto">
@@ -259,12 +259,12 @@ export function EntityTable(o: TableOpts) {
                         <TableCell onClick={(ev) => ev.stopPropagation()} className="pr-5 text-right">
                           <div className="flex items-center justify-end gap-1">
                             {canEdit && (
-                              <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Edit" onClick={() => setEditing(row)}>
+                              <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={t('common.edit')} onClick={() => setEditing(row)}>
                                 <Pencil className="h-3.5 w-3.5" />
                               </Button>
                             )}
                             {canRemove && (
-                              <Button size="icon" variant="ghost" className="h-8 w-8 text-danger" aria-label="Delete" onClick={() => remove(row)}>
+                              <Button size="icon" variant="ghost" className="h-8 w-8 text-danger" aria-label={t('common.delete')} onClick={() => remove(row)}>
                                 <Trash2 className="h-3.5 w-3.5" />
                               </Button>
                             )}
@@ -282,14 +282,14 @@ export function EntityTable(o: TableOpts) {
         {!o.limit && total > limit && (
           <div className="flex items-center justify-between border-t border-border/70 px-5 py-3 text-xs text-muted-foreground">
             <span>
-              Showing {(page - 1) * limit + 1}–{Math.min(page * limit, total)} of {total}
+              {t('table.showing', { from: (page - 1) * limit + 1, to: Math.min(page * limit, total), total })}
             </span>
             <div className="flex gap-1.5">
-              <Button size="sm" variant="outline" className="h-8 rounded-lg" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} aria-label="Previous page">
-                <ChevronLeft className="h-4 w-4" /> Prev
+              <Button size="sm" variant="outline" className="h-8 rounded-lg" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} aria-label={t('table.prevPage')}>
+                <ChevronLeft className="h-4 w-4" /> {t('table.prev')}
               </Button>
-              <Button size="sm" variant="outline" className="h-8 rounded-lg" disabled={page >= pages} onClick={() => setPage((p) => p + 1)} aria-label="Next page">
-                Next <ChevronRight className="h-4 w-4" />
+              <Button size="sm" variant="outline" className="h-8 rounded-lg" disabled={page >= pages} onClick={() => setPage((p) => p + 1)} aria-label={t('table.nextPage')}>
+                {t('table.next')} <ChevronRight className="h-4 w-4" />
               </Button>
             </div>
           </div>
@@ -364,10 +364,10 @@ export function CardsBlock({ block, ctx }: BlockProps) {
   const canRemove = block.remove && hasAny(roles, e.access.delete);
   const rows = query.data?.data ?? [];
   const remove = async (row: any) => {
-    if (!window.confirm(`Delete this ${e.label.toLowerCase()}?`)) return;
+    if (!window.confirm(t('record.confirmDelete', { entity: e.label }))) return;
     try {
       await api.remove(e.name, row.id);
-      toast.success(`${e.label} deleted`);
+      toast.success(t('record.deleted', { entity: e.label }));
       await qc.invalidateQueries();
     } catch (err) {
       toast.error(errorMessage(err));
@@ -379,7 +379,7 @@ export function CardsBlock({ block, ctx }: BlockProps) {
       actions={
         canCreate ? (
           <Button size="sm" onClick={() => setCreating(true)}>
-            <Plus className="mr-1.5 h-4 w-4" /> New {e.label.toLowerCase()}
+            <Plus className="mr-1.5 h-4 w-4" /> {t('record.new', { entity: e.label })}
           </Button>
         ) : undefined
       }
@@ -387,7 +387,7 @@ export function CardsBlock({ block, ctx }: BlockProps) {
     >
       <QueryState query={query}>
         {rows.length === 0 ? (
-          <EmptyNote icon={SPEC.labels.entities[e.name]?.icon}>{block.empty ?? `No ${e.plural.toLowerCase()} yet.`}</EmptyNote>
+          <EmptyNote icon={SPEC.labels.entities[e.name]?.icon}>{block.empty ?? t('table.empty', { entities: e.plural })}</EmptyNote>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {rows.map((row: any) => {
@@ -432,12 +432,12 @@ export function CardsBlock({ block, ctx }: BlockProps) {
                     <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-border/70 pt-3">
                       {canEdit && (
                         <Button size="sm" variant="outline" className="rounded-lg" onClick={() => setEditing(row)}>
-                          <Pencil className="mr-1.5 h-3.5 w-3.5" /> Edit
+                          <Pencil className="mr-1.5 h-3.5 w-3.5" /> {t('common.edit')}
                         </Button>
                       )}
                       {canRemove && (
                         <Button size="sm" variant="ghost" className="text-danger" onClick={() => remove(row)}>
-                          <Trash2 className="mr-1.5 h-3.5 w-3.5" /> Delete
+                          <Trash2 className="mr-1.5 h-3.5 w-3.5" /> {t('common.delete')}
                         </Button>
                       )}
                       <ActionButtons actions={acts} row={row} runner={runner} />
@@ -478,7 +478,7 @@ export function RecordBlock({ block, ctx }: BlockProps) {
           {header?.state && e.workflow && <StateBadge workflow={e.workflow} state={row.state} audience={ctx.audience} />}
           {canEdit && (
             <Button size="sm" variant="outline" className="rounded-lg" onClick={() => setEditing(true)}>
-              <Pencil className="mr-1.5 h-3.5 w-3.5" /> Edit
+              <Pencil className="mr-1.5 h-3.5 w-3.5" /> {t('common.edit')}
             </Button>
           )}
         </>
@@ -555,7 +555,7 @@ export function RelatedBlock({ block, ctx }: BlockProps) {
     <Panel title={block.title} bodyClassName="p-0">
       {rows.length === 0 ? (
         <div className="p-5">
-          <EmptyNote icon={SPEC.labels.entities[child.name]?.icon}>{block.empty ?? 'Nothing here yet.'}</EmptyNote>
+          <EmptyNote icon={SPEC.labels.entities[child.name]?.icon}>{block.empty ?? t('related.empty')}</EmptyNote>
         </div>
       ) : (
         // Flush in the card, styled like EntityTable's rows.
@@ -604,7 +604,7 @@ export function FormBlock({ block, ctx }: BlockProps) {
   const router = useRouter();
   const record = block.mode === 'edit' && block.record ? ctx.records[block.record] : undefined;
   return (
-    <Panel title={block.title ?? (record ? `Edit ${e.label.toLowerCase()}` : `New ${e.label.toLowerCase()}`)}>
+    <Panel title={block.title ?? (record ? t('record.edit', { entity: e.label }) : t('record.new', { entity: e.label }))}>
       <EntityForm
         entity={e}
         record={record}
@@ -645,7 +645,7 @@ export function KpiBlock({ block }: BlockProps) {
   const delta = prev !== undefined && prev > 0 ? Math.round(((v - prev) / prev) * 100) : prev === 0 && v > 0 ? 100 : undefined;
   const href = block.link ? linkFor({ page: block.link }, null) : undefined;
   const tone = (block.tone ?? 'primary') as keyof typeof TONE_CHIP;
-  const period = block.period && block.period !== 'all' ? (block.period === 'today' ? 'Today' : `Last ${block.period.replace('d', ' days')}`) : 'All time';
+  const period = block.period && block.period !== 'all' ? (block.period === 'today' ? t('kpi.today') : tn('kpi.lastDays', parseInt(block.period, 10))) : t('kpi.allTime');
   const body = (
     <div className={cn('group h-full rounded-2xl border border-border/70 bg-card p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition-all', href && 'hover:-translate-y-0.5 hover:shadow-[0_14px_34px_-22px_rgba(16,24,40,0.4)]')}>
       <div className="flex items-start justify-between gap-3">
@@ -665,7 +665,7 @@ export function KpiBlock({ block }: BlockProps) {
             {delta >= 0 ? '↑' : '↓'} {Math.abs(delta)}%
           </span>
         )}
-        <span>{delta !== undefined ? `vs previous · ${period.toLowerCase()}` : period}</span>
+        <span>{delta !== undefined ? t('kpi.vsPrevious', { period }) : period}</span>
       </p>
     </div>
   );
@@ -698,9 +698,9 @@ export function ChartBlock({ block, ctx }: BlockProps) {
     <Panel title={block.title}>
       <QueryState query={q}>
         {entries.length === 0 ? (
-          <EmptyNote>No data for this period.</EmptyNote>
+          <EmptyNote>{t('chart.empty')}</EmptyNote>
         ) : donut ? (
-          <DonutChart segments={entries.map(([k, n]) => ({ label: label(k), value: n, color: CHART_COLORS[keys.indexOf(k)] }))} centerValue={total} centerLabel="total" />
+          <DonutChart segments={entries.map(([k, n]) => ({ label: label(k), value: n, color: CHART_COLORS[keys.indexOf(k)] }))} centerValue={total} centerLabel={t('chart.total')} />
         ) : (
           <BarList data={entries.map(([k, n]) => ({ label: label(k), value: n, hint: `${Math.round((n / total) * 100)}%` }))} />
         )}
@@ -743,13 +743,13 @@ export function QueueBlock({ block, ctx }: BlockProps) {
     <Panel
       title={block.title}
       icon={SPEC.labels.entities[e.name]?.icon}
-      actions={q.data && q.data.total > 0 ? <span className="rounded-full bg-primary-soft px-2.5 py-0.5 text-xs font-semibold text-primary tabular-nums">{q.data.total} waiting</span> : undefined}
+      actions={q.data && q.data.total > 0 ? <span className="rounded-full bg-primary-soft px-2.5 py-0.5 text-xs font-semibold text-primary tabular-nums">{tn('queue.waiting', q.data.total)}</span> : undefined}
       bodyClassName="px-3 py-2"
     >
       <QueryState query={q}>
         {rows.length === 0 ? (
           <div className="p-2">
-            <EmptyNote icon="CircleCheck">{block.empty ?? 'Nothing waiting.'}</EmptyNote>
+            <EmptyNote icon="CircleCheck">{block.empty ?? t('queue.empty')}</EmptyNote>
           </div>
         ) : (
           <ul className="divide-y divide-border/60">
@@ -826,7 +826,7 @@ export function DiagramBlock({ block }: BlockProps) {
     transitions: wf.transitions.map((t) => ({ action: t.action, from: t.from, to: t.to, roles: t.roles.length ? t.roles : ['SYSTEM'] })),
   };
   return (
-    <Panel title={block.title ?? 'Workflows'}>
+    <Panel title={block.title ?? t('diagram.title')}>
       {block.workflows.length > 1 && (
         <Tabs value={current} onValueChange={setCurrent} className="mb-3">
           <TabsList className="flex h-auto flex-wrap justify-start">
@@ -841,13 +841,93 @@ export function DiagramBlock({ block }: BlockProps) {
       <div className="h-[560px] overflow-hidden rounded-lg border border-border">
         <WorkflowDiagram key={wf.name} machine={machine} moduleName={SPEC.app.name} counts={q.data?.by?.state} />
       </div>
+      <h3 className="mb-3 mt-6 text-sm font-semibold">{t('diagram.steps')}</h3>
+      <ul className="grid gap-3 md:grid-cols-2">
+        {wf.transitions.map((tr) => (
+          <TransitionCard key={tr.action} workflow={wf.name} tr={tr} />
+        ))}
+      </ul>
     </Panel>
+  );
+}
+
+function effectText(x: EffectSpec): string {
+  const v = x as any;
+  switch (x.kind) {
+    case 'set':
+      return t('diagram.effect.set', { fields: v.fields.join(', ') });
+    case 'create':
+      return t('diagram.effect.create', { entity: v.entity });
+    case 'update':
+      return t('diagram.effect.update', { entity: v.entity });
+    case 'adjust':
+      return t('diagram.effect.adjust', { entity: v.entity, field: v.field });
+    case 'aggregate':
+      return t('diagram.effect.aggregate', { entity: v.entity, fields: v.fields.join(', ') });
+    case 'transition':
+      return t('diagram.effect.transition', { entity: v.entity, action: v.action });
+    case 'notify':
+      return t('diagram.effect.notify', { title: v.title });
+    default:
+      return humanize(x.kind);
+  }
+}
+
+/** One transition: who fires it, from → to, what must hold, and what it does. */
+function TransitionCard({ workflow, tr }: { workflow: string; tr: TransitionSpec }) {
+  // what the server refuses the transition with, in the manifest's own words
+  const checks = [
+    ...(tr.note === 'required' ? [t('diagram.rule.note')] : []),
+    ...(tr.requireFields?.length ? [t('diagram.rule.fields', { fields: tr.requireFields.join(', ') })] : []),
+    ...(tr.rules ?? []),
+  ];
+  const timeout = tr.timeout ? t('diagram.timeout', { after: tr.timeout }) : undefined;
+  const then = (tr.effects ?? []).map(effectText);
+  return (
+    <li className="rounded-xl border border-border/70 p-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <p className="text-sm font-semibold">{tr.label}</p>
+        <p className="text-xs text-muted-foreground">{tr.roles.length ? t('diagram.by', { roles: tr.roles.map(roleLabel).join(', ') }) : (timeout ?? t('diagram.automatic'))}</p>
+      </div>
+      {timeout && tr.roles.length > 0 && <p className="mt-1 text-xs text-muted-foreground">{timeout}</p>}
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        {tr.from.map((s) => (
+          <StateBadge key={s} workflow={workflow} state={s} />
+        ))}
+        <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+        <StateBadge workflow={workflow} state={tr.to} />
+      </div>
+      {checks.length > 0 && (
+        <div className="mt-3">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{t('diagram.checks')}</p>
+          <ul className="mt-1 grid gap-1 text-[13px]">
+            {checks.map((r) => (
+              <li key={r} className="flex items-start gap-2">
+                <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" aria-hidden /> {r}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {then.length > 0 && (
+        <div className="mt-3">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{t('diagram.then')}</p>
+          <ul className="mt-1 grid gap-1 text-[13px]">
+            {then.map((r) => (
+              <li key={r} className="flex items-start gap-2">
+                <Zap className="mt-0.5 h-3.5 w-3.5 shrink-0 text-info" aria-hidden /> {r}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </li>
   );
 }
 
 export function ErdBlock({ block }: BlockProps) {
   return (
-    <Panel title={block.title ?? 'Data model'}>
+    <Panel title={block.title ?? t('erd.title')}>
       <div className="h-[640px] overflow-hidden rounded-lg border border-border">
         <ErdDiagram doc={SPEC.erd} />
       </div>
@@ -855,10 +935,74 @@ export function ErdBlock({ block }: BlockProps) {
   );
 }
 
+const STAFF_COLUMNS = ['name', 'email', 'role', 'status', 'joined'] as const;
+type StaffColumn = (typeof STAFF_COLUMNS)[number];
+
+/** The staff accounts (the roles marked staff), from GET /<app>/staff — admins only. */
 export function StaffUsersBlock({ block }: BlockProps) {
+  const [q, setQ] = React.useState('');
+  const query = useQuery({ queryKey: ['staff'], queryFn: api.staff });
+  const columns: StaffColumn[] = block.columns ?? [...STAFF_COLUMNS];
+  const needle = q.trim().toLowerCase();
+  const rows = (query.data ?? []).filter(
+    (u) => (!block.show || block.show.includes(u.role)) && (!needle || `${u.firstName} ${u.lastName} ${u.email}`.toLowerCase().includes(needle)),
+  );
+  const head: Record<StaffColumn, string> = { name: t('staff.name'), email: t('staff.email'), role: t('staff.role'), status: t('staff.status'), joined: t('staff.joined') };
+  const cell = (u: StaffUser, c: StaffColumn) => {
+    const name = `${u.firstName} ${u.lastName}`.trim() || u.email;
+    if (c === 'name')
+      return (
+        <span className="flex items-center gap-3">
+          <Avatar name={name} size="sm" />
+          <span className="font-medium">{name}</span>
+        </span>
+      );
+    if (c === 'email') return <span className="text-muted-foreground">{u.email}</span>;
+    if (c === 'role') return <ToneBadge tone={u.role === 'ADMIN' ? 'primary' : 'neutral'}>{roleLabel(u.role)}</ToneBadge>;
+    if (c === 'status') return <ToneBadge tone={u.isActive ? 'success' : 'muted'}>{u.isActive ? t('staff.active') : t('staff.inactive')}</ToneBadge>;
+    return <span className="tabular-nums text-muted-foreground">{formatDate(u.createdAt)}</span>;
+  };
+  const search = block.search !== false && (
+    <div className="relative">
+      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+      <Input value={q} onChange={(ev) => setQ(ev.target.value)} placeholder={t('staff.search')} className="h-9 w-56 rounded-lg pl-9" aria-label={t('staff.search')} />
+    </div>
+  );
   return (
-    <Panel title={block.title} bare={!block.title}>
-      <UsersTable />
+    <Panel title={block.title} description={block.description} actions={block.title ? search : undefined} bodyClassName="p-0">
+      {!block.title && search && <div className="flex justify-end px-5 pt-4">{search}</div>}
+      <QueryState query={query}>
+        {rows.length === 0 ? (
+          <div className="p-5">
+            <EmptyNote>{block.empty ?? t('staff.empty')}</EmptyNote>
+          </div>
+        ) : (
+          <div className="mt-3 overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow className="border-y border-border/70 bg-muted/40 hover:bg-muted/40">
+                  {columns.map((c, ci) => (
+                    <TableHead key={c} className={cn('h-10 whitespace-nowrap text-xs font-medium uppercase tracking-wide text-muted-foreground', ci === 0 && 'pl-5')}>
+                      {head[c]}
+                    </TableHead>
+                  ))}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.map((u) => (
+                  <TableRow key={u.id} className="h-14 border-border/60">
+                    {columns.map((c, ci) => (
+                      <TableCell key={c} className={cn(ci === 0 && 'pl-5')}>
+                        {cell(u, c)}
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+      </QueryState>
     </Panel>
   );
 }
@@ -874,12 +1018,12 @@ export function WorkflowActionsBlock({ block, ctx }: BlockProps) {
   const enabled = actions.filter((a) => a.enabled);
   const disabled = actions.filter((a) => !a.enabled);
   return (
-    <Panel title={block.title ?? 'Actions'} icon={Zap}>
+    <Panel title={block.title ?? t('workflowActions.title')} icon={Zap}>
       {query.isLoading ? (
         <Spinner />
       ) : actions.length === 0 ? (
         <p className="flex items-center gap-2 text-sm text-muted-foreground">
-          <CircleCheck className="h-4 w-4 text-success" /> Nothing to do right now.
+          <CircleCheck className="h-4 w-4 text-success" /> {t('workflowActions.empty')}
         </p>
       ) : (
         <div className="grid gap-4">
@@ -909,18 +1053,18 @@ export function TimelineBlock({ block, ctx }: BlockProps) {
   const q = useQuery({ queryKey: ['history', e?.name, row?.id], queryFn: () => api.history(e!.name, row.id), enabled: !!e && !!row });
   if (!e || !row) return null;
   const wf = SPEC.workflows[block.workflow];
-  const label = (action: string) => (action === 'create' || action === 'seed' ? 'Created' : (wf?.transitions.find((t) => t.action === action)?.label ?? humanize(action)));
+  const label = (action: string) => (action === 'create' || action === 'seed' ? t('timeline.created') : (wf?.transitions.find((x) => x.action === action)?.label ?? humanize(action)));
   // "paymentFlow.capture:<id>" → "Payment flow · Capture"
   const causeText = (cause: string) => {
     const [ref] = cause.split(':');
     const [wfName, action] = ref.split('.');
     const other = SPEC.workflows[wfName];
-    return other ? `${other.label} · ${other.transitions.find((t) => t.action === action)?.label ?? humanize(action ?? '')}` : humanize(ref);
+    return other ? `${other.label} · ${other.transitions.find((x) => x.action === action)?.label ?? humanize(action ?? '')}` : humanize(ref);
   };
   const events: any[] = (q.data ?? []).slice().reverse();
   return (
-    <Panel title={block.title ?? 'History'} icon={History}>
-      <QueryState query={q} empty="No history yet.">
+    <Panel title={block.title ?? t('timeline.title')} icon={History}>
+      <QueryState query={q} empty={t('timeline.empty')}>
         <ol className="relative">
           {events.map((ev, i) => {
             const l = stateLabel(wf?.name, ev.to, ctx.audience);
@@ -936,8 +1080,8 @@ export function TimelineBlock({ block, ctx }: BlockProps) {
                     <StateBadge workflow={wf?.name} state={ev.to} audience={ctx.audience} />
                   </div>
                   <p className="mt-0.5 text-xs text-muted-foreground">
-                    {formatDateTime(ev.createdAt)} · {ev.self ? 'You' : ev.actorName}
-                    {ctx.audience === 'staff' && ev.cause && ev.cause !== 'checkout' ? ` · triggered by ${causeText(String(ev.cause))}` : ''}
+                    {formatDateTime(ev.createdAt)} · {ev.self ? t('timeline.you') : ev.actorName}
+                    {ctx.audience === 'staff' && ev.cause && ev.cause !== 'checkout' ? ` · ${t('timeline.triggeredBy', { cause: causeText(String(ev.cause)) })}` : ''}
                   </p>
                   {block.showNotes && ev.note && <p className="mt-2 rounded-xl bg-muted/70 px-3 py-2 text-[13px]">{ev.note}</p>}
                 </div>
@@ -973,7 +1117,7 @@ export function ProcedureFormBlock({ block, ctx }: BlockProps) {
     try {
       if (p.entity) await api.runRow(p.entity, row.id, p.kebab, values);
       else await api.runCollection(p.kebab, values);
-      toast.success(p.successToast ?? `${p.label} — done`);
+      toast.success(p.successToast ?? t('action.done', { action: p.label }));
       await qc.invalidateQueries();
       if (p.entity) setValues(Object.fromEntries(controls.map((c) => [c.name, initialValue(c as never)])));
     } catch (err) {
@@ -1013,7 +1157,7 @@ export function NotificationsBlock({ block }: BlockProps) {
   };
   return (
     <Panel
-      title={block.title ?? 'Notifications'}
+      title={block.title ?? t('notifications.title')}
       icon={Bell}
       bodyClassName="px-3 py-2"
       actions={
@@ -1027,7 +1171,7 @@ export function NotificationsBlock({ block }: BlockProps) {
               await qc.invalidateQueries();
             }}
           >
-            <CheckCheck className="mr-1.5 h-4 w-4" /> Mark all read
+            <CheckCheck className="mr-1.5 h-4 w-4" /> {t('notifications.markAllRead')}
           </Button>
         ) : undefined
       }
@@ -1035,7 +1179,7 @@ export function NotificationsBlock({ block }: BlockProps) {
       <QueryState query={q}>
         {rows.length === 0 ? (
           <div className="p-2">
-            <EmptyNote icon={Bell}>You&apos;re all caught up.</EmptyNote>
+            <EmptyNote icon={Bell}>{t('notifications.empty')}</EmptyNote>
           </div>
         ) : (
           <ul className="grid gap-0.5">

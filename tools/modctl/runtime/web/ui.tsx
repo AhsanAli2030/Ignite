@@ -10,6 +10,7 @@ import { errorMessage, errorStatus } from './api';
 import { bandLabel, enumLabel, fieldFormat, fieldLabel, formatDate, formatDateTime, formatMoney, ratingScale, recordLabel, stateLabel, TONE_CLASS } from './format';
 import { SPEC } from './spec';
 import type { EntitySpec, Tone } from './types';
+import { t } from './text';
 
 const EMPTY: string[] = [];
 
@@ -97,7 +98,7 @@ export function EmptyState({ icon, title, children, action, className }: { icon?
 export function Stars({ value, scale = 1, size = 14, count }: { value: number; scale?: number; size?: number; count?: number }) {
   const rating = scale > 1 ? value / scale : value;
   return (
-    <span className="inline-flex items-center gap-1" aria-label={`${rating.toFixed(1)} out of 5`}>
+    <span className="inline-flex items-center gap-1" aria-label={t('rating.aria', { rating: rating.toFixed(1) })}>
       <span className="inline-flex">
         {[1, 2, 3, 4, 5].map((i) => (
           <Star
@@ -150,7 +151,7 @@ export function FieldValue({ entity, name, row, audience = 'staff' }: { entity: 
       return <span className="tabular-nums">{Number(v).toLocaleString(SPEC.app.locale)}</span>;
     }
     case 'boolean':
-      return v ? <Check className="h-4 w-4 text-success" aria-label="Yes" /> : <Minus className="h-4 w-4 text-muted-foreground" aria-label="No" />;
+      return v ? <Check className="h-4 w-4 text-success" aria-label={t('common.yes')} /> : <Minus className="h-4 w-4 text-muted-foreground" aria-label={t('common.no')} />;
     case 'date':
       return <span>{formatDate(v)}</span>;
     case 'datetime':
@@ -262,11 +263,11 @@ export function QueryState({ query, children, empty }: { query: { isLoading: boo
     if (status === 403) {
       return (
         <div data-query="denied" className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
-          <Lock className="h-4 w-4" /> You don&apos;t have access to this.
+          <Lock className="h-4 w-4" /> {t('query.forbidden')}
         </div>
       );
     }
-    if (status === 404) return <div data-query="not-found" className="py-6 text-sm text-muted-foreground">Not found.</div>;
+    if (status === 404) return <div data-query="not-found" className="py-6 text-sm text-muted-foreground">{t('query.notFound')}</div>;
     return (
       <div data-query="error" className="flex items-center gap-2 py-6 text-sm text-danger">
         <AlertCircle className="h-4 w-4" /> {errorMessage(query.error)}

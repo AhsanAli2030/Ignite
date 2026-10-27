@@ -4,6 +4,8 @@
  * sees is rendered by the reviewed components in this folder.
  */
 
+import type { TextKey, TextValue } from './text-defaults';
+
 export type Tone = 'neutral' | 'muted' | 'primary' | 'info' | 'success' | 'warning' | 'danger';
 export type FieldType = 'string' | 'text' | 'int' | 'money' | 'boolean' | 'date' | 'datetime' | 'enum' | 'relation';
 
@@ -66,8 +68,25 @@ export interface TransitionSpec {
   noteMessage?: string;
   input: InputSpec[];
   confirm?: string;
+  successToast?: string;
   danger?: boolean;
+  /** The manifest's messages for the transition's conditions. */
+  rules?: string[];
+  requireFields?: string[];
+  effects?: EffectSpec[];
+  /** Fires by itself after this long ("7d", or a setting's name). */
+  timeout?: string;
 }
+
+/** One thing a transition does, as data (the kit phrases it with the diagram.effect.* texts). */
+export type EffectSpec =
+  | { kind: 'set'; fields: string[] }
+  | { kind: 'create' | 'update'; entity: string }
+  | { kind: 'adjust'; entity: string; field: string }
+  | { kind: 'aggregate'; entity: string; fields: string[] }
+  | { kind: 'transition'; entity: string; action: string }
+  | { kind: 'notify'; title: string }
+  | { kind: string; [k: string]: unknown };
 
 export interface WorkflowSpec {
   name: string;
@@ -112,6 +131,8 @@ export interface LoadSpec {
   source?: 'api' | 'public';
   by?: Record<string, string>;
   principal?: string;
+  /** With `principal`: load the full record (relations, includes), not just the profile row. */
+  detail?: boolean;
 }
 
 export type PageLayout = 'default' | 'wide' | 'narrow' | 'full' | 'auth';
@@ -134,6 +155,8 @@ export interface PageHeaderSpec {
 }
 
 export interface AuthAsideSpec {
+  style?: 'panel' | 'cover';
+  side?: 'left' | 'right';
   image: string;
   heading: string;
   text?: string;
@@ -152,6 +175,8 @@ export interface PageSpec {
   roles?: string[];
   load: Record<string, LoadSpec>;
   blocks: BlockSpec[];
+  /** The page is the app's own generated view (web/src/app-gen/views/pages); `blocks` are the kit blocks it embeds. */
+  view?: boolean;
 }
 
 export interface FlowStepSpec {
@@ -228,7 +253,7 @@ export interface DesignSpec {
   footer: { tone: 'light' | 'dark' };
   productCard: { style: 'standard' | 'minimal'; image: 'square' | 'portrait' };
   sections: { align: 'left' | 'center' };
-  console: { sidebar: 'light' | 'dark' };
+  console: { nav: 'sidebar' | 'topbar'; sidebar: 'light' | 'dark' };
   account: { nav: 'sidebar' | 'tabs' };
 }
 
@@ -236,6 +261,8 @@ export interface AppSpec {
   app: { name: string; title: string; description?: string; currency: string; locale: string };
   brand: { name: string; tagline?: string; logoUrl?: string; logoIcon?: string };
   theme: { preset: string; font: string; mode?: 'light' | 'dark' | 'system'; radius?: 'sm' | 'md' | 'lg' | 'xl' };
+  /** The manifest's `frontend.text` overrides (validated); the kit merges them over ./text-defaults.ts. */
+  text: Partial<Record<TextKey, TextValue>>;
   design: DesignSpec;
   auth: {
     signInPage: string;

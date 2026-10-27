@@ -16,9 +16,10 @@ import { CardPaymentForm } from './blocks-shop';
 import { useCart } from './cart';
 import { formatMoney } from './format';
 import { EntityForm } from './forms';
-import { entity as entityOf, linkFor, pathFor, SPEC } from './spec';
+import { entity as entityOf, linkFor, pathFor, publicHome, SPEC } from './spec';
 import type { FlowSpec, FlowStepSpec } from './types';
 import { EmptyNote, ImageBox, Panel, Spinner } from './ui';
+import { t, tn } from './text';
 
 type Inputs = Record<string, any>;
 
@@ -83,14 +84,14 @@ function ChooseStep({ step, inputs, setInput, quote }: { step: FlowStepSpec; inp
   return (
     <div className="grid gap-3">
       {list.isLoading && <Spinner />}
-      {!list.isLoading && rows.length === 0 && !adding && <EmptyNote>Nothing saved yet{step.create ? ' — add one below.' : '.'}</EmptyNote>}
+      {!list.isLoading && rows.length === 0 && !adding && <EmptyNote>{step.create ? t('checkout.choose.emptyCreate') : t('checkout.choose.empty')}</EmptyNote>}
       {rows.map((r: any) => (
         <ChooseCard key={r.id} selected={inputs[step.input] === r.id} onSelect={() => setInput(step.input, r.id)}>
           <span className="flex items-center justify-between gap-3">
             <span className="font-medium">{r[src.title]}</span>
             {src.price && (
               <span className="text-sm font-semibold tabular-nums">
-                {quote && inputs[step.input] === r.id && quote.shippingCents === 0 ? 'Free' : formatMoney(r[src.price])}
+                {quote && inputs[step.input] === r.id && quote.shippingCents === 0 ? t('checkout.free') : formatMoney(r[src.price])}
               </span>
             )}
           </span>
@@ -109,7 +110,7 @@ function ChooseStep({ step, inputs, setInput, quote }: { step: FlowStepSpec; inp
           <div className="rounded-xl border border-border p-4">
             <EntityForm
               entity={entityOf(step.create.entity)}
-              submitLabel={`Save ${entityOf(step.create.entity).label.toLowerCase()}`}
+              submitLabel={t('checkout.choose.save', { entity: entityOf(step.create.entity).label })}
               onCancel={() => setAdding(false)}
               onSaved={(row) => {
                 setAdding(false);
@@ -147,18 +148,18 @@ function Summary({ quote, loading }: { quote: any; loading: boolean }) {
               <p className="text-xs text-muted-foreground">
                 {l.label} × {l.quantity}
               </p>
-              {l.problem && <p className="text-xs text-danger">{l.problem === 'INSUFFICIENT_STOCK' ? `Only ${l.available} left` : 'No longer available'}</p>}
+              {l.problem && <p className="text-xs text-danger">{l.problem === 'INSUFFICIENT_STOCK' ? tn('checkout.line.lowStock', l.available) : t('checkout.line.unavailable')}</p>}
             </div>
             <span className="text-sm tabular-nums">{formatMoney(l.lineTotalCents)}</span>
           </li>
         ))}
       </ul>
       <div className="grid gap-1.5 border-t border-border pt-3">
-        {row('Subtotal', formatMoney(quote.subtotalCents))}
-        {quote.discountCents > 0 && row(`Discount${quote.coupon?.applied ? ` (${quote.coupon.code})` : ''}`, `−${formatMoney(quote.discountCents)}`)}
-        {row('Shipping', quote.shippingCents === null ? 'Choose a delivery option' : quote.shippingCents === 0 ? 'Free' : formatMoney(quote.shippingCents))}
-        {row('Tax', formatMoney(quote.taxCents))}
-        <div className="border-t border-border pt-2">{row('Total', formatMoney(quote.totalCents), true)}</div>
+        {row(t('order.subtotal'), formatMoney(quote.subtotalCents))}
+        {quote.discountCents > 0 && row(quote.coupon?.applied ? t('order.discountCode', { code: quote.coupon.code }) : t('order.discount'), `−${formatMoney(quote.discountCents)}`)}
+        {row(t('order.shipping'), quote.shippingCents === null ? t('order.shippingPending') : quote.shippingCents === 0 ? t('checkout.free') : formatMoney(quote.shippingCents))}
+        {row(t('order.tax'), formatMoney(quote.taxCents))}
+        <div className="border-t border-border pt-2">{row(t('order.total'), formatMoney(quote.totalCents), true)}</div>
       </div>
     </div>
   );
@@ -196,9 +197,9 @@ export function CheckoutFlow({ flow }: { flow: FlowSpec }) {
     return (
       <div className="mx-auto grid max-w-md place-items-center gap-4 py-16 text-center">
         <ShoppingBag className="h-10 w-10 text-muted-foreground" />
-        <h2 className="text-xl font-semibold">Your cart is empty</h2>
+        <h2 className="ds-display text-xl font-semibold">{t('checkout.empty.title')}</h2>
         <Button asChild>
-          <Link href="/">Continue shopping</Link>
+          <Link href={publicHome()}>{t('cart.continue')}</Link>
         </Button>
       </div>
     );
@@ -263,33 +264,37 @@ export function CheckoutFlow({ flow }: { flow: FlowSpec }) {
                     <div className="flex gap-2">
                       <div className="relative flex-1">
                         <Tag className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                        <Input id="coupon" className="pl-9 uppercase" value={couponText} onChange={(e) => setCouponText(e.target.value)} placeholder="e.g. WELCOME10" />
+                        <Input id="coupon" className="pl-9 uppercase" value={couponText} onChange={(e) => setCouponText(e.target.value)} placeholder={t('checkout.coupon.placeholder')} />
                       </div>
                       <Button type="button" variant="outline" onClick={() => setInput('appliedCoupon', couponText.trim().toUpperCase() || undefined)}>
-                        Apply
+                        {t('checkout.coupon.apply')}
                       </Button>
                       {inputs.appliedCoupon && (
                         <Button type="button" variant="ghost" onClick={() => (setInput('appliedCoupon', undefined), setCouponText(''))}>
-                          Remove
+                          {t('common.remove')}
                         </Button>
                       )}
                     </div>
                     {quote.data?.coupon && (
                       <p className={cn('text-xs', quote.data.coupon.applied ? 'text-success' : 'text-danger')}>
-                        {quote.data.coupon.applied ? `Coupon ${quote.data.coupon.code} applied` : quote.data.coupon.reason}
+                        {quote.data.coupon.applied ? t('checkout.coupon.applied', { code: quote.data.coupon.code }) : quote.data.coupon.reason}
                       </p>
                     )}
                   </div>
                 ) : (
                   <div key={f.input} className="grid gap-1.5">
                     <Label htmlFor={`f-${f.input}`}>{f.label}</Label>
-                    <Textarea id={`f-${f.input}`} rows={3} value={inputs[f.input] ?? ''} onChange={(e) => setInput(f.input, e.target.value)} placeholder="Optional" />
+                    {f.type === 'string' ? (
+                      <Input id={`f-${f.input}`} value={inputs[f.input] ?? ''} onChange={(e) => setInput(f.input, e.target.value)} placeholder={t('common.optional')} />
+                    ) : (
+                      <Textarea id={`f-${f.input}`} rows={3} value={inputs[f.input] ?? ''} onChange={(e) => setInput(f.input, e.target.value)} placeholder={t('common.optional')} />
+                    )}
                   </div>
                 ),
               )}
               {quote.data?.problems?.length > 0 && (
                 <div className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning-soft px-3 py-2 text-sm text-warning">
-                  <AlertTriangle className="mt-0.5 h-4 w-4" /> Some items in your cart are unavailable — update your cart to continue.
+                  <AlertTriangle className="mt-0.5 h-4 w-4" /> {t('checkout.unavailable')}
                 </div>
               )}
               {problem && <p className="rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-sm text-danger">{problem}</p>}
@@ -303,36 +308,37 @@ export function CheckoutFlow({ flow }: { flow: FlowSpec }) {
               onApproved={() => finish(result)}
               onSkip={() => finish(result)}
               skipLabel={current.skipLabel}
+              testCards={current.testCards ?? true}
             />
           )}
           {current.kind !== 'pay' && (
             <div className="mt-6 flex items-center justify-between gap-3">
               <Button type="button" variant="ghost" disabled={step === 0} onClick={() => setStep((s) => s - 1)}>
-                <ChevronLeft className="mr-1 h-4 w-4" /> Back
+                <ChevronLeft className="mr-1 h-4 w-4" /> {t('common.back')}
               </Button>
               {current.kind === 'review' ? (
                 <Button size="lg" disabled={placing || !quote.data?.canPlace || steps.slice(0, step).some((s) => !ready(s))} onClick={place}>
                   {placing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                  {current.submit?.label ?? 'Place order'}
+                  {current.submit?.label ?? t('checkout.placeOrder')}
                 </Button>
               ) : (
                 <Button disabled={!ready(current)} onClick={() => setStep((s) => s + 1)}>
-                  Continue
+                  {t('common.continue')}
                 </Button>
               )}
             </div>
           )}
         </Panel>
-        <Panel title="Order summary">
+        <Panel title={t('order.summary')}>
           <Summary quote={quote.data ?? placedQuote} loading={quote.isLoading && !placedQuote} />
           {quote.error && <p className="text-sm text-danger">{errorMessage(quote.error)}</p>}
-          {result && <p className="mt-3 text-sm text-success">Order {result.order?.[SPEC.checkout?.order.number ?? 'id'] ?? ''} placed.</p>}
+          {result && <p className="mt-3 text-sm text-success">{t('checkout.placed', { number: result.order?.[SPEC.checkout?.order.number ?? 'id'] ?? '' })}</p>}
         </Panel>
       </div>
       <p className="text-center text-xs text-muted-foreground">
-        Need to change something?{' '}
+        {t('checkout.changeSomething')}{' '}
         <Link href={SPEC.navbar.cart ? pathFor(SPEC.navbar.cart.page) : '/'} className="underline">
-          Back to cart
+          {t('checkout.backToCart')}
         </Link>
       </p>
     </div>

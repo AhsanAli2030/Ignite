@@ -12,6 +12,7 @@ import { interpolate, TONE_CHIP } from './format';
 import { entity as entityOf, linkFor, pathFor, SPEC } from './spec';
 import type { PageCtx, Tone } from './types';
 import { Avatar, Icon, ImageBox, Stars } from './ui';
+import { t, tr } from './text';
 
 type Cta = { label: string; page: string; query?: Record<string, string>; params?: Record<string, string>; icon?: string; style?: 'button' | 'link' };
 
@@ -304,7 +305,7 @@ export function FeaturesBlock({ block, ctx }: BlockProps) {
               {it.text && <span className="mt-1 block text-sm text-muted-foreground">{it.text}</span>}
               {href && (
                 <span className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-primary">
-                  {it.link?.label ?? 'Open'} <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                  {it.link?.label ?? t('features.open')} <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
                 </span>
               )}
             </>
@@ -425,14 +426,15 @@ export function TestimonialsBlock({ block, ctx }: BlockProps) {
                   <span className="block truncate text-sm font-semibold">{row[block.author]}</span>
                   {product && prodTarget && (
                     <span className="block truncate text-xs text-muted-foreground">
-                      on{' '}
-                      {productHref ? (
-                        <Link href={productHref} className="font-medium text-foreground/80 hover:text-primary hover:underline">
-                          {product[block.product.title]}
-                        </Link>
-                      ) : (
-                        product[block.product.title]
-                      )}
+                      {tr('testimonials.on', {
+                        product: productHref ? (
+                          <Link href={productHref} className="font-medium text-foreground/80 hover:text-primary hover:underline">
+                            {product[block.product.title]}
+                          </Link>
+                        ) : (
+                          product[block.product.title]
+                        ),
+                      })}
                     </span>
                   )}
                 </span>

@@ -1,0 +1,223 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "stateMachine",
+  "name": "seatingFlow",
+  "label": "Seating",
+  "subject": "Seating",
+  "initial": "OPEN",
+  "states": [
+    "OPEN",
+    "CLOSED",
+    "CANCELLED"
+  ],
+  "final": [
+    "CLOSED",
+    "CANCELLED"
+  ],
+  "transitions": [
+    {
+      "action": "close",
+      "label": "Close the book",
+      "from": "OPEN",
+      "to": "CLOSED",
+      "roles": "system",
+      "timeout": {
+        "after": "PT0S",
+        "since": "startsAt"
+      }
+    },
+    {
+      "action": "cancel",
+      "label": "Cancel seating",
+      "from": "OPEN",
+      "to": "CANCELLED",
+      "roles": "HOST|ADMIN",
+      "pre": {
+        "requireNote": "Tell the guests why. Every guest on this seating reads this note."
+      },
+      "ui": {
+        "danger": true,
+        "confirm": "Cancel the whole seating? Every table on it is cancelled and the guests are told.",
+        "successToast": "Seating cancelled. Every guest on it has been told."
+      },
+      "effects": [
+        {
+          "set": {
+            "cancelledAt": "$now",
+            "cancelReason": "$note"
+          }
+        },
+        {
+          "transition": {
+            "workflow": "reservationFlow",
+            "action": "seatingCancelled",
+            "targets": "$row.reservations",
+            "when": [
+              "REQUESTED",
+              "CONFIRMED"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "reserve",
+      "label": "Reserve a table",
+      "subject": "Seating",
+      "roles": "GUEST",
+      "when": [
+        "OPEN"
+      ],
+      "ui": {
+        "confirm": "A table at {datetime:startsAt}. Seven or more becomes a request for the host."
+      },
+      "input": {
+        "partySize": {
+          "type": "int",
+          "required": true,
+          "min": 1,
+          "max": 12,
+          "label": "Guests"
+        },
+        "occasion": {
+          "type": "enum",
+          "values": [
+            "JUST_DINNER",
+            "DATE_NIGHT",
+            "BIRTHDAY",
+            "ANNIVERSARY",
+            "CELEBRATION",
+            "BUSINESS"
+          ],
+          "default": "JUST_DINNER",
+          "label": "Occasion"
+        },
+        "notes": {
+          "type": "text",
+          "max": 500,
+          "label": "Anything we should know?"
+        }
+      },
+      "pre": {
+        "within": [
+          {
+            "since": "$row.startsAt",
+            "for": "PT0S",
+            "message": "This seating has started. Call us and we may still find you a seat at the counter."
+          }
+        ],
+        "where": [
+          {
+            "test": {
+              "$row.coversLeft": {
+                "gte": "$input.partySize"
+              }
+            },
+            "message": "Not enough room left at this seating for your party. Try another time, or a smaller table."
+          },
+          {
+            "test": {
+              "any": [
+                {
+                  "$input.partySize": {
+                    "lt": "$settings.largePartyFrom"
+                  }
+                },
+                {
+                  "$row.area": {
+                    "ne": "BAR"
+                  }
+                }
+              ]
+            },
+            "message": "The counter seats parties of up to six. For a bigger table, pick a Dining room or Terrace seating."
+          }
+        ],
+        "notExists": [
+          {
+            "entity": "Reservation",
+            "message": "You already have a table at this seating.",
+            "where": {
+              "seating": "$row.id",
+              "guest": "$actor.guest.id",
+              "state": [
+                "PENDING",
+                "REQUESTED",
+                "CONFIRMED",
+                "SEATED"
+              ]
+            }
+          }
+        ]
+      },
+      "steps": [
+        {
+          "create": "Reservation",
+          "as": "r",
+          "data": {
+            "guest": "$actor.guest.id",
+            "seating": "$row.id",
+            "guestName": {
+              "fmt": "{$actor.guest.firstName} {$actor.guest.lastName}"
+            },
+            "partySize": "$input.partySize",
+            "occasion": "$input.occasion",
+            "notes": "$input.notes",
+            "allergies": "$actor.guest.allergies",
+            "seatingStartsAt": "$row.startsAt",
+            "seatingEndsAt": "$row.endsAt",
+            "area": "$row.area"
+          }
+        },
+        {
+          "if": {
+            "$input.partySize": {
+              "lt": "$settings.largePartyFrom"
+            }
+          },
+          "then": [
+            {
+              "transition": {
+                "workflow": "reservationFlow",
+                "action": "confirm",
+                "target": "$r.id",
+                "require": true
+              }
+            }
+          ],
+          "else": [
+            {
+              "transition": {
+                "workflow": "reservationFlow",
+                "action": "request",
+                "target": "$r.id",
+                "require": true
+              }
+            }
+          ]
+        },
+        {
+          "find": "Reservation",
+          "id": "$r.id",
+          "as": "placed"
+        }
+      ],
+      "returns": {
+        "reservationId": "$r.id",
+        "message": {
+          "if": {
+            "$placed.state": "REQUESTED"
+          },
+          "then": {
+            "fmt": "Request sent to the host: a table for {$placed.partySize}, {datetime:$placed.seatingStartsAt}. We'll confirm within a day."
+          },
+          "else": {
+            "fmt": "You're confirmed: a table for {$placed.partySize}, {datetime:$placed.seatingStartsAt}. See you by the fire."
+          }
+        }
+      }
+    }
+  ]
+}

@@ -34,11 +34,12 @@ import { BrandStripBlock, CtaBlock, FeaturesBlock, HeroBlock, PromoBlock, Testim
 import { BannerBlock, CartBlock, CategoryTilesBlock, PaymentBlock, ProductDetailBlock, ProductGridBlock, ReviewsBlock, RichTextBlock } from './blocks-shop';
 import { CheckoutFlow } from './checkout';
 import { interpolate } from './format';
-import { Gate } from './layouts';
+import { Gate, SurfaceLayout } from './layouts';
 import { PageHeader } from './page-header';
-import { hasAny, SPEC } from './spec';
-import type { LoadSpec, PageCtx, PageSpec } from './types';
+import { hasAny, publicHome, SPEC } from './spec';
+import type { BlockSpec, LoadSpec, PageCtx, PageSpec } from './types';
 import { Spinner, useRoles } from './ui';
+import { t } from './text';
 
 const BLOCKS: Record<string, React.ComponentType<BlockProps>> = {
   hero: HeroBlock,
@@ -108,7 +109,11 @@ function resolveRef(v: string, params: Record<string, string>, query: Record<str
 }
 
 async function loadOne(l: LoadSpec, params: Record<string, string>, query: Record<string, string>) {
-  if (l.principal) return api.me(kebab(l.principal));
+  if (l.principal) {
+    const me = await api.me(kebab(l.principal));
+    // `detail: true` reads the principal like any record, with its relations and includes
+    return l.detail && me?.id ? api.detail(l.principal, me.id) : me;
+  }
   const [[field, src]] = Object.entries(l.by ?? {});
   const value = resolveRef(src, params, query);
   if (!value) throw Object.assign(new Error('Not found'), { status: 404 });
@@ -119,7 +124,35 @@ async function loadOne(l: LoadSpec, params: Record<string, string>, query: Recor
   return api.detail(l.entity!, page.data[0].id);
 }
 
-function Problem({ error }: { error: unknown }) {
+/**
+ * A page's `load` records (same query keys for kit pages and app views). Given the `viewer` (app views),
+ * a `principal` load follows the session: it waits until the session is known, and is null for a
+ * signed-out visitor instead of a failed request — so a page anyone can open may show "your" things.
+ */
+export function usePageLoads(page: PageSpec, params: Record<string, string>, query: Record<string, string>, viewer?: { user: { id: string } | null | undefined }) {
+  const loads = Object.entries(page.load ?? {});
+  const follows = (l: LoadSpec) => !!viewer && !!l.principal;
+  const results = useQueries({
+    queries: loads.map(([alias, l]) => ({
+      queryKey: follows(l) ? ['load', page.id, alias, params, viewer!.user?.id ?? null] : ['load', page.id, alias, params],
+      queryFn: () => loadOne(l, params, query),
+      enabled: !follows(l) || !!viewer!.user,
+      retry: false,
+    })),
+  });
+  const records: Record<string, any> = {};
+  loads.forEach(([alias, l], i) => (records[alias] = follows(l) && viewer!.user === null ? null : results[i]?.data));
+  const sessionPending = loads.some(([, l]) => follows(l)) && viewer!.user === undefined;
+  return { records, loading: sessionPending || results.some((r) => r.isLoading), failed: results.find((r) => r.error)?.error };
+}
+
+/** One kit block, as an app view embeds it. */
+export function BlockView({ block, ctx }: { block: BlockSpec; ctx: PageCtx }) {
+  const C = BLOCKS[block.type];
+  return C ? <C block={block} ctx={ctx} /> : null;
+}
+
+export function Problem({ error }: { error: unknown }) {
   const status = errorStatus(error);
   const Icon = status === 403 ? Lock : SearchX;
   return (
@@ -128,13 +161,20 @@ function Problem({ error }: { error: unknown }) {
         <Icon className="h-7 w-7" />
       </span>
       {status ? <p className="text-sm font-semibold text-primary">{status}</p> : null}
-      <h1 className="text-2xl font-semibold tracking-tight">{status === 403 ? 'No access' : status === 404 ? 'Page not found' : 'Something went wrong'}</h1>
-      <p className="text-sm text-muted-foreground">{status === 404 ? "We couldn't find what you were looking for." : errorMessage(error)}</p>
+      <h1 className="ds-display text-2xl font-semibold tracking-tight">{status === 403 ? t('page.forbidden.title') : status === 404 ? t('page.notFound.title') : t('page.error.title')}</h1>
+      <p className="text-sm text-muted-foreground">{status === 404 ? t('page.notFound.text') : errorMessage(error)}</p>
       <Button asChild className="mt-3 rounded-full">
-        <Link href="/">Go home</Link>
+        <Link href={publicHome()}>{t('page.goHome')}</Link>
       </Button>
     </div>
   );
+}
+
+/** The app's 404 (web/src/app/not-found.tsx): the not-found message in the public storefront's header and footer. */
+export function NotFoundPage() {
+  const surface = Object.keys(SPEC.surfaces).find((k) => SPEC.surfaces[k].access === 'public' && SPEC.surfaces[k].layout === 'storefront');
+  const body = <Problem error={{ status: 404 }} />;
+  return surface ? <SurfaceLayout surface={surface}>{body}</SurfaceLayout> : body;
 }
 
 function PageBody({ page, params }: { page: PageSpec; params: Record<string, string> }) {
@@ -143,22 +183,11 @@ function PageBody({ page, params }: { page: PageSpec; params: Record<string, str
   const roles = useRoles();
   const surface = SPEC.surfaces[page.surface];
   const audience: PageCtx['audience'] = surface?.layout === 'console' ? 'staff' : 'customer';
-  const loads = Object.entries(page.load ?? {});
-  const results = useQueries({
-    queries: loads.map(([alias, l]) => ({
-      queryKey: ['load', page.id, alias, params],
-      queryFn: () => loadOne(l, params, query),
-      retry: false,
-    })),
-  });
-  const records: Record<string, any> = {};
-  loads.forEach(([alias], i) => (records[alias] = results[i]?.data));
-  const loading = results.some((r) => r.isLoading);
-  const failed = results.find((r) => r.error)?.error;
+  const { records, loading, failed } = usePageLoads(page, params, query);
   const ctx: PageCtx = { pageId: page.id, surface: page.surface, params, query, records, roles, audience };
   const title = interpolate(page.title, { page: records, params, query });
   React.useEffect(() => {
-    if (title) document.title = `${title} · ${SPEC.brand.name}`;
+    if (title) document.title = t('page.documentTitle', { title });
   }, [title]);
   const layout = page.layout ?? 'default';
   const blocks = page.blocks.filter((b) => hasAny(roles, b.roles));
@@ -234,7 +263,7 @@ export function PageRenderer({ id, params }: { id: string; params: Record<string
 export function FlowRenderer({ id }: { id: string }) {
   const flow = SPEC.flows[id];
   React.useEffect(() => {
-    if (flow) document.title = `${flow.title} · ${SPEC.brand.name}`;
+    if (flow) document.title = t('page.documentTitle', { title: flow.title });
   }, [flow]);
   if (!flow) return <Problem error={{ status: 404 }} />;
   return (

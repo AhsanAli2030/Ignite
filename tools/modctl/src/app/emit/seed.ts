@@ -9,6 +9,7 @@
 import type { EmitFile } from '../../gen/def';
 import type { Diagnostics } from '../diagnostics';
 import { upperFirst, type AppModel, type EntityModel } from '../model';
+import { offsetMs } from '../scenarios';
 
 export function naturalKey(e: EntityModel): string | undefined {
   if (e.ui.publicKey) return e.ui.publicKey;
@@ -32,6 +33,13 @@ function topo(model: AppModel, names: string[], d: Diagnostics): string[] {
   };
   for (const n of names) visit(n);
   return out;
+}
+
+/** A catalog date: ISO, or relative to the seed run ("now-10d", "now+2d-3h", "now+1d@07:30"). Same grammar as `date()` below. */
+export function seedDateOk(v: unknown): boolean {
+  const m = /^now((?:[+-]\d+[dhm])*)(?:@(\d{1,2}):(\d{2}))?$/.exec(String(v));
+  if (m) return m[2] === undefined || (Number(m[2]) < 24 && Number(m[3]) < 60);
+  return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) && !Number.isNaN(Date.parse(v));
 }
 
 export function emitSeed(model: AppModel, d: Diagnostics): EmitFile {
@@ -63,6 +71,9 @@ export function emitSeed(model: AppModel, d: Diagnostics): EmitFile {
         if (!f) d.error(w, `${name} has no field "${k}"`);
         else if (f.type === 'enum' && !f.values!.includes(String(v))) d.error(w, `"${v}" is not one of ${f.values!.join(', ')}`);
         else if (f.type === 'relation' && f.external) d.error(w, 'relations to User are not seedable');
+        else if ((f.type === 'date' || f.type === 'datetime') && v !== null && !seedDateOk(v)) {
+          d.error(w, `"${v}" is not a date: use an ISO date, "now", "now-10d", "now+2d-3h" or "now+1d@07:30" (a local clock time)`);
+        }
       }
       if (key && row[key] === undefined) d.error(`seed/catalog.json#/${name}/${ri}`, `missing natural key "${key}"`);
       for (const f of e.fields) {
@@ -78,10 +89,16 @@ export function emitSeed(model: AppModel, d: Diagnostics): EmitFile {
       dates: e.fields.filter((f) => f.type === 'date' || f.type === 'datetime').map((f) => f.name),
       workflow: e.workflow ? { name: e.workflow, initial: e.initial } : null,
       numbering: e.numbering ?? null,
+      // what the server owns once a row exists: a re-seed leaves these alone (see the update below)
+      keep: [...e.system, ...(e.workflow ? ['state'] : [])].sort(),
     };
   }
   const order = topo(model, Object.keys(meta), d);
-  const contents = `import type { PrismaClient } from '@prisma/client';
+  // Catalog rows exist before the scenarios' history, which replays in the past: their `seed` events are
+  // stamped at its start (the earliest step, a day earlier for safety), so a history read by time begins there.
+  const steps = (model.seed.scenarios?.scenarios ?? []).flatMap((s) => s.steps);
+  const historyStart = steps.length ? Math.min(0, ...steps.map((st) => offsetMs(st.at ?? 'now'))) - 86_400_000 : 0;
+  const contents = `import type { PrismaClient } from '../src/prisma/client';
 import * as bcrypt from 'bcryptjs';
 
 type Row = Record<string, unknown>;
@@ -92,21 +109,30 @@ interface SeedMeta {
   dates: string[];
   workflow: { name: string; initial: string } | null;
   numbering: { field: string; seq: string; prefix: string; pad: number; start: number } | null;
+  keep: string[];
 }
 
 const USERS = ${JSON.stringify(users, null, 2)};
 
 const META: Record<string, SeedMeta> = ${JSON.stringify(meta, null, 2)};
 
+/** When a seeded row's history starts: before the scenarios' first step. */
+const SEED_AT = ${historyStart ? `new Date(Date.now() - ${-historyStart})` : 'new Date()'};
+
 const CATALOG: [string, Row[]][] = ${JSON.stringify(order.map((n) => [n, catalog[n]]), null, 2)};
 
-/** "now", "now-10d", "now+2h", or an ISO date. */
+/** "now", "now-10d", "now+2d-3h", "now+1d@07:30" (then set to that local clock time), or an ISO date. */
 function date(v: unknown): Date | null {
   if (v === null || v === undefined || v === '') return null;
-  const m = /^now(?:([+-])(\\d+)([dhm]))?$/.exec(String(v));
+  const m = /^now((?:[+-]\\d+[dhm])*)(?:@(\\d{1,2}):(\\d{2}))?$/.exec(String(v));
   if (!m) return new Date(String(v));
-  const unit = { d: 86_400_000, h: 3_600_000, m: 60_000 }[m[3] as 'd' | 'h' | 'm'] ?? 0;
-  return new Date(Date.now() + (m[1] === '-' ? -1 : 1) * Number(m[2] ?? 0) * unit);
+  let t = Date.now();
+  for (const [, sign, n, unit] of m[1].matchAll(/([+-])(\\d+)([dhm])/g)) {
+    t += (sign === '-' ? -1 : 1) * Number(n) * { d: 86_400_000, h: 3_600_000, m: 60_000 }[unit as 'd' | 'h' | 'm'];
+  }
+  const at = new Date(t);
+  if (m[2] !== undefined) at.setHours(Number(m[2]), Number(m[3]), 0, 0);
+  return at;
 }
 
 /** Staff accounts + reference catalog for ${model.title}. Idempotent; sequential (no parallel inserts). */
@@ -143,7 +169,11 @@ export async function seed${A}(prisma: PrismaClient): Promise<void> {
       const existing = await db(entity).findFirst({ where: { [m.key]: row[m.key] }, select: { id: true } });
       let id: string;
       if (existing) {
-        await db(entity).update({ where: { id: existing.id }, data });
+        // a re-seed syncs what the catalog fixes, never what the server or the clock moved since:
+        // system fields (counters, copies), the workflow state, and dates written relative to "now"
+        const relative = (k: string) => m.dates.includes(k) && typeof row[k] === 'string' && String(row[k]).startsWith('now');
+        const sync = Object.fromEntries(Object.entries(data).filter(([k]) => !m.keep.includes(k) && !relative(k)));
+        if (Object.keys(sync).length) await db(entity).update({ where: { id: existing.id }, data: sync });
         id = existing.id;
       } else {
         if (m.numbering && data[m.numbering.field] === undefined) {
@@ -156,7 +186,7 @@ export async function seed${A}(prisma: PrismaClient): Promise<void> {
         created++;
         if (m.workflow) {
           await prisma.workflowEvent.create({
-            data: { workflow: m.workflow.name, entity, recordId: id, from: null, to: String(row.state ?? m.workflow.initial), action: 'seed', actorId: 'system', actorRole: 'SYSTEM' },
+            data: { workflow: m.workflow.name, entity, recordId: id, from: null, to: String(row.state ?? m.workflow.initial), action: 'seed', actorId: 'system', actorRole: 'SYSTEM', createdAt: SEED_AT },
           });
         }
       }

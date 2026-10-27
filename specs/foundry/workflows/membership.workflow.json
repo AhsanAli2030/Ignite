@@ -1,0 +1,137 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "stateMachine",
+  "name": "membershipFlow",
+  "label": "Membership",
+  "subject": "Membership",
+  "initial": "ACTIVE",
+  "states": [
+    "ACTIVE",
+    "ENDED",
+    "CANCELLED"
+  ],
+  "final": [
+    "ENDED",
+    "CANCELLED"
+  ],
+  "transitions": [
+    {
+      "action": "refreshCredits",
+      "label": "Monthly credits",
+      "from": "ACTIVE",
+      "to": "ACTIVE",
+      "roles": "system",
+      "timeout": {
+        "after": "$settings.creditCycle",
+        "since": "creditsFrom"
+      },
+      "effects": [
+        {
+          "set": {
+            "creditsFrom": "$now"
+          }
+        },
+        {
+          "find": "Member",
+          "id": "$row.member",
+          "as": "m"
+        },
+        {
+          "set": {
+            "credits": "$row.creditsPerMonth"
+          },
+          "on": "$m"
+        },
+        {
+          "notify": {
+            "to": "$row.member.user",
+            "title": "New month: {creditsPerMonth} room credits",
+            "body": "Your {planName} credits are topped up. Unused credits don't roll over.",
+            "link": "/member/book"
+          }
+        }
+      ]
+    },
+    {
+      "action": "end",
+      "label": "End",
+      "from": "ACTIVE",
+      "to": "ENDED",
+      "roles": "system",
+      "timeout": {
+        "after": "PT0S",
+        "since": "endsAt"
+      },
+      "effects": [
+        {
+          "set": {
+            "endedAt": "$now"
+          }
+        },
+        {
+          "find": "Member",
+          "id": "$row.member",
+          "as": "m"
+        },
+        {
+          "set": {
+            "credits": 0,
+            "planName": null
+          },
+          "on": "$m"
+        },
+        {
+          "notify": {
+            "to": "$row.member.user",
+            "title": "Your {planName} membership has ended",
+            "body": "Thanks for making things with us. Apply again any time to come back.",
+            "link": "/member"
+          }
+        }
+      ]
+    },
+    {
+      "action": "cancel",
+      "label": "Cancel membership",
+      "from": "ACTIVE",
+      "to": "CANCELLED",
+      "roles": "ADMIN",
+      "pre": {
+        "requireNote": "Why is this membership ending early?"
+      },
+      "ui": {
+        "danger": true,
+        "confirm": "End this {planName} membership now? The member's room credits go to zero.",
+        "noteLabel": "Note to the member",
+        "successToast": "Membership cancelled."
+      },
+      "effects": [
+        {
+          "set": {
+            "endedAt": "$now"
+          }
+        },
+        {
+          "find": "Member",
+          "id": "$row.member",
+          "as": "m"
+        },
+        {
+          "set": {
+            "credits": 0,
+            "planName": null
+          },
+          "on": "$m"
+        },
+        {
+          "notify": {
+            "to": "$row.member.user",
+            "title": "Your {planName} membership was cancelled",
+            "body": "{$note}",
+            "link": "/member"
+          }
+        }
+      ]
+    }
+  ]
+}

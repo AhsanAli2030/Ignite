@@ -10,7 +10,7 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma } from '../prisma/client';
 import type { Response } from 'express';
 
 /** Throw an HTTP error with a business message (compiled `assert`/`pre` use this). */

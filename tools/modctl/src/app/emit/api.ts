@@ -250,6 +250,11 @@ function metaFor(model: AppModel, e: EntityModel, d: Diagnostics): string {
       /* state stays private unless listed */
     }
     for (const n of e.ui.public) {
+      // the workflow state may be public too (e.g. a timetable that only lists scheduled classes)
+      if (n === 'state' && e.workflow) {
+        sel.push('state: true');
+        continue;
+      }
       const f = e.field.get(n);
       if (!f) {
         d.error(`${e.where}/ui/public`, `${e.name} has no field "${n}"`);
@@ -360,7 +365,7 @@ function metaFile(model: AppModel, d: Diagnostics): string {
     .flatMap((e) => [...(e.api.create.length ? [`${e.name}Create`] : []), ...(e.api.update.length ? [`${e.name}Update`] : [])]);
   const prismaTypes = model.entities.map((e) => e.name);
   const metas = model.entities.map((e) => metaFor(model, e, d));
-  return `import type { ${prismaTypes.join(', ')} } from '@prisma/client';
+  return `import type { ${prismaTypes.join(', ')} } from '../prisma/client';
 import type { EntityMeta, StepCtx } from '../platform/types';
 import { S } from './${model.name}.settings';
 ${schemaImports.length ? `import { ${schemaImports.join(', ')} } from './${model.name}.schema';` : ''}
@@ -418,7 +423,7 @@ function workflowFile(model: AppModel, wf: WorkflowModel, d: Diagnostics): strin
     }
   }
   void needsCharge;
-  return `import type { ${e.name} } from '@prisma/client';
+  return `import type { ${e.name} } from '../../prisma/client';
 import { z } from 'zod';
 import type { ChargeResult } from '../../platform/payments';
 import type { StepCtx, WorkflowDef } from '../../platform/types';
@@ -484,7 +489,7 @@ function procedureFile(model: AppModel, name: string, d: Diagnostics): string {
     '',
     'Promise<Record<string, unknown>>',
   );
-  return `${e ? `import type { ${e.name} } from '@prisma/client';\n` : ''}import { z } from 'zod';
+  return `${e ? `import type { ${e.name} } from '../../prisma/client';\n` : ''}import { z } from 'zod';
 import type { ChargeResult } from '../../platform/payments';
 import type { ProcedureDef, StepCtx } from '../../platform/types';
 import { zf } from '../../platform/zod';
@@ -999,12 +1004,14 @@ import { ConfigService } from '@nestjs/config';
 import type { Response } from 'express';
 import { AuthUser, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CheckoutEngine } from '../../platform/checkout';
 import { ProcedureEngine } from '../../platform/procedures';
 import { RegistrationService } from '../../platform/registration';
 import { ScopeService } from '../../platform/scope';
 import type { Tx } from '../../platform/types';
+import type { Role } from '../../prisma/client';
 import { PUBLIC_SETTINGS } from '../${model.name}.settings';
 import { PROCEDURE_BY_KEBAB } from '../${model.name}.routes';
 
@@ -1026,6 +1033,17 @@ export class ${A}AppController {
   @Get('settings')
   settings() {
     return PUBLIC_SETTINGS;
+  }
+
+  /** The staff accounts (roles marked staff in the manifest), for the admin's staff list. */
+  @Roles('ADMIN')
+  @Get('staff')
+  staff() {
+    return this.prisma.user.findMany({
+      where: { role: { in: ${JSON.stringify(model.roles.filter((r) => r.staff).map((r) => r.name))} as Role[] } },
+      select: { id: true, email: true, firstName: true, lastName: true, role: true, isActive: true, createdAt: true },
+      orderBy: [{ role: 'asc' }, { firstName: 'asc' }],
+    });
   }
 ${
   collection.length

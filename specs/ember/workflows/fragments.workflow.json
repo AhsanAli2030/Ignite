@@ -1,0 +1,59 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "fragments",
+  "fragments": {
+    "takeCovers": [
+      {
+        "adjust": "Seating",
+        "id": "$row.seating",
+        "field": "coversLeft",
+        "by": {
+          "neg": "$row.partySize"
+        },
+        "min": 0,
+        "message": "That seating has just filled up. Pick another time, or a smaller table."
+      },
+      {
+        "adjust": "Seating",
+        "id": "$row.seating",
+        "field": "coversBooked",
+        "by": "$row.partySize"
+      },
+      {
+        "set": {
+          "coversHeld": true,
+          "confirmedAt": "$now"
+        }
+      }
+    ],
+    "releaseCovers": [
+      {
+        "if": {
+          "$row.coversHeld": true
+        },
+        "then": [
+          {
+            "adjust": "Seating",
+            "id": "$row.seating",
+            "field": "coversLeft",
+            "by": "$row.partySize"
+          },
+          {
+            "adjust": "Seating",
+            "id": "$row.seating",
+            "field": "coversBooked",
+            "by": {
+              "neg": "$row.partySize"
+            },
+            "min": 0
+          },
+          {
+            "set": {
+              "coversHeld": false
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

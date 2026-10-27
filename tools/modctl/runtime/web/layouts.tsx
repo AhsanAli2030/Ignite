@@ -3,7 +3,7 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTheme } from 'next-themes';
 import { ArrowRight, Bell, ChevronDown, Globe, LogOut, Menu, Moon, Search, ShoppingBag, Sun } from 'lucide-react';
 import { AuthProvider } from '@/components/auth';
@@ -23,12 +23,13 @@ import { timeAgo } from './format';
 import { entity as entityOf, hasAny, landingFor, pageForPath, pathFor, roleLabel, SPEC } from './spec';
 import type { MenuSection, NavLink } from './types';
 import { Avatar, Icon, ImageBox, Spinner, useRoles } from './ui';
+import { t, tn } from './text';
 
 const navHref = (l: NavLink) => pathFor(l.page, {}, l.query);
 /** The tinted app canvas (account, console): white cards read clearly on it. */
 const CANVAS = 'bg-[color-mix(in_oklab,var(--muted)_55%,var(--background))]';
 
-function useSignOut() {
+export function useSignOut() {
   const router = useRouter();
   const logout = useAuthStore((s) => s.logout);
   const qc = useQueryClient();
@@ -87,7 +88,7 @@ export function NotificationBell({ page }: { page: string }) {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon" className="relative rounded-full" aria-label={`Notifications${n ? ` (${n} unread)` : ''}`}>
+        <Button variant="ghost" size="icon" className="relative rounded-full" aria-label={n ? tn('notifications.bellUnread', n) : t('notifications.title')}>
           <Bell className="h-[18px] w-[18px]" />
           {n > 0 && (
             <span className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground ring-2 ring-background">
@@ -98,7 +99,7 @@ export function NotificationBell({ page }: { page: string }) {
       </PopoverTrigger>
       <PopoverContent align="end" className="w-[22rem] overflow-hidden rounded-2xl p-0">
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
-          <span className="text-sm font-semibold">Notifications</span>
+          <span className="text-sm font-semibold">{t('notifications.title')}</span>
           {n > 0 && (
             <button
               type="button"
@@ -108,7 +109,7 @@ export function NotificationBell({ page }: { page: string }) {
                 await qc.invalidateQueries();
               }}
             >
-              Mark all read
+              {t('notifications.markAllRead')}
             </button>
           )}
         </div>
@@ -141,11 +142,11 @@ export function NotificationBell({ page }: { page: string }) {
               </button>
             </li>
           ))}
-          {latest.data && latest.data.data.length === 0 && <li className="px-4 py-8 text-center text-sm text-muted-foreground">You&apos;re all caught up.</li>}
+          {latest.data && latest.data.data.length === 0 && <li className="px-4 py-8 text-center text-sm text-muted-foreground">{t('notifications.empty')}</li>}
         </ul>
         <div className="border-t border-border px-4 py-2.5">
           <Link href={pathFor(page)} onClick={() => setOpen(false)} className="text-xs font-semibold text-primary hover:underline">
-            View all notifications
+            {t('notifications.viewAll')}
           </Link>
         </div>
       </PopoverContent>
@@ -156,7 +157,7 @@ export function NotificationBell({ page }: { page: string }) {
 function ThemeToggle() {
   const { resolvedTheme, setTheme } = useTheme();
   return (
-    <Button variant="ghost" size="icon" className="rounded-full" aria-label="Toggle theme" onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}>
+    <Button variant="ghost" size="icon" className="rounded-full" aria-label={t('shell.toggleTheme')} onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}>
       <Sun className="h-[18px] w-[18px] dark:hidden" />
       <Moon className="hidden h-[18px] w-[18px] dark:block" />
     </Button>
@@ -205,7 +206,7 @@ function AccountMenu() {
         ))}
         {links.length > 0 && <DropdownMenuSeparator />}
         <DropdownMenuItem onSelect={signOut} className="text-danger">
-          <LogOut className="mr-2 h-4 w-4" /> Sign out
+          <LogOut className="mr-2 h-4 w-4" /> {t('shell.signOut')}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -282,9 +283,9 @@ function SearchBox({ className, onDone }: { className?: string; onDone?: () => v
       <Input
         value={q}
         onChange={(e) => setQ(e.target.value)}
-        placeholder={s.placeholder ?? 'Search…'}
+        placeholder={s.placeholder ?? t('shell.searchPlaceholder')}
         className="ds-shape h-10 rounded-full border-transparent bg-muted/70 pl-10 shadow-none focus-visible:border-border focus-visible:bg-background"
-        aria-label="Search"
+        aria-label={t('shell.search')}
       />
     </form>
   );
@@ -295,7 +296,7 @@ function CartButton() {
   const c = SPEC.navbar.cart;
   if (!c) return null;
   return (
-    <Button asChild variant="ghost" size="icon" className="relative rounded-full" aria-label={`Cart (${n} items)`}>
+    <Button asChild variant="ghost" size="icon" className="relative rounded-full" aria-label={tn('shell.cart', n)}>
       <Link href={pathFor(c.page)}>
         <ShoppingBag className="h-[18px] w-[18px]" />
         {n > 0 && (
@@ -345,7 +346,7 @@ function MobileNav({ open, onOpenChange }: { open: boolean; onOpenChange: (open:
         </SheetHeader>
         <div className="grid gap-6 px-4 pb-8">
           <SearchBox onDone={close} />
-          <nav className="grid gap-0.5" aria-label="Main">
+          <nav className="grid gap-0.5" aria-label={t('shell.mainNav')}>
             {SPEC.navbar.links.map((l) => (
               <Link key={l.label} href={navHref(l)} onClick={close} className="ds-nav rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-muted">
                 {l.label}
@@ -391,7 +392,7 @@ function SearchPopover() {
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button type="button" className="ds-nav hidden items-center gap-2 rounded-md text-[13px] font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:inline-flex">
-          <Search className="h-4 w-4" /> Search
+          <Search className="h-4 w-4" /> {t('shell.search')}
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" sideOffset={14} className="w-80 p-2">
@@ -423,7 +424,7 @@ function StorefrontHeader() {
         <div className="border-b border-border/70 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/85">
           <div className="mx-auto grid h-16 max-w-7xl grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 sm:h-[76px] sm:px-6">
             <div className="flex items-center gap-1">
-              <Button variant="ghost" size="icon" className="-ml-2 md:hidden" onClick={() => setOpen(true)} aria-label="Menu">
+              <Button variant="ghost" size="icon" className="-ml-2 md:hidden" onClick={() => setOpen(true)} aria-label={t('shell.menu')}>
                 <Menu className="h-5 w-5" />
               </Button>
               <SearchPopover />
@@ -431,7 +432,7 @@ function StorefrontHeader() {
             <Brand />
             <div className="flex items-center justify-end gap-0.5">{tools}</div>
           </div>
-          <nav className="hidden border-t border-border/60 md:block" aria-label="Main">
+          <nav className="hidden border-t border-border/60 md:block" aria-label={t('shell.mainNav')}>
             <div className="mx-auto flex h-12 max-w-7xl items-center justify-center gap-10 px-6">
               {/* here the categories menu is the lead "shop" entry */}
               <CategoriesMenu nav />
@@ -452,11 +453,11 @@ function StorefrontHeader() {
       <AnnouncementBar />
       <div className="border-b border-border/60 bg-background/80 backdrop-blur-xl supports-[backdrop-filter]:bg-background/70">
         <div className="mx-auto flex h-16 max-w-7xl items-center gap-2 px-4 sm:px-6">
-          <Button variant="ghost" size="icon" className="-ml-2 rounded-full md:hidden" onClick={() => setOpen(true)} aria-label="Menu">
+          <Button variant="ghost" size="icon" className="-ml-2 rounded-full md:hidden" onClick={() => setOpen(true)} aria-label={t('shell.menu')}>
             <Menu className="h-5 w-5" />
           </Button>
           <Brand />
-          <nav className="ml-6 hidden items-center gap-0.5 md:flex" aria-label="Main">
+          <nav className="ml-6 hidden items-center gap-0.5 md:flex" aria-label={t('shell.mainNav')}>
             {SPEC.navbar.links.map((l) => (
               <Button key={l.label} asChild variant="ghost" size="sm" className="rounded-full text-[14px] font-medium text-muted-foreground hover:text-foreground">
                 <Link href={navHref(l)}>{l.label}</Link>
@@ -540,11 +541,11 @@ function StorefrontFooter() {
       <div className="border-t border-border/70">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 py-6 text-xs text-muted-foreground sm:flex-row sm:px-6">
           <p className="text-center sm:text-left">
-            © {new Date().getFullYear()} {SPEC.brand.name}
+            {t('shell.copyright', { year: String(new Date().getFullYear()) })}
             {f?.note ? ` · ${f.note}` : ''}
           </p>
           {f?.payments?.length ? (
-            <div className="flex flex-wrap items-center justify-center gap-1.5" aria-label="Payment methods">
+            <div className="flex flex-wrap items-center justify-center gap-1.5" aria-label={t('shell.paymentMethods')}>
               {f.payments.map((p) => (
                 <PaymentBadge key={p} method={p} />
               ))}
@@ -578,16 +579,27 @@ export function Gate({ roles, children }: { roles: string[]; children: React.Rea
   return <>{children}</>;
 }
 
-function useMenuBadge(badge: { entity: string; states: string[] } | undefined, roles: string[]) {
-  const allowed = !!badge && hasAny(roles, entityOf(badge.entity).access.list);
-  const q = useQuery({
-    queryKey: ['summary', badge?.entity, { badge: true }],
-    queryFn: () => api.summary(badge!.entity, {}),
-    enabled: allowed,
-    refetchInterval: 60_000,
-  });
-  if (!allowed || !q.data) return 0;
-  return badge!.states.reduce((s, st) => s + (q.data!.by?.state?.[st] ?? 0), 0);
+type MenuBadge = { entity: string; states: string[] };
+
+const badgeQuery = (badge: MenuBadge | undefined, roles: string[]) => ({
+  queryKey: ['summary', badge?.entity, { badge: true }],
+  queryFn: () => api.summary(badge!.entity, {}),
+  enabled: !!badge && hasAny(roles, entityOf(badge.entity).access.list),
+  refetchInterval: 60_000,
+});
+const badgeCount = (badge: MenuBadge | undefined, data: Awaited<ReturnType<typeof api.summary>> | undefined) =>
+  badge && data ? badge.states.reduce((s, st) => s + (data.by?.state?.[st] ?? 0), 0) : 0;
+
+function useMenuBadge(badge: MenuBadge | undefined, roles: string[]) {
+  const q = useQuery(badgeQuery(badge, roles));
+  return badgeCount(badge, q.data);
+}
+
+/** The sum of a menu section's badges (the same cached queries as its entries). */
+function useSectionBadge(items: MenuSection['items'], roles: string[]) {
+  const badges = items.flatMap((i) => (i.badge ? [i.badge] : []));
+  const results = useQueries({ queries: badges.map((b) => badgeQuery(b, roles)) });
+  return badges.reduce((n, b, i) => n + badgeCount(b, results[i]?.data), 0);
 }
 
 function MenuEntry({ item, roles, active, onNavigate }: { item: MenuSection['items'][number]; roles: string[]; active: boolean; onNavigate?: () => void }) {
@@ -633,7 +645,7 @@ function PillMenu({ sections, variant = 'pills' }: { sections: MenuSection[]; va
     ref.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
   }, [activeHref]);
   return (
-    <nav ref={ref} aria-label="Section" className="-mx-4 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <nav ref={ref} aria-label={t('shell.sectionNav')} className="-mx-4 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       <ul className={cn('flex w-max', variant === 'tabs' ? 'gap-8' : 'gap-2')}>
         {visible
           .flatMap((s) => s.items)
@@ -667,7 +679,7 @@ function PillMenu({ sections, variant = 'pills' }: { sections: MenuSection[]; va
 function SideMenu({ sections, onNavigate }: { sections: MenuSection[]; onNavigate?: () => void }) {
   const { roles, visible, activeHref } = useMenu(sections);
   return (
-    <nav className="grid gap-6" aria-label="Section">
+    <nav className="grid gap-6" aria-label={t('shell.sectionNav')}>
       {visible.map((s) => (
         <div key={s.label}>
           <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/80">{s.label}</p>
@@ -695,19 +707,160 @@ function UserCard({ compact }: { compact?: boolean }) {
         <span className="block truncate text-sm font-semibold">{user.fullName}</span>
         <span className="block truncate text-xs text-muted-foreground">{compact ? user.email : roles.map(roleLabel).join(', ')}</span>
       </span>
-      <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0 rounded-lg text-muted-foreground" onClick={signOut} aria-label="Sign out">
+      <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0 rounded-lg text-muted-foreground" onClick={signOut} aria-label={t('shell.signOut')}>
         <LogOut className="h-4 w-4" />
       </Button>
     </div>
   );
 }
 
+const menuHref = (i: MenuSection['items'][number]) => i.href ?? (i.page ? pathFor(i.page) : '#');
+
+/** Top-bar console: a section with one entry is a link; a longer one opens a menu. */
+function TopMenuSection({ section, roles, activeHref }: { section: MenuSection; roles: string[]; activeHref?: string }) {
+  const active = section.items.some((i) => menuHref(i) === activeHref);
+  const count = useSectionBadge(section.items, roles);
+  const cls = cn(
+    'ds-nav inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
+    active ? 'bg-primary-soft font-medium text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+  );
+  const badge = count > 0 && <span className="rounded-full bg-primary px-1.5 text-[11px] font-semibold tabular-nums text-primary-foreground">{count}</span>;
+  if (section.items.length === 1) {
+    const only = section.items[0];
+    return (
+      <Link href={menuHref(only)} aria-current={active ? 'page' : undefined} className={cls}>
+        {only.label}
+        {badge}
+      </Link>
+    );
+  }
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger className={cls}>
+        {section.label}
+        {badge}
+        <ChevronDown className="h-3.5 w-3.5 opacity-60" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-64">
+        {section.items.map((i) => (
+          <TopMenuItem key={i.label} item={i} roles={roles} active={menuHref(i) === activeHref} />
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function TopMenuItem({ item, roles, active }: { item: MenuSection['items'][number]; roles: string[]; active: boolean }) {
+  const IconC = item.icon ? ICONS[item.icon] : undefined;
+  const n = useMenuBadge(item.badge, roles);
+  return (
+    <DropdownMenuItem asChild>
+      <Link href={menuHref(item)} aria-current={active ? 'page' : undefined} className={cn('flex items-center gap-2.5', active && 'font-medium text-primary')}>
+        {IconC && <IconC className="h-4 w-4 text-muted-foreground" />}
+        <span className="flex-1 truncate">{item.label}</span>
+        {n > 0 && <span className="rounded-full bg-primary-soft px-2 text-[11px] font-semibold tabular-nums text-primary">{n}</span>}
+      </Link>
+    </DropdownMenuItem>
+  );
+}
+
+function UserMenu() {
+  const user = useAuthStore((s) => s.user);
+  const roles = useRoles();
+  const signOut = useSignOut();
+  if (!user) return null;
+  const name = user.fullName || user.email;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger className="ml-1 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={name}>
+        <Avatar name={name} size="sm" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-64">
+        <DropdownMenuLabel className="font-normal">
+          <span className="block truncate text-sm font-semibold">{user.fullName}</span>
+          <span className="block truncate text-xs text-muted-foreground">{user.email}</span>
+          <span className="mt-1 block truncate text-xs text-muted-foreground">{roles.map(roleLabel).join(', ')}</span>
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={signOut}>
+          <LogOut className="mr-2 h-4 w-4" /> {t('shell.signOut')}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** Phones: the console menu in a sheet (both console layouts). */
+function ConsoleSheet({ open, setOpen, menu, dark }: { open: boolean; setOpen: (v: boolean) => void; menu: MenuSection[]; dark: boolean }) {
+  const roles = useRoles();
+  return (
+    <Sheet open={open} onOpenChange={setOpen}>
+      <SheetContent side="left" className={cn('flex w-80 flex-col', dark && 'dark bg-card text-foreground')}>
+        <SheetHeader>
+          <SheetTitle asChild>
+            <span>
+              <Brand href={landingFor(roles)} />
+            </span>
+          </SheetTitle>
+        </SheetHeader>
+        <div className="flex-1 overflow-y-auto px-3">
+          <SideMenu sections={menu} onNavigate={() => setOpen(false)} />
+        </div>
+        <div className="border-t border-border p-3">
+          <UserCard />
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
 function ConsoleShell({ surface, menu, children }: { surface: string; menu: MenuSection[]; children: React.ReactNode }) {
   const [open, setOpen] = React.useState(false);
   const roles = useRoles();
+  const { visible, activeHref } = useMenu(menu);
   const bell = Object.values(SPEC.pages).find((p) => p.surface === surface && p.blocks.some((b) => b.type === 'notifications'));
   const storefront = Object.values(SPEC.surfaces).find((s) => s.layout === 'storefront');
-  const darkNav = SPEC.design.console.sidebar === 'dark' && 'dark text-foreground'; // a .dark subtree, like the dark footer
+  const dark = SPEC.design.console.sidebar === 'dark';
+  const darkNav = dark && 'dark text-foreground'; // a .dark subtree, like the dark footer
+  const tools = (
+    <>
+      {storefront && (
+        <Button asChild variant="ghost" size="sm" className="gap-1.5 rounded-full text-muted-foreground hover:text-foreground">
+          <Link href={pathFor(storefront.home)}>
+            <Globe className="h-4 w-4" /> <span className="hidden sm:inline">{t('shell.viewSite')}</span>
+          </Link>
+        </Button>
+      )}
+      <ThemeToggle />
+      {bell && <NotificationBell page={bell.id} />}
+    </>
+  );
+  if (SPEC.design.console.nav === 'topbar') {
+    // The menu across the top (sections as menus), the page full width below.
+    return (
+      <div className={cn('min-h-screen', CANVAS)}>
+        <header className={cn('sticky top-0 z-40 border-b border-border/70 bg-card/90 backdrop-blur-xl', darkNav)}>
+          <div className="flex h-16 items-center gap-2 px-4 sm:px-6">
+            <Button variant="ghost" size="icon" className="rounded-full lg:hidden" onClick={() => setOpen(true)} aria-label={t('shell.menu')}>
+              <Menu className="h-5 w-5" />
+            </Button>
+            <Brand href={landingFor(roles)} />
+            <nav aria-label={t('shell.sectionNav')} className="ml-6 hidden items-center gap-1 lg:flex">
+              {visible.map((s) => (
+                <TopMenuSection key={s.label} section={s} roles={roles} activeHref={activeHref} />
+              ))}
+            </nav>
+            <div className="ml-auto flex items-center gap-1">
+              {tools}
+              <UserMenu />
+            </div>
+          </div>
+        </header>
+        <main>{children}</main>
+        <ConsoleSheet open={open} setOpen={setOpen} menu={menu} dark={dark} />
+      </div>
+    );
+  }
   return (
     <div className={cn('flex h-screen overflow-hidden', CANVAS)}>
       <aside className={cn('hidden w-[264px] shrink-0 flex-col border-r border-border/70 bg-card lg:flex', darkNav)}>
@@ -723,43 +876,17 @@ function ConsoleShell({ surface, menu, children }: { surface: string; menu: Menu
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-16 shrink-0 items-center gap-2 border-b border-border/70 bg-card/80 px-4 backdrop-blur-xl sm:px-6">
-          <Button variant="ghost" size="icon" className="rounded-full lg:hidden" onClick={() => setOpen(true)} aria-label="Menu">
+          <Button variant="ghost" size="icon" className="rounded-full lg:hidden" onClick={() => setOpen(true)} aria-label={t('shell.menu')}>
             <Menu className="h-5 w-5" />
           </Button>
           <span className="lg:hidden">
             <Brand href={landingFor(roles)} />
           </span>
-          <div className="ml-auto flex items-center gap-1">
-            {storefront && (
-              <Button asChild variant="ghost" size="sm" className="gap-1.5 rounded-full text-muted-foreground hover:text-foreground">
-                <Link href={pathFor(storefront.home)}>
-                  <Globe className="h-4 w-4" /> <span className="hidden sm:inline">View site</span>
-                </Link>
-              </Button>
-            )}
-            <ThemeToggle />
-            {bell && <NotificationBell page={bell.id} />}
-          </div>
+          <div className="ml-auto flex items-center gap-1">{tools}</div>
         </header>
         <main className="flex-1 overflow-y-auto">{children}</main>
       </div>
-      <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side="left" className={cn('flex w-80 flex-col', darkNav && 'dark bg-card text-foreground')}>
-          <SheetHeader>
-            <SheetTitle asChild>
-              <span>
-                <Brand href={landingFor(roles)} />
-              </span>
-            </SheetTitle>
-          </SheetHeader>
-          <div className="flex-1 overflow-y-auto px-3">
-            <SideMenu sections={menu} onNavigate={() => setOpen(false)} />
-          </div>
-          <div className="border-t border-border p-3">
-            <UserCard />
-          </div>
-        </SheetContent>
-      </Sheet>
+      <ConsoleSheet open={open} setOpen={setOpen} menu={menu} dark={dark} />
     </div>
   );
 }

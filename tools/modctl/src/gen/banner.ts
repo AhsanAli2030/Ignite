@@ -29,7 +29,7 @@
  * docs/superpowers/plans/2026-07-26-module-generator.md (Task 3).
  */
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync, readSync } from 'node:fs';
 
 /** First header line's fixed text — shared by the writer and the parser
  *  below so the two stay byte-for-byte in agreement about what a banner
@@ -50,18 +50,36 @@ function uncomment(line: string): string {
 }
 
 /**
- * The human-readable notice line: names the `[owned]` seams file a reader
- * should go to instead of hand-editing this `[gen]` file.
- *
- * Pass `undefined` for a *shared* file — one emitted identically for every
- * def (`common/pagination.ts`, `common/zod-validation.pipe.ts`). Those have
- * no owning module, so naming one would be a lie that goes stale the moment
- * that module is removed, and would also make the file's bytes differ per
- * def — breaking the zero-diff round-trip for every other module.
- * `parseStamped` keys off `GENERATED_PREFIX` alone, so both forms round-trip.
+ * Who a `[gen]` file belongs to, which decides what its banner tells a reader:
+ *  - `module`: module mode; names the `[owned]` seams file to edit instead.
+ *  - `shared`: module mode, emitted identically for every def (`common/pagination.ts`, …). Naming a
+ *    module would be a lie that goes stale when that module is removed, and would make the bytes
+ *    differ per def — breaking the zero-diff round-trip.
+ *  - `app`: app mode; the file is compiled from `specs/<app>` (manifest + workflows + seed).
+ *  - `kit`: app mode; a reused template copied verbatim from the repo path in `source`.
+ * `parseStamped` keys off `GENERATED_PREFIX` alone, so every form round-trips.
  */
-export function banner(moduleName?: string, path?: string): string {
-  return commentLine(moduleName ? `${GENERATED_PREFIX} Logic → ${moduleName}.seams.ts` : `${GENERATED_PREFIX} Shared by every generated module — no seams file.`, path);
+export type Stamp = { kind: 'module'; module: string } | { kind: 'shared' } | { kind: 'app'; app: string } | { kind: 'kit'; source: string };
+
+function bannerText(s: Stamp): string {
+  switch (s.kind) {
+    case 'module':
+      return `${GENERATED_PREFIX} Logic → ${s.module}.seams.ts`;
+    case 'shared':
+      return `${GENERATED_PREFIX} Shared by every generated module — no seams file.`;
+    case 'app':
+      return `${GENERATED_PREFIX} Source: specs/${s.app} — change the spec, then run app:gen.`;
+    case 'kit':
+      return `${GENERATED_PREFIX} Source: ${s.source} — fix it there, then run app:gen.`;
+  }
+}
+
+/** A module name (module mode's historical signature), `undefined` for shared, or a full `Stamp`. */
+const toStamp = (owner?: string | Stamp): Stamp => (typeof owner === 'object' ? owner : owner ? { kind: 'module', module: owner } : { kind: 'shared' });
+
+/** The human-readable notice line for `owner`, in the comment syntax of `path`. */
+export function banner(owner?: string | Stamp, path?: string): string {
+  return commentLine(bannerText(toStamp(owner)), path);
 }
 
 /** sha256 hex over the exact `contents` string. Deterministic by construction
@@ -73,11 +91,11 @@ function hash(contents: string): string {
 
 /**
  * Prepends the two-line banner header to `contents` — line 1 is `banner
- * (moduleName)`, line 2 is `// codecraft:sha <hash of contents>`. This is
+ * (owner)`, line 2 is `// codecraft:sha <hash of contents>`. This is
  * the only place a `[gen]` file's on-disk bytes are assembled.
  */
-export function stamp(contents: string, moduleName?: string, path?: string): string {
-  return `${banner(moduleName, path)}\n${commentLine(`${SHA_PREFIX}${hash(contents)}`, path)}\n${contents}`;
+export function stamp(contents: string, owner?: string | Stamp, path?: string): string {
+  return `${banner(owner, path)}\n${commentLine(`${SHA_PREFIX}${hash(contents)}`, path)}\n${contents}`;
 }
 
 /**
@@ -115,16 +133,35 @@ export function isStale(path: string): boolean {
   return hash(parsed.body) !== parsed.sha;
 }
 
+/** The first line of the file at `path` (from its first 512 bytes, so a binary file is cheap), or null. */
+export function firstLine(path: string): string | null {
+  if (!existsSync(path)) return null;
+  const fd = openSync(path, 'r');
+  try {
+    const buf = Buffer.alloc(512);
+    const text = buf.subarray(0, readSync(fd, buf, 0, 512, 0)).toString('utf8');
+    const end = text.indexOf('\n');
+    return end === -1 ? text : text.slice(0, end);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/**
+ * Does the file at `path` open with one of these exact banner lines? The writer's removal scan
+ * treats this as its only authority for "safe to delete": anything else on disk is not provably
+ * this run's generated output.
+ */
+export function matchesBanner(path: string, lines: readonly string[]): boolean {
+  const line = firstLine(path);
+  return line !== null && lines.includes(line);
+}
+
 /**
  * Does the file at `path` open with THIS module's exact `[gen]` banner line?
  * `false` for a shared banner, an `[owned]` file (no banner), another
- * module's banner, or a missing file. The writer's removal scan treats this
- * as its only authority for "safe to delete": anything else on disk is not
- * provably this module's generated output.
+ * module's banner, or a missing file.
  */
 export function matchesModuleBanner(path: string, moduleName: string): boolean {
-  if (!existsSync(path)) return false;
-  const text = readFileSync(path, 'utf8');
-  const end = text.indexOf('\n');
-  return (end === -1 ? text : text.slice(0, end)) === banner(moduleName, path);
+  return matchesBanner(path, [banner(moduleName, path)]);
 }

@@ -235,7 +235,9 @@ function genericChecks(model: AppModel): TestCase[] {
           for (const row of rows) {
             const events: any[] = ok(await t.admin.get(`${app}/${e.path}/${row.id}/history`), `history ${e.name}`);
             t.assert(events.length > 0, `${e.name} ${row.id} has no history`);
-            const last = [...events].sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt) || 0).pop();
+            // a `seed` entry marks the starting state; the state is the last transition's, when there is one
+            const moves = events.filter((x) => x.action !== 'seed');
+            const last = [...(moves.length ? moves : events)].sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt) || 0).pop();
             t.eq(last.to, row.state, `${e.name} ${row.id} state vs last history entry`);
           }
         }
@@ -267,7 +269,9 @@ async function startTestApi(root: string, port: number, dbUrl: string): Promise<
   const main = join(api, 'dist', 'main.js');
   if (!existsSync(main) || statSync(main).mtimeMs < newestMtime(join(api, 'src'))) {
     console.log('  api: building …');
-    await execa('npx', ['nest', 'build'], { cwd: api, stdio: 'inherit' });
+    // The package's own script: bun puts its node_modules/.bin on PATH. (`npx nest` cannot see
+    // bun's isolated installs and goes looking for a registry package called "nest".)
+    await execa('bun', ['run', 'build'], { cwd: api, stdio: 'inherit' });
   }
   const base = `http://localhost:${port}/apis/v1`;
   const log = join(tmpdir(), `modctl-test-api-${port}.log`);

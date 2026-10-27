@@ -66,6 +66,16 @@ export class Runtime {
     return parseIsoDuration(String(iso));
   }
 
+  /**
+   * One field's condition in a compiled `where` whose value comes from data. Prisma ignores an
+   * undefined value — the condition would vanish and match every row — so an undefined value (or
+   * operator value) becomes a condition that matches nothing.
+   */
+  where<T>(cond: T): T {
+    const values = cond !== null && typeof cond === 'object' && !(cond instanceof Date) ? Object.values(cond as object) : [cond];
+    return (values.some((v) => v === undefined) ? { in: [] } : cond) as T;
+  }
+
   // ── numbers & text ──────────────────────────────────────────────────────────
   mulDiv(a: unknown, b: unknown, c: unknown, round: 'halfUp' | 'floor' = 'halfUp'): number {
     const A = Number(a ?? 0);

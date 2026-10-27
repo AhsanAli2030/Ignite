@@ -11,6 +11,7 @@ import type { BlockProps } from './blocks-data';
 import { formatDateTime, interpolate, recordLabel, stateLabel, TONE_CHIP } from './format';
 import { entity as entityOf, pathFor, recordEntity, SPEC } from './spec';
 import { Avatar, Icon, Panel, Spinner } from './ui';
+import { t } from './text';
 
 /** Greeting header: cover band, initials avatar, heading/text and live counts of the visitor's own rows. */
 export function WelcomeBlock({ block, ctx }: BlockProps) {
@@ -106,7 +107,7 @@ export function ProgressBlock({ block, ctx }: BlockProps) {
   if (offPath) steps.push({ state: current, status: 'flag', at: reached.get(current) });
   const audience = ctx.audience;
   return (
-    <Panel title={block.title ?? `${entityOf(e.name).label} progress`} description={block.description}>
+    <Panel title={block.title ?? t('progress.title', { entity: entityOf(e.name).label })} description={block.description}>
       {hist.isLoading ? (
         <div className="flex justify-center py-6">
           <Spinner />
@@ -144,7 +145,7 @@ export function ProgressBlock({ block, ctx }: BlockProps) {
                   <span className={cn('block text-sm font-medium', s.status === 'todo' && 'text-muted-foreground', s.status === 'skipped' && 'text-muted-foreground/60')}>
                     {l.text}
                   </span>
-                  <span className="block text-xs text-muted-foreground">{s.at ? formatDateTime(s.at) : s.status === 'current' ? 'In progress' : s.status === 'todo' ? 'Pending' : ''}</span>
+                  <span className="block text-xs text-muted-foreground">{s.at ? formatDateTime(s.at) : s.status === 'current' ? t('progress.current') : s.status === 'todo' ? t('progress.pending') : ''}</span>
                 </span>
               </li>
             );

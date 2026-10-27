@@ -1,0 +1,950 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/seed.v2.schema.json",
+  "scenarios": [
+    {
+      "name": "Jess's pack: spa days so far",
+      "steps": [
+        {
+          "at": "-80d-807m",
+          "do": "register",
+          "with": {
+            "email": "jess@example.com",
+            "password": "woof1234",
+            "firstName": "Jess",
+            "lastName": "Moreau",
+            "phone": "+1 503 555 0118"
+          }
+        },
+        {
+          "at": "-80d-801m",
+          "as": "jess@example.com",
+          "do": "addPet",
+          "save": "petBiscuit",
+          "with": {
+            "name": "Biscuit",
+            "species": "DOG",
+            "breed": "Cavapoo",
+            "size": "SMALL",
+            "temperament": "Wiggly, treat-motivated, dramatic about nail trims"
+          }
+        },
+        {
+          "at": "-80d-801m",
+          "as": "jess@example.com",
+          "do": "addPet",
+          "save": "petPickle",
+          "with": {
+            "name": "Pickle",
+            "species": "CAT",
+            "breed": "British Shorthair",
+            "size": "MEDIUM",
+            "temperament": "Regal. Tolerates the dryer if bribed with chicken"
+          }
+        },
+        {
+          "at": "-80d-797m",
+          "do": "update:Groomer",
+          "on": "Groomer:slug=rosa",
+          "with": {},
+          "save": "gRosa"
+        },
+        {
+          "at": "-80d-797m",
+          "do": "update:Groomer",
+          "on": "Groomer:slug=theo",
+          "with": {},
+          "save": "gTheo"
+        },
+        {
+          "at": "-80d-797m",
+          "do": "update:Groomer",
+          "on": "Groomer:slug=bea",
+          "with": {},
+          "save": "gBea"
+        },
+        {
+          "at": "-80d-797m",
+          "do": "update:Groomer",
+          "on": "Groomer:slug=sol",
+          "with": {},
+          "save": "gSol"
+        },
+        {
+          "at": "-74d-783m",
+          "do": "update:Block",
+          "on": "Block:code=ANCHOR-J1",
+          "with": {},
+          "save": "blkJ1"
+        },
+        {
+          "at": "-74d-782m",
+          "as": "jess@example.com",
+          "do": "book",
+          "on": "Service:slug=full-groom",
+          "with": {
+            "pet": "$petBiscuit.petId",
+            "groomer": "$gRosa.id",
+            "startsAt": "$blkJ1.endsAt"
+          },
+          "save": "apptJ1"
+        },
+        {
+          "at": "-70d-699m",
+          "as": "reception@fluff.dev",
+          "do": "appointmentFlow.checkIn",
+          "on": "$apptJ1.appointmentId"
+        },
+        {
+          "at": "-70d-683m",
+          "as": "groomer@fluff.dev",
+          "do": "appointmentFlow.startSpa",
+          "on": "$apptJ1.appointmentId"
+        },
+        {
+          "at": "-70d-571m",
+          "as": "groomer@fluff.dev",
+          "do": "appointmentFlow.finish",
+          "on": "$apptJ1.appointmentId",
+          "with": {
+            "report": "Biscuit was a superstar. Teddy-bear face, short summer body, ears cleaned. Nails done with only mild drama. Bow: blue."
+          }
+        },
+        {
+          "at": "-70d-549m",
+          "as": "reception@fluff.dev",
+          "do": "appointmentFlow.pickUp",
+          "on": "$apptJ1.appointmentId"
+        },
+        {
+          "at": "-60d-693m",
+          "do": "update:Block",
+          "on": "Block:code=ANCHOR-J2",
+          "with": {},
+          "save": "blkJ2"
+        },
+        {
+          "at": "-60d-692m",
+          "as": "jess@example.com",
+          "do": "book",
+          "on": "Service:slug=bath-and-tidy",
+          "with": {
+            "pet": "$petPickle.petId",
+            "groomer": "$gTheo.id",
+            "startsAt": "$blkJ2.endsAt"
+          },
+          "save": "apptJ2"
+        },
+        {
+          "at": "-56d-609m",
+          "as": "reception@fluff.dev",
+          "do": "appointmentFlow.checkIn",
+          "on": "$apptJ2.appointmentId"
+        },
+        {
+          "at": "-56d-593m",
+          "as": "groomer@fluff.dev",
+          "do": "appointmentFlow.startSpa",
+          "on": "$apptJ2.appointmentId"
+        },
+        {
+          "at": "-56d-541m",
+          "as": "groomer@fluff.dev",
+          "do": "appointmentFlow.finish",
+          "on": "$apptJ2.appointmentId",
+          "with": {
+            "report": "Pickle took the bath like royalty. Two small mats brushed out behind the ears; one chicken treat, as negotiated."
+          }
+        },
+        {
+          "at": "-56d-519m",
+          "as": "reception@fluff.dev",
+          "do": "appointmentFlow.pickUp",
+          "on": "$apptJ2.appointmentId"
+        },
+        {
+          "at": "-45d-783m",
+          "do": "update:Block",
+          "on": "Block:code=ANCHOR-J3",
+          "with": {},
+          "save": "blkJ3"
+        },
+        {
+          "at": "-45d-782m",
+          "as": "jess@example.com",
+          "do": "book",
+          "on": "Service:slug=full-groom",
+          "with": {
+            "pet": "$petBiscuit.petId",
+            "groomer": "$gRosa.id",
+            "startsAt": "$blkJ3.endsAt"
+          },
+          "save": "apptJ3"
+        },
+        {
+          "at": "-42d-699m",
+          "as": "reception@fluff.dev",
+          "do": "appointmentFlow.checkIn",
+          "on": "$apptJ3.appointmentId"
+        },
+        {
+          "at": "-42d-683m",
+          "as": "groomer@fluff.dev",
+          "do": "appointmentFlow.startSpa",
+          "on": "$apptJ3.appointmentId"
+        },
+        {
+          "at": "-42d-571m",
+          "as": "groomer@fluff.dev",
+          "do": "appointmentFlow.finish",
+          "on": "$apptJ3.appointmentId",
+          "with": {
+            "report": "Back to fluffy! Kept the face round like last time and took the legs a little shorter. Biscuit napped on the table."
+          }
+        },
+        {
+          "at": "-42d-549m",
+          "as": "reception@fluff.dev",
+          "do": "appointmentFlow.pickUp",
+          "on": "$apptJ3.appointmentId"
+        },
+        {
+          "at": "-24d-663m",
+          "do": "update:Block",
+          "on": "Block:code=ANCHOR-J4",
+          "with": {},
+          "save": "blkJ4"
+        },
+        {
+          "at": "-24d-662m",
+          "as": "jess@example.com",
+          "do": "book",
+          "on": "Service:slug=de-shed",
+          "with": {
+            "pet": "$petPickle.petId",
+            "groomer": "$gTheo.id",
+            "startsAt": "$blkJ4.endsAt"
+          },
+          "save": "apptJ4"
+        },
+        {
+          "at": "-21d-579m",
+          "as": "reception@fluff.dev",
+          "do": "appointmentFlow.checkIn",
+          "on": "$apptJ4.appointmentId"
+        },
+        {
+          "at": "-21d-563m",
+          "as": "groomer@fluff.dev",
+          "do": "appointmentFlow.startSpa",
+          "on": "$apptJ4.appointmentId"
+        },
+        {
+          "at": "-21d-481m",
+          "as": "groomer@fluff.dev",
+          "do": "appointmentFlow.finish",
+          "on": "$apptJ4.appointmentId",
+          "with": {
+            "report": "A whole second cat came out of Pickle's undercoat. The coat is light and shiny now; brush twice a week to keep it that way."
+          }
+        },
+        {
+          "at": "-21d-459m",
+          "as": "reception@fluff.dev",
+          "do": "appointmentFlow.pickUp",
+          "on": "$apptJ4.appointmentId"
+        },
+        {
+          "at": "-20d-723m",
+          "do": "update:Block",
+          "on": "Block:code=ANCHOR-J7",
+          "with": {},
+          "save": "blkJ7"
+        },
+        {
+          "at": "-20d-722m",
+          "as": "jess@example.com",
+          "do": "book",
+          "on": "Service:slug=full-groom",
+          "with": {
+            "pet": "$petBiscuit.petId",
+            "groomer": "$gRosa.id",
+            "startsAt": "$blkJ7.endsAt"
+          },
+          "save": "apptJ7"
+        }
+      ]
+    },
+    {
+      "name": "Ana's pack: spa days so far",
+      "steps": [
+        {
+          "at": "-55d-807m",
+          "do": "register",
+          "with": {
+            "email": "ana@example.com",
+            "password": "woof1234",
+            "firstName": "Ana",
+            "lastName": "Silva",
+            "phone": "+1 503 555 0172"
+          }
+        },
+        {
+          "at": "-55d-801m",
+          "as": "ana@example.com",
+          "do": "addPet",
+          "save": "petMochi",
+          "with": {
+            "name": "Mochi",
+            "species": "DOG",
+            "breed": "Pomeranian",
+            "size": "SMALL",
+            "temperament": "Tiny, fearless, has opinions about hair bows"
+          }
+        },
+        {
+          "at": "-55d-801m",
+          "as": "ana@example.com",
+          "do": "addPet",
+          "save": "petLuna",
+          "with": {
+            "name": "Luna",
+            "species": "DOG",
+            "breed": "Golden Retriever",
+            "size": "LARGE",
+            "temperament": "Rolls over for belly rubs mid-bath"
+          }
+        },
+        {
+          "at": "-55d-797m",
+          "do": "update:Groomer",
+          "on": "Groomer:slug=rosa",
+          "with": {},
+          "save": "gRosa"
+        },
+        {
+          "at": "-55d-797m",
+          "do": "update:Groomer",
+          "on": "Groomer:slug=theo",
+          "with": {},
+          "save": "gTheo"
+        },
+        {
+          "at": "-55d-797m",
+          "do": "update:Groomer",
+          "on": "Groomer:slug=bea",
+          "with": {},
+          "save": "gBea"
+        },
+        {
+          "at": "-55d-797m",
+          "do": "update:Groomer",
+          "on": "Groomer:slug=sol",
+          "with": {},
+          "save": "gSol"
+        },
+        {
+          "at": "-52d-663m",
+          "do": "update:Block",
+          "on": "Block:code=ANCHOR-A1",
+          "with": {},
+          "save": "blkA1"
+        },
+        {
+          "at": "-52d-662m",
+          "as": "ana@example.com",
+          "do": "book",
+          "on": "Service:slug=full-groom",
+          "with": {
+            "pet": "$petLuna.petId",
+            "groomer": "$gRosa.id",
+            "startsAt": "$blkA1.endsAt"
+          },
+          "save": "apptA1"
+        },
+        {
+          "at": "-49d-579m",
+          "as": "reception@fluff.dev",
+          "do": "appointmentFlow.checkIn",
+          "on": "$apptA1.appointmentId"
+        },
+        {
+          "at": "-49d-563m",
+          "as": "groomer@fluff.dev",
+          "do": "appointmentFlow.startSpa",
+          "on": "$apptA1.appointmentId"
+        },
+        {
+          "at": "-49d-451m",
+          "as": "groomer@fluff.dev",
+          "do": "appointmentFlow.finish",
+          "on": "$apptA1.appointmentId",
+          "with": {
+            "report": "Luna rolled over for belly rubs mid-bath (twice). Feathering tidied, feet neat, nails short. Smells like coconut."
+          }
+        },
+        {
+          "at": "-49d-429m",
+          "as": "reception@fluff.dev",
+          "do": "appointmentFlow.pickUp",
+          "on": "$apptA1.appointmentId"
+        },
+        {
+          "at": "-31d-723m",
+          "do": "update:Block",
+          "on": "Block:code=ANCHOR-A2",
+          "with": {},
+          "save": "blkA2"
+        },
+        {
+          "at": "-31d-722m",
+          "as": "ana@example.com",
+          "do": "book",
+          "on": "Service:slug=puppy-intro",
+          "with": {
+            "pet": "$petMochi.petId",
+            "groomer": "$gSol.id",
+            "startsAt": "$blkA2.endsAt"
+          },
+          "save": "apptA2"
+        },
+        {
+          "at": "-28d-639m",
+          "as": "reception@fluff.dev",
+          "do": "appointmentFlow.checkIn",
+          "on": "$apptA2.appointmentId"
+        },
+        {
+          "at": "-28d-623m",
+          "as": "groomer@fluff.dev",
+          "do": "appointmentFlow.startSpa",
+          "on": "$apptA2.appointmentId"
+        },
+        {
+          "at": "-28d-586m",
+          "as": "groomer@fluff.dev",
+          "do": "appointmentFlow.finish",
+          "on": "$apptA2.appointmentId",
+          "with": {
+            "report": "Mochi's first visit! Warm bath, gentle dry and a brush-out. Big opinions about the dryer, but treats helped. Very brave."
+          }
+        },
+        {
+          "at": "-28d-564m",
+          "as": "reception@fluff.dev",
+          "do": "appointmentFlow.pickUp",
+          "on": "$apptA2.appointmentId"
+        },
+        {
+          "at": "-15d-513m",
+          "do": "update:Block",
+          "on": "Block:code=ANCHOR-A3",
+          "with": {},
+          "save": "blkA3"
+        },
+        {
+          "at": "-15d-512m",
+          "as": "ana@example.com",
+          "do": "book",
+          "on": "Service:slug=de-shed",
+          "with": {
+            "pet": "$petLuna.petId",
+            "groomer": "$gBea.id",
+            "startsAt": "$blkA3.endsAt"
+          },
+          "save": "apptA3"
+        },
+        {
+          "at": "-12d-429m",
+          "as": "reception@fluff.dev",
+          "do": "appointmentFlow.checkIn",
+          "on": "$apptA3.appointmentId"
+        },
+        {
+          "at": "-12d-413m",
+          "as": "groomer@fluff.dev",
+          "do": "appointmentFlow.startSpa",
+          "on": "$apptA3.appointmentId"
+        },
+        {
+          "at": "-12d-331m",
+          "as": "groomer@fluff.dev",
+          "do": "appointmentFlow.finish",
+          "on": "$apptA3.appointmentId",
+          "with": {
+            "report": "Undercoat out, shine back. We trimmed her paw fluff too, so expect less sand in the house."
+          }
+        },
+        {
+          "at": "-12d-309m",
+          "as": "reception@fluff.dev",
+          "do": "appointmentFlow.pickUp",
+          "on": "$apptA3.appointmentId"
+        },
+        {
+          "at": "-3d-723m",
+          "do": "update:Block",
+          "on": "Block:code=ANCHOR-A6",
+          "with": {},
+          "save": "blkA6"
+        },
+        {
+          "at": "-3d-722m",
+          "as": "ana@example.com",
+          "do": "book",
+          "on": "Service:slug=full-groom",
+          "with": {
+            "pet": "$petLuna.petId",
+            "groomer": "$gRosa.id",
+            "startsAt": "$blkA6.endsAt"
+          },
+          "save": "apptA6"
+        }
+      ]
+    },
+    {
+      "name": "Tom's pack: spa days so far",
+      "steps": [
+        {
+          "at": "-40d-807m",
+          "do": "register",
+          "with": {
+            "email": "tom@example.com",
+            "password": "woof1234",
+            "firstName": "Tom",
+            "lastName": "Okafor",
+            "phone": "+1 503 555 0136"
+          }
+        },
+        {
+          "at": "-40d-801m",
+          "as": "tom@example.com",
+          "do": "addPet",
+          "save": "petMoose",
+          "with": {
+            "name": "Moose",
+            "species": "DOG",
+            "breed": "Newfoundland",
+            "size": "GIANT",
+            "temperament": "Gentle giant. Drools with joy, leans on everyone"
+          }
+        },
+        {
+          "at": "-40d-797m",
+          "do": "update:Groomer",
+          "on": "Groomer:slug=rosa",
+          "with": {},
+          "save": "gRosa"
+        },
+        {
+          "at": "-40d-797m",
+          "do": "update:Groomer",
+          "on": "Groomer:slug=theo",
+          "with": {},
+          "save": "gTheo"
+        },
+        {
+          "at": "-40d-797m",
+          "do": "update:Groomer",
+          "on": "Groomer:slug=bea",
+          "with": {},
+          "save": "gBea"
+        },
+        {
+          "at": "-40d-797m",
+          "do": "update:Groomer",
+          "on": "Groomer:slug=sol",
+          "with": {},
+          "save": "gSol"
+        },
+        {
+          "at": "-38d-783m",
+          "do": "update:Block",
+          "on": "Block:code=ANCHOR-T1",
+          "with": {},
+          "save": "blkT1"
+        },
+        {
+          "at": "-38d-782m",
+          "as": "tom@example.com",
+          "do": "book",
+          "on": "Service:slug=de-shed",
+          "with": {
+            "pet": "$petMoose.petId",
+            "groomer": "$gBea.id",
+            "startsAt": "$blkT1.endsAt"
+          },
+          "save": "apptT1"
+        },
+        {
+          "at": "-35d-699m",
+          "as": "reception@fluff.dev",
+          "do": "appointmentFlow.checkIn",
+          "on": "$apptT1.appointmentId"
+        },
+        {
+          "at": "-35d-683m",
+          "as": "groomer@fluff.dev",
+          "do": "appointmentFlow.startSpa",
+          "on": "$apptT1.appointmentId"
+        },
+        {
+          "at": "-35d-601m",
+          "as": "groomer@fluff.dev",
+          "do": "appointmentFlow.finish",
+          "on": "$apptT1.appointmentId",
+          "with": {
+            "report": "Moose is a gentle giant. Undercoat out, coat blown out and brushed through. He leaned on Bea the whole time."
+          }
+        },
+        {
+          "at": "-35d-579m",
+          "as": "reception@fluff.dev",
+          "do": "appointmentFlow.pickUp",
+          "on": "$apptT1.appointmentId"
+        },
+        {
+          "at": "-27d-543m",
+          "do": "update:Block",
+          "on": "Block:code=ANCHOR-T2",
+          "with": {},
+          "save": "blkT2"
+        },
+        {
+          "at": "-27d-542m",
+          "as": "tom@example.com",
+          "do": "book",
+          "on": "Service:slug=bath-and-tidy",
+          "with": {
+            "pet": "$petMoose.petId",
+            "groomer": "$gBea.id",
+            "startsAt": "$blkT2.endsAt"
+          },
+          "save": "apptT2"
+        },
+        {
+          "at": "-22d-647m",
+          "as": "tom@example.com",
+          "do": "appointmentFlow.cancel",
+          "on": "$apptT2.appointmentId"
+        },
+        {
+          "at": "-13d-753m",
+          "do": "update:Block",
+          "on": "Block:code=ANCHOR-T3",
+          "with": {},
+          "save": "blkT3"
+        },
+        {
+          "at": "-13d-752m",
+          "as": "tom@example.com",
+          "do": "book",
+          "on": "Service:slug=full-groom",
+          "with": {
+            "pet": "$petMoose.petId",
+            "groomer": "$gBea.id",
+            "startsAt": "$blkT3.endsAt"
+          },
+          "save": "apptT3"
+        },
+        {
+          "at": "-9d-669m",
+          "as": "reception@fluff.dev",
+          "do": "appointmentFlow.checkIn",
+          "on": "$apptT3.appointmentId"
+        },
+        {
+          "at": "-9d-653m",
+          "as": "groomer@fluff.dev",
+          "do": "appointmentFlow.startSpa",
+          "on": "$apptT3.appointmentId"
+        },
+        {
+          "at": "-9d-541m",
+          "as": "groomer@fluff.dev",
+          "do": "appointmentFlow.finish",
+          "on": "$apptT3.appointmentId",
+          "with": {
+            "report": "Full Newfie tidy: feet, sanitary, ears and a big fluffy blowout. Drool level: heroic. Very good boy."
+          }
+        },
+        {
+          "at": "-9d-519m",
+          "as": "reception@fluff.dev",
+          "do": "appointmentFlow.pickUp",
+          "on": "$apptT3.appointmentId"
+        },
+        {
+          "at": "-8d-483m",
+          "do": "update:Block",
+          "on": "Block:code=ANCHOR-T4",
+          "with": {},
+          "save": "blkT4"
+        },
+        {
+          "at": "-8d-482m",
+          "as": "tom@example.com",
+          "do": "book",
+          "on": "Service:slug=nail-trim",
+          "with": {
+            "pet": "$petMoose.petId",
+            "groomer": "$gSol.id",
+            "startsAt": "$blkT4.endsAt"
+          },
+          "save": "apptT4"
+        },
+        {
+          "at": "-5d-342m",
+          "do": "timers"
+        },
+        {
+          "at": "-2d-783m",
+          "do": "update:Block",
+          "on": "Block:code=ANCHOR-T6",
+          "with": {},
+          "save": "blkT6"
+        },
+        {
+          "at": "-2d-782m",
+          "as": "tom@example.com",
+          "do": "book",
+          "on": "Service:slug=de-shed",
+          "with": {
+            "pet": "$petMoose.petId",
+            "groomer": "$gBea.id",
+            "startsAt": "$blkT6.endsAt"
+          },
+          "save": "apptT6"
+        }
+      ]
+    },
+    {
+      "name": "Today at the salon",
+      "steps": [
+        {
+          "at": "-30d",
+          "do": "update:Groomer",
+          "on": "Groomer:slug=rosa",
+          "with": {},
+          "save": "gRosa"
+        },
+        {
+          "at": "-30d",
+          "do": "update:Groomer",
+          "on": "Groomer:slug=theo",
+          "with": {},
+          "save": "gTheo"
+        },
+        {
+          "at": "-30d",
+          "do": "update:Groomer",
+          "on": "Groomer:slug=bea",
+          "with": {},
+          "save": "gBea"
+        },
+        {
+          "at": "-30d",
+          "do": "update:Groomer",
+          "on": "Groomer:slug=sol",
+          "with": {},
+          "save": "gSol"
+        },
+        {
+          "at": "-30d",
+          "do": "update:Pet",
+          "on": "Pet:name=Biscuit",
+          "with": {},
+          "save": "petBiscuit"
+        },
+        {
+          "at": "-30d",
+          "do": "update:Pet",
+          "on": "Pet:name=Luna",
+          "with": {},
+          "save": "petLuna"
+        },
+        {
+          "at": "-30d",
+          "do": "update:Pet",
+          "on": "Pet:name=Mochi",
+          "with": {},
+          "save": "petMochi"
+        },
+        {
+          "at": "-30d",
+          "do": "update:Pet",
+          "on": "Pet:name=Moose",
+          "with": {},
+          "save": "petMoose"
+        },
+        {
+          "at": "-30d",
+          "do": "update:Pet",
+          "on": "Pet:name=Pickle",
+          "with": {},
+          "save": "petPickle"
+        },
+        {
+          "at": "-16d-126m",
+          "do": "update:Block",
+          "on": "Block:code=ANCHOR-J6",
+          "with": {},
+          "save": "blkJ6"
+        },
+        {
+          "at": "-16d-125m",
+          "as": "jess@example.com",
+          "do": "book",
+          "on": "Service:slug=bath-and-tidy",
+          "with": {
+            "pet": "$petBiscuit.id",
+            "groomer": "$gRosa.id",
+            "startsAt": "$blkJ6.endsAt"
+          },
+          "save": "apptJ6"
+        },
+        {
+          "at": "-10d-246m",
+          "do": "update:Block",
+          "on": "Block:code=ANCHOR-J5",
+          "with": {},
+          "save": "blkJ5"
+        },
+        {
+          "at": "-10d-245m",
+          "as": "jess@example.com",
+          "do": "book",
+          "on": "Service:slug=nail-trim",
+          "with": {
+            "pet": "$petPickle.id",
+            "groomer": "$gTheo.id",
+            "startsAt": "$blkJ5.endsAt"
+          },
+          "save": "apptJ5"
+        },
+        {
+          "at": "-6d-86m",
+          "do": "update:Block",
+          "on": "Block:code=ANCHOR-T5",
+          "with": {},
+          "save": "blkT5"
+        },
+        {
+          "at": "-6d-85m",
+          "as": "tom@example.com",
+          "do": "book",
+          "on": "Service:slug=bath-and-tidy",
+          "with": {
+            "pet": "$petMoose.id",
+            "groomer": "$gBea.id",
+            "startsAt": "$blkT5.endsAt"
+          },
+          "save": "apptT5"
+        },
+        {
+          "at": "-4d-151m",
+          "do": "update:Block",
+          "on": "Block:code=ANCHOR-A4",
+          "with": {},
+          "save": "blkA4"
+        },
+        {
+          "at": "-4d-150m",
+          "as": "ana@example.com",
+          "do": "book",
+          "on": "Service:slug=nail-trim",
+          "with": {
+            "pet": "$petMochi.id",
+            "groomer": "$gSol.id",
+            "startsAt": "$blkA4.endsAt"
+          },
+          "save": "apptA4"
+        },
+        {
+          "at": "-2d-71m",
+          "do": "update:Block",
+          "on": "Block:code=ANCHOR-A5",
+          "with": {},
+          "save": "blkA5"
+        },
+        {
+          "at": "-2d-70m",
+          "as": "ana@example.com",
+          "do": "book",
+          "on": "Service:slug=nail-trim",
+          "with": {
+            "pet": "$petLuna.id",
+            "groomer": "$gTheo.id",
+            "startsAt": "$blkA5.endsAt"
+          },
+          "save": "apptA5"
+        },
+        {
+          "at": "-162m",
+          "as": "reception@fluff.dev",
+          "do": "appointmentFlow.checkIn",
+          "on": "$apptJ5.appointmentId"
+        },
+        {
+          "at": "-146m",
+          "as": "groomer@fluff.dev",
+          "do": "appointmentFlow.startSpa",
+          "on": "$apptJ5.appointmentId"
+        },
+        {
+          "at": "-134m",
+          "as": "groomer@fluff.dev",
+          "do": "appointmentFlow.finish",
+          "on": "$apptJ5.appointmentId",
+          "with": {
+            "report": "Ten tidy claws and zero hisses. Pickle accepted a chicken treat as payment."
+          }
+        },
+        {
+          "at": "-112m",
+          "as": "reception@fluff.dev",
+          "do": "appointmentFlow.pickUp",
+          "on": "$apptJ5.appointmentId"
+        },
+        {
+          "at": "-67m",
+          "as": "reception@fluff.dev",
+          "do": "appointmentFlow.checkIn",
+          "on": "$apptA4.appointmentId"
+        },
+        {
+          "at": "-51m",
+          "as": "groomer@fluff.dev",
+          "do": "appointmentFlow.startSpa",
+          "on": "$apptA4.appointmentId"
+        },
+        {
+          "at": "-42m",
+          "as": "reception@fluff.dev",
+          "do": "appointmentFlow.checkIn",
+          "on": "$apptJ6.appointmentId"
+        },
+        {
+          "at": "-39m",
+          "as": "groomer@fluff.dev",
+          "do": "appointmentFlow.finish",
+          "on": "$apptA4.appointmentId",
+          "with": {
+            "report": "Nails trimmed and filed, paw balm on. Mochi is waiting by the door in a pink bandana."
+          }
+        },
+        {
+          "at": "-26m",
+          "as": "groomer@fluff.dev",
+          "do": "appointmentFlow.startSpa",
+          "on": "$apptJ6.appointmentId"
+        },
+        {
+          "at": "-2m",
+          "as": "reception@fluff.dev",
+          "do": "appointmentFlow.checkIn",
+          "on": "$apptT5.appointmentId"
+        }
+      ]
+    }
+  ]
+}

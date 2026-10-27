@@ -82,6 +82,12 @@ export async function runProjectSync(name: string, opts: SyncOpts = {}): Promise
     console.error(`✗ no generated project at gen-projects/${name}`);
     return 1;
   }
+  // App-mode projects are owned by their spec: syncing would restore pruned base files and
+  // overwrite generated ones (web/src/app/layout.tsx …). Regenerate them with app:gen instead.
+  if (existsSync(join(root, 'web', 'src', 'app-gen', 'spec.ts'))) {
+    console.error(`✗ gen-projects/${name} is generated from specs/${name} — use \`bun run app:gen ${name}\` instead of project:sync`);
+    return 1;
+  }
 
   const moduleGlobs = await moduleOwnedPrefixes();
   const moduleFiles = new Set(fg.sync(moduleGlobs.map(fgGlob), { cwd: APPS, dot: true, onlyFiles: true }));

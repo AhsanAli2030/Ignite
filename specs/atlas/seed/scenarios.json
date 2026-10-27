@@ -1,0 +1,648 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/seed.v2.schema.json",
+  "scenarios": [
+    {
+      "name": "Travellers join",
+      "steps": [
+        {
+          "at": "-150d",
+          "do": "register",
+          "with": {
+            "email": "nora@example.com",
+            "password": "passport1",
+            "firstName": "Nora",
+            "lastName": "Lindqvist",
+            "phone": "+46 70 412 38 90"
+          }
+        },
+        {
+          "at": "-140d",
+          "do": "register",
+          "with": {
+            "email": "tomas@example.com",
+            "password": "passport1",
+            "firstName": "Tomás",
+            "lastName": "Reyes",
+            "phone": "+34 612 448 019"
+          }
+        },
+        {
+          "at": "-130d",
+          "do": "register",
+          "with": {
+            "email": "priya@example.com",
+            "password": "passport1",
+            "firstName": "Priya",
+            "lastName": "Raman",
+            "phone": "+44 7700 900412"
+          }
+        },
+        {
+          "at": "-122d",
+          "do": "register",
+          "with": {
+            "email": "leo@example.com",
+            "password": "passport1",
+            "firstName": "Leo",
+            "lastName": "Brandt",
+            "phone": "+49 151 2345 0098"
+          }
+        },
+        {
+          "at": "-45d",
+          "do": "register",
+          "with": {
+            "email": "mei@example.com",
+            "password": "passport1",
+            "firstName": "Mei",
+            "lastName": "Chen",
+            "phone": "+1 415 555 0136"
+          }
+        },
+        {
+          "at": "-35d",
+          "do": "register",
+          "with": {
+            "email": "amara@example.com",
+            "password": "passport1",
+            "firstName": "Amara",
+            "lastName": "Okafor",
+            "phone": "+44 7700 900877"
+          }
+        },
+        {
+          "at": "-20d",
+          "do": "register",
+          "with": {
+            "email": "jonah@example.com",
+            "password": "passport1",
+            "firstName": "Jonah",
+            "lastName": "Weiss",
+            "phone": "+1 646 555 0191"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Nora walks the Alta Via",
+      "steps": [
+        {
+          "at": "-130d",
+          "as": "nora@example.com",
+          "do": "reserve",
+          "on": "Departure:code=AV-0806",
+          "with": {
+            "travellers": "ONE",
+            "card": {
+              "number": "4242424242424242",
+              "expMonth": 12,
+              "expYear": 2030,
+              "cvc": "123",
+              "name": "Test Card"
+            }
+          },
+          "save": "a"
+        },
+        {
+          "at": "-115d",
+          "as": "nora@example.com",
+          "do": "payBalance",
+          "on": "$a.bookingId",
+          "with": {
+            "card": {
+              "number": "4242424242424242",
+              "expMonth": 12,
+              "expYear": 2030,
+              "cvc": "123",
+              "name": "Test Card"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Priya takes a friend to Iceland",
+      "steps": [
+        {
+          "at": "-128d",
+          "as": "priya@example.com",
+          "do": "reserve",
+          "on": "Departure:code=FI-0915",
+          "with": {
+            "travellers": "TWO",
+            "card": {
+              "number": "4242424242424242",
+              "expMonth": 12,
+              "expYear": 2030,
+              "cvc": "123",
+              "name": "Test Card"
+            }
+          },
+          "save": "p"
+        },
+        {
+          "at": "-72d",
+          "as": "priya@example.com",
+          "do": "payBalance",
+          "on": "$p.bookingId",
+          "with": {
+            "card": {
+              "number": "4242424242424242",
+              "expMonth": 12,
+              "expYear": 2030,
+              "cvc": "123",
+              "name": "Test Card"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Tomás books Toubkal",
+      "steps": [
+        {
+          "at": "-125d",
+          "as": "tomas@example.com",
+          "do": "reserve",
+          "on": "Departure:code=TB-0826",
+          "with": {
+            "travellers": "ONE",
+            "card": {
+              "number": "4242424242424242",
+              "expMonth": 12,
+              "expYear": 2030,
+              "cvc": "123",
+              "name": "Test Card"
+            }
+          },
+          "save": "t"
+        },
+        {
+          "at": "-95d",
+          "as": "tomas@example.com",
+          "do": "payBalance",
+          "on": "$t.bookingId",
+          "with": {
+            "card": {
+              "number": "4242424242424242",
+              "expMonth": 12,
+              "expYear": 2030,
+              "cvc": "123",
+              "name": "Test Card"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Leo holds two seats on Toubkal and never pays",
+      "steps": [
+        {
+          "at": "-118d",
+          "as": "leo@example.com",
+          "do": "reserve",
+          "on": "Departure:code=TB-0826",
+          "with": {
+            "travellers": "TWO",
+            "card": {
+              "number": "4242424242424242",
+              "expMonth": 12,
+              "expYear": 2030,
+              "cvc": "123",
+              "name": "Test Card"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Nora goes back to Iceland",
+      "steps": [
+        {
+          "at": "-110d",
+          "as": "nora@example.com",
+          "do": "reserve",
+          "on": "Departure:code=FI-0915",
+          "with": {
+            "travellers": "ONE",
+            "card": {
+              "number": "4242424242424242",
+              "expMonth": 12,
+              "expYear": 2030,
+              "cvc": "123",
+              "name": "Test Card"
+            }
+          },
+          "save": "n"
+        },
+        {
+          "at": "-75d",
+          "as": "nora@example.com",
+          "do": "payBalance",
+          "on": "$n.bookingId",
+          "with": {
+            "card": {
+              "number": "4242424242424242",
+              "expMonth": 12,
+              "expYear": 2030,
+              "cvc": "123",
+              "name": "Test Card"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Nora's Vietnam",
+      "steps": [
+        {
+          "at": "-100d",
+          "as": "nora@example.com",
+          "do": "reserve",
+          "on": "Departure:code=HL-0930",
+          "with": {
+            "travellers": "ONE",
+            "card": {
+              "number": "4242424242424242",
+              "expMonth": 12,
+              "expYear": 2030,
+              "cvc": "123",
+              "name": "Test Card"
+            }
+          },
+          "save": "n"
+        },
+        {
+          "at": "-60d",
+          "as": "nora@example.com",
+          "do": "payBalance",
+          "on": "$n.bookingId",
+          "with": {
+            "card": {
+              "number": "4242424242424242",
+              "expMonth": 12,
+              "expYear": 2030,
+              "cvc": "123",
+              "name": "Test Card"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "A summer of departures",
+      "steps": [
+        {
+          "at": "-89d",
+          "do": "timers"
+        }
+      ]
+    },
+    {
+      "name": "Mei plans her winter",
+      "steps": [
+        {
+          "at": "-40d",
+          "as": "mei@example.com",
+          "do": "reserve",
+          "on": "Departure:code=TB-1219",
+          "with": {
+            "travellers": "TWO",
+            "card": {
+              "number": "4242424242424242",
+              "expMonth": 12,
+              "expYear": 2030,
+              "cvc": "123",
+              "name": "Test Card"
+            }
+          }
+        },
+        {
+          "at": "-38d",
+          "as": "mei@example.com",
+          "do": "reserve",
+          "on": "Departure:code=HL-0103",
+          "with": {
+            "travellers": "TWO",
+            "card": {
+              "number": "4242424242424242",
+              "expMonth": 12,
+              "expYear": 2030,
+              "cvc": "123",
+              "name": "Test Card"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Patagonia fills up",
+      "steps": [
+        {
+          "at": "-30d",
+          "as": "nora@example.com",
+          "do": "reserve",
+          "on": "Departure:code=WT-1208",
+          "with": {
+            "travellers": "TWO",
+            "card": {
+              "number": "4242424242424242",
+              "expMonth": 12,
+              "expYear": 2030,
+              "cvc": "123",
+              "name": "Test Card"
+            }
+          }
+        },
+        {
+          "at": "-28d",
+          "as": "priya@example.com",
+          "do": "reserve",
+          "on": "Departure:code=WT-1208",
+          "with": {
+            "travellers": "TWO",
+            "card": {
+              "number": "4242424242424242",
+              "expMonth": 12,
+              "expYear": 2030,
+              "cvc": "123",
+              "name": "Test Card"
+            }
+          }
+        },
+        {
+          "at": "-25d",
+          "as": "amara@example.com",
+          "do": "reserve",
+          "on": "Departure:code=WT-1208",
+          "with": {
+            "travellers": "THREE",
+            "card": {
+              "number": "4242424242424242",
+              "expMonth": 12,
+              "expYear": 2030,
+              "cvc": "123",
+              "name": "Test Card"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Tomás plans the Sahara, then cancels",
+      "steps": [
+        {
+          "at": "-27d",
+          "as": "tomas@example.com",
+          "do": "reserve",
+          "on": "Departure:code=KS-1205",
+          "with": {
+            "travellers": "TWO",
+            "card": {
+              "number": "4242424242424242",
+              "expMonth": 12,
+              "expYear": 2030,
+              "cvc": "123",
+              "name": "Test Card"
+            }
+          },
+          "save": "t"
+        },
+        {
+          "at": "-4d",
+          "as": "tomas@example.com",
+          "do": "bookingFlow.cancel",
+          "on": "$t.bookingId"
+        }
+      ]
+    },
+    {
+      "name": "Amara's December in Iceland",
+      "steps": [
+        {
+          "at": "-24d",
+          "as": "amara@example.com",
+          "do": "reserve",
+          "on": "Departure:code=FI-1212",
+          "with": {
+            "travellers": "TWO",
+            "card": {
+              "number": "4242424242424242",
+              "expMonth": 12,
+              "expYear": 2030,
+              "cvc": "123",
+              "name": "Test Card"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Jonah and Leo head for the desert",
+      "steps": [
+        {
+          "at": "-18d",
+          "as": "jonah@example.com",
+          "do": "reserve",
+          "on": "Departure:code=KS-1023",
+          "with": {
+            "travellers": "ONE",
+            "card": {
+              "number": "4242424242424242",
+              "expMonth": 12,
+              "expYear": 2030,
+              "cvc": "123",
+              "name": "Test Card"
+            }
+          },
+          "save": "j"
+        },
+        {
+          "at": "-17d",
+          "as": "jonah@example.com",
+          "do": "payBalance",
+          "on": "$j.bookingId",
+          "with": {
+            "card": {
+              "number": "4242424242424242",
+              "expMonth": 12,
+              "expYear": 2030,
+              "cvc": "123",
+              "name": "Test Card"
+            }
+          }
+        },
+        {
+          "at": "-16d",
+          "as": "leo@example.com",
+          "do": "reserve",
+          "on": "Departure:code=KS-1023",
+          "with": {
+            "travellers": "TWO",
+            "card": {
+              "number": "4242424242424242",
+              "expMonth": 12,
+              "expYear": 2030,
+              "cvc": "123",
+              "name": "Test Card"
+            }
+          },
+          "save": "l"
+        },
+        {
+          "at": "-14d",
+          "as": "leo@example.com",
+          "do": "payBalance",
+          "on": "$l.bookingId",
+          "with": {
+            "card": {
+              "number": "4242424242424242",
+              "expMonth": 12,
+              "expYear": 2030,
+              "cvc": "123",
+              "name": "Test Card"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Nora's winter and spring",
+      "steps": [
+        {
+          "at": "-12d",
+          "as": "nora@example.com",
+          "do": "reserve",
+          "on": "Departure:code=WL-1226",
+          "with": {
+            "travellers": "ONE",
+            "card": {
+              "number": "4242424242424242",
+              "expMonth": 12,
+              "expYear": 2030,
+              "cvc": "123",
+              "name": "Test Card"
+            }
+          },
+          "save": "w"
+        },
+        {
+          "at": "-10d",
+          "as": "nora@example.com",
+          "do": "reserve",
+          "on": "Departure:code=KK-0323",
+          "with": {
+            "travellers": "TWO",
+            "card": {
+              "number": "4242424242424242",
+              "expMonth": 12,
+              "expYear": 2030,
+              "cvc": "123",
+              "name": "Test Card"
+            }
+          }
+        },
+        {
+          "at": "-5d",
+          "as": "nora@example.com",
+          "do": "payBalance",
+          "on": "$w.bookingId",
+          "with": {
+            "card": {
+              "number": "4242424242424242",
+              "expMonth": 12,
+              "expYear": 2030,
+              "cvc": "123",
+              "name": "Test Card"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Jonah books the Dolomites",
+      "steps": [
+        {
+          "at": "-9d",
+          "as": "jonah@example.com",
+          "do": "reserve",
+          "on": "Departure:code=AV-0613",
+          "with": {
+            "travellers": "TWO",
+            "card": {
+              "number": "4242424242424242",
+              "expMonth": 12,
+              "expYear": 2030,
+              "cvc": "123",
+              "name": "Test Card"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "A March departure is cancelled",
+      "steps": [
+        {
+          "at": "-8d",
+          "as": "priya@example.com",
+          "do": "reserve",
+          "on": "Departure:code=HL-0302",
+          "with": {
+            "travellers": "ONE",
+            "card": {
+              "number": "4242424242424242",
+              "expMonth": 12,
+              "expYear": 2030,
+              "cvc": "123",
+              "name": "Test Card"
+            }
+          }
+        },
+        {
+          "at": "now",
+          "as": "ops@atlas.dev",
+          "do": "departureFlow.cancel",
+          "on": "Departure:code=HL-0302",
+          "with": {
+            "note": "Too few travellers have signed up for this date to run it well. The 3 January departure still has seats."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Tomás books Iceland in December",
+      "steps": [
+        {
+          "at": "-6d",
+          "as": "tomas@example.com",
+          "do": "reserve",
+          "on": "Departure:code=FI-1212",
+          "with": {
+            "travellers": "ONE",
+            "card": {
+              "number": "4242424242424242",
+              "expMonth": 12,
+              "expYear": 2030,
+              "cvc": "123",
+              "name": "Test Card"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "On the road",
+      "steps": [
+        {
+          "at": "now",
+          "do": "timers"
+        },
+        {
+          "at": "now",
+          "do": "timers"
+        }
+      ]
+    }
+  ]
+}

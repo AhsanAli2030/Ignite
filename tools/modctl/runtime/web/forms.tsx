@@ -12,6 +12,7 @@ import { api, errorMessage } from './api';
 import { controlFromField, FieldInput, initialValue, missingRequired, type Control } from './inputs';
 import type { EntitySpec } from './types';
 import { useRoles } from './ui';
+import { t } from './text';
 
 function Problem({ text }: { text?: string }) {
   if (!text) return null;
@@ -67,7 +68,7 @@ export function EntityForm({
       const body: Record<string, any> = {};
       for (const c of controls) if (values[c.name] !== undefined) body[c.name] = values[c.name];
       const row = record ? await api.update(entity.name, record.id, body) : await api.create(entity.name, body);
-      toast.success(record ? `${entity.label} saved` : `${entity.label} created`);
+      toast.success(record ? t('record.saved', { entity: entity.label }) : t('record.created', { entity: entity.label }));
       await qc.invalidateQueries();
       onSaved?.(row);
     } catch (err) {
@@ -89,12 +90,12 @@ export function EntityForm({
       <div className="flex justify-end gap-2">
         {onCancel && (
           <Button type="button" variant="outline" onClick={onCancel}>
-            Cancel
+            {t('common.cancel')}
           </Button>
         )}
         <Button type="submit" disabled={busy}>
           {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-          {submitLabel ?? (record ? 'Save changes' : `Create ${entity.label.toLowerCase()}`)}
+          {submitLabel ?? (record ? t('form.saveChanges') : t('form.create', { entity: entity.label }))}
         </Button>
       </div>
     </form>
@@ -118,8 +119,8 @@ export function EntityFormDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>{record ? `Edit ${entity.label.toLowerCase()}` : `New ${entity.label.toLowerCase()}`}</DialogTitle>
-          <DialogDescription>{record ? 'Update the details and save.' : 'Fill in the details below.'}</DialogDescription>
+          <DialogTitle>{record ? t('record.edit', { entity: entity.label }) : t('record.new', { entity: entity.label })}</DialogTitle>
+          <DialogDescription>{record ? t('form.editHint') : t('form.createHint')}</DialogDescription>
         </DialogHeader>
         {open && (
           <EntityForm
@@ -167,13 +168,13 @@ export function ActionDialog({ open, onOpenChange, title, description, danger, c
     e.preventDefault();
     const missing = missingRequired(controls, values);
     if (missing) return setProblem(missing);
-    if (note?.mode === 'required' && !noteText.trim()) return setProblem(note.message ?? 'Please add a note');
+    if (note?.mode === 'required' && !noteText.trim()) return setProblem(note.message ?? t('action.noteRequired'));
     setBusy(true);
     setProblem(undefined);
     try {
       const res = await onSubmit(values, noteText.trim() || null);
       if (res && res.approved === false) {
-        setProblem(res.message ?? 'Declined');
+        setProblem(res.message ?? t('common.declined'));
         if (controls.some((c) => c.type === 'card')) setValues((s) => ({ ...s, card: { ...(s.card ?? {}), cvc: '' } }));
         return;
       }
@@ -198,16 +199,16 @@ export function ActionDialog({ open, onOpenChange, title, description, danger, c
           {note && (
             <div className="grid gap-1.5">
               <Label htmlFor="action-note">
-                {note.label ?? 'Note'}
+                {note.label ?? t('action.note')}
                 {note.mode === 'required' && <span className="text-danger"> *</span>}
               </Label>
-              <Textarea id="action-note" value={noteText} onChange={(e) => setNoteText(e.target.value)} rows={3} placeholder={note.message ?? (note.mode === 'optional' ? 'Optional' : '')} />
+              <Textarea id="action-note" value={noteText} onChange={(e) => setNoteText(e.target.value)} rows={3} placeholder={note.message ?? (note.mode === 'optional' ? t('common.optional') : '')} />
             </div>
           )}
           <Problem text={problem} />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Close
+              {t('common.close')}
             </Button>
             <Button type="submit" variant={danger ? 'destructive' : 'default'} disabled={busy}>
               {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

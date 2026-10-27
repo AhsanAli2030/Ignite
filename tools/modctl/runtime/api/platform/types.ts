@@ -6,7 +6,7 @@
  * platform services in this folder decide HOW it runs (transactions, access,
  * scoping, state writes, history, triggers, timers).
  */
-import type { Prisma } from '@prisma/client';
+import type { Prisma } from '../prisma/client';
 import type { ZodType } from 'zod';
 import type { Runtime } from './runtime';
 

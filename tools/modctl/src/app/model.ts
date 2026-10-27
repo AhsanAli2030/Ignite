@@ -285,13 +285,28 @@ function zodInto<T>(schema: z.ZodType<T>, value: unknown, d: Diagnostics, where:
   if (r.success) return r.data;
   // Union errors are noisy — keep the deepest issue per path.
   const seen = new Set<string>();
-  for (const issue of r.error.issues) {
+  for (const issue of r.error.issues.flatMap((i) => unwrapUnion(i))) {
     const key = pointer(issue.path);
     if (seen.has(key)) continue;
     seen.add(key);
     d.error(`${where}${key}`, issue.message);
   }
   return undefined;
+}
+
+/**
+ * A value that fits no option of a union comes back as one "Invalid input" at the union, with each
+ * option's own issues inside. Report the issues of the option that got furthest instead; an option
+ * that rejected the value's basic type at its root (the `string` of `string | node`) never matched it.
+ */
+function unwrapUnion(issue: z.core.$ZodIssue, base: readonly PropertyKey[] = []): { path: PropertyKey[]; message: string }[] {
+  const path = [...base, ...issue.path];
+  if (issue.code !== 'invalid_union' || !issue.errors.length) return [{ path, message: issue.message }];
+  const tried = issue.errors.filter((xs) => !xs.every((x) => x.code === 'invalid_type' && x.path.length === 0));
+  if (!tried.length) return [{ path, message: issue.message }];
+  const reach = (xs: z.core.$ZodIssue[]) => Math.max(...xs.map((x) => x.path.length + (x.code === 'invalid_union' ? 1 : 0)));
+  const best = tried.reduce((a, b) => (reach(b) > reach(a) ? b : a));
+  return best.flatMap((x) => unwrapUnion(x, path));
 }
 
 export interface LoadResult {

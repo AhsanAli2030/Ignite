@@ -8,6 +8,7 @@
  *   modctl app:check  <app>                 validate everything, write nothing
  *   modctl app:create <app> [--replace]     new project gen-projects/<app>, DB, seed, scenarios
  *   modctl app:gen    <app> [--check]       regenerate into the existing project (+ db push)
+ *                     [--keep-chassis]        skip pruning unused base-project files
  *                     [--seed]                + upsert seed data and replay scenarios (once per DB)
  *   modctl app:test   <app> [--only=T07]    API scenario suite against an isolated test DB
  *   modctl app:schemas                      (re)write the JSON Schemas for editors
@@ -19,8 +20,12 @@ import { z } from 'zod';
 import { REPO } from '../manifests';
 import { applyPins } from '../codemod';
 import { writeOutputs } from '../gen/writer';
+import { appOwner } from '../app/owner';
 import { planApp, type AppPlan } from '../app/pipeline';
+import { pointAtOwnClient } from '../app/prisma-client';
+import { isPristineChassis, pruneChassis, type PruneResult } from '../app/prune';
 import { ManifestSchema, SeedCatalogSchema, SeedScenariosSchema, SeedUsersSchema, WorkflowFileSchema } from '../app/schema';
+import { TEXTS, textDoc } from '../app/text';
 import { createProjectShell } from './project';
 import { printGenResult } from './gen';
 
@@ -33,6 +38,7 @@ export interface AppOpts {
   acceptDataLoss?: boolean;
   seed?: boolean;
   scenarios?: boolean;
+  keepChassis?: boolean;
   webPort?: number;
   apiPort?: number;
   json?: boolean;
@@ -79,8 +85,21 @@ export async function dbPushAndSeed(root: string, opts: { reset: boolean; seed: 
   }
 }
 
-/** Chassis routes an app replaces: the module frame, the console login, the root redirect. */
-const CHASSIS_ROUTES = ['web/src/app/(app)', 'web/src/app/(auth)', 'web/src/app/page.tsx', 'web/src/app/layout.tsx'];
+/** The base files now importing the app's own Prisma client; a file still on the shared client fails the run. */
+function ownPrismaClient(root: string, check: boolean): boolean {
+  const r = pointAtOwnClient(root, { check });
+  if (r.rewritten.length) console.log(`  prisma: ${check ? 'would point' : 'pointed'} ${r.rewritten.length} base file(s) at the app's own client (src/prisma/client.ts)`);
+  for (const f of r.left) console.error(`  ✗ ${f} still imports the shared '@prisma/client'`);
+  return r.left.length === 0;
+}
+
+/** One line per prune run; the paths kept because they changed since the copy are listed. */
+function printPruneResult(r: PruneResult, check: boolean): void {
+  if (!r.pruned.length && !r.restored.length && !r.kept.length && !r.warnings.length) return;
+  console.log(`  chassis: ${check ? 'would prune' : 'pruned'} ${r.pruned.length} unused base-project file(s) · restored ${r.restored.length} · kept ${r.kept.length}`);
+  for (const k of r.kept) console.log(`    kept (changed since the copy): ${k}`);
+  for (const w of r.warnings) console.log(`    ! ${w}`);
+}
 
 export async function runAppCreate(app: string, opts: AppOpts = {}): Promise<number> {
   const plan = planApp(app, { specDir: opts.spec });
@@ -104,12 +123,14 @@ export async function runAppCreate(app: string, opts: AppOpts = {}): Promise<num
     extraApiEnv: { APP_TIMER_INTERVAL_MS: '30000' },
   });
   if (typeof shell === 'number') return shell;
-  for (const rel of CHASSIS_ROUTES) rmSync(join(root, rel), { recursive: true, force: true });
 
-  const result = writeOutputs(plan.files, { root, moduleName: app, force: true });
+  const result = writeOutputs(plan.files, { root, moduleName: app, force: true, owner: appOwner(app) });
   printGenResult(app, false, result);
+  // The base project's own screens and every base file the app never imports go (see app/prune.ts).
+  if (!opts.keepChassis) printPruneResult(pruneChassis(root, plan.files, { fresh: true }), false);
   const pins = applyPins(plan.pins, { apps: root });
   for (const c of pins.changes) console.log(`  pin:    ${c}`);
+  if (!ownPrismaClient(root, false)) return 1;
 
   await dbPushAndSeed(root, { reset: false, seed: true });
 
@@ -135,11 +156,24 @@ export async function runAppGen(app: string, opts: AppOpts = {}): Promise<number
     console.error(`✗ gen-projects/${app} doesn't exist — run \`bun run app:create ${app}\` first.`);
     return 1;
   }
-  const result = writeOutputs(plan.files, { root, moduleName: app, check: opts.check, force: opts.force });
+  const result = writeOutputs(plan.files, {
+    root,
+    moduleName: app,
+    check: opts.check,
+    force: opts.force,
+    owner: appOwner(app),
+    // an untouched base-project copy at a path the app now generates (e.g. not-found.tsx) is replaced
+    adopt: (rel) => isPristineChassis(root, rel),
+  });
   printGenResult(app, !!opts.check, result);
-  if (opts.check) return 0;
+  if (!opts.keepChassis) printPruneResult(pruneChassis(root, plan.files, { check: opts.check, gone: result.removed }), !!opts.check);
+  if (opts.check) {
+    ownPrismaClient(root, true);
+    return 0;
+  }
   const pins = applyPins(plan.pins, { apps: root });
   for (const c of pins.changes) console.log(`  pin:    ${c}`);
+  if (!ownPrismaClient(root, false)) return 1;
   await dbPushAndSeed(root, { reset: !!opts.resetDb, seed: !!opts.seed || !!opts.resetDb, acceptDataLoss: !!opts.acceptDataLoss });
   // Scenarios are marker-guarded, so asking again on the same database is a no-op.
   if ((opts.seed || opts.resetDb) && opts.scenarios !== false && plan.model.seed.scenarios?.scenarios.length) {
@@ -164,12 +198,24 @@ export async function runAppTest(app: string, opts: AppOpts = {}): Promise<numbe
 export function runAppSchemas(): number {
   const dir = join(REPO, 'tools', 'modctl', 'schema', 'app');
   mkdirSync(dir, { recursive: true });
-  const write = (name: string, schema: z.ZodType) => {
+  const write = (name: string, schema: z.ZodType, edit?: (json: any) => void) => {
     const json = z.toJSONSchema(schema, { unrepresentable: 'any', cycles: 'ref', reused: 'inline' });
+    edit?.(json);
     writeFileSync(join(dir, name), `${JSON.stringify(json, null, 2)}\n`);
     console.log(`  wrote tools/modctl/schema/app/${name}`);
   };
-  write('manifest.v2.schema.json', ManifestSchema);
+  // frontend.text: one property per key, so editors complete the keys and show each default
+  write('manifest.v2.schema.json', ManifestSchema, (json) => {
+    const text = json.properties?.frontend?.properties?.text;
+    if (!text) throw new Error('app:schemas: frontend.text is missing from the manifest schema');
+    const value = text.additionalProperties;
+    text.properties = Object.fromEntries(
+      Object.entries(TEXTS).map(([k, v]) => [k, { ...value, description: typeof v === 'string' ? `Default: ${v}` : `Default (by count): ${Object.entries(v).map(([f, s]) => `${f}: ${s}`).join(' · ')}` }]),
+    );
+    text.additionalProperties = false;
+  });
+  writeFileSync(join(REPO, 'docs', 'app-spec', 'TEXT.md'), `${textDoc()}\n`);
+  console.log('  wrote docs/app-spec/TEXT.md');
   write('workflow.v2.schema.json', WorkflowFileSchema);
   write('seed.v2.schema.json', z.union([SeedUsersSchema, SeedScenariosSchema, SeedCatalogSchema]));
   void readFileSync;

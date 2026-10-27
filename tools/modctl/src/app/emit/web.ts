@@ -18,8 +18,10 @@ import { REPO } from '../../manifests';
 import type { Diagnostics } from '../diagnostics';
 import { FONTS, type FontDef } from '../fonts';
 import { suggest } from '../diagnostics';
-import { expandRoles, humanize, kebab, type AppModel, type EntityModel } from '../model';
-import type { BlockSpec, FlowSpec, InputField, PageSpec } from '../schema';
+import { expandRoles, humanize, kebab, parseDuration, type AppModel, type EntityModel, type TransitionModel, type WorkflowModel } from '../model';
+import type { BlockSpec, FlowSpec, InputField, PageSpec, Step } from '../schema';
+import { checkText, textFor } from '../text';
+import { compileViews, type ViewOutput } from '../views/compile';
 import { enumName } from './prisma';
 import { relationName } from './prisma';
 
@@ -30,6 +32,69 @@ function roles(model: AppModel, expr: string | undefined, d: Diagnostics, where:
   const list = expandRoles(expr, model.groups, d, where).filter((r) => r !== 'system');
   for (const r of list) if (!model.role.has(r)) d.error(where, `unknown role "${r}"`);
   return list;
+}
+
+/**
+ * What a transition checks and does, for the workflow diagram: the manifest's own messages for its
+ * conditions, and its effects as data the kit phrases (text keys diagram.effect.*).
+ */
+function transitionRules(model: AppModel, wf: WorkflowModel, t: TransitionModel): Json {
+  const entityLabel = (name: string) => model.frontend.labels?.entities?.[name]?.name ?? humanize(name);
+  const fieldLabel = (entity: string | undefined, f: string) => {
+    const e = entity ? model.entity.get(entity) : undefined;
+    return e ? fieldLabelOf(model, e, f) : humanize(f);
+  };
+  const rules: string[] = [];
+  const pre = t.pre ?? {};
+  for (const r of [...(pre.where ?? []), ...(pre.exists ?? []), ...(pre.notExists ?? []), ...(pre.within ?? [])]) rules.push(r.message);
+  const effects: Json[] = [];
+  const seen = new Set<string>();
+  const push = (x: Json) => {
+    const key = JSON.stringify(x);
+    if (!seen.has(key)) (seen.add(key), effects.push(x));
+  };
+  const walk = (steps: Step[]) => {
+    for (const s of steps) {
+      if ('assert' in s) rules.push(s.message);
+      else if ('set' in s && !('update' in s)) push({ kind: 'set', fields: Object.keys(s.set).map((f) => fieldLabel(s.on ? undefined : wf.subject, f)) });
+      else if ('update' in s) push({ kind: 'update', entity: entityLabel(s.update) });
+      else if ('adjust' in s) {
+        push({ kind: 'adjust', entity: entityLabel(s.adjust), field: fieldLabel(s.adjust, s.field) });
+        if (s.message) rules.push(s.message);
+      } else if ('create' in s) push({ kind: 'create', entity: entityLabel(s.create) });
+      else if ('find' in s) {
+        if (s.require && s.message) rules.push(s.message);
+      } else if ('each' in s) walk(s.do);
+      else if ('if' in s) walk([...s.then, ...(s.else ?? [])]);
+      else if ('transition' in s) {
+        const other = s.transition.workflow ? model.workflow.get(s.transition.workflow) : wf;
+        const tr = other?.transitions.find((x) => x.action === s.transition.action);
+        push({ kind: 'transition', entity: entityLabel(other?.subject ?? wf.subject), action: tr?.label ?? humanize(s.transition.action) });
+      } else if ('notify' in s) push({ kind: 'notify', title: s.notify.title.replace(/\{[^}]*\}/g, '…') });
+      else if ('aggregate' in s) push({ kind: 'aggregate', entity: entityLabel(s.aggregate.entity), fields: Object.keys(s.aggregate.set).map((f) => fieldLabel(s.aggregate.entity, f)) });
+      else push({ kind: Object.keys(s)[0] });
+    }
+  };
+  walk(t.effects);
+  // a setting reads as its name and default ("return window (30d)"); env can change the value
+  const after = t.timeout?.after;
+  const settingMs = after && 'setting' in after ? parseDuration(String(model.settings.get(after.setting)?.value ?? '')) : undefined;
+  const timeout = !after
+    ? undefined
+    : 'setting' in after
+      ? `${humanize(after.setting).toLowerCase()}${settingMs ? ` (${compactDuration(settingMs)})` : ''}`
+      : compactDuration(after.ms);
+  return {
+    ...(rules.length ? { rules: [...new Set(rules)] } : {}),
+    ...(t.requireFields.length ? { requireFields: t.requireFields.map((f) => fieldLabel(wf.subject, f)) } : {}),
+    ...(effects.length ? { effects } : {}),
+    ...(timeout ? { timeout } : {}),
+  };
+}
+
+function compactDuration(ms: number): string {
+  for (const [unit, n] of [['d', 86_400_000], ['h', 3_600_000], ['m', 60_000]] as const) if (ms >= n && ms % n === 0) return `${ms / n}${unit}`;
+  return `${Math.round(ms / 1000)}s`;
 }
 
 function fieldLabelOf(model: AppModel, e: EntityModel, name: string): string {
@@ -75,6 +140,10 @@ interface Known {
 function pathParams(path: string): string[] {
   return [...path.matchAll(/\[([a-zA-Z0-9]+)\]/g)].map((m) => m[1]);
 }
+
+/** The inputs the checkout UI sends when it places the order (runtime/web/checkout.tsx). */
+const CHECKOUT_CHOOSE = ['addressId', 'shippingMethodId', 'paymentMethod'];
+const CHECKOUT_REVIEW = ['couponCode', 'customerNote'];
 
 function checkPageLink(link: unknown, known: Known, d: Diagnostics, where: string): void {
   if (!link) return;
@@ -293,8 +362,26 @@ function checkBlock(model: AppModel, b: BlockSpec, page: PageSpec | undefined, k
       checkFields(e, bb.fields, d, `${w}/fields`);
       break;
     }
+    case 'staffUsers': {
+      // GET /<app>/staff is admin-only: anyone else who could see the block would get a 403.
+      const expr = (bb.roles as string | undefined) ?? page?.roles ?? (page ? model.frontend.surfaces[page.surface]?.access : undefined);
+      const who = expr && expr !== 'public' ? expandRoles(expr, model.groups).filter((r) => r !== 'system') : undefined;
+      if (!who || who.some((r) => r !== 'ADMIN'))
+        d.error(w, `the staff list is for admins only (GET /${model.name}/staff is @Roles('ADMIN')) — give the block or its page "roles": "ADMIN" (now: ${who?.join(', ') ?? 'everyone'})`);
+      const staff = model.roles.filter((r) => r.staff).map((r) => r.name);
+      for (const [i, r] of ((bb.show as string[] | undefined) ?? []).entries()) {
+        if (!staff.includes(r)) d.error(`${w}/show/${i}`, `"${r}" is not a staff role${suggest(r, staff)} (staff roles: ${staff.join(', ')})`);
+      }
+      break;
+    }
     case 'authForm':
       if (bb.mode === 'register' && !model.registration) d.error(w, 'a register form needs a "registration" workflow file');
+      if (bb.registration !== undefined) {
+        if (bb.mode !== 'register') d.error(`${w}/registration`, 'only a register form uses "registration"');
+        else if (model.registration && bb.registration !== model.registration.name)
+          d.error(`${w}/registration`, `unknown registration "${bb.registration}" — the app's registration is "${model.registration.name}" (${model.registration.where})`);
+      }
+      if (bb.demo !== undefined && bb.mode !== 'signIn') d.error(`${w}/demo`, 'demo accounts are only offered on the sign-in form');
       break;
     case 'features':
       for (const [i, it] of ((bb.items as Json[]) ?? []).entries()) checkPageLink(it.link, known, d, `${w}/items/${i}/link`);
@@ -346,6 +433,9 @@ function sortableFor(e: EntityModel): string[] {
   for (const f of e.fields) if (f.type !== 'text') s.add(f.name);
   return [...s];
 }
+
+/** The views compiled while building the spec (page and chrome files, embedded blocks). */
+let lastViews: ViewOutput = { files: [], blocks: new Map() };
 
 function buildSpec(model: AppModel, d: Diagnostics): Json {
   const fe = model.frontend;
@@ -412,10 +502,31 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
       }),
     }));
   }
+  // view pages and surface chrome: the app's own markup, compiled to its own code (src/app/views)
+  const resolveBlock = (b: string | BlockSpec, where: string): BlockSpec | undefined => {
+    if (typeof b !== 'string') return b;
+    const ref = fe.blocks?.[b];
+    if (!ref) d.error(where, `unknown block "${b}"${suggest(b, Object.keys(fe.blocks ?? {}))}`);
+    return ref as BlockSpec | undefined;
+  };
+  const views = compileViews(model, d, {
+    pages: known.pages,
+    roles: (expr, where) => roles(model, expr, d, where),
+    block: (b, page, where) => {
+      const spec = resolveBlock(b, where);
+      if (!spec) return undefined;
+      checkBlock(model, spec, page, known, d, where);
+      return { ...spec, roles: roles(model, spec.roles, d, `${where}/roles`) };
+    },
+    fieldLabel: (e, f) => fieldLabelOf(model, e, f),
+    enumLabels: (entity, field, values) => enumValueLabels(model, entity, field, values),
+  });
+  lastViews = views;
   // pages: resolve block refs, expand roles, validate blocks
   const pages: Json = {};
   for (const p of fe.pages) {
     const pw = `${W}#/frontend/pages/${p.id}`;
+    if (!p.content && !p.view) d.error(pw, 'a page needs `content` (kit blocks) or `view` (its own markup)');
     for (const [alias, l] of Object.entries(p.load ?? {})) {
       const name = 'principal' in l ? l.principal : l.entity;
       const e = model.entity.get(name);
@@ -428,7 +539,7 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
         }
       }
     }
-    const blocks = p.content.map((c, i) => {
+    const blocks = (p.content ?? []).map((c, i) => {
       if ('block' in c && !('type' in c)) {
         const ref = fe.blocks?.[c.block];
         if (!ref) {
@@ -457,14 +568,30 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
       ...(p.aside ? { aside: p.aside } : {}),
       roles: roles(model, p.roles, d, `${pw}/roles`),
       load: p.load ?? {},
-      blocks: out,
+      blocks: p.view ? (views.blocks.get(p.id) ?? []) : out,
+      ...(p.view ? { view: true } : {}),
     };
   }
   const flows: Json = {};
   for (const f of fe.flows ?? []) {
     const fw = `${W}#/frontend/flows/${f.id}`;
     if (!model.checkout || model.checkout.name !== f.binds.checkout) d.error(`${fw}/binds/checkout`, `no checkout capability named "${f.binds.checkout}"`);
+    const chosen: string[] = [];
     for (const [si, s] of f.steps.entries()) {
+      // The checkout UI places the order with these inputs; any other name would never be sent.
+      if (s.kind === 'choose') {
+        if (!CHECKOUT_CHOOSE.includes(s.input)) d.error(`${fw}/steps/${si}/input`, `"${s.input}" is not a checkout input${suggest(s.input, CHECKOUT_CHOOSE)} — a choose step sets ${CHECKOUT_CHOOSE.join(', ')}`);
+        if (s.options === 'payment.methods' && s.input !== 'paymentMethod') d.error(`${fw}/steps/${si}/input`, 'the payment methods set "paymentMethod"');
+        chosen.push(s.input);
+      }
+      if (s.kind === 'review') {
+        for (const [fi, rf] of (s.fields ?? []).entries()) {
+          const fwh = `${fw}/steps/${si}/fields/${fi}`;
+          if (!CHECKOUT_REVIEW.includes(rf.input)) d.error(`${fwh}/input`, `"${rf.input}" is not a checkout input${suggest(rf.input, CHECKOUT_REVIEW)} — a review field sets ${CHECKOUT_REVIEW.join(' or ')}`);
+          else if ((rf.input === 'couponCode') !== (rf.apply === 'quote')) d.error(fwh, 'the coupon field is { "input": "couponCode", "apply": "quote" } (it is checked against the quote before the order)');
+        }
+      }
+      if (s.kind === 'pay' && !chosen.includes(s.when.input)) d.error(`${fw}/steps/${si}/when/input`, `"${s.when.input}" is not chosen by an earlier step (${chosen.join(', ') || 'none'})`);
       if (s.kind === 'choose' && s.source) {
         const e = model.entity.get(s.source.entity);
         if (!e) d.error(`${fw}/steps/${si}/source`, `unknown entity "${s.source.entity}"`);
@@ -560,7 +687,9 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
         ...(t.noteMessage ? { noteMessage: t.noteMessage } : {}),
         input: Object.entries(t.input).map(([k, f]) => inputSpec(model, k, f, d, `${t.where}/input/${k}`)),
         ...(t.ui.confirm ? { confirm: t.ui.confirm } : {}),
+        ...(t.ui.successToast ? { successToast: t.ui.successToast } : {}),
         ...(t.ui.danger ? { danger: true } : {}),
+        ...transitionRules(model, wf, t),
       })),
     };
   }
@@ -670,6 +799,7 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
           }
         : undefined,
     labels: { entities: lbl.entities ?? {}, states: lbl.states ?? {}, enums: lbl.enums ?? {}, bands: lbl.bands ?? {}, formats: lbl.formats ?? {} },
+    text: checkText(fe.text, model.locale, d, `${W}#/frontend/text`),
     erd,
   };
 }
@@ -767,7 +897,7 @@ function designChoices(model: AppModel): Json {
     footer: { tone: ds.footer?.tone ?? 'light' },
     productCard: { style: ds.productCard?.style ?? 'standard', image: ds.productCard?.image ?? 'square' },
     sections: { align: ds.sections?.align ?? 'left' },
-    console: { sidebar: ds.console?.sidebar ?? 'light' },
+    console: { nav: ds.console?.nav ?? 'sidebar', sidebar: ds.console?.sidebar ?? 'light' },
     account: { nav: ds.account?.nav ?? 'sidebar' },
   };
 }
@@ -905,6 +1035,8 @@ function designCss(model: AppModel): string {
   }
   const gap = ds.spacing && { compact: ['2.5rem', '3.5rem'], comfortable: undefined, airy: ['4.5rem', '7rem'] }[ds.spacing];
   if (gap) out.push(`:root { --ds-gap-sm: ${gap[0]}; --ds-gap: ${gap[1]}; }`);
+  // the manifest's own CSS last, so it can refine anything above
+  if (ds.customCss) out.push(`/* design.customCss */\n${(Array.isArray(ds.customCss) ? ds.customCss.join('\n') : ds.customCss).trim()}`);
   return `${out.join('\n\n')}\n`;
 }
 
@@ -929,7 +1061,7 @@ import './globals.css';
 import '@/app-gen/design.css';
 ${fontDecl}
 export const metadata: Metadata = {
-  title: { default: ${JSON.stringify(model.title)}, template: ${JSON.stringify(`%s · ${fe.brand.name}`)} },
+  title: { default: ${JSON.stringify(model.title)}, template: ${JSON.stringify(textFor('page.documentTitle', fe.text ?? {}, { title: '%s', brand: fe.brand.name }, model.locale))} },
   description: ${JSON.stringify(model.description ?? fe.brand.tagline ?? model.title)},
 };
 
@@ -949,6 +1081,37 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       </body>
     </html>
   );
+}
+`;
+}
+
+/** web/src/app/not-found.tsx: the kit's 404 inside the public storefront's chrome. */
+function notFoundFile(model: AppModel): string {
+  const title = textFor('page.notFound.title', model.frontend.text ?? {}, { brand: model.frontend.brand.name }, model.locale);
+  return `import type { Metadata } from 'next';
+import { Suspense } from 'react';
+import { NotFoundPage } from '@/appkit';
+
+export const metadata: Metadata = { title: ${JSON.stringify(title)} };
+
+export default function NotFound() {
+  return (
+    <Suspense>
+      <NotFoundPage />
+    </Suspense>
+  );
+}
+`;
+}
+
+/** web/src/app/login/page.tsx: /login → the sign-in page (query string kept). */
+function loginAlias(path: string): string {
+  return `import { redirect } from 'next/navigation';
+
+export default async function Login({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const query = new URLSearchParams();
+  for (const [k, v] of Object.entries(await searchParams)) for (const x of [v].flat()) if (x !== undefined) query.append(k, x);
+  redirect(query.toString() ? \`${path}?\${query}\` : ${JSON.stringify(path)});
 }
 `;
 }
@@ -991,15 +1154,26 @@ export function emitAppWeb(model: AppModel, d: Diagnostics): EmitFile[] {
     const segs = path.split('/').filter(Boolean);
     return `web/src/app/(${surface})/${segs.length ? `${segs.join('/')}/` : ''}page.tsx`;
   };
+  // a view page's route, a chrome surface's layout and the 404 come from the compiled views
+  const compiled = new Map(lastViews.files.map((f) => [f.path, f.contents]));
   for (const p of model.frontend.pages) {
     surfaces.add(p.surface);
-    files.push({ path: route(p.surface, p.path), contents: routeFile('page', p.id) });
+    if (!p.view) files.push({ path: route(p.surface, p.path), contents: routeFile('page', p.id) });
   }
   for (const f of model.frontend.flows ?? []) {
     surfaces.add(f.surface);
     files.push({ path: route(f.surface, f.path), contents: routeFile('flow', f.id) });
   }
-  for (const s of surfaces) files.push({ path: `web/src/app/(${s})/layout.tsx`, contents: surfaceLayout(s) });
+  for (const s of surfaces) if (!compiled.has(`web/src/app/(${s})/layout.tsx`)) files.push({ path: `web/src/app/(${s})/layout.tsx`, contents: surfaceLayout(s) });
+  if (!compiled.has('web/src/app/not-found.tsx')) files.push({ path: 'web/src/app/not-found.tsx', contents: notFoundFile(model) });
+  if (d.ok) files.push(...lastViews.files);
+  // The base project's session code sends an expired session to /login: point that at the sign-in page.
+  const signIn = model.frontend.pages.find((p) => p.id === model.frontend.auth.signInPage);
+  const atLogin = model.frontend.pages.find((p) => p.path === '/login') ?? (model.frontend.flows ?? []).find((f) => f.path === '/login');
+  if (signIn && signIn.path !== '/login') {
+    if (atLogin) d.warn(`${model.manifestFile}#/frontend/pages/${atLogin.id}`, `an expired session is sent to /login, which shows "${atLogin.id}" — not the sign-in page (${signIn.path})`);
+    else files.push({ path: 'web/src/app/login/page.tsx', contents: loginAlias(signIn.path) });
+  }
   void kebab;
   return files;
 }

@@ -125,6 +125,7 @@ async function main(): Promise<number> {
         acceptDataLoss: flags.has('--accept-data-loss'),
         seed: flags.has('--seed'),
         scenarios: !flags.has('--no-scenarios'),
+        keepChassis: flags.has('--keep-chassis'),
         webPort: args.kv.has('web-port') ? Number(args.kv.get('web-port')) : undefined,
         apiPort: args.kv.has('api-port') ? Number(args.kv.get('api-port')) : undefined,
         only: args.kv.get('only'),

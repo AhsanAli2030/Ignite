@@ -1,0 +1,14 @@
+// The app's own Prisma client: generated into api/src/generated/prisma instead of the workspace's
+// shared @prisma/client, so generated apps with different data models run side by side. Code imports
+// it through src/prisma/client.ts. The models live in the other *.prisma files in this folder; the
+// datasource url comes from prisma.config.ts (env DATABASE_URL).
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "mysql"
+}

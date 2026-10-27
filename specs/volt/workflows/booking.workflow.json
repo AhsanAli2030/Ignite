@@ -1,0 +1,124 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "stateMachine",
+  "name": "bookingFlow",
+  "subject": "Booking",
+  "initial": "PENDING",
+  "states": ["PENDING", "BOOKED", "WAITLISTED", "ATTENDED", "NO_SHOW", "CANCELLED", "EXPIRED"],
+  "final": ["ATTENDED", "NO_SHOW", "CANCELLED", "EXPIRED"],
+  "transitions": [
+    { "action": "confirm", "label": "Confirm", "from": "PENDING", "to": "BOOKED", "roles": "system", "effects": [{ "use": "takeSeat" }] },
+    {
+      "action": "joinWaitlist",
+      "label": "Join the waitlist",
+      "from": "PENDING",
+      "to": "WAITLISTED",
+      "roles": "system",
+      "effects": [
+        { "adjust": "ClassSession", "id": "$row.session", "field": "waitlistSeq", "by": 1, "as": "seq" },
+        { "adjust": "ClassSession", "id": "$row.session", "field": "waitlistCount", "by": 1 },
+        { "set": { "position": "$seq.after" } }
+      ]
+    },
+    {
+      "action": "cancel",
+      "label": "Cancel booking",
+      "from": "BOOKED",
+      "to": "CANCELLED",
+      "roles": "MEMBER|@DESK",
+      "pre": { "within": [{ "since": "$row.sessionStartsAt", "for": "PT0S", "message": "This class has already started" }] },
+      "ui": { "danger": true, "confirm": "Cancel your spot in {className}?", "successToast": "Booking cancelled." },
+      "effects": [
+        { "set": { "cancelledAt": "$now" } },
+        {
+          "if": { "$row.sessionStartsAt": { "gt": { "shift": ["$now", "$settings.lateCancelWindow"] } } },
+          "then": [{ "use": "refundCredit" }],
+          "else": [{ "set": { "lateCancel": true } }]
+        },
+        { "adjust": "ClassSession", "id": "$row.session", "field": "spotsLeft", "by": 1, "max": "$row.session.capacity" },
+        {
+          "find": "Booking",
+          "as": "next",
+          "require": false,
+          "orderBy": "position:asc",
+          "where": {
+            "session": "$row.session",
+            "state": "WAITLISTED",
+            "membership.state": "ACTIVE",
+            "any": [{ "membership.unlimited": true }, { "membership.creditsLeft": { "gt": 0 } }]
+          }
+        },
+        { "transition": { "action": "promote", "target": "$next.id", "when": ["WAITLISTED"] } }
+      ]
+    },
+    {
+      "action": "leaveWaitlist",
+      "label": "Leave the waitlist",
+      "from": "WAITLISTED",
+      "to": "CANCELLED",
+      "roles": "MEMBER|@DESK",
+      "ui": { "successToast": "You've left the waitlist." },
+      "effects": [
+        { "set": { "cancelledAt": "$now", "position": null } },
+        { "adjust": "ClassSession", "id": "$row.session", "field": "waitlistCount", "by": -1, "min": 0 }
+      ]
+    },
+    {
+      "action": "promote",
+      "label": "Promote from the waitlist",
+      "from": "WAITLISTED",
+      "to": "BOOKED",
+      "roles": "system",
+      "effects": [
+        { "adjust": "ClassSession", "id": "$row.session", "field": "waitlistCount", "by": -1, "min": 0 },
+        { "set": { "position": null } },
+        { "use": "takeSeat" },
+        {
+          "notify": {
+            "to": "$row.member.user",
+            "title": "You're in — a spot opened in {className}",
+            "body": "See you {datetime:sessionStartsAt}.",
+            "link": "/me/bookings"
+          }
+        }
+      ]
+    },
+    {
+      "action": "checkIn",
+      "label": "Check in",
+      "from": "BOOKED",
+      "to": "ATTENDED",
+      "roles": "@DESK|COACH",
+      "ui": { "successToast": "Checked in." },
+      "pre": {
+        "where": [
+          { "test": { "$now": { "gte": { "shift": ["$row.sessionStartsAt", "-PT30M"] } } }, "message": "Check-in opens 30 minutes before class" }
+        ]
+      },
+      "effects": [
+        { "set": { "checkedInAt": "$now" } },
+        {
+          "aggregate": {
+            "entity": "Member",
+            "id": "$row.member",
+            "set": { "classesAttended": { "fn": "count", "of": "Booking", "via": "member", "where": { "state": "ATTENDED" } } }
+          }
+        }
+      ]
+    },
+    { "action": "markNoShow", "label": "No-show", "from": "BOOKED", "to": "NO_SHOW", "roles": "system" },
+    { "action": "expireWaitlist", "label": "Waitlist closed", "from": "WAITLISTED", "to": "EXPIRED", "roles": "system" },
+    {
+      "action": "classCancelled",
+      "label": "Class cancelled",
+      "from": ["BOOKED", "WAITLISTED"],
+      "to": "CANCELLED",
+      "roles": "system",
+      "effects": [
+        { "set": { "cancelledAt": "$now", "position": null } },
+        { "use": "refundCredit" },
+        { "notify": { "to": "$row.member.user", "title": "{className} on {datetime:sessionStartsAt} is cancelled", "body": "{$note}", "link": "/me/bookings" } }
+      ]
+    }
+  ]
+}

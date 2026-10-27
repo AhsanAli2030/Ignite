@@ -1,0 +1,95 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "stateMachine",
+  "name": "membershipFlow",
+  "subject": "Membership",
+  "initial": "ACTIVE",
+  "states": ["ACTIVE", "PAUSED", "EXPIRED", "CANCELLED"],
+  "final": ["EXPIRED", "CANCELLED"],
+  "transitions": [
+    {
+      "action": "pause",
+      "label": "Pause",
+      "from": "ACTIVE",
+      "to": "PAUSED",
+      "roles": "MEMBER|@DESK",
+      "pre": { "where": [{ "test": { "$row.pausesUsed": { "lt": "$settings.maxPauses" } }, "message": "You've used your pause for this membership" }] },
+      "ui": { "confirm": "Pause for two weeks? Your end date moves back by the same.", "successToast": "Membership paused." },
+      "effects": [
+        { "set": { "pausedAt": "$now", "endsAt": { "shift": ["$row.endsAt", "$settings.pauseLength"] } } },
+        { "adjust": "Membership", "id": "$row.id", "field": "pausesUsed", "by": 1 }
+      ]
+    },
+    {
+      "action": "resume",
+      "label": "Resume",
+      "from": "PAUSED",
+      "to": "ACTIVE",
+      "roles": "system|MEMBER|@DESK",
+      "ui": { "successToast": "Welcome back. Your membership is running again." },
+      "timeout": { "after": "$settings.pauseLength", "since": "pausedAt" },
+      "effects": [{ "set": { "pausedAt": null } }]
+    },
+    {
+      "action": "expire",
+      "label": "Expire",
+      "from": "ACTIVE",
+      "to": "EXPIRED",
+      "roles": "system",
+      "timeout": { "after": "PT0S", "since": "endsAt" },
+      "effects": [{ "notify": { "to": "$row.member.user", "title": "Your {planName} membership has ended", "body": "Pick a new plan to keep training.", "link": "/me/membership" } }]
+    },
+    {
+      "action": "cancel",
+      "label": "Cancel membership",
+      "from": ["ACTIVE", "PAUSED"],
+      "to": "CANCELLED",
+      "roles": "@DESK",
+      "pre": { "requireNote": true },
+      "ui": { "danger": true, "successToast": "Membership cancelled." }
+    }
+  ],
+  "procedures": [
+    {
+      "name": "buyPlan",
+      "label": "Buy this plan",
+      "subject": "Plan",
+      "roles": "MEMBER",
+      "input": { "card": { "type": "card", "label": "Card" } },
+      "pre": {
+        "where": [{ "test": { "$row.isActive": true }, "message": "This plan is no longer sold" }],
+        "notExists": [
+          { "entity": "Membership", "where": { "member": "$actor.member.id", "state": ["ACTIVE", "PAUSED"] }, "message": "You already have a membership" }
+        ]
+      },
+      "steps": [
+        {
+          "charge": {
+            "amount": "$row.priceCents",
+            "card": "$input.card",
+            "reference": "$row.code",
+            "onSuccess": [
+              {
+                "create": "Membership",
+                "data": {
+                  "member": "$actor.member.id",
+                  "plan": "$row.id",
+                  "planName": "$row.name",
+                  "startsAt": "$now",
+                  "endsAt": { "shift": ["$now", { "days": "$row.durationDays" }] },
+                  "unlimited": "$row.unlimited",
+                  "creditsLeft": "$row.credits",
+                  "paymentRef": "$charge.reference"
+                }
+              },
+              { "notify": { "to": "$actor.id", "title": "Your {$row.name} membership is active", "body": "Book your first class.", "link": "/schedule" } }
+            ],
+            "onFailure": []
+          }
+        }
+      ],
+      "returns": { "approved": "$charge.approved", "message": "$charge.message" },
+      "ui": { "successToast": "Payment approved — your membership is active." }
+    }
+  ]
+}

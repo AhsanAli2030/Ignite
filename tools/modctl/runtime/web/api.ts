@@ -1,5 +1,17 @@
 import { apiClient } from '@/lib/services/api-client';
 import { apiPrefix, entity } from './spec';
+import { t } from './text';
+
+/** A staff account, as GET /<app>/staff returns it. */
+export interface StaffUser {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  role: string;
+  isActive: boolean;
+  createdAt: string;
+}
 
 export interface Page<T = any> {
   data: T[];
@@ -49,6 +61,8 @@ export const api = {
     apiClient.post<any>(`${apiPrefix}/${entity(e).path}/${id}/transition/${action}`, body),
   runRow: (e: string, id: string, kebab: string, body: unknown) => apiClient.post<any>(`${apiPrefix}/${entity(e).path}/${id}/actions/${kebab}`, body),
   runCollection: (kebab: string, body: unknown) => apiClient.post<any>(`${apiPrefix}/actions/${kebab}`, body),
+  /** Staff accounts (roles marked staff); admins only. */
+  staff: () => apiClient.get<StaffUser[]>(`${apiPrefix}/staff`),
   me: (principal: string) => apiClient.get<any>(`${apiPrefix}/me/${principal}`, { noRedirect: true }),
   settings: () => apiClient.get<Record<string, unknown>>(`${apiPrefix}/settings`, { skipAuth: true, noRedirect: true }),
   quote: (body: unknown) => apiClient.post<any>(`${apiPrefix}/checkout/quote`, body),
@@ -61,7 +75,7 @@ export const api = {
 };
 
 /** A readable message out of whatever the API client threw. */
-export function errorMessage(err: unknown, fallback = 'Something went wrong'): string {
+export function errorMessage(err: unknown, fallback = t('error.generic')): string {
   const e = err as { message?: unknown; status?: number } | undefined;
   const m = e?.message;
   if (Array.isArray(m)) return m.map((x) => (typeof x === 'string' ? x : (x as { message?: string })?.message ?? '')).filter(Boolean).join('; ') || fallback;

@@ -13,6 +13,7 @@ import { ActionDialog } from './forms';
 import { controlFromInput, type Control } from './inputs';
 import { SPEC, workflowOf } from './spec';
 import type { ProcedureSpec, TransitionSpec } from './types';
+import { t } from './text';
 
 export interface UiAction {
   kind: 'transition' | 'procedure';
@@ -39,6 +40,7 @@ export function fromTransition(entity: string, t: TransitionSpec): UiAction {
     note: t.note === 'none' ? undefined : { mode: t.note, label: t.noteLabel, message: t.noteMessage },
     confirm: t.confirm,
     danger: t.danger,
+    successToast: t.successToast,
     enabled: true,
   };
 }
@@ -101,10 +103,10 @@ export function useActionRunner(onDone?: (a: UiAction, result: any) => void) {
       }
       await qc.invalidateQueries();
       if (result && result.approved === false) {
-        toast.error(result.message ?? 'Declined');
+        toast.error(result.message ?? t('common.declined'));
         return result;
       }
-      toast.success(a.successToast ?? (result?.message && a.kind === 'procedure' ? result.message : `${a.label} — done`));
+      toast.success(a.successToast ?? (result?.message && a.kind === 'procedure' ? result.message : t('action.done', { action: a.label })));
       onDone?.(a, result);
       return result;
     },
@@ -153,12 +155,12 @@ export function RowActionsMenu({ actions, row, runner }: { actions: UiAction[]; 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={(e) => e.stopPropagation()} aria-label="Actions">
+        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={(e) => e.stopPropagation()} aria-label={t('action.menu')}>
           <MoreHorizontal className="h-4 w-4" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
-        <DropdownMenuLabel>Actions</DropdownMenuLabel>
+        <DropdownMenuLabel>{t('action.menu')}</DropdownMenuLabel>
         <DropdownMenuSeparator />
         {actions.map((a) => (
           <DropdownMenuItem key={`${a.kind}:${a.name}`} className={cn(a.danger && 'text-danger')} onSelect={() => runner.run(a, row)}>

@@ -19,20 +19,101 @@ import { Brand } from './layouts';
 import { landingFor, pathFor, SPEC } from './spec';
 import type { PageCtx, PageSpec } from './types';
 import { Avatar, Icon, ImageBox } from './ui';
+import { t, tn } from './text';
+
+/** The photo side's copy: heading, text, icon highlights, a customer quote and the © line. */
+function AsideCopy({ a }: { a: NonNullable<PageSpec['aside']> }) {
+  return (
+    <>
+      <h2 className="ds-display text-3xl font-semibold leading-[1.12] tracking-tight xl:text-[40px]">{a.heading}</h2>
+      {a.text && <p className="mt-3 max-w-md text-[15px] leading-relaxed text-white/80">{a.text}</p>}
+      {a.highlights?.length ? (
+        <ul className="mt-7 grid gap-3.5">
+          {a.highlights.map((h) => (
+            <li key={h.title} className="flex items-center gap-3.5">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/12 ring-1 ring-white/20 backdrop-blur">
+                <Icon name={h.icon} className="h-[18px] w-[18px]" />
+              </span>
+              <span>
+                <span className="block text-sm font-semibold">{h.title}</span>
+                {h.text && <span className="block text-[13px] text-white/70">{h.text}</span>}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {a.quote && (
+        <figure className="mt-8 rounded-2xl bg-white/10 p-5 ring-1 ring-white/15 backdrop-blur-md">
+          {a.quote.rating ? (
+            <div className="mb-2.5 flex gap-0.5" aria-label={t('rating.aria', { rating: a.quote.rating })}>
+              {Array.from({ length: 5 }, (_, i) => (
+                <Star key={i} className={cn('h-4 w-4', i < a.quote!.rating! ? 'fill-[var(--ds-star,#fbbf24)] text-[color:var(--ds-star,#fbbf24)]' : 'text-white/30')} />
+              ))}
+            </div>
+          ) : null}
+          <blockquote className="text-[15px] leading-relaxed text-white/95">&ldquo;{a.quote.text}&rdquo;</blockquote>
+          <figcaption className="mt-4 flex items-center gap-3">
+            <Avatar name={a.quote.author} size="sm" className="bg-white/20 text-white" />
+            <span>
+              <span className="block text-sm font-semibold">{a.quote.author}</span>
+              {a.quote.role && <span className="block text-xs text-white/65">{a.quote.role}</span>}
+            </span>
+          </figcaption>
+        </figure>
+      )}
+      <p className="mt-6 text-xs text-white/50">
+        {t('shell.copyright', { year: String(new Date().getFullYear()) })}
+        {SPEC.brand.tagline ? ` · ${SPEC.brand.tagline}` : ''}
+      </p>
+    </>
+  );
+}
 
 /**
- * Split-screen sign-in / register (page `layout: "auth"`): a photo side panel built from the
- * page's `aside` (heading, icon highlights, a customer quote) and the form panel. No store chrome.
+ * Sign-in / register (page `layout: "auth"`), no store chrome. With an `aside` the page is split
+ * (`style: "panel"`, the photo card on `side` left or right) or set over a full-bleed photo
+ * (`style: "cover"`, the copy on `side` and the form on a card); without one, a centred column.
  */
 export function AuthLayout({ page, children }: { page: PageSpec; children: React.ReactNode }) {
   const a = page.aside;
   const home = SPEC.surfaces[page.surface] ? pathFor(SPEC.surfaces[page.surface].home) : '/';
+  const right = a?.side === 'right';
+  const back = (
+    <Link href={home} className="inline-flex items-center gap-1.5 rounded-md text-sm text-muted-foreground transition-colors hover:text-foreground">
+      <ArrowLeft className="h-4 w-4" /> {t('auth.backTo')}
+    </Link>
+  );
+  if (a?.style === 'cover') {
+    return (
+      <div className="relative isolate min-h-screen bg-zinc-900">
+        <ImageBox src={a.image} alt="" width={1800} sizes="100vw" eager className="fixed inset-0 -z-10 h-full w-full" />
+        <div className={cn('fixed inset-0 -z-10 from-black/85 via-black/55 to-black/25', right ? 'bg-gradient-to-l' : 'bg-gradient-to-r')} aria-hidden />
+        <div className={cn('mx-auto grid min-h-screen max-w-7xl items-center gap-10 px-5 py-8 sm:px-10 lg:gap-16', right ? 'lg:grid-cols-[minmax(0,460px)_1fr]' : 'lg:grid-cols-[1fr_minmax(0,460px)]')}>
+          <div className={cn('hidden flex-col justify-between gap-12 self-stretch py-4 text-white lg:flex', right && 'lg:order-2')}>
+            <Brand href={home} inverted />
+            <div className="max-w-xl animate-in fade-in slide-in-from-bottom-3 duration-700 motion-reduce:animate-none">
+              <AsideCopy a={a} />
+            </div>
+          </div>
+          <main className="w-full rounded-[28px] bg-card p-6 text-card-foreground shadow-2xl sm:p-9">
+            <div className="mb-8 flex items-center justify-between gap-4">
+              <span className="lg:invisible">
+                <Brand href={home} />
+              </span>
+              {back}
+            </div>
+            {children}
+          </main>
+        </div>
+      </div>
+    );
+  }
   return (
-    <div className={cn('grid min-h-screen bg-background', a && 'lg:grid-cols-[1.05fr_1fr]')}>
+    <div className={cn('grid min-h-screen bg-background', a && (right ? 'lg:grid-cols-[1fr_1.05fr]' : 'lg:grid-cols-[1.05fr_1fr]'))}>
       {a && (
         // An inset photo card that stays put while a long form scrolls. The photo shows at the top;
         // the copy sits at the bottom on a deep gradient, so it reads over any picture.
-        <aside className="sticky top-0 hidden h-screen p-3 lg:block">
+        <aside className={cn('sticky top-0 hidden h-screen p-3 lg:block', right && 'lg:order-2')}>
           <div className="relative flex h-full flex-col overflow-hidden rounded-[28px] bg-zinc-900 text-white">
             <ImageBox src={a.image} alt="" width={1200} sizes="55vw" eager className="absolute inset-0 h-full w-full" />
             <div className="absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-black/55 to-transparent" aria-hidden />
@@ -41,46 +122,7 @@ export function AuthLayout({ page, children }: { page: PageSpec; children: React
               <Brand href={home} inverted />
             </div>
             <div className="relative z-10 mt-auto max-w-xl p-8 animate-in fade-in slide-in-from-bottom-3 duration-700 motion-reduce:animate-none xl:p-10">
-              <h2 className="ds-display text-3xl font-semibold leading-[1.12] tracking-tight xl:text-[40px]">{a.heading}</h2>
-              {a.text && <p className="mt-3 max-w-md text-[15px] leading-relaxed text-white/80">{a.text}</p>}
-              {a.highlights?.length ? (
-                <ul className="mt-7 grid gap-3.5">
-                  {a.highlights.map((h) => (
-                    <li key={h.title} className="flex items-center gap-3.5">
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/12 ring-1 ring-white/20 backdrop-blur">
-                        <Icon name={h.icon} className="h-[18px] w-[18px]" />
-                      </span>
-                      <span>
-                        <span className="block text-sm font-semibold">{h.title}</span>
-                        {h.text && <span className="block text-[13px] text-white/70">{h.text}</span>}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              {a.quote && (
-                <figure className="mt-8 rounded-2xl bg-white/10 p-5 ring-1 ring-white/15 backdrop-blur-md">
-                  {a.quote.rating ? (
-                    <div className="mb-2.5 flex gap-0.5" aria-label={`${a.quote.rating} out of 5 stars`}>
-                      {Array.from({ length: 5 }, (_, i) => (
-                        <Star key={i} className={cn('h-4 w-4', i < a.quote!.rating! ? 'fill-amber-400 text-amber-400' : 'text-white/30')} />
-                      ))}
-                    </div>
-                  ) : null}
-                  <blockquote className="text-[15px] leading-relaxed text-white/95">&ldquo;{a.quote.text}&rdquo;</blockquote>
-                  <figcaption className="mt-4 flex items-center gap-3">
-                    <Avatar name={a.quote.author} size="sm" className="bg-white/20 text-white" />
-                    <span>
-                      <span className="block text-sm font-semibold">{a.quote.author}</span>
-                      {a.quote.role && <span className="block text-xs text-white/65">{a.quote.role}</span>}
-                    </span>
-                  </figcaption>
-                </figure>
-              )}
-              <p className="mt-6 text-xs text-white/50">
-                © {new Date().getFullYear()} {SPEC.brand.name}
-                {SPEC.brand.tagline ? ` · ${SPEC.brand.tagline}` : ''}
-              </p>
+              <AsideCopy a={a} />
             </div>
           </div>
         </aside>
@@ -90,9 +132,7 @@ export function AuthLayout({ page, children }: { page: PageSpec; children: React
           <span className={cn(a && 'lg:invisible')}>
             <Brand href={home} />
           </span>
-          <Link href={home} className="inline-flex items-center gap-1.5 rounded-md text-sm text-muted-foreground transition-colors hover:text-foreground">
-            <ArrowLeft className="h-4 w-4" /> Back to {SPEC.brand.name}
-          </Link>
+          {back}
         </div>
         <div className="flex flex-1 items-center justify-center py-10">
           <div className="w-full max-w-[420px]">{children}</div>
@@ -156,7 +196,7 @@ export function AuthFormBlock({ block, ctx }: BlockProps) {
       login(res.user);
       router.replace(nextOr(ctx, res.user.roles));
     } catch (err) {
-      setProblem(errorMessage(err, 'Invalid email or password'));
+      setProblem(errorMessage(err, t('auth.signIn.failed')));
       setBusy(null);
     }
   };
@@ -169,7 +209,7 @@ export function AuthFormBlock({ block, ctx }: BlockProps) {
       const res = await api.register(values);
       const user = transformUser(res.user);
       login(user);
-      toast.success(`Welcome, ${user.firstName}!`);
+      toast.success(t('auth.register.welcome', { name: user.firstName }));
       router.replace(nextOr(ctx, user.roles));
     } catch (err) {
       setProblem(errorMessage(err));
@@ -177,8 +217,8 @@ export function AuthFormBlock({ block, ctx }: BlockProps) {
     }
   };
 
-  const heading = block.heading ?? (isRegister ? 'Create your account' : 'Welcome back');
-  const sub = block.subheading ?? (isRegister ? `Join ${SPEC.brand.name} — it takes less than a minute.` : `Sign in to your ${SPEC.brand.name} account.`);
+  const heading = block.heading ?? (isRegister ? t('auth.register.title') : t('auth.signIn.title'));
+  const sub = block.subheading ?? (isRegister ? t('auth.register.subtitle') : t('auth.signIn.subtitle'));
   const otherHref = isRegister ? pathFor(SPEC.auth.signInPage) : SPEC.auth.registerPage ? pathFor(SPEC.auth.registerPage) : undefined;
   const nextQ = ctx.query.next ? `?next=${encodeURIComponent(ctx.query.next)}` : '';
   const textFields = (reg?.fields ?? []).filter((f) => f.type !== 'boolean');
@@ -190,23 +230,23 @@ export function AuthFormBlock({ block, ctx }: BlockProps) {
       <p className="mt-1.5 text-sm text-muted-foreground">{sub}</p>
 
       <form onSubmit={submit} className="mt-8 grid gap-4">
-        <IconInput id="f-email" label="Email" icon={Mail} type="email" autoComplete="email" placeholder="you@example.com" required value={values.email ?? ''} onChange={(e) => set('email', e.target.value)} />
+        <IconInput id="f-email" label={t('auth.email')} icon={Mail} type="email" autoComplete="email" placeholder={t('auth.emailPlaceholder')} required value={values.email ?? ''} onChange={(e) => set('email', e.target.value)} />
         <IconInput
           id="f-password"
-          label="Password"
+          label={t('auth.password')}
           icon={Lock}
           type={show ? 'text' : 'password'}
           autoComplete={isRegister ? 'new-password' : 'current-password'}
-          placeholder={isRegister ? 'Create a password' : 'Your password'}
+          placeholder={isRegister ? t('auth.register.passwordPlaceholder') : t('auth.signIn.passwordPlaceholder')}
           required
-          hint={isRegister && reg ? `At least ${reg.minPassword} characters.` : undefined}
+          hint={isRegister && reg ? tn('auth.register.passwordHint', reg.minPassword) : undefined}
           value={values.password ?? ''}
           onChange={(e) => set('password', e.target.value)}
           trailing={
             <button
               type="button"
               onClick={() => setShow((v) => !v)}
-              aria-label={show ? 'Hide password' : 'Show password'}
+              aria-label={show ? t('auth.hidePassword') : t('auth.showPassword')}
               className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
             >
               {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -244,23 +284,23 @@ export function AuthFormBlock({ block, ctx }: BlockProps) {
         )}
         <Button type="submit" size="lg" className="mt-1 h-11 rounded-xl text-[15px]" disabled={busy !== null}>
           {busy === 'form' && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-          {isRegister ? 'Create account' : 'Sign in'}
+          {isRegister ? t('auth.register.submit') : t('auth.signIn.submit')}
         </Button>
         {otherHref && (
           <p className="text-center text-sm text-muted-foreground">
-            {isRegister ? 'Already have an account? ' : `New to ${SPEC.brand.name}? `}
+            {isRegister ? t('auth.register.haveAccount') : t('auth.signIn.noAccount')}{' '}
             <Link href={`${otherHref}${nextQ}`} className="font-semibold text-primary hover:underline">
-              {isRegister ? 'Sign in' : 'Create an account'}
+              {isRegister ? t('auth.register.signInLink') : t('auth.signIn.registerLink')}
             </Link>
           </p>
         )}
       </form>
 
-      {!isRegister && SPEC.auth.demoAccounts.length > 0 && (
+      {!isRegister && block.demo !== false && SPEC.auth.demoAccounts.length > 0 && (
         <div className="mt-10">
           <div className="flex items-center gap-3">
             <span className="h-px flex-1 bg-border" />
-            <span className="text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">Try a demo account</span>
+            <span className="ds-eyebrow text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">{t('auth.demo.title')}</span>
             <span className="h-px flex-1 bg-border" />
           </div>
           <div className="mt-4 grid gap-2 sm:grid-cols-2">

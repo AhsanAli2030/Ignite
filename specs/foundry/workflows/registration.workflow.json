@@ -1,0 +1,40 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "registration",
+  "name": "memberSignup",
+  "role": "MEMBER",
+  "principal": "Member",
+  "userField": "user",
+  "email": "email",
+  "password": {
+    "minLength": 8
+  },
+  "fields": {
+    "firstName": {
+      "required": true,
+      "max": 60,
+      "user": "firstName"
+    },
+    "lastName": {
+      "required": true,
+      "max": 60,
+      "user": "lastName"
+    },
+    "company": {
+      "max": 80
+    },
+    "teamSize": {
+      "required": true
+    }
+  },
+  "after": [
+    {
+      "notify": {
+        "to": "$user.id",
+        "title": "Welcome to FOUNDRY, {$principal.firstName}",
+        "body": "Your account is ready. The application is the next step — a host reads every one.",
+        "link": "/member"
+      }
+    }
+  ]
+}
