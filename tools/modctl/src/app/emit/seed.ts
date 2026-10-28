@@ -87,6 +87,7 @@ export function emitSeed(model: AppModel, d: Diagnostics): EmitFile {
       key,
       relations: Object.fromEntries(e.fields.filter((f) => f.type === 'relation' && !f.external).map((f) => [f.name, { target: f.target, fk: f.fk }])),
       dates: e.fields.filter((f) => f.type === 'date' || f.type === 'datetime').map((f) => f.name),
+      ...(e.fields.some((f) => f.type === 'date') ? { days: e.fields.filter((f) => f.type === 'date').map((f) => f.name) } : {}),
       workflow: e.workflow ? { name: e.workflow, initial: e.initial } : null,
       numbering: e.numbering ?? null,
       // what the server owns once a row exists: a re-seed leaves these alone (see the update below)
@@ -98,6 +99,7 @@ export function emitSeed(model: AppModel, d: Diagnostics): EmitFile {
   // stamped at its start (the earliest step, a day earlier for safety), so a history read by time begins there.
   const steps = (model.seed.scenarios?.scenarios ?? []).flatMap((s) => s.steps);
   const historyStart = steps.length ? Math.min(0, ...steps.map((st) => offsetMs(st.at ?? 'now'))) - 86_400_000 : 0;
+  const anyDays = model.entities.some((e) => e.fields.some((f) => f.type === 'date') && Object.keys(meta).includes(e.name));
   const contents = `import type { PrismaClient } from '../src/prisma/client';
 import * as bcrypt from 'bcryptjs';
 
@@ -106,7 +108,9 @@ interface SeedMeta {
   delegate: string;
   key: string;
   relations: Record<string, { target: string; fk: string }>;
-  dates: string[];
+  dates: string[];${anyDays ? `
+  /** Date-only fields: stored as the calendar day in the app's time zone. */
+  days?: string[];` : ''}
   workflow: { name: string; initial: string } | null;
   numbering: { field: string; seq: string; prefix: string; pad: number; start: number } | null;
   keep: string[];
@@ -134,7 +138,20 @@ function date(v: unknown): Date | null {
   if (m[2] !== undefined) at.setHours(Number(m[2]), Number(m[3]), 0, 0);
   return at;
 }
-
+${
+  anyDays
+    ? `
+/** A \`date\` field: the calendar day \`v\` falls on in the app's time zone (${model.timezone}), at midnight UTC. */
+function day(v: unknown): Date | null {
+  if (typeof v === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(v)) return new Date(\`\${v}T00:00:00Z\`);
+  const at = date(v);
+  if (!at || Number.isNaN(at.getTime())) return at;
+  const ymd = new Intl.DateTimeFormat('en-CA', { timeZone: ${JSON.stringify(model.timezone)}, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
+  return new Date(\`\${ymd}T00:00:00Z\`);
+}
+`
+    : ''
+}
 /** Staff accounts + reference catalog for ${model.title}. Idempotent; sequential (no parallel inserts). */
 export async function seed${A}(prisma: PrismaClient): Promise<void> {
   for (const u of USERS) {
@@ -163,7 +180,7 @@ export async function seed${A}(prisma: PrismaClient): Promise<void> {
       for (const [k, v] of Object.entries(row)) {
         const rel = m.relations[k];
         if (rel) data[rel.fk] = v === null ? null : await lookup(rel.target, v);
-        else if (m.dates.includes(k)) data[k] = date(v);
+        else if (m.dates.includes(k)) data[k] = ${anyDays ? 'm.days?.includes(k) ? day(v) : date(v)' : 'date(v)'};
         else data[k] = v;
       }
       const existing = await db(entity).findFirst({ where: { [m.key]: row[m.key] }, select: { id: true } });
