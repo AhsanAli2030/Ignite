@@ -13,6 +13,7 @@ import { AppRegistry } from './registry';
 import { Runtime } from './runtime';
 import { ScopeService } from './scope';
 import { SequenceService } from './sequence';
+import { StayEngine } from './stay';
 import { TestHooksController } from './test-hooks.controller';
 import { TimersService } from './timers';
 import { WorkflowEngine } from './workflow';
@@ -38,6 +39,7 @@ import { WorkflowEngine } from './workflow';
     ProcedureEngine,
     CrudService,
     CheckoutEngine,
+    StayEngine,
     RegistrationService,
     TimersService,
     { provide: APP_FILTER, useClass: PrismaExceptionFilter },
@@ -54,6 +56,7 @@ import { WorkflowEngine } from './workflow';
     ProcedureEngine,
     CrudService,
     CheckoutEngine,
+    StayEngine,
     RegistrationService,
     TimersService,
   ],

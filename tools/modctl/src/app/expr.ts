@@ -26,6 +26,7 @@ export type Ty =
   | { k: 'input'; fields: Record<string, InputField> }
   | { k: 'adjust'; entity: string }
   | { k: 'charge' }
+  | { k: 'quote' }
   | { k: 'card' }
   | { k: 'any' };
 
@@ -76,6 +77,29 @@ const CHARGE_FIELDS: Record<string, Ty> = {
   message: SCALAR('string'),
   code: SCALAR('string'),
 };
+
+/** `$q` after a `stay` quote step. */
+const QUOTE_FIELDS: Record<string, Ty> = {
+  nights: SCALAR('int'),
+  guests: SCALAR('int'),
+  checkIn: SCALAR('date'),
+  checkOut: SCALAR('date'),
+  nightlyCents: SCALAR('money'),
+  subtotalCents: SCALAR('money'),
+  discountCents: SCALAR('money'),
+  discountPct: SCALAR('int'),
+  discountKind: SCALAR('string'),
+  cleaningCents: SCALAR('money'),
+  extraGuestCents: SCALAR('money'),
+  baseCents: SCALAR('money'),
+  guestFeeCents: SCALAR('money'),
+  taxCents: SCALAR('money'),
+  totalCents: SCALAR('money'),
+  hostFeeCents: SCALAR('money'),
+  payoutCents: SCALAR('money'),
+  instant: SCALAR('boolean'),
+};
+export const QUOTE_FIELD_NAMES = Object.keys(QUOTE_FIELDS);
 
 export function inputTy(f: InputField, model: AppModel): Ty {
   switch (f.type) {
@@ -230,6 +254,10 @@ export function resolvePath(path: string, scope: Scope, where = scope.where): Bi
       const st = CHARGE_FIELDS[seg];
       if (!st) d.error(where, `$charge has no field "${seg}" (${Object.keys(CHARGE_FIELDS).join(', ')})`);
       cur = { ty: st ?? { k: 'any' }, js: `${cur!.js}.${seg}` };
+    } else if (ty.k === 'quote') {
+      const st = QUOTE_FIELDS[seg];
+      if (!st) d.error(where, `a stay quote has no "${seg}"${suggest(seg, Object.keys(QUOTE_FIELDS))} (${Object.keys(QUOTE_FIELDS).join(', ')})`);
+      cur = { ty: st ?? { k: 'any' }, js: `${cur!.js}.${seg}` };
     } else if (ty.k === 'input') {
       const f = ty.fields[seg];
       if (!f) {
@@ -371,7 +399,8 @@ function shiftByJs(by: ShiftBy, scope: Scope, where: string): string {
     if (x === undefined) continue;
     const c = compileExpr(x, scope, where);
     if (c.ty.k === 'scalar' && c.ty.t !== 'int') scope.d.error(where, `"shift" ${unit} needs a whole number (int), not ${c.ty.t}`);
-    terms.push(`Number(${c.js} ?? 0) * ${UNIT[unit]}`);
+    // a value that can't be missing needs no fallback (TypeScript rejects an unreachable `??`)
+    terms.push(`Number(${c.nn ? c.js : `${c.js} ?? 0`}) * ${UNIT[unit]}`);
   }
   if (!terms.length) scope.d.error(where, '"shift" needs an ISO duration, a duration setting, or { days | hours | minutes }');
   return terms.length ? `(${terms.join(' + ')})` : '0';
@@ -399,6 +428,18 @@ export function compileTemplate(text: string, scope: Scope, where = scope.where)
   for (let m = re.exec(text); m; m = re.exec(text)) {
     if (m.index > last) parts.push(JSON.stringify(text.slice(last, m.index)));
     let token = m[1].trim();
+    // {plural:$q.nights|# night|# nights} — the form for the count, with # as the number
+    if (token.startsWith('plural:')) {
+      const [path, one, other, ...rest] = token.slice('plural:'.length).split('|');
+      if (one === undefined || other === undefined || rest.length) scope.d.error(where, `template "{${m[1]}}": write it as {plural:$count|# thing|# things}`);
+      else if (!path.trim().startsWith('$') && !scope.vars.has('row')) scope.d.error(where, `template "{${m[1]}}": no $row here — use an explicit $path`);
+      else {
+        const b = resolvePath(path.trim().startsWith('$') ? path.trim() : `$row.${path.trim()}`, scope, where);
+        parts.push(`rt.plural(${b.js}, ${JSON.stringify(one)}, ${JSON.stringify(other)})`);
+      }
+      last = m.index + m[0].length;
+      continue;
+    }
     let fmt = '';
     const colon = token.indexOf(':');
     if (colon > 0 && ['money', 'date', 'datetime'].includes(token.slice(0, colon))) {

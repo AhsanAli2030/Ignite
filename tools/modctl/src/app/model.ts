@@ -25,6 +25,7 @@ import {
   type PreSpec,
   type ProcedureSpec,
   type RegistrationSpec,
+  type StaySpec,
   type Step,
   type TransitionSpec,
   type WorkflowFile,
@@ -216,6 +217,8 @@ export interface AppModel {
   registration?: RegistrationSpec & { where: string };
   /** Every registration capability, the default first; more than one adds `POST /<app>/account/register/<name>`. */
   registrations: (RegistrationSpec & { where: string })[];
+  /** Date-range bookings (`kind: "stay"`). */
+  stay?: StaySpec & { where: string };
   frontend: FrontendSpec;
   manifest: ManifestSpec;
   seed: { users?: z.infer<typeof SeedUsersSchema>; catalog?: Record<string, unknown>; scenarios?: z.infer<typeof SeedScenariosSchema> };
@@ -326,7 +329,7 @@ export interface LoadResult {
   diagnostics: Diagnostics;
 }
 
-export function loadApp(app: string, opts: { specDir?: string } = {}): LoadResult {
+export function loadApp(app: string, opts: { specDir?: string; designFrom?: string } = {}): LoadResult {
   const d = new Diagnostics();
   const specDir = resolveSpecDir(app, opts.specDir);
   const rel = (p: string) => relative(specDir, p) || basename(p);
@@ -341,6 +344,19 @@ export function loadApp(app: string, opts: { specDir?: string } = {}): LoadResul
     return { diagnostics: d };
   }
   const manifestRaw = readJson(manifestFile, d, rel(manifestFile));
+  // a preview in another app's look (app:gen --design-from): its design and theme, this app's everything else
+  if (opts.designFrom && manifestRaw && typeof manifestRaw === 'object') {
+    const otherFile = join(resolveSpecDir(opts.designFrom), `${opts.designFrom}.manifest.json`);
+    const other = existsSync(otherFile) ? (readJson(otherFile, d, otherFile) as { frontend?: Record<string, unknown> } | undefined) : undefined;
+    if (!other?.frontend) d.error(otherFile, `--design-from: no manifest with a frontend for "${opts.designFrom}"`);
+    else {
+      const fe = (manifestRaw as { frontend?: Record<string, unknown> }).frontend;
+      if (fe) for (const key of ['design', 'theme'] as const) {
+        if (other.frontend[key] === undefined) delete fe[key];
+        else fe[key] = other.frontend[key];
+      }
+    }
+  }
   const manifest = manifestRaw === undefined ? undefined : zodInto(ManifestSchema, manifestRaw, d, rel(manifestFile));
 
   const wfDir = join(specDir, 'workflows');
@@ -705,6 +721,7 @@ function normalize(
   const procedures: ProcedureModel[] = [];
   let checkout: AppModel['checkout'];
   const registrations: AppModel['registrations'] = [];
+  let stay: AppModel['stay'];
   const procedureOf = (p: ProcedureSpec, where: string): ProcedureModel => ({
     name: p.name,
     kebab: kebab(p.name),
@@ -792,6 +809,9 @@ function normalize(
         after: inline(spec.after ?? [], `${file}#/after`),
         where: file,
       };
+    } else if (spec.kind === 'stay') {
+      if (stay) d.error(`${file}#`, `a second stay capability (first: ${stay.where})`);
+      stay = { ...spec, where: file };
     } else if (spec.kind === 'registration') {
       const same = registrations.find((r) => r.name === spec.name);
       if (same) d.error(`${file}#/name`, `a second registration named "${spec.name}" (first: ${same.where})`);
@@ -842,6 +862,7 @@ function normalize(
     checkout,
     registration: registrations[0],
     registrations,
+    stay,
     frontend: manifest.frontend,
     manifest,
     seed,

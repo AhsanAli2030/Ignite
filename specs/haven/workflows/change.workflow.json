@@ -1,0 +1,488 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "stateMachine",
+  "name": "changeRequestFlow",
+  "label": "Change request",
+  "subject": "ChangeRequest",
+  "initial": "PENDING",
+  "states": [
+    "PENDING",
+    "ACCEPTED",
+    "DECLINED",
+    "EXPIRED",
+    "WITHDRAWN"
+  ],
+  "final": [
+    "ACCEPTED",
+    "DECLINED",
+    "EXPIRED",
+    "WITHDRAWN"
+  ],
+  "transitions": [
+    {
+      "action": "accept",
+      "label": "Accept change",
+      "from": "PENDING",
+      "to": "ACCEPTED",
+      "roles": "HOST",
+      "ui": {
+        "successToast": "Change accepted — the booking is updated"
+      },
+      "effects": [
+        {
+          "find": "Reservation",
+          "id": "$row.reservation",
+          "as": "r"
+        },
+        {
+          "assert": {
+            "$r.state": "CONFIRMED"
+          },
+          "message": "This stay is no longer confirmed"
+        },
+        {
+          "stay": {
+            "quote": {
+              "listing": "$r.listing",
+              "checkIn": "$row.checkIn",
+              "checkOut": "$row.checkOut",
+              "guests": "$row.guests",
+              "exclude": "$r.id"
+            }
+          },
+          "as": "q"
+        },
+        {
+          "stay": {
+            "release": {
+              "booking": "$r.id"
+            }
+          }
+        },
+        {
+          "stay": {
+            "hold": {
+              "listing": "$r.listing",
+              "checkIn": "$row.checkIn",
+              "checkOut": "$row.checkOut",
+              "booking": "$r.id"
+            }
+          }
+        },
+        {
+          "if": {
+            "$q.totalCents": {
+              "gt": "$r.paidCents"
+            }
+          },
+          "then": [
+            {
+              "create": "Payment",
+              "data": {
+                "reservation": "$r.id",
+                "guest": "$r.guest",
+                "kind": "CHARGE",
+                "amountCents": {
+                  "sub": [
+                    "$q.totalCents",
+                    "$r.paidCents"
+                  ]
+                },
+                "reference": "$r.number",
+                "listingTitle": "$r.listingTitle",
+                "brand": "$r.cardBrand",
+                "last4": "$r.cardLast4",
+                "note": "Change of stay — charged to the card on file",
+                "at": "$now"
+              }
+            }
+          ]
+        },
+        {
+          "if": {
+            "$q.totalCents": {
+              "lt": "$r.paidCents"
+            }
+          },
+          "then": [
+            {
+              "create": "Payment",
+              "data": {
+                "reservation": "$r.id",
+                "guest": "$r.guest",
+                "kind": "REFUND",
+                "amountCents": {
+                  "sub": [
+                    "$r.paidCents",
+                    "$q.totalCents"
+                  ]
+                },
+                "reference": "$r.number",
+                "listingTitle": "$r.listingTitle",
+                "note": "Change of stay — difference refunded",
+                "at": "$now"
+              }
+            }
+          ]
+        },
+        {
+          "set": {
+            "checkIn": "$row.checkIn",
+            "checkOut": "$row.checkOut",
+            "checkInAt": {
+              "shift": [
+                "$row.checkIn",
+                {
+                  "hours": "$r.checkInHour"
+                }
+              ]
+            },
+            "checkOutAt": {
+              "shift": [
+                "$row.checkOut",
+                {
+                  "hours": "$r.checkOutHour"
+                }
+              ]
+            },
+            "nights": "$q.nights",
+            "adults": "$row.adults",
+            "children": "$row.children",
+            "guests": "$q.guests",
+            "nightlyCents": "$q.nightlyCents",
+            "subtotalCents": "$q.subtotalCents",
+            "discountCents": "$q.discountCents",
+            "cleaningCents": "$q.cleaningCents",
+            "extraGuestCents": "$q.extraGuestCents",
+            "baseCents": "$q.baseCents",
+            "guestFeeCents": "$q.guestFeeCents",
+            "taxCents": "$q.taxCents",
+            "totalCents": "$q.totalCents",
+            "hostFeeCents": "$q.hostFeeCents",
+            "payoutCents": "$q.payoutCents",
+            "discountPct": "$q.discountPct",
+            "paidCents": "$q.totalCents",
+            "halfRefundCents": {
+              "add": [
+                {
+                  "add": [
+                    {
+                      "mulDiv": [
+                        {
+                          "add": [
+                            {
+                              "sub": [
+                                "$q.subtotalCents",
+                                "$q.discountCents"
+                              ]
+                            },
+                            "$q.extraGuestCents"
+                          ]
+                        },
+                        50,
+                        100
+                      ],
+                      "round": "floor"
+                    },
+                    "$q.cleaningCents"
+                  ]
+                },
+                {
+                  "mulDiv": [
+                    {
+                      "add": [
+                        {
+                          "mulDiv": [
+                            {
+                              "add": [
+                                {
+                                  "sub": [
+                                    "$q.subtotalCents",
+                                    "$q.discountCents"
+                                  ]
+                                },
+                                "$q.extraGuestCents"
+                              ]
+                            },
+                            50,
+                            100
+                          ],
+                          "round": "floor"
+                        },
+                        "$q.cleaningCents"
+                      ]
+                    },
+                    "$settings.occupancyTaxBps",
+                    10000
+                  ],
+                  "round": "floor"
+                }
+              ]
+            },
+            "fullRefundUntil": {
+              "if": {
+                "$r.policy": "FLEXIBLE"
+              },
+              "then": {
+                "shift": [
+                  {
+                    "shift": [
+                      "$row.checkIn",
+                      {
+                        "hours": "$r.checkInHour"
+                      }
+                    ]
+                  },
+                  "-P1D"
+                ]
+              },
+              "else": {
+                "if": {
+                  "$r.policy": "MODERATE"
+                },
+                "then": {
+                  "shift": [
+                    {
+                      "shift": [
+                        "$row.checkIn",
+                        {
+                          "hours": "$r.checkInHour"
+                        }
+                      ]
+                    },
+                    "-P5D"
+                  ]
+                },
+                "else": {
+                  "if": {
+                    "$r.policy": "LIMITED"
+                  },
+                  "then": {
+                    "shift": [
+                      {
+                        "shift": [
+                          "$row.checkIn",
+                          {
+                            "hours": "$r.checkInHour"
+                          }
+                        ]
+                      },
+                      "-P14D"
+                    ]
+                  },
+                  "else": {
+                    "shift": [
+                      {
+                        "shift": [
+                          "$row.checkIn",
+                          {
+                            "hours": "$r.checkInHour"
+                          }
+                        ]
+                      },
+                      "-P30D"
+                    ]
+                  }
+                }
+              }
+            },
+            "halfRefundUntil": {
+              "if": {
+                "$r.policy": "FLEXIBLE"
+              },
+              "then": {
+                "shift": [
+                  {
+                    "shift": [
+                      "$row.checkIn",
+                      {
+                        "hours": "$r.checkInHour"
+                      }
+                    ]
+                  },
+                  "-P1D"
+                ]
+              },
+              "else": {
+                "if": {
+                  "$r.policy": "MODERATE"
+                },
+                "then": {
+                  "shift": [
+                    {
+                      "shift": [
+                        "$row.checkIn",
+                        {
+                          "hours": "$r.checkInHour"
+                        }
+                      ]
+                    },
+                    "PT0S"
+                  ]
+                },
+                "else": {
+                  "if": {
+                    "$r.policy": "LIMITED"
+                  },
+                  "then": {
+                    "shift": [
+                      {
+                        "shift": [
+                          "$row.checkIn",
+                          {
+                            "hours": "$r.checkInHour"
+                          }
+                        ]
+                      },
+                      "-P7D"
+                    ]
+                  },
+                  "else": {
+                    "shift": [
+                      {
+                        "shift": [
+                          "$row.checkIn",
+                          {
+                            "hours": "$r.checkInHour"
+                          }
+                        ]
+                      },
+                      "-P7D"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "on": "$r"
+        },
+        {
+          "update": "Payout",
+          "where": {
+            "reservation": "$r.id",
+            "state": [
+              "SCHEDULED"
+            ]
+          },
+          "set": {
+            "amountCents": "$q.payoutCents",
+            "stayCheckIn": "$row.checkIn",
+            "stayCheckOut": "$row.checkOut",
+            "releaseAt": {
+              "shift": [
+                {
+                  "shift": [
+                    "$row.checkIn",
+                    {
+                      "hours": "$r.checkInHour"
+                    }
+                  ]
+                },
+                "P1D"
+              ]
+            }
+          }
+        },
+        {
+          "update": "ScheduledMessage",
+          "where": {
+            "reservation": "$r.id",
+            "state": [
+              "PENDING"
+            ]
+          },
+          "set": {
+            "sendAt": {
+              "shift": [
+                {
+                  "shift": [
+                    "$row.checkIn",
+                    {
+                      "hours": "$r.checkInHour"
+                    }
+                  ]
+                },
+                "-P1D"
+              ]
+            }
+          }
+        },
+        {
+          "set": {
+            "decidedAt": "$now"
+          }
+        },
+        {
+          "notify": {
+            "to": "$row.guest.user",
+            "title": "Your change to {reservationNumber} was accepted",
+            "body": "New dates: {date:checkIn} – {date:checkOut}. New total: {money:$q.totalCents}.",
+            "link": "/trips"
+          }
+        }
+      ]
+    },
+    {
+      "action": "decline",
+      "label": "Decline change",
+      "from": "PENDING",
+      "to": "DECLINED",
+      "roles": "HOST",
+      "ui": {
+        "successToast": "Change declined — the booking stays as it was"
+      },
+      "effects": [
+        {
+          "set": {
+            "decidedAt": "$now"
+          }
+        },
+        {
+          "notify": {
+            "to": "$row.guest.user",
+            "title": "Your change to {reservationNumber} was declined",
+            "body": "Your booking stays as it was.",
+            "link": "/trips"
+          }
+        }
+      ]
+    },
+    {
+      "action": "expire",
+      "label": "Lapsed",
+      "from": "PENDING",
+      "to": "EXPIRED",
+      "roles": "system",
+      "timeout": {
+        "after": "PT0S",
+        "since": "expiresAt"
+      },
+      "effects": [
+        {
+          "notify": {
+            "to": "$row.guest.user",
+            "title": "Your change to {reservationNumber} lapsed",
+            "body": "The host didn't answer in time; your booking stays as it was.",
+            "link": "/trips"
+          }
+        }
+      ]
+    },
+    {
+      "action": "withdraw",
+      "label": "Withdraw",
+      "from": "PENDING",
+      "to": "WITHDRAWN",
+      "roles": "GUEST",
+      "effects": [
+        {
+          "notify": {
+            "to": "$row.host.user",
+            "title": "{guestName} withdrew a change to {reservationNumber}",
+            "link": "/hosting"
+          }
+        }
+      ]
+    }
+  ]
+}

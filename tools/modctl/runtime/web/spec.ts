@@ -45,11 +45,13 @@ export function hasAny(userRoles: readonly string[], allowed: readonly string[] 
 }
 
 /** Build a URL for a page id, filling `[param]` segments. */
-export function pathFor(pageId: string, params: Record<string, string | number | undefined> = {}, query?: Record<string, string>): string {
+export function pathFor(pageId: string, params: Record<string, string | number | undefined> = {}, query?: Record<string, unknown>): string {
   const page = SPEC.pages[pageId] ?? SPEC.flows[pageId];
   if (!page) return '/';
   let path = page.path.replace(/\[([a-zA-Z0-9]+)\]/g, (_, k: string) => encodeURIComponent(String(params[k] ?? '')));
-  if (query && Object.keys(query).length) path += `?${new URLSearchParams(query).toString()}`;
+  // a value that isn't there (an unset search param, say) is left out, never written as "undefined"
+  const given = Object.entries(query ?? {}).filter(([, x]) => x !== undefined && x !== null && x !== '');
+  if (given.length) path += `?${new URLSearchParams(given.map(([k, x]) => [k, String(x)])).toString()}`;
   return path;
 }
 

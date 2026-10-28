@@ -800,6 +800,8 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
     workflows,
     procedures,
     checkout: model.checkout ? checkoutSpec(model) : undefined,
+    // the stay capability's resource (calendars, quotes and search read it)
+    ...(model.stay ? { stay: { entity: model.stay.resource.entity } } : {}),
     registration: model.registration ? regSpec(model.registration) : undefined,
     // several sign-ups: each by name, with the route segment `POST …/account/register/<route>`
     ...(model.registrations.length > 1
@@ -832,20 +834,60 @@ function lucideNames(): Set<string> | undefined {
   return lucideCache ?? undefined;
 }
 
-/** Every icon the frontend names (menus, pages, blocks, labels, footer, demo accounts, brand), with its pointer. */
-function collectIcons(node: unknown, ptr: string, out: { name: string; where: string }[]): void {
-  if (Array.isArray(node)) node.forEach((x, i) => collectIcons(x, `${ptr}/${i}`, out));
+const FRAGMENT_PARAM = /^\{@([A-Za-z][A-Za-z0-9_]*)\}$/;
+
+/**
+ * Every icon the frontend names (menus, pages, blocks, labels, footer, demo accounts, brand), with its pointer. An icon
+ * that is a fragment's literal param (`"icon": "{@icon}"`) is checked where the fragment is used: `iconParams` says
+ * which params of which fragment are icons, and each use's `with` gives the name.
+ */
+function collectIcons(node: unknown, ptr: string, out: { name: string; where: string }[], iconParams: Map<string, Set<string>>): void {
+  // pages are pointed at by id (#/frontend/pages/home/…), like the view compiler's errors
+  const at = (x: unknown, i: number) => (ptr.endsWith('/pages') && typeof (x as { id?: unknown })?.id === 'string' ? (x as { id: string }).id : i);
+  if (Array.isArray(node)) node.forEach((x, i) => collectIcons(x, `${ptr}/${at(x, i)}`, out, iconParams));
   else if (node && typeof node === 'object') {
-    for (const [k, v] of Object.entries(node)) {
-      if ((k === 'icon' || k === 'logoIcon') && typeof v === 'string') out.push({ name: v, where: `${ptr}/${k}` });
-      else collectIcons(v, `${ptr}/${k}`, out);
+    const o = node as Record<string, unknown>;
+    if (o.el === 'use' && typeof o.view === 'string' && o.with && typeof o.with === 'object') {
+      for (const param of iconParams.get(o.view) ?? []) {
+        const v = (o.with as Record<string, unknown>)[param];
+        if (typeof v === 'string') out.push({ name: v, where: `${ptr}/with/${param}` });
+      }
+    }
+    for (const [k, v] of Object.entries(o)) {
+      // a use's `with` holds params, not icons (those it feeds to an icon are taken above)
+      if (o.el === 'use' && k === 'with') continue;
+      if ((k === 'icon' || k === 'logoIcon') && typeof v === 'string') {
+        if (!FRAGMENT_PARAM.test(v)) out.push({ name: v, where: `${ptr}/${k}` });
+      } else collectIcons(v, `${ptr}/${k}`, out, iconParams);
     }
   }
 }
 
+/** For each fragment with params: the literal params it uses as an icon name. */
+function fragmentIconParams(views: Record<string, unknown> | undefined): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>();
+  const walk = (node: unknown, into: Set<string>): void => {
+    if (Array.isArray(node)) node.forEach((x) => walk(x, into));
+    else if (node && typeof node === 'object') {
+      for (const [k, v] of Object.entries(node)) {
+        const m = (k === 'icon' || k === 'logoIcon') && typeof v === 'string' ? FRAGMENT_PARAM.exec(v) : null;
+        if (m) into.add(m[1]);
+        else walk(v, into);
+      }
+    }
+  };
+  for (const [name, frag] of Object.entries(views ?? {})) {
+    if (!frag || Array.isArray(frag) || typeof frag !== 'object') continue;
+    const params = new Set<string>();
+    walk((frag as { children?: unknown }).children, params);
+    if (params.size) out.set(name, params);
+  }
+  return out;
+}
+
 function iconsFile(model: AppModel, d: Diagnostics): string {
   const found: { name: string; where: string }[] = [];
-  collectIcons(model.frontend, '#/frontend', found);
+  collectIcons(model.frontend, '#/frontend', found, fragmentIconParams(model.frontend.views as Record<string, unknown> | undefined));
   const known = lucideNames();
   if (!known) d.warn(`${model.manifestFile}#/frontend`, 'lucide-react is not installed (bun install) — icon names were only format-checked');
   const names = new Set<string>(['Circle']);

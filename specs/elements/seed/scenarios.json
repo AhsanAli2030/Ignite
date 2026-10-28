@@ -1,0 +1,60 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/seed.v2.schema.json",
+  "scenarios": [
+    {
+      "name": "A member joins",
+      "steps": [
+        {
+          "at": "-20d",
+          "do": "register",
+          "with": {
+            "email": "ava@elements.dev",
+            "password": "member1234",
+            "firstName": "Ava",
+            "lastName": "Lindqvist"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ava books and saves",
+      "steps": [
+        {
+          "at": "-10d",
+          "as": "ava@elements.dev",
+          "do": "book",
+          "on": "Place:slug=ridge-cabin",
+          "with": {
+            "checkIn": "now+12d",
+            "checkOut": "now+16d",
+            "adults": 2
+          }
+        },
+        {
+          "at": "-9d",
+          "as": "ava@elements.dev",
+          "do": "book",
+          "on": "Place:slug=jungle-villa",
+          "with": {
+            "checkIn": "now+30d",
+            "checkOut": "now+37d",
+            "adults": 4,
+            "children": 1
+          }
+        },
+        {
+          "at": "-8d",
+          "as": "ava@elements.dev",
+          "do": "save",
+          "on": "Place:slug=alfama-loft"
+        },
+        {
+          "at": "-8d",
+          "as": "ava@elements.dev",
+          "do": "save",
+          "on": "Place:slug=cliff-house"
+        }
+      ]
+    }
+  ]
+}

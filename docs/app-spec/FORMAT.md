@@ -173,6 +173,11 @@ What the generated API enforces for the scoped role:
 
 In expressions, `$actor.customer` is the signed-in person's principal row (see §7).
 
+- **One scope per role.** A second scope for the same role, or an entity scoped twice for one role, is an
+  error. Several roles may each have their own principal (HAVEN: `GUEST` → `Guest`, `HOST` → `Host`).
+- **`GET /<app>/me/<principal>`** (kebab-case, e.g. `/me/guest`) returns the caller's own principal row; a
+  caller of another role gets 404. A page loads it with `{ "principal": "Guest" }` (§4.3).
+
 ### 3.2 Settings
 
 Settings are typed constants used by behaviour and capabilities. Each one can be overridden by an
@@ -291,6 +296,7 @@ The generated Prisma enum is named `<Model><Field>`, for example `AddressKind`.
 | `ui.dateField` | The field used by date-period filters, KPIs and charts. The default is `createdAt`. |
 | `ui.public` | Fields readable **without signing in**, via `GET /<app>/shop/<entities>`. When empty, the entity is not public. |
 | `ui.publicKey` | The field used to address a public record in a URL. The default is `slug` when it is unique, otherwise `id`. |
+| `ui.filters` | Named list filters, accepted as query params on the signed-in **and** public lists: `{ "minPrice": { "field": "nightlyCents", "op": "gte" }, "type": { "field": "placeType", "op": "in" } }`. `op` is `eq`, `gte`, `lte` or `in` (comma-separated values). Only declared names are read, so a client can't filter on an arbitrary column. Boolean fields in `ui.public` filter by name without a declaration (`?pool=true`). |
 | `publicWhere` | An entity-relative predicate that limits what anonymous reads can see, e.g. `{ "state": ["ACTIVE"] }`. Required when a workflow subject is public. |
 | `detail.include` | Child lists (inverse relations) and their fields, returned with `GET /<app>/<entities>/:id`. |
 | `invariants` | `{ on?, test, message, status? }`. A predicate over `$row`, checked on every create, update or delete (`on` defaults to create + update). A failure returns `status` (default 409) with the `message`. |
@@ -459,6 +465,11 @@ templates read them as `$page.<name>`.
 
 **`view`** takes the place of `content`: the page's own markup (§4.9). A page has one or the other.
 A view page takes no `header` or `aside`, and `layout: "auth"` draws it without the surface's chrome.
+
+**`query`** declares the page's URL parameters and their types, for views: `{ "checkIn": "date", "guests":
+"int", "minPrice": "money", "instantBook": "boolean", "type": { "of": "Listing.placeType", "multiple": true } }`.
+A view reads them as typed `$query.<name>` values (a list for `multiple`); an undeclared one reads as the raw
+string. Search forms (`form.action: { query }`), the search bar and filters write them.
 
 **Grid.** The content is laid out on a 12-column grid; `span` defaults to 12. Every block also
 accepts `title`, `description` and `roles`. A block whose `roles` exclude the viewer is not rendered.
@@ -783,17 +794,19 @@ name). HTML's content rules are checked:
 | `a` | `to` or `href`; `exact`, `newTab`, `label` | A link. `to` is a page id, or `{ page, params, query, next }`; the page and its `[param]`s are checked. `next: true` adds `?next=` with the current path, for a sign-in page to return to. `href` is for `https://`, `mailto:`, `tel:` and `#` links. A link to the current page (or one below it) gets `aria-current="page"`; with `exact`, only the exact path does. |
 | `img` | `src`, `alt`, `eager` | An image. `src` is an `https://` URL, a `/path` or a template. |
 | `icon` | `icon`, `label` | A lucide icon. |
-| `each` | `source`, `as`, `groupBy`, `tag`, `empty`, `loading` | Repeats its children for each row of `source`, with the row as `$<as>`. The source is a data source (below) or a list in scope: `$day.items`, `$wizard.steps`, `$auth.demoAccounts`. `groupBy: { "day": "<date field>" }` groups the rows by local day, as `$<as>.date` and `$<as>.items`. `tag` is the element around the rows (`div` when the `each` has a class, otherwise none). With `tag: "tbody"` the rows are `tr`s, and the `empty` and `loading` slots are rows in a `tbody` of their own. `empty` and `loading` stand in for the list when it has no rows or is still loading. |
+| `each` | `source`, `as`, `groupBy`, `tag`, `empty`, `loading`, `live`, `scroll` | Repeats its children for each row of `source`, with the row as `$<as>`. The source is a data source (below) or a list in scope: `$day.items`, `$wizard.steps`, `$auth.demoAccounts`. `groupBy: { "day": "<date field>" }` groups the rows by local day, as `$<as>.date` and `$<as>.items`. `tag` is the element around the rows (`div` when the `each` has a class, otherwise none). With `tag: "tbody"` the rows are `tr`s, and the `empty` and `loading` slots are rows in a `tbody` of their own. `empty` and `loading` stand in for the list when it has no rows or is still loading. `live: <seconds>` re-reads the rows on that interval without a spinner, paused while the tab is hidden; `scroll: "end"` keeps the list scrolled to its newest row (a chat). |
 | `stat` | `source`, `metric`, `hideZero` | A live number. `source` is a data source, or `"notifications"` for the viewer's unread count. `metric` is `total` (the default), `sum.<field>` or `avg.<field>`. |
 | `button` | `action`, `pendingText`, `label`, `unavailable`, `onDone` | Runs an action (below). It is hidden while the viewer may not run it; with `unavailable: "disable"` it is disabled instead. |
 | `form` | `action`, `onDone` | A form for an action, with its `input`s, `choice`s, an `error` and a `submit` button. |
+| | `initial` | Starting values: `{ "checkIn": "$query.checkIn", "adults": 2 }` (a `wizard` takes it too). |
 | `input` | `name`, `type`, `placeholder`, `autoComplete`, `rows`, `label`, `part` | A field for one of the action's inputs. `type` defaults from the input's type: `text`, `email`, `password`, `tel`, `url`, `textarea`, `select`, `checkbox`, `number`, `date` or `datetime`. A number field takes the input's `min` and `max`. A `card` input is drawn in parts, each with `part`: `number`, `expiry`, `cvc` or `name`. |
-| `choice` | `name`, `as`, `source`, `option`, `label` | Radio cards for an input. Without a `source` they are the input's enum values (`$<as>.value`, `$<as>.label`); an `enumOf` input takes its field's values, labelled from `labels` (§4.6). With one, they are its rows, for an input that picks a record. `option` (`class`, `classIf`, `children`) draws one card. The chosen card has `aria-checked`, so `aria-checked:` classes style it. |
+| `choice` | `name`, `as`, `source`, `option`, `label`, `multiple` | Radio cards for an input (checkboxes with `multiple`, for a list param of a search form). Without a `source` they are the input's enum values (`$<as>.value`, `$<as>.label`); an `enumOf` input takes its field's values, labelled from `labels` (§4.6). With one, they are its rows, for an input that picks a record. `option` (`class`, `classIf`, `children`) draws one card. The chosen card has `aria-checked`, so `aria-checked:` classes style it. |
 | `error` | | Where the form's error appears: a declined card, a refused rule. |
 | `wizard` | `steps`, `header`, `onDone` | A form in steps (below). |
 | `menu` | `label`, `trigger`, `panel`, `kind`, `side` | A `dropdown` (the default) or a `drawer` that slides in from `side`. `trigger` holds the elements of the button that opens it; `panel` (`class`, `children`) is its content. |
 | `block` | `block` | Embeds a kit block (§4.4): written in place, or the id of one in `frontend.blocks`. Use it for a `crud` table, a `record` with edit, `notifications` or a `diagram`. |
-| `use` | `view` | Includes a fragment from `frontend.views` (below). It takes only `when` and `roles`. |
+| `use` | `view`, `with` | Includes a fragment from `frontend.views` (below). It takes only `when` and `roles`. |
+| `calendar`, `counter`, `filters`, … | see ELEMENTS.md | One of the 24 **kit elements**: professional UI the kit draws from design tokens (calendars, a search bar, filters, a map, a message thread, charts …). Each binds to the page with props checked at compile time; `variant`, `parts` and `class` restyle it per use. The catalog, with simple and professional JSON for each, is [ELEMENTS.md](ELEMENTS.md). |
 
 **Data sources:** `{ "entity", "public"?, "filter"?, "sort"?, "limit"?, "range"?, "period"? }`.
 - **`public: true`** reads through the anonymous API and may show only `ui.public` fields. Without it,
@@ -814,7 +827,8 @@ source, its public fields). Copy anything else onto the row, or `load` the recor
 | Root | Holds |
 |---|---|
 | `$page.<name>` | A record from the page's `load` (§4.3). A `principal` load is `null` for a signed-out visitor, so a page anyone can open may show "your" things inside `when: "signedIn"`. |
-| `$params.<seg>` / `$query.<key>` | A route `[seg]` value / a query-string value. |
+| `$params.<seg>` / `$query.<key>` | A route `[seg]` value / a query-string value: typed when the page declares it in `query` (§4.3), the raw string otherwise. |
+| `$result` | In `onDone`: what the action returned, e.g. `{ "page": "trip", "params": { "id": "$result.id" } }`. |
 | `$user` | The signed-in person: `id`, `email`, `firstName`, `lastName`, `fullName`. |
 | `$<as>` | The current row of an `each`, or option of a `choice`. |
 | `$form.<input>` | The current value of an input in the enclosing form or wizard. |
@@ -828,6 +842,8 @@ A surface chrome reads only `$user` and `$auth`.
 by its type: money, a date, an enum or state label (§4.6), a related row's label.
 - `{fmt:$path}` picks the format: `money`, `date`, `datetime`, `time`, `weekday`, `day`, `month`,
   `number`, `relative` or `raw`.
+- `{plural:$path|# night|# nights}` picks the form for the count (the locale's plural rules); `#` is the
+  number. Use it wherever a count meets a noun, so "1 nights" never shows.
 - Dates show in the viewer's time zone; a date-only field shows its calendar date.
 - A brace that is not a placeholder is an error.
 - Templates compile to typed code; they are never interpolated at runtime.
@@ -847,6 +863,9 @@ A literal is checked against the field's enum values or states.
 | `{ "procedure": "book", "record": "$s" }` | A procedure (§5.4) on a row. A collection procedure takes no `record`. |
 | `{ "transition": "bookingFlow.cancel", "record": "$b" }` | A transition (§5.1) on a row. |
 | `{ "auth": "signIn" }`, `{ "auth": "register" }` | Signs in, or registers through the `registration` capability (§5.7). Forms and wizard steps only. |
+| `{ "auth": "register", "registration": "hostSignup" }` | Registers through a named registration, when an app has several (§5.7). |
+| `{ "query": "search", "params"?: { "slug": "$page.listing.slug" } }` | A search form: its values become the target page's URL query (empty ones left out, lists comma-joined, paging reset) and the browser goes there. Forms only. |
+| `{ "fill": "body", "text": "{$r.body}" }` | Puts text into an input of the enclosing form (saved replies, suggestions). Buttons only. |
 | `"submit"`, `"back"` | Submits the form; goes back one wizard step. |
 | `"signOut"`, `"toggleTheme"` | Signs out; switches between light and dark. |
 | `{ "signInAs": "$a" }` | Signs in as a demo account, inside an `each` over `$auth.demoAccounts`. |
@@ -868,6 +887,10 @@ A literal is checked against the field's enum values or states.
 - registering also needs the registration's required fields.
 
 A declined payment or a refused rule appears in the form's `error`, and the person stays on the page.
+
+A `money` input is typed in the currency's units (`180`, `1,250.50`) and held in cents. A link's `query` may use
+`$paths` (`"query": { "checkIn": "$query.checkIn" }`, to carry a search on to a detail page); a value that is
+not set is left out of the URL.
 
 **Wizards.** `steps` holds two or more `{ "id", "title", "children", "run"?, "skip"?, "class"? }`:
 - A step's `run` happens when the step is submitted. The wizard moves on only if it succeeds.
@@ -906,6 +929,12 @@ A declined payment or a refused rule appears in the form's `error`, and the pers
 
 **Fragments.** `frontend.views` maps names to lists of elements; `{ "el": "use", "view": "<name>" }`
 includes one. A fragment sees the scope where it is used. A fragment that includes itself is an error.
+
+A fragment can take **params**: `{ "params": { "p": {}, "target": { "default": "trip" } }, "children": [ … ] }`,
+used as `{ "el": "use", "view": "listingCard", "with": { "p": "$x" } }`. A `$path` param becomes an alias
+inside the fragment (`$p.title`); a literal is written into its strings wherever `{@name}` appears, and the
+result is checked at each use. That includes icons: `{ "el": "icon", "icon": "{@icon}" }` takes each use's
+`with.icon` and checks that name against lucide (HAVEN's `amenity` card). A param without a `default` is required.
 
 **The 404 page.** `frontend.notFound` is a list of elements. It is drawn inside the chrome of the
 surface at `/`, when that surface has one.
@@ -1115,6 +1144,47 @@ What the generated `POST /<app>/checkout/quote` and `/place` endpoints guarantee
 It then signs the new user in by setting the session cookies. This is the only public write in an
 app.
 
+**Several registrations.** An app may declare one per self-registering role (HAVEN: `guestSignup` for GUEST,
+`hostSignup` for HOST). The first (or the one marked `"default": true`) answers
+`POST /<app>/account/register`; each one also answers `POST /<app>/account/register/<name>`. A view form picks
+one with `{ "auth": "register", "registration": "hostSignup" }`, an `authForm` block with `registration`, and
+a scenario with `"do": "register:hostSignup"`.
+
+### 5.8 The `stay` capability
+
+Date-range bookings of a resource (homes, rooms, desks, equipment), race-free:
+
+```jsonc
+{ "kind": "stay", "name": "stays",
+  "resource": { "entity": "Listing", "states": ["LISTED"],                 // what is booked, and when it can be
+                "price": "nightlyCents", "weekendPrice": "weekendCents", "cleaningFee": "cleaningCents",
+                "extraGuest": { "fee": "extraGuestCents", "after": "guestsIncluded" },
+                "maxGuests": "maxGuests", "minNights": "minNights", "maxNights": "maxNights",
+                "advanceDays": "advanceNoticeDays", "prepNights": "prepNights", "windowMonths": "availabilityMonths",
+                "weeklyDiscount": "weeklyDiscountPct", "monthlyDiscount": "monthlyDiscountPct", "instant": "instantBook" },
+  "holds":  { "entity": "Night", "resource": "listing", "date": "date", "kind": "kind", "booking": "reservation",
+              "bookingLabel": "guestName", "bookingImage": "guestAvatarUrl" },                // what the owner's calendar shows
+  "prices": { "entity": "CalendarDay", "resource": "listing", "date": "date", "price": "priceCents" },  // custom prices only
+  "fees":   { "guestBps": "$settings.guestFeeBps", "hostBps": "$settings.hostFeeBps", "taxBps": "$settings.occupancyTaxBps" } }
+```
+
+- **One hold per night.** The `holds` table is unique on (resource, date), with kind `NIGHT` (booked) or
+  `BLOCKED` (the host's). A double booking is refused by the database and answered as a clear 409.
+- **Steps** (§6): `quote` prices a stay and binds `$q` (`nights`, `guests`, `checkIn`, `checkOut`,
+  `nightlyCents` (the average night), `subtotalCents`, `discountCents`, `discountPct`, `discountKind`,
+  `cleaningCents`, `extraGuestCents`, `baseCents`, `guestFeeCents`, `taxCents`, `totalCents`, `hostFeeCents`,
+  `payoutCents`, `instant`) or stops with the reason the stay can't be booked; `hold`, `release`, `block`,
+  `unblock` and `price` write the calendar.
+- **Endpoints:** public `POST /<app>/stay/quote` and `GET /<app>/stay/availability`, and
+  `GET /<app>/stay/calendar` for the resource's owner. The owner's calendar also lists each booking on screen as
+  `bookings: [{ id, from, to, label, image }]`: its whole run of nights (`to` is the check-out day) and the
+  booking's `bookingLabel` / `bookingImage` fields (optional; both must be fields of the booking's entity). The
+  `calendar` element draws each run as a bar with that label, and its `bookingPage` opens the booking.
+- **Search:** the resource's public list accepts `checkIn`, `checkOut` and `guests` and returns only what is
+  free for the whole stay (preparation nights, minimum and maximum stay, notice and window included).
+- **Booking** is an ordinary procedure: quote → create the reservation → hold → charge
+  (`onFailure: assert` rolls everything back) → confirm by a system transition when instant.
+
 ---
 
 ## 6. Steps
@@ -1138,6 +1208,7 @@ the caller's database transaction.
 | `aggregate` | `{ "aggregate": { "entity": "Product", "id": "$row.product", "set": { "ratingAvg": { "fn": "avg", "of": "rating", "via": "reviews", "where": { "state": ["PUBLISHED"] }, "scale": 10 } } } }` | Recompute `count`, `sum`, `avg`, `min` or `max` over a relation into a field. `scale` stores `avg × scale` as an integer. |
 | `charge` | `{ "charge": { "amount": "$row.amountCents", "card": "$input.card", "reference": expr?, "onSuccess": [ … ], "onFailure": [ … ] } }` | Call the payment gateway. `$charge.reference`, `.brand`, `.last4`, `.message` and `.code` are available in both branches. |
 | `use` | `{ "use": "releaseOrder" }` | Inline a fragment. |
+| `stay` | `{ "stay": { "quote": { "listing", "checkIn", "checkOut", "guests"?, "exclude"? } }, "as"?: "q" }`; `{ "stay": { "hold": { "listing", "checkIn", "checkOut", "booking" } } }`; `release: { booking }`; `block` / `unblock: { listing, from, to? }`; `price: { listing, from, to?, price }` (each value an expression) | The `stay` capability (§5.8). `quote` binds `$q` (`exclude` leaves a booking's own nights out, for a date change); the others write the calendar and answer 409 on a taken night. |
 
 ---
 
@@ -1170,6 +1241,7 @@ optionality) and compiled to TypeScript.
 { "mulDiv": [a, b, c], "round": "floor" | "halfUp" }       // a × b ÷ c in integer math
 { "shift": ["$row.deliveredAt", "P30D"] }                   // datetime + duration (ISO, or a duration setting)
 { "shift": ["$now", { "days": "$plan.durationDays" }] }     // datetime + whole days / hours / minutes from data
+{ "days": ["$input.checkIn", "$input.checkOut"] }           // whole calendar days from a to b (int)
 { "if": { "$b.state": "WAITLISTED" }, "then": a, "else": b } // a or b, by a predicate (§7.3)
 { "fmt": "Order {orderNumber} — {money:totalCents}" }       // a string template (§7.4)
 { "lit": <any JSON> }                                       // a literal that would otherwise look like an expression
@@ -1219,6 +1291,7 @@ Templates are used by notification `title` and `body`, page `title`, and `fmt`.
 | `{field}` | A field of `$row`, or of the row the block shows. |
 | `{$path}` | Any path. On pages, `$page.<load>.<field>` and `$param.<name>`. |
 | `{money:x}`, `{date:x}`, `{datetime:x}` | Formatted with the app's currency and locale. |
+| `{plural:x\|# night\|# nights}` | The form for the count, by the app's locale; `#` is the number. |
 
 ---
 
@@ -1280,7 +1353,7 @@ Everything lives under `http://localhost:<apiPort>/apis/v1`. Swagger is at `/api
 
 | Route | From |
 |---|---|
-| `GET/POST /<app>/<entities>`, `GET/PATCH/DELETE /<app>/<entities>/:id` | Entity `api` access (`?q=`, `?state=`, `?<fk>Id=`, `?sort=field:desc`, `?page=`, `?limit=`, `?from=&to=` on `ui.dateField`) |
+| `GET/POST /<app>/<entities>`, `GET/PATCH/DELETE /<app>/<entities>/:id` | Entity `api` access (`?q=`, `?state=`, `?<fk>Id=`, `?<uniqueField>=` (an exact match, which a page `load` by that field uses), `?sort=field:desc`, `?page=`, `?limit=`, `?from=&to=` on `ui.dateField`) |
 | `GET /<app>/<entities>/summary`, `/options` | Counts by state (badges, KPIs) and picker options. `summary?period=…&compare=1` adds `previous { total, sum }` for the window just before the period. |
 | `POST /<app>/<entities>/:id/transition/<action>` | HTTP transitions, body `{ note?, input? }` |
 | `GET /<app>/<entities>/:id/actions`, `/history` | Available actions with reasons, and the workflow timeline |

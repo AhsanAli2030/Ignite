@@ -304,6 +304,8 @@ export interface AppSpec {
   includes: Record<string, Record<string, string>>;
   workflows: Record<string, WorkflowSpec>;
   procedures: Record<string, ProcedureSpec>;
+  /** Date-range bookings: the resource entity (a home, a room) whose nights are booked. */
+  stay?: { entity: string };
   checkout?: {
     name: string;
     methods: Record<string, { label: string }>;

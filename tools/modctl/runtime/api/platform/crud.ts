@@ -126,6 +126,13 @@ export class CrudService {
       if (q[f] === 'true' || q[f] === 'false') and.push({ [f]: q[f] === 'true' });
     }
     for (const fk of meta.facets.fks) if (q[fk]) and.push({ [fk]: q[fk] });
+    for (const k of meta.facets.keys ?? []) {
+      const raw = q[k];
+      if (!raw) continue;
+      const value = meta.fields[k]?.type === 'int' ? Number(raw) : raw;
+      if (typeof value === 'number' && !Number.isInteger(value)) throw new BadRequestException({ message: `${k} must be a whole number`, statusCode: 400 });
+      and.push({ [k]: value });
+    }
     const dateField = meta.dateField ?? 'createdAt';
     const range: Record<string, Date> = {};
     Object.assign(range, this.dateRange(q));
@@ -399,6 +406,8 @@ export class CrudService {
       else if (vals.length > 1) and.push({ [fk]: { in: vals } });
     }
     and.push(...this.declaredFilters(meta, q, true));
+    // a stay resource (a home, a room): free on the asked nights, the right stay length and party size
+    if (this.registry.stay?.resource.entity === meta.name) and.push(...(this.rt.stay?.searchWhere(q) ?? []));
     if (q.exclude) and.push({ id: { not: q.exclude } });
     const ids = csv(q.ids);
     if (ids.length) and.push({ id: { in: ids } });

@@ -130,26 +130,34 @@ export function compileData(entity: EntityModel, data: Record<string, Expr>, sco
 
 // ── zod for inputs ────────────────────────────────────────────────────────────
 
-export function zodForInput(f: InputField, model: AppModel): string {
+/** "checkIn" → "Check in": a field's words when its input has no label. */
+const humanize = (key: string) => key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase()).replace(/ ([A-Z])(?=[a-z])/g, (_, c: string) => ` ${c.toLowerCase()}`);
+
+/** An input's zod: every check worded with the input's label (runtime/api/platform/zod.ts). */
+export function zodForInput(f: InputField, model: AppModel, key = ''): string {
   const req = 'required' in f && f.required;
   const opt = req ? '' : 'optional: true';
+  const label = `label: ${JSON.stringify(f.label ?? humanize(key))}`;
   switch (f.type) {
     case 'string':
     case 'text': {
-      const bits = [opt, f.max ? `max: ${f.max}` : '', f.min && f.type === 'string' ? `min: ${f.min}` : ''].filter(Boolean).join(', ');
+      const bits = [opt, label, f.max ? `max: ${f.max}` : '', f.min && f.type === 'string' ? `min: ${f.min}` : ''].filter(Boolean).join(', ');
       let base = `zf.${f.type === 'text' ? 'text' : 'string'}({ ${bits} })`;
-      if (f.min && f.type === 'text') base = `${base}.refine((v) => v == null || String(v).trim().length >= ${f.min}, 'Must be at least ${f.min} characters')`;
-      if (f.pattern) base = `${base}.refine((v) => v == null || new RegExp(${JSON.stringify(f.pattern)}).test(String(v)), 'Invalid format')`;
+      if (f.min && f.type === 'text') base = `${base}.refine((v) => v == null || String(v).trim().length >= ${f.min}, ${JSON.stringify(`${f.label ?? humanize(key)} needs at least ${f.min} characters`)})`;
+      if (f.pattern) base = `${base}.refine((v) => v == null || new RegExp(${JSON.stringify(f.pattern)}).test(String(v)), ${JSON.stringify(`${f.label ?? humanize(key)} isn't in the right format`)})`;
       return base;
     }
     case 'int':
-    case 'money':
-      return `zf.int({ ${[opt, f.min !== undefined ? `min: ${f.min}` : '', f.max !== undefined ? `max: ${f.max}` : ''].filter(Boolean).join(', ')} })`;
+    case 'money': {
+      const money = (cents: number) => new Intl.NumberFormat(model.locale, { style: 'currency', currency: model.currency }).format(cents / 100);
+      const shown = f.type === 'money' ? [f.min !== undefined ? `minText: ${JSON.stringify(money(f.min))}` : '', f.max !== undefined ? `maxText: ${JSON.stringify(money(f.max))}` : ''] : [];
+      return `zf.int({ ${[opt, label, f.min !== undefined ? `min: ${f.min}` : '', f.max !== undefined ? `max: ${f.max}` : '', ...shown].filter(Boolean).join(', ')} })`;
+    }
     case 'boolean':
       return `zf.boolean({ optional: true })${f.default !== undefined ? `.transform((v) => v ?? ${f.default})` : ''}`;
     case 'date':
     case 'datetime':
-      return `zf.date({ ${opt} })`;
+      return `zf.date({ ${[opt, label].filter(Boolean).join(', ')} })`;
     case 'enum':
     case 'enumOf': {
       const values =
@@ -157,20 +165,20 @@ export function zodForInput(f: InputField, model: AppModel): string {
           const [ent, fld] = f.of.split('.');
           return model.entity.get(ent)?.field.get(fld)?.values ?? ['__invalid__'];
         })();
-      const base = `zf.enum(${JSON.stringify(values)} as [string, ...string[]], { ${req ? '' : 'optional: true'} })`;
+      const base = `zf.enum(${JSON.stringify(values)} as [string, ...string[]], { ${[req ? '' : 'optional: true', label].filter(Boolean).join(', ')} })`;
       return f.default ? `${base}.transform((v) => v ?? ${JSON.stringify(f.default)})` : base;
     }
     case 'ref':
-      return `zf.id({ ${opt} })`;
+      return `zf.id({ ${[opt, label].filter(Boolean).join(', ')} })`;
     case 'lines':
-      return `z.array(z.object({ item: z.string().min(1), quantity: z.coerce.number().int().min(${f.quantity.min ?? 1}) })).min(${f.min ?? 1}, 'Pick at least one item').max(${f.max ?? 50})`;
+      return `z.array(z.object({ item: z.string().min(1, 'Choose an item'), quantity: z.coerce.number().int('A quantity is a whole number').min(${f.quantity.min ?? 1}, ${JSON.stringify(`A quantity is at least ${f.quantity.min ?? 1}`)}) })).min(${f.min ?? 1}, 'Pick at least one item').max(${f.max ?? 50}, ${JSON.stringify(`Pick at most ${f.max ?? 50} items`)})`;
     case 'card':
       return 'zf.card()';
   }
 }
 
 export function zodObjectForInputs(inputs: Record<string, InputField>, model: AppModel): string {
-  const entries = Object.entries(inputs).map(([k, f]) => `  ${k}: ${zodForInput(f, model)},`);
+  const entries = Object.entries(inputs).map(([k, f]) => `  ${k}: ${zodForInput(f, model, k)},`);
   return `z.object({\n${entries.join('\n')}\n})`;
 }
 
@@ -526,6 +534,28 @@ function compileStep(step: Step, sc: Scope, out: Out, env: StepEnv, w: string): 
     compileSteps(c.onFailure, withCharge, out, env, `${w}/charge/onFailure`);
     out.close();
     return withCharge;
+  }
+
+  if ('stay' in step) {
+    // the stay capability's engine (rt.stay): quote, hold / release nights, block / open / price nights
+    if (!model.stay) {
+      d.error(w, 'a "stay" step needs a stay capability (a workflow file with kind "stay")');
+      return sc;
+    }
+    const op = step.stay;
+    const args = (o: Record<string, unknown>, at: string) =>
+      `{ ${Object.entries(o)
+        .map(([k, x]) => `${k}: ${compileExpr(x as never, sc, `${at}/${k}`).js}`)
+        .join(', ')} }`;
+    if ('quote' in op) {
+      const v = aliasJs(step.as ?? 'q');
+      out.line(`const ${v} = await rt.stay!.quoteOrFail(tx, ${args(op.quote, `${w}/stay/quote`)});`);
+      return declareAlias(sc, step.as ?? 'q', { ty: { k: 'quote' }, js: v }, w);
+    }
+    if (step.as) d.error(`${w}/as`, 'only a stay quote binds a name');
+    const [name, body] = Object.entries(op)[0] as [string, Record<string, unknown>];
+    out.line(`await rt.stay!.${name}(tx, ${args(body, `${w}/stay/${name}`)});`);
+    return sc;
   }
 
   if ('use' in step) {

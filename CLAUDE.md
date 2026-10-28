@@ -21,7 +21,13 @@
   menus, wording). `specs/volt/` (VOLT, a fitness studio) has its own backend and writes every screen as a **view**:
   the markup is in the manifest and compiles to the app's own code (FORMAT.md §4.9). So do
   `specs/{ember,afterglow,foundry,fluff,atlas}`: five more businesses, each with its own look and flows.
-  Output goes to `gen-projects/<app>`.
+  `specs/haven/` (HAVEN, an Airbnb-class stays marketplace, :4300/:4301) builds its screens from the **kit
+  elements** (`docs/app-spec/ELEMENTS.md`): 24 reusable, professional UI elements (calendar, search bar,
+  filters, map, gallery, thread, chart …) that restyle with any app's design; `specs/elements/` (:4400/:4401)
+  is their living gallery. Output goes to `gen-projects/<app>`.
+- **Elements before markup.** In a view, use a kit element for anything interactive or data-heavy before
+  hand-writing it; add a new element through `src/app/views/widgets.ts` + `runtime/web/el-<name>.tsx`
+  (ELEMENTS.md, "Adding an element"), never as markup copied between apps.
 - **Fix the source, not the output.** Fix generated-app bugs in `tools/modctl/src/app/**` or
   `tools/modctl/runtime/**` (or in the spec), then `app:gen`. Never hand-edit `[gen]` files.
 

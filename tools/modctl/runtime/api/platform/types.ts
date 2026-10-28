@@ -79,7 +79,8 @@ export interface EntityMeta {
   workflow?: { name: string; initial: string; states: readonly string[] };
   search: readonly string[];
   sortable: readonly string[];
-  facets: { enums: readonly string[]; booleans: readonly string[]; fks: readonly string[] };
+  /** list query params: enum and boolean fields, relation FKs, and unique scalar fields (matched exactly) */
+  facets: { enums: readonly string[]; booleans: readonly string[]; fks: readonly string[]; keys?: readonly string[] };
   dateField?: string;
   numeric: readonly string[];
   audit: boolean;

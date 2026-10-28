@@ -2667,6 +2667,9 @@
           "type": "string",
           "pattern": "^[a-z][a-zA-Z0-9]*$"
         },
+        "default": {
+          "type": "boolean"
+        },
         "role": {
           "type": "string",
           "pattern": "^[A-Z][A-Z0-9_]*$"
@@ -2741,6 +2744,200 @@
         "email",
         "password",
         "fields"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "const": "stay"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-zA-Z0-9]*$"
+        },
+        "resource": {
+          "type": "object",
+          "properties": {
+            "entity": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Za-z0-9]*$"
+            },
+            "states": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9_]*$"
+              }
+            },
+            "price": {
+              "type": "string",
+              "pattern": "^[a-z][a-zA-Z0-9]*$"
+            },
+            "weekendPrice": {
+              "type": "string",
+              "pattern": "^[a-z][a-zA-Z0-9]*$"
+            },
+            "cleaningFee": {
+              "type": "string",
+              "pattern": "^[a-z][a-zA-Z0-9]*$"
+            },
+            "extraGuest": {
+              "type": "object",
+              "properties": {
+                "fee": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-zA-Z0-9]*$"
+                },
+                "after": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-zA-Z0-9]*$"
+                }
+              },
+              "required": [
+                "fee",
+                "after"
+              ],
+              "additionalProperties": false
+            },
+            "maxGuests": {
+              "type": "string",
+              "pattern": "^[a-z][a-zA-Z0-9]*$"
+            },
+            "minNights": {
+              "type": "string",
+              "pattern": "^[a-z][a-zA-Z0-9]*$"
+            },
+            "maxNights": {
+              "type": "string",
+              "pattern": "^[a-z][a-zA-Z0-9]*$"
+            },
+            "advanceDays": {
+              "type": "string",
+              "pattern": "^[a-z][a-zA-Z0-9]*$"
+            },
+            "prepNights": {
+              "type": "string",
+              "pattern": "^[a-z][a-zA-Z0-9]*$"
+            },
+            "windowMonths": {
+              "type": "string",
+              "pattern": "^[a-z][a-zA-Z0-9]*$"
+            },
+            "weeklyDiscount": {
+              "type": "string",
+              "pattern": "^[a-z][a-zA-Z0-9]*$"
+            },
+            "monthlyDiscount": {
+              "type": "string",
+              "pattern": "^[a-z][a-zA-Z0-9]*$"
+            },
+            "instant": {
+              "type": "string",
+              "pattern": "^[a-z][a-zA-Z0-9]*$"
+            }
+          },
+          "required": [
+            "entity",
+            "price"
+          ],
+          "additionalProperties": false
+        },
+        "holds": {
+          "type": "object",
+          "properties": {
+            "entity": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Za-z0-9]*$"
+            },
+            "resource": {
+              "type": "string",
+              "pattern": "^[a-z][a-zA-Z0-9]*$"
+            },
+            "date": {
+              "type": "string",
+              "pattern": "^[a-z][a-zA-Z0-9]*$"
+            },
+            "kind": {
+              "type": "string",
+              "pattern": "^[a-z][a-zA-Z0-9]*$"
+            },
+            "booking": {
+              "type": "string",
+              "pattern": "^[a-z][a-zA-Z0-9]*$"
+            },
+            "bookingLabel": {
+              "type": "string",
+              "pattern": "^[a-z][a-zA-Z0-9]*$"
+            },
+            "bookingImage": {
+              "type": "string",
+              "pattern": "^[a-z][a-zA-Z0-9]*$"
+            }
+          },
+          "required": [
+            "entity",
+            "resource",
+            "date",
+            "kind",
+            "booking"
+          ],
+          "additionalProperties": false
+        },
+        "prices": {
+          "type": "object",
+          "properties": {
+            "entity": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Za-z0-9]*$"
+            },
+            "resource": {
+              "type": "string",
+              "pattern": "^[a-z][a-zA-Z0-9]*$"
+            },
+            "date": {
+              "type": "string",
+              "pattern": "^[a-z][a-zA-Z0-9]*$"
+            },
+            "price": {
+              "type": "string",
+              "pattern": "^[a-z][a-zA-Z0-9]*$"
+            }
+          },
+          "required": [
+            "entity",
+            "resource",
+            "date",
+            "price"
+          ],
+          "additionalProperties": false
+        },
+        "fees": {
+          "type": "object",
+          "properties": {
+            "guestBps": {
+              "$ref": "#/$defs/__schema0"
+            },
+            "hostBps": {
+              "$ref": "#/$defs/__schema0"
+            },
+            "taxBps": {
+              "$ref": "#/$defs/__schema0"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "kind",
+        "name",
+        "resource",
+        "holds"
       ],
       "additionalProperties": false
     }
@@ -2965,6 +3162,26 @@
           },
           "required": [
             "shift"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "days": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "$ref": "#/$defs/__schema0"
+                },
+                {
+                  "$ref": "#/$defs/__schema0"
+                }
+              ]
+            }
+          },
+          "required": [
+            "days"
           ],
           "additionalProperties": false
         },
@@ -3504,6 +3721,200 @@
           },
           "required": [
             "charge"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "stay": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "quote": {
+                      "type": "object",
+                      "properties": {
+                        "listing": {
+                          "$ref": "#/$defs/__schema0"
+                        },
+                        "checkIn": {
+                          "$ref": "#/$defs/__schema0"
+                        },
+                        "checkOut": {
+                          "$ref": "#/$defs/__schema0"
+                        },
+                        "guests": {
+                          "$ref": "#/$defs/__schema0"
+                        },
+                        "exclude": {
+                          "$ref": "#/$defs/__schema0"
+                        }
+                      },
+                      "required": [
+                        "listing",
+                        "checkIn",
+                        "checkOut"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "quote"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "hold": {
+                      "type": "object",
+                      "properties": {
+                        "listing": {
+                          "$ref": "#/$defs/__schema0"
+                        },
+                        "checkIn": {
+                          "$ref": "#/$defs/__schema0"
+                        },
+                        "checkOut": {
+                          "$ref": "#/$defs/__schema0"
+                        },
+                        "booking": {
+                          "$ref": "#/$defs/__schema0"
+                        }
+                      },
+                      "required": [
+                        "listing",
+                        "checkIn",
+                        "checkOut",
+                        "booking"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "hold"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "release": {
+                      "type": "object",
+                      "properties": {
+                        "booking": {
+                          "$ref": "#/$defs/__schema0"
+                        }
+                      },
+                      "required": [
+                        "booking"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "release"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "block": {
+                      "type": "object",
+                      "properties": {
+                        "listing": {
+                          "$ref": "#/$defs/__schema0"
+                        },
+                        "from": {
+                          "$ref": "#/$defs/__schema0"
+                        },
+                        "to": {
+                          "$ref": "#/$defs/__schema0"
+                        }
+                      },
+                      "required": [
+                        "listing",
+                        "from"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "block"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "unblock": {
+                      "type": "object",
+                      "properties": {
+                        "listing": {
+                          "$ref": "#/$defs/__schema0"
+                        },
+                        "from": {
+                          "$ref": "#/$defs/__schema0"
+                        },
+                        "to": {
+                          "$ref": "#/$defs/__schema0"
+                        }
+                      },
+                      "required": [
+                        "listing",
+                        "from"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "unblock"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "price": {
+                      "type": "object",
+                      "properties": {
+                        "listing": {
+                          "$ref": "#/$defs/__schema0"
+                        },
+                        "from": {
+                          "$ref": "#/$defs/__schema0"
+                        },
+                        "to": {
+                          "$ref": "#/$defs/__schema0"
+                        },
+                        "price": {
+                          "$ref": "#/$defs/__schema0"
+                        }
+                      },
+                      "required": [
+                        "listing",
+                        "from",
+                        "price"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "price"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "as": {
+              "type": "string",
+              "pattern": "^[a-z][a-zA-Z0-9]*$"
+            }
+          },
+          "required": [
+            "stay"
           ],
           "additionalProperties": false
         },

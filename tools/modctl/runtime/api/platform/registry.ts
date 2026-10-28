@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { EntityMeta, ProcedureDef, WorkflowDef } from './types';
 import type { CheckoutConfig } from './checkout';
 import type { RegistrationConfig } from './registration';
+import type { StayConfig } from './stay';
 
 /**
  * Everything the generated app declares, keyed by name. Filled once by the
@@ -14,6 +15,8 @@ export class AppRegistry {
   readonly workflows = new Map<string, WorkflowDef>();
   readonly procedures = new Map<string, ProcedureDef>();
   checkout?: CheckoutConfig;
+  /** Date-range bookings (`kind: "stay"`). */
+  stay?: StayConfig;
   /** The default sign-up (`POST /<app>/account/register`). */
   registration?: RegistrationConfig;
   /** Every sign-up by kebab name, when the app has more than one (`POST /<app>/account/register/<name>`). */

@@ -315,6 +315,34 @@ const cases: Case[] = [
     where: /shopcart\.manifest\.json#\/backend\/scopes\/1\/role/,
     message: /role CUSTOMER has a second scope/,
   },
+  {
+    name: 'a list filter on a field that does not exist',
+    file: M,
+    mutate: (d) => (entity(d, 'Order').ui.filters = { minTotal: { field: 'totalCent', op: 'gte' } }),
+    where: /shopcart\.manifest\.json#\/backend\/entities\/\d+\/ui\/filters\/minTotal\/field/,
+    message: /Order has no field "totalCent" \(did you mean "totalCents"\?\)/,
+  },
+  {
+    name: 'a list filter comparing a text field by range',
+    file: M,
+    mutate: (d) => (entity(d, 'Order').ui.filters = { after: { field: 'orderNumber', op: 'gte' } }),
+    where: /ui\/filters\/after\/op/,
+    message: /"gte" doesn't apply to string field Order\.orderNumber \(use eq, in\)/,
+  },
+  {
+    name: 'a list filter named like a reserved query param',
+    file: M,
+    mutate: (d) => (entity(d, 'Order').ui.filters = { sort: { field: 'totalCents', op: 'gte' } }),
+    where: /ui\/filters\/sort$/,
+    message: /"sort" is a reserved query param/,
+  },
+  {
+    name: '"days" between something that is not a date',
+    file: 'workflows/order-fulfillment.workflow.json',
+    mutate: (d) => transition(d, 'cancel').effects.push({ set: { unitsReturned: { days: ['$row.totalCents', '$now'] } } }),
+    where: /order-fulfillment\.workflow\.json#\/transitions\/\d+\/effects/,
+    message: /"days" counts between two dates or datetimes/,
+  },
 ];
 
 let failed = 0;

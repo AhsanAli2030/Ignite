@@ -1,0 +1,41 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "registration",
+  "name": "guestSignup",
+  "default": true,
+  "role": "GUEST",
+  "principal": "Guest",
+  "userField": "user",
+  "email": "email",
+  "password": {
+    "minLength": 8
+  },
+  "fields": {
+    "firstName": {
+      "required": true,
+      "max": 60,
+      "user": "firstName"
+    },
+    "lastName": {
+      "required": true,
+      "max": 60,
+      "user": "lastName"
+    },
+    "phone": {
+      "max": 30
+    },
+    "city": {
+      "max": 80
+    }
+  },
+  "after": [
+    {
+      "notify": {
+        "to": "$user.id",
+        "title": "Welcome to HAVEN, {$principal.firstName}",
+        "body": "Save the homes you love, book instantly or ask the host, and pay nothing extra at check-in.",
+        "link": "/trips"
+      }
+    }
+  ]
+}

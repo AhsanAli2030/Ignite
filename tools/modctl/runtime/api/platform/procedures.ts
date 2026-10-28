@@ -9,7 +9,8 @@ import type { Actor, StepCtx } from './types';
 function zodMessage(err: unknown): string {
   const issues = (err as { issues?: { path: PropertyKey[]; message: string }[] })?.issues;
   if (!issues?.length) return 'Invalid input';
-  return issues.map((i) => (i.path.length ? `${i.path.join('.')}: ${i.message}` : i.message)).join('; ');
+  // every input's checks are worded as sentences that name the field (zod.ts), so they read as they are
+  return [...new Set(issues.map((i) => i.message))].join(' · ');
 }
 
 /**

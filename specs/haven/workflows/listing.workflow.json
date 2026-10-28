@@ -1,0 +1,1000 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "stateMachine",
+  "name": "listingFlow",
+  "label": "Listing",
+  "subject": "Listing",
+  "initial": "DRAFT",
+  "states": [
+    "DRAFT",
+    "IN_REVIEW",
+    "CHANGES_REQUESTED",
+    "LISTED",
+    "SNOOZED",
+    "SUSPENDED",
+    "DEACTIVATED"
+  ],
+  "final": [
+    "DEACTIVATED"
+  ],
+  "transitions": [
+    {
+      "action": "submit",
+      "label": "Submit for review",
+      "from": [
+        "DRAFT",
+        "CHANGES_REQUESTED"
+      ],
+      "to": "IN_REVIEW",
+      "roles": "HOST",
+      "pre": {
+        "where": [
+          {
+            "test": {
+              "$row.photoCount": {
+                "gte": 5
+              }
+            },
+            "message": "Add at least five photos before you submit",
+            "status": 422
+          }
+        ]
+      },
+      "ui": {
+        "successToast": "Submitted — we review new listings within a day"
+      },
+      "effects": [
+        {
+          "set": {
+            "submittedAt": "$now"
+          }
+        },
+        {
+          "notify": {
+            "to": {
+              "roles": [
+                "OPS",
+                "ADMIN"
+              ]
+            },
+            "title": "New listing to review: {title}",
+            "body": "{hostName} submitted {title} in {city}.",
+            "link": "/ops"
+          }
+        }
+      ]
+    },
+    {
+      "action": "approve",
+      "label": "Approve and publish",
+      "from": "IN_REVIEW",
+      "to": "LISTED",
+      "roles": "@STAFF",
+      "ui": {
+        "successToast": "Listing published"
+      },
+      "effects": [
+        {
+          "set": {
+            "listedAt": "$now"
+          }
+        },
+        {
+          "use": "recountListings"
+        },
+        {
+          "notify": {
+            "to": "$row.host.user",
+            "title": "{title} is live",
+            "body": "Guests can find and book it now. Keep your calendar up to date.",
+            "link": "/hosting"
+          }
+        }
+      ]
+    },
+    {
+      "action": "requestChanges",
+      "label": "Request changes",
+      "from": "IN_REVIEW",
+      "to": "CHANGES_REQUESTED",
+      "roles": "@STAFF",
+      "pre": {
+        "requireNote": "What should the host change?"
+      },
+      "effects": [
+        {
+          "notify": {
+            "to": "$row.host.user",
+            "title": "{title} needs a few changes",
+            "body": "{$note}",
+            "link": "/hosting"
+          }
+        }
+      ]
+    },
+    {
+      "action": "snooze",
+      "label": "Snooze",
+      "from": "LISTED",
+      "to": "SNOOZED",
+      "roles": "HOST",
+      "ui": {
+        "confirm": "Hide {title} from search? Booked stays are kept.",
+        "successToast": "Snoozed — it is hidden from search"
+      },
+      "effects": [
+        {
+          "use": "recountListings"
+        }
+      ]
+    },
+    {
+      "action": "relist",
+      "label": "Show in search again",
+      "from": "SNOOZED",
+      "to": "LISTED",
+      "roles": "HOST",
+      "ui": {
+        "successToast": "Back in search"
+      },
+      "effects": [
+        {
+          "use": "recountListings"
+        }
+      ]
+    },
+    {
+      "action": "suspend",
+      "label": "Suspend",
+      "from": [
+        "LISTED",
+        "SNOOZED"
+      ],
+      "to": "SUSPENDED",
+      "roles": "@STAFF",
+      "pre": {
+        "requireNote": "Why is this listing suspended? The host sees this"
+      },
+      "ui": {
+        "danger": true
+      },
+      "effects": [
+        {
+          "use": "recountListings"
+        },
+        {
+          "notify": {
+            "to": "$row.host.user",
+            "title": "{title} is suspended",
+            "body": "{$note}",
+            "link": "/hosting"
+          }
+        }
+      ]
+    },
+    {
+      "action": "reinstate",
+      "label": "Reinstate",
+      "from": "SUSPENDED",
+      "to": "LISTED",
+      "roles": "@STAFF",
+      "effects": [
+        {
+          "use": "recountListings"
+        },
+        {
+          "notify": {
+            "to": "$row.host.user",
+            "title": "{title} is back in search",
+            "link": "/hosting"
+          }
+        }
+      ]
+    },
+    {
+      "action": "deactivate",
+      "label": "Deactivate",
+      "from": [
+        "DRAFT",
+        "CHANGES_REQUESTED",
+        "LISTED",
+        "SNOOZED"
+      ],
+      "to": "DEACTIVATED",
+      "roles": "HOST",
+      "pre": {
+        "notExists": [
+          {
+            "entity": "Reservation",
+            "where": {
+              "listing": "$row.id",
+              "state": [
+                "REQUESTED",
+                "CONFIRMED",
+                "IN_STAY"
+              ]
+            },
+            "message": "This home has upcoming stays — cancel or finish them first"
+          }
+        ]
+      },
+      "ui": {
+        "danger": true,
+        "confirm": "Deactivate {title} for good? It disappears from search and your listings."
+      },
+      "effects": [
+        {
+          "use": "recountListings"
+        }
+      ]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "blockNights",
+      "label": "Block nights",
+      "subject": "Listing",
+      "roles": "HOST",
+      "when": [
+        "DRAFT",
+        "IN_REVIEW",
+        "CHANGES_REQUESTED",
+        "LISTED",
+        "SNOOZED"
+      ],
+      "input": {
+        "from": {
+          "type": "date",
+          "required": true,
+          "label": "First night"
+        },
+        "to": {
+          "type": "date",
+          "required": true,
+          "label": "Until (not included)"
+        }
+      },
+      "pre": {
+        "where": [
+          {
+            "test": {
+              "$input.to": {
+                "gt": "$input.from"
+              }
+            },
+            "message": "The range ends after it starts",
+            "status": 422
+          }
+        ]
+      },
+      "steps": [
+        {
+          "stay": {
+            "block": {
+              "listing": "$row.id",
+              "from": "$input.from",
+              "to": "$input.to"
+            }
+          }
+        }
+      ],
+      "returns": {
+        "message": {
+          "fmt": "Blocked {date:$input.from} – {date:$input.to}"
+        }
+      }
+    },
+    {
+      "name": "openNights",
+      "label": "Open nights",
+      "subject": "Listing",
+      "roles": "HOST",
+      "when": [
+        "DRAFT",
+        "IN_REVIEW",
+        "CHANGES_REQUESTED",
+        "LISTED",
+        "SNOOZED"
+      ],
+      "input": {
+        "from": {
+          "type": "date",
+          "required": true,
+          "label": "First night"
+        },
+        "to": {
+          "type": "date",
+          "required": true,
+          "label": "Until (not included)"
+        }
+      },
+      "pre": {
+        "where": [
+          {
+            "test": {
+              "$input.to": {
+                "gt": "$input.from"
+              }
+            },
+            "message": "The range ends after it starts",
+            "status": 422
+          }
+        ]
+      },
+      "steps": [
+        {
+          "stay": {
+            "unblock": {
+              "listing": "$row.id",
+              "from": "$input.from",
+              "to": "$input.to"
+            }
+          }
+        }
+      ],
+      "returns": {
+        "message": {
+          "fmt": "Opened {date:$input.from} – {date:$input.to}"
+        }
+      }
+    },
+    {
+      "name": "setNightlyPrice",
+      "label": "Set a custom price",
+      "subject": "Listing",
+      "roles": "HOST",
+      "when": [
+        "DRAFT",
+        "IN_REVIEW",
+        "CHANGES_REQUESTED",
+        "LISTED",
+        "SNOOZED"
+      ],
+      "input": {
+        "from": {
+          "type": "date",
+          "required": true,
+          "label": "First night"
+        },
+        "to": {
+          "type": "date",
+          "required": true,
+          "label": "Until (not included)"
+        },
+        "price": {
+          "type": "money",
+          "min": 1000,
+          "max": 2500000,
+          "label": "Nightly price (empty: back to the usual price)"
+        }
+      },
+      "pre": {
+        "where": [
+          {
+            "test": {
+              "$input.to": {
+                "gt": "$input.from"
+              }
+            },
+            "message": "The range ends after it starts",
+            "status": 422
+          }
+        ]
+      },
+      "steps": [
+        {
+          "stay": {
+            "price": {
+              "listing": "$row.id",
+              "from": "$input.from",
+              "to": "$input.to",
+              "price": "$input.price"
+            }
+          }
+        }
+      ],
+      "returns": {
+        "message": {
+          "if": {
+            "$input.price": {
+              "isNull": true
+            }
+          },
+          "then": "Back to the usual nightly price",
+          "else": {
+            "fmt": "{money:$input.price} a night from {date:$input.from}"
+          }
+        }
+      }
+    },
+    {
+      "name": "saveToWishlist",
+      "label": "Save",
+      "subject": "Listing",
+      "roles": "GUEST",
+      "when": [
+        "LISTED"
+      ],
+      "pre": {
+        "notExists": [
+          {
+            "entity": "WishlistItem",
+            "where": {
+              "guest": "$actor.guest.id",
+              "listing": "$row.id"
+            },
+            "message": "Already in your wishlist"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "create": "WishlistItem",
+          "as": "w",
+          "data": {
+            "guest": "$actor.guest.id",
+            "listing": "$row.id",
+            "listingTitle": "$row.title",
+            "listingSlug": "$row.slug",
+            "coverUrl": "$row.coverUrl",
+            "city": "$row.city",
+            "country": "$row.country",
+            "nightlyCents": "$row.nightlyCents",
+            "ratingX100": "$row.ratingX100",
+            "reviewCount": "$row.reviewCount",
+            "guestFavorite": "$row.guestFavorite"
+          }
+        }
+      ],
+      "returns": {
+        "id": "$w.id",
+        "message": "Saved to your wishlist"
+      }
+    },
+    {
+      "name": "contactHost",
+      "label": "Message the host",
+      "subject": "Listing",
+      "roles": "GUEST",
+      "when": [
+        "LISTED"
+      ],
+      "input": {
+        "body": {
+          "type": "text",
+          "required": true,
+          "min": 2,
+          "max": 2000,
+          "label": "Message"
+        }
+      },
+      "steps": [
+        {
+          "find": "Conversation",
+          "where": {
+            "listing": "$row.id",
+            "guest": "$actor.guest.id"
+          },
+          "as": "old",
+          "require": false
+        },
+        {
+          "if": {
+            "$old.id": {
+              "isNull": true
+            }
+          },
+          "then": [
+            {
+              "create": "Conversation",
+              "data": {
+                "listing": "$row.id",
+                "guest": "$actor.guest.id",
+                "host": "$row.host",
+                "listingTitle": "$row.title",
+                "coverUrl": "$row.coverUrl",
+                "city": "$row.city",
+                "guestName": {
+                  "fmt": "{$actor.guest.firstName} {$actor.guest.lastName}"
+                },
+                "guestAvatarUrl": "$actor.guest.avatarUrl",
+                "hostName": "$row.hostName",
+                "hostAvatarUrl": "$row.hostAvatarUrl",
+                "lastMessageAt": "$now"
+              }
+            }
+          ]
+        },
+        {
+          "find": "Conversation",
+          "where": {
+            "listing": "$row.id",
+            "guest": "$actor.guest.id"
+          },
+          "as": "thread"
+        },
+        {
+          "create": "Message",
+          "data": {
+            "conversation": "$thread.id",
+            "guest": "$actor.guest.id",
+            "host": "$row.host",
+            "sender": "GUEST",
+            "senderName": "$actor.guest.firstName",
+            "body": "$input.body",
+            "sentAt": "$now"
+          }
+        },
+        {
+          "set": {
+            "lastMessageAt": "$now",
+            "lastPreview": "$input.body"
+          },
+          "on": "$thread"
+        },
+        {
+          "adjust": "Conversation",
+          "id": "$thread.id",
+          "field": "hostUnread",
+          "by": 1
+        },
+        {
+          "notify": {
+            "to": "$row.host.user",
+            "title": "{$actor.guest.firstName} has a question about {$row.title}",
+            "body": "{$input.body}",
+            "link": "/hosting"
+          }
+        }
+      ],
+      "returns": {
+        "id": "$thread.id",
+        "message": "Message sent"
+      }
+    },
+    {
+      "name": "createListing",
+      "label": "Create a listing",
+      "roles": "HOST",
+      "input": {
+        "place": {
+          "type": "enum",
+          "values": [
+            "LISBON",
+            "BANFF",
+            "TULUM",
+            "COTSWOLDS",
+            "ULUWATU",
+            "MALLORCA"
+          ],
+          "required": true,
+          "label": "City"
+        },
+        "latE6": {
+          "type": "int",
+          "min": -85000000,
+          "max": 85000000,
+          "label": "Pin latitude"
+        },
+        "lngE6": {
+          "type": "int",
+          "min": -180000000,
+          "max": 180000000,
+          "label": "Pin longitude"
+        },
+        "placeType": {
+          "type": "enumOf",
+          "of": "Listing.placeType",
+          "required": true,
+          "label": "Type of place"
+        },
+        "propertyType": {
+          "type": "enumOf",
+          "of": "Listing.propertyType",
+          "required": true,
+          "label": "Property type"
+        },
+        "category": {
+          "type": "ref",
+          "entity": "Category",
+          "required": true,
+          "label": "Category"
+        },
+        "maxGuests": {
+          "type": "int",
+          "min": 1,
+          "max": 16,
+          "required": true,
+          "label": "Guests"
+        },
+        "bedrooms": {
+          "type": "int",
+          "min": 0,
+          "max": 12,
+          "required": true,
+          "label": "Bedrooms"
+        },
+        "beds": {
+          "type": "int",
+          "min": 1,
+          "max": 20,
+          "required": true,
+          "label": "Beds"
+        },
+        "bathrooms": {
+          "type": "int",
+          "min": 1,
+          "max": 10,
+          "required": true,
+          "label": "Bathrooms"
+        },
+        "wifi": {
+          "type": "boolean",
+          "label": "Wifi"
+        },
+        "tv": {
+          "type": "boolean",
+          "label": "TV"
+        },
+        "kitchen": {
+          "type": "boolean",
+          "label": "Kitchen"
+        },
+        "washer": {
+          "type": "boolean",
+          "label": "Washer"
+        },
+        "freeParking": {
+          "type": "boolean",
+          "label": "Free parking on premises"
+        },
+        "airConditioning": {
+          "type": "boolean",
+          "label": "Air conditioning"
+        },
+        "workspace": {
+          "type": "boolean",
+          "label": "Dedicated workspace"
+        },
+        "pool": {
+          "type": "boolean",
+          "label": "Pool"
+        },
+        "hotTub": {
+          "type": "boolean",
+          "label": "Hot tub"
+        },
+        "bbq": {
+          "type": "boolean",
+          "label": "BBQ grill"
+        },
+        "firePit": {
+          "type": "boolean",
+          "label": "Fire pit"
+        },
+        "fireplace": {
+          "type": "boolean",
+          "label": "Indoor fireplace"
+        },
+        "beachAccess": {
+          "type": "boolean",
+          "label": "Beach access"
+        },
+        "lakeAccess": {
+          "type": "boolean",
+          "label": "Lake access"
+        },
+        "skiInOut": {
+          "type": "boolean",
+          "label": "Ski-in/ski-out"
+        },
+        "gym": {
+          "type": "boolean",
+          "label": "Gym"
+        },
+        "evCharger": {
+          "type": "boolean",
+          "label": "EV charger"
+        },
+        "smokeAlarm": {
+          "type": "boolean",
+          "label": "Smoke alarm"
+        },
+        "coAlarm": {
+          "type": "boolean",
+          "label": "Carbon monoxide alarm"
+        },
+        "firstAid": {
+          "type": "boolean",
+          "label": "First aid kit"
+        },
+        "fireExtinguisher": {
+          "type": "boolean",
+          "label": "Fire extinguisher"
+        },
+        "title": {
+          "type": "string",
+          "min": 6,
+          "max": 80,
+          "required": true,
+          "label": "Title"
+        },
+        "summary": {
+          "type": "string",
+          "min": 10,
+          "max": 160,
+          "required": true,
+          "label": "Summary"
+        },
+        "description": {
+          "type": "text",
+          "min": 20,
+          "max": 3000,
+          "required": true,
+          "label": "Description"
+        },
+        "coverUrl": {
+          "type": "string",
+          "max": 400,
+          "required": true,
+          "label": "Cover photo URL"
+        },
+        "nightly": {
+          "type": "money",
+          "min": 1000,
+          "max": 1000000,
+          "required": true,
+          "label": "Nightly price"
+        },
+        "cleaning": {
+          "type": "money",
+          "min": 0,
+          "max": 50000,
+          "label": "Cleaning fee"
+        },
+        "instantBook": {
+          "type": "boolean",
+          "label": "Instant Book"
+        },
+        "cancellationPolicy": {
+          "type": "enumOf",
+          "of": "Listing.cancellationPolicy",
+          "required": true,
+          "label": "Cancellation policy"
+        }
+      },
+      "steps": [
+        {
+          "find": "Category",
+          "id": "$input.category",
+          "as": "cat"
+        },
+        {
+          "create": "Listing",
+          "as": "l",
+          "data": {
+            "slug": {
+              "fmt": "new-{$actor.host.id}-{$now}"
+            },
+            "host": "$actor.host.id",
+            "category": "$input.category",
+            "hostName": "$actor.host.firstName",
+            "hostAvatarUrl": "$actor.host.avatarUrl",
+            "hostSuperhost": "$actor.host.superhost",
+            "categoryName": "$cat.name",
+            "photoCount": 1,
+            "title": "$input.title",
+            "summary": "$input.summary",
+            "description": "$input.description",
+            "placeType": "$input.placeType",
+            "propertyType": "$input.propertyType",
+            "city": {
+              "if": {
+                "$input.place": "LISBON"
+              },
+              "then": "Lisbon",
+              "else": {
+                "if": {
+                  "$input.place": "BANFF"
+                },
+                "then": "Banff",
+                "else": {
+                  "if": {
+                    "$input.place": "TULUM"
+                  },
+                  "then": "Tulum",
+                  "else": {
+                    "if": {
+                      "$input.place": "COTSWOLDS"
+                    },
+                    "then": "Bibury",
+                    "else": {
+                      "if": {
+                        "$input.place": "ULUWATU"
+                      },
+                      "then": "Uluwatu",
+                      "else": "Pollença"
+                    }
+                  }
+                }
+              }
+            },
+            "country": {
+              "if": {
+                "$input.place": "LISBON"
+              },
+              "then": "Portugal",
+              "else": {
+                "if": {
+                  "$input.place": "BANFF"
+                },
+                "then": "Canada",
+                "else": {
+                  "if": {
+                    "$input.place": "TULUM"
+                  },
+                  "then": "Mexico",
+                  "else": {
+                    "if": {
+                      "$input.place": "COTSWOLDS"
+                    },
+                    "then": "United Kingdom",
+                    "else": {
+                      "if": {
+                        "$input.place": "ULUWATU"
+                      },
+                      "then": "Indonesia",
+                      "else": "Spain"
+                    }
+                  }
+                }
+              }
+            },
+            "latE6": {
+              "coalesce": [
+                "$input.latE6",
+                {
+                  "if": {
+                    "$input.place": "LISBON"
+                  },
+                  "then": 38713900,
+                  "else": {
+                    "if": {
+                      "$input.place": "BANFF"
+                    },
+                    "then": 51178400,
+                    "else": {
+                      "if": {
+                        "$input.place": "TULUM"
+                      },
+                      "then": 20211400,
+                      "else": {
+                        "if": {
+                          "$input.place": "COTSWOLDS"
+                        },
+                        "then": 51759000,
+                        "else": {
+                          "if": {
+                            "$input.place": "ULUWATU"
+                          },
+                          "then": -8829100,
+                          "else": 39877000
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            },
+            "lngE6": {
+              "coalesce": [
+                "$input.lngE6",
+                {
+                  "if": {
+                    "$input.place": "LISBON"
+                  },
+                  "then": -9139400,
+                  "else": {
+                    "if": {
+                      "$input.place": "BANFF"
+                    },
+                    "then": -115570800,
+                    "else": {
+                      "if": {
+                        "$input.place": "TULUM"
+                      },
+                      "then": -87465400,
+                      "else": {
+                        "if": {
+                          "$input.place": "COTSWOLDS"
+                        },
+                        "then": -1832000,
+                        "else": {
+                          "if": {
+                            "$input.place": "ULUWATU"
+                          },
+                          "then": 115084900,
+                          "else": 3017000
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            },
+            "maxGuests": "$input.maxGuests",
+            "bedrooms": "$input.bedrooms",
+            "beds": "$input.beds",
+            "bathrooms": "$input.bathrooms",
+            "nightlyCents": "$input.nightly",
+            "cleaningCents": {
+              "coalesce": [
+                "$input.cleaning",
+                0
+              ]
+            },
+            "instantBook": {
+              "coalesce": [
+                "$input.instantBook",
+                false
+              ]
+            },
+            "cancellationPolicy": "$input.cancellationPolicy",
+            "coverUrl": "$input.coverUrl",
+            "wifi": "$input.wifi",
+            "kitchen": "$input.kitchen",
+            "smokeAlarm": "$input.smokeAlarm",
+            "tv": "$input.tv",
+            "washer": "$input.washer",
+            "freeParking": "$input.freeParking",
+            "airConditioning": "$input.airConditioning",
+            "workspace": "$input.workspace",
+            "pool": "$input.pool",
+            "hotTub": "$input.hotTub",
+            "bbq": "$input.bbq",
+            "firePit": "$input.firePit",
+            "fireplace": "$input.fireplace",
+            "beachAccess": "$input.beachAccess",
+            "lakeAccess": "$input.lakeAccess",
+            "skiInOut": "$input.skiInOut",
+            "gym": "$input.gym",
+            "evCharger": "$input.evCharger",
+            "coAlarm": "$input.coAlarm",
+            "firstAid": "$input.firstAid",
+            "fireExtinguisher": "$input.fireExtinguisher"
+          }
+        },
+        {
+          "set": {
+            "slug": {
+              "fmt": "{$l.id}"
+            }
+          },
+          "on": "$l"
+        },
+        {
+          "create": "ListingPhoto",
+          "data": {
+            "listing": "$l.id",
+            "host": "$actor.host.id",
+            "url": "$input.coverUrl",
+            "caption": "$input.title",
+            "room": "EXTERIOR",
+            "sortOrder": 0
+          }
+        },
+        {
+          "adjust": "Host",
+          "id": "$actor.host.id",
+          "field": "listingCount",
+          "by": 1
+        }
+      ],
+      "returns": {
+        "id": "$l.id",
+        "message": "Your listing is saved as a draft. Add photos, then submit it for review."
+      }
+    }
+  ],
+  "fragments": {}
+}

@@ -21,49 +21,22 @@ import { authService } from '@/lib/services/auth.service';
 import { transformUser } from '@/lib/services/auth.types';
 import { useAuthStore } from '@/lib/stores';
 import { cn } from '@/lib/utils';
-import { fromProcedure, fromTransition, useActionRunner, type UiAction } from './actions';
 import { api, errorMessage } from './api';
-import { enumLabel, formatDate, formatDateTime, formatMoney, interpolate, recordLabel, stateLabel, timeAgo } from './format';
+import { interpolate } from './format';
 import { Gate, useSignOut } from './layouts';
 import { BlockView as KitBlock, Problem, usePageLoads } from './page';
-import { entity, hasAny, landingFor, pageForPath, pathFor, SPEC } from './spec';
+import { hasAny, landingFor, pageForPath, pathFor, SPEC } from './spec';
 import { t } from './text';
 import type { PageCtx } from './types';
 import { Spinner } from './ui';
+import { fmt, hrefOf, num, ts, useRun, useStat, useViewList, type DoneHref, type RunSpec, type ViewCtx, type ViewForm, type ViewQuery, type ViewRow, type ViewRun, type ViewUser } from './view-hooks';
 
 export { cn, Gate, SPEC, useSignOut };
+export { fmt, num, ts, useRun, useStat, useViewList };
+export type { DoneHref, RunSpec, ViewCtx, ViewForm, ViewQuery, ViewRow, ViewRun, ViewUser };
 
 // ── context ───────────────────────────────────────────────────────────────────
 
-export type ViewRow = Record<string, any>;
-
-export interface ViewUser {
-  id: string;
-  email: string;
-  firstName: string;
-  lastName: string;
-  fullName: string;
-  roles: string[];
-}
-
-/** What a view reads: the page's records, route values, and the session. */
-export interface ViewCtx {
-  pageId?: string;
-  surface: string;
-  params: Record<string, string>;
-  query: Record<string, string>;
-  page: Record<string, any>;
-  /** undefined until the session is known (never during server rendering); null when signed out */
-  user: ViewUser | null | undefined;
-  roles: string[];
-  audience: 'staff' | 'customer';
-  loading: boolean;
-  error: unknown;
-  /** `$now`: undefined while rendering on the server and hydrating (so the two never differ), then the time, every minute */
-  now: Date | undefined;
-}
-
-const locale = () => SPEC.app.locale || 'en-US';
 
 function useMounted(): boolean {
   const [mounted, setMounted] = React.useState(false);
@@ -122,74 +95,6 @@ export function can(v: ViewCtx, roles: readonly string[]): boolean {
 
 // ── data ──────────────────────────────────────────────────────────────────────
 
-export interface ViewQuery {
-  entity: string;
-  public?: boolean;
-  state?: string[];
-  where?: Record<string, unknown>;
-  sort?: string;
-  limit?: number;
-  /** from: an ISO date or undefined for today (local midnight); the window is `days` long */
-  range?: { from?: string; days: number };
-  period?: 'today' | '7d' | '30d';
-}
-
-function startOfToday(): Date {
-  const d = new Date();
-  d.setHours(0, 0, 0, 0);
-  return d;
-}
-
-/** The API params of a query; null while a filter value is still missing (the query waits instead of listing everything). */
-function queryParams(q: ViewQuery): Record<string, unknown> | null {
-  const out: Record<string, unknown> = {};
-  if (q.state?.length) out.state = q.state.join(',');
-  const e = entity(q.entity);
-  for (const [k, v] of Object.entries(q.where ?? {})) {
-    if (v === undefined || v === null || v === '') return null;
-    const f = e.fields[k];
-    out[f?.type === 'relation' ? f.fk! : k] = Array.isArray(v) ? v.join(',') : typeof v === 'object' ? String((v as ViewRow).id) : String(v);
-  }
-  if (q.sort) out.sort = q.sort;
-  if (q.limit) out.limit = q.limit;
-  if (q.range) {
-    const from = q.range.from ? new Date(q.range.from) : startOfToday();
-    if (Number.isNaN(from.getTime())) return null;
-    out.from = from.toISOString();
-    out.to = new Date(from.getTime() + q.range.days * 86_400_000).toISOString();
-  }
-  if (q.period) out.period = q.period;
-  return out;
-}
-
-export function useViewList(q: ViewQuery): { rows: ViewRow[]; total: number; loading: boolean; error: unknown } {
-  const params = queryParams(q);
-  const res = useQuery({
-    queryKey: ['view', q.entity, q.public ? 'public' : 'api', params],
-    queryFn: () => (q.public ? api.publicList(q.entity, params!) : api.list(q.entity, params!)),
-    enabled: params !== null,
-  });
-  return { rows: (res.data?.data ?? []) as ViewRow[], total: res.data?.total ?? 0, loading: params !== null && res.isLoading, error: res.error };
-}
-
-/** A live number: `total`, `sum.<field>` or `avg.<field>` of a query. */
-export function useStat(q: ViewQuery, metric = 'total'): number | undefined {
-  const params = queryParams(q);
-  const res = useQuery({
-    queryKey: ['view-stat', q.entity, q.public ? 'public' : 'api', params],
-    queryFn: async () => {
-      if (q.public) return { total: (await api.publicList(q.entity, { ...params, limit: 1 })).total, sum: {}, avg: {} };
-      return api.summary(q.entity, params!);
-    },
-    enabled: params !== null,
-  });
-  if (!res.data) return undefined;
-  const [kind, field] = metric.split('.');
-  if (kind === 'sum') return (res.data.sum as Record<string, number>)[field];
-  if (kind === 'avg') return (res.data.avg as Record<string, number>)[field];
-  return res.data.total;
-}
-
 /** The signed-in person's unread notifications (shares the bell's query). */
 export function useUnread(): number {
   const user = useSessionUser();
@@ -215,6 +120,40 @@ export function byDay(rows: ViewRow[], field: string): ViewDay[] {
     else days.push({ key, date: at.toISOString(), items: [row] });
   }
   return days;
+}
+
+/** A declared query param, read as its type (`page.query`); undefined when absent or unreadable. */
+export function qv(v: ViewCtx, name: string, kind: string): any {
+  const raw = v.query[name];
+  if (raw === undefined || raw === '') return kind === 'list' ? [] : undefined;
+  if (kind === 'int' || kind === 'money') return /^-?\d+$/.test(raw) ? Number(raw) : undefined;
+  if (kind === 'boolean') return raw === 'true' ? true : raw === 'false' ? false : undefined;
+  if (kind === 'date') return /^\d{4}-\d{2}-\d{2}/.test(raw) ? raw.slice(0, 10) : undefined;
+  if (kind === 'list') return raw.split(',').filter(Boolean);
+  return raw;
+}
+
+/**
+ * A search form's submit: its values become the target page's query (empty ones dropped, lists comma-joined,
+ * paging reset). On its own page, other params of the URL are kept.
+ */
+export function useQuerySubmit(page: string, kinds: Record<string, string>, params?: Record<string, unknown>): (values: Record<string, unknown>) => Promise<void> {
+  const router = useRouter();
+  const pathname = usePathname();
+  const search = useSearchParams();
+  return async (values) => {
+    const target = pathFor(page, params ? Object.fromEntries(Object.entries(params).map(([k, v]) => [k, String(v ?? '')])) : undefined);
+    const query = new URLSearchParams(target === pathname ? search.toString() : '');
+    query.delete('page');
+    for (const name of Object.keys(kinds)) {
+      query.delete(name);
+      const value = values[name];
+      if (value === undefined || value === null || value === '' || value === false || (Array.isArray(value) && !value.length)) continue;
+      query.set(name, Array.isArray(value) ? value.join(',') : String(value));
+    }
+    const qs = query.toString();
+    router.push(qs ? `${target}?${qs}` : target);
+  };
 }
 
 // ── session ───────────────────────────────────────────────────────────────────
@@ -278,123 +217,53 @@ export function useThemeToggle(): () => void {
 
 // ── actions ───────────────────────────────────────────────────────────────────
 
-/** A procedure (by name), or a transition (`workflow.action`). */
-export type RunSpec = { procedure: string } | { transition: string };
-
-interface Resolved {
-  action: UiAction;
-  roles: string[];
-  states?: string[];
-}
-
-function resolveRun(spec: RunSpec): Resolved {
-  if ('procedure' in spec) {
-    const p = SPEC.procedures[spec.procedure];
-    return { action: fromProcedure(p), roles: p.roles, states: p.when };
-  }
-  const [wf, name] = spec.transition.split('.');
-  const w = SPEC.workflows[wf];
-  const tr = w.transitions.find((x) => x.action === name)!;
-  return { action: fromTransition(w.entity, tr), roles: tr.roles, states: tr.from };
-}
-
-export interface ViewRun {
-  /** Run on a row, through the kit's dialog when the action asks for input or a confirmation. */
-  start(row: ViewRow | null): void;
-  /** Run directly with these inputs (a form or wizard step); throws on failure or a declined payment. */
-  run(row: ViewRow | null, input?: Record<string, unknown>, note?: string | null): Promise<unknown>;
-  /** The workflow's words for a finished run: the action's `successToast`, or the `message` a procedure returned. */
-  wording(result: unknown): string | undefined;
-  /** Roles and state allow it (the server re-checks every rule). */
-  allowed(row: ViewRow | null): boolean;
-  pending: boolean;
-  dialog: React.ReactNode;
-}
-
-export function useRun(spec: RunSpec, done?: { href?: string; toast?: string }): ViewRun {
-  const router = useRouter();
-  const qc = useQueryClient();
-  const roles = useAuthStore((s) => s.user?.roles) ?? [];
-  const key = JSON.stringify(spec);
-  const r = React.useMemo(() => resolveRun(JSON.parse(key) as RunSpec), [key]);
-  const runner = useActionRunner(() => {
-    if (done?.href) router.push(done.href);
-  });
-  const [pending, setPending] = React.useState(false);
-  // the button's own `onDone.toast` wins over the workflow's wording
-  const action = done?.toast ? { ...r.action, successToast: done.toast } : r.action;
-  return {
-    start: (row) => void runner.run(action, row),
-    run: async (row, input = {}, note = null) => {
-      setPending(true);
-      try {
-        const a = r.action;
-        const res =
-          a.kind === 'transition'
-            ? await api.transition(a.entity!, row!.id, a.name, { note, input })
-            : a.entity
-              ? await api.runRow(a.entity, row!.id, a.kebab!, input)
-              : await api.runCollection(a.kebab!, input);
-        await qc.invalidateQueries();
-        if (res && (res as ViewRow).approved === false) throw new Error((res as ViewRow).message ?? t('common.declined'));
-        if (done?.toast) toast.success(done.toast);
-        return res;
-      } finally {
-        setPending(false);
-      }
-    },
-    wording: (res) => r.action.successToast ?? (r.action.kind === 'procedure' && typeof (res as ViewRow | null)?.message === 'string' ? (res as ViewRow).message : undefined),
-    allowed: (row) => hasAny(roles, r.roles) && (!r.states?.length || r.states.includes(row?.state)),
-    pending: pending || runner.busy !== null,
-    dialog: runner.element,
-  };
-}
-
 // ── forms ─────────────────────────────────────────────────────────────────────
 
 type Values = Record<string, any>;
 
-export interface ViewForm {
-  values: Values;
-  set(name: string, value: unknown): void;
-  id(name: string): string;
-  input(name: string): { id: string; name: string; value: string; onChange(e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>): void };
-  number(name: string): { id: string; name: string; value: string; onChange(e: React.ChangeEvent<HTMLInputElement>): void };
-  checkbox(name: string): { id: string; name: string; checked: boolean; onChange(e: React.ChangeEvent<HTMLInputElement>): void };
-  datetime(name: string): { id: string; name: string; value: string; onChange(e: React.ChangeEvent<HTMLInputElement>): void };
-  card(name: string, part: 'number' | 'expiry' | 'cvc' | 'name'): React.InputHTMLAttributes<HTMLInputElement>;
-  option(name: string, value: unknown): {
-    role: 'radio';
-    'aria-checked': boolean;
-    tabIndex: number;
-    onClick(): void;
-    onKeyDown(e: React.KeyboardEvent): void;
-  };
-  submit(e: React.FormEvent): void;
-  pending: boolean;
-  error?: string;
-}
-
 const isEmpty = (v: unknown) => v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0);
 const sameOption = (a: unknown, b: unknown) =>
   a !== null && b !== null && typeof a === 'object' && typeof b === 'object' ? (a as ViewRow).id === (b as ViewRow).id : a === b;
+/** "1,250.5" → 125050 (cents); empty or not a number → undefined. */
+const toCents = (text: string): number | undefined => {
+  const n = Number(text.replace(/[\s,]/g, ''));
+  return text.trim() === '' || Number.isNaN(n) ? undefined : Math.round(n * 100);
+};
 const cardComplete = (c: ViewRow | undefined) => !!c && String(c.number ?? '').replace(/\D/g, '').length >= 12 && !!c.expMonth && !!c.expYear && String(c.cvc ?? '').length >= 3;
 
 /** The field controls and submit handling shared by forms and wizard steps. */
-function useFields(required: () => Record<string, string>, onSubmit: (values: Values) => Promise<void>) {
+function useFields(required: () => Record<string, string>, onSubmit: (values: Values) => Promise<void>, initial?: Values) {
   const uid = React.useId();
-  const [values, setValues] = React.useState<Values>({});
+  // the starting values are read once (a form's `initial`, e.g. dates from the URL)
+  const [values, setValues] = React.useState<Values>(() => Object.fromEntries(Object.entries(initial ?? {}).filter(([, v]) => v !== undefined)));
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState<string>();
   const set = React.useCallback((name: string, value: unknown) => setValues((s) => ({ ...s, [name]: value })), []);
   const id = (name: string) => `v${uid.replace(/:/g, '')}-${name}`;
   const setCard = (name: string, patch: Values) => setValues((s) => ({ ...s, [name]: { ...(s[name] ?? {}), ...patch } }));
+  const [moneyText, setMoneyText] = React.useState<Record<string, string>>({});
   const form: ViewForm = {
     values,
     set,
     id,
     input: (name) => ({ id: id(name), name, value: values[name] ?? '', onChange: (e) => set(name, e.target.value) }),
     number: (name) => ({ id: id(name), name, value: values[name] ?? '', onChange: (e) => set(name, e.target.value === '' ? undefined : Number(e.target.value)) }),
+    money: (name) => {
+      // the typed text is kept while it still means the held amount ("180." mid-typing), else the amount is shown
+      const typed = moneyText[name];
+      const held = values[name];
+      const shown = typed !== undefined && toCents(typed) === (held ?? undefined) ? typed : held === undefined || held === null || held === '' ? '' : String(Number(held) / 100);
+      return {
+        id: id(name),
+        name,
+        inputMode: 'decimal' as const,
+        value: shown,
+        onChange: (e) => {
+          setMoneyText((m) => ({ ...m, [name]: e.target.value }));
+          set(name, toCents(e.target.value));
+        },
+      };
+    },
     checkbox: (name) => ({ id: id(name), name, checked: !!values[name], onChange: (e) => set(name, e.target.checked) }),
     datetime: (name) => ({
       id: id(name),
@@ -448,6 +317,23 @@ function useFields(required: () => Record<string, string>, onSubmit: (values: Va
         },
       };
     },
+    toggle: (name, value) => {
+      const list: unknown[] = Array.isArray(values[name]) ? values[name] : [];
+      const on = list.some((x) => sameOption(x, value));
+      const flip = () => set(name, on ? list.filter((x) => !sameOption(x, value)) : [...list, value]);
+      return {
+        role: 'checkbox',
+        'aria-checked': on,
+        tabIndex: 0,
+        onClick: flip,
+        onKeyDown: (e) => {
+          if (e.key === ' ' || e.key === 'Enter') {
+            e.preventDefault();
+            flip();
+          }
+        },
+      };
+    },
     submit: (e) => {
       e.preventDefault();
       if (pending) return;
@@ -487,7 +373,9 @@ export function useViewForm(s: {
   submit(values: Values): Promise<unknown>;
   /** the action's own words for the result, shown when the form has no `done.toast` */
   say?(result: unknown): string | undefined;
-  done?: { href?: string; toast?: string };
+  done?: { href?: DoneHref; toast?: string };
+  /** starting values (read once) */
+  initial?: Values;
 }): ViewForm {
   const router = useRouter();
   return useFields(
@@ -496,8 +384,10 @@ export function useViewForm(s: {
       const res = await s.submit(values);
       const message = s.done?.toast ?? s.say?.(res);
       if (message) toast.success(message);
-      if (s.done?.href) router.push(s.done.href);
+      const href = hrefOf(s.done?.href, res);
+      if (href) router.push(href);
     },
+    s.initial,
   );
 }
 
@@ -522,11 +412,12 @@ export interface WizardStepSpec {
 }
 
 /** Steps sharing one set of values; each step checks its own required fields and may run an action before moving on. */
-export function useWizard(v: ViewCtx, s: { steps: WizardStepSpec[]; onDone?: { href?: string; toast?: string } }): ViewWizard {
+export function useWizard(v: ViewCtx, s: { steps: WizardStepSpec[]; onDone?: { href?: DoneHref; toast?: string }; initial?: Values }): ViewWizard {
   const router = useRouter();
   const signedIn = useAuthStore((x) => x.isAuthenticated);
   const [at, setAt] = React.useState(0);
   const said = React.useRef<string | undefined>(undefined);
+  const last = React.useRef<unknown>(undefined);
   const ready = v.user !== undefined;
   const skipped = (i: number) => s.steps[i]?.skip === 'signedIn' && signedIn;
   const firstOpen = React.useCallback(
@@ -549,6 +440,7 @@ export function useWizard(v: ViewCtx, s: { steps: WizardStepSpec[]; onDone?: { h
       if (current.run) {
         const res = await current.run(values);
         said.current = current.say?.(res) ?? said.current;
+        last.current = res;
       }
       let next = at + 1;
       // registering at this step signs the visitor in; later account steps no longer apply
@@ -559,8 +451,9 @@ export function useWizard(v: ViewCtx, s: { steps: WizardStepSpec[]; onDone?: { h
       }
       const message = s.onDone?.toast ?? said.current;
       if (message) toast.success(message);
-      router.push(s.onDone?.href ?? landingFor(useAuthStore.getState().user?.roles ?? []));
+      router.push(hrefOf(s.onDone?.href, last.current) ?? landingFor(useAuthStore.getState().user?.roles ?? []));
     },
+    s.initial,
   );
   return {
     ...form,
@@ -680,6 +573,34 @@ export function BlockView({ v, index }: { v: ViewCtx; index: number }) {
   return <KitBlock block={block} ctx={ctx} />;
 }
 
+/**
+ * A box that stays scrolled to its newest content (a message thread): it follows new rows while the reader is
+ * near the end, and leaves them alone once they scroll up to read history.
+ */
+export function ViewScroll({ watch, className, children }: { watch: unknown; className?: string; children?: React.ReactNode }) {
+  const ref = React.useRef<HTMLDivElement>(null);
+  const pinned = React.useRef(true);
+  React.useLayoutEffect(() => {
+    const el = ref.current;
+    if (el && pinned.current) el.scrollTop = el.scrollHeight;
+  }, [watch]);
+  return (
+    <div
+      ref={ref}
+      className={className}
+      data-el="scroll"
+      role="log"
+      aria-live="polite"
+      onScroll={(e) => {
+        const el = e.currentTarget;
+        pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
 // ── placeholders ──────────────────────────────────────────────────────────────
 
 export function PageLoading() {
@@ -712,40 +633,4 @@ export function ListProblem({ error }: { error: unknown }) {
 
 export function NotFoundBody() {
   return <Problem error={{ status: 404 }} />;
-}
-
-// ── formatting ────────────────────────────────────────────────────────────────
-
-const date = (v: unknown) => (v ? new Date(v as string) : null);
-
-/** The formatters compiled templates call (`{time:$s.startsAt}` → fmt.time(…)). Empty string for a missing value. */
-export const fmt = {
-  text: (v: unknown): string => (v === null || v === undefined ? '' : String(v)),
-  number: (v: unknown): string => (v === null || v === undefined || v === '' ? '' : Number(v).toLocaleString(locale())),
-  money: (v: unknown): string => (v === null || v === undefined || v === '' ? '' : formatMoney(Number(v))),
-  /** a moment's calendar date, in the viewer's time zone */
-  date: (v: unknown): string => date(v)?.toLocaleDateString(locale(), { dateStyle: 'medium' }) ?? '',
-  /** a date-only field (stored as UTC midnight), so it never shifts a day */
-  dateOnly: (v: unknown): string => (v ? formatDate(v) : ''),
-  datetime: (v: unknown): string => (v ? formatDateTime(v) : ''),
-  time: (v: unknown): string => date(v)?.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) ?? '',
-  weekday: (v: unknown): string => date(v)?.toLocaleDateString(locale(), { weekday: 'long' }) ?? '',
-  day: (v: unknown): string => date(v)?.toLocaleDateString(locale(), { day: 'numeric' }) ?? '',
-  month: (v: unknown): string => date(v)?.toLocaleDateString(locale(), { month: 'short' }) ?? '',
-  relative: (v: unknown): string => (v ? timeAgo(v as string) : ''),
-  bool: (v: unknown): string => (v === null || v === undefined ? '' : v ? t('common.yes') : t('common.no')),
-  /** a related record (`{ id, …label fields }`) as its label */
-  label: (v: unknown, entityName: string): string =>
-    v && typeof v === 'object' ? recordLabel(v as ViewRow, entity(entityName).labelFields) : v === null || v === undefined ? '' : String(v),
-  enum: (entityName: string, field: string, v: unknown): string => (v ? enumLabel(entityName, field, String(v)).text : ''),
-  state: (workflow: string, v: unknown, audience: ViewCtx['audience']): string => (v ? stateLabel(workflow, String(v), audience).text : ''),
-};
-
-/** For compiled comparisons: a missing value compares false, like SQL NULL. */
-export function num(x: unknown): number {
-  return x === null || x === undefined || x === '' ? Number.NaN : Number(x);
-}
-
-export function ts(x: unknown): number {
-  return x ? new Date(x as string).getTime() : Number.NaN;
 }

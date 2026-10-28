@@ -230,6 +230,8 @@ function metaFor(model: AppModel, e: EntityModel, d: Diagnostics): string {
   const enums = e.fields.filter((f) => f.type === 'enum').map((f) => f.name);
   const booleans = e.fields.filter((f) => f.type === 'boolean').map((f) => f.name);
   const fks = e.fields.filter((f) => f.type === 'relation').map((f) => f.fk!);
+  // unique scalar fields: a list matches them exactly (a page that loads a record by its slug, its number…)
+  const keys = e.fields.filter((f) => f.unique && (f.type === 'string' || f.type === 'int')).map((f) => f.name);
   const numeric = e.fields.filter((f) => f.type === 'int' || f.type === 'money').map((f) => f.name);
   const system = [...e.system].flatMap((n) => {
     const f = e.field.get(n);
@@ -336,7 +338,7 @@ ${scopes.join('\n')}
   workflow: ${e.workflow ? `{ name: ${q(e.workflow)}, initial: ${q(e.initial!)}, states: ${arr(e.states!)} }` : 'undefined'},
   search: ${arr(e.ui.search)},
   sortable: ${arr([...sortable])},
-  facets: { enums: ${arr(enums)}, booleans: ${arr(booleans)}, fks: ${arr(fks)} },
+  facets: { enums: ${arr(enums)}, booleans: ${arr(booleans)}, fks: ${arr(fks)}, keys: ${arr(keys)} },
   dateField: ${e.ui.dateField ? q(e.ui.dateField) : 'undefined'},
   numeric: ${arr(numeric)},
   audit: ${e.audit},
@@ -397,11 +399,7 @@ function filterMeta(e: EntityModel, d: Diagnostics): string {
     const pub = e.ui.public.includes(f.name);
     parts.push(`    ${q(param)}: { field: ${q(f.name)}, op: ${q(spec.op)}, type: ${q(f.type)}${pub ? ', public: true' : ''} },`);
   }
-  return `
-  filters: {
-${parts.join('
-')}
-  },`;
+  return `\n  filters: {\n${parts.join('\n')}\n  },`;
 }
 
 function metaFile(model: AppModel, d: Diagnostics): string {
@@ -580,6 +578,84 @@ function fieldCol(model: AppModel, entityName: string, field: string | undefined
   }
   if (types && !types.includes(f.type)) d.error(where, `${entityName}.${field} must be ${types.join(' or ')} (it is ${f.type})`);
   return q(col(f));
+}
+
+/** The stay capability's mapping (`kind: "stay"`), checked against the app's entities. */
+function stayFile(model: AppModel, d: Diagnostics): string {
+  const c = model.stay!;
+  const W = `${c.where}#`;
+  const R = model.entity.get(c.resource.entity);
+  const H = model.entity.get(c.holds.entity);
+  const P = c.prices ? model.entity.get(c.prices.entity) : undefined;
+  if (!R) d.error(`${W}/resource/entity`, `unknown entity "${c.resource.entity}"${suggest(c.resource.entity, model.entity.keys())}`);
+  if (!H) d.error(`${W}/holds/entity`, `unknown entity "${c.holds.entity}"${suggest(c.holds.entity, model.entity.keys())}`);
+  if (c.prices && !P) d.error(`${W}/prices/entity`, `unknown entity "${c.prices.entity}"`);
+  if (!R || !H || (c.prices && !P)) return '// stay capability could not be compiled — see app:check\nexport const STAY = undefined;\n';
+  const fc = (ent: EntityModel, f: string | undefined, where: string, types?: string[]) => fieldCol(model, ent.name, f, d, `${W}/${where}`, types);
+  const r = c.resource;
+  for (const st of r.states ?? []) if (!R.states?.includes(st)) d.error(`${W}/resource/states`, `"${st}" is not a ${R.name} state${suggest(st, R.states ?? [])}`);
+  const ints = ['int'];
+  const money = ['money'];
+  const res: string[] = [`entity: ${q(R.name)}`, `delegate: ${q(R.delegate)}`];
+  if (r.states?.length) res.push(`states: [${r.states.map(q).join(', ')}]`);
+  res.push(`price: ${fc(R, r.price, 'resource/price', money)}`);
+  const opt: [keyof typeof r, string, string[]][] = [
+    ['weekendPrice', 'weekendPrice', money],
+    ['cleaningFee', 'cleaningFee', money],
+    ['maxGuests', 'maxGuests', ints],
+    ['minNights', 'minNights', ints],
+    ['maxNights', 'maxNights', ints],
+    ['advanceDays', 'advanceDays', ints],
+    ['prepNights', 'prepNights', ints],
+    ['windowMonths', 'windowMonths', ints],
+    ['weeklyDiscount', 'weeklyDiscount', ints],
+    ['monthlyDiscount', 'monthlyDiscount', ints],
+    ['instant', 'instant', ['boolean']],
+  ];
+  for (const [key, out, types] of opt) if (r[key] !== undefined) res.push(`${out}: ${fc(R, r[key] as string, `resource/${key}`, types)}`);
+  if (r.extraGuest) res.push(`extraGuestFee: ${fc(R, r.extraGuest.fee, 'resource/extraGuest/fee', money)}`, `guestsIncluded: ${fc(R, r.extraGuest.after, 'resource/extraGuest/after', ints)}`);
+  // the holds: one row per booked or blocked night, unique per resource and date
+  const hr = H.field.get(c.holds.resource);
+  if (!hr || hr.type !== 'relation' || hr.target !== R.name) d.error(`${W}/holds/resource`, `${H.name}.${c.holds.resource} must be a relation to ${R.name}`);
+  const hd = H.field.get(c.holds.date);
+  if (!hd || hd.type !== 'date') d.error(`${W}/holds/date`, `${H.name}.${c.holds.date} must be a date field`);
+  const hk = H.field.get(c.holds.kind);
+  for (const v of ['NIGHT', 'BLOCKED']) if (!hk?.values?.includes(v)) d.error(`${W}/holds/kind`, `${H.name}.${c.holds.kind} must be an enum with NIGHT and BLOCKED`);
+  const hb = H.field.get(c.holds.booking);
+  if (!hb || hb.type !== 'relation' || !hb.optional) d.error(`${W}/holds/booking`, `${H.name}.${c.holds.booking} must be an optional relation (a blocked night has no booking)`);
+  // what the owner's calendar shows on a booked run: fields of the booking itself
+  const B = hb?.type === 'relation' && hb.target ? model.entity.get(hb.target) : undefined;
+  const shows: string[] = [];
+  if (B && (c.holds.bookingLabel || c.holds.bookingImage)) {
+    shows.push(`delegate: ${q(B.delegate)}`);
+    if (c.holds.bookingLabel) shows.push(`label: ${fc(B, c.holds.bookingLabel, 'holds/bookingLabel', ['string', 'text'])}`);
+    if (c.holds.bookingImage) shows.push(`image: ${fc(B, c.holds.bookingImage, 'holds/bookingImage', ['string'])}`);
+  }
+  const unique = (H.spec.unique ?? []).some((u) => u.length === 2 && u.includes(c.holds.resource) && u.includes(c.holds.date));
+  if (!unique) d.error(`${W}/holds`, `${H.name} needs "unique": [["${c.holds.resource}", "${c.holds.date}"]] — it is what makes a night bookable once`);
+  const inv = R.inverses.find((i) => i.source === H.name && i.field === c.holds.resource);
+  res.push(`holdsList: ${q(inv?.name ?? 'holds')}`);
+  let prices = 'undefined';
+  if (P && c.prices) {
+    const pr = P.field.get(c.prices.resource);
+    if (!pr || pr.type !== 'relation' || pr.target !== R.name) d.error(`${W}/prices/resource`, `${P.name}.${c.prices.resource} must be a relation to ${R.name}`);
+    prices = `{ delegate: ${q(P.delegate)}, resourceFk: ${q(pr?.fk ?? c.prices.resource)}, date: ${fc(P, c.prices.date, 'prices/date', ['date'])}, price: ${fc(P, c.prices.price, 'prices/price', money)} }`;
+  }
+  const fee = (x: unknown, key: string) => (x === undefined ? '0' : compileExpr(x as never, scopeOf(model, d, `${W}/fees/${key}`, {}), `${W}/fees/${key}`).js);
+  return `import type { StayConfig } from '../platform/stay';
+import { S } from './${model.name}.settings';
+
+void S;
+
+/** Stay capability (${c.where}). */
+export const STAY: StayConfig = {
+  timezone: ${q(model.timezone)},
+  resource: { ${res.join(', ')} },
+  prices: ${prices},
+  holds: { entity: ${q(H.name)}, delegate: ${q(H.delegate)}, resourceFk: ${q(hr?.fk ?? c.holds.resource)}, date: ${q(c.holds.date)}, kind: ${q(c.holds.kind)}, bookingFk: ${q(hb?.fk ?? c.holds.booking)}${shows.length ? `, booking: { ${shows.join(', ')} }` : ''} },
+  fees: { guestBps: () => Number(${fee(c.fees?.guestBps, 'guestBps')}), hostBps: () => Number(${fee(c.fees?.hostBps, 'hostBps')}), taxBps: () => Number(${fee(c.fees?.taxBps, 'taxBps')}) },
+};
+`;
 }
 
 function checkoutFile(model: AppModel, d: Diagnostics): string {
@@ -867,7 +943,7 @@ function registryFile(model: AppModel): string {
 import { AppRegistry } from '../platform/registry';
 import { ENTITY_METAS } from './${model.name}.meta';
 import { S } from './${model.name}.settings';
-${model.checkout ? `import { CHECKOUT } from './${model.name}.checkout';` : ''}
+${model.checkout ? `import { CHECKOUT } from './${model.name}.checkout';` : ''}${model.stay ? `\nimport { STAY } from './${model.name}.stay';` : ''}
 ${model.registration ? `import { REGISTRATION } from './${model.name}.registration';` : ''}
 ${extraRegistrations(model)
   .map((r) => `import { REGISTRATION as ${registrationConst(r.name)} } from './${model.name}.registration.${kebab(r.name)}';`)
@@ -887,7 +963,7 @@ export class ${A}Registry implements OnModuleInit {
 ${model.workflows.map((w) => `    this.registry.workflows.set(${q(w.name)}, ${w.name}Workflow);`).join('\n')}
 ${model.procedures.map((p) => `    this.registry.procedures.set(${q(p.name)}, ${p.name}Procedure);`).join('\n')}
 ${principals.join('\n')}
-${model.checkout ? '    this.registry.checkout = CHECKOUT;' : ''}
+${model.checkout ? '    this.registry.checkout = CHECKOUT;' : ''}${model.stay ? '\n    this.registry.stay = STAY;' : ''}
 ${model.registration ? '    this.registry.registration = REGISTRATION;' : ''}
 ${
   model.registrations.length > 1
@@ -1057,14 +1133,14 @@ function appController(model: AppModel): string {
   // with several scoped roles, each principal gets its own `me/<principal>`, answering only its own role
   const principals = (model.scopes ?? []).map((s) => model.entity.get(s.principal)).filter((e): e is EntityModel => !!e);
   const collection = model.procedures.filter((p) => !p.subject);
-  return `import { Body, Controller, Get, HttpCode, NotFoundException, Param, Post, Res } from '@nestjs/common';
+  return `import { Body, Controller, Get, HttpCode, NotFoundException, Param, Post${model.stay ? ', Query' : ''}, Res } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Response } from 'express';
 import { AuthUser, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
-import { CheckoutEngine } from '../../platform/checkout';
+import { CheckoutEngine } from '../../platform/checkout';${model.stay ? "\nimport { StayEngine } from '../../platform/stay';" : ''}
 import { ProcedureEngine } from '../../platform/procedures';
 import { RegistrationService } from '../../platform/registration';
 import { ScopeService } from '../../platform/scope';
@@ -1082,7 +1158,7 @@ export class ${A}AppController {
     private prisma: PrismaService,
     private config: ConfigService,
     private procedures: ProcedureEngine,
-    private checkout: CheckoutEngine,
+    private checkout: CheckoutEngine,${model.stay ? '\n    private stay: StayEngine,' : ''}
     private registration: RegistrationService,
     private scope: ScopeService,
   ) {}
@@ -1126,6 +1202,32 @@ ${
   @HttpCode(201)
   place(@CurrentUser() user: AuthUser, @Body() body: unknown) {
     return this.checkout.place(user, body);
+  }
+`
+      : ''
+  }${
+    model.stay
+      ? `
+  /** A stay's price and whether it can be booked (\`ok: false\` carries the reason). */
+  @Public()
+  @Post('stay/quote')
+  @HttpCode(200)
+  stayQuote(@Body() body: Record<string, unknown>) {
+    return this.stay.quote(this.prisma as unknown as Tx, { listing: body?.listing, checkIn: body?.checkIn, checkOut: body?.checkOut, guests: body?.guests });
+  }
+
+  /** Each day's price and whether its night is free (public listings only). */
+  @Public()
+  @Get('stay/availability')
+  stayAvailability(@Query() q: Record<string, string | undefined>) {
+    return this.stay.availability(q);
+  }
+
+  /** The owner's calendar: what holds each night (a booking or a block). Scoped like the listing itself. */
+  @Roles(${stayCalendarRoles(model).map(q).join(', ')})
+  @Get('stay/calendar')
+  stayCalendar(@CurrentUser() user: AuthUser, @Query() q: Record<string, string | undefined>) {
+    return this.stay.calendar(user, q);
   }
 `
       : ''
@@ -1182,6 +1284,13 @@ ${
 `;
 }
 
+/** Who reads a stay resource's calendar: the roles that may update the resource. */
+function stayCalendarRoles(model: AppModel): string[] {
+  const e = model.entity.get(model.stay!.resource.entity);
+  const roles = e?.api.update.length ? e.api.update : (e?.api.detail ?? []);
+  return roles.length ? roles : ['ADMIN'];
+}
+
 function routesFile(model: AppModel): string {
   return `/** URL segment (kebab) → procedure name. */
 export const PROCEDURE_BY_KEBAB: Record<string, string> = {
@@ -1218,6 +1327,7 @@ export function emitAppApi(model: AppModel, d: Diagnostics): EmitFile[] {
   for (const wf of model.workflows) push(`${base}/workflows/${kebab(wf.name)}.ts`, workflowFile(model, wf, d));
   for (const p of model.procedures) push(`${base}/procedures/${p.kebab}.ts`, procedureFile(model, p.name, d));
   if (model.checkout) push(`${base}/${model.name}.checkout.ts`, checkoutFile(model, d));
+  if (model.stay) push(`${base}/${model.name}.stay.ts`, stayFile(model, d));
   if (model.registration) push(`${base}/${model.name}.registration.ts`, registrationFile(model, model.registration, d));
   for (const r of extraRegistrations(model)) push(`${base}/${model.name}.registration.${kebab(r.name)}.ts`, registrationFile(model, r, d));
   push(`${base}/${model.name}.registry.ts`, registryFile(model));

@@ -1,0 +1,71 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "registration",
+  "name": "memberSignup",
+  "role": "MEMBER",
+  "principal": "Member",
+  "userField": "user",
+  "email": "email",
+  "password": {
+    "minLength": 8
+  },
+  "fields": {
+    "firstName": {
+      "required": true,
+      "max": 60,
+      "user": "firstName"
+    },
+    "lastName": {
+      "required": true,
+      "max": 60,
+      "user": "lastName"
+    }
+  },
+  "after": [
+    {
+      "create": "Reply",
+      "data": {
+        "member": "$principal.id",
+        "title": "Thanks!",
+        "body": "Thanks — that's really helpful."
+      }
+    },
+    {
+      "create": "Reply",
+      "data": {
+        "member": "$principal.id",
+        "title": "On my way",
+        "body": "On my way — see you in ten minutes."
+      }
+    },
+    {
+      "create": "Thread",
+      "as": "t",
+      "data": {
+        "member": "$principal.id",
+        "subject": "Welcome to the gallery",
+        "lastAt": "$now"
+      }
+    },
+    {
+      "create": "Note",
+      "data": {
+        "thread": "$t.id",
+        "member": "$principal.id",
+        "sender": "SYSTEM",
+        "body": "This is a live thread: type below, or pick a quick reply."
+      }
+    },
+    {
+      "create": "Note",
+      "data": {
+        "thread": "$t.id",
+        "member": "$principal.id",
+        "sender": "STUDIO",
+        "body": {
+          "fmt": "Hi {$principal.firstName}! Messages you send here are saved and come back in order."
+        }
+      }
+    }
+  ]
+}

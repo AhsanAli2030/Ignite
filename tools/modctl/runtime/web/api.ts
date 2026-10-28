@@ -67,6 +67,14 @@ export const api = {
   settings: () => apiClient.get<Record<string, unknown>>(`${apiPrefix}/settings`, { skipAuth: true, noRedirect: true }),
   quote: (body: unknown) => apiClient.post<any>(`${apiPrefix}/checkout/quote`, body),
   place: (body: unknown) => apiClient.post<any>(`${apiPrefix}/checkout/place`, body),
+  /** A stay's price and whether it can be booked (the stay capability); `ok: false` carries the reason. */
+  stayQuote: (body: { listing: string; checkIn?: string; checkOut?: string; guests?: number }) =>
+    apiClient.post<StayQuote>(`${apiPrefix}/stay/quote`, body, { skipAuth: true, noRedirect: true }),
+  /** Each day's price and whether its night is free, from `from` to `to` (ISO days). */
+  stayAvailability: (params: { listing: string; from?: string; to?: string }) =>
+    apiClient.get<StayDays>(`${apiPrefix}/stay/availability`, { params: qs(params), skipAuth: true, noRedirect: true }),
+  /** The owner's calendar: like availability, with what holds each night. */
+  stayCalendar: (params: { listing: string; from?: string; to?: string }) => apiClient.get<StayDays>(`${apiPrefix}/stay/calendar`, { params: qs(params) }),
   /** The default sign-up, or one of several by its route segment. */
   register: (body: unknown, route?: string) =>
     apiClient.post<any>(`${apiPrefix}/account/register${route ? `/${route}` : ''}`, body, { skipAuth: true, noRedirect: true }),
@@ -75,6 +83,64 @@ export const api = {
   markRead: (id: string) => apiClient.post(`/notifications/${id}/read`, {}, { noRedirect: true }),
   markAllRead: () => apiClient.post('/notifications/read-all', {}, { noRedirect: true }),
 };
+
+/** A stay quote (see the API's StayEngine.quote). */
+export interface StayQuote {
+  ok: boolean;
+  problem?: string;
+  nights: number;
+  checkIn: string;
+  checkOut: string;
+  guests: number;
+  nightly: { date: string; priceCents: number }[];
+  nightlyCents: number;
+  subtotalCents: number;
+  discountCents: number;
+  discountKind: 'weekly' | 'monthly' | null;
+  discountPct: number;
+  cleaningCents: number;
+  extraGuestCents: number;
+  baseCents: number;
+  guestFeeCents: number;
+  taxCents: number;
+  totalCents: number;
+  hostFeeCents: number;
+  payoutCents: number;
+  instant: boolean;
+}
+
+/** One day of a stay calendar; `hold` and `booking` only in the owner's calendar. */
+export interface StayDay {
+  date: string;
+  priceCents: number;
+  custom: boolean;
+  available: boolean;
+  past: boolean;
+  hold?: 'NIGHT' | 'BLOCKED' | null;
+  booking?: string | null;
+}
+
+export interface StayDays {
+  listing: string;
+  from: string;
+  to: string;
+  today: string;
+  minNights: number;
+  maxNights: number | null;
+  maxGuests: number | null;
+  instant: boolean;
+  days: StayDay[];
+  /** the owner's calendar: each booking's run of nights (to = the check-out day) and what to show on it */
+  bookings?: StayBooking[];
+}
+
+export interface StayBooking {
+  id: string;
+  from: string;
+  to: string;
+  label: string | null;
+  image: string | null;
+}
 
 /** A readable message out of whatever the API client threw. */
 export function errorMessage(err: unknown, fallback = t('error.generic')): string {

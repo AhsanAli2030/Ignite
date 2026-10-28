@@ -129,9 +129,17 @@ function publicKeysOf(model: AppModel, e: EntityModel): Set<string> {
   return keys;
 }
 
+/**
+ * What a public read shows of a related row: its public fields, or — when it has none — its label fields
+ * (the same rule the emitter's public select follows).
+ */
+function relatedKeysOf(e: EntityModel): Set<string> {
+  return e.ui.public.length ? new Set(['id', ...e.ui.public]) : new Set(['id', ...e.label]);
+}
+
 /** Every key of a public row (and of nested public relations / includes) must be public. */
-function leakedKeys(model: AppModel, e: EntityModel, row: Record<string, unknown>, path = e.name): string[] {
-  const allowed = publicKeysOf(model, e);
+function leakedKeys(model: AppModel, e: EntityModel, row: Record<string, unknown>, path = e.name, allowedOverride?: Set<string>): string[] {
+  const allowed = allowedOverride ?? publicKeysOf(model, e);
   const out: string[] = [];
   for (const [k, v] of Object.entries(row)) {
     const inv = e.inverses.find((i) => i.name === k);
@@ -145,7 +153,10 @@ function leakedKeys(model: AppModel, e: EntityModel, row: Record<string, unknown
       continue;
     }
     const fm = e.field.get(k);
-    if (fm?.type === 'relation' && v && typeof v === 'object' && !fm.external) out.push(...leakedKeys(model, model.entity.get(fm.target!)!, v as Record<string, unknown>, `${path}.${k}`));
+    if (fm?.type === 'relation' && v && typeof v === 'object' && !fm.external) {
+      const target = model.entity.get(fm.target!)!;
+      out.push(...leakedKeys(model, target, v as Record<string, unknown>, `${path}.${k}`, relatedKeysOf(target)));
+    }
   }
   return out;
 }
@@ -240,6 +251,30 @@ function genericChecks(model: AppModel): TestCase[] {
             const moves = events.filter((x) => x.action !== 'seed');
             const last = [...(moves.length ? moves : events)].sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt) || 0).pop();
             t.eq(last.to, row.state, `${e.name} ${row.id} state vs last history entry`);
+          }
+        }
+      },
+    },
+    {
+      id: 'G6',
+      name: 'a list matches a unique field exactly (what a page loading a record by it relies on)',
+      run: async (t) => {
+        for (const e of model.entity.values()) {
+          if (!e.api.list.includes('ADMIN')) continue;
+          const keys = e.fields.filter((f) => f.unique && (f.type === 'string' || f.type === 'int'));
+          if (!keys.length) continue;
+          // the last of a few rows, so the match can't be the list's first row by chance
+          const rows: any[] = ok(await t.admin.get(`${app}/${e.path}?limit=3`), `list ${e.name}`).data;
+          const row = rows[rows.length - 1];
+          if (!row) continue;
+          for (const k of keys) {
+            if (row[k.name] === null || row[k.name] === undefined) continue;
+            const hit: any[] = ok(await t.admin.get(`${app}/${e.path}?${k.name}=${encodeURIComponent(String(row[k.name]))}&limit=5`), `list ${e.name} by ${k.name}`).data;
+            t.eq(
+              hit.map((r) => r.id),
+              [row.id],
+              `${e.name}?${k.name}= finds that row alone`,
+            );
           }
         }
       },

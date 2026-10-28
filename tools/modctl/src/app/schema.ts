@@ -18,6 +18,7 @@
 import { z } from 'zod';
 import { FONT_KEYS } from './fonts';
 import { HTML_TAGS, type ViewNode } from './views/types';
+import { WIDGETS, type Prop as WidgetProp } from './views/widgets';
 
 // ── shared vocabulary ──────────────────────────────────────────────────────────
 
@@ -135,7 +136,17 @@ export type Step =
       };
     }
   | { charge: { amount: Expr; card: string; reference?: Expr; onSuccess: Step[]; onFailure: Step[] } }
+  | { stay: StayOp; as?: string }
   | { use: string };
+
+/** A `stay` step: quote a stay (`as` binds `$q`), hold or release its nights, block, open or price nights. */
+export type StayOp =
+  | { quote: { listing: Expr; checkIn: Expr; checkOut: Expr; guests?: Expr; exclude?: Expr } }
+  | { hold: { listing: Expr; checkIn: Expr; checkOut: Expr; booking: Expr } }
+  | { release: { booking: Expr } }
+  | { block: { listing: Expr; from: Expr; to?: Expr } }
+  | { unblock: { listing: Expr; from: Expr; to?: Expr } }
+  | { price: { listing: Expr; from: Expr; to?: Expr; price: Expr } };
 
 export type NotifyTarget = string | { roles: string[] };
 
@@ -214,6 +225,17 @@ export const StepSchema: z.ZodType<Step> = z.lazy(() =>
         onSuccess: z.array(StepSchema),
         onFailure: z.array(StepSchema),
       }),
+    }),
+    z.strictObject({
+      stay: z.union([
+        z.strictObject({ quote: z.strictObject({ listing: ExprSchema, checkIn: ExprSchema, checkOut: ExprSchema, guests: ExprSchema.optional(), exclude: ExprSchema.optional() }) }),
+        z.strictObject({ hold: z.strictObject({ listing: ExprSchema, checkIn: ExprSchema, checkOut: ExprSchema, booking: ExprSchema }) }),
+        z.strictObject({ release: z.strictObject({ booking: ExprSchema }) }),
+        z.strictObject({ block: z.strictObject({ listing: ExprSchema, from: ExprSchema, to: ExprSchema.optional() }) }),
+        z.strictObject({ unblock: z.strictObject({ listing: ExprSchema, from: ExprSchema, to: ExprSchema.optional() }) }),
+        z.strictObject({ price: z.strictObject({ listing: ExprSchema, from: ExprSchema, to: ExprSchema.optional(), price: ExprSchema }) }),
+      ]),
+      as: Ident.optional(),
     }),
     z.strictObject({ use: Ident }),
   ]),
@@ -652,6 +674,12 @@ export const BlockRefSchema = z.strictObject({
   title: z.string().optional(),
 });
 
+/** A typed query param: a scalar, or an entity enum (`multiple`: a comma-separated list). */
+export const QueryParamSchema = z.union([
+  z.enum(['string', 'int', 'money', 'date', 'boolean']),
+  z.strictObject({ of: z.string().regex(/^[A-Z][A-Za-z0-9]*\.[a-z][A-Za-z0-9]*$/, '"Entity.field"'), multiple: z.boolean().optional() }),
+]);
+
 const LoadSchema = z.union([
   z.strictObject({ entity: Pascal, source: z.enum(['api', 'public']).optional(), by: z.record(z.string(), z.string()) }),
   /** `detail: true` loads the whole record (relations, includes), not just the profile row. */
@@ -672,6 +700,8 @@ const ViewSourceSchema = z.strictObject({
   limit: z.number().int().min(1).max(100).optional(),
   range: z.strictObject({ from: z.string().optional(), days: z.number().int().min(1).max(366) }).optional(),
   period: z.enum(['today', '7d', '30d']).optional(),
+  /** List params from data, e.g. `{ "guests": "$query.guests", "page": "$query.page" }` (an empty value is left out). */
+  query: z.record(Ident, z.union([z.string(), z.number(), z.boolean()])).optional(),
 });
 const ViewToSchema = z.union([
   z.string(),
@@ -681,9 +711,86 @@ const RunActionSchema = z.union([
   z.strictObject({ procedure: Ident, record: ViewPath.optional() }),
   z.strictObject({ transition: z.string().regex(/^[a-z][A-Za-z0-9]*\.[a-z][A-Za-z0-9]*$/, '"workflow.action"'), record: ViewPath }),
 ]);
-const FormActionSchema = z.union([z.strictObject({ auth: z.enum(['signIn', 'register']), registration: Ident.optional() }), RunActionSchema]);
-const ButtonActionSchema = z.union([z.enum(['submit', 'back', 'signOut', 'toggleTheme']), RunActionSchema, z.strictObject({ signInAs: ViewPath })]);
+const FormActionSchema = z.union([
+  z.strictObject({ auth: z.enum(['signIn', 'register']), registration: Ident.optional() }),
+  RunActionSchema,
+  /** A search form: its inputs become the target page's URL query (the page's declared `query`); `params` fill its path. */
+  z.strictObject({ query: z.string(), params: z.record(z.string(), z.string()).optional() }),
+]);
+const ButtonActionSchema = z.union([
+  z.enum(['submit', 'back', 'signOut', 'toggleTheme']),
+  RunActionSchema,
+  z.strictObject({ signInAs: ViewPath }),
+  /** Put text into one of the form's inputs (a quick reply). */
+  z.strictObject({ fill: Ident, text: z.string() }),
+]);
+const InitialSchema = z.record(Ident, z.union([z.string(), z.number(), z.boolean()]));
 const OnDoneSchema = z.strictObject({ to: ViewToSchema.optional(), toast: z.string().optional() });
+
+/** A widget's props (src/app/views/widgets.ts) as zod: how each kind of prop is written in the manifest. */
+function widgetProps(props: Record<string, WidgetProp>, kids: z.ZodType): Record<string, z.ZodType> {
+  const out: Record<string, z.ZodType> = {};
+  for (const [name, p] of Object.entries(props)) {
+    const k = p.kind;
+    let t: z.ZodType;
+    switch (k.k) {
+      case 'lit':
+        t =
+          k.type === 'string'
+            ? k.values
+              ? z.enum(k.values as [string, ...string[]])
+              : z.string()
+            : k.type === 'number'
+              ? z.number()
+              : k.type === 'boolean'
+                ? z.boolean()
+                : k.type === 'strings'
+                  ? z.array(z.string()).min(1)
+                  : z.array(z.number()).min(1);
+        break;
+      case 'text':
+      case 'rowText':
+        t = z.string();
+        break;
+      case 'value':
+      case 'rowValue':
+        t = z.union([z.string(), z.number(), z.boolean(), z.null()]);
+        break;
+      case 'input':
+        t = Ident;
+        break;
+      case 'source':
+        t = ViewSourceSchema;
+        break;
+      case 'to':
+      case 'rowTo':
+        t = ViewToSchema;
+        break;
+      case 'run':
+        t = RunActionSchema;
+        break;
+      case 'slot':
+        t = kids;
+        break;
+      case 'items':
+        t = z.array(z.strictObject(widgetProps(k.of, kids))).min(k.min ?? 0);
+        break;
+      case 'object':
+        t = z.strictObject(widgetProps(k.of, kids));
+        break;
+      case 'record':
+        t = z.record(z.string(), z.string());
+        break;
+      case 'icon':
+        t = IconName;
+        break;
+    }
+    // presence is the compiler's to check (it names the missing prop and says what it is for); the schema checks shapes
+    void p.required;
+    out[name] = t.optional();
+  }
+  return out;
+}
 
 export const ViewNodeSchema: z.ZodType<ViewNode> = z.lazy(() => {
   const kids = z.array(z.union([z.string(), ViewNodeSchema]));
@@ -710,6 +817,10 @@ export const ViewNodeSchema: z.ZodType<ViewNode> = z.lazy(() => {
       tag: z.enum(['div', 'ul', 'ol', 'tbody', 'section', 'dl']).optional(),
       empty: kids.optional(),
       loading: kids.optional(),
+      /** Refetch every N seconds while the tab is visible (no spinner on refetch). */
+      live: z.number().int().min(5).max(600).optional(),
+      /** Keep the list scrolled to its end as rows arrive (a message thread). */
+      scroll: z.literal('end').optional(),
     }),
     z.strictObject({
       el: z.literal('stat'),
@@ -727,7 +838,7 @@ export const ViewNodeSchema: z.ZodType<ViewNode> = z.lazy(() => {
       unavailable: z.enum(['hide', 'disable']).optional(),
       onDone: OnDoneSchema.optional(),
     }),
-    z.strictObject({ el: z.literal('form'), ...base, action: FormActionSchema, onDone: OnDoneSchema.optional() }),
+    z.strictObject({ el: z.literal('form'), ...base, action: FormActionSchema, initial: InitialSchema.optional(), onDone: OnDoneSchema.optional() }),
     z.strictObject({
       el: z.literal('input'),
       ...base,
@@ -746,6 +857,8 @@ export const ViewNodeSchema: z.ZodType<ViewNode> = z.lazy(() => {
       as: Ident,
       label: z.string().optional(),
       source: z.union([ViewSourceSchema, ViewPath]).optional(),
+      /** Several values (checkboxes): the input holds a list. */
+      multiple: z.boolean().optional(),
       option: z.strictObject({ class: ViewClass.optional(), classIf: ClassIfSchema.optional(), children: kids }),
     }),
     z.strictObject({ el: z.literal('error'), ...base }),
@@ -756,6 +869,7 @@ export const ViewNodeSchema: z.ZodType<ViewNode> = z.lazy(() => {
         .array(z.strictObject({ id: Ident, title: z.string(), skip: z.literal('signedIn').optional(), run: FormActionSchema.optional(), class: ViewClass.optional(), children: kids }))
         .min(2),
       header: kids.optional(),
+      initial: InitialSchema.optional(),
       onDone: OnDoneSchema.optional(),
     }),
     z.strictObject({
@@ -768,7 +882,24 @@ export const ViewNodeSchema: z.ZodType<ViewNode> = z.lazy(() => {
       panel: z.strictObject({ class: ViewClass.optional(), children: kids }),
     }),
     z.strictObject({ el: z.literal('block'), ...base, block: z.union([z.string(), BlockSchema]) }),
-    z.strictObject({ el: z.literal('use'), view: Ident, when: ViewCondSchema.optional(), roles: RoleExpr.optional() }),
+    // the kit's elements (src/app/views/widgets.ts): each widget's own props, its variant and per-part classes
+    ...Object.entries(WIDGETS).map(([el, w]) =>
+      z.strictObject({
+        el: z.literal(el),
+        ...base,
+        variant: z.enum(w.variants as [string, ...string[]]).optional(),
+        parts: z.partialRecord(z.enum(w.parts as [string, ...string[]]), ViewClass).optional(),
+        ...widgetProps(w.props, kids),
+      }),
+    ),
+    z.strictObject({
+      el: z.literal('use'),
+      view: Ident,
+      /** The fragment's params: a $path (an alias inside it) or a literal (written into its strings as {@name}). */
+      with: z.record(Ident, z.union([z.string(), z.number(), z.boolean()])).optional(),
+      when: ViewCondSchema.optional(),
+      roles: RoleExpr.optional(),
+    }),
   ]);
 }) as z.ZodType<ViewNode>;
 export const ViewChildrenSchema = z.array(z.union([z.string(), ViewNodeSchema]));
@@ -810,6 +941,8 @@ export const PageSchema = z.strictObject({
   aside: AuthAsideSchema.optional(),
   roles: RoleExpr.optional(),
   load: z.record(Ident, LoadSchema).optional(),
+  /** The URL query the page reads, typed: `{ "checkIn": "date", "guests": "int", "type": { "of": "Listing.placeType" } }`. */
+  query: z.record(Ident, QueryParamSchema).optional(),
   /** Kit blocks on the 12-column grid… */
   content: z.array(z.union([BlockRefSchema, BlockSchema])).optional(),
   /** …or the page's own markup (a view tree, compiled into the app's code). One of the two. */
@@ -990,7 +1123,19 @@ export const FrontendSchema = z.strictObject({
   pages: z.array(PageSchema).min(1),
   flows: z.array(FlowSchema).optional(),
   /** Named view fragments, included with { "el": "use", "view": "<name>" }. */
-  views: z.record(Ident, ViewChildrenSchema.min(1)).optional(),
+  /** Fragments: a list of nodes, or `{ params, children }` (children checked at each use, once the params are in). */
+  views: z
+    .record(
+      Ident,
+      z.union([
+        ViewChildrenSchema.min(1),
+        z.strictObject({
+          params: z.record(Ident, z.strictObject({ default: z.union([z.string(), z.number(), z.boolean()]).optional() })),
+          children: z.array(z.unknown()).min(1),
+        }),
+      ]),
+    )
+    .optional(),
   /** The 404 page's own markup (inside the public surface's chrome). */
   notFound: ViewChildrenSchema.min(1).optional(),
   /** Overrides of the kit's words, by key (docs/app-spec/TEXT.md); checked by src/app/text.ts. */
@@ -1256,12 +1401,54 @@ export const RegistrationFileSchema = z.strictObject({
 });
 export type RegistrationSpec = z.infer<typeof RegistrationFileSchema>;
 
+/**
+ * The stay capability: date-range bookings of a resource priced per night (FORMAT.md §5.8). It maps the app's own
+ * entities — the resource, its per-night holds (one row per booked or blocked night) and optional custom prices.
+ */
+export const StayFileSchema = z.strictObject({
+  $schema: z.string().optional(),
+  kind: z.literal('stay'),
+  name: Ident,
+  resource: z.strictObject({
+    entity: Pascal,
+    /** workflow states that take bookings */
+    states: z.array(Screaming).optional(),
+    price: Ident,
+    weekendPrice: Ident.optional(),
+    cleaningFee: Ident.optional(),
+    extraGuest: z.strictObject({ fee: Ident, after: Ident }).optional(),
+    maxGuests: Ident.optional(),
+    minNights: Ident.optional(),
+    maxNights: Ident.optional(),
+    advanceDays: Ident.optional(),
+    prepNights: Ident.optional(),
+    windowMonths: Ident.optional(),
+    weeklyDiscount: Ident.optional(),
+    monthlyDiscount: Ident.optional(),
+    instant: Ident.optional(),
+  }),
+  holds: z.strictObject({
+    entity: Pascal,
+    resource: Ident,
+    date: Ident,
+    kind: Ident,
+    booking: Ident,
+    /** fields of the booking the owner's calendar shows on its run of nights (the guest's name, their photo) */
+    bookingLabel: Ident.optional(),
+    bookingImage: Ident.optional(),
+  }),
+  prices: z.strictObject({ entity: Pascal, resource: Ident, date: Ident, price: Ident }).optional(),
+  fees: z.strictObject({ guestBps: ExprSchema.optional(), hostBps: ExprSchema.optional(), taxBps: ExprSchema.optional() }).optional(),
+});
+export type StaySpec = z.infer<typeof StayFileSchema>;
+
 export const WorkflowFileSchema = z.discriminatedUnion('kind', [
   StateMachineFileSchema,
   ProceduresFileSchema,
   FragmentsFileSchema,
   CheckoutFileSchema,
   RegistrationFileSchema,
+  StayFileSchema,
 ]);
 export type WorkflowFile = z.infer<typeof WorkflowFileSchema>;
 

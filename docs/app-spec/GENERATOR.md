@@ -148,6 +148,8 @@ the spec describes and contain no app's names, routes or wording.
 |---|---|
 | `page.tsx` | `PageRenderer`, `FlowRenderer`, `NotFoundPage`: loads a page's records, lays its blocks on the 12-column grid, and maps each block type to its component. |
 | `view-runtime.tsx` | Behaviour for views (FORMAT.md §4.9): page loads, lists and counts, the session, actions with the kit's dialogs, forms, wizards, links, menus, role gates and formatters. It draws no markup; the compiled views do. |
+| `view-hooks.tsx` | The data side both views and elements use: list and count queries (with `live` polling), actions (`useRun`), the view context, and formatting (money, dates, plurals). Elements import it, never `view-runtime.tsx`. |
+| `el-kit.tsx`, `el-*.tsx` | The 24 **kit elements** ([ELEMENTS.md](ELEMENTS.md)): `el-calendar`, `el-counter`, `el-range`, `el-combobox`, `el-toggle`, `el-search`, `el-filters`, `el-price`, `el-reviews`, `el-rating`, `el-thread`, `el-gallery`, `el-rail`, `el-map`, `el-tabs`, `el-dialog`, `el-accordion`, `el-steps`, `el-pagination`, `el-meter`, `el-countdown`, `el-avatar` and `el-chart`, with `el-kit.tsx`'s shared parts (`part()`, money and day math, tones). One flat file each, drawn from design tokens, every word through `t()`. Their contract (props, parts, variants, ARIA, keyboard) is the table in `src/app/views/widgets.ts`, which also feeds the manifest schema, the compiler's checks and ELEMENTS.md. |
 | `layouts.tsx` | The surface shells, chosen by the surface's `layout` and the manifest's `design`: storefront header (classic or centred) and footer, account area (side card or tabs), back office (sidebar or top bar), role gates, notification bell, theme toggle. |
 | `auth.tsx` | The `auth` page layout (centred, photo panel left or right, or full photo cover) and the sign-in / register form. |
 | `blocks-marketing.tsx` | `hero`, `features`, `promo`, `testimonials`, `brandStrip`, `cta`, section headings. |
@@ -184,6 +186,7 @@ the spec describes and contain no app's names, routes or wording.
 | `workflow.ts`, `runtime.ts` | The state-machine engine: checks preconditions, runs effects, writes history, fires triggers. |
 | `procedures.ts` | Named actions that are not a single state change. |
 | `checkout.ts`, `payments.ts` | The checkout capability (quote, place) and the simulated payment provider. |
+| `stay.ts` | The `stay` capability (FORMAT.md §5.8): quotes with nightly, weekend and custom prices, discounts, fees and taxes; one hold per night (a taken night is a 409, not a crash); block, open and price runs of nights; the public availability and the owner's calendar; the "free for these dates" search filter. |
 | `registration.ts` | Self sign-up into a role, with its principal row. |
 | `scope.ts` | Row ownership: a scoped role only sees and edits its own rows. |
 | `notifications.ts` | In-app notifications, written in the caller's transaction. |
@@ -231,6 +234,10 @@ to `User`, the platform and app modules to `app.module.ts`, and the app's seed t
 | `bun tools/modctl/test/app/negative.ts` | The validator catches typical mistakes: an unknown text key, a placeholder or plural form that does not fit, an unknown layout option, a checkout input the UI never sends, a staff list non-admins could open, … |
 | `bun tools/modctl/test/app/banner.ts`, `removal-app.ts`, `prune.ts` | Banners, stale-file removal and pruning (§2). |
 | `bun tools/modctl/test/app/views.ts`, `views-negative.ts` | The view compiler: VOLT's compiled code, determinism, recorded fingerprints, apps without views untouched; one planted mistake per rule. |
+| `bun tools/modctl/test/app/plan-golden.ts` | Fingerprints every file each app's plan writes (kit copies summarised), so a generator change shows exactly which apps' own files it moves. `--update` records after an intended change. |
+| `bun tools/modctl/test/app/manifest-bytes.ts` | Each manifest's size by part (backend, views, chrome, fragments, design, classes), against a recorded baseline: what elements and fragments save. |
+| `bun tools/modctl/test/app/elements.keyboard.ts` | Every kit element in the gallery driven by the keyboard alone, against its keyboard map in ELEMENTS.md: the keys move, pick, open and close, opened things take focus and closed things give it back. Then every gallery page is walked with Tab: each stop shows a focus ring, is visible and is not inside `aria-hidden`. Leaves the data as it was. |
+| `bun tools/modctl/test/app/elements.matrix.ts` | The element gallery regenerated in every app's design (`app:gen elements --design-from=<app>`) and photographed at desktop and phone size, with a contact sheet. Fails on console errors, sideways scrolling, missing elements, NaN or undefined text. |
 
 **What the manifest decides on every screen:**
 - **Structure:** which blocks, in which order and width (`pages`, `blocks`, `flows`).
@@ -289,3 +296,10 @@ workflows, seed, design, navigation and sign-in and sign-up flows:
 
 They all run at once, each on its own Prisma client, alongside ShopCart :3300/:3301, NORDE
 :3600/:3601 and VOLT :3700/:3701.
+
+Two more apps were built with the kit elements:
+
+| App | What it is | Web / API |
+|---|---|---|
+| HAVEN (`specs/haven`) | An Airbnb-class stays marketplace: guests, hosts and a trust team; search with dates, map and filters; Instant Book and Request to Book on the `stay` capability; double-blind reviews; payouts, claims, reports; 48 screens in views using 21 of the 24 elements. Its product spec is `specs/haven/SPEC.md`; `test/app/haven.api.ts` (21 API tests) and `test/app/haven.journey.ts` (a 25-step browser journey) check it. | :4300 / :4301 |
+| CodeCraft Elements (`specs/elements`) | The living style guide: every element's simple and professional tier, its states, at phone width and in dark mode, on a small backend with real data. | :4400 / :4401 |

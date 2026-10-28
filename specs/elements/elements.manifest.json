@@ -1,0 +1,4929 @@
+{
+  "$schema": "../../tools/modctl/schema/app/manifest.v2.schema.json",
+  "version": 2,
+  "app": {
+    "name": "elements",
+    "title": "CodeCraft Elements",
+    "description": "Every kit element, simple and professional, on real data — the living style guide.",
+    "currency": "USD",
+    "locale": "en-US",
+    "timezone": "UTC",
+    "dev": {
+      "webPort": 4400,
+      "apiPort": 4401
+    }
+  },
+  "backend": {
+    "roles": [
+      {
+        "name": "MEMBER",
+        "label": "Member",
+        "staff": false,
+        "description": "Tries the elements that save, send and book"
+      }
+    ],
+    "groups": {},
+    "scopes": [
+      {
+        "role": "MEMBER",
+        "principal": "Member",
+        "userField": "user",
+        "entities": [
+          {
+            "entity": "Stay",
+            "via": "member"
+          },
+          {
+            "entity": "Save",
+            "via": "member"
+          },
+          {
+            "entity": "Thread",
+            "via": "member"
+          },
+          {
+            "entity": "Note",
+            "via": "member"
+          },
+          {
+            "entity": "Reply",
+            "via": "member"
+          },
+          {
+            "entity": "Trial",
+            "via": "member"
+          }
+        ]
+      }
+    ],
+    "settings": {
+      "guestFeeBps": {
+        "type": "int",
+        "value": 1410
+      },
+      "hostFeeBps": {
+        "type": "int",
+        "value": 300
+      },
+      "taxBps": {
+        "type": "int",
+        "value": 600
+      }
+    },
+    "entities": [
+      {
+        "model": "Place",
+        "label": [
+          "title"
+        ],
+        "fields": {
+          "slug": "string!unique",
+          "title": "string",
+          "city": "string",
+          "country": "string",
+          "kind": {
+            "values": [
+              "CABIN",
+              "LOFT",
+              "VILLA",
+              "COTTAGE"
+            ],
+            "default": "CABIN"
+          },
+          "summary": "text",
+          "coverUrl": "string",
+          "nightlyCents": "money",
+          "weekendCents": "money?",
+          "cleaningCents": "money=0",
+          "maxGuests": "int=4",
+          "minNights": "int=1",
+          "bedrooms": "int=1",
+          "latE6": "int",
+          "lngE6": "int",
+          "ratingX100": "int=0",
+          "reviewCount": "int=0",
+          "cleanlinessX100": "int=0",
+          "accuracyX100": "int=0",
+          "checkInX100": "int=0",
+          "communicationX100": "int=0",
+          "locationX100": "int=0",
+          "valueX100": "int=0",
+          "favorite": "boolean=false",
+          "hostName": "string",
+          "hostAvatarUrl": "string?",
+          "hostSuperhost": "boolean=false",
+          "offerEndsAt": "datetime?",
+          "wifi": "boolean=false",
+          "pool": "boolean=false",
+          "kitchen": "boolean=false",
+          "workspace": "boolean=false",
+          "petsAllowed": "boolean=false",
+          "instantBook": "boolean=false",
+          "published": "boolean=true"
+        },
+        "api": {
+          "list": "ADMIN",
+          "detail": "ADMIN",
+          "create": "ADMIN",
+          "update": "ADMIN",
+          "delete": "ADMIN"
+        },
+        "ui": {
+          "list": [
+            "title",
+            "city",
+            "kind",
+            "nightlyCents",
+            "published"
+          ],
+          "search": [
+            "title",
+            "city",
+            "country",
+            "slug"
+          ],
+          "public": [
+            "slug",
+            "title",
+            "city",
+            "country",
+            "kind",
+            "summary",
+            "coverUrl",
+            "nightlyCents",
+            "weekendCents",
+            "cleaningCents",
+            "maxGuests",
+            "minNights",
+            "bedrooms",
+            "latE6",
+            "lngE6",
+            "ratingX100",
+            "reviewCount",
+            "cleanlinessX100",
+            "accuracyX100",
+            "checkInX100",
+            "communicationX100",
+            "locationX100",
+            "valueX100",
+            "favorite",
+            "hostName",
+            "hostAvatarUrl",
+            "hostSuperhost",
+            "offerEndsAt",
+            "wifi",
+            "pool",
+            "kitchen",
+            "workspace",
+            "petsAllowed",
+            "instantBook"
+          ],
+          "publicKey": "slug",
+          "filters": {
+            "minPrice": {
+              "field": "nightlyCents",
+              "op": "gte"
+            },
+            "maxPrice": {
+              "field": "nightlyCents",
+              "op": "lte"
+            },
+            "rooms": {
+              "field": "bedrooms",
+              "op": "gte"
+            },
+            "type": {
+              "field": "kind",
+              "op": "in"
+            },
+            "south": {
+              "field": "latE6",
+              "op": "gte"
+            },
+            "north": {
+              "field": "latE6",
+              "op": "lte"
+            },
+            "west": {
+              "field": "lngE6",
+              "op": "gte"
+            },
+            "east": {
+              "field": "lngE6",
+              "op": "lte"
+            }
+          }
+        },
+        "publicWhere": {
+          "published": true
+        },
+        "detail": {
+          "include": {
+            "photos": [
+              "url",
+              "caption",
+              "room",
+              "sortOrder"
+            ]
+          }
+        }
+      },
+      {
+        "model": "Photo",
+        "label": [
+          "caption"
+        ],
+        "fields": {
+          "key": "string!unique",
+          "place": {
+            "relation": "Place",
+            "onDelete": "Cascade",
+            "inverse": "photos"
+          },
+          "url": "string",
+          "caption": "string",
+          "room": {
+            "values": [
+              "EXTERIOR",
+              "LIVING",
+              "BEDROOM",
+              "KITCHEN",
+              "BATHROOM",
+              "VIEW"
+            ],
+            "default": "LIVING"
+          },
+          "sortOrder": "int=0"
+        },
+        "api": {
+          "list": "ADMIN",
+          "detail": "ADMIN",
+          "create": "ADMIN",
+          "update": "ADMIN",
+          "delete": "ADMIN"
+        },
+        "ui": {
+          "public": [
+            "place",
+            "url",
+            "caption",
+            "room",
+            "sortOrder"
+          ]
+        },
+        "publicWhere": {
+          "place.published": true
+        }
+      },
+      {
+        "model": "Night",
+        "expose": "none",
+        "fields": {
+          "place": {
+            "relation": "Place",
+            "onDelete": "Cascade",
+            "inverse": "nights"
+          },
+          "date": "date",
+          "kind": {
+            "values": [
+              "NIGHT",
+              "BLOCKED"
+            ],
+            "default": "NIGHT"
+          },
+          "stay": {
+            "relation": "Stay",
+            "onDelete": "SetNull",
+            "optional": true,
+            "inverse": "heldNights"
+          }
+        },
+        "unique": [
+          [
+            "place",
+            "date"
+          ]
+        ],
+        "api": {}
+      },
+      {
+        "model": "DayPrice",
+        "expose": "none",
+        "fields": {
+          "place": {
+            "relation": "Place",
+            "onDelete": "Cascade",
+            "inverse": "prices"
+          },
+          "date": "date",
+          "priceCents": "money"
+        },
+        "unique": [
+          [
+            "place",
+            "date"
+          ]
+        ],
+        "api": {}
+      },
+      {
+        "model": "Member",
+        "label": [
+          "firstName",
+          "lastName"
+        ],
+        "fields": {
+          "user": {
+            "relation": "User",
+            "onDelete": "Cascade",
+            "unique": true,
+            "inverse": "member"
+          },
+          "email": "string!unique",
+          "firstName": "string",
+          "lastName": "string",
+          "avatarUrl": "string?"
+        },
+        "system": [
+          "user",
+          "email"
+        ],
+        "api": {
+          "list": "ADMIN",
+          "detail": "MEMBER|ADMIN",
+          "update": "MEMBER|ADMIN"
+        },
+        "ui": {
+          "form": [
+            "firstName",
+            "lastName",
+            "avatarUrl"
+          ],
+          "search": [
+            "firstName",
+            "lastName",
+            "email"
+          ]
+        }
+      },
+      {
+        "model": "Stay",
+        "label": [
+          "number"
+        ],
+        "fields": {
+          "number": "string!unique",
+          "place": {
+            "relation": "Place",
+            "onDelete": "Restrict",
+            "inverse": "stays"
+          },
+          "member": {
+            "relation": "Member",
+            "onDelete": "Cascade",
+            "inverse": "stays"
+          },
+          "placeTitle": "string",
+          "coverUrl": "string",
+          "checkIn": "date",
+          "checkOut": "date",
+          "nights": "int",
+          "guests": "int",
+          "nightlyCents": "money",
+          "subtotalCents": "money",
+          "discountCents": "money=0",
+          "cleaningCents": "money=0",
+          "extraGuestCents": "money=0",
+          "guestFeeCents": "money=0",
+          "taxCents": "money=0",
+          "totalCents": "money",
+          "hostFeeCents": "money=0",
+          "payoutCents": "money=0"
+        },
+        "system": [
+          "number",
+          "placeTitle",
+          "coverUrl",
+          "nights",
+          "nightlyCents",
+          "subtotalCents",
+          "discountCents",
+          "cleaningCents",
+          "extraGuestCents",
+          "guestFeeCents",
+          "taxCents",
+          "totalCents",
+          "hostFeeCents",
+          "payoutCents"
+        ],
+        "numbering": {
+          "field": "number",
+          "prefix": "EL-",
+          "pad": 5,
+          "start": 10001
+        },
+        "api": {
+          "list": "MEMBER|ADMIN",
+          "detail": "MEMBER|ADMIN"
+        },
+        "ui": {
+          "list": [
+            "number",
+            "placeTitle",
+            "checkIn",
+            "checkOut",
+            "totalCents"
+          ],
+          "dateField": "checkIn"
+        }
+      },
+      {
+        "model": "Save",
+        "label": [
+          "placeTitle"
+        ],
+        "fields": {
+          "member": {
+            "relation": "Member",
+            "onDelete": "Cascade",
+            "inverse": "saves"
+          },
+          "place": {
+            "relation": "Place",
+            "onDelete": "Cascade",
+            "inverse": "saves"
+          },
+          "placeTitle": "string?"
+        },
+        "system": [
+          "placeTitle"
+        ],
+        "unique": [
+          [
+            "member",
+            "place"
+          ]
+        ],
+        "api": {
+          "list": "MEMBER",
+          "detail": "MEMBER",
+          "create": "MEMBER",
+          "delete": "MEMBER"
+        },
+        "ui": {
+          "form": [
+            "place"
+          ]
+        },
+        "hooks": {
+          "afterWrite": [
+            {
+              "set": {
+                "placeTitle": "$row.place.title"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "model": "Thread",
+        "label": [
+          "subject"
+        ],
+        "fields": {
+          "member": {
+            "relation": "Member",
+            "onDelete": "Cascade",
+            "inverse": "threads"
+          },
+          "subject": "string",
+          "lastAt": "datetime?"
+        },
+        "system": [
+          "lastAt"
+        ],
+        "api": {
+          "list": "MEMBER|ADMIN",
+          "detail": "MEMBER|ADMIN",
+          "create": "MEMBER"
+        },
+        "ui": {
+          "form": [
+            "subject"
+          ],
+          "list": [
+            "subject",
+            "lastAt"
+          ]
+        }
+      },
+      {
+        "model": "Note",
+        "label": [
+          "body"
+        ],
+        "fields": {
+          "thread": {
+            "relation": "Thread",
+            "onDelete": "Cascade",
+            "inverse": "notes"
+          },
+          "member": {
+            "relation": "Member",
+            "onDelete": "Cascade",
+            "inverse": "notes"
+          },
+          "sender": {
+            "values": [
+              "MEMBER",
+              "STUDIO",
+              "SYSTEM"
+            ],
+            "default": "MEMBER"
+          },
+          "body": "text",
+          "sentAt": "datetime=now"
+        },
+        "system": [
+          "sender",
+          "sentAt"
+        ],
+        "api": {
+          "list": "MEMBER|ADMIN",
+          "detail": "MEMBER|ADMIN"
+        },
+        "ui": {
+          "list": [
+            "sender",
+            "body",
+            "sentAt"
+          ],
+          "dateField": "sentAt"
+        }
+      },
+      {
+        "model": "Reply",
+        "label": [
+          "title"
+        ],
+        "fields": {
+          "member": {
+            "relation": "Member",
+            "onDelete": "Cascade",
+            "inverse": "replies"
+          },
+          "title": "string",
+          "body": "text"
+        },
+        "api": {
+          "list": "MEMBER",
+          "detail": "MEMBER",
+          "create": "MEMBER",
+          "update": "MEMBER",
+          "delete": "MEMBER"
+        },
+        "ui": {
+          "form": [
+            "title",
+            "body"
+          ]
+        }
+      },
+      {
+        "model": "Earning",
+        "label": [
+          "label"
+        ],
+        "fields": {
+          "label": "string!unique",
+          "amountCents": "money",
+          "at": "datetime"
+        },
+        "api": {
+          "list": "ADMIN",
+          "detail": "ADMIN",
+          "create": "ADMIN"
+        },
+        "ui": {
+          "list": [
+            "label",
+            "amountCents",
+            "at"
+          ],
+          "dateField": "at"
+        }
+      },
+      {
+        "model": "Trial",
+        "label": [
+          "note"
+        ],
+        "fields": {
+          "note": "string",
+          "member": {
+            "relation": "Member",
+            "onDelete": "Cascade",
+            "inverse": "trials"
+          }
+        },
+        "system": [
+          "note"
+        ],
+        "api": {
+          "list": "MEMBER",
+          "detail": "MEMBER"
+        }
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {
+      "preset": "default",
+      "font": "inter"
+    },
+    "brand": {
+      "name": "CodeCraft Elements",
+      "tagline": "The kit's elements, simple and professional."
+    },
+    "design": {
+      "colors": {
+        "background": "#FFFFFF",
+        "foreground": "#171717",
+        "card": "#FFFFFF",
+        "muted": "#F4F4F5",
+        "mutedForeground": "#5C5C66",
+        "primary": "#4F46E5",
+        "primaryForeground": "#FFFFFF",
+        "accent": "#F59E0B",
+        "border": "#E4E4E7",
+        "dark": {
+          "background": "#0B0B0F",
+          "foreground": "#EDEDF0",
+          "card": "#141419",
+          "muted": "#1C1C22",
+          "mutedForeground": "#A1A1AA",
+          "primary": "#818CF8",
+          "primaryForeground": "#0B0B0F",
+          "accent": "#FBBF24",
+          "border": "#27272F"
+        }
+      },
+      "typography": {
+        "heading": "plus-jakarta",
+        "body": "inter",
+        "headingWeight": 600,
+        "headingTracking": "tight"
+      },
+      "shape": {
+        "corners": "rounded",
+        "buttons": "pill",
+        "shadows": "soft"
+      }
+    },
+    "auth": {
+      "signInPage": "login",
+      "landing": {
+        "MEMBER": "trips",
+        "*": "home"
+      },
+      "demoAccounts": [
+        {
+          "label": "Member · Ava",
+          "email": "ava@elements.dev",
+          "password": "member1234",
+          "icon": "User",
+          "description": "Saves, books, sends messages"
+        },
+        {
+          "label": "Studio · Noor",
+          "email": "studio@elements.dev",
+          "password": "studio1234",
+          "icon": "Brush",
+          "description": "Host calendar and charts"
+        }
+      ]
+    },
+    "surfaces": {
+      "site": {
+        "layout": "storefront",
+        "access": "public",
+        "basePath": "/",
+        "home": "home",
+        "chrome": {
+          "class": "flex min-h-svh flex-col bg-background text-foreground",
+          "main": "flex-1",
+          "header": [
+            {
+              "el": "header",
+              "class": "sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur",
+              "children": [
+                {
+                  "el": "div",
+                  "class": "mx-auto w-full max-w-6xl px-4 sm:px-6 flex h-16 items-center gap-6",
+                  "children": [
+                    {
+                      "el": "a",
+                      "to": "home",
+                      "class": "flex items-center gap-2 font-semibold text-foreground",
+                      "children": [
+                        {
+                          "el": "icon",
+                          "icon": "Shapes",
+                          "class": "size-6 text-primary"
+                        },
+                        "Elements"
+                      ]
+                    },
+                    {
+                      "el": "nav",
+                      "class": "hidden items-center gap-1 md:flex",
+                      "children": [
+                        {
+                          "el": "a",
+                          "to": "display",
+                          "text": "Display",
+                          "class": "rounded-full px-3 py-2 text-sm text-muted-foreground hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground"
+                        },
+                        {
+                          "el": "a",
+                          "to": "navigation",
+                          "text": "Navigation",
+                          "class": "rounded-full px-3 py-2 text-sm text-muted-foreground hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground"
+                        },
+                        {
+                          "el": "a",
+                          "to": "inputs",
+                          "text": "Inputs",
+                          "class": "rounded-full px-3 py-2 text-sm text-muted-foreground hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground"
+                        },
+                        {
+                          "el": "a",
+                          "to": "places",
+                          "text": "Search & map",
+                          "class": "rounded-full px-3 py-2 text-sm text-muted-foreground hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground"
+                        },
+                        {
+                          "el": "a",
+                          "to": "trips",
+                          "text": "Member",
+                          "class": "rounded-full px-3 py-2 text-sm text-muted-foreground hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground"
+                        },
+                        {
+                          "el": "a",
+                          "to": "studio",
+                          "text": "Studio",
+                          "class": "rounded-full px-3 py-2 text-sm text-muted-foreground hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground"
+                        }
+                      ]
+                    },
+                    {
+                      "el": "div",
+                      "class": "ms-auto flex items-center gap-2",
+                      "children": [
+                        {
+                          "el": "button",
+                          "action": "toggleTheme",
+                          "label": "Toggle theme",
+                          "class": "inline-flex size-9 items-center justify-center rounded-full hover:bg-muted",
+                          "children": [
+                            {
+                              "el": "icon",
+                              "icon": "SunMoon",
+                              "class": "size-4"
+                            }
+                          ]
+                        },
+                        {
+                          "el": "a",
+                          "to": "login",
+                          "when": "signedOut",
+                          "text": "Sign in",
+                          "class": "rounded-full bg-foreground px-4 py-2 text-sm font-semibold text-background"
+                        },
+                        {
+                          "el": "button",
+                          "action": "signOut",
+                          "when": "signedIn",
+                          "text": "Sign out",
+                          "class": "rounded-full border border-border px-4 py-2 text-sm font-medium text-foreground"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "footer": [
+            {
+              "el": "footer",
+              "class": "border-t border-border",
+              "children": [
+                {
+                  "el": "div",
+                  "class": "mx-auto w-full max-w-6xl px-4 sm:px-6 py-10 text-sm text-muted-foreground",
+                  "children": [
+                    "CodeCraft Elements — every element restyles with the app's design."
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "member": {
+        "layout": "account",
+        "access": "MEMBER",
+        "basePath": "/me",
+        "home": "trips",
+        "chrome": {
+          "class": "flex min-h-svh flex-col bg-background text-foreground",
+          "main": "flex-1",
+          "header": [
+            {
+              "el": "header",
+              "class": "sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur",
+              "children": [
+                {
+                  "el": "div",
+                  "class": "mx-auto w-full max-w-6xl px-4 sm:px-6 flex h-16 items-center gap-6",
+                  "children": [
+                    {
+                      "el": "a",
+                      "to": "home",
+                      "class": "flex items-center gap-2 font-semibold text-foreground",
+                      "children": [
+                        {
+                          "el": "icon",
+                          "icon": "Shapes",
+                          "class": "size-6 text-primary"
+                        },
+                        "Elements"
+                      ]
+                    },
+                    {
+                      "el": "nav",
+                      "class": "hidden items-center gap-1 md:flex",
+                      "children": [
+                        {
+                          "el": "a",
+                          "to": "display",
+                          "text": "Display",
+                          "class": "rounded-full px-3 py-2 text-sm text-muted-foreground hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground"
+                        },
+                        {
+                          "el": "a",
+                          "to": "navigation",
+                          "text": "Navigation",
+                          "class": "rounded-full px-3 py-2 text-sm text-muted-foreground hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground"
+                        },
+                        {
+                          "el": "a",
+                          "to": "inputs",
+                          "text": "Inputs",
+                          "class": "rounded-full px-3 py-2 text-sm text-muted-foreground hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground"
+                        },
+                        {
+                          "el": "a",
+                          "to": "places",
+                          "text": "Search & map",
+                          "class": "rounded-full px-3 py-2 text-sm text-muted-foreground hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground"
+                        },
+                        {
+                          "el": "a",
+                          "to": "trips",
+                          "text": "Member",
+                          "class": "rounded-full px-3 py-2 text-sm text-muted-foreground hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground"
+                        },
+                        {
+                          "el": "a",
+                          "to": "studio",
+                          "text": "Studio",
+                          "class": "rounded-full px-3 py-2 text-sm text-muted-foreground hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground"
+                        }
+                      ]
+                    },
+                    {
+                      "el": "div",
+                      "class": "ms-auto flex items-center gap-2",
+                      "children": [
+                        {
+                          "el": "button",
+                          "action": "toggleTheme",
+                          "label": "Toggle theme",
+                          "class": "inline-flex size-9 items-center justify-center rounded-full hover:bg-muted",
+                          "children": [
+                            {
+                              "el": "icon",
+                              "icon": "SunMoon",
+                              "class": "size-4"
+                            }
+                          ]
+                        },
+                        {
+                          "el": "a",
+                          "to": "login",
+                          "when": "signedOut",
+                          "text": "Sign in",
+                          "class": "rounded-full bg-foreground px-4 py-2 text-sm font-semibold text-background"
+                        },
+                        {
+                          "el": "button",
+                          "action": "signOut",
+                          "when": "signedIn",
+                          "text": "Sign out",
+                          "class": "rounded-full border border-border px-4 py-2 text-sm font-medium text-foreground"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "studio": {
+        "layout": "console",
+        "access": "ADMIN",
+        "basePath": "/studio",
+        "home": "studio",
+        "chrome": {
+          "class": "flex min-h-svh flex-col bg-background text-foreground",
+          "main": "flex-1",
+          "header": [
+            {
+              "el": "header",
+              "class": "sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur",
+              "children": [
+                {
+                  "el": "div",
+                  "class": "mx-auto w-full max-w-6xl px-4 sm:px-6 flex h-16 items-center gap-6",
+                  "children": [
+                    {
+                      "el": "a",
+                      "to": "home",
+                      "class": "flex items-center gap-2 font-semibold text-foreground",
+                      "children": [
+                        {
+                          "el": "icon",
+                          "icon": "Shapes",
+                          "class": "size-6 text-primary"
+                        },
+                        "Elements"
+                      ]
+                    },
+                    {
+                      "el": "nav",
+                      "class": "hidden items-center gap-1 md:flex",
+                      "children": [
+                        {
+                          "el": "a",
+                          "to": "display",
+                          "text": "Display",
+                          "class": "rounded-full px-3 py-2 text-sm text-muted-foreground hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground"
+                        },
+                        {
+                          "el": "a",
+                          "to": "navigation",
+                          "text": "Navigation",
+                          "class": "rounded-full px-3 py-2 text-sm text-muted-foreground hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground"
+                        },
+                        {
+                          "el": "a",
+                          "to": "inputs",
+                          "text": "Inputs",
+                          "class": "rounded-full px-3 py-2 text-sm text-muted-foreground hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground"
+                        },
+                        {
+                          "el": "a",
+                          "to": "places",
+                          "text": "Search & map",
+                          "class": "rounded-full px-3 py-2 text-sm text-muted-foreground hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground"
+                        },
+                        {
+                          "el": "a",
+                          "to": "trips",
+                          "text": "Member",
+                          "class": "rounded-full px-3 py-2 text-sm text-muted-foreground hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground"
+                        },
+                        {
+                          "el": "a",
+                          "to": "studio",
+                          "text": "Studio",
+                          "class": "rounded-full px-3 py-2 text-sm text-muted-foreground hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground"
+                        }
+                      ]
+                    },
+                    {
+                      "el": "div",
+                      "class": "ms-auto flex items-center gap-2",
+                      "children": [
+                        {
+                          "el": "button",
+                          "action": "toggleTheme",
+                          "label": "Toggle theme",
+                          "class": "inline-flex size-9 items-center justify-center rounded-full hover:bg-muted",
+                          "children": [
+                            {
+                              "el": "icon",
+                              "icon": "SunMoon",
+                              "class": "size-4"
+                            }
+                          ]
+                        },
+                        {
+                          "el": "a",
+                          "to": "login",
+                          "when": "signedOut",
+                          "text": "Sign in",
+                          "class": "rounded-full bg-foreground px-4 py-2 text-sm font-semibold text-background"
+                        },
+                        {
+                          "el": "button",
+                          "action": "signOut",
+                          "when": "signedIn",
+                          "text": "Sign out",
+                          "class": "rounded-full border border-border px-4 py-2 text-sm font-medium text-foreground"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "navbar": {
+      "account": {
+        "signedOut": [],
+        "byRole": {}
+      }
+    },
+    "menus": {},
+    "views": {
+      "placeCard": {
+        "params": {
+          "p": {}
+        },
+        "children": [
+          {
+            "el": "article",
+            "class": "group/card grid min-w-0 gap-3",
+            "children": [
+              {
+                "el": "div",
+                "class": "relative",
+                "children": [
+                  {
+                    "el": "gallery",
+                    "cover": "$p.coverUrl",
+                    "variant": "single",
+                    "alt": "{$p.title}",
+                    "class": "aspect-square rounded-2xl"
+                  },
+                  {
+                    "el": "div",
+                    "class": "absolute end-3 top-3",
+                    "children": [
+                      {
+                        "el": "toggle",
+                        "entity": "Save",
+                        "field": "place",
+                        "target": "$p",
+                        "undo": true
+                      }
+                    ]
+                  },
+                  {
+                    "el": "div",
+                    "class": "absolute start-3 top-3",
+                    "children": [
+                      {
+                        "el": "span",
+                        "text": "Guest favourite",
+                        "class": "rounded-full bg-card/95 px-3 py-1 text-xs font-semibold text-foreground shadow-sm"
+                      }
+                    ],
+                    "when": {
+                      "$p.favorite": true
+                    }
+                  }
+                ]
+              },
+              {
+                "el": "a",
+                "to": {
+                  "page": "place",
+                  "params": {
+                    "slug": "$p.slug"
+                  }
+                },
+                "class": "grid gap-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg",
+                "children": [
+                  {
+                    "el": "span",
+                    "class": "flex min-w-0 items-start justify-between gap-3",
+                    "children": [
+                      {
+                        "el": "strong",
+                        "text": "{$p.city}, {$p.country}",
+                        "class": "min-w-0 truncate text-[15px] font-semibold text-foreground"
+                      },
+                      {
+                        "el": "rating",
+                        "value": "$p.ratingX100",
+                        "scale": 100,
+                        "variant": "compact"
+                      }
+                    ]
+                  },
+                  {
+                    "el": "span",
+                    "text": "{$p.title}",
+                    "class": "block truncate text-[15px] text-muted-foreground"
+                  },
+                  {
+                    "el": "span",
+                    "class": "block pt-1 text-[15px] text-foreground",
+                    "children": [
+                      {
+                        "el": "strong",
+                        "text": "{money:$p.nightlyCents}",
+                        "class": "font-semibold"
+                      },
+                      " night"
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "pages": [
+      {
+        "id": "home",
+        "surface": "site",
+        "path": "/",
+        "title": "CodeCraft Elements",
+        "view": [
+          {
+            "el": "section",
+            "class": "mx-auto w-full max-w-6xl px-4 sm:px-6 grid gap-6 pb-10 pt-16 sm:pt-24",
+            "children": [
+              {
+                "el": "p",
+                "text": "A kit of 24 elements",
+                "class": "text-xs font-semibold uppercase tracking-[0.2em] text-primary"
+              },
+              {
+                "el": "h1",
+                "text": "Professional UI, one manifest node each.",
+                "class": "ds-display max-w-3xl text-5xl font-semibold leading-[1.05] tracking-tight text-foreground sm:text-6xl"
+              },
+              {
+                "el": "p",
+                "text": "Every element below is drawn by the kit with your design's tokens — the same calendar, gallery or map fits a quiet portfolio and a busy marketplace. Each page shows the simple tier beside the professional one.",
+                "class": "max-w-2xl text-lg text-muted-foreground"
+              },
+              {
+                "el": "div",
+                "class": "mt-4",
+                "children": [
+                  {
+                    "el": "searchBar",
+                    "page": "places",
+                    "variant": "pill",
+                    "where": {
+                      "param": "where",
+                      "source": {
+                        "entity": "Place",
+                        "public": true,
+                        "limit": 50
+                      },
+                      "field": "city",
+                      "hint": "country",
+                      "placeholder": "Search a city"
+                    },
+                    "dates": {
+                      "from": "checkIn",
+                      "to": "checkOut"
+                    },
+                    "guests": {
+                      "param": "guests",
+                      "rows": [
+                        {
+                          "param": "adults",
+                          "label": "Adults",
+                          "hint": "Ages 13 or above",
+                          "min": 1
+                        },
+                        {
+                          "param": "children",
+                          "label": "Children",
+                          "hint": "Ages 2–12"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "el": "section",
+            "class": "mx-auto w-full max-w-6xl px-4 sm:px-6 grid gap-4 pb-20 sm:grid-cols-2 lg:grid-cols-3",
+            "children": [
+              {
+                "el": "a",
+                "to": "display",
+                "class": "group grid gap-2 rounded-3xl border border-border bg-card p-6 transition-colors hover:border-foreground",
+                "children": [
+                  {
+                    "el": "span",
+                    "class": "flex items-center justify-between",
+                    "children": [
+                      {
+                        "el": "icon",
+                        "icon": "Gauge",
+                        "class": "size-6 text-primary"
+                      },
+                      {
+                        "el": "icon",
+                        "icon": "ArrowUpRight",
+                        "class": "size-5 text-muted-foreground transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
+                      }
+                    ]
+                  },
+                  {
+                    "el": "strong",
+                    "text": "Display",
+                    "class": "block text-lg font-semibold text-foreground"
+                  },
+                  {
+                    "el": "span",
+                    "text": "Avatars, meters, countdowns, ratings, review summaries.",
+                    "class": "block text-sm text-muted-foreground"
+                  }
+                ]
+              },
+              {
+                "el": "a",
+                "to": "navigation",
+                "class": "group grid gap-2 rounded-3xl border border-border bg-card p-6 transition-colors hover:border-foreground",
+                "children": [
+                  {
+                    "el": "span",
+                    "class": "flex items-center justify-between",
+                    "children": [
+                      {
+                        "el": "icon",
+                        "icon": "PanelsTopLeft",
+                        "class": "size-6 text-primary"
+                      },
+                      {
+                        "el": "icon",
+                        "icon": "ArrowUpRight",
+                        "class": "size-5 text-muted-foreground transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
+                      }
+                    ]
+                  },
+                  {
+                    "el": "strong",
+                    "text": "Navigation",
+                    "class": "block text-lg font-semibold text-foreground"
+                  },
+                  {
+                    "el": "span",
+                    "text": "Tabs, accordions, steps, pagination, rails, dialogs.",
+                    "class": "block text-sm text-muted-foreground"
+                  }
+                ]
+              },
+              {
+                "el": "a",
+                "to": "inputs",
+                "class": "group grid gap-2 rounded-3xl border border-border bg-card p-6 transition-colors hover:border-foreground",
+                "children": [
+                  {
+                    "el": "span",
+                    "class": "flex items-center justify-between",
+                    "children": [
+                      {
+                        "el": "icon",
+                        "icon": "SlidersHorizontal",
+                        "class": "size-6 text-primary"
+                      },
+                      {
+                        "el": "icon",
+                        "icon": "ArrowUpRight",
+                        "class": "size-5 text-muted-foreground transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
+                      }
+                    ]
+                  },
+                  {
+                    "el": "strong",
+                    "text": "Inputs",
+                    "class": "block text-lg font-semibold text-foreground"
+                  },
+                  {
+                    "el": "span",
+                    "text": "Counters, combobox, range, calendar, rating input, search bar, filters.",
+                    "class": "block text-sm text-muted-foreground"
+                  }
+                ]
+              },
+              {
+                "el": "a",
+                "to": "places",
+                "class": "group grid gap-2 rounded-3xl border border-border bg-card p-6 transition-colors hover:border-foreground",
+                "children": [
+                  {
+                    "el": "span",
+                    "class": "flex items-center justify-between",
+                    "children": [
+                      {
+                        "el": "icon",
+                        "icon": "Map",
+                        "class": "size-6 text-primary"
+                      },
+                      {
+                        "el": "icon",
+                        "icon": "ArrowUpRight",
+                        "class": "size-5 text-muted-foreground transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
+                      }
+                    ]
+                  },
+                  {
+                    "el": "strong",
+                    "text": "Search & map",
+                    "class": "block text-lg font-semibold text-foreground"
+                  },
+                  {
+                    "el": "span",
+                    "text": "Filters, a live map, pagination and save hearts on real places.",
+                    "class": "block text-sm text-muted-foreground"
+                  }
+                ]
+              },
+              {
+                "el": "a",
+                "to": {
+                  "page": "place",
+                  "params": {
+                    "slug": "cliff-house"
+                  }
+                },
+                "class": "group grid gap-2 rounded-3xl border border-border bg-card p-6 transition-colors hover:border-foreground",
+                "children": [
+                  {
+                    "el": "span",
+                    "class": "flex items-center justify-between",
+                    "children": [
+                      {
+                        "el": "icon",
+                        "icon": "Images",
+                        "class": "size-6 text-primary"
+                      },
+                      {
+                        "el": "icon",
+                        "icon": "ArrowUpRight",
+                        "class": "size-5 text-muted-foreground transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
+                      }
+                    ]
+                  },
+                  {
+                    "el": "strong",
+                    "text": "A place",
+                    "class": "block text-lg font-semibold text-foreground"
+                  },
+                  {
+                    "el": "span",
+                    "text": "Gallery and tour, booking calendar, live price, reviews, map.",
+                    "class": "block text-sm text-muted-foreground"
+                  }
+                ]
+              },
+              {
+                "el": "a",
+                "to": "charts",
+                "class": "group grid gap-2 rounded-3xl border border-border bg-card p-6 transition-colors hover:border-foreground",
+                "children": [
+                  {
+                    "el": "span",
+                    "class": "flex items-center justify-between",
+                    "children": [
+                      {
+                        "el": "icon",
+                        "icon": "ChartColumn",
+                        "class": "size-6 text-primary"
+                      },
+                      {
+                        "el": "icon",
+                        "icon": "ArrowUpRight",
+                        "class": "size-5 text-muted-foreground transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
+                      }
+                    ]
+                  },
+                  {
+                    "el": "strong",
+                    "text": "Charts",
+                    "class": "block text-lg font-semibold text-foreground"
+                  },
+                  {
+                    "el": "span",
+                    "text": "Earnings by month: columns, area and line.",
+                    "class": "block text-sm text-muted-foreground"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "display",
+        "surface": "site",
+        "path": "/display",
+        "title": "Display",
+        "load": {
+          "place": {
+            "entity": "Place",
+            "source": "public",
+            "by": {
+              "slug": "cliff-house"
+            }
+          },
+          "fresh": {
+            "entity": "Place",
+            "source": "public",
+            "by": {
+              "slug": "casa-blanca"
+            }
+          }
+        },
+        "view": [
+          {
+            "el": "header",
+            "class": "mx-auto w-full max-w-6xl px-4 sm:px-6 grid gap-3 pb-4 pt-12",
+            "children": [
+              {
+                "el": "p",
+                "text": "Display",
+                "class": "text-xs font-semibold uppercase tracking-[0.2em] text-primary"
+              },
+              {
+                "el": "h1",
+                "text": "Show values at a glance",
+                "class": "ds-display text-4xl font-semibold tracking-tight text-foreground sm:text-5xl"
+              },
+              {
+                "el": "p",
+                "text": "Read-only elements: people, progress, deadlines and scores.",
+                "class": "max-w-2xl text-base text-muted-foreground"
+              }
+            ]
+          },
+          {
+            "el": "div",
+            "class": "mx-auto w-full max-w-6xl px-4 sm:px-6",
+            "children": [
+              {
+                "el": "section",
+                "class": "grid gap-5 border-t border-border py-12 first:border-t-0",
+                "children": [
+                  {
+                    "el": "div",
+                    "class": "grid gap-1",
+                    "children": [
+                      {
+                        "el": "h2",
+                        "text": "Avatar",
+                        "class": "ds-display text-2xl font-semibold text-foreground"
+                      },
+                      {
+                        "el": "p",
+                        "text": "A photo or initials on a tinted disc, with a status badge.",
+                        "class": "max-w-2xl text-sm text-muted-foreground"
+                      }
+                    ]
+                  },
+                  {
+                    "el": "div",
+                    "class": "grid gap-6 lg:grid-cols-2",
+                    "children": [
+                      {
+                        "el": "div",
+                        "class": "grid content-start gap-4 rounded-3xl border border-border bg-card p-6",
+                        "children": [
+                          {
+                            "el": "p",
+                            "text": "Simple",
+                            "class": "text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground"
+                          },
+                          {
+                            "el": "div",
+                            "class": "flex items-center gap-3",
+                            "children": [
+                              {
+                                "el": "avatar",
+                                "name": "{$page.place.hostName}"
+                              },
+                              {
+                                "el": "avatar",
+                                "name": "Noor Haidari",
+                                "size": "sm"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "el": "div",
+                        "class": "grid content-start gap-4 rounded-3xl border border-border bg-card p-6",
+                        "children": [
+                          {
+                            "el": "p",
+                            "text": "Professional",
+                            "class": "text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground"
+                          },
+                          {
+                            "el": "div",
+                            "class": "flex items-center gap-4",
+                            "children": [
+                              {
+                                "el": "avatar",
+                                "name": "{$page.place.hostName}",
+                                "size": "xl",
+                                "badge": {
+                                  "when": "$page.place.hostSuperhost",
+                                  "label": "Superhost",
+                                  "icon": "Award"
+                                }
+                              },
+                              {
+                                "el": "div",
+                                "children": [
+                                  {
+                                    "el": "p",
+                                    "text": "{$page.place.hostName}",
+                                    "class": "font-semibold text-foreground"
+                                  },
+                                  {
+                                    "el": "p",
+                                    "text": "Superhost · hosting since 2019",
+                                    "class": "text-sm text-muted-foreground"
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "el": "avatars",
+                            "source": {
+                              "entity": "Place",
+                              "public": true,
+                              "limit": 8
+                            },
+                            "name": "{$p.title}",
+                            "src": "$p.coverUrl",
+                            "max": 5,
+                            "size": "md"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "el": "section",
+                "class": "grid gap-5 border-t border-border py-12 first:border-t-0",
+                "children": [
+                  {
+                    "el": "div",
+                    "class": "grid gap-1",
+                    "children": [
+                      {
+                        "el": "h2",
+                        "text": "Meter",
+                        "class": "ds-display text-2xl font-semibold text-foreground"
+                      },
+                      {
+                        "el": "p",
+                        "text": "A value against its maximum — a bar, segments or a ring, toned by how close it is to a target.",
+                        "class": "max-w-2xl text-sm text-muted-foreground"
+                      }
+                    ]
+                  },
+                  {
+                    "el": "div",
+                    "class": "grid gap-6 lg:grid-cols-2",
+                    "children": [
+                      {
+                        "el": "div",
+                        "class": "grid content-start gap-4 rounded-3xl border border-border bg-card p-6",
+                        "children": [
+                          {
+                            "el": "p",
+                            "text": "Simple",
+                            "class": "text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground"
+                          },
+                          {
+                            "el": "meter",
+                            "value": "$page.place.cleanlinessX100",
+                            "max": 500,
+                            "label": "Cleanliness",
+                            "format": "rating",
+                            "scale": 100
+                          }
+                        ]
+                      },
+                      {
+                        "el": "div",
+                        "class": "grid content-start gap-4 rounded-3xl border border-border bg-card p-6",
+                        "children": [
+                          {
+                            "el": "p",
+                            "text": "Professional",
+                            "class": "text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground"
+                          },
+                          {
+                            "el": "div",
+                            "class": "grid gap-6 sm:grid-cols-2",
+                            "children": [
+                              {
+                                "el": "meter",
+                                "value": 92,
+                                "max": 100,
+                                "label": "Response rate",
+                                "hint": "Superhost needs 90%",
+                                "format": "percent",
+                                "variant": "ring",
+                                "tone": "auto",
+                                "target": 90,
+                                "size": "lg"
+                              },
+                              {
+                                "el": "div",
+                                "class": "grid gap-5",
+                                "children": [
+                                  {
+                                    "el": "meter",
+                                    "value": 7,
+                                    "max": 10,
+                                    "label": "Stays this year",
+                                    "target": 10,
+                                    "tone": "auto",
+                                    "variant": "segmented",
+                                    "segments": 10
+                                  },
+                                  {
+                                    "el": "meter",
+                                    "value": "$page.place.valueX100",
+                                    "max": 500,
+                                    "label": "Value",
+                                    "format": "rating",
+                                    "scale": 100,
+                                    "tone": "primary",
+                                    "size": "lg"
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "el": "section",
+                "class": "grid gap-5 border-t border-border py-12 first:border-t-0",
+                "children": [
+                  {
+                    "el": "div",
+                    "class": "grid gap-1",
+                    "children": [
+                      {
+                        "el": "h2",
+                        "text": "Countdown",
+                        "class": "ds-display text-2xl font-semibold text-foreground"
+                      },
+                      {
+                        "el": "p",
+                        "text": "Time left until a moment, live; it turns to the warning tone as the deadline nears.",
+                        "class": "max-w-2xl text-sm text-muted-foreground"
+                      }
+                    ]
+                  },
+                  {
+                    "el": "div",
+                    "class": "grid gap-6 lg:grid-cols-2",
+                    "children": [
+                      {
+                        "el": "div",
+                        "class": "grid content-start gap-4 rounded-3xl border border-border bg-card p-6",
+                        "children": [
+                          {
+                            "el": "p",
+                            "text": "Simple",
+                            "class": "text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground"
+                          },
+                          {
+                            "el": "countdown",
+                            "to": "$page.place.offerEndsAt",
+                            "prefix": "Offer ends in"
+                          }
+                        ]
+                      },
+                      {
+                        "el": "div",
+                        "class": "grid content-start gap-4 rounded-3xl border border-border bg-card p-6",
+                        "children": [
+                          {
+                            "el": "p",
+                            "text": "Professional",
+                            "class": "text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground"
+                          },
+                          {
+                            "el": "div",
+                            "class": "flex flex-wrap items-center gap-3",
+                            "children": [
+                              {
+                                "el": "countdown",
+                                "to": "$page.fresh.offerEndsAt",
+                                "prefix": "Respond within",
+                                "variant": "pill",
+                                "warnBelow": 600
+                              },
+                              {
+                                "el": "countdown",
+                                "to": "$page.fresh.offerEndsAt",
+                                "variant": "clock"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "el": "section",
+                "class": "grid gap-5 border-t border-border py-12 first:border-t-0",
+                "children": [
+                  {
+                    "el": "div",
+                    "class": "grid gap-1",
+                    "children": [
+                      {
+                        "el": "h2",
+                        "text": "Rating",
+                        "class": "ds-display text-2xl font-semibold text-foreground"
+                      },
+                      {
+                        "el": "p",
+                        "text": "Stars that show a score with half stars and the count — or a badge for cards.",
+                        "class": "max-w-2xl text-sm text-muted-foreground"
+                      }
+                    ]
+                  },
+                  {
+                    "el": "div",
+                    "class": "grid gap-6 lg:grid-cols-2",
+                    "children": [
+                      {
+                        "el": "div",
+                        "class": "grid content-start gap-4 rounded-3xl border border-border bg-card p-6",
+                        "children": [
+                          {
+                            "el": "p",
+                            "text": "Simple",
+                            "class": "text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground"
+                          },
+                          {
+                            "el": "rating",
+                            "value": "$page.place.ratingX100",
+                            "scale": 100
+                          }
+                        ]
+                      },
+                      {
+                        "el": "div",
+                        "class": "grid content-start gap-4 rounded-3xl border border-border bg-card p-6",
+                        "children": [
+                          {
+                            "el": "p",
+                            "text": "Professional",
+                            "class": "text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground"
+                          },
+                          {
+                            "el": "div",
+                            "class": "grid gap-3",
+                            "children": [
+                              {
+                                "el": "rating",
+                                "value": "$page.place.ratingX100",
+                                "scale": 100,
+                                "count": "$page.place.reviewCount",
+                                "size": "lg"
+                              },
+                              {
+                                "el": "div",
+                                "class": "flex flex-wrap gap-3",
+                                "children": [
+                                  {
+                                    "el": "rating",
+                                    "value": "$page.place.ratingX100",
+                                    "scale": 100,
+                                    "count": "$page.place.reviewCount",
+                                    "variant": "compact"
+                                  },
+                                  {
+                                    "el": "rating",
+                                    "value": "$page.place.ratingX100",
+                                    "scale": 100,
+                                    "variant": "badge"
+                                  },
+                                  {
+                                    "el": "rating",
+                                    "value": "$page.fresh.ratingX100",
+                                    "scale": 100,
+                                    "count": "$page.fresh.reviewCount",
+                                    "variant": "compact"
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "el": "section",
+                "class": "grid gap-5 border-t border-border py-12 first:border-t-0",
+                "children": [
+                  {
+                    "el": "div",
+                    "class": "grid gap-1",
+                    "children": [
+                      {
+                        "el": "h2",
+                        "text": "Review summary",
+                        "class": "ds-display text-2xl font-semibold text-foreground"
+                      },
+                      {
+                        "el": "p",
+                        "text": "The score, the count, category meters — and a laurel for a guest favourite. A place with no reviews says so.",
+                        "class": "max-w-2xl text-sm text-muted-foreground"
+                      }
+                    ]
+                  },
+                  {
+                    "el": "div",
+                    "class": "grid gap-6 lg:grid-cols-2",
+                    "children": [
+                      {
+                        "el": "div",
+                        "class": "grid content-start gap-4 rounded-3xl border border-border bg-card p-6",
+                        "children": [
+                          {
+                            "el": "p",
+                            "text": "Simple",
+                            "class": "text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground"
+                          },
+                          {
+                            "el": "reviewSummary",
+                            "rating": "$page.place.ratingX100",
+                            "count": "$page.place.reviewCount",
+                            "scale": 100,
+                            "variant": "compact"
+                          },
+                          {
+                            "el": "reviewSummary",
+                            "rating": "$page.fresh.ratingX100",
+                            "count": "$page.fresh.reviewCount",
+                            "scale": 100
+                          }
+                        ]
+                      },
+                      {
+                        "el": "div",
+                        "class": "grid content-start gap-4 rounded-3xl border border-border bg-card p-6",
+                        "children": [
+                          {
+                            "el": "p",
+                            "text": "Professional",
+                            "class": "text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground"
+                          },
+                          {
+                            "el": "reviewSummary",
+                            "rating": "$page.place.ratingX100",
+                            "count": "$page.place.reviewCount",
+                            "scale": 100,
+                            "favorite": "$page.place.favorite",
+                            "variant": "hero",
+                            "categories": [
+                              {
+                                "label": "Cleanliness",
+                                "value": "$page.place.cleanlinessX100",
+                                "icon": "Sparkles"
+                              },
+                              {
+                                "label": "Accuracy",
+                                "value": "$page.place.accuracyX100",
+                                "icon": "CircleCheck"
+                              },
+                              {
+                                "label": "Check-in",
+                                "value": "$page.place.checkInX100",
+                                "icon": "Key"
+                              },
+                              {
+                                "label": "Communication",
+                                "value": "$page.place.communicationX100",
+                                "icon": "MessageSquare"
+                              },
+                              {
+                                "label": "Location",
+                                "value": "$page.place.locationX100",
+                                "icon": "MapPin"
+                              },
+                              {
+                                "label": "Value",
+                                "value": "$page.place.valueX100",
+                                "icon": "Tag"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "navigation",
+        "surface": "site",
+        "path": "/navigation",
+        "title": "Navigation",
+        "query": {
+          "page": "int",
+          "tab": "string"
+        },
+        "view": [
+          {
+            "el": "header",
+            "class": "mx-auto w-full max-w-6xl px-4 sm:px-6 grid gap-3 pb-4 pt-12",
+            "children": [
+              {
+                "el": "p",
+                "text": "Navigation",
+                "class": "text-xs font-semibold uppercase tracking-[0.2em] text-primary"
+              },
+              {
+                "el": "h1",
+                "text": "Move around a page",
+                "class": "ds-display text-4xl font-semibold tracking-tight text-foreground sm:text-5xl"
+              },
+              {
+                "el": "p",
+                "text": "Tabs, questions and answers, steps, pages, rails and dialogs.",
+                "class": "max-w-2xl text-base text-muted-foreground"
+              }
+            ]
+          },
+          {
+            "el": "div",
+            "class": "mx-auto w-full max-w-6xl px-4 sm:px-6",
+            "children": [
+              {
+                "el": "section",
+                "class": "grid gap-5 border-t border-border py-12 first:border-t-0",
+                "children": [
+                  {
+                    "el": "div",
+                    "class": "grid gap-1",
+                    "children": [
+                      {
+                        "el": "h2",
+                        "text": "Tabs",
+                        "class": "ds-display text-2xl font-semibold text-foreground"
+                      },
+                      {
+                        "el": "p",
+                        "text": "Sections behind tabs; the professional tier counts each tab live and keeps the open one in the URL.",
+                        "class": "max-w-2xl text-sm text-muted-foreground"
+                      }
+                    ]
+                  },
+                  {
+                    "el": "div",
+                    "class": "grid gap-6 lg:grid-cols-2",
+                    "children": [
+                      {
+                        "el": "div",
+                        "class": "grid content-start gap-4 rounded-3xl border border-border bg-card p-6",
+                        "children": [
+                          {
+                            "el": "p",
+                            "text": "Simple",
+                            "class": "text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground"
+                          },
+                          {
+                            "el": "tabs",
+                            "tabs": [
+                              {
+                                "id": "about",
+                                "label": "About",
+                                "children": [
+                                  {
+                                    "el": "p",
+                                    "text": "A short paragraph about the place.",
+                                    "class": "text-sm text-muted-foreground"
+                                  }
+                                ]
+                              },
+                              {
+                                "id": "rules",
+                                "label": "House rules",
+                                "children": [
+                                  {
+                                    "el": "p",
+                                    "text": "Quiet after 10pm. No parties.",
+                                    "class": "text-sm text-muted-foreground"
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "el": "div",
+                        "class": "grid content-start gap-4 rounded-3xl border border-border bg-card p-6",
+                        "children": [
+                          {
+                            "el": "p",
+                            "text": "Professional",
+                            "class": "text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground"
+                          },
+                          {
+                            "el": "tabs",
+                            "variant": "segmented",
+                            "param": "tab",
+                            "tabs": [
+                              {
+                                "id": "villas",
+                                "label": "Villas",
+                                "icon": "Palmtree",
+                                "count": {
+                                  "entity": "Place",
+                                  "public": true,
+                                  "filter": {
+                                    "where": {
+                                      "kind": "VILLA"
+                                    }
+                                  }
+                                },
+                                "children": [
+                                  {
+                                    "el": "each",
+                                    "as": "p",
+                                    "class": "grid gap-2",
+                                    "source": {
+                                      "entity": "Place",
+                                      "public": true,
+                                      "filter": {
+                                        "where": {
+                                          "kind": "VILLA"
+                                        }
+                                      },
+                                      "limit": 4
+                                    },
+                                    "children": [
+                                      {
+                                        "el": "p",
+                                        "text": "{$p.title} · {$p.city}",
+                                        "class": "text-sm text-foreground"
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              {
+                                "id": "cabins",
+                                "label": "Cabins",
+                                "icon": "TreePine",
+                                "count": {
+                                  "entity": "Place",
+                                  "public": true,
+                                  "filter": {
+                                    "where": {
+                                      "kind": "CABIN"
+                                    }
+                                  }
+                                },
+                                "children": [
+                                  {
+                                    "el": "each",
+                                    "as": "p",
+                                    "class": "grid gap-2",
+                                    "source": {
+                                      "entity": "Place",
+                                      "public": true,
+                                      "filter": {
+                                        "where": {
+                                          "kind": "CABIN"
+                                        }
+                                      },
+                                      "limit": 4
+                                    },
+                                    "children": [
+                                      {
+                                        "el": "p",
+                                        "text": "{$p.title} · {$p.city}",
+                                        "class": "text-sm text-foreground"
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "el": "section",
+                "class": "grid gap-5 border-t border-border py-12 first:border-t-0",
+                "children": [
+                  {
+                    "el": "div",
+                    "class": "grid gap-1",
+                    "children": [
+                      {
+                        "el": "h2",
+                        "text": "Accordion",
+                        "class": "ds-display text-2xl font-semibold text-foreground"
+                      },
+                      {
+                        "el": "p",
+                        "text": "Questions that open to their answers: one at a time, or several, as cards.",
+                        "class": "max-w-2xl text-sm text-muted-foreground"
+                      }
+                    ]
+                  },
+                  {
+                    "el": "div",
+                    "class": "grid gap-6 lg:grid-cols-2",
+                    "children": [
+                      {
+                        "el": "div",
+                        "class": "grid content-start gap-4 rounded-3xl border border-border bg-card p-6",
+                        "children": [
+                          {
+                            "el": "p",
+                            "text": "Simple",
+                            "class": "text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground"
+                          },
+                          {
+                            "el": "accordion",
+                            "items": [
+                              {
+                                "title": "Can I bring my dog?",
+                                "children": [
+                                  {
+                                    "el": "p",
+                                    "text": "Yes — up to two well-behaved pets."
+                                  }
+                                ]
+                              },
+                              {
+                                "title": "Is there parking?",
+                                "children": [
+                                  {
+                                    "el": "p",
+                                    "text": "Free parking for one car on the street."
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "el": "div",
+                        "class": "grid content-start gap-4 rounded-3xl border border-border bg-card p-6",
+                        "children": [
+                          {
+                            "el": "p",
+                            "text": "Professional",
+                            "class": "text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground"
+                          },
+                          {
+                            "el": "accordion",
+                            "type": "multiple",
+                            "variant": "card",
+                            "defaultOpen": 0,
+                            "items": [
+                              {
+                                "title": "House rules",
+                                "icon": "ScrollText",
+                                "children": [
+                                  {
+                                    "el": "p",
+                                    "text": "Check-in after 3pm, check-out by 11am. Quiet hours from 10pm."
+                                  }
+                                ]
+                              },
+                              {
+                                "title": "Safety & property",
+                                "icon": "ShieldCheck",
+                                "children": [
+                                  {
+                                    "el": "p",
+                                    "text": "Smoke alarm, carbon-monoxide alarm and a first-aid kit."
+                                  }
+                                ]
+                              },
+                              {
+                                "title": "Cancellation policy",
+                                "icon": "CalendarX",
+                                "children": [
+                                  {
+                                    "el": "p",
+                                    "text": "Free cancellation up to five days before check-in."
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "el": "section",
+                "class": "grid gap-5 border-t border-border py-12 first:border-t-0",
+                "children": [
+                  {
+                    "el": "div",
+                    "class": "grid gap-1",
+                    "children": [
+                      {
+                        "el": "h2",
+                        "text": "Steps",
+                        "class": "ds-display text-2xl font-semibold text-foreground"
+                      },
+                      {
+                        "el": "p",
+                        "text": "Where someone is in a flow: the simple dots, the professional numbered or vertical list with done steps.",
+                        "class": "max-w-2xl text-sm text-muted-foreground"
+                      }
+                    ]
+                  },
+                  {
+                    "el": "div",
+                    "class": "grid gap-6 lg:grid-cols-2",
+                    "children": [
+                      {
+                        "el": "div",
+                        "class": "grid content-start gap-4 rounded-3xl border border-border bg-card p-6",
+                        "children": [
+                          {
+                            "el": "p",
+                            "text": "Simple",
+                            "class": "text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground"
+                          },
+                          {
+                            "el": "steps",
+                            "variant": "dots",
+                            "items": [
+                              {
+                                "label": "Dates"
+                              },
+                              {
+                                "label": "Guests"
+                              },
+                              {
+                                "label": "Pay"
+                              }
+                            ],
+                            "current": 2
+                          },
+                          {
+                            "el": "steps",
+                            "variant": "bar",
+                            "items": [
+                              {
+                                "label": "Dates"
+                              },
+                              {
+                                "label": "Guests"
+                              },
+                              {
+                                "label": "Pay"
+                              }
+                            ],
+                            "current": 2
+                          }
+                        ]
+                      },
+                      {
+                        "el": "div",
+                        "class": "grid content-start gap-4 rounded-3xl border border-border bg-card p-6",
+                        "children": [
+                          {
+                            "el": "p",
+                            "text": "Professional",
+                            "class": "text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground"
+                          },
+                          {
+                            "el": "steps",
+                            "items": [
+                              {
+                                "label": "About your place"
+                              },
+                              {
+                                "label": "Make it stand out"
+                              },
+                              {
+                                "label": "Finish up"
+                              }
+                            ],
+                            "current": 2
+                          },
+                          {
+                            "el": "steps",
+                            "variant": "vertical",
+                            "items": [
+                              {
+                                "label": "Request sent"
+                              },
+                              {
+                                "label": "Host accepts"
+                              },
+                              {
+                                "label": "Pack your bags"
+                              }
+                            ],
+                            "current": 2
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "el": "section",
+                "class": "grid gap-5 border-t border-border py-12 first:border-t-0",
+                "children": [
+                  {
+                    "el": "div",
+                    "class": "grid gap-1",
+                    "children": [
+                      {
+                        "el": "h2",
+                        "text": "Pagination",
+                        "class": "ds-display text-2xl font-semibold text-foreground"
+                      },
+                      {
+                        "el": "p",
+                        "text": "Pages of a list kept in the URL: previous / next with a count, or numbered with gaps.",
+                        "class": "max-w-2xl text-sm text-muted-foreground"
+                      }
+                    ]
+                  },
+                  {
+                    "el": "div",
+                    "class": "grid gap-6 lg:grid-cols-2",
+                    "children": [
+                      {
+                        "el": "div",
+                        "class": "grid content-start gap-4 rounded-3xl border border-border bg-card p-6",
+                        "children": [
+                          {
+                            "el": "p",
+                            "text": "Simple",
+                            "class": "text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground"
+                          },
+                          {
+                            "el": "pagination",
+                            "source": {
+                              "entity": "Place",
+                              "public": true
+                            },
+                            "pageSize": 3,
+                            "variant": "simple"
+                          }
+                        ]
+                      },
+                      {
+                        "el": "div",
+                        "class": "grid content-start gap-4 rounded-3xl border border-border bg-card p-6",
+                        "children": [
+                          {
+                            "el": "p",
+                            "text": "Professional",
+                            "class": "text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground"
+                          },
+                          {
+                            "el": "each",
+                            "as": "p",
+                            "class": "grid gap-1.5",
+                            "source": {
+                              "entity": "Place",
+                              "public": true,
+                              "limit": 3,
+                              "sort": "title:asc",
+                              "query": {
+                                "page": "$query.page"
+                              }
+                            },
+                            "children": [
+                              {
+                                "el": "p",
+                                "text": "{$p.title} — {$p.city}",
+                                "class": "text-sm text-foreground"
+                              }
+                            ]
+                          },
+                          {
+                            "el": "pagination",
+                            "source": {
+                              "entity": "Place",
+                              "public": true,
+                              "sort": "title:asc"
+                            },
+                            "pageSize": 3
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "el": "section",
+                "class": "grid gap-5 border-t border-border py-12 first:border-t-0",
+                "children": [
+                  {
+                    "el": "div",
+                    "class": "grid gap-1",
+                    "children": [
+                      {
+                        "el": "h2",
+                        "text": "Rail",
+                        "class": "ds-display text-2xl font-semibold text-foreground"
+                      },
+                      {
+                        "el": "p",
+                        "text": "A row of your own cards with snap scrolling, arrows and a “see all” link.",
+                        "class": "max-w-2xl text-sm text-muted-foreground"
+                      }
+                    ]
+                  },
+                  {
+                    "el": "div",
+                    "class": "grid gap-6 lg:grid-cols-2",
+                    "children": [
+                      {
+                        "el": "div",
+                        "class": "grid content-start gap-4 rounded-3xl border border-border bg-card p-6",
+                        "children": [
+                          {
+                            "el": "p",
+                            "text": "Simple",
+                            "class": "text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground"
+                          },
+                          {
+                            "el": "rail",
+                            "variant": "chips",
+                            "children": [
+                              {
+                                "el": "each",
+                                "as": "p",
+                                "source": {
+                                  "entity": "Place",
+                                  "public": true,
+                                  "limit": 8
+                                },
+                                "children": [
+                                  {
+                                    "el": "a",
+                                    "to": {
+                                      "page": "place",
+                                      "params": {
+                                        "slug": "$p.slug"
+                                      }
+                                    },
+                                    "class": "inline-flex rounded-full border border-border px-4 py-2 text-sm text-foreground outline-none transition-colors hover:border-foreground focus-visible:ring-2 focus-visible:ring-ring",
+                                    "children": [
+                                      {
+                                        "el": "span",
+                                        "text": "{$p.title}"
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ],
+                            "label": "Places"
+                          }
+                        ]
+                      },
+                      {
+                        "el": "div",
+                        "class": "grid content-start gap-4 rounded-3xl border border-border bg-card p-6",
+                        "children": [
+                          {
+                            "el": "p",
+                            "text": "Professional",
+                            "class": "text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground"
+                          },
+                          {
+                            "el": "rail",
+                            "title": "Guest favourites",
+                            "action": {
+                              "label": "Show all",
+                              "to": "places"
+                            },
+                            "dots": true,
+                            "children": [
+                              {
+                                "el": "each",
+                                "as": "x",
+                                "source": {
+                                  "entity": "Place",
+                                  "public": true,
+                                  "limit": 8
+                                },
+                                "children": [
+                                  {
+                                    "el": "div",
+                                    "class": "w-60",
+                                    "children": [
+                                      {
+                                        "el": "use",
+                                        "view": "placeCard",
+                                        "with": {
+                                          "p": "$x"
+                                        }
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "el": "section",
+                "class": "grid gap-5 border-t border-border py-12 first:border-t-0",
+                "children": [
+                  {
+                    "el": "div",
+                    "class": "grid gap-1",
+                    "children": [
+                      {
+                        "el": "h2",
+                        "text": "Dialog",
+                        "class": "ds-display text-2xl font-semibold text-foreground"
+                      },
+                      {
+                        "el": "p",
+                        "text": "A modal, a side sheet, a bottom sheet or full screen, opened by your own trigger.",
+                        "class": "max-w-2xl text-sm text-muted-foreground"
+                      }
+                    ]
+                  },
+                  {
+                    "el": "div",
+                    "class": "grid gap-6 lg:grid-cols-2",
+                    "children": [
+                      {
+                        "el": "div",
+                        "class": "grid content-start gap-4 rounded-3xl border border-border bg-card p-6",
+                        "children": [
+                          {
+                            "el": "p",
+                            "text": "Simple",
+                            "class": "text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground"
+                          },
+                          {
+                            "el": "dialog",
+                            "title": "What this place offers",
+                            "class": "rounded-xl border border-foreground px-5 py-2.5 text-sm font-semibold text-foreground",
+                            "trigger": [
+                              "Show all amenities"
+                            ],
+                            "children": [
+                              {
+                                "el": "ul",
+                                "class": "grid gap-3 text-sm text-foreground",
+                                "children": [
+                                  {
+                                    "el": "li",
+                                    "class": "flex items-center gap-3",
+                                    "children": [
+                                      {
+                                        "el": "icon",
+                                        "icon": "Wifi",
+                                        "class": "size-5"
+                                      },
+                                      "Fast wifi"
+                                    ]
+                                  },
+                                  {
+                                    "el": "li",
+                                    "class": "flex items-center gap-3",
+                                    "children": [
+                                      {
+                                        "el": "icon",
+                                        "icon": "Utensils",
+                                        "class": "size-5"
+                                      },
+                                      "Kitchen"
+                                    ]
+                                  },
+                                  {
+                                    "el": "li",
+                                    "class": "flex items-center gap-3",
+                                    "children": [
+                                      {
+                                        "el": "icon",
+                                        "icon": "Waves",
+                                        "class": "size-5"
+                                      },
+                                      "Pool"
+                                    ]
+                                  },
+                                  {
+                                    "el": "li",
+                                    "class": "flex items-center gap-3",
+                                    "children": [
+                                      {
+                                        "el": "icon",
+                                        "icon": "Car",
+                                        "class": "size-5"
+                                      },
+                                      "Free parking"
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "el": "div",
+                        "class": "grid content-start gap-4 rounded-3xl border border-border bg-card p-6",
+                        "children": [
+                          {
+                            "el": "p",
+                            "text": "Professional",
+                            "class": "text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground"
+                          },
+                          {
+                            "el": "div",
+                            "class": "flex flex-wrap gap-3",
+                            "children": [
+                              {
+                                "el": "dialog",
+                                "variant": "sheet",
+                                "title": "Filters",
+                                "description": "A side sheet keeps the page in view.",
+                                "class": "rounded-full bg-foreground px-5 py-2.5 text-sm font-semibold text-background",
+                                "trigger": [
+                                  "Side sheet"
+                                ],
+                                "children": [
+                                  {
+                                    "el": "p",
+                                    "text": "Anything can go here — forms, lists, kit elements.",
+                                    "class": "text-sm text-muted-foreground"
+                                  }
+                                ]
+                              },
+                              {
+                                "el": "dialog",
+                                "variant": "bottom",
+                                "title": "Share this place",
+                                "class": "rounded-full border border-border px-5 py-2.5 text-sm font-semibold text-foreground",
+                                "trigger": [
+                                  "Bottom sheet"
+                                ],
+                                "children": [
+                                  {
+                                    "el": "p",
+                                    "text": "A bottom sheet suits phones.",
+                                    "class": "text-sm text-muted-foreground"
+                                  }
+                                ]
+                              },
+                              {
+                                "el": "dialog",
+                                "variant": "fullscreen",
+                                "title": "Full screen",
+                                "class": "rounded-full border border-border px-5 py-2.5 text-sm font-semibold text-foreground",
+                                "trigger": [
+                                  "Full screen"
+                                ],
+                                "children": [
+                                  {
+                                    "el": "p",
+                                    "text": "For tours, maps and long forms.",
+                                    "class": "text-sm text-muted-foreground"
+                                  }
+                                ],
+                                "footer": [
+                                  {
+                                    "el": "p",
+                                    "text": "A sticky footer for actions.",
+                                    "class": "text-sm text-muted-foreground"
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "inputs",
+        "surface": "site",
+        "path": "/inputs",
+        "title": "Inputs",
+        "view": [
+          {
+            "el": "header",
+            "class": "mx-auto w-full max-w-6xl px-4 sm:px-6 grid gap-3 pb-4 pt-12",
+            "children": [
+              {
+                "el": "p",
+                "text": "Inputs",
+                "class": "text-xs font-semibold uppercase tracking-[0.2em] text-primary"
+              },
+              {
+                "el": "h1",
+                "text": "Take values, nicely",
+                "class": "ds-display text-4xl font-semibold tracking-tight text-foreground sm:text-5xl"
+              },
+              {
+                "el": "p",
+                "text": "Every input binds to a form's action. Sign in as Ava to send them.",
+                "class": "max-w-2xl text-base text-muted-foreground"
+              }
+            ]
+          },
+          {
+            "el": "div",
+            "class": "mx-auto w-full max-w-6xl px-4 sm:px-6",
+            "children": [
+              {
+                "el": "form",
+                "action": {
+                  "procedure": "tryInputs"
+                },
+                "roles": "MEMBER",
+                "initial": {
+                  "adults": 2,
+                  "stars": 4,
+                  "latE6": 38713900,
+                  "lngE6": -9139400
+                },
+                "class": "grid",
+                "children": [
+                  {
+                    "el": "section",
+                    "class": "grid gap-5 border-t border-border py-12 first:border-t-0",
+                    "children": [
+                      {
+                        "el": "div",
+                        "class": "grid gap-1",
+                        "children": [
+                          {
+                            "el": "h2",
+                            "text": "Counter",
+                            "class": "ds-display text-2xl font-semibold text-foreground"
+                          },
+                          {
+                            "el": "p",
+                            "text": "Steppers that share a cap. The professional tier groups them in a popover with a summary.",
+                            "class": "max-w-2xl text-sm text-muted-foreground"
+                          }
+                        ]
+                      },
+                      {
+                        "el": "div",
+                        "class": "grid gap-6 lg:grid-cols-2",
+                        "children": [
+                          {
+                            "el": "div",
+                            "class": "grid content-start gap-4 rounded-3xl border border-border bg-card p-6",
+                            "children": [
+                              {
+                                "el": "p",
+                                "text": "Simple",
+                                "class": "text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground"
+                              },
+                              {
+                                "el": "counter",
+                                "rows": [
+                                  {
+                                    "name": "adults",
+                                    "label": "Guests",
+                                    "min": 1,
+                                    "max": 8
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "el": "div",
+                            "class": "grid content-start gap-4 rounded-3xl border border-border bg-card p-6",
+                            "children": [
+                              {
+                                "el": "p",
+                                "text": "Professional",
+                                "class": "text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground"
+                              },
+                              {
+                                "el": "counter",
+                                "variant": "popover",
+                                "max": 6,
+                                "rows": [
+                                  {
+                                    "name": "adults",
+                                    "label": "Adults",
+                                    "hint": "Ages 13 or above",
+                                    "min": 1
+                                  },
+                                  {
+                                    "name": "children",
+                                    "label": "Children",
+                                    "hint": "Ages 2–12"
+                                  },
+                                  {
+                                    "name": "infants",
+                                    "label": "Infants",
+                                    "hint": "Under 2",
+                                    "counts": false,
+                                    "max": 4
+                                  },
+                                  {
+                                    "name": "pets",
+                                    "label": "Pets",
+                                    "counts": false,
+                                    "max": 3
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "el": "section",
+                    "class": "grid gap-5 border-t border-border py-12 first:border-t-0",
+                    "children": [
+                      {
+                        "el": "div",
+                        "class": "grid gap-1",
+                        "children": [
+                          {
+                            "el": "h2",
+                            "text": "Rating input",
+                            "class": "ds-display text-2xl font-semibold text-foreground"
+                          },
+                          {
+                            "el": "p",
+                            "text": "Stars that take a score, with a word for each.",
+                            "class": "max-w-2xl text-sm text-muted-foreground"
+                          }
+                        ]
+                      },
+                      {
+                        "el": "div",
+                        "class": "grid gap-6 lg:grid-cols-2",
+                        "children": [
+                          {
+                            "el": "div",
+                            "class": "grid content-start gap-4 rounded-3xl border border-border bg-card p-6",
+                            "children": [
+                              {
+                                "el": "p",
+                                "text": "Simple",
+                                "class": "text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground"
+                              },
+                              {
+                                "el": "rating",
+                                "name": "stars"
+                              }
+                            ]
+                          },
+                          {
+                            "el": "div",
+                            "class": "grid content-start gap-4 rounded-3xl border border-border bg-card p-6",
+                            "children": [
+                              {
+                                "el": "p",
+                                "text": "Professional",
+                                "class": "text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground"
+                              },
+                              {
+                                "el": "rating",
+                                "name": "stars",
+                                "size": "lg",
+                                "labels": [
+                                  "Terrible",
+                                  "Poor",
+                                  "Okay",
+                                  "Good",
+                                  "Spotless"
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "el": "section",
+                    "class": "grid gap-5 border-t border-border py-12 first:border-t-0",
+                    "children": [
+                      {
+                        "el": "div",
+                        "class": "grid gap-1",
+                        "children": [
+                          {
+                            "el": "h2",
+                            "text": "Range",
+                            "class": "ds-display text-2xl font-semibold text-foreground"
+                          },
+                          {
+                            "el": "p",
+                            "text": "A two-handle slider with typed inputs; the professional tier draws the data as a histogram.",
+                            "class": "max-w-2xl text-sm text-muted-foreground"
+                          }
+                        ]
+                      },
+                      {
+                        "el": "div",
+                        "class": "grid gap-6 lg:grid-cols-2",
+                        "children": [
+                          {
+                            "el": "div",
+                            "class": "grid content-start gap-4 rounded-3xl border border-border bg-card p-6",
+                            "children": [
+                              {
+                                "el": "p",
+                                "text": "Simple",
+                                "class": "text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground"
+                              },
+                              {
+                                "el": "range",
+                                "min": "minPrice",
+                                "max": "maxPrice",
+                                "bounds": [
+                                  0,
+                                  60000
+                                ],
+                                "step": 500,
+                                "format": "money"
+                              }
+                            ]
+                          },
+                          {
+                            "el": "div",
+                            "class": "grid content-start gap-4 rounded-3xl border border-border bg-card p-6",
+                            "children": [
+                              {
+                                "el": "p",
+                                "text": "Professional",
+                                "class": "text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground"
+                              },
+                              {
+                                "el": "range",
+                                "min": "minPrice",
+                                "max": "maxPrice",
+                                "bounds": [
+                                  0,
+                                  60000
+                                ],
+                                "step": 500,
+                                "format": "money",
+                                "histogram": {
+                                  "entity": "Place",
+                                  "public": true,
+                                  "limit": 100
+                                },
+                                "field": "nightlyCents"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "el": "section",
+                    "class": "grid gap-5 border-t border-border py-12 first:border-t-0",
+                    "children": [
+                      {
+                        "el": "div",
+                        "class": "grid gap-1",
+                        "children": [
+                          {
+                            "el": "h2",
+                            "text": "Calendar",
+                            "class": "ds-display text-2xl font-semibold text-foreground"
+                          },
+                          {
+                            "el": "p",
+                            "text": "One date, or a stay. The professional tier shows two months, presets and a nights summary in a popover.",
+                            "class": "max-w-2xl text-sm text-muted-foreground"
+                          }
+                        ]
+                      },
+                      {
+                        "el": "div",
+                        "class": "grid gap-6 lg:grid-cols-2",
+                        "children": [
+                          {
+                            "el": "div",
+                            "class": "grid content-start gap-4 rounded-3xl border border-border bg-card p-6",
+                            "children": [
+                              {
+                                "el": "p",
+                                "text": "Simple",
+                                "class": "text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground"
+                              },
+                              {
+                                "el": "calendar",
+                                "name": "day"
+                              }
+                            ]
+                          },
+                          {
+                            "el": "div",
+                            "class": "grid content-start gap-4 rounded-3xl border border-border bg-card p-6",
+                            "children": [
+                              {
+                                "el": "p",
+                                "text": "Professional",
+                                "class": "text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground"
+                              },
+                              {
+                                "el": "calendar",
+                                "mode": "range",
+                                "from": "checkIn",
+                                "to": "checkOut",
+                                "months": 2,
+                                "presets": true,
+                                "variant": "popover"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "el": "section",
+                    "class": "grid gap-5 border-t border-border py-12 first:border-t-0",
+                    "children": [
+                      {
+                        "el": "div",
+                        "class": "grid gap-1",
+                        "children": [
+                          {
+                            "el": "h2",
+                            "text": "Combobox",
+                            "class": "ds-display text-2xl font-semibold text-foreground"
+                          },
+                          {
+                            "el": "p",
+                            "text": "Suggestions as you type: fixed options, or the cities in the data with recent searches.",
+                            "class": "max-w-2xl text-sm text-muted-foreground"
+                          }
+                        ]
+                      },
+                      {
+                        "el": "div",
+                        "class": "grid gap-6 lg:grid-cols-2",
+                        "children": [
+                          {
+                            "el": "div",
+                            "class": "grid content-start gap-4 rounded-3xl border border-border bg-card p-6",
+                            "children": [
+                              {
+                                "el": "p",
+                                "text": "Simple",
+                                "class": "text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground"
+                              },
+                              {
+                                "el": "combobox",
+                                "name": "city",
+                                "options": [
+                                  {
+                                    "value": "Lisbon",
+                                    "label": "Lisbon"
+                                  },
+                                  {
+                                    "value": "Banff",
+                                    "label": "Banff"
+                                  },
+                                  {
+                                    "value": "Tulum",
+                                    "label": "Tulum"
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "el": "div",
+                            "class": "grid content-start gap-4 rounded-3xl border border-border bg-card p-6",
+                            "children": [
+                              {
+                                "el": "p",
+                                "text": "Professional",
+                                "class": "text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground"
+                              },
+                              {
+                                "el": "combobox",
+                                "name": "city",
+                                "source": {
+                                  "entity": "Place",
+                                  "public": true,
+                                  "limit": 100
+                                },
+                                "field": "city",
+                                "hint": "country",
+                                "icon": "MapPin",
+                                "recent": true,
+                                "placeholder": "Search destinations"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "el": "section",
+                    "class": "grid gap-5 border-t border-border py-12 first:border-t-0",
+                    "children": [
+                      {
+                        "el": "div",
+                        "class": "grid gap-1",
+                        "children": [
+                          {
+                            "el": "h2",
+                            "text": "Map: pick a spot",
+                            "class": "ds-display text-2xl font-semibold text-foreground"
+                          },
+                          {
+                            "el": "p",
+                            "text": "The pin stays in the middle while the map moves under it (drag, or the arrow keys); the middle is the value. Pick a city in the combobox above and the pin starts there.",
+                            "class": "max-w-2xl text-sm text-muted-foreground"
+                          }
+                        ]
+                      },
+                      {
+                        "el": "div",
+                        "class": "grid content-start gap-4 rounded-3xl border border-border bg-card p-6",
+                        "children": [
+                          {
+                            "el": "p",
+                            "text": "Professional",
+                            "class": "text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground"
+                          },
+                          {
+                            "el": "map",
+                            "scale": 1000000,
+                            "zoom": 13,
+                            "height": "h-80",
+                            "pick": {
+                              "lat": "latE6",
+                              "lng": "lngE6",
+                              "by": "$form.city",
+                              "starts": [
+                                {
+                                  "value": "Lisbon",
+                                  "lat": 38.7139,
+                                  "lng": -9.1394
+                                },
+                                {
+                                  "value": "Banff",
+                                  "lat": 51.1784,
+                                  "lng": -115.5708
+                                },
+                                {
+                                  "value": "Tulum",
+                                  "lat": 20.2114,
+                                  "lng": -87.4654
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "el": "p",
+                            "text": "Latitude {$form.latE6} · longitude {$form.lngE6} (millionths of a degree)",
+                            "class": "text-xs tabular-nums text-muted-foreground"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "el": "div",
+                    "class": "flex items-center justify-between gap-4 border-t border-border py-8",
+                    "children": [
+                      {
+                        "el": "error",
+                        "class": "text-sm text-danger"
+                      },
+                      {
+                        "el": "button",
+                        "action": "submit",
+                        "pendingText": "Sending…",
+                        "text": "Send these values",
+                        "class": "rounded-full bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "el": "div",
+                "class": "rounded-3xl border border-dashed border-border p-6 text-sm text-muted-foreground",
+                "children": [
+                  "The inputs need a signed-in member. ",
+                  {
+                    "el": "a",
+                    "to": {
+                      "page": "login",
+                      "next": true
+                    },
+                    "class": "font-semibold text-foreground underline",
+                    "text": "Sign in as Ava"
+                  },
+                  " to try them."
+                ],
+                "when": "signedOut"
+              },
+              {
+                "el": "section",
+                "class": "grid gap-5 border-t border-border py-12 first:border-t-0",
+                "children": [
+                  {
+                    "el": "div",
+                    "class": "grid gap-1",
+                    "children": [
+                      {
+                        "el": "h2",
+                        "text": "Search bar",
+                        "class": "ds-display text-2xl font-semibold text-foreground"
+                      },
+                      {
+                        "el": "p",
+                        "text": "Where, when and who in one bar, writing the search page's query. Compact for headers, stacked for side panels.",
+                        "class": "max-w-2xl text-sm text-muted-foreground"
+                      }
+                    ]
+                  },
+                  {
+                    "el": "div",
+                    "class": "grid gap-6 lg:grid-cols-2",
+                    "children": [
+                      {
+                        "el": "div",
+                        "class": "grid content-start gap-4 rounded-3xl border border-border bg-card p-6",
+                        "children": [
+                          {
+                            "el": "p",
+                            "text": "Simple",
+                            "class": "text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground"
+                          },
+                          {
+                            "el": "searchBar",
+                            "page": "places",
+                            "variant": "compact",
+                            "where": {
+                              "param": "where"
+                            },
+                            "dates": {
+                              "from": "checkIn",
+                              "to": "checkOut"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "el": "div",
+                        "class": "grid content-start gap-4 rounded-3xl border border-border bg-card p-6",
+                        "children": [
+                          {
+                            "el": "p",
+                            "text": "Professional",
+                            "class": "text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground"
+                          },
+                          {
+                            "el": "searchBar",
+                            "page": "places",
+                            "variant": "stacked",
+                            "where": {
+                              "param": "where",
+                              "source": {
+                                "entity": "Place",
+                                "public": true,
+                                "limit": 50
+                              },
+                              "field": "city",
+                              "hint": "country"
+                            },
+                            "dates": {
+                              "from": "checkIn",
+                              "to": "checkOut"
+                            },
+                            "guests": {
+                              "param": "guests",
+                              "rows": [
+                                {
+                                  "param": "adults",
+                                  "label": "Adults",
+                                  "min": 1
+                                },
+                                {
+                                  "param": "children",
+                                  "label": "Children"
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "el": "section",
+                "class": "grid gap-5 border-t border-border py-12 first:border-t-0",
+                "children": [
+                  {
+                    "el": "div",
+                    "class": "grid gap-1",
+                    "children": [
+                      {
+                        "el": "h2",
+                        "text": "Filters",
+                        "class": "ds-display text-2xl font-semibold text-foreground"
+                      },
+                      {
+                        "el": "p",
+                        "text": "The filters of a list page: chips and switches; the professional tier adds a price histogram, segmented choices and a live count.",
+                        "class": "max-w-2xl text-sm text-muted-foreground"
+                      }
+                    ]
+                  },
+                  {
+                    "el": "div",
+                    "class": "grid gap-6 lg:grid-cols-2",
+                    "children": [
+                      {
+                        "el": "div",
+                        "class": "grid content-start gap-4 rounded-3xl border border-border bg-card p-6",
+                        "children": [
+                          {
+                            "el": "p",
+                            "text": "Simple",
+                            "class": "text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground"
+                          },
+                          {
+                            "el": "filters",
+                            "page": "places",
+                            "variant": "inline",
+                            "sections": [
+                              {
+                                "kind": "chips",
+                                "title": "Amenities",
+                                "params": [
+                                  {
+                                    "param": "wifi",
+                                    "label": "Wifi",
+                                    "icon": "Wifi"
+                                  },
+                                  {
+                                    "param": "pool",
+                                    "label": "Pool",
+                                    "icon": "Waves"
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "el": "div",
+                        "class": "grid content-start gap-4 rounded-3xl border border-border bg-card p-6",
+                        "children": [
+                          {
+                            "el": "p",
+                            "text": "Professional",
+                            "class": "text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground"
+                          },
+                          {
+                            "el": "filters",
+                            "page": "places",
+                            "count": {
+                              "entity": "Place",
+                              "public": true
+                            },
+                            "sections": [
+                              {
+                                "kind": "range",
+                                "title": "Price range",
+                                "hint": "Nightly prices before fees",
+                                "min": "minPrice",
+                                "max": "maxPrice",
+                                "bounds": [
+                                  0,
+                                  60000
+                                ],
+                                "step": 500,
+                                "histogram": {
+                                  "entity": "Place",
+                                  "public": true,
+                                  "limit": 100
+                                },
+                                "field": "nightlyCents"
+                              },
+                              {
+                                "kind": "choice",
+                                "title": "Type of place",
+                                "param": "type"
+                              },
+                              {
+                                "kind": "counters",
+                                "title": "Rooms",
+                                "params": [
+                                  {
+                                    "param": "rooms",
+                                    "label": "Bedrooms"
+                                  }
+                                ]
+                              },
+                              {
+                                "kind": "chips",
+                                "title": "Amenities",
+                                "params": [
+                                  {
+                                    "param": "wifi",
+                                    "label": "Wifi",
+                                    "icon": "Wifi"
+                                  },
+                                  {
+                                    "param": "pool",
+                                    "label": "Pool",
+                                    "icon": "Waves"
+                                  },
+                                  {
+                                    "param": "kitchen",
+                                    "label": "Kitchen",
+                                    "icon": "Utensils"
+                                  },
+                                  {
+                                    "param": "workspace",
+                                    "label": "Workspace",
+                                    "icon": "Laptop"
+                                  }
+                                ]
+                              },
+                              {
+                                "kind": "switches",
+                                "title": "Booking options",
+                                "params": [
+                                  {
+                                    "param": "instantBook",
+                                    "label": "Instant Book",
+                                    "icon": "Zap"
+                                  },
+                                  {
+                                    "param": "petsAllowed",
+                                    "label": "Pets allowed",
+                                    "icon": "PawPrint"
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "places",
+        "surface": "site",
+        "path": "/places",
+        "title": "Search & map",
+        "query": {
+          "where": "string",
+          "checkIn": "date",
+          "checkOut": "date",
+          "guests": "int",
+          "adults": "int",
+          "children": "int",
+          "minPrice": "money",
+          "maxPrice": "money",
+          "type": {
+            "of": "Place.kind",
+            "multiple": true
+          },
+          "rooms": "int",
+          "wifi": "boolean",
+          "pool": "boolean",
+          "kitchen": "boolean",
+          "workspace": "boolean",
+          "instantBook": "boolean",
+          "petsAllowed": "boolean",
+          "south": "int",
+          "north": "int",
+          "west": "int",
+          "east": "int",
+          "page": "int"
+        },
+        "view": [
+          {
+            "el": "div",
+            "class": "sticky top-16 z-30 border-b border-border bg-background/95 backdrop-blur",
+            "children": [
+              {
+                "el": "div",
+                "class": "mx-auto w-full max-w-6xl px-4 sm:px-6 flex flex-wrap items-center gap-3 py-3",
+                "children": [
+                  {
+                    "el": "searchBar",
+                    "page": "places",
+                    "variant": "compact",
+                    "where": {
+                      "param": "where",
+                      "source": {
+                        "entity": "Place",
+                        "public": true,
+                        "limit": 50
+                      },
+                      "field": "city",
+                      "hint": "country"
+                    },
+                    "dates": {
+                      "from": "checkIn",
+                      "to": "checkOut"
+                    },
+                    "guests": {
+                      "param": "guests",
+                      "rows": [
+                        {
+                          "param": "adults",
+                          "label": "Adults",
+                          "min": 1
+                        },
+                        {
+                          "param": "children",
+                          "label": "Children"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "el": "div",
+                    "class": "ms-auto",
+                    "children": [
+                      {
+                        "el": "filters",
+                        "page": "places",
+                        "count": {
+                          "entity": "Place",
+                          "public": true,
+                          "query": {
+                            "q": "$query.where",
+                            "checkIn": "$query.checkIn",
+                            "checkOut": "$query.checkOut",
+                            "guests": "$query.guests",
+                            "minPrice": "$query.minPrice",
+                            "maxPrice": "$query.maxPrice",
+                            "type": "$query.type",
+                            "rooms": "$query.rooms",
+                            "wifi": "$query.wifi",
+                            "pool": "$query.pool",
+                            "kitchen": "$query.kitchen",
+                            "workspace": "$query.workspace",
+                            "instantBook": "$query.instantBook",
+                            "petsAllowed": "$query.petsAllowed",
+                            "south": "$query.south",
+                            "north": "$query.north",
+                            "west": "$query.west",
+                            "east": "$query.east"
+                          }
+                        },
+                        "sections": [
+                          {
+                            "kind": "range",
+                            "title": "Price range",
+                            "min": "minPrice",
+                            "max": "maxPrice",
+                            "bounds": [
+                              0,
+                              60000
+                            ],
+                            "step": 500,
+                            "histogram": {
+                              "entity": "Place",
+                              "public": true,
+                              "limit": 100
+                            },
+                            "field": "nightlyCents"
+                          },
+                          {
+                            "kind": "choice",
+                            "title": "Type of place",
+                            "param": "type"
+                          },
+                          {
+                            "kind": "counters",
+                            "title": "Rooms",
+                            "params": [
+                              {
+                                "param": "rooms",
+                                "label": "Bedrooms"
+                              }
+                            ]
+                          },
+                          {
+                            "kind": "chips",
+                            "title": "Amenities",
+                            "params": [
+                              {
+                                "param": "wifi",
+                                "label": "Wifi",
+                                "icon": "Wifi"
+                              },
+                              {
+                                "param": "pool",
+                                "label": "Pool",
+                                "icon": "Waves"
+                              },
+                              {
+                                "param": "kitchen",
+                                "label": "Kitchen",
+                                "icon": "Utensils"
+                              },
+                              {
+                                "param": "workspace",
+                                "label": "Workspace",
+                                "icon": "Laptop"
+                              }
+                            ]
+                          },
+                          {
+                            "kind": "switches",
+                            "title": "Booking options",
+                            "params": [
+                              {
+                                "param": "instantBook",
+                                "label": "Instant Book",
+                                "icon": "Zap"
+                              },
+                              {
+                                "param": "petsAllowed",
+                                "label": "Pets allowed",
+                                "icon": "PawPrint"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "el": "div",
+            "class": "mx-auto grid w-full max-w-[1600px] gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]",
+            "children": [
+              {
+                "el": "div",
+                "class": "grid content-start gap-6",
+                "children": [
+                  {
+                    "el": "p",
+                    "class": "text-sm text-foreground",
+                    "children": [
+                      {
+                        "el": "stat",
+                        "source": {
+                          "entity": "Place",
+                          "public": true,
+                          "query": {
+                            "q": "$query.where",
+                            "checkIn": "$query.checkIn",
+                            "checkOut": "$query.checkOut",
+                            "guests": "$query.guests",
+                            "minPrice": "$query.minPrice",
+                            "maxPrice": "$query.maxPrice",
+                            "type": "$query.type",
+                            "rooms": "$query.rooms",
+                            "wifi": "$query.wifi",
+                            "pool": "$query.pool",
+                            "kitchen": "$query.kitchen",
+                            "workspace": "$query.workspace",
+                            "instantBook": "$query.instantBook",
+                            "petsAllowed": "$query.petsAllowed",
+                            "south": "$query.south",
+                            "north": "$query.north",
+                            "west": "$query.west",
+                            "east": "$query.east"
+                          }
+                        },
+                        "class": "font-semibold"
+                      },
+                      " places"
+                    ]
+                  },
+                  {
+                    "el": "each",
+                    "as": "x",
+                    "tag": "div",
+                    "class": "grid gap-x-6 gap-y-10 sm:grid-cols-2 xl:grid-cols-3",
+                    "source": {
+                      "entity": "Place",
+                      "public": true,
+                      "limit": 12,
+                      "sort": "ratingX100:desc",
+                      "query": {
+                        "q": "$query.where",
+                        "checkIn": "$query.checkIn",
+                        "checkOut": "$query.checkOut",
+                        "guests": "$query.guests",
+                        "minPrice": "$query.minPrice",
+                        "maxPrice": "$query.maxPrice",
+                        "type": "$query.type",
+                        "rooms": "$query.rooms",
+                        "wifi": "$query.wifi",
+                        "pool": "$query.pool",
+                        "kitchen": "$query.kitchen",
+                        "workspace": "$query.workspace",
+                        "instantBook": "$query.instantBook",
+                        "petsAllowed": "$query.petsAllowed",
+                        "south": "$query.south",
+                        "north": "$query.north",
+                        "west": "$query.west",
+                        "east": "$query.east",
+                        "page": "$query.page"
+                      }
+                    },
+                    "empty": [
+                      {
+                        "el": "div",
+                        "class": "col-span-full grid justify-items-center gap-3 rounded-3xl border border-dashed border-border px-6 py-16 text-center",
+                        "children": [
+                          {
+                            "el": "icon",
+                            "icon": "SearchX",
+                            "class": "size-8 text-muted-foreground"
+                          },
+                          {
+                            "el": "p",
+                            "text": "No exact matches",
+                            "class": "text-lg font-semibold text-foreground"
+                          },
+                          {
+                            "el": "p",
+                            "text": "Try changing or removing some of your filters, or moving the map.",
+                            "class": "text-sm text-muted-foreground"
+                          }
+                        ]
+                      }
+                    ],
+                    "children": [
+                      {
+                        "el": "use",
+                        "view": "placeCard",
+                        "with": {
+                          "p": "$x"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "el": "pagination",
+                    "source": {
+                      "entity": "Place",
+                      "public": true,
+                      "sort": "ratingX100:desc",
+                      "query": {
+                        "q": "$query.where",
+                        "checkIn": "$query.checkIn",
+                        "checkOut": "$query.checkOut",
+                        "guests": "$query.guests",
+                        "minPrice": "$query.minPrice",
+                        "maxPrice": "$query.maxPrice",
+                        "type": "$query.type",
+                        "rooms": "$query.rooms",
+                        "wifi": "$query.wifi",
+                        "pool": "$query.pool",
+                        "kitchen": "$query.kitchen",
+                        "workspace": "$query.workspace",
+                        "instantBook": "$query.instantBook",
+                        "petsAllowed": "$query.petsAllowed",
+                        "south": "$query.south",
+                        "north": "$query.north",
+                        "west": "$query.west",
+                        "east": "$query.east"
+                      }
+                    },
+                    "pageSize": 12
+                  }
+                ]
+              },
+              {
+                "el": "div",
+                "class": "hidden lg:block",
+                "children": [
+                  {
+                    "el": "div",
+                    "class": "sticky top-36",
+                    "children": [
+                      {
+                        "el": "map",
+                        "source": {
+                          "entity": "Place",
+                          "public": true,
+                          "limit": 60,
+                          "query": {
+                            "q": "$query.where",
+                            "checkIn": "$query.checkIn",
+                            "checkOut": "$query.checkOut",
+                            "guests": "$query.guests",
+                            "minPrice": "$query.minPrice",
+                            "maxPrice": "$query.maxPrice",
+                            "type": "$query.type",
+                            "rooms": "$query.rooms",
+                            "wifi": "$query.wifi",
+                            "pool": "$query.pool",
+                            "kitchen": "$query.kitchen",
+                            "workspace": "$query.workspace",
+                            "instantBook": "$query.instantBook",
+                            "petsAllowed": "$query.petsAllowed",
+                            "south": "$query.south",
+                            "north": "$query.north",
+                            "west": "$query.west",
+                            "east": "$query.east"
+                          }
+                        },
+                        "lat": "latE6",
+                        "lng": "lngE6",
+                        "scale": 1000000,
+                        "as": "p",
+                        "label": "{money:$p.nightlyCents}",
+                        "title": "{$p.title}",
+                        "subtitle": "{$p.city}, {$p.country}",
+                        "image": "$p.coverUrl",
+                        "to": {
+                          "page": "place",
+                          "params": {
+                            "slug": "$p.slug"
+                          }
+                        },
+                        "bounds": {
+                          "minLat": "south",
+                          "maxLat": "north",
+                          "minLng": "west",
+                          "maxLng": "east"
+                        },
+                        "cluster": true,
+                        "height": "h-[calc(100svh-11rem)]"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "place",
+        "surface": "site",
+        "path": "/places/[slug]",
+        "title": "{$page.place.title}",
+        "query": {
+          "checkIn": "date",
+          "checkOut": "date",
+          "adults": "int"
+        },
+        "load": {
+          "place": {
+            "entity": "Place",
+            "source": "public",
+            "by": {
+              "slug": "$param.slug"
+            }
+          }
+        },
+        "view": [
+          {
+            "el": "div",
+            "class": "mx-auto w-full max-w-6xl px-4 sm:px-6 grid gap-6 pt-8",
+            "children": [
+              {
+                "el": "div",
+                "class": "flex flex-wrap items-end justify-between gap-4",
+                "children": [
+                  {
+                    "el": "h1",
+                    "text": "{$page.place.title}",
+                    "class": "ds-display text-3xl font-semibold tracking-tight text-foreground sm:text-4xl"
+                  },
+                  {
+                    "el": "div",
+                    "class": "flex items-center gap-2",
+                    "children": [
+                      {
+                        "el": "toggle",
+                        "entity": "Save",
+                        "field": "place",
+                        "target": "$page.place",
+                        "variant": "pill",
+                        "label": "Save",
+                        "labelOn": "Saved",
+                        "undo": true
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "el": "gallery",
+                "photos": "$page.place.photos",
+                "caption": "caption",
+                "group": "room",
+                "alt": "{$page.place.title}"
+              }
+            ]
+          },
+          {
+            "el": "div",
+            "class": "mx-auto w-full max-w-6xl px-4 sm:px-6 grid gap-16 py-10 lg:grid-cols-[minmax(0,1fr)_24rem]",
+            "children": [
+              {
+                "el": "div",
+                "class": "grid content-start gap-10",
+                "children": [
+                  {
+                    "el": "div",
+                    "class": "grid gap-1 border-b border-border pb-8",
+                    "children": [
+                      {
+                        "el": "h2",
+                        "text": "{$page.place.kind} in {$page.place.city}, {$page.place.country}",
+                        "class": "text-xl font-semibold text-foreground"
+                      },
+                      {
+                        "el": "p",
+                        "text": "{plural:$page.place.maxGuests|# guest|# guests} · {plural:$page.place.bedrooms|# bedroom|# bedrooms}",
+                        "class": "text-foreground"
+                      },
+                      {
+                        "el": "reviewSummary",
+                        "rating": "$page.place.ratingX100",
+                        "count": "$page.place.reviewCount",
+                        "scale": 100,
+                        "variant": "compact"
+                      }
+                    ]
+                  },
+                  {
+                    "el": "div",
+                    "class": "flex items-center gap-4 border-b border-border pb-8",
+                    "children": [
+                      {
+                        "el": "avatar",
+                        "name": "{$page.place.hostName}",
+                        "src": "$page.place.hostAvatarUrl",
+                        "size": "lg",
+                        "badge": {
+                          "when": "$page.place.hostSuperhost",
+                          "label": "Superhost",
+                          "icon": "Award"
+                        }
+                      },
+                      {
+                        "el": "div",
+                        "children": [
+                          {
+                            "el": "p",
+                            "text": "Hosted by {$page.place.hostName}",
+                            "class": "font-semibold text-foreground"
+                          },
+                          {
+                            "el": "p",
+                            "text": "Superhost",
+                            "class": "text-sm text-muted-foreground",
+                            "when": {
+                              "$page.place.hostSuperhost": true
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "el": "p",
+                    "text": "{$page.place.summary}",
+                    "class": "leading-relaxed text-foreground"
+                  },
+                  {
+                    "el": "div",
+                    "class": "grid gap-4 border-t border-border pt-10",
+                    "children": [
+                      {
+                        "el": "h2",
+                        "text": "What this place offers",
+                        "class": "text-xl font-semibold text-foreground"
+                      },
+                      {
+                        "el": "ul",
+                        "class": "grid gap-3 sm:grid-cols-2",
+                        "children": [
+                          {
+                            "el": "li",
+                            "class": "flex items-center gap-3 text-foreground",
+                            "children": [
+                              {
+                                "el": "icon",
+                                "icon": "Wifi",
+                                "class": "size-5"
+                              },
+                              "Wifi"
+                            ],
+                            "when": {
+                              "$page.place.wifi": true
+                            }
+                          },
+                          {
+                            "el": "li",
+                            "class": "flex items-center gap-3 text-foreground",
+                            "children": [
+                              {
+                                "el": "icon",
+                                "icon": "Waves",
+                                "class": "size-5"
+                              },
+                              "Pool"
+                            ],
+                            "when": {
+                              "$page.place.pool": true
+                            }
+                          },
+                          {
+                            "el": "li",
+                            "class": "flex items-center gap-3 text-foreground",
+                            "children": [
+                              {
+                                "el": "icon",
+                                "icon": "Utensils",
+                                "class": "size-5"
+                              },
+                              "Kitchen"
+                            ],
+                            "when": {
+                              "$page.place.kitchen": true
+                            }
+                          },
+                          {
+                            "el": "li",
+                            "class": "flex items-center gap-3 text-foreground",
+                            "children": [
+                              {
+                                "el": "icon",
+                                "icon": "Laptop",
+                                "class": "size-5"
+                              },
+                              "Dedicated workspace"
+                            ],
+                            "when": {
+                              "$page.place.workspace": true
+                            }
+                          },
+                          {
+                            "el": "li",
+                            "class": "flex items-center gap-3 text-foreground",
+                            "children": [
+                              {
+                                "el": "icon",
+                                "icon": "PawPrint",
+                                "class": "size-5"
+                              },
+                              "Pets allowed"
+                            ],
+                            "when": {
+                              "$page.place.petsAllowed": true
+                            }
+                          },
+                          {
+                            "el": "li",
+                            "class": "flex items-center gap-3 text-foreground",
+                            "children": [
+                              {
+                                "el": "icon",
+                                "icon": "Zap",
+                                "class": "size-5"
+                              },
+                              "Instant Book"
+                            ],
+                            "when": {
+                              "$page.place.instantBook": true
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "el": "div",
+                    "class": "grid gap-4 border-t border-border pt-10",
+                    "children": [
+                      {
+                        "el": "h2",
+                        "text": "Availability",
+                        "class": "text-xl font-semibold text-foreground"
+                      },
+                      {
+                        "el": "calendar",
+                        "mode": "range",
+                        "listing": "$page.place",
+                        "months": 2,
+                        "prices": true
+                      }
+                    ]
+                  },
+                  {
+                    "el": "div",
+                    "class": "grid gap-8 border-t border-border pt-10",
+                    "children": [
+                      {
+                        "el": "reviewSummary",
+                        "rating": "$page.place.ratingX100",
+                        "count": "$page.place.reviewCount",
+                        "scale": 100,
+                        "favorite": "$page.place.favorite",
+                        "categories": [
+                          {
+                            "label": "Cleanliness",
+                            "value": "$page.place.cleanlinessX100",
+                            "icon": "Sparkles"
+                          },
+                          {
+                            "label": "Accuracy",
+                            "value": "$page.place.accuracyX100",
+                            "icon": "CircleCheck"
+                          },
+                          {
+                            "label": "Check-in",
+                            "value": "$page.place.checkInX100",
+                            "icon": "Key"
+                          },
+                          {
+                            "label": "Communication",
+                            "value": "$page.place.communicationX100",
+                            "icon": "MessageSquare"
+                          },
+                          {
+                            "label": "Location",
+                            "value": "$page.place.locationX100",
+                            "icon": "MapPin"
+                          },
+                          {
+                            "label": "Value",
+                            "value": "$page.place.valueX100",
+                            "icon": "Tag"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "el": "div",
+                    "class": "grid gap-4 border-t border-border pt-10",
+                    "children": [
+                      {
+                        "el": "h2",
+                        "text": "Where you'll be",
+                        "class": "text-xl font-semibold text-foreground"
+                      },
+                      {
+                        "el": "map",
+                        "points": "$page.place",
+                        "lat": "latE6",
+                        "lng": "lngE6",
+                        "scale": 1000000,
+                        "variant": "dot",
+                        "zoom": 12,
+                        "height": "h-96"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "el": "aside",
+                "class": "lg:sticky lg:top-24 lg:self-start",
+                "children": [
+                  {
+                    "el": "form",
+                    "action": {
+                      "procedure": "book",
+                      "record": "$page.place"
+                    },
+                    "initial": {
+                      "checkIn": "$query.checkIn",
+                      "checkOut": "$query.checkOut",
+                      "adults": 1
+                    },
+                    "onDone": {
+                      "to": "trips",
+                      "toast": "Booked — see you soon."
+                    },
+                    "class": "grid gap-5 rounded-3xl border border-border bg-card p-6 shadow-xl",
+                    "children": [
+                      {
+                        "el": "p",
+                        "class": "text-2xl font-semibold text-foreground",
+                        "children": [
+                          "{money:$page.place.nightlyCents}",
+                          {
+                            "el": "span",
+                            "text": " night",
+                            "class": "text-base font-normal text-muted-foreground"
+                          }
+                        ]
+                      },
+                      {
+                        "el": "calendar",
+                        "mode": "range",
+                        "from": "checkIn",
+                        "to": "checkOut",
+                        "listing": "$page.place",
+                        "variant": "popover",
+                        "months": 2,
+                        "prices": true,
+                        "presets": true
+                      },
+                      {
+                        "el": "counter",
+                        "variant": "popover",
+                        "max": "$page.place.maxGuests",
+                        "rows": [
+                          {
+                            "name": "adults",
+                            "label": "Adults",
+                            "hint": "Ages 13 or above",
+                            "min": 1
+                          },
+                          {
+                            "name": "children",
+                            "label": "Children",
+                            "hint": "Ages 2–12"
+                          }
+                        ]
+                      },
+                      {
+                        "el": "error",
+                        "class": "text-sm text-danger"
+                      },
+                      {
+                        "el": "button",
+                        "action": "submit",
+                        "pendingText": "Booking…",
+                        "text": "Reserve",
+                        "class": "h-12 rounded-xl bg-primary text-base font-semibold text-primary-foreground",
+                        "roles": "MEMBER"
+                      },
+                      {
+                        "el": "a",
+                        "to": {
+                          "page": "login",
+                          "next": true
+                        },
+                        "when": "signedOut",
+                        "class": "inline-flex h-12 items-center justify-center rounded-xl bg-primary text-base font-semibold text-primary-foreground",
+                        "text": "Sign in to reserve"
+                      },
+                      {
+                        "el": "priceSummary",
+                        "listing": "$page.place",
+                        "checkIn": "$form.checkIn",
+                        "checkOut": "$form.checkOut",
+                        "guests": "$form.adults",
+                        "note": "You won’t be charged yet"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "login",
+        "surface": "site",
+        "path": "/sign-in",
+        "title": "Sign in",
+        "view": [
+          {
+            "el": "div",
+            "class": "mx-auto grid w-full max-w-md gap-6 px-4 py-16",
+            "children": [
+              {
+                "el": "h1",
+                "text": "Sign in",
+                "class": "ds-display text-3xl font-semibold text-foreground"
+              },
+              {
+                "el": "form",
+                "action": {
+                  "auth": "signIn"
+                },
+                "class": "grid gap-4",
+                "children": [
+                  {
+                    "el": "label",
+                    "class": "grid gap-1.5 text-sm font-medium text-foreground",
+                    "children": [
+                      "Email",
+                      {
+                        "el": "input",
+                        "name": "email",
+                        "class": "h-11 rounded-xl border border-border bg-card px-4"
+                      }
+                    ]
+                  },
+                  {
+                    "el": "label",
+                    "class": "grid gap-1.5 text-sm font-medium text-foreground",
+                    "children": [
+                      "Password",
+                      {
+                        "el": "input",
+                        "name": "password",
+                        "class": "h-11 rounded-xl border border-border bg-card px-4"
+                      }
+                    ]
+                  },
+                  {
+                    "el": "error",
+                    "class": "text-sm text-danger"
+                  },
+                  {
+                    "el": "button",
+                    "action": "submit",
+                    "text": "Sign in",
+                    "pendingText": "Signing in…",
+                    "class": "h-11 rounded-xl bg-primary font-semibold text-primary-foreground"
+                  }
+                ]
+              },
+              {
+                "el": "div",
+                "class": "grid gap-2",
+                "children": [
+                  {
+                    "el": "p",
+                    "text": "Demo accounts",
+                    "class": "text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+                  },
+                  {
+                    "el": "each",
+                    "as": "a",
+                    "source": "$auth.demoAccounts",
+                    "class": "grid gap-2",
+                    "children": [
+                      {
+                        "el": "button",
+                        "action": {
+                          "signInAs": "$a"
+                        },
+                        "class": "flex items-center justify-between rounded-xl border border-border px-4 py-3 text-start text-sm hover:border-foreground",
+                        "children": [
+                          {
+                            "el": "span",
+                            "text": "{$a.label}",
+                            "class": "font-medium text-foreground"
+                          },
+                          {
+                            "el": "span",
+                            "text": "{$a.description}",
+                            "class": "text-muted-foreground"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "trips",
+        "surface": "member",
+        "path": "/me",
+        "title": "Your stays",
+        "view": [
+          {
+            "el": "header",
+            "class": "mx-auto w-full max-w-6xl px-4 sm:px-6 grid gap-3 pb-4 pt-12",
+            "children": [
+              {
+                "el": "p",
+                "text": "Member",
+                "class": "text-xs font-semibold uppercase tracking-[0.2em] text-primary"
+              },
+              {
+                "el": "h1",
+                "text": "Your stays and saves",
+                "class": "ds-display text-4xl font-semibold tracking-tight text-foreground sm:text-5xl"
+              },
+              {
+                "el": "p",
+                "text": "Stays booked with the calendar, places saved with the heart.",
+                "class": "max-w-2xl text-base text-muted-foreground"
+              }
+            ]
+          },
+          {
+            "el": "div",
+            "class": "mx-auto w-full max-w-6xl px-4 sm:px-6 pb-16",
+            "children": [
+              {
+                "el": "tabs",
+                "variant": "underline",
+                "param": "tab",
+                "tabs": [
+                  {
+                    "id": "stays",
+                    "label": "Stays",
+                    "icon": "Luggage",
+                    "count": {
+                      "entity": "Stay"
+                    },
+                    "children": [
+                      {
+                        "el": "each",
+                        "as": "s",
+                        "class": "grid gap-4 sm:grid-cols-2",
+                        "source": {
+                          "entity": "Stay",
+                          "sort": "checkIn:asc",
+                          "limit": 20
+                        },
+                        "empty": [
+                          {
+                            "el": "p",
+                            "text": "No stays yet — book one from a place page.",
+                            "class": "text-sm text-muted-foreground"
+                          }
+                        ],
+                        "children": [
+                          {
+                            "el": "article",
+                            "class": "grid gap-4 overflow-hidden rounded-3xl border border-border bg-card sm:grid-cols-[10rem_1fr]",
+                            "children": [
+                              {
+                                "el": "img",
+                                "src": "{$s.coverUrl}",
+                                "alt": "{$s.placeTitle}",
+                                "class": "h-40 w-full object-cover sm:h-full"
+                              },
+                              {
+                                "el": "div",
+                                "class": "grid content-start gap-2 p-5",
+                                "children": [
+                                  {
+                                    "el": "p",
+                                    "text": "{$s.number}",
+                                    "class": "text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+                                  },
+                                  {
+                                    "el": "h3",
+                                    "text": "{$s.placeTitle}",
+                                    "class": "text-lg font-semibold text-foreground"
+                                  },
+                                  {
+                                    "el": "p",
+                                    "text": "{date:$s.checkIn} – {date:$s.checkOut} · {plural:$s.nights|# night|# nights}",
+                                    "class": "text-sm text-muted-foreground"
+                                  },
+                                  {
+                                    "el": "priceSummary",
+                                    "record": "$s",
+                                    "variant": "compact"
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "saved",
+                    "label": "Saved",
+                    "icon": "Heart",
+                    "count": {
+                      "entity": "Save"
+                    },
+                    "children": [
+                      {
+                        "el": "each",
+                        "as": "v",
+                        "class": "grid gap-2",
+                        "source": {
+                          "entity": "Save",
+                          "limit": 50
+                        },
+                        "empty": [
+                          {
+                            "el": "p",
+                            "text": "Nothing saved yet — tap a heart on any place.",
+                            "class": "text-sm text-muted-foreground"
+                          }
+                        ],
+                        "children": [
+                          {
+                            "el": "p",
+                            "class": "flex items-center gap-2 text-foreground",
+                            "children": [
+                              {
+                                "el": "icon",
+                                "icon": "Heart",
+                                "class": "size-4 fill-primary text-primary"
+                              },
+                              "{$v.placeTitle}"
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "messages",
+                    "label": "Messages",
+                    "icon": "MessagesSquare",
+                    "children": [
+                      {
+                        "el": "each",
+                        "as": "t",
+                        "class": "grid gap-2",
+                        "source": {
+                          "entity": "Thread",
+                          "limit": 20
+                        },
+                        "children": [
+                          {
+                            "el": "a",
+                            "to": {
+                              "page": "thread",
+                              "params": {
+                                "id": "$t.id"
+                              }
+                            },
+                            "class": "flex items-center justify-between rounded-2xl border border-border bg-card px-5 py-4 hover:border-foreground",
+                            "children": [
+                              {
+                                "el": "span",
+                                "text": "{$t.subject}",
+                                "class": "font-medium text-foreground"
+                              },
+                              {
+                                "el": "span",
+                                "text": "{relative:$t.lastAt}",
+                                "class": "text-sm text-muted-foreground"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "thread",
+        "surface": "member",
+        "path": "/me/messages/[id]",
+        "title": "{$page.thread.subject}",
+        "load": {
+          "thread": {
+            "entity": "Thread",
+            "by": {
+              "id": "$param.id"
+            }
+          }
+        },
+        "view": [
+          {
+            "el": "div",
+            "class": "mx-auto grid h-[calc(100svh-4rem)] w-full max-w-3xl grid-rows-[auto_1fr] gap-4 px-4 py-6 sm:px-6",
+            "children": [
+              {
+                "el": "div",
+                "class": "flex items-center gap-3",
+                "children": [
+                  {
+                    "el": "a",
+                    "to": "trips",
+                    "class": "inline-flex size-9 items-center justify-center rounded-full hover:bg-muted",
+                    "label": "Back",
+                    "children": [
+                      {
+                        "el": "icon",
+                        "icon": "ArrowLeft",
+                        "class": "size-4"
+                      }
+                    ]
+                  },
+                  {
+                    "el": "h1",
+                    "text": "{$page.thread.subject}",
+                    "class": "text-lg font-semibold text-foreground"
+                  }
+                ]
+              },
+              {
+                "el": "thread",
+                "conversation": "$page.thread",
+                "entity": "Note",
+                "field": "thread",
+                "body": "body",
+                "sender": "sender",
+                "time": "sentAt",
+                "mine": {
+                  "MEMBER": "MEMBER"
+                },
+                "system": "SYSTEM",
+                "send": {
+                  "procedure": "post",
+                  "record": "$page.thread"
+                },
+                "quickReplies": {
+                  "entity": "Reply",
+                  "title": "title",
+                  "body": "body"
+                },
+                "live": 6,
+                "class": "min-h-0"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "studio",
+        "surface": "studio",
+        "path": "/studio",
+        "title": "Host calendar",
+        "load": {
+          "place": {
+            "entity": "Place",
+            "by": {
+              "slug": "ridge-cabin"
+            }
+          }
+        },
+        "view": [
+          {
+            "el": "header",
+            "class": "mx-auto w-full max-w-6xl px-4 sm:px-6 grid gap-3 pb-4 pt-12",
+            "children": [
+              {
+                "el": "p",
+                "text": "Studio",
+                "class": "text-xs font-semibold uppercase tracking-[0.2em] text-primary"
+              },
+              {
+                "el": "h1",
+                "text": "The host's calendar",
+                "class": "ds-display text-4xl font-semibold tracking-tight text-foreground sm:text-5xl"
+              },
+              {
+                "el": "p",
+                "text": "Select free nights to block, open or price them. Each booking is a bar across its nights (it names the guest when the stay mapping sets a booking label).",
+                "class": "max-w-2xl text-base text-muted-foreground"
+              }
+            ]
+          },
+          {
+            "el": "div",
+            "class": "mx-auto w-full max-w-6xl px-4 sm:px-6 pb-16",
+            "children": [
+              {
+                "el": "calendar",
+                "mode": "host",
+                "listing": "$page.place",
+                "months": 3,
+                "block": {
+                  "procedure": "blockNights",
+                  "record": "$page.place"
+                },
+                "open": {
+                  "procedure": "openNights",
+                  "record": "$page.place"
+                },
+                "price": {
+                  "procedure": "setNightlyPrice",
+                  "record": "$page.place"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "charts",
+        "surface": "studio",
+        "path": "/studio/charts",
+        "title": "Charts",
+        "view": [
+          {
+            "el": "header",
+            "class": "mx-auto w-full max-w-6xl px-4 sm:px-6 grid gap-3 pb-4 pt-12",
+            "children": [
+              {
+                "el": "p",
+                "text": "Studio",
+                "class": "text-xs font-semibold uppercase tracking-[0.2em] text-primary"
+              },
+              {
+                "el": "h1",
+                "text": "Earnings over time",
+                "class": "ds-display text-4xl font-semibold tracking-tight text-foreground sm:text-5xl"
+              },
+              {
+                "el": "p",
+                "text": "The same rows, by month: columns, an area and a line, each with the year's total and its change.",
+                "class": "max-w-2xl text-base text-muted-foreground"
+              }
+            ]
+          },
+          {
+            "el": "div",
+            "class": "mx-auto w-full max-w-6xl px-4 sm:px-6 grid gap-6 pb-16 lg:grid-cols-2",
+            "children": [
+              {
+                "el": "div",
+                "class": "rounded-3xl border border-border bg-card p-6",
+                "children": [
+                  {
+                    "el": "chart",
+                    "source": {
+                      "entity": "Earning",
+                      "limit": 100
+                    },
+                    "field": "amountCents",
+                    "date": "at",
+                    "format": "money",
+                    "title": "Earnings (simple)"
+                  }
+                ]
+              },
+              {
+                "el": "div",
+                "class": "rounded-3xl border border-border bg-card p-6",
+                "children": [
+                  {
+                    "el": "chart",
+                    "source": {
+                      "entity": "Earning",
+                      "limit": 100
+                    },
+                    "field": "amountCents",
+                    "date": "at",
+                    "by": "month",
+                    "periods": 12,
+                    "variant": "area",
+                    "format": "money",
+                    "title": "Earnings, last 12 months",
+                    "compare": true
+                  }
+                ]
+              },
+              {
+                "el": "div",
+                "class": "rounded-3xl border border-border bg-card p-6 lg:col-span-2",
+                "children": [
+                  {
+                    "el": "chart",
+                    "source": {
+                      "entity": "Earning",
+                      "limit": 100
+                    },
+                    "field": "count",
+                    "date": "at",
+                    "by": "month",
+                    "periods": 12,
+                    "variant": "line",
+                    "title": "Payouts per month"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "labels": {
+      "entities": {
+        "Place": {
+          "name": "Place",
+          "plural": "Places",
+          "icon": "House"
+        }
+      },
+      "enums": {
+        "Place.kind": {
+          "CABIN": {
+            "text": "Cabin"
+          },
+          "LOFT": {
+            "text": "Loft"
+          },
+          "VILLA": {
+            "text": "Villa"
+          },
+          "COTTAGE": {
+            "text": "Cottage"
+          }
+        }
+      }
+    }
+  }
+}

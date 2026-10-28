@@ -10,6 +10,7 @@
  *   modctl app:gen    <app> [--check]       regenerate into the existing project (+ db push)
  *                     [--keep-chassis]        skip pruning unused base-project files
  *                     [--seed]                + upsert seed data and replay scenarios (once per DB)
+ *                     [--design-from=<other>] a preview in another app's design and theme (app:gen <app> restores its own)
  *   modctl app:test   <app> [--only=T07]    API scenario suite against an isolated test DB
  *   modctl app:schemas                      (re)write the JSON Schemas for editors
  */
@@ -26,6 +27,7 @@ import { pointAtOwnClient } from '../app/prisma-client';
 import { isPristineChassis, pruneChassis, type PruneResult } from '../app/prune';
 import { ManifestSchema, SeedCatalogSchema, SeedScenariosSchema, SeedUsersSchema, WorkflowFileSchema } from '../app/schema';
 import { TEXTS, textDoc } from '../app/text';
+import { withElementsReference } from '../app/views/elements-doc';
 import { createProjectShell } from './project';
 import { printGenResult } from './gen';
 
@@ -43,6 +45,7 @@ export interface AppOpts {
   apiPort?: number;
   json?: boolean;
   only?: string;
+  designFrom?: string;
 }
 
 function report(plan: { diagnostics: AppPlan['diagnostics'] }, json?: boolean): boolean {
@@ -60,7 +63,7 @@ export async function runAppCheck(app: string, opts: AppOpts = {}): Promise<numb
     const m = plan.model;
     console.log(
       `\n${ok ? '✓' : '✗'} ${m.title}: ${m.entities.length} entities · ${m.workflows.length} workflows · ${m.procedures.length} procedures` +
-        `${m.checkout ? ' · checkout' : ''}${m.registration ? ' · registration' : ''} · ${m.frontend.pages.length} pages · ${plan.files.length} files` +
+        `${m.checkout ? ' · checkout' : ''}${m.stay ? ' · stays' : ''}${m.registrations.length > 1 ? ` · ${m.registrations.length} registrations` : m.registration ? ' · registration' : ''} · ${m.frontend.pages.length} pages · ${plan.files.length} files` +
         ` — ${plan.diagnostics.errors.length} error(s), ${plan.diagnostics.warnings.length} warning(s)`,
     );
   }
@@ -149,7 +152,8 @@ export async function runAppCreate(app: string, opts: AppOpts = {}): Promise<num
 }
 
 export async function runAppGen(app: string, opts: AppOpts = {}): Promise<number> {
-  const plan = planApp(app, { specDir: opts.spec });
+  const plan = planApp(app, { specDir: opts.spec, designFrom: opts.designFrom });
+  if (opts.designFrom) console.log(`  design: ${opts.designFrom}'s design and theme, for a preview — \`app:gen ${app}\` puts ${app}'s own back`);
   if (!report(plan) || !('model' in plan)) return 1;
   const root = join(REPO, 'gen-projects', app);
   if (!existsSync(root)) {
@@ -216,6 +220,10 @@ export function runAppSchemas(): number {
   });
   writeFileSync(join(REPO, 'docs', 'app-spec', 'TEXT.md'), `${textDoc()}\n`);
   console.log('  wrote docs/app-spec/TEXT.md');
+  // the element catalog's reference, from the widget table (the guide above it is hand-written and kept)
+  const elementsMd = join(REPO, 'docs', 'app-spec', 'ELEMENTS.md');
+  writeFileSync(elementsMd, withElementsReference(existsSync(elementsMd) ? readFileSync(elementsMd, 'utf8') : '# Kit elements\n'));
+  console.log('  wrote docs/app-spec/ELEMENTS.md (reference)');
   write('workflow.v2.schema.json', WorkflowFileSchema);
   write('seed.v2.schema.json', z.union([SeedUsersSchema, SeedScenariosSchema, SeedCatalogSchema]));
   void readFileSync;

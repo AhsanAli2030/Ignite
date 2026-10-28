@@ -4,6 +4,7 @@
  * (runtime/web/view-runtime.tsx). Reference: docs/app-spec/FORMAT.md §4.9.
  */
 import type { BlockSpec, Predicate } from '../schema';
+import type { WidgetEl } from './widgets';
 
 /** Plain HTML elements a view may use, rendered as themselves. */
 export const HTML_TAGS = [
@@ -49,15 +50,18 @@ export interface ViewSource {
   range?: { from?: string; days: number };
   /** For a `stat`: only rows created in this period. */
   period?: 'today' | '7d' | '30d';
+  /** List params from data (`$query.guests`) or literals: declared filters, enum / boolean facets, `q`, `page`, `sort`. */
+  query?: Record<string, string | number | boolean>;
 }
 
 /** A page id, or a page with route params (values: literals or `$paths`), query and a return-after-sign-in flag. */
 export type ViewTo = string | { page: string; params?: Record<string, string>; query?: Record<string, string>; next?: boolean };
 
 export type RunAction = { procedure: string; record?: string } | { transition: string; record: string };
-/** `registration` names one of several sign-ups (the default one otherwise). */
-export type FormAction = { auth: 'signIn' | 'register'; registration?: string } | RunAction;
-export type ButtonAction = 'submit' | 'back' | 'signOut' | 'toggleTheme' | RunAction | { signInAs: string };
+/** `registration` names one of several sign-ups (the default one otherwise); `query` makes a search form for that page. */
+export type FormAction = { auth: 'signIn' | 'register'; registration?: string } | RunAction | { query: string; params?: Record<string, string> };
+export type ButtonAction = 'submit' | 'back' | 'signOut' | 'toggleTheme' | RunAction | { signInAs: string } | { fill: string; text: string };
+export type Initial = Record<string, string | number | boolean>;
 export interface OnDone {
   to?: ViewTo;
   toast?: string;
@@ -89,10 +93,12 @@ export type ViewNode =
       tag?: 'div' | 'ul' | 'ol' | 'tbody' | 'section' | 'dl';
       empty?: ViewChild[];
       loading?: ViewChild[];
+      live?: number;
+      scroll?: 'end';
     })
   | (ViewBase & { el: 'stat'; source: ViewSource | 'notifications'; metric?: string; hideZero?: boolean })
   | (ViewBase & { el: 'button'; action: ButtonAction; pendingText?: string; label?: string; unavailable?: 'hide' | 'disable'; onDone?: OnDone })
-  | (ViewBase & { el: 'form'; action: FormAction; onDone?: OnDone })
+  | (ViewBase & { el: 'form'; action: FormAction; initial?: Initial; onDone?: OnDone })
   | (ViewBase & {
       el: 'input';
       name: string;
@@ -109,10 +115,11 @@ export type ViewNode =
       as: string;
       label?: string;
       source?: ViewSource | string;
+      multiple?: boolean;
       option: { class?: string; classIf?: ClassIf[]; children: ViewChild[] };
     })
   | (ViewBase & { el: 'error' })
-  | (ViewBase & { el: 'wizard'; steps: WizardStep[]; header?: ViewChild[]; onDone?: OnDone })
+  | (ViewBase & { el: 'wizard'; steps: WizardStep[]; header?: ViewChild[]; initial?: Initial; onDone?: OnDone })
   | (ViewBase & {
       el: 'menu';
       kind?: 'dropdown' | 'drawer';
@@ -122,7 +129,15 @@ export type ViewNode =
       panel: { class?: string; children: ViewChild[] };
     })
   | (ViewBase & { el: 'block'; block: string | BlockSpec })
-  | { el: 'use'; view: string; when?: ViewCond; roles?: string };
+  /** a kit element (./widgets.ts): its props are checked by the schema and compiled by the widget's spec */
+  | (ViewBase & { el: WidgetEl; variant?: string; parts?: Record<string, string>; [prop: string]: unknown })
+  | { el: 'use'; view: string; with?: Record<string, string | number | boolean>; when?: ViewCond; roles?: string };
+
+/** A fragment with params: its children are checked at each use, once the literal params are written in. */
+export interface ParamFragment {
+  params: Record<string, { default?: string | number | boolean }>;
+  children: unknown[];
+}
 
 /** A surface's own chrome: its header and footer around every page of the surface. */
 export interface ChromeSpec {

@@ -129,6 +129,7 @@ async function main(): Promise<number> {
         webPort: args.kv.has('web-port') ? Number(args.kv.get('web-port')) : undefined,
         apiPort: args.kv.has('api-port') ? Number(args.kv.get('api-port')) : undefined,
         only: args.kv.get('only'),
+        designFrom: args.kv.get('design-from'),
       };
       if (args.cmd === 'app:check') return app.runAppCheck(args.name, opts);
       if (args.cmd === 'app:create') return app.runAppCreate(args.name, opts);

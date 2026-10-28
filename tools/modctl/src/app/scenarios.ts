@@ -133,20 +133,25 @@ export class Replayer {
     ok(await this.admin.post('/platform/test/clock', { offsetMs: this.offset }), 'set clock');
   }
 
-  /** The step's date and datetime inputs: only those take relative dates, so a free-text "now" stays text. */
-  private dateInputs(s: ScenarioStep): Set<string> {
+  /** The step's date and datetime inputs (name → type): only those take relative dates, so a free-text "now" stays text. */
+  private dateInputs(s: ScenarioStep): Map<string, string> {
     const isDate = (t: string) => t === 'date' || t === 'datetime';
-    const of = (input: Record<string, { type: string }>) => new Set(Object.entries(input).filter(([, i]) => isDate(i.type)).map(([k]) => k));
+    const of = (input: Record<string, { type: string }>) => new Map(Object.entries(input).filter(([, i]) => isDate(i.type)).map(([k, i]) => [k, i.type]));
     if (s.do.startsWith('create:') || s.do.startsWith('update:')) {
-      return new Set((this.model.entity.get(s.do.slice(7))?.fields ?? []).filter((f) => isDate(f.type)).map((f) => f.name));
+      return new Map((this.model.entity.get(s.do.slice(7))?.fields ?? []).filter((f) => isDate(f.type)).map((f) => [f.name, f.type]));
     }
     if (s.do.includes('.')) {
       const [wf, action] = s.do.split('.');
       const t = this.model.workflow.get(wf)?.transitions.find((x) => x.action === action);
-      return t ? of(t.input) : new Set();
+      return t ? of(t.input) : new Map();
     }
     const p = this.model.procedure.get(s.do);
-    return p ? of(p.input) : new Set();
+    return p ? of(p.input) : new Map();
+  }
+
+  /** A relative value for a `date` input: the calendar day it falls on in the app's time zone ("2026-10-30"). */
+  private day(t: number): string {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: this.model.timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t));
   }
 
   async step(s: ScenarioStep): Promise<Res> {
@@ -155,7 +160,9 @@ export class Replayer {
     const body = this.resolve(s.with ?? {});
     const dates = this.dateInputs(s);
     for (const [k, v] of Object.entries(body)) {
-      if (dates.has(k) && typeof v === 'string' && RELATIVE_DATE.test(v)) body[k] = new Date(shiftedTime(v, Date.now() + this.offset)).toISOString();
+      if (!dates.has(k) || typeof v !== 'string' || !RELATIVE_DATE.test(v)) continue;
+      const t = shiftedTime(v, Date.now() + this.offset);
+      body[k] = dates.get(k) === 'date' ? this.day(t) : new Date(t).toISOString();
     }
     let res: Res;
     if (s.do === 'register' || s.do.startsWith('register:')) {

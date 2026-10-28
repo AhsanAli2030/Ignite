@@ -1,0 +1,75 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "stateMachine",
+  "name": "payoutFlow",
+  "label": "Payout",
+  "subject": "Payout",
+  "initial": "SCHEDULED",
+  "states": [
+    "SCHEDULED",
+    "RELEASED",
+    "PAID",
+    "CANCELLED"
+  ],
+  "final": [
+    "PAID",
+    "CANCELLED"
+  ],
+  "transitions": [
+    {
+      "action": "release",
+      "label": "Release",
+      "from": "SCHEDULED",
+      "to": "RELEASED",
+      "roles": "system",
+      "timeout": {
+        "after": "PT0S",
+        "since": "releaseAt"
+      },
+      "effects": [
+        {
+          "set": {
+            "releasedAt": "$now"
+          }
+        },
+        {
+          "notify": {
+            "to": "$row.host.user",
+            "title": "{money:amountCents} is on its way",
+            "body": "Payout {number} for {listingTitle} was released. It arrives in 1–3 business days.",
+            "link": "/hosting"
+          }
+        }
+      ]
+    },
+    {
+      "action": "markPaid",
+      "label": "Mark arrived",
+      "from": "RELEASED",
+      "to": "PAID",
+      "roles": "@STAFF|system",
+      "effects": [
+        {
+          "set": {
+            "paidAt": "$now"
+          }
+        }
+      ]
+    },
+    {
+      "action": "cancel",
+      "label": "Cancel",
+      "from": "SCHEDULED",
+      "to": "CANCELLED",
+      "roles": "system",
+      "effects": [
+        {
+          "set": {
+            "cancelledAt": "$now",
+            "note": "The stay was cancelled before the payout"
+          }
+        }
+      ]
+    }
+  ]
+}

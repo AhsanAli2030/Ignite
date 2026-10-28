@@ -26,7 +26,12 @@ const walk = (dir: string): string[] =>
     return statSync(abs).isDirectory() ? walk(abs) : [abs];
   });
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const patterns = [...terms].map((t) => ({ t, re: new RegExp(`\\b${escape(t)}\\b`, 'i') }));
+/**
+ * App names that are also ordinary words the runtime needs ("a booking", "haven't", "kit elements"): their brand spellings
+ * (title / brand, e.g. "HAVEN", "Booking") are still caught, case-sensitively, but the lowercase word is not a leak.
+ */
+const ORDINARY_WORDS = new Set(['booking', 'haven', 'elements']);
+const patterns = [...terms].map((t) => ({ t, re: ORDINARY_WORDS.has(t.toLowerCase()) ? (t === t.toLowerCase() ? null : new RegExp(`\\b${escape(t)}\\b`)) : new RegExp(`\\b${escape(t)}\\b`, 'i') }));
 
 let hits = 0;
 for (const abs of walk(RUNTIME)) {
@@ -35,7 +40,7 @@ for (const abs of walk(RUNTIME)) {
     .split('\n')
     .forEach((line, i) => {
       for (const { t, re } of patterns) {
-        if (re.test(line)) {
+        if (re?.test(line)) {
           hits++;
           console.log(`  ✗ ${rel}:${i + 1} mentions "${t}": ${line.trim().slice(0, 100)}`);
         }

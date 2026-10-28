@@ -1,0 +1,82 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "stateMachine",
+  "name": "scheduledMessageFlow",
+  "label": "Scheduled message",
+  "subject": "ScheduledMessage",
+  "initial": "PENDING",
+  "states": [
+    "PENDING",
+    "SENT",
+    "CANCELLED"
+  ],
+  "final": [
+    "SENT",
+    "CANCELLED"
+  ],
+  "transitions": [
+    {
+      "action": "send",
+      "label": "Send",
+      "from": "PENDING",
+      "to": "SENT",
+      "roles": "system",
+      "timeout": {
+        "after": "PT0S",
+        "since": "sendAt"
+      },
+      "effects": [
+        {
+          "set": {
+            "sentAt": "$now"
+          }
+        },
+        {
+          "create": "Message",
+          "data": {
+            "conversation": "$row.conversation",
+            "guest": "$row.guest",
+            "host": "$row.host",
+            "sender": "HOST",
+            "senderName": "Scheduled",
+            "body": "$row.body",
+            "sentAt": "$now"
+          }
+        },
+        {
+          "find": "Conversation",
+          "id": "$row.conversation",
+          "as": "sc"
+        },
+        {
+          "set": {
+            "lastMessageAt": "$now",
+            "lastPreview": "$row.body"
+          },
+          "on": "$sc"
+        },
+        {
+          "adjust": "Conversation",
+          "id": "$row.conversation",
+          "field": "guestUnread",
+          "by": 1
+        },
+        {
+          "notify": {
+            "to": "$row.guest.user",
+            "title": "Check-in details for {listingTitle}",
+            "body": "Your host sent the arrival details — see your messages.",
+            "link": "/trips"
+          }
+        }
+      ]
+    },
+    {
+      "action": "cancel",
+      "label": "Cancel",
+      "from": "PENDING",
+      "to": "CANCELLED",
+      "roles": "system"
+    }
+  ]
+}

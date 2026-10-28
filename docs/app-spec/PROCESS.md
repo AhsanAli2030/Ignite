@@ -597,6 +597,13 @@ The result:
    - One `chrome` per surface, and one `view` per page.
    - Copy patterns from an existing app: lists with `each`, actions with `button`, input with
      `form`/`wizard`.
+   - **Reach for a kit element before writing markup.** A date picker, party-size steppers, a search bar,
+     filters, a map, a photo gallery, a message thread, step indicators, tabs, a chart: each is one node with a
+     simple and a professional tier ([ELEMENTS.md](ELEMENTS.md)), restyled by your `design`. HAVEN
+     (`specs/haven`) shows them on 48 screens; its builder wrote each page's markup and used elements for
+     everything interactive.
+   - Repeated card and row markup goes into a fragment with params (`frontend.views`), used with
+     `{ "el": "use", "view": "listingCard", "with": { "p": "$x" } }`.
 4. **Add demo data:** staff in `users.json`, reference data in `catalog.json`, history in
    `scenarios.json`, and one demo account per role in `frontend.auth.demoAccounts`.
 5. **Check.** Run `bun run app:check <name>` until it says 0 errors. The messages point at the exact
@@ -607,6 +614,7 @@ The result:
 8. **Verify:**
    ```bash
    bun tools/modctl/test/app/crawl.ts <name> [--mobile] [--dark]
+   bun run app:gen <name> --design-from=volt      # a preview of the screens in another app's look (app:gen <name> restores)
    bun run app:test <name>
    bun run app:gen <name> --check
    ```

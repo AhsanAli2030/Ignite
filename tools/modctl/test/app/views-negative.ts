@@ -170,6 +170,164 @@ const cases: Case[] = [
     where: /volt\.manifest\.json#\/frontend\/pages\/(home|\d+)\/view\/0\/class/,
     message: /Tailwind classes only/,
   },
+  // ── query params, results, fragments with params, plurals ──────────────────
+  {
+    name: 'a list param the entity does not take',
+    mutate: (d) => add(d, 'classes', { el: 'each', as: 'c', source: { entity: 'ClassType', public: true, query: { coachx: '$query.coach' } }, children: [{ el: 'p', text: '{$c.name}' }] }),
+    where: at('classes', '/source/query/coachx'),
+    message: /ClassType public lists take no "coachx" param/,
+  },
+  {
+    name: 'a search form for a page that declares no query',
+    mutate: (d) => add(d, 'classes', { el: 'form', action: { query: 'coaches' }, children: [{ el: 'button', action: 'submit', text: 'Go' }] }),
+    where: at('classes', '/action/query'),
+    message: /page "coaches" declares no `query` params/,
+  },
+  {
+    name: '$result outside an action\'s onDone',
+    mutate: (d) => add(d, 'home', { el: 'p', text: '{$result.bookingId}' }),
+    where: at('home'),
+    message: /\$result is an action's result/,
+  },
+  {
+    name: 'a fragment used without a required param',
+    mutate: (d) => {
+      d.frontend.views = { ...(d.frontend.views ?? {}), sessionCard: { params: { s: {} }, children: [{ el: 'p', text: '{$s.title}' }] } };
+      add(d, 'home', { el: 'use', view: 'sessionCard' });
+    },
+    where: at('home', '/with'),
+    message: /view fragment "sessionCard" needs param "s"/,
+  },
+  {
+    name: 'a fragment writing a literal param it does not declare',
+    mutate: (d) => {
+      d.frontend.views = { ...(d.frontend.views ?? {}), badge: { params: { tone: { default: 'muted' } }, children: [{ el: 'span', class: 'text-{@size}', text: 'New' }] } };
+      add(d, 'home', { el: 'use', view: 'badge' });
+    },
+    where: /frontend\/views\/badge/,
+    message: /"\{@size\}" is not a literal param of "badge"/,
+  },
+  {
+    name: 'several values for an input that holds one',
+    mutate: (d) => {
+      page(d, 'classes').query = { intensity: { of: 'ClassType.intensity' } };
+      add(d, 'classes', { el: 'form', action: { query: 'classes' }, children: [{ el: 'choice', name: 'intensity', as: 'o', multiple: true, option: { children: ['{$o.label}'] } }] });
+    },
+    where: at('classes', '/children/0/multiple'),
+    message: /`multiple` needs a list input/,
+  },
+  {
+    name: 'plural forms that are not one|other',
+    mutate: (d) => add(d, 'schedule', { el: 'each', as: 'x', source: { entity: 'ClassSession', public: true, limit: 1 }, children: [{ el: 'p', text: '{plural:$x.spotsLeft|spots}' }] }),
+    where: at('schedule', '/children/0'),
+    message: /plural forms are \|one\|other/,
+  },
+  {
+    name: 'a fill button outside a form',
+    mutate: (d) => add(d, 'home', { el: 'button', action: { fill: 'email', text: 'x' }, text: 'Fill' }),
+    where: at('home', '/action'),
+    message: /a "fill" button sits in a form or wizard/,
+  },
+  {
+    name: 'a starting value for an input the form does not have',
+    mutate: (d) => add(d, 'login', { el: 'form', action: { auth: 'signIn' }, initial: { mail: 'x@y.z' }, children: [{ el: 'input', name: 'email' }, { el: 'input', name: 'password' }] }),
+    where: at('login', '/initial/mail'),
+    message: /"mail" is not an input of this form \(did you mean "email"\?\)/,
+  },
+  // ── kit elements (widgets) ────────────────────────────────────────────────────
+  {
+    name: 'a widget without a required prop',
+    mutate: (d) => add(d, 'home', { el: 'meter', label: 'Spots' }),
+    where: at('home'),
+    message: /a meter needs "value"/,
+  },
+  {
+    name: 'a widget variant it does not have',
+    mutate: (d) => add(d, 'home', { el: 'meter', value: 3, variant: 'donut' }),
+    where: /volt\.manifest\.json#\/frontend\/pages\/\d+\/view\/\d+\/variant/,
+    message: /expected one of "bar"\|"segmented"\|"ring"/,
+  },
+  {
+    name: 'a counter outside a form',
+    mutate: (d) => add(d, 'home', { el: 'counter', rows: [{ name: 'guests', label: 'Guests' }] }),
+    where: at('home'),
+    message: /a counter sits in a form or wizard/,
+  },
+  {
+    name: 'a counter row bound to an input that is not an int',
+    mutate: (d) => {
+      const w = find(page(d, 'join'), (n) => n.el === 'wizard');
+      w.steps[0].children.push({ el: 'counter', rows: [{ name: 'email', label: 'Email' }] });
+    },
+    where: /pages\/join\/view\/\d+.*\/rows\/0\/name/,
+    message: /"email" is a email; a counter sets int/,
+  },
+  {
+    name: 'a part name the widget does not have',
+    mutate: (d) => add(d, 'home', { el: 'meter', value: 3, parts: { bubble: 'text-xs' } }),
+    where: /volt\.manifest\.json#\/frontend\/pages\/\d+\/view\/\d+\/parts/,
+    message: /bubble|Invalid key|expected one of/,
+  },
+  {
+    name: 'a map over fields that are not coordinates',
+    mutate: (d) => add(d, 'schedule', { el: 'map', source: { entity: 'ClassSession', public: true }, lat: 'title', lng: 'spotsLeft' }),
+    where: at('schedule', '/lat'),
+    message: /ClassSession\.title is string; this needs int/,
+  },
+  {
+    name: 'a search bar writing a param its page never declares',
+    mutate: (d) => {
+      page(d, 'classes').query = { q: 'string' };
+      add(d, 'home', { el: 'searchBar', page: 'classes', where: { param: 'city' } });
+    },
+    where: at('home', '/where/param'),
+    message: /page "classes" declares no query param "city"/,
+  },
+  {
+    name: 'a host calendar without its listing',
+    mutate: (d) => add(d, 'home', { el: 'calendar', mode: 'host' }),
+    where: at('home'),
+    message: /the host calendar edits a `listing`/,
+  },
+  {
+    name: 'a fragment given an icon lucide does not have',
+    mutate: (d) => {
+      d.frontend.views = { ...(d.frontend.views ?? {}), perk: { params: { label: {}, glyph: {} }, children: [{ el: 'icon', icon: '{@glyph}' }, { el: 'span', text: '{@label}' }] } };
+      add(d, 'home', { el: 'use', view: 'perk', with: { label: 'Sauna', glyph: 'Saunaa' } });
+    },
+    where: /#\/frontend\/pages\/home\/view\/\d+\/with\/glyph/,
+    message: /"Saunaa" is not a lucide icon/,
+  },
+  {
+    name: 'a map that picks a spot outside a form',
+    mutate: (d) => add(d, 'home', { el: 'map', pick: { lat: 'latE6', lng: 'lngE6' } }),
+    where: at('home', '/pick/lat'),
+    message: /names a form input, but this map is not in a form or wizard/,
+  },
+  {
+    name: 'a booking page on a calendar that is not the host\'s',
+    mutate: (d) => add(d, 'home', { el: 'calendar', bookingPage: 'classes' }),
+    where: at('home'),
+    message: /bookingPage belong to the host calendar/,
+  },
+  {
+    name: 'a host calendar opening an unknown page',
+    mutate: (d) => add(d, 'home', { el: 'calendar', mode: 'host', listing: 'x', bookingPage: 'reservation' }),
+    where: at('home', '/bookingPage'),
+    message: /unknown page "reservation"/,
+  },
+  {
+    name: 'a host calendar opening a page without the booking\'s id',
+    mutate: (d) => add(d, 'home', { el: 'calendar', mode: 'host', listing: 'x', bookingPage: 'home' }),
+    where: at('home', '/bookingPage'),
+    message: /must take one param: the booking's id/,
+  },
+  {
+    name: 'a toggle on an entity the viewer can not create',
+    mutate: (d) => add(d, 'schedule', { el: 'each', as: 'x', source: { entity: 'ClassSession', public: true, limit: 2 }, children: [{ el: 'toggle', entity: 'Coach', field: 'name', target: '$x' }] }),
+    where: at('schedule', '/children/0/field'),
+    message: /Coach\.name is string; this needs relation/,
+  },
   // ── the schema, inside view trees (a union's "Invalid input" is unwrapped) ───
   {
     name: 'an unknown key in a list source',
@@ -209,6 +367,76 @@ interface Clean {
   expect?: RegExp;
 }
 const valid: Clean[] = [
+  {
+    name: 'widgets compile to one kit import each, with tokens-only props and the form they bind',
+    mutate: (d) => {
+      add(d, 'home', { el: 'meter', value: 7, max: 10, label: 'Spots', variant: 'segmented', parts: { fill: 'bg-primary' } });
+      add(d, 'home', { el: 'accordion', type: 'multiple', items: [{ title: 'Lockers?', icon: 'Lock', children: ['Yes.'] }] });
+    },
+    file: 'web/src/app-gen/views/pages/home.tsx',
+    expect: /^(?=[\s\S]*import \{ ElMeter \} from '@\/appkit\/el-meter';)(?=[\s\S]*import \{ ElAccordion \} from '@\/appkit\/el-accordion';)(?=[\s\S]*<ElMeter v=\{v\} value=\{7\} max=\{10\} label=\{"Spots"\} variant="segmented" parts=\{\{"fill":"bg-primary"\}\} \/>)(?=[\s\S]*icon: LockIcon)/,
+  },
+  {
+    name: 'a search form fills its page\'s typed query, and a list reads it (empty params left out)',
+    mutate: (d) => {
+      page(d, 'classes').query = { q: 'string', intensity: { of: 'ClassType.intensity', multiple: true }, page: 'int' };
+      add(d, 'classes', {
+        el: 'form',
+        action: { query: 'classes' },
+        children: [
+          { el: 'input', name: 'q', placeholder: 'Search' },
+          { el: 'choice', name: 'intensity', as: 'o', multiple: true, option: { children: ['{$o.label}'] } },
+          { el: 'button', action: 'submit', text: 'Search' },
+        ],
+      });
+      add(d, 'classes', {
+        el: 'each',
+        as: 'c',
+        source: { entity: 'ClassType', public: true, query: { q: '$query.q', intensity: '$query.intensity', page: '$query.page' } },
+        children: [{ el: 'p', text: '{$c.name}' }],
+      });
+    },
+    file: 'web/src/app-gen/views/pages/classes.tsx',
+    expect: /useQuerySubmit\("classes", \{ q: "string", intensity: "list", page: "int" \}\)[\s\S]*initial: \{ q: qv\(v, "q", "string"\), intensity: qv\(v, "intensity", "list"\), page: qv\(v, "page", "int"\) \}[\s\S]*\.toggle\("intensity", \$o\.value\)[\s\S]*query: \{ q: qv\(v, "q", "string"\), intensity: qv\(v, "intensity", "list"\), page: qv\(v, "page", "int"\) \}/,
+  },
+  {
+    name: "an action's onDone links with its $result, and plural forms follow the number",
+    mutate: (d) =>
+      add(d, 'schedule', {
+        el: 'each',
+        as: 'x',
+        source: { entity: 'ClassSession', public: true, limit: 3 },
+        children: [
+          { el: 'p', text: '{plural:$x.spotsLeft|# spot left|# spots left}' },
+          { el: 'button', roles: 'MEMBER', action: { procedure: 'book', record: '$x' }, onDone: { to: { page: 'my-bookings', query: { b: '$result.bookingId' } } }, text: 'Book' },
+        ],
+      }),
+    file: 'web/src/app-gen/views/pages/schedule.tsx',
+    expect: /^(?=[\s\S]*fmt\.plural\(\$x\?\.spotsLeft, \{ one: "# spot left", other: "# spots left" \}\))(?=[\s\S]*useRun\(\{ procedure: "book" \}, \{ href: \(r: ViewRow\) => pathTo\("my-bookings", \{  \}, \{ b: r\?\.bookingId \}\) \}\))/,
+  },
+  {
+    name: 'a fragment with params: a $path alias and a literal written into its classes',
+    mutate: (d) => {
+      d.frontend.views = { ...(d.frontend.views ?? {}), sessionCard: { params: { s: {}, tone: { default: 'muted' } }, children: [{ el: 'p', class: 'text-{@tone}-foreground', text: '{$s.title}' }] } };
+      add(d, 'schedule', { el: 'each', as: 'x', source: { entity: 'ClassSession', public: true, limit: 2 }, children: [{ el: 'use', view: 'sessionCard', with: { s: '$x' } }] });
+    },
+    file: 'web/src/app-gen/views/pages/schedule.tsx',
+    expect: /<p className="text-muted-foreground">\{fmt\.text\(\$x\?\.title\)\}<\/p>/,
+  },
+  {
+    name: 'a live list kept at its end, and a quick-fill button in a form',
+    mutate: (d) => {
+      add(d, 'my-bookings', { el: 'each', as: 'b', class: 'max-h-64 overflow-y-auto', scroll: 'end', live: 15, source: { entity: 'Booking', limit: 20 }, children: [{ el: 'p', text: '{$b.className}' }] });
+      add(d, 'login', {
+        el: 'form',
+        action: { auth: 'signIn' },
+        initial: { email: 'demo@volt.dev' },
+        children: [{ el: 'input', name: 'password' }, { el: 'button', action: { fill: 'email', text: 'desk@volt.dev' }, text: 'Desk' }, { el: 'button', action: 'submit', text: 'Go' }],
+      });
+    },
+    file: 'web/src/app-gen/views/pages/my-bookings.tsx',
+    expect: /useViewList\(\{ entity: "Booking", limit: 20, live: 15 \}\)[\s\S]*<ViewScroll className="max-h-64 overflow-y-auto" watch=\{list\.rows\.length\}>/,
+  },
   {
     name: 'a tbody each holds table rows, and its empty slot is a row too',
     mutate: (d) =>

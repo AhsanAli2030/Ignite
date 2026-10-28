@@ -21,7 +21,7 @@ export interface AppPlan {
   diagnostics: Diagnostics;
 }
 
-export function planApp(app: string, opts: { specDir?: string } = {}): AppPlan | { diagnostics: Diagnostics } {
+export function planApp(app: string, opts: { specDir?: string; designFrom?: string } = {}): AppPlan | { diagnostics: Diagnostics } {
   const { model, diagnostics: d } = loadApp(app, opts);
   if (!model) return { diagnostics: d };
   validateApp(model, d);

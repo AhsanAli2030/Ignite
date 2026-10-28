@@ -35,6 +35,8 @@ export function parseIsoDuration(raw: string): number {
 @Injectable()
 export class Runtime {
   private firer?: Firer;
+  /** The stay engine, for compiled `stay` steps (set by StayEngine itself; absent in apps without stays). */
+  stay?: import('./stay').StayEngine;
 
   constructor(
     readonly clock: Clock,
@@ -108,6 +110,12 @@ export class Runtime {
   datetime(x: unknown): string {
     const t = this.ms(x);
     return t == null ? '' : new Date(t).toLocaleString(this.registry.locale, { dateStyle: 'medium', timeStyle: 'short' });
+  }
+  /** `{plural:$n|# night|# nights}`: the locale's form for the count, # written as the number. */
+  plural(x: unknown, one: string, other: string): string {
+    const n = Number(x ?? 0);
+    const form = new Intl.PluralRules(this.registry.locale).select(n) === 'one' ? one : other;
+    return form.replace(/#/g, new Intl.NumberFormat(this.registry.locale).format(n));
   }
 
   // ── control ─────────────────────────────────────────────────────────────────

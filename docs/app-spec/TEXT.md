@@ -11,7 +11,7 @@ still wins over both. Rules:
 - A count-dependent text (marked *plural*) can be a string or plural forms: CLDR categories (`zero`, `one`,
   `two`, `few`, `many`, `other` — `other` required) and exact counts (`"0": "No items"`).
 
-247 keys in 36 areas. The area is the block or part of the UI that shows the text.
+388 keys in 37 areas. The area is the block or part of the UI that shows the text.
 
 ## common
 
@@ -439,4 +439,150 @@ still wins over both. Rules:
 | `staff.inactive` | `Inactive` |  |
 | `staff.search` | `Search staff…` |  |
 | `staff.empty` | `No staff accounts yet.` |  |
+
+## el
+
+| Key | Default | Placeholders |
+| --- | --- | --- |
+| `el.avatars.label` *plural* | one: `{n} person`<br>other: `{n} people` | `{n}` |
+| `el.avatars.more` *plural* | one: `and {n} more person`<br>other: `and {n} more people` | `{n}` |
+| `el.meter.target` | `Target: {value}` | `{value}` |
+| `el.countdown.days` *plural* | one: `{n} day`<br>other: `{n} days` | `{n}` |
+| `el.countdown.hours` *plural* | one: `{n} hr`<br>other: `{n} hrs` | `{n}` |
+| `el.countdown.minutes` *plural* | one: `{n} min`<br>other: `{n} min` | `{n}` |
+| `el.countdown.underMinute` | `under a minute` |  |
+| `el.countdown.done` | `Time is up` |  |
+| `el.rating.new` | `New` |  |
+| `el.rating.outOf` | `{value} out of 5` | `{value}` |
+| `el.rating.reviews` *plural* | one: `{n} review`<br>other: `{n} reviews` | `{n}` |
+| `el.rating.star` *plural* | one: `{n} star`<br>other: `{n} stars` | `{n}` |
+| `el.rating.inputLabel` | `Your rating` |  |
+| `el.steps.progress` | `Step {step} of {count}` | `{step}` `{count}` |
+| `el.pagination.label` | `Pagination` |  |
+| `el.pagination.previous` | `Previous` |  |
+| `el.pagination.next` | `Next` |  |
+| `el.pagination.page` | `Page {page}` | `{page}` |
+| `el.pagination.range` | `{from}–{to} of {total}` | `{from}` `{to}` `{total}` |
+| `el.counter.total` *plural* | one: `{n} guest`<br>other: `{n} guests` | `{n}` |
+| `el.counter.empty` | `Add guests` |  |
+| `el.counter.decrease` | `Fewer: {what}` | `{what}` |
+| `el.counter.increase` | `More: {what}` | `{what}` |
+| `el.counter.capped` | `The most this place takes is {n}.` | `{n}` |
+| `el.combobox.label` | `Search` |  |
+| `el.combobox.clear` | `Clear` |  |
+| `el.combobox.empty` | `Nothing matches “{q}”` | `{q}` |
+| `el.range.minimum` | `Minimum` |  |
+| `el.range.maximum` | `Maximum` |  |
+| `el.toggle.off` | `Save` |  |
+| `el.toggle.on` | `Saved` |  |
+| `el.toggle.added` | `Saved` |  |
+| `el.toggle.removed` | `Removed` |  |
+| `el.toggle.undo` | `Undo` |  |
+| `el.calendar.title` | `Dates` |  |
+| `el.calendar.previous` | `Previous month` |  |
+| `el.calendar.next` | `Next month` |  |
+| `el.calendar.earlier` | `Earlier months` |  |
+| `el.calendar.later` | `Later months` |  |
+| `el.calendar.past` | `In the past` |  |
+| `el.calendar.unavailable` | `Not available` |  |
+| `el.calendar.checkoutOnly` | `Check-out only` |  |
+| `el.calendar.minNights` *plural* | one: `{n}-night minimum`<br>other: `{n}-night minimum` | `{n}` |
+| `el.calendar.maxNights` *plural* | one: `{n}-night maximum`<br>other: `{n}-night maximum` | `{n}` |
+| `el.calendar.nights` *plural* | one: `{n} night`<br>other: `{n} nights` | `{n}` |
+| `el.calendar.nightsSelected` *plural* | one: `{n} night`<br>other: `{n} nights` | `{n}` |
+| `el.calendar.pickCheckin` | `Select check-in date` |  |
+| `el.calendar.pickCheckout` | `Select check-out date` |  |
+| `el.calendar.pickDate` | `Pick a date` |  |
+| `el.calendar.addDates` | `Add your travel dates for exact pricing` |  |
+| `el.calendar.checkout` | `Check-out` |  |
+| `el.calendar.weekend` | `This weekend` |  |
+| `el.calendar.week` | `A week` |  |
+| `el.calendar.month` | `A month` |  |
+| `el.calendar.legend` | `Unavailable` |  |
+| `el.calendar.clear` | `Clear dates` |  |
+| `el.calendar.booked` | `Booked` |  |
+| `el.calendar.bookedBy` | `Booked by {name}` | `{name}` |
+| `el.calendar.blocked` | `Blocked` |  |
+| `el.calendar.actions` | `Selected nights` |  |
+| `el.calendar.block` | `Block` |  |
+| `el.calendar.open` | `Open` |  |
+| `el.calendar.setPrice` | `Set price` |  |
+| `el.calendar.priceLabel` | `Nightly price` |  |
+| `el.calendar.pricePlaceholder` | `Price` |  |
+| `el.calendar.priceInvalid` | `Enter a price above zero` |  |
+| `el.calendar.didBlock` | `Nights blocked` |  |
+| `el.calendar.didOpen` | `Nights open again` |  |
+| `el.calendar.didPrice` | `Price updated` |  |
+| `el.rail.label` | `More to see` |  |
+| `el.rail.previous` | `Scroll back` |  |
+| `el.rail.next` | `Scroll on` |  |
+| `el.gallery.open` | `Open photo {at} of {count}` | `{at}` `{count}` |
+| `el.gallery.counter` | `{at} / {count}` | `{at}` `{count}` |
+| `el.gallery.previous` | `Previous photo` |  |
+| `el.gallery.next` | `Next photo` |  |
+| `el.gallery.tour` | `Photo tour` |  |
+| `el.gallery.rooms` | `Rooms` |  |
+| `el.gallery.all` | `All photos` |  |
+| `el.gallery.showAll` | `Show all {count} photos` | `{count}` |
+| `el.map.label` | `Map` |  |
+| `el.map.place` | `A place` |  |
+| `el.map.cluster` *plural* | one: `{n} place here — zoom in`<br>other: `{n} places here — zoom in` | `{n}` |
+| `el.map.zoomIn` | `Zoom in` |  |
+| `el.map.zoomOut` | `Zoom out` |  |
+| `el.map.searchAsMove` | `Search as I move the map` |  |
+| `el.map.pickHint` | `Drag the map to put the pin on the spot` |  |
+| `el.map.pickLabel` | `Map: drag it, or use the arrow keys, to put the pin on the spot` |  |
+| `el.search.title` | `Plan your stay` |  |
+| `el.search.where` | `Where` |  |
+| `el.search.wherePlaceholder` | `Search destinations` |  |
+| `el.search.when` | `When` |  |
+| `el.search.who` | `Who` |  |
+| `el.search.checkIn` | `Check in` |  |
+| `el.search.checkOut` | `Check out` |  |
+| `el.search.addDates` | `Add dates` |  |
+| `el.search.addGuests` | `Add guests` |  |
+| `el.search.anywhere` | `Anywhere` |  |
+| `el.search.anyWeek` | `Any week` |  |
+| `el.search.button` | `Search` |  |
+| `el.search.clearAll` | `Clear all` |  |
+| `el.filters.title` | `Filters` |  |
+| `el.filters.trigger` | `Filters` |  |
+| `el.filters.any` | `Any type` |  |
+| `el.filters.clear` | `Clear all` |  |
+| `el.filters.apply` | `Apply` |  |
+| `el.filters.counting` | `Counting…` |  |
+| `el.filters.show` *plural* | zero: `No matches`<br>one: `Show {count} result`<br>other: `Show {count} results` | `{count}` `{n}` |
+| `el.price.addDates` | `Add dates to see the total.` |  |
+| `el.price.nights` *plural* | one: `{rate} × {n} night`<br>other: `{rate} × {n} nights` | `{rate}` `{n}` |
+| `el.price.weekly` | `Weekly stay discount ({pct}%)` | `{pct}` |
+| `el.price.monthly` | `Monthly stay discount ({pct}%)` | `{pct}` |
+| `el.price.cleaning` | `Cleaning fee` |  |
+| `el.price.cleaningTip` | `A one-time fee the host charges to clean before you arrive.` |  |
+| `el.price.extraGuests` | `Extra guests` |  |
+| `el.price.serviceFee` | `Service fee` |  |
+| `el.price.serviceFeeTip` | `Keeps the platform running: support around the clock, secure payments and protection for your stay.` |  |
+| `el.price.hostFee` | `Host service fee` |  |
+| `el.price.hostFeeTip` | `The platform’s share, taken from the stay before your payout.` |  |
+| `el.price.taxes` | `Taxes` |  |
+| `el.price.total` | `Total` |  |
+| `el.price.payout` | `You earn` |  |
+| `el.price.refund` | `Refunded` |  |
+| `el.price.showDetails` | `Show price details` |  |
+| `el.price.hideDetails` | `Hide price details` |  |
+| `el.reviews.count` *plural* | one: `{n} review`<br>other: `{n} reviews` | `{n}` |
+| `el.reviews.favorite` | `Guest favourite` |  |
+| `el.reviews.favoriteText` | `One of the most loved homes, by ratings, reviews and reliability.` |  |
+| `el.reviews.noneTitle` | `No reviews yet` |  |
+| `el.reviews.noneText` | `Be among the first guests to stay and share what it was like.` |  |
+| `el.thread.label` | `Messages` |  |
+| `el.thread.empty` | `No messages yet — say hello.` |  |
+| `el.thread.composer` | `Write a message` |  |
+| `el.thread.placeholder` | `Write a message…` |  |
+| `el.thread.send` | `Send` |  |
+| `el.thread.sending` | `Sending…` |  |
+| `el.thread.retry` | `Not sent — tap to retry` |  |
+| `el.thread.newer` | `New messages` |  |
+| `el.thread.replies` | `Quick replies` |  |
+| `el.chart.label` | `Chart` |  |
+| `el.chart.delta` | `{pct} vs the period before` | `{pct}` |
 
