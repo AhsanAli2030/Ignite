@@ -1,90 +1,24 @@
-{
-  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
-  "kind": "stateMachine",
-  "name": "showFlow",
-  "label": "Show",
-  "subject": "Show",
-  "initial": "ON_SALE",
-  "states": [
-    "ON_SALE",
-    "DONE",
-    "CANCELLED"
-  ],
-  "final": [
-    "DONE",
-    "CANCELLED"
-  ],
-  "transitions": [
-    {
-      "action": "wrap",
-      "label": "Close the night",
-      "from": "ON_SALE",
-      "to": "DONE",
-      "roles": "system",
-      "timeout": {
-        "after": "$settings.closeAfter",
-        "since": "endsAt"
-      },
-      "effects": [
-        {
-          "transition": {
-            "workflow": "orderFlow",
-            "action": "markUnused",
-            "targets": "$row.orders",
-            "when": [
-              "PAID"
-            ]
-          }
-        },
-        {
-          "notify": {
-            "to": {
-              "roles": [
-                "PROMOTER",
-                "DOOR",
-                "ADMIN"
-              ]
-            },
-            "title": "{title} is a wrap: {admittedCount} through the door",
-            "body": "{soldCount} sold of {capacity}. Unscanned tickets are now void.",
-            "link": "/crew/shows"
-          }
-        }
-      ]
-    },
-    {
-      "action": "cancel",
-      "label": "Cancel show",
-      "from": "ON_SALE",
-      "to": "CANCELLED",
-      "roles": "PROMOTER|ADMIN",
-      "pre": {
-        "requireNote": "Tell ticket holders why the show is off"
-      },
-      "ui": {
-        "danger": true,
-        "confirm": "Cancel this show? Every ticket holder is refunded and told.",
-        "successToast": "Show cancelled. Every ticket holder has been refunded and told.",
-        "noteLabel": "Message to ticket holders"
-      },
-      "effects": [
-        {
-          "set": {
-            "cancelledAt": "$now",
-            "cancelNote": "$note"
-          }
-        },
-        {
-          "transition": {
-            "workflow": "orderFlow",
-            "action": "showCancelled",
-            "targets": "$row.orders",
-            "when": [
-              "PAID"
-            ]
-          }
-        }
-      ]
-    }
-  ]
-}
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "stateMachine", "name": "showFlow", "label": "Show", "subject": "Show", "initial": "ON_SALE", "states": ["ON_SALE", "DONE", "CANCELLED"], "final": ["DONE", "CANCELLED"], "transitions": [
+  {"action": "wrap", "label": "Close the night", "from": "ON_SALE", "to": "DONE", "roles": "system", "timeout": {"after": "$settings.closeAfter", "since": "endsAt"}, "effects": [
+    {"transition": {"workflow": "orderFlow", "action": "markUnused", "targets": "$row.orders", "when": ["PAID"]}},
+    {"notify": {
+      "to": {"roles": ["PROMOTER", "DOOR", "ADMIN"]},
+      "title": "{title} is a wrap: {admittedCount} through the door",
+      "body": "{soldCount} sold of {capacity}. Unscanned tickets are now void.",
+      "link": "/crew/shows"
+    }}
+  ]},
+  {
+    "action": "cancel",
+    "label": "Cancel show",
+    "from": "ON_SALE",
+    "to": "CANCELLED",
+    "roles": "PROMOTER|ADMIN",
+    "pre": {"requireNote": "Tell ticket holders why the show is off"},
+    "ui": {"danger": true, "confirm": "Cancel this show? Every ticket holder is refunded and told.", "successToast": "Show cancelled. Every ticket holder has been refunded and told.", "noteLabel": "Message to ticket holders"},
+    "effects": [
+      {"set": {"cancelledAt": "$now", "cancelNote": "$note"}},
+      {"transition": {"workflow": "orderFlow", "action": "showCancelled", "targets": "$row.orders", "when": ["PAID"]}}
+    ]
+  }
+]}

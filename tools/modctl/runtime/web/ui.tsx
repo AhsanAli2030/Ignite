@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/lib/stores';
 import { ICONS } from '@/app-gen/icons';
 import { errorMessage, errorStatus } from './api';
+import { imageSet, imageUrl, sizable } from './image';
 import { bandLabel, enumLabel, fieldFormat, fieldLabel, formatDate, formatDateTime, formatMoney, ratingScale, recordLabel, stateLabel, TONE_CLASS } from './format';
 import { SPEC } from './spec';
 import type { EntitySpec, Tone } from './types';
@@ -66,7 +67,7 @@ export function Avatar({ name, src, size = 'md', className }: { name: string; sr
   const tint = AVATAR_TINTS[[...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % AVATAR_TINTS.length];
   if (src) {
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={src} alt="" className={cn('shrink-0 rounded-full object-cover', dim, className)} />;
+    return <img src={imageUrl(src, 160)} alt="" className={cn('shrink-0 rounded-full object-cover', dim, className)} />;
   }
   return (
     <span className={cn('inline-flex shrink-0 select-none items-center justify-center rounded-full font-semibold', dim, tint, className)} aria-hidden>
@@ -284,16 +285,6 @@ export function EmptyNote({ children, icon }: { children: React.ReactNode; icon?
   return <EmptyState icon={icon}>{children}</EmptyState>;
 }
 
-/** Resize an Unsplash URL (its CDN takes w/q/auto/fit); other hosts are returned unchanged. */
-export function sizedImage(src: string, width: number): string {
-  if (!/^https:\/\/images\.unsplash\.com\//.test(src)) return src;
-  const u = new URL(src);
-  u.searchParams.set('w', String(width));
-  u.searchParams.set('auto', 'format');
-  u.searchParams.set('fit', 'crop');
-  if (!u.searchParams.has('q')) u.searchParams.set('q', '80');
-  return u.toString();
-}
 
 export function ImageBox({
   src,
@@ -333,13 +324,12 @@ export function ImageBox({
       </div>
     );
   }
-  const unsplash = /^https:\/\/images\.unsplash\.com\//.test(src);
-  const srcSet = unsplash ? [0.5, 1, 1.5, 2].map((k) => `${sizedImage(src, Math.round(width * k))} ${Math.round(width * k)}w`).join(', ') : undefined;
+  const srcSet = imageSet(src, width);
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
       ref={ref}
-      src={unsplash ? sizedImage(src, width) : src}
+      src={imageUrl(src, sizable(src) ? width : undefined)}
       srcSet={srcSet}
       sizes={srcSet ? (sizes ?? `${width}px`) : undefined}
       alt={alt}

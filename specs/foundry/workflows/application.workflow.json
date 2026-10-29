@@ -5,17 +5,8 @@
   "label": "Application",
   "subject": "Application",
   "initial": "SUBMITTED",
-  "states": [
-    "SUBMITTED",
-    "APPROVED",
-    "REJECTED",
-    "WITHDRAWN"
-  ],
-  "final": [
-    "APPROVED",
-    "REJECTED",
-    "WITHDRAWN"
-  ],
+  "states": ["SUBMITTED", "APPROVED", "REJECTED", "WITHDRAWN"],
+  "final": ["APPROVED", "REJECTED", "WITHDRAWN"],
   "transitions": [
     {
       "action": "approve",
@@ -23,135 +14,46 @@
       "from": "SUBMITTED",
       "to": "APPROVED",
       "roles": "@STAFF",
-      "pre": {
-        "notExists": [
-          {
-            "entity": "Membership",
-            "where": {
-              "member": "$row.member",
-              "state": "ACTIVE"
-            },
-            "message": "This member already has an active membership"
-          }
-        ]
-      },
-      "ui": {
-        "confirm": "Approve {ref} and start the {planName} membership?",
-        "successToast": "Approved. The membership is live and the member has been told."
-      },
+      "pre": {"notExists": [
+        {"entity": "Membership", "where": {"member": "$row.member", "state": "ACTIVE"}, "message": "This member already has an active membership"}
+      ]},
+      "ui": {"confirm": "Approve {ref} and start the {planName} membership?", "successToast": "Approved. The membership is live and the member has been told."},
       "effects": [
-        {
-          "set": {
-            "decidedAt": "$now"
-          }
-        },
-        {
-          "create": "Membership",
-          "as": "ms",
-          "data": {
-            "member": "$row.member",
-            "plan": "$row.plan",
-            "planName": "$row.planName",
-            "startsAt": {
-              "if": {
-                "$row.startDate": {
-                  "gt": "$now"
-                }
-              },
-              "then": "$row.startDate",
-              "else": "$now"
-            },
-            "endsAt": {
-              "shift": [
-                {
-                  "if": {
-                    "$row.startDate": {
-                      "gt": "$now"
-                    }
-                  },
-                  "then": "$row.startDate",
-                  "else": "$now"
-                },
-                {
-                  "days": "$row.plan.termDays"
-                }
-              ]
-            },
-            "creditsPerMonth": "$row.plan.roomCredits",
-            "creditsFrom": "$now"
-          }
-        },
-        {
-          "find": "Member",
-          "id": "$row.member",
-          "as": "m"
-        },
-        {
-          "set": {
-            "credits": "$row.plan.roomCredits",
-            "planName": "$row.planName"
-          },
-          "on": "$m"
-        },
-        {
-          "notify": {
-            "to": "$row.member.user",
-            "title": "You're in. Welcome to FOUNDRY.",
-            "body": "Your {planName} membership starts {date:$ms.startsAt}. {$row.plan.roomCredits} room credits are on your account — book a room any time.",
-            "link": "/member"
-          }
-        }
+        {"set": {"decidedAt": "$now"}},
+        {"create": "Membership", "as": "ms", "data": {
+          "member": "$row.member",
+          "plan": "$row.plan",
+          "planName": "$row.planName",
+          "startsAt": {"if": {"$row.startDate": {"gt": "$now"}}, "then": "$row.startDate", "else": "$now"},
+          "endsAt": {"shift": [
+            {"if": {"$row.startDate": {"gt": "$now"}}, "then": "$row.startDate", "else": "$now"},
+            {"days": "$row.plan.termDays"}
+          ]},
+          "creditsPerMonth": "$row.plan.roomCredits",
+          "creditsFrom": "$now"
+        }},
+        {"find": "Member", "id": "$row.member", "as": "m"},
+        {"set": {"credits": "$row.plan.roomCredits", "planName": "$row.planName"}, "on": "$m"},
+        {"notify": {
+          "to": "$row.member.user",
+          "title": "You're in. Welcome to FOUNDRY.",
+          "body": "Your {planName} membership starts {date:$ms.startsAt}. {$row.plan.roomCredits} room credits are on your account — book a room any time.",
+          "link": "/member"
+        }}
       ]
     },
-    {
-      "action": "reject",
-      "label": "Decline",
-      "from": "SUBMITTED",
-      "to": "REJECTED",
-      "roles": "@STAFF",
-      "pre": {
-        "requireNote": "Tell the applicant why — they'll read this"
-      },
-      "ui": {
-        "danger": true,
-        "noteLabel": "Note to the applicant",
-        "successToast": "Declined. The applicant has your note."
-      },
-      "effects": [
-        {
-          "set": {
-            "decidedAt": "$now",
-            "decisionNote": "$note"
-          }
-        },
-        {
-          "notify": {
-            "to": "$row.member.user",
-            "title": "About your application {ref}",
-            "body": "{$note}",
-            "link": "/member"
-          }
-        }
-      ]
-    },
-    {
-      "action": "withdraw",
-      "label": "Withdraw",
-      "from": "SUBMITTED",
-      "to": "WITHDRAWN",
-      "roles": "MEMBER",
-      "ui": {
-        "confirm": "Withdraw application {ref}? You can apply again any time.",
-        "successToast": "Application withdrawn."
-      },
-      "effects": [
-        {
-          "set": {
-            "decidedAt": "$now"
-          }
-        }
-      ]
-    }
+    {"action": "reject", "label": "Decline", "from": "SUBMITTED", "to": "REJECTED", "roles": "@STAFF", "pre": {"requireNote": "Tell the applicant why — they'll read this"}, "ui": {"danger": true, "noteLabel": "Note to the applicant", "successToast": "Declined. The applicant has your note."}, "effects": [
+      {"set": {"decidedAt": "$now", "decisionNote": "$note"}},
+      {"notify": {
+        "to": "$row.member.user",
+        "title": "About your application {ref}",
+        "body": "{$note}",
+        "link": "/member"
+      }}
+    ]},
+    {"action": "withdraw", "label": "Withdraw", "from": "SUBMITTED", "to": "WITHDRAWN", "roles": "MEMBER", "ui": {"confirm": "Withdraw application {ref}? You can apply again any time.", "successToast": "Application withdrawn."}, "effects": [
+      {"set": {"decidedAt": "$now"}}
+    ]}
   ],
   "procedures": [
     {
@@ -159,80 +61,29 @@
       "label": "Apply",
       "subject": "Plan",
       "roles": "MEMBER",
-      "input": {
-        "startDate": {
-          "type": "date",
-          "label": "Start date"
-        },
-        "about": {
-          "type": "text",
-          "required": true,
-          "max": 1200,
-          "label": "About your work"
-        }
-      },
-      "pre": {
-        "where": [
-          {
-            "test": {
-              "$row.isActive": true
-            },
-            "message": "This plan isn't open for applications right now"
-          }
-        ],
-        "notExists": [
-          {
-            "entity": "Application",
-            "where": {
-              "member": "$actor.member.id",
-              "state": "SUBMITTED"
-            },
-            "message": "You already have an application in review. A host replies within one working day."
-          },
-          {
-            "entity": "Membership",
-            "where": {
-              "member": "$actor.member.id",
-              "state": "ACTIVE"
-            },
-            "message": "You're already a member. Ask a host if you want to change plans."
-          }
-        ]
-      },
+      "input": {"startDate": {"type": "date", "label": "Start date"}, "about": {"type": "text", "required": true, "max": 1200, "label": "About your work"}},
+      "pre": {"where": [{"test": {"$row.isActive": true}, "message": "This plan isn't open for applications right now"}], "notExists": [
+        {"entity": "Application", "where": {"member": "$actor.member.id", "state": "SUBMITTED"}, "message": "You already have an application in review. A host replies within one working day."},
+        {"entity": "Membership", "where": {"member": "$actor.member.id", "state": "ACTIVE"}, "message": "You're already a member. Ask a host if you want to change plans."}
+      ]},
       "steps": [
-        {
-          "create": "Application",
-          "as": "app",
-          "data": {
-            "member": "$actor.member.id",
-            "plan": "$row.id",
-            "planName": "$row.name",
-            "company": "$actor.member.company",
-            "startDate": "$input.startDate",
-            "about": "$input.about"
-          }
-        },
-        {
-          "notify": {
-            "to": {
-              "roles": [
-                "HOST",
-                "ADMIN"
-              ]
-            },
-            "title": "New application {$app.ref}: {$actor.member.firstName} {$actor.member.lastName}, {$row.name}",
-            "body": "{$input.about}",
-            "link": "/reception/applications/{$app.id}"
-          }
-        }
+        {"create": "Application", "as": "app", "data": {
+          "member": "$actor.member.id",
+          "plan": "$row.id",
+          "planName": "$row.name",
+          "company": "$actor.member.company",
+          "startDate": "$input.startDate",
+          "about": "$input.about"
+        }},
+        {"notify": {
+          "to": {"roles": ["HOST", "ADMIN"]},
+          "title": "New application {$app.ref}: {$actor.member.firstName} {$actor.member.lastName}, {$row.name}",
+          "body": "{$input.about}",
+          "link": "/reception/applications/{$app.id}"
+        }}
       ],
-      "returns": {
-        "applicationId": "$app.id",
-        "ref": "$app.ref"
-      },
-      "ui": {
-        "successToast": "Application received. A host replies within one working day."
-      }
+      "returns": {"applicationId": "$app.id", "ref": "$app.ref"},
+      "ui": {"successToast": "Application received. A host replies within one working day."}
     }
   ]
 }

@@ -44,7 +44,57 @@ function findBlock(node: Json, type: string): Json {
   return undefined;
 }
 
+/** A fragment with a param, for the fixtures below: tells the author why their review came down. */
+const withNotice = (d: Json, use: Json) => {
+  d.fragments.tellAuthor = { params: { why: { doc: 'the reason, in a sentence' } }, steps: [{ notify: { to: '$row.customer.user', title: 'Your review was unpublished: {@why}' } }] };
+  transition(d, 'unpublish').effects.push(use);
+};
+
 const cases: Case[] = [
+  // ── seed steps repeated with `each` ─────────────────────────────────────────
+  {
+    name: 'a step repeated with `each` that also saves a result',
+    file: 'seed/scenarios.json',
+    mutate: (d) => {
+      const s = d.scenarios[0].steps.find((x: Json) => x.with);
+      s.each = [{}, {}];
+      s.save = 'twice';
+    },
+    where: /seed\/scenarios\.json#\/scenarios\/0\/steps\/\d+\/save$/,
+    message: /a step with `each` runs several times; it can't `save` one result/,
+  },
+  // ── workflow fragments with params ──────────────────────────────────────────
+  {
+    name: 'a fragment used without a param it needs',
+    file: 'workflows/review-moderation.workflow.json',
+    mutate: (d) => withNotice(d, { use: 'tellAuthor' }),
+    where: /review-moderation\.workflow\.json#\/transitions\/\d+\/effects\/\d+\/with$/,
+    message: /fragment "tellAuthor" needs param "why" \(the reason, in a sentence\)/,
+  },
+  {
+    name: 'a fragment given a param it does not have (with a suggestion)',
+    file: 'workflows/review-moderation.workflow.json',
+    mutate: (d) => withNotice(d, { use: 'tellAuthor', with: { why: 'Off topic', wy: 'x' } }),
+    where: /review-moderation\.workflow\.json#\/transitions\/\d+\/effects\/\d+\/with\/wy$/,
+    message: /fragment "tellAuthor" has no param "wy" \(did you mean "why"\?\)/,
+  },
+  {
+    name: 'params given to a fragment that takes none',
+    file: 'workflows/review-moderation.workflow.json',
+    mutate: (d) => transition(d, 'unpublish').effects.push({ use: 'rateProduct', with: { scale: 10 } }),
+    where: /review-moderation\.workflow\.json#\/transitions\/\d+\/effects\/\d+\/with$/,
+    message: /fragment "rateProduct" takes no params/,
+  },
+  {
+    name: "a fragment's steps that don't fit once its params are in",
+    file: 'workflows/review-moderation.workflow.json',
+    mutate: (d) => {
+      d.fragments.refuse = { params: { status: {} }, steps: [{ assert: { '$row.title': { isNull: false } }, message: 'No title', status: '{@status}' }] };
+      transition(d, 'unpublish').effects.push({ use: 'refuse', with: { status: 418 } });
+    },
+    where: /review-moderation\.workflow\.json#\/fragments\/refuse\/steps\//,
+    message: /with this use's params: .*review-moderation\.workflow\.json#\/transitions\/\d+\/effects\/\d+/,
+  },
   {
     name: 'a list column that is not a field',
     file: M,

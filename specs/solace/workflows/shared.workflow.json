@@ -1,0 +1,532 @@
+{
+ "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+ "kind": "fragments",
+ "fragments": {
+  "refreshEncounter": {
+   "params": {
+    "encounter": {
+     "doc": "Path to the encounter id"
+    }
+   },
+   "steps": [
+    {
+     "aggregate": {
+      "entity": "Encounter",
+      "id": "{@encounter}",
+      "set": {
+       "billedCents": {
+        "fn": "sum",
+        "of": "ServiceLine.lineTotalCents",
+        "via": "encounter",
+        "where": {
+         "state": {
+          "nin": [
+           "CANCELLED",
+           "DECLINED",
+           "ERROR"
+          ]
+         }
+        }
+       },
+       "insuranceBilledCents": {
+        "fn": "sum",
+        "of": "ServiceLine.lineTotalCents",
+        "via": "encounter",
+        "where": {
+         "state": {
+          "nin": [
+           "CANCELLED",
+           "DECLINED",
+           "ERROR"
+          ]
+         },
+         "payerMode": "INSURANCE"
+        }
+       },
+       "openServices": {
+        "fn": "count",
+        "of": "ServiceLine",
+        "via": "encounter",
+        "where": {
+         "state": [
+          "NEW",
+          "CONFIRMED",
+          "IN_PROGRESS"
+         ]
+        }
+       },
+       "paidCents": {
+        "fn": "sum",
+        "of": "Payment.amountCents",
+        "via": "encounter",
+        "where": {
+         "state": [
+          "COMPLETED"
+         ]
+        }
+       }
+      }
+     }
+    },
+    {
+     "find": "Encounter",
+     "id": "{@encounter}",
+     "as": "encNow",
+     "require": true
+    },
+    {
+     "set": {
+      "balanceCents": {
+       "sub": [
+        "$encNow.billedCents",
+        "$encNow.paidCents"
+       ]
+      },
+      "claimStatus": {
+       "if": {
+        "$encNow.claimStatus": [
+         "NONE",
+         "READY"
+        ]
+       },
+       "then": {
+        "if": {
+         "$encNow.openServices": 0,
+         "$encNow.insuranceBilledCents": {
+          "gt": 0
+         }
+        },
+        "then": "READY",
+        "else": "NONE"
+       },
+       "else": "$encNow.claimStatus"
+      }
+     },
+     "on": "$encNow"
+    },
+    {
+     "aggregate": {
+      "entity": "Patient",
+      "id": "$encNow.patient",
+      "set": {
+       "balanceCents": {
+        "fn": "sum",
+        "of": "Encounter.balanceCents",
+        "via": "patient",
+        "where": {
+         "state": [
+          "OPEN",
+          "CLOSED"
+         ]
+        }
+       }
+      }
+     }
+    }
+   ]
+  },
+  "bookSlot": {
+   "params": {
+    "patient": {},
+    "provider": {},
+    "service": {},
+    "startsAt": {},
+    "mode": {},
+    "visitKind": {},
+    "reason": {}
+   },
+   "steps": [
+    {
+     "find": "Provider",
+     "id": "{@provider}",
+     "as": "prov",
+     "require": true,
+     "message": "Choose a provider"
+    },
+    {
+     "assert": {
+      "$prov.bookable": true,
+      "$prov.active": true
+     },
+     "message": "This provider is not taking bookings"
+    },
+    {
+     "find": "Service",
+     "id": "{@service}",
+     "as": "svc",
+     "require": true,
+     "message": "Choose a service"
+    },
+    {
+     "assert": {
+      "$svc.kind": "CONSULTATION",
+      "$svc.active": true
+     },
+     "message": "Book a consultation service"
+    },
+    {
+     "find": "Patient",
+     "id": "{@patient}",
+     "as": "pt",
+     "require": true,
+     "message": "Choose a patient"
+    },
+    {
+     "assert": {
+      "$pt.state": {
+       "ne": "INACTIVE"
+      }
+     },
+     "message": "This patient is inactive. Reactivate them first."
+    },
+    {
+     "create": "Appointment",
+     "as": "appt",
+     "data": {
+      "patient": "{@patient}",
+      "provider": "{@provider}",
+      "clinic": "$prov.clinic",
+      "service": "{@service}",
+      "startsAt": "{@startsAt}",
+      "endsAt": {
+       "shift": [
+        "{@startsAt}",
+        {
+         "minutes": "$svc.durationMin"
+        }
+       ]
+      },
+      "mode": "{@mode}",
+      "visitKind": "{@visitKind}",
+      "reason": "{@reason}",
+      "providerUser": "$prov.user"
+     }
+    },
+    {
+     "find": "Appointment",
+     "as": "clash",
+     "where": {
+      "provider": "{@provider}",
+      "id": {
+       "ne": "$appt.id"
+      },
+      "state": [
+       "BOOKED",
+       "ARRIVED",
+       "IN_VISIT"
+      ],
+      "startsAt": {
+       "lt": "$appt.endsAt"
+      },
+      "endsAt": {
+       "gt": "$appt.startsAt"
+      }
+     },
+     "require": false
+    },
+    {
+     "assert": {
+      "$clash.id": {
+       "isNull": true
+      }
+     },
+     "message": "The provider already has an appointment at that time"
+    }
+   ]
+  },
+  "syncProblemList": [
+   {
+    "each": "$row.diagnoses",
+    "as": "dx",
+    "do": [
+     {
+      "if": {
+       "$dx.status": "CONFIRMED"
+      },
+      "then": [
+       {
+        "find": "Problem",
+        "as": "known",
+        "where": {
+         "patient": "$row.patient",
+         "icd10": "$dx.icd10"
+        },
+        "require": false
+       },
+       {
+        "if": {
+         "$known.id": {
+          "isNull": true
+         }
+        },
+        "then": [
+         {
+          "create": "Problem",
+          "data": {
+           "patient": "$row.patient",
+           "icd10": "$dx.icd10",
+           "code": "$dx.code",
+           "description": "$dx.description",
+           "status": "ACTIVE",
+           "source": "VISIT"
+          }
+         }
+        ],
+        "else": [
+         {
+          "set": {
+           "status": "ACTIVE"
+          },
+          "on": "$known"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "aggregate": {
+     "entity": "Patient",
+     "id": "$row.patient",
+     "set": {
+      "activeProblemCount": {
+       "fn": "count",
+       "of": "Problem",
+       "via": "patient",
+       "where": {
+        "status": "ACTIVE"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "scoreReading": [
+   {
+    "set": {
+     "score": {
+      "if": {
+       "any": [
+        {
+         "$row.systolic": {
+          "gte": 180
+         }
+        },
+        {
+         "$row.glucose": {
+          "gte": 300
+         }
+        },
+        {
+         "all": [
+          {
+           "$row.spo2": {
+            "isNull": false
+           }
+          },
+          {
+           "$row.spo2": {
+            "lt": 88
+           }
+          }
+         ]
+        }
+       ]
+      },
+      "then": 4,
+      "else": {
+       "if": {
+        "any": [
+         {
+          "$row.systolic": {
+           "gte": 160
+          }
+         },
+         {
+          "$row.glucose": {
+           "gte": 250
+          }
+         },
+         {
+          "all": [
+           {
+            "$row.spo2": {
+             "isNull": false
+            }
+           },
+           {
+            "$row.spo2": {
+             "lt": 90
+            }
+           }
+          ]
+         }
+        ]
+       },
+       "then": 3,
+       "else": {
+        "if": {
+         "any": [
+          {
+           "$row.systolic": {
+            "gte": 140
+           }
+          },
+          {
+           "$row.glucose": {
+            "gte": 180
+           }
+          },
+          {
+           "all": [
+            {
+             "$row.spo2": {
+              "isNull": false
+             }
+            },
+            {
+             "$row.spo2": {
+              "lt": 93
+             }
+            }
+           ]
+          }
+         ]
+        },
+        "then": 2,
+        "else": {
+         "if": {
+          "any": [
+           {
+            "$row.systolic": {
+             "gte": 130
+            }
+           },
+           {
+            "$row.glucose": {
+             "gte": 140
+            }
+           }
+          ]
+         },
+         "then": 1,
+         "else": 0
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "find": "RpmReading",
+    "id": "$row.id",
+    "as": "rd",
+    "require": true
+   },
+   {
+    "find": "RpmEnrollment",
+    "id": "$row.enrollment",
+    "as": "enr",
+    "require": true
+   },
+   {
+    "set": {
+     "lastScore": "$rd.score",
+     "lastReadingAt": "$rd.takenAt",
+     "level": {
+      "if": {
+       "$rd.score": {
+        "gte": 4
+       }
+      },
+      "then": "L4",
+      "else": {
+       "if": {
+        "$rd.score": 3
+       },
+       "then": "L3",
+       "else": {
+        "if": {
+         "$rd.score": 2
+        },
+        "then": "L2",
+        "else": {
+         "if": {
+          "$rd.score": 1
+         },
+         "then": "L1",
+         "else": "NONE"
+        }
+       }
+      }
+     }
+    },
+    "on": "$enr"
+   },
+   {
+    "if": {
+     "$rd.score": {
+      "gte": "$settings.rpmAlertScore"
+     }
+    },
+    "then": [
+     {
+      "find": "Escalation",
+      "as": "open",
+      "where": {
+       "enrollment": "$row.enrollment",
+       "state": [
+        "BACKLOG",
+        "IN_PROGRESS"
+       ]
+      },
+      "require": false
+     },
+     {
+      "if": {
+       "$open.id": {
+        "isNull": true
+       }
+      },
+      "then": [
+       {
+        "create": "Escalation",
+        "as": "esc",
+        "data": {
+         "enrollment": "$row.enrollment",
+         "patient": "$row.patient",
+         "level": {
+          "if": {
+           "$rd.score": {
+            "gte": 4
+           }
+          },
+          "then": "L4",
+          "else": "L3"
+         },
+         "reason": {
+          "fmt": "Device reading scored {$rd.score}: BP {$rd.systolic}/{$rd.diastolic}, glucose {$rd.glucose}, SpO2 {$rd.spo2}"
+         },
+         "action": "CALL"
+        }
+       },
+       {
+        "notify": {
+         "to": {
+          "roles": [
+           "NURSE",
+           "SUPERVISOR"
+          ]
+         },
+         "title": "Monitoring alert: a device reading scored {$rd.score}",
+         "link": "escalation"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

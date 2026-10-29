@@ -1,0 +1,79 @@
+{
+ "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+ "kind": "stateMachine",
+ "name": "escalationFlow",
+ "label": "Escalation",
+ "subject": "Escalation",
+ "initial": "BACKLOG",
+ "states": [
+  "BACKLOG",
+  "IN_PROGRESS",
+  "RESOLVED",
+  "DISMISSED"
+ ],
+ "final": [
+  "RESOLVED",
+  "DISMISSED"
+ ],
+ "transitions": [
+  {
+   "action": "accept",
+   "label": "Take it",
+   "from": "BACKLOG",
+   "to": "IN_PROGRESS",
+   "roles": "@CARE",
+   "effects": [
+    {
+     "set": {
+      "assignee": "$actor.id"
+     }
+    }
+   ]
+  },
+  {
+   "action": "release",
+   "label": "Put back",
+   "from": "IN_PROGRESS",
+   "to": "BACKLOG",
+   "roles": "@CARE",
+   "effects": [
+    {
+     "set": {
+      "assignee": null
+     }
+    }
+   ]
+  },
+  {
+   "action": "resolve",
+   "label": "Resolve",
+   "from": "IN_PROGRESS",
+   "to": "RESOLVED",
+   "roles": "@CARE",
+   "pre": {
+    "requireNote": "What was done?"
+   },
+   "effects": [
+    {
+     "set": {
+      "resolution": "$note",
+      "resolvedAt": "$now"
+     }
+    }
+   ]
+  },
+  {
+   "action": "dismiss",
+   "label": "Dismiss",
+   "from": [
+    "BACKLOG",
+    "IN_PROGRESS"
+   ],
+   "to": "DISMISSED",
+   "roles": "@CARE",
+   "pre": {
+    "requireNote": "Why is no action needed?"
+   }
+  }
+ ]
+}

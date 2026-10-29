@@ -8,56 +8,38 @@
   "states": ["PENDING", "FAILED", "CAPTURED", "VOIDED", "REFUNDED"],
   "final": ["VOIDED", "REFUNDED"],
   "transitions": [
-    {
-      "action": "capture",
-      "label": "Capture",
-      "from": ["PENDING", "FAILED"],
-      "to": "CAPTURED",
-      "roles": "system",
-      "effects": [
-        { "set": { "capturedAt": "$now" } },
-        { "transition": { "workflow": "orderFulfillment", "action": "markPaid", "target": "$row.order", "when": ["PENDING_PAYMENT"], "require": true } }
-      ]
-    },
-    { "action": "decline", "label": "Decline", "from": ["PENDING", "FAILED"], "to": "FAILED", "roles": "system" },
-    {
-      "action": "collectCod",
-      "label": "Collect cash",
-      "from": "PENDING",
-      "to": "CAPTURED",
-      "roles": "system",
-      "pre": { "where": [{ "test": { "$row.method": "COD" }, "message": "Only cash-on-delivery payments are collected" }] },
-      "effects": [{ "set": { "capturedAt": "$now" } }]
-    },
-    { "action": "voidPayment", "label": "Void", "from": ["PENDING", "FAILED"], "to": "VOIDED", "roles": "system" },
-    {
-      "action": "refund",
-      "label": "Refund",
-      "from": "CAPTURED",
-      "to": "REFUNDED",
-      "roles": "system|ADMIN",
-      "pre": { "requireNote": "Add a note for the refund" },
-      "input": { "reason": { "type": "enumOf", "of": "Refund.reason", "default": "GOODWILL", "label": "Reason" } },
-      "ui": { "confirm": "Refund the remaining amount of this payment?", "danger": true },
-      "effects": [
-        {
-          "if": { "$row.refundedCents": { "lt": "$row.amountCents" } },
-          "then": [
-            {
-              "create": "Refund",
-              "data": {
-                "payment": "$row.id",
-                "amountCents": { "sub": ["$row.amountCents", "$row.refundedCents"] },
-                "reason": { "coalesce": ["$input.reason", "GOODWILL"] },
-                "issuedAt": "$now"
-              }
-            },
-            { "set": { "refundedCents": "$row.amountCents" } }
-          ]
-        },
-        { "notify": { "to": "$row.customer.user", "title": "Refund issued for payment {paymentNumber}", "body": "{$note}", "link": "/account/orders/{$row.order}" } }
-      ]
-    }
+    {"action": "capture", "label": "Capture", "from": ["PENDING", "FAILED"], "to": "CAPTURED", "roles": "system", "effects": [
+      {"set": {"capturedAt": "$now"}},
+      {"transition": {
+        "workflow": "orderFulfillment",
+        "action": "markPaid",
+        "target": "$row.order",
+        "when": ["PENDING_PAYMENT"],
+        "require": true
+      }}
+    ]},
+    {"action": "decline", "label": "Decline", "from": ["PENDING", "FAILED"], "to": "FAILED", "roles": "system"},
+    {"action": "collectCod", "label": "Collect cash", "from": "PENDING", "to": "CAPTURED", "roles": "system", "pre": {"where": [{"test": {"$row.method": "COD"}, "message": "Only cash-on-delivery payments are collected"}]}, "effects": [
+      {"set": {"capturedAt": "$now"}}
+    ]},
+    {"action": "voidPayment", "label": "Void", "from": ["PENDING", "FAILED"], "to": "VOIDED", "roles": "system"},
+    {"action": "refund", "label": "Refund", "from": "CAPTURED", "to": "REFUNDED", "roles": "system|ADMIN", "pre": {"requireNote": "Add a note for the refund"}, "input": {"reason": {"type": "enumOf", "of": "Refund.reason", "default": "GOODWILL", "label": "Reason"}}, "ui": {"confirm": "Refund the remaining amount of this payment?", "danger": true}, "effects": [
+      {"if": {"$row.refundedCents": {"lt": "$row.amountCents"}}, "then": [
+        {"create": "Refund", "data": {
+          "payment": "$row.id",
+          "amountCents": {"sub": ["$row.amountCents", "$row.refundedCents"]},
+          "reason": {"coalesce": ["$input.reason", "GOODWILL"]},
+          "issuedAt": "$now"
+        }},
+        {"set": {"refundedCents": "$row.amountCents"}}
+      ]},
+      {"notify": {
+        "to": "$row.customer.user",
+        "title": "Refund issued for payment {paymentNumber}",
+        "body": "{$note}",
+        "link": "/account/orders/{$row.order}"
+      }}
+    ]}
   ],
   "procedures": [
     {
@@ -66,33 +48,34 @@
       "subject": "Payment",
       "roles": "CUSTOMER",
       "when": ["PENDING", "FAILED"],
-      "input": { "card": { "type": "card", "label": "Card" } },
-      "pre": {
-        "where": [
-          { "test": { "$row.method": "CARD" }, "message": "This payment is collected in cash on delivery" },
-          { "test": { "$row.order.state": "PENDING_PAYMENT" }, "message": "This order is no longer awaiting payment" },
-          { "test": { "$row.attempts": { "lt": "$settings.maxPaymentAttempts" } }, "message": "Too many attempts — please contact support" }
-        ]
-      },
+      "input": {"card": {"type": "card", "label": "Card"}},
+      "pre": {"where": [
+        {"test": {"$row.method": "CARD"}, "message": "This payment is collected in cash on delivery"},
+        {"test": {"$row.order.state": "PENDING_PAYMENT"}, "message": "This order is no longer awaiting payment"},
+        {"test": {"$row.attempts": {"lt": "$settings.maxPaymentAttempts"}}, "message": "Too many attempts — please contact support"}
+      ]},
       "steps": [
-        { "adjust": "Payment", "id": "$row.id", "field": "attempts", "by": 1 },
-        {
-          "charge": {
-            "amount": "$row.amountCents",
-            "card": "$input.card",
-            "reference": "$row.paymentNumber",
-            "onSuccess": [
-              { "set": { "reference": "$charge.reference", "cardBrand": "$charge.brand", "cardLast4": "$charge.last4", "failureReason": null } },
-              { "transition": { "action": "capture", "target": "$row.id", "require": true } }
-            ],
-            "onFailure": [
-              { "set": { "cardBrand": "$charge.brand", "cardLast4": "$charge.last4", "failureReason": "$charge.message" } },
-              { "transition": { "action": "decline", "target": "$row.id", "require": true } }
-            ]
-          }
-        }
+        {"adjust": "Payment", "id": "$row.id", "field": "attempts", "by": 1},
+        {"charge": {
+          "amount": "$row.amountCents",
+          "card": "$input.card",
+          "reference": "$row.paymentNumber",
+          "onSuccess": [
+            {"set": {
+              "reference": "$charge.reference",
+              "cardBrand": "$charge.brand",
+              "cardLast4": "$charge.last4",
+              "failureReason": null
+            }},
+            {"transition": {"action": "capture", "target": "$row.id", "require": true}}
+          ],
+          "onFailure": [
+            {"set": {"cardBrand": "$charge.brand", "cardLast4": "$charge.last4", "failureReason": "$charge.message"}},
+            {"transition": {"action": "decline", "target": "$row.id", "require": true}}
+          ]
+        }}
       ],
-      "returns": { "approved": "$charge.approved", "message": "$charge.message", "orderId": "$row.order" }
+      "returns": {"approved": "$charge.approved", "message": "$charge.message", "orderId": "$row.order"}
     }
   ]
 }

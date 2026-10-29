@@ -1,0 +1,97 @@
+{
+ "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+ "kind": "stateMachine",
+ "name": "referralFlow",
+ "label": "Referral",
+ "subject": "Referral",
+ "initial": "DRAFT",
+ "states": [
+  "DRAFT",
+  "SENT",
+  "SCHEDULED",
+  "COMPLETED",
+  "CANCELLED"
+ ],
+ "final": [
+  "COMPLETED",
+  "CANCELLED"
+ ],
+ "transitions": [
+  {
+   "action": "send",
+   "label": "Send referral",
+   "from": "DRAFT",
+   "to": "SENT",
+   "roles": "@REFERRERS",
+   "effects": [
+    {
+     "set": {
+      "sentAt": "$now"
+     }
+    }
+   ]
+  },
+  {
+   "action": "schedule",
+   "label": "Appointment booked",
+   "from": "SENT",
+   "to": "SCHEDULED",
+   "roles": "@REFERRERS",
+   "input": {
+    "scheduledFor": {
+     "type": "date",
+     "required": true,
+     "label": "Appointment date with the consultant"
+    }
+   },
+   "effects": [
+    {
+     "set": {
+      "scheduledFor": "$input.scheduledFor"
+     }
+    }
+   ]
+  },
+  {
+   "action": "complete",
+   "label": "Report received",
+   "from": [
+    "SENT",
+    "SCHEDULED"
+   ],
+   "to": "COMPLETED",
+   "roles": "@REFERRERS",
+   "input": {
+    "outcome": {
+     "type": "text",
+     "required": true,
+     "label": "The consultant's findings"
+    }
+   },
+   "effects": [
+    {
+     "set": {
+      "outcome": "$input.outcome"
+     }
+    }
+   ]
+  },
+  {
+   "action": "cancel",
+   "label": "Cancel referral",
+   "from": [
+    "DRAFT",
+    "SENT",
+    "SCHEDULED"
+   ],
+   "to": "CANCELLED",
+   "roles": "@REFERRERS",
+   "pre": {
+    "requireNote": "Why cancel it?"
+   },
+   "ui": {
+    "danger": true
+   }
+  }
+ ]
+}

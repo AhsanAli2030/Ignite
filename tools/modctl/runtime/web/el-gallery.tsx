@@ -12,6 +12,7 @@ import { useRouter } from 'next/navigation';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { part, type ElBase } from './el-kit';
+import { imageUrl } from './image';
 import { t } from './text';
 import type { ViewRow } from './view-hooks';
 
@@ -20,8 +21,6 @@ interface Photo {
   caption?: string;
   group?: string;
 }
-
-const sized = (url: string, w: number) => (url.includes('images.unsplash.com') ? url.replace(/([?&])w=\d+/, `$1w=${w}`).replace(/^([^?]+)$/, `$1?w=${w}`) : url);
 
 function photosOf(photos: unknown, cover: unknown, src: string, caption?: string, group?: string): Photo[] {
   const list: Photo[] = Array.isArray(photos)
@@ -76,9 +75,9 @@ function Viewer({ photos, at, setAt, onClose, alt, parts, tour, onTour }: { phot
             touch.current = null;
           }}
         >
-          <img key={p.url} src={sized(p.url, 2000)} alt={p.caption ?? alt} className="max-h-full max-w-full object-contain animate-in fade-in-0 duration-300" />
+          <img key={p.url} src={imageUrl(p.url, 2000)} alt={p.caption ?? alt} className="max-h-full max-w-full object-contain animate-in fade-in-0 duration-300" />
           {/* the next photo, ready before it is asked for */}
-          <link rel="preload" as="image" href={sized(photos[(at + 1) % photos.length].url, 2000)} />
+          <link rel="preload" as="image" href={imageUrl(photos[(at + 1) % photos.length].url, 2000)} />
           {photos.length > 1 ? (
             <>
               <button
@@ -128,7 +127,7 @@ function TourBody({ photos, onOpen, alt, inline }: { photos: Photo[]; onOpen(i: 
         >
           {groups.map(([g, items]) => (
             <a key={g} href={`#tour-${g || 'all'}`} className="flex shrink-0 flex-col items-center gap-1.5 rounded-xl p-1 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
-              <img src={sized(items[0].photo.url, 240)} alt="" className="h-16 w-24 rounded-lg object-cover" />
+              <img src={imageUrl(items[0].photo.url, 240)} alt="" className="h-16 w-24 rounded-lg object-cover" />
               {label(g)}
             </a>
           ))}
@@ -147,7 +146,7 @@ function TourBody({ photos, onOpen, alt, inline }: { photos: Photo[]; onOpen(i: 
                   aria-label={photo.caption ?? t('el.gallery.open', { at: String(i + 1), count: String(photos.length) })}
                   className={cn('overflow-hidden rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring', k % 3 === 0 && 'col-span-2')}
                 >
-                  <img src={sized(photo.url, 1200)} alt={photo.caption ?? alt} loading="lazy" className="aspect-[3/2] w-full object-cover transition-transform duration-500 hover:scale-[1.02]" />
+                  <img src={imageUrl(photo.url, 1200)} alt={photo.caption ?? alt} loading="lazy" className="aspect-[3/2] w-full object-cover transition-transform duration-500 hover:scale-[1.02]" />
                 </button>
               ))}
             </div>
@@ -239,7 +238,7 @@ export function ElGallery({
       {...part('gallery', 'tile', parts, cn('group/tile relative overflow-hidden bg-muted outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2', cls))}
     >
       <img
-        src={sized(photos[i].url, w)}
+        src={imageUrl(photos[i].url, w)}
         alt={photos[i].caption ?? alt}
         loading={eager ? 'eager' : 'lazy'}
         {...part('gallery', 'image', parts, 'size-full object-cover transition-[transform,filter] duration-500 group-hover/tile:scale-[1.03] group-hover/tile:brightness-90 motion-reduce:transition-none')}
@@ -254,7 +253,7 @@ export function ElGallery({
       const next = Math.max(0, Math.min(photos.length - 1, slide + d));
       el.scrollTo({ left: next * el.clientWidth * (getComputedStyle(el).direction === 'rtl' ? -1 : 1), behavior: 'smooth' });
     };
-    const img = (p: Photo, i: number) => <img src={sized(p.url, 900)} alt={p.caption ?? alt} loading={i === 0 ? 'eager' : 'lazy'} draggable={false} {...part('gallery', 'image', parts, 'size-full object-cover')} />;
+    const img = (p: Photo, i: number) => <img src={imageUrl(p.url, 900)} alt={p.caption ?? alt} loading={i === 0 ? 'eager' : 'lazy'} draggable={false} {...part('gallery', 'image', parts, 'size-full object-cover')} />;
     return (
       <div {...part('gallery', 'root', parts, cn('group/gallery relative overflow-hidden rounded-2xl bg-muted', className))}>
         <div

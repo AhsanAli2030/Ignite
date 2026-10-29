@@ -6,32 +6,14 @@
   "principal": "Traveller",
   "userField": "user",
   "email": "email",
-  "password": {
-    "minLength": 8
-  },
-  "fields": {
-    "firstName": {
-      "required": true,
-      "max": 60,
-      "user": "firstName"
-    },
-    "lastName": {
-      "required": true,
-      "max": 60,
-      "user": "lastName"
-    },
-    "phone": {
-      "max": 30
-    }
-  },
+  "password": {"minLength": 8},
+  "fields": {"firstName": {"required": true, "max": 60, "user": "firstName"}, "lastName": {"required": true, "max": 60, "user": "lastName"}, "phone": {"max": 30}},
   "after": [
-    {
-      "notify": {
-        "to": "$user.id",
-        "title": "Welcome aboard, {$principal.firstName}",
-        "body": "Your ATLAS passport is issued. Pick a departure and hold your seats with a 20% deposit.",
-        "link": "/destinations"
-      }
-    }
+    {"notify": {
+      "to": "$user.id",
+      "title": "Welcome aboard, {$principal.firstName}",
+      "body": "Your ATLAS passport is issued. Pick a departure and hold your seats with a 20% deposit.",
+      "link": "/destinations"
+    }}
   ]
 }

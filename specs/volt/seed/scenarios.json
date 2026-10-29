@@ -1,176 +1,55 @@
-{
-  "$schema": "../../../tools/modctl/schema/app/seed.v2.schema.json",
-  "scenarios": [
-    {
-      "name": "Members join",
-      "steps": [
-        {
-          "at": "-21d",
-          "do": "register",
-          "with": {
-            "email": "maya@example.com",
-            "password": "member123",
-            "firstName": "Maya",
-            "lastName": "Lin",
-            "phone": "+1 555 0142",
-            "goal": "BUILD_STRENGTH"
-          }
-        },
-        {
-          "at": "-21d",
-          "do": "register",
-          "with": {
-            "email": "leo@example.com",
-            "password": "member123",
-            "firstName": "Leo",
-            "lastName": "Hart",
-            "goal": "ENDURANCE"
-          }
-        },
-        {
-          "at": "-3d",
-          "do": "register",
-          "with": {
-            "email": "kai@example.com",
-            "password": "member123",
-            "firstName": "Kai",
-            "lastName": "Moss",
-            "goal": "MOBILITY"
-          }
-        }
-      ]
-    },
-    {
-      "name": "Plans bought",
-      "steps": [
-        {
-          "at": "-20d",
-          "do": "buyPlan",
-          "as": "maya@example.com",
-          "on": "Plan:code=UNLIMITED",
-          "with": {
-            "card": {
-              "number": "4242424242424242",
-              "expMonth": 12,
-              "expYear": 2030,
-              "cvc": "123",
-              "name": "Test Card"
-            }
-          }
-        },
-        {
-          "at": "-15d",
-          "do": "buyPlan",
-          "as": "leo@example.com",
-          "on": "Plan:code=PACK10",
-          "with": {
-            "card": {
-              "number": "4242424242424242",
-              "expMonth": 12,
-              "expYear": 2030,
-              "cvc": "123",
-              "name": "Test Card"
-            }
-          }
-        },
-        {
-          "at": "-3d",
-          "do": "buyPlan",
-          "as": "kai@example.com",
-          "on": "Plan:code=INTRO",
-          "with": {
-            "card": {
-              "number": "4242424242424242",
-              "expMonth": 12,
-              "expYear": 2030,
-              "cvc": "123",
-              "name": "Test Card"
-            }
-          }
-        }
-      ]
-    },
-    {
-      "name": "Two past classes: check-ins and a no-show",
-      "steps": [
-        {
-          "at": "-3d",
-          "do": "book",
-          "as": "maya@example.com",
-          "on": "ClassSession:code=HIST-BURN",
-          "save": "m1"
-        },
-        {
-          "at": "-3d",
-          "do": "book",
-          "as": "leo@example.com",
-          "on": "ClassSession:code=HIST-BURN",
-          "save": "l1"
-        },
-        {
-          "at": "-51h",
-          "do": "bookingFlow.checkIn",
-          "as": "desk@volt.dev",
-          "on": "$m1.bookingId"
-        },
-        {
-          "at": "-2d",
-          "do": "book",
-          "as": "maya@example.com",
-          "on": "ClassSession:code=HIST-IRON",
-          "save": "m2"
-        },
-        {
-          "at": "-27h",
-          "do": "bookingFlow.checkIn",
-          "as": "coach@volt.dev",
-          "on": "$m2.bookingId"
-        },
-        {
-          "at": "now",
-          "do": "timers"
-        }
-      ]
-    },
-    {
-      "name": "A full small-group class with a waitlist",
-      "steps": [
-        {
-          "do": "book",
-          "as": "maya@example.com",
-          "on": "ClassSession:code=SMALL-BURN"
-        },
-        {
-          "do": "book",
-          "as": "leo@example.com",
-          "on": "ClassSession:code=SMALL-BURN"
-        },
-        {
-          "do": "book",
-          "as": "kai@example.com",
-          "on": "ClassSession:code=SMALL-BURN"
-        }
-      ]
-    },
-    {
-      "name": "Maya's week",
-      "steps": [
-        {
-          "do": "book",
-          "as": "maya@example.com",
-          "on": "ClassSession:code=IRON-HOUR-D1-1800"
-        },
-        {
-          "do": "book",
-          "as": "maya@example.com",
-          "on": "ClassSession:code=BURN-45-D2-0730"
-        },
-        {
-          "do": "book",
-          "as": "leo@example.com",
-          "on": "ClassSession:code=RIDE-45-D2-0630"
-        }
-      ]
-    }
-  ]
-}
+{"$schema": "../../../tools/modctl/schema/app/seed.v2.schema.json", "scenarios": [
+  {"name": "Members join", "steps": [
+    {"at": "-21d", "do": "register", "with": {
+      "email": "maya@example.com",
+      "password": "member123",
+      "firstName": "Maya",
+      "lastName": "Lin",
+      "phone": "+1 555 0142",
+      "goal": "BUILD_STRENGTH"
+    }},
+    {"at": "-21d", "do": "register", "with": {
+      "email": "leo@example.com",
+      "password": "member123",
+      "firstName": "Leo",
+      "lastName": "Hart",
+      "goal": "ENDURANCE"
+    }},
+    {"at": "-3d", "do": "register", "with": {
+      "email": "kai@example.com",
+      "password": "member123",
+      "firstName": "Kai",
+      "lastName": "Moss",
+      "goal": "MOBILITY"
+    }}
+  ]},
+  {"name": "Plans bought", "steps": [
+    {"at": "-20d", "do": "buyPlan", "as": "maya@example.com", "on": "Plan:code=UNLIMITED", "with": {
+      "card": {"number": "4242424242424242", "expMonth": 12, "expYear": 2030, "cvc": "123", "name": "Test Card"}
+    }},
+    {"at": "-15d", "do": "buyPlan", "as": "leo@example.com", "on": "Plan:code=PACK10", "with": {
+      "card": {"number": "4242424242424242", "expMonth": 12, "expYear": 2030, "cvc": "123", "name": "Test Card"}
+    }},
+    {"at": "-3d", "do": "buyPlan", "as": "kai@example.com", "on": "Plan:code=INTRO", "with": {
+      "card": {"number": "4242424242424242", "expMonth": 12, "expYear": 2030, "cvc": "123", "name": "Test Card"}
+    }}
+  ]},
+  {"name": "Two past classes: check-ins and a no-show", "steps": [
+    {"at": "-3d", "do": "book", "as": "maya@example.com", "on": "ClassSession:code=HIST-BURN", "save": "m1"},
+    {"at": "-3d", "do": "book", "as": "leo@example.com", "on": "ClassSession:code=HIST-BURN", "save": "l1"},
+    {"at": "-51h", "do": "bookingFlow.checkIn", "as": "desk@volt.dev", "on": "$m1.bookingId"},
+    {"at": "-2d", "do": "book", "as": "maya@example.com", "on": "ClassSession:code=HIST-IRON", "save": "m2"},
+    {"at": "-27h", "do": "bookingFlow.checkIn", "as": "coach@volt.dev", "on": "$m2.bookingId"},
+    {"at": "now", "do": "timers"}
+  ]},
+  {"name": "A full small-group class with a waitlist", "steps": [
+    {"do": "book", "as": "maya@example.com", "on": "ClassSession:code=SMALL-BURN"},
+    {"do": "book", "as": "leo@example.com", "on": "ClassSession:code=SMALL-BURN"},
+    {"do": "book", "as": "kai@example.com", "on": "ClassSession:code=SMALL-BURN"}
+  ]},
+  {"name": "Maya's week", "steps": [
+    {"do": "book", "as": "maya@example.com", "on": "ClassSession:code=IRON-HOUR-D1-1800"},
+    {"do": "book", "as": "maya@example.com", "on": "ClassSession:code=BURN-45-D2-0730"},
+    {"do": "book", "as": "leo@example.com", "on": "ClassSession:code=RIDE-45-D2-0630"}
+  ]}
+]}

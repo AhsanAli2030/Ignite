@@ -1,0 +1,99 @@
+{
+ "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+ "kind": "stateMachine",
+ "name": "faxFlow",
+ "label": "Inbound fax",
+ "subject": "InboundFax",
+ "initial": "UNDER_REVIEW",
+ "states": [
+  "UNDER_REVIEW",
+  "FILED",
+  "ARCHIVED"
+ ],
+ "final": [],
+ "transitions": [
+  {
+   "action": "file",
+   "label": "File to chart",
+   "from": "UNDER_REVIEW",
+   "to": "FILED",
+   "roles": "@INTAKE",
+   "input": {
+    "patient": {
+     "type": "ref",
+     "entity": "Patient",
+     "required": true,
+     "label": "Patient"
+    },
+    "category": {
+     "type": "enumOf",
+     "of": "Document.category",
+     "required": true,
+     "label": "Document type"
+    },
+    "title": {
+     "type": "string",
+     "required": true,
+     "label": "Title"
+    }
+   },
+   "effects": [
+    {
+     "create": "Document",
+     "as": "doc",
+     "data": {
+      "patient": "$input.patient",
+      "title": "$input.title",
+      "category": "$input.category",
+      "source": "FAX",
+      "receivedAt": "$now",
+      "fileUrl": "$row.fileUrl",
+      "note": {
+       "fmt": "Fax {$row.number} from {$row.fromOrg}, {$row.pageCount} pages"
+      }
+     }
+    },
+    {
+     "set": {
+      "patient": "$input.patient",
+      "document": "$doc.id"
+     }
+    }
+   ]
+  },
+  {
+   "action": "archive",
+   "label": "Archive",
+   "from": [
+    "UNDER_REVIEW",
+    "FILED"
+   ],
+   "to": "ARCHIVED",
+   "roles": "@INTAKE",
+   "pre": {
+    "requireNote": "Why archive it? (duplicate, junk, misdirected…)"
+   },
+   "effects": [
+    {
+     "set": {
+      "archiveReason": "$note"
+     }
+    }
+   ]
+  },
+  {
+   "action": "restore",
+   "label": "Restore to review",
+   "from": "ARCHIVED",
+   "to": "UNDER_REVIEW",
+   "roles": "@INTAKE",
+   "effects": [
+    {
+     "set": {
+      "archiveReason": null
+     }
+    }
+   ]
+  }
+ ]
+}

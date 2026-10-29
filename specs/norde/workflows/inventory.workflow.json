@@ -1,46 +1,51 @@
-{
-  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
-  "kind": "procedures",
-  "procedures": [
-    {
-      "name": "receiveStock",
-      "label": "Receive stock",
-      "subject": "ProductVariant",
-      "roles": "CATALOG_MANAGER|FULFILLMENT|ADMIN",
-      "input": {
-        "quantity": { "type": "int", "required": true, "min": 1, "max": 10000, "label": "Quantity received" },
-        "reference": { "type": "string", "max": 60, "label": "Reference (PO / delivery note)" }
-      },
-      "steps": [
-        { "adjust": "ProductVariant", "id": "$row.id", "field": "stockOnHand", "by": "$input.quantity", "as": "v" },
-        {
-          "create": "StockMovement",
-          "data": { "variant": "$row.id", "kind": "RECEIVE", "quantity": "$input.quantity", "balanceAfter": "$v.after", "reference": "$input.reference" }
-        }
-      ],
-      "returns": { "stockOnHand": "$v.after" },
-      "ui": { "successToast": "Stock received" }
-    },
-    {
-      "name": "adjustStock",
-      "label": "Adjust stock",
-      "subject": "ProductVariant",
-      "roles": "CATALOG_MANAGER|ADMIN",
-      "input": {
-        "delta": { "type": "int", "required": true, "min": -10000, "max": 10000, "label": "Change (+ / −)" },
-        "reason": { "type": "text", "required": true, "max": 500, "label": "Reason" }
-      },
-      "steps": [
-        { "assert": { "$input.delta": { "ne": 0 } }, "message": "Enter a non-zero change", "status": 400 },
-        { "adjust": "ProductVariant", "id": "$row.id", "field": "stockOnHand", "by": "$input.delta", "min": 0, "message": "Stock can't go below zero", "as": "v" },
-        {
-          "create": "StockMovement",
-          "data": { "variant": "$row.id", "kind": "ADJUSTMENT", "quantity": "$input.delta", "balanceAfter": "$v.after", "reason": "$input.reason" }
-        },
-        { "use": "lowStockCheck" }
-      ],
-      "returns": { "stockOnHand": "$v.after" },
-      "ui": { "successToast": "Stock adjusted" }
-    }
-  ]
-}
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "procedures", "procedures": [
+  {
+    "name": "receiveStock",
+    "label": "Receive stock",
+    "subject": "ProductVariant",
+    "roles": "CATALOG_MANAGER|FULFILLMENT|ADMIN",
+    "input": {"quantity": {"type": "int", "required": true, "min": 1, "max": 10000, "label": "Quantity received"}, "reference": {
+      "type": "string",
+      "max": 60,
+      "label": "Reference (PO / delivery note)"
+    }},
+    "steps": [
+      {"adjust": "ProductVariant", "id": "$row.id", "field": "stockOnHand", "by": "$input.quantity", "as": "v"},
+      {"create": "StockMovement", "data": {
+        "variant": "$row.id",
+        "kind": "RECEIVE",
+        "quantity": "$input.quantity",
+        "balanceAfter": "$v.after",
+        "reference": "$input.reference"
+      }}
+    ],
+    "returns": {"stockOnHand": "$v.after"},
+    "ui": {"successToast": "Stock received"}
+  },
+  {
+    "name": "adjustStock",
+    "label": "Adjust stock",
+    "subject": "ProductVariant",
+    "roles": "CATALOG_MANAGER|ADMIN",
+    "input": {"delta": {"type": "int", "required": true, "min": -10000, "max": 10000, "label": "Change (+ / −)"}, "reason": {
+      "type": "text",
+      "required": true,
+      "max": 500,
+      "label": "Reason"
+    }},
+    "steps": [
+      {"assert": {"$input.delta": {"ne": 0}}, "message": "Enter a non-zero change", "status": 400},
+      {"adjust": "ProductVariant", "id": "$row.id", "field": "stockOnHand", "by": "$input.delta", "min": 0, "message": "Stock can't go below zero", "as": "v"},
+      {"create": "StockMovement", "data": {
+        "variant": "$row.id",
+        "kind": "ADJUSTMENT",
+        "quantity": "$input.delta",
+        "balanceAfter": "$v.after",
+        "reason": "$input.reason"
+      }},
+      {"use": "lowStockCheck"}
+    ],
+    "returns": {"stockOnHand": "$v.after"},
+    "ui": {"successToast": "Stock adjusted"}
+  }
+]}

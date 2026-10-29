@@ -1,29 +1,15 @@
-{
-  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
-  "kind": "procedures",
-  "procedures": [
-    {
-      "name": "updateProfile",
-      "label": "Update profile",
-      "roles": "CUSTOMER",
-      "input": {
-        "firstName": { "type": "string", "required": true, "max": 60, "label": "First name" },
-        "lastName": { "type": "string", "required": true, "max": 60, "label": "Last name" },
-        "phone": { "type": "string", "max": 30, "label": "Phone" },
-        "marketingOptIn": { "type": "boolean", "label": "Email me offers and news" }
-      },
-      "steps": [
-        {
-          "set": {
-            "firstName": "$input.firstName",
-            "lastName": "$input.lastName",
-            "phone": "$input.phone",
-            "marketingOptIn": { "coalesce": ["$input.marketingOptIn", false] }
-          },
-          "on": "$actor.customer"
-        }
-      ],
-      "ui": { "successToast": "Profile saved" }
-    }
-  ]
-}
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "procedures", "procedures": [
+  {
+    "name": "updateProfile",
+    "label": "Update profile",
+    "roles": "CUSTOMER",
+    "input": {"firstName": {"type": "string", "required": true, "max": 60, "label": "First name"}, "lastName": {"type": "string", "required": true, "max": 60, "label": "Last name"}, "phone": {"type": "string", "max": 30, "label": "Phone"}, "marketingOptIn": {"type": "boolean", "label": "Email me offers and news"}},
+    "steps": [
+      {
+        "set": {"firstName": "$input.firstName", "lastName": "$input.lastName", "phone": "$input.phone", "marketingOptIn": {"coalesce": ["$input.marketingOptIn", false]}},
+        "on": "$actor.customer"
+      }
+    ],
+    "ui": {"successToast": "Profile saved"}
+  }
+]}

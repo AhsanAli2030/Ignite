@@ -510,7 +510,7 @@ EMBER's 119 generated files:
 | `web/src/app-gen/views/**`: one file per page (20), 3 surface chromes, the 404 | 24 | **the spec** (the screens) |
 | `web/src/app/(surface)/**`: route files and surface layouts | 23 | **the spec** |
 | `web/src/app-gen/{spec.ts, icons.ts, design.css}`, root layout, 404 route, `/login` alias | 6 | **the spec** |
-| `web/src/appkit/**`: the UI kit | 24 | reused, identical in every app |
+| `web/src/appkit/**`: the UI kit | 57 | reused, identical in every app |
 | `api/src/platform/**`: the API runtime (workflow engine, CRUD, payments, timers, notifications) | 20 | reused, identical in every app |
 | the app's own Prisma client wiring | 2 | reused |
 
@@ -592,11 +592,16 @@ The result:
 2. **Model the business.**
    - Entities in `backend`; who may do what in `api`; what the public may see in `ui.public`.
    - The life of each record in a workflow file, and each multi-step action as a procedure.
-3. **Design the screens.**
-   - `design`: palette, fonts and shape.
-   - One `chrome` per surface, and one `view` per page.
-   - Copy patterns from an existing app: lists with `each`, actions with `button`, input with
-     `form`/`wizard`.
+3. **Design the screens — say what, not how.** Every byte you write is a token a model pays for, so
+   - `design`: palette, fonts and shape; the page containers (`page`); each element's look for the whole
+     app (`elements`); and any class string you'd use twice as a named style (`styles`, used as `"@name"`);
+   - one `chrome` per surface, drawn from data: `{"el": "siteHeader", …}` and `{"el": "siteFooter"}`, with the
+     account menu in `navbar.account` and tab rows in `menus`;
+   - one `view` per page: `layout: "wide"` or `"narrow"`, a `pageHeader` first, then elements; a `form` with no
+     children draws its own fields;
+   - copy patterns from HAVEN or EMBER: lists with `each` and `card`, actions with `button`, details with `facts`
+     and `status`, empty lists with `emptyState`;
+   - photos as `unsplash:<id>`, icons as lucide names.
    - **Reach for a kit element before writing markup.** A date picker, party-size steppers, a search bar,
      filters, a map, a photo gallery, a message thread, step indicators, tabs, a chart: each is one node with a
      simple and a professional tier ([ELEMENTS.md](ELEMENTS.md)), restyled by your `design`. HAVEN
@@ -607,7 +612,8 @@ The result:
 4. **Add demo data:** staff in `users.json`, reference data in `catalog.json`, history in
    `scenarios.json`, and one demo account per role in `frontend.auth.demoAccounts`.
 5. **Check.** Run `bun run app:check <name>` until it says 0 errors. The messages point at the exact
-   JSON location.
+   JSON location. Then `bun run app:fmt <name>` puts the files in the compact house format, and
+   `bun tools/modctl/test/app/manifest-bytes.ts --only=<name>` shows what the spec costs.
 6. **Create and run:** `bun run app:create <name>`, then `bun --cwd gen-projects/<name> dev`.
 7. **Iterate.** Edit the spec, run `bun run app:gen <name>`, and refresh the browser. Never edit files in
    `gen-projects/<name>`: they come from the spec and are overwritten.

@@ -1,0 +1,64 @@
+{
+ "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+ "kind": "stateMachine",
+ "name": "carePlanFlow",
+ "label": "Care plan",
+ "subject": "CarePlan",
+ "initial": "DRAFT",
+ "states": [
+  "DRAFT",
+  "ACTIVE",
+  "COMPLETED",
+  "REVOKED"
+ ],
+ "final": [
+  "COMPLETED",
+  "REVOKED"
+ ],
+ "transitions": [
+  {
+   "action": "activate",
+   "label": "Activate plan",
+   "from": "DRAFT",
+   "to": "ACTIVE",
+   "roles": "@CARE",
+   "pre": {
+    "exists": [
+     {
+      "entity": "CareGoal",
+      "where": {
+       "carePlan": "$row.id"
+      },
+      "message": "Add at least one goal"
+     }
+    ]
+   }
+  },
+  {
+   "action": "complete",
+   "label": "Complete plan",
+   "from": "ACTIVE",
+   "to": "COMPLETED",
+   "roles": "@CARE",
+   "ui": {
+    "confirm": "Mark this care plan complete? It becomes read-only."
+   }
+  },
+  {
+   "action": "revoke",
+   "label": "Revoke",
+   "from": [
+    "DRAFT",
+    "ACTIVE"
+   ],
+   "to": "REVOKED",
+   "roles": "@CARE",
+   "pre": {
+    "requireNote": "Why revoke the plan?"
+   },
+   "ui": {
+    "danger": true
+   }
+  }
+ ]
+}

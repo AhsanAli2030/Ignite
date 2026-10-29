@@ -9,18 +9,20 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, isAbsolute, join, relative } from 'node:path';
 import type { z } from 'zod';
 import { REPO } from '../manifests';
-import { Diagnostics, pointer } from './diagnostics';
+import { Diagnostics, pointer, suggest } from './diagnostics';
 import {
   ManifestSchema,
   SeedCatalogSchema,
   SeedScenariosSchema,
   SeedUsersSchema,
+  StepListSchema,
   WorkflowFileSchema,
   type CheckoutSpec,
   type EntitySpec,
   type FrontendSpec,
   type InputField,
   type ManifestSpec,
+  type ParamSteps,
   type Predicate,
   type PreSpec,
   type ProcedureSpec,
@@ -211,7 +213,7 @@ export interface AppModel {
   workflow: Map<string, WorkflowModel>;
   procedures: ProcedureModel[];
   procedure: Map<string, ProcedureModel>;
-  fragments: Map<string, Step[]>;
+  fragments: Map<string, Step[] | ParamSteps>;
   checkout?: CheckoutSpec & { where: string };
   /** The app's first (default) registration capability — `POST /<app>/account/register`. */
   registration?: RegistrationSpec & { where: string };
@@ -351,9 +353,18 @@ export function loadApp(app: string, opts: { specDir?: string; designFrom?: stri
     if (!other?.frontend) d.error(otherFile, `--design-from: no manifest with a frontend for "${opts.designFrom}"`);
     else {
       const fe = (manifestRaw as { frontend?: Record<string, unknown> }).frontend;
+      // named styles are words this app's screens use (`@panel`): they stay, over the other design's own styles
+      // (which its element presets may use)
+      type Design = { styles?: Record<string, string> } & Record<string, unknown>;
+      const ownStyles = (fe?.design as Design | undefined)?.styles;
       if (fe) for (const key of ['design', 'theme'] as const) {
         if (other.frontend[key] === undefined) delete fe[key];
         else fe[key] = other.frontend[key];
+      }
+      if (fe && ownStyles) {
+        const borrowed = { ...((fe.design as Design | undefined) ?? {}) };
+        borrowed.styles = { ...(borrowed.styles ?? {}), ...ownStyles };
+        fe.design = borrowed;
       }
     }
   }
@@ -387,6 +398,15 @@ export function loadApp(app: string, opts: { specDir?: string; designFrom?: stri
   const scenariosPath = seedFile('scenarios.json');
   if (scenariosPath) {
     seed.scenarios = zodInto(SeedScenariosSchema, readJson(scenariosPath, d, 'seed/scenarios.json'), d, 'seed/scenarios.json');
+    // a step with `each` runs once per item, the item's values over its `with`: every reader sees plain steps
+    for (const [si, sc] of (seed.scenarios?.scenarios ?? []).entries()) {
+      sc.steps = sc.steps.flatMap((s, i) => {
+        if (!s.each) return [s];
+        if (s.save) d.error(`seed/scenarios.json#/scenarios/${si}/steps/${i}/save`, 'a step with `each` runs several times; it can\'t `save` one result');
+        const { each, ...one } = s;
+        return each.map((item) => ({ ...one, with: { ...(one.with ?? {}), ...item } }));
+      });
+    }
   }
 
   if (!manifest || !d.ok) return { diagnostics: d };
@@ -682,9 +702,9 @@ function normalize(
   }
 
   // workflow files
-  const fragments = new Map<string, Step[]>();
+  const fragments = new Map<string, Step[] | ParamSteps>();
   const fragmentWhere = new Map<string, string>();
-  const addFragments = (frags: Record<string, Step[]> | undefined, file: string) => {
+  const addFragments = (frags: Record<string, Step[] | ParamSteps> | undefined, file: string) => {
     for (const [name, steps] of Object.entries(frags ?? {})) {
       if (fragments.has(name)) d.error(`${file}#/fragments/${name}`, `fragment "${name}" also defined in ${fragmentWhere.get(name)}`);
       fragments.set(name, steps);
@@ -694,20 +714,60 @@ function normalize(
   for (const { file, spec } of workflowFiles) {
     if (spec.kind === 'stateMachine' || spec.kind === 'procedures' || spec.kind === 'fragments') addFragments(spec.fragments, file);
   }
+  /** A fragment's steps with its params filled in: a whole "{@name}" string becomes the value, an embedded one its text. */
+  const fill = (name: string, frag: ParamSteps, given: Record<string, unknown>, where: string): Step[] | undefined => {
+    const at = `${fragmentWhere.get(name)}#/fragments/${name}`;
+    for (const k of Object.keys(given)) if (!(k in frag.params)) d.error(`${where}/with/${k}`, `fragment "${name}" has no param "${k}"${suggest(k, Object.keys(frag.params))}`);
+    const values: Record<string, unknown> = {};
+    for (const [k, spec] of Object.entries(frag.params)) {
+      const v = given[k] ?? spec.default;
+      if (v === undefined) d.error(`${where}/with`, `fragment "${name}" needs param "${k}"${spec.doc ? ` (${spec.doc})` : ''}`);
+      else values[k] = v;
+    }
+    const text = (s: string) =>
+      s.replace(/\{@([A-Za-z][A-Za-z0-9_]*)\}/g, (m, p: string) => {
+        if (p in values) return typeof values[p] === 'string' ? (values[p] as string) : JSON.stringify(values[p]);
+        if (!(p in frag.params)) d.error(at, `"{@${p}}" is not a param of fragment "${name}"${suggest(p, Object.keys(frag.params))}`);
+        return m;
+      });
+    const sub = (x: unknown): unknown => {
+      if (typeof x === 'string') {
+        const whole = /^\{@([A-Za-z][A-Za-z0-9_]*)\}$/.exec(x);
+        return whole && whole[1] in values ? values[whole[1]] : text(x);
+      }
+      if (Array.isArray(x)) return x.map(sub);
+      if (x && typeof x === 'object') return Object.fromEntries(Object.entries(x).map(([k, v]) => [text(k), sub(v)]));
+      return x;
+    };
+    const parsed = StepListSchema.safeParse(sub(frag.steps));
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues.slice(0, 5)) d.error(`${at}/steps/${issue.path.join('/')}`, `${issue.message} (with this use's params: ${where})`);
+      return undefined;
+    }
+    return parsed.data;
+  };
   const inline = (steps: Step[], where: string, stack: string[] = []): Step[] => {
     const out: Step[] = [];
-    for (const s of steps) {
+    for (const [i, s] of steps.entries()) {
       if ('use' in s) {
+        const w = `${where}/${i}`;
         const frag = fragments.get(s.use);
         if (!frag) {
-          d.error(where, `unknown fragment "${s.use}"`);
+          d.error(w, `unknown fragment "${s.use}"${suggest(s.use, fragments.keys())}`);
           continue;
         }
         if (stack.includes(s.use)) {
-          d.error(where, `fragment "${s.use}" is recursive (${[...stack, s.use].join(' → ')})`);
+          d.error(w, `fragment "${s.use}" is recursive (${[...stack, s.use].join(' → ')})`);
           continue;
         }
-        out.push(...inline(frag, `${fragmentWhere.get(s.use)}#/fragments/${s.use}`, [...stack, s.use]));
+        const at = `${fragmentWhere.get(s.use)}#/fragments/${s.use}`;
+        if (Array.isArray(frag)) {
+          if (s.with) d.error(`${w}/with`, `fragment "${s.use}" takes no params (give it \`params\` and \`steps\`)`);
+          out.push(...inline(frag, at, [...stack, s.use]));
+          continue;
+        }
+        const filled = fill(s.use, frag, s.with ?? {}, w);
+        if (filled) out.push(...inline(filled, `${at}/steps`, [...stack, s.use]));
       } else if ('each' in s) out.push({ ...s, do: inline(s.do, where, stack) });
       else if ('if' in s) out.push({ ...s, then: inline(s.then, where, stack), ...(s.else ? { else: inline(s.else, where, stack) } : {}) });
       else if ('charge' in s)

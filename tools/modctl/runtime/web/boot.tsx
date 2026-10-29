@@ -2,7 +2,9 @@
 
 import * as React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { useTheme } from 'next-themes';
+import { ThemeProvider as NextThemesProvider, useTheme } from 'next-themes';
+// filters a benign React 19 dev warning about next-themes' pre-paint script (import for its side effect)
+import '@/lib/suppress-next-themes-warning';
 import { useLayoutStore } from '@/lib/stores';
 import { errorStatus } from './api';
 import { SPEC } from './spec';
@@ -28,6 +30,18 @@ export function AppQueryProvider({ children }: { children: React.ReactNode }) {
 }
 
 const RADIUS: Record<string, string> = { sm: '0.375rem', md: '0.625rem', lg: '0.875rem', xl: '1.125rem' };
+
+/**
+ * Light and dark, starting in the manifest's mode (`theme.mode`): next-themes paints the first frame in it, so a first
+ * visit to a dark app never flashes light while the page loads. A visitor's own choice (the toggle) wins after that.
+ */
+export function AppThemeProvider({ children }: { children: React.ReactNode }) {
+  return (
+    <NextThemesProvider attribute="class" defaultTheme={SPEC.theme.mode ?? 'system'} enableSystem disableTransitionOnChange>
+      {children}
+    </NextThemesProvider>
+  );
+}
 
 /**
  * The manifest's theme, applied on every load (so editing the manifest reaches returning browsers):

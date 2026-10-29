@@ -5,50 +5,11 @@
   "label": "Report",
   "subject": "Report",
   "initial": "OPEN",
-  "states": [
-    "OPEN",
-    "ACTIONED",
-    "DISMISSED"
-  ],
-  "final": [
-    "ACTIONED",
-    "DISMISSED"
-  ],
+  "states": ["OPEN", "ACTIONED", "DISMISSED"],
+  "final": ["ACTIONED", "DISMISSED"],
   "transitions": [
-    {
-      "action": "action",
-      "label": "Act on it",
-      "from": "OPEN",
-      "to": "ACTIONED",
-      "roles": "@STAFF",
-      "pre": {
-        "requireNote": "What did you do?"
-      },
-      "effects": [
-        {
-          "set": {
-            "outcome": "$note"
-          }
-        }
-      ]
-    },
-    {
-      "action": "dismiss",
-      "label": "Dismiss",
-      "from": "OPEN",
-      "to": "DISMISSED",
-      "roles": "@STAFF",
-      "pre": {
-        "requireNote": "Why is no action needed?"
-      },
-      "effects": [
-        {
-          "set": {
-            "outcome": "$note"
-          }
-        }
-      ]
-    }
+    {"action": "action", "label": "Act on it", "from": "OPEN", "to": "ACTIONED", "roles": "@STAFF", "pre": {"requireNote": "What did you do?"}, "effects": [{"set": {"outcome": "$note"}}]},
+    {"action": "dismiss", "label": "Dismiss", "from": "OPEN", "to": "DISMISSED", "roles": "@STAFF", "pre": {"requireNote": "Why is no action needed?"}, "effects": [{"set": {"outcome": "$note"}}]}
   ],
   "procedures": [
     {
@@ -56,55 +17,30 @@
       "label": "Report this listing",
       "subject": "Listing",
       "roles": "GUEST|HOST",
-      "when": [
-        "LISTED",
-        "SNOOZED"
-      ],
-      "input": {
-        "reason": {
-          "type": "enumOf",
-          "of": "Report.reason",
-          "required": true,
-          "label": "Reason"
-        },
-        "details": {
-          "type": "text",
-          "required": true,
-          "min": 10,
-          "max": 2000,
-          "label": "What should we know?"
-        }
-      },
+      "when": ["LISTED", "SNOOZED"],
+      "input": {"reason": {"type": "enumOf", "of": "Report.reason", "required": true, "label": "Reason"}, "details": {
+        "type": "text",
+        "required": true,
+        "min": 10,
+        "max": 2000,
+        "label": "What should we know?"
+      }},
       "steps": [
-        {
-          "create": "Report",
-          "as": "rp",
-          "data": {
-            "listing": "$row.id",
-            "reason": "$input.reason",
-            "details": "$input.details",
-            "reporterRole": "$actor.role",
-            "listingTitle": "$row.title"
-          }
-        },
-        {
-          "notify": {
-            "to": {
-              "roles": [
-                "OPS",
-                "ADMIN"
-              ]
-            },
-            "title": "Report: {$row.title}",
-            "body": "{$input.details}",
-            "link": "/ops"
-          }
-        }
+        {"create": "Report", "as": "rp", "data": {
+          "listing": "$row.id",
+          "reason": "$input.reason",
+          "details": "$input.details",
+          "reporterRole": "$actor.role",
+          "listingTitle": "$row.title"
+        }},
+        {"notify": {
+          "to": {"roles": ["OPS", "ADMIN"]},
+          "title": "Report: {$row.title}",
+          "body": "{$input.details}",
+          "link": "/ops"
+        }}
       ],
-      "returns": {
-        "id": "$rp.id",
-        "message": "Thanks — our trust team looks at every report."
-      }
+      "returns": {"id": "$rp.id", "message": "Thanks — our trust team looks at every report."}
     }
   ]
 }

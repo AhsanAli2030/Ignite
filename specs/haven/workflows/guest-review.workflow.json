@@ -5,16 +5,8 @@
   "label": "Review of a stay",
   "subject": "GuestReview",
   "initial": "PENDING",
-  "states": [
-    "PENDING",
-    "SUBMITTED",
-    "PUBLISHED",
-    "EXPIRED"
-  ],
-  "final": [
-    "PUBLISHED",
-    "EXPIRED"
-  ],
+  "states": ["PENDING", "SUBMITTED", "PUBLISHED", "EXPIRED"],
+  "final": ["PUBLISHED", "EXPIRED"],
   "transitions": [
     {
       "action": "submit",
@@ -22,289 +14,75 @@
       "from": "PENDING",
       "to": "SUBMITTED",
       "roles": "GUEST|system",
-      "input": {
-        "rating": {
-          "type": "int",
-          "required": true,
-          "min": 1,
-          "max": 5
-        },
-        "cleanliness": {
-          "type": "int",
-          "required": true,
-          "min": 1,
-          "max": 5
-        },
-        "accuracy": {
-          "type": "int",
-          "required": true,
-          "min": 1,
-          "max": 5
-        },
-        "arrival": {
-          "type": "int",
-          "required": true,
-          "min": 1,
-          "max": 5
-        },
-        "communication": {
-          "type": "int",
-          "required": true,
-          "min": 1,
-          "max": 5
-        },
-        "location": {
-          "type": "int",
-          "required": true,
-          "min": 1,
-          "max": 5
-        },
-        "value": {
-          "type": "int",
-          "required": true,
-          "min": 1,
-          "max": 5
-        },
-        "body": {
-          "type": "text",
-          "required": true,
-          "min": 20,
-          "max": 2000
-        }
-      },
+      "input": {"rating": {"type": "int", "required": true, "min": 1, "max": 5}, "cleanliness": {"type": "int", "required": true, "min": 1, "max": 5}, "accuracy": {"type": "int", "required": true, "min": 1, "max": 5}, "arrival": {"type": "int", "required": true, "min": 1, "max": 5}, "communication": {"type": "int", "required": true, "min": 1, "max": 5}, "location": {"type": "int", "required": true, "min": 1, "max": 5}, "value": {"type": "int", "required": true, "min": 1, "max": 5}, "body": {"type": "text", "required": true, "min": 20, "max": 2000}},
       "effects": [
+        {"set": {
+          "rating": "$input.rating",
+          "cleanliness": "$input.cleanliness",
+          "accuracy": "$input.accuracy",
+          "arrival": "$input.arrival",
+          "communication": "$input.communication",
+          "location": "$input.location",
+          "value": "$input.value",
+          "body": "$input.body",
+          "submittedAt": "$now"
+        }},
+        {"find": "HostReview", "where": {"reservation": "$row.reservation", "state": ["SUBMITTED"]}, "as": "other", "require": false},
         {
-          "set": {
-            "rating": "$input.rating",
-            "cleanliness": "$input.cleanliness",
-            "accuracy": "$input.accuracy",
-            "arrival": "$input.arrival",
-            "communication": "$input.communication",
-            "location": "$input.location",
-            "value": "$input.value",
-            "body": "$input.body",
-            "submittedAt": "$now"
-          }
-        },
-        {
-          "find": "HostReview",
-          "where": {
-            "reservation": "$row.reservation",
-            "state": [
-              "SUBMITTED"
-            ]
-          },
-          "as": "other",
-          "require": false
-        },
-        {
-          "if": {
-            "$other.id": {
-              "isNull": false
-            }
-          },
+          "if": {"$other.id": {"isNull": false}},
           "then": [
-            {
-              "transition": {
-                "workflow": "guestReviewFlow",
-                "action": "publish",
-                "target": "$row.id"
-              }
-            },
-            {
-              "transition": {
-                "workflow": "hostReviewFlow",
-                "action": "publish",
-                "target": "$other.id"
-              }
-            }
+            {"transition": {"workflow": "guestReviewFlow", "action": "publish", "target": "$row.id"}},
+            {"transition": {"workflow": "hostReviewFlow", "action": "publish", "target": "$other.id"}}
           ],
           "else": [
-            {
-              "notify": {
-                "to": "$row.host.user",
-                "title": "{guestName} reviewed {listingTitle}",
-                "body": "Write your review of {guestName} to read theirs. Both are published together.",
-                "link": "/hosting"
-              }
-            }
+            {"notify": {
+              "to": "$row.host.user",
+              "title": "{guestName} reviewed {listingTitle}",
+              "body": "Write your review of {guestName} to read theirs. Both are published together.",
+              "link": "/hosting"
+            }}
           ]
         }
       ]
     },
-    {
-      "action": "publish",
-      "label": "Publish",
-      "from": "SUBMITTED",
-      "to": "PUBLISHED",
-      "roles": "system",
-      "timeout": {
-        "after": "PT0S",
-        "since": "closesAt"
-      },
-      "effects": [
-        {
-          "set": {
-            "publishedAt": "$now"
-          }
-        },
-        {
-          "aggregate": {
-            "entity": "Listing",
-            "id": "$row.listing",
-            "set": {
-              "ratingX100": {
-                "fn": "avg",
-                "of": "GuestReview.rating",
-                "via": "listing",
-                "where": {
-                  "state": [
-                    "PUBLISHED"
-                  ]
-                },
-                "scale": 100
-              },
-              "cleanlinessX100": {
-                "fn": "avg",
-                "of": "GuestReview.cleanliness",
-                "via": "listing",
-                "where": {
-                  "state": [
-                    "PUBLISHED"
-                  ]
-                },
-                "scale": 100
-              },
-              "accuracyX100": {
-                "fn": "avg",
-                "of": "GuestReview.accuracy",
-                "via": "listing",
-                "where": {
-                  "state": [
-                    "PUBLISHED"
-                  ]
-                },
-                "scale": 100
-              },
-              "arrivalX100": {
-                "fn": "avg",
-                "of": "GuestReview.arrival",
-                "via": "listing",
-                "where": {
-                  "state": [
-                    "PUBLISHED"
-                  ]
-                },
-                "scale": 100
-              },
-              "communicationX100": {
-                "fn": "avg",
-                "of": "GuestReview.communication",
-                "via": "listing",
-                "where": {
-                  "state": [
-                    "PUBLISHED"
-                  ]
-                },
-                "scale": 100
-              },
-              "locationX100": {
-                "fn": "avg",
-                "of": "GuestReview.location",
-                "via": "listing",
-                "where": {
-                  "state": [
-                    "PUBLISHED"
-                  ]
-                },
-                "scale": 100
-              },
-              "valueX100": {
-                "fn": "avg",
-                "of": "GuestReview.value",
-                "via": "listing",
-                "where": {
-                  "state": [
-                    "PUBLISHED"
-                  ]
-                },
-                "scale": 100
-              },
-              "reviewCount": {
-                "fn": "count",
-                "of": "GuestReview",
-                "via": "listing",
-                "where": {
-                  "state": [
-                    "PUBLISHED"
-                  ]
-                }
-              }
-            }
-          }
-        },
-        {
-          "find": "Listing",
-          "id": "$row.listing",
-          "as": "rl"
-        },
-        {
-          "set": {
-            "guestFavorite": {
-              "if": {
-                "all": [
-                  {
-                    "$rl.reviewCount": {
-                      "gte": "$settings.favoriteMinReviews"
-                    }
-                  },
-                  {
-                    "$rl.ratingX100": {
-                      "gte": "$settings.favoriteMinRatingX100"
-                    }
-                  }
-                ]
-              },
-              "then": true,
-              "else": false
-            }
-          },
-          "on": "$rl"
-        },
-        {
-          "update": "WishlistItem",
-          "where": {
-            "listing": "$rl.id"
-          },
-          "set": {
-            "ratingX100": "$rl.ratingX100",
-            "reviewCount": "$rl.reviewCount"
-          }
-        },
-        {
-          "use": "refreshSuperhost"
-        },
-        {
-          "notify": {
-            "to": "$row.host.user",
-            "title": "New review of {listingTitle}: {rating}/5",
-            "body": "{guestName} — published. You can reply publicly once.",
-            "link": "/hosting"
-          }
+    {"action": "publish", "label": "Publish", "from": "SUBMITTED", "to": "PUBLISHED", "roles": "system", "timeout": {"after": "PT0S", "since": "closesAt"}, "effects": [
+      {"set": {"publishedAt": "$now"}},
+      {"aggregate": {
+        "entity": "Listing",
+        "id": "$row.listing",
+        "set": {
+          "ratingX100": {"fn": "avg", "of": "GuestReview.rating", "via": "listing", "where": {"state": ["PUBLISHED"]}, "scale": 100},
+          "cleanlinessX100": {"fn": "avg", "of": "GuestReview.cleanliness", "via": "listing", "where": {"state": ["PUBLISHED"]}, "scale": 100},
+          "accuracyX100": {"fn": "avg", "of": "GuestReview.accuracy", "via": "listing", "where": {"state": ["PUBLISHED"]}, "scale": 100},
+          "arrivalX100": {"fn": "avg", "of": "GuestReview.arrival", "via": "listing", "where": {"state": ["PUBLISHED"]}, "scale": 100},
+          "communicationX100": {"fn": "avg", "of": "GuestReview.communication", "via": "listing", "where": {"state": ["PUBLISHED"]}, "scale": 100},
+          "locationX100": {"fn": "avg", "of": "GuestReview.location", "via": "listing", "where": {"state": ["PUBLISHED"]}, "scale": 100},
+          "valueX100": {"fn": "avg", "of": "GuestReview.value", "via": "listing", "where": {"state": ["PUBLISHED"]}, "scale": 100},
+          "reviewCount": {"fn": "count", "of": "GuestReview", "via": "listing", "where": {"state": ["PUBLISHED"]}}
         }
-      ]
-    },
-    {
-      "action": "expire",
-      "label": "Window closed",
-      "from": "PENDING",
-      "to": "EXPIRED",
-      "roles": "system",
-      "timeout": {
-        "after": "PT0S",
-        "since": "closesAt"
-      }
-    }
+      }},
+      {"find": "Listing", "id": "$row.listing", "as": "rl"},
+      {
+        "set": {"guestFavorite": {
+          "if": {"all": [
+            {"$rl.reviewCount": {"gte": "$settings.favoriteMinReviews"}},
+            {"$rl.ratingX100": {"gte": "$settings.favoriteMinRatingX100"}}
+          ]},
+          "then": true,
+          "else": false
+        }},
+        "on": "$rl"
+      },
+      {"update": "WishlistItem", "where": {"listing": "$rl.id"}, "set": {"ratingX100": "$rl.ratingX100", "reviewCount": "$rl.reviewCount"}},
+      {"use": "refreshSuperhost"},
+      {"notify": {
+        "to": "$row.host.user",
+        "title": "New review of {listingTitle}: {rating}/5",
+        "body": "{guestName} — published. You can reply publicly once.",
+        "link": "/hosting"
+      }}
+    ]},
+    {"action": "expire", "label": "Window closed", "from": "PENDING", "to": "EXPIRED", "roles": "system", "timeout": {"after": "PT0S", "since": "closesAt"}}
   ],
   "procedures": [
     {
@@ -312,48 +90,16 @@
       "label": "Respond publicly",
       "subject": "GuestReview",
       "roles": "HOST",
-      "when": [
-        "PUBLISHED"
-      ],
-      "input": {
-        "response": {
-          "type": "text",
-          "required": true,
-          "min": 2,
-          "max": 1000,
-          "label": "Your public response"
-        }
-      },
-      "pre": {
-        "where": [
-          {
-            "test": {
-              "$row.hostResponse": {
-                "isNull": true
-              }
-            },
-            "message": "You have already responded to this review"
-          }
-        ]
-      },
+      "when": ["PUBLISHED"],
+      "input": {"response": {"type": "text", "required": true, "min": 2, "max": 1000, "label": "Your public response"}},
+      "pre": {"where": [
+        {"test": {"$row.hostResponse": {"isNull": true}}, "message": "You have already responded to this review"}
+      ]},
       "steps": [
-        {
-          "set": {
-            "hostResponse": "$input.response",
-            "respondedAt": "$now"
-          }
-        },
-        {
-          "notify": {
-            "to": "$row.guest.user",
-            "title": "{$row.hostName} responded to your review",
-            "link": "/trips"
-          }
-        }
+        {"set": {"hostResponse": "$input.response", "respondedAt": "$now"}},
+        {"notify": {"to": "$row.guest.user", "title": "{$row.hostName} responded to your review", "link": "/trips"}}
       ],
-      "returns": {
-        "message": "Response published"
-      }
+      "returns": {"message": "Response published"}
     }
   ]
 }

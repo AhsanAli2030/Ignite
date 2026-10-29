@@ -1,0 +1,54 @@
+{
+ "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+ "kind": "stateMachine",
+ "name": "addendumFlow",
+ "label": "Addendum",
+ "subject": "Addendum",
+ "initial": "OPEN",
+ "states": [
+  "OPEN",
+  "SAVED",
+  "DISCARDED"
+ ],
+ "final": [
+  "SAVED",
+  "DISCARDED"
+ ],
+ "transitions": [
+  {
+   "action": "save",
+   "label": "Saved",
+   "from": "OPEN",
+   "to": "SAVED",
+   "roles": "system",
+   "input": {
+    "changes": {
+     "type": "text",
+     "required": true
+    }
+   },
+   "effects": [
+    {
+     "set": {
+      "changes": "$input.changes",
+      "endedAt": "$now"
+     }
+    }
+   ]
+  },
+  {
+   "action": "discard",
+   "label": "Discarded",
+   "from": "OPEN",
+   "to": "DISCARDED",
+   "roles": "system",
+   "effects": [
+    {
+     "set": {
+      "endedAt": "$now"
+     }
+    }
+   ]
+  }
+ ]
+}

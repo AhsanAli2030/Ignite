@@ -7,6 +7,7 @@ import { ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { api } from './api';
+import { imageUrl } from './image';
 import type { BlockProps } from './blocks-data';
 import { interpolate, TONE_CHIP } from './format';
 import { entity as entityOf, linkFor, pathFor, SPEC } from './spec';
@@ -462,7 +463,7 @@ export function BrandStripBlock({ block, ctx }: BlockProps) {
           const href = block.link ? linkFor(block.link, row) : undefined;
           const mark = block.logo && row[block.logo] ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={row[block.logo]} alt={row[block.name]} className="h-8 w-auto opacity-70 grayscale transition hover:opacity-100 hover:grayscale-0" />
+            <img src={imageUrl(String(row[block.logo]), 240)} alt={row[block.name]} className="h-8 w-auto opacity-70 grayscale transition hover:opacity-100 hover:grayscale-0" />
           ) : (
             <span className="ds-display text-xl font-semibold tracking-tight text-muted-foreground/70 transition-colors hover:text-foreground">{row[block.name]}</span>
           );

@@ -1,0 +1,101 @@
+{
+ "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+ "kind": "stateMachine",
+ "name": "waitlistFlow",
+ "label": "Waiting list",
+ "subject": "WaitlistEntry",
+ "initial": "WAITING",
+ "states": [
+  "WAITING",
+  "BOOKED",
+  "REMOVED"
+ ],
+ "final": [
+  "BOOKED",
+  "REMOVED"
+ ],
+ "transitions": [
+  {
+   "action": "book",
+   "label": "Booked",
+   "from": "WAITING",
+   "to": "BOOKED",
+   "roles": "system"
+  },
+  {
+   "action": "remove",
+   "label": "Remove from list",
+   "from": "WAITING",
+   "to": "REMOVED",
+   "roles": "@FRONT",
+   "pre": {
+    "requireNote": "Why remove them?"
+   }
+  }
+ ],
+ "procedures": [
+  {
+   "name": "bookFromWaitlist",
+   "label": "Book a slot",
+   "subject": "WaitlistEntry",
+   "roles": "@FRONT",
+   "when": [
+    "WAITING"
+   ],
+   "input": {
+    "provider": {
+     "type": "ref",
+     "entity": "Provider",
+     "where": {
+      "bookable": true,
+      "active": true
+     },
+     "required": true,
+     "label": "Provider"
+    },
+    "startsAt": {
+     "type": "datetime",
+     "required": true,
+     "label": "Starts at"
+    },
+    "mode": {
+     "type": "enumOf",
+     "of": "Appointment.mode",
+     "label": "In person or telehealth"
+    }
+   },
+   "steps": [
+    {
+     "use": "bookSlot",
+     "with": {
+      "patient": "$row.patient",
+      "provider": "$input.provider",
+      "service": "$row.service",
+      "startsAt": "$input.startsAt",
+      "mode": "$input.mode",
+      "visitKind": "FOLLOW_UP",
+      "reason": "$row.note"
+     }
+    },
+    {
+     "set": {
+      "appointment": "$appt.id"
+     }
+    },
+    {
+     "transition": {
+      "workflow": "waitlistFlow",
+      "action": "book",
+      "target": "$row.id"
+     }
+    }
+   ],
+   "returns": {
+    "appointmentId": "$appt.id",
+    "message": {
+     "fmt": "Booked {$appt.number} from the waiting list"
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,154 @@
+'use client';
+
+/**
+ * Kit elements `facts` and `featureList`. Facts are label and value (a record's fields, or facts written out): a
+ * description list, tiles or one dotted line. A feature list is what a thing has — its boolean fields that are true,
+ * each with its label and icon from the model — the first few, and the rest grouped in a "Show all" dialog.
+ */
+import * as React from 'react';
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { cn } from '@/lib/utils';
+import { part, type ElBase, type IconComp } from './el-kit';
+import { tn } from './text';
+
+type Parts = Record<string, string> | undefined;
+
+interface Fact {
+  label?: string;
+  value: string;
+  icon?: IconComp;
+  hint?: string;
+}
+
+export function ElFacts({ items = [], variant = 'list', parts, className }: ElBase & { items?: Fact[] }) {
+  const shown = items.filter((f) => f.value !== '' && f.value !== undefined && f.value !== null);
+  if (!shown.length) return null;
+  if (variant === 'inline') {
+    return (
+      <p {...part('facts', 'root', parts, cn('flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground', className))}>
+        {shown.map((f, i) => (
+          <React.Fragment key={`${f.label ?? ''}-${i}`}>
+            {i > 0 ? <span aria-hidden>·</span> : null}
+            <span {...part('facts', 'item', parts)}>
+              {f.label ? <span {...part('facts', 'label', parts, 'sr-only')}>{f.label}: </span> : null}
+              <span {...part('facts', 'value', parts)}>{f.value}</span>
+            </span>
+          </React.Fragment>
+        ))}
+      </p>
+    );
+  }
+  const tiles = variant === 'tiles';
+  return (
+    <dl {...part('facts', 'root', parts, cn(tiles ? 'grid gap-3 sm:grid-cols-2 lg:grid-cols-3' : 'grid divide-y divide-border', className))}>
+      {shown.map((f, i) => {
+        const Icon = f.icon;
+        return (
+          <div
+            key={`${f.label ?? ''}-${i}`}
+            {...part('facts', 'item', parts, tiles ? 'flex items-start gap-3 rounded-xl border border-border bg-card p-4' : 'flex items-start gap-3 py-3 first:pt-0 last:pb-0')}
+          >
+            {Icon ? (
+              <span {...part('facts', 'icon', parts, 'mt-0.5 shrink-0 text-muted-foreground')}>
+                <Icon aria-hidden className="size-5" />
+              </span>
+            ) : null}
+            <div className={cn('grid min-w-0 flex-1 gap-0.5', !tiles && 'sm:flex sm:items-baseline sm:justify-between sm:gap-6')}>
+              {f.label ? <dt {...part('facts', 'label', parts, cn('text-sm', tiles ? 'text-muted-foreground' : 'text-foreground'))}>{f.label}</dt> : null}
+              <dd {...part('facts', 'value', parts, cn('text-sm', tiles ? 'font-semibold text-foreground' : 'text-muted-foreground sm:text-end'))}>{f.value}</dd>
+              {f.hint ? <dd {...part('facts', 'hint', parts, 'text-xs text-muted-foreground sm:basis-full')}>{f.hint}</dd> : null}
+            </div>
+          </div>
+        );
+      })}
+    </dl>
+  );
+}
+
+interface Feature {
+  label: string;
+  icon?: IconComp;
+  on: unknown;
+}
+
+interface FeatureGroup {
+  title: string;
+  items: Feature[];
+}
+
+function FeatureItem({ f, parts, tiles }: { f: Feature; parts: Parts; tiles: boolean }) {
+  const Icon = f.icon;
+  return (
+    <li {...part('facts', 'item', parts, cn('flex items-center gap-3 text-foreground', tiles ? 'rounded-xl border border-border bg-card px-4 py-3 text-sm' : 'text-[15px]'))}>
+      {Icon ? (
+        <span {...part('facts', 'icon', parts, 'shrink-0 text-foreground/80')}>
+          <Icon aria-hidden className="size-5" />
+        </span>
+      ) : null}
+      <span {...part('facts', 'label', parts)}>{f.label}</span>
+    </li>
+  );
+}
+
+export function ElFeatureList({
+  groups = [],
+  limit,
+  columns = 2,
+  showAll,
+  title,
+  variant = 'list',
+  parts,
+  className,
+}: ElBase & { groups?: FeatureGroup[]; limit?: number; columns?: number; showAll?: string; title?: string }) {
+  const has = groups.map((g) => ({ ...g, items: g.items.filter((f) => !!f.on) })).filter((g) => g.items.length > 0);
+  const all = has.flatMap((g) => g.items);
+  if (!all.length) return null;
+  const tiles = variant === 'tiles';
+  const first = limit && limit < all.length ? all.slice(0, limit) : all;
+  const grid = cn('grid gap-x-8 gap-y-4', columns === 2 && 'sm:grid-cols-2');
+  return (
+    <div {...part('facts', 'root', parts, cn('grid gap-6', className))}>
+      <ul {...part('facts', 'list', parts, grid)}>
+        {first.map((f) => (
+          <FeatureItem key={f.label} f={f} parts={parts} tiles={tiles} />
+        ))}
+      </ul>
+      {first.length < all.length ? (
+        <Dialog>
+          <DialogTrigger asChild>
+            <button
+              type="button"
+              data-slot="button"
+              {...part(
+                'facts',
+                'more',
+                parts,
+                'ds-shape inline-flex h-11 w-fit items-center rounded-lg border border-foreground px-5 text-sm font-semibold text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              )}
+            >
+              {showAll ? showAll.replace('{count}', String(all.length)) : tn('el.features.showAll', all.length)}
+            </button>
+          </DialogTrigger>
+          <DialogContent {...part('facts', 'dialog', parts, 'max-h-[85vh] max-w-xl overflow-y-auto')}>
+            <DialogTitle className="ds-display text-xl font-semibold">{title ?? (showAll ? showAll.replace('{count}', String(all.length)) : tn('el.features.showAll', all.length))}</DialogTitle>
+            <div className="grid gap-8 pt-2">
+              {has.map((g, gi) => (
+                <section key={`${g.title}-${gi}`} {...part('facts', 'group', parts, 'grid gap-4')}>
+                  {g.title ? <h3 className="text-base font-semibold text-foreground">{g.title}</h3> : null}
+                  <ul className="grid divide-y divide-border">
+                    {g.items.map((f) => (
+                      <li key={f.label} className="flex items-center gap-4 py-3.5 text-[15px] text-foreground">
+                        {f.icon ? <f.icon aria-hidden className="size-5 shrink-0 text-foreground/80" /> : null}
+                        {f.label}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
+            </div>
+          </DialogContent>
+        </Dialog>
+      ) : null}
+    </div>
+  );
+}

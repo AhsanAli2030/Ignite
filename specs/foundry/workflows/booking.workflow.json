@@ -5,18 +5,8 @@
   "label": "Room booking",
   "subject": "RoomBooking",
   "initial": "BOOKED",
-  "states": [
-    "BOOKED",
-    "CHECKED_IN",
-    "DONE",
-    "NO_SHOW",
-    "CANCELLED"
-  ],
-  "final": [
-    "DONE",
-    "NO_SHOW",
-    "CANCELLED"
-  ],
+  "states": ["BOOKED", "CHECKED_IN", "DONE", "NO_SHOW", "CANCELLED"],
+  "final": ["DONE", "NO_SHOW", "CANCELLED"],
   "transitions": [
     {
       "action": "checkIn",
@@ -24,160 +14,63 @@
       "from": "BOOKED",
       "to": "CHECKED_IN",
       "roles": "@STAFF",
-      "pre": {
-        "where": [
-          {
-            "test": {
-              "$now": {
-                "gte": {
-                  "shift": [
-                    "$row.startsAt",
-                    "-PT10M"
-                  ]
-                }
-              }
-            },
-            "message": "Check-in opens 10 minutes before the start"
-          },
-          {
-            "test": {
-              "$now": {
-                "lt": "$row.endsAt"
-              }
-            },
-            "message": "This booking has already ended"
-          }
-        ]
-      },
-      "ui": {
-        "successToast": "Checked in. The room is theirs."
-      },
+      "pre": {"where": [
+        {"test": {"$now": {"gte": {"shift": ["$row.startsAt", "-PT10M"]}}}, "message": "Check-in opens 10 minutes before the start"},
+        {"test": {"$now": {"lt": "$row.endsAt"}}, "message": "This booking has already ended"}
+      ]},
+      "ui": {"successToast": "Checked in. The room is theirs."},
       "effects": [
-        {
-          "set": {
-            "checkedInAt": "$now"
-          }
-        },
-        {
-          "aggregate": {
-            "entity": "Member",
-            "id": "$row.member",
-            "set": {
-              "visits": {
-                "fn": "count",
-                "of": "RoomBooking",
-                "via": "member",
-                "where": {
-                  "state": [
-                    "CHECKED_IN",
-                    "DONE"
-                  ]
-                }
-              }
-            }
-          }
-        }
+        {"set": {"checkedInAt": "$now"}},
+        {"aggregate": {
+          "entity": "Member",
+          "id": "$row.member",
+          "set": {"visits": {
+            "fn": "count",
+            "of": "RoomBooking",
+            "via": "member",
+            "where": {"state": ["CHECKED_IN", "DONE"]}
+          }}
+        }}
       ]
     },
-    {
-      "action": "finish",
-      "label": "Finish",
-      "from": "CHECKED_IN",
-      "to": "DONE",
-      "roles": "system",
-      "timeout": {
-        "after": "PT0S",
-        "since": "endsAt"
-      }
-    },
-    {
-      "action": "markNoShow",
-      "label": "No-show",
-      "from": "BOOKED",
-      "to": "NO_SHOW",
-      "roles": "system",
-      "timeout": {
-        "after": "$settings.noShowGrace",
-        "since": "startsAt"
-      },
-      "effects": [
-        {
-          "notify": {
-            "to": "$row.member.user",
-            "title": "Missed booking {ref}: {roomName}",
-            "body": "Nobody checked in within 15 minutes of {datetime:startsAt}, so the room went back on the board and the {credits} credits are spent.",
-            "link": "/member/bookings"
-          }
-        }
-      ]
-    },
+    {"action": "finish", "label": "Finish", "from": "CHECKED_IN", "to": "DONE", "roles": "system", "timeout": {"after": "PT0S", "since": "endsAt"}},
+    {"action": "markNoShow", "label": "No-show", "from": "BOOKED", "to": "NO_SHOW", "roles": "system", "timeout": {"after": "$settings.noShowGrace", "since": "startsAt"}, "effects": [
+      {"notify": {
+        "to": "$row.member.user",
+        "title": "Missed booking {ref}: {roomName}",
+        "body": "Nobody checked in within 15 minutes of {datetime:startsAt}, so the room went back on the board and the {credits} credits are spent.",
+        "link": "/member/bookings"
+      }}
+    ]},
     {
       "action": "cancel",
       "label": "Cancel booking",
       "from": "BOOKED",
       "to": "CANCELLED",
       "roles": "MEMBER|@STAFF",
-      "pre": {
-        "within": [
-          {
-            "since": "$row.startsAt",
-            "for": "PT0S",
-            "message": "This booking has already started"
-          }
-        ]
-      },
-      "ui": {
-        "danger": true,
-        "confirm": "Cancel {ref}, {roomName}? The credits come back if it's 2 hours or more away.",
-        "successToast": "Booking cancelled."
-      },
+      "pre": {"within": [{"since": "$row.startsAt", "for": "PT0S", "message": "This booking has already started"}]},
+      "ui": {"danger": true, "confirm": "Cancel {ref}, {roomName}? The credits come back if it's 2 hours or more away.", "successToast": "Booking cancelled."},
       "effects": [
+        {"set": {"cancelledAt": "$now"}},
         {
-          "set": {
-            "cancelledAt": "$now"
-          }
-        },
-        {
-          "if": {
-            "$row.startsAt": {
-              "gte": {
-                "shift": [
-                  "$now",
-                  "$settings.refundWindow"
-                ]
-              }
-            }
-          },
+          "if": {"$row.startsAt": {"gte": {"shift": ["$now", "$settings.refundWindow"]}}},
           "then": [
-            {
-              "adjust": "Member",
-              "id": "$row.member",
-              "field": "credits",
-              "by": "$row.credits"
-            },
-            {
-              "set": {
-                "refunded": true
-              }
-            },
-            {
-              "notify": {
-                "to": "$row.member.user",
-                "title": "Cancelled {ref}: {credits} credits back",
-                "body": "{roomName}, {datetime:startsAt}. The credits are on your account again.",
-                "link": "/member/bookings"
-              }
-            }
+            {"adjust": "Member", "id": "$row.member", "field": "credits", "by": "$row.credits"},
+            {"set": {"refunded": true}},
+            {"notify": {
+              "to": "$row.member.user",
+              "title": "Cancelled {ref}: {credits} credits back",
+              "body": "{roomName}, {datetime:startsAt}. The credits are on your account again.",
+              "link": "/member/bookings"
+            }}
           ],
           "else": [
-            {
-              "notify": {
-                "to": "$row.member.user",
-                "title": "Cancelled {ref}: credits spent",
-                "body": "{roomName}, {datetime:startsAt} was cancelled less than 2 hours before the start, so the {credits} credits are spent.",
-                "link": "/member/bookings"
-              }
-            }
+            {"notify": {
+              "to": "$row.member.user",
+              "title": "Cancelled {ref}: credits spent",
+              "body": "{roomName}, {datetime:startsAt} was cancelled less than 2 hours before the start, so the {credits} credits are spent.",
+              "link": "/member/bookings"
+            }}
           ]
         }
       ]
@@ -189,207 +82,62 @@
       "label": "Book this room",
       "subject": "Room",
       "roles": "MEMBER",
-      "input": {
-        "startsAt": {
-          "type": "datetime",
-          "label": "Start"
-        },
-        "hours": {
-          "type": "int",
-          "required": true,
-          "min": 1,
-          "max": 4,
-          "label": "Hours"
-        },
-        "startsIn": {
-          "type": "int",
-          "min": 0,
-          "max": 20160,
-          "label": "Starts in (minutes)"
-        }
-      },
+      "input": {"startsAt": {"type": "datetime", "label": "Start"}, "hours": {"type": "int", "required": true, "min": 1, "max": 4, "label": "Hours"}, "startsIn": {"type": "int", "min": 0, "max": 20160, "label": "Starts in (minutes)"}},
       "pre": {
         "where": [
+          {"test": {"$row.isActive": true}, "message": "This room isn't bookable right now"},
+          {"test": {"any": [{"$input.startsAt": {"gt": "$now"}}, {"$input.startsIn": {"gte": 0}}]}, "message": "Pick a start time in the future"},
           {
-            "test": {
-              "$row.isActive": true
-            },
-            "message": "This room isn't bookable right now"
-          },
-          {
-            "test": {
-              "any": [
-                {
-                  "$input.startsAt": {
-                    "gt": "$now"
-                  }
-                },
-                {
-                  "$input.startsIn": {
-                    "gte": 0
-                  }
-                }
-              ]
-            },
-            "message": "Pick a start time in the future"
-          },
-          {
-            "test": {
-              "$actor.member.credits": {
-                "gte": {
-                  "mul": [
-                    "$input.hours",
-                    "$row.creditsPerHour"
-                  ]
-                }
-              }
-            },
+            "test": {"$actor.member.credits": {"gte": {"mul": ["$input.hours", "$row.creditsPerHour"]}}},
             "message": "Not enough room credits for that. Try fewer hours or a smaller room."
           }
         ],
         "exists": [
-          {
-            "entity": "Membership",
-            "where": {
-              "member": "$actor.member.id",
-              "state": "ACTIVE"
-            },
-            "message": "Room booking opens once your membership is active"
-          }
+          {"entity": "Membership", "where": {"member": "$actor.member.id", "state": "ACTIVE"}, "message": "Room booking opens once your membership is active"}
         ],
         "notExists": [
           {
             "entity": "RoomBooking",
             "where": {
               "room": "$row.id",
-              "state": [
-                "BOOKED",
-                "CHECKED_IN"
-              ],
-              "startsAt": {
-                "lt": {
-                  "shift": [
-                    {
-                      "coalesce": [
-                        "$input.startsAt",
-                        {
-                          "shift": [
-                            "$now",
-                            {
-                              "minutes": "$input.startsIn"
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "hours": "$input.hours"
-                    }
-                  ]
-                }
-              },
-              "endsAt": {
-                "gt": {
-                  "coalesce": [
-                    "$input.startsAt",
-                    {
-                      "shift": [
-                        "$now",
-                        {
-                          "minutes": "$input.startsIn"
-                        }
-                      ]
-                    }
-                  ]
-                }
-              }
+              "state": ["BOOKED", "CHECKED_IN"],
+              "startsAt": {"lt": {
+                "shift": [
+                  {"coalesce": ["$input.startsAt", {"shift": ["$now", {"minutes": "$input.startsIn"}]}]},
+                  {"hours": "$input.hours"}
+                ]
+              }},
+              "endsAt": {"gt": {"coalesce": ["$input.startsAt", {"shift": ["$now", {"minutes": "$input.startsIn"}]}]}}
             },
             "message": "That room is already booked for part of that time. Try another slot or room."
           }
         ]
       },
       "steps": [
-        {
-          "adjust": "Member",
-          "id": "$actor.member.id",
-          "field": "credits",
-          "by": {
-            "neg": {
-              "mul": [
-                "$input.hours",
-                "$row.creditsPerHour"
-              ]
-            }
-          },
-          "min": 0,
-          "message": "Not enough room credits for that booking",
-          "as": "bal"
-        },
-        {
-          "create": "RoomBooking",
-          "as": "b",
-          "data": {
-            "member": "$actor.member.id",
-            "room": "$row.id",
-            "roomName": "$row.name",
-            "floor": "$row.floor",
-            "startsAt": {
-              "coalesce": [
-                "$input.startsAt",
-                {
-                  "shift": [
-                    "$now",
-                    {
-                      "minutes": "$input.startsIn"
-                    }
-                  ]
-                }
-              ]
-            },
-            "endsAt": {
-              "shift": [
-                {
-                  "coalesce": [
-                    "$input.startsAt",
-                    {
-                      "shift": [
-                        "$now",
-                        {
-                          "minutes": "$input.startsIn"
-                        }
-                      ]
-                    }
-                  ]
-                },
-                {
-                  "hours": "$input.hours"
-                }
-              ]
-            },
-            "hours": "$input.hours",
-            "credits": {
-              "mul": [
-                "$input.hours",
-                "$row.creditsPerHour"
-              ]
-            }
-          }
-        },
-        {
-          "notify": {
-            "to": "$actor.id",
-            "title": "Booked {$b.ref}: {$row.name}, {datetime:$b.startsAt}",
-            "body": "{$input.hours} h · {$b.credits} credits used, {$bal.after} left. Check in at reception from 10 minutes before.",
-            "link": "/member/bookings"
-          }
-        }
+        {"adjust": "Member", "id": "$actor.member.id", "field": "credits", "by": {"neg": {"mul": ["$input.hours", "$row.creditsPerHour"]}}, "min": 0, "message": "Not enough room credits for that booking", "as": "bal"},
+        {"create": "RoomBooking", "as": "b", "data": {
+          "member": "$actor.member.id",
+          "room": "$row.id",
+          "roomName": "$row.name",
+          "floor": "$row.floor",
+          "startsAt": {"coalesce": ["$input.startsAt", {"shift": ["$now", {"minutes": "$input.startsIn"}]}]},
+          "endsAt": {"shift": [
+            {"coalesce": ["$input.startsAt", {"shift": ["$now", {"minutes": "$input.startsIn"}]}]},
+            {"hours": "$input.hours"}
+          ]},
+          "hours": "$input.hours",
+          "credits": {"mul": ["$input.hours", "$row.creditsPerHour"]}
+        }},
+        {"notify": {
+          "to": "$actor.id",
+          "title": "Booked {$b.ref}: {$row.name}, {datetime:$b.startsAt}",
+          "body": "{$input.hours} h · {$b.credits} credits used, {$bal.after} left. Check in at reception from 10 minutes before.",
+          "link": "/member/bookings"
+        }}
       ],
-      "returns": {
-        "bookingId": "$b.id",
-        "message": {
-          "fmt": "Booked {$b.ref}: {$row.name}, {datetime:$b.startsAt} for {$input.hours} h. {$b.credits} credits used, {$bal.after} left."
-        }
-      }
+      "returns": {"bookingId": "$b.id", "message": {
+        "fmt": "Booked {$b.ref}: {$row.name}, {datetime:$b.startsAt} for {$input.hours} h. {$b.credits} credits used, {$bal.after} left."
+      }}
     }
   ]
 }

@@ -80,9 +80,21 @@ export interface WizardStep {
 
 export type InputKind = 'text' | 'email' | 'password' | 'tel' | 'url' | 'textarea' | 'select' | 'checkbox' | 'number' | 'date' | 'datetime';
 
+/** A field of a form that draws its own fields (`fields: [...]`): the input, and what to say differently about it. */
+export interface FieldOverride {
+  name: string;
+  label?: string;
+  hint?: string;
+  type?: 'text' | 'textarea' | 'select' | 'pills' | 'tel' | 'url';
+  placeholder?: string;
+  rows?: number;
+  autoComplete?: string;
+  wide?: boolean;
+}
+
 export type ViewNode =
   | (ViewBase & { el: HtmlTag; id?: string; label?: string; for?: string })
-  | (ViewBase & { el: 'img'; src: string; alt?: string; eager?: boolean })
+  | (ViewBase & { el: 'img'; src: string; alt?: string; eager?: boolean; width?: number })
   | (ViewBase & { el: 'a'; to?: ViewTo; href?: string; exact?: boolean; newTab?: boolean; label?: string })
   | (ViewBase & { el: 'icon'; icon: string; label?: string })
   | (ViewBase & {
@@ -98,7 +110,7 @@ export type ViewNode =
     })
   | (ViewBase & { el: 'stat'; source: ViewSource | 'notifications'; metric?: string; hideZero?: boolean })
   | (ViewBase & { el: 'button'; action: ButtonAction; pendingText?: string; label?: string; unavailable?: 'hide' | 'disable'; onDone?: OnDone })
-  | (ViewBase & { el: 'form'; action: FormAction; initial?: Initial; onDone?: OnDone })
+  | (ViewBase & { el: 'form'; action: FormAction; initial?: Initial; onDone?: OnDone; fields?: (string | FieldOverride)[]; submit?: string; columns?: 1 | 2 })
   | (ViewBase & {
       el: 'input';
       name: string;

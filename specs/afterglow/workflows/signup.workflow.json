@@ -6,32 +6,14 @@
   "principal": "Fan",
   "userField": "user",
   "email": "email",
-  "password": {
-    "minLength": 8
-  },
-  "fields": {
-    "firstName": {
-      "required": true,
-      "max": 60,
-      "user": "firstName"
-    },
-    "lastName": {
-      "required": true,
-      "max": 60,
-      "user": "lastName"
-    },
-    "favouriteGenre": {
-      "required": true
-    }
-  },
+  "password": {"minLength": 8},
+  "fields": {"firstName": {"required": true, "max": 60, "user": "firstName"}, "lastName": {"required": true, "max": 60, "user": "lastName"}, "favouriteGenre": {"required": true}},
   "after": [
-    {
-      "notify": {
-        "to": "$user.id",
-        "title": "You're on the list, {$principal.firstName}",
-        "body": "Your tickets live under Tickets. See you down the front.",
-        "link": "/shows"
-      }
-    }
+    {"notify": {
+      "to": "$user.id",
+      "title": "You're on the list, {$principal.firstName}",
+      "body": "Your tickets live under Tickets. See you down the front.",
+      "link": "/shows"
+    }}
   ]
 }

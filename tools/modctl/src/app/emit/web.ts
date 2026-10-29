@@ -496,7 +496,7 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
       roles: roles(model, s.roles, d, `${W}#/frontend/menus/${id}/${si}`),
       items: s.items.map((it, ii) => {
         if (it.page) checkPageLink(it.page, known, d, `${W}#/frontend/menus/${id}/${si}/items/${ii}`);
-        if (it.badge) {
+        if (it.badge && it.badge !== 'unread') {
           const e = model.entity.get(it.badge.entity);
           if (!e?.workflow) d.error(`${W}#/frontend/menus/${id}/${si}/items/${ii}/badge`, `${it.badge.entity} needs a workflow for a state badge`);
           for (const s2 of it.badge.states) if (e?.states && !e.states.includes(s2)) d.error(`${W}#/frontend/menus/${id}/${si}/items/${ii}/badge`, `"${s2}" is not a ${e.name} state`);
@@ -530,6 +530,7 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
   for (const p of fe.pages) {
     const pw = `${W}#/frontend/pages/${p.id}`;
     if (!p.content && !p.view) d.error(pw, 'a page needs `content` (kit blocks) or `view` (its own markup)');
+    if (p.class !== undefined && !p.view) d.error(`${pw}/class`, '`class` styles a view page\'s container; a block page is laid out by its `layout`');
     for (const [alias, l] of Object.entries(p.load ?? {})) {
       const name = 'principal' in l ? l.principal : l.entity;
       const e = model.entity.get(name);
@@ -620,6 +621,14 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
     const f = model.entity.get(en)?.field.get(fn);
     if (!f || f.type !== 'enum') d.error(`${W}#/frontend/labels/enums/${key}`, `"${key}" is not an enum field`);
     else for (const v of Object.keys(lbl.enums![key])) if (!f.values!.includes(v)) d.error(`${W}#/frontend/labels/enums/${key}`, `"${v}" is not a value of ${key}`);
+  }
+  for (const [kind, map] of [['fields', lbl.fields], ['icons', lbl.icons]] as const) {
+    for (const key of Object.keys(map ?? {})) {
+      const [en, fn] = key.split('.');
+      const e = model.entity.get(en);
+      if (!e) d.error(`${W}#/frontend/labels/${kind}/${key}`, `"${key}": unknown entity "${en}"${suggest(en, model.entity.keys())} (keys are "Entity.field")`);
+      else if (!e.field.get(fn)) d.error(`${W}#/frontend/labels/${kind}/${key}`, `${en} has no field "${fn}"${suggest(fn, e.field.keys())}`);
+    }
   }
   // entities, workflows, procedures for the runtime
   const entities: Json = {};
@@ -856,6 +865,8 @@ function collectIcons(node: unknown, ptr: string, out: { name: string; where: st
     for (const [k, v] of Object.entries(o)) {
       // a use's `with` holds params, not icons (those it feeds to an icon are taken above)
       if (o.el === 'use' && k === 'with') continue;
+      // `parts` maps part names (an element's "icon" part among them) to classes, and named styles are classes
+      if (k === 'parts' || (k === 'styles' && ptr.endsWith('/design'))) continue;
       if ((k === 'icon' || k === 'logoIcon') && typeof v === 'string') {
         if (!FRAGMENT_PARAM.test(v)) out.push({ name: v, where: `${ptr}/${k}` });
       } else collectIcons(v, `${ptr}/${k}`, out, iconParams);
@@ -1102,10 +1113,9 @@ function rootLayout(model: AppModel): string {
   const htmlClass = [body && 'appFont.variable', heading && 'headingFont.variable'].filter(Boolean) as string[];
   const className = htmlClass.length === 1 ? ` className={${htmlClass[0]}}` : htmlClass.length ? ` className={\`\${${htmlClass[0]}} \${${htmlClass[1]}}\`}` : '';
   return `import type { Metadata } from 'next';
-${imports.length ? `import { ${imports.join(', ')} } from 'next/font/google';\n` : ''}import { ThemeProvider } from '@/components/theme';
-import { ThemePresetProvider } from '@/components/theme-preset-provider';
+${imports.length ? `import { ${imports.join(', ')} } from 'next/font/google';\n` : ''}import { ThemePresetProvider } from '@/components/theme-preset-provider';
 import { Toaster } from '@/components/ui/sonner';
-import { AppBoot, AppQueryProvider } from '@/appkit';
+import { AppBoot, AppQueryProvider, AppThemeProvider } from '@/appkit';
 import './globals.css';
 import '@/app-gen/design.css';
 ${fontDecl}
@@ -1119,13 +1129,13 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="${model.locale?.split('-')[0] ?? 'en'}"${className} data-scroll-behavior="smooth" suppressHydrationWarning>
       <body className="antialiased" suppressHydrationWarning>
         <AppQueryProvider>
-          <ThemeProvider>
+          <AppThemeProvider>
             <ThemePresetProvider>
               <AppBoot />
               {children}
               <Toaster richColors />
             </ThemePresetProvider>
-          </ThemeProvider>
+          </AppThemeProvider>
         </AppQueryProvider>
       </body>
     </html>

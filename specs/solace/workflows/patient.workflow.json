@@ -1,0 +1,309 @@
+{
+ "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+ "kind": "stateMachine",
+ "name": "patientFlow",
+ "label": "Patient registration",
+ "subject": "Patient",
+ "initial": "DRAFT",
+ "states": [
+  "DRAFT",
+  "REGISTERED",
+  "INACTIVE"
+ ],
+ "final": [],
+ "transitions": [
+  {
+   "action": "completeRegistration",
+   "label": "Complete registration",
+   "from": "DRAFT",
+   "to": "REGISTERED",
+   "roles": "@FRONT",
+   "pre": {
+    "where": [
+     {
+      "test": {
+       "$row.dateOfBirth": {
+        "isNull": false
+       },
+       "$row.phone": {
+        "isNull": false
+       }
+      },
+      "message": "Add the date of birth and a phone number first"
+     },
+     {
+      "test": {
+       "$row.accuracyConfirmed": true
+      },
+      "message": "Record the patient's confirmation that their details are accurate"
+     },
+     {
+      "test": {
+       "$row.consentSignedAt": {
+        "isNull": false
+       }
+      },
+      "message": "Record the signed consent first"
+     }
+    ]
+   },
+   "ui": {
+    "successToast": "Registration complete. The patient can be checked in."
+   }
+  },
+  {
+   "action": "deactivate",
+   "label": "Deactivate",
+   "from": [
+    "DRAFT",
+    "REGISTERED"
+   ],
+   "to": "INACTIVE",
+   "roles": "@FRONT",
+   "pre": {
+    "requireNote": "Why is this patient being deactivated?"
+   },
+   "ui": {
+    "danger": true,
+    "confirm": "Deactivate this patient? They can no longer be booked."
+   }
+  },
+  {
+   "action": "reactivate",
+   "label": "Reactivate",
+   "from": "INACTIVE",
+   "to": "REGISTERED",
+   "roles": "@FRONT",
+   "pre": {
+    "where": [
+     {
+      "test": {
+       "$row.consentSignedAt": {
+        "isNull": false
+       }
+      },
+      "message": "Record consent before reactivating"
+     }
+    ]
+   }
+  },
+  {
+   "action": "reopenRegistration",
+   "label": "Reopen registration",
+   "from": "INACTIVE",
+   "to": "DRAFT",
+   "roles": "@FRONT"
+  }
+ ],
+ "procedures": [
+  {
+   "name": "registerPatient",
+   "label": "Register a patient",
+   "roles": "@FRONT",
+   "input": {
+    "firstName": {
+     "type": "string",
+     "required": true,
+     "max": 60,
+     "label": "First name"
+    },
+    "lastName": {
+     "type": "string",
+     "required": true,
+     "max": 60,
+     "label": "Last name"
+    },
+    "dateOfBirth": {
+     "type": "date",
+     "label": "Date of birth"
+    },
+    "sex": {
+     "type": "enumOf",
+     "of": "Patient.sex",
+     "label": "Sex"
+    },
+    "phone": {
+     "type": "string",
+     "required": true,
+     "label": "Mobile phone"
+    },
+    "email": {
+     "type": "string",
+     "label": "E-mail"
+    },
+    "preferredContact": {
+     "type": "enumOf",
+     "of": "Patient.preferredContact",
+     "label": "Preferred contact"
+    },
+    "addressLine": {
+     "type": "string",
+     "label": "Street address"
+    },
+    "city": {
+     "type": "string",
+     "label": "City"
+    },
+    "stateCode": {
+     "type": "string",
+     "label": "State"
+    },
+    "zip": {
+     "type": "string",
+     "label": "ZIP"
+    },
+    "clinic": {
+     "type": "ref",
+     "entity": "Clinic",
+     "where": {
+      "active": true
+     },
+     "label": "Home clinic"
+    },
+    "primaryProvider": {
+     "type": "ref",
+     "entity": "Provider",
+     "where": {
+      "active": true
+     },
+     "label": "Primary provider"
+    },
+    "referralSource": {
+     "type": "ref",
+     "entity": "ReferralSource",
+     "label": "How did they hear about us?"
+    },
+    "payer": {
+     "type": "ref",
+     "entity": "Payer",
+     "where": {
+      "active": true
+     },
+     "label": "Insurance (primary)"
+    },
+    "memberId": {
+     "type": "string",
+     "label": "Member ID"
+    },
+    "groupNumber": {
+     "type": "string",
+     "label": "Group number"
+    }
+   },
+   "steps": [
+    {
+     "create": "Patient",
+     "as": "pt",
+     "data": {
+      "firstName": "$input.firstName",
+      "lastName": "$input.lastName",
+      "dateOfBirth": "$input.dateOfBirth",
+      "sex": "$input.sex",
+      "phone": "$input.phone",
+      "email": "$input.email",
+      "preferredContact": "$input.preferredContact",
+      "addressLine": "$input.addressLine",
+      "city": "$input.city",
+      "stateCode": "$input.stateCode",
+      "zip": "$input.zip",
+      "clinic": "$input.clinic",
+      "primaryProvider": "$input.primaryProvider",
+      "referralSource": "$input.referralSource"
+     }
+    },
+    {
+     "if": {
+      "$input.payer": {
+       "isNull": false
+      },
+      "$input.memberId": {
+       "isNull": false
+      }
+     },
+     "then": [
+      {
+       "create": "InsurancePolicy",
+       "data": {
+        "patient": "$pt.id",
+        "payer": "$input.payer",
+        "priority": "PRIMARY",
+        "memberId": "$input.memberId",
+        "groupNumber": "$input.groupNumber"
+       }
+      }
+     ]
+    }
+   ],
+   "returns": {
+    "patientId": "$pt.id",
+    "message": {
+     "fmt": "Registered {$pt.firstName} {$pt.lastName} as {$pt.mrn}"
+    }
+   }
+  },
+  {
+   "name": "recordConsent",
+   "label": "Record consent",
+   "subject": "Patient",
+   "roles": "@FRONT",
+   "when": [
+    "DRAFT",
+    "REGISTERED"
+   ],
+   "input": {
+    "accuracyConfirmed": {
+     "type": "boolean",
+     "label": "The patient confirms their details are accurate"
+    },
+    "termsAccepted": {
+     "type": "boolean",
+     "label": "Accepted the clinic terms and privacy notice"
+    },
+    "smsConsent": {
+     "type": "boolean",
+     "label": "Agrees to text messages"
+    },
+    "consentDocumentUrl": {
+     "type": "string",
+     "required": true,
+     "label": "Signed consent document (link)"
+    }
+   },
+   "pre": {
+    "where": [
+     {
+      "test": {
+       "$input.accuracyConfirmed": true,
+       "$input.termsAccepted": true
+      },
+      "message": "The patient must confirm their details and accept the terms"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "set": {
+      "accuracyConfirmed": true,
+      "termsAccepted": true,
+      "smsConsent": "$input.smsConsent",
+      "consentDocumentUrl": "$input.consentDocumentUrl",
+      "consentSignedAt": "$now"
+     }
+    },
+    {
+     "create": "Document",
+     "data": {
+      "patient": "$row.id",
+      "title": "Signed consent and privacy notice",
+      "category": "CONSENT",
+      "source": "UPLOAD",
+      "fileUrl": "$input.consentDocumentUrl"
+     }
+    }
+   ],
+   "ui": {
+    "successToast": "Consent recorded"
+   }
+  }
+ ]
+}

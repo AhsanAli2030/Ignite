@@ -199,6 +199,20 @@ export async function runAppTest(app: string, opts: AppOpts = {}): Promise<numbe
   return runApiSuite(plan.model, join(REPO, 'gen-projects', app), { only: opts.only });
 }
 
+/** Put a spec's JSON files in the house format (compact: what fits in 120 columns stays on one line). */
+export async function runAppFmt(app: string, opts: AppOpts = {}): Promise<number> {
+  const { formatSpec } = await import('../app/fmt');
+  const dir = opts.spec ?? join(REPO, 'specs', app);
+  if (!existsSync(dir)) {
+    console.error(`no spec folder at ${dir}`);
+    return 1;
+  }
+  const changed = formatSpec(dir, !!opts.check);
+  for (const c of changed) console.log(`  ${opts.check ? 'would rewrite' : 'rewrote'} ${c.file.slice(REPO.length + 1)}  ${(c.before / 1024).toFixed(1)}K → ${(c.after / 1024).toFixed(1)}K`);
+  console.log(changed.length ? `${opts.check ? '✗' : '✓'} ${app}: ${changed.length} file(s) ${opts.check ? 'not in the house format' : 'formatted'}` : `✓ ${app}: every spec file is in the house format`);
+  return opts.check && changed.length ? 1 : 0;
+}
+
 export function runAppSchemas(): number {
   const dir = join(REPO, 'tools', 'modctl', 'schema', 'app');
   mkdirSync(dir, { recursive: true });

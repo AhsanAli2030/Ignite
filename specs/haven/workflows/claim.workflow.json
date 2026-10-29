@@ -5,245 +5,102 @@
   "label": "Damage request",
   "subject": "Claim",
   "initial": "AWAITING_GUEST",
-  "states": [
-    "AWAITING_GUEST",
-    "PAID",
-    "ESCALATED",
-    "RESOLVED_APPROVED",
-    "RESOLVED_DENIED",
-    "WITHDRAWN"
-  ],
-  "final": [
-    "PAID",
-    "RESOLVED_APPROVED",
-    "RESOLVED_DENIED",
-    "WITHDRAWN"
-  ],
+  "states": ["AWAITING_GUEST", "PAID", "ESCALATED", "RESOLVED_APPROVED", "RESOLVED_DENIED", "WITHDRAWN"],
+  "final": ["PAID", "RESOLVED_APPROVED", "RESOLVED_DENIED", "WITHDRAWN"],
   "transitions": [
-    {
-      "action": "paid",
-      "label": "Paid by the guest",
-      "from": "AWAITING_GUEST",
-      "to": "PAID",
-      "roles": "system",
-      "effects": [
-        {
-          "set": {
-            "resolvedAt": "$now",
-            "approvedCents": "$row.amountCents"
-          }
-        },
-        {
-          "create": "Payout",
-          "data": {
-            "reservation": "$row.reservation",
-            "host": "$row.host",
-            "kind": "CLAIM",
-            "amountCents": "$row.amountCents",
-            "releaseAt": "$now",
-            "reservationNumber": "$row.reservationNumber",
-            "listingTitle": "$row.listingTitle",
-            "guestName": "$row.guestName",
-            "note": {
-              "fmt": "Damage request {$row.number}"
-            }
-          }
-        },
-        {
-          "notify": {
-            "to": "$row.host.user",
-            "title": "{guestName} paid your request {number}",
-            "body": "{money:amountCents} is on its way to you.",
-            "link": "/hosting"
-          }
-        }
-      ]
-    },
-    {
-      "action": "decline",
-      "label": "Disagree",
-      "from": "AWAITING_GUEST",
-      "to": "ESCALATED",
-      "roles": "GUEST",
-      "pre": {
-        "requireNote": "Tell HAVEN support why you disagree"
-      },
-      "effects": [
-        {
-          "notify": {
-            "to": "$row.host.user",
-            "title": "{guestName} disagreed with request {number}",
-            "body": "HAVEN support will decide. {$note}",
-            "link": "/hosting"
-          }
-        },
-        {
-          "notify": {
-            "to": {
-              "roles": [
-                "OPS",
-                "ADMIN"
-              ]
-            },
-            "title": "Claim {number} needs a decision",
-            "body": "{guestName} disputes {hostName}’s request for {money:amountCents}: {$note}",
-            "link": "/ops"
-          }
-        }
-      ]
-    },
-    {
-      "action": "escalate",
-      "label": "Escalated (no answer)",
-      "from": "AWAITING_GUEST",
-      "to": "ESCALATED",
-      "roles": "system",
-      "timeout": {
-        "after": "PT0S",
-        "since": "respondBy"
-      },
-      "effects": [
-        {
-          "notify": {
-            "to": {
-              "roles": [
-                "OPS",
-                "ADMIN"
-              ]
-            },
-            "title": "Claim {number} needs a decision",
-            "body": "{guestName} did not answer {hostName}’s request for {money:amountCents} in 72 hours.",
-            "link": "/ops"
-          }
-        }
-      ]
-    },
+    {"action": "paid", "label": "Paid by the guest", "from": "AWAITING_GUEST", "to": "PAID", "roles": "system", "effects": [
+      {"set": {"resolvedAt": "$now", "approvedCents": "$row.amountCents"}},
+      {"create": "Payout", "data": {
+        "reservation": "$row.reservation",
+        "host": "$row.host",
+        "kind": "CLAIM",
+        "amountCents": "$row.amountCents",
+        "releaseAt": "$now",
+        "reservationNumber": "$row.reservationNumber",
+        "listingTitle": "$row.listingTitle",
+        "guestName": "$row.guestName",
+        "note": {"fmt": "Damage request {$row.number}"}
+      }},
+      {"notify": {
+        "to": "$row.host.user",
+        "title": "{guestName} paid your request {number}",
+        "body": "{money:amountCents} is on its way to you.",
+        "link": "/hosting"
+      }}
+    ]},
+    {"action": "decline", "label": "Disagree", "from": "AWAITING_GUEST", "to": "ESCALATED", "roles": "GUEST", "pre": {"requireNote": "Tell HAVEN support why you disagree"}, "effects": [
+      {"notify": {
+        "to": "$row.host.user",
+        "title": "{guestName} disagreed with request {number}",
+        "body": "HAVEN support will decide. {$note}",
+        "link": "/hosting"
+      }},
+      {"notify": {
+        "to": {"roles": ["OPS", "ADMIN"]},
+        "title": "Claim {number} needs a decision",
+        "body": "{guestName} disputes {hostName}’s request for {money:amountCents}: {$note}",
+        "link": "/ops"
+      }}
+    ]},
+    {"action": "escalate", "label": "Escalated (no answer)", "from": "AWAITING_GUEST", "to": "ESCALATED", "roles": "system", "timeout": {"after": "PT0S", "since": "respondBy"}, "effects": [
+      {"notify": {
+        "to": {"roles": ["OPS", "ADMIN"]},
+        "title": "Claim {number} needs a decision",
+        "body": "{guestName} did not answer {hostName}’s request for {money:amountCents} in 72 hours.",
+        "link": "/ops"
+      }}
+    ]},
     {
       "action": "approve",
       "label": "Approve",
       "from": "ESCALATED",
       "to": "RESOLVED_APPROVED",
       "roles": "@STAFF",
-      "input": {
-        "approved": {
-          "type": "money",
-          "required": true,
-          "min": 1,
-          "label": "Amount HAVEN pays the host"
-        }
-      },
-      "pre": {
-        "requireNote": "Explain the decision to both sides",
-        "where": [
-          {
-            "test": {
-              "$input.approved": {
-                "lte": "$row.amountCents"
-              }
-            },
-            "message": "Approve at most what the host asked for",
-            "status": 422
-          }
-        ]
-      },
+      "input": {"approved": {"type": "money", "required": true, "min": 1, "label": "Amount HAVEN pays the host"}},
+      "pre": {"requireNote": "Explain the decision to both sides", "where": [
+        {"test": {"$input.approved": {"lte": "$row.amountCents"}}, "message": "Approve at most what the host asked for", "status": 422}
+      ]},
       "effects": [
-        {
-          "set": {
-            "resolvedAt": "$now",
-            "approvedCents": "$input.approved"
-          }
-        },
-        {
-          "create": "Payout",
-          "data": {
-            "reservation": "$row.reservation",
-            "host": "$row.host",
-            "kind": "CLAIM",
-            "amountCents": "$input.approved",
-            "releaseAt": "$now",
-            "reservationNumber": "$row.reservationNumber",
-            "listingTitle": "$row.listingTitle",
-            "guestName": "$row.guestName",
-            "note": {
-              "fmt": "Host protection — claim {$row.number}"
-            }
-          }
-        },
-        {
-          "notify": {
-            "to": "$row.host.user",
-            "title": "Claim {number}: approved",
-            "body": "HAVEN host protection pays {money:$input.approved}. {$note}",
-            "link": "/hosting"
-          }
-        },
-        {
-          "notify": {
-            "to": "$row.guest.user",
-            "title": "Claim {number} was settled",
-            "body": "{$note}",
-            "link": "/trips"
-          }
-        }
+        {"set": {"resolvedAt": "$now", "approvedCents": "$input.approved"}},
+        {"create": "Payout", "data": {
+          "reservation": "$row.reservation",
+          "host": "$row.host",
+          "kind": "CLAIM",
+          "amountCents": "$input.approved",
+          "releaseAt": "$now",
+          "reservationNumber": "$row.reservationNumber",
+          "listingTitle": "$row.listingTitle",
+          "guestName": "$row.guestName",
+          "note": {"fmt": "Host protection — claim {$row.number}"}
+        }},
+        {"notify": {
+          "to": "$row.host.user",
+          "title": "Claim {number}: approved",
+          "body": "HAVEN host protection pays {money:$input.approved}. {$note}",
+          "link": "/hosting"
+        }},
+        {"notify": {
+          "to": "$row.guest.user",
+          "title": "Claim {number} was settled",
+          "body": "{$note}",
+          "link": "/trips"
+        }}
       ]
     },
-    {
-      "action": "deny",
-      "label": "Deny",
-      "from": "ESCALATED",
-      "to": "RESOLVED_DENIED",
-      "roles": "@STAFF",
-      "pre": {
-        "requireNote": "Explain the decision to both sides"
-      },
-      "effects": [
-        {
-          "set": {
-            "resolvedAt": "$now"
-          }
-        },
-        {
-          "notify": {
-            "to": "$row.host.user",
-            "title": "Claim {number}: not approved",
-            "body": "{$note}",
-            "link": "/hosting"
-          }
-        },
-        {
-          "notify": {
-            "to": "$row.guest.user",
-            "title": "Claim {number} was closed",
-            "body": "{$note}",
-            "link": "/trips"
-          }
-        }
-      ]
-    },
-    {
-      "action": "withdraw",
-      "label": "Withdraw",
-      "from": [
-        "AWAITING_GUEST",
-        "ESCALATED"
-      ],
-      "to": "WITHDRAWN",
-      "roles": "HOST",
-      "effects": [
-        {
-          "set": {
-            "resolvedAt": "$now"
-          }
-        },
-        {
-          "notify": {
-            "to": "$row.guest.user",
-            "title": "{hostName} withdrew request {number}",
-            "link": "/trips"
-          }
-        }
-      ]
-    }
+    {"action": "deny", "label": "Deny", "from": "ESCALATED", "to": "RESOLVED_DENIED", "roles": "@STAFF", "pre": {"requireNote": "Explain the decision to both sides"}, "effects": [
+      {"set": {"resolvedAt": "$now"}},
+      {"notify": {
+        "to": "$row.host.user",
+        "title": "Claim {number}: not approved",
+        "body": "{$note}",
+        "link": "/hosting"
+      }},
+      {"notify": {"to": "$row.guest.user", "title": "Claim {number} was closed", "body": "{$note}", "link": "/trips"}}
+    ]},
+    {"action": "withdraw", "label": "Withdraw", "from": ["AWAITING_GUEST", "ESCALATED"], "to": "WITHDRAWN", "roles": "HOST", "effects": [
+      {"set": {"resolvedAt": "$now"}},
+      {"notify": {"to": "$row.guest.user", "title": "{hostName} withdrew request {number}", "link": "/trips"}}
+    ]}
   ],
   "procedures": [
     {
@@ -251,64 +108,34 @@
       "label": "Pay",
       "subject": "Claim",
       "roles": "GUEST",
-      "when": [
-        "AWAITING_GUEST"
-      ],
-      "input": {
-        "card": {
-          "type": "card",
-          "label": "Card"
-        }
-      },
+      "when": ["AWAITING_GUEST"],
+      "input": {"card": {"type": "card", "label": "Card"}},
       "steps": [
-        {
-          "charge": {
-            "amount": "$row.amountCents",
-            "card": "$input.card",
-            "reference": "$row.number",
-            "onSuccess": [
-              {
-                "create": "Payment",
-                "data": {
-                  "reservation": "$row.reservation",
-                  "guest": "$row.guest",
-                  "kind": "CLAIM",
-                  "amountCents": "$row.amountCents",
-                  "reference": "$charge.reference",
-                  "brand": "$charge.brand",
-                  "last4": "$charge.last4",
-                  "listingTitle": "$row.listingTitle",
-                  "note": {
-                    "fmt": "Damage request {$row.number}"
-                  },
-                  "at": "$now"
-                }
-              },
-              {
-                "transition": {
-                  "workflow": "claimFlow",
-                  "action": "paid",
-                  "target": "$row.id"
-                }
-              }
-            ],
-            "onFailure": [
-              {
-                "assert": {
-                  "$charge.approved": true
-                },
-                "message": "Your card was declined — try another card",
-                "status": 422
-              }
-            ]
-          }
-        }
+        {"charge": {
+          "amount": "$row.amountCents",
+          "card": "$input.card",
+          "reference": "$row.number",
+          "onSuccess": [
+            {"create": "Payment", "data": {
+              "reservation": "$row.reservation",
+              "guest": "$row.guest",
+              "kind": "CLAIM",
+              "amountCents": "$row.amountCents",
+              "reference": "$charge.reference",
+              "brand": "$charge.brand",
+              "last4": "$charge.last4",
+              "listingTitle": "$row.listingTitle",
+              "note": {"fmt": "Damage request {$row.number}"},
+              "at": "$now"
+            }},
+            {"transition": {"workflow": "claimFlow", "action": "paid", "target": "$row.id"}}
+          ],
+          "onFailure": [
+            {"assert": {"$charge.approved": true}, "message": "Your card was declined — try another card", "status": 422}
+          ]
+        }}
       ],
-      "returns": {
-        "message": {
-          "fmt": "Paid {money:$row.amountCents}. Thank you."
-        }
-      }
+      "returns": {"message": {"fmt": "Paid {money:$row.amountCents}. Thank you."}}
     }
   ]
 }

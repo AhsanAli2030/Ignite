@@ -61,10 +61,22 @@ specs/<app>/                                     gen-projects/<app>/
 | `bun run app:gen <app> [--check] [--seed] [--keep-chassis]` | 1–7 into the existing project. `--check` reports what would change. `--keep-chassis` skips step 5. |
 | `bun run app:test <app>` | The API suite against `<app>_test_db` (FORMAT.md §13). |
 | `bun run app:schemas` | Rewrites the JSON Schemas (editor autocomplete, including every text key) and [TEXT.md](TEXT.md). |
+| `bun run app:fmt <app> [--check]` | Rewrites the spec's JSON files in the compact house format (`src/app/fmt.ts`, FORMAT.md §1): data unchanged, a third as many lines. |
 
 **1–2. Load and validate.** Every file is parsed against its schema, then cross-checked. The checks
 cover names, paths in expressions, reachable states, links between pages, the fields each block reads,
 who can see which block, checkout inputs and text overrides. Generation stops while there are errors.
+
+**What the compiler infers, so a spec doesn't have to say it.** A spec states what an app *is*; the compiler and the
+kit decide how it is drawn:
+- named styles (`@name` in a class) and `design.elements` presets are expanded at compile time and merged with
+  tailwind-merge (`src/app/views/tw.ts`), so the classes after a style or preset win where they clash;
+- a `pageHeader` takes the page's title, a page's `layout` takes the design's container, a form with no children
+  draws a field per input of its action (label, control, bounds, options and required from the action), `facts` take
+  their labels from the model and format each value by its type, a `featureList` takes each field's label and icon,
+  and a `status` pill or a card's status takes its workflow from the state it shows;
+- a photo given as `unsplash:<id>` is sized where it is drawn (`runtime/web/image.ts`);
+- a workflow fragment's params are filled in and its steps checked at each use (`src/app/model.ts`).
 
 **3. Emit.** Each emitter returns a list of files (`EmitFile`: path + contents); nothing is written yet.
 
@@ -149,7 +161,7 @@ the spec describes and contain no app's names, routes or wording.
 | `page.tsx` | `PageRenderer`, `FlowRenderer`, `NotFoundPage`: loads a page's records, lays its blocks on the 12-column grid, and maps each block type to its component. |
 | `view-runtime.tsx` | Behaviour for views (FORMAT.md §4.9): page loads, lists and counts, the session, actions with the kit's dialogs, forms, wizards, links, menus, role gates and formatters. It draws no markup; the compiled views do. |
 | `view-hooks.tsx` | The data side both views and elements use: list and count queries (with `live` polling), actions (`useRun`), the view context, and formatting (money, dates, plurals). Elements import it, never `view-runtime.tsx`. |
-| `el-kit.tsx`, `el-*.tsx` | The 24 **kit elements** ([ELEMENTS.md](ELEMENTS.md)): `el-calendar`, `el-counter`, `el-range`, `el-combobox`, `el-toggle`, `el-search`, `el-filters`, `el-price`, `el-reviews`, `el-rating`, `el-thread`, `el-gallery`, `el-rail`, `el-map`, `el-tabs`, `el-dialog`, `el-accordion`, `el-steps`, `el-pagination`, `el-meter`, `el-countdown`, `el-avatar` and `el-chart`, with `el-kit.tsx`'s shared parts (`part()`, money and day math, tones). One flat file each, drawn from design tokens, every word through `t()`. Their contract (props, parts, variants, ARIA, keyboard) is the table in `src/app/views/widgets.ts`, which also feeds the manifest schema, the compiler's checks and ELEMENTS.md. |
+| `el-kit.tsx`, `el-*.tsx` | The 34 **kit elements** ([ELEMENTS.md](ELEMENTS.md)): `el-header` (page header), `el-nav` (site header and footer), `el-field` (form fields), `el-card`, `el-facts` (facts, feature list), `el-status` (status, empty state), `el-table`, `el-calendar`, `el-counter`, `el-range`, `el-combobox`, `el-toggle`, `el-search`, `el-filters`, `el-price`, `el-reviews`, `el-rating`, `el-thread`, `el-gallery`, `el-rail`, `el-map`, `el-tabs`, `el-dialog`, `el-accordion`, `el-steps`, `el-pagination`, `el-meter`, `el-countdown`, `el-avatar` and `el-chart`, with `el-kit.tsx`'s shared parts (`part()`, money and day math, tones). One flat file each, drawn from design tokens, every word through `t()`. Their contract (props, parts, variants, ARIA, keyboard) is the table in `src/app/views/widgets.ts`, which also feeds the manifest schema, the compiler's checks and ELEMENTS.md. |
 | `layouts.tsx` | The surface shells, chosen by the surface's `layout` and the manifest's `design`: storefront header (classic or centred) and footer, account area (side card or tabs), back office (sidebar or top bar), role gates, notification bell, theme toggle. |
 | `auth.tsx` | The `auth` page layout (centred, photo panel left or right, or full photo cover) and the sign-in / register form. |
 | `blocks-marketing.tsx` | `hero`, `features`, `promo`, `testimonials`, `brandStrip`, `cta`, section headings. |
@@ -162,6 +174,7 @@ the spec describes and contain no app's names, routes or wording.
 | `page-header.tsx` | Page titles, eyebrows, icons, breadcrumbs and header actions. |
 | `ui.tsx` | Small parts: `Panel`, badges, stars, avatars, images, empty and loading states. |
 | `format.ts` | Labels and formatting: states, enums, money, dates, relative times. |
+| `image.ts` | Image references → URLs: `unsplash:<id>` and Unsplash URLs sized by the CDN for the place that draws them (`imageUrl`, `imageSet` for a `srcset`); every `<img>` in the kit and the compiled views goes through it. |
 | `spec.ts`, `types.ts` | Reading `SPEC`, links between pages, role checks; the types of `SPEC`. |
 | `text.ts`, `text-defaults.ts` | `t()` / `tn()` / `tr()`: every word above comes from here, with the defaults in `text-defaults.ts` and the manifest's `text` over them. |
 | `api.ts`, `cart.ts`, `boot.tsx` | API calls, the client cart, React Query and theme boot. |
@@ -301,5 +314,5 @@ Two more apps were built with the kit elements:
 
 | App | What it is | Web / API |
 |---|---|---|
-| HAVEN (`specs/haven`) | An Airbnb-class stays marketplace: guests, hosts and a trust team; search with dates, map and filters; Instant Book and Request to Book on the `stay` capability; double-blind reviews; payouts, claims, reports; 48 screens in views using 21 of the 24 elements. Its product spec is `specs/haven/SPEC.md`; `test/app/haven.api.ts` (21 API tests) and `test/app/haven.journey.ts` (a 25-step browser journey) check it. | :4300 / :4301 |
+| HAVEN (`specs/haven`) | An Airbnb-class stays marketplace: guests, hosts and a trust team; search with dates, map and filters; Instant Book and Request to Book on the `stay` capability; double-blind reviews; payouts, claims, reports; 48 screens in views built from the kit elements — its four chromes from data (`siteHeader`, `siteFooter`), its page headings, cards, forms, feature lists and empty states included. Its product spec is `specs/haven/SPEC.md`; `test/app/haven.api.ts` (21 API tests) and `test/app/haven.journey.ts` (a 25-step browser journey) check it. | :4300 / :4301 |
 | CodeCraft Elements (`specs/elements`) | The living style guide: every element's simple and professional tier, its states, at phone width and in dark mode, on a small backend with real data. | :4400 / :4401 |

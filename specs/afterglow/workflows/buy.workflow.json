@@ -1,158 +1,59 @@
-{
-  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
-  "kind": "procedures",
-  "procedures": [
-    {
-      "name": "buyTickets",
-      "label": "Buy tickets",
-      "subject": "TicketTier",
-      "roles": "FAN",
-      "input": {
-        "quantity": {
-          "type": "int",
-          "required": true,
-          "min": 1,
-          "max": 6,
-          "label": "Tickets"
-        },
-        "card": {
-          "type": "card",
-          "label": "Card"
-        }
-      },
-      "pre": {
-        "where": [
-          {
-            "test": {
-              "$row.show.state": "ON_SALE"
-            },
-            "message": "This show isn't on sale any more."
-          },
-          {
-            "test": {
-              "$row.left": {
-                "gt": 0
-              }
-            },
-            "message": "This tier is sold out."
-          },
-          {
-            "test": {
-              "$row.left": {
-                "gte": "$input.quantity"
-              }
-            },
-            "message": "Not that many left in this tier. Try fewer."
-          }
-        ],
-        "within": [
-          {
-            "since": "$row.show.startsAt",
-            "for": "PT0S",
-            "message": "Sales closed when the show started."
-          }
-        ]
-      },
-      "steps": [
-        {
-          "find": "Show",
-          "id": "$row.show",
-          "as": "gig"
-        },
-        {
-          "charge": {
-            "amount": {
-              "mul": [
-                "$row.priceCents",
-                "$input.quantity"
-              ]
-            },
-            "card": "$input.card",
-            "reference": "$row.code",
-            "onSuccess": [
-              {
-                "adjust": "TicketTier",
-                "id": "$row.id",
-                "field": "left",
-                "by": {
-                  "neg": "$input.quantity"
-                },
-                "min": 0,
-                "message": "Those just sold out. Try another tier."
-              },
-              {
-                "adjust": "TicketTier",
-                "id": "$row.id",
-                "field": "sold",
-                "by": "$input.quantity"
-              },
-              {
-                "create": "Order",
-                "as": "o",
-                "data": {
-                  "fan": "$actor.fan.id",
-                  "tier": "$row.id",
-                  "show": "$row.show",
-                  "quantity": "$input.quantity",
-                  "unitPriceCents": "$row.priceCents",
-                  "totalCents": {
-                    "mul": [
-                      "$row.priceCents",
-                      "$input.quantity"
-                    ]
-                  },
-                  "showTitle": "$gig.title",
-                  "showSlug": "$gig.slug",
-                  "tierName": "$row.name",
-                  "doorsAt": "$gig.doorsAt",
-                  "startsAt": "$gig.startsAt",
-                  "refundUntil": {
-                    "shift": [
-                      "$gig.startsAt",
-                      "-PT48H"
-                    ]
-                  },
-                  "paymentRef": "$charge.reference",
-                  "cardLast4": "$charge.last4"
-                }
-              },
-              {
-                "use": "recountShow"
-              },
-              {
-                "notify": {
-                  "to": "$actor.id",
-                  "title": "You're in: {$input.quantity} × {$row.name} for {$gig.title}",
-                  "body": "Order {$o.code}. Doors {datetime:$gig.doorsAt}. Have your ticket ready at the door.",
-                  "link": "/me"
-                }
-              }
-            ],
-            "onFailure": []
-          }
-        },
-        {
-          "find": "Order",
-          "where": {
-            "paymentRef": "$charge.reference"
-          },
-          "as": "placed",
-          "require": false
-        }
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "procedures", "procedures": [
+  {
+    "name": "buyTickets",
+    "label": "Buy tickets",
+    "subject": "TicketTier",
+    "roles": "FAN",
+    "input": {"quantity": {"type": "int", "required": true, "min": 1, "max": 6, "label": "Tickets"}, "card": {"type": "card", "label": "Card"}},
+    "pre": {
+      "where": [
+        {"test": {"$row.show.state": "ON_SALE"}, "message": "This show isn't on sale any more."},
+        {"test": {"$row.left": {"gt": 0}}, "message": "This tier is sold out."},
+        {"test": {"$row.left": {"gte": "$input.quantity"}}, "message": "Not that many left in this tier. Try fewer."}
       ],
-      "returns": {
-        "approved": "$charge.approved",
-        "orderId": "$placed.id",
-        "message": {
-          "if": {
-            "$charge.approved": true
-          },
-          "then": {
-            "fmt": "You're in — {$input.quantity} × {$row.name}. Order {$placed.code}."
-          },
-          "else": "$charge.message"
-        }
-      }
-    }
-  ]
-}
+      "within": [{"since": "$row.show.startsAt", "for": "PT0S", "message": "Sales closed when the show started."}]
+    },
+    "steps": [
+      {"find": "Show", "id": "$row.show", "as": "gig"},
+      {"charge": {
+        "amount": {"mul": ["$row.priceCents", "$input.quantity"]},
+        "card": "$input.card",
+        "reference": "$row.code",
+        "onSuccess": [
+          {"adjust": "TicketTier", "id": "$row.id", "field": "left", "by": {"neg": "$input.quantity"}, "min": 0, "message": "Those just sold out. Try another tier."},
+          {"adjust": "TicketTier", "id": "$row.id", "field": "sold", "by": "$input.quantity"},
+          {"create": "Order", "as": "o", "data": {
+            "fan": "$actor.fan.id",
+            "tier": "$row.id",
+            "show": "$row.show",
+            "quantity": "$input.quantity",
+            "unitPriceCents": "$row.priceCents",
+            "totalCents": {"mul": ["$row.priceCents", "$input.quantity"]},
+            "showTitle": "$gig.title",
+            "showSlug": "$gig.slug",
+            "tierName": "$row.name",
+            "doorsAt": "$gig.doorsAt",
+            "startsAt": "$gig.startsAt",
+            "refundUntil": {"shift": ["$gig.startsAt", "-PT48H"]},
+            "paymentRef": "$charge.reference",
+            "cardLast4": "$charge.last4"
+          }},
+          {"use": "recountShow"},
+          {"notify": {
+            "to": "$actor.id",
+            "title": "You're in: {$input.quantity} × {$row.name} for {$gig.title}",
+            "body": "Order {$o.code}. Doors {datetime:$gig.doorsAt}. Have your ticket ready at the door.",
+            "link": "/me"
+          }}
+        ],
+        "onFailure": []
+      }},
+      {"find": "Order", "where": {"paymentRef": "$charge.reference"}, "as": "placed", "require": false}
+    ],
+    "returns": {"approved": "$charge.approved", "orderId": "$placed.id", "message": {
+      "if": {"$charge.approved": true},
+      "then": {"fmt": "You're in — {$input.quantity} × {$row.name}. Order {$placed.code}."},
+      "else": "$charge.message"
+    }}
+  }
+]}

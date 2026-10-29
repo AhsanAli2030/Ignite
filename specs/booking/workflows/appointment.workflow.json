@@ -1,18 +1,8 @@
-{
-  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
-  "kind": "stateMachine",
-  "name": "appointmentFlow",
-  "subject": "Appointment",
-  "initial": "REQUESTED",
-  "states": ["REQUESTED", "CONFIRMED", "CANCELLED", "DONE"],
-  "final": ["CANCELLED", "DONE"],
-  "transitions": [
-    { "action": "confirm", "from": "REQUESTED", "to": "CONFIRMED", "roles": "@STAFF",
-      "effects": [ { "set": { "confirmedAt": "$now" } },
-                   { "notify": { "to": "$row.patient.user", "title": "Your visit on {date:startsAt} is confirmed" } } ] },
-    { "action": "cancel", "from": ["REQUESTED", "CONFIRMED"], "to": "CANCELLED", "roles": "PATIENT|@STAFF",
-      "pre": { "requireNote": true } },
-    { "action": "finish", "from": "CONFIRMED", "to": "DONE", "roles": "system",
-      "timeout": { "after": "PT2H", "since": "startsAt" } }
-  ]
-}
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "stateMachine", "name": "appointmentFlow", "subject": "Appointment", "initial": "REQUESTED", "states": ["REQUESTED", "CONFIRMED", "CANCELLED", "DONE"], "final": ["CANCELLED", "DONE"], "transitions": [
+  {"action": "confirm", "from": "REQUESTED", "to": "CONFIRMED", "roles": "@STAFF", "effects": [
+    {"set": {"confirmedAt": "$now"}},
+    {"notify": {"to": "$row.patient.user", "title": "Your visit on {date:startsAt} is confirmed"}}
+  ]},
+  {"action": "cancel", "from": ["REQUESTED", "CONFIRMED"], "to": "CANCELLED", "roles": "PATIENT|@STAFF", "pre": {"requireNote": true}},
+  {"action": "finish", "from": "CONFIRMED", "to": "DONE", "roles": "system", "timeout": {"after": "PT2H", "since": "startsAt"}}
+]}

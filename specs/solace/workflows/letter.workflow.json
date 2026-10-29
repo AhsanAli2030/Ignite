@@ -1,0 +1,93 @@
+{
+ "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+ "kind": "stateMachine",
+ "name": "letterFlow",
+ "label": "Letter",
+ "subject": "Letter",
+ "initial": "DRAFT",
+ "states": [
+  "DRAFT",
+  "SIGNED",
+  "SENT",
+  "VOID"
+ ],
+ "final": [
+  "SENT",
+  "VOID"
+ ],
+ "transitions": [
+  {
+   "action": "sign",
+   "label": "Sign letter",
+   "from": "DRAFT",
+   "to": "SIGNED",
+   "roles": "PROVIDER|SUPERVISOR|ADMIN",
+   "pre": {
+    "where": [
+     {
+      "test": {
+       "any": [
+        {
+         "$row.provider.user": "$actor.id"
+        },
+        {
+         "$actor.role": "ADMIN"
+        }
+       ]
+      },
+      "message": "Only the letter's provider can sign it"
+     }
+    ]
+   },
+   "effects": [
+    {
+     "set": {
+      "signedAt": "$now",
+      "signedBy": "$actor.id"
+     }
+    }
+   ],
+   "ui": {
+    "confirm": "Sign this letter? It can no longer be edited."
+   }
+  },
+  {
+   "action": "send",
+   "label": "Send letter",
+   "from": "SIGNED",
+   "to": "SENT",
+   "roles": "@LETTERS",
+   "input": {
+    "recipientEmail": {
+     "type": "string",
+     "required": true,
+     "label": "Send to (e-mail)"
+    }
+   },
+   "effects": [
+    {
+     "set": {
+      "recipientEmail": "$input.recipientEmail",
+      "sentAt": "$now"
+     }
+    }
+   ]
+  },
+  {
+   "action": "void",
+   "label": "Void",
+   "from": [
+    "DRAFT",
+    "SIGNED"
+   ],
+   "to": "VOID",
+   "roles": "@LETTERS",
+   "pre": {
+    "requireNote": "Why void the letter?"
+   },
+   "ui": {
+    "danger": true
+   }
+  }
+ ]
+}

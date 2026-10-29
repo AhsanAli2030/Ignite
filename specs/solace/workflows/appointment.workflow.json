@@ -1,0 +1,474 @@
+{
+ "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+ "kind": "stateMachine",
+ "name": "appointmentFlow",
+ "label": "Appointment",
+ "subject": "Appointment",
+ "initial": "BOOKED",
+ "states": [
+  "BOOKED",
+  "ARRIVED",
+  "IN_VISIT",
+  "COMPLETED",
+  "NO_SHOW",
+  "CANCELLED"
+ ],
+ "final": [
+  "COMPLETED",
+  "NO_SHOW",
+  "CANCELLED"
+ ],
+ "transitions": [
+  {
+   "action": "checkIn",
+   "label": "Check in",
+   "from": "BOOKED",
+   "to": "ARRIVED",
+   "roles": "@FRONT|system",
+   "pre": {
+    "where": [
+     {
+      "test": {
+       "$row.patient.state": "REGISTERED"
+      },
+      "message": "Finish the patient's registration and consent before check-in"
+     }
+    ]
+   },
+   "effects": [
+    {
+     "set": {
+      "arrivedAt": "$now"
+     }
+    },
+    {
+     "find": "Service",
+     "id": "$row.service",
+     "as": "svc",
+     "require": true
+    },
+    {
+     "create": "Encounter",
+     "as": "enc",
+     "data": {
+      "patient": "$row.patient",
+      "clinic": "$row.clinic",
+      "appointment": "$row.id",
+      "openedAt": "$now"
+     }
+    },
+    {
+     "create": "VisitNote",
+     "as": "vn",
+     "data": {
+      "appointment": "$row.id",
+      "encounter": "$enc.id",
+      "patient": "$row.patient",
+      "provider": "$row.provider",
+      "providerUser": "$row.providerUser",
+      "kind": {
+       "if": {
+        "$row.mode": "TELEHEALTH"
+       },
+       "then": "TELEHEALTH",
+       "else": "VISIT"
+      }
+     }
+    },
+    {
+     "create": "ServiceLine",
+     "as": "line",
+     "data": {
+      "encounter": "$enc.id",
+      "patient": "$row.patient",
+      "service": "$row.service",
+      "provider": "$row.provider",
+      "appointment": "$row.id",
+      "note": "$vn.id",
+      "kind": "$svc.kind",
+      "cptCode": "$svc.cptCode",
+      "quantity": 1,
+      "unitPriceCents": "$svc.priceCents",
+      "lineTotalCents": "$svc.priceCents",
+      "payerMode": "INSURANCE"
+     }
+    },
+    {
+     "transition": {
+      "workflow": "serviceFlow",
+      "action": "confirm",
+      "target": "$line.id"
+     }
+    },
+    {
+     "use": "refreshEncounter",
+     "with": {
+      "encounter": "$enc.id"
+     }
+    },
+    {
+     "notify": {
+      "to": {
+       "roles": [
+        "NURSE"
+       ]
+      },
+      "title": "{$row.patient.firstName} {$row.patient.lastName} has arrived ({number})",
+      "link": "appointment"
+     }
+    }
+   ],
+   "ui": {
+    "successToast": "Checked in. The visit is open."
+   }
+  },
+  {
+   "action": "startVisit",
+   "label": "Start visit",
+   "from": "ARRIVED",
+   "to": "IN_VISIT",
+   "roles": "system",
+   "effects": [
+    {
+     "set": {
+      "startedAt": "$now"
+     }
+    }
+   ]
+  },
+  {
+   "action": "complete",
+   "label": "Complete",
+   "from": "IN_VISIT",
+   "to": "COMPLETED",
+   "roles": "system",
+   "effects": [
+    {
+     "set": {
+      "completedAt": "$now"
+     }
+    }
+   ]
+  },
+  {
+   "action": "markNoShow",
+   "label": "Mark no-show",
+   "from": "BOOKED",
+   "to": "NO_SHOW",
+   "roles": "@FRONT",
+   "ui": {
+    "confirm": "Mark this appointment as a no-show?"
+   }
+  },
+  {
+   "action": "autoNoShow",
+   "label": "No-show (automatic)",
+   "from": "BOOKED",
+   "to": "NO_SHOW",
+   "roles": "system",
+   "timeout": {
+    "after": "$settings.noShowAfter",
+    "since": "endsAt"
+   }
+  },
+  {
+   "action": "cancel",
+   "label": "Cancel",
+   "from": "BOOKED",
+   "to": "CANCELLED",
+   "roles": "@FRONT|@CLINICIANS",
+   "pre": {
+    "requireNote": "Reason for cancelling"
+   },
+   "effects": [
+    {
+     "set": {
+      "cancelReason": "$note"
+     }
+    },
+    {
+     "if": {
+      "$row.providerUser": {
+       "isNull": false
+      }
+     },
+     "then": [
+      {
+       "notify": {
+        "to": "$row.providerUser",
+        "title": "Appointment {number} was cancelled",
+        "link": "appointment"
+       }
+      }
+     ]
+    }
+   ],
+   "ui": {
+    "danger": true
+   }
+  },
+  {
+   "action": "leaveUnseen",
+   "label": "Left without being seen",
+   "from": "ARRIVED",
+   "to": "CANCELLED",
+   "roles": "@FRONT|@CLINICIANS",
+   "pre": {
+    "requireNote": "Why is the patient leaving unseen?"
+   },
+   "effects": [
+    {
+     "set": {
+      "cancelReason": "$note"
+     }
+    },
+    {
+     "find": "VisitNote",
+     "as": "vn",
+     "where": {
+      "appointment": "$row.id"
+     },
+     "require": false
+    },
+    {
+     "if": {
+      "$vn.id": {
+       "isNull": false
+      }
+     },
+     "then": [
+      {
+       "transition": {
+        "workflow": "noteFlow",
+        "action": "voidWithVisit",
+        "target": "$vn.id",
+        "when": [
+         "START",
+         "PRECONSULT",
+         "PRECONSULT_DONE",
+         "CONSULT"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "transition": {
+      "workflow": "serviceFlow",
+      "action": "voidWithVisit",
+      "targets": "$row.services",
+      "when": [
+       "NEW",
+       "CONFIRMED",
+       "IN_PROGRESS"
+      ]
+     }
+    },
+    {
+     "find": "Encounter",
+     "as": "enc",
+     "where": {
+      "appointment": "$row.id"
+     },
+     "require": false
+    },
+    {
+     "if": {
+      "$enc.id": {
+       "isNull": false
+      }
+     },
+     "then": [
+      {
+       "use": "refreshEncounter",
+       "with": {
+        "encounter": "$enc.id"
+       }
+      }
+     ]
+    }
+   ],
+   "ui": {
+    "danger": true
+   }
+  }
+ ],
+ "procedures": [
+  {
+   "name": "bookAppointment",
+   "label": "Book an appointment",
+   "roles": "@SCHEDULERS",
+   "input": {
+    "patient": {
+     "type": "ref",
+     "entity": "Patient",
+     "required": true,
+     "label": "Patient"
+    },
+    "provider": {
+     "type": "ref",
+     "entity": "Provider",
+     "where": {
+      "bookable": true,
+      "active": true
+     },
+     "required": true,
+     "label": "Provider"
+    },
+    "service": {
+     "type": "ref",
+     "entity": "Service",
+     "where": {
+      "kind": "CONSULTATION",
+      "active": true
+     },
+     "required": true,
+     "label": "Visit type"
+    },
+    "startsAt": {
+     "type": "datetime",
+     "required": true,
+     "label": "Starts at"
+    },
+    "mode": {
+     "type": "enumOf",
+     "of": "Appointment.mode",
+     "label": "In person or telehealth"
+    },
+    "visitKind": {
+     "type": "enumOf",
+     "of": "Appointment.visitKind",
+     "label": "New or returning patient"
+    },
+    "reason": {
+     "type": "text",
+     "label": "Reason for visit"
+    }
+   },
+   "steps": [
+    {
+     "use": "bookSlot",
+     "with": {
+      "patient": "$input.patient",
+      "provider": "$input.provider",
+      "service": "$input.service",
+      "startsAt": "$input.startsAt",
+      "mode": "$input.mode",
+      "visitKind": "$input.visitKind",
+      "reason": "$input.reason"
+     }
+    }
+   ],
+   "returns": {
+    "appointmentId": "$appt.id",
+    "message": {
+     "fmt": "Booked {$appt.number} with {$prov.firstName} {$prov.lastName}"
+    }
+   }
+  },
+  {
+   "name": "reschedule",
+   "label": "Reschedule",
+   "subject": "Appointment",
+   "roles": "@FRONT|@CLINICIANS",
+   "when": [
+    "BOOKED"
+   ],
+   "input": {
+    "startsAt": {
+     "type": "datetime",
+     "required": true,
+     "label": "New time"
+    },
+    "reason": {
+     "type": "text",
+     "required": true,
+     "label": "Reason for the change"
+    }
+   },
+   "steps": [
+    {
+     "find": "Service",
+     "id": "$row.service",
+     "as": "svc",
+     "require": true
+    },
+    {
+     "set": {
+      "startsAt": "$input.startsAt",
+      "endsAt": {
+       "shift": [
+        "$input.startsAt",
+        {
+         "minutes": "$svc.durationMin"
+        }
+       ]
+      },
+      "rescheduleCount": {
+       "add": [
+        "$row.rescheduleCount",
+        1
+       ]
+      },
+      "lastRescheduleReason": "$input.reason"
+     }
+    },
+    {
+     "find": "Appointment",
+     "id": "$row.id",
+     "as": "me",
+     "require": true
+    },
+    {
+     "find": "Appointment",
+     "as": "clash",
+     "where": {
+      "provider": "$row.provider",
+      "id": {
+       "ne": "$row.id"
+      },
+      "state": [
+       "BOOKED",
+       "ARRIVED",
+       "IN_VISIT"
+      ],
+      "startsAt": {
+       "lt": "$me.endsAt"
+      },
+      "endsAt": {
+       "gt": "$me.startsAt"
+      }
+     },
+     "require": false
+    },
+    {
+     "assert": {
+      "$clash.id": {
+       "isNull": true
+      }
+     },
+     "message": "The provider already has an appointment at that time"
+    },
+    {
+     "if": {
+      "$row.providerUser": {
+       "isNull": false
+      }
+     },
+     "then": [
+      {
+       "notify": {
+        "to": "$row.providerUser",
+        "title": "Appointment {number} moved to {datetime:$me.startsAt}",
+        "link": "appointment"
+       }
+      }
+     ]
+    }
+   ],
+   "ui": {
+    "successToast": "Appointment moved"
+   }
+  }
+ ]
+}

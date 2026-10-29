@@ -1,191 +1,80 @@
-{
-  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
-  "kind": "procedures",
-  "procedures": [
-    {
-      "name": "sendMessage",
-      "label": "Send",
-      "subject": "Conversation",
-      "roles": "GUEST|HOST",
-      "input": {
-        "body": {
-          "type": "text",
-          "required": true,
-          "min": 1,
-          "max": 2000,
-          "label": "Message"
-        }
-      },
-      "steps": [
-        {
-          "create": "Message",
-          "data": {
-            "conversation": "$row.id",
-            "guest": "$row.guest",
-            "host": "$row.host",
-            "sender": {
-              "if": {
-                "$actor.role": "GUEST"
-              },
-              "then": "GUEST",
-              "else": "HOST"
-            },
-            "senderName": {
-              "if": {
-                "$actor.role": "GUEST"
-              },
-              "then": "$row.guestName",
-              "else": "$row.hostName"
-            },
-            "body": "$input.body",
-            "sentAt": "$now"
-          }
-        },
-        {
-          "set": {
-            "lastMessageAt": "$now",
-            "lastPreview": "$input.body"
-          }
-        },
-        {
-          "if": {
-            "$actor.role": "GUEST"
-          },
-          "then": [
-            {
-              "adjust": "Conversation",
-              "id": "$row.id",
-              "field": "hostUnread",
-              "by": 1
-            },
-            {
-              "notify": {
-                "to": "$row.host.user",
-                "title": "Message from {$row.guestName}",
-                "body": "{$input.body}",
-                "link": "/hosting"
-              }
-            }
-          ],
-          "else": [
-            {
-              "adjust": "Conversation",
-              "id": "$row.id",
-              "field": "guestUnread",
-              "by": 1
-            },
-            {
-              "notify": {
-                "to": "$row.guest.user",
-                "title": "Message from {$row.hostName}",
-                "body": "{$input.body}",
-                "link": "/trips"
-              }
-            }
-          ]
-        }
-      ],
-      "returns": {
-        "id": "$row.id"
-      }
-    },
-    {
-      "name": "markRead",
-      "label": "Mark as read",
-      "subject": "Conversation",
-      "roles": "GUEST|HOST",
-      "steps": [
-        {
-          "if": {
-            "$actor.role": "GUEST"
-          },
-          "then": [
-            {
-              "set": {
-                "guestUnread": 0
-              }
-            }
-          ],
-          "else": [
-            {
-              "set": {
-                "hostUnread": 0
-              }
-            }
-          ]
-        }
-      ],
-      "returns": {
-        "id": "$row.id"
-      }
-    },
-    {
-      "name": "verifyHost",
-      "label": "Verify identity",
-      "subject": "Host",
-      "roles": "@STAFF",
-      "pre": {
-        "where": [
-          {
-            "test": {
-              "$row.verified": false
-            },
-            "message": "This host is already verified"
-          }
-        ]
-      },
-      "steps": [
-        {
-          "set": {
-            "verified": true
-          }
-        },
-        {
-          "notify": {
-            "to": "$row.user",
-            "title": "Your identity is verified",
-            "body": "Guests now see a verified badge on your profile and listings.",
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "procedures", "procedures": [
+  {
+    "name": "sendMessage",
+    "label": "Send",
+    "subject": "Conversation",
+    "roles": "GUEST|HOST",
+    "input": {"body": {"type": "text", "required": true, "min": 1, "max": 2000, "label": "Message"}},
+    "steps": [
+      {"create": "Message", "data": {
+        "conversation": "$row.id",
+        "guest": "$row.guest",
+        "host": "$row.host",
+        "sender": {"if": {"$actor.role": "GUEST"}, "then": "GUEST", "else": "HOST"},
+        "senderName": {"if": {"$actor.role": "GUEST"}, "then": "$row.guestName", "else": "$row.hostName"},
+        "body": "$input.body",
+        "sentAt": "$now"
+      }},
+      {"set": {"lastMessageAt": "$now", "lastPreview": "$input.body"}},
+      {
+        "if": {"$actor.role": "GUEST"},
+        "then": [
+          {"adjust": "Conversation", "id": "$row.id", "field": "hostUnread", "by": 1},
+          {"notify": {
+            "to": "$row.host.user",
+            "title": "Message from {$row.guestName}",
+            "body": "{$input.body}",
             "link": "/hosting"
-          }
-        }
-      ],
-      "returns": {
-        "message": "Host verified"
-      }
-    },
-    {
-      "name": "verifyGuest",
-      "label": "Verify identity",
-      "subject": "Guest",
-      "roles": "@STAFF",
-      "pre": {
-        "where": [
-          {
-            "test": {
-              "$row.verified": false
-            },
-            "message": "This guest is already verified"
-          }
-        ]
-      },
-      "steps": [
-        {
-          "set": {
-            "verified": true
-          }
-        },
-        {
-          "notify": {
-            "to": "$row.user",
-            "title": "Your identity is verified",
-            "body": "Hosts see a verified badge when you book.",
+          }}
+        ],
+        "else": [
+          {"adjust": "Conversation", "id": "$row.id", "field": "guestUnread", "by": 1},
+          {"notify": {
+            "to": "$row.guest.user",
+            "title": "Message from {$row.hostName}",
+            "body": "{$input.body}",
             "link": "/trips"
-          }
-        }
-      ],
-      "returns": {
-        "message": "Guest verified"
+          }}
+        ]
       }
-    }
-  ]
-}
+    ],
+    "returns": {"id": "$row.id"}
+  },
+  {"name": "markRead", "label": "Mark as read", "subject": "Conversation", "roles": "GUEST|HOST", "steps": [{"if": {"$actor.role": "GUEST"}, "then": [{"set": {"guestUnread": 0}}], "else": [{"set": {"hostUnread": 0}}]}], "returns": {
+    "id": "$row.id"
+  }},
+  {
+    "name": "verifyHost",
+    "label": "Verify identity",
+    "subject": "Host",
+    "roles": "@STAFF",
+    "pre": {"where": [{"test": {"$row.verified": false}, "message": "This host is already verified"}]},
+    "steps": [
+      {"set": {"verified": true}},
+      {"notify": {
+        "to": "$row.user",
+        "title": "Your identity is verified",
+        "body": "Guests now see a verified badge on your profile and listings.",
+        "link": "/hosting"
+      }}
+    ],
+    "returns": {"message": "Host verified"}
+  },
+  {
+    "name": "verifyGuest",
+    "label": "Verify identity",
+    "subject": "Guest",
+    "roles": "@STAFF",
+    "pre": {"where": [{"test": {"$row.verified": false}, "message": "This guest is already verified"}]},
+    "steps": [
+      {"set": {"verified": true}},
+      {"notify": {
+        "to": "$row.user",
+        "title": "Your identity is verified",
+        "body": "Hosts see a verified badge when you book.",
+        "link": "/trips"
+      }}
+    ],
+    "returns": {"message": "Guest verified"}
+  }
+]}

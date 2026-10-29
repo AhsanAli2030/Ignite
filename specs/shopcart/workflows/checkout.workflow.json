@@ -4,99 +4,29 @@
   "name": "checkout",
   "label": "Checkout",
   "roles": "CUSTOMER",
-  "pre": {
-    "where": [
-      {
-        "test": {
-          "$row.state": "ACTIVE"
-        },
-        "message": "Your account is suspended — please contact support to place orders"
-      }
-    ]
-  },
+  "pre": {"where": [
+    {"test": {"$row.state": "ACTIVE"}, "message": "Your account is suspended — please contact support to place orders"}
+  ]},
   "catalog": {
-    "variant": {
-      "entity": "ProductVariant",
-      "product": "product",
-      "price": "priceCents",
-      "stock": "stockOnHand",
-      "active": "isActive",
-      "sku": "sku",
-      "label": "name",
-      "image": "imageUrl"
-    },
-    "product": {
-      "title": "name",
-      "states": [
-        "ACTIVE"
-      ],
-      "image": "imageUrl"
-    }
+    "variant": {"entity": "ProductVariant", "product": "product", "price": "priceCents", "stock": "stockOnHand", "active": "isActive", "sku": "sku", "label": "name", "image": "imageUrl"},
+    "product": {"title": "name", "states": ["ACTIVE"], "image": "imageUrl"}
   },
-  "limits": {
-    "maxLines": 20,
-    "maxQuantityPerLine": 10
-  },
-  "address": {
-    "entity": "Address",
-    "owner": "customer"
-  },
-  "shipping": {
-    "entity": "ShippingMethod",
-    "price": "priceCents",
-    "freeOver": "freeOverCents",
-    "active": "isActive"
-  },
-  "coupon": {
-    "entity": "Coupon",
-    "code": "code",
-    "active": "isActive",
-    "kind": "kind",
-    "percent": {
-      "value": "PERCENT",
-      "field": "percentOff"
-    },
-    "fixed": {
-      "value": "FIXED",
-      "field": "amountOffCents"
-    },
-    "minSubtotal": "minSubtotalCents",
-    "startsAt": "startsAt",
-    "endsAt": "endsAt",
-    "maxUses": "maxUses",
-    "usedCount": "usedCount",
-    "maxUsesPerCustomer": "maxUsesPerCustomer",
-    "activeOrderStates": [
-      "PENDING_PAYMENT",
-      "PAID",
-      "PROCESSING",
-      "SHIPPED",
-      "DELIVERED",
-      "COMPLETED",
-      "RETURNED"
-    ]
-  },
-  "tax": {
-    "rateBps": "$settings.taxRateBps",
-    "base": "subtotalMinusDiscount"
-  },
+  "limits": {"maxLines": 20, "maxQuantityPerLine": 10},
+  "address": {"entity": "Address", "owner": "customer"},
+  "shipping": {"entity": "ShippingMethod", "price": "priceCents", "freeOver": "freeOverCents", "active": "isActive"},
+  "coupon": {"entity": "Coupon", "code": "code", "active": "isActive", "kind": "kind", "percent": {"value": "PERCENT", "field": "percentOff"}, "fixed": {"value": "FIXED", "field": "amountOffCents"}, "minSubtotal": "minSubtotalCents", "startsAt": "startsAt", "endsAt": "endsAt", "maxUses": "maxUses", "usedCount": "usedCount", "maxUsesPerCustomer": "maxUsesPerCustomer", "activeOrderStates": [
+    "PENDING_PAYMENT",
+    "PAID",
+    "PROCESSING",
+    "SHIPPED",
+    "DELIVERED",
+    "COMPLETED",
+    "RETURNED"
+  ]},
+  "tax": {"rateBps": "$settings.taxRateBps", "base": "subtotalMinusDiscount"},
   "payment": {
-    "methods": {
-      "CARD": {
-        "label": "Credit or debit card"
-      },
-      "COD": {
-        "label": "Cash on delivery",
-        "maxTotalCents": "$settings.codMaxTotalCents"
-      }
-    },
-    "record": {
-      "entity": "Payment",
-      "order": "order",
-      "customer": "customer",
-      "method": "method",
-      "amount": "amountCents"
-    }
+    "methods": {"CARD": {"label": "Credit or debit card"}, "COD": {"label": "Cash on delivery", "maxTotalCents": "$settings.codMaxTotalCents"}},
+    "record": {"entity": "Payment", "order": "order", "customer": "customer", "method": "method", "amount": "amountCents"}
   },
   "order": {
     "entity": "Order",
@@ -108,90 +38,33 @@
     "couponCode": "couponCode",
     "paymentMethod": "paymentMethod",
     "note": "customerNote",
-    "totals": {
-      "subtotal": "subtotalCents",
-      "discount": "discountCents",
-      "shipping": "shippingCents",
-      "tax": "taxCents",
-      "total": "totalCents"
-    },
-    "counts": {
-      "lines": "lineCount",
-      "units": "unitCount"
-    },
-    "addressSnapshot": {
-      "shipToName": "recipient",
-      "shipToLine1": "line1",
-      "shipToLine2": "line2",
-      "shipToCity": "city",
-      "shipToRegion": "region",
-      "shipToPostcode": "postcode",
-      "shipToCountry": "country",
-      "shipToPhone": "phone"
-    }
+    "totals": {"subtotal": "subtotalCents", "discount": "discountCents", "shipping": "shippingCents", "tax": "taxCents", "total": "totalCents"},
+    "counts": {"lines": "lineCount", "units": "unitCount"},
+    "addressSnapshot": {"shipToName": "recipient", "shipToLine1": "line1", "shipToLine2": "line2", "shipToCity": "city", "shipToRegion": "region", "shipToPostcode": "postcode", "shipToCountry": "country", "shipToPhone": "phone"}
   },
-  "line": {
-    "entity": "OrderLine",
-    "order": "order",
-    "variant": "variant",
-    "quantity": "quantity",
-    "unitPrice": "unitPriceCents",
-    "lineTotal": "lineTotalCents",
-    "snapshot": {
-      "productName": "$variant.product.name",
-      "variantName": "$variant.name",
-      "sku": "$variant.sku",
-      "imageUrl": {
-        "coalesce": [
-          "$variant.imageUrl",
-          "$variant.product.imageUrl"
-        ]
-      }
-    }
-  },
+  "line": {"entity": "OrderLine", "order": "order", "variant": "variant", "quantity": "quantity", "unitPrice": "unitPriceCents", "lineTotal": "lineTotalCents", "snapshot": {
+    "productName": "$variant.product.name",
+    "variantName": "$variant.name",
+    "sku": "$variant.sku",
+    "imageUrl": {"coalesce": ["$variant.imageUrl", "$variant.product.imageUrl"]}
+  }},
   "stock": {
-    "ledger": {
-      "entity": "StockMovement",
-      "variant": "variant",
-      "quantity": "quantity",
-      "balanceAfter": "balanceAfter",
-      "set": {
-        "kind": "SALE",
-        "reference": "$order.orderNumber"
-      }
-    },
-    "onLine": [
-      {
-        "use": "lowStockCheck"
-      }
-    ]
+    "ledger": {"entity": "StockMovement", "variant": "variant", "quantity": "quantity", "balanceAfter": "balanceAfter", "set": {"kind": "SALE", "reference": "$order.orderNumber"}},
+    "onLine": [{"use": "lowStockCheck"}]
   },
   "after": [
-    {
-      "notify": {
-        "to": "$actor.id",
-        "title": "Order {$order.orderNumber} placed",
-        "body": "Total {money:$order.totalCents}",
-        "link": "/account/orders/{$order.id}"
-      }
-    },
-    {
-      "if": {
-        "$order.paymentMethod": "COD"
-      },
-      "then": [
-        {
-          "notify": {
-            "to": {
-              "roles": [
-                "FULFILLMENT"
-              ]
-            },
-            "title": "COD order {$order.orderNumber} needs confirmation",
-            "link": "/admin/orders/{$order.id}"
-          }
-        }
-      ]
-    }
+    {"notify": {
+      "to": "$actor.id",
+      "title": "Order {$order.orderNumber} placed",
+      "body": "Total {money:$order.totalCents}",
+      "link": "/account/orders/{$order.id}"
+    }},
+    {"if": {"$order.paymentMethod": "COD"}, "then": [
+      {"notify": {
+        "to": {"roles": ["FULFILLMENT"]},
+        "title": "COD order {$order.orderNumber} needs confirmation",
+        "link": "/admin/orders/{$order.id}"
+      }}
+    ]}
   ]
 }

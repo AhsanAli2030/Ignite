@@ -6,41 +6,14 @@
   "principal": "Host",
   "userField": "user",
   "email": "email",
-  "password": {
-    "minLength": 8
-  },
-  "fields": {
-    "firstName": {
-      "required": true,
-      "max": 60,
-      "user": "firstName"
-    },
-    "lastName": {
-      "required": true,
-      "max": 60,
-      "user": "lastName"
-    },
-    "phone": {
-      "max": 30
-    },
-    "city": {
-      "max": 80
-    },
-    "about": {
-      "max": 1000
-    },
-    "languages": {
-      "max": 120
-    }
-  },
+  "password": {"minLength": 8},
+  "fields": {"firstName": {"required": true, "max": 60, "user": "firstName"}, "lastName": {"required": true, "max": 60, "user": "lastName"}, "phone": {"max": 30}, "city": {"max": 80}, "about": {"max": 1000}, "languages": {"max": 120}},
   "after": [
-    {
-      "notify": {
-        "to": "$user.id",
-        "title": "Welcome to hosting, {$principal.firstName}",
-        "body": "Create your first listing: add at least five photos, set your price and calendar, then submit it for review.",
-        "link": "/hosting"
-      }
-    }
+    {"notify": {
+      "to": "$user.id",
+      "title": "Welcome to hosting, {$principal.firstName}",
+      "body": "Create your first listing: add at least five photos, set your price and calendar, then submit it for review.",
+      "link": "/hosting"
+    }}
   ]
 }

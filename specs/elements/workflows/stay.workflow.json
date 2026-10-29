@@ -2,31 +2,8 @@
   "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
   "kind": "stay",
   "name": "places",
-  "resource": {
-    "entity": "Place",
-    "price": "nightlyCents",
-    "weekendPrice": "weekendCents",
-    "cleaningFee": "cleaningCents",
-    "maxGuests": "maxGuests",
-    "minNights": "minNights",
-    "instant": "instantBook"
-  },
-  "holds": {
-    "entity": "Night",
-    "resource": "place",
-    "date": "date",
-    "kind": "kind",
-    "booking": "stay"
-  },
-  "prices": {
-    "entity": "DayPrice",
-    "resource": "place",
-    "date": "date",
-    "price": "priceCents"
-  },
-  "fees": {
-    "guestBps": "$settings.guestFeeBps",
-    "hostBps": "$settings.hostFeeBps",
-    "taxBps": "$settings.taxBps"
-  }
+  "resource": {"entity": "Place", "price": "nightlyCents", "weekendPrice": "weekendCents", "cleaningFee": "cleaningCents", "maxGuests": "maxGuests", "minNights": "minNights", "instant": "instantBook"},
+  "holds": {"entity": "Night", "resource": "place", "date": "date", "kind": "kind", "booking": "stay"},
+  "prices": {"entity": "DayPrice", "resource": "place", "date": "date", "price": "priceCents"},
+  "fees": {"guestBps": "$settings.guestFeeBps", "hostBps": "$settings.hostFeeBps", "taxBps": "$settings.taxBps"}
 }

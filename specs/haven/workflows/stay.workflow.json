@@ -2,46 +2,8 @@
   "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
   "kind": "stay",
   "name": "stays",
-  "resource": {
-    "entity": "Listing",
-    "states": [
-      "LISTED"
-    ],
-    "price": "nightlyCents",
-    "weekendPrice": "weekendCents",
-    "cleaningFee": "cleaningCents",
-    "extraGuest": {
-      "fee": "extraGuestCents",
-      "after": "guestsIncluded"
-    },
-    "maxGuests": "maxGuests",
-    "minNights": "minNights",
-    "maxNights": "maxNights",
-    "advanceDays": "advanceNoticeDays",
-    "prepNights": "prepNights",
-    "windowMonths": "availabilityMonths",
-    "weeklyDiscount": "weeklyDiscountPct",
-    "monthlyDiscount": "monthlyDiscountPct",
-    "instant": "instantBook"
-  },
-  "holds": {
-    "entity": "Night",
-    "resource": "listing",
-    "date": "date",
-    "kind": "kind",
-    "booking": "reservation",
-    "bookingLabel": "guestName",
-    "bookingImage": "guestAvatarUrl"
-  },
-  "prices": {
-    "entity": "CalendarDay",
-    "resource": "listing",
-    "date": "date",
-    "price": "priceCents"
-  },
-  "fees": {
-    "guestBps": "$settings.guestFeeBps",
-    "hostBps": "$settings.hostFeeBps",
-    "taxBps": "$settings.occupancyTaxBps"
-  }
+  "resource": {"entity": "Listing", "states": ["LISTED"], "price": "nightlyCents", "weekendPrice": "weekendCents", "cleaningFee": "cleaningCents", "extraGuest": {"fee": "extraGuestCents", "after": "guestsIncluded"}, "maxGuests": "maxGuests", "minNights": "minNights", "maxNights": "maxNights", "advanceDays": "advanceNoticeDays", "prepNights": "prepNights", "windowMonths": "availabilityMonths", "weeklyDiscount": "weeklyDiscountPct", "monthlyDiscount": "monthlyDiscountPct", "instant": "instantBook"},
+  "holds": {"entity": "Night", "resource": "listing", "date": "date", "kind": "kind", "booking": "reservation", "bookingLabel": "guestName", "bookingImage": "guestAvatarUrl"},
+  "prices": {"entity": "CalendarDay", "resource": "listing", "date": "date", "price": "priceCents"},
+  "fees": {"guestBps": "$settings.guestFeeBps", "hostBps": "$settings.hostFeeBps", "taxBps": "$settings.occupancyTaxBps"}
 }

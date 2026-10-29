@@ -5,113 +5,48 @@
   "label": "Departure",
   "subject": "Departure",
   "initial": "OPEN",
-  "states": [
-    "OPEN",
-    "DEPARTED",
-    "RETURNED",
-    "CANCELLED"
-  ],
-  "final": [
-    "RETURNED",
-    "CANCELLED"
-  ],
+  "states": ["OPEN", "DEPARTED", "RETURNED", "CANCELLED"],
+  "final": ["RETURNED", "CANCELLED"],
   "transitions": [
-    {
-      "action": "depart",
-      "label": "Depart",
-      "from": "OPEN",
-      "to": "DEPARTED",
-      "roles": "system",
-      "timeout": {
-        "after": "PT0S",
-        "since": "startsAt"
-      },
-      "effects": [
-        {
-          "transition": {
-            "workflow": "bookingFlow",
-            "action": "forfeit",
-            "targets": "$row.bookings",
-            "when": [
-              "DEPOSIT_PAID"
-            ]
-          }
-        },
-        {
-          "find": "Departure",
-          "id": "$row.id",
-          "as": "party"
-        },
-        {
-          "notify": {
-            "to": {
-              "roles": [
-                "OPS",
-                "GUIDE"
-              ]
-            },
-            "title": "{tripTitle} is on the road",
-            "body": "{$party.seatsSold} travellers with {guideName}, out of {gatewayCity}. Home {date:endsAt}.",
-            "link": "/ops"
-          }
-        }
-      ]
-    },
-    {
-      "action": "complete",
-      "label": "Home again",
-      "from": "DEPARTED",
-      "to": "RETURNED",
-      "roles": "system",
-      "timeout": {
-        "after": "PT0S",
-        "since": "endsAt"
-      },
-      "effects": [
-        {
-          "transition": {
-            "workflow": "bookingFlow",
-            "action": "travelled",
-            "targets": "$row.bookings",
-            "when": [
-              "PAID_IN_FULL"
-            ]
-          }
-        }
-      ]
-    },
+    {"action": "depart", "label": "Depart", "from": "OPEN", "to": "DEPARTED", "roles": "system", "timeout": {"after": "PT0S", "since": "startsAt"}, "effects": [
+      {"transition": {
+        "workflow": "bookingFlow",
+        "action": "forfeit",
+        "targets": "$row.bookings",
+        "when": ["DEPOSIT_PAID"]
+      }},
+      {"find": "Departure", "id": "$row.id", "as": "party"},
+      {"notify": {
+        "to": {"roles": ["OPS", "GUIDE"]},
+        "title": "{tripTitle} is on the road",
+        "body": "{$party.seatsSold} travellers with {guideName}, out of {gatewayCity}. Home {date:endsAt}.",
+        "link": "/ops"
+      }}
+    ]},
+    {"action": "complete", "label": "Home again", "from": "DEPARTED", "to": "RETURNED", "roles": "system", "timeout": {"after": "PT0S", "since": "endsAt"}, "effects": [
+      {"transition": {
+        "workflow": "bookingFlow",
+        "action": "travelled",
+        "targets": "$row.bookings",
+        "when": ["PAID_IN_FULL"]
+      }}
+    ]},
     {
       "action": "cancel",
       "label": "Cancel departure",
       "from": "OPEN",
       "to": "CANCELLED",
       "roles": "@DESK",
-      "pre": {
-        "requireNote": "Tell the travellers why this departure is cancelled"
-      },
-      "ui": {
-        "danger": true,
-        "noteLabel": "Message to the travellers",
-        "confirm": "Cancel {tripTitle} on {date:startsAt}? Every traveller is refunded in full and told why.",
-        "successToast": "Departure cancelled. Every traveller has been refunded and told."
-      },
+      "pre": {"requireNote": "Tell the travellers why this departure is cancelled"},
+      "ui": {"danger": true, "noteLabel": "Message to the travellers", "confirm": "Cancel {tripTitle} on {date:startsAt}? Every traveller is refunded in full and told why.", "successToast": "Departure cancelled. Every traveller has been refunded and told."},
       "effects": [
-        {
-          "set": {
-            "cancelledAt": "$now"
-          }
-        },
-        {
-          "transition": {
-            "workflow": "bookingFlow",
-            "action": "departureCancelled",
-            "targets": "$row.bookings",
-            "when": [
-              "DEPOSIT_PAID",
-              "PAID_IN_FULL"
-            ]
-          }
-        }
+        {"set": {"cancelledAt": "$now"}},
+        {"transition": {
+          "workflow": "bookingFlow",
+          "action": "departureCancelled",
+          "targets": "$row.bookings",
+          "when": ["DEPOSIT_PAID", "PAID_IN_FULL"]
+        }}
       ]
     }
   ],
@@ -121,81 +56,31 @@
       "label": "Reserve seats",
       "subject": "Departure",
       "roles": "TRAVELLER",
-      "when": [
-        "OPEN"
-      ],
-      "input": {
-        "travellers": {
-          "type": "enum",
-          "label": "Travellers",
-          "values": [
-            "ONE",
-            "TWO",
-            "THREE",
-            "FOUR"
-          ],
-          "required": true
-        },
-        "card": {
-          "type": "card",
-          "label": "Card"
-        }
-      },
+      "when": ["OPEN"],
+      "input": {"travellers": {"type": "enum", "label": "Travellers", "values": ["ONE", "TWO", "THREE", "FOUR"], "required": true}, "card": {
+        "type": "card",
+        "label": "Card"
+      }},
       "pre": {
         "where": [
+          {"test": {"$row.startsAt": {"gt": {"shift": ["$now", "P7D"]}}}, "message": "Reservations for this departure have closed: it leaves within a week"},
           {
-            "test": {
-              "$row.startsAt": {
-                "gt": {
-                  "shift": [
-                    "$now",
-                    "P7D"
-                  ]
-                }
-              }
-            },
-            "message": "Reservations for this departure have closed: it leaves within a week"
-          },
-          {
-            "test": {
-              "$row.seatsLeft": {
-                "gte": {
-                  "if": {
-                    "$input.travellers": "ONE"
-                  },
-                  "then": 1,
-                  "else": {
-                    "if": {
-                      "$input.travellers": "TWO"
-                    },
-                    "then": 2,
-                    "else": {
-                      "if": {
-                        "$input.travellers": "THREE"
-                      },
-                      "then": 3,
-                      "else": 4
-                    }
-                  }
-                }
-              }
-            },
+            "test": {"$row.seatsLeft": {
+              "gte": {"if": {"$input.travellers": "ONE"}, "then": 1, "else": {
+                "if": {"$input.travellers": "TWO"},
+                "then": 2,
+                "else": {"if": {"$input.travellers": "THREE"}, "then": 3, "else": 4}
+              }}
+            }},
             "message": "There aren't that many seats left on this departure"
           }
         ],
         "notExists": [
-          {
-            "entity": "Booking",
-            "message": "You already hold seats on this departure. See My trips.",
-            "where": {
-              "departure": "$row.id",
-              "traveller": "$actor.traveller.id",
-              "state": [
-                "DEPOSIT_PAID",
-                "PAID_IN_FULL"
-              ]
-            }
-          }
+          {"entity": "Booking", "message": "You already hold seats on this departure. See My trips.", "where": {
+            "departure": "$row.id",
+            "traveller": "$actor.traveller.id",
+            "state": ["DEPOSIT_PAID", "PAID_IN_FULL"]
+          }}
         ]
       },
       "steps": [
@@ -203,372 +88,161 @@
           "adjust": "Departure",
           "id": "$row.id",
           "field": "seatsLeft",
-          "by": {
-            "neg": {
-              "if": {
-                "$input.travellers": "ONE"
-              },
-              "then": 1,
-              "else": {
-                "if": {
-                  "$input.travellers": "TWO"
-                },
-                "then": 2,
-                "else": {
-                  "if": {
-                    "$input.travellers": "THREE"
-                  },
-                  "then": 3,
-                  "else": 4
-                }
-              }
-            }
-          },
+          "by": {"neg": {
+            "if": {"$input.travellers": "ONE"},
+            "then": 1,
+            "else": {"if": {"$input.travellers": "TWO"}, "then": 2, "else": {"if": {"$input.travellers": "THREE"}, "then": 3, "else": 4}}
+          }},
           "min": 0,
           "message": "Those seats were just taken. Try fewer travellers."
         },
-        {
-          "charge": {
-            "amount": {
-              "mulDiv": [
-                {
-                  "mul": [
-                    "$row.priceCents",
-                    {
-                      "if": {
-                        "$input.travellers": "ONE"
-                      },
-                      "then": 1,
-                      "else": {
-                        "if": {
-                          "$input.travellers": "TWO"
-                        },
-                        "then": 2,
-                        "else": {
-                          "if": {
-                            "$input.travellers": "THREE"
-                          },
-                          "then": 3,
-                          "else": 4
-                        }
-                      }
-                    }
-                  ]
-                },
-                20,
-                100
-              ],
-              "round": "halfUp"
-            },
-            "card": "$input.card",
-            "reference": "$row.code",
-            "onSuccess": [
-              {
-                "create": "Booking",
-                "as": "b",
-                "data": {
-                  "traveller": "$actor.traveller.id",
-                  "departure": "$row.id",
-                  "travellers": {
-                    "if": {
-                      "$input.travellers": "ONE"
-                    },
-                    "then": 1,
-                    "else": {
-                      "if": {
-                        "$input.travellers": "TWO"
-                      },
-                      "then": 2,
-                      "else": {
-                        "if": {
-                          "$input.travellers": "THREE"
-                        },
-                        "then": 3,
-                        "else": 4
-                      }
-                    }
-                  },
-                  "totalCents": {
-                    "mul": [
-                      "$row.priceCents",
-                      {
-                        "if": {
-                          "$input.travellers": "ONE"
-                        },
-                        "then": 1,
-                        "else": {
-                          "if": {
-                            "$input.travellers": "TWO"
-                          },
-                          "then": 2,
-                          "else": {
-                            "if": {
-                              "$input.travellers": "THREE"
-                            },
-                            "then": 3,
-                            "else": 4
-                          }
-                        }
-                      }
-                    ]
-                  },
-                  "depositCents": {
-                    "mulDiv": [
-                      {
-                        "mul": [
-                          "$row.priceCents",
-                          {
-                            "if": {
-                              "$input.travellers": "ONE"
-                            },
-                            "then": 1,
-                            "else": {
-                              "if": {
-                                "$input.travellers": "TWO"
-                              },
-                              "then": 2,
-                              "else": {
-                                "if": {
-                                  "$input.travellers": "THREE"
-                                },
-                                "then": 3,
-                                "else": 4
-                              }
-                            }
-                          }
-                        ]
-                      },
-                      20,
-                      100
-                    ],
-                    "round": "halfUp"
-                  },
-                  "balanceCents": {
-                    "sub": [
-                      {
-                        "mul": [
-                          "$row.priceCents",
-                          {
-                            "if": {
-                              "$input.travellers": "ONE"
-                            },
-                            "then": 1,
-                            "else": {
-                              "if": {
-                                "$input.travellers": "TWO"
-                              },
-                              "then": 2,
-                              "else": {
-                                "if": {
-                                  "$input.travellers": "THREE"
-                                },
-                                "then": 3,
-                                "else": 4
-                              }
-                            }
-                          }
-                        ]
-                      },
-                      {
-                        "mulDiv": [
-                          {
-                            "mul": [
-                              "$row.priceCents",
-                              {
-                                "if": {
-                                  "$input.travellers": "ONE"
-                                },
-                                "then": 1,
-                                "else": {
-                                  "if": {
-                                    "$input.travellers": "TWO"
-                                  },
-                                  "then": 2,
-                                  "else": {
-                                    "if": {
-                                      "$input.travellers": "THREE"
-                                    },
-                                    "then": 3,
-                                    "else": 4
-                                  }
-                                }
-                              }
-                            ]
-                          },
-                          20,
-                          100
-                        ],
-                        "round": "halfUp"
-                      }
-                    ]
-                  },
-                  "paidCents": {
-                    "mulDiv": [
-                      {
-                        "mul": [
-                          "$row.priceCents",
-                          {
-                            "if": {
-                              "$input.travellers": "ONE"
-                            },
-                            "then": 1,
-                            "else": {
-                              "if": {
-                                "$input.travellers": "TWO"
-                              },
-                              "then": 2,
-                              "else": {
-                                "if": {
-                                  "$input.travellers": "THREE"
-                                },
-                                "then": 3,
-                                "else": 4
-                              }
-                            }
-                          }
-                        ]
-                      },
-                      20,
-                      100
-                    ],
-                    "round": "halfUp"
-                  },
-                  "balanceDueAt": {
-                    "if": {
-                      "$row.startsAt": {
-                        "gt": {
-                          "shift": [
-                            "$now",
-                            "P33D"
-                          ]
-                        }
-                      }
-                    },
-                    "then": {
-                      "shift": [
-                        "$row.startsAt",
-                        "-P30D"
-                      ]
-                    },
-                    "else": {
-                      "shift": [
-                        "$now",
-                        "P3D"
-                      ]
-                    }
-                  },
-                  "tripTitle": "$row.tripTitle",
-                  "tripSlug": "$row.tripSlug",
-                  "destinationName": "$row.destinationName",
-                  "country": "$row.country",
-                  "gatewayCode": "$row.gatewayCode",
-                  "gatewayCity": "$row.gatewayCity",
-                  "guideName": "$row.guideName",
-                  "startsAt": "$row.startsAt",
-                  "endsAt": "$row.endsAt",
-                  "leadName": {
-                    "fmt": "{$actor.traveller.firstName} {$actor.traveller.lastName}"
-                  },
-                  "leadEmail": "$actor.traveller.email",
-                  "leadPhone": "$actor.traveller.phone",
-                  "depositRef": "$charge.reference"
-                }
-              },
-              {
-                "aggregate": {
-                  "entity": "Departure",
-                  "id": "$row.id",
-                  "set": {
-                    "seatsSold": {
-                      "fn": "sum",
-                      "of": "Booking.travellers",
-                      "via": "departure",
-                      "where": {
-                        "state": [
-                          "DEPOSIT_PAID",
-                          "PAID_IN_FULL",
-                          "TRAVELLED"
-                        ]
-                      }
-                    }
-                  }
-                }
-              },
-              {
-                "notify": {
-                  "to": "$actor.id",
-                  "title": "Seats held: {$row.tripTitle}",
-                  "body": "Your {money:$b.depositCents} deposit is paid. The {money:$b.balanceCents} balance is due by {date:$b.balanceDueAt}.",
-                  "link": "/my"
-                }
-              },
-              {
-                "notify": {
-                  "to": {
-                    "roles": [
-                      "OPS"
-                    ]
-                  },
-                  "title": "New booking {$b.reference}",
-                  "body": "{$b.leadName}: {$b.travellers} seat(s) on {$row.tripTitle}, {date:$row.startsAt}.",
-                  "link": "/ops"
-                }
-              }
+        {"charge": {
+          "amount": {
+            "mulDiv": [
+              {"mul": [
+                "$row.priceCents",
+                {"if": {"$input.travellers": "ONE"}, "then": 1, "else": {
+                  "if": {"$input.travellers": "TWO"},
+                  "then": 2,
+                  "else": {"if": {"$input.travellers": "THREE"}, "then": 3, "else": 4}
+                }}
+              ]},
+              20,
+              100
             ],
-            "onFailure": [
-              {
-                "adjust": "Departure",
-                "id": "$row.id",
-                "field": "seatsLeft",
-                "by": {
-                  "if": {
-                    "$input.travellers": "ONE"
-                  },
-                  "then": 1,
-                  "else": {
-                    "if": {
-                      "$input.travellers": "TWO"
-                    },
+            "round": "halfUp"
+          },
+          "card": "$input.card",
+          "reference": "$row.code",
+          "onSuccess": [
+            {"create": "Booking", "as": "b", "data": {
+              "traveller": "$actor.traveller.id",
+              "departure": "$row.id",
+              "travellers": {"if": {"$input.travellers": "ONE"}, "then": 1, "else": {
+                "if": {"$input.travellers": "TWO"},
+                "then": 2,
+                "else": {"if": {"$input.travellers": "THREE"}, "then": 3, "else": 4}
+              }},
+              "totalCents": {"mul": [
+                "$row.priceCents",
+                {"if": {"$input.travellers": "ONE"}, "then": 1, "else": {
+                  "if": {"$input.travellers": "TWO"},
+                  "then": 2,
+                  "else": {"if": {"$input.travellers": "THREE"}, "then": 3, "else": 4}
+                }}
+              ]},
+              "depositCents": {
+                "mulDiv": [
+                  {"mul": [
+                    "$row.priceCents",
+                    {"if": {"$input.travellers": "ONE"}, "then": 1, "else": {
+                      "if": {"$input.travellers": "TWO"},
+                      "then": 2,
+                      "else": {"if": {"$input.travellers": "THREE"}, "then": 3, "else": 4}
+                    }}
+                  ]},
+                  20,
+                  100
+                ],
+                "round": "halfUp"
+              },
+              "balanceCents": {"sub": [
+                {"mul": [
+                  "$row.priceCents",
+                  {"if": {"$input.travellers": "ONE"}, "then": 1, "else": {
+                    "if": {"$input.travellers": "TWO"},
                     "then": 2,
-                    "else": {
-                      "if": {
-                        "$input.travellers": "THREE"
-                      },
-                      "then": 3,
-                      "else": 4
-                    }
-                  }
+                    "else": {"if": {"$input.travellers": "THREE"}, "then": 3, "else": 4}
+                  }}
+                ]},
+                {
+                  "mulDiv": [
+                    {"mul": [
+                      "$row.priceCents",
+                      {"if": {"$input.travellers": "ONE"}, "then": 1, "else": {
+                        "if": {"$input.travellers": "TWO"},
+                        "then": 2,
+                        "else": {"if": {"$input.travellers": "THREE"}, "then": 3, "else": 4}
+                      }}
+                    ]},
+                    20,
+                    100
+                  ],
+                  "round": "halfUp"
                 }
-              }
-            ]
-          }
-        },
-        {
-          "find": "Booking",
-          "as": "placed",
-          "require": false,
-          "where": {
-            "departure": "$row.id",
-            "traveller": "$actor.traveller.id",
-            "state": [
-              "DEPOSIT_PAID"
-            ]
-          }
-        }
+              ]},
+              "paidCents": {
+                "mulDiv": [
+                  {"mul": [
+                    "$row.priceCents",
+                    {"if": {"$input.travellers": "ONE"}, "then": 1, "else": {
+                      "if": {"$input.travellers": "TWO"},
+                      "then": 2,
+                      "else": {"if": {"$input.travellers": "THREE"}, "then": 3, "else": 4}
+                    }}
+                  ]},
+                  20,
+                  100
+                ],
+                "round": "halfUp"
+              },
+              "balanceDueAt": {"if": {"$row.startsAt": {"gt": {"shift": ["$now", "P33D"]}}}, "then": {"shift": ["$row.startsAt", "-P30D"]}, "else": {"shift": ["$now", "P3D"]}},
+              "tripTitle": "$row.tripTitle",
+              "tripSlug": "$row.tripSlug",
+              "destinationName": "$row.destinationName",
+              "country": "$row.country",
+              "gatewayCode": "$row.gatewayCode",
+              "gatewayCity": "$row.gatewayCity",
+              "guideName": "$row.guideName",
+              "startsAt": "$row.startsAt",
+              "endsAt": "$row.endsAt",
+              "leadName": {"fmt": "{$actor.traveller.firstName} {$actor.traveller.lastName}"},
+              "leadEmail": "$actor.traveller.email",
+              "leadPhone": "$actor.traveller.phone",
+              "depositRef": "$charge.reference"
+            }},
+            {"aggregate": {
+              "entity": "Departure",
+              "id": "$row.id",
+              "set": {"seatsSold": {
+                "fn": "sum",
+                "of": "Booking.travellers",
+                "via": "departure",
+                "where": {"state": ["DEPOSIT_PAID", "PAID_IN_FULL", "TRAVELLED"]}
+              }}
+            }},
+            {"notify": {
+              "to": "$actor.id",
+              "title": "Seats held: {$row.tripTitle}",
+              "body": "Your {money:$b.depositCents} deposit is paid. The {money:$b.balanceCents} balance is due by {date:$b.balanceDueAt}.",
+              "link": "/my"
+            }},
+            {"notify": {
+              "to": {"roles": ["OPS"]},
+              "title": "New booking {$b.reference}",
+              "body": "{$b.leadName}: {$b.travellers} seat(s) on {$row.tripTitle}, {date:$row.startsAt}.",
+              "link": "/ops"
+            }}
+          ],
+          "onFailure": [
+            {"adjust": "Departure", "id": "$row.id", "field": "seatsLeft", "by": {
+              "if": {"$input.travellers": "ONE"},
+              "then": 1,
+              "else": {"if": {"$input.travellers": "TWO"}, "then": 2, "else": {"if": {"$input.travellers": "THREE"}, "then": 3, "else": 4}}
+            }}
+          ]
+        }},
+        {"find": "Booking", "as": "placed", "require": false, "where": {
+          "departure": "$row.id",
+          "traveller": "$actor.traveller.id",
+          "state": ["DEPOSIT_PAID"]
+        }}
       ],
-      "returns": {
-        "approved": "$charge.approved",
-        "bookingId": "$placed.id",
-        "message": {
-          "if": {
-            "$charge.approved": true
-          },
-          "then": {
-            "fmt": "Seats held. Your {money:$placed.depositCents} deposit is paid; the {money:$placed.balanceCents} balance is due by {date:$placed.balanceDueAt}."
-          },
-          "else": "$charge.message"
-        }
-      }
+      "returns": {"approved": "$charge.approved", "bookingId": "$placed.id", "message": {
+        "if": {"$charge.approved": true},
+        "then": {"fmt": "Seats held. Your {money:$placed.depositCents} deposit is paid; the {money:$placed.balanceCents} balance is due by {date:$placed.balanceDueAt}."},
+        "else": "$charge.message"
+      }}
     }
   ]
 }

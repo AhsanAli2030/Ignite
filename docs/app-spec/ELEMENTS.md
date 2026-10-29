@@ -27,6 +27,13 @@ Measured over the six view apps (VOLT, EMBER, AFTERGLOW, FOUNDRY, Fluff, ATLAS) 
 Every one of those bytes is a token a model writes, and later reads, for each new app. An element is written once,
 tested once, and costs a manifest a line.
 
+**The second pass (2026-10-28)** went after what was left: class strings were still 48% of the screens (277K of
+them repeats), each app hand-wrote its header and footer (22–33K), and eight patterns — nav links, image cards,
+page headings, form fields, tables, FAQs, key/value lists — were a third of all view bytes. The page-structure
+elements (rows 25–34 below), named styles, `design.elements` presets, short image references and the compact
+house format took HAVEN's spec from 1,057K on disk to about 510K, and EMBER's from 408K to about 180K, with
+before/after screenshots of every page at desktop, phone and dark to show the look held.
+
 ## Three layers of reuse
 
 | Layer | What it is | Where it lives | Example |
@@ -37,8 +44,10 @@ tested once, and costs a manifest a line.
 
 ## The catalog
 
-24 elements. The simple tier is what a small site writes; the professional tier is what HAVEN (an Airbnb-class stays
-marketplace, `specs/haven`) uses. Both are complete; nothing in the simple tier is a stub.
+34 elements. The simple tier is what a small site writes; the professional tier is what HAVEN (an Airbnb-class stays
+marketplace, `specs/haven`) uses. Both are complete; nothing in the simple tier is a stub. Rows 25–34 are the page's
+own structure — its heading, the site's header and footer, form fields, cards, facts, status pills, empty states and
+tables — which every app used to rebuild in markup.
 
 | # | Element | Simple tier | Professional tier | Also fits |
 |---|---|---|---|---|
@@ -66,6 +75,16 @@ marketplace, `specs/haven`) uses. Both are complete; nothing in the simple tier 
 | 22 | `countdown` | relative time | a live countdown to a server time that changes tone near the deadline ("Respond within 20 hrs") | holds, offers, deadlines |
 | 23 | `avatar` / `avatars` | initials | photo with fallback, sizes, a status badge; a stack with "+N" | profiles, reviews, teams |
 | 24 | `chart` | columns | an area or a line; tooltips by pointer and keys; the period's total and change; an accessible table | every dashboard |
+| 25 | `pageHeader` | an eyebrow, the page's title, a lead | a way back, an icon, actions (links drawn as buttons) and anything beside them; *emphasis* in the title; standard, centered, split or banner | every page |
+| 26 | `siteHeader` | the brand and links | the account menu (`navbar.account`), a tabs row from `menus` with live badges, actions by role and sign-in state, a phone drawer with its own links and notes, the theme switch in the bar, the drawer or the account menu; bar, centered, stacked, floating, transparent | every surface: a storefront, an account area, a console |
+| 27 | `siteFooter` | the brand and `frontend.footer` | columns of links, plain lines and `tel:` / `mailto:` lines by role and sign-in state, the small print, the theme switch in words; columns, minimal, bigBrand | every public surface |
+| 28 | `field` | one input with its label | the right control for the input's type (text, long text, a number with its bounds, money, a date, an enum as a select or pills, a switch, a card), a hint, "optional"; a form with no children draws one per input with its error and button | every form |
+| 29 | `card` | a photo, a title, a link | a subtitle, a meta line, a badge or a workflow status, a rating, a price, an overlay control (save), a footer slot; stacked, horizontal, overlay, compact | homes, products, events, classes, people |
+| 30 | `facts` | a record's fields as label and value | facts written out with icons and hints; a list, tiles or one dotted line | detail pages |
+| 31 | `featureList` | the true boolean fields, with icons | a limit and a "Show all" dialog, grouped under headings | amenities, a plan's perks, equipment |
+| 32 | `status` | a workflow state in words | its tone and icon (`labels.states`), staff's or the customer's words; pill, dot or text | every row with a workflow |
+| 33 | `emptyState` | a heading | an icon, a line and a way forward; plain, dashed or card | every list's empty slot |
+| 34 | `dataTable` | rows and columns | status columns, a link per row, columns hidden by width, an empty line; on phones each row is a card; lined, striped or cards | every staff list |
 
 ## Using an element
 
@@ -81,16 +100,20 @@ The compiler checks every binding against the model: unknown fields, wrong types
 props the element doesn't have. Each error names the closest valid choice. `views-negative.ts` holds a failing
 fixture per element.
 
-## Restyling: four levels, from broad to precise
+## Restyling: five levels, from broad to precise
 
 1. **The app's design.** `frontend.design` (colours, fonts, `shape.corners` square/rounded, `shape.buttons`,
    shadows, spacing) restyles every element at once. Elements use tokens (`bg-card`, `text-foreground`,
    `border-border`, `ring-ring`, `bg-primary-soft`, `fill-chart-1`), `rounded-*` (which square designs square off),
    `rounded-full` only for true circles, and `ds-shape` on pills so square designs square them too.
-2. **`variant`**: each element's presets (`"variant": "popover"` on a counter, `"pills"` on tabs).
-3. **`parts` and `class`** per use: `{ "el": "calendar", "parts": { "day": "rounded-md" } }`. The part names are in
+2. **`design.elements.<el>`**: the app's look for an element, under every use — its `variant`, its literal props
+   (`size`, `tone` …), and classes on its root and parts. `{ "card": { "parts": { "media": "aspect-[20/19]
+   rounded-2xl" } } }` restyles every card in the app; a use's own props win and its classes come last. Classes here
+   and in views may name the design's **named styles** (`"@eyebrow"`, from `design.styles`).
+3. **`variant`**: each element's presets per use (`"variant": "popover"` on a counter, `"pills"` on tabs).
+4. **`parts` and `class`** per use: `{ "el": "calendar", "parts": { "day": "rounded-md" } }`. The part names are in
    the reference below.
-4. **CSS by attribute**: every part carries `data-el`, `data-part` and, where it has one, `data-state`
+5. **CSS by attribute**: every part carries `data-el`, `data-part` and, where it has one, `data-state`
    (`selected`, `disabled`, `on`, `loading`, `empty` …), so a design can target
    `[data-el="calendar"] [data-part="day"][data-state="selected"]`.
 
@@ -98,7 +121,9 @@ fixture per element.
 design (ShopCart, NORDE, VOLT, EMBER, AFTERGLOW, FOUNDRY, Fluff, ATLAS, HAVEN and its own) and photographs every
 page at desktop and phone size. A page fails on a console error, sideways scrolling, a missing element, or NaN or
 undefined text. The contact sheet is `test/app/.out/elements/matrix/index.html`. To preview one look:
-`bun run app:gen elements --design-from=volt`; plain `app:gen elements` puts the gallery's own design back.
+`bun run app:gen elements --design-from=volt`; plain `app:gen elements` puts the gallery's own design back. A
+borrowed design keeps the app's own named styles (`design.styles`, which its screens use as `@name`), with the other
+design's styles beneath them for its element presets.
 
 ## What every element guarantees
 
@@ -147,11 +172,14 @@ fragment; a literal is written into its strings as `{@name}` and checked at each
 
 ## Where the elements are used
 
-- **HAVEN** (`specs/haven`, web :4300) places 21 of the 24 directly across 48 screens, and the combobox and range
-  inside its search bar and filters (only `avatars` is unused): the search bar, filters, map and
-  pagination on `/s`; the gallery, calendar, counter, price summary, review summary, accordion and dialog on a
-  listing; the thread with quick replies in both inboxes; the calendar's host mode, countdowns, meters, charts and
-  steps in hosting.
+- **HAVEN** (`specs/haven`, web :4300) uses all but `avatars`, `field`, `facts` and `dataTable` across 48 screens: its four
+  chromes are a `siteHeader` (and `siteFooter`) each; 30 pages open with a `pageHeader`; its listing and trip cards
+  are `card`s; the search bar, filters, map and pagination on `/s`; the gallery, calendar, counter, price summary,
+  review summary, accordion (its FAQs), feature list (its amenities) and dialog on a listing; the thread with quick
+  replies in both inboxes; the calendar's host mode, countdowns, meters, charts and steps in hosting.
+- **EMBER** (`specs/ember`, web :3800) draws its three chromes — a centred bar with a display-type drawer, a guest
+  account area with an unread badge, a host stand with a service sheet — with `siteHeader` and `siteFooter`, and its
+  console pages open with a `pageHeader` (with its italic *emphasis*).
 - **The gallery** (`specs/elements`, web :4400) shows each element's simple tier beside its professional tier,
   every state, at phone width and in dark mode. It is the living style guide for new elements.
 
@@ -174,6 +202,16 @@ fragment; a literal is written into its strings as `{@name}` and checked at each
 
 | Element | What it is | Variants | Simple / pro JSON |
 |---|---|---|---|
+| [`pageHeader`](#pageheader) | A page's heading: a way back, an eyebrow, the title, a lead line and actions, in the app's own look. | `standard` `centered` `split` `banner` | 96 B / 390 B |
+| [`siteHeader`](#siteheader) | A surface's top bar from data: the brand, links, actions, the account menu (frontend.navbar.account), a row of tabs (frontend.menus), the theme switch and a phone drawer. | `bar` `centered` `stacked` `floating` `transparent` | 78 B / 433 B |
+| [`field`](#field) | One input of the form, with its label, hint and the right control for its kind (text, long text, number, money, date, a choice, a switch, a card). A form with no markup draws a field for every input of its action, its error and its submit button. | `stacked` `inline` | 29 B / 149 B |
+| [`card`](#card) | A thing to open — a photo, a title, a line or two, a badge, a rating and a price — linked as one: stacked, side by side, over its photo or compact. | `stacked` `horizontal` `overlay` `compact` | 131 B / 492 B |
+| [`facts`](#facts) | Key facts as label and value: a record's fields (labels and formats from the model) or facts written out; a list, tiles or one dotted line. | `list` `tiles` `inline` | 76 B / 216 B |
+| [`featureList`](#featurelist) | What a thing has, with icons: its boolean fields that are true (labels from frontend.labels.fields, icons from frontend.labels.icons), the first few and the rest in a "Show all" dialog. | `list` `tiles` | 96 B / 223 B |
+| [`status`](#status) | A workflow state as a pill: the app's words for it (staff's, or the customer's), its tone and icon (frontend.labels.states). | `pill` `dot` `text` | 34 B / 84 B |
+| [`emptyState`](#emptystate) | Nothing here yet: an icon, a heading, a line and a way forward. | `plain` `dashed` `card` | 90 B / 174 B |
+| [`dataTable`](#datatable) | Rows as a table: columns of templates and status pills, a link per row and an empty state; on phones each row stacks into a card. | `lined` `striped` `cards` | 207 B / 465 B |
+| [`siteFooter`](#sitefooter) | A surface's footer from data: the brand and a line about it, columns of links and lines, the small print and the theme switch. | `columns` `minimal` `bigBrand` | 19 B / 431 B |
 | [`avatar`](#avatar) | A person or a place: their photo, or initials on a tinted disc, with an optional status badge. | `circle` `rounded` `square` | 49 B / 179 B |
 | [`avatars`](#avatars) | A stack of avatars with "+N" for the rest. | `overlap` `spaced` | 63 B / 119 B |
 | [`meter`](#meter) | A value against its maximum: a bar, segments or a ring, with a label and tone. | `bar` `segmented` `ring` | 86 B / 147 B |
@@ -198,6 +236,757 @@ fragment; a literal is written into its strings as `{@name}` and checked at each
 | [`reviewSummary`](#reviewsummary) | A rating at a glance: the score, the count, category meters with icons, and a "guest favourite" laurel. | `full` `compact` `hero` | 106 B / 326 B |
 | [`thread`](#thread) | A conversation: day separators, grouped bubbles, system events, quick replies, optimistic send with retry, live updates. | `bubbles` `flat` | 144 B / 350 B |
 | [`chart`](#chart) | A number over time: columns, an area or a line by month, week or day, with tooltips and the previous period to compare. | `column` `area` `line` | 96 B / 190 B |
+
+### `pageHeader`
+
+A page's heading: a way back, an eyebrow, the title, a lead line and actions, in the app's own look.
+
+Drawn by `runtime/web/el-header.tsx` (`ElPageHeader`). Best in: every page of every app: lists, details, settings, dashboards.
+
+**Simple** (96 bytes of manifest):
+
+```json
+{
+  "el": "pageHeader",
+  "eyebrow": "Inbox",
+  "lead": "Saved answers you can drop into any conversation."
+}
+```
+
+**Professional** (390 bytes):
+
+```json
+{
+  "el": "pageHeader",
+  "back": {
+    "to": "host-reservations",
+    "label": "All reservations"
+  },
+  "eyebrow": "Reservation {$page.r.number}",
+  "title": "{$page.r.guestName} · {$page.r.listingTitle}",
+  "lead": "{date:$page.r.checkIn} – {date:$page.r.checkOut}",
+  "actions": [
+    {
+      "label": "Message the guest",
+      "to": {
+        "page": "host-message",
+        "params": {
+          "id": "$page.r.conversationId"
+        }
+      },
+      "icon": "MessageSquare"
+    }
+  ],
+  "variant": "split"
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `title` | template text |  | the heading (default: the page's title); words between *asterisks* are emphasised |
+| `eyebrow` | template text |  | a short line above the title |
+| `lead` | template text |  | a sentence under the title |
+| `icon` | icon name |  | a lucide icon name, e.g. "Wifi" |
+| `back` | object |  | a link back, above the title |
+| `back.to` | page link | yes | the page to go back to |
+| `back.label` | template text | yes | its words, e.g. "All reservations" |
+| `actions` | list of objects |  | links drawn as buttons, beside the title |
+| `actions[].label` | template text | yes | the words |
+| `actions[].to` | page link | yes | the page it opens |
+| `actions[].icon` | icon name |  | a lucide icon name, e.g. "Wifi" |
+| `actions[].variant` | `primary` · `outline` · `ghost` |  | primary (the first one, unless another says so), outline or ghost |
+| `size` | `sm` · `md` · `lg` |  | sm, md or lg |
+| `children` | child nodes |  | anything else beside the title: a button, a toggle, a status |
+| `variant` | `standard` · `centered` · `split` · `banner` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "back": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="header"`, each with `data-part`): `root`, `back`, `icon`, `eyebrow`, `title`, `emphasis`, `lead`, `actions`, `action`.
+
+**Accessibility:** a header with the page's one h1; the back link says where it goes.
+
+### `siteHeader`
+
+A surface's top bar from data: the brand, links, actions, the account menu (frontend.navbar.account), a row of tabs (frontend.menus), the theme switch and a phone drawer.
+
+Drawn by `runtime/web/el-nav.tsx` (`ElSiteHeader`). Best in: every app: a storefront bar, a host stand, an operations console.
+
+**Simple** (78 bytes of manifest):
+
+```json
+{
+  "el": "siteHeader",
+  "links": [
+    {
+      "label": "Stays",
+      "to": "search"
+    }
+  ],
+  "account": "menu"
+}
+```
+
+**Professional** (433 bytes):
+
+```json
+{
+  "el": "siteHeader",
+  "variant": "centered",
+  "label": "Hosting",
+  "links": [
+    {
+      "label": "Today",
+      "to": "hosting-today",
+      "icon": "Sun"
+    },
+    {
+      "label": "Calendar",
+      "to": "host-calendars",
+      "icon": "CalendarDays"
+    }
+  ],
+  "actions": [
+    {
+      "label": "Sign in",
+      "to": {
+        "page": "login",
+        "next": true
+      },
+      "when": "signedOut"
+    },
+    {
+      "label": "Reserve",
+      "to": "reserve",
+      "variant": "primary"
+    }
+  ],
+  "tabs": "hosting",
+  "notes": [
+    {
+      "label": "14 Kiln Yard, London SE1"
+    }
+  ],
+  "account": "name",
+  "theme": "menu",
+  "bell": true
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `links` | list of objects |  | the main links (in the bar from md up, in the drawer on phones) |
+| `links[].label` | template text | yes | the words |
+| `links[].to` | page link | yes | the page |
+| `links[].icon` | icon name |  | a lucide icon name, e.g. "Wifi" |
+| `links[].roles` | role expression |  | only for these roles, e.g. "HOST" or "@STAFF" |
+| `links[].when` | `signedIn` · `signedOut` |  | only when signed in, or only when signed out |
+| `links[].exact` | boolean |  | active only on this exact path |
+| `drawerLinks` | list of objects |  | the drawer's links, when they differ from the bar's (default: the same links) |
+| `drawerLinks[].label` | template text | yes | the words |
+| `drawerLinks[].to` | page link | yes | the page |
+| `drawerLinks[].icon` | icon name |  | a lucide icon name, e.g. "Wifi" |
+| `drawerLinks[].roles` | role expression |  | only for these roles, e.g. "HOST" or "@STAFF" |
+| `drawerLinks[].when` | `signedIn` · `signedOut` |  | only when signed in, or only when signed out |
+| `drawerLinks[].exact` | boolean |  | active only on this exact path |
+| `actions` | list of objects |  | links on the right: sign in, a call to action |
+| `actions[].label` | template text | yes | the words |
+| `actions[].to` | page link | yes | the page |
+| `actions[].icon` | icon name |  | a lucide icon name, e.g. "Wifi" |
+| `actions[].roles` | role expression |  | only for these roles, e.g. "HOST" or "@STAFF" |
+| `actions[].when` | `signedIn` · `signedOut` |  | only when signed in, or only when signed out |
+| `actions[].variant` | `link` · `primary` · `outline` |  | a plain link (default), a primary button or an outlined one |
+| `label` | template text |  | a word beside the brand ("Hosting") |
+| `home` | page link |  | where the brand goes (default: the home page) |
+| `tabs` | string |  | a frontend.menus key: its entries as a row of tabs under the bar, with their badges |
+| `notes` | list of objects |  | lines at the foot of the drawer: an address, opening hours |
+| `notes[].label` | template text | yes | the line |
+| `account` | `menu` · `name` |  | the account menu (frontend.navbar.account: signed out, its links; signed in, the links for your roles, and sign out), opened by a menu icon and a face, or a face, a name and a chevron |
+| `theme` | `bar` · `drawer` · `menu` |  | a light / dark switch: an icon in the bar, words in the drawer only, or an item in the account menu (each also in the drawer) |
+| `bell` | boolean |  | the notifications bell (frontend.navbar.notifications' page) |
+| `drawer` | `phone` · `always` |  | when the menu button shows: on phones (default) or always |
+| `sticky` | boolean |  | stays at the top while the page scrolls (default true) |
+| `top` | child nodes |  | above the bar: an announcement, a ticker |
+| `bottom` | child nodes |  | under the bar, above the tabs: a status line |
+| `children` | child nodes |  | more on the right, before the account menu |
+| `variant` | `bar` · `centered` · `stacked` · `floating` · `transparent` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "top": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="nav"`, each with `data-part`): `root`, `top`, `bar`, `bottom`, `brand`, `mark`, `wordmark`, `label`, `links`, `link`, `actions`, `action`, `tabs`, `tabList`, `tab`, `account`, `accountFace`, `theme`, `drawerButton`, `drawer`, `drawerLink`, `drawerAction`, `note`.
+
+**Accessibility:** a banner with labelled navigation; the active link has aria-current="page"; the drawer is a dialog that gives focus back.
+
+**Keyboard:**
+
+- Tab moves through the links
+- Enter / Space opens the account menu or the drawer
+- Escape closes them
+
+**Words** (override any in `frontend.text`; see TEXT.md):
+
+- `el.nav.home`: "{brand}, home"
+- `el.nav.account`: "Account menu"
+- `el.nav.theme`: "Light or dark"
+
+### `field`
+
+One input of the form, with its label, hint and the right control for its kind (text, long text, number, money, date, a choice, a switch, a card). A form with no markup draws a field for every input of its action, its error and its submit button.
+
+Drawn by `runtime/web/el-field.tsx` (`ElField`); it sits inside a `form` or `wizard`, whose inputs it fills. Best in: every form: sign-up, checkout, settings, a request, a review.
+
+**Simple** (29 bytes of manifest):
+
+```json
+{
+  "el": "field",
+  "name": "email"
+}
+```
+
+**Professional** (149 bytes):
+
+```json
+{
+  "el": "field",
+  "name": "message",
+  "label": "Say hello to your host",
+  "hint": "Share why you are travelling and who is coming.",
+  "rows": 5,
+  "variant": "inline"
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `name` | form input | yes | the input |
+| `label` | template text |  | its label (default: the action's label for the input) |
+| `hint` | template text |  | a line under it |
+| `type` | `text` · `textarea` · `select` · `pills` · `tel` · `url` |  | a different control: a text area, a select, pills, a phone number, a link |
+| `placeholder` | template text |  | a hint inside the empty control |
+| `rows` | number |  | a text area's height in lines |
+| `autoComplete` | string |  | the autocomplete token (email, name, tel …) |
+| `wide` | boolean |  | spans both columns of a two-column form |
+| `variant` | `stacked` · `inline` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "label": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="field"`, each with `data-part`): `root`, `label`, `control`, `hint`, `option`, `grid`, `error`, `submit`.
+
+**Accessibility:** a label for every control; hints are its description; a required input is aria-required; pills are a radiogroup.
+
+**Keyboard:**
+
+- Tab moves between fields
+- Arrow keys move between pills
+- Enter submits
+
+**Words** (override any in `frontend.text`; see TEXT.md):
+
+- `el.field.optional`: "optional"
+- `el.field.cardNumber`: "Card number"
+- `el.field.cardNumberPlaceholder`: "1234 1234 1234 1234"
+- `el.field.cardExpiry`: "Expiry"
+- `el.field.cardExpiryPlaceholder`: "MM / YY"
+- `el.field.cardCvc`: "CVC"
+- `el.field.cardCvcPlaceholder`: "123"
+
+### `card`
+
+A thing to open — a photo, a title, a line or two, a badge, a rating and a price — linked as one: stacked, side by side, over its photo or compact.
+
+Drawn by `runtime/web/el-card.tsx` (`ElCard`). Best in: homes, products, events, classes, articles, people — every grid and rail of things.
+
+**Simple** (131 bytes of manifest):
+
+```json
+{
+  "el": "card",
+  "image": "$p.coverUrl",
+  "title": "{$p.title}",
+  "subtitle": "{$p.city}",
+  "to": {
+    "page": "listing",
+    "params": {
+      "slug": "$p.slug"
+    }
+  }
+}
+```
+
+**Professional** (492 bytes):
+
+```json
+{
+  "el": "card",
+  "image": "$p.coverUrl",
+  "title": "{$p.title}",
+  "subtitle": "{$p.city}, {$p.country}",
+  "meta": "{plural:$p.bedrooms|# bedroom|# bedrooms}",
+  "badge": "Guest favourite",
+  "badgeWhen": "$p.guestFavorite",
+  "rating": "$p.ratingX100",
+  "ratingScale": 100,
+  "ratingCount": "$p.reviewCount",
+  "price": "$p.nightlyCents",
+  "priceNote": "night",
+  "to": {
+    "page": "listing",
+    "params": {
+      "slug": "$p.slug"
+    }
+  },
+  "ratio": "square",
+  "overlay": [
+    {
+      "el": "toggle",
+      "entity": "WishlistItem",
+      "field": "listing",
+      "target": "$p",
+      "variant": "heart"
+    }
+  ]
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `title` | template text | yes | the heading |
+| `to` | page link |  | the page it opens (the whole card is the link) |
+| `image` | value (string) |  | the photo: unsplash:<id>, a URL, or a field holding one |
+| `alt` | template text |  | the photo in words (default: none, the title says it) |
+| `subtitle` | template text |  | a line under the title |
+| `meta` | template text |  | a small line: dates, a count |
+| `badge` | template text |  | a chip on the photo |
+| `badgeWhen` | value (boolean) |  | show the badge only when this is true |
+| `status` | value (string) |  | the row's workflow state, as a status pill on the photo ($r.state) |
+| `audience` | `staff` · `customer` |  | whose words for the state: staff's (default) or the customer's |
+| `rating` | value (number) |  | a score |
+| `ratingScale` | number |  | what the score is out of ×5: 100 for a score stored ×100 |
+| `ratingCount` | value (number) |  | how many reviews |
+| `price` | value (number) |  | a price, in cents |
+| `priceNote` | template text |  | after the price: "night", "per person" |
+| `ratio` | `square` · `landscape` · `portrait` · `wide` |  | the photo's shape |
+| `overlay` | child nodes |  | over the photo, top right: a save toggle |
+| `children` | child nodes |  | more, at the foot of the card |
+| `variant` | `stacked` · `horizontal` · `overlay` · `compact` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "media": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="card"`, each with `data-part`): `root`, `media`, `image`, `badge`, `overlay`, `body`, `title`, `subtitle`, `meta`, `rating`, `price`, `footer`.
+
+**Accessibility:** one link per card (its title) stretched over it; overlay controls sit above the link and stay reachable.
+
+**Keyboard:**
+
+- Tab reaches the card, then its overlay controls
+
+**Words** (override any in `frontend.text`; see TEXT.md):
+
+- `el.card.new`: "New"
+- `el.card.score`: "Rated {value} out of 5"
+- `el.card.rated`: one "Rated {value} out of 5 from {n} review" · other "Rated {value} out of 5 from {n} reviews"
+
+### `facts`
+
+Key facts as label and value: a record's fields (labels and formats from the model) or facts written out; a list, tiles or one dotted line.
+
+Drawn by `runtime/web/el-facts.tsx` (`ElFacts`). Best in: detail pages: a home, an order, a booking, a class, a profile.
+
+**Simple** (76 bytes of manifest):
+
+```json
+{
+  "el": "facts",
+  "record": "$page.listing",
+  "fields": [
+    "bedrooms",
+    "beds",
+    "baths"
+  ]
+}
+```
+
+**Professional** (216 bytes):
+
+```json
+{
+  "el": "facts",
+  "variant": "tiles",
+  "items": [
+    {
+      "label": "Check-in",
+      "value": "After {$page.listing.checkInHour}:00",
+      "icon": "KeyRound"
+    },
+    {
+      "label": "Checkout",
+      "value": "Before {$page.listing.checkOutHour}:00",
+      "icon": "DoorOpen"
+    }
+  ]
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `record` | value (row) |  | the record the fields are on |
+| `fields` | strings |  | its fields, in order: each label and value come from the model |
+| `items` | list of objects |  | facts written out (after the fields) |
+| `items[].label` | template text |  | the label |
+| `items[].value` | template text | yes | the value |
+| `items[].icon` | icon name |  | a lucide icon name, e.g. "Wifi" |
+| `items[].hint` | template text |  | a line under it |
+| `variant` | `list` · `tiles` · `inline` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "item": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="facts"`, each with `data-part`): `root`, `item`, `icon`, `label`, `value`, `hint`.
+
+**Accessibility:** a description list (dl, dt, dd); inline: one line of text.
+
+### `featureList`
+
+What a thing has, with icons: its boolean fields that are true (labels from frontend.labels.fields, icons from frontend.labels.icons), the first few and the rest in a "Show all" dialog.
+
+Drawn by `runtime/web/el-facts.tsx` (`ElFeatureList`). Best in: amenities, a plan's perks, a room's equipment, a product's features.
+
+**Simple** (96 bytes of manifest):
+
+```json
+{
+  "el": "featureList",
+  "record": "$page.listing",
+  "fields": [
+    "wifi",
+    "kitchen",
+    "washer",
+    "freeParking"
+  ]
+}
+```
+
+**Professional** (223 bytes):
+
+```json
+{
+  "el": "featureList",
+  "record": "$page.listing",
+  "limit": 10,
+  "showAll": "Show all {count} amenities",
+  "groups": [
+    {
+      "title": "Essentials",
+      "fields": [
+        "wifi",
+        "kitchen",
+        "washer"
+      ]
+    },
+    {
+      "title": "Safety",
+      "fields": [
+        "smokeAlarm",
+        "firstAidKit"
+      ]
+    }
+  ]
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `record` | value (row) | yes | the record |
+| `fields` | strings |  | its boolean fields, in order (or give `groups`) |
+| `groups` | list of objects |  | the fields by group (headings in the dialog) |
+| `groups[].title` | template text | yes | the group's heading |
+| `groups[].fields` | strings | yes | its boolean fields |
+| `limit` | number |  | how many show before "Show all" (default: all of them) |
+| `columns` | number |  | 1 or 2 columns (default 2) |
+| `showAll` | string |  | the button's words, as written; {count} is how many it has |
+| `title` | template text |  | the dialog's heading (default: the button's words) |
+| `variant` | `list` · `tiles` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "list": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="facts"`, each with `data-part`): `root`, `list`, `item`, `icon`, `label`, `more`, `dialog`, `group`.
+
+**Accessibility:** a list; the dialog has a title and gives focus back to its button.
+
+**Keyboard:**
+
+- Enter / Space opens the dialog
+- Escape closes it
+
+### `status`
+
+A workflow state as a pill: the app's words for it (staff's, or the customer's), its tone and icon (frontend.labels.states).
+
+Drawn by `runtime/web/el-status.tsx` (`ElStatus`). Best in: every list and detail page with a workflow: orders, bookings, tickets.
+
+**Simple** (34 bytes of manifest):
+
+```json
+{
+  "el": "status",
+  "value": "$r.state"
+}
+```
+
+**Professional** (84 bytes):
+
+```json
+{
+  "el": "status",
+  "value": "$r.state",
+  "audience": "customer",
+  "variant": "dot",
+  "size": "sm"
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `value` | value (string) | yes | a state field ($r.state) |
+| `audience` | `staff` · `customer` |  | whose words: staff's (default) or the customer's |
+| `size` | `sm` · `md` · `lg` |  | sm, md or lg |
+| `variant` | `pill` · `dot` · `text` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "dot": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="status"`, each with `data-part`): `root`, `dot`, `icon`, `text`.
+
+**Accessibility:** plain text (the state in words); the colour is never the only signal.
+
+### `emptyState`
+
+Nothing here yet: an icon, a heading, a line and a way forward.
+
+Drawn by `runtime/web/el-status.tsx` (`ElEmptyState`). Best in: every list's empty slot (`each.empty`).
+
+**Simple** (90 bytes of manifest):
+
+```json
+{
+  "el": "emptyState",
+  "title": "No trips yet",
+  "text": "When you book a stay it shows up here."
+}
+```
+
+**Professional** (174 bytes):
+
+```json
+{
+  "el": "emptyState",
+  "icon": "Luggage",
+  "title": "No trips booked… yet",
+  "text": "Time to dust off your bags.",
+  "action": {
+    "label": "Start searching",
+    "to": "search"
+  },
+  "variant": "card"
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `title` | template text | yes | the heading |
+| `text` | template text |  | a line under it |
+| `icon` | icon name |  | a lucide icon name, e.g. "Wifi" |
+| `action` | object |  | a link onward, drawn as a button |
+| `action.label` | template text | yes | its words |
+| `action.to` | page link | yes | the page |
+| `variant` | `plain` · `dashed` · `card` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "icon": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="status"`, each with `data-part`): `root`, `icon`, `title`, `text`, `action`.
+
+**Accessibility:** a status message: a heading and text.
+
+### `dataTable`
+
+Rows as a table: columns of templates and status pills, a link per row and an empty state; on phones each row stacks into a card.
+
+Drawn by `runtime/web/el-table.tsx` (`ElTable`). Best in: every staff list: reservations, payouts, members, orders.
+
+**Simple** (207 bytes of manifest):
+
+```json
+{
+  "el": "dataTable",
+  "source": {
+    "entity": "Reservation",
+    "sort": "checkIn:desc"
+  },
+  "as": "r",
+  "columns": [
+    {
+      "label": "Guest",
+      "value": "{$r.guestName}"
+    },
+    {
+      "label": "Dates",
+      "value": "{date:$r.checkIn} – {date:$r.checkOut}"
+    }
+  ]
+}
+```
+
+**Professional** (465 bytes):
+
+```json
+{
+  "el": "dataTable",
+  "source": {
+    "entity": "Reservation",
+    "sort": "checkIn:desc",
+    "limit": 50
+  },
+  "as": "r",
+  "columns": [
+    {
+      "label": "Guest",
+      "value": "{$r.guestName}"
+    },
+    {
+      "label": "Dates",
+      "value": "{date:$r.checkIn} – {date:$r.checkOut}",
+      "hide": "sm"
+    },
+    {
+      "label": "Total",
+      "value": "{money:$r.totalCents}",
+      "align": "end"
+    },
+    {
+      "label": "Status",
+      "status": "$r.state"
+    }
+  ],
+  "to": {
+    "page": "host-reservation",
+    "params": {
+      "id": "$r.id"
+    }
+  },
+  "empty": "No reservations yet",
+  "caption": "Reservations",
+  "variant": "striped"
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `source` | data source | yes | the rows |
+| `as` | string |  | the name of one row in the row templates (default "p"), e.g. "{$p.title}" |
+| `columns` | list of objects | yes | the columns |
+| `columns[].label` | template text | yes | the heading |
+| `columns[].value` | row template |  | the cell: a template of the row ("{money:$r.totalCents}") |
+| `columns[].status` | row value |  | a state field, drawn as a status pill |
+| `columns[].align` | `start` · `end` |  | start (default) or end (numbers) |
+| `columns[].hide` | `sm` · `md` · `lg` |  | hidden below this width |
+| `to` | row link |  | the page a row opens |
+| `empty` | template text |  | the line when there are no rows |
+| `caption` | template text |  | what the table holds (read out, and the heading of the phone layout) |
+| `variant` | `lined` · `striped` · `cards` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "table": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="table"`, each with `data-part`): `root`, `table`, `head`, `row`, `cell`, `empty`, `card`.
+
+**Accessibility:** a table with a caption and column headers; a row link is the first cell's link, stretched over the row.
+
+**Keyboard:**
+
+- Tab moves between row links
+
+**Words** (override any in `frontend.text`; see TEXT.md):
+
+- `el.table.empty`: "Nothing here yet"
+
+### `siteFooter`
+
+A surface's footer from data: the brand and a line about it, columns of links and lines, the small print and the theme switch.
+
+Drawn by `runtime/web/el-nav.tsx` (`ElSiteFooter`). Best in: every public surface.
+
+**Simple** (19 bytes of manifest):
+
+```json
+{
+  "el": "siteFooter"
+}
+```
+
+**Professional** (431 bytes):
+
+```json
+{
+  "el": "siteFooter",
+  "variant": "bigBrand",
+  "about": "Sixty covers around a two-tonne wood-fired oven.",
+  "columns": [
+    {
+      "title": "Find us",
+      "lines": [
+        {
+          "label": "14 Kiln Yard, London SE1"
+        },
+        {
+          "label": "020 7946 0321",
+          "href": "tel:+442079460321"
+        }
+      ]
+    },
+    {
+      "title": "The house",
+      "lines": [
+        {
+          "label": "The menu",
+          "to": "menu"
+        },
+        {
+          "label": "Your table",
+          "to": "my-table",
+          "roles": "GUEST"
+        }
+      ]
+    }
+  ],
+  "note": "A demo app: reservations are real, the restaurant is not.",
+  "theme": true
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `about` | template text |  | a line under the brand (default: frontend.footer.about) |
+| `columns` | list of objects |  | columns of links and lines (default: frontend.footer.columns) |
+| `columns[].title` | template text | yes | the column heading |
+| `columns[].lines` | list of objects | yes | its lines: a link (to or href) or plain text |
+| `columns[].lines[].label` | template text | yes | the words |
+| `columns[].lines[].to` | page link |  | a page |
+| `columns[].lines[].href` | string |  | outside the app: https://, mailto: or tel: |
+| `columns[].lines[].roles` | role expression |  | only for these roles, e.g. "HOST" or "@STAFF" |
+| `columns[].lines[].when` | `signedIn` · `signedOut` |  | only when signed in, or only when signed out |
+| `note` | template text |  | the small print beside the copyright (default: frontend.footer.note) |
+| `theme` | boolean |  | a light / dark switch, with words (el.nav.theme) |
+| `children` | child nodes |  | more, above the small print |
+| `variant` | `columns` · `minimal` · `bigBrand` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "body": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="nav"`, each with `data-part`): `root`, `body`, `brand`, `mark`, `wordmark`, `about`, `columns`, `column`, `title`, `line`, `bottom`, `note`, `theme`.
+
+**Accessibility:** a contentinfo landmark; each column is a labelled list.
+
+**Words** (override any in `frontend.text`; see TEXT.md):
+
+- `el.nav.home`: "{brand}, home"
+- `el.nav.account`: "Account menu"
+- `el.nav.theme`: "Light or dark"
 
 ### `avatar`
 

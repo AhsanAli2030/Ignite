@@ -1,0 +1,367 @@
+{
+ "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+ "kind": "procedures",
+ "procedures": [
+  {
+   "name": "receiveStock",
+   "label": "Receive stock",
+   "subject": "InventoryItem",
+   "roles": "@STOCK",
+   "input": {
+    "quantity": {
+     "type": "int",
+     "required": true,
+     "min": 1,
+     "max": 100000,
+     "label": "Quantity received"
+    },
+    "lotNumber": {
+     "type": "string",
+     "label": "Lot number"
+    },
+    "expiresOn": {
+     "type": "date",
+     "label": "Expires on"
+    }
+   },
+   "steps": [
+    {
+     "adjust": "InventoryItem",
+     "id": "$row.id",
+     "field": "onHand",
+     "by": "$input.quantity",
+     "min": 0,
+     "as": "adj"
+    },
+    {
+     "create": "StockMovement",
+     "data": {
+      "item": "$row.id",
+      "clinic": "$row.clinic",
+      "kind": "RECEIVE",
+      "quantity": "$input.quantity",
+      "balanceAfter": "$adj.after",
+      "by": "$actor.id",
+      "lotNumber": "$input.lotNumber",
+      "expiresOn": "$input.expiresOn"
+     }
+    },
+    {
+     "set": {
+      "belowReorder": {
+       "if": {
+        "$adj.after": {
+         "lt": "$row.reorderLevel"
+        }
+       },
+       "then": true,
+       "else": false
+      }
+     }
+    }
+   ],
+   "ui": {
+    "successToast": "Stock received"
+   }
+  },
+  {
+   "name": "consumeStock",
+   "label": "Use stock",
+   "subject": "InventoryItem",
+   "roles": "@STOCK",
+   "input": {
+    "quantity": {
+     "type": "int",
+     "required": true,
+     "min": 1,
+     "max": 10000,
+     "label": "Quantity used"
+    },
+    "patient": {
+     "type": "ref",
+     "entity": "Patient",
+     "label": "For patient (optional)"
+    },
+    "comment": {
+     "type": "text",
+     "label": "Comment"
+    }
+   },
+   "steps": [
+    {
+     "adjust": "InventoryItem",
+     "id": "$row.id",
+     "field": "onHand",
+     "by": {
+      "neg": "$input.quantity"
+     },
+     "min": 0,
+     "message": "Not enough in stock",
+     "as": "adj"
+    },
+    {
+     "create": "StockMovement",
+     "data": {
+      "item": "$row.id",
+      "clinic": "$row.clinic",
+      "kind": "CONSUME",
+      "quantity": "$input.quantity",
+      "balanceAfter": "$adj.after",
+      "by": "$actor.id",
+      "patient": "$input.patient",
+      "comment": "$input.comment"
+     }
+    },
+    {
+     "set": {
+      "belowReorder": {
+       "if": {
+        "$adj.after": {
+         "lt": "$row.reorderLevel"
+        }
+       },
+       "then": true,
+       "else": false
+      }
+     }
+    }
+   ],
+   "ui": {
+    "successToast": "Stock used"
+   }
+  },
+  {
+   "name": "adjustStock",
+   "label": "Correct the count",
+   "subject": "InventoryItem",
+   "roles": "@STOCK",
+   "input": {
+    "delta": {
+     "type": "int",
+     "required": true,
+     "min": -100000,
+     "max": 100000,
+     "label": "Change (+ or −)"
+    },
+    "comment": {
+     "type": "text",
+     "required": true,
+     "label": "Reason"
+    }
+   },
+   "pre": {
+    "where": [
+     {
+      "test": {
+       "$input.delta": {
+        "ne": 0
+       }
+      },
+      "message": "Enter a change other than zero"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "adjust": "InventoryItem",
+     "id": "$row.id",
+     "field": "onHand",
+     "by": "$input.delta",
+     "min": 0,
+     "message": "The count cannot go below zero",
+     "as": "adj"
+    },
+    {
+     "create": "StockMovement",
+     "data": {
+      "item": "$row.id",
+      "clinic": "$row.clinic",
+      "kind": "ADJUST",
+      "quantity": "$input.delta",
+      "balanceAfter": "$adj.after",
+      "by": "$actor.id",
+      "comment": "$input.comment"
+     }
+    },
+    {
+     "set": {
+      "belowReorder": {
+       "if": {
+        "$adj.after": {
+         "lt": "$row.reorderLevel"
+        }
+       },
+       "then": true,
+       "else": false
+      }
+     }
+    }
+   ],
+   "ui": {
+    "successToast": "Count corrected"
+   }
+  },
+  {
+   "name": "reportLoss",
+   "label": "Report loss or damage",
+   "subject": "InventoryItem",
+   "roles": "@STOCK",
+   "input": {
+    "quantity": {
+     "type": "int",
+     "required": true,
+     "min": 1,
+     "max": 10000,
+     "label": "Quantity lost"
+    },
+    "comment": {
+     "type": "text",
+     "required": true,
+     "label": "What happened?"
+    }
+   },
+   "steps": [
+    {
+     "adjust": "InventoryItem",
+     "id": "$row.id",
+     "field": "onHand",
+     "by": {
+      "neg": "$input.quantity"
+     },
+     "min": 0,
+     "message": "Not enough in stock",
+     "as": "adj"
+    },
+    {
+     "create": "StockMovement",
+     "data": {
+      "item": "$row.id",
+      "clinic": "$row.clinic",
+      "kind": "LOSS",
+      "quantity": "$input.quantity",
+      "balanceAfter": "$adj.after",
+      "by": "$actor.id",
+      "comment": "$input.comment"
+     }
+    },
+    {
+     "set": {
+      "belowReorder": {
+       "if": {
+        "$adj.after": {
+         "lt": "$row.reorderLevel"
+        }
+       },
+       "then": true,
+       "else": false
+      }
+     }
+    }
+   ],
+   "ui": {
+    "successToast": "Loss recorded"
+   }
+  },
+  {
+   "name": "transferStock",
+   "label": "Transfer to another clinic",
+   "subject": "InventoryItem",
+   "roles": "@STOCK",
+   "input": {
+    "quantity": {
+     "type": "int",
+     "required": true,
+     "min": 1,
+     "max": 10000,
+     "label": "Quantity"
+    },
+    "to": {
+     "type": "ref",
+     "entity": "InventoryItem",
+     "required": true,
+     "label": "Receiving stock (same item, other clinic)"
+    },
+    "comment": {
+     "type": "text",
+     "label": "Comment"
+    }
+   },
+   "steps": [
+    {
+     "find": "InventoryItem",
+     "id": "$input.to",
+     "as": "tgt",
+     "require": true
+    },
+    {
+     "assert": {
+      "$tgt.id": {
+       "ne": "$row.id"
+      },
+      "$tgt.name": "$row.name"
+     },
+     "message": "Transfer only to the same item at another clinic"
+    },
+    {
+     "adjust": "InventoryItem",
+     "id": "$row.id",
+     "field": "onHand",
+     "by": {
+      "neg": "$input.quantity"
+     },
+     "min": 0,
+     "message": "Not enough in stock",
+     "as": "out"
+    },
+    {
+     "adjust": "InventoryItem",
+     "id": "$tgt.id",
+     "field": "onHand",
+     "by": "$input.quantity",
+     "min": 0,
+     "as": "in"
+    },
+    {
+     "create": "StockMovement",
+     "data": {
+      "item": "$row.id",
+      "clinic": "$row.clinic",
+      "kind": "TRANSFER_OUT",
+      "quantity": "$input.quantity",
+      "balanceAfter": "$out.after",
+      "by": "$actor.id",
+      "comment": "$input.comment"
+     }
+    },
+    {
+     "create": "StockMovement",
+     "data": {
+      "item": "$tgt.id",
+      "clinic": "$tgt.clinic",
+      "kind": "TRANSFER_IN",
+      "quantity": "$input.quantity",
+      "balanceAfter": "$in.after",
+      "comment": "$input.comment",
+      "by": "$actor.id"
+     }
+    },
+    {
+     "set": {
+      "belowReorder": {
+       "if": {
+        "$out.after": {
+         "lt": "$row.reorderLevel"
+        }
+       },
+       "then": true,
+       "else": false
+      }
+     }
+    }
+   ],
+   "ui": {
+    "successToast": "Stock transferred"
+   }
+  }
+ ]
+}

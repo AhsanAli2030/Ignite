@@ -1,0 +1,164 @@
+{
+ "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+ "kind": "stateMachine",
+ "name": "orderFlow",
+ "label": "Order",
+ "subject": "Order",
+ "initial": "ORDERED",
+ "states": [
+  "ORDERED",
+  "COLLECTED",
+  "RESULTED",
+  "REVIEWED",
+  "CANCELLED"
+ ],
+ "final": [
+  "REVIEWED",
+  "CANCELLED"
+ ],
+ "transitions": [
+  {
+   "action": "collect",
+   "label": "Collect specimen",
+   "from": "ORDERED",
+   "to": "COLLECTED",
+   "roles": "@LAB",
+   "input": {
+    "type": {
+     "type": "enumOf",
+     "of": "Specimen.type",
+     "required": true,
+     "label": "Specimen type"
+    },
+    "bodySite": {
+     "type": "string",
+     "label": "Body site"
+    }
+   },
+   "pre": {
+    "where": [
+     {
+      "test": {
+       "$row.kind": "LAB"
+      },
+      "message": "Only lab orders take a specimen"
+     }
+    ]
+   },
+   "effects": [
+    {
+     "create": "Specimen",
+     "as": "sp",
+     "data": {
+      "order": "$row.id",
+      "patient": "$row.patient",
+      "type": "$input.type",
+      "bodySite": "$input.bodySite",
+      "collectedBy": "$actor.id",
+      "collectedAt": "$now"
+     }
+    },
+    {
+     "notify": {
+      "to": {
+       "roles": [
+        "LAB_TECH"
+       ]
+      },
+      "title": "Specimen {$sp.accession} collected for order {number}",
+      "link": "order"
+     }
+    }
+   ]
+  },
+  {
+   "action": "markResulted",
+   "label": "Results complete",
+   "from": [
+    "ORDERED",
+    "COLLECTED"
+   ],
+   "to": "RESULTED",
+   "roles": "@LAB",
+   "pre": {
+    "exists": [
+     {
+      "entity": "ResultValue",
+      "where": {
+       "order": "$row.id"
+      },
+      "message": "Enter at least one result first"
+     }
+    ]
+   },
+   "effects": [
+    {
+     "set": {
+      "resultedAt": "$now"
+     }
+    },
+    {
+     "if": {
+      "$row.providerUser": {
+       "isNull": false
+      }
+     },
+     "then": [
+      {
+       "notify": {
+        "to": "$row.providerUser",
+        "title": "Results ready for order {number}",
+        "link": "order"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "action": "review",
+   "label": "Mark reviewed",
+   "from": "RESULTED",
+   "to": "REVIEWED",
+   "roles": "@CLINICIANS",
+   "input": {
+    "comment": {
+     "type": "text",
+     "label": "Comment for the chart (optional)"
+    }
+   },
+   "effects": [
+    {
+     "set": {
+      "reviewedAt": "$now",
+      "reviewedBy": "$actor.id",
+      "reviewComment": "$input.comment"
+     }
+    }
+   ]
+  },
+  {
+   "action": "cancel",
+   "label": "Cancel order",
+   "from": [
+    "ORDERED",
+    "COLLECTED"
+   ],
+   "to": "CANCELLED",
+   "roles": "@CLINICIANS",
+   "pre": {
+    "requireNote": "Why cancel the order?"
+   },
+   "ui": {
+    "danger": true
+   }
+  },
+  {
+   "action": "recollect",
+   "label": "Needs a new specimen",
+   "from": "COLLECTED",
+   "to": "ORDERED",
+   "roles": "system"
+  }
+ ]
+}

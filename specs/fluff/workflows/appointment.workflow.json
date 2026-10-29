@@ -1,295 +1,88 @@
-{
-  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
-  "kind": "stateMachine",
-  "name": "appointmentFlow",
-  "label": "Spa day",
-  "subject": "Appointment",
-  "initial": "BOOKED",
-  "states": [
-    "BOOKED",
-    "CHECKED_IN",
-    "IN_SPA",
-    "READY",
-    "PICKED_UP",
-    "CANCELLED",
-    "NO_SHOW"
-  ],
-  "final": [
-    "PICKED_UP",
-    "CANCELLED",
-    "NO_SHOW"
-  ],
-  "transitions": [
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "stateMachine", "name": "appointmentFlow", "label": "Spa day", "subject": "Appointment", "initial": "BOOKED", "states": ["BOOKED", "CHECKED_IN", "IN_SPA", "READY", "PICKED_UP", "CANCELLED", "NO_SHOW"], "final": ["PICKED_UP", "CANCELLED", "NO_SHOW"], "transitions": [
+  {
+    "action": "checkIn",
+    "label": "Check in",
+    "from": "BOOKED",
+    "to": "CHECKED_IN",
+    "roles": "@DESK",
+    "pre": {"where": [
+      {"test": {"$now": {"gte": {"shift": ["$row.startsAt", "-PT30M"]}}}, "message": "Check-in opens 30 minutes before drop-off"}
+    ]},
+    "ui": {"successToast": "Checked in. Tail wags incoming."},
+    "effects": [
+      {"set": {"checkedInAt": "$now"}},
+      {"notify": {
+        "to": {"roles": ["GROOMER"]},
+        "title": "{petName} is checked in",
+        "body": "{serviceName} with {groomerName}.",
+        "link": "/salon/appointments/{id}"
+      }}
+    ]
+  },
+  {"action": "startSpa", "label": "Into the spa", "from": "CHECKED_IN", "to": "IN_SPA", "roles": "@SPA", "ui": {"successToast": "Into the spa they go."}, "effects": [{"set": {"spaStartedAt": "$now"}}]},
+  {"action": "finish", "label": "Ready for pickup", "from": "IN_SPA", "to": "READY", "roles": "@SPA", "input": {"report": {"type": "text", "required": true, "min": 10, "max": 600, "label": "Report card"}}, "ui": {"successToast": "Report card sent. Ready for pickup!"}, "effects": [
+    {"set": {"report": "$input.report", "readyAt": "$now"}},
+    {"notify": {
+      "to": "$row.owner.user",
+      "title": "{petName} is ready for pickup",
+      "body": "{$input.report}",
+      "link": "/pack/visits"
+    }},
+    {"notify": {
+      "to": {"roles": ["RECEPTION"]},
+      "title": "{petName} is ready for pickup",
+      "body": "{serviceName} with {groomerName} is done.",
+      "link": "/salon/appointments/{id}"
+    }}
+  ]},
+  {"action": "pickUp", "label": "Picked up", "from": "READY", "to": "PICKED_UP", "roles": "@DESK", "ui": {"successToast": "Picked up. See you next time!"}, "effects": [
+    {"set": {"pickedUpAt": "$now"}},
+    {"if": {"$row.free": false}, "then": [{"adjust": "Owner", "id": "$row.owner", "field": "stamps", "by": 1}]},
+    {"adjust": "Owner", "id": "$row.owner", "field": "grooms", "by": 1},
+    {"adjust": "Pet", "id": "$row.pet", "field": "spaDays", "by": 1},
     {
-      "action": "checkIn",
-      "label": "Check in",
-      "from": "BOOKED",
-      "to": "CHECKED_IN",
-      "roles": "@DESK",
-      "pre": {
-        "where": [
-          {
-            "test": {
-              "$now": {
-                "gte": {
-                  "shift": [
-                    "$row.startsAt",
-                    "-PT30M"
-                  ]
-                }
-              }
-            },
-            "message": "Check-in opens 30 minutes before drop-off"
-          }
-        ]
-      },
-      "ui": {
-        "successToast": "Checked in. Tail wags incoming."
-      },
-      "effects": [
-        {
-          "set": {
-            "checkedInAt": "$now"
-          }
-        },
-        {
-          "notify": {
-            "to": {
-              "roles": [
-                "GROOMER"
-              ]
-            },
-            "title": "{petName} is checked in",
-            "body": "{serviceName} with {groomerName}.",
-            "link": "/salon/appointments/{id}"
-          }
-        }
-      ]
-    },
-    {
-      "action": "startSpa",
-      "label": "Into the spa",
-      "from": "CHECKED_IN",
-      "to": "IN_SPA",
-      "roles": "@SPA",
-      "ui": {
-        "successToast": "Into the spa they go."
-      },
-      "effects": [
-        {
-          "set": {
-            "spaStartedAt": "$now"
-          }
-        }
-      ]
-    },
-    {
-      "action": "finish",
-      "label": "Ready for pickup",
-      "from": "IN_SPA",
-      "to": "READY",
-      "roles": "@SPA",
-      "input": {
-        "report": {
-          "type": "text",
-          "required": true,
-          "min": 10,
-          "max": 600,
-          "label": "Report card"
-        }
-      },
-      "ui": {
-        "successToast": "Report card sent. Ready for pickup!"
-      },
-      "effects": [
-        {
-          "set": {
-            "report": "$input.report",
-            "readyAt": "$now"
-          }
-        },
-        {
-          "notify": {
-            "to": "$row.owner.user",
-            "title": "{petName} is ready for pickup",
-            "body": "{$input.report}",
-            "link": "/pack/visits"
-          }
-        },
-        {
-          "notify": {
-            "to": {
-              "roles": [
-                "RECEPTION"
-              ]
-            },
-            "title": "{petName} is ready for pickup",
-            "body": "{serviceName} with {groomerName} is done.",
-            "link": "/salon/appointments/{id}"
-          }
-        }
-      ]
-    },
-    {
-      "action": "pickUp",
-      "label": "Picked up",
-      "from": "READY",
-      "to": "PICKED_UP",
-      "roles": "@DESK",
-      "ui": {
-        "successToast": "Picked up. See you next time!"
-      },
-      "effects": [
-        {
-          "set": {
-            "pickedUpAt": "$now"
-          }
-        },
-        {
-          "if": {
-            "$row.free": false
-          },
-          "then": [
-            {
-              "adjust": "Owner",
-              "id": "$row.owner",
-              "field": "stamps",
-              "by": 1
-            }
-          ]
-        },
-        {
-          "adjust": "Owner",
-          "id": "$row.owner",
-          "field": "grooms",
-          "by": 1
-        },
-        {
-          "adjust": "Pet",
-          "id": "$row.pet",
-          "field": "spaDays",
-          "by": 1
-        },
-        {
-          "if": {
-            "$row.owner.stamps": {
-              "gte": "$settings.stampsForFreeGroom"
-            }
-          },
-          "then": [
-            {
-              "notify": {
-                "to": "$row.owner.user",
-                "title": "Your stamp card is full: {petName}'s next groom is on us",
-                "body": "Book any service and it is free, automatically.",
-                "link": "/pack/stamps"
-              }
-            }
-          ],
-          "else": [
-            {
-              "notify": {
-                "to": "$row.owner.user",
-                "title": "Thanks for visiting, {petName}!",
-                "body": "Stamp card: {$row.owner.stamps} of {$settings.stampsForFreeGroom}.",
-                "link": "/pack/stamps"
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "action": "cancel",
-      "label": "Cancel",
-      "from": "BOOKED",
-      "to": "CANCELLED",
-      "roles": "OWNER|@DESK",
-      "pre": {
-        "within": [
-          {
-            "since": "$row.startsAt",
-            "for": "PT0S",
-            "message": "This appointment has already started"
-          }
-        ]
-      },
-      "ui": {
-        "confirm": "Cancel {petName}'s {serviceName}?",
-        "danger": true,
-        "successToast": "Appointment cancelled."
-      },
-      "effects": [
-        {
-          "set": {
-            "cancelledAt": "$now"
-          }
-        },
-        {
-          "if": {
-            "$row.free": true
-          },
-          "then": [
-            {
-              "adjust": "Owner",
-              "id": "$row.owner",
-              "field": "stamps",
-              "by": "$settings.stampsForFreeGroom"
-            }
-          ]
-        },
-        {
-          "if": {
-            "$actor.role": {
-              "ne": "OWNER"
-            }
-          },
-          "then": [
-            {
-              "notify": {
-                "to": "$row.owner.user",
-                "title": "{petName}'s {serviceName} was cancelled",
-                "body": "The salon cancelled it. Book a new time whenever suits.",
-                "link": "/pack/visits"
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "action": "noShow",
-      "label": "No-show",
-      "from": "BOOKED",
-      "to": "NO_SHOW",
-      "roles": "system",
-      "timeout": {
-        "after": "$settings.gracePeriod",
-        "since": "startsAt"
-      },
-      "effects": [
-        {
-          "if": {
-            "$row.free": true
-          },
-          "then": [
-            {
-              "adjust": "Owner",
-              "id": "$row.owner",
-              "field": "stamps",
-              "by": "$settings.stampsForFreeGroom"
-            }
-          ]
-        },
-        {
-          "notify": {
-            "to": "$row.owner.user",
-            "title": "We missed {petName} today",
-            "body": "No worries. Book a new time whenever suits.",
-            "link": "/pack/visits"
-          }
-        }
+      "if": {"$row.owner.stamps": {"gte": "$settings.stampsForFreeGroom"}},
+      "then": [
+        {"notify": {
+          "to": "$row.owner.user",
+          "title": "Your stamp card is full: {petName}'s next groom is on us",
+          "body": "Book any service and it is free, automatically.",
+          "link": "/pack/stamps"
+        }}
+      ],
+      "else": [
+        {"notify": {
+          "to": "$row.owner.user",
+          "title": "Thanks for visiting, {petName}!",
+          "body": "Stamp card: {$row.owner.stamps} of {$settings.stampsForFreeGroom}.",
+          "link": "/pack/stamps"
+        }}
       ]
     }
-  ]
-}
+  ]},
+  {"action": "cancel", "label": "Cancel", "from": "BOOKED", "to": "CANCELLED", "roles": "OWNER|@DESK", "pre": {"within": [{"since": "$row.startsAt", "for": "PT0S", "message": "This appointment has already started"}]}, "ui": {"confirm": "Cancel {petName}'s {serviceName}?", "danger": true, "successToast": "Appointment cancelled."}, "effects": [
+    {"set": {"cancelledAt": "$now"}},
+    {"if": {"$row.free": true}, "then": [
+      {"adjust": "Owner", "id": "$row.owner", "field": "stamps", "by": "$settings.stampsForFreeGroom"}
+    ]},
+    {"if": {"$actor.role": {"ne": "OWNER"}}, "then": [
+      {"notify": {
+        "to": "$row.owner.user",
+        "title": "{petName}'s {serviceName} was cancelled",
+        "body": "The salon cancelled it. Book a new time whenever suits.",
+        "link": "/pack/visits"
+      }}
+    ]}
+  ]},
+  {"action": "noShow", "label": "No-show", "from": "BOOKED", "to": "NO_SHOW", "roles": "system", "timeout": {"after": "$settings.gracePeriod", "since": "startsAt"}, "effects": [
+    {"if": {"$row.free": true}, "then": [
+      {"adjust": "Owner", "id": "$row.owner", "field": "stamps", "by": "$settings.stampsForFreeGroom"}
+    ]},
+    {"notify": {
+      "to": "$row.owner.user",
+      "title": "We missed {petName} today",
+      "body": "No worries. Book a new time whenever suits.",
+      "link": "/pack/visits"
+    }}
+  ]}
+]}

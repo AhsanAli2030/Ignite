@@ -1,379 +1,170 @@
-{
-  "$schema": "../../../tools/modctl/schema/app/seed.v2.schema.json",
-  "scenarios": [
+{"$schema": "../../../tools/modctl/schema/app/seed.v2.schema.json", "scenarios": [
+  {"name": "Fans get on the list", "steps": [
+    {"at": "-40d", "do": "register", "with": {
+      "email": "jade@example.com",
+      "password": "fan12345",
+      "firstName": "Jade",
+      "lastName": "Okoro",
+      "favouriteGenre": "SOUL"
+    }},
+    {"at": "-35d", "do": "register", "with": {
+      "email": "leo@example.com",
+      "password": "fan12345",
+      "firstName": "Leo",
+      "lastName": "Brandt",
+      "favouriteGenre": "TECHNO"
+    }},
+    {"at": "-30d", "do": "register", "with": {
+      "email": "ines@example.com",
+      "password": "fan12345",
+      "firstName": "Ines",
+      "lastName": "Duarte",
+      "favouriteGenre": "JAZZ"
+    }},
+    {"at": "-21d", "do": "register", "with": {
+      "email": "priya@example.com",
+      "password": "fan12345",
+      "firstName": "Priya",
+      "lastName": "Nair",
+      "favouriteGenre": "INDIE"
+    }},
+    {"at": "-18d", "do": "register", "with": {
+      "email": "marcus@example.com",
+      "password": "fan12345",
+      "firstName": "Marcus",
+      "lastName": "Hale",
+      "favouriteGenre": "HIP_HOP"
+    }},
+    {"at": "-15d", "do": "register", "with": {
+      "email": "sam@example.com",
+      "password": "fan12345",
+      "firstName": "Sam",
+      "lastName": "Whitlock",
+      "favouriteGenre": "PUNK"
+    }}
+  ]},
+  {"name": "Six weeks of tickets, two nights at the door and two refunds", "steps": [
+    {"at": "-14d", "as": "jade@example.com", "do": "buyTickets", "on": "TicketTier:code=DRAE1-GA", "with": {
+      "quantity": 2,
+      "card": {"number": "4242424242424242", "expMonth": 12, "expYear": 2030, "cvc": "123", "name": "Test Card"}
+    }},
     {
-      "name": "Fans get on the list",
-      "steps": [
-        {
-          "at": "-40d",
-          "do": "register",
-          "with": {
-            "email": "jade@example.com",
-            "password": "fan12345",
-            "firstName": "Jade",
-            "lastName": "Okoro",
-            "favouriteGenre": "SOUL"
-          }
-        },
-        {
-          "at": "-35d",
-          "do": "register",
-          "with": {
-            "email": "leo@example.com",
-            "password": "fan12345",
-            "firstName": "Leo",
-            "lastName": "Brandt",
-            "favouriteGenre": "TECHNO"
-          }
-        },
-        {
-          "at": "-30d",
-          "do": "register",
-          "with": {
-            "email": "ines@example.com",
-            "password": "fan12345",
-            "firstName": "Ines",
-            "lastName": "Duarte",
-            "favouriteGenre": "JAZZ"
-          }
-        },
-        {
-          "at": "-21d",
-          "do": "register",
-          "with": {
-            "email": "priya@example.com",
-            "password": "fan12345",
-            "firstName": "Priya",
-            "lastName": "Nair",
-            "favouriteGenre": "INDIE"
-          }
-        },
-        {
-          "at": "-18d",
-          "do": "register",
-          "with": {
-            "email": "marcus@example.com",
-            "password": "fan12345",
-            "firstName": "Marcus",
-            "lastName": "Hale",
-            "favouriteGenre": "HIP_HOP"
-          }
-        },
-        {
-          "at": "-15d",
-          "do": "register",
-          "with": {
-            "email": "sam@example.com",
-            "password": "fan12345",
-            "firstName": "Sam",
-            "lastName": "Whitlock",
-            "favouriteGenre": "PUNK"
-          }
-        }
-      ]
+      "at": "-12d",
+      "as": "jade@example.com",
+      "do": "buyTickets",
+      "on": "TicketTier:code=NJQ0-TABLE",
+      "with": {"quantity": 2, "card": {
+        "number": "4242424242424242",
+        "expMonth": 12,
+        "expYear": 2030,
+        "cvc": "123",
+        "name": "Test Card"
+      }},
+      "save": "jadeJazz"
     },
     {
-      "name": "Six weeks of tickets, two nights at the door and two refunds",
-      "steps": [
-        {
-          "at": "-14d",
-          "as": "jade@example.com",
-          "do": "buyTickets",
-          "on": "TicketTier:code=DRAE1-GA",
-          "with": {
-            "quantity": 2,
-            "card": {
-              "number": "4242424242424242",
-              "expMonth": 12,
-              "expYear": 2030,
-              "cvc": "123",
-              "name": "Test Card"
-            }
-          }
-        },
-        {
-          "at": "-12d",
-          "as": "jade@example.com",
-          "do": "buyTickets",
-          "on": "TicketTier:code=NJQ0-TABLE",
-          "with": {
-            "quantity": 2,
-            "card": {
-              "number": "4242424242424242",
-              "expMonth": 12,
-              "expYear": 2030,
-              "cvc": "123",
-              "name": "Test Card"
-            }
-          },
-          "save": "jadeJazz"
-        },
-        {
-          "at": "-10d",
-          "as": "ines@example.com",
-          "do": "buyTickets",
-          "on": "TicketTier:code=NJQ0-BAL",
-          "with": {
-            "quantity": 1,
-            "card": {
-              "number": "4242424242424242",
-              "expMonth": 12,
-              "expYear": 2030,
-              "cvc": "123",
-              "name": "Test Card"
-            }
-          },
-          "save": "inesJazz"
-        },
-        {
-          "at": "-9d",
-          "as": "leo@example.com",
-          "do": "buyTickets",
-          "on": "TicketTier:code=NJQ0-BAL",
-          "with": {
-            "quantity": 2,
-            "card": {
-              "number": "4242424242424242",
-              "expMonth": 12,
-              "expYear": 2030,
-              "cvc": "123",
-              "name": "Test Card"
-            }
-          }
-        },
-        {
-          "at": "-8d",
-          "as": "priya@example.com",
-          "do": "buyTickets",
-          "on": "TicketTier:code=LIL0-GA",
-          "with": {
-            "quantity": 2,
-            "card": {
-              "number": "4242424242424242",
-              "expMonth": 12,
-              "expYear": 2030,
-              "cvc": "123",
-              "name": "Test Card"
-            }
-          },
-          "save": "priyaLilac"
-        },
-        {
-          "at": "-8d+2h",
-          "as": "sam@example.com",
-          "do": "buyTickets",
-          "on": "TicketTier:code=LIL0-GA",
-          "with": {
-            "quantity": 1,
-            "card": {
-              "number": "4242424242424242",
-              "expMonth": 12,
-              "expYear": 2030,
-              "cvc": "123",
-              "name": "Test Card"
-            }
-          }
-        },
-        {
-          "at": "-7d",
-          "as": "priya@example.com",
-          "do": "buyTickets",
-          "on": "TicketTier:code=GH1-EARLY",
-          "with": {
-            "quantity": 3,
-            "card": {
-              "number": "4242424242424242",
-              "expMonth": 12,
-              "expYear": 2030,
-              "cvc": "123",
-              "name": "Test Card"
-            }
-          }
-        },
-        {
-          "at": "-6d",
-          "as": "leo@example.com",
-          "do": "buyTickets",
-          "on": "TicketTier:code=OKT1-GA",
-          "with": {
-            "quantity": 2,
-            "card": {
-              "number": "4242424242424242",
-              "expMonth": 12,
-              "expYear": 2030,
-              "cvc": "123",
-              "name": "Test Card"
-            }
-          }
-        },
-        {
-          "at": "-6d+3h",
-          "as": "marcus@example.com",
-          "do": "buyTickets",
-          "on": "TicketTier:code=MK1-GA",
-          "with": {
-            "quantity": 2,
-            "card": {
-              "number": "4242424242424242",
-              "expMonth": 12,
-              "expYear": 2030,
-              "cvc": "123",
-              "name": "Test Card"
-            }
-          },
-          "save": "marcusMira"
-        },
-        {
-          "at": "-5d-1h",
-          "as": "sam@example.com",
-          "do": "buyTickets",
-          "on": "TicketTier:code=SPD1-GA",
-          "with": {
-            "quantity": 2,
-            "card": {
-              "number": "4000000000000002",
-              "expMonth": 12,
-              "expYear": 2030,
-              "cvc": "123",
-              "name": "Test Card"
-            }
-          }
-        },
-        {
-          "at": "-5d",
-          "as": "sam@example.com",
-          "do": "buyTickets",
-          "on": "TicketTier:code=SPD1-GA",
-          "with": {
-            "quantity": 2,
-            "card": {
-              "number": "4242424242424242",
-              "expMonth": 12,
-              "expYear": 2030,
-              "cvc": "123",
-              "name": "Test Card"
-            }
-          }
-        },
-        {
-          "at": "-5d+6m",
-          "as": "sam@example.com",
-          "do": "buyTickets",
-          "on": "TicketTier:code=SPD1-GA",
-          "with": {
-            "quantity": 2,
-            "card": {
-              "number": "4242424242424242",
-              "expMonth": 12,
-              "expYear": 2030,
-              "cvc": "123",
-              "name": "Test Card"
-            }
-          },
-          "save": "samTwice"
-        },
-        {
-          "at": "-4d",
-          "as": "promoter@afterglow.dev",
-          "do": "orderFlow.promoterRefund",
-          "on": "$samTwice.orderId",
-          "with": {
-            "note": "You were charged twice for Halloween Riot, so we've refunded the second order. Your first one stands."
-          }
-        },
-        {
-          "at": "-4d+1h",
-          "as": "jade@example.com",
-          "do": "buyTickets",
-          "on": "TicketTier:code=DRAE2-BAL",
-          "with": {
-            "quantity": 1,
-            "card": {
-              "number": "4242424242424242",
-              "expMonth": 12,
-              "expYear": 2030,
-              "cvc": "123",
-              "name": "Test Card"
-            }
-          }
-        },
-        {
-          "at": "-3d",
-          "as": "marcus@example.com",
-          "do": "buyTickets",
-          "on": "TicketTier:code=LKS1-GA",
-          "with": {
-            "quantity": 2,
-            "card": {
-              "number": "4242424242424242",
-              "expMonth": 12,
-              "expYear": 2030,
-              "cvc": "123",
-              "name": "Test Card"
-            }
-          }
-        },
-        {
-          "at": "-53h",
-          "as": "door@afterglow.dev",
-          "do": "orderFlow.admit",
-          "on": "$jadeJazz.orderId"
-        },
-        {
-          "at": "-53h",
-          "as": "door@afterglow.dev",
-          "do": "orderFlow.admit",
-          "on": "$inesJazz.orderId"
-        },
-        {
-          "at": "-2d",
-          "as": "marcus@example.com",
-          "do": "orderFlow.refund",
-          "on": "$marcusMira.orderId"
-        },
-        {
-          "at": "-2d+1h",
-          "as": "priya@example.com",
-          "do": "buyTickets",
-          "on": "TicketTier:code=GH2-GA",
-          "with": {
-            "quantity": 2,
-            "card": {
-              "number": "4242424242424242",
-              "expMonth": 12,
-              "expYear": 2030,
-              "cvc": "123",
-              "name": "Test Card"
-            }
-          }
-        },
-        {
-          "at": "-1d",
-          "as": "ines@example.com",
-          "do": "buyTickets",
-          "on": "TicketTier:code=NJQ2-TABLE",
-          "with": {
-            "quantity": 2,
-            "card": {
-              "number": "4242424242424242",
-              "expMonth": 12,
-              "expYear": 2030,
-              "cvc": "123",
-              "name": "Test Card"
-            }
-          }
-        },
-        {
-          "at": "-5h",
-          "as": "door@afterglow.dev",
-          "do": "orderFlow.admit",
-          "on": "$priyaLilac.orderId"
-        },
-        {
-          "at": "now",
-          "do": "timers"
-        }
-      ]
-    }
-  ]
-}
+      "at": "-10d",
+      "as": "ines@example.com",
+      "do": "buyTickets",
+      "on": "TicketTier:code=NJQ0-BAL",
+      "with": {"quantity": 1, "card": {
+        "number": "4242424242424242",
+        "expMonth": 12,
+        "expYear": 2030,
+        "cvc": "123",
+        "name": "Test Card"
+      }},
+      "save": "inesJazz"
+    },
+    {"at": "-9d", "as": "leo@example.com", "do": "buyTickets", "on": "TicketTier:code=NJQ0-BAL", "with": {
+      "quantity": 2,
+      "card": {"number": "4242424242424242", "expMonth": 12, "expYear": 2030, "cvc": "123", "name": "Test Card"}
+    }},
+    {
+      "at": "-8d",
+      "as": "priya@example.com",
+      "do": "buyTickets",
+      "on": "TicketTier:code=LIL0-GA",
+      "with": {"quantity": 2, "card": {
+        "number": "4242424242424242",
+        "expMonth": 12,
+        "expYear": 2030,
+        "cvc": "123",
+        "name": "Test Card"
+      }},
+      "save": "priyaLilac"
+    },
+    {"at": "-8d+2h", "as": "sam@example.com", "do": "buyTickets", "on": "TicketTier:code=LIL0-GA", "with": {
+      "quantity": 1,
+      "card": {"number": "4242424242424242", "expMonth": 12, "expYear": 2030, "cvc": "123", "name": "Test Card"}
+    }},
+    {"at": "-7d", "as": "priya@example.com", "do": "buyTickets", "on": "TicketTier:code=GH1-EARLY", "with": {
+      "quantity": 3,
+      "card": {"number": "4242424242424242", "expMonth": 12, "expYear": 2030, "cvc": "123", "name": "Test Card"}
+    }},
+    {"at": "-6d", "as": "leo@example.com", "do": "buyTickets", "on": "TicketTier:code=OKT1-GA", "with": {
+      "quantity": 2,
+      "card": {"number": "4242424242424242", "expMonth": 12, "expYear": 2030, "cvc": "123", "name": "Test Card"}
+    }},
+    {
+      "at": "-6d+3h",
+      "as": "marcus@example.com",
+      "do": "buyTickets",
+      "on": "TicketTier:code=MK1-GA",
+      "with": {"quantity": 2, "card": {
+        "number": "4242424242424242",
+        "expMonth": 12,
+        "expYear": 2030,
+        "cvc": "123",
+        "name": "Test Card"
+      }},
+      "save": "marcusMira"
+    },
+    {"at": "-5d-1h", "as": "sam@example.com", "do": "buyTickets", "on": "TicketTier:code=SPD1-GA", "with": {
+      "quantity": 2,
+      "card": {"number": "4000000000000002", "expMonth": 12, "expYear": 2030, "cvc": "123", "name": "Test Card"}
+    }},
+    {"at": "-5d", "as": "sam@example.com", "do": "buyTickets", "on": "TicketTier:code=SPD1-GA", "with": {
+      "quantity": 2,
+      "card": {"number": "4242424242424242", "expMonth": 12, "expYear": 2030, "cvc": "123", "name": "Test Card"}
+    }},
+    {
+      "at": "-5d+6m",
+      "as": "sam@example.com",
+      "do": "buyTickets",
+      "on": "TicketTier:code=SPD1-GA",
+      "with": {"quantity": 2, "card": {
+        "number": "4242424242424242",
+        "expMonth": 12,
+        "expYear": 2030,
+        "cvc": "123",
+        "name": "Test Card"
+      }},
+      "save": "samTwice"
+    },
+    {"at": "-4d", "as": "promoter@afterglow.dev", "do": "orderFlow.promoterRefund", "on": "$samTwice.orderId", "with": {
+      "note": "You were charged twice for Halloween Riot, so we've refunded the second order. Your first one stands."
+    }},
+    {"at": "-4d+1h", "as": "jade@example.com", "do": "buyTickets", "on": "TicketTier:code=DRAE2-BAL", "with": {
+      "quantity": 1,
+      "card": {"number": "4242424242424242", "expMonth": 12, "expYear": 2030, "cvc": "123", "name": "Test Card"}
+    }},
+    {"at": "-3d", "as": "marcus@example.com", "do": "buyTickets", "on": "TicketTier:code=LKS1-GA", "with": {
+      "quantity": 2,
+      "card": {"number": "4242424242424242", "expMonth": 12, "expYear": 2030, "cvc": "123", "name": "Test Card"}
+    }},
+    {"at": "-53h", "as": "door@afterglow.dev", "do": "orderFlow.admit", "on": "$jadeJazz.orderId"},
+    {"at": "-53h", "as": "door@afterglow.dev", "do": "orderFlow.admit", "on": "$inesJazz.orderId"},
+    {"at": "-2d", "as": "marcus@example.com", "do": "orderFlow.refund", "on": "$marcusMira.orderId"},
+    {"at": "-2d+1h", "as": "priya@example.com", "do": "buyTickets", "on": "TicketTier:code=GH2-GA", "with": {
+      "quantity": 2,
+      "card": {"number": "4242424242424242", "expMonth": 12, "expYear": 2030, "cvc": "123", "name": "Test Card"}
+    }},
+    {"at": "-1d", "as": "ines@example.com", "do": "buyTickets", "on": "TicketTier:code=NJQ2-TABLE", "with": {
+      "quantity": 2,
+      "card": {"number": "4242424242424242", "expMonth": 12, "expYear": 2030, "cvc": "123", "name": "Test Card"}
+    }},
+    {"at": "-5h", "as": "door@afterglow.dev", "do": "orderFlow.admit", "on": "$priyaLilac.orderId"},
+    {"at": "now", "do": "timers"}
+  ]}
+]}

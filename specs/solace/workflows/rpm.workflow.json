@@ -1,0 +1,51 @@
+{
+ "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+ "kind": "stateMachine",
+ "name": "rpmFlow",
+ "label": "Remote monitoring",
+ "subject": "RpmEnrollment",
+ "initial": "ACTIVE",
+ "states": [
+  "ACTIVE",
+  "PAUSED",
+  "ENDED"
+ ],
+ "final": [
+  "ENDED"
+ ],
+ "transitions": [
+  {
+   "action": "pause",
+   "label": "Pause",
+   "from": "ACTIVE",
+   "to": "PAUSED",
+   "roles": "@CARE",
+   "pre": {
+    "requireNote": "Why pause monitoring?"
+   }
+  },
+  {
+   "action": "resume",
+   "label": "Resume",
+   "from": "PAUSED",
+   "to": "ACTIVE",
+   "roles": "@CARE"
+  },
+  {
+   "action": "end",
+   "label": "End monitoring",
+   "from": [
+    "ACTIVE",
+    "PAUSED"
+   ],
+   "to": "ENDED",
+   "roles": "@CARE",
+   "pre": {
+    "requireNote": "Why end the programme?"
+   },
+   "ui": {
+    "danger": true
+   }
+  }
+ ]
+}

@@ -19,6 +19,7 @@ import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/s
 import { cn } from '@/lib/utils';
 import { addDays, addMonths, dayDate, daysBetween, formatDay, money, monthStart, part, shiftMonths, today as localToday, toDay, useIsMobile, weekStart, type Day, type ElBase, type ElForm } from './el-kit';
 import { api, errorMessage, type StayBooking, type StayDay, type StayDays } from './api';
+import { imageUrl } from './image';
 import { pathFor, SPEC } from './spec';
 import { t, tn } from './text';
 import { locale, useRun, type RunSpec, type ViewRow } from './view-hooks';
@@ -210,7 +211,7 @@ function Month({
                         >
                           {night.first || c === 0 || d === month ? (
                             <span className="absolute inset-y-0 start-0 z-10 flex min-w-0 items-center gap-1.5 ps-1 pe-2" style={{ width: `calc(${Math.min(night.left, 7 - c) * 100}% - 0.5rem)` }}>
-                              {night.image ? <img src={night.image} alt="" className="size-4.5 shrink-0 rounded-full object-cover" /> : null}
+                              {night.image ? <img src={imageUrl(night.image, 64)} alt="" className="size-4.5 shrink-0 rounded-full object-cover" /> : null}
                               <span className="truncate">{night.label}</span>
                             </span>
                           ) : null}

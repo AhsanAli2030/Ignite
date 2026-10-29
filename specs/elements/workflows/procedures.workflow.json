@@ -1,310 +1,85 @@
-{
-  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
-  "kind": "procedures",
-  "procedures": [
-    {
-      "name": "tryInputs",
-      "label": "Try the inputs",
-      "roles": "MEMBER",
-      "input": {
-        "adults": {
-          "type": "int",
-          "min": 1,
-          "max": 8
-        },
-        "children": {
-          "type": "int",
-          "min": 0,
-          "max": 8
-        },
-        "infants": {
-          "type": "int",
-          "min": 0,
-          "max": 4
-        },
-        "pets": {
-          "type": "int",
-          "min": 0,
-          "max": 3
-        },
-        "stars": {
-          "type": "int",
-          "min": 1,
-          "max": 5
-        },
-        "minPrice": {
-          "type": "money"
-        },
-        "maxPrice": {
-          "type": "money"
-        },
-        "day": {
-          "type": "date"
-        },
-        "checkIn": {
-          "type": "date"
-        },
-        "checkOut": {
-          "type": "date"
-        },
-        "city": {
-          "type": "string",
-          "max": 80
-        },
-        "latE6": {
-          "type": "int",
-          "min": -85000000,
-          "max": 85000000
-        },
-        "lngE6": {
-          "type": "int",
-          "min": -180000000,
-          "max": 180000000
-        }
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "procedures", "procedures": [
+  {
+    "name": "tryInputs",
+    "label": "Try the inputs",
+    "roles": "MEMBER",
+    "input": {"adults": {"type": "int", "min": 1, "max": 8}, "children": {"type": "int", "min": 0, "max": 8}, "infants": {"type": "int", "min": 0, "max": 4}, "pets": {"type": "int", "min": 0, "max": 3}, "stars": {"type": "int", "min": 1, "max": 5}, "minPrice": {"type": "money"}, "maxPrice": {"type": "money"}, "day": {"type": "date"}, "checkIn": {"type": "date"}, "checkOut": {"type": "date"}, "city": {"type": "string", "max": 80}, "latE6": {"type": "int", "min": -85000000, "max": 85000000}, "lngE6": {"type": "int", "min": -180000000, "max": 180000000}},
+    "steps": [
+      {"create": "Trial", "data": {
+        "member": "$actor.member.id",
+        "note": {"fmt": "{$input.adults} adults, {$input.stars} stars, {$input.city}"}
+      }}
+    ],
+    "returns": {"message": "Your values reached the server."}
+  },
+  {
+    "name": "book",
+    "label": "Book",
+    "subject": "Place",
+    "roles": "MEMBER",
+    "input": {"checkIn": {"type": "date", "required": true}, "checkOut": {"type": "date", "required": true}, "adults": {"type": "int", "min": 1, "max": 16, "required": true}, "children": {"type": "int", "min": 0, "max": 16}},
+    "steps": [
+      {
+        "stay": {"quote": {
+          "listing": "$row.id",
+          "checkIn": "$input.checkIn",
+          "checkOut": "$input.checkOut",
+          "guests": {"add": ["$input.adults", {"coalesce": ["$input.children", 0]}]}
+        }},
+        "as": "q"
       },
-      "steps": [
-        {
-          "create": "Trial",
-          "data": {
-            "member": "$actor.member.id",
-            "note": {
-              "fmt": "{$input.adults} adults, {$input.stars} stars, {$input.city}"
-            }
-          }
-        }
-      ],
-      "returns": {
-        "message": "Your values reached the server."
-      }
-    },
-    {
-      "name": "book",
-      "label": "Book",
-      "subject": "Place",
-      "roles": "MEMBER",
-      "input": {
-        "checkIn": {
-          "type": "date",
-          "required": true
-        },
-        "checkOut": {
-          "type": "date",
-          "required": true
-        },
-        "adults": {
-          "type": "int",
-          "min": 1,
-          "max": 16,
-          "required": true
-        },
-        "children": {
-          "type": "int",
-          "min": 0,
-          "max": 16
-        }
-      },
-      "steps": [
-        {
-          "stay": {
-            "quote": {
-              "listing": "$row.id",
-              "checkIn": "$input.checkIn",
-              "checkOut": "$input.checkOut",
-              "guests": {
-                "add": [
-                  "$input.adults",
-                  {
-                    "coalesce": [
-                      "$input.children",
-                      0
-                    ]
-                  }
-                ]
-              }
-            }
-          },
-          "as": "q"
-        },
-        {
-          "create": "Stay",
-          "as": "s",
-          "data": {
-            "place": "$row.id",
-            "member": "$actor.member.id",
-            "placeTitle": "$row.title",
-            "coverUrl": "$row.coverUrl",
-            "checkIn": "$input.checkIn",
-            "checkOut": "$input.checkOut",
-            "nights": "$q.nights",
-            "guests": "$q.guests",
-            "nightlyCents": "$q.nightlyCents",
-            "subtotalCents": "$q.subtotalCents",
-            "discountCents": "$q.discountCents",
-            "cleaningCents": "$q.cleaningCents",
-            "extraGuestCents": "$q.extraGuestCents",
-            "guestFeeCents": "$q.guestFeeCents",
-            "taxCents": "$q.taxCents",
-            "totalCents": "$q.totalCents",
-            "hostFeeCents": "$q.hostFeeCents",
-            "payoutCents": "$q.payoutCents"
-          }
-        },
-        {
-          "stay": {
-            "hold": {
-              "listing": "$row.id",
-              "checkIn": "$input.checkIn",
-              "checkOut": "$input.checkOut",
-              "booking": "$s.id"
-            }
-          }
-        }
-      ],
-      "returns": {
-        "number": "$s.number",
-        "message": {
-          "fmt": "Booked: {$s.number}, {$q.nights} nights."
-        }
-      }
-    },
-    {
-      "name": "blockNights",
-      "label": "Block nights",
-      "subject": "Place",
-      "roles": "ADMIN",
-      "input": {
-        "from": {
-          "type": "date",
-          "required": true
-        },
-        "to": {
-          "type": "date"
-        }
-      },
-      "steps": [
-        {
-          "stay": {
-            "block": {
-              "listing": "$row.id",
-              "from": "$input.from",
-              "to": "$input.to"
-            }
-          }
-        }
-      ]
-    },
-    {
-      "name": "openNights",
-      "label": "Open nights",
-      "subject": "Place",
-      "roles": "ADMIN",
-      "input": {
-        "from": {
-          "type": "date",
-          "required": true
-        },
-        "to": {
-          "type": "date"
-        }
-      },
-      "steps": [
-        {
-          "stay": {
-            "unblock": {
-              "listing": "$row.id",
-              "from": "$input.from",
-              "to": "$input.to"
-            }
-          }
-        }
-      ]
-    },
-    {
-      "name": "setNightlyPrice",
-      "label": "Set the nightly price",
-      "subject": "Place",
-      "roles": "ADMIN",
-      "input": {
-        "from": {
-          "type": "date",
-          "required": true
-        },
-        "to": {
-          "type": "date"
-        },
-        "price": {
-          "type": "money",
-          "required": true
-        }
-      },
-      "steps": [
-        {
-          "stay": {
-            "price": {
-              "listing": "$row.id",
-              "from": "$input.from",
-              "to": "$input.to",
-              "price": "$input.price"
-            }
-          }
-        }
-      ]
-    },
-    {
-      "name": "save",
-      "label": "Save",
-      "subject": "Place",
-      "roles": "MEMBER",
-      "pre": {
-        "notExists": [
-          {
-            "entity": "Save",
-            "where": {
-              "place": "$row.id",
-              "member": "$actor.member.id"
-            },
-            "message": "Already saved"
-          }
-        ]
-      },
-      "steps": [
-        {
-          "create": "Save",
-          "data": {
-            "member": "$actor.member.id",
-            "place": "$row.id"
-          }
-        }
-      ]
-    },
-    {
-      "name": "post",
-      "label": "Send",
-      "subject": "Thread",
-      "roles": "MEMBER",
-      "input": {
-        "body": {
-          "type": "text",
-          "required": true,
-          "max": 2000
-        }
-      },
-      "steps": [
-        {
-          "create": "Note",
-          "data": {
-            "thread": "$row.id",
-            "member": "$actor.member.id",
-            "sender": "MEMBER",
-            "body": "$input.body"
-          }
-        },
-        {
-          "set": {
-            "lastAt": "$now"
-          }
-        }
-      ]
-    }
-  ]
-}
+      {"create": "Stay", "as": "s", "data": {
+        "place": "$row.id",
+        "member": "$actor.member.id",
+        "placeTitle": "$row.title",
+        "coverUrl": "$row.coverUrl",
+        "checkIn": "$input.checkIn",
+        "checkOut": "$input.checkOut",
+        "nights": "$q.nights",
+        "guests": "$q.guests",
+        "nightlyCents": "$q.nightlyCents",
+        "subtotalCents": "$q.subtotalCents",
+        "discountCents": "$q.discountCents",
+        "cleaningCents": "$q.cleaningCents",
+        "extraGuestCents": "$q.extraGuestCents",
+        "guestFeeCents": "$q.guestFeeCents",
+        "taxCents": "$q.taxCents",
+        "totalCents": "$q.totalCents",
+        "hostFeeCents": "$q.hostFeeCents",
+        "payoutCents": "$q.payoutCents"
+      }},
+      {"stay": {
+        "hold": {"listing": "$row.id", "checkIn": "$input.checkIn", "checkOut": "$input.checkOut", "booking": "$s.id"}
+      }}
+    ],
+    "returns": {"number": "$s.number", "message": {"fmt": "Booked: {$s.number}, {$q.nights} nights."}}
+  },
+  {"name": "blockNights", "label": "Block nights", "subject": "Place", "roles": "ADMIN", "input": {"from": {"type": "date", "required": true}, "to": {"type": "date"}}, "steps": [
+    {"stay": {"block": {"listing": "$row.id", "from": "$input.from", "to": "$input.to"}}}
+  ]},
+  {"name": "openNights", "label": "Open nights", "subject": "Place", "roles": "ADMIN", "input": {"from": {"type": "date", "required": true}, "to": {"type": "date"}}, "steps": [
+    {"stay": {"unblock": {"listing": "$row.id", "from": "$input.from", "to": "$input.to"}}}
+  ]},
+  {"name": "setNightlyPrice", "label": "Set the nightly price", "subject": "Place", "roles": "ADMIN", "input": {"from": {"type": "date", "required": true}, "to": {"type": "date"}, "price": {"type": "money", "required": true}}, "steps": [
+    {"stay": {"price": {"listing": "$row.id", "from": "$input.from", "to": "$input.to", "price": "$input.price"}}}
+  ]},
+  {
+    "name": "save",
+    "label": "Save",
+    "subject": "Place",
+    "roles": "MEMBER",
+    "pre": {"notExists": [
+      {"entity": "Save", "where": {"place": "$row.id", "member": "$actor.member.id"}, "message": "Already saved"}
+    ]},
+    "steps": [{"create": "Save", "data": {"member": "$actor.member.id", "place": "$row.id"}}]
+  },
+  {"name": "post", "label": "Send", "subject": "Thread", "roles": "MEMBER", "input": {"body": {"type": "text", "required": true, "max": 2000}}, "steps": [
+    {"create": "Note", "data": {
+      "thread": "$row.id",
+      "member": "$actor.member.id",
+      "sender": "MEMBER",
+      "body": "$input.body"
+    }},
+    {"set": {"lastAt": "$now"}}
+  ]}
+]}

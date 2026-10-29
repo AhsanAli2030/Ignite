@@ -1,0 +1,160 @@
+{
+ "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+ "kind": "stateMachine",
+ "name": "rxFlow",
+ "label": "Prescription",
+ "subject": "Prescription",
+ "initial": "DRAFT",
+ "states": [
+  "DRAFT",
+  "SENT",
+  "DISCONTINUED",
+  "CANCELLED"
+ ],
+ "final": [
+  "DISCONTINUED",
+  "CANCELLED"
+ ],
+ "transitions": [
+  {
+   "action": "send",
+   "label": "Send to pharmacy",
+   "from": "DRAFT",
+   "to": "SENT",
+   "roles": "@CLINICIANS",
+   "pre": {
+    "where": [
+     {
+      "test": {
+       "any": [
+        {
+         "$row.provider.user": "$actor.id"
+        },
+        {
+         "$actor.role": "ADMIN"
+        }
+       ]
+      },
+      "message": "Only the prescriber can send it"
+     }
+    ],
+    "notExists": [
+     {
+      "entity": "Allergy",
+      "where": {
+       "patient": "$row.patient",
+       "status": "ACTIVE",
+       "kind": "DRUG",
+       "allergen": "$row.medicationName"
+      },
+      "message": "The patient has an active allergy to this medication"
+     }
+    ]
+   },
+   "effects": [
+    {
+     "set": {
+      "sentAt": "$now"
+     }
+    },
+    {
+     "find": "Medication",
+     "as": "med",
+     "where": {
+      "patient": "$row.patient",
+      "name": "$row.medicationName",
+      "status": "ACTIVE"
+     },
+     "require": false
+    },
+    {
+     "if": {
+      "$med.id": {
+       "isNull": true
+      }
+     },
+     "then": [
+      {
+       "create": "Medication",
+       "data": {
+        "patient": "$row.patient",
+        "name": "$row.medicationName",
+        "dose": "$row.strength",
+        "frequency": "$row.sig",
+        "route": {
+         "if": {
+          "$row.form": "CREAM"
+         },
+         "then": "TOPICAL",
+         "else": {
+          "if": {
+           "$row.form": "INHALER"
+          },
+          "then": "INHALED",
+          "else": {
+           "if": {
+            "$row.form": "INJECTION"
+           },
+           "then": "INJECTION",
+           "else": "ORAL"
+          }
+         }
+        },
+        "status": "ACTIVE",
+        "source": "PRESCRIBED",
+        "prescriber": {
+         "fmt": "{$row.provider.firstName} {$row.provider.lastName}"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "ui": {
+    "confirm": "Send this prescription to the pharmacy?"
+   }
+  },
+  {
+   "action": "discontinue",
+   "label": "Discontinue",
+   "from": "SENT",
+   "to": "DISCONTINUED",
+   "roles": "@CLINICIANS",
+   "pre": {
+    "requireNote": "Why stop it?"
+   },
+   "effects": [
+    {
+     "set": {
+      "stopReason": "$note"
+     }
+    },
+    {
+     "update": "Medication",
+     "where": {
+      "patient": "$row.patient",
+      "name": "$row.medicationName",
+      "status": "ACTIVE",
+      "source": "PRESCRIBED"
+     },
+     "set": {
+      "status": "STOPPED"
+     }
+    }
+   ],
+   "ui": {
+    "danger": true
+   }
+  },
+  {
+   "action": "cancel",
+   "label": "Delete draft",
+   "from": "DRAFT",
+   "to": "CANCELLED",
+   "roles": "@CLINICIANS",
+   "ui": {
+    "confirm": "Delete this draft prescription?"
+   }
+  }
+ ]
+}

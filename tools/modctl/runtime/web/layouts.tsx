@@ -17,6 +17,7 @@ import { useAuthStore } from '@/lib/stores';
 import { cn } from '@/lib/utils';
 import { ICONS } from '@/app-gen/icons';
 import { api } from './api';
+import { imageUrl } from './image';
 import { PaymentBadge, SOCIAL } from './brand-icons';
 import { useCartCount } from './cart';
 import { timeAgo } from './format';
@@ -60,7 +61,7 @@ export function Brand({ href = '/', inverted, className }: { href?: string; inve
     <Link href={href} className={cn('flex items-center gap-2.5 rounded-md font-semibold tracking-tight outline-none focus-visible:ring-2 focus-visible:ring-ring', className)}>
       {b.logoUrl ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={b.logoUrl} alt="" className="h-8 w-8 rounded-lg object-contain" />
+        <img src={imageUrl(b.logoUrl, 96)} alt="" className="h-8 w-8 rounded-lg object-contain" />
       ) : (
         <span
           className={cn(
@@ -581,6 +582,9 @@ export function Gate({ roles, children }: { roles: string[]; children: React.Rea
 
 type MenuBadge = { entity: string; states: string[] };
 
+/** "unread": the signed-in user's unread notifications; else the rows of an entity in some states. */
+type AnyBadge = MenuBadge | 'unread';
+
 const badgeQuery = (badge: MenuBadge | undefined, roles: string[]) => ({
   queryKey: ['summary', badge?.entity, { badge: true }],
   queryFn: () => api.summary(badge!.entity, {}),
@@ -590,16 +594,21 @@ const badgeQuery = (badge: MenuBadge | undefined, roles: string[]) => ({
 const badgeCount = (badge: MenuBadge | undefined, data: Awaited<ReturnType<typeof api.summary>> | undefined) =>
   badge && data ? badge.states.reduce((s, st) => s + (data.by?.state?.[st] ?? 0), 0) : 0;
 
-function useMenuBadge(badge: MenuBadge | undefined, roles: string[]) {
-  const q = useQuery(badgeQuery(badge, roles));
-  return badgeCount(badge, q.data);
+const unreadQuery = (on: boolean, roles: string[]) => ({ queryKey: ['unread'], queryFn: () => api.unreadCount(), enabled: on && roles.length > 0, refetchInterval: 30_000 });
+
+export function useMenuBadge(badge: AnyBadge | undefined, roles: string[]) {
+  const entity = badge === 'unread' ? undefined : badge;
+  const q = useQuery(badgeQuery(entity, roles));
+  const u = useQuery(unreadQuery(badge === 'unread', roles));
+  return badge === 'unread' ? (u.data?.count ?? 0) : badgeCount(entity, q.data);
 }
 
 /** The sum of a menu section's badges (the same cached queries as its entries). */
 function useSectionBadge(items: MenuSection['items'], roles: string[]) {
-  const badges = items.flatMap((i) => (i.badge ? [i.badge] : []));
+  const badges = items.flatMap((i) => (i.badge && i.badge !== 'unread' ? [i.badge] : []));
   const results = useQueries({ queries: badges.map((b) => badgeQuery(b, roles)) });
-  return badges.reduce((n, b, i) => n + badgeCount(b, results[i]?.data), 0);
+  const u = useQuery(unreadQuery(items.some((i) => i.badge === 'unread'), roles));
+  return badges.reduce((n, b, i) => n + badgeCount(b, results[i]?.data), 0) + (items.some((i) => i.badge === 'unread') ? (u.data?.count ?? 0) : 0);
 }
 
 function MenuEntry({ item, roles, active, onNavigate }: { item: MenuSection['items'][number]; roles: string[]; active: boolean; onNavigate?: () => void }) {
@@ -624,7 +633,7 @@ function MenuEntry({ item, roles, active, onNavigate }: { item: MenuSection['ite
 }
 
 /** The menu sections the signed-in roles may see, and the active entry's href. */
-function useMenu(sections: MenuSection[]) {
+export function useMenu(sections: MenuSection[]) {
   const roles = useRoles();
   const pathname = usePathname();
   const visible = sections

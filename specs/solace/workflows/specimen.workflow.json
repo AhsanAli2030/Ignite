@@ -1,0 +1,112 @@
+{
+ "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+ "kind": "stateMachine",
+ "name": "specimenFlow",
+ "label": "Specimen",
+ "subject": "Specimen",
+ "initial": "COLLECTED",
+ "states": [
+  "COLLECTED",
+  "RECEIVED",
+  "REJECTED",
+  "ENTERED_IN_ERROR"
+ ],
+ "final": [
+  "REJECTED",
+  "ENTERED_IN_ERROR"
+ ],
+ "transitions": [
+  {
+   "action": "receive",
+   "label": "Mark received",
+   "from": "COLLECTED",
+   "to": "RECEIVED",
+   "roles": "@LAB",
+   "effects": [
+    {
+     "set": {
+      "receivedAt": "$now"
+     }
+    }
+   ]
+  },
+  {
+   "action": "reject",
+   "label": "Reject",
+   "from": [
+    "COLLECTED",
+    "RECEIVED"
+   ],
+   "to": "REJECTED",
+   "roles": "@LAB",
+   "pre": {
+    "requireNote": "Why is the specimen unusable? (haemolysed, unlabelled, too little…)",
+    "notExists": [
+     {
+      "entity": "ResultValue",
+      "where": {
+       "order": "$row.order"
+      },
+      "message": "A result is already recorded on this specimen's order"
+     }
+    ]
+   },
+   "effects": [
+    {
+     "set": {
+      "rejectReason": "$note"
+     }
+    },
+    {
+     "transition": {
+      "workflow": "orderFlow",
+      "action": "recollect",
+      "target": "$row.order",
+      "when": [
+       "COLLECTED"
+      ]
+     }
+    },
+    {
+     "notify": {
+      "to": {
+       "roles": [
+        "NURSE"
+       ]
+      },
+      "title": "Recollect needed: specimen {accession} was rejected",
+      "link": "specimen"
+     }
+    }
+   ],
+   "ui": {
+    "danger": true
+   }
+  },
+  {
+   "action": "voidEntry",
+   "label": "Entered in error",
+   "from": "COLLECTED",
+   "to": "ENTERED_IN_ERROR",
+   "roles": "@LAB",
+   "pre": {
+    "requireNote": "What was wrong?"
+   },
+   "effects": [
+    {
+     "transition": {
+      "workflow": "orderFlow",
+      "action": "recollect",
+      "target": "$row.order",
+      "when": [
+       "COLLECTED"
+      ]
+     }
+    }
+   ],
+   "ui": {
+    "danger": true
+   }
+  }
+ ]
+}

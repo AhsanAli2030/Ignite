@@ -6,12 +6,14 @@
   "principal": "Member",
   "userField": "user",
   "email": "email",
-  "password": { "minLength": 8 },
-  "fields": {
-    "firstName": { "required": true, "max": 60, "user": "firstName" },
-    "lastName": { "required": true, "max": 60, "user": "lastName" },
-    "phone": { "max": 30 },
-    "goal": {}
-  },
-  "after": [{ "notify": { "to": "$user.id", "title": "Welcome to VOLT, {$principal.firstName}", "body": "Pick a plan and book your first class.", "link": "/me" } }]
+  "password": {"minLength": 8},
+  "fields": {"firstName": {"required": true, "max": 60, "user": "firstName"}, "lastName": {"required": true, "max": 60, "user": "lastName"}, "phone": {"max": 30}, "goal": {}},
+  "after": [
+    {"notify": {
+      "to": "$user.id",
+      "title": "Welcome to VOLT, {$principal.firstName}",
+      "body": "Pick a plan and book your first class.",
+      "link": "/me"
+    }}
+  ]
 }

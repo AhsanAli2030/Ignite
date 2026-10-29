@@ -1,25 +1,15 @@
-{
-  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
-  "kind": "fragments",
-  "fragments": {
-    "takeSeat": [
-      { "adjust": "ClassSession", "id": "$row.session", "field": "spotsLeft", "by": -1, "min": 0, "message": "That class just filled up" },
-      {
-        "if": { "$row.membership.unlimited": false },
-        "then": [
-          { "adjust": "Membership", "id": "$row.membership", "field": "creditsLeft", "by": -1, "min": 0, "message": "No class credits left" },
-          { "set": { "creditUsed": true } }
-        ]
-      }
-    ],
-    "refundCredit": [
-      {
-        "if": { "$row.creditUsed": true },
-        "then": [
-          { "adjust": "Membership", "id": "$row.membership", "field": "creditsLeft", "by": 1 },
-          { "set": { "creditUsed": false } }
-        ]
-      }
-    ]
-  }
-}
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "fragments", "fragments": {
+  "takeSeat": [
+    {"adjust": "ClassSession", "id": "$row.session", "field": "spotsLeft", "by": -1, "min": 0, "message": "That class just filled up"},
+    {"if": {"$row.membership.unlimited": false}, "then": [
+      {"adjust": "Membership", "id": "$row.membership", "field": "creditsLeft", "by": -1, "min": 0, "message": "No class credits left"},
+      {"set": {"creditUsed": true}}
+    ]}
+  ],
+  "refundCredit": [
+    {"if": {"$row.creditUsed": true}, "then": [
+      {"adjust": "Membership", "id": "$row.membership", "field": "creditsLeft", "by": 1},
+      {"set": {"creditUsed": false}}
+    ]}
+  ]
+}}

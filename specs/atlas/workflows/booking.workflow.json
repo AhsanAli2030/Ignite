@@ -5,212 +5,92 @@
   "label": "Booking",
   "subject": "Booking",
   "initial": "DEPOSIT_PAID",
-  "states": [
-    "DEPOSIT_PAID",
-    "PAID_IN_FULL",
-    "TRAVELLED",
-    "FORFEITED",
-    "CANCELLED",
-    "REFUNDED"
-  ],
-  "final": [
-    "TRAVELLED",
-    "FORFEITED",
-    "CANCELLED",
-    "REFUNDED"
-  ],
+  "states": ["DEPOSIT_PAID", "PAID_IN_FULL", "TRAVELLED", "FORFEITED", "CANCELLED", "REFUNDED"],
+  "final": ["TRAVELLED", "FORFEITED", "CANCELLED", "REFUNDED"],
   "transitions": [
-    {
-      "action": "settle",
-      "label": "Paid in full",
-      "from": "DEPOSIT_PAID",
-      "to": "PAID_IN_FULL",
-      "roles": "system",
-      "effects": [
-        {
-          "notify": {
-            "to": "$row.traveller.user",
-            "title": "Paid in full: {tripTitle}",
-            "body": "The seats are yours. Your guide, {guideName}, meets the group in {gatewayCity} on {date:startsAt}.",
-            "link": "/my"
-          }
-        }
-      ]
-    },
-    {
-      "action": "forfeit",
-      "label": "Release the seats",
-      "from": "DEPOSIT_PAID",
-      "to": "FORFEITED",
-      "roles": "system",
-      "timeout": {
-        "after": "PT0S",
-        "since": "balanceDueAt"
-      },
-      "effects": [
-        {
-          "use": "recountSeats"
-        },
-        {
-          "notify": {
-            "to": "$row.traveller.user",
-            "title": "Your seats on {tripTitle} were released",
-            "body": "The balance wasn't paid by {date:balanceDueAt}, so the seats went back on sale. The {money:depositCents} deposit is non-refundable.",
-            "link": "/my"
-          }
-        },
-        {
-          "notify": {
-            "to": {
-              "roles": [
-                "OPS"
-              ]
-            },
-            "title": "Seats released: {reference}",
-            "body": "{leadName} didn't pay the balance for {tripTitle}, {date:startsAt}. {travellers} seat(s) are back on sale.",
-            "link": "/ops"
-          }
-        }
-      ]
-    },
+    {"action": "settle", "label": "Paid in full", "from": "DEPOSIT_PAID", "to": "PAID_IN_FULL", "roles": "system", "effects": [
+      {"notify": {
+        "to": "$row.traveller.user",
+        "title": "Paid in full: {tripTitle}",
+        "body": "The seats are yours. Your guide, {guideName}, meets the group in {gatewayCity} on {date:startsAt}.",
+        "link": "/my"
+      }}
+    ]},
+    {"action": "forfeit", "label": "Release the seats", "from": "DEPOSIT_PAID", "to": "FORFEITED", "roles": "system", "timeout": {"after": "PT0S", "since": "balanceDueAt"}, "effects": [
+      {"use": "recountSeats"},
+      {"notify": {
+        "to": "$row.traveller.user",
+        "title": "Your seats on {tripTitle} were released",
+        "body": "The balance wasn't paid by {date:balanceDueAt}, so the seats went back on sale. The {money:depositCents} deposit is non-refundable.",
+        "link": "/my"
+      }},
+      {"notify": {
+        "to": {"roles": ["OPS"]},
+        "title": "Seats released: {reference}",
+        "body": "{leadName} didn't pay the balance for {tripTitle}, {date:startsAt}. {travellers} seat(s) are back on sale.",
+        "link": "/ops"
+      }}
+    ]},
     {
       "action": "cancel",
       "label": "Cancel booking",
-      "from": [
-        "DEPOSIT_PAID",
-        "PAID_IN_FULL"
-      ],
+      "from": ["DEPOSIT_PAID", "PAID_IN_FULL"],
       "to": "CANCELLED",
       "roles": "TRAVELLER|@DESK",
-      "pre": {
-        "within": [
-          {
-            "since": "$row.startsAt",
-            "for": "PT0S",
-            "message": "This trip has already left"
-          }
-        ]
-      },
-      "ui": {
-        "danger": true,
-        "confirm": "Cancel booking {reference}? The seats go back on sale and the {money:depositCents} deposit is non-refundable. Any balance you paid comes back to your card.",
-        "successToast": "Booking cancelled. The seats are back on sale; the deposit is non-refundable."
-      },
+      "pre": {"within": [{"since": "$row.startsAt", "for": "PT0S", "message": "This trip has already left"}]},
+      "ui": {"danger": true, "confirm": "Cancel booking {reference}? The seats go back on sale and the {money:depositCents} deposit is non-refundable. Any balance you paid comes back to your card.", "successToast": "Booking cancelled. The seats are back on sale; the deposit is non-refundable."},
       "effects": [
+        {"set": {"cancelledAt": "$now", "refundCents": {"sub": ["$row.paidCents", "$row.depositCents"]}}},
+        {"use": "recountSeats"},
         {
-          "set": {
-            "cancelledAt": "$now",
-            "refundCents": {
-              "sub": [
-                "$row.paidCents",
-                "$row.depositCents"
-              ]
-            }
-          }
-        },
-        {
-          "use": "recountSeats"
-        },
-        {
-          "if": {
-            "$row.paidCents": {
-              "gt": "$row.depositCents"
-            }
-          },
+          "if": {"$row.paidCents": {"gt": "$row.depositCents"}},
           "then": [
-            {
-              "notify": {
-                "to": "$row.traveller.user",
-                "title": "Booking {reference} cancelled",
-                "body": "Your seats on {tripTitle} are back on sale. The {money:depositCents} deposit is non-refundable; the rest of what you paid is on its way back to your card.",
-                "link": "/my"
-              }
-            }
+            {"notify": {
+              "to": "$row.traveller.user",
+              "title": "Booking {reference} cancelled",
+              "body": "Your seats on {tripTitle} are back on sale. The {money:depositCents} deposit is non-refundable; the rest of what you paid is on its way back to your card.",
+              "link": "/my"
+            }}
           ],
           "else": [
-            {
-              "notify": {
-                "to": "$row.traveller.user",
-                "title": "Booking {reference} cancelled",
-                "body": "Your seats on {tripTitle} are back on sale. The {money:depositCents} deposit is non-refundable.",
-                "link": "/my"
-              }
-            }
+            {"notify": {
+              "to": "$row.traveller.user",
+              "title": "Booking {reference} cancelled",
+              "body": "Your seats on {tripTitle} are back on sale. The {money:depositCents} deposit is non-refundable.",
+              "link": "/my"
+            }}
           ]
         },
-        {
-          "notify": {
-            "to": {
-              "roles": [
-                "OPS"
-              ]
-            },
-            "title": "{reference} cancelled by the traveller",
-            "body": "{leadName} gave back {travellers} seat(s) on {tripTitle}, {date:startsAt}.",
-            "link": "/ops"
-          }
-        }
+        {"notify": {
+          "to": {"roles": ["OPS"]},
+          "title": "{reference} cancelled by the traveller",
+          "body": "{leadName} gave back {travellers} seat(s) on {tripTitle}, {date:startsAt}.",
+          "link": "/ops"
+        }}
       ]
     },
-    {
-      "action": "departureCancelled",
-      "label": "Departure cancelled",
-      "from": [
-        "DEPOSIT_PAID",
-        "PAID_IN_FULL"
-      ],
-      "to": "REFUNDED",
-      "roles": "system",
-      "effects": [
-        {
-          "set": {
-            "cancelledAt": "$now",
-            "refundCents": "$row.paidCents"
-          }
-        },
-        {
-          "notify": {
-            "to": "$row.traveller.user",
-            "title": "{tripTitle} on {date:startsAt} is cancelled",
-            "body": "We're sorry. {$note} Everything you paid, {money:paidCents}, is being refunded to your card.",
-            "link": "/my"
-          }
-        }
-      ]
-    },
-    {
-      "action": "travelled",
-      "label": "Travelled",
-      "from": "PAID_IN_FULL",
-      "to": "TRAVELLED",
-      "roles": "system",
-      "effects": [
-        {
-          "aggregate": {
-            "entity": "Traveller",
-            "id": "$row.traveller",
-            "set": {
-              "tripsCompleted": {
-                "fn": "count",
-                "of": "Booking",
-                "via": "traveller",
-                "where": {
-                  "state": "TRAVELLED"
-                }
-              }
-            }
-          }
-        },
-        {
-          "notify": {
-            "to": "$row.traveller.user",
-            "title": "Welcome home from {destinationName}",
-            "body": "A new stamp is in your passport. Thank you for travelling with ATLAS.",
-            "link": "/my/passport"
-          }
-        }
-      ]
-    }
+    {"action": "departureCancelled", "label": "Departure cancelled", "from": ["DEPOSIT_PAID", "PAID_IN_FULL"], "to": "REFUNDED", "roles": "system", "effects": [
+      {"set": {"cancelledAt": "$now", "refundCents": "$row.paidCents"}},
+      {"notify": {
+        "to": "$row.traveller.user",
+        "title": "{tripTitle} on {date:startsAt} is cancelled",
+        "body": "We're sorry. {$note} Everything you paid, {money:paidCents}, is being refunded to your card.",
+        "link": "/my"
+      }}
+    ]},
+    {"action": "travelled", "label": "Travelled", "from": "PAID_IN_FULL", "to": "TRAVELLED", "roles": "system", "effects": [
+      {"aggregate": {
+        "entity": "Traveller",
+        "id": "$row.traveller",
+        "set": {"tripsCompleted": {"fn": "count", "of": "Booking", "via": "traveller", "where": {"state": "TRAVELLED"}}}
+      }},
+      {"notify": {
+        "to": "$row.traveller.user",
+        "title": "Welcome home from {destinationName}",
+        "body": "A new stamp is in your passport. Thank you for travelling with ATLAS.",
+        "link": "/my/passport"
+      }}
+    ]}
   ],
   "procedures": [
     {
@@ -218,63 +98,26 @@
       "label": "Pay the balance",
       "subject": "Booking",
       "roles": "TRAVELLER",
-      "when": [
-        "DEPOSIT_PAID"
-      ],
-      "input": {
-        "card": {
-          "type": "card",
-          "label": "Card"
-        }
-      },
-      "pre": {
-        "within": [
-          {
-            "since": "$row.startsAt",
-            "for": "PT0S",
-            "message": "This trip has already left"
-          }
-        ]
-      },
+      "when": ["DEPOSIT_PAID"],
+      "input": {"card": {"type": "card", "label": "Card"}},
+      "pre": {"within": [{"since": "$row.startsAt", "for": "PT0S", "message": "This trip has already left"}]},
       "steps": [
-        {
-          "charge": {
-            "amount": "$row.balanceCents",
-            "card": "$input.card",
-            "reference": "$row.reference",
-            "onSuccess": [
-              {
-                "set": {
-                  "paidCents": "$row.totalCents",
-                  "balancePaidAt": "$now",
-                  "balanceRef": "$charge.reference"
-                }
-              },
-              {
-                "transition": {
-                  "workflow": "bookingFlow",
-                  "action": "settle",
-                  "target": "$row.id",
-                  "require": true
-                }
-              }
-            ],
-            "onFailure": []
-          }
-        }
+        {"charge": {
+          "amount": "$row.balanceCents",
+          "card": "$input.card",
+          "reference": "$row.reference",
+          "onSuccess": [
+            {"set": {"paidCents": "$row.totalCents", "balancePaidAt": "$now", "balanceRef": "$charge.reference"}},
+            {"transition": {"workflow": "bookingFlow", "action": "settle", "target": "$row.id", "require": true}}
+          ],
+          "onFailure": []
+        }}
       ],
-      "returns": {
-        "approved": "$charge.approved",
-        "message": {
-          "if": {
-            "$charge.approved": true
-          },
-          "then": {
-            "fmt": "Paid in full: {money:$row.totalCents} for {$row.tripTitle}. See you in {$row.gatewayCity}."
-          },
-          "else": "$charge.message"
-        }
-      }
+      "returns": {"approved": "$charge.approved", "message": {
+        "if": {"$charge.approved": true},
+        "then": {"fmt": "Paid in full: {money:$row.totalCents} for {$row.tripTitle}. See you in {$row.gatewayCity}."},
+        "else": "$charge.message"
+      }}
     }
   ]
 }

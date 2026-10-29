@@ -18,6 +18,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import { numOf, part, type ElBase, type ElForm } from './el-kit';
+import { imageUrl } from './image';
 import { t, tn } from './text';
 import { useViewList, type ViewQuery, type ViewRow } from './view-hooks';
 
@@ -392,7 +393,7 @@ export function ElMap({
           {(() => {
             const inner = (
               <>
-                {image?.(chosen.row) ? <img src={String(image(chosen.row))} alt="" className="aspect-[16/10] w-full object-cover" /> : null}
+                {image?.(chosen.row) ? <img src={imageUrl(String(image(chosen.row)), 640)} alt="" className="aspect-[16/10] w-full object-cover" /> : null}
                 <div className="grid gap-0.5 p-3">
                   {title ? <p className="truncate text-sm font-semibold text-foreground">{title(chosen.row)}</p> : null}
                   {subtitle ? <p className="truncate text-sm text-muted-foreground">{subtitle(chosen.row)}</p> : null}

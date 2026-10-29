@@ -1,173 +1,50 @@
-{
-  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
-  "kind": "stateMachine",
-  "name": "hostReviewFlow",
-  "label": "Review of a guest",
-  "subject": "HostReview",
-  "initial": "PENDING",
-  "states": [
-    "PENDING",
-    "SUBMITTED",
-    "PUBLISHED",
-    "EXPIRED"
-  ],
-  "final": [
-    "PUBLISHED",
-    "EXPIRED"
-  ],
-  "transitions": [
-    {
-      "action": "submit",
-      "label": "Submit review",
-      "from": "PENDING",
-      "to": "SUBMITTED",
-      "roles": "HOST|system",
-      "input": {
-        "rating": {
-          "type": "int",
-          "required": true,
-          "min": 1,
-          "max": 5
-        },
-        "cleanliness": {
-          "type": "int",
-          "required": true,
-          "min": 1,
-          "max": 5
-        },
-        "communication": {
-          "type": "int",
-          "required": true,
-          "min": 1,
-          "max": 5
-        },
-        "houseRules": {
-          "type": "int",
-          "required": true,
-          "min": 1,
-          "max": 5
-        },
-        "body": {
-          "type": "text",
-          "required": true,
-          "min": 20,
-          "max": 2000
-        }
-      },
-      "effects": [
-        {
-          "set": {
-            "rating": "$input.rating",
-            "cleanliness": "$input.cleanliness",
-            "communication": "$input.communication",
-            "houseRules": "$input.houseRules",
-            "body": "$input.body",
-            "submittedAt": "$now"
-          }
-        },
-        {
-          "find": "GuestReview",
-          "where": {
-            "reservation": "$row.reservation",
-            "state": [
-              "SUBMITTED"
-            ]
-          },
-          "as": "other",
-          "require": false
-        },
-        {
-          "if": {
-            "$other.id": {
-              "isNull": false
-            }
-          },
-          "then": [
-            {
-              "transition": {
-                "workflow": "hostReviewFlow",
-                "action": "publish",
-                "target": "$row.id"
-              }
-            },
-            {
-              "transition": {
-                "workflow": "guestReviewFlow",
-                "action": "publish",
-                "target": "$other.id"
-              }
-            }
-          ],
-          "else": [
-            {
-              "notify": {
-                "to": "$row.guest.user",
-                "title": "{hostName} reviewed your stay",
-                "body": "Review {listingTitle} to read it. Both reviews are published together.",
-                "link": "/trips"
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "action": "publish",
-      "label": "Publish",
-      "from": "SUBMITTED",
-      "to": "PUBLISHED",
-      "roles": "system",
-      "timeout": {
-        "after": "PT0S",
-        "since": "closesAt"
-      },
-      "effects": [
-        {
-          "set": {
-            "publishedAt": "$now"
-          }
-        },
-        {
-          "aggregate": {
-            "entity": "Guest",
-            "id": "$row.guest",
-            "set": {
-              "ratingX100": {
-                "fn": "avg",
-                "of": "HostReview.rating",
-                "via": "guest",
-                "where": {
-                  "state": [
-                    "PUBLISHED"
-                  ]
-                },
-                "scale": 100
-              },
-              "reviewCount": {
-                "fn": "count",
-                "of": "HostReview",
-                "via": "guest",
-                "where": {
-                  "state": [
-                    "PUBLISHED"
-                  ]
-                }
-              }
-            }
-          }
-        }
-      ]
-    },
-    {
-      "action": "expire",
-      "label": "Window closed",
-      "from": "PENDING",
-      "to": "EXPIRED",
-      "roles": "system",
-      "timeout": {
-        "after": "PT0S",
-        "since": "closesAt"
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "stateMachine", "name": "hostReviewFlow", "label": "Review of a guest", "subject": "HostReview", "initial": "PENDING", "states": ["PENDING", "SUBMITTED", "PUBLISHED", "EXPIRED"], "final": ["PUBLISHED", "EXPIRED"], "transitions": [
+  {
+    "action": "submit",
+    "label": "Submit review",
+    "from": "PENDING",
+    "to": "SUBMITTED",
+    "roles": "HOST|system",
+    "input": {"rating": {"type": "int", "required": true, "min": 1, "max": 5}, "cleanliness": {"type": "int", "required": true, "min": 1, "max": 5}, "communication": {"type": "int", "required": true, "min": 1, "max": 5}, "houseRules": {"type": "int", "required": true, "min": 1, "max": 5}, "body": {"type": "text", "required": true, "min": 20, "max": 2000}},
+    "effects": [
+      {"set": {
+        "rating": "$input.rating",
+        "cleanliness": "$input.cleanliness",
+        "communication": "$input.communication",
+        "houseRules": "$input.houseRules",
+        "body": "$input.body",
+        "submittedAt": "$now"
+      }},
+      {"find": "GuestReview", "where": {"reservation": "$row.reservation", "state": ["SUBMITTED"]}, "as": "other", "require": false},
+      {
+        "if": {"$other.id": {"isNull": false}},
+        "then": [
+          {"transition": {"workflow": "hostReviewFlow", "action": "publish", "target": "$row.id"}},
+          {"transition": {"workflow": "guestReviewFlow", "action": "publish", "target": "$other.id"}}
+        ],
+        "else": [
+          {"notify": {
+            "to": "$row.guest.user",
+            "title": "{hostName} reviewed your stay",
+            "body": "Review {listingTitle} to read it. Both reviews are published together.",
+            "link": "/trips"
+          }}
+        ]
       }
-    }
-  ]
-}
+    ]
+  },
+  {"action": "publish", "label": "Publish", "from": "SUBMITTED", "to": "PUBLISHED", "roles": "system", "timeout": {"after": "PT0S", "since": "closesAt"}, "effects": [
+    {"set": {"publishedAt": "$now"}},
+    {"aggregate": {
+      "entity": "Guest",
+      "id": "$row.guest",
+      "set": {"ratingX100": {"fn": "avg", "of": "HostReview.rating", "via": "guest", "where": {"state": ["PUBLISHED"]}, "scale": 100}, "reviewCount": {
+        "fn": "count",
+        "of": "HostReview",
+        "via": "guest",
+        "where": {"state": ["PUBLISHED"]}
+      }}
+    }}
+  ]},
+  {"action": "expire", "label": "Window closed", "from": "PENDING", "to": "EXPIRED", "roles": "system", "timeout": {"after": "PT0S", "since": "closesAt"}}
+]}

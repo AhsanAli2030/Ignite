@@ -595,6 +595,76 @@ const CHECKS: Check[] = [
     },
   },
   {
+    el: 'featureList',
+    async run(p) {
+      await open(p, '/structure');
+      const more = p.locator('[data-el="facts"][data-part="more"]').first();
+      must(await more.count(), 'a "Show all" button');
+      await more.focus();
+      await p.keyboard.press('Enter');
+      await until(p, () => p.locator('[role="dialog"]').first().isVisible(), 'Enter opens the full list');
+      await until(p, () => focusIn(p, '[role="dialog"]'), 'the dialog takes focus');
+      must((await p.locator('[role="dialog"] li').count()) >= 3, 'the dialog lists every feature');
+      await p.keyboard.press('Escape');
+      await until(p, async () => !(await p.locator('[role="dialog"]').count()), 'Esc closes it');
+      await until(p, () => focused(more), 'focus goes back to "Show all"');
+    },
+  },
+  {
+    el: 'siteHeader',
+    as: MEMBER,
+    async run(p, note) {
+      await open(p, '/structure');
+      const account = p.locator('[data-el="siteHeader"][data-part="account"]');
+      await account.focus();
+      await p.keyboard.press('Enter');
+      await until(p, () => p.locator('[role="menu"]').first().isVisible(), 'Enter opens the account menu');
+      await p.keyboard.press('ArrowDown');
+      await until(p, () => focusIn(p, '[role="menu"]'), 'arrow keys move into the menu');
+      await p.keyboard.press('Escape');
+      await until(p, async () => !(await p.locator('[role="menu"]').count()), 'Esc closes the account menu');
+      await until(p, () => focused(account), 'focus goes back to the account button');
+      // on a phone the links move into a drawer
+      await p.setViewportSize({ width: 390, height: 844 });
+      await open(p, '/structure');
+      const button = p.locator('[data-el="siteHeader"][data-part="drawerButton"]');
+      await until(p, () => button.isVisible(), 'a menu button on phones');
+      await button.focus();
+      await p.keyboard.press('Enter');
+      await until(p, () => p.locator('[role="dialog"]').first().isVisible(), 'Enter opens the drawer');
+      await until(p, () => focusIn(p, '[role="dialog"]'), 'the drawer takes focus');
+      const links = await p.locator('[role="dialog"] [data-part="drawerLink"]').count();
+      must(links >= 5, 'the drawer holds the links');
+      await p.keyboard.press('Escape');
+      await until(p, async () => !(await p.locator('[role="dialog"]').count()), 'Esc closes the drawer');
+      await until(p, () => focused(button), 'focus goes back to the menu button');
+      note(`${links} links in the drawer`);
+    },
+  },
+  {
+    el: 'card',
+    async run(p) {
+      await open(p, '/structure');
+      const card = p.locator('[data-el="card"][data-part="root"]').filter({ has: p.locator('[data-part="overlay"]') }).first();
+      const link = card.locator('h3 a');
+      await link.focus();
+      must(await focused(link), "the card's title is its link");
+      await p.keyboard.press('Tab');
+      await until(p, () => focusIn(p, '[data-el="card"] [data-part="overlay"]'), 'Tab reaches the control on the photo');
+    },
+  },
+  {
+    el: 'dataTable',
+    async run(p) {
+      await open(p, '/structure');
+      const rows = p.locator('[data-el="dataTable"] table a');
+      must((await rows.count()) >= 3, 'a link per row');
+      await rows.first().focus();
+      await p.keyboard.press('Tab');
+      await until(p, () => focused(rows.nth(1)), 'Tab moves to the next row');
+    },
+  },
+  {
     el: 'chart',
     as: STUDIO,
     async run(p) {
@@ -714,6 +784,8 @@ try {
       { path: '/' },
       { path: '/display' },
       { path: '/navigation' },
+      { path: '/structure' },
+      { path: '/sign-in' },
       { path: '/inputs' },
       { path: '/inputs', as: MEMBER },
       { path: '/places' },

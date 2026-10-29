@@ -209,6 +209,7 @@ export interface NavLink {
   label: string;
   page: string;
   query?: Record<string, string>;
+  icon?: string;
 }
 
 export interface MenuItem {
@@ -217,7 +218,8 @@ export interface MenuItem {
   href?: string;
   icon?: string;
   roles?: string[];
-  badge?: { entity: string; states: string[] };
+  /** a count beside it: rows of an entity in some states, or "unread" notifications */
+  badge?: { entity: string; states: string[] } | 'unread';
 }
 
 export interface MenuSection {

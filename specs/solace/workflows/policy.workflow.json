@@ -1,0 +1,128 @@
+{
+ "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+ "kind": "stateMachine",
+ "name": "policyFlow",
+ "label": "Insurance coverage",
+ "subject": "InsurancePolicy",
+ "initial": "ACTIVE",
+ "states": [
+  "ACTIVE",
+  "CANCELLED",
+  "ENTERED_IN_ERROR"
+ ],
+ "final": [
+  "CANCELLED",
+  "ENTERED_IN_ERROR"
+ ],
+ "transitions": [
+  {
+   "action": "cancel",
+   "label": "Cancel coverage",
+   "from": "ACTIVE",
+   "to": "CANCELLED",
+   "roles": "@MONEY",
+   "pre": {
+    "requireNote": "Why is this coverage ending?"
+   },
+   "ui": {
+    "danger": true
+   }
+  },
+  {
+   "action": "markEnteredInError",
+   "label": "Entered in error",
+   "from": "ACTIVE",
+   "to": "ENTERED_IN_ERROR",
+   "roles": "@MONEY",
+   "pre": {
+    "requireNote": "What was wrong?"
+   },
+   "ui": {
+    "danger": true
+   }
+  }
+ ],
+ "procedures": [
+  {
+   "name": "checkEligibility",
+   "label": "Check eligibility",
+   "subject": "InsurancePolicy",
+   "roles": "@MONEY|@CARE",
+   "when": [
+    "ACTIVE"
+   ],
+   "steps": [
+    {
+     "find": "Payer",
+     "id": "$row.payer",
+     "as": "py",
+     "require": true
+    },
+    {
+     "set": {
+      "eligibility": {
+       "if": {
+        "$py.eligibilityEnabled": false
+       },
+       "then": "ERROR",
+       "else": {
+        "if": {
+         "all": [
+          {
+           "$row.effectiveTo": {
+            "isNull": false
+           }
+          },
+          {
+           "$row.effectiveTo": {
+            "lt": "$now"
+           }
+          }
+         ]
+        },
+        "then": "INACTIVE",
+        "else": "ACTIVE"
+       }
+      },
+      "eligibilityCheckedAt": "$now",
+      "eligibilityNote": {
+       "if": {
+        "$py.eligibilityEnabled": false
+       },
+       "then": "This payer does not answer electronic eligibility checks",
+       "else": {
+        "if": {
+         "all": [
+          {
+           "$row.effectiveTo": {
+            "isNull": false
+           }
+          },
+          {
+           "$row.effectiveTo": {
+            "lt": "$now"
+           }
+          }
+         ]
+        },
+        "then": "Coverage ended",
+        "else": "Coverage active"
+       }
+      }
+     }
+    },
+    {
+     "find": "InsurancePolicy",
+     "id": "$row.id",
+     "as": "pol",
+     "require": true
+    }
+   ],
+   "returns": {
+    "message": {
+     "fmt": "Eligibility: {$pol.eligibilityNote}"
+    }
+   }
+  }
+ ]
+}

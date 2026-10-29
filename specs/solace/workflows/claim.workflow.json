@@ -1,0 +1,155 @@
+{
+ "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+ "kind": "stateMachine",
+ "name": "claimFlow",
+ "label": "Insurance claim",
+ "subject": "Claim",
+ "initial": "DRAFT",
+ "states": [
+  "DRAFT",
+  "SUBMITTED",
+  "ACCEPTED",
+  "PAID",
+  "DENIED",
+  "VOID"
+ ],
+ "final": [
+  "PAID",
+  "VOID"
+ ],
+ "transitions": [
+  {
+   "action": "submit",
+   "label": "Submit to payer",
+   "from": "DRAFT",
+   "to": "SUBMITTED",
+   "roles": "@BILLERS",
+   "effects": [
+    {
+     "set": {
+      "submittedAt": "$now"
+     }
+    }
+   ]
+  },
+  {
+   "action": "accept",
+   "label": "Accepted by payer",
+   "from": "SUBMITTED",
+   "to": "ACCEPTED",
+   "roles": "@BILLERS"
+  },
+  {
+   "action": "settle",
+   "label": "Record payer payment",
+   "from": [
+    "SUBMITTED",
+    "ACCEPTED"
+   ],
+   "to": "PAID",
+   "roles": "@BILLERS",
+   "input": {
+    "paidCents": {
+     "type": "money",
+     "required": true,
+     "min": 0,
+     "label": "Amount paid by the payer"
+    }
+   },
+   "effects": [
+    {
+     "set": {
+      "paidCents": "$input.paidCents",
+      "paidAt": "$now"
+     }
+    },
+    {
+     "update": "Encounter",
+     "where": {
+      "id": "$row.encounter"
+     },
+     "set": {
+      "claimStatus": "PAID"
+     }
+    }
+   ]
+  },
+  {
+   "action": "deny",
+   "label": "Denied",
+   "from": [
+    "SUBMITTED",
+    "ACCEPTED"
+   ],
+   "to": "DENIED",
+   "roles": "@BILLERS",
+   "pre": {
+    "requireNote": "Denial reason from the payer"
+   },
+   "effects": [
+    {
+     "set": {
+      "denialReason": "$note"
+     }
+    },
+    {
+     "update": "Encounter",
+     "where": {
+      "id": "$row.encounter"
+     },
+     "set": {
+      "claimStatus": "DENIED"
+     }
+    }
+   ],
+   "ui": {
+    "danger": true
+   }
+  },
+  {
+   "action": "correct",
+   "label": "Correct and resubmit",
+   "from": "DENIED",
+   "to": "DRAFT",
+   "roles": "@BILLERS",
+   "effects": [
+    {
+     "update": "Encounter",
+     "where": {
+      "id": "$row.encounter"
+     },
+     "set": {
+      "claimStatus": "GENERATED"
+     }
+    }
+   ]
+  },
+  {
+   "action": "void",
+   "label": "Void",
+   "from": [
+    "DRAFT",
+    "DENIED"
+   ],
+   "to": "VOID",
+   "roles": "@BILLERS",
+   "pre": {
+    "requireNote": "Why void this claim?"
+   },
+   "effects": [
+    {
+     "update": "Encounter",
+     "where": {
+      "id": "$row.encounter"
+     },
+     "set": {
+      "claimStatus": "READY"
+     }
+    }
+   ],
+   "ui": {
+    "danger": true
+   }
+  }
+ ]
+}

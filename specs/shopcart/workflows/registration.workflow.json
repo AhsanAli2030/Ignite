@@ -6,12 +6,14 @@
   "principal": "Customer",
   "userField": "user",
   "email": "email",
-  "password": { "minLength": 8 },
-  "fields": {
-    "firstName": { "required": true, "max": 60, "user": "firstName" },
-    "lastName": { "required": true, "max": 60, "user": "lastName" },
-    "phone": { "max": 30 },
-    "marketingOptIn": {}
-  },
-  "after": [{ "notify": { "to": "$user.id", "title": "Welcome to ShopCart, {$principal.firstName}!", "body": "Your account is ready — happy shopping.", "link": "/account" } }]
+  "password": {"minLength": 8},
+  "fields": {"firstName": {"required": true, "max": 60, "user": "firstName"}, "lastName": {"required": true, "max": 60, "user": "lastName"}, "phone": {"max": 30}, "marketingOptIn": {}},
+  "after": [
+    {"notify": {
+      "to": "$user.id",
+      "title": "Welcome to ShopCart, {$principal.firstName}!",
+      "body": "Your account is ready — happy shopping.",
+      "link": "/account"
+    }}
+  ]
 }

@@ -1,383 +1,138 @@
-{
-  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
-  "kind": "stateMachine",
-  "name": "reservationFlow",
-  "label": "Reservation",
-  "subject": "Reservation",
-  "initial": "PENDING",
-  "states": [
-    "PENDING",
-    "REQUESTED",
-    "CONFIRMED",
-    "SEATED",
-    "COMPLETED",
-    "NO_SHOW",
-    "DECLINED",
-    "CANCELLED"
-  ],
-  "final": [
-    "COMPLETED",
-    "NO_SHOW",
-    "DECLINED",
-    "CANCELLED"
-  ],
-  "transitions": [
-    {
-      "action": "confirm",
-      "label": "Confirm",
-      "from": "PENDING",
-      "to": "CONFIRMED",
-      "roles": "system",
-      "effects": [
-        {
-          "use": "takeCovers"
-        },
-        {
-          "notify": {
-            "to": "$row.guest.user",
-            "title": "Your table is confirmed",
-            "body": "A table for {partySize}, {datetime:seatingStartsAt}. Reservation {number}.",
-            "link": "/table"
-          }
-        }
-      ]
-    },
-    {
-      "action": "request",
-      "label": "Send to the host",
-      "from": "PENDING",
-      "to": "REQUESTED",
-      "roles": "system",
-      "effects": [
-        {
-          "notify": {
-            "to": "$row.guest.user",
-            "title": "We've got your request for {partySize}",
-            "body": "The host will confirm the long table for {datetime:seatingStartsAt} within a day.",
-            "link": "/table"
-          }
-        },
-        {
-          "notify": {
-            "to": {
-              "roles": [
-                "HOST"
-              ]
-            },
-            "title": "Large party: {guestName}, {partySize} guests",
-            "body": "Asked for {datetime:seatingStartsAt}. Approve or decline it on the requests list.",
-            "link": "/host/reservations/{$row.id}"
-          }
-        }
-      ]
-    },
-    {
-      "action": "approve",
-      "label": "Approve",
-      "from": "REQUESTED",
-      "to": "CONFIRMED",
-      "roles": "HOST|ADMIN",
-      "pre": {
-        "within": [
-          {
-            "since": "$row.seatingStartsAt",
-            "for": "PT0S",
-            "message": "This seating has already started"
-          }
-        ]
-      },
-      "ui": {
-        "confirm": "Approve a table for {partySize}? Their covers come off the seating now.",
-        "noteLabel": "A note for the guest (optional)",
-        "successToast": "Approved. The guest has been told."
-      },
-      "effects": [
-        {
-          "use": "takeCovers"
-        },
-        {
-          "set": {
-            "hostReply": "$note"
-          }
-        },
-        {
-          "notify": {
-            "to": "$row.guest.user",
-            "title": "Your table for {partySize} is confirmed",
-            "body": "See you {datetime:seatingStartsAt}. If your numbers change, tell us in your reservations.",
-            "link": "/table"
-          }
-        }
-      ]
-    },
-    {
-      "action": "decline",
-      "label": "Decline",
-      "from": "REQUESTED",
-      "to": "DECLINED",
-      "roles": "HOST|ADMIN",
-      "pre": {
-        "requireNote": "Tell the guest why, and offer another time. They'll read this note."
-      },
-      "ui": {
-        "danger": true,
-        "successToast": "Declined. The guest has your note."
-      },
-      "effects": [
-        {
-          "set": {
-            "hostReply": "$note"
-          }
-        },
-        {
-          "notify": {
-            "to": "$row.guest.user",
-            "title": "We can't seat your party of {partySize} that night",
-            "body": "{$note}",
-            "link": "/table"
-          }
-        }
-      ]
-    },
-    {
-      "action": "lapse",
-      "label": "Lapse",
-      "from": "REQUESTED",
-      "to": "DECLINED",
-      "roles": "system",
-      "timeout": {
-        "after": "PT0S",
-        "since": "seatingStartsAt"
-      },
-      "effects": [
-        {
-          "set": {
-            "hostReply": "The seating came round before we could confirm. Please call us and we will find you a table."
-          }
-        },
-        {
-          "notify": {
-            "to": "$row.guest.user",
-            "title": "Your request for {partySize} has lapsed",
-            "body": "The seating came round before we could confirm it. Call us and we will find you a table.",
-            "link": "/table"
-          }
-        }
-      ]
-    },
-    {
-      "action": "seat",
-      "label": "Seat the table",
-      "from": "CONFIRMED",
-      "to": "SEATED",
-      "roles": "HOST|ADMIN",
-      "pre": {
-        "where": [
-          {
-            "test": {
-              "$now": {
-                "gte": {
-                  "shift": [
-                    "$row.seatingStartsAt",
-                    "-PT30M"
-                  ]
-                }
-              }
-            },
-            "message": "Tables open 30 minutes before the seating"
-          }
-        ]
-      },
-      "ui": {
-        "successToast": "Seated. Enjoy the fire."
-      },
-      "effects": [
-        {
-          "set": {
-            "seatedAt": "$now"
-          }
-        }
-      ]
-    },
-    {
-      "action": "complete",
-      "label": "Complete",
-      "from": "SEATED",
-      "to": "COMPLETED",
-      "roles": "system",
-      "timeout": {
-        "after": "PT0S",
-        "since": "seatingEndsAt"
-      },
-      "effects": [
-        {
-          "set": {
-            "completedAt": "$now"
-          }
-        },
-        {
-          "aggregate": {
-            "entity": "Guest",
-            "id": "$row.guest",
-            "set": {
-              "visits": {
-                "fn": "count",
-                "of": "Reservation",
-                "via": "guest",
-                "where": {
-                  "state": "COMPLETED"
-                }
-              }
-            }
-          }
-        },
-        {
-          "notify": {
-            "to": "$row.guest.user",
-            "title": "Thank you for joining us",
-            "body": "We hope the fire treated you well. Your next table is two taps away.",
-            "link": "/table"
-          }
-        }
-      ]
-    },
-    {
-      "action": "markNoShow",
-      "label": "No-show",
-      "from": "CONFIRMED",
-      "to": "NO_SHOW",
-      "roles": "system",
-      "timeout": {
-        "after": "$settings.noShowAfter",
-        "since": "seatingStartsAt"
-      },
-      "effects": [
-        {
-          "use": "releaseCovers"
-        }
-      ]
-    },
-    {
-      "action": "cancel",
-      "label": "Cancel reservation",
-      "from": [
-        "REQUESTED",
-        "CONFIRMED"
-      ],
-      "to": "CANCELLED",
-      "roles": "GUEST|HOST|ADMIN",
-      "pre": {
-        "where": [
-          {
-            "test": {
-              "any": [
-                {
-                  "$actor.role": {
-                    "ne": "GUEST"
-                  }
-                },
-                {
-                  "$row.seatingStartsAt": {
-                    "gt": "$now"
-                  }
-                }
-              ]
-            },
-            "message": "This seating has started. Call us and we will sort it out."
-          }
-        ]
-      },
-      "ui": {
-        "danger": true,
-        "confirm": "Cancel reservation {number}? The table goes back to the book.",
-        "noteLabel": "A note for the host (optional)",
-        "successToast": "Cancelled. The table is back in the book."
-      },
-      "effects": [
-        {
-          "set": {
-            "cancelledAt": "$now"
-          }
-        },
-        {
-          "if": {
-            "$row.seatingStartsAt": {
-              "lt": {
-                "shift": [
-                  "$now",
-                  "$settings.lateCancelWindow"
-                ]
-              }
-            }
-          },
-          "then": [
-            {
-              "set": {
-                "lateCancel": true
-              }
-            }
-          ]
-        },
-        {
-          "use": "releaseCovers"
-        },
-        {
-          "notify": {
-            "to": "$row.guest.user",
-            "title": "Reservation {number} is cancelled",
-            "body": "The table for {partySize} on {datetime:seatingStartsAt} is back in the book.",
-            "link": "/table"
-          }
-        },
-        {
-          "if": {
-            "$actor.role": "GUEST"
-          },
-          "then": [
-            {
-              "notify": {
-                "to": {
-                  "roles": [
-                    "HOST"
-                  ]
-                },
-                "title": "Cancelled: {guestName}, {partySize} guests",
-                "body": "Their table for {datetime:seatingStartsAt} is free again.",
-                "link": "/host/reservations/{$row.id}"
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "action": "seatingCancelled",
-      "label": "Seating cancelled",
-      "from": [
-        "REQUESTED",
-        "CONFIRMED"
-      ],
-      "to": "CANCELLED",
-      "roles": "system",
-      "effects": [
-        {
-          "set": {
-            "cancelledAt": "$now",
-            "hostReply": "$note"
-          }
-        },
-        {
-          "use": "releaseCovers"
-        },
-        {
-          "notify": {
-            "to": "$row.guest.user",
-            "title": "We've had to cancel your table on {datetime:seatingStartsAt}",
-            "body": "{$note}",
-            "link": "/table"
-          }
-        }
-      ]
-    }
-  ]
-}
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "stateMachine", "name": "reservationFlow", "label": "Reservation", "subject": "Reservation", "initial": "PENDING", "states": ["PENDING", "REQUESTED", "CONFIRMED", "SEATED", "COMPLETED", "NO_SHOW", "DECLINED", "CANCELLED"], "final": ["COMPLETED", "NO_SHOW", "DECLINED", "CANCELLED"], "transitions": [
+  {"action": "confirm", "label": "Confirm", "from": "PENDING", "to": "CONFIRMED", "roles": "system", "effects": [
+    {"use": "takeCovers"},
+    {"notify": {
+      "to": "$row.guest.user",
+      "title": "Your table is confirmed",
+      "body": "A table for {partySize}, {datetime:seatingStartsAt}. Reservation {number}.",
+      "link": "/table"
+    }}
+  ]},
+  {"action": "request", "label": "Send to the host", "from": "PENDING", "to": "REQUESTED", "roles": "system", "effects": [
+    {"notify": {
+      "to": "$row.guest.user",
+      "title": "We've got your request for {partySize}",
+      "body": "The host will confirm the long table for {datetime:seatingStartsAt} within a day.",
+      "link": "/table"
+    }},
+    {"notify": {
+      "to": {"roles": ["HOST"]},
+      "title": "Large party: {guestName}, {partySize} guests",
+      "body": "Asked for {datetime:seatingStartsAt}. Approve or decline it on the requests list.",
+      "link": "/host/reservations/{$row.id}"
+    }}
+  ]},
+  {
+    "action": "approve",
+    "label": "Approve",
+    "from": "REQUESTED",
+    "to": "CONFIRMED",
+    "roles": "HOST|ADMIN",
+    "pre": {"within": [
+      {"since": "$row.seatingStartsAt", "for": "PT0S", "message": "This seating has already started"}
+    ]},
+    "ui": {"confirm": "Approve a table for {partySize}? Their covers come off the seating now.", "noteLabel": "A note for the guest (optional)", "successToast": "Approved. The guest has been told."},
+    "effects": [
+      {"use": "takeCovers"},
+      {"set": {"hostReply": "$note"}},
+      {"notify": {
+        "to": "$row.guest.user",
+        "title": "Your table for {partySize} is confirmed",
+        "body": "See you {datetime:seatingStartsAt}. If your numbers change, tell us in your reservations.",
+        "link": "/table"
+      }}
+    ]
+  },
+  {"action": "decline", "label": "Decline", "from": "REQUESTED", "to": "DECLINED", "roles": "HOST|ADMIN", "pre": {"requireNote": "Tell the guest why, and offer another time. They'll read this note."}, "ui": {"danger": true, "successToast": "Declined. The guest has your note."}, "effects": [
+    {"set": {"hostReply": "$note"}},
+    {"notify": {
+      "to": "$row.guest.user",
+      "title": "We can't seat your party of {partySize} that night",
+      "body": "{$note}",
+      "link": "/table"
+    }}
+  ]},
+  {"action": "lapse", "label": "Lapse", "from": "REQUESTED", "to": "DECLINED", "roles": "system", "timeout": {"after": "PT0S", "since": "seatingStartsAt"}, "effects": [
+    {"set": {
+      "hostReply": "The seating came round before we could confirm. Please call us and we will find you a table."
+    }},
+    {"notify": {
+      "to": "$row.guest.user",
+      "title": "Your request for {partySize} has lapsed",
+      "body": "The seating came round before we could confirm it. Call us and we will find you a table.",
+      "link": "/table"
+    }}
+  ]},
+  {
+    "action": "seat",
+    "label": "Seat the table",
+    "from": "CONFIRMED",
+    "to": "SEATED",
+    "roles": "HOST|ADMIN",
+    "pre": {"where": [
+      {"test": {"$now": {"gte": {"shift": ["$row.seatingStartsAt", "-PT30M"]}}}, "message": "Tables open 30 minutes before the seating"}
+    ]},
+    "ui": {"successToast": "Seated. Enjoy the fire."},
+    "effects": [{"set": {"seatedAt": "$now"}}]
+  },
+  {"action": "complete", "label": "Complete", "from": "SEATED", "to": "COMPLETED", "roles": "system", "timeout": {"after": "PT0S", "since": "seatingEndsAt"}, "effects": [
+    {"set": {"completedAt": "$now"}},
+    {"aggregate": {
+      "entity": "Guest",
+      "id": "$row.guest",
+      "set": {"visits": {"fn": "count", "of": "Reservation", "via": "guest", "where": {"state": "COMPLETED"}}}
+    }},
+    {"notify": {
+      "to": "$row.guest.user",
+      "title": "Thank you for joining us",
+      "body": "We hope the fire treated you well. Your next table is two taps away.",
+      "link": "/table"
+    }}
+  ]},
+  {"action": "markNoShow", "label": "No-show", "from": "CONFIRMED", "to": "NO_SHOW", "roles": "system", "timeout": {"after": "$settings.noShowAfter", "since": "seatingStartsAt"}, "effects": [{"use": "releaseCovers"}]},
+  {
+    "action": "cancel",
+    "label": "Cancel reservation",
+    "from": ["REQUESTED", "CONFIRMED"],
+    "to": "CANCELLED",
+    "roles": "GUEST|HOST|ADMIN",
+    "pre": {"where": [
+      {
+        "test": {"any": [{"$actor.role": {"ne": "GUEST"}}, {"$row.seatingStartsAt": {"gt": "$now"}}]},
+        "message": "This seating has started. Call us and we will sort it out."
+      }
+    ]},
+    "ui": {"danger": true, "confirm": "Cancel reservation {number}? The table goes back to the book.", "noteLabel": "A note for the host (optional)", "successToast": "Cancelled. The table is back in the book."},
+    "effects": [
+      {"set": {"cancelledAt": "$now"}},
+      {"if": {"$row.seatingStartsAt": {"lt": {"shift": ["$now", "$settings.lateCancelWindow"]}}}, "then": [
+        {"set": {"lateCancel": true}}
+      ]},
+      {"use": "releaseCovers"},
+      {"notify": {
+        "to": "$row.guest.user",
+        "title": "Reservation {number} is cancelled",
+        "body": "The table for {partySize} on {datetime:seatingStartsAt} is back in the book.",
+        "link": "/table"
+      }},
+      {"if": {"$actor.role": "GUEST"}, "then": [
+        {"notify": {
+          "to": {"roles": ["HOST"]},
+          "title": "Cancelled: {guestName}, {partySize} guests",
+          "body": "Their table for {datetime:seatingStartsAt} is free again.",
+          "link": "/host/reservations/{$row.id}"
+        }}
+      ]}
+    ]
+  },
+  {"action": "seatingCancelled", "label": "Seating cancelled", "from": ["REQUESTED", "CONFIRMED"], "to": "CANCELLED", "roles": "system", "effects": [
+    {"set": {"cancelledAt": "$now", "hostReply": "$note"}},
+    {"use": "releaseCovers"},
+    {"notify": {
+      "to": "$row.guest.user",
+      "title": "We've had to cancel your table on {datetime:seatingStartsAt}",
+      "body": "{$note}",
+      "link": "/table"
+    }}
+  ]}
+]}

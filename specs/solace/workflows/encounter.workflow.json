@@ -1,0 +1,589 @@
+{
+ "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+ "kind": "stateMachine",
+ "name": "encounterFlow",
+ "label": "Encounter",
+ "subject": "Encounter",
+ "initial": "OPEN",
+ "states": [
+  "OPEN",
+  "CLOSED",
+  "CANCELLED"
+ ],
+ "final": [
+  "CLOSED",
+  "CANCELLED"
+ ],
+ "transitions": [
+  {
+   "action": "close",
+   "label": "Close visit",
+   "from": "OPEN",
+   "to": "CLOSED",
+   "roles": "@MONEY",
+   "pre": {
+    "where": [
+     {
+      "test": {
+       "$row.openServices": 0
+      },
+      "message": "Finish or cancel every service first"
+     },
+     {
+      "test": {
+       "$row.claimStatus": {
+        "ne": "READY"
+       }
+      },
+      "message": "Generate the insurance claim before closing"
+     }
+    ]
+   },
+   "effects": [
+    {
+     "set": {
+      "closedAt": "$now"
+     }
+    }
+   ],
+   "ui": {
+    "confirm": "Close this visit? It cannot be reopened."
+   }
+  },
+  {
+   "action": "cancel",
+   "label": "Cancel visit",
+   "from": "OPEN",
+   "to": "CANCELLED",
+   "roles": "@FRONT",
+   "pre": {
+    "requireNote": "Why cancel this encounter?",
+    "where": [
+     {
+      "test": {
+       "$row.billedCents": 0,
+       "$row.paidCents": 0
+      },
+      "message": "Cancel its services and refund its payments first"
+     }
+    ]
+   },
+   "ui": {
+    "danger": true
+   }
+  }
+ ],
+ "procedures": [
+  {
+   "name": "startWalkIn",
+   "label": "Start a walk-in visit",
+   "roles": "@FRONT",
+   "input": {
+    "patient": {
+     "type": "ref",
+     "entity": "Patient",
+     "required": true,
+     "label": "Patient"
+    },
+    "provider": {
+     "type": "ref",
+     "entity": "Provider",
+     "where": {
+      "bookable": true,
+      "active": true
+     },
+     "required": true,
+     "label": "Provider"
+    },
+    "service": {
+     "type": "ref",
+     "entity": "Service",
+     "where": {
+      "kind": "CONSULTATION",
+      "active": true
+     },
+     "required": true,
+     "label": "Visit type"
+    },
+    "reason": {
+     "type": "text",
+     "label": "Reason for visit"
+    }
+   },
+   "steps": [
+    {
+     "use": "bookSlot",
+     "with": {
+      "patient": "$input.patient",
+      "provider": "$input.provider",
+      "service": "$input.service",
+      "startsAt": "$now",
+      "mode": "IN_PERSON",
+      "visitKind": "FOLLOW_UP",
+      "reason": "$input.reason"
+     }
+    },
+    {
+     "transition": {
+      "workflow": "appointmentFlow",
+      "action": "checkIn",
+      "target": "$appt.id",
+      "require": true
+     }
+    }
+   ],
+   "returns": {
+    "appointmentId": "$appt.id",
+    "message": {
+     "fmt": "Walk-in {$appt.number} checked in"
+    }
+   }
+  },
+  {
+   "name": "addService",
+   "label": "Add a service",
+   "subject": "Encounter",
+   "roles": "@WRITERS",
+   "when": [
+    "OPEN"
+   ],
+   "input": {
+    "service": {
+     "type": "ref",
+     "entity": "Service",
+     "where": {
+      "active": true
+     },
+     "required": true,
+     "label": "Service"
+    },
+    "provider": {
+     "type": "ref",
+     "entity": "Provider",
+     "where": {
+      "active": true
+     },
+     "label": "Performed by"
+    },
+    "quantity": {
+     "type": "int",
+     "min": 1,
+     "max": 99,
+     "default": 1,
+     "label": "Quantity"
+    },
+    "payerMode": {
+     "type": "enumOf",
+     "of": "ServiceLine.payerMode",
+     "label": "Billed to"
+    }
+   },
+   "steps": [
+    {
+     "find": "Service",
+     "id": "$input.service",
+     "as": "svc",
+     "require": true
+    },
+    {
+     "find": "InsurancePolicy",
+     "as": "pol",
+     "where": {
+      "patient": "$row.patient",
+      "priority": "PRIMARY",
+      "state": [
+       "ACTIVE"
+      ]
+     },
+     "require": false
+    },
+    {
+     "find": "CptPrice",
+     "as": "cp",
+     "where": {
+      "cptCode": {
+       "coalesce": [
+        "$svc.cptCode",
+        "none"
+       ]
+      },
+      "payer": {
+       "coalesce": [
+        "$pol.payer",
+        "none"
+       ]
+      }
+     },
+     "require": false
+    },
+    {
+     "create": "ServiceLine",
+     "as": "line",
+     "data": {
+      "encounter": "$row.id",
+      "patient": "$row.patient",
+      "service": "$input.service",
+      "provider": "$input.provider",
+      "kind": "$svc.kind",
+      "cptCode": "$svc.cptCode",
+      "quantity": {
+       "coalesce": [
+        "$input.quantity",
+        1
+       ]
+      },
+      "unitPriceCents": {
+       "if": {
+        "$input.payerMode": "SELF_PAY"
+       },
+       "then": "$svc.priceCents",
+       "else": {
+        "coalesce": [
+         "$cp.priceCents",
+         "$svc.priceCents"
+        ]
+       }
+      },
+      "lineTotalCents": {
+       "mul": [
+        {
+         "coalesce": [
+          "$input.quantity",
+          1
+         ]
+        },
+        {
+         "if": {
+          "$input.payerMode": "SELF_PAY"
+         },
+         "then": "$svc.priceCents",
+         "else": {
+          "coalesce": [
+           "$cp.priceCents",
+           "$svc.priceCents"
+          ]
+         }
+        }
+       ]
+      },
+      "payerMode": {
+       "coalesce": [
+        "$input.payerMode",
+        "INSURANCE"
+       ]
+      }
+     }
+    },
+    {
+     "use": "refreshEncounter",
+     "with": {
+      "encounter": "$row.id"
+     }
+    }
+   ],
+   "returns": {
+    "serviceLineId": "$line.id",
+    "message": {
+     "fmt": "Added {$svc.name} ({$line.number})"
+    }
+   }
+  },
+  {
+   "name": "recordPayment",
+   "label": "Record a payment",
+   "subject": "Encounter",
+   "roles": "@MONEY",
+   "when": [
+    "OPEN",
+    "CLOSED"
+   ],
+   "input": {
+    "amountCents": {
+     "type": "money",
+     "required": true,
+     "min": 1,
+     "label": "Amount"
+    },
+    "method": {
+     "type": "enum",
+     "values": [
+      "CASH",
+      "CHECK",
+      "OTHER"
+     ],
+     "default": "CASH",
+     "label": "Method"
+    },
+    "reference": {
+     "type": "string",
+     "label": "Reference (cheque number, note)"
+    }
+   },
+   "pre": {
+    "where": [
+     {
+      "test": {
+       "$input.amountCents": {
+        "lte": "$row.balanceCents"
+       }
+      },
+      "message": "That is more than the balance due"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "create": "Payment",
+     "as": "p",
+     "data": {
+      "encounter": "$row.id",
+      "patient": "$row.patient",
+      "method": "$input.method",
+      "amountCents": "$input.amountCents",
+      "reference": "$input.reference",
+      "takenBy": "$actor.id",
+      "requestedAt": "$now"
+     }
+    },
+    {
+     "transition": {
+      "workflow": "paymentFlow",
+      "action": "complete",
+      "target": "$p.id"
+     }
+    }
+   ],
+   "returns": {
+    "paymentId": "$p.id",
+    "message": {
+     "fmt": "Payment {$p.number} recorded: {money:$input.amountCents}"
+    }
+   }
+  },
+  {
+   "name": "payByCard",
+   "label": "Take a card payment",
+   "subject": "Encounter",
+   "roles": "@MONEY",
+   "when": [
+    "OPEN",
+    "CLOSED"
+   ],
+   "input": {
+    "amountCents": {
+     "type": "money",
+     "required": true,
+     "min": 1,
+     "label": "Amount"
+    },
+    "device": {
+     "type": "ref",
+     "entity": "PaymentDevice",
+     "where": {
+      "active": true,
+      "status": "ONLINE"
+     },
+     "label": "Card reader (optional)"
+    },
+    "card": {
+     "type": "card",
+     "label": "Card"
+    }
+   },
+   "pre": {
+    "where": [
+     {
+      "test": {
+       "$input.amountCents": {
+        "lte": "$row.balanceCents"
+       }
+      },
+      "message": "That is more than the balance due"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "create": "Payment",
+     "as": "p",
+     "data": {
+      "encounter": "$row.id",
+      "patient": "$row.patient",
+      "method": {
+       "if": {
+        "$input.device": {
+         "isNull": false
+        }
+       },
+       "then": "TERMINAL",
+       "else": "CARD"
+      },
+      "device": "$input.device",
+      "amountCents": "$input.amountCents",
+      "takenBy": "$actor.id",
+      "requestedAt": "$now"
+     }
+    },
+    {
+     "charge": {
+      "amount": "$input.amountCents",
+      "card": "$input.card",
+      "reference": "$p.number",
+      "onSuccess": [
+       {
+        "set": {
+         "cardBrand": "$charge.brand",
+         "cardLast4": "$charge.last4",
+         "reference": "$charge.reference"
+        },
+        "on": "$p"
+       },
+       {
+        "transition": {
+         "workflow": "paymentFlow",
+         "action": "complete",
+         "target": "$p.id"
+        }
+       }
+      ],
+      "onFailure": [
+       {
+        "set": {
+         "failureReason": "$charge.message"
+        },
+        "on": "$p"
+       },
+       {
+        "transition": {
+         "workflow": "paymentFlow",
+         "action": "fail",
+         "target": "$p.id"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "returns": {
+    "paymentId": "$p.id"
+   }
+  },
+  {
+   "name": "sendPaymentLink",
+   "label": "Send a payment link",
+   "subject": "Encounter",
+   "roles": "@MONEY",
+   "when": [
+    "OPEN",
+    "CLOSED"
+   ],
+   "input": {
+    "amountCents": {
+     "type": "money",
+     "required": true,
+     "min": 1,
+     "label": "Amount"
+    },
+    "channel": {
+     "type": "enum",
+     "values": [
+      "SMS",
+      "EMAIL"
+     ],
+     "default": "SMS",
+     "label": "Send by"
+    }
+   },
+   "pre": {
+    "where": [
+     {
+      "test": {
+       "$input.amountCents": {
+        "lte": "$row.balanceCents"
+       }
+      },
+      "message": "That is more than the balance due"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "create": "Payment",
+     "as": "p",
+     "data": {
+      "encounter": "$row.id",
+      "patient": "$row.patient",
+      "method": "ONLINE_LINK",
+      "channel": "$input.channel",
+      "amountCents": "$input.amountCents",
+      "takenBy": "$actor.id",
+      "requestedAt": "$now"
+     }
+    }
+   ],
+   "returns": {
+    "paymentId": "$p.id",
+    "message": {
+     "fmt": "Payment link {$p.number} for {money:$input.amountCents} is on its way"
+    }
+   }
+  },
+  {
+   "name": "generateClaim",
+   "label": "Generate claim",
+   "subject": "Encounter",
+   "roles": "@BILLERS",
+   "when": [
+    "OPEN",
+    "CLOSED"
+   ],
+   "pre": {
+    "where": [
+     {
+      "test": {
+       "$row.claimStatus": "READY"
+      },
+      "message": "Not ready to bill: finish every insurance-billed service first"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "find": "InsurancePolicy",
+     "as": "pol",
+     "where": {
+      "patient": "$row.patient",
+      "priority": "PRIMARY",
+      "state": [
+       "ACTIVE"
+      ]
+     },
+     "require": true,
+     "message": "No active primary insurance on file"
+    },
+    {
+     "create": "Claim",
+     "as": "c",
+     "data": {
+      "encounter": "$row.id",
+      "patient": "$row.patient",
+      "payer": "$pol.payer",
+      "policy": "$pol.id",
+      "totalCents": "$row.insuranceBilledCents"
+     }
+    },
+    {
+     "set": {
+      "claimStatus": "GENERATED"
+     }
+    }
+   ],
+   "returns": {
+    "claimId": "$c.id",
+    "message": {
+     "fmt": "Claim {$c.number} created for {money:$row.insuranceBilledCents}"
+    }
+   }
+  }
+ ]
+}

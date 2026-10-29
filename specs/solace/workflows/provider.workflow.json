@@ -1,0 +1,70 @@
+{
+ "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+ "kind": "procedures",
+ "procedures": [
+  {
+   "name": "linkMyAccount",
+   "label": "This is me — link my account",
+   "subject": "Provider",
+   "roles": "PROVIDER|SUPERVISOR",
+   "pre": {
+    "where": [
+     {
+      "test": {
+       "$row.user": {
+        "isNull": true
+       }
+      },
+      "message": "This profile is already linked to an account"
+     }
+    ],
+    "notExists": [
+     {
+      "entity": "Provider",
+      "where": {
+       "user": "$actor.id"
+      },
+      "message": "Your account is already linked to a provider profile"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "set": {
+      "user": "$actor.id"
+     }
+    },
+    {
+     "update": "Appointment",
+     "where": {
+      "provider": "$row.id"
+     },
+     "set": {
+      "providerUser": "$actor.id"
+     }
+    },
+    {
+     "update": "VisitNote",
+     "where": {
+      "provider": "$row.id"
+     },
+     "set": {
+      "providerUser": "$actor.id"
+     }
+    },
+    {
+     "update": "Order",
+     "where": {
+      "provider": "$row.id"
+     },
+     "set": {
+      "providerUser": "$actor.id"
+     }
+    }
+   ],
+   "ui": {
+    "successToast": "Your account is linked. Your schedule and notes now follow you."
+   }
+  }
+ ]
+}

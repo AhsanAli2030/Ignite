@@ -96,6 +96,16 @@ takes a string such as `"FULFILLMENT|ADMIN|@STAFF"`.
 
 **Strict keys.** Every object is strict: an unknown key is an error, never silently dropped.
 
+**The house format.** Spec files are compact JSON: whatever fits in 120 columns stays on one line, a view node
+keeps its other keys on its first line with its `children` below (it reads like a line of HTML), and a node of
+short values stays on one line however long. `bun run app:fmt <app>` rewrites a spec this way (`--check` lists
+the files that aren't). A model writing a spec pays for every line break and indent, so write specs in this style.
+
+**Images by reference.** A photo is `"unsplash:<photo id>"` (the id from `images.unsplash.com/photo-<id>`)
+anywhere an image goes: a view's `img.src`, a block's image, a seed row's field. The kit turns it into a URL at the
+size the place that draws it needs, with a `srcset`; full `https://` URLs and `/paths` work too. Icons are
+[lucide](https://lucide.dev/icons) names. Nothing in a spec draws an icon or embeds an image.
+
 **Editor support.** Add a `"$schema"` key to get autocomplete and inline errors:
 
 | File | `$schema` value |
@@ -402,7 +412,7 @@ as a view (§4.9).
   "notifications": { "roles": "CUSTOMER", "page": "account-notifications" },
   "account": {
     "signedOut": [ { "label": "Sign in", "page": "login" }, { "label": "Create account", "page": "register" } ],
-    "byRole":    { "CUSTOMER": [ { "label": "My orders", "page": "account-orders" } ], "*": [ { "label": "Back office", "page": "admin-dashboard" } ] }
+    "byRole":    { "CUSTOMER": [ { "label": "My orders", "page": "account-orders", "icon": "Package" } ], "*": [ { "label": "Back office", "page": "admin-dashboard" } ] }
   }
 },
 "footer": {
@@ -417,7 +427,8 @@ as a view (§4.9).
   "admin": [
     { "label": "Sales", "items": [
       { "label": "Orders", "page": "admin-orders", "icon": "ShoppingBag", "roles": "@OPS",
-        "badge": { "entity": "Order", "states": ["PAID"] } }      // live count of rows in those states
+        "badge": { "entity": "Order", "states": ["PAID"] } },     // live count of rows in those states
+      { "label": "Messages", "page": "account-inbox", "badge": "unread" }   // the viewer's unread notifications
     ] }
   ]
 }
@@ -425,14 +436,18 @@ as a view (§4.9).
 
 - `announcement` is a slim bar above the storefront header.
 - `categories.image` turns the category menu into a mega-menu with thumbnails.
+- A link in `navbar.account` may take an `icon`.
+- The same data draws a view app's chrome: the `siteHeader` element's account menu is `navbar.account`, its `tabs`
+  row is one of `menus` (badges included), and `siteFooter` shows `footer` unless it is given its own columns
+  (§4.9, ELEMENTS.md).
 
 **Icons.** Every `icon` (and `logoIcon`) anywhere in the frontend takes a
 [lucide](https://lucide.dev/icons) icon name. `app:check` verifies each name against lucide-react
 and suggests the closest match for a typo.
 
-**Images.** The fixed images of `promo`, `cta` and an auth page's `aside` must start with
-`https://` or `/`. A hero's `imageUrl` may also be a template, e.g. `"{$page.category.imageUrl}"`.
-For Unsplash URLs the kit requests responsive sizes (`srcset`).
+**Images.** The fixed images of `promo`, `cta` and an auth page's `aside` are `unsplash:<id>`, an
+`https://` URL or a `/path`. A hero's `imageUrl` may also be a template, e.g. `"{$page.category.imageUrl}"`.
+For Unsplash photos the kit requests responsive sizes (`srcset`).
 
 ### 4.3 Pages
 
@@ -627,6 +642,7 @@ A flow is a multi-step page bound to a capability. ShopCart's checkout:
   "enums":    { "Order.paymentMethod": { "COD": { "text": "Cash on delivery", "icon": "Banknote" } } },
   "bands":    { "ProductVariant.stockOnHand": [ { "lt": 1, "text": "Out of stock", "tone": "danger" }, { "lt": 6, "text": "Low stock", "tone": "warning" }, { "text": "In stock", "tone": "success" } ] },
   "fields":   { "Order.totalCents": "Total" },
+  "icons":    { "Listing.wifi": "Wifi", "Listing.hotTub": "Bath" },             // a field's icon (featureList)
   "formats":  {
     "ProductReview.rating": { "rating": { "scale": 5 } },
     "OrderLine.imageUrl":   { "image": { "size": "sm", "shape": "square" } },   // a thumbnail in tables and records
@@ -641,6 +657,9 @@ A flow is a multi-step page bound to a capability. ShopCart's checkout:
 - **Formats:** `image.size` is `xs`, `sm`, `md` or `lg`; `image.shape` is `square` or `circle`.
 - **States:** give every state of every workflow a label. A missing one is a warning: the UI falls back to the humanized state name in a neutral tone.
 - **Bands:** these turn a number into a badge. The first matching `lt` wins.
+- **Field labels and icons:** `fields` names a field wherever the kit shows it (forms, tables, `facts`);
+  `icons` gives a field its icon, which a `featureList` shows beside the label. Both keys are `"Entity.field"`
+  and are checked against the model.
 
 ### 4.7 Design
 
@@ -666,7 +685,14 @@ sections produce two different websites from the same blocks.
   "productCard": { "style": "minimal", "image": "portrait" },
   "sections": { "align": "center" },
   "console": { "nav": "topbar", "sidebar": "dark" },
-  "account": { "nav": "tabs" }
+  "account": { "nav": "tabs" },
+  "page":    { "wide": "mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-10 py-10", "narrow": "mx-auto w-full max-w-3xl px-4 py-10" },
+  "styles":  { "eyebrow": "text-xs font-semibold uppercase tracking-[0.18em] text-primary", "panel": "rounded-3xl border border-border bg-card p-6" },
+  "elements": {
+    "pageHeader": { "variant": "split", "parts": { "eyebrow": "tracking-[0.18em]" } },
+    "card":       { "parts": { "media": "aspect-[20/19] rounded-2xl" } },
+    "meter":      { "size": "sm" }
+  }
 }
 ```
 
@@ -690,6 +716,9 @@ sections produce two different websites from the same blocks.
 | `console.nav` | `sidebar`, `topbar` | The back office's menu: down the side, or across the top with each menu section as a dropdown (its badges summed on the section). Phones get a sheet either way. |
 | `console.sidebar` | `light`, `dark` | The colour of the back office's menu bar, side or top. |
 | `account.nav` | `sidebar`, `tabs` | The account area's menu: a side card, or underlined tabs across the top. |
+| `page` | `wide`, `narrow`: classes | The container of a view page with `layout: "wide"` or `"narrow"` (§4.9): its width, gutters and padding. Defaults: `max-w-7xl` and `max-w-3xl`. |
+| `styles` | name → classes | **Named styles.** Any view class may use one as `@name` (`"class": "@panel grid gap-3"`), and a style may use others. The classes after a style win where they clash (the compiler merges with tailwind-merge). A page then says *what* a thing is and the design says how it looks, once. An unknown name is an error with a suggestion. |
+| `elements` | element → `variant`, its literal props, `parts`, `class` | **The app's look for each kit element** (ELEMENTS.md), under every use: a use's own `variant` and props win; part and root classes add up, the use's last. One line here restyles every page header, card or table in the app. |
 | `customCss` | a string, or a list of lines | Raw CSS appended to `design.css`, for what classes can't express: keyframes (a marquee), outlined text, textures. |
 
 `design.css` is not in a CSS layer, so it wins over Tailwind's utilities.
@@ -792,12 +821,13 @@ name). HTML's content rules are checked:
 | `el` | Keys | What it does |
 |---|---|---|
 | `a` | `to` or `href`; `exact`, `newTab`, `label` | A link. `to` is a page id, or `{ page, params, query, next }`; the page and its `[param]`s are checked. `next: true` adds `?next=` with the current path, for a sign-in page to return to. `href` is for `https://`, `mailto:`, `tel:` and `#` links. A link to the current page (or one below it) gets `aria-current="page"`; with `exact`, only the exact path does. |
-| `img` | `src`, `alt`, `eager` | An image. `src` is an `https://` URL, a `/path` or a template. |
+| `img` | `src`, `alt`, `eager`, `width` | An image. `src` is `unsplash:<id>`, an `https://` URL, a `/path` or a template. `width` is the widest it is drawn, in CSS px: a resizable photo then loads the size each screen needs (`srcset`). |
 | `icon` | `icon`, `label` | A lucide icon. |
 | `each` | `source`, `as`, `groupBy`, `tag`, `empty`, `loading`, `live`, `scroll` | Repeats its children for each row of `source`, with the row as `$<as>`. The source is a data source (below) or a list in scope: `$day.items`, `$wizard.steps`, `$auth.demoAccounts`. `groupBy: { "day": "<date field>" }` groups the rows by local day, as `$<as>.date` and `$<as>.items`. `tag` is the element around the rows (`div` when the `each` has a class, otherwise none). With `tag: "tbody"` the rows are `tr`s, and the `empty` and `loading` slots are rows in a `tbody` of their own. `empty` and `loading` stand in for the list when it has no rows or is still loading. `live: <seconds>` re-reads the rows on that interval without a spinner, paused while the tab is hidden; `scroll: "end"` keeps the list scrolled to its newest row (a chat). |
 | `stat` | `source`, `metric`, `hideZero` | A live number. `source` is a data source, or `"notifications"` for the viewer's unread count. `metric` is `total` (the default), `sum.<field>` or `avg.<field>`. |
 | `button` | `action`, `pendingText`, `label`, `unavailable`, `onDone` | Runs an action (below). It is hidden while the viewer may not run it; with `unavailable: "disable"` it is disabled instead. |
-| `form` | `action`, `onDone` | A form for an action, with its `input`s, `choice`s, an `error` and a `submit` button. |
+| `form` | `action`, `onDone` | A form for an action, with its `input`s, `choice`s, an `error` and a `submit` button — or **no children**: then the kit draws a `field` for each input of the action, the error line and the submit button (below). |
+| | `fields`, `submit`, `columns` | A form with no children: which inputs, in order (a name, or `{ "name", "label", "hint", "type", "placeholder", "rows", "wide" }`); the button's words (default: the action's label); `1` or `2` columns. |
 | | `initial` | Starting values: `{ "checkIn": "$query.checkIn", "adults": 2 }` (a `wizard` takes it too). |
 | `input` | `name`, `type`, `placeholder`, `autoComplete`, `rows`, `label`, `part` | A field for one of the action's inputs. `type` defaults from the input's type: `text`, `email`, `password`, `tel`, `url`, `textarea`, `select`, `checkbox`, `number`, `date` or `datetime`. A number field takes the input's `min` and `max`. A `card` input is drawn in parts, each with `part`: `number`, `expiry`, `cvc` or `name`. |
 | `choice` | `name`, `as`, `source`, `option`, `label`, `multiple` | Radio cards for an input (checkboxes with `multiple`, for a list param of a search form). Without a `source` they are the input's enum values (`$<as>.value`, `$<as>.label`); an `enumOf` input takes its field's values, labelled from `labels` (§4.6). With one, they are its rows, for an input that picks a record. `option` (`class`, `classIf`, `children`) draws one card. The chosen card has `aria-checked`, so `aria-checked:` classes style it. |
@@ -806,7 +836,7 @@ name). HTML's content rules are checked:
 | `menu` | `label`, `trigger`, `panel`, `kind`, `side` | A `dropdown` (the default) or a `drawer` that slides in from `side`. `trigger` holds the elements of the button that opens it; `panel` (`class`, `children`) is its content. |
 | `block` | `block` | Embeds a kit block (§4.4): written in place, or the id of one in `frontend.blocks`. Use it for a `crud` table, a `record` with edit, `notifications` or a `diagram`. |
 | `use` | `view`, `with` | Includes a fragment from `frontend.views` (below). It takes only `when` and `roles`. |
-| `calendar`, `counter`, `filters`, … | see ELEMENTS.md | One of the 24 **kit elements**: professional UI the kit draws from design tokens (calendars, a search bar, filters, a map, a message thread, charts …). Each binds to the page with props checked at compile time; `variant`, `parts` and `class` restyle it per use. The catalog, with simple and professional JSON for each, is [ELEMENTS.md](ELEMENTS.md). |
+| `pageHeader`, `card`, `calendar`, … | see ELEMENTS.md | One of the 34 **kit elements**: professional UI the kit draws from design tokens — a page's heading, the site header and footer, form fields, cards, tables, facts, status pills, calendars, a search bar, filters, a map, a message thread, charts … Each binds to the page with props checked at compile time; `variant`, `parts` and `class` restyle it per use, and `design.elements` for the whole app. The catalog, with simple and professional JSON for each, is [ELEMENTS.md](ELEMENTS.md). **Use an element before writing markup.** |
 
 **Data sources:** `{ "entity", "public"?, "filter"?, "sort"?, "limit"?, "range"?, "period"? }`.
 - **`public: true`** reads through the anonymous API and may show only `ui.public` fields. Without it,
@@ -882,9 +912,16 @@ A literal is checked against the field's enum values or states.
   - So drop the `toast` when the procedure says something more specific, like an order code or "you're on
     the waitlist".
 
-**Forms.** Every required input of the action must have an `input` or `choice` in the form:
+**Forms.** Every required input of the action must have an `input`, `field` or `choice` in the form:
 - sign-in needs `email` and `password`;
 - registering also needs the registration's required fields.
+
+A form with **no children** draws them itself: `{ "el": "form", "action": { "auth": "signIn" } }` is a whole
+sign-in form. Each input becomes a `field` — its label, hint and the right control for its type (text, long text,
+number with its bounds, money, a date, a choice of an enum's values, a switch, a card) — followed by the form's
+error and its submit button, in the app's look for fields (`design.elements.field`). An input that picks a record
+needs a `choice`, so give such a form children; a record given by `initial` is context, not asked for.
+`{ "el": "field", "name": "message", "hint": "…" }` draws one input the same way inside a form with markup.
 
 A declined payment or a refused rule appears in the form's `error`, and the person stays on the page.
 
@@ -914,12 +951,26 @@ not set is left out of the URL.
       { "el": "button", "action": "submit", "pendingText": "Charging…", "text": "Pay & start" } ] } ] }
 ```
 
-**Chrome.** A surface's `chrome` replaces the kit's frame for every page of the surface:
+**Page shells and headings.** A view page with `layout: "wide"` or `"narrow"` sits in the design's page
+container (`design.page`); its own `class` adds to it (a grid, another padding — the page's classes win). Its
+heading is the `pageHeader` element, whose title is the page's `title` unless it gives one:
+
+```jsonc
+{ "id": "host-replies", "surface": "hosting", "path": "/hosting/quick-replies", "title": "Quick replies", "layout": "wide", "view": [
+  {"el": "pageHeader", "eyebrow": "Inbox", "lead": "Saved answers you can drop into any conversation."},
+  {"el": "block", "block": {"type": "crud", "entity": "QuickReply"}}
+]}
+```
+
+**Chrome.** A surface's `chrome` replaces the kit's frame for every page of the surface. Draw it from data with
+the `siteHeader` and `siteFooter` elements (links, actions, the account menu from `navbar.account`, a tabs row
+from `menus`, footer columns), restyled by `design.elements`; markup is for what they don't cover:
 
 ```jsonc
 "site": { "layout": "storefront", "access": "public", "basePath": "/", "home": "home",
           "chrome": { "class": "flex min-h-svh flex-col", "main": "flex-1",
-                      "header": [ … elements … ], "footer": [ … elements … ] } }
+                      "header": [ {"el": "siteHeader", "links": [{"label": "Stays", "to": "search"}], "account": "menu", "theme": "bar"} ],
+                      "footer": [ {"el": "siteFooter"} ] } }
 ```
 
 - `class` styles the wrapper, and `main` the element that holds the page.
@@ -941,8 +992,9 @@ surface at `/`, when that surface has one.
 
 **Design classes.** `design.css` (§4.7) gives views the design's type: `ds-display` (the heading
 font, weight, tracking and case), `ds-eyebrow`, `ds-nav` and `ds-pill`. Colour classes such as
-`bg-primary`, `text-muted-foreground` and `border-border` follow the palette in both modes. CSS that
-classes can't express, such as keyframes or outlined text, goes in `design.customCss`.
+`bg-primary`, `text-muted-foreground` and `border-border` follow the palette in both modes. A look used
+more than once is a named style (`"class": "@panel"`, from `design.styles`). CSS that classes can't express,
+such as keyframes or outlined text, goes in `design.customCss`.
 
 **What the generator writes**
 
@@ -1096,6 +1148,13 @@ A fragment is a named list of steps. You inline it with `{ "use": "<name>" }`. F
 in their own file (`"kind": "fragments"`) or inside a state machine. ShopCart's `releaseOrder`
 restocks every line, gives the coupon back, and voids or refunds the payment. It is shared by
 `cancel`, `abort` and `expire`.
+
+A fragment can take **params**: `{ "params": { "text": { "doc": "…" } }, "steps": [ … ] }`, used as
+`{ "use": "systemMessage", "with": { "text": "The request expired. Nothing was charged." } }`. Inside its steps,
+`{@text}` is replaced by the param: a whole `"{@name}"` string takes the value as it is (a number, an object), an
+embedded one its text. The steps are checked once the params are in; an unknown or missing param is an error at the
+use (a param with a `default` may be left out). HAVEN posts every system line in a guest's thread with one
+`systemMessage` fragment.
 
 ### 5.6 The `checkout` capability
 
@@ -1421,6 +1480,7 @@ therefore went through the real workflows, rules and notifications.
 | `do` | What to do (see the next table). |
 | `on` | The target record: `$alias[.path]`, or `Entity:field=value`. |
 | `with` | The request body. A procedure's `lines` input can be given by `sku`. A date or datetime input may be relative, in the catalog's syntax (`"now+1d@10:00"`), counted from the step's own time: in a step at `-3d`, that is 10:00 two days ago. |
+| `each` | The same step once per item, each item's values over `with`: `{ "do": "create:ListingPhoto", "as": "marta@example.com", "with": { "listingId": "$loft.id" }, "each": [ { "url": "unsplash:…", "caption": "The window seat" }, { "url": "unsplash:…", "caption": "The kitchen" } ] }`. A listing's photos or a host's rooms are one step, not one per row. It can't `save`. |
 | `save` | Keep the response as `$alias` for later steps. Aliases are scenario-local. |
 | `expect` | The expected HTTP status. The default is any 2xx. |
 

@@ -1,0 +1,681 @@
+{
+ "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+ "kind": "stateMachine",
+ "name": "noteFlow",
+ "label": "Visit note",
+ "subject": "VisitNote",
+ "initial": "START",
+ "states": [
+  "START",
+  "PRECONSULT",
+  "PRECONSULT_DONE",
+  "CONSULT",
+  "FINALIZED",
+  "SIGNED",
+  "CLOSED",
+  "ADDENDUM",
+  "CANCELLED"
+ ],
+ "final": [
+  "CANCELLED"
+ ],
+ "transitions": [
+  {
+   "action": "startPreconsult",
+   "label": "Start pre-consult",
+   "from": "START",
+   "to": "PRECONSULT",
+   "roles": "@CARE",
+   "effects": [
+    {
+     "set": {
+      "preconsultBy": "$actor.id"
+     }
+    },
+    {
+     "use": "beginVisit"
+    }
+   ]
+  },
+  {
+   "action": "finishPreconsult",
+   "label": "Hand off to provider",
+   "from": "PRECONSULT",
+   "to": "PRECONSULT_DONE",
+   "roles": "@CARE",
+   "pre": {
+    "where": [
+     {
+      "test": {
+       "$row.chiefComplaint": {
+        "isNull": false
+       }
+      },
+      "message": "Add the chief complaint"
+     }
+    ],
+    "exists": [
+     {
+      "entity": "Vital",
+      "where": {
+       "note": "$row.id"
+      },
+      "message": "Record at least one set of vitals"
+     }
+    ]
+   },
+   "effects": [
+    {
+     "set": {
+      "preconsultDoneAt": "$now"
+     }
+    },
+    {
+     "if": {
+      "$row.providerUser": {
+       "isNull": false
+      }
+     },
+     "then": [
+      {
+       "notify": {
+        "to": "$row.providerUser",
+        "title": "{$row.patient.firstName} {$row.patient.lastName} is ready to be seen ({number})",
+        "link": "note"
+       }
+      }
+     ]
+    }
+   ],
+   "ui": {
+    "successToast": "Handed off. The provider has been told."
+   }
+  },
+  {
+   "action": "startConsult",
+   "label": "Start consult",
+   "from": [
+    "START",
+    "PRECONSULT",
+    "PRECONSULT_DONE"
+   ],
+   "to": "CONSULT",
+   "roles": "@CLINICIANS|system",
+   "effects": [
+    {
+     "use": "beginVisit"
+    }
+   ]
+  },
+  {
+   "action": "finalize",
+   "label": "Finalize note",
+   "from": "CONSULT",
+   "to": "FINALIZED",
+   "roles": "@CLINICIANS",
+   "pre": {
+    "where": [
+     {
+      "test": {
+       "$row.assessment": {
+        "isNull": false
+       },
+       "$row.plan": {
+        "isNull": false
+       }
+      },
+      "message": "Write the assessment and the plan"
+     },
+     {
+      "test": {
+       "any": [
+        {
+         "$row.kind": "ORDER_ONLY"
+        },
+        {
+         "$row.emCode": {
+          "isNull": false
+         }
+        }
+       ]
+      },
+      "message": "Choose the visit's E/M code"
+     },
+     {
+      "test": {
+       "any": [
+        {
+         "$row.kind": "ORDER_ONLY"
+        },
+        {
+         "$row.chiefComplaint": {
+          "isNull": false
+         }
+        }
+       ]
+      },
+      "message": "Add the chief complaint"
+     }
+    ],
+    "exists": [
+     {
+      "entity": "NoteDiagnosis",
+      "where": {
+       "note": "$row.id",
+       "status": "CONFIRMED"
+      },
+      "message": "Add at least one confirmed diagnosis"
+     }
+    ],
+    "notExists": [
+     {
+      "entity": "NoteDiagnosis",
+      "where": {
+       "note": "$row.id",
+       "status": "TO_DECIDE"
+      },
+      "message": "Decide every \"to be decided\" diagnosis"
+     },
+     {
+      "entity": "Order",
+      "where": {
+       "note": "$row.id",
+       "diagnosis": {
+        "isNull": true
+       },
+       "state": {
+        "nin": [
+         "CANCELLED"
+        ]
+       }
+      },
+      "message": "Link every order to a diagnosis"
+     }
+    ]
+   },
+   "effects": [
+    {
+     "set": {
+      "finalizedAt": "$now"
+     }
+    }
+   ],
+   "ui": {
+    "confirm": "Finalize this note? Its content locks; changes after signing need an addendum."
+   }
+  },
+  {
+   "action": "reopen",
+   "label": "Reopen for edits",
+   "from": "FINALIZED",
+   "to": "CONSULT",
+   "roles": "@CLINICIANS",
+   "effects": [
+    {
+     "set": {
+      "finalizedAt": null
+     }
+    }
+   ]
+  },
+  {
+   "action": "sign",
+   "label": "Sign note",
+   "from": "FINALIZED",
+   "to": "SIGNED",
+   "roles": "PROVIDER|SUPERVISOR",
+   "input": {
+    "attest": {
+     "type": "boolean",
+     "label": "I attest that I personally performed or supervised this visit and the note is accurate"
+    }
+   },
+   "pre": {
+    "where": [
+     {
+      "test": {
+       "$row.providerUser": "$actor.id"
+      },
+      "message": "Only the note's provider can sign it"
+     },
+     {
+      "test": {
+       "$input.attest": true
+      },
+      "message": "Tick the attestation to sign"
+     }
+    ]
+   },
+   "effects": [
+    {
+     "set": {
+      "signedAt": "$now",
+      "signedBy": "$actor.id",
+      "sendBackReason": null
+     }
+    },
+    {
+     "use": "closeVisit"
+    },
+    {
+     "notify": {
+      "to": {
+       "roles": [
+        "SUPERVISOR"
+       ]
+      },
+      "title": "Visit note {number} is ready for approval",
+      "link": "note"
+     }
+    }
+   ]
+  },
+  {
+   "action": "signAndClose",
+   "label": "Sign and close",
+   "from": "FINALIZED",
+   "to": "CLOSED",
+   "roles": "SUPERVISOR",
+   "input": {
+    "attest": {
+     "type": "boolean",
+     "label": "I attest that I personally performed or supervised this visit and the note is accurate"
+    }
+   },
+   "pre": {
+    "where": [
+     {
+      "test": {
+       "$row.providerUser": "$actor.id"
+      },
+      "message": "Only the note's provider can sign it"
+     },
+     {
+      "test": {
+       "$input.attest": true
+      },
+      "message": "Tick the attestation to sign"
+     }
+    ]
+   },
+   "effects": [
+    {
+     "set": {
+      "signedAt": "$now",
+      "signedBy": "$actor.id",
+      "approvedAt": "$now",
+      "approvedBy": "$actor.id"
+     }
+    },
+    {
+     "use": "closeVisit"
+    }
+   ]
+  },
+  {
+   "action": "approve",
+   "label": "Approve and close",
+   "from": "SIGNED",
+   "to": "CLOSED",
+   "roles": "@APPROVERS",
+   "effects": [
+    {
+     "set": {
+      "approvedAt": "$now",
+      "approvedBy": "$actor.id"
+     }
+    },
+    {
+     "if": {
+      "$row.providerUser": {
+       "isNull": false
+      }
+     },
+     "then": [
+      {
+       "notify": {
+        "to": "$row.providerUser",
+        "title": "Visit note {number} was approved and closed",
+        "link": "note"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "action": "sendBack",
+   "label": "Send back to provider",
+   "from": "SIGNED",
+   "to": "CONSULT",
+   "roles": "@APPROVERS",
+   "pre": {
+    "requireNote": "What needs to change?"
+   },
+   "effects": [
+    {
+     "set": {
+      "sendBackReason": "$note",
+      "signedAt": null,
+      "signedBy": null,
+      "finalizedAt": null
+     }
+    },
+    {
+     "if": {
+      "$row.providerUser": {
+       "isNull": false
+      }
+     },
+     "then": [
+      {
+       "notify": {
+        "to": "$row.providerUser",
+        "title": "Visit note {number} was sent back: {$note}",
+        "link": "note"
+       }
+      }
+     ]
+    }
+   ],
+   "ui": {
+    "danger": true
+   }
+  },
+  {
+   "action": "startAddendum",
+   "label": "Start addendum",
+   "from": "CLOSED",
+   "to": "ADDENDUM",
+   "roles": "PROVIDER|SUPERVISOR|ADMIN",
+   "input": {
+    "reason": {
+     "type": "text",
+     "required": true,
+     "label": "Why is this note being amended?"
+    }
+   },
+   "pre": {
+    "where": [
+     {
+      "test": {
+       "any": [
+        {
+         "$row.providerUser": "$actor.id"
+        },
+        {
+         "$actor.role": "ADMIN"
+        }
+       ]
+      },
+      "message": "Only the note's provider can amend it"
+     }
+    ]
+   },
+   "effects": [
+    {
+     "create": "Addendum",
+     "data": {
+      "note": "$row.id",
+      "author": "$actor.id",
+      "reason": "$input.reason",
+      "startedAt": "$now"
+     }
+    },
+    {
+     "set": {
+      "addendumCount": {
+       "add": [
+        "$row.addendumCount",
+        1
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "action": "saveAddendum",
+   "label": "Save addendum",
+   "from": "ADDENDUM",
+   "to": "CLOSED",
+   "roles": "PROVIDER|SUPERVISOR|ADMIN",
+   "input": {
+    "changes": {
+     "type": "text",
+     "required": true,
+     "label": "Summary of what changed"
+    }
+   },
+   "effects": [
+    {
+     "transition": {
+      "workflow": "addendumFlow",
+      "action": "save",
+      "targets": "$row.addendums",
+      "when": [
+       "OPEN"
+      ],
+      "input": {
+       "changes": "$input.changes"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "action": "cancelAddendum",
+   "label": "Discard addendum",
+   "from": "ADDENDUM",
+   "to": "CLOSED",
+   "roles": "PROVIDER|SUPERVISOR|ADMIN",
+   "effects": [
+    {
+     "transition": {
+      "workflow": "addendumFlow",
+      "action": "discard",
+      "targets": "$row.addendums",
+      "when": [
+       "OPEN"
+      ]
+     }
+    }
+   ],
+   "ui": {
+    "confirm": "Discard the addendum? Nothing will change."
+   }
+  },
+  {
+   "action": "cancel",
+   "label": "Cancel note",
+   "from": [
+    "START",
+    "PRECONSULT",
+    "PRECONSULT_DONE",
+    "CONSULT"
+   ],
+   "to": "CANCELLED",
+   "roles": "@CLINICIANS",
+   "pre": {
+    "requireNote": "Why cancel this note?"
+   },
+   "effects": [
+    {
+     "set": {
+      "cancelReason": "$note"
+     }
+    },
+    {
+     "transition": {
+      "workflow": "serviceFlow",
+      "action": "voidWithVisit",
+      "targets": "$row.services",
+      "when": [
+       "NEW",
+       "CONFIRMED",
+       "IN_PROGRESS"
+      ]
+     }
+    }
+   ],
+   "ui": {
+    "danger": true
+   }
+  },
+  {
+   "action": "voidWithVisit",
+   "label": "Cancelled with the visit",
+   "from": [
+    "START",
+    "PRECONSULT",
+    "PRECONSULT_DONE",
+    "CONSULT"
+   ],
+   "to": "CANCELLED",
+   "roles": "system",
+   "effects": [
+    {
+     "set": {
+      "cancelReason": "The visit was cancelled"
+     }
+    }
+   ]
+  }
+ ],
+ "fragments": {
+  "beginVisit": [
+   {
+    "if": {
+     "$row.appointment": {
+      "isNull": false
+     }
+    },
+    "then": [
+     {
+      "transition": {
+       "workflow": "appointmentFlow",
+       "action": "startVisit",
+       "target": "$row.appointment",
+       "when": [
+        "ARRIVED"
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "transition": {
+     "workflow": "serviceFlow",
+     "action": "start",
+     "targets": "$row.services",
+     "when": [
+      "CONFIRMED"
+     ]
+    }
+   }
+  ],
+  "closeVisit": [
+   {
+    "if": {
+     "$row.appointment": {
+      "isNull": false
+     }
+    },
+    "then": [
+     {
+      "transition": {
+       "workflow": "appointmentFlow",
+       "action": "complete",
+       "target": "$row.appointment",
+       "when": [
+        "IN_VISIT"
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "transition": {
+     "workflow": "serviceFlow",
+     "action": "completeVisit",
+     "targets": "$row.services",
+     "when": [
+      "IN_PROGRESS"
+     ]
+    }
+   },
+   {
+    "use": "syncProblemList"
+   },
+   {
+    "update": "Patient",
+    "where": {
+     "id": "$row.patient"
+    },
+    "set": {
+     "lastVisitAt": "$now"
+    }
+   }
+  ]
+ },
+ "procedures": [
+  {
+   "name": "startOrderNote",
+   "label": "Start an order-only note",
+   "roles": "@CLINICIANS",
+   "input": {
+    "patient": {
+     "type": "ref",
+     "entity": "Patient",
+     "required": true,
+     "label": "Patient"
+    },
+    "provider": {
+     "type": "ref",
+     "entity": "Provider",
+     "where": {
+      "active": true
+     },
+     "required": true,
+     "label": "Ordering provider"
+    },
+    "reason": {
+     "type": "text",
+     "label": "What is this order for?"
+    }
+   },
+   "steps": [
+    {
+     "find": "Provider",
+     "id": "$input.provider",
+     "as": "prov",
+     "require": true
+    },
+    {
+     "create": "VisitNote",
+     "as": "vn",
+     "data": {
+      "patient": "$input.patient",
+      "provider": "$input.provider",
+      "providerUser": "$prov.user",
+      "kind": "ORDER_ONLY",
+      "chiefComplaint": "$input.reason"
+     }
+    },
+    {
+     "transition": {
+      "workflow": "noteFlow",
+      "action": "startConsult",
+      "target": "$vn.id"
+     }
+    }
+   ],
+   "returns": {
+    "noteId": "$vn.id",
+    "message": {
+     "fmt": "Order note {$vn.number} started"
+    }
+   }
+  }
+ ]
+}

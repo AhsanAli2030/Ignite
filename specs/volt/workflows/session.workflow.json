@@ -7,29 +7,36 @@
   "states": ["SCHEDULED", "COMPLETED", "CANCELLED"],
   "final": ["COMPLETED", "CANCELLED"],
   "transitions": [
-    {
-      "action": "complete",
-      "label": "Complete",
-      "from": "SCHEDULED",
-      "to": "COMPLETED",
-      "roles": "system",
-      "timeout": { "after": "$settings.noShowGrace", "since": "endsAt" },
-      "effects": [
-        { "transition": { "workflow": "bookingFlow", "action": "markNoShow", "targets": "$row.bookings", "when": ["BOOKED"] } },
-        { "transition": { "workflow": "bookingFlow", "action": "expireWaitlist", "targets": "$row.bookings", "when": ["WAITLISTED"] } }
-      ]
-    },
+    {"action": "complete", "label": "Complete", "from": "SCHEDULED", "to": "COMPLETED", "roles": "system", "timeout": {"after": "$settings.noShowGrace", "since": "endsAt"}, "effects": [
+      {"transition": {
+        "workflow": "bookingFlow",
+        "action": "markNoShow",
+        "targets": "$row.bookings",
+        "when": ["BOOKED"]
+      }},
+      {"transition": {
+        "workflow": "bookingFlow",
+        "action": "expireWaitlist",
+        "targets": "$row.bookings",
+        "when": ["WAITLISTED"]
+      }}
+    ]},
     {
       "action": "cancel",
       "label": "Cancel class",
       "from": "SCHEDULED",
       "to": "CANCELLED",
       "roles": "@DESK",
-      "pre": { "requireNote": "Tell members why the class is cancelled" },
-      "ui": { "danger": true, "confirm": "Cancel this class? Everyone booked gets their credit back.", "successToast": "Class cancelled. Everyone booked has been told." },
+      "pre": {"requireNote": "Tell members why the class is cancelled"},
+      "ui": {"danger": true, "confirm": "Cancel this class? Everyone booked gets their credit back.", "successToast": "Class cancelled. Everyone booked has been told."},
       "effects": [
-        { "set": { "cancelledAt": "$now" } },
-        { "transition": { "workflow": "bookingFlow", "action": "classCancelled", "targets": "$row.bookings", "when": ["BOOKED", "WAITLISTED"] } }
+        {"set": {"cancelledAt": "$now"}},
+        {"transition": {
+          "workflow": "bookingFlow",
+          "action": "classCancelled",
+          "targets": "$row.bookings",
+          "when": ["BOOKED", "WAITLISTED"]
+        }}
       ]
     }
   ],
@@ -41,58 +48,49 @@
       "roles": "MEMBER",
       "when": ["SCHEDULED"],
       "pre": {
-        "within": [{ "since": "$row.startsAt", "for": "PT0S", "message": "This class has already started" }],
+        "within": [{"since": "$row.startsAt", "for": "PT0S", "message": "This class has already started"}],
         "exists": [
-          {
-            "entity": "Membership",
-            "message": "You need an active membership with credits left",
-            "where": { "member": "$actor.member.id", "state": "ACTIVE", "endsAt": { "gt": "$now" }, "any": [{ "unlimited": true }, { "creditsLeft": { "gt": 0 } }] }
-          }
+          {"entity": "Membership", "message": "You need an active membership with credits left", "where": {
+            "member": "$actor.member.id",
+            "state": "ACTIVE",
+            "endsAt": {"gt": "$now"},
+            "any": [{"unlimited": true}, {"creditsLeft": {"gt": 0}}]
+          }}
         ],
         "notExists": [
-          {
-            "entity": "Booking",
-            "message": "You're already in this class",
-            "where": { "session": "$row.id", "member": "$actor.member.id", "state": ["PENDING", "BOOKED", "WAITLISTED"] }
-          }
+          {"entity": "Booking", "message": "You're already in this class", "where": {
+            "session": "$row.id",
+            "member": "$actor.member.id",
+            "state": ["PENDING", "BOOKED", "WAITLISTED"]
+          }}
         ]
       },
       "steps": [
-        {
-          "find": "Membership",
-          "as": "ms",
-          "orderBy": "endsAt:asc",
-          "message": "You have no class credits left",
-          "where": { "member": "$actor.member.id", "state": "ACTIVE", "endsAt": { "gt": "$now" }, "any": [{ "unlimited": true }, { "creditsLeft": { "gt": 0 } }] }
-        },
-        {
-          "create": "Booking",
-          "as": "b",
-          "data": {
-            "member": "$actor.member.id",
-            "session": "$row.id",
-            "membership": "$ms.id",
-            "className": "$row.title",
-            "coachName": "$row.coachName",
-            "sessionStartsAt": "$row.startsAt",
-            "sessionEndsAt": "$row.endsAt"
-          }
-        },
-        {
-          "if": { "$row.spotsLeft": { "gt": 0 } },
-          "then": [{ "transition": { "workflow": "bookingFlow", "action": "confirm", "target": "$b.id", "require": true } }],
-          "else": [{ "transition": { "workflow": "bookingFlow", "action": "joinWaitlist", "target": "$b.id", "require": true } }]
-        },
-        { "find": "Booking", "id": "$b.id", "as": "placed" }
+        {"find": "Membership", "as": "ms", "orderBy": "endsAt:asc", "message": "You have no class credits left", "where": {
+          "member": "$actor.member.id",
+          "state": "ACTIVE",
+          "endsAt": {"gt": "$now"},
+          "any": [{"unlimited": true}, {"creditsLeft": {"gt": 0}}]
+        }},
+        {"create": "Booking", "as": "b", "data": {
+          "member": "$actor.member.id",
+          "session": "$row.id",
+          "membership": "$ms.id",
+          "className": "$row.title",
+          "coachName": "$row.coachName",
+          "sessionStartsAt": "$row.startsAt",
+          "sessionEndsAt": "$row.endsAt"
+        }},
+        {"if": {"$row.spotsLeft": {"gt": 0}}, "then": [{"transition": {"workflow": "bookingFlow", "action": "confirm", "target": "$b.id", "require": true}}], "else": [
+          {"transition": {"workflow": "bookingFlow", "action": "joinWaitlist", "target": "$b.id", "require": true}}
+        ]},
+        {"find": "Booking", "id": "$b.id", "as": "placed"}
       ],
-      "returns": {
-        "bookingId": "$b.id",
-        "message": {
-          "if": { "$placed.state": "WAITLISTED" },
-          "then": { "fmt": "The class is full: you're #{$placed.position} on the waitlist. We'll message you if a spot opens." },
-          "else": "You're booked. See you there."
-        }
-      }
+      "returns": {"bookingId": "$b.id", "message": {
+        "if": {"$placed.state": "WAITLISTED"},
+        "then": {"fmt": "The class is full: you're #{$placed.position} on the waitlist. We'll message you if a spot opens."},
+        "else": "You're booked. See you there."
+      }}
     }
   ]
 }

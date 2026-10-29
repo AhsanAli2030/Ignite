@@ -20,7 +20,8 @@ import { suggest } from '../diagnostics';
 import { humanize, kebab, type AppModel, type EntityModel, type FieldModel } from '../model';
 import { ViewChildrenSchema, type BlockSpec, type InputField, type PageSpec } from '../schema';
 import { textFor } from '../text';
-import type { ChromeSpec, ClassIf, FormAction, Initial, OnDone, ParamFragment, RunAction, ViewChild, ViewCond, ViewNode, ViewSource, ViewTo, WizardStep } from './types';
+import type { ChromeSpec, ClassIf, FieldOverride, FormAction, Initial, OnDone, ParamFragment, RunAction, ViewChild, ViewCond, ViewNode, ViewSource, ViewTo, WizardStep } from './types';
+import { twJoin } from './tw';
 import { WIDGETS, type Prop as WidgetProp, type WidgetEl, type WidgetSpec } from './widgets';
 
 type Json = any;
@@ -103,6 +104,12 @@ interface Scope {
   using: string[];
 }
 
+/** A view page's container by its `layout`, unless the design gives its own (design.page). */
+const PAGE_SHELL = {
+  wide: 'mx-auto w-full max-w-7xl px-4 py-10 sm:px-6 lg:px-8',
+  narrow: 'mx-auto w-full max-w-3xl px-4 py-10 sm:px-6',
+};
+
 /** Path roots a view may not rebind (each `as`, fragment params). */
 const RESERVED_ROOTS = ['page', 'params', 'query', 'user', 'form', 'wizard', 'auth', 'now', 'result'];
 const PHRASING = new Set(['span', 'strong', 'em', 'small', 's', 'time', 'code', 'br', 'label']);
@@ -179,13 +186,135 @@ class Compiler {
     this.W = model.manifestFile;
   }
 
+  // ── named styles ───────────────────────────────────────────────────────────
+
+  /**
+   * A class string with its `@name` tokens replaced by the design's named styles (frontend.design.styles), which
+   * may use other styles. Tailwind's own `@container` and `@sm:` style variants are left alone.
+   */
+  styleClass(value: string, where: string, stack: string[] = []): string {
+    if (!value.includes('@')) return value;
+    const styles = this.model.frontend.design?.styles ?? {};
+    // each style's classes, in place; then later classes win where they clash with earlier ones (tailwind-merge)
+    const segments = value
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((tok) => {
+        if (!tok.startsWith('@') || tok.includes(':') || tok.includes('/') || tok.startsWith('@container')) return tok;
+        const name = tok.slice(1);
+        const style = styles[name];
+        if (style === undefined) {
+          const known = Object.keys(styles);
+          this.d.error(where, known.length ? `unknown style "${tok}"${suggest(name, known)} (frontend.design.styles)` : `"${tok}" names a style, but frontend.design.styles defines none`);
+          return '';
+        }
+        if (stack.includes(name)) {
+          this.d.error(`${this.W}#/frontend/design/styles/${name}`, `style "@${name}" uses itself (${[...stack, name].map((s) => `@${s}`).join(' → ')})`);
+          return '';
+        }
+        return this.styleClass(style, `${this.W}#/frontend/design/styles/${name}`, [...stack, name]);
+      })
+      .filter(Boolean);
+    return twJoin(...segments);
+  }
+
+  /** A view tree with every class string's named styles expanded: `class`, `main`, `classIf` keys, `parts` values. */
+  styled<T>(tree: T, where: string): T {
+    const walk = (x: unknown, at: string): unknown => {
+      if (Array.isArray(x)) return x.map((v, i) => walk(v, `${at}/${i}`));
+      if (!x || typeof x !== 'object') return x;
+      const out: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(x as Record<string, unknown>)) {
+        if ((k === 'class' || k === 'main') && typeof v === 'string') out[k] = this.styleClass(v, `${at}/${k}`);
+        else if (k === 'classIf' && v && typeof v === 'object' && !Array.isArray(v)) {
+          out[k] = Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([c, cond]) => [this.styleClass(c, `${at}/classIf`), cond]));
+        } else if (k === 'parts' && v && typeof v === 'object' && !Array.isArray(v)) {
+          out[k] = Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([p, c]) => [p, typeof c === 'string' ? this.styleClass(c, `${at}/parts/${p}`) : c]));
+        } else out[k] = walk(v, `${at}/${k}`);
+      }
+      return out;
+    };
+    return walk(tree, where) as T;
+  }
+
+  // ── keeping specs small ────────────────────────────────────────────────────
+
+  /**
+   * Markup that re-creates what the kit already draws: a warning each (the first few, then a count), naming the
+   * element or key to use instead. A spec that says *what* a thing is costs a fraction of one that draws it.
+   */
+  lintMarkup(): void {
+    const fe = this.model.frontend;
+    const hits = new Map<string, string[]>();
+    const hit = (kind: string, where: string) => {
+      if (!hits.has(kind)) hits.set(kind, []);
+      hits.get(kind)!.push(where);
+    };
+    const els = (n: Json) => (Array.isArray(n?.children) ? (n.children as Json[]) : []).filter((c) => c && typeof c === 'object');
+    const walk = (n: Json, at: string, chrome: boolean) => {
+      if (Array.isArray(n)) return n.forEach((x, i) => walk(x, `${at}/${i}`, chrome));
+      if (!n || typeof n !== 'object') return;
+      const kids = els(n);
+      if (n.el === 'details' && kids.some((k) => k.el === 'summary')) hit('accordion', at);
+      if (n.el === 'label' && kids.some((k) => k.el === 'input')) hit('field', at);
+      if (n.el === 'table') hit('dataTable', at);
+      if (chrome && n.el === 'menu' && JSON.stringify(n).includes('"signOut"')) hit('siteHeader', at);
+      for (const [k, v] of Object.entries(n)) if (v && typeof v === 'object') walk(v, `${at}/${k}`, chrome);
+    };
+    for (const p of fe.pages) {
+      if (!p.view) continue;
+      const at = `${this.W}#/frontend/pages/${p.id}/view`;
+      walk(p.view, at, false);
+      const first = p.view[0] as Json;
+      const words = typeof first?.class === 'string' ? first.class.split(/\s+/) : [];
+      if (p.view.length === 1 && words.includes('mx-auto') && words.some((w: string) => w.startsWith('max-w-'))) hit('layout', `${at}/0`);
+      const top = els(p.view.length === 1 && first?.el && !['form', 'wizard', 'each'].includes(first.el) ? first : { children: p.view });
+      if (top.length >= 2 && top.some((k) => k.el === 'h1') && top.slice(0, 3).every((k) => ['p', 'h1', 'header', 'div'].includes(k.el)) && JSON.stringify(top.slice(0, 2)).includes('uppercase')) hit('pageHeader', `${at}/0`);
+    }
+    for (const [id, s] of Object.entries(fe.surfaces)) if (s.chrome) walk(s.chrome, `${this.W}#/frontend/surfaces/${id}/chrome`, true);
+    walk(fe.views ?? {}, `${this.W}#/frontend/views`, false);
+    const advice: Record<string, string> = {
+      accordion: 'a `details`/`summary` FAQ is the `accordion` element (items: [{ title, children }])',
+      field: 'a `label` around an `input` is a `field` (or a form with no children, which draws them all)',
+      dataTable: 'a hand-built `table` is the `dataTable` element (source, columns, to)',
+      siteHeader: 'a hand-built account menu is the `siteHeader` element (account: "menu" | "name", from navbar.account)',
+      layout: 'a page wrapped in its own container takes `layout: "wide" | "narrow"` (design.page) and `class`',
+      pageHeader: 'an eyebrow, title and lead at the top of a page is the `pageHeader` element (its title is the page\'s)',
+    };
+    for (const [kind, where] of hits) {
+      this.d.warn(where[0], `${advice[kind]}${where.length > 1 ? ` — ${where.length} places (also ${where.slice(1, 3).map((w) => w.split('#')[1]).join(', ')}${where.length > 3 ? ', …' : ''})` : ''}`);
+    }
+    // the same class string pasted again and again belongs in design.styles
+    const seen = new Map<string, { n: number; at: string }>();
+    const count = (n: Json, at: string): void => {
+      if (Array.isArray(n)) return n.forEach((x, i) => count(x, `${at}/${i}`));
+      if (!n || typeof n !== 'object') return;
+      if (typeof n.class === 'string' && n.class.length >= 40 && !n.class.includes('@')) {
+        const s = seen.get(n.class) ?? { n: 0, at };
+        s.n++;
+        seen.set(n.class, s);
+      }
+      for (const [k, v] of Object.entries(n)) if (v && typeof v === 'object') count(v, `${at}/${k}`);
+    };
+    count(fe.pages.map((p) => p.view ?? []), `${this.W}#/frontend/pages`);
+    count(fe.views ?? {}, `${this.W}#/frontend/views`);
+    const repeated = [...seen].filter(([, s]) => s.n >= 5).sort((a, b) => b[0].length * b[1].n - a[0].length * a[1].n);
+    if (repeated.length) {
+      const bytes = repeated.reduce((t, [c, s]) => t + c.length * (s.n - 1), 0);
+      this.d.warn(
+        `${this.W}#/frontend/design/styles`,
+        `${repeated.length} class string(s) are pasted 5+ times (${Math.round(bytes / 1024)}K): name each once in design.styles and use "@name" — the most costly: "${repeated[0][0].slice(0, 70)}${repeated[0][0].length > 70 ? '…' : ''}" ×${repeated[0][1].n}`,
+      );
+    }
+  }
+
   // ── entry points ───────────────────────────────────────────────────────────
 
   page(p: PageSpec): { file: string; route: string; blocks: Json[] } {
     const where = `${this.W}#/frontend/pages/${p.id}`;
     const fe = this.model.frontend;
     if (p.content) this.d.error(where, 'a page has `view` or `content`, not both');
-    if (p.header) this.d.error(`${where}/header`, 'a view page writes its own heading — `header` is for block pages');
+    if (p.header) this.d.error(`${where}/header`, 'a view page puts its heading in its view: { "el": "pageHeader", "eyebrow": …, "lead": … } (the title is the page\'s) — `header` is for block pages');
     if (p.aside) this.d.error(`${where}/aside`, 'a view page draws its own layout — `aside` is for block pages');
     const f = new ViewFile(this, where);
     const surface = fe.surfaces[p.surface];
@@ -202,7 +331,11 @@ class Compiler {
       page: p,
       using: [],
     };
-    const body = this.children(f, p.view ?? [], scope, `${where}/view`);
+    let body = this.children(f, this.styled(p.view ?? [], `${where}/view`), scope, `${where}/view`);
+    // `layout: wide | narrow`: the design's page container (design.page), with the page's own `class`
+    const shell = p.layout === 'wide' || p.layout === 'narrow' ? this.styleClass(fe.design?.page?.[p.layout] ?? PAGE_SHELL[p.layout], `${this.W}#/frontend/design/page/${p.layout}`) : undefined;
+    const box = twJoin(shell, p.class !== undefined ? this.styleClass(p.class, `${where}/class`) : undefined);
+    if (box) body = wrap('div', [`className=${q(box)}`], body);
     for (const k of ['usePage', 'PageLoading', 'PageProblem']) f.kit.add(k);
     const name = `${pascal(p.id)}View`;
     // a public surface's page limited to some roles is gated here (a gated surface gates in its layout)
@@ -238,8 +371,9 @@ class Compiler {
     return { file: f.source([root]), route, blocks: f.blocks };
   }
 
-  chrome(surfaceId: string, ch: ChromeSpec): { file: string; layout: string; name: string } {
+  chrome(surfaceId: string, spec: ChromeSpec): { file: string; layout: string; name: string } {
     const where = `${this.W}#/frontend/surfaces/${surfaceId}/chrome`;
+    const ch = this.styled(spec, where);
     const surface = this.model.frontend.surfaces[surfaceId];
     const access = surface.access !== 'public' ? this.deps.roles(surface.access, `${this.W}#/frontend/surfaces/${surfaceId}/access`) : undefined;
     const f = new ViewFile(this, where);
@@ -295,7 +429,7 @@ class Compiler {
     if (view) {
       const f = new ViewFile(this, where);
       const scope: Scope = { vars: new Map(), props: [], wizard: false, chrome: true, roles: undefined, inline: false, interactive: false, using: [] };
-      const body = this.children(f, view, scope, where);
+      const body = this.children(f, this.styled(view, where), scope, where);
       f.kit.add('useChrome');
       f.components.unshift(
         [
@@ -382,7 +516,7 @@ class Compiler {
     const inner: Scope = { ...scope, using: [...scope.using, name] };
     if (Array.isArray(frag)) {
       if (n.with) this.d.error(`${where}/with`, `view fragment "${name}" takes no params (give it \`params\`)`);
-      return this.children(f, frag, inner, at);
+      return this.children(f, this.styled(frag, at), inner, at);
     }
     // params: a $path becomes an alias inside the fragment; a literal is written into its strings as {@name}
     const given = n.with ?? {};
@@ -418,7 +552,7 @@ class Compiler {
       for (const issue of parsed.error.issues.slice(0, 5)) this.d.error(`${at}/children/${issue.path.join('/')}`, `${issue.message} (with this use's params: ${where})`);
       return [];
     }
-    return this.children(f, parsed.data, { ...inner, vars }, `${at}/children`);
+    return this.children(f, this.styled(parsed.data, `${at}/children`), { ...inner, vars }, `${at}/children`);
   }
 
   element(f: ViewFile, n: Exclude<ViewNode, { el: 'use' }>, scope: Scope, where: string): string[] {
@@ -486,8 +620,16 @@ class Compiler {
   }
 
   img(f: ViewFile, n: Extract<ViewNode, { el: 'img' }>, scope: Scope, where: string): string[] {
-    if (!n.src.includes('{') && !/^(https:\/\/|\/)/.test(n.src)) this.d.error(`${where}/src`, 'an image src is an https:// URL, a /path, or a template');
-    const attrs = [`src={${this.attrText(f, n.src, scope, `${where}/src`)}}`, `alt={${this.attrText(f, n.alt ?? '', scope, `${where}/alt`)}}`];
+    if (!n.src.includes('{') && !/^(https:\/\/|\/|unsplash:[A-Za-z0-9_-]+$)/.test(n.src)) this.d.error(`${where}/src`, 'an image src is unsplash:<photo id>, an https:// URL, a /path, or a template');
+    // every src goes through the kit's resolver: a short reference becomes a URL, a resizable photo gets its width
+    const src = this.attrText(f, n.src, scope, `${where}/src`);
+    f.kit.add('imageUrl');
+    const attrs = [`src={imageUrl(${src}${n.width ? `, ${n.width}` : ''})}`];
+    if (n.width) {
+      f.kit.add('imageSet');
+      attrs.push(`srcSet={imageSet(${src}, ${n.width})}`, `sizes=${q(`${n.width}px`)}`);
+    }
+    attrs.push(`alt={${this.attrText(f, n.alt ?? '', scope, `${where}/alt`)}}`);
     attrs.push(n.eager ? 'loading="eager"' : 'loading="lazy"');
     attrs.push(...this.className(f, n.class, n.classIf, scope, where));
     if (n.text !== undefined || n.children?.length) this.d.error(where, '<img> takes no content');
@@ -585,9 +727,195 @@ class Compiler {
    * A kit element: its props checked and compiled by the widget's spec (./widgets.ts), drawn by the kit's
    * component (runtime/web/el-<module>.tsx) with the view context, the form it binds to and per-part classes.
    */
+  /**
+   * A use with the app's defaults for its element (frontend.design.elements.<el>) under it: the use's own variant
+   * and props win; part and root classes add up, the use's last (so they win where they clash).
+   */
+  withPreset(n: Record<string, unknown>): Record<string, unknown> {
+    const presets = this.model.frontend.design?.elements as Record<string, Record<string, unknown> | undefined> | undefined;
+    const preset = presets?.[String(n.el)];
+    if (!preset) return n;
+    const at = `${this.W}#/frontend/design/elements/${String(n.el)}`;
+    const { parts: presetParts, class: presetClass, ...defaults } = preset;
+    const join = (...xs: unknown[]) => twJoin(...xs.filter((x): x is string => typeof x === 'string')) || undefined;
+    const out: Record<string, unknown> = { ...defaults, ...n };
+    if (typeof presetClass === 'string') out.class = join(this.styleClass(presetClass, `${at}/class`), n.class);
+    if (presetParts && typeof presetParts === 'object') {
+      const merged: Record<string, string> = {};
+      for (const [k, c] of Object.entries(presetParts as Record<string, string>)) merged[k] = this.styleClass(c, `${at}/parts/${k}`);
+      for (const [k, c] of Object.entries((n.parts as Record<string, string> | undefined) ?? {})) merged[k] = join(merged[k], c) ?? '';
+      out.parts = merged;
+    }
+    return out;
+  }
+
+  /**
+   * What a field shows for one of its form's inputs, as a JS object: the action's kind, label, bounds and options for
+   * it, under what the manifest says (label, hint, control type …).
+   */
+  fieldInfo(f: ViewFile, info: InputInfo, o: FieldOverride, scope: Scope, where: string): string {
+    const parts = [`name: ${q(info.name)}`, `kind: ${q(info.kind)}`, `label: ${o.label !== undefined ? this.attrText(f, o.label, scope, `${where}/label`) : q(info.label)}`];
+    if (info.required) parts.push('required: true');
+    if (info.min !== undefined) parts.push(`min: ${info.min}`);
+    if (info.max !== undefined) parts.push(`max: ${info.max}`);
+    if (info.kind === 'enum') parts.push(`options: ${this.enumOptions(f, info, info.name)}`);
+    if (o.type !== undefined) {
+      const fit: Record<string, InputInfo['kind'][]> = { text: ['string', 'text'], textarea: ['string', 'text'], select: ['enum'], pills: ['enum'], tel: ['string'], url: ['string'] };
+      if (!fit[o.type].includes(info.kind)) this.d.error(`${where}/type`, `a ${o.type} doesn't fit "${info.name}" (${info.kind})`);
+      parts.push(`type: ${q(o.type)}`);
+    }
+    if (o.hint !== undefined) parts.push(`hint: ${this.attrText(f, o.hint, scope, `${where}/hint`)}`);
+    if (o.placeholder !== undefined) parts.push(`placeholder: ${this.attrText(f, o.placeholder, scope, `${where}/placeholder`)}`);
+    if (o.rows !== undefined) parts.push(`rows: ${o.rows}`);
+    if (o.autoComplete !== undefined) parts.push(`autoComplete: ${q(o.autoComplete)}`);
+    if (o.wide) parts.push('wide: true');
+    return `{ ${parts.join(', ')} }`;
+  }
+
+  /** `{ "el": "field", "name": … }`: one input of the enclosing form, drawn by the kit. */
+  fieldWidget(f: ViewFile, node: Record<string, unknown>, scope: Scope, where: string): string[] {
+    const form = scope.form;
+    if (!form) {
+      this.d.error(where, 'a field sits in a form or wizard (it draws one of its inputs)');
+      return [];
+    }
+    const name = String(node.name ?? '');
+    const info = form.inputs.get(name);
+    if (!info) {
+      this.d.error(`${where}/name`, `"${name}" is not an input of this form${suggest(name, form.inputs.keys())} (inputs: ${[...form.inputs.keys()].join(', ') || 'none'})`);
+      return [];
+    }
+    if (info.kind === 'ref') {
+      this.d.error(`${where}/name`, `"${name}" picks a ${info.entity ?? 'record'}: use a choice over it`);
+      return [];
+    }
+    form.bound.push({ name, step: form.step });
+    const attrs = ['v={v}', `form={${form.handle}}`, `info={${this.fieldInfo(f, info, node as unknown as FieldOverride, scope, where)}}`];
+    if (node.variant !== undefined) attrs.push(`variant=${q(String(node.variant))}`);
+    if (node.parts !== undefined) attrs.push(`parts={${JSON.stringify(node.parts)}}`);
+    attrs.push(...this.className(f, node.class as string | undefined, (node as { classIf?: ClassIf }).classIf, scope, where));
+    if (!f.els.has('field')) f.els.set('field', new Set());
+    f.els.get('field')!.add('ElField');
+    return [`<ElField ${attrs.join(' ')} />`];
+  }
+
+  /**
+   * A form with no markup: a field for each input of its action (or of `fields`, in order), its error line and its
+   * submit button, drawn by the kit in the app's look for fields (design.elements.field).
+   */
+  autoFields(f: ViewFile, n: Extract<ViewNode, { el: 'form' }>, inputs: Map<string, InputInfo>, recordInput: string | undefined, submitDefault: string, form: FormCtx, scope: Scope, where: string): string[] {
+    const given = new Set(Object.keys(n.initial ?? {}));
+    // a record the form is about (an initial ref, the row it acts on) is context, not something to ask for
+    const names: (string | FieldOverride)[] = n.fields ?? [...inputs.values()].filter((i) => i.name !== recordInput && !(i.kind === 'ref' && given.has(i.name))).map((i) => i.name);
+    const infos: string[] = [];
+    for (const [i, spec] of names.entries()) {
+      const o: FieldOverride = typeof spec === 'string' ? { name: spec } : spec;
+      const w = n.fields ? `${where}/fields/${i}` : where;
+      const info = inputs.get(o.name);
+      if (!info) {
+        this.d.error(w, `"${o.name}" is not an input of this form${suggest(o.name, inputs.keys())} (inputs: ${[...inputs.keys()].join(', ') || 'none'})`);
+        continue;
+      }
+      if (info.kind === 'ref') {
+        this.d.error(w, `"${o.name}" picks a ${info.entity ?? 'record'}: give the form children with a choice over it`);
+        continue;
+      }
+      form.bound.push({ name: o.name, step: form.step });
+      infos.push(this.fieldInfo(f, info, o, scope, w));
+    }
+    const preset = this.withPreset({ el: 'field' });
+    const attrs = ['v={v}', `form={${form.handle}}`, `fields={[${infos.join(', ')}]}`, `submit={${n.submit !== undefined ? this.attrText(f, n.submit, scope, `${where}/submit`) : q(submitDefault)}}`];
+    if (n.columns === 2) attrs.push('columns={2}');
+    if (preset.variant !== undefined) attrs.push(`variant=${q(String(preset.variant))}`);
+    if (preset.parts !== undefined) attrs.push(`parts={${JSON.stringify(preset.parts)}}`);
+    if (!f.els.has('field')) f.els.set('field', new Set());
+    f.els.get('field')!.add('ElFormFields');
+    return [`<ElFormFields ${attrs.join(' ')} />`];
+  }
+
+  /** The record a facts or feature list reads its fields from: a $path to a row, with its entity. */
+  recordOf(f: ViewFile, raw: unknown, scope: Scope, where: string): { path: string; entity: EntityModel } | undefined {
+    if (typeof raw !== 'string' || !raw.startsWith('$')) {
+      this.d.error(where, 'the record is a $path to a row ("$page.listing")');
+      return undefined;
+    }
+    const b = this.path(f, raw, scope, where);
+    if (!b) return undefined;
+    if (b.ty.k !== 'row' && b.ty.k !== 'rel') {
+      this.d.error(where, `${raw} is not a record`);
+      return undefined;
+    }
+    return { path: raw, entity: b.ty.entity };
+  }
+
+  /** `facts` with `record` + `fields`: each field as a fact, its label from the model and its value formatted by type. */
+  factsItems(f: ViewFile, node: Record<string, unknown>, scope: Scope, where: string): Record<string, unknown> {
+    if (node.fields === undefined) {
+      if (node.record !== undefined) this.d.error(`${where}/record`, 'a facts `record` goes with its `fields`');
+      return node;
+    }
+    const rec = this.recordOf(f, node.record, scope, `${where}/record`);
+    if (!rec) return { ...node, fields: undefined, record: undefined };
+    const fromFields = (node.fields as string[]).flatMap((name, i) => {
+      if (!rec.entity.field.get(name) && name !== 'state') {
+        this.d.error(`${where}/fields/${i}`, `${rec.entity.name} has no field "${name}"${suggest(name, rec.entity.field.keys())}`);
+        return [];
+      }
+      return [{ label: this.deps.fieldLabel(rec.entity, name), value: `{${rec.path}.${name}}` }];
+    });
+    const { fields: _fields, record: _record, ...rest } = node;
+    return { ...rest, items: [...fromFields, ...((node.items as unknown[]) ?? [])] };
+  }
+
+  /** `featureList`: each boolean field of the record, with its label and icon (frontend.labels), shown when true. */
+  featureListWidget(f: ViewFile, node: Record<string, unknown>, scope: Scope, where: string): string[] {
+    const rec = this.recordOf(f, node.record, scope, `${where}/record`);
+    if (!rec) return [];
+    if (node.fields === undefined && node.groups === undefined) this.d.error(where, 'a featureList lists its `fields` (or `groups` of them)');
+    const icons = this.model.frontend.labels?.icons ?? {};
+    const b = this.path(f, rec.path, scope, `${where}/record`);
+    const item = (name: string, w: string) => {
+      const fm = rec.entity.field.get(name);
+      if (!fm) {
+        this.d.error(w, `${rec.entity.name} has no field "${name}"${suggest(name, rec.entity.field.keys())}`);
+        return undefined;
+      }
+      if (fm.type !== 'boolean') this.d.error(w, `${rec.entity.name}.${name} is ${fm.type}; a featureList shows boolean fields`);
+      const icon = icons[`${rec.entity.name}.${name}`];
+      if (icon) f.icons.add(icon);
+      return `{ label: ${q(this.deps.fieldLabel(rec.entity, name))}${icon ? `, icon: ${icon}Icon` : ''}, on: ${b?.js ?? 'undefined'}?.${name} }`;
+    };
+    const groups: string[] = [];
+    if (Array.isArray(node.fields)) groups.push(`{ title: "", items: [${(node.fields as string[]).map((x, i) => item(x, `${where}/fields/${i}`)).filter(Boolean).join(', ')}] }`);
+    for (const [gi, g] of ((node.groups as { title: string; fields: string[] }[] | undefined) ?? []).entries()) {
+      const title = this.attrText(f, g.title, scope, `${where}/groups/${gi}/title`);
+      groups.push(`{ title: ${title}, items: [${g.fields.map((x, i) => item(x, `${where}/groups/${gi}/fields/${i}`)).filter(Boolean).join(', ')}] }`);
+    }
+    const attrs = ['v={v}', `groups={[${groups.join(', ')}]}`];
+    if (node.limit !== undefined) attrs.push(`limit={${Number(node.limit)}}`);
+    if (node.columns !== undefined) attrs.push(`columns={${Number(node.columns)}}`);
+    // the count is the element's to fill in, so the words are taken as written ({count}), not as a template
+    if (node.showAll !== undefined) attrs.push(`showAll={${q(String(node.showAll))}}`);
+    if (node.title !== undefined) attrs.push(`title={${this.attrText(f, String(node.title), scope, `${where}/title`)}}`);
+    if (node.variant !== undefined) attrs.push(`variant=${q(String(node.variant))}`);
+    if (node.parts !== undefined) attrs.push(`parts={${JSON.stringify(node.parts)}}`);
+    attrs.push(...this.className(f, node.class as string | undefined, (node as { classIf?: ClassIf }).classIf, scope, where));
+    if (!f.els.has('facts')) f.els.set('facts', new Set());
+    f.els.get('facts')!.add('ElFeatureList');
+    return [`<ElFeatureList ${attrs.join(' ')} />`];
+  }
+
   widget(f: ViewFile, n: Extract<ViewNode, { el: WidgetEl }>, scope: Scope, where: string): string[] {
     const spec: WidgetSpec = WIDGETS[n.el];
-    let node = n as Record<string, unknown>;
+    let node = this.withPreset(n as Record<string, unknown>);
+    if (n.el === 'field') return this.fieldWidget(f, node, scope, where);
+    if (n.el === 'featureList') return this.featureListWidget(f, node, scope, where);
+    if (n.el === 'facts') node = this.factsItems(f, node, scope, where);
+    // a page's heading is the page's title unless it says otherwise
+    if (n.el === 'pageHeader' && node.title === undefined) {
+      if (scope.page) node = { ...node, title: scope.page.title };
+      else this.d.error(where, 'a pageHeader outside a page needs a "title"');
+    }
     // a filters choice section takes its enum (and whether several may be picked) from the page's query param
     if (n.el === 'filters' && Array.isArray(node.sections)) {
       const page = this.model.frontend.pages.find((p) => p.id === node.page);
@@ -652,8 +980,25 @@ class Compiler {
     if (ctx.formUsed && scope.form) attrs.push(`form={${scope.form.handle}}`);
     if (n.el === 'steps' && scope.wizard) attrs.push('wizard={w}');
     if (n.el === 'steps' && !scope.wizard && node.items === undefined) this.d.error(where, 'a steps outside a wizard lists its `items` (and `current`)');
+    // a state is worded by its workflow's labels: the status pill (a card's, a table's status columns) gets its name
+    const stateProp = n.el === 'status' ? 'value' : n.el === 'card' ? 'status' : undefined;
+    if (stateProp && typeof node[stateProp] === 'string' && (node[stateProp] as string).startsWith('$')) {
+      const raw = node[stateProp] as string;
+      const b = this.path(f, raw, scope, `${where}/${stateProp}`);
+      const e = b?.ty.k === 'scalar' && b.ty.t === 'state' ? b.ty.entity : undefined;
+      if (b && !e) this.d.error(`${where}/${stateProp}`, `${raw} is not a workflow state (a status shows a record's "state")`);
+      if (e?.workflow) attrs.push(`workflow=${q(e.workflow)}`);
+    }
+    if (n.el === 'dataTable') {
+      const e = ctx.sources?.source?.entity;
+      if (e?.workflow) attrs.push(`workflow=${q(e.workflow)}`);
+      for (const [i, c] of ((node.columns as Record<string, unknown>[] | undefined) ?? []).entries()) {
+        if ((c.value === undefined) === (c.status === undefined)) this.d.error(`${where}/columns/${i}`, 'a column shows a `value` (a template) or a `status` (a state field), one of the two');
+        if (typeof c.status === 'string' && e && c.status !== `$${ctx.rowAs ?? 'p'}.state`) this.d.error(`${where}/columns/${i}/status`, `a status column shows the row's state: "$${ctx.rowAs ?? 'p'}.state"`);
+      }
+    }
     this.widgetChecks(ctx, node);
-    attrs.push(...this.className(f, n.class, n.classIf, scope, where));
+    attrs.push(...this.className(f, node.class as string | undefined, n.classIf, scope, where));
     if (!f.els.has(spec.module)) f.els.set(spec.module, new Set());
     f.els.get(spec.module)!.add(spec.component);
     return wrap(spec.component, attrs, children);
@@ -673,6 +1018,8 @@ class Compiler {
       case 'icon':
         f.icons.add(String(raw));
         return `${String(raw)}Icon`;
+      case 'roles':
+        return arr(this.deps.roles(String(raw), w) ?? []);
       case 'value':
         return this.widgetValue(ctx, raw, k.ty, scope, w);
       case 'input': {
@@ -797,6 +1144,26 @@ class Compiler {
     };
     const srcEntity = (key: string) => ctx.sources?.[key]?.entity;
     switch (ctx.el) {
+      case 'siteHeader': {
+        const menus = this.model.frontend.menus ?? {};
+        if (typeof node.tabs === 'string' && !(node.tabs in menus)) this.d.error(`${where}/tabs`, `unknown menu "${node.tabs}"${suggest(node.tabs, Object.keys(menus))} (frontend.menus)`);
+        if (node.bell && !this.model.frontend.navbar.notifications) this.d.error(`${where}/bell`, 'the bell opens frontend.navbar.notifications.page; set navbar.notifications');
+        if (node.account) {
+          const acct = this.model.frontend.navbar.account;
+          if (!acct.signedOut.length && !Object.keys(acct.byRole).length) this.d.warn(`${where}/account`, 'frontend.navbar.account has no links: the menu only signs out');
+        }
+        break;
+      }
+      case 'siteFooter': {
+        for (const [ci, c] of ((node.columns as { lines?: Record<string, unknown>[] }[] | undefined) ?? []).entries()) {
+          for (const [li, l] of (c.lines ?? []).entries()) {
+            const w = `${where}/columns/${ci}/lines/${li}`;
+            if (l.to !== undefined && l.href !== undefined) this.d.error(w, 'a line links to a page (`to`) or outside the app (`href`), not both');
+            if (typeof l.href === 'string' && !/^(https:\/\/|mailto:|tel:)/.test(l.href)) this.d.error(`${w}/href`, 'href is for https://, mailto: or tel: links — use `to` for the app\'s own pages');
+          }
+        }
+        break;
+      }
       case 'toggle': {
         const e = entityOf(node.entity, `${where}/entity`);
         const fm = fieldOf(e, node.field, `${where}/field`, ['relation']);
@@ -1449,7 +1816,12 @@ class Compiler {
     const act = this.formInputs(f, n.action, scope, `${where}/action`);
     const form: FormCtx = { handle: 'f', inputs: act.inputs, bound: [], step: 0 };
     const inner: Scope = { ...scope, form, props: [...scope.props.filter((p) => p.name !== 'f'), { name: 'f', type: 'ViewForm' }] };
-    const kids = this.content(f, n, inner, where);
+    const words = (key: 'auth.signIn.submit' | 'auth.register.submit' | 'shell.search') => textFor(key, this.model.frontend.text ?? {}, { brand: this.model.frontend.brand.name }, this.model.locale);
+    const submitDefault = 'query' in n.action ? words('shell.search') : 'auth' in n.action ? words(n.action.auth === 'register' ? 'auth.register.submit' : 'auth.signIn.submit') : (act.run?.title ?? '');
+    // no markup of its own: the kit draws a field for each input, the error line and the submit button
+    const auto = n.text === undefined && !n.children?.length;
+    if (!auto && (n.fields || n.submit !== undefined || n.columns)) this.d.error(where, '`fields`, `submit` and `columns` are for a form with no children (it draws its own fields)');
+    const kids = auto ? this.autoFields(f, n, act.inputs, act.run?.recordInput, submitDefault, form, inner, where) : this.content(f, n, inner, where);
     // values given up front (`initial`) count as asked for: a booking form takes its dates from the URL
     const initial = this.initialObj(f, n.initial, act.inputs, scope, `${where}/initial`, form, 'query' in act && act.query?.id === scope.page?.id ? act.query : undefined);
     const missing = [...act.inputs.values()].filter((i) => i.required && !form.bound.some((b) => b.name === i.name));
@@ -2246,6 +2618,7 @@ function defaultType(info: InputInfo): string {
 /** Compile every view page, surface chrome and the 404 view of the app. */
 export function compileViews(model: AppModel, d: Diagnostics, deps: ViewDeps): ViewOutput {
   const c = new Compiler(model, d, deps);
+  c.lintMarkup();
   const fe = model.frontend;
   const files: { path: string; contents: string }[] = [];
   const blocks = new Map<string, Json[]>();

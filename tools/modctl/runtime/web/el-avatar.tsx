@@ -4,6 +4,7 @@
 import * as React from 'react';
 import { cn } from '@/lib/utils';
 import { initials, part, tintOf, type ElBase, type IconComp } from './el-kit';
+import { imageUrl } from './image';
 import { tn } from './text';
 import { useViewList, type ViewQuery, type ViewRow } from './view-hooks';
 
@@ -26,7 +27,7 @@ function Face({ name, src, size, shape, parts }: { name: string; src?: unknown; 
   return (
     <span {...part('avatar', 'root', parts, cn('relative inline-flex shrink-0 overflow-hidden ring-2 ring-background', s.box, SHAPE[shape] ?? SHAPE.circle))}>
       {url && !failed ? (
-        <img src={url} alt="" loading="lazy" onError={() => setFailedUrl(url)} {...part('avatar', 'image', parts, 'size-full object-cover')} />
+        <img src={imageUrl(url, 160)} alt="" loading="lazy" onError={() => setFailedUrl(url)} {...part('avatar', 'image', parts, 'size-full object-cover')} />
       ) : (
         <span
           aria-hidden

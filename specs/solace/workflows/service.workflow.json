@@ -1,0 +1,271 @@
+{
+ "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+ "kind": "stateMachine",
+ "name": "serviceFlow",
+ "label": "Service",
+ "subject": "ServiceLine",
+ "initial": "NEW",
+ "states": [
+  "NEW",
+  "CONFIRMED",
+  "IN_PROGRESS",
+  "COMPLETE",
+  "CLOSED",
+  "DECLINED",
+  "CANCELLED",
+  "ERROR"
+ ],
+ "final": [
+  "CLOSED",
+  "CANCELLED",
+  "ERROR"
+ ],
+ "transitions": [
+  {
+   "action": "confirm",
+   "label": "Confirm",
+   "from": "NEW",
+   "to": "CONFIRMED",
+   "roles": "@FRONT|@CARE|system",
+   "effects": [
+    {
+     "use": "refreshEncounter",
+     "with": {
+      "encounter": "$row.encounter"
+     }
+    }
+   ]
+  },
+  {
+   "action": "decline",
+   "label": "Decline",
+   "from": "NEW",
+   "to": "DECLINED",
+   "roles": "@FRONT|@CLINICIANS",
+   "pre": {
+    "requireNote": "Why was it declined?"
+   },
+   "effects": [
+    {
+     "use": "refreshEncounter",
+     "with": {
+      "encounter": "$row.encounter"
+     }
+    }
+   ]
+  },
+  {
+   "action": "reopen",
+   "label": "Back to new",
+   "from": [
+    "CONFIRMED",
+    "DECLINED"
+   ],
+   "to": "NEW",
+   "roles": "@FRONT",
+   "effects": [
+    {
+     "use": "refreshEncounter",
+     "with": {
+      "encounter": "$row.encounter"
+     }
+    }
+   ]
+  },
+  {
+   "action": "start",
+   "label": "Start",
+   "from": "CONFIRMED",
+   "to": "IN_PROGRESS",
+   "roles": "@FRONT|@CARE|system",
+   "effects": [
+    {
+     "use": "refreshEncounter",
+     "with": {
+      "encounter": "$row.encounter"
+     }
+    }
+   ]
+  },
+  {
+   "action": "complete",
+   "label": "Complete",
+   "from": "IN_PROGRESS",
+   "to": "COMPLETE",
+   "roles": "@FRONT|@CARE|LAB_TECH",
+   "pre": {
+    "where": [
+     {
+      "test": {
+       "$row.kind": {
+        "ne": "CONSULTATION"
+       }
+      },
+      "message": "A consultation completes when its visit note is signed"
+     }
+    ]
+   },
+   "effects": [
+    {
+     "use": "refreshEncounter",
+     "with": {
+      "encounter": "$row.encounter"
+     }
+    }
+   ]
+  },
+  {
+   "action": "completeVisit",
+   "label": "Completed by the signed note",
+   "from": "IN_PROGRESS",
+   "to": "COMPLETE",
+   "roles": "system",
+   "effects": [
+    {
+     "use": "refreshEncounter",
+     "with": {
+      "encounter": "$row.encounter"
+     }
+    }
+   ]
+  },
+  {
+   "action": "close",
+   "label": "Close",
+   "from": "COMPLETE",
+   "to": "CLOSED",
+   "roles": "@MONEY",
+   "effects": [
+    {
+     "use": "refreshEncounter",
+     "with": {
+      "encounter": "$row.encounter"
+     }
+    }
+   ]
+  },
+  {
+   "action": "cancel",
+   "label": "Cancel",
+   "from": [
+    "NEW",
+    "CONFIRMED",
+    "IN_PROGRESS"
+   ],
+   "to": "CANCELLED",
+   "roles": "@FRONT|@CARE",
+   "pre": {
+    "requireNote": "Cancellation note"
+   },
+   "effects": [
+    {
+     "use": "refreshEncounter",
+     "with": {
+      "encounter": "$row.encounter"
+     }
+    }
+   ],
+   "ui": {
+    "danger": true
+   }
+  },
+  {
+   "action": "markError",
+   "label": "Entered in error",
+   "from": [
+    "NEW",
+    "CONFIRMED",
+    "IN_PROGRESS"
+   ],
+   "to": "ERROR",
+   "roles": "@FRONT",
+   "pre": {
+    "requireNote": "What was wrong?"
+   },
+   "effects": [
+    {
+     "use": "refreshEncounter",
+     "with": {
+      "encounter": "$row.encounter"
+     }
+    }
+   ],
+   "ui": {
+    "danger": true
+   }
+  },
+  {
+   "action": "voidWithVisit",
+   "label": "Cancelled with the visit",
+   "from": [
+    "NEW",
+    "CONFIRMED",
+    "IN_PROGRESS"
+   ],
+   "to": "CANCELLED",
+   "roles": "system",
+   "effects": [
+    {
+     "use": "refreshEncounter",
+     "with": {
+      "encounter": "$row.encounter"
+     }
+    }
+   ]
+  }
+ ],
+ "procedures": [
+  {
+   "name": "convertToSelfPay",
+   "label": "Convert to self-pay",
+   "subject": "ServiceLine",
+   "roles": "@MONEY",
+   "when": [
+    "NEW",
+    "CONFIRMED",
+    "IN_PROGRESS",
+    "COMPLETE",
+    "DECLINED"
+   ],
+   "pre": {
+    "where": [
+     {
+      "test": {
+       "$row.payerMode": "INSURANCE"
+      },
+      "message": "This service is already self-pay"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "find": "Service",
+     "id": "$row.service",
+     "as": "svc",
+     "require": true
+    },
+    {
+     "set": {
+      "payerMode": "SELF_PAY",
+      "unitPriceCents": "$svc.priceCents",
+      "lineTotalCents": {
+       "mul": [
+        "$row.quantity",
+        "$svc.priceCents"
+       ]
+      }
+     }
+    },
+    {
+     "use": "refreshEncounter",
+     "with": {
+      "encounter": "$row.encounter"
+     }
+    }
+   ],
+   "ui": {
+    "successToast": "Now billed to the patient at the cash price"
+   }
+  }
+ ]
+}

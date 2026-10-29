@@ -56,7 +56,8 @@ const USAGE =
   '       modctl project <name> --modules=<a,b> [--web-port=3200] [--api-port=3201]\n' +
   '       modctl project:sync <name> [--dry] [--force]   (push chassis fixes into a project)\n' +
   '       modctl app:check|app:create|app:gen|app:test <app> [--spec=<dir>] [--replace] [--reset-db] [--no-scenarios]\n' +
-  '       modctl app:schemas   (write tools/modctl/schema/app/*.json)';
+  '       modctl app:schemas   (write tools/modctl/schema/app/*.json)\n' +
+  '       modctl app:fmt <app> [--check]   (spec files in the compact house format)';
 
 async function main(): Promise<number> {
   const args = parse(process.argv.slice(2));
@@ -139,6 +140,11 @@ async function main(): Promise<number> {
     case 'app:schemas': {
       const app = await import('./commands/app');
       return app.runAppSchemas();
+    }
+    case 'app:fmt': {
+      if (!args.name) throw new Error('usage: modctl app:fmt <app> [--check] [--spec=<dir>]');
+      const app = await import('./commands/app');
+      return app.runAppFmt(args.name, { spec: args.kv.get('spec'), check: args.check });
     }
     default:
       console.error(`unknown command: ${args.cmd || '(none)'}\n${USAGE}`);

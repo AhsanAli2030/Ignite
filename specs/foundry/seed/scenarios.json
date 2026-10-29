@@ -1,422 +1,165 @@
-{
-  "$schema": "../../../tools/modctl/schema/app/seed.v2.schema.json",
-  "scenarios": [
+{"$schema": "../../../tools/modctl/schema/app/seed.v2.schema.json", "scenarios": [
+  {"name": "Makers apply and the hosts decide", "steps": [
+    {"at": "-32d", "do": "register", "with": {
+      "email": "lena@example.com",
+      "password": "member123",
+      "firstName": "Lena",
+      "lastName": "Ortiz",
+      "company": "Ortiz Lighting",
+      "teamSize": "MEDIUM"
+    }},
     {
-      "name": "Makers apply and the hosts decide",
-      "steps": [
-        {
-          "at": "-32d",
-          "do": "register",
-          "with": {
-            "email": "lena@example.com",
-            "password": "member123",
-            "firstName": "Lena",
-            "lastName": "Ortiz",
-            "company": "Ortiz Lighting",
-            "teamSize": "MEDIUM"
-          }
-        },
-        {
-          "at": "-32d",
-          "as": "lena@example.com",
-          "do": "apply",
-          "on": "Plan:code=TEAM",
-          "with": {
-            "about": "Six of us design architectural lighting. We need a suite with a long table for drawings and somewhere to hang prototypes from the ceiling."
-          },
-          "save": "lena"
-        },
-        {
-          "at": "-31d",
-          "as": "admin@foundry.dev",
-          "do": "applicationFlow.approve",
-          "on": "$lena.applicationId"
-        },
-        {
-          "at": "-21d",
-          "do": "register",
-          "with": {
-            "email": "maya@example.com",
-            "password": "member123",
-            "firstName": "Maya",
-            "lastName": "Lin",
-            "company": "Lin & Ko Ceramics",
-            "teamSize": "SOLO"
-          }
-        },
-        {
-          "at": "-21d",
-          "as": "maya@example.com",
-          "do": "apply",
-          "on": "Plan:code=RESIDENT",
-          "with": {
-            "about": "I design tableware for restaurants. The kiln is at home; the admin, client calls and glaze maths need a quiet desk three or four days a week, and a room to show samples."
-          },
-          "save": "maya"
-        },
-        {
-          "at": "-20d",
-          "as": "admin@foundry.dev",
-          "do": "applicationFlow.approve",
-          "on": "$maya.applicationId"
-        },
-        {
-          "at": "-19d",
-          "do": "register",
-          "with": {
-            "email": "jonas@example.com",
-            "password": "member123",
-            "firstName": "Jonas",
-            "lastName": "Weber",
-            "company": "Weber Frameworks",
-            "teamSize": "SMALL"
-          }
-        },
-        {
-          "at": "-19d",
-          "as": "jonas@example.com",
-          "do": "apply",
-          "on": "Plan:code=OFFICE",
-          "with": {
-            "about": "We build steel bike frames to order. The workshop is across town; the three of us need an office for CAD, quotes and customer fittings."
-          },
-          "save": "jonas"
-        },
-        {
-          "at": "-18d",
-          "as": "host@foundry.dev",
-          "do": "applicationFlow.approve",
-          "on": "$jonas.applicationId"
-        },
-        {
-          "at": "-13d",
-          "do": "register",
-          "with": {
-            "email": "ada@example.com",
-            "password": "member123",
-            "firstName": "Ada",
-            "lastName": "Mensah",
-            "company": "Mensah Type",
-            "teamSize": "SOLO"
-          }
-        },
-        {
-          "at": "-13d",
-          "as": "ada@example.com",
-          "do": "apply",
-          "on": "Plan:code=FLEX10",
-          "with": {
-            "about": "Independent type designer. I need a desk with a big screen, good light and other people around a couple of days a week."
-          },
-          "save": "ada"
-        },
-        {
-          "at": "-12d",
-          "as": "host@foundry.dev",
-          "do": "applicationFlow.approve",
-          "on": "$ada.applicationId"
-        },
-        {
-          "at": "-10d",
-          "as": "admin@foundry.dev",
-          "do": "membershipFlow.cancel",
-          "on": "Membership:planName=Team suite",
-          "with": {
-            "note": "Ortiz Lighting moved into their own studio. Ended early by agreement, no fees."
-          }
-        },
-        {
-          "at": "-10d",
-          "do": "register",
-          "with": {
-            "email": "kofi@example.com",
-            "password": "member123",
-            "firstName": "Kofi",
-            "lastName": "Boateng",
-            "company": "Boateng Audio",
-            "teamSize": "SMALL"
-          }
-        },
-        {
-          "at": "-10d",
-          "as": "kofi@example.com",
-          "do": "apply",
-          "on": "Plan:code=RESIDENT",
-          "with": {
-            "about": "I'm designing a small run of desktop synthesizers. A resident desk near the workshop bench would let me solder prototypes between calls."
-          },
-          "save": "kofi"
-        },
-        {
-          "at": "-9d",
-          "as": "host@foundry.dev",
-          "do": "applicationFlow.approve",
-          "on": "$kofi.applicationId"
-        },
-        {
-          "at": "-8d",
-          "do": "register",
-          "with": {
-            "email": "tom@example.com",
-            "password": "member123",
-            "firstName": "Tom",
-            "lastName": "Becker",
-            "company": "Becker Films",
-            "teamSize": "SOLO"
-          }
-        },
-        {
-          "at": "-8d",
-          "as": "tom@example.com",
-          "do": "apply",
-          "on": "Plan:code=OFFICE",
-          "with": {
-            "about": "Documentary editor finishing a feature. I need a private office with blackout blinds for the colour grade."
-          },
-          "save": "tom"
-        },
-        {
-          "at": "-7d",
-          "as": "host@foundry.dev",
-          "do": "applicationFlow.reject",
-          "on": "$tom.applicationId",
-          "with": {
-            "note": "We don't have a private office free until February. Apply for a resident desk and we'll put you first in line when an office opens."
-          }
-        },
-        {
-          "at": "-2d",
-          "do": "register",
-          "with": {
-            "email": "priya@example.com",
-            "password": "member123",
-            "firstName": "Priya",
-            "lastName": "Raman",
-            "company": "Loop Robotics",
-            "teamSize": "MEDIUM"
-          }
-        },
-        {
-          "at": "-2d",
-          "as": "priya@example.com",
-          "do": "apply",
-          "on": "Plan:code=TEAM",
-          "with": {
-            "about": "Seven of us building warehouse robots. We've outgrown a garage and need a suite with a long corridor for test runs.",
-            "startDate": "2026-11-02"
-          },
-          "save": "priya"
-        },
-        {
-          "at": "-5h",
-          "do": "register",
-          "with": {
-            "email": "eli@example.com",
-            "password": "member123",
-            "firstName": "Eli",
-            "lastName": "Novak",
-            "company": "Novak Furniture",
-            "teamSize": "SOLO"
-          }
-        },
-        {
-          "at": "-5h",
-          "as": "eli@example.com",
-          "do": "apply",
-          "on": "Plan:code=FLEX10",
-          "with": {
-            "about": "Furniture maker, solo. I want somewhere to draw, quote and meet clients that isn't covered in sawdust.",
-            "startDate": "2026-11-01"
-          },
-          "save": "eli"
-        },
-        {
-          "at": "now",
-          "do": "timers"
-        }
-      ]
+      "at": "-32d",
+      "as": "lena@example.com",
+      "do": "apply",
+      "on": "Plan:code=TEAM",
+      "with": {"about": "Six of us design architectural lighting. We need a suite with a long table for drawings and somewhere to hang prototypes from the ceiling."},
+      "save": "lena"
     },
+    {"at": "-31d", "as": "admin@foundry.dev", "do": "applicationFlow.approve", "on": "$lena.applicationId"},
+    {"at": "-21d", "do": "register", "with": {
+      "email": "maya@example.com",
+      "password": "member123",
+      "firstName": "Maya",
+      "lastName": "Lin",
+      "company": "Lin & Ko Ceramics",
+      "teamSize": "SOLO"
+    }},
     {
-      "name": "A week of room bookings",
-      "steps": [
-        {
-          "at": "-7d-16h-38m",
-          "as": "maya@example.com",
-          "do": "bookRoom",
-          "on": "Room:slug=anvil",
-          "with": {
-            "startsIn": 2800,
-            "hours": 2
-          },
-          "save": "m1"
-        },
-        {
-          "at": "-5d-19h-18m",
-          "as": "jonas@example.com",
-          "do": "bookRoom",
-          "on": "Room:slug=crucible",
-          "with": {
-            "startsIn": 1580,
-            "hours": 2
-          },
-          "save": "j1"
-        },
-        {
-          "at": "-5d-18h-4m",
-          "as": "host@foundry.dev",
-          "do": "bookingFlow.checkIn",
-          "on": "$m1.bookingId"
-        },
-        {
-          "at": "-4d-17h-1m",
-          "as": "host@foundry.dev",
-          "do": "bookingFlow.checkIn",
-          "on": "$j1.bookingId"
-        },
-        {
-          "at": "-3d-18h-53m",
-          "as": "ada@example.com",
-          "do": "bookRoom",
-          "on": "Room:slug=bellows",
-          "with": {
-            "startsIn": 415,
-            "hours": 1
-          },
-          "save": "a1"
-        },
-        {
-          "at": "-2d-18h-46m",
-          "as": "maya@example.com",
-          "do": "bookRoom",
-          "on": "Room:slug=bellows",
-          "with": {
-            "startsIn": 348,
-            "hours": 1
-          },
-          "save": "m2"
-        },
-        {
-          "at": "-2d-17h-56m",
-          "as": "kofi@example.com",
-          "do": "bookRoom",
-          "on": "Room:slug=anvil",
-          "with": {
-            "startsIn": 1678,
-            "hours": 2
-          },
-          "save": "k1"
-        },
-        {
-          "at": "-2d-16h-28m",
-          "as": "jonas@example.com",
-          "do": "bookRoom",
-          "on": "Room:slug=forge",
-          "with": {
-            "startsIn": 10470,
-            "hours": 3
-          },
-          "save": "j2"
-        },
-        {
-          "at": "-2d-13h",
-          "as": "host@foundry.dev",
-          "do": "bookingFlow.checkIn",
-          "on": "$m2.bookingId"
-        },
-        {
-          "at": "-1d-14h-3m",
-          "as": "host@foundry.dev",
-          "do": "bookingFlow.checkIn",
-          "on": "$k1.bookingId"
-        },
-        {
-          "at": "-1d-10h-28m",
-          "as": "maya@example.com",
-          "do": "bookRoom",
-          "on": "Room:slug=anvil",
-          "with": {
-            "startsIn": 3870,
-            "hours": 2
-          },
-          "save": "m3"
-        },
-        {
-          "at": "-17h-58m",
-          "as": "maya@example.com",
-          "do": "bookRoom",
-          "on": "Room:slug=crucible",
-          "with": {
-            "startsIn": 6000,
-            "hours": 2
-          },
-          "save": "m4"
-        },
-        {
-          "at": "-15h-58m",
-          "as": "jonas@example.com",
-          "do": "bookRoom",
-          "on": "Room:slug=kiln",
-          "with": {
-            "startsIn": 1680,
-            "hours": 1
-          },
-          "save": "j3"
-        },
-        {
-          "at": "-9h-58m",
-          "as": "ada@example.com",
-          "do": "bookRoom",
-          "on": "Room:slug=ingot",
-          "with": {
-            "startsIn": 1200,
-            "hours": 1
-          },
-          "save": "a2"
-        },
-        {
-          "at": "-7h-43m",
-          "as": "maya@example.com",
-          "do": "bookingFlow.cancel",
-          "on": "$m4.bookingId"
-        },
-        {
-          "at": "-6h-58m",
-          "as": "kofi@example.com",
-          "do": "bookRoom",
-          "on": "Room:slug=bellows",
-          "with": {
-            "startsIn": 840,
-            "hours": 1
-          },
-          "save": "k2"
-        },
-        {
-          "at": "-6h-53m",
-          "as": "kofi@example.com",
-          "do": "bookRoom",
-          "on": "Room:slug=crucible",
-          "with": {
-            "startsIn": 2515,
-            "hours": 2
-          },
-          "save": "k3"
-        },
-        {
-          "at": "-6h-28m",
-          "as": "ada@example.com",
-          "do": "bookRoom",
-          "on": "Room:slug=bellows",
-          "with": {
-            "startsIn": 3600,
-            "hours": 1
-          },
-          "save": "a3"
-        },
-        {
-          "at": "now",
-          "do": "timers"
-        }
-      ]
-    }
-  ]
-}
+      "at": "-21d",
+      "as": "maya@example.com",
+      "do": "apply",
+      "on": "Plan:code=RESIDENT",
+      "with": {"about": "I design tableware for restaurants. The kiln is at home; the admin, client calls and glaze maths need a quiet desk three or four days a week, and a room to show samples."},
+      "save": "maya"
+    },
+    {"at": "-20d", "as": "admin@foundry.dev", "do": "applicationFlow.approve", "on": "$maya.applicationId"},
+    {"at": "-19d", "do": "register", "with": {
+      "email": "jonas@example.com",
+      "password": "member123",
+      "firstName": "Jonas",
+      "lastName": "Weber",
+      "company": "Weber Frameworks",
+      "teamSize": "SMALL"
+    }},
+    {
+      "at": "-19d",
+      "as": "jonas@example.com",
+      "do": "apply",
+      "on": "Plan:code=OFFICE",
+      "with": {"about": "We build steel bike frames to order. The workshop is across town; the three of us need an office for CAD, quotes and customer fittings."},
+      "save": "jonas"
+    },
+    {"at": "-18d", "as": "host@foundry.dev", "do": "applicationFlow.approve", "on": "$jonas.applicationId"},
+    {"at": "-13d", "do": "register", "with": {
+      "email": "ada@example.com",
+      "password": "member123",
+      "firstName": "Ada",
+      "lastName": "Mensah",
+      "company": "Mensah Type",
+      "teamSize": "SOLO"
+    }},
+    {
+      "at": "-13d",
+      "as": "ada@example.com",
+      "do": "apply",
+      "on": "Plan:code=FLEX10",
+      "with": {"about": "Independent type designer. I need a desk with a big screen, good light and other people around a couple of days a week."},
+      "save": "ada"
+    },
+    {"at": "-12d", "as": "host@foundry.dev", "do": "applicationFlow.approve", "on": "$ada.applicationId"},
+    {"at": "-10d", "as": "admin@foundry.dev", "do": "membershipFlow.cancel", "on": "Membership:planName=Team suite", "with": {
+      "note": "Ortiz Lighting moved into their own studio. Ended early by agreement, no fees."
+    }},
+    {"at": "-10d", "do": "register", "with": {
+      "email": "kofi@example.com",
+      "password": "member123",
+      "firstName": "Kofi",
+      "lastName": "Boateng",
+      "company": "Boateng Audio",
+      "teamSize": "SMALL"
+    }},
+    {
+      "at": "-10d",
+      "as": "kofi@example.com",
+      "do": "apply",
+      "on": "Plan:code=RESIDENT",
+      "with": {"about": "I'm designing a small run of desktop synthesizers. A resident desk near the workshop bench would let me solder prototypes between calls."},
+      "save": "kofi"
+    },
+    {"at": "-9d", "as": "host@foundry.dev", "do": "applicationFlow.approve", "on": "$kofi.applicationId"},
+    {"at": "-8d", "do": "register", "with": {
+      "email": "tom@example.com",
+      "password": "member123",
+      "firstName": "Tom",
+      "lastName": "Becker",
+      "company": "Becker Films",
+      "teamSize": "SOLO"
+    }},
+    {
+      "at": "-8d",
+      "as": "tom@example.com",
+      "do": "apply",
+      "on": "Plan:code=OFFICE",
+      "with": {"about": "Documentary editor finishing a feature. I need a private office with blackout blinds for the colour grade."},
+      "save": "tom"
+    },
+    {"at": "-7d", "as": "host@foundry.dev", "do": "applicationFlow.reject", "on": "$tom.applicationId", "with": {
+      "note": "We don't have a private office free until February. Apply for a resident desk and we'll put you first in line when an office opens."
+    }},
+    {"at": "-2d", "do": "register", "with": {
+      "email": "priya@example.com",
+      "password": "member123",
+      "firstName": "Priya",
+      "lastName": "Raman",
+      "company": "Loop Robotics",
+      "teamSize": "MEDIUM"
+    }},
+    {
+      "at": "-2d",
+      "as": "priya@example.com",
+      "do": "apply",
+      "on": "Plan:code=TEAM",
+      "with": {"about": "Seven of us building warehouse robots. We've outgrown a garage and need a suite with a long corridor for test runs.", "startDate": "2026-11-02"},
+      "save": "priya"
+    },
+    {"at": "-5h", "do": "register", "with": {
+      "email": "eli@example.com",
+      "password": "member123",
+      "firstName": "Eli",
+      "lastName": "Novak",
+      "company": "Novak Furniture",
+      "teamSize": "SOLO"
+    }},
+    {
+      "at": "-5h",
+      "as": "eli@example.com",
+      "do": "apply",
+      "on": "Plan:code=FLEX10",
+      "with": {"about": "Furniture maker, solo. I want somewhere to draw, quote and meet clients that isn't covered in sawdust.", "startDate": "2026-11-01"},
+      "save": "eli"
+    },
+    {"at": "now", "do": "timers"}
+  ]},
+  {"name": "A week of room bookings", "steps": [
+    {"at": "-7d-16h-38m", "as": "maya@example.com", "do": "bookRoom", "on": "Room:slug=anvil", "with": {"startsIn": 2800, "hours": 2}, "save": "m1"},
+    {"at": "-5d-19h-18m", "as": "jonas@example.com", "do": "bookRoom", "on": "Room:slug=crucible", "with": {"startsIn": 1580, "hours": 2}, "save": "j1"},
+    {"at": "-5d-18h-4m", "as": "host@foundry.dev", "do": "bookingFlow.checkIn", "on": "$m1.bookingId"},
+    {"at": "-4d-17h-1m", "as": "host@foundry.dev", "do": "bookingFlow.checkIn", "on": "$j1.bookingId"},
+    {"at": "-3d-18h-53m", "as": "ada@example.com", "do": "bookRoom", "on": "Room:slug=bellows", "with": {"startsIn": 415, "hours": 1}, "save": "a1"},
+    {"at": "-2d-18h-46m", "as": "maya@example.com", "do": "bookRoom", "on": "Room:slug=bellows", "with": {"startsIn": 348, "hours": 1}, "save": "m2"},
+    {"at": "-2d-17h-56m", "as": "kofi@example.com", "do": "bookRoom", "on": "Room:slug=anvil", "with": {"startsIn": 1678, "hours": 2}, "save": "k1"},
+    {"at": "-2d-16h-28m", "as": "jonas@example.com", "do": "bookRoom", "on": "Room:slug=forge", "with": {"startsIn": 10470, "hours": 3}, "save": "j2"},
+    {"at": "-2d-13h", "as": "host@foundry.dev", "do": "bookingFlow.checkIn", "on": "$m2.bookingId"},
+    {"at": "-1d-14h-3m", "as": "host@foundry.dev", "do": "bookingFlow.checkIn", "on": "$k1.bookingId"},
+    {"at": "-1d-10h-28m", "as": "maya@example.com", "do": "bookRoom", "on": "Room:slug=anvil", "with": {"startsIn": 3870, "hours": 2}, "save": "m3"},
+    {"at": "-17h-58m", "as": "maya@example.com", "do": "bookRoom", "on": "Room:slug=crucible", "with": {"startsIn": 6000, "hours": 2}, "save": "m4"},
+    {"at": "-15h-58m", "as": "jonas@example.com", "do": "bookRoom", "on": "Room:slug=kiln", "with": {"startsIn": 1680, "hours": 1}, "save": "j3"},
+    {"at": "-9h-58m", "as": "ada@example.com", "do": "bookRoom", "on": "Room:slug=ingot", "with": {"startsIn": 1200, "hours": 1}, "save": "a2"},
+    {"at": "-7h-43m", "as": "maya@example.com", "do": "bookingFlow.cancel", "on": "$m4.bookingId"},
+    {"at": "-6h-58m", "as": "kofi@example.com", "do": "bookRoom", "on": "Room:slug=bellows", "with": {"startsIn": 840, "hours": 1}, "save": "k2"},
+    {"at": "-6h-53m", "as": "kofi@example.com", "do": "bookRoom", "on": "Room:slug=crucible", "with": {"startsIn": 2515, "hours": 2}, "save": "k3"},
+    {"at": "-6h-28m", "as": "ada@example.com", "do": "bookRoom", "on": "Room:slug=bellows", "with": {"startsIn": 3600, "hours": 1}, "save": "a3"},
+    {"at": "now", "do": "timers"}
+  ]}
+]}

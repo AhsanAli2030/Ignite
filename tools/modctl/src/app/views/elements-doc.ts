@@ -21,6 +21,7 @@ const KIND: Record<string, string> = {
   rowTo: 'row link',
   record: 'map',
   icon: 'icon name',
+  roles: 'role expression',
 };
 
 function kindOf(p: Prop): string {

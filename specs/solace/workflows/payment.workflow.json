@@ -1,0 +1,131 @@
+{
+ "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+ "kind": "stateMachine",
+ "name": "paymentFlow",
+ "label": "Payment",
+ "subject": "Payment",
+ "initial": "PENDING",
+ "states": [
+  "PENDING",
+  "COMPLETED",
+  "FAILED",
+  "CANCELLED",
+  "EXPIRED",
+  "REFUNDED"
+ ],
+ "final": [
+  "FAILED",
+  "CANCELLED",
+  "EXPIRED",
+  "REFUNDED"
+ ],
+ "transitions": [
+  {
+   "action": "complete",
+   "label": "Completed",
+   "from": "PENDING",
+   "to": "COMPLETED",
+   "roles": "system",
+   "effects": [
+    {
+     "set": {
+      "receivedAt": "$now"
+     }
+    },
+    {
+     "use": "refreshEncounter",
+     "with": {
+      "encounter": "$row.encounter"
+     }
+    }
+   ]
+  },
+  {
+   "action": "markPaid",
+   "label": "Mark link paid",
+   "from": "PENDING",
+   "to": "COMPLETED",
+   "roles": "@MONEY",
+   "pre": {
+    "where": [
+     {
+      "test": {
+       "$row.method": "ONLINE_LINK"
+      },
+      "message": "Only payment links are marked paid by hand"
+     }
+    ]
+   },
+   "effects": [
+    {
+     "set": {
+      "receivedAt": "$now"
+     }
+    },
+    {
+     "use": "refreshEncounter",
+     "with": {
+      "encounter": "$row.encounter"
+     }
+    }
+   ],
+   "ui": {
+    "confirm": "The patient paid this link?"
+   }
+  },
+  {
+   "action": "fail",
+   "label": "Declined",
+   "from": "PENDING",
+   "to": "FAILED",
+   "roles": "system"
+  },
+  {
+   "action": "cancel",
+   "label": "Cancel",
+   "from": "PENDING",
+   "to": "CANCELLED",
+   "roles": "@MONEY",
+   "ui": {
+    "confirm": "Cancel this payment request?",
+    "danger": true
+   }
+  },
+  {
+   "action": "expire",
+   "label": "Expired",
+   "from": "PENDING",
+   "to": "EXPIRED",
+   "roles": "system",
+   "timeout": {
+    "after": "$settings.paymentLinkExpiry",
+    "since": "requestedAt",
+    "where": {
+     "method": "ONLINE_LINK"
+    }
+   }
+  },
+  {
+   "action": "refund",
+   "label": "Refund",
+   "from": "COMPLETED",
+   "to": "REFUNDED",
+   "roles": "@BILLERS",
+   "pre": {
+    "requireNote": "Reason for the refund"
+   },
+   "effects": [
+    {
+     "use": "refreshEncounter",
+     "with": {
+      "encounter": "$row.encounter"
+     }
+    }
+   ],
+   "ui": {
+    "danger": true,
+    "confirm": "Refund this payment in full?"
+   }
+  }
+ ]
+}

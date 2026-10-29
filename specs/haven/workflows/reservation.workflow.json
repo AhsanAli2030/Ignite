@@ -5,386 +5,95 @@
   "label": "Reservation",
   "subject": "Reservation",
   "initial": "REQUESTED",
-  "states": [
-    "REQUESTED",
-    "CONFIRMED",
-    "IN_STAY",
-    "COMPLETED",
-    "DECLINED",
-    "EXPIRED",
-    "CANCELLED_BY_GUEST",
-    "CANCELLED_BY_HOST",
-    "CANCELLED_BY_OPS"
-  ],
-  "final": [
-    "COMPLETED",
-    "DECLINED",
-    "EXPIRED",
-    "CANCELLED_BY_GUEST",
-    "CANCELLED_BY_HOST",
-    "CANCELLED_BY_OPS"
-  ],
+  "states": ["REQUESTED", "CONFIRMED", "IN_STAY", "COMPLETED", "DECLINED", "EXPIRED", "CANCELLED_BY_GUEST", "CANCELLED_BY_HOST", "CANCELLED_BY_OPS"],
+  "final": ["COMPLETED", "DECLINED", "EXPIRED", "CANCELLED_BY_GUEST", "CANCELLED_BY_HOST", "CANCELLED_BY_OPS"],
   "transitions": [
-    {
-      "action": "confirm",
-      "label": "Confirm (Instant Book)",
-      "from": "REQUESTED",
-      "to": "CONFIRMED",
-      "roles": "system",
-      "effects": [
-        {
-          "use": "confirmStay"
-        },
-        {
-          "notify": {
-            "to": "$row.guest.user",
-            "title": "You're booked: {listingTitle}",
-            "body": "{date:checkIn} – {date:checkOut}, {plural:nights|# night|# nights}. Check-in details arrive the day before you go.",
-            "link": "/trips"
-          }
-        },
-        {
-          "notify": {
-            "to": "$row.host.user",
-            "title": "New booking: {guestName}",
-            "body": "{guestName} booked {listingTitle} for {plural:nights|# night|# nights} from {date:checkIn}. Your payout: {money:payoutCents}.",
-            "link": "/hosting"
-          }
-        },
-        {
-          "find": "Conversation",
-          "where": {
-            "listing": "$row.listing",
-            "guest": "$row.guest"
-          },
-          "as": "n1",
-          "require": false
-        },
-        {
-          "if": {
-            "$n1.id": {
-              "isNull": false
-            }
-          },
-          "then": [
-            {
-              "create": "Message",
-              "data": {
-                "conversation": "$n1.id",
-                "guest": "$row.guest",
-                "host": "$row.host",
-                "sender": "SYSTEM",
-                "senderName": "HAVEN",
-                "body": {
-                  "fmt": "Booking {$row.number} confirmed: {plural:$row.nights|# night|# nights} from {date:$row.checkIn}."
-                },
-                "sentAt": "$now"
-              }
-            },
-            {
-              "set": {
-                "lastMessageAt": "$now",
-                "lastPreview": {
-                  "fmt": "Booking {$row.number} confirmed: {plural:$row.nights|# night|# nights} from {date:$row.checkIn}."
-                }
-              },
-              "on": "$n1"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "action": "accept",
-      "label": "Accept request",
-      "from": "REQUESTED",
-      "to": "CONFIRMED",
-      "roles": "HOST",
-      "ui": {
-        "successToast": "Request accepted — the guest is booked"
-      },
-      "effects": [
-        {
-          "use": "confirmStay"
-        },
-        {
-          "adjust": "Host",
-          "id": "$row.host",
-          "field": "requestsAnswered",
-          "by": 1
-        },
-        {
-          "use": "refreshResponseRate"
-        },
-        {
-          "notify": {
-            "to": "$row.guest.user",
-            "title": "{hostName} accepted your request",
-            "body": "You're booked at {listingTitle}, {date:checkIn} – {date:checkOut}. Check-in details arrive the day before you go.",
-            "link": "/trips"
-          }
-        },
-        {
-          "find": "Conversation",
-          "where": {
-            "listing": "$row.listing",
-            "guest": "$row.guest"
-          },
-          "as": "n1",
-          "require": false
-        },
-        {
-          "if": {
-            "$n1.id": {
-              "isNull": false
-            }
-          },
-          "then": [
-            {
-              "create": "Message",
-              "data": {
-                "conversation": "$n1.id",
-                "guest": "$row.guest",
-                "host": "$row.host",
-                "sender": "SYSTEM",
-                "senderName": "HAVEN",
-                "body": {
-                  "fmt": "{$row.hostName} accepted the request. Booking {$row.number} is confirmed."
-                },
-                "sentAt": "$now"
-              }
-            },
-            {
-              "set": {
-                "lastMessageAt": "$now",
-                "lastPreview": {
-                  "fmt": "{$row.hostName} accepted the request. Booking {$row.number} is confirmed."
-                }
-              },
-              "on": "$n1"
-            }
-          ]
-        }
-      ]
-    },
+    {"action": "confirm", "label": "Confirm (Instant Book)", "from": "REQUESTED", "to": "CONFIRMED", "roles": "system", "effects": [
+      {"use": "confirmStay"},
+      {"notify": {
+        "to": "$row.guest.user",
+        "title": "You're booked: {listingTitle}",
+        "body": "{date:checkIn} – {date:checkOut}, {plural:nights|# night|# nights}. Check-in details arrive the day before you go.",
+        "link": "/trips"
+      }},
+      {"notify": {
+        "to": "$row.host.user",
+        "title": "New booking: {guestName}",
+        "body": "{guestName} booked {listingTitle} for {plural:nights|# night|# nights} from {date:checkIn}. Your payout: {money:payoutCents}.",
+        "link": "/hosting"
+      }},
+      {"use": "systemMessage", "with": {
+        "text": "Booking {$row.number} confirmed: {plural:$row.nights|# night|# nights} from {date:$row.checkIn}."
+      }}
+    ]},
+    {"action": "accept", "label": "Accept request", "from": "REQUESTED", "to": "CONFIRMED", "roles": "HOST", "ui": {"successToast": "Request accepted — the guest is booked"}, "effects": [
+      {"use": "confirmStay"},
+      {"adjust": "Host", "id": "$row.host", "field": "requestsAnswered", "by": 1},
+      {"use": "refreshResponseRate"},
+      {"notify": {
+        "to": "$row.guest.user",
+        "title": "{hostName} accepted your request",
+        "body": "You're booked at {listingTitle}, {date:checkIn} – {date:checkOut}. Check-in details arrive the day before you go.",
+        "link": "/trips"
+      }},
+      {"use": "systemMessage", "with": {
+        "text": "{$row.hostName} accepted the request. Booking {$row.number} is confirmed."
+      }}
+    ]},
     {
       "action": "decline",
       "label": "Decline request",
       "from": "REQUESTED",
       "to": "DECLINED",
       "roles": "HOST",
-      "pre": {
-        "requireNote": "Let the guest know why — they will see your note"
-      },
-      "ui": {
-        "danger": true,
-        "confirm": "Decline this request? The guest gets a full refund.",
-        "successToast": "Request declined — the guest has been refunded"
-      },
+      "pre": {"requireNote": "Let the guest know why — they will see your note"},
+      "ui": {"danger": true, "confirm": "Decline this request? The guest gets a full refund.", "successToast": "Request declined — the guest has been refunded"},
       "effects": [
-        {
-          "use": "releaseAndRefundAll"
-        },
-        {
-          "adjust": "Host",
-          "id": "$row.host",
-          "field": "requestsAnswered",
-          "by": 1
-        },
-        {
-          "use": "refreshResponseRate"
-        },
-        {
-          "notify": {
-            "to": "$row.guest.user",
-            "title": "{hostName} couldn't host you this time",
-            "body": "{$note} Your {money:paidCents} is on its way back to your card.",
-            "link": "/trips"
-          }
-        },
-        {
-          "find": "Conversation",
-          "where": {
-            "listing": "$row.listing",
-            "guest": "$row.guest"
-          },
-          "as": "n1",
-          "require": false
-        },
-        {
-          "if": {
-            "$n1.id": {
-              "isNull": false
-            }
-          },
-          "then": [
-            {
-              "create": "Message",
-              "data": {
-                "conversation": "$n1.id",
-                "guest": "$row.guest",
-                "host": "$row.host",
-                "sender": "SYSTEM",
-                "senderName": "HAVEN",
-                "body": {
-                  "fmt": "The host declined the request: {$note}"
-                },
-                "sentAt": "$now"
-              }
-            },
-            {
-              "set": {
-                "lastMessageAt": "$now",
-                "lastPreview": {
-                  "fmt": "The host declined the request: {$note}"
-                }
-              },
-              "on": "$n1"
-            }
-          ]
-        }
+        {"use": "releaseAndRefundAll"},
+        {"adjust": "Host", "id": "$row.host", "field": "requestsAnswered", "by": 1},
+        {"use": "refreshResponseRate"},
+        {"notify": {
+          "to": "$row.guest.user",
+          "title": "{hostName} couldn't host you this time",
+          "body": "{$note} Your {money:paidCents} is on its way back to your card.",
+          "link": "/trips"
+        }},
+        {"use": "systemMessage", "with": {"text": "The host declined the request: {$note}"}}
       ]
     },
-    {
-      "action": "expire",
-      "label": "Request expired",
-      "from": "REQUESTED",
-      "to": "EXPIRED",
-      "roles": "system",
-      "timeout": {
-        "after": "PT0S",
-        "since": "respondBy"
-      },
-      "effects": [
-        {
-          "use": "releaseAndRefundAll"
-        },
-        {
-          "use": "refreshResponseRate"
-        },
-        {
-          "notify": {
-            "to": "$row.guest.user",
-            "title": "Your request to {listingTitle} expired",
-            "body": "The host didn't answer in time, so nothing was booked. Your {money:paidCents} is on its way back to your card.",
-            "link": "/trips"
-          }
-        },
-        {
-          "notify": {
-            "to": "$row.host.user",
-            "title": "A request expired: {guestName}",
-            "body": "You didn't answer {guestName}'s request for {listingTitle} in time. Missed requests lower your response rate.",
-            "link": "/hosting"
-          }
-        },
-        {
-          "find": "Conversation",
-          "where": {
-            "listing": "$row.listing",
-            "guest": "$row.guest"
-          },
-          "as": "n1",
-          "require": false
-        },
-        {
-          "if": {
-            "$n1.id": {
-              "isNull": false
-            }
-          },
-          "then": [
-            {
-              "create": "Message",
-              "data": {
-                "conversation": "$n1.id",
-                "guest": "$row.guest",
-                "host": "$row.host",
-                "sender": "SYSTEM",
-                "senderName": "HAVEN",
-                "body": {
-                  "fmt": "The request expired without an answer. Nothing was charged."
-                },
-                "sentAt": "$now"
-              }
-            },
-            {
-              "set": {
-                "lastMessageAt": "$now",
-                "lastPreview": {
-                  "fmt": "The request expired without an answer. Nothing was charged."
-                }
-              },
-              "on": "$n1"
-            }
-          ]
-        }
-      ]
-    },
+    {"action": "expire", "label": "Request expired", "from": "REQUESTED", "to": "EXPIRED", "roles": "system", "timeout": {"after": "PT0S", "since": "respondBy"}, "effects": [
+      {"use": "releaseAndRefundAll"},
+      {"use": "refreshResponseRate"},
+      {"notify": {
+        "to": "$row.guest.user",
+        "title": "Your request to {listingTitle} expired",
+        "body": "The host didn't answer in time, so nothing was booked. Your {money:paidCents} is on its way back to your card.",
+        "link": "/trips"
+      }},
+      {"notify": {
+        "to": "$row.host.user",
+        "title": "A request expired: {guestName}",
+        "body": "You didn't answer {guestName}'s request for {listingTitle} in time. Missed requests lower your response rate.",
+        "link": "/hosting"
+      }},
+      {"use": "systemMessage", "with": {"text": "The request expired without an answer. Nothing was charged."}}
+    ]},
     {
       "action": "withdraw",
       "label": "Withdraw request",
       "from": "REQUESTED",
       "to": "CANCELLED_BY_GUEST",
       "roles": "GUEST",
-      "ui": {
-        "danger": true,
-        "confirm": "Withdraw your request? You get everything back.",
-        "successToast": "Request withdrawn — you have been refunded in full"
-      },
+      "ui": {"danger": true, "confirm": "Withdraw your request? You get everything back.", "successToast": "Request withdrawn — you have been refunded in full"},
       "effects": [
-        {
-          "use": "releaseAndRefundAll"
-        },
-        {
-          "notify": {
-            "to": "$row.host.user",
-            "title": "{guestName} withdrew a request",
-            "body": "{guestName} no longer needs {listingTitle} from {date:checkIn}.",
-            "link": "/hosting"
-          }
-        },
-        {
-          "find": "Conversation",
-          "where": {
-            "listing": "$row.listing",
-            "guest": "$row.guest"
-          },
-          "as": "n1",
-          "require": false
-        },
-        {
-          "if": {
-            "$n1.id": {
-              "isNull": false
-            }
-          },
-          "then": [
-            {
-              "create": "Message",
-              "data": {
-                "conversation": "$n1.id",
-                "guest": "$row.guest",
-                "host": "$row.host",
-                "sender": "SYSTEM",
-                "senderName": "HAVEN",
-                "body": {
-                  "fmt": "The guest withdrew the request."
-                },
-                "sentAt": "$now"
-              }
-            },
-            {
-              "set": {
-                "lastMessageAt": "$now",
-                "lastPreview": {
-                  "fmt": "The guest withdrew the request."
-                }
-              },
-              "on": "$n1"
-            }
-          ]
-        }
+        {"use": "releaseAndRefundAll"},
+        {"notify": {
+          "to": "$row.host.user",
+          "title": "{guestName} withdrew a request",
+          "body": "{guestName} no longer needs {listingTitle} from {date:checkIn}.",
+          "link": "/hosting"
+        }},
+        {"use": "systemMessage", "with": {"text": "The guest withdrew the request."}}
       ]
     },
     {
@@ -393,264 +102,103 @@
       "from": "CONFIRMED",
       "to": "CANCELLED_BY_GUEST",
       "roles": "GUEST",
-      "pre": {
-        "within": [
-          {
-            "since": "$row.checkInAt",
-            "for": "PT0S",
-            "message": "Your stay has started — contact support to change it"
-          }
-        ]
-      },
-      "ui": {
-        "danger": true,
-        "confirm": "Cancel booking {number}? The refund follows the cancellation policy on your trip.",
-        "successToast": "Stay cancelled"
-      },
+      "pre": {"within": [
+        {"since": "$row.checkInAt", "for": "PT0S", "message": "Your stay has started — contact support to change it"}
+      ]},
+      "ui": {"danger": true, "confirm": "Cancel booking {number}? The refund follows the cancellation policy on your trip.", "successToast": "Stay cancelled"},
       "effects": [
+        {"stay": {"release": {"booking": "$row.id"}}},
+        {"set": {
+          "cancelledAt": "$now",
+          "refundCents": {"if": {"$now": {"lte": "$row.fullRefundUntil"}}, "then": "$row.paidCents", "else": {
+            "if": {"$now": {"lte": "$row.halfRefundUntil"}},
+            "then": {"min": ["$row.halfRefundCents", "$row.paidCents"]},
+            "else": 0
+          }}
+        }},
+        {"if": {"$row.refundCents": {"gt": 0}}, "then": [
+          {"create": "Payment", "data": {
+            "reservation": "$row.id",
+            "guest": "$row.guest",
+            "kind": "REFUND",
+            "amountCents": "$row.refundCents",
+            "reference": "$row.number",
+            "listingTitle": "$row.listingTitle",
+            "note": "Cancellation refund",
+            "at": "$now"
+          }}
+        ]},
         {
-          "stay": {
-            "release": {
-              "booking": "$row.id"
-            }
-          }
-        },
-        {
-          "set": {
-            "cancelledAt": "$now",
-            "refundCents": {
-              "if": {
-                "$now": {
-                  "lte": "$row.fullRefundUntil"
-                }
-              },
-              "then": "$row.paidCents",
-              "else": {
-                "if": {
-                  "$now": {
-                    "lte": "$row.halfRefundUntil"
-                  }
-                },
-                "then": {
-                  "min": [
-                    "$row.halfRefundCents",
-                    "$row.paidCents"
-                  ]
-                },
-                "else": 0
-              }
-            }
-          }
-        },
-        {
-          "if": {
-            "$row.refundCents": {
-              "gt": 0
-            }
-          },
+          "if": {"$row.refundCents": {"gte": "$row.paidCents"}},
           "then": [
-            {
-              "create": "Payment",
-              "data": {
-                "reservation": "$row.id",
-                "guest": "$row.guest",
-                "kind": "REFUND",
-                "amountCents": "$row.refundCents",
-                "reference": "$row.number",
-                "listingTitle": "$row.listingTitle",
-                "note": "Cancellation refund",
-                "at": "$now"
-              }
-            }
-          ]
-        },
-        {
-          "if": {
-            "$row.refundCents": {
-              "gte": "$row.paidCents"
-            }
-          },
-          "then": [
-            {
-              "transition": {
-                "workflow": "payoutFlow",
-                "action": "cancel",
-                "targets": "$row.payouts",
-                "when": [
-                  "SCHEDULED"
-                ]
-              }
-            }
+            {"transition": {
+              "workflow": "payoutFlow",
+              "action": "cancel",
+              "targets": "$row.payouts",
+              "when": ["SCHEDULED"]
+            }}
           ],
           "else": [
-            {
-              "if": {
-                "$row.refundCents": {
-                  "gt": 0
-                }
-              },
-              "then": [
-                {
-                  "update": "Payout",
-                  "where": {
-                    "reservation": "$row.id",
-                    "state": [
-                      "SCHEDULED"
-                    ]
-                  },
-                  "set": {
-                    "amountCents": {
-                      "sub": [
-                        {
-                          "sub": [
-                            {
-                              "add": [
-                                {
-                                  "sub": [
-                                    "$row.subtotalCents",
-                                    "$row.discountCents"
-                                  ]
-                                },
-                                "$row.extraGuestCents"
-                              ]
-                            },
-                            {
-                              "mulDiv": [
-                                {
-                                  "add": [
-                                    {
-                                      "sub": [
-                                        "$row.subtotalCents",
-                                        "$row.discountCents"
-                                      ]
-                                    },
-                                    "$row.extraGuestCents"
-                                  ]
-                                },
-                                50,
-                                100
-                              ],
-                              "round": "floor"
-                            }
-                          ]
-                        },
+            {"if": {"$row.refundCents": {"gt": 0}}, "then": [
+              {"update": "Payout", "where": {"reservation": "$row.id", "state": ["SCHEDULED"]}, "set": {
+                "amountCents": {"sub": [
+                  {"sub": [
+                    {"add": [{"sub": ["$row.subtotalCents", "$row.discountCents"]}, "$row.extraGuestCents"]},
+                    {
+                      "mulDiv": [
+                        {"add": [{"sub": ["$row.subtotalCents", "$row.discountCents"]}, "$row.extraGuestCents"]},
+                        50,
+                        100
+                      ],
+                      "round": "floor"
+                    }
+                  ]},
+                  {
+                    "mulDiv": [
+                      {"sub": [
+                        {"add": [{"sub": ["$row.subtotalCents", "$row.discountCents"]}, "$row.extraGuestCents"]},
                         {
                           "mulDiv": [
-                            {
-                              "sub": [
-                                {
-                                  "add": [
-                                    {
-                                      "sub": [
-                                        "$row.subtotalCents",
-                                        "$row.discountCents"
-                                      ]
-                                    },
-                                    "$row.extraGuestCents"
-                                  ]
-                                },
-                                {
-                                  "mulDiv": [
-                                    {
-                                      "add": [
-                                        {
-                                          "sub": [
-                                            "$row.subtotalCents",
-                                            "$row.discountCents"
-                                          ]
-                                        },
-                                        "$row.extraGuestCents"
-                                      ]
-                                    },
-                                    50,
-                                    100
-                                  ],
-                                  "round": "floor"
-                                }
-                              ]
-                            },
-                            "$settings.hostFeeBps",
-                            10000
+                            {"add": [{"sub": ["$row.subtotalCents", "$row.discountCents"]}, "$row.extraGuestCents"]},
+                            50,
+                            100
                           ],
-                          "round": "halfUp"
+                          "round": "floor"
                         }
-                      ]
-                    },
-                    "releaseAt": "$now",
-                    "note": "The guest cancelled; you keep half the nights, less the host fee"
+                      ]},
+                      "$settings.hostFeeBps",
+                      10000
+                    ],
+                    "round": "halfUp"
                   }
-                }
-              ]
-            }
+                ]},
+                "releaseAt": "$now",
+                "note": "The guest cancelled; you keep half the nights, less the host fee"
+              }}
+            ]}
           ]
         },
-        {
-          "transition": {
-            "workflow": "scheduledMessageFlow",
-            "action": "cancel",
-            "targets": "$row.scheduled",
-            "when": [
-              "PENDING"
-            ]
-          }
-        },
-        {
-          "notify": {
-            "to": "$row.guest.user",
-            "title": "Booking {number} cancelled",
-            "body": "You get {money:refundCents} back under the {policy} policy. It reaches your card in a few days.",
-            "link": "/trips"
-          }
-        },
-        {
-          "notify": {
-            "to": "$row.host.user",
-            "title": "{guestName} cancelled {number}",
-            "body": "{listingTitle}, {date:checkIn} – {date:checkOut}, is free again.",
-            "link": "/hosting"
-          }
-        },
-        {
-          "find": "Conversation",
-          "where": {
-            "listing": "$row.listing",
-            "guest": "$row.guest"
-          },
-          "as": "n1",
-          "require": false
-        },
-        {
-          "if": {
-            "$n1.id": {
-              "isNull": false
-            }
-          },
-          "then": [
-            {
-              "create": "Message",
-              "data": {
-                "conversation": "$n1.id",
-                "guest": "$row.guest",
-                "host": "$row.host",
-                "sender": "SYSTEM",
-                "senderName": "HAVEN",
-                "body": {
-                  "fmt": "The guest cancelled booking {$row.number}. Refund: {money:$row.refundCents}."
-                },
-                "sentAt": "$now"
-              }
-            },
-            {
-              "set": {
-                "lastMessageAt": "$now",
-                "lastPreview": {
-                  "fmt": "The guest cancelled booking {$row.number}. Refund: {money:$row.refundCents}."
-                }
-              },
-              "on": "$n1"
-            }
-          ]
-        }
+        {"transition": {
+          "workflow": "scheduledMessageFlow",
+          "action": "cancel",
+          "targets": "$row.scheduled",
+          "when": ["PENDING"]
+        }},
+        {"notify": {
+          "to": "$row.guest.user",
+          "title": "Booking {number} cancelled",
+          "body": "You get {money:refundCents} back under the {policy} policy. It reaches your card in a few days.",
+          "link": "/trips"
+        }},
+        {"notify": {
+          "to": "$row.host.user",
+          "title": "{guestName} cancelled {number}",
+          "body": "{listingTitle}, {date:checkIn} – {date:checkOut}, is free again.",
+          "link": "/hosting"
+        }},
+        {"use": "systemMessage", "with": {
+          "text": "The guest cancelled booking {$row.number}. Refund: {money:$row.refundCents}."
+        }}
       ]
     },
     {
@@ -659,347 +207,114 @@
       "from": "CONFIRMED",
       "to": "CANCELLED_BY_HOST",
       "roles": "HOST",
-      "pre": {
-        "requireNote": "Tell the guest why — they will see your note",
-        "within": [
-          {
-            "since": "$row.checkInAt",
-            "for": "PT0S",
-            "message": "The stay has started — contact support"
-          }
-        ]
-      },
-      "ui": {
-        "danger": true,
-        "confirm": "Cancel {guestName}’s booking? They get a full refund, and host cancellations count against Superhost status.",
-        "successToast": "Booking cancelled — the guest has been refunded in full"
-      },
+      "pre": {"requireNote": "Tell the guest why — they will see your note", "within": [
+        {"since": "$row.checkInAt", "for": "PT0S", "message": "The stay has started — contact support"}
+      ]},
+      "ui": {"danger": true, "confirm": "Cancel {guestName}’s booking? They get a full refund, and host cancellations count against Superhost status.", "successToast": "Booking cancelled — the guest has been refunded in full"},
       "effects": [
-        {
-          "use": "releaseAndRefundAll"
-        },
-        {
-          "adjust": "Host",
-          "id": "$row.host",
-          "field": "cancellations",
-          "by": 1
-        },
-        {
-          "use": "refreshSuperhost"
-        },
-        {
-          "notify": {
-            "to": "$row.guest.user",
-            "title": "Your host cancelled {number}",
-            "body": "{$note} You get everything back, {money:paidCents}. We’re sorry — have a look at similar homes nearby.",
-            "link": "/trips"
-          }
-        },
-        {
-          "notify": {
-            "to": {
-              "roles": [
-                "OPS",
-                "ADMIN"
-              ]
-            },
-            "title": "Host cancellation: {number}",
-            "body": "{hostName} cancelled {guestName}’s stay at {listingTitle} ({date:checkIn}). {$note}",
-            "link": "/ops"
-          }
-        },
-        {
-          "find": "Conversation",
-          "where": {
-            "listing": "$row.listing",
-            "guest": "$row.guest"
-          },
-          "as": "n1",
-          "require": false
-        },
-        {
-          "if": {
-            "$n1.id": {
-              "isNull": false
-            }
-          },
-          "then": [
-            {
-              "create": "Message",
-              "data": {
-                "conversation": "$n1.id",
-                "guest": "$row.guest",
-                "host": "$row.host",
-                "sender": "SYSTEM",
-                "senderName": "HAVEN",
-                "body": {
-                  "fmt": "The host cancelled booking {$row.number}: {$note}"
-                },
-                "sentAt": "$now"
-              }
-            },
-            {
-              "set": {
-                "lastMessageAt": "$now",
-                "lastPreview": {
-                  "fmt": "The host cancelled booking {$row.number}: {$note}"
-                }
-              },
-              "on": "$n1"
-            }
-          ]
-        }
+        {"use": "releaseAndRefundAll"},
+        {"adjust": "Host", "id": "$row.host", "field": "cancellations", "by": 1},
+        {"use": "refreshSuperhost"},
+        {"notify": {
+          "to": "$row.guest.user",
+          "title": "Your host cancelled {number}",
+          "body": "{$note} You get everything back, {money:paidCents}. We’re sorry — have a look at similar homes nearby.",
+          "link": "/trips"
+        }},
+        {"notify": {
+          "to": {"roles": ["OPS", "ADMIN"]},
+          "title": "Host cancellation: {number}",
+          "body": "{hostName} cancelled {guestName}’s stay at {listingTitle} ({date:checkIn}). {$note}",
+          "link": "/ops"
+        }},
+        {"use": "systemMessage", "with": {"text": "The host cancelled booking {$row.number}: {$note}"}}
       ]
     },
-    {
-      "action": "opsCancel",
-      "label": "Cancel (support)",
-      "from": [
-        "REQUESTED",
-        "CONFIRMED",
-        "IN_STAY"
-      ],
-      "to": "CANCELLED_BY_OPS",
-      "roles": "@STAFF",
-      "pre": {
-        "requireNote": "Why is support cancelling? Both sides see this note"
-      },
-      "ui": {
-        "danger": true,
-        "confirm": "Cancel {number} for both sides with a full refund?"
-      },
-      "effects": [
-        {
-          "use": "releaseAndRefundAll"
-        },
-        {
-          "notify": {
-            "to": "$row.guest.user",
-            "title": "Booking {number} was cancelled by HAVEN support",
-            "body": "{$note} You get everything back, {money:paidCents}.",
-            "link": "/trips"
-          }
-        },
-        {
-          "notify": {
-            "to": "$row.host.user",
-            "title": "Booking {number} was cancelled by HAVEN support",
-            "body": "{$note}",
-            "link": "/hosting"
-          }
-        },
-        {
-          "find": "Conversation",
-          "where": {
-            "listing": "$row.listing",
-            "guest": "$row.guest"
-          },
-          "as": "n1",
-          "require": false
-        },
-        {
-          "if": {
-            "$n1.id": {
-              "isNull": false
-            }
-          },
-          "then": [
-            {
-              "create": "Message",
-              "data": {
-                "conversation": "$n1.id",
-                "guest": "$row.guest",
-                "host": "$row.host",
-                "sender": "SYSTEM",
-                "senderName": "HAVEN",
-                "body": {
-                  "fmt": "HAVEN support cancelled booking {$row.number}: {$note}"
-                },
-                "sentAt": "$now"
-              }
-            },
-            {
-              "set": {
-                "lastMessageAt": "$now",
-                "lastPreview": {
-                  "fmt": "HAVEN support cancelled booking {$row.number}: {$note}"
-                }
-              },
-              "on": "$n1"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "action": "checkIn",
-      "label": "Stay started",
-      "from": "CONFIRMED",
-      "to": "IN_STAY",
-      "roles": "system",
-      "timeout": {
-        "after": "PT0S",
-        "since": "checkInAt"
-      },
-      "effects": [
-        {
-          "notify": {
-            "to": "$row.guest.user",
-            "title": "Welcome to {listingTitle}",
-            "body": "Check-in is from {checkInHour}:00. Your host, {hostName}, is a message away.",
-            "link": "/trips"
-          }
-        },
-        {
-          "notify": {
-            "to": "$row.host.user",
-            "title": "{guestName} checks in today",
-            "body": "{plural:guests|# guest|# guests} at {listingTitle} until {date:checkOut}.",
-            "link": "/hosting"
-          }
-        }
-      ]
-    },
-    {
-      "action": "complete",
-      "label": "Stay completed",
-      "from": "IN_STAY",
-      "to": "COMPLETED",
-      "roles": "system",
-      "timeout": {
-        "after": "PT0S",
-        "since": "checkOutAt"
-      },
-      "effects": [
-        {
-          "set": {
-            "completedAt": "$now"
-          }
-        },
-        {
-          "create": "GuestReview",
-          "data": {
-            "reservation": "$row.id",
-            "listing": "$row.listing",
-            "guest": "$row.guest",
-            "host": "$row.host",
-            "closesAt": {
-              "shift": [
-                "$row.checkOutAt",
-                "$settings.reviewWindow"
-              ]
-            },
-            "reservationNumber": "$row.number",
-            "guestName": "$row.guestName",
-            "guestCity": "$row.guestCity",
-            "guestAvatarUrl": "$row.guestAvatarUrl",
-            "listingTitle": "$row.listingTitle",
-            "hostName": "$row.hostName",
-            "stayedAt": "$row.checkIn"
-          }
-        },
-        {
-          "create": "HostReview",
-          "data": {
-            "reservation": "$row.id",
-            "guest": "$row.guest",
-            "host": "$row.host",
-            "listing": "$row.listing",
-            "closesAt": {
-              "shift": [
-                "$row.checkOutAt",
-                "$settings.reviewWindow"
-              ]
-            },
-            "reservationNumber": "$row.number",
-            "guestKey": "$row.guest",
-            "guestName": "$row.guestName",
-            "hostName": "$row.hostName",
-            "hostAvatarUrl": "$row.hostAvatarUrl",
-            "listingTitle": "$row.listingTitle",
-            "stayedAt": "$row.checkIn"
-          }
-        },
-        {
-          "aggregate": {
-            "entity": "Guest",
-            "id": "$row.guest",
-            "set": {
-              "tripsCompleted": {
-                "fn": "count",
-                "of": "Reservation",
-                "via": "guest",
-                "where": {
-                  "state": [
-                    "COMPLETED"
-                  ]
-                }
-              }
-            }
-          }
-        },
-        {
-          "use": "refreshSuperhost"
-        },
-        {
-          "notify": {
-            "to": "$row.guest.user",
-            "title": "How was {listingTitle}?",
-            "body": "Review your stay within 14 days. Reviews stay hidden until you and {hostName} have both written yours.",
-            "link": "/trips"
-          }
-        },
-        {
-          "notify": {
-            "to": "$row.host.user",
-            "title": "Review {guestName}",
-            "body": "Write a review of {guestName} within 14 days to read theirs.",
-            "link": "/hosting"
-          }
-        },
-        {
-          "find": "Conversation",
-          "where": {
-            "listing": "$row.listing",
-            "guest": "$row.guest"
-          },
-          "as": "n1",
-          "require": false
-        },
-        {
-          "if": {
-            "$n1.id": {
-              "isNull": false
-            }
-          },
-          "then": [
-            {
-              "create": "Message",
-              "data": {
-                "conversation": "$n1.id",
-                "guest": "$row.guest",
-                "host": "$row.host",
-                "sender": "SYSTEM",
-                "senderName": "HAVEN",
-                "body": {
-                  "fmt": "Stay {$row.number} is complete — reviews are open for 14 days."
-                },
-                "sentAt": "$now"
-              }
-            },
-            {
-              "set": {
-                "lastMessageAt": "$now",
-                "lastPreview": {
-                  "fmt": "Stay {$row.number} is complete — reviews are open for 14 days."
-                }
-              },
-              "on": "$n1"
-            }
-          ]
-        }
-      ]
-    }
+    {"action": "opsCancel", "label": "Cancel (support)", "from": ["REQUESTED", "CONFIRMED", "IN_STAY"], "to": "CANCELLED_BY_OPS", "roles": "@STAFF", "pre": {"requireNote": "Why is support cancelling? Both sides see this note"}, "ui": {"danger": true, "confirm": "Cancel {number} for both sides with a full refund?"}, "effects": [
+      {"use": "releaseAndRefundAll"},
+      {"notify": {
+        "to": "$row.guest.user",
+        "title": "Booking {number} was cancelled by HAVEN support",
+        "body": "{$note} You get everything back, {money:paidCents}.",
+        "link": "/trips"
+      }},
+      {"notify": {
+        "to": "$row.host.user",
+        "title": "Booking {number} was cancelled by HAVEN support",
+        "body": "{$note}",
+        "link": "/hosting"
+      }},
+      {"use": "systemMessage", "with": {"text": "HAVEN support cancelled booking {$row.number}: {$note}"}}
+    ]},
+    {"action": "checkIn", "label": "Stay started", "from": "CONFIRMED", "to": "IN_STAY", "roles": "system", "timeout": {"after": "PT0S", "since": "checkInAt"}, "effects": [
+      {"notify": {
+        "to": "$row.guest.user",
+        "title": "Welcome to {listingTitle}",
+        "body": "Check-in is from {checkInHour}:00. Your host, {hostName}, is a message away.",
+        "link": "/trips"
+      }},
+      {"notify": {
+        "to": "$row.host.user",
+        "title": "{guestName} checks in today",
+        "body": "{plural:guests|# guest|# guests} at {listingTitle} until {date:checkOut}.",
+        "link": "/hosting"
+      }}
+    ]},
+    {"action": "complete", "label": "Stay completed", "from": "IN_STAY", "to": "COMPLETED", "roles": "system", "timeout": {"after": "PT0S", "since": "checkOutAt"}, "effects": [
+      {"set": {"completedAt": "$now"}},
+      {"create": "GuestReview", "data": {
+        "reservation": "$row.id",
+        "listing": "$row.listing",
+        "guest": "$row.guest",
+        "host": "$row.host",
+        "closesAt": {"shift": ["$row.checkOutAt", "$settings.reviewWindow"]},
+        "reservationNumber": "$row.number",
+        "guestName": "$row.guestName",
+        "guestCity": "$row.guestCity",
+        "guestAvatarUrl": "$row.guestAvatarUrl",
+        "listingTitle": "$row.listingTitle",
+        "hostName": "$row.hostName",
+        "stayedAt": "$row.checkIn"
+      }},
+      {"create": "HostReview", "data": {
+        "reservation": "$row.id",
+        "guest": "$row.guest",
+        "host": "$row.host",
+        "listing": "$row.listing",
+        "closesAt": {"shift": ["$row.checkOutAt", "$settings.reviewWindow"]},
+        "reservationNumber": "$row.number",
+        "guestKey": "$row.guest",
+        "guestName": "$row.guestName",
+        "hostName": "$row.hostName",
+        "hostAvatarUrl": "$row.hostAvatarUrl",
+        "listingTitle": "$row.listingTitle",
+        "stayedAt": "$row.checkIn"
+      }},
+      {"aggregate": {
+        "entity": "Guest",
+        "id": "$row.guest",
+        "set": {"tripsCompleted": {
+          "fn": "count",
+          "of": "Reservation",
+          "via": "guest",
+          "where": {"state": ["COMPLETED"]}
+        }}
+      }},
+      {"use": "refreshSuperhost"},
+      {"notify": {
+        "to": "$row.guest.user",
+        "title": "How was {listingTitle}?",
+        "body": "Review your stay within 14 days. Reviews stay hidden until you and {hostName} have both written yours.",
+        "link": "/trips"
+      }},
+      {"notify": {
+        "to": "$row.host.user",
+        "title": "Review {guestName}",
+        "body": "Write a review of {guestName} within 14 days to read theirs.",
+        "link": "/hosting"
+      }},
+      {"use": "systemMessage", "with": {"text": "Stay {$row.number} is complete — reviews are open for 14 days."}}
+    ]}
   ],
   "procedures": [
     {
@@ -1007,1086 +322,376 @@
       "label": "Reserve",
       "subject": "Listing",
       "roles": "GUEST",
-      "when": [
-        "LISTED"
-      ],
-      "input": {
-        "checkIn": {
-          "type": "date",
-          "required": true,
-          "label": "Check-in"
+      "when": ["LISTED"],
+      "input": {"checkIn": {"type": "date", "required": true, "label": "Check-in"}, "checkOut": {"type": "date", "required": true, "label": "Check-out"}, "adults": {"type": "int", "required": true, "min": 1, "max": 16, "label": "Adults"}, "children": {"type": "int", "min": 0, "max": 15, "label": "Children"}, "infants": {"type": "int", "min": 0, "max": 5, "label": "Infants"}, "pets": {"type": "int", "min": 0, "max": 5, "label": "Pets"}, "message": {"type": "text", "max": 1000, "label": "Message to the host"}, "card": {"type": "card", "label": "Card"}},
+      "pre": {"where": [
+        {
+          "test": {"any": [{"$input.pets": {"isNull": true}}, {"$input.pets": {"lte": 0}}, {"$row.petsAllowed": true}]},
+          "message": "This home doesn't take pets",
+          "status": 422
         },
-        "checkOut": {
-          "type": "date",
-          "required": true,
-          "label": "Check-out"
-        },
-        "adults": {
-          "type": "int",
-          "required": true,
-          "min": 1,
-          "max": 16,
-          "label": "Adults"
-        },
-        "children": {
-          "type": "int",
-          "min": 0,
-          "max": 15,
-          "label": "Children"
-        },
-        "infants": {
-          "type": "int",
-          "min": 0,
-          "max": 5,
-          "label": "Infants"
-        },
-        "pets": {
-          "type": "int",
-          "min": 0,
-          "max": 5,
-          "label": "Pets"
-        },
-        "message": {
-          "type": "text",
-          "max": 1000,
-          "label": "Message to the host"
-        },
-        "card": {
-          "type": "card",
-          "label": "Card"
+        {
+          "test": {"any": [
+            {"$input.children": {"isNull": true}},
+            {"$input.children": {"lte": 0}},
+            {"$row.childrenWelcome": true}
+          ]},
+          "message": "This home isn’t set up for children",
+          "status": 422
         }
-      },
-      "pre": {
-        "where": [
-          {
-            "test": {
-              "any": [
-                {
-                  "$input.pets": {
-                    "isNull": true
-                  }
-                },
-                {
-                  "$input.pets": {
-                    "lte": 0
-                  }
-                },
-                {
-                  "$row.petsAllowed": true
-                }
-              ]
-            },
-            "message": "This home doesn't take pets",
-            "status": 422
-          },
-          {
-            "test": {
-              "any": [
-                {
-                  "$input.children": {
-                    "isNull": true
-                  }
-                },
-                {
-                  "$input.children": {
-                    "lte": 0
-                  }
-                },
-                {
-                  "$row.childrenWelcome": true
-                }
-              ]
-            },
-            "message": "This home isn’t set up for children",
-            "status": 422
-          }
-        ]
-      },
+      ]},
       "steps": [
         {
-          "stay": {
-            "quote": {
-              "listing": "$row.id",
-              "checkIn": "$input.checkIn",
-              "checkOut": "$input.checkOut",
-              "guests": {
-                "add": [
-                  "$input.adults",
-                  "$input.children"
-                ]
-              }
-            }
-          },
+          "stay": {"quote": {
+            "listing": "$row.id",
+            "checkIn": "$input.checkIn",
+            "checkOut": "$input.checkOut",
+            "guests": {"add": ["$input.adults", "$input.children"]}
+          }},
           "as": "q"
         },
-        {
-          "create": "Reservation",
-          "as": "r",
-          "data": {
+        {"create": "Reservation", "as": "r", "data": {
+          "listing": "$row.id",
+          "guest": "$actor.guest.id",
+          "host": "$row.host",
+          "checkIn": "$input.checkIn",
+          "checkOut": "$input.checkOut",
+          "checkInAt": {"shift": ["$input.checkIn", {"hours": "$row.checkInHour"}]},
+          "checkOutAt": {"shift": ["$input.checkOut", {"hours": "$row.checkOutHour"}]},
+          "checkInHour": "$row.checkInHour",
+          "checkOutHour": "$row.checkOutHour",
+          "nights": "$q.nights",
+          "adults": "$input.adults",
+          "children": {"coalesce": ["$input.children", 0]},
+          "infants": {"coalesce": ["$input.infants", 0]},
+          "pets": {"coalesce": ["$input.pets", 0]},
+          "guests": "$q.guests",
+          "messageToHost": "$input.message",
+          "listingTitle": "$row.title",
+          "listingSlug": "$row.slug",
+          "coverUrl": "$row.coverUrl",
+          "city": "$row.city",
+          "country": "$row.country",
+          "latE6": "$row.latE6",
+          "lngE6": "$row.lngE6",
+          "hostName": "$row.hostName",
+          "hostAvatarUrl": "$row.hostAvatarUrl",
+          "guestName": {"fmt": "{$actor.guest.firstName} {$actor.guest.lastName}"},
+          "guestCity": "$actor.guest.city",
+          "guestAvatarUrl": "$actor.guest.avatarUrl",
+          "guestRatingX100": "$actor.guest.ratingX100",
+          "guestReviewCount": "$actor.guest.reviewCount",
+          "guestVerified": "$actor.guest.verified",
+          "guestTrips": "$actor.guest.tripsCompleted",
+          "policy": "$row.cancellationPolicy",
+          "instant": "$q.instant",
+          "nightlyCents": "$q.nightlyCents",
+          "subtotalCents": "$q.subtotalCents",
+          "discountCents": "$q.discountCents",
+          "cleaningCents": "$q.cleaningCents",
+          "extraGuestCents": "$q.extraGuestCents",
+          "baseCents": "$q.baseCents",
+          "guestFeeCents": "$q.guestFeeCents",
+          "taxCents": "$q.taxCents",
+          "totalCents": "$q.totalCents",
+          "hostFeeCents": "$q.hostFeeCents",
+          "payoutCents": "$q.payoutCents",
+          "discountPct": "$q.discountPct",
+          "halfRefundCents": {"add": [
+            {"add": [
+              {
+                "mulDiv": [{"add": [{"sub": ["$q.subtotalCents", "$q.discountCents"]}, "$q.extraGuestCents"]}, 50, 100],
+                "round": "floor"
+              },
+              "$q.cleaningCents"
+            ]},
+            {
+              "mulDiv": [
+                {"add": [
+                  {
+                    "mulDiv": [
+                      {"add": [{"sub": ["$q.subtotalCents", "$q.discountCents"]}, "$q.extraGuestCents"]},
+                      50,
+                      100
+                    ],
+                    "round": "floor"
+                  },
+                  "$q.cleaningCents"
+                ]},
+                "$settings.occupancyTaxBps",
+                10000
+              ],
+              "round": "floor"
+            }
+          ]},
+          "fullRefundUntil": {"if": {"$row.cancellationPolicy": "FLEXIBLE"}, "then": {"shift": [{"shift": ["$input.checkIn", {"hours": "$row.checkInHour"}]}, "-P1D"]}, "else": {
+            "if": {"$row.cancellationPolicy": "MODERATE"},
+            "then": {"shift": [{"shift": ["$input.checkIn", {"hours": "$row.checkInHour"}]}, "-P5D"]},
+            "else": {"if": {"$row.cancellationPolicy": "LIMITED"}, "then": {"shift": [{"shift": ["$input.checkIn", {"hours": "$row.checkInHour"}]}, "-P14D"]}, "else": {
+              "shift": [{"shift": ["$input.checkIn", {"hours": "$row.checkInHour"}]}, "-P30D"]
+            }}
+          }},
+          "halfRefundUntil": {"if": {"$row.cancellationPolicy": "FLEXIBLE"}, "then": {"shift": [{"shift": ["$input.checkIn", {"hours": "$row.checkInHour"}]}, "-P1D"]}, "else": {
+            "if": {"$row.cancellationPolicy": "MODERATE"},
+            "then": {"shift": [{"shift": ["$input.checkIn", {"hours": "$row.checkInHour"}]}, "PT0S"]},
+            "else": {"if": {"$row.cancellationPolicy": "LIMITED"}, "then": {"shift": [{"shift": ["$input.checkIn", {"hours": "$row.checkInHour"}]}, "-P7D"]}, "else": {
+              "shift": [{"shift": ["$input.checkIn", {"hours": "$row.checkInHour"}]}, "-P7D"]
+            }}
+          }},
+          "requestedAt": "$now",
+          "respondBy": {"if": {"$q.instant": true}, "then": null, "else": {
+            "if": {"$now": {"gt": {"shift": [{"shift": ["$input.checkIn", {"hours": "$row.checkInHour"}]}, "-PT24H"]}}},
+            "then": {"shift": ["$input.checkIn", {"hours": "$row.checkInHour"}]},
+            "else": {"shift": ["$now", "$settings.requestWindow"]}
+          }}
+        }},
+        {"stay": {
+          "hold": {"listing": "$row.id", "checkIn": "$input.checkIn", "checkOut": "$input.checkOut", "booking": "$r.id"}
+        }},
+        {"charge": {
+          "amount": "$q.totalCents",
+          "card": "$input.card",
+          "reference": "$r.number",
+          "onSuccess": [
+            {"create": "Payment", "data": {
+              "reservation": "$r.id",
+              "guest": "$actor.guest.id",
+              "kind": "CHARGE",
+              "amountCents": "$q.totalCents",
+              "reference": "$charge.reference",
+              "brand": "$charge.brand",
+              "last4": "$charge.last4",
+              "listingTitle": "$row.title",
+              "note": "Stay payment",
+              "at": "$now"
+            }},
+            {
+              "set": {"paidCents": "$q.totalCents", "cardBrand": "$charge.brand", "cardLast4": "$charge.last4"},
+              "on": "$r"
+            }
+          ],
+          "onFailure": [
+            {"assert": {"$charge.approved": true}, "message": "Your card was declined, so nothing was booked. Try another card.", "status": 422}
+          ]
+        }},
+        {"find": "Conversation", "where": {"listing": "$row.id", "guest": "$actor.guest.id"}, "as": "old", "require": false},
+        {"if": {"$old.id": {"isNull": true}}, "then": [
+          {"create": "Conversation", "data": {
             "listing": "$row.id",
             "guest": "$actor.guest.id",
             "host": "$row.host",
-            "checkIn": "$input.checkIn",
-            "checkOut": "$input.checkOut",
-            "checkInAt": {
-              "shift": [
-                "$input.checkIn",
-                {
-                  "hours": "$row.checkInHour"
-                }
-              ]
-            },
-            "checkOutAt": {
-              "shift": [
-                "$input.checkOut",
-                {
-                  "hours": "$row.checkOutHour"
-                }
-              ]
-            },
-            "checkInHour": "$row.checkInHour",
-            "checkOutHour": "$row.checkOutHour",
-            "nights": "$q.nights",
-            "adults": "$input.adults",
-            "children": {
-              "coalesce": [
-                "$input.children",
-                0
-              ]
-            },
-            "infants": {
-              "coalesce": [
-                "$input.infants",
-                0
-              ]
-            },
-            "pets": {
-              "coalesce": [
-                "$input.pets",
-                0
-              ]
-            },
-            "guests": "$q.guests",
-            "messageToHost": "$input.message",
             "listingTitle": "$row.title",
-            "listingSlug": "$row.slug",
             "coverUrl": "$row.coverUrl",
             "city": "$row.city",
-            "country": "$row.country",
-            "latE6": "$row.latE6",
-            "lngE6": "$row.lngE6",
+            "guestName": {"fmt": "{$actor.guest.firstName} {$actor.guest.lastName}"},
+            "guestAvatarUrl": "$actor.guest.avatarUrl",
             "hostName": "$row.hostName",
             "hostAvatarUrl": "$row.hostAvatarUrl",
-            "guestName": {
-              "fmt": "{$actor.guest.firstName} {$actor.guest.lastName}"
-            },
-            "guestCity": "$actor.guest.city",
-            "guestAvatarUrl": "$actor.guest.avatarUrl",
-            "guestRatingX100": "$actor.guest.ratingX100",
-            "guestReviewCount": "$actor.guest.reviewCount",
-            "guestVerified": "$actor.guest.verified",
-            "guestTrips": "$actor.guest.tripsCompleted",
-            "policy": "$row.cancellationPolicy",
-            "instant": "$q.instant",
-            "nightlyCents": "$q.nightlyCents",
-            "subtotalCents": "$q.subtotalCents",
-            "discountCents": "$q.discountCents",
-            "cleaningCents": "$q.cleaningCents",
-            "extraGuestCents": "$q.extraGuestCents",
-            "baseCents": "$q.baseCents",
-            "guestFeeCents": "$q.guestFeeCents",
-            "taxCents": "$q.taxCents",
-            "totalCents": "$q.totalCents",
-            "hostFeeCents": "$q.hostFeeCents",
-            "payoutCents": "$q.payoutCents",
-            "discountPct": "$q.discountPct",
-            "halfRefundCents": {
-              "add": [
-                {
-                  "add": [
-                    {
-                      "mulDiv": [
-                        {
-                          "add": [
-                            {
-                              "sub": [
-                                "$q.subtotalCents",
-                                "$q.discountCents"
-                              ]
-                            },
-                            "$q.extraGuestCents"
-                          ]
-                        },
-                        50,
-                        100
-                      ],
-                      "round": "floor"
-                    },
-                    "$q.cleaningCents"
-                  ]
-                },
-                {
-                  "mulDiv": [
-                    {
-                      "add": [
-                        {
-                          "mulDiv": [
-                            {
-                              "add": [
-                                {
-                                  "sub": [
-                                    "$q.subtotalCents",
-                                    "$q.discountCents"
-                                  ]
-                                },
-                                "$q.extraGuestCents"
-                              ]
-                            },
-                            50,
-                            100
-                          ],
-                          "round": "floor"
-                        },
-                        "$q.cleaningCents"
-                      ]
-                    },
-                    "$settings.occupancyTaxBps",
-                    10000
-                  ],
-                  "round": "floor"
-                }
-              ]
-            },
-            "fullRefundUntil": {
-              "if": {
-                "$row.cancellationPolicy": "FLEXIBLE"
-              },
-              "then": {
-                "shift": [
-                  {
-                    "shift": [
-                      "$input.checkIn",
-                      {
-                        "hours": "$row.checkInHour"
-                      }
-                    ]
-                  },
-                  "-P1D"
-                ]
-              },
-              "else": {
-                "if": {
-                  "$row.cancellationPolicy": "MODERATE"
-                },
-                "then": {
-                  "shift": [
-                    {
-                      "shift": [
-                        "$input.checkIn",
-                        {
-                          "hours": "$row.checkInHour"
-                        }
-                      ]
-                    },
-                    "-P5D"
-                  ]
-                },
-                "else": {
-                  "if": {
-                    "$row.cancellationPolicy": "LIMITED"
-                  },
-                  "then": {
-                    "shift": [
-                      {
-                        "shift": [
-                          "$input.checkIn",
-                          {
-                            "hours": "$row.checkInHour"
-                          }
-                        ]
-                      },
-                      "-P14D"
-                    ]
-                  },
-                  "else": {
-                    "shift": [
-                      {
-                        "shift": [
-                          "$input.checkIn",
-                          {
-                            "hours": "$row.checkInHour"
-                          }
-                        ]
-                      },
-                      "-P30D"
-                    ]
-                  }
-                }
-              }
-            },
-            "halfRefundUntil": {
-              "if": {
-                "$row.cancellationPolicy": "FLEXIBLE"
-              },
-              "then": {
-                "shift": [
-                  {
-                    "shift": [
-                      "$input.checkIn",
-                      {
-                        "hours": "$row.checkInHour"
-                      }
-                    ]
-                  },
-                  "-P1D"
-                ]
-              },
-              "else": {
-                "if": {
-                  "$row.cancellationPolicy": "MODERATE"
-                },
-                "then": {
-                  "shift": [
-                    {
-                      "shift": [
-                        "$input.checkIn",
-                        {
-                          "hours": "$row.checkInHour"
-                        }
-                      ]
-                    },
-                    "PT0S"
-                  ]
-                },
-                "else": {
-                  "if": {
-                    "$row.cancellationPolicy": "LIMITED"
-                  },
-                  "then": {
-                    "shift": [
-                      {
-                        "shift": [
-                          "$input.checkIn",
-                          {
-                            "hours": "$row.checkInHour"
-                          }
-                        ]
-                      },
-                      "-P7D"
-                    ]
-                  },
-                  "else": {
-                    "shift": [
-                      {
-                        "shift": [
-                          "$input.checkIn",
-                          {
-                            "hours": "$row.checkInHour"
-                          }
-                        ]
-                      },
-                      "-P7D"
-                    ]
-                  }
-                }
-              }
-            },
-            "requestedAt": "$now",
-            "respondBy": {
-              "if": {
-                "$q.instant": true
-              },
-              "then": null,
-              "else": {
-                "if": {
-                  "$now": {
-                    "gt": {
-                      "shift": [
-                        {
-                          "shift": [
-                            "$input.checkIn",
-                            {
-                              "hours": "$row.checkInHour"
-                            }
-                          ]
-                        },
-                        "-PT24H"
-                      ]
-                    }
-                  }
-                },
-                "then": {
-                  "shift": [
-                    "$input.checkIn",
-                    {
-                      "hours": "$row.checkInHour"
-                    }
-                  ]
-                },
-                "else": {
-                  "shift": [
-                    "$now",
-                    "$settings.requestWindow"
-                  ]
-                }
-              }
-            }
-          }
-        },
+            "lastMessageAt": "$now"
+          }}
+        ]},
+        {"find": "Conversation", "where": {"listing": "$row.id", "guest": "$actor.guest.id"}, "as": "thread"},
         {
-          "stay": {
-            "hold": {
-              "listing": "$row.id",
-              "checkIn": "$input.checkIn",
-              "checkOut": "$input.checkOut",
-              "booking": "$r.id"
-            }
-          }
-        },
-        {
-          "charge": {
-            "amount": "$q.totalCents",
-            "card": "$input.card",
-            "reference": "$r.number",
-            "onSuccess": [
-              {
-                "create": "Payment",
-                "data": {
-                  "reservation": "$r.id",
-                  "guest": "$actor.guest.id",
-                  "kind": "CHARGE",
-                  "amountCents": "$q.totalCents",
-                  "reference": "$charge.reference",
-                  "brand": "$charge.brand",
-                  "last4": "$charge.last4",
-                  "listingTitle": "$row.title",
-                  "note": "Stay payment",
-                  "at": "$now"
-                }
-              },
-              {
-                "set": {
-                  "paidCents": "$q.totalCents",
-                  "cardBrand": "$charge.brand",
-                  "cardLast4": "$charge.last4"
-                },
-                "on": "$r"
-              }
-            ],
-            "onFailure": [
-              {
-                "assert": {
-                  "$charge.approved": true
-                },
-                "message": "Your card was declined, so nothing was booked. Try another card.",
-                "status": 422
-              }
-            ]
-          }
-        },
-        {
-          "find": "Conversation",
-          "where": {
-            "listing": "$row.id",
-            "guest": "$actor.guest.id"
-          },
-          "as": "old",
-          "require": false
-        },
-        {
-          "if": {
-            "$old.id": {
-              "isNull": true
-            }
-          },
-          "then": [
-            {
-              "create": "Conversation",
-              "data": {
-                "listing": "$row.id",
-                "guest": "$actor.guest.id",
-                "host": "$row.host",
-                "listingTitle": "$row.title",
-                "coverUrl": "$row.coverUrl",
-                "city": "$row.city",
-                "guestName": {
-                  "fmt": "{$actor.guest.firstName} {$actor.guest.lastName}"
-                },
-                "guestAvatarUrl": "$actor.guest.avatarUrl",
-                "hostName": "$row.hostName",
-                "hostAvatarUrl": "$row.hostAvatarUrl",
-                "lastMessageAt": "$now"
-              }
-            }
-          ]
-        },
-        {
-          "find": "Conversation",
-          "where": {
-            "listing": "$row.id",
-            "guest": "$actor.guest.id"
-          },
-          "as": "thread"
-        },
-        {
-          "set": {
-            "reservation": "$r.id",
-            "reservationNumber": "$r.number",
-            "stayCheckIn": "$input.checkIn",
-            "stayCheckOut": "$input.checkOut"
-          },
+          "set": {"reservation": "$r.id", "reservationNumber": "$r.number", "stayCheckIn": "$input.checkIn", "stayCheckOut": "$input.checkOut"},
           "on": "$thread"
         },
-        {
-          "if": {
-            "$input.message": {
-              "isNull": false
-            }
-          },
-          "then": [
-            {
-              "create": "Message",
-              "data": {
-                "conversation": "$thread.id",
-                "guest": "$actor.guest.id",
-                "host": "$row.host",
-                "sender": "GUEST",
-                "senderName": "$actor.guest.firstName",
-                "body": "$input.message",
-                "sentAt": "$now"
-              }
-            },
-            {
-              "set": {
-                "lastMessageAt": "$now",
-                "lastPreview": "$input.message"
-              },
-              "on": "$thread"
-            },
-            {
-              "adjust": "Conversation",
-              "id": "$thread.id",
-              "field": "hostUnread",
-              "by": 1
-            }
-          ]
-        },
-        {
-          "if": {
-            "$q.instant": true
-          },
-          "then": [
-            {
-              "transition": {
-                "workflow": "reservationFlow",
-                "action": "confirm",
-                "target": "$r.id"
-              }
-            }
-          ],
-          "else": [
-            {
-              "adjust": "Host",
-              "id": "$row.host",
-              "field": "requestsReceived",
-              "by": 1
-            },
-            {
-              "create": "Message",
-              "data": {
-                "conversation": "$thread.id",
-                "guest": "$actor.guest.id",
-                "host": "$row.host",
-                "sender": "SYSTEM",
-                "senderName": "HAVEN",
-                "body": {
-                  "fmt": "Booking request {$r.number}: {plural:$q.nights|# night|# nights} from {date:$input.checkIn}, {plural:$q.guests|# guest|# guests}. The host has 24 hours to answer."
-                },
-                "sentAt": "$now"
-              }
-            },
-            {
-              "notify": {
-                "to": "$row.host.user",
-                "title": "New request: {$r.guestName}",
-                "body": "{$r.guestName} asks for {$row.title}, {plural:$q.nights|# night|# nights} from {date:$input.checkIn}. Answer within 24 hours.",
-                "link": "/hosting"
-              }
-            }
-          ]
-        }
+        {"if": {"$input.message": {"isNull": false}}, "then": [
+          {"create": "Message", "data": {
+            "conversation": "$thread.id",
+            "guest": "$actor.guest.id",
+            "host": "$row.host",
+            "sender": "GUEST",
+            "senderName": "$actor.guest.firstName",
+            "body": "$input.message",
+            "sentAt": "$now"
+          }},
+          {"set": {"lastMessageAt": "$now", "lastPreview": "$input.message"}, "on": "$thread"},
+          {"adjust": "Conversation", "id": "$thread.id", "field": "hostUnread", "by": 1}
+        ]},
+        {"if": {"$q.instant": true}, "then": [{"transition": {"workflow": "reservationFlow", "action": "confirm", "target": "$r.id"}}], "else": [
+          {"adjust": "Host", "id": "$row.host", "field": "requestsReceived", "by": 1},
+          {"create": "Message", "data": {
+            "conversation": "$thread.id",
+            "guest": "$actor.guest.id",
+            "host": "$row.host",
+            "sender": "SYSTEM",
+            "senderName": "HAVEN",
+            "body": {"fmt": "Booking request {$r.number}: {plural:$q.nights|# night|# nights} from {date:$input.checkIn}, {plural:$q.guests|# guest|# guests}. The host has 24 hours to answer."},
+            "sentAt": "$now"
+          }},
+          {"notify": {
+            "to": "$row.host.user",
+            "title": "New request: {$r.guestName}",
+            "body": "{$r.guestName} asks for {$row.title}, {plural:$q.nights|# night|# nights} from {date:$input.checkIn}. Answer within 24 hours.",
+            "link": "/hosting"
+          }}
+        ]}
       ],
-      "returns": {
-        "id": "$r.id",
-        "number": "$r.number",
-        "conversationId": "$thread.id",
-        "message": {
-          "if": {
-            "$q.instant": true
-          },
-          "then": {
-            "fmt": "You're booked! {plural:$q.nights|# night|# nights} at {$row.title} — {money:$q.totalCents} paid."
-          },
-          "else": {
-            "fmt": "Request sent to {$row.hostName}. You were charged {money:$q.totalCents}; if the host declines or doesn’t answer in 24 hours, you get it all back."
-          }
-        }
-      }
+      "returns": {"id": "$r.id", "number": "$r.number", "conversationId": "$thread.id", "message": {
+        "if": {"$q.instant": true},
+        "then": {"fmt": "You're booked! {plural:$q.nights|# night|# nights} at {$row.title} — {money:$q.totalCents} paid."},
+        "else": {"fmt": "Request sent to {$row.hostName}. You were charged {money:$q.totalCents}; if the host declines or doesn’t answer in 24 hours, you get it all back."}
+      }}
     },
     {
       "name": "reviewStay",
       "label": "Review your stay",
       "subject": "Reservation",
       "roles": "GUEST",
-      "when": [
-        "COMPLETED"
-      ],
-      "input": {
-        "rating": {
-          "type": "int",
-          "required": true,
-          "min": 1,
-          "max": 5
-        },
-        "cleanliness": {
-          "type": "int",
-          "required": true,
-          "min": 1,
-          "max": 5
-        },
-        "accuracy": {
-          "type": "int",
-          "required": true,
-          "min": 1,
-          "max": 5
-        },
-        "arrival": {
-          "type": "int",
-          "required": true,
-          "min": 1,
-          "max": 5
-        },
-        "communication": {
-          "type": "int",
-          "required": true,
-          "min": 1,
-          "max": 5
-        },
-        "location": {
-          "type": "int",
-          "required": true,
-          "min": 1,
-          "max": 5
-        },
-        "value": {
-          "type": "int",
-          "required": true,
-          "min": 1,
-          "max": 5
-        },
-        "body": {
-          "type": "text",
-          "required": true,
-          "min": 20,
-          "max": 2000,
-          "label": "Your review"
-        }
-      },
-      "pre": {
-        "exists": [
-          {
-            "entity": "GuestReview",
-            "where": {
-              "reservation": "$row.id",
-              "state": [
-                "PENDING"
-              ]
-            },
-            "message": "This stay is already reviewed, or its 14-day window has closed"
-          }
-        ]
-      },
+      "when": ["COMPLETED"],
+      "input": {"rating": {"type": "int", "required": true, "min": 1, "max": 5}, "cleanliness": {"type": "int", "required": true, "min": 1, "max": 5}, "accuracy": {"type": "int", "required": true, "min": 1, "max": 5}, "arrival": {"type": "int", "required": true, "min": 1, "max": 5}, "communication": {"type": "int", "required": true, "min": 1, "max": 5}, "location": {"type": "int", "required": true, "min": 1, "max": 5}, "value": {"type": "int", "required": true, "min": 1, "max": 5}, "body": {
+        "type": "text",
+        "required": true,
+        "min": 20,
+        "max": 2000,
+        "label": "Your review"
+      }},
+      "pre": {"exists": [
+        {"entity": "GuestReview", "where": {"reservation": "$row.id", "state": ["PENDING"]}, "message": "This stay is already reviewed, or its 14-day window has closed"}
+      ]},
       "steps": [
-        {
-          "find": "GuestReview",
-          "where": {
-            "reservation": "$row.id",
-            "state": [
-              "PENDING"
-            ]
-          },
-          "as": "mine"
-        },
-        {
-          "transition": {
-            "workflow": "guestReviewFlow",
-            "action": "submit",
-            "target": "$mine.id",
-            "require": true,
-            "input": {
-              "rating": "$input.rating",
-              "cleanliness": "$input.cleanliness",
-              "accuracy": "$input.accuracy",
-              "arrival": "$input.arrival",
-              "communication": "$input.communication",
-              "location": "$input.location",
-              "value": "$input.value",
-              "body": "$input.body"
-            }
-          }
-        }
+        {"find": "GuestReview", "where": {"reservation": "$row.id", "state": ["PENDING"]}, "as": "mine"},
+        {"transition": {
+          "workflow": "guestReviewFlow",
+          "action": "submit",
+          "target": "$mine.id",
+          "require": true,
+          "input": {"rating": "$input.rating", "cleanliness": "$input.cleanliness", "accuracy": "$input.accuracy", "arrival": "$input.arrival", "communication": "$input.communication", "location": "$input.location", "value": "$input.value", "body": "$input.body"}
+        }}
       ],
-      "returns": {
-        "id": "$mine.id"
-      },
-      "ui": {
-        "successToast": "Thank you — your review is in. It is published when your host reviews you too, or after 14 days."
-      }
+      "returns": {"id": "$mine.id"},
+      "ui": {"successToast": "Thank you — your review is in. It is published when your host reviews you too, or after 14 days."}
     },
     {
       "name": "reviewGuest",
       "label": "Review your guest",
       "subject": "Reservation",
       "roles": "HOST",
-      "when": [
-        "COMPLETED"
-      ],
-      "input": {
-        "rating": {
-          "type": "int",
-          "required": true,
-          "min": 1,
-          "max": 5
-        },
-        "cleanliness": {
-          "type": "int",
-          "required": true,
-          "min": 1,
-          "max": 5
-        },
-        "communication": {
-          "type": "int",
-          "required": true,
-          "min": 1,
-          "max": 5
-        },
-        "houseRules": {
-          "type": "int",
-          "required": true,
-          "min": 1,
-          "max": 5
-        },
-        "body": {
-          "type": "text",
-          "required": true,
-          "min": 20,
-          "max": 2000,
-          "label": "Your review"
-        }
-      },
-      "pre": {
-        "exists": [
-          {
-            "entity": "HostReview",
-            "where": {
-              "reservation": "$row.id",
-              "state": [
-                "PENDING"
-              ]
-            },
-            "message": "This guest is already reviewed, or the 14-day window has closed"
-          }
-        ]
-      },
+      "when": ["COMPLETED"],
+      "input": {"rating": {"type": "int", "required": true, "min": 1, "max": 5}, "cleanliness": {"type": "int", "required": true, "min": 1, "max": 5}, "communication": {"type": "int", "required": true, "min": 1, "max": 5}, "houseRules": {"type": "int", "required": true, "min": 1, "max": 5}, "body": {
+        "type": "text",
+        "required": true,
+        "min": 20,
+        "max": 2000,
+        "label": "Your review"
+      }},
+      "pre": {"exists": [
+        {"entity": "HostReview", "where": {"reservation": "$row.id", "state": ["PENDING"]}, "message": "This guest is already reviewed, or the 14-day window has closed"}
+      ]},
       "steps": [
-        {
-          "find": "HostReview",
-          "where": {
-            "reservation": "$row.id",
-            "state": [
-              "PENDING"
-            ]
-          },
-          "as": "mine"
-        },
-        {
-          "transition": {
-            "workflow": "hostReviewFlow",
-            "action": "submit",
-            "target": "$mine.id",
-            "require": true,
-            "input": {
-              "rating": "$input.rating",
-              "cleanliness": "$input.cleanliness",
-              "communication": "$input.communication",
-              "houseRules": "$input.houseRules",
-              "body": "$input.body"
-            }
-          }
-        }
+        {"find": "HostReview", "where": {"reservation": "$row.id", "state": ["PENDING"]}, "as": "mine"},
+        {"transition": {
+          "workflow": "hostReviewFlow",
+          "action": "submit",
+          "target": "$mine.id",
+          "require": true,
+          "input": {"rating": "$input.rating", "cleanliness": "$input.cleanliness", "communication": "$input.communication", "houseRules": "$input.houseRules", "body": "$input.body"}
+        }}
       ],
-      "returns": {
-        "id": "$mine.id"
-      },
-      "ui": {
-        "successToast": "Review saved. It is published when your guest reviews the stay too, or after 14 days."
-      }
+      "returns": {"id": "$mine.id"},
+      "ui": {"successToast": "Review saved. It is published when your guest reviews the stay too, or after 14 days."}
     },
     {
       "name": "requestChange",
       "label": "Change dates or guests",
       "subject": "Reservation",
       "roles": "GUEST",
-      "when": [
-        "CONFIRMED"
-      ],
-      "input": {
-        "checkIn": {
-          "type": "date",
-          "required": true,
-          "label": "New check-in"
-        },
-        "checkOut": {
-          "type": "date",
-          "required": true,
-          "label": "New check-out"
-        },
-        "adults": {
-          "type": "int",
-          "required": true,
-          "min": 1,
-          "max": 16,
-          "label": "Adults"
-        },
-        "children": {
-          "type": "int",
-          "min": 0,
-          "max": 15,
-          "label": "Children"
-        }
-      },
-      "pre": {
-        "within": [
-          {
-            "since": "$row.checkInAt",
-            "for": "PT0S",
-            "message": "Your stay has started — contact support to change it"
-          }
-        ],
-        "notExists": [
-          {
-            "entity": "ChangeRequest",
-            "where": {
-              "reservation": "$row.id",
-              "state": [
-                "PENDING"
-              ]
-            },
-            "message": "A change is already waiting for the host"
-          }
-        ]
-      },
+      "when": ["CONFIRMED"],
+      "input": {"checkIn": {"type": "date", "required": true, "label": "New check-in"}, "checkOut": {"type": "date", "required": true, "label": "New check-out"}, "adults": {"type": "int", "required": true, "min": 1, "max": 16, "label": "Adults"}, "children": {"type": "int", "min": 0, "max": 15, "label": "Children"}},
+      "pre": {"within": [{"since": "$row.checkInAt", "for": "PT0S", "message": "Your stay has started — contact support to change it"}], "notExists": [
+        {"entity": "ChangeRequest", "where": {"reservation": "$row.id", "state": ["PENDING"]}, "message": "A change is already waiting for the host"}
+      ]},
       "steps": [
         {
-          "stay": {
-            "quote": {
-              "listing": "$row.listing",
-              "checkIn": "$input.checkIn",
-              "checkOut": "$input.checkOut",
-              "guests": {
-                "add": [
-                  "$input.adults",
-                  "$input.children"
-                ]
-              },
-              "exclude": "$row.id"
-            }
-          },
-          "as": "q"
-        },
-        {
-          "create": "ChangeRequest",
-          "as": "cr",
-          "data": {
-            "reservation": "$row.id",
-            "guest": "$row.guest",
-            "host": "$row.host",
+          "stay": {"quote": {
             "listing": "$row.listing",
-            "reservationNumber": "$row.number",
-            "listingTitle": "$row.listingTitle",
-            "guestName": "$row.guestName",
-            "oldCheckIn": "$row.checkIn",
-            "oldCheckOut": "$row.checkOut",
-            "oldGuests": "$row.guests",
-            "oldTotalCents": "$row.totalCents",
             "checkIn": "$input.checkIn",
             "checkOut": "$input.checkOut",
-            "adults": "$input.adults",
-            "children": {
-              "coalesce": [
-                "$input.children",
-                0
-              ]
-            },
-            "guests": "$q.guests",
-            "nights": "$q.nights",
-            "totalCents": "$q.totalCents",
-            "differenceCents": {
-              "sub": [
-                "$q.totalCents",
-                "$row.paidCents"
-              ]
-            },
-            "expiresAt": {
-              "shift": [
-                "$now",
-                "$settings.changeWindow"
-              ]
-            }
-          }
+            "guests": {"add": ["$input.adults", "$input.children"]},
+            "exclude": "$row.id"
+          }},
+          "as": "q"
         },
-        {
-          "notify": {
-            "to": "$row.host.user",
-            "title": "{$row.guestName} asks to change {$row.number}",
-            "body": "New dates: {date:$input.checkIn} – {date:$input.checkOut}, {plural:$q.guests|# guest|# guests}. Answer within 24 hours.",
-            "link": "/hosting"
-          }
-        },
-        {
-          "find": "Conversation",
-          "where": {
-            "listing": "$row.listing",
-            "guest": "$row.guest"
-          },
-          "as": "n1",
-          "require": false
-        },
-        {
-          "if": {
-            "$n1.id": {
-              "isNull": false
-            }
-          },
-          "then": [
-            {
-              "create": "Message",
-              "data": {
-                "conversation": "$n1.id",
-                "guest": "$row.guest",
-                "host": "$row.host",
-                "sender": "SYSTEM",
-                "senderName": "HAVEN",
-                "body": {
-                  "fmt": "The guest asked to change the stay to {date:$input.checkIn} – {date:$input.checkOut}, {plural:$q.guests|# guest|# guests}: {money:$q.totalCents} in total."
-                },
-                "sentAt": "$now"
-              }
-            },
-            {
-              "set": {
-                "lastMessageAt": "$now",
-                "lastPreview": {
-                  "fmt": "The guest asked to change the stay to {date:$input.checkIn} – {date:$input.checkOut}, {plural:$q.guests|# guest|# guests}: {money:$q.totalCents} in total."
-                }
-              },
-              "on": "$n1"
-            }
-          ]
-        }
+        {"create": "ChangeRequest", "as": "cr", "data": {
+          "reservation": "$row.id",
+          "guest": "$row.guest",
+          "host": "$row.host",
+          "listing": "$row.listing",
+          "reservationNumber": "$row.number",
+          "listingTitle": "$row.listingTitle",
+          "guestName": "$row.guestName",
+          "oldCheckIn": "$row.checkIn",
+          "oldCheckOut": "$row.checkOut",
+          "oldGuests": "$row.guests",
+          "oldTotalCents": "$row.totalCents",
+          "checkIn": "$input.checkIn",
+          "checkOut": "$input.checkOut",
+          "adults": "$input.adults",
+          "children": {"coalesce": ["$input.children", 0]},
+          "guests": "$q.guests",
+          "nights": "$q.nights",
+          "totalCents": "$q.totalCents",
+          "differenceCents": {"sub": ["$q.totalCents", "$row.paidCents"]},
+          "expiresAt": {"shift": ["$now", "$settings.changeWindow"]}
+        }},
+        {"notify": {
+          "to": "$row.host.user",
+          "title": "{$row.guestName} asks to change {$row.number}",
+          "body": "New dates: {date:$input.checkIn} – {date:$input.checkOut}, {plural:$q.guests|# guest|# guests}. Answer within 24 hours.",
+          "link": "/hosting"
+        }},
+        {"use": "systemMessage", "with": {
+          "text": "The guest asked to change the stay to {date:$input.checkIn} – {date:$input.checkOut}, {plural:$q.guests|# guest|# guests}: {money:$q.totalCents} in total."
+        }}
       ],
-      "returns": {
-        "id": "$cr.id",
-        "message": {
-          "fmt": "Change requested. The new total would be {money:$q.totalCents}; the host has 24 hours to answer."
-        }
-      }
+      "returns": {"id": "$cr.id", "message": {
+        "fmt": "Change requested. The new total would be {money:$q.totalCents}; the host has 24 hours to answer."
+      }}
     },
     {
       "name": "openClaim",
       "label": "Request money for damage",
       "subject": "Reservation",
       "roles": "HOST",
-      "when": [
-        "COMPLETED"
-      ],
-      "input": {
-        "amount": {
-          "type": "money",
-          "required": true,
-          "min": 100,
-          "max": 2500000,
-          "label": "Amount"
-        },
-        "description": {
-          "type": "text",
-          "required": true,
-          "min": 20,
-          "max": 2000,
-          "label": "What happened"
-        }
-      },
+      "when": ["COMPLETED"],
+      "input": {"amount": {"type": "money", "required": true, "min": 100, "max": 2500000, "label": "Amount"}, "description": {
+        "type": "text",
+        "required": true,
+        "min": 20,
+        "max": 2000,
+        "label": "What happened"
+      }},
       "pre": {
         "within": [
-          {
-            "since": "$row.checkOutAt",
-            "for": "$settings.claimWindow",
-            "message": "The 14-day window to request money for this stay has closed"
-          }
+          {"since": "$row.checkOutAt", "for": "$settings.claimWindow", "message": "The 14-day window to request money for this stay has closed"}
         ],
         "notExists": [
-          {
-            "entity": "Claim",
-            "where": {
-              "reservation": "$row.id",
-              "state": [
-                "AWAITING_GUEST",
-                "ESCALATED"
-              ]
-            },
-            "message": "A request for this stay is already open"
-          }
+          {"entity": "Claim", "where": {"reservation": "$row.id", "state": ["AWAITING_GUEST", "ESCALATED"]}, "message": "A request for this stay is already open"}
         ]
       },
       "steps": [
-        {
-          "create": "Claim",
-          "as": "c",
-          "data": {
-            "reservation": "$row.id",
-            "guest": "$row.guest",
-            "host": "$row.host",
-            "reservationNumber": "$row.number",
-            "listingTitle": "$row.listingTitle",
-            "guestName": "$row.guestName",
-            "hostName": "$row.hostName",
-            "amountCents": "$input.amount",
-            "description": "$input.description",
-            "openedAt": "$now",
-            "respondBy": {
-              "shift": [
-                "$now",
-                "$settings.claimResponseWindow"
-              ]
-            }
-          }
-        },
-        {
-          "notify": {
-            "to": "$row.guest.user",
-            "title": "{$row.hostName} requested {money:$input.amount} for {$row.listingTitle}",
-            "body": "Pay or tell us why you disagree within 72 hours. After that, HAVEN support decides.",
-            "link": "/trips"
-          }
-        }
+        {"create": "Claim", "as": "c", "data": {
+          "reservation": "$row.id",
+          "guest": "$row.guest",
+          "host": "$row.host",
+          "reservationNumber": "$row.number",
+          "listingTitle": "$row.listingTitle",
+          "guestName": "$row.guestName",
+          "hostName": "$row.hostName",
+          "amountCents": "$input.amount",
+          "description": "$input.description",
+          "openedAt": "$now",
+          "respondBy": {"shift": ["$now", "$settings.claimResponseWindow"]}
+        }},
+        {"notify": {
+          "to": "$row.guest.user",
+          "title": "{$row.hostName} requested {money:$input.amount} for {$row.listingTitle}",
+          "body": "Pay or tell us why you disagree within 72 hours. After that, HAVEN support decides.",
+          "link": "/trips"
+        }}
       ],
-      "returns": {
-        "id": "$c.id",
-        "number": "$c.number"
-      },
-      "ui": {
-        "successToast": "Request sent. The guest has 72 hours to respond."
-      }
+      "returns": {"id": "$c.id", "number": "$c.number"},
+      "ui": {"successToast": "Request sent. The guest has 72 hours to respond."}
     },
     {
       "name": "markPayoutPaid",
@@ -2094,340 +699,142 @@
       "subject": "Reservation",
       "roles": "@STAFF",
       "steps": [
-        {
-          "transition": {
-            "workflow": "payoutFlow",
-            "action": "markPaid",
-            "targets": "$row.payouts",
-            "when": [
-              "RELEASED"
-            ]
-          }
-        }
+        {"transition": {
+          "workflow": "payoutFlow",
+          "action": "markPaid",
+          "targets": "$row.payouts",
+          "when": ["RELEASED"]
+        }}
       ],
-      "returns": {
-        "message": "Payouts for this stay are marked as arrived"
-      }
+      "returns": {"message": "Payouts for this stay are marked as arrived"}
     }
   ],
   "fragments": {
     "refreshSuperhost": [
-      {
-        "aggregate": {
-          "entity": "Host",
-          "id": "$row.host",
-          "set": {
-            "ratingX100": {
-              "fn": "avg",
-              "of": "GuestReview.rating",
-              "via": "host",
-              "where": {
-                "state": [
-                  "PUBLISHED"
-                ]
-              },
-              "scale": 100
-            },
-            "reviewCount": {
-              "fn": "count",
-              "of": "GuestReview",
-              "via": "host",
-              "where": {
-                "state": [
-                  "PUBLISHED"
-                ]
-              }
-            },
-            "staysCompleted": {
-              "fn": "count",
-              "of": "Reservation",
-              "via": "host",
-              "where": {
-                "state": [
-                  "COMPLETED"
-                ]
-              }
-            }
-          }
-        }
-      },
-      {
-        "find": "Host",
+      {"aggregate": {
+        "entity": "Host",
         "id": "$row.host",
-        "as": "sh"
-      },
+        "set": {"ratingX100": {"fn": "avg", "of": "GuestReview.rating", "via": "host", "where": {"state": ["PUBLISHED"]}, "scale": 100}, "reviewCount": {"fn": "count", "of": "GuestReview", "via": "host", "where": {"state": ["PUBLISHED"]}}, "staysCompleted": {
+          "fn": "count",
+          "of": "Reservation",
+          "via": "host",
+          "where": {"state": ["COMPLETED"]}
+        }}
+      }},
+      {"find": "Host", "id": "$row.host", "as": "sh"},
       {
-        "set": {
-          "superhost": {
-            "if": {
-              "all": [
-                {
-                  "$sh.staysCompleted": {
-                    "gte": "$settings.superhostMinStays"
-                  }
-                },
-                {
-                  "$sh.ratingX100": {
-                    "gte": "$settings.superhostMinRatingX100"
-                  }
-                },
-                {
-                  "$sh.cancellations": {
-                    "eq": 0
-                  }
-                },
-                {
-                  "$sh.responseRatePct": {
-                    "gte": "$settings.superhostMinResponsePct"
-                  }
-                }
-              ]
-            },
-            "then": true,
-            "else": false
-          }
-        },
+        "set": {"superhost": {
+          "if": {"all": [
+            {"$sh.staysCompleted": {"gte": "$settings.superhostMinStays"}},
+            {"$sh.ratingX100": {"gte": "$settings.superhostMinRatingX100"}},
+            {"$sh.cancellations": {"eq": 0}},
+            {"$sh.responseRatePct": {"gte": "$settings.superhostMinResponsePct"}}
+          ]},
+          "then": true,
+          "else": false
+        }},
         "on": "$sh"
       },
-      {
-        "update": "Listing",
-        "where": {
-          "host": "$sh.id"
-        },
-        "set": {
-          "hostSuperhost": {
-            "if": {
-              "all": [
-                {
-                  "$sh.staysCompleted": {
-                    "gte": "$settings.superhostMinStays"
-                  }
-                },
-                {
-                  "$sh.ratingX100": {
-                    "gte": "$settings.superhostMinRatingX100"
-                  }
-                },
-                {
-                  "$sh.cancellations": {
-                    "eq": 0
-                  }
-                },
-                {
-                  "$sh.responseRatePct": {
-                    "gte": "$settings.superhostMinResponsePct"
-                  }
-                }
-              ]
-            },
-            "then": true,
-            "else": false
-          }
+      {"update": "Listing", "where": {"host": "$sh.id"}, "set": {
+        "hostSuperhost": {
+          "if": {"all": [
+            {"$sh.staysCompleted": {"gte": "$settings.superhostMinStays"}},
+            {"$sh.ratingX100": {"gte": "$settings.superhostMinRatingX100"}},
+            {"$sh.cancellations": {"eq": 0}},
+            {"$sh.responseRatePct": {"gte": "$settings.superhostMinResponsePct"}}
+          ]},
+          "then": true,
+          "else": false
         }
-      }
+      }}
     ],
     "refreshResponseRate": [
+      {"find": "Host", "id": "$row.host", "as": "rh"},
       {
-        "find": "Host",
-        "id": "$row.host",
-        "as": "rh"
-      },
-      {
-        "set": {
-          "responseRatePct": {
-            "if": {
-              "$rh.requestsReceived": {
-                "gt": 0
-              }
-            },
-            "then": {
-              "mulDiv": [
-                "$rh.requestsAnswered",
-                100,
-                "$rh.requestsReceived"
-              ],
-              "round": "floor"
-            },
-            "else": 100
-          }
-        },
+        "set": {"responseRatePct": {
+          "if": {"$rh.requestsReceived": {"gt": 0}},
+          "then": {"mulDiv": ["$rh.requestsAnswered", 100, "$rh.requestsReceived"], "round": "floor"},
+          "else": 100
+        }},
         "on": "$rh"
       }
     ],
     "confirmStay": [
+      {"set": {"confirmedAt": "$now"}},
+      {"create": "Payout", "data": {
+        "reservation": "$row.id",
+        "host": "$row.host",
+        "kind": "STAY",
+        "amountCents": "$row.payoutCents",
+        "releaseAt": {"if": {"$row.host.staysCompleted": {"gte": 2}}, "then": {"shift": ["$row.checkInAt", "P1D"]}, "else": {"shift": ["$row.checkOutAt", "P1D"]}},
+        "reservationNumber": "$row.number",
+        "listingTitle": "$row.listingTitle",
+        "guestName": "$row.guestName",
+        "stayCheckIn": "$row.checkIn",
+        "stayCheckOut": "$row.checkOut"
+      }},
+      {"find": "Conversation", "where": {"listing": "$row.listing", "guest": "$row.guest"}, "as": "thread", "message": "This stay has no conversation"},
       {
-        "set": {
-          "confirmedAt": "$now"
-        }
-      },
-      {
-        "create": "Payout",
-        "data": {
-          "reservation": "$row.id",
-          "host": "$row.host",
-          "kind": "STAY",
-          "amountCents": "$row.payoutCents",
-          "releaseAt": {
-            "if": {
-              "$row.host.staysCompleted": {
-                "gte": 2
-              }
-            },
-            "then": {
-              "shift": [
-                "$row.checkInAt",
-                "P1D"
-              ]
-            },
-            "else": {
-              "shift": [
-                "$row.checkOutAt",
-                "P1D"
-              ]
-            }
-          },
-          "reservationNumber": "$row.number",
-          "listingTitle": "$row.listingTitle",
-          "guestName": "$row.guestName",
-          "stayCheckIn": "$row.checkIn",
-          "stayCheckOut": "$row.checkOut"
-        }
-      },
-      {
-        "find": "Conversation",
-        "where": {
-          "listing": "$row.listing",
-          "guest": "$row.guest"
-        },
-        "as": "thread",
-        "message": "This stay has no conversation"
-      },
-      {
-        "set": {
-          "reservation": "$row.id",
-          "reservationNumber": "$row.number",
-          "stayCheckIn": "$row.checkIn",
-          "stayCheckOut": "$row.checkOut"
-        },
+        "set": {"reservation": "$row.id", "reservationNumber": "$row.number", "stayCheckIn": "$row.checkIn", "stayCheckOut": "$row.checkOut"},
         "on": "$thread"
       },
-      {
-        "create": "ScheduledMessage",
-        "data": {
-          "reservation": "$row.id",
-          "conversation": "$thread.id",
-          "host": "$row.host",
-          "guest": "$row.guest",
-          "kind": "CHECK_IN",
-          "body": {
-            "fmt": "Check-in details for {$row.listingTitle}, from {$row.checkInHour}:00 on {date:$row.checkIn}. {$row.listing.checkInInstructions}"
-          },
-          "sendAt": {
-            "if": {
-              "$now": {
-                "lt": {
-                  "shift": [
-                    "$row.checkInAt",
-                    "-P1D"
-                  ]
-                }
-              }
-            },
-            "then": {
-              "shift": [
-                "$row.checkInAt",
-                "-P1D"
-              ]
-            },
-            "else": {
-              "shift": [
-                "$now",
-                "PT1M"
-              ]
-            }
-          },
-          "reservationNumber": "$row.number",
-          "listingTitle": "$row.listingTitle",
-          "guestName": "$row.guestName"
-        }
-      }
+      {"create": "ScheduledMessage", "data": {
+        "reservation": "$row.id",
+        "conversation": "$thread.id",
+        "host": "$row.host",
+        "guest": "$row.guest",
+        "kind": "CHECK_IN",
+        "body": {"fmt": "Check-in details for {$row.listingTitle}, from {$row.checkInHour}:00 on {date:$row.checkIn}. {$row.listing.checkInInstructions}"},
+        "sendAt": {"if": {"$now": {"lt": {"shift": ["$row.checkInAt", "-P1D"]}}}, "then": {"shift": ["$row.checkInAt", "-P1D"]}, "else": {"shift": ["$now", "PT1M"]}},
+        "reservationNumber": "$row.number",
+        "listingTitle": "$row.listingTitle",
+        "guestName": "$row.guestName"
+      }}
     ],
     "releaseAndRefundAll": [
-      {
-        "stay": {
-          "release": {
-            "booking": "$row.id"
-          }
-        }
-      },
-      {
-        "set": {
-          "cancelledAt": "$now",
-          "refundCents": "$row.paidCents"
-        }
-      },
-      {
-        "if": {
-          "$row.paidCents": {
-            "gt": 0
-          }
-        },
-        "then": [
-          {
-            "create": "Payment",
-            "data": {
-              "reservation": "$row.id",
-              "guest": "$row.guest",
-              "kind": "REFUND",
-              "amountCents": "$row.paidCents",
-              "reference": "$row.number",
-              "listingTitle": "$row.listingTitle",
-              "note": "Full refund",
-              "at": "$now"
-            }
-          }
-        ]
-      },
-      {
-        "transition": {
-          "workflow": "payoutFlow",
-          "action": "cancel",
-          "targets": "$row.payouts",
-          "when": [
-            "SCHEDULED"
-          ]
-        }
-      },
-      {
-        "transition": {
-          "workflow": "scheduledMessageFlow",
-          "action": "cancel",
-          "targets": "$row.scheduled",
-          "when": [
-            "PENDING"
-          ]
-        }
-      }
+      {"stay": {"release": {"booking": "$row.id"}}},
+      {"set": {"cancelledAt": "$now", "refundCents": "$row.paidCents"}},
+      {"if": {"$row.paidCents": {"gt": 0}}, "then": [
+        {"create": "Payment", "data": {
+          "reservation": "$row.id",
+          "guest": "$row.guest",
+          "kind": "REFUND",
+          "amountCents": "$row.paidCents",
+          "reference": "$row.number",
+          "listingTitle": "$row.listingTitle",
+          "note": "Full refund",
+          "at": "$now"
+        }}
+      ]},
+      {"transition": {"workflow": "payoutFlow", "action": "cancel", "targets": "$row.payouts", "when": ["SCHEDULED"]}},
+      {"transition": {
+        "workflow": "scheduledMessageFlow",
+        "action": "cancel",
+        "targets": "$row.scheduled",
+        "when": ["PENDING"]
+      }}
     ],
     "recountListings": [
-      {
-        "aggregate": {
-          "entity": "Host",
-          "id": "$row.host",
-          "set": {
-            "listingCount": {
-              "fn": "count",
-              "of": "Listing",
-              "via": "host",
-              "where": {
-                "state": [
-                  "LISTED"
-                ]
-              }
-            }
-          }
-        }
-      }
-    ]
+      {"aggregate": {
+        "entity": "Host",
+        "id": "$row.host",
+        "set": {"listingCount": {"fn": "count", "of": "Listing", "via": "host", "where": {"state": ["LISTED"]}}}
+      }}
+    ],
+    "systemMessage": {"params": {"text": {"doc": "the line HAVEN posts in the guest's thread with the host"}}, "steps": [
+      {"find": "Conversation", "where": {"listing": "$row.listing", "guest": "$row.guest"}, "as": "n1", "require": false},
+      {"if": {"$n1.id": {"isNull": false}}, "then": [
+        {"create": "Message", "data": {
+          "conversation": "$n1.id",
+          "guest": "$row.guest",
+          "host": "$row.host",
+          "sender": "SYSTEM",
+          "senderName": "HAVEN",
+          "body": {"fmt": "{@text}"},
+          "sentAt": "$now"
+        }},
+        {"set": {"lastMessageAt": "$now", "lastPreview": {"fmt": "{@text}"}}, "on": "$n1"}
+      ]}
+    ]}
   }
 }

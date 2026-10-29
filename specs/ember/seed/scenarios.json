@@ -1,449 +1,174 @@
-{
-  "$schema": "../../../tools/modctl/schema/app/seed.v2.schema.json",
-  "scenarios": [
+{"$schema": "../../../tools/modctl/schema/app/seed.v2.schema.json", "scenarios": [
+  {"name": "Guests sign up", "steps": [
+    {"at": "-60d", "do": "register", "with": {
+      "email": "isla@example.com",
+      "password": "guest1234",
+      "firstName": "Isla",
+      "lastName": "Moreau",
+      "phone": "+44 7700 900141",
+      "allergies": "Shellfish"
+    }},
+    {"at": "-45d", "do": "register", "with": {
+      "email": "tomas@example.com",
+      "password": "guest1234",
+      "firstName": "Tomás",
+      "lastName": "Reyes",
+      "phone": "+44 7700 900218"
+    }},
+    {"at": "-30d", "do": "register", "with": {
+      "email": "priya@example.com",
+      "password": "guest1234",
+      "firstName": "Priya",
+      "lastName": "Shah",
+      "phone": "+44 7700 900307",
+      "allergies": "Tree nuts"
+    }},
+    {"at": "-20d", "do": "register", "with": {
+      "email": "owen@example.com",
+      "password": "guest1234",
+      "firstName": "Owen",
+      "lastName": "Price",
+      "phone": "+44 7700 900452"
+    }},
+    {"at": "-14d", "do": "register", "with": {
+      "email": "grace@example.com",
+      "password": "guest1234",
+      "firstName": "Grace",
+      "lastName": "Lin",
+      "phone": "+44 7700 900563",
+      "allergies": "Coeliac: no gluten at all, please"
+    }},
+    {"at": "-10d", "do": "register", "with": {
+      "email": "mateo@example.com",
+      "password": "guest1234",
+      "firstName": "Mateo",
+      "lastName": "Silva",
+      "phone": "+44 7700 900674"
+    }},
+    {"at": "-8d", "do": "register", "with": {
+      "email": "hannah@example.com",
+      "password": "guest1234",
+      "firstName": "Hannah",
+      "lastName": "Cole",
+      "phone": "+44 7700 900785"
+    }},
+    {"at": "-7d", "do": "register", "with": {
+      "email": "felix@example.com",
+      "password": "guest1234",
+      "firstName": "Felix",
+      "lastName": "Wu",
+      "phone": "+44 7700 900896",
+      "allergies": "Sesame"
+    }}
+  ]},
+  {"name": "Three nights of service", "steps": [
     {
-      "name": "Guests sign up",
-      "steps": [
-        {
-          "at": "-60d",
-          "do": "register",
-          "with": {
-            "email": "isla@example.com",
-            "password": "guest1234",
-            "firstName": "Isla",
-            "lastName": "Moreau",
-            "phone": "+44 7700 900141",
-            "allergies": "Shellfish"
-          }
-        },
-        {
-          "at": "-45d",
-          "do": "register",
-          "with": {
-            "email": "tomas@example.com",
-            "password": "guest1234",
-            "firstName": "Tomás",
-            "lastName": "Reyes",
-            "phone": "+44 7700 900218"
-          }
-        },
-        {
-          "at": "-30d",
-          "do": "register",
-          "with": {
-            "email": "priya@example.com",
-            "password": "guest1234",
-            "firstName": "Priya",
-            "lastName": "Shah",
-            "phone": "+44 7700 900307",
-            "allergies": "Tree nuts"
-          }
-        },
-        {
-          "at": "-20d",
-          "do": "register",
-          "with": {
-            "email": "owen@example.com",
-            "password": "guest1234",
-            "firstName": "Owen",
-            "lastName": "Price",
-            "phone": "+44 7700 900452"
-          }
-        },
-        {
-          "at": "-14d",
-          "do": "register",
-          "with": {
-            "email": "grace@example.com",
-            "password": "guest1234",
-            "firstName": "Grace",
-            "lastName": "Lin",
-            "phone": "+44 7700 900563",
-            "allergies": "Coeliac: no gluten at all, please"
-          }
-        },
-        {
-          "at": "-10d",
-          "do": "register",
-          "with": {
-            "email": "mateo@example.com",
-            "password": "guest1234",
-            "firstName": "Mateo",
-            "lastName": "Silva",
-            "phone": "+44 7700 900674"
-          }
-        },
-        {
-          "at": "-8d",
-          "do": "register",
-          "with": {
-            "email": "hannah@example.com",
-            "password": "guest1234",
-            "firstName": "Hannah",
-            "lastName": "Cole",
-            "phone": "+44 7700 900785"
-          }
-        },
-        {
-          "at": "-7d",
-          "do": "register",
-          "with": {
-            "email": "felix@example.com",
-            "password": "guest1234",
-            "firstName": "Felix",
-            "lastName": "Wu",
-            "phone": "+44 7700 900896",
-            "allergies": "Sesame"
-          }
-        }
-      ]
+      "at": "-6d",
+      "do": "reserve",
+      "as": "isla@example.com",
+      "on": "Seating:code=M3-1930",
+      "with": {"partySize": 2, "occasion": "ANNIVERSARY", "notes": "Our tenth. A quiet corner if you have one."},
+      "save": "a1"
     },
     {
-      "name": "Three nights of service",
-      "steps": [
-        {
-          "at": "-6d",
-          "do": "reserve",
-          "as": "isla@example.com",
-          "on": "Seating:code=M3-1930",
-          "with": {
-            "partySize": 2,
-            "occasion": "ANNIVERSARY",
-            "notes": "Our tenth. A quiet corner if you have one."
-          },
-          "save": "a1"
-        },
-        {
-          "do": "reserve",
-          "as": "tomas@example.com",
-          "on": "Seating:code=M3-2000",
-          "with": {
-            "partySize": 4,
-            "occasion": "BIRTHDAY",
-            "notes": "My dad's sixtieth. Candles on the cheesecake?"
-          },
-          "save": "a2"
-        },
-        {
-          "at": "-5d",
-          "do": "reserve",
-          "as": "grace@example.com",
-          "on": "Seating:code=M2-1230",
-          "with": {
-            "partySize": 2,
-            "occasion": "JUST_DINNER"
-          },
-          "save": "a3"
-        },
-        {
-          "do": "reserve",
-          "as": "priya@example.com",
-          "on": "Seating:code=M2-1900",
-          "with": {
-            "partySize": 3,
-            "occasion": "JUST_DINNER"
-          },
-          "save": "a4"
-        },
-        {
-          "do": "reserve",
-          "as": "owen@example.com",
-          "on": "Seating:code=M2-2030",
-          "with": {
-            "partySize": 2,
-            "occasion": "DATE_NIGHT"
-          },
-          "save": "a5"
-        },
-        {
-          "at": "-4d",
-          "do": "reserve",
-          "as": "isla@example.com",
-          "on": "Seating:code=M1-1830",
-          "with": {
-            "partySize": 2,
-            "occasion": "DATE_NIGHT"
-          },
-          "save": "a6"
-        },
-        {
-          "do": "reserve",
-          "as": "hannah@example.com",
-          "on": "Seating:code=M1-2000",
-          "with": {
-            "partySize": 5,
-            "occasion": "CELEBRATION",
-            "notes": "Two of us are vegetarian."
-          },
-          "save": "a7"
-        },
-        {
-          "do": "reserve",
-          "as": "mateo@example.com",
-          "on": "Seating:code=M1-1900",
-          "with": {
-            "partySize": 2,
-            "occasion": "JUST_DINNER"
-          },
-          "save": "a8"
-        },
-        {
-          "do": "reserve",
-          "as": "felix@example.com",
-          "on": "Seating:code=M1-2100",
-          "with": {
-            "partySize": 2,
-            "occasion": "JUST_DINNER"
-          },
-          "save": "a9"
-        },
-        {
-          "at": "-3d",
-          "do": "reservationFlow.cancel",
-          "as": "mateo@example.com",
-          "on": "$a8.reservationId"
-        },
-        {
-          "do": "reserve",
-          "as": "hannah@example.com",
-          "on": "Seating:code=P0-1930",
-          "with": {
-            "partySize": 6,
-            "occasion": "BIRTHDAY",
-            "notes": "Her fortieth. She doesn't know about the cake."
-          }
-        },
-        {
-          "do": "reserve",
-          "as": "tomas@example.com",
-          "on": "Seating:code=P0-1800",
-          "with": {
-            "partySize": 4,
-            "occasion": "JUST_DINNER"
-          }
-        },
-        {
-          "at": "-2d",
-          "do": "reservationFlow.seat",
-          "as": "host@ember.dev",
-          "on": "$a1.reservationId"
-        },
-        {
-          "do": "reservationFlow.seat",
-          "as": "host@ember.dev",
-          "on": "$a2.reservationId"
-        },
-        {
-          "do": "reserve",
-          "as": "isla@example.com",
-          "on": "Seating:code=P0-1930",
-          "with": {
-            "partySize": 2,
-            "occasion": "DATE_NIGHT",
-            "notes": "Window table if there's one going."
-          }
-        },
-        {
-          "do": "reserve",
-          "as": "priya@example.com",
-          "on": "Seating:code=P0-2000",
-          "with": {
-            "partySize": 3,
-            "occasion": "JUST_DINNER"
-          }
-        },
-        {
-          "do": "reserve",
-          "as": "mateo@example.com",
-          "on": "Seating:code=P0-2030",
-          "with": {
-            "partySize": 4,
-            "occasion": "BUSINESS",
-            "notes": "Client dinner. One bill, please."
-          }
-        },
-        {
-          "at": "-1d",
-          "do": "reservationFlow.seat",
-          "as": "host@ember.dev",
-          "on": "$a3.reservationId"
-        },
-        {
-          "do": "reservationFlow.seat",
-          "as": "host@ember.dev",
-          "on": "$a5.reservationId"
-        },
-        {
-          "do": "reserve",
-          "as": "grace@example.com",
-          "on": "Seating:code=P0-1830",
-          "with": {
-            "partySize": 2,
-            "occasion": "JUST_DINNER",
-            "notes": "Coeliac. Please flag it to the kitchen."
-          }
-        },
-        {
-          "do": "reserve",
-          "as": "owen@example.com",
-          "on": "Seating:code=P0-2100",
-          "with": {
-            "partySize": 2,
-            "occasion": "JUST_DINNER"
-          }
-        },
-        {
-          "do": "reserve",
-          "as": "felix@example.com",
-          "on": "Seating:code=P0-1900",
-          "with": {
-            "partySize": 2,
-            "occasion": "JUST_DINNER"
-          }
-        },
-        {
-          "at": "now",
-          "do": "reservationFlow.seat",
-          "as": "host@ember.dev",
-          "on": "$a6.reservationId"
-        },
-        {
-          "do": "reservationFlow.seat",
-          "as": "host@ember.dev",
-          "on": "$a7.reservationId"
-        },
-        {
-          "do": "reservationFlow.seat",
-          "as": "host@ember.dev",
-          "on": "$a9.reservationId"
-        }
-      ]
+      "do": "reserve",
+      "as": "tomas@example.com",
+      "on": "Seating:code=M3-2000",
+      "with": {"partySize": 4, "occasion": "BIRTHDAY", "notes": "My dad's sixtieth. Candles on the cheesecake?"},
+      "save": "a2"
+    },
+    {"at": "-5d", "do": "reserve", "as": "grace@example.com", "on": "Seating:code=M2-1230", "with": {"partySize": 2, "occasion": "JUST_DINNER"}, "save": "a3"},
+    {"do": "reserve", "as": "priya@example.com", "on": "Seating:code=M2-1900", "with": {"partySize": 3, "occasion": "JUST_DINNER"}, "save": "a4"},
+    {"do": "reserve", "as": "owen@example.com", "on": "Seating:code=M2-2030", "with": {"partySize": 2, "occasion": "DATE_NIGHT"}, "save": "a5"},
+    {"at": "-4d", "do": "reserve", "as": "isla@example.com", "on": "Seating:code=M1-1830", "with": {"partySize": 2, "occasion": "DATE_NIGHT"}, "save": "a6"},
+    {
+      "do": "reserve",
+      "as": "hannah@example.com",
+      "on": "Seating:code=M1-2000",
+      "with": {"partySize": 5, "occasion": "CELEBRATION", "notes": "Two of us are vegetarian."},
+      "save": "a7"
+    },
+    {"do": "reserve", "as": "mateo@example.com", "on": "Seating:code=M1-1900", "with": {"partySize": 2, "occasion": "JUST_DINNER"}, "save": "a8"},
+    {"do": "reserve", "as": "felix@example.com", "on": "Seating:code=M1-2100", "with": {"partySize": 2, "occasion": "JUST_DINNER"}, "save": "a9"},
+    {"at": "-3d", "do": "reservationFlow.cancel", "as": "mateo@example.com", "on": "$a8.reservationId"},
+    {"do": "reserve", "as": "hannah@example.com", "on": "Seating:code=P0-1930", "with": {
+      "partySize": 6,
+      "occasion": "BIRTHDAY",
+      "notes": "Her fortieth. She doesn't know about the cake."
+    }},
+    {"do": "reserve", "as": "tomas@example.com", "on": "Seating:code=P0-1800", "with": {"partySize": 4, "occasion": "JUST_DINNER"}},
+    {"at": "-2d", "do": "reservationFlow.seat", "as": "host@ember.dev", "on": "$a1.reservationId"},
+    {"do": "reservationFlow.seat", "as": "host@ember.dev", "on": "$a2.reservationId"},
+    {"do": "reserve", "as": "isla@example.com", "on": "Seating:code=P0-1930", "with": {
+      "partySize": 2,
+      "occasion": "DATE_NIGHT",
+      "notes": "Window table if there's one going."
+    }},
+    {"do": "reserve", "as": "priya@example.com", "on": "Seating:code=P0-2000", "with": {"partySize": 3, "occasion": "JUST_DINNER"}},
+    {"do": "reserve", "as": "mateo@example.com", "on": "Seating:code=P0-2030", "with": {
+      "partySize": 4,
+      "occasion": "BUSINESS",
+      "notes": "Client dinner. One bill, please."
+    }},
+    {"at": "-1d", "do": "reservationFlow.seat", "as": "host@ember.dev", "on": "$a3.reservationId"},
+    {"do": "reservationFlow.seat", "as": "host@ember.dev", "on": "$a5.reservationId"},
+    {"do": "reserve", "as": "grace@example.com", "on": "Seating:code=P0-1830", "with": {
+      "partySize": 2,
+      "occasion": "JUST_DINNER",
+      "notes": "Coeliac. Please flag it to the kitchen."
+    }},
+    {"do": "reserve", "as": "owen@example.com", "on": "Seating:code=P0-2100", "with": {"partySize": 2, "occasion": "JUST_DINNER"}},
+    {"do": "reserve", "as": "felix@example.com", "on": "Seating:code=P0-1900", "with": {"partySize": 2, "occasion": "JUST_DINNER"}},
+    {"at": "now", "do": "reservationFlow.seat", "as": "host@ember.dev", "on": "$a6.reservationId"},
+    {"do": "reservationFlow.seat", "as": "host@ember.dev", "on": "$a7.reservationId"},
+    {"do": "reservationFlow.seat", "as": "host@ember.dev", "on": "$a9.reservationId"}
+  ]},
+  {"name": "The book for the week ahead", "steps": [
+    {"at": "-3d", "do": "reserve", "as": "tomas@example.com", "on": "Seating:code=P2-1930", "with": {"partySize": 2, "occasion": "JUST_DINNER"}, "save": "t1"},
+    {"at": "-1d", "do": "reserve", "as": "owen@example.com", "on": "Seating:code=P1-1900", "with": {"partySize": 2, "occasion": "JUST_DINNER"}},
+    {"do": "reserve", "as": "grace@example.com", "on": "Seating:code=P2-1230", "with": {"partySize": 3, "occasion": "JUST_DINNER"}},
+    {"do": "reserve", "as": "priya@example.com", "on": "Seating:code=P3-2030", "with": {"partySize": 2, "occasion": "ANNIVERSARY"}},
+    {"do": "reserve", "as": "isla@example.com", "on": "Seating:code=P5-1930", "with": {
+      "partySize": 4,
+      "occasion": "CELEBRATION",
+      "notes": "Celebrating a new job. Something with bubbles to start?"
+    }},
+    {"do": "reservationFlow.cancel", "as": "tomas@example.com", "on": "$t1.reservationId"}
+  ]},
+  {"name": "Large parties ask for the long table", "steps": [
+    {
+      "at": "-2d",
+      "do": "reserve",
+      "as": "hannah@example.com",
+      "on": "Seating:code=P6-2000",
+      "with": {"partySize": 8, "occasion": "CELEBRATION", "notes": "Engagement drinks that turned into dinner."},
+      "save": "l1"
     },
     {
-      "name": "The book for the week ahead",
-      "steps": [
-        {
-          "at": "-3d",
-          "do": "reserve",
-          "as": "tomas@example.com",
-          "on": "Seating:code=P2-1930",
-          "with": {
-            "partySize": 2,
-            "occasion": "JUST_DINNER"
-          },
-          "save": "t1"
-        },
-        {
-          "at": "-1d",
-          "do": "reserve",
-          "as": "owen@example.com",
-          "on": "Seating:code=P1-1900",
-          "with": {
-            "partySize": 2,
-            "occasion": "JUST_DINNER"
-          }
-        },
-        {
-          "do": "reserve",
-          "as": "grace@example.com",
-          "on": "Seating:code=P2-1230",
-          "with": {
-            "partySize": 3,
-            "occasion": "JUST_DINNER"
-          }
-        },
-        {
-          "do": "reserve",
-          "as": "priya@example.com",
-          "on": "Seating:code=P3-2030",
-          "with": {
-            "partySize": 2,
-            "occasion": "ANNIVERSARY"
-          }
-        },
-        {
-          "do": "reserve",
-          "as": "isla@example.com",
-          "on": "Seating:code=P5-1930",
-          "with": {
-            "partySize": 4,
-            "occasion": "CELEBRATION",
-            "notes": "Celebrating a new job. Something with bubbles to start?"
-          }
-        },
-        {
-          "do": "reservationFlow.cancel",
-          "as": "tomas@example.com",
-          "on": "$t1.reservationId"
-        }
-      ]
+      "do": "reserve",
+      "as": "felix@example.com",
+      "on": "Seating:code=P3-2000",
+      "with": {"partySize": 12, "occasion": "BIRTHDAY", "notes": "Twelve of us, maybe a cake."},
+      "save": "l2"
     },
     {
-      "name": "Large parties ask for the long table",
-      "steps": [
-        {
-          "at": "-2d",
-          "do": "reserve",
-          "as": "hannah@example.com",
-          "on": "Seating:code=P6-2000",
-          "with": {
-            "partySize": 8,
-            "occasion": "CELEBRATION",
-            "notes": "Engagement drinks that turned into dinner."
-          },
-          "save": "l1"
-        },
-        {
-          "do": "reserve",
-          "as": "felix@example.com",
-          "on": "Seating:code=P3-2000",
-          "with": {
-            "partySize": 12,
-            "occasion": "BIRTHDAY",
-            "notes": "Twelve of us, maybe a cake."
-          },
-          "save": "l2"
-        },
-        {
-          "at": "-1d",
-          "do": "reserve",
-          "as": "mateo@example.com",
-          "on": "Seating:code=P4-1930",
-          "with": {
-            "partySize": 9,
-            "occasion": "BUSINESS",
-            "notes": "Team dinner. One bill, please."
-          },
-          "save": "l3"
-        },
-        {
-          "do": "reserve",
-          "as": "grace@example.com",
-          "on": "Seating:code=P7-1830",
-          "with": {
-            "partySize": 7,
-            "occasion": "CELEBRATION",
-            "notes": "My parents' ruby wedding. Two are coeliac."
-          },
-          "save": "l4"
-        },
-        {
-          "do": "reservationFlow.approve",
-          "as": "host@ember.dev",
-          "on": "$l1.reservationId",
-          "with": {
-            "note": "We've set the long table under the vines for you."
-          }
-        },
-        {
-          "do": "reservationFlow.decline",
-          "as": "host@ember.dev",
-          "on": "$l2.reservationId",
-          "with": {
-            "note": "We can't fit twelve on the terrace that night. Could you do the following evening at 18:30 in the dining room? Reply and we'll hold it."
-          }
-        }
-      ]
-    }
-  ]
-}
+      "at": "-1d",
+      "do": "reserve",
+      "as": "mateo@example.com",
+      "on": "Seating:code=P4-1930",
+      "with": {"partySize": 9, "occasion": "BUSINESS", "notes": "Team dinner. One bill, please."},
+      "save": "l3"
+    },
+    {
+      "do": "reserve",
+      "as": "grace@example.com",
+      "on": "Seating:code=P7-1830",
+      "with": {"partySize": 7, "occasion": "CELEBRATION", "notes": "My parents' ruby wedding. Two are coeliac."},
+      "save": "l4"
+    },
+    {"do": "reservationFlow.approve", "as": "host@ember.dev", "on": "$l1.reservationId", "with": {"note": "We've set the long table under the vines for you."}},
+    {"do": "reservationFlow.decline", "as": "host@ember.dev", "on": "$l2.reservationId", "with": {
+      "note": "We can't fit twelve on the terrace that night. Could you do the following evening at 18:30 in the dining room? Reply and we'll hold it."
+    }}
+  ]}
+]}

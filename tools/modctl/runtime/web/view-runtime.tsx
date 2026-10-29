@@ -33,6 +33,7 @@ import { fmt, hrefOf, num, ts, useRun, useStat, useViewList, type DoneHref, type
 
 export { cn, Gate, SPEC, useSignOut };
 export { fmt, num, ts, useRun, useStat, useViewList };
+export { imageSet, imageUrl } from './image';
 export type { DoneHref, RunSpec, ViewCtx, ViewForm, ViewQuery, ViewRow, ViewRun, ViewUser };
 
 // ── context ───────────────────────────────────────────────────────────────────

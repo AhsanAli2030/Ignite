@@ -11,7 +11,7 @@ still wins over both. Rules:
 - A count-dependent text (marked *plural*) can be a string or plural forms: CLDR categories (`zero`, `one`,
   `two`, `few`, `many`, `other` — `other` required) and exact counts (`"0": "No items"`).
 
-388 keys in 37 areas. The area is the block or part of the UI that shows the text.
+403 keys in 37 areas. The area is the block or part of the UI that shows the text.
 
 ## common
 
@@ -447,6 +447,21 @@ still wins over both. Rules:
 | `el.avatars.label` *plural* | one: `{n} person`<br>other: `{n} people` | `{n}` |
 | `el.avatars.more` *plural* | one: `and {n} more person`<br>other: `and {n} more people` | `{n}` |
 | `el.meter.target` | `Target: {value}` | `{value}` |
+| `el.nav.home` | `{brand}, home` | `{brand}` |
+| `el.nav.account` | `Account menu` |  |
+| `el.nav.theme` | `Light or dark` |  |
+| `el.field.optional` | `optional` |  |
+| `el.field.cardNumber` | `Card number` |  |
+| `el.field.cardNumberPlaceholder` | `1234 1234 1234 1234` |  |
+| `el.field.cardExpiry` | `Expiry` |  |
+| `el.field.cardExpiryPlaceholder` | `MM / YY` |  |
+| `el.field.cardCvc` | `CVC` |  |
+| `el.field.cardCvcPlaceholder` | `123` |  |
+| `el.card.new` | `New` |  |
+| `el.card.score` | `Rated {value} out of 5` | `{value}` |
+| `el.card.rated` *plural* | one: `Rated {value} out of 5 from {n} review`<br>other: `Rated {value} out of 5 from {n} reviews` | `{value}` `{n}` |
+| `el.features.showAll` *plural* | other: `Show all {n}` | `{n}` |
+| `el.table.empty` | `Nothing here yet` |  |
 | `el.countdown.days` *plural* | one: `{n} day`<br>other: `{n} days` | `{n}` |
 | `el.countdown.hours` *plural* | one: `{n} hr`<br>other: `{n} hrs` | `{n}` |
 | `el.countdown.minutes` *plural* | one: `{n} min`<br>other: `{n} min` | `{n}` |

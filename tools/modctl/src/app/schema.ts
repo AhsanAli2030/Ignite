@@ -137,7 +137,7 @@ export type Step =
     }
   | { charge: { amount: Expr; card: string; reference?: Expr; onSuccess: Step[]; onFailure: Step[] } }
   | { stay: StayOp; as?: string }
-  | { use: string };
+  | { use: string; with?: Record<string, unknown> };
 
 /** A `stay` step: quote a stay (`as` binds `$q`), hold or release its nights, block, open or price nights. */
 export type StayOp =
@@ -237,9 +237,12 @@ export const StepSchema: z.ZodType<Step> = z.lazy(() =>
       ]),
       as: Ident.optional(),
     }),
-    z.strictObject({ use: Ident }),
+    /** A fragment's steps, here; `with` fills its params (a whole "{@name}" string takes the value as it is). */
+    z.strictObject({ use: Ident, with: z.record(Ident, z.unknown()).optional() }),
   ]),
 ) as z.ZodType<Step>;
+/** A list of steps (a fragment's, checked once its params are filled in). */
+export const StepListSchema = z.array(StepSchema);
 
 // ── manifest: app + backend ────────────────────────────────────────────────────
 
@@ -356,8 +359,8 @@ const Tab = z.strictObject({ label: z.string(), state: z.array(Screaming).option
 
 /** A lucide icon name (validated against lucide-react's exports by app:check). */
 export const IconName = z.string().regex(/^[A-Z][A-Za-z0-9]*$/, 'a lucide icon name, e.g. "ShoppingBag"');
-/** An absolute https URL or a site path. */
-export const ImageUrl = z.string().regex(/^(https:\/\/|\/)/, 'an https:// URL or a /path');
+/** A photo: unsplash:<photo id> (sized where it is drawn), an absolute https URL or a site path. */
+export const ImageUrl = z.string().regex(/^(https:\/\/|\/|unsplash:[A-Za-z0-9_-]+$)/, 'unsplash:<photo id>, an https:// URL or a /path');
 const Cta = z.strictObject({
   label: z.string(),
   page: z.string(),
@@ -784,6 +787,9 @@ function widgetProps(props: Record<string, WidgetProp>, kids: z.ZodType): Record
       case 'icon':
         t = IconName;
         break;
+      case 'roles':
+        t = RoleExpr;
+        break;
     }
     // presence is the compiler's to check (it names the missing prop and says what it is for); the schema checks shapes
     void p.required;
@@ -791,6 +797,18 @@ function widgetProps(props: Record<string, WidgetProp>, kids: z.ZodType): Record
   }
   return out;
 }
+
+/** A field of a form that draws its own fields: the input, and what to say differently about it. */
+const FieldOverrideSchema = z.strictObject({
+  name: Ident,
+  label: z.string().optional(),
+  hint: z.string().optional(),
+  type: z.enum(['text', 'textarea', 'select', 'pills', 'tel', 'url']).optional(),
+  placeholder: z.string().optional(),
+  rows: z.number().int().min(1).max(20).optional(),
+  autoComplete: z.string().optional(),
+  wide: z.boolean().optional(),
+});
 
 export const ViewNodeSchema: z.ZodType<ViewNode> = z.lazy(() => {
   const kids = z.array(z.union([z.string(), ViewNodeSchema]));
@@ -805,7 +823,15 @@ export const ViewNodeSchema: z.ZodType<ViewNode> = z.lazy(() => {
   };
   return z.discriminatedUnion('el', [
     z.strictObject({ el: z.enum(HTML_TAGS), ...base, id: z.string().regex(/^[a-z][a-z0-9-]*$/).optional(), label: z.string().optional(), for: Ident.optional() }),
-    z.strictObject({ el: z.literal('img'), ...base, src: z.string(), alt: z.string().optional(), eager: z.boolean().optional() }),
+    z.strictObject({
+      el: z.literal('img'),
+      ...base,
+      src: z.string(),
+      alt: z.string().optional(),
+      eager: z.boolean().optional(),
+      /** The widest the image is drawn, in CSS px: a resizable photo (unsplash:<id>) then loads the size each screen needs. */
+      width: z.number().int().min(16).max(4000).optional(),
+    }),
     z.strictObject({ el: z.literal('a'), ...base, to: ViewToSchema.optional(), href: z.string().optional(), exact: z.boolean().optional(), newTab: z.boolean().optional(), label: z.string().optional() }),
     z.strictObject({ el: z.literal('icon'), ...base, icon: IconName, label: z.string().optional() }),
     z.strictObject({
@@ -838,7 +864,19 @@ export const ViewNodeSchema: z.ZodType<ViewNode> = z.lazy(() => {
       unavailable: z.enum(['hide', 'disable']).optional(),
       onDone: OnDoneSchema.optional(),
     }),
-    z.strictObject({ el: z.literal('form'), ...base, action: FormActionSchema, initial: InitialSchema.optional(), onDone: OnDoneSchema.optional() }),
+    z.strictObject({
+      el: z.literal('form'),
+      ...base,
+      action: FormActionSchema,
+      initial: InitialSchema.optional(),
+      onDone: OnDoneSchema.optional(),
+      /** With no children: which inputs it draws, in order (default: all of the action's), each a name or a field's props. */
+      fields: z.array(z.union([Ident, FieldOverrideSchema])).min(1).optional(),
+      /** With no children: the submit button's words (default: the action's label). */
+      submit: z.string().optional(),
+      /** With no children: one column (default) or two from sm up. */
+      columns: z.union([z.literal(1), z.literal(2)]).optional(),
+    }),
     z.strictObject({
       el: z.literal('input'),
       ...base,
@@ -936,7 +974,10 @@ export const PageSchema = z.strictObject({
   surface: Ident,
   path: z.string().startsWith('/'),
   title: z.string(),
+  /** A view page: `wide` or `narrow` puts it in the design's page container (`design.page`); `auth` draws it bare. */
   layout: PageLayout.optional(),
+  /** A view page: classes on its container (a grid gap, a background). */
+  class: ViewClass.optional(),
   header: PageHeaderSchema.optional(),
   aside: AuthAsideSchema.optional(),
   roles: RoleExpr.optional(),
@@ -1010,10 +1051,11 @@ const MenuItemSchema = z.strictObject({
   href: z.string().optional(),
   icon: z.string().optional(),
   roles: RoleExpr.optional(),
-  badge: z.strictObject({ entity: Pascal, states: z.array(Screaming).min(1) }).optional(),
+  /** a count beside it: the rows of an entity in some states, or "unread" (the signed-in user's unread notifications) */
+  badge: z.union([z.strictObject({ entity: Pascal, states: z.array(Screaming).min(1) }), z.literal('unread')]).optional(),
 });
 
-const NavLinkSchema = z.strictObject({ label: z.string(), page: z.string(), query: z.record(z.string(), z.string()).optional() });
+const NavLinkSchema = z.strictObject({ label: z.string(), page: z.string(), query: z.record(z.string(), z.string()).optional(), icon: IconName.optional() });
 
 const Hex = z.string().regex(/^#(?:[0-9a-fA-F]{3}){1,2}$/, 'a hex colour such as #1a1a1a');
 const Palette = z.strictObject({
@@ -1032,6 +1074,25 @@ const Palette = z.strictObject({
  * The design system, compiled into the app's own stylesheet (web/src/app-gen/design.css) and layout
  * choices. Every key is optional; what is left out keeps the kit's default look.
  */
+/**
+ * App-wide defaults for each kit element, under every use's own props: its variant, its literal props (size, tone…),
+ * and classes on its root and parts. A use's variant and props win; classes add up (the use's last).
+ */
+const ElementPresetsSchema = z.strictObject(
+  Object.fromEntries(
+    Object.entries(WIDGETS).map(([el, w]) => {
+      const lits = Object.fromEntries(Object.entries(w.props).filter(([, p]) => p.kind.k === 'lit'));
+      const preset = z.strictObject({
+        variant: z.enum(w.variants as unknown as [string, ...string[]]).optional(),
+        parts: z.partialRecord(z.enum(w.parts as unknown as [string, ...string[]]), ViewClass).optional(),
+        class: ViewClass.optional(),
+        ...widgetProps(lits, z.never()),
+      });
+      return [el, preset.optional()];
+    }),
+  ),
+);
+
 export const DesignSchema = z.strictObject({
   colors: Palette.extend({ dark: Palette.optional() }).optional(),
   typography: z
@@ -1060,6 +1121,15 @@ export const DesignSchema = z.strictObject({
   /** nav: the menu down the side or across the top; sidebar: light or dark (colours whichever bar is used). */
   console: z.strictObject({ nav: z.enum(['sidebar', 'topbar']).optional(), sidebar: z.enum(['light', 'dark']).optional() }).optional(),
   account: z.strictObject({ nav: z.enum(['sidebar', 'tabs']).optional() }).optional(),
+  /**
+   * Named class strings, used in any view class as `@name` ("class": "@eyebrow mt-2"): a look written once and
+   * reused, so pages say what a thing is and the design says how it looks. A style may use other styles.
+   */
+  styles: z.record(z.string().regex(/^[a-z][A-Za-z0-9]*$/, 'a style name is camelCase letters and digits'), z.string()).optional(),
+  /** Each kit element's look for the whole app (see ElementPresetsSchema). */
+  elements: ElementPresetsSchema.optional(),
+  /** The page container of a view page with `layout: "wide"` or `"narrow"` (its width, gutters and padding). */
+  page: z.strictObject({ wide: ViewClass.optional(), narrow: ViewClass.optional() }).optional(),
   /** Raw CSS appended to the compiled design.css (keyframes, textures — what classes can't say). */
   customCss: z.union([z.string(), z.array(z.string())]).optional(),
 });
@@ -1149,6 +1219,8 @@ export const FrontendSchema = z.strictObject({
       enums: z.record(z.string(), z.record(Screaming, z.strictObject({ text: z.string().optional(), tone: Tone.optional(), icon: IconName.optional() }))).optional(),
       bands: z.record(z.string(), z.array(z.strictObject({ lt: z.number().optional(), text: z.string(), tone: Tone }))).optional(),
       fields: z.record(z.string(), z.string()).optional(),
+      /** A field's icon, by "Entity.field": what a featureList (amenities, perks) shows beside its label. */
+      icons: z.record(z.string(), IconName).optional(),
       formats: z
         .record(
           z.string(),
@@ -1287,7 +1359,16 @@ export const ProcedureSchema = z.strictObject({
 });
 export type ProcedureSpec = z.infer<typeof ProcedureSchema>;
 
-const Fragments = z.record(Ident, z.array(StepSchema).min(1));
+/**
+ * Named step lists, used as `{ "use": "<name>" }`. With `params`, its steps are written with `{@param}` placeholders
+ * and checked at each use, once `with` has filled them in.
+ */
+export const ParamStepsSchema = z.strictObject({
+  params: z.record(Ident, z.strictObject({ default: z.unknown().optional(), doc: z.string().optional() })),
+  steps: z.array(z.unknown()).min(1),
+});
+export type ParamSteps = z.infer<typeof ParamStepsSchema>;
+const Fragments = z.record(Ident, z.union([z.array(StepSchema).min(1), ParamStepsSchema]));
 
 const StateMachineFileSchema = z.strictObject({
   $schema: z.string().optional(),
@@ -1472,6 +1553,8 @@ export const ScenarioStepSchema = z.strictObject({
   do: z.string(),
   on: z.string().optional(),
   with: z.record(z.string(), z.unknown()).optional(),
+  /** The same step once per item, each item's values over `with` (a listing's photos, a host's rooms). */
+  each: z.array(z.record(z.string(), z.unknown())).min(1).optional(),
   save: Ident.optional(),
   expect: z.number().int().optional(),
   note: z.string().optional(),

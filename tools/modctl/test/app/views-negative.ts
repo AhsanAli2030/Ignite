@@ -357,6 +357,89 @@ const cases: Case[] = [
     where: /volt\.manifest\.json#\/frontend\/pages\/coaches$/,
     message: /a page has `view` or `content`, not both/,
   },
+  // ── named styles, design presets, page shells ──────────────────────────────
+  {
+    name: 'a class names a style the design does not have',
+    mutate: (d) => {
+      d.frontend.design.styles = { eyebrow: 'text-xs uppercase' };
+      add(d, 'home', { el: 'p', class: '@eybrow mt-2', text: 'Hi' });
+    },
+    where: at('home', '/class'),
+    message: /unknown style "@eybrow" \(did you mean "eyebrow"\?\)/,
+  },
+  {
+    name: 'a style that uses itself',
+    mutate: (d) => {
+      d.frontend.design.styles = { card: '@panel p-6', panel: '@card border' };
+      add(d, 'home', { el: 'div', class: '@card', text: 'Hi' });
+    },
+    where: /volt\.manifest\.json#\/frontend\/design\/styles\/card$/,
+    message: /style "@card" uses itself \(@card → @panel → @card\)/,
+  },
+  {
+    name: "a design preset with a variant the element doesn't have",
+    mutate: (d) => (d.frontend.design.elements = { meter: { variant: 'donut' } }),
+    where: /volt\.manifest\.json#\/frontend\/design\/elements\/meter\/variant$/,
+    message: /Invalid option/,
+  },
+  {
+    name: 'a view page given a block page header',
+    mutate: (d) => (page(d, 'coaches').header = { eyebrow: 'The team' }),
+    where: /volt\.manifest\.json#\/frontend\/pages\/coaches\/header$/,
+    message: /a view page puts its heading in its view: \{ "el": "pageHeader"/,
+  },
+  {
+    name: 'a page header in a chrome, with no page title to fall back on',
+    mutate: (d) => d.frontend.surfaces.site.chrome.header.push({ el: 'pageHeader', eyebrow: 'Hello' }),
+    where: /volt\.manifest\.json#\/frontend\/surfaces\/site\/chrome\/header\/\d+$/,
+    message: /a pageHeader outside a page needs a "title"/,
+  },
+  // ── new elements ───────────────────────────────────────────────────────────
+  {
+    name: 'a site header whose tabs name a menu that does not exist',
+    mutate: (d) => d.frontend.surfaces.desk.chrome.header.push({ el: 'siteHeader', tabs: 'desk' }),
+    where: /volt\.manifest\.json#\/frontend\/surfaces\/desk\/chrome\/header\/\d+\/tabs$/,
+    message: /unknown menu "desk" \(frontend\.menus\)/,
+  },
+  {
+    name: 'a footer line that links both to a page and outside the app',
+    mutate: (d) => d.frontend.surfaces.site.chrome.footer.push({ el: 'siteFooter', columns: [{ title: 'Visit', lines: [{ label: 'Us', to: 'home', href: 'https://example.com' }] }] }),
+    where: /volt\.manifest\.json#\/frontend\/surfaces\/site\/chrome\/footer\/\d+\/columns\/0\/lines\/0$/,
+    message: /not both/,
+  },
+  {
+    name: "a field naming something that isn't an input of its form",
+    mutate: (d) => {
+      const form = find(page(d, 'login'), (n) => n.el === 'form');
+      form.children.push({ el: 'field', name: 'emial' });
+    },
+    where: /volt\.manifest\.json#\/frontend\/pages\/login\/view\/.*\/name$/,
+    message: /"emial" is not an input of this form \(did you mean "email"\?\)/,
+  },
+  {
+    name: 'a form that has children and also says which fields to draw',
+    mutate: (d) => (find(page(d, 'login'), (n) => n.el === 'form').fields = ['email']),
+    where: /volt\.manifest\.json#\/frontend\/pages\/login\/view\//,
+    message: /`fields`, `submit` and `columns` are for a form with no children/,
+  },
+  {
+    name: 'a feature list over a field that is not true / false',
+    mutate: (d) => add(d, 'class', { el: 'featureList', record: '$page.type', fields: ['minutes'] }),
+    where: at('class', '/fields/0'),
+    message: /ClassType\.minutes is int; a featureList shows boolean fields/,
+  },
+  {
+    name: 'a status pill over a field that is not a workflow state',
+    mutate: (d) => add(d, 'schedule', { el: 'each', as: 's', source: { entity: 'ClassSession', public: true }, children: [{ el: 'status', value: '$s.title' }] }),
+    where: /volt\.manifest\.json#\/frontend\/pages\/schedule\/view\/.*\/value$/,
+    message: /\$s\.title is not a workflow state/,
+  },
+  {
+    name: 'an image source that is not a photo reference, a URL or a path',
+    mutate: (d) => add(d, 'home', { el: 'img', src: 'ftp://example.com/a.jpg', alt: '' }),
+    where: at('home', '/src'),
+    message: /an image src is unsplash:<photo id>, an https:\/\/ URL, a \/path, or a template/,
+  },
 ];
 
 /** Valid trees that must stay clean — and, where `expect` is given, compile as intended. */
@@ -454,6 +537,53 @@ const valid: Clean[] = [
           },
         ],
       }),
+  },
+  {
+    name: "named styles, a design preset and a page shell: the page's container, its header titled by the page",
+    mutate: (d) => {
+      d.frontend.design.styles = { muted: 'text-sm text-muted-foreground', panel: 'rounded-2xl border border-border p-6 @muted' };
+      d.frontend.design.elements = { pageHeader: { variant: 'split', parts: { eyebrow: 'text-primary' } } };
+      d.frontend.design.page = { wide: 'mx-auto max-w-6xl px-6 py-12' };
+      const p = page(d, 'coaches');
+      p.layout = 'wide';
+      p.class = 'grid gap-8';
+      p.view.unshift({ el: 'pageHeader', eyebrow: 'The team' }, { el: 'div', class: '@panel', text: 'Hello' });
+    },
+    file: 'web/src/app-gen/views/pages/coaches.tsx',
+    expect:
+      /^(?=[\s\S]*<div className="mx-auto max-w-6xl px-6 py-12 grid gap-8">)(?=[\s\S]*<ElPageHeader v=\{v\} title=\{"Coaches"\} eyebrow=\{"The team"\} variant="split" parts=\{\{"eyebrow":"text-primary"\}\} \/>)(?=[\s\S]*className="rounded-2xl border border-border p-6 text-sm text-muted-foreground")/,
+  },
+  {
+    name: 'a form with no children draws its own fields, error and submit button',
+    mutate: (d) => {
+      const form = find(page(d, 'login'), (n) => n.el === 'form');
+      delete form.children;
+    },
+    file: 'web/src/app-gen/views/pages/login.tsx',
+    expect: /<ElFormFields v=\{v\} form=\{f\} fields=\{\[\{ name: "email", kind: "email", label: "Email", required: true \}, \{ name: "password", kind: "password", label: "Password", required: true \}\]\} submit=\{"Sign in"\} \/>/,
+  },
+  {
+    name: 'a chrome from data: a site header and footer',
+    mutate: (d) => {
+      d.frontend.surfaces.site.chrome = {
+        header: [{ el: 'siteHeader', links: [{ label: 'Schedule', to: 'schedule' }], actions: [{ label: 'Join', to: 'join', variant: 'primary' }], theme: 'bar' }],
+        footer: [{ el: 'siteFooter', about: 'A studio.', columns: [{ title: 'Studio', lines: [{ label: 'Classes', to: 'classes' }, { label: 'Call us', href: 'tel:+15550100' }] }] }],
+      };
+    },
+    file: 'web/src/app-gen/views/chrome/site.tsx',
+    expect: /^(?=[\s\S]*<ElSiteHeader v=\{v\} links=\{\[\{ label: "Schedule", to: "\/schedule" \}\]\} actions=\{\[\{ label: "Join", to: "\/join", variant: "primary" \}\]\} theme=\{"bar"\} \/>)(?=[\s\S]*<ElSiteFooter v=\{v\} about=\{"A studio\."\})/,
+  },
+  {
+    name: "cards and status pills over a list: the state worded by the row's workflow",
+    mutate: (d) =>
+      add(d, 'schedule', {
+        el: 'each',
+        as: 's',
+        source: { entity: 'ClassSession', public: true },
+        children: [{ el: 'card', title: '{$s.title}', subtitle: '{$s.coachName}', image: 'unsplash:1571019613454-1cb2f99b2d8b', children: [{ el: 'status', value: '$s.state' }] }],
+      }),
+    file: 'web/src/app-gen/views/pages/schedule.tsx',
+    expect: /^(?=[\s\S]*<ElCard v=\{v\} title=\{fmt\.text\(\$s\?\.title\)\} image=\{"unsplash:1571019613454-1cb2f99b2d8b"\} subtitle=\{fmt\.text\(\$s\?\.coachName\)\}>)(?=[\s\S]*<ElStatus v=\{v\} value=\{\$s\?\.state\} workflow="sessionFlow" \/>)/,
   },
   {
     name: "a wizard step requires what a later step's action needs (not only the next one's)",
