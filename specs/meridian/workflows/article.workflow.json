@@ -1,0 +1,10 @@
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "stateMachine", "name": "article", "label": "Article", "subject": "Article", "initial": "DRAFT", "states": ["DRAFT", "PUBLISHED", "ARCHIVED"], "final": ["ARCHIVED"], "transitions": [
+  {"action": "publish", "label": "Publish", "from": "DRAFT", "to": "PUBLISHED", "roles": "@CONTENT", "ui": {"confirm": "Publish \"{title}\" on the newsroom?", "successToast": "Published."}, "effects": [
+    {"set": {"publishedAt": {"coalesce": ["$row.publishedAt", "$now"]}}}
+  ]},
+  {"action": "archive", "label": "Archive", "from": ["DRAFT", "PUBLISHED"], "to": "ARCHIVED", "roles": "@CONTENT", "ui": {
+    "danger": true,
+    "confirm": "Archive \"{title}\"? It comes off the site.",
+    "successToast": "Archived."
+  }}
+]}

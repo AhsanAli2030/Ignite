@@ -1,0 +1,399 @@
+{"$schema": "../../../tools/modctl/schema/app/seed.v2.schema.json", "scenarios": [
+  {"name": "Resident companies get their accounts", "steps": [
+    {"at": "-60d", "do": "register:tenantSignup", "with": {
+      "email": "hiring@quarkline.dev",
+      "password": "meridian123",
+      "firstName": "Usman",
+      "lastName": "Khalil",
+      "phone": "0300-5550000",
+      "jobTitle": "Talent Lead",
+      "companyName": "Quarkline Systems"
+    }},
+    {"at": "-59d", "as": "outreach@meridian.dev", "do": "linkRep", "on": "Tenant:name=Quarkline Systems", "with": {"repEmail": "hiring@quarkline.dev"}},
+    {"at": "-60d", "do": "register:tenantSignup", "with": {
+      "email": "talent@indusrobotics.dev",
+      "password": "meridian123",
+      "firstName": "Sadia",
+      "lastName": "Pervez",
+      "phone": "0300-5550000",
+      "jobTitle": "HR Manager",
+      "companyName": "Indus Robotics"
+    }},
+    {"at": "-59d", "as": "outreach@meridian.dev", "do": "linkRep", "on": "Tenant:name=Indus Robotics", "with": {"repEmail": "talent@indusrobotics.dev"}},
+    {"at": "-60d", "do": "register:tenantSignup", "with": {
+      "email": "people@monsoon.dev",
+      "password": "meridian123",
+      "firstName": "Nida",
+      "lastName": "Hashmi",
+      "phone": "0300-5550000",
+      "jobTitle": "Head of People",
+      "companyName": "Monsoon Analytics"
+    }},
+    {"at": "-59d", "as": "outreach@meridian.dev", "do": "linkRep", "on": "Tenant:name=Monsoon Analytics", "with": {"repEmail": "people@monsoon.dev"}},
+    {"at": "-60d", "do": "register:tenantSignup", "with": {
+      "email": "jobs@juniper.dev",
+      "password": "meridian123",
+      "firstName": "Waqas",
+      "lastName": "Ahmed",
+      "phone": "0300-5550000",
+      "jobTitle": "CTO",
+      "companyName": "Juniper AI"
+    }},
+    {"at": "-59d", "as": "outreach@meridian.dev", "do": "linkRep", "on": "Tenant:name=Juniper AI", "with": {"repEmail": "jobs@juniper.dev"}},
+    {"at": "-60d", "do": "register:tenantSignup", "with": {
+      "email": "careers@pixelforge.dev",
+      "password": "meridian123",
+      "firstName": "Danish",
+      "lastName": "Latif",
+      "phone": "0300-5550000",
+      "jobTitle": "Studio Manager",
+      "companyName": "Pixelforge Games"
+    }},
+    {"at": "-59d", "as": "outreach@meridian.dev", "do": "linkRep", "on": "Tenant:name=Pixelforge Games", "with": {"repEmail": "careers@pixelforge.dev"}}
+  ]},
+  {"name": "Residents post jobs and the outreach team reviews them", "steps": [
+    {
+      "at": "-12d",
+      "as": "hiring@quarkline.dev",
+      "do": "postJob",
+      "with": {"title": "Computer vision engineer", "type": "FULL_TIME", "level": "MID", "workMode": "ON_SITE", "skills": "Python, PyTorch, OpenCV", "summary": "Build the vision models that catch defects on factory lines in real time.", "description": "Build the vision models that catch defects on factory lines in real time. You'll join a small team at the park, work with customers from day one, and have real ownership of what you build.", "responsibilities": "Design, build and ship features end to end\nWork with product and customers on what to build next\nReview code and help teammates grow", "requirements": "Two or more years of relevant experience (less for internships)\nClear written English\nCuriosity and care for quality", "benefits": "Health cover for you and your family\nLunch at the park café\nA learning budget and conference days", "applyUrl": "careers.example.com/apply", "closesAt": "now+30d", "salaryMinCents": 25000000, "salaryMaxCents": 40000000},
+      "save": "j0"
+    },
+    {"at": "-12d+3h", "as": "outreach@meridian.dev", "do": "job.approve", "on": "$j0"},
+    {
+      "at": "-8d",
+      "as": "hiring@quarkline.dev",
+      "do": "postJob",
+      "with": {"title": "Machine learning intern", "type": "INTERNSHIP", "level": "ENTRY", "workMode": "ON_SITE", "skills": "Python, NumPy, statistics", "summary": "Label, train and evaluate models alongside our research engineers for three months.", "description": "Label, train and evaluate models alongside our research engineers for three months. You'll join a small team at the park, work with customers from day one, and have real ownership of what you build.", "responsibilities": "Design, build and ship features end to end\nWork with product and customers on what to build next\nReview code and help teammates grow", "requirements": "Two or more years of relevant experience (less for internships)\nClear written English\nCuriosity and care for quality", "benefits": "Health cover for you and your family\nLunch at the park café\nA learning budget and conference days", "applyUrl": "careers.example.com/apply", "closesAt": "now+20d", "salaryMinCents": 5000000, "salaryMaxCents": 6000000},
+      "save": "j1"
+    },
+    {"at": "-8d+3h", "as": "outreach@meridian.dev", "do": "job.approve", "on": "$j1"},
+    {
+      "at": "-15d",
+      "as": "talent@indusrobotics.dev",
+      "do": "postJob",
+      "with": {"title": "Embedded software engineer", "type": "FULL_TIME", "level": "SENIOR", "workMode": "ON_SITE", "skills": "C++, ROS 2, real-time Linux", "summary": "Write the motion-control software that keeps our warehouse robots safe and fast.", "description": "Write the motion-control software that keeps our warehouse robots safe and fast. You'll join a small team at the park, work with customers from day one, and have real ownership of what you build.", "responsibilities": "Design, build and ship features end to end\nWork with product and customers on what to build next\nReview code and help teammates grow", "requirements": "Two or more years of relevant experience (less for internships)\nClear written English\nCuriosity and care for quality", "benefits": "Health cover for you and your family\nLunch at the park café\nA learning budget and conference days", "applyUrl": "careers.example.com/apply", "closesAt": "now+40d", "salaryMinCents": 35000000, "salaryMaxCents": 55000000},
+      "save": "j2"
+    },
+    {"at": "-15d+3h", "as": "outreach@meridian.dev", "do": "job.approve", "on": "$j2"},
+    {
+      "at": "-6d",
+      "as": "talent@indusrobotics.dev",
+      "do": "postJob",
+      "with": {"title": "Field service technician", "type": "CONTRACT", "level": "ENTRY", "workMode": "ON_SITE", "skills": "Electronics, troubleshooting, customer care", "summary": "Install and maintain robots at customer warehouses across the country.", "description": "Install and maintain robots at customer warehouses across the country. You'll join a small team at the park, work with customers from day one, and have real ownership of what you build.", "responsibilities": "Design, build and ship features end to end\nWork with product and customers on what to build next\nReview code and help teammates grow", "requirements": "Two or more years of relevant experience (less for internships)\nClear written English\nCuriosity and care for quality", "benefits": "Health cover for you and your family\nLunch at the park café\nA learning budget and conference days", "applyUrl": "careers.example.com/apply", "closesAt": "now+25d"},
+      "save": "j3"
+    },
+    {"at": "-6d+3h", "as": "outreach@meridian.dev", "do": "job.approve", "on": "$j3"},
+    {
+      "at": "-10d",
+      "as": "people@monsoon.dev",
+      "do": "postJob",
+      "with": {"title": "Data engineer", "type": "FULL_TIME", "level": "MID", "workMode": "HYBRID", "skills": "SQL, dbt, Airflow, Python", "summary": "Own the pipelines that feed our retail forecasts for 400 stores.", "description": "Own the pipelines that feed our retail forecasts for 400 stores. You'll join a small team at the park, work with customers from day one, and have real ownership of what you build.", "responsibilities": "Design, build and ship features end to end\nWork with product and customers on what to build next\nReview code and help teammates grow", "requirements": "Two or more years of relevant experience (less for internships)\nClear written English\nCuriosity and care for quality", "benefits": "Health cover for you and your family\nLunch at the park café\nA learning budget and conference days", "applyUrl": "careers.example.com/apply", "closesAt": "now+35d", "salaryMinCents": 28000000, "salaryMaxCents": 42000000},
+      "save": "j4"
+    },
+    {"at": "-10d+3h", "as": "outreach@meridian.dev", "do": "job.approve", "on": "$j4"},
+    {
+      "at": "-4d",
+      "as": "people@monsoon.dev",
+      "do": "postJob",
+      "with": {"title": "Account executive", "type": "FULL_TIME", "level": "MID", "workMode": "HYBRID", "skills": "B2B sales, CRM, negotiation", "summary": "Win and grow retail and logistics customers for our analytics platform.", "description": "Win and grow retail and logistics customers for our analytics platform. You'll join a small team at the park, work with customers from day one, and have real ownership of what you build.", "responsibilities": "Design, build and ship features end to end\nWork with product and customers on what to build next\nReview code and help teammates grow", "requirements": "Two or more years of relevant experience (less for internships)\nClear written English\nCuriosity and care for quality", "benefits": "Health cover for you and your family\nLunch at the park café\nA learning budget and conference days", "applyUrl": "careers.example.com/apply", "closesAt": "now+18d"},
+      "save": "j5"
+    },
+    {"at": "-4d+3h", "as": "outreach@meridian.dev", "do": "job.approve", "on": "$j5"},
+    {
+      "at": "-9d",
+      "as": "jobs@juniper.dev",
+      "do": "postJob",
+      "with": {"title": "Speech research engineer", "type": "FULL_TIME", "level": "SENIOR", "workMode": "ON_SITE", "skills": "Speech recognition, PyTorch, Kaldi", "summary": "Push the accuracy of our regional-language speech models.", "description": "Push the accuracy of our regional-language speech models. You'll join a small team at the park, work with customers from day one, and have real ownership of what you build.", "responsibilities": "Design, build and ship features end to end\nWork with product and customers on what to build next\nReview code and help teammates grow", "requirements": "Two or more years of relevant experience (less for internships)\nClear written English\nCuriosity and care for quality", "benefits": "Health cover for you and your family\nLunch at the park café\nA learning budget and conference days", "applyUrl": "careers.example.com/apply", "closesAt": "now+45d", "salaryMinCents": 40000000, "salaryMaxCents": 65000000},
+      "save": "j6"
+    },
+    {"at": "-9d+3h", "as": "outreach@meridian.dev", "do": "job.approve", "on": "$j6"},
+    {
+      "at": "-3d",
+      "as": "jobs@juniper.dev",
+      "do": "postJob",
+      "with": {"title": "Frontend developer", "type": "FULL_TIME", "level": "MID", "workMode": "REMOTE", "skills": "TypeScript, React, Next.js", "summary": "Build the console our bank and telecom customers use every day.", "description": "Build the console our bank and telecom customers use every day. You'll join a small team at the park, work with customers from day one, and have real ownership of what you build.", "responsibilities": "Design, build and ship features end to end\nWork with product and customers on what to build next\nReview code and help teammates grow", "requirements": "Two or more years of relevant experience (less for internships)\nClear written English\nCuriosity and care for quality", "benefits": "Health cover for you and your family\nLunch at the park café\nA learning budget and conference days", "applyUrl": "careers.example.com/apply", "closesAt": "now+30d", "salaryMinCents": 22000000, "salaryMaxCents": 35000000},
+      "save": "j7"
+    },
+    {"at": "-3d+3h", "as": "outreach@meridian.dev", "do": "job.approve", "on": "$j7"},
+    {
+      "at": "-7d",
+      "as": "careers@pixelforge.dev",
+      "do": "postJob",
+      "with": {"title": "Unity game developer", "type": "FULL_TIME", "level": "MID", "workMode": "ON_SITE", "skills": "Unity, C#, mobile performance", "summary": "Ship features to games played by millions in forty countries.", "description": "Ship features to games played by millions in forty countries. You'll join a small team at the park, work with customers from day one, and have real ownership of what you build.", "responsibilities": "Design, build and ship features end to end\nWork with product and customers on what to build next\nReview code and help teammates grow", "requirements": "Two or more years of relevant experience (less for internships)\nClear written English\nCuriosity and care for quality", "benefits": "Health cover for you and your family\nLunch at the park café\nA learning budget and conference days", "applyUrl": "careers.example.com/apply", "closesAt": "now+28d", "salaryMinCents": 23000000, "salaryMaxCents": 38000000},
+      "save": "j8"
+    },
+    {"at": "-7d+3h", "as": "outreach@meridian.dev", "do": "job.approve", "on": "$j8"},
+    {
+      "at": "-2d",
+      "as": "careers@pixelforge.dev",
+      "do": "postJob",
+      "with": {"title": "2D artist", "type": "PART_TIME", "level": "ENTRY", "workMode": "HYBRID", "skills": "Illustration, Spine, UI art", "summary": "Draw characters and interfaces for our next casual game.", "description": "Draw characters and interfaces for our next casual game. You'll join a small team at the park, work with customers from day one, and have real ownership of what you build.", "responsibilities": "Design, build and ship features end to end\nWork with product and customers on what to build next\nReview code and help teammates grow", "requirements": "Two or more years of relevant experience (less for internships)\nClear written English\nCuriosity and care for quality", "benefits": "Health cover for you and your family\nLunch at the park café\nA learning budget and conference days", "applyUrl": "careers.example.com/apply", "closesAt": "now+21d"},
+      "save": "j9"
+    },
+    {
+      "at": "-5d",
+      "as": "people@monsoon.dev",
+      "do": "postJob",
+      "with": {"title": "Crypto trading analyst", "type": "CONTRACT", "level": "SENIOR", "workMode": "REMOTE", "skills": "Trading", "summary": "Trade on our behalf.", "description": "Trade on our behalf. You'll join a small team at the park, work with customers from day one, and have real ownership of what you build.", "responsibilities": "Design, build and ship features end to end\nWork with product and customers on what to build next\nReview code and help teammates grow", "requirements": "Two or more years of relevant experience (less for internships)\nClear written English\nCuriosity and care for quality", "benefits": "Health cover for you and your family\nLunch at the park café\nA learning budget and conference days", "applyUrl": "careers.example.com/apply", "closesAt": "now+15d"},
+      "save": "j10"
+    },
+    {"at": "-5d+4h", "as": "outreach@meridian.dev", "do": "job.reject", "on": "$j10", "with": {
+      "note": "This doesn't match the work your company does at the park. Please post roles based at MERIDIAN."
+    }},
+    {
+      "at": "-40d",
+      "as": "hiring@quarkline.dev",
+      "do": "postJob",
+      "with": {"title": "QA analyst", "type": "CONTRACT", "level": "ENTRY", "workMode": "ON_SITE", "skills": "Testing, Jira", "summary": "Test our inspection software before each release.", "description": "Test our inspection software before each release. You'll join a small team at the park, work with customers from day one, and have real ownership of what you build.", "responsibilities": "Design, build and ship features end to end\nWork with product and customers on what to build next\nReview code and help teammates grow", "requirements": "Two or more years of relevant experience (less for internships)\nClear written English\nCuriosity and care for quality", "benefits": "Health cover for you and your family\nLunch at the park café\nA learning budget and conference days", "applyUrl": "careers.example.com/apply", "closesAt": "now+5d"},
+      "save": "j11"
+    },
+    {"at": "-40d+3h", "as": "outreach@meridian.dev", "do": "job.approve", "on": "$j11"}
+  ]},
+  {"name": "Sana applies to Launchpad and is invited to pitch", "steps": [
+    {"at": "-32d", "do": "register", "with": {
+      "email": "sana@example.com",
+      "password": "meridian123",
+      "firstName": "Sana",
+      "lastName": "Kareem",
+      "phone": "0300-1234567",
+      "city": "Islamabad",
+      "organisation": "Kheti Labs"
+    }},
+    {
+      "at": "-30d",
+      "as": "sana@example.com",
+      "do": "applyToProgramme",
+      "on": "Programme:name=Launchpad",
+      "with": {"startupName": "Kheti Labs", "sector": "AGRITECH", "stage": "PROTOTYPE", "teamSize": "TWO_THREE", "ipStatus": "NONE", "problem": "Smallholder farmers lose a fifth of their wheat to late irrigation because they can't see soil moisture.", "solution": "A $12 soil probe that texts the farmer when to water, using a model trained on local soil types.", "advantage": "We've piloted with 40 farms in Attock and cut water use by 18% while lifting yields.", "founderName": "Sana Kareem", "founderPhone": "0301-2345678", "city": "Islamabad", "region": "CAPITAL", "declAccurate": true, "declSoleProgramme": true, "declDataConsent": true, "declAttendance": true, "declConduct": true, "declBoardDecision": true, "acceptTerms": true, "isStudent": true, "university": "Margalla University", "semester": "7"},
+      "save": "sa1"
+    },
+    {"at": "-26d", "as": "programmes@meridian.dev", "do": "startupApplication.startScreening", "on": "$sa1"},
+    {"at": "-20d", "as": "programmes@meridian.dev", "do": "startupApplication.shortlist", "on": "$sa1", "with": {"screeningNote": "Strong pilot data; hardware cost needs checking."}},
+    {"at": "-9d", "as": "programmes@meridian.dev", "do": "startupApplication.invite", "on": "$sa1", "with": {"interviewAt": "now+12d@11:00"}}
+  ]},
+  {"name": "Maira applies to Orbit and is declined", "steps": [
+    {"at": "-25d", "do": "register", "with": {
+      "email": "maira@example.com",
+      "password": "meridian123",
+      "firstName": "Maira",
+      "lastName": "Shah",
+      "phone": "0300-1234567",
+      "city": "Lahore",
+      "organisation": "Ledgerly"
+    }},
+    {
+      "at": "-24d",
+      "as": "maira@example.com",
+      "do": "applyToProgramme",
+      "on": "Programme:name=Orbit",
+      "with": {"startupName": "Ledgerly", "sector": "FINTECH", "stage": "SEED", "teamSize": "FOUR_SIX", "ipStatus": "NONE", "problem": "Small exporters wait 60 days to be paid and can't borrow against their invoices.", "solution": "Invoice financing in a day, priced from the buyer's payment history.", "advantage": "Two bank partners and PKR 40M financed in our first year.", "founderName": "Maira Shah", "founderPhone": "0301-2345678", "city": "Lahore", "region": "PUNJAB", "declAccurate": true, "declSoleProgramme": true, "declDataConsent": true, "declAttendance": true, "declConduct": true, "declBoardDecision": true, "acceptTerms": true, "traction": "PKR 40M financed, 120 exporters, 9% month-on-month growth."},
+      "save": "sa2"
+    },
+    {"at": "-20d", "as": "programmes@meridian.dev", "do": "startupApplication.startScreening", "on": "$sa2"},
+    {"at": "-8d", "as": "programmes@meridian.dev", "do": "startupApplication.decline", "on": "$sa2", "with": {
+      "note": "Orbit needs a full-time team based at the park. We'd love to see Ledgerly apply again once you open an Islamabad office."
+    }}
+  ]},
+  {"name": "Ali and Umer apply to Launchpad", "steps": [
+    {"at": "-16d", "do": "register", "with": {
+      "email": "ali.raza@example.com",
+      "password": "meridian123",
+      "firstName": "Ali",
+      "lastName": "Raza",
+      "phone": "0300-1234567",
+      "city": "Rawalpindi"
+    }},
+    {
+      "at": "-15d",
+      "as": "ali.raza@example.com",
+      "do": "applyToProgramme",
+      "on": "Programme:name=Launchpad",
+      "with": {"startupName": "Rasta", "sector": "AUTOTECH", "stage": "IDEA", "teamSize": "SOLO", "ipStatus": "NONE", "problem": "Rickshaw drivers have no way to find riders except shouting at the roadside.", "solution": "A ride-hailing app built for rickshaws, with cash payments and Urdu voice navigation.", "advantage": "I drove a rickshaw for two summers to pay for university; I know the drivers and their routes.", "founderName": "Ali Raza", "founderPhone": "0301-2345678", "city": "Rawalpindi", "region": "PUNJAB", "declAccurate": true, "declSoleProgramme": true, "declDataConsent": true, "declAttendance": true, "declConduct": true, "declBoardDecision": true, "acceptTerms": true},
+      "save": "sa3"
+    },
+    {"at": "-6d", "do": "register", "with": {
+      "email": "umer@example.com",
+      "password": "meridian123",
+      "firstName": "Umer",
+      "lastName": "Daud",
+      "phone": "0300-1234567",
+      "city": "Peshawar"
+    }},
+    {
+      "at": "-5d",
+      "as": "umer@example.com",
+      "do": "applyToProgramme",
+      "on": "Programme:name=Launchpad",
+      "with": {"startupName": "Sehat Line", "sector": "HEALTHTECH", "stage": "MVP", "teamSize": "TWO_THREE", "ipStatus": "NONE", "problem": "Patients in rural districts travel hours to see a specialist for a ten-minute follow-up.", "solution": "Video follow-ups booked by SMS through the patient's local clinic, with the specialist's notes sent back.", "advantage": "Three clinics and 600 consultations in our pilot, with a doctor co-founder.", "founderName": "Umer Daud", "founderPhone": "0301-2345678", "city": "Peshawar", "region": "KP", "declAccurate": true, "declSoleProgramme": true, "declDataConsent": true, "declAttendance": true, "declConduct": true, "declBoardDecision": true, "acceptTerms": true},
+      "save": "sa4"
+    },
+    {"at": "-2d", "as": "programmes@meridian.dev", "do": "startupApplication.startScreening", "on": "$sa3"}
+  ]},
+  {"name": "Two companies apply for space", "steps": [
+    {"at": "-20d", "do": "register", "with": {
+      "email": "farah@example.com",
+      "password": "meridian123",
+      "firstName": "Farah",
+      "lastName": "Naz",
+      "phone": "0300-1234567",
+      "city": "Islamabad",
+      "organisation": "Bluefin Robotics"
+    }},
+    {"at": "-19d", "as": "farah@example.com", "do": "applyForSpace", "save": "ca1", "with": {
+      "companyName": "Bluefin Robotics",
+      "website": "bluefin.example.com",
+      "headquarters": "Karachi, Pakistan",
+      "registrationNo": "0098812",
+      "yearFounded": 2019,
+      "employees": 34,
+      "sector": "AUTOTECH",
+      "spaceSqft": 3500,
+      "moveIn": "THREE_MONTHS",
+      "labAccess": true,
+      "collaborate": "ENGINEERING",
+      "mgmtPct": 15,
+      "engPct": 70,
+      "salesPct": 15,
+      "phdCount": 2,
+      "msCount": 9,
+      "bsCount": 14,
+      "researchAreas": "Underwater robotics; sonar signal processing",
+      "products": "Hull-inspection ROVs; port-security sonar",
+      "hasPatents": true,
+      "patentOffices": "Pakistan, UAE",
+      "about": "We want our R&D team next to the university's marine and mechatronics labs, and the zone's import incentives for test equipment.",
+      "contactName": "Farah Naz",
+      "contactRole": "COO",
+      "contactPhone": "0321-4455667",
+      "nationality": "Pakistani",
+      "isAlumnus": true
+    }},
+    {"at": "-16d", "as": "facilities@meridian.dev", "do": "spaceApplication.review", "on": "$ca1"},
+    {"at": "-12d", "as": "facilities@meridian.dev", "do": "spaceApplication.scheduleVisit", "on": "$ca1", "with": {"siteVisitAt": "now+2d@15:00"}},
+    {"at": "-4d", "as": "facilities@meridian.dev", "do": "spaceApplication.offer", "on": "$ca1", "with": {
+      "offeredSqft": 3200,
+      "offerNote": "Floor 6 of Tower Two, east wing: 3,200 sq ft with a ground-floor lab bay. Three-year lease, rent-free fit-out month. The offer is open for 30 days."
+    }},
+    {"at": "-3d", "do": "register", "with": {
+      "email": "dmitri@example.com",
+      "password": "meridian123",
+      "firstName": "Dmitri",
+      "lastName": "Volkov",
+      "phone": "0300-1234567",
+      "city": "Berlin",
+      "organisation": "Ostwind Energy"
+    }},
+    {"at": "-2d", "as": "dmitri@example.com", "do": "applyForSpace", "with": {
+      "companyName": "Ostwind Energy",
+      "website": "ostwind.example.com",
+      "headquarters": "Berlin, Germany",
+      "registrationNo": "HRB 202211",
+      "yearFounded": 2014,
+      "employees": 220,
+      "sector": "ENERGYTECH",
+      "spaceSqft": 6000,
+      "moveIn": "SIX_MONTHS",
+      "labAccess": true,
+      "collaborate": "NATURAL_SCIENCES",
+      "mgmtPct": 10,
+      "engPct": 75,
+      "salesPct": 15,
+      "phdCount": 6,
+      "msCount": 20,
+      "bsCount": 30,
+      "researchAreas": "Grid-scale storage; power electronics",
+      "products": "Inverters; battery management systems",
+      "hasPatents": true,
+      "patentOffices": "EPO, USPTO",
+      "about": "An R&D centre for South Asia, close to engineering talent and with zone incentives.",
+      "contactName": "Dmitri Volkov",
+      "contactRole": "VP Engineering",
+      "contactPhone": "0300-9988776",
+      "nationality": "German"
+    }}
+  ]},
+  {"name": "Campus visits", "steps": [
+    {"at": "-14d", "as": "sana@example.com", "do": "requestVisit", "save": "v1", "with": {
+      "kind": "INDIVIDUAL",
+      "groupSize": 2,
+      "visitDate": "now+8d",
+      "slot": "LATE_MORNING",
+      "purpose": "See the incubator and the agritech labs before demo day."
+    }},
+    {"at": "-13d", "as": "facilities@meridian.dev", "do": "visitRequest.confirm", "on": "$v1", "with": {"guide": "Hamza Tariq"}},
+    {"at": "-5d", "as": "facilities@meridian.dev", "do": "visitRequest.complete", "on": "$v1"},
+    {"at": "-4d", "do": "register", "with": {
+      "email": "hira@example.com",
+      "password": "meridian123",
+      "firstName": "Hira",
+      "lastName": "Naveed",
+      "phone": "0300-1234567",
+      "city": "Islamabad",
+      "organisation": "Margalla Model School"
+    }},
+    {"at": "-3d", "as": "hira@example.com", "do": "requestVisit", "save": "v2", "with": {
+      "kind": "EDUCATIONAL",
+      "groupSize": 35,
+      "organisation": "Margalla Model School",
+      "visitDate": "now+12d",
+      "slot": "MORNING",
+      "purpose": "A science-club trip for grade 9 and 10 students: labs and the robotics companies.",
+      "requirements": "Two students use wheelchairs."
+    }},
+    {"at": "-1d", "as": "ali.raza@example.com", "do": "requestVisit", "with": {
+      "kind": "INDIVIDUAL",
+      "groupSize": 1,
+      "visitDate": "now+9d",
+      "slot": "AFTERNOON",
+      "purpose": "Meet the Launchpad team before my interview."
+    }}
+  ]},
+  {"name": "Venue requests", "steps": [
+    {"at": "-11d", "do": "register", "with": {
+      "email": "kashif@example.com",
+      "password": "meridian123",
+      "firstName": "Kashif",
+      "lastName": "Noor",
+      "phone": "0300-1234567",
+      "city": "Islamabad",
+      "organisation": "Women in Tech Forum"
+    }},
+    {"at": "-10d", "as": "kashif@example.com", "do": "requestVenue", "on": "Venue:name=Auditorium", "save": "b1", "with": {
+      "eventTitle": "Women in Tech Summit",
+      "eventKind": "CONFERENCE",
+      "attendees": 450,
+      "organisation": "Women in Tech Forum",
+      "startsAt": "now+20d@09:30",
+      "endsAt": "now+20d@17:00",
+      "needs": "Two lapel mics, a panel set for five, livestream."
+    }},
+    {"at": "-8d", "as": "facilities@meridian.dev", "do": "venueBooking.confirm", "on": "$b1", "with": {
+      "quoteCents": 45000000,
+      "staffNote": "Includes AV crew and the livestream. Catering is quoted separately by the café."
+    }},
+    {"at": "-4d", "as": "sana@example.com", "do": "requestVenue", "on": "Venue:name=Meeting rooms", "with": {
+      "eventTitle": "Investor meeting",
+      "eventKind": "MEETING",
+      "attendees": 6,
+      "startsAt": "now+6d@14:00",
+      "endsAt": "now+6d@15:30"
+    }}
+  ]},
+  {"name": "Enquiries", "steps": [
+    {"at": "-7d", "as": "sana@example.com", "do": "sendEnquiry", "save": "e1", "with": {
+      "topic": "PROGRAMMES",
+      "subject": "Can a student team join Launchpad?",
+      "message": "Two of our three founders are in their final year. Can we join Launchpad and still sit our exams?"
+    }},
+    {"at": "-6d", "as": "outreach@meridian.dev", "do": "enquiry.reply", "on": "$e1", "with": {
+      "reply": "Yes — about a third of every cohort are students. Sessions avoid exam weeks, and the programme team will plan around your timetable."
+    }},
+    {"at": "-1d", "as": "maira@example.com", "do": "sendEnquiry", "with": {
+      "topic": "TENANCY",
+      "subject": "Small office for a Lahore team",
+      "message": "We'd like a small office for four engineers at the park while we keep our head office in Lahore. Is that possible?"
+    }},
+    {"at": "now", "do": "timers"}
+  ]}
+]}

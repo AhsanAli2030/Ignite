@@ -1,0 +1,81 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "stateMachine",
+  "name": "visitRequest",
+  "label": "Campus visit",
+  "subject": "VisitRequest",
+  "initial": "REQUESTED",
+  "states": ["REQUESTED", "CONFIRMED", "COMPLETED", "NO_SHOW", "CANCELLED"],
+  "final": ["COMPLETED", "NO_SHOW", "CANCELLED"],
+  "transitions": [
+    {"action": "confirm", "label": "Confirm", "from": "REQUESTED", "to": "CONFIRMED", "roles": "@ESTATE", "input": {"guide": {"type": "string", "required": true, "max": 80, "label": "Guide"}}, "ui": {"successToast": "Visit confirmed."}, "effects": [
+      {"set": {"guide": "$input.guide"}},
+      {"notify": {
+        "to": "$row.applicant.user",
+        "title": "Visit {ref} confirmed — {date:visitDate}",
+        "body": "{$input.guide} will meet you at the main reception. Please bring a photo ID for each visitor.",
+        "link": "/me/visits/{id}"
+      }}
+    ]},
+    {"action": "complete", "label": "Mark done", "from": "CONFIRMED", "to": "COMPLETED", "roles": "@ESTATE", "ui": {"successToast": "Marked as done."}},
+    {"action": "noShow", "label": "No-show", "from": "CONFIRMED", "to": "NO_SHOW", "roles": "@ESTATE", "ui": {"confirm": "Mark {ref} as a no-show?", "successToast": "Marked as a no-show."}},
+    {"action": "cancel", "label": "Cancel", "from": ["REQUESTED", "CONFIRMED"], "to": "CANCELLED", "roles": "APPLICANT|@ESTATE", "pre": {"requireNote": "Why is the visit cancelled?"}, "ui": {"danger": true, "confirm": "Cancel visit {ref}?", "successToast": "Visit cancelled."}, "effects": [
+      {"set": {"staffNote": "$note"}},
+      {"notify": {
+        "to": "$row.applicant.user",
+        "title": "Visit {ref} on {date:visitDate} is cancelled",
+        "body": "{$note}",
+        "link": "/me/visits/{id}"
+      }}
+    ]}
+  ],
+  "procedures": [
+    {
+      "name": "requestVisit",
+      "label": "Book a visit",
+      "roles": "APPLICANT",
+      "input": {"kind": {"type": "enumOf", "of": "VisitRequest.kind", "required": true, "label": "Type of visit"}, "groupSize": {"type": "int", "required": true, "min": 1, "max": 60, "default": 1, "label": "Number of visitors"}, "organisation": {"type": "string", "max": 120, "label": "School, university or company"}, "visitDate": {"type": "date", "required": true, "label": "Preferred date"}, "slot": {"type": "enumOf", "of": "VisitRequest.slot", "required": true, "label": "Time"}, "purpose": {"type": "text", "required": true, "min": 10, "max": 1000, "label": "Purpose of the visit"}, "requirements": {
+        "type": "text",
+        "max": 1000,
+        "label": "Accessibility or special requirements"
+      }},
+      "pre": {
+        "where": [
+          {"test": {"$input.visitDate": {"gte": {"shift": ["$now", "P7D"]}}}, "message": "Please book at least 7 days ahead so we can arrange your guide."},
+          {
+            "test": {"any": [{"$input.kind": {"ne": "INDIVIDUAL"}}, {"$input.groupSize": {"lte": 5}}]},
+            "message": "An individual visit is for up to 5 people — choose Group for more."
+          }
+        ],
+        "notExists": [
+          {
+            "entity": "VisitRequest",
+            "where": {"applicant": "$actor.applicant.id", "visitDate": "$input.visitDate", "state": ["REQUESTED", "CONFIRMED"]},
+            "message": "You already have a visit requested for that day."
+          }
+        ]
+      },
+      "steps": [
+        {"create": "VisitRequest", "as": "v", "data": {
+          "applicant": "$actor.applicant.id",
+          "kind": "$input.kind",
+          "groupSize": "$input.groupSize",
+          "organisation": "$input.organisation",
+          "visitDate": "$input.visitDate",
+          "slot": "$input.slot",
+          "purpose": "$input.purpose",
+          "requirements": "$input.requirements"
+        }},
+        {"notify": {
+          "to": {"roles": ["FACILITIES", "ADMIN"]},
+          "title": "Visit request {$v.ref} — {date:$input.visitDate}",
+          "body": "{$input.groupSize} visitor(s). {$input.purpose}",
+          "link": "/console/visits"
+        }}
+      ],
+      "returns": {"id": "$v.id", "ref": "$v.ref", "message": {
+        "fmt": "Visit {$v.ref} requested for {date:$v.visitDate}. We'll confirm within two working days."
+      }}
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "procedures", "procedures": [
+  {
+    "name": "editProfile",
+    "label": "Save profile",
+    "subject": "Tenant",
+    "roles": "TENANT|@CONTENT",
+    "input": {"tagline": {"type": "string", "max": 160, "label": "Tagline"}, "about": {"type": "text", "max": 3000, "label": "About the company"}, "website": {"type": "string", "max": 191, "label": "Website"}, "email": {"type": "string", "max": 191, "label": "Public e-mail"}, "office": {"type": "string", "max": 120, "label": "Office (floor, suite)"}, "headcount": {"type": "int", "min": 1, "max": 100000, "label": "People"}},
+    "pre": {"where": [
+      {
+        "test": {"any": [{"$actor.role": {"in": ["ADMIN", "OUTREACH"]}}, {"$row.rep": "$actor.tenantRep.id"}]},
+        "message": "You can only edit your own company.",
+        "status": 403
+      }
+    ]},
+    "steps": [
+      {"set": {
+        "tagline": "$input.tagline",
+        "about": "$input.about",
+        "website": "$input.website",
+        "email": "$input.email",
+        "office": "$input.office",
+        "headcount": "$input.headcount"
+      }}
+    ],
+    "ui": {"successToast": "Profile saved — the public page is updated."}
+  },
+  {
+    "name": "linkRep",
+    "label": "Link a representative",
+    "subject": "Tenant",
+    "roles": "@CONTENT",
+    "input": {"repEmail": {"type": "string", "required": true, "max": 191, "label": "Representative's e-mail"}},
+    "steps": [
+      {"find": "TenantRep", "where": {"email": "$input.repEmail"}, "as": "rep", "require": true, "message": "No company account uses that e-mail. Ask them to request access first."},
+      {"set": {"rep": "$rep.id"}},
+      {"notify": {
+        "to": "$rep.user",
+        "title": "{$row.name} is linked to your account",
+        "body": "You can now post jobs and edit the company's profile.",
+        "link": "/company"
+      }}
+    ],
+    "returns": {"message": {"fmt": "{$input.repEmail} now manages {$row.name}."}}
+  }
+]}

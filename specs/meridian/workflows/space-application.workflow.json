@@ -1,0 +1,164 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "stateMachine",
+  "name": "spaceApplication",
+  "label": "Space application",
+  "subject": "SpaceApplication",
+  "initial": "SUBMITTED",
+  "states": ["SUBMITTED", "REVIEW", "SITE_VISIT", "OFFERED", "APPROVED", "DECLINED", "WITHDRAWN"],
+  "final": ["APPROVED", "DECLINED", "WITHDRAWN"],
+  "transitions": [
+    {"action": "review", "label": "Start review", "from": "SUBMITTED", "to": "REVIEW", "roles": "@ESTATE", "ui": {"successToast": "In review."}, "effects": [
+      {"use": "tellCompany", "with": {"title": "Your space application {ref} is in review"}}
+    ]},
+    {"action": "scheduleVisit", "label": "Schedule site visit", "from": "REVIEW", "to": "SITE_VISIT", "roles": "@ESTATE", "input": {"siteVisitAt": {"type": "datetime", "required": true, "label": "Site visit"}}, "ui": {"successToast": "Site visit scheduled."}, "effects": [
+      {"set": {"siteVisitAt": "$input.siteVisitAt"}},
+      {"use": "tellCompany", "with": {
+        "title": "Site visit for {companyName}",
+        "body": "We'd like to show you the available space on {datetime:$input.siteVisitAt}. Reply through Contact if the time doesn't suit you."
+      }}
+    ]},
+    {
+      "action": "offer",
+      "label": "Make an offer",
+      "from": ["REVIEW", "SITE_VISIT"],
+      "to": "OFFERED",
+      "roles": "@ESTATE",
+      "input": {"offeredSqft": {"type": "int", "required": true, "min": 100, "max": 100000, "label": "Space offered (sq ft)"}, "offerNote": {
+        "type": "text",
+        "required": true,
+        "max": 2000,
+        "label": "Offer — location, terms, next steps"
+      }},
+      "ui": {"successToast": "Offer sent."},
+      "effects": [
+        {"set": {"offeredSqft": "$input.offeredSqft", "offerNote": "$input.offerNote"}},
+        {"use": "tellCompany", "with": {
+          "title": "An offer for {companyName}: {$input.offeredSqft} sq ft",
+          "body": "{$input.offerNote}"
+        }}
+      ]
+    },
+    {
+      "action": "acceptOffer",
+      "label": "Accept the offer",
+      "from": "OFFERED",
+      "to": "APPROVED",
+      "roles": "APPLICANT|@ESTATE",
+      "ui": {"confirm": "Accept {offeredSqft} sq ft for {companyName}? The facilities team will send the lease.", "successToast": "Offer accepted — welcome to MERIDIAN."},
+      "effects": [
+        {"set": {"decidedAt": "$now"}},
+        {"notify": {
+          "to": {"roles": ["FACILITIES", "ADMIN"]},
+          "title": "{companyName} accepted the offer ({ref})",
+          "link": "/console/space/{id}"
+        }}
+      ]
+    },
+    {"action": "decline", "label": "Decline", "from": ["SUBMITTED", "REVIEW", "SITE_VISIT", "OFFERED"], "to": "DECLINED", "roles": "@ESTATE", "pre": {"requireNote": "Tell the company why — they will read it"}, "ui": {"danger": true, "noteLabel": "Note to the company", "successToast": "Declined. The company has your note."}, "effects": [
+      {"set": {"decidedAt": "$now", "decisionNote": "$note"}},
+      {"use": "tellCompany", "with": {"title": "About your space application {ref}", "body": "{$note}"}}
+    ]},
+    {"action": "withdraw", "label": "Withdraw", "from": ["SUBMITTED", "REVIEW", "SITE_VISIT"], "to": "WITHDRAWN", "roles": "APPLICANT", "ui": {"confirm": "Withdraw space application {ref}?", "successToast": "Application withdrawn."}, "effects": [
+      {"set": {"decidedAt": "$now"}}
+    ]}
+  ],
+  "fragments": {"tellCompany": {
+    "params": {"title": {}, "body": {"default": "Open My requests to see where your application stands."}},
+    "steps": [
+      {"notify": {"to": "$row.applicant.user", "title": "{@title}", "body": "{@body}", "link": "/me/space/{id}"}}
+    ]
+  }},
+  "procedures": [
+    {
+      "name": "applyForSpace",
+      "label": "Apply for space",
+      "roles": "APPLICANT",
+      "input": {
+        "companyName": {"type": "string", "required": true, "max": 120, "label": "Company name"},
+        "website": {"type": "string", "max": 191, "label": "Website"},
+        "headquarters": {"type": "string", "required": true, "max": 120, "label": "Headquarters (city, country)"},
+        "registrationNo": {"type": "string", "required": true, "max": 60, "label": "Registration number"},
+        "yearFounded": {"type": "int", "required": true, "min": 1900, "max": 2100, "label": "Year founded"},
+        "employees": {"type": "int", "required": true, "min": 1, "max": 100000, "label": "Employees"},
+        "sector": {"type": "enumOf", "of": "SpaceApplication.sector", "required": true, "label": "Sector"},
+        "spaceSqft": {"type": "int", "required": true, "min": 100, "max": 100000, "label": "Space needed (sq ft)"},
+        "moveIn": {"type": "enumOf", "of": "SpaceApplication.moveIn", "required": true, "label": "Needed within"},
+        "labAccess": {"type": "boolean", "default": false, "label": "We plan to use the university's labs"},
+        "collaborate": {"type": "enumOf", "of": "SpaceApplication.collaborate", "required": true, "label": "School you'd like to work with"},
+        "mgmtPct": {"type": "int", "required": true, "min": 0, "max": 100, "label": "Management %"},
+        "engPct": {"type": "int", "required": true, "min": 0, "max": 100, "label": "Engineering %"},
+        "salesPct": {"type": "int", "required": true, "min": 0, "max": 100, "label": "Sales %"},
+        "phdCount": {"type": "int", "required": true, "min": 0, "max": 5000, "label": "Engineers with a PhD"},
+        "msCount": {"type": "int", "required": true, "min": 0, "max": 5000, "label": "Engineers with an MS"},
+        "bsCount": {"type": "int", "required": true, "min": 0, "max": 5000, "label": "Engineers with a BS"},
+        "researchAreas": {"type": "text", "required": true, "max": 1500, "label": "Research areas"},
+        "products": {"type": "text", "required": true, "max": 1500, "label": "Products and services"},
+        "hasPatents": {"type": "boolean", "default": false, "label": "We hold or have filed patents"},
+        "patentOffices": {"type": "string", "max": 191, "label": "Patent offices (if any)"},
+        "about": {"type": "text", "required": true, "min": 30, "max": 2000, "label": "Why MERIDIAN?"},
+        "contactName": {"type": "string", "required": true, "max": 120, "label": "Point of contact"},
+        "contactRole": {"type": "string", "required": true, "max": 80, "label": "Their role"},
+        "contactPhone": {"type": "string", "required": true, "pattern": "^0\\d{3}-?\\d{7}$", "label": "Their mobile (0300-1234567)"},
+        "nationality": {"type": "string", "required": true, "max": 60, "label": "Nationality of the founder"},
+        "isAlumnus": {"type": "boolean", "default": false, "label": "A founder is a graduate of the university"}
+      },
+      "pre": {
+        "where": [
+          {
+            "test": {"$input.salesPct": {"eq": {"sub": [100, {"add": ["$input.mgmtPct", "$input.engPct"]}]}}},
+            "message": "Management, engineering and sales should add up to 100%."
+          }
+        ],
+        "notExists": [
+          {
+            "entity": "SpaceApplication",
+            "where": {"applicant": "$actor.applicant.id", "state": {"nin": ["APPROVED", "DECLINED", "WITHDRAWN"]}},
+            "message": "Your application has already been received."
+          }
+        ]
+      },
+      "steps": [
+        {"create": "SpaceApplication", "as": "a", "data": {
+          "applicant": "$actor.applicant.id",
+          "companyName": "$input.companyName",
+          "website": "$input.website",
+          "headquarters": "$input.headquarters",
+          "registrationNo": "$input.registrationNo",
+          "yearFounded": "$input.yearFounded",
+          "employees": "$input.employees",
+          "sector": "$input.sector",
+          "spaceSqft": "$input.spaceSqft",
+          "moveIn": "$input.moveIn",
+          "labAccess": "$input.labAccess",
+          "collaborate": "$input.collaborate",
+          "mgmtPct": "$input.mgmtPct",
+          "engPct": "$input.engPct",
+          "salesPct": "$input.salesPct",
+          "phdCount": "$input.phdCount",
+          "msCount": "$input.msCount",
+          "bsCount": "$input.bsCount",
+          "researchAreas": "$input.researchAreas",
+          "products": "$input.products",
+          "hasPatents": "$input.hasPatents",
+          "patentOffices": "$input.patentOffices",
+          "about": "$input.about",
+          "contactName": "$input.contactName",
+          "contactRole": "$input.contactRole",
+          "contactPhone": "$input.contactPhone",
+          "nationality": "$input.nationality",
+          "isAlumnus": "$input.isAlumnus"
+        }},
+        {"notify": {
+          "to": {"roles": ["FACILITIES", "ADMIN"]},
+          "title": "New space application {$a.ref} — {$input.companyName}",
+          "body": "{$input.spaceSqft} sq ft · {$input.headquarters}",
+          "link": "/console/space/{$a.id}"
+        }}
+      ],
+      "returns": {"id": "$a.id", "ref": "$a.ref", "message": {
+        "fmt": "Space application {$a.ref} received. Our facilities team will call within five working days."
+      }}
+    }
+  ]
+}

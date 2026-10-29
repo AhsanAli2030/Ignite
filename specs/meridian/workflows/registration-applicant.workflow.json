@@ -1,0 +1,20 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "registration",
+  "name": "applicantSignup",
+  "default": true,
+  "role": "APPLICANT",
+  "principal": "Applicant",
+  "userField": "user",
+  "email": "email",
+  "password": {"minLength": 8},
+  "fields": {"firstName": {"required": true, "max": 60, "user": "firstName"}, "lastName": {"required": true, "max": 60, "user": "lastName"}, "phone": {"max": 20}, "city": {"max": 80}, "organisation": {"max": 120}},
+  "after": [
+    {"notify": {
+      "to": "$user.id",
+      "title": "Welcome to MERIDIAN, {$principal.firstName}",
+      "body": "Every application, visit, booking and message you send shows up in My requests, with its status.",
+      "link": "/me"
+    }}
+  ]
+}

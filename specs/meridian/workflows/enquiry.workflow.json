@@ -1,0 +1,51 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "stateMachine",
+  "name": "enquiry",
+  "label": "Enquiry",
+  "subject": "Enquiry",
+  "initial": "NEW",
+  "states": ["NEW", "ANSWERED", "CLOSED"],
+  "final": ["CLOSED"],
+  "transitions": [
+    {"action": "reply", "label": "Reply", "from": "NEW", "to": "ANSWERED", "roles": "@CONTENT", "input": {"reply": {"type": "text", "required": true, "min": 5, "max": 3000, "label": "Your reply"}}, "ui": {"successToast": "Reply sent."}, "effects": [
+      {"set": {"reply": "$input.reply", "repliedAt": "$now"}},
+      {"notify": {
+        "to": "$row.applicant.user",
+        "title": "Re: {subject} ({ref})",
+        "body": "{$input.reply}",
+        "link": "/me/enquiries/{id}"
+      }}
+    ]},
+    {"action": "close", "label": "Close", "from": ["NEW", "ANSWERED"], "to": "CLOSED", "roles": "@CONTENT", "ui": {"successToast": "Closed."}}
+  ],
+  "procedures": [
+    {
+      "name": "sendEnquiry",
+      "label": "Send message",
+      "roles": "APPLICANT",
+      "input": {"topic": {"type": "enumOf", "of": "Enquiry.topic", "required": true, "label": "What is it about?"}, "subject": {"type": "string", "required": true, "max": 120, "label": "Subject"}, "message": {
+        "type": "text",
+        "required": true,
+        "min": 20,
+        "max": 3000,
+        "label": "Your message"
+      }},
+      "steps": [
+        {"create": "Enquiry", "as": "e", "data": {
+          "applicant": "$actor.applicant.id",
+          "topic": "$input.topic",
+          "subject": "$input.subject",
+          "message": "$input.message"
+        }},
+        {"notify": {
+          "to": {"roles": ["OUTREACH", "ADMIN"]},
+          "title": "Enquiry {$e.ref}: {$input.subject}",
+          "body": "{$input.message}",
+          "link": "/console/enquiries/{$e.id}"
+        }}
+      ],
+      "returns": {"id": "$e.id", "ref": "$e.ref", "message": {"fmt": "Thanks — enquiry {$e.ref} is with our team."}}
+    }
+  ]
+}

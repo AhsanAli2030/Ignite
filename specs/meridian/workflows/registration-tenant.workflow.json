@@ -1,0 +1,25 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "registration",
+  "name": "tenantSignup",
+  "role": "TENANT",
+  "principal": "TenantRep",
+  "userField": "user",
+  "email": "email",
+  "password": {"minLength": 8},
+  "fields": {"firstName": {"required": true, "max": 60, "user": "firstName"}, "lastName": {"required": true, "max": 60, "user": "lastName"}, "phone": {"max": 20}, "jobTitle": {"max": 80}, "companyName": {"required": true, "max": 120}},
+  "after": [
+    {"notify": {
+      "to": "$user.id",
+      "title": "Thanks, {$principal.firstName} — we're linking your company",
+      "body": "The park office checks every company account. Once {$principal.companyName} is linked you can post jobs and edit its profile.",
+      "link": "/company"
+    }},
+    {"notify": {
+      "to": {"roles": ["OUTREACH", "ADMIN"]},
+      "title": "Company access requested: {$principal.companyName}",
+      "body": "{$principal.firstName} {$principal.lastName} ({$principal.email}) — link the company under Directory → Representatives.",
+      "link": "/console/directory"
+    }}
+  ]
+}

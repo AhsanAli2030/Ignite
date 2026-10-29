@@ -1,0 +1,145 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "stateMachine",
+  "name": "startupApplication",
+  "label": "Startup application",
+  "subject": "StartupApplication",
+  "initial": "SUBMITTED",
+  "states": ["SUBMITTED", "SCREENING", "SHORTLISTED", "INTERVIEW", "ACCEPTED", "REJECTED", "WITHDRAWN"],
+  "final": ["ACCEPTED", "REJECTED", "WITHDRAWN"],
+  "transitions": [
+    {"action": "startScreening", "label": "Start screening", "from": "SUBMITTED", "to": "SCREENING", "roles": "@INTAKE", "ui": {"successToast": "Screening started."}, "effects": [
+      {"use": "tellFounder", "with": {"title": "Your application {ref} is being screened"}}
+    ]},
+    {"action": "shortlist", "label": "Shortlist", "from": "SCREENING", "to": "SHORTLISTED", "roles": "@INTAKE", "input": {"screeningNote": {"type": "text", "max": 2000, "label": "Screening note (internal)"}}, "ui": {"successToast": "Shortlisted."}, "effects": [
+      {"set": {"screeningNote": "$input.screeningNote"}},
+      {"use": "tellFounder", "with": {"title": "Good news — {startupName} is shortlisted"}}
+    ]},
+    {"action": "invite", "label": "Invite to pitch", "from": "SHORTLISTED", "to": "INTERVIEW", "roles": "@INTAKE", "input": {"interviewAt": {"type": "datetime", "required": true, "label": "Pitch date and time"}}, "ui": {"successToast": "Invitation sent."}, "effects": [
+      {"set": {"interviewAt": "$input.interviewAt"}},
+      {"notify": {
+        "to": "$row.applicant.user",
+        "title": "Pitch invitation for {startupName}",
+        "body": "Please come to the incubator on {datetime:$input.interviewAt} for a 15-minute pitch and Q&A with the selection panel.",
+        "link": "/me/applications/{id}"
+      }}
+    ]},
+    {"action": "accept", "label": "Accept", "from": "INTERVIEW", "to": "ACCEPTED", "roles": "@INTAKE", "input": {"decisionNote": {"type": "text", "max": 2000, "label": "Welcome note"}}, "ui": {"confirm": "Accept {startupName} into {programmeName}?", "successToast": "Accepted. The founder has been told."}, "effects": [
+      {"set": {"decidedAt": "$now", "decisionNote": "$input.decisionNote"}},
+      {"use": "tellFounder", "with": {
+        "title": "Welcome to {programmeName}, {startupName}!",
+        "body": "The programme team will be in touch about onboarding and your first session."
+      }}
+    ]},
+    {"action": "decline", "label": "Decline", "from": ["SUBMITTED", "SCREENING", "SHORTLISTED", "INTERVIEW"], "to": "REJECTED", "roles": "@INTAKE", "pre": {"requireNote": "A short note for the founder — they will read it"}, "ui": {"danger": true, "noteLabel": "Note to the founder", "successToast": "Declined. The founder has your note."}, "effects": [
+      {"set": {"decidedAt": "$now", "decisionNote": "$note"}},
+      {"use": "tellFounder", "with": {"title": "About your application {ref}", "body": "{$note}"}}
+    ]},
+    {
+      "action": "withdraw",
+      "label": "Withdraw",
+      "from": ["SUBMITTED", "SCREENING"],
+      "to": "WITHDRAWN",
+      "roles": "APPLICANT|@INTAKE",
+      "ui": {"confirm": "Withdraw application {ref}? You can apply again while intake is open.", "successToast": "Application withdrawn."},
+      "effects": [{"set": {"decidedAt": "$now"}}]
+    }
+  ],
+  "fragments": {"tellFounder": {
+    "params": {"title": {}, "body": {"default": "Open My requests to see where your application stands."}},
+    "steps": [
+      {"notify": {"to": "$row.applicant.user", "title": "{@title}", "body": "{@body}", "link": "/me/applications/{id}"}}
+    ]
+  }},
+  "procedures": [
+    {
+      "name": "applyToProgramme",
+      "label": "Apply",
+      "subject": "Programme",
+      "roles": "APPLICANT",
+      "input": {
+        "startupName": {"type": "string", "required": true, "max": 120, "label": "Startup name"},
+        "sector": {"type": "enumOf", "of": "StartupApplication.sector", "required": true, "label": "Sector"},
+        "stage": {"type": "enumOf", "of": "StartupApplication.stage", "required": true, "label": "Stage"},
+        "startedOn": {"type": "date", "label": "When did you start?"},
+        "teamSize": {"type": "enumOf", "of": "StartupApplication.teamSize", "required": true, "label": "Team size"},
+        "ipStatus": {"type": "enumOf", "of": "StartupApplication.ipStatus", "required": true, "label": "Intellectual property"},
+        "problem": {"type": "text", "required": true, "min": 30, "max": 1500, "label": "What problem are you solving?"},
+        "solution": {"type": "text", "required": true, "min": 30, "max": 1500, "label": "Your solution"},
+        "advantage": {"type": "text", "required": true, "min": 30, "max": 1500, "label": "Why you, and not someone else?"},
+        "traction": {"type": "text", "max": 1500, "label": "Traction — customers, revenue, growth"},
+        "defenceUseCase": {"type": "text", "max": 1500, "label": "Defence or dual-use case"},
+        "founderName": {"type": "string", "required": true, "max": 120, "label": "Founder's full name"},
+        "founderPhone": {"type": "string", "required": true, "pattern": "^0\\d{3}-?\\d{7}$", "label": "Mobile (0300-1234567)"},
+        "altPhone": {"type": "string", "pattern": "^0\\d{3}-?\\d{7}$", "label": "Alternate number"},
+        "city": {"type": "string", "required": true, "max": 80, "label": "Current city"},
+        "region": {"type": "enumOf", "of": "StartupApplication.region", "required": true, "label": "Region"},
+        "isStudent": {"type": "boolean", "default": false, "label": "I'm currently a student"},
+        "university": {"type": "string", "max": 120, "label": "University (if you're a student)"},
+        "semester": {"type": "string", "max": 20, "label": "Semester (if you're a student)"},
+        "linkedinUrl": {"type": "string", "max": 191, "label": "LinkedIn profile link"},
+        "deckUrl": {"type": "string", "max": 191, "label": "Pitch deck link"},
+        "declAccurate": {"type": "boolean", "default": false, "label": "The information I've given is accurate and complete, and nothing material is left out"},
+        "declSoleProgramme": {"type": "boolean", "default": false, "label": "I'm not enrolled in another incubation or acceleration programme"},
+        "declDataConsent": {"type": "boolean", "default": false, "label": "MERIDIAN may process this information to assess my application"},
+        "declAttendance": {"type": "boolean", "default": false, "label": "If selected, I will attend the sessions the programme requires"},
+        "declConduct": {"type": "boolean", "default": false, "label": "I will act professionally with mentors, staff and other founders"},
+        "declBoardDecision": {"type": "boolean", "default": false, "label": "I accept the selection panel's decision and won't try to influence it"},
+        "acceptTerms": {"type": "boolean", "default": false, "label": "I accept the programme's terms and conditions"}
+      },
+      "pre": {
+        "where": [
+          {"test": {"$row.isOpen": true}, "message": "Applications for this cohort are closed."},
+          {
+            "test": {"$input.declAccurate": true, "$input.declSoleProgramme": true, "$input.declDataConsent": true, "$input.declAttendance": true, "$input.declConduct": true, "$input.declBoardDecision": true, "$input.acceptTerms": true},
+            "message": "Please confirm every declaration to apply."
+          }
+        ],
+        "notExists": [
+          {
+            "entity": "StartupApplication",
+            "where": {"applicant": "$actor.applicant.id", "programme": "$row.id", "state": {"nin": ["REJECTED", "WITHDRAWN"]}},
+            "message": "Your application has already been received."
+          }
+        ]
+      },
+      "steps": [
+        {"create": "StartupApplication", "as": "a", "data": {
+          "applicant": "$actor.applicant.id",
+          "programme": "$row.id",
+          "programmeName": "$row.name",
+          "startupName": "$input.startupName",
+          "sector": "$input.sector",
+          "stage": "$input.stage",
+          "startedOn": "$input.startedOn",
+          "teamSize": "$input.teamSize",
+          "ipStatus": "$input.ipStatus",
+          "problem": "$input.problem",
+          "solution": "$input.solution",
+          "advantage": "$input.advantage",
+          "traction": "$input.traction",
+          "defenceUseCase": "$input.defenceUseCase",
+          "founderName": "$input.founderName",
+          "founderPhone": "$input.founderPhone",
+          "altPhone": "$input.altPhone",
+          "city": "$input.city",
+          "region": "$input.region",
+          "isStudent": "$input.isStudent",
+          "university": "$input.university",
+          "semester": "$input.semester",
+          "linkedinUrl": "$input.linkedinUrl",
+          "deckUrl": "$input.deckUrl"
+        }},
+        {"notify": {
+          "to": {"roles": ["PROGRAMMES", "ADMIN"]},
+          "title": "New application {$a.ref} — {$input.startupName} for {$row.name}",
+          "body": "{$input.problem}",
+          "link": "/console/applications/{$a.id}"
+        }}
+      ],
+      "returns": {"id": "$a.id", "ref": "$a.ref", "message": {
+        "fmt": "Application {$a.ref} received. We review every application and reply within three weeks."
+      }}
+    }
+  ]
+}

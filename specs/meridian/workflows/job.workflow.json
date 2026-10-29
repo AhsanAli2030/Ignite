@@ -1,0 +1,103 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "stateMachine",
+  "name": "job",
+  "label": "Job post",
+  "subject": "Job",
+  "initial": "PENDING",
+  "states": ["PENDING", "PUBLISHED", "REJECTED", "CLOSED", "EXPIRED"],
+  "final": ["REJECTED", "CLOSED", "EXPIRED"],
+  "transitions": [
+    {"action": "approve", "label": "Approve", "from": "PENDING", "to": "PUBLISHED", "roles": "@CONTENT", "ui": {"successToast": "Approved — the job is live."}, "effects": [
+      {"set": {"postedAt": "$now"}},
+      {"use": "tellRep", "with": {
+        "title": "Your job \"{title}\" is live",
+        "body": "It's on the jobs board until {date:closesAt}."
+      }}
+    ]},
+    {"action": "reject", "label": "Reject", "from": "PENDING", "to": "REJECTED", "roles": "@CONTENT", "pre": {"requireNote": "Why isn't it approved? The company will read this"}, "ui": {"danger": true, "noteLabel": "Note to the company", "successToast": "Rejected."}, "effects": [
+      {"set": {"reviewNote": "$note"}},
+      {"use": "tellRep", "with": {"title": "Your job \"{title}\" wasn't approved", "body": "{$note}"}}
+    ]},
+    {"action": "close", "label": "Close the job", "from": ["PENDING", "PUBLISHED"], "to": "CLOSED", "roles": "TENANT|@CONTENT", "ui": {
+      "confirm": "Close \"{title}\"? It comes off the jobs board.",
+      "successToast": "Job closed."
+    }},
+    {"action": "expire", "label": "Expire", "from": ["PENDING", "PUBLISHED"], "to": "EXPIRED", "roles": "system", "timeout": {"after": "PT0S", "since": "closesAt"}, "effects": [
+      {"use": "tellRep", "with": {
+        "title": "Your job \"{title}\" has expired",
+        "body": "Post it again from the company area if the role is still open."
+      }}
+    ]}
+  ],
+  "fragments": {"tellRep": {
+    "params": {"title": {}, "body": {}},
+    "steps": [
+      {"if": {"$row.rep": {"isNull": false}}, "then": [
+        {"notify": {"to": "$row.rep.user", "title": "{@title}", "body": "{@body}", "link": "/company/jobs/{id}"}}
+      ]}
+    ]
+  }},
+  "procedures": [
+    {
+      "name": "postJob",
+      "label": "Post a job",
+      "roles": "TENANT",
+      "input": {"title": {"type": "string", "required": true, "max": 120, "label": "Job title"}, "type": {"type": "enumOf", "of": "Job.type", "required": true, "label": "Job type"}, "level": {"type": "enumOf", "of": "Job.level", "required": true, "label": "Experience level"}, "workMode": {"type": "enumOf", "of": "Job.workMode", "required": true, "label": "Where"}, "skills": {"type": "string", "required": true, "max": 191, "label": "Skills (comma-separated)"}, "summary": {"type": "text", "required": true, "min": 20, "max": 400, "label": "Summary — shown on the jobs board"}, "description": {"type": "text", "required": true, "min": 50, "max": 4000, "label": "About the role"}, "responsibilities": {"type": "text", "required": true, "max": 3000, "label": "Responsibilities (one per line)"}, "requirements": {"type": "text", "required": true, "max": 3000, "label": "Requirements (one per line)"}, "benefits": {"type": "text", "max": 2000, "label": "What you offer"}, "salaryMinCents": {"type": "money", "min": 0, "label": "Monthly salary from"}, "salaryMaxCents": {"type": "money", "min": 0, "label": "Monthly salary to"}, "applyUrl": {"type": "string", "max": 191, "label": "Application link"}, "applyEmail": {"type": "string", "max": 191, "label": "Or an e-mail for applications"}, "closesAt": {
+        "type": "datetime",
+        "required": true,
+        "label": "Applications close"
+      }},
+      "pre": {"where": [
+        {
+          "test": {"$input.closesAt": {"gte": {"shift": ["$now", "P3D"]}, "lte": {"shift": ["$now", "P90D"]}}},
+          "message": "Applications should close between 3 and 90 days from today."
+        },
+        {
+          "test": {"any": [{"$input.applyUrl": {"isNull": false}}, {"$input.applyEmail": {"isNull": false}}]},
+          "message": "Add a link or an e-mail where people apply."
+        },
+        {
+          "test": {"any": [
+            {"$input.salaryMinCents": {"isNull": true}},
+            {"$input.salaryMaxCents": {"isNull": true}},
+            {"$input.salaryMaxCents": {"gte": "$input.salaryMinCents"}}
+          ]},
+          "message": "The salary range should run from low to high."
+        }
+      ]},
+      "steps": [
+        {"find": "Tenant", "where": {"rep": "$actor.tenantRep.id"}, "as": "t", "require": true, "message": "Your account isn't linked to a company yet. The park office links it after checking — usually within a day."},
+        {"create": "Job", "as": "j", "data": {
+          "tenant": "$t.id",
+          "rep": "$actor.tenantRep.id",
+          "companyName": "$t.name",
+          "companySlug": "$t.slug",
+          "companyLogo": "$t.logoUrl",
+          "building": "$t.building",
+          "title": "$input.title",
+          "type": "$input.type",
+          "level": "$input.level",
+          "workMode": "$input.workMode",
+          "skills": "$input.skills",
+          "summary": "$input.summary",
+          "description": "$input.description",
+          "responsibilities": "$input.responsibilities",
+          "requirements": "$input.requirements",
+          "benefits": "$input.benefits",
+          "salaryMinCents": "$input.salaryMinCents",
+          "salaryMaxCents": "$input.salaryMaxCents",
+          "applyUrl": "$input.applyUrl",
+          "applyEmail": "$input.applyEmail",
+          "closesAt": "$input.closesAt"
+        }},
+        {"notify": {
+          "to": {"roles": ["OUTREACH", "ADMIN"]},
+          "title": "New job to review — {$input.title} at {$t.name}",
+          "link": "/console/jobs"
+        }}
+      ],
+      "returns": {"id": "$j.id", "message": {"fmt": "Job sent for review — it goes live once our team approves it."}}
+    }
+  ]
+}

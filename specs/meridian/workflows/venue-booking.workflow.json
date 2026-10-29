@@ -1,0 +1,96 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "stateMachine",
+  "name": "venueBooking",
+  "label": "Venue booking",
+  "subject": "VenueBooking",
+  "initial": "REQUESTED",
+  "states": ["REQUESTED", "CONFIRMED", "COMPLETED", "DECLINED", "CANCELLED"],
+  "final": ["COMPLETED", "DECLINED", "CANCELLED"],
+  "transitions": [
+    {
+      "action": "confirm",
+      "label": "Confirm",
+      "from": "REQUESTED",
+      "to": "CONFIRMED",
+      "roles": "@ESTATE",
+      "input": {"quoteCents": {"type": "money", "required": true, "min": 0, "label": "Quote"}, "staffNote": {"type": "text", "max": 1000, "label": "Note to the organiser"}},
+      "ui": {"successToast": "Booking confirmed and quote sent."},
+      "effects": [
+        {"set": {"quoteCents": "$input.quoteCents", "staffNote": "$input.staffNote"}},
+        {"notify": {
+          "to": "$row.applicant.user",
+          "title": "{venueName} is yours on {date:startsAt}",
+          "body": "Quote: {money:$input.quoteCents}. {$input.staffNote}",
+          "link": "/me/venues/{id}"
+        }}
+      ]
+    },
+    {"action": "decline", "label": "Decline", "from": "REQUESTED", "to": "DECLINED", "roles": "@ESTATE", "pre": {"requireNote": "Tell the organiser why"}, "ui": {"danger": true, "noteLabel": "Note to the organiser", "successToast": "Declined."}, "effects": [
+      {"set": {"staffNote": "$note"}},
+      {"notify": {
+        "to": "$row.applicant.user",
+        "title": "About your {venueName} request {ref}",
+        "body": "{$note}",
+        "link": "/me/venues/{id}"
+      }}
+    ]},
+    {"action": "cancel", "label": "Cancel", "from": ["REQUESTED", "CONFIRMED"], "to": "CANCELLED", "roles": "APPLICANT|@ESTATE", "ui": {"danger": true, "confirm": "Cancel {ref} ({venueName}, {date:startsAt})?", "successToast": "Booking cancelled."}, "effects": [
+      {"notify": {
+        "to": {"roles": ["FACILITIES"]},
+        "title": "{ref} cancelled — {venueName}, {date:startsAt}",
+        "link": "/console/venues/{id}"
+      }}
+    ]},
+    {"action": "complete", "label": "Complete", "from": "CONFIRMED", "to": "COMPLETED", "roles": "system", "timeout": {"after": "PT1H", "since": "endsAt"}}
+  ],
+  "procedures": [
+    {
+      "name": "requestVenue",
+      "label": "Request this venue",
+      "subject": "Venue",
+      "roles": "APPLICANT",
+      "input": {"eventTitle": {"type": "string", "required": true, "max": 120, "label": "Event name"}, "eventKind": {"type": "enumOf", "of": "VenueBooking.eventKind", "required": true, "label": "Kind of event"}, "attendees": {"type": "int", "required": true, "min": 1, "max": 1000, "label": "Expected attendees"}, "organisation": {"type": "string", "max": 120, "label": "Organisation"}, "startsAt": {"type": "datetime", "required": true, "label": "Starts"}, "endsAt": {"type": "datetime", "required": true, "label": "Ends"}, "needs": {
+        "type": "text",
+        "max": 1000,
+        "label": "Set-up, AV, catering or other needs"
+      }},
+      "pre": {
+        "where": [
+          {"test": {"$row.bookable": true}, "message": "This venue isn't taking requests right now."},
+          {"test": {"$input.endsAt": {"gt": "$input.startsAt"}}, "message": "The event should end after it starts."},
+          {"test": {"$input.startsAt": {"gte": {"shift": ["$now", "P2D"]}}}, "message": "Please request a venue at least two days ahead."},
+          {"test": {"$input.attendees": {"lte": "$row.capacity"}}, "message": "That's more people than this venue seats — choose a larger venue."}
+        ],
+        "notExists": [
+          {
+            "entity": "VenueBooking",
+            "where": {"venue": "$row.id", "state": ["REQUESTED", "CONFIRMED"], "startsAt": {"lt": "$input.endsAt"}, "endsAt": {"gt": "$input.startsAt"}},
+            "message": "That venue is already held for part of that time."
+          }
+        ]
+      },
+      "steps": [
+        {"create": "VenueBooking", "as": "b", "data": {
+          "applicant": "$actor.applicant.id",
+          "venue": "$row.id",
+          "venueName": "$row.name",
+          "eventTitle": "$input.eventTitle",
+          "eventKind": "$input.eventKind",
+          "attendees": "$input.attendees",
+          "organisation": "$input.organisation",
+          "startsAt": "$input.startsAt",
+          "endsAt": "$input.endsAt",
+          "needs": "$input.needs"
+        }},
+        {"notify": {
+          "to": {"roles": ["FACILITIES", "ADMIN"]},
+          "title": "Venue request {$b.ref} — {$row.name}, {datetime:$input.startsAt}",
+          "body": "{$input.eventTitle} · {$input.attendees} people",
+          "link": "/console/venues/{$b.id}"
+        }}
+      ],
+      "returns": {"id": "$b.id", "ref": "$b.ref", "message": {"fmt": "Request {$b.ref} sent. The events team will confirm and send a quote."}}
+    }
+  ]
+}
