@@ -1,0 +1,79 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "stateMachine",
+  "name": "projectFlow",
+  "label": "Project",
+  "subject": "Project",
+  "initial": "PLANNING",
+  "states": ["PLANNING", "ACTIVE", "ON_HOLD", "COMPLETED", "ARCHIVED"],
+  "final": ["ARCHIVED"],
+  "transitions": [
+    {"action": "kickOff", "label": "Kick off", "from": "PLANNING", "to": "ACTIVE", "roles": "ADMIN|MANAGER", "effects": [{"set": {"startedAt": "$now"}}, {"use": "tellTeam", "with": {"title": "{name} has kicked off"}}], "ui": {
+      "successToast": "Project kicked off."
+    }},
+    {"action": "pause", "label": "Put on hold", "from": "ACTIVE", "to": "ON_HOLD", "roles": "ADMIN|MANAGER", "pre": {"requireNote": "Why is it on hold? The team will see this"}, "effects": [{"set": {"holdReason": "$note"}}, {"use": "tellTeam", "with": {"title": "{name} is on hold"}}], "ui": {
+      "noteLabel": "On hold because",
+      "successToast": "Project on hold."
+    }},
+    {"action": "resume", "label": "Resume", "from": "ON_HOLD", "to": "ACTIVE", "roles": "ADMIN|MANAGER", "effects": [{"set": {"holdReason": null}}, {"use": "tellTeam", "with": {"title": "{name} is back on"}}], "ui": {
+      "successToast": "Project resumed."
+    }},
+    {
+      "action": "complete",
+      "label": "Mark complete",
+      "from": "ACTIVE",
+      "to": "COMPLETED",
+      "roles": "ADMIN|MANAGER",
+      "pre": {"notExists": [
+        {"entity": "Task", "where": {"project": "$row.id", "state": {"nin": ["DONE"]}}, "message": "Finish and approve every open task before completing the project."}
+      ]},
+      "effects": [
+        {"set": {"completedAt": "$now", "health": "ON_TRACK"}},
+        {"use": "tellTeam", "with": {"title": "{name} is complete — thank you!"}}
+      ],
+      "ui": {"confirm": "Mark this project complete?", "successToast": "Project complete."}
+    },
+    {"action": "reopen", "label": "Reopen", "from": "COMPLETED", "to": "ACTIVE", "roles": "ADMIN|MANAGER", "pre": {"requireNote": "What still needs doing?"}, "effects": [{"set": {"completedAt": null}}], "ui": {"noteLabel": "Reopened because", "successToast": "Project reopened."}},
+    {"action": "archive", "label": "Archive", "from": ["PLANNING", "ON_HOLD", "COMPLETED"], "to": "ARCHIVED", "roles": "ADMIN|MANAGER", "ui": {
+      "danger": true,
+      "confirm": "Archive this project? Archived projects are read-only.",
+      "successToast": "Project archived."
+    }}
+  ],
+  "procedures": [
+    {
+      "name": "postUpdate",
+      "label": "Post a status update",
+      "subject": "Project",
+      "roles": "ADMIN|MANAGER",
+      "when": ["PLANNING", "ACTIVE", "ON_HOLD"],
+      "input": {"health": {"type": "enum", "values": ["ON_TRACK", "AT_RISK", "OFF_TRACK"], "required": true, "label": "How is it going?"}, "summary": {
+        "type": "text",
+        "required": true,
+        "max": 2000,
+        "label": "What changed since the last update"
+      }},
+      "steps": [
+        {"find": "Member", "where": {"user": "$actor.id"}, "as": "me"},
+        {"create": "StatusUpdate", "as": "u", "data": {
+          "project": "$row.id",
+          "health": "$input.health",
+          "summary": "$input.summary",
+          "authorName": {"coalesce": ["$me.name", "Workspace admin"]}
+        }},
+        {"set": {"health": "$input.health"}},
+        {"use": "tellTeam", "with": {"title": "New status update on {name}"}}
+      ],
+      "returns": {"id": "$u.id", "message": "Update posted. The project team has been told."}
+    }
+  ],
+  "fragments": {"tellTeam": {
+    "params": {"title": {"doc": "The notification title"}},
+    "steps": [
+      {"each": "$row.people", "as": "pm", "do": [
+        {"find": "Member", "id": "$pm.member", "as": "who"},
+        {"notify": {"to": "$who.user", "title": "{@title}", "link": "/app/projects/{id}"}}
+      ]}
+    ]
+  }}
+}

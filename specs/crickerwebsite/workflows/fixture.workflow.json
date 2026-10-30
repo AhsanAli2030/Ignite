@@ -1,0 +1,67 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "stateMachine",
+  "name": "fixtureLifecycle",
+  "label": "Fixture",
+  "subject": "Fixture",
+  "initial": "SCHEDULED",
+  "states": ["SCHEDULED", "PLAYED", "CANCELLED"],
+  "final": ["PLAYED", "CANCELLED"],
+  "transitions": [
+    {"action": "recordResult", "label": "Record result", "from": "SCHEDULED", "to": "PLAYED", "roles": "ADMIN", "pre": {"requireNote": "Enter the result, e.g. Won by 24 runs"}, "ui": {"noteLabel": "Result", "successToast": "Result recorded."}, "effects": [{"set": {"result": "$note"}}]},
+    {"action": "cancel", "label": "Cancel", "from": "SCHEDULED", "to": "CANCELLED", "roles": "ADMIN", "pre": {"requireNote": "Why is the fixture cancelled?"}, "ui": {"danger": true, "noteLabel": "Reason", "confirm": "Cancel this fixture?"}, "effects": [
+      {"notify": {"to": {"roles": ["MEMBER"]}, "title": "Fixture cancelled: {opponent}", "body": "{$note}"}}
+    ]}
+  ],
+  "procedures": [
+    {
+      "name": "scheduleFixture",
+      "label": "Schedule fixture",
+      "roles": "ADMIN",
+      "input": {"opponent": {"type": "string", "required": true, "max": 120, "label": "Opponent"}, "matchDate": {"type": "datetime", "required": true, "label": "Match date"}, "venue": {"type": "string", "required": true, "max": 120, "label": "Venue"}, "homeAway": {
+        "type": "enumOf",
+        "of": "Fixture.homeAway",
+        "required": true,
+        "label": "Home or away"
+      }},
+      "steps": [
+        {"create": "Fixture", "as": "f", "data": {
+          "opponent": "$input.opponent",
+          "matchDate": "$input.matchDate",
+          "venue": "$input.venue",
+          "homeAway": "$input.homeAway"
+        }},
+        {"notify": {
+          "to": {"roles": ["MEMBER"]},
+          "title": "New fixture: {$input.opponent}",
+          "body": "{$input.venue} · {datetime:$input.matchDate}"
+        }}
+      ],
+      "returns": {"id": "$f.id", "message": "Fixture scheduled."}
+    },
+    {
+      "name": "respond",
+      "label": "Set availability",
+      "subject": "Fixture",
+      "roles": "MEMBER",
+      "when": ["SCHEDULED"],
+      "input": {"response": {"type": "enumOf", "of": "Availability.response", "required": true, "label": "Response"}, "note": {
+        "type": "string",
+        "max": 190,
+        "label": "Note"
+      }},
+      "pre": {"notExists": [
+        {"entity": "Availability", "where": {"fixture": "$row.id", "member": "$actor.member.id"}, "message": "You have already replied. Edit your reply under My availability."}
+      ]},
+      "steps": [
+        {"create": "Availability", "data": {
+          "member": "$actor.member.id",
+          "fixture": "$row.id",
+          "response": "$input.response",
+          "note": "$input.note"
+        }}
+      ],
+      "ui": {"successToast": "Availability saved."}
+    }
+  ]
+}

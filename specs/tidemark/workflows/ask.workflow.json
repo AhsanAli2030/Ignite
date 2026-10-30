@@ -1,0 +1,40 @@
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "procedures", "procedures": [
+  {
+    "name": "startConversation",
+    "label": "Ask",
+    "roles": "EMPLOYEE",
+    "input": {"body": {"type": "text", "required": true, "min": 3, "max": 2000, "label": "Your question"}},
+    "steps": [
+      {"create": "Conversation", "as": "c", "data": {"employee": "$actor.employee.id", "title": "$input.body"}},
+      {"create": "AskMessage", "data": {
+        "employee": "$actor.employee.id",
+        "conversation": "$c.id",
+        "sender": "USER",
+        "body": "$input.body"
+      }},
+      {"create": "AskMessage", "data": {
+        "employee": "$actor.employee.id",
+        "conversation": "$c.id",
+        "sender": "SYSTEM",
+        "body": "The assistant isn't connected in this build. The answer usually lives on Pulse (sprint health), Workload (who has room), Gantt (dates) or Analytics (attendance)."
+      }}
+    ],
+    "returns": {"id": "$c.id", "message": "Question saved."}
+  },
+  {
+    "name": "askFollowUp",
+    "label": "Send",
+    "subject": "Conversation",
+    "roles": "EMPLOYEE",
+    "input": {"body": {"type": "text", "required": true, "max": 2000, "label": "Message"}},
+    "steps": [
+      {"create": "AskMessage", "data": {
+        "employee": "$actor.employee.id",
+        "conversation": "$row.id",
+        "sender": "USER",
+        "body": "$input.body"
+      }}
+    ],
+    "returns": {"message": "Sent."}
+  }
+]}

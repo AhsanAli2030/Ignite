@@ -1,0 +1,88 @@
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "stateMachine", "name": "enrolment", "label": "Enrolment", "subject": "Enrolment", "initial": "REQUESTED", "states": ["REQUESTED", "APPROVED", "REJECTED", "WITHDRAWN", "GRADED"], "final": ["REJECTED", "WITHDRAWN", "GRADED"], "transitions": [
+  {
+    "action": "approve",
+    "label": "Approve",
+    "from": "REQUESTED",
+    "to": "APPROVED",
+    "roles": "@REGISTRY|system",
+    "pre": {"where": [
+      {"test": {"$row.course.state": ["OPEN", "CLOSED"]}, "message": "This course is completed — it no longer takes students"},
+      {"test": {"$row.course.enrolledCount": {"lt": "$row.course.capacity"}}, "message": "This course is full — there are no places left"}
+    ]},
+    "effects": [
+      {"set": {"decidedAt": "$now"}},
+      {"use": "recount", "with": {"course": "$row.course", "student": "$row.student"}},
+      {"notify": {
+        "to": "$row.student.user",
+        "title": "Your place on {$row.course.code} is confirmed",
+        "body": "{$row.course.title} is now on your timetable.",
+        "link": "enrolment"
+      }}
+    ],
+    "ui": {"successToast": "Enrolment approved"}
+  },
+  {
+    "action": "reject",
+    "label": "Reject",
+    "from": "REQUESTED",
+    "to": "REJECTED",
+    "roles": "@REGISTRY",
+    "pre": {"requireNote": "Tell the student why — they will see this note"},
+    "effects": [
+      {"set": {"decidedAt": "$now", "decisionNote": "$note"}},
+      {"use": "recount", "with": {"course": "$row.course", "student": "$row.student"}},
+      {"notify": {
+        "to": "$row.student.user",
+        "title": "Your request for {$row.course.code} wasn't approved",
+        "body": "{$note}",
+        "link": "enrolment"
+      }}
+    ],
+    "ui": {"danger": true, "noteLabel": "Reason for the student", "successToast": "Request rejected — the student has been told why"}
+  },
+  {
+    "action": "withdraw",
+    "label": "Withdraw",
+    "from": ["REQUESTED", "APPROVED"],
+    "to": "WITHDRAWN",
+    "roles": "STUDENT|@REGISTRY",
+    "pre": {"where": [
+      {"test": {"$row.course.state": ["OPEN", "CLOSED"]}, "message": "This course is completed — its enrolments are final"}
+    ]},
+    "effects": [
+      {"set": {"decidedAt": "$now"}},
+      {"use": "recount", "with": {"course": "$row.course", "student": "$row.student"}}
+    ],
+    "ui": {"danger": true, "confirm": "Withdraw from this course? Your place will go to someone else.", "successToast": "Withdrawn from the course"}
+  },
+  {
+    "action": "grade",
+    "label": "Record grade",
+    "from": "APPROVED",
+    "to": "GRADED",
+    "roles": "LECTURER|system",
+    "input": {"mark": {"type": "int", "required": true, "min": 0, "max": 100, "label": "Mark (%)"}},
+    "pre": {"where": [
+      {"test": {"$row.course.state": "CLOSED"}, "message": "Marks can be entered once enrolment has closed and teaching is under way"}
+    ]},
+    "effects": [
+      {"set": {
+        "mark": "$input.mark",
+        "gradedAt": "$now",
+        "grade": {"if": {"$input.mark": {"gte": 70}}, "then": "A", "else": {
+          "if": {"$input.mark": {"gte": 60}},
+          "then": "B",
+          "else": {"if": {"$input.mark": {"gte": 50}}, "then": "C", "else": {"if": {"$input.mark": {"gte": 40}}, "then": "D", "else": "F"}}
+        }}
+      }},
+      {"use": "recount", "with": {"course": "$row.course", "student": "$row.student"}},
+      {"notify": {
+        "to": "$row.student.user",
+        "title": "Grade recorded for {$row.course.code}",
+        "body": "Your mark for {$row.course.title} is {$input.mark}%.",
+        "link": "enrolment"
+      }}
+    ],
+    "ui": {"successToast": "Grade recorded"}
+  }
+]}

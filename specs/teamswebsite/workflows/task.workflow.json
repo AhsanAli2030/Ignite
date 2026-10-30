@@ -1,0 +1,301 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "stateMachine",
+  "name": "taskFlow",
+  "label": "Task",
+  "subject": "Task",
+  "initial": "TODO",
+  "states": ["TODO", "IN_PROGRESS", "IN_REVIEW", "DONE"],
+  "final": ["DONE"],
+  "transitions": [
+    {
+      "action": "start",
+      "label": "Start",
+      "from": "TODO",
+      "to": "IN_PROGRESS",
+      "roles": "ADMIN|MANAGER|MEMBER",
+      "pre": {"where": [
+        {"test": {"$row.assignee": {"isNull": false}}, "message": "Assign this task to someone before starting it."},
+        {
+          "test": {"any": [{"$actor.role": ["ADMIN", "MANAGER"]}, {"$row.assignee": "$actor.member.id"}]},
+          "message": "Only the person this task is assigned to can move it.",
+          "status": 403
+        }
+      ]},
+      "effects": [
+        {"set": {"startedAt": "$now"}},
+        {"use": "recountProject", "with": {"project": "$row.project"}},
+        {"use": "recountMember", "with": {"member": "$row.assignee"}}
+      ],
+      "ui": {"successToast": "Started. Good luck!"}
+    },
+    {
+      "action": "submit",
+      "label": "Submit for review",
+      "from": "IN_PROGRESS",
+      "to": "IN_REVIEW",
+      "roles": "ADMIN|MANAGER|MEMBER",
+      "pre": {"where": [
+        {
+          "test": {"any": [{"$actor.role": ["ADMIN", "MANAGER"]}, {"$row.assignee": "$actor.member.id"}]},
+          "message": "Only the person this task is assigned to can move it.",
+          "status": 403
+        }
+      ]},
+      "effects": [
+        {"set": {"submittedAt": "$now"}},
+        {"use": "recountProject", "with": {"project": "$row.project"}},
+        {"notify": {
+          "to": {"roles": ["MANAGER"]},
+          "title": "{ref} is ready for review",
+          "body": "{title}",
+          "link": "/app/tasks/{id}"
+        }}
+      ],
+      "ui": {"successToast": "Submitted. A manager will review it."}
+    },
+    {
+      "action": "approve",
+      "label": "Approve",
+      "from": "IN_REVIEW",
+      "to": "DONE",
+      "roles": "ADMIN|MANAGER",
+      "effects": [
+        {"set": {"completedAt": "$now", "overdue": false, "reviewNote": null}},
+        {"use": "recountProject", "with": {"project": "$row.project"}},
+        {"if": {"$row.assignee": {"isNull": false}}, "then": [
+          {"use": "recountMember", "with": {"member": "$row.assignee"}},
+          {"notify": {
+            "to": "$row.assignee.user",
+            "title": "{ref} was approved",
+            "body": "{title}",
+            "link": "/app/tasks/{id}"
+          }}
+        ]}
+      ],
+      "ui": {"successToast": "Approved and done."}
+    },
+    {
+      "action": "reject",
+      "label": "Send back",
+      "from": "IN_REVIEW",
+      "to": "IN_PROGRESS",
+      "roles": "ADMIN|MANAGER",
+      "pre": {"requireNote": "What needs to change before it can be approved?"},
+      "effects": [
+        {"set": {"reviewNote": "$note"}},
+        {"use": "recountProject", "with": {"project": "$row.project"}},
+        {"if": {"$row.assignee": {"isNull": false}}, "then": [
+          {"notify": {
+            "to": "$row.assignee.user",
+            "title": "{ref} was sent back",
+            "body": "{$note}",
+            "link": "/app/tasks/{id}"
+          }}
+        ]}
+      ],
+      "ui": {"noteLabel": "Sent back because", "successToast": "Sent back with your note."}
+    },
+    {"action": "flagOverdueTodo", "label": "Flag overdue", "from": "TODO", "to": "TODO", "roles": "system", "timeout": {"after": "$settings.overdueAfter", "since": "dueDate", "where": {"overdue": false}}, "effects": [
+      {"use": "markOverdue"}
+    ]},
+    {"action": "flagOverdueActive", "label": "Flag overdue", "from": "IN_PROGRESS", "to": "IN_PROGRESS", "roles": "system", "timeout": {"after": "$settings.overdueAfter", "since": "dueDate", "where": {"overdue": false}}, "effects": [
+      {"use": "markOverdue"}
+    ]},
+    {"action": "flagOverdueReview", "label": "Flag overdue", "from": "IN_REVIEW", "to": "IN_REVIEW", "roles": "system", "timeout": {"after": "$settings.overdueAfter", "since": "dueDate", "where": {"overdue": false}}, "effects": [
+      {"use": "markOverdue"}
+    ]}
+  ],
+  "procedures": [
+    {
+      "name": "createTask",
+      "label": "New task",
+      "roles": "ADMIN|MANAGER",
+      "input": {
+        "project": {"type": "ref", "entity": "Project", "required": true, "label": "Project", "where": {"state": {"nin": ["COMPLETED", "ARCHIVED"]}}},
+        "title": {"type": "string", "required": true, "max": 160, "label": "Title"},
+        "description": {"type": "text", "max": 5000, "label": "Description"},
+        "assignee": {"type": "ref", "entity": "Member", "label": "Assignee", "where": {"active": true}},
+        "priority": {"type": "enumOf", "of": "Task.priority", "label": "Priority"},
+        "kind": {"type": "enumOf", "of": "Task.kind", "label": "Type"},
+        "dueDate": {"type": "date", "label": "Due date"},
+        "estimateHours": {"type": "int", "min": 0, "max": 400, "label": "Estimate (hours)"}
+      },
+      "steps": [
+        {"create": "Task", "as": "t", "data": {
+          "project": "$input.project",
+          "title": "$input.title",
+          "description": "$input.description",
+          "assignee": "$input.assignee",
+          "priority": {"coalesce": ["$input.priority", "MEDIUM"]},
+          "kind": {"coalesce": ["$input.kind", "FEATURE"]},
+          "dueDate": "$input.dueDate",
+          "estimateHours": "$input.estimateHours"
+        }},
+        {"use": "recountProject", "with": {"project": "$input.project"}},
+        {"if": {"$input.assignee": {"isNull": false}}, "then": [
+          {"use": "recountMember", "with": {"member": "$input.assignee"}},
+          {"find": "Member", "id": "$input.assignee", "as": "who"},
+          {"notify": {
+            "to": "$who.user",
+            "title": "{$t.ref} was assigned to you",
+            "body": "{$input.title}",
+            "link": "/app/tasks/{$t.id}"
+          }}
+        ]}
+      ],
+      "returns": {"id": "$t.id", "message": {"fmt": "{$t.ref} created."}}
+    },
+    {
+      "name": "assignTask",
+      "label": "Assign",
+      "subject": "Task",
+      "roles": "ADMIN|MANAGER",
+      "when": ["TODO", "IN_PROGRESS", "IN_REVIEW"],
+      "input": {"assignee": {
+        "type": "ref",
+        "entity": "Member",
+        "required": true,
+        "label": "Assign to",
+        "where": {"active": true}
+      }},
+      "pre": {"where": [
+        {"test": {"$row.assignee": {"ne": "$input.assignee"}}, "message": "This task is already assigned to that person."}
+      ]},
+      "steps": [
+        {
+          "if": {"$row.assignee": {"isNull": false}},
+          "then": [
+            {"find": "Member", "id": "$row.assignee", "as": "prev"},
+            {"set": {"assignee": "$input.assignee"}},
+            {"use": "recountMember", "with": {"member": "$prev.id"}}
+          ],
+          "else": [{"set": {"assignee": "$input.assignee"}}]
+        },
+        {"use": "recountMember", "with": {"member": "$input.assignee"}},
+        {"find": "Member", "id": "$input.assignee", "as": "who"},
+        {"notify": {
+          "to": "$who.user",
+          "title": "{ref} was assigned to you",
+          "body": "{title}",
+          "link": "/app/tasks/{id}"
+        }}
+      ],
+      "ui": {"successToast": "Assigned. They've been notified."}
+    },
+    {"name": "takeTask", "label": "Take this task", "subject": "Task", "roles": "MEMBER", "when": ["TODO"], "pre": {"where": [{"test": {"$row.assignee": {"isNull": true}}, "message": "Someone already has this task."}]}, "steps": [{"set": {"assignee": "$actor.member.id"}}, {"use": "recountMember", "with": {"member": "$actor.member.id"}}], "returns": {
+      "message": "It's yours. Start it when you're ready."
+    }},
+    {
+      "name": "updateTask",
+      "label": "Update details",
+      "subject": "Task",
+      "roles": "ADMIN|MANAGER|MEMBER",
+      "when": ["TODO", "IN_PROGRESS", "IN_REVIEW"],
+      "input": {"description": {"type": "text", "max": 5000, "label": "Description"}, "estimateHours": {"type": "int", "min": 0, "max": 400, "label": "Estimate (hours)"}},
+      "pre": {"where": [
+        {
+          "test": {"any": [{"$actor.role": ["ADMIN", "MANAGER"]}, {"$row.assignee": "$actor.member.id"}]},
+          "message": "Only the person this task is assigned to can edit it.",
+          "status": 403
+        }
+      ]},
+      "steps": [
+        {"set": {
+          "description": {"coalesce": ["$input.description", "$row.description"]},
+          "estimateHours": {"coalesce": ["$input.estimateHours", "$row.estimateHours"]}
+        }}
+      ],
+      "ui": {"successToast": "Task updated."}
+    },
+    {
+      "name": "logTime",
+      "label": "Log time",
+      "subject": "Task",
+      "roles": "MEMBER",
+      "when": ["IN_PROGRESS", "IN_REVIEW"],
+      "input": {"date": {"type": "date", "required": true, "label": "Day"}, "minutes": {"type": "int", "required": true, "min": 5, "max": 720, "label": "Minutes"}, "note": {"type": "string", "max": 200, "label": "What you did"}},
+      "pre": {"where": [
+        {"test": {"$row.assignee": "$actor.member.id"}, "message": "Log time on tasks assigned to you.", "status": 403}
+      ]},
+      "steps": [
+        {"create": "TimeLog", "as": "l", "data": {
+          "task": "$row.id",
+          "member": "$actor.member.id",
+          "date": "$input.date",
+          "minutes": "$input.minutes",
+          "note": "$input.note"
+        }},
+        {"aggregate": {
+          "entity": "Task",
+          "id": "$row.id",
+          "set": {"loggedMinutes": {"fn": "sum", "of": "TimeLog.minutes", "via": "task"}}
+        }}
+      ],
+      "returns": {"id": "$l.id", "message": {"fmt": "Logged {$input.minutes} min on {ref}."}}
+    },
+    {
+      "name": "comment",
+      "label": "Comment",
+      "subject": "Task",
+      "roles": "ADMIN|MANAGER|MEMBER",
+      "input": {"body": {"type": "text", "required": true, "max": 4000, "label": "Comment"}},
+      "steps": [
+        {"find": "Member", "where": {"user": "$actor.id"}, "as": "me"},
+        {"create": "Comment", "as": "c", "data": {
+          "task": "$row.id",
+          "author": "$me.id",
+          "authorName": {"coalesce": ["$me.name", "Workspace admin"]},
+          "body": "$input.body"
+        }},
+        {"if": {"$row.assignee": {"isNull": false, "ne": "$me.id"}}, "then": [
+          {"notify": {
+            "to": "$row.assignee.user",
+            "title": "New comment on {ref}",
+            "body": "{$input.body}",
+            "link": "/app/tasks/{id}"
+          }}
+        ]}
+      ],
+      "returns": {"id": "$c.id", "message": "Comment posted."}
+    }
+  ],
+  "fragments": {
+    "recountProject": {"params": {"project": {"doc": "The project id"}}, "steps": [
+      {"aggregate": {
+        "entity": "Project",
+        "id": "{@project}",
+        "set": {"taskCount": {"fn": "count", "of": "Task", "via": "project"}, "todoCount": {"fn": "count", "of": "Task", "via": "project", "where": {"state": ["TODO"]}}, "activeCount": {"fn": "count", "of": "Task", "via": "project", "where": {"state": ["IN_PROGRESS"]}}, "reviewCount": {"fn": "count", "of": "Task", "via": "project", "where": {"state": ["IN_REVIEW"]}}, "doneCount": {"fn": "count", "of": "Task", "via": "project", "where": {"state": ["DONE"]}}, "openCount": {"fn": "count", "of": "Task", "via": "project", "where": {"state": ["TODO", "IN_PROGRESS", "IN_REVIEW"]}}, "overdueCount": {
+          "fn": "count",
+          "of": "Task",
+          "via": "project",
+          "where": {"overdue": true}
+        }}
+      }}
+    ]},
+    "recountMember": {"params": {"member": {"doc": "The member id"}}, "steps": [
+      {"aggregate": {
+        "entity": "Member",
+        "id": "{@member}",
+        "set": {"openTaskCount": {"fn": "count", "of": "Task", "via": "assignee", "where": {"state": ["TODO", "IN_PROGRESS", "IN_REVIEW"]}}, "doneTaskCount": {
+          "fn": "count",
+          "of": "Task",
+          "via": "assignee",
+          "where": {"state": ["DONE"]}
+        }}
+      }}
+    ]},
+    "markOverdue": [
+      {"set": {"overdue": true}},
+      {"use": "recountProject", "with": {"project": "$row.project"}},
+      {"if": {"$row.assignee": {"isNull": false}}, "then": [
+        {"notify": {
+          "to": "$row.assignee.user",
+          "title": "{ref} is overdue",
+          "body": "{title} was due {date:dueDate}.",
+          "link": "/app/tasks/{id}"
+        }}
+      ]}
+    ]
+  }
+}

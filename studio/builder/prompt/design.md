@@ -1,0 +1,40 @@
+# Design rubric — premium, never generic
+
+Every app you build must look like a product a design team shipped for this business, not a template. The brief's
+`design` (direction, palette, typeface, density, corners, dark mode) is your starting point; make it specific.
+
+## Set the look once (manifest `frontend.design`, FORMAT.md §4.7)
+- **colors**: background, foreground, card, muted, mutedForeground, primary, primaryForeground, accent, border —
+  and a `dark` set that is designed, not inverted (warm or cool to match; AA contrast for text and the accent).
+- **typography**: a heading face and a body face from the compiler's font list (`tools/modctl/src/app/fonts.ts`)
+  that suit the domain; heading weight/tracking; label case.
+- **shape** (corners, buttons, shadows), **spacing** (compact for data-heavy staff tools, comfortable for
+  customer-facing), **console** (sidebar or topbar; dark or light sidebar), **page** widths.
+- **design.elements** presets for the elements you use most (pageHeader, dataTable, card, emptyState, field, tabs).
+- **design.styles**: named classes (`@panel`, `@grid2`, `@kpi` …) for anything used more than twice.
+
+## Layout patterns
+- **Dashboard**: pageHeader → a row of 3–4 KPIs → two-column panels (a chart or list beside a table). The first
+  screen of a role answers "what needs me now".
+- **List**: pageHeader with the primary action → facets and search → a dense table with status chips → a real
+  empty state.
+- **Record**: header (title, status, key facts) → primary actions → two-column rows of related panels → activity
+  and history full width.
+- **Board / calendar** when the data is a lifecycle or a schedule.
+- **Forms**: narrow, the kit draws fields; one primary button; helpful descriptions.
+- Customer-facing/public pages get photography (`unsplash:<id>`) and generous rhythm; staff tools get density.
+
+## Never
+- The same class string pasted across pages; hand-written markup for something an element does.
+- Default-blue everything; rainbow status colours; more than one accent.
+- Empty screens without guidance; tables without sensible sort; lists of 100 rows on a phone.
+- Placeholder copy, lorem ipsum, "Item 1", fake-looking names.
+
+## Review checklist (when you are shown screenshots)
+For each screen, check and fix in the spec:
+1. Hierarchy: is the page's purpose and primary action obvious within a second?
+2. Density and rhythm: consistent spacing, aligned columns, no cramped or empty-looking panels.
+3. Colour: one accent used for meaning; status colours consistent; dark mode legible and designed.
+4. Type: headings vs body distinct; no orphan words in headings; numbers aligned.
+5. Phone: nothing overflows sideways; tables collapse to essentials; touch targets ≥ 40px.
+6. Content: real-looking data in every panel; empty states read as sentences with a next step.

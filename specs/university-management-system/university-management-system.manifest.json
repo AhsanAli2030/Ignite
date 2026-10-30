@@ -1,0 +1,758 @@
+{
+  "$schema": "../../tools/modctl/schema/app/manifest.v2.schema.json",
+  "version": 2,
+  "app": {"name": "universitymanagementsystem", "title": "Ashcombe University", "description": "Runs a university's students, courses, enrolments and grades in one place.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5102, "apiPort": 5103}},
+  "backend": {
+    "roles": [
+      {"name": "REGISTRAR", "label": "Registrar", "staff": true, "description": "Admits students, sets up courses and terms, approves enrolments"},
+      {"name": "LECTURER", "label": "Lecturer", "staff": true, "description": "Teaches courses, records marks and grades"},
+      {"name": "STUDENT", "label": "Student", "staff": false, "description": "Requests courses, follows timetable and grades"}
+    ],
+    "groups": {"REGISTRY": "REGISTRAR|ADMIN", "STAFF": "REGISTRAR|LECTURER|ADMIN", "EVERYONE": "REGISTRAR|LECTURER|STUDENT|ADMIN"},
+    "scopes": [
+      {"role": "STUDENT", "principal": "Student", "userField": "user", "entities": [{"entity": "Enrolment", "via": "student"}]},
+      {"role": "LECTURER", "principal": "Lecturer", "userField": "user", "entities": [
+        {"entity": "Course", "via": "lecturer"},
+        {"entity": "Enrolment", "via": "lecturer"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "Programme",
+        "label": ["name"],
+        "fields": {"code": "string!unique", "name": "string", "level": {"values": ["UNDERGRADUATE", "POSTGRADUATE"], "default": "UNDERGRADUATE"}, "durationYears": "int=3", "school": "string", "description": "text?", "studentCount": "int=0"},
+        "system": ["studentCount"],
+        "api": {"list": "@EVERYONE", "detail": "@EVERYONE", "create": "@REGISTRY", "update": "@REGISTRY", "delete": "@REGISTRY"},
+        "ui": {"list": ["code", "name", "level", "durationYears", "school", "studentCount"], "form": ["code", "name", "level", "durationYears", "school", "description"], "search": ["code", "name", "school"]},
+        "invariants": [
+          {"test": {"$row.durationYears": {"gte": 1, "lte": 7}}, "message": "A programme lasts between 1 and 7 years"}
+        ]
+      },
+      {
+        "model": "Lecturer",
+        "label": ["fullName"],
+        "fields": {
+          "user": {"relation": "User", "onDelete": "Cascade", "unique": true, "inverse": "lecturer"},
+          "email": "string!unique",
+          "fullName": "string",
+          "department": "string",
+          "jobTitle": "string?",
+          "office": "string?",
+          "inviteCode": "string?",
+          "courseCount": "int=0"
+        },
+        "system": ["user", "email", "inviteCode", "courseCount"],
+        "api": {"list": "@STAFF", "detail": "@STAFF", "update": "@REGISTRY"},
+        "ui": {"list": ["fullName", "jobTitle", "department", "email", "courseCount"], "form": ["fullName", "jobTitle", "department", "office"], "search": ["fullName", "email", "department"]}
+      },
+      {
+        "model": "Student",
+        "label": ["fullName"],
+        "fields": {
+          "user": {"relation": "User", "onDelete": "Cascade", "unique": true, "inverse": "student"},
+          "email": "string!unique",
+          "studentNumber": "string!unique",
+          "fullName": "string",
+          "programme": {"relation": "Programme", "onDelete": "Restrict", "optional": true, "inverse": "students"},
+          "yearOfStudy": "int=1",
+          "dateOfBirth": "date?",
+          "admittedAt": "datetime?",
+          "creditsEnrolled": "int=0",
+          "creditsEarned": "int=0",
+          "averageMark": "int?",
+          "gradedCount": "int=0"
+        },
+        "system": ["user", "email", "admittedAt", "creditsEnrolled", "creditsEarned", "averageMark", "gradedCount"],
+        "api": {"list": "@REGISTRY", "detail": "@REGISTRY", "update": "@REGISTRY"},
+        "ui": {"list": ["studentNumber", "fullName", "programme", "yearOfStudy", "state", "creditsEarned"], "form": ["fullName", "studentNumber", "programme", "yearOfStudy", "dateOfBirth"], "search": [
+          "studentNumber",
+          "fullName",
+          "email"
+        ]},
+        "invariants": [
+          {"test": {"$row.yearOfStudy": {"gte": 1, "lte": 7}}, "message": "Year of study is between 1 and 7"}
+        ]
+      },
+      {
+        "model": "Course",
+        "label": ["code", "title"],
+        "fields": {"code": "string", "title": "string", "credits": "int=15", "lecturer": {"relation": "Lecturer", "onDelete": "Restrict", "inverse": "courses"}, "capacity": "int=40", "term": {"values": ["AUTUMN", "SPRING", "SUMMER"], "default": "AUTUMN"}, "academicYear": "string=2026/27", "schedule": "string?", "room": "string?", "description": "text?", "enrolledCount": "int=0", "requestedCount": "int=0", "toGradeCount": "int=0", "placesLeft": "int=0"},
+        "system": ["enrolledCount", "requestedCount", "toGradeCount", "placesLeft"],
+        "unique": [["code", "academicYear"]],
+        "api": {"list": "@EVERYONE", "detail": "@EVERYONE", "create": "@REGISTRY", "update": "@REGISTRY", "delete": "@REGISTRY"},
+        "ui": {
+          "list": ["code", "title", "term", "lecturer", "enrolledCount", "capacity", "placesLeft", "state"],
+          "form": ["code", "title", "credits", "lecturer", "capacity", "term", "academicYear", "schedule", "room", "description"],
+          "search": ["code", "title"]
+        },
+        "invariants": [
+          {"test": {"$row.capacity": {"gte": 1, "lte": 500}}, "message": "Capacity is between 1 and 500 places"},
+          {"test": {"$row.credits": {"gte": 5, "lte": 60}}, "message": "A course carries between 5 and 60 credits"},
+          {"test": {"$row.capacity": {"gte": "$row.enrolledCount"}}, "message": "Capacity can't go below the number of students already enrolled"}
+        ],
+        "hooks": {"afterWrite": [
+          {"set": {"placesLeft": {"max": [0, {"sub": ["$row.capacity", "$row.enrolledCount"]}]}}},
+          {"update": "Enrolment", "where": {"course": "$row.id"}, "set": {"lecturer": "$row.lecturer"}},
+          {"aggregate": {
+            "entity": "Lecturer",
+            "id": "$row.lecturer",
+            "set": {"courseCount": {"fn": "count", "of": "Course", "via": "lecturer"}}
+          }}
+        ]}
+      },
+      {
+        "model": "Enrolment",
+        "label": ["ref"],
+        "fields": {"ref": "string", "student": {"relation": "Student", "onDelete": "Cascade", "inverse": "enrolments"}, "course": {"relation": "Course", "onDelete": "Restrict", "inverse": "enrolments"}, "lecturer": {"relation": "Lecturer", "onDelete": "Restrict", "inverse": "enrolments"}, "studentNumber": "string", "credits": "int=0", "term": {"values": ["AUTUMN", "SPRING", "SUMMER"], "default": "AUTUMN"}, "academicYear": "string", "schedule": "string?", "room": "string?", "mark": "int?", "grade": {"values": ["A", "B", "C", "D", "F"], "optional": true}, "requestedAt": "datetime=now", "decidedAt": "datetime?", "gradedAt": "datetime?", "decisionNote": "text?"},
+        "system": ["ref", "student", "course", "lecturer", "studentNumber", "credits", "term", "academicYear", "schedule", "room", "mark", "grade", "requestedAt", "decidedAt", "gradedAt", "decisionNote"],
+        "api": {"list": "@EVERYONE", "detail": "@EVERYONE"},
+        "ui": {"list": ["ref", "course", "student", "state", "mark", "grade", "requestedAt"], "search": ["ref", "studentNumber"], "dateField": "requestedAt"}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "default", "font": "inter", "mode": "light", "radius": "lg"},
+    "brand": {"name": "Ashcombe University", "tagline": "Registry, teaching and studies in one place", "logoIcon": "Landmark"},
+    "design": {
+      "colors": {"background": "#F7F8FB", "foreground": "#14213D", "card": "#FFFFFF", "muted": "#EEF1F6", "mutedForeground": "#566079", "primary": "#8E6A1F", "primaryForeground": "#FFFFFF", "accent": "#8E6A1F", "border": "#DCE1EB", "dark": {
+        "background": "#0D1424",
+        "foreground": "#E6E9F0",
+        "card": "#131C31",
+        "muted": "#1A243D",
+        "mutedForeground": "#9AA4BA",
+        "primary": "#D9AE55",
+        "primaryForeground": "#0F172A",
+        "accent": "#D9AE55",
+        "border": "#26314C"
+      }},
+      "typography": {"heading": "libre-baskerville", "body": "inter", "headingWeight": 400, "headingTracking": "normal", "headingCase": "normal", "labels": "normal", "scale": "standard"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "soft"},
+      "spacing": "comfortable",
+      "console": {"nav": "sidebar", "sidebar": "dark"},
+      "page": {"wide": "mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-10 py-8", "narrow": "mx-auto w-full max-w-3xl px-4 sm:px-6 py-10"},
+      "styles": {"panel": "rounded-xl border border-border bg-card p-6", "panelHead": "flex flex-wrap items-baseline justify-between gap-2", "panelTitle": "ds-display text-lg", "muted": "text-sm text-muted-foreground", "tiny": "text-xs text-muted-foreground", "kpis": "grid gap-4 sm:grid-cols-2 lg:grid-cols-4", "split": "grid gap-6 lg:grid-cols-[1.5fr_1fr]", "stack": "grid content-start gap-6", "row": "grid gap-2 border-b border-border py-3 last:border-0", "link": "text-sm font-medium text-primary hover:underline", "code": "font-mono text-xs text-muted-foreground", "authShell": "grid min-h-svh lg:grid-cols-[1.1fr_1fr]", "authPhoto": "relative hidden overflow-hidden bg-[#14213D] lg:block", "authCopy": "absolute inset-x-12 bottom-12 grid gap-4 text-white", "authPane": "grid content-center justify-items-center px-6 py-12", "authCol": "grid w-full max-w-sm gap-6", "btnPrimary": "inline-flex h-11 items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90", "btnSmall": "inline-flex h-10 items-center justify-center rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"},
+      "elements": {"pageHeader": {"parts": {"eyebrow": "text-primary", "title": "text-3xl"}}, "dataTable": {"variant": "lined"}, "card": {"variant": "stacked"}, "emptyState": {"variant": "dashed"}, "tabs": {"variant": "underline"}, "meter": {"size": "sm"}, "facts": {"variant": "tiles"}}
+    },
+    "auth": {
+      "signInPage": "login",
+      "registerPage": "join",
+      "landing": {"REGISTRAR": "enrolment-queue", "ADMIN": "enrolment-queue", "LECTURER": "my-courses", "STUDENT": "my-studies", "*": "inbox"},
+      "demoAccounts": [
+        {"label": "Registrar · Margaret Okafor", "email": "margaret.okafor@ashcombe.dev", "password": "ashcombe123", "icon": "ClipboardCheck", "description": "Clears the Autumn enrolment queue, admits students, runs the course catalogue"},
+        {"label": "Lecturer · Dr Tomás Reyes", "email": "tomas.reyes@ashcombe.dev", "password": "ashcombe123", "icon": "Presentation", "description": "Teaches CS204 Databases and has marks still to enter"},
+        {"label": "Student · Aisha Rahman", "email": "aisha.rahman@student.ashcombe.dev", "password": "ashcombe123", "icon": "GraduationCap", "description": "Second-year Computer Science, waiting on a CS204 place"},
+        {"label": "Student · Liam Chen", "email": "liam.chen@student.ashcombe.dev", "password": "ashcombe123", "icon": "BookOpen", "description": "First-year Business Management, three courses this term"}
+      ]
+    },
+    "surfaces": {"site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "login"}, "desk": {
+      "layout": "console",
+      "access": "@EVERYONE",
+      "basePath": "/desk",
+      "home": "inbox",
+      "menu": "desk"
+    }},
+    "navbar": {"notifications": {"roles": "@EVERYONE", "page": "inbox"}, "account": {
+      "signedOut": [{"label": "Sign in", "page": "login", "icon": "LogIn"}],
+      "byRole": {
+        "REGISTRAR": [
+          {"label": "Enrolment requests", "page": "enrolment-queue", "icon": "ClipboardCheck"},
+          {"label": "Inbox", "page": "inbox", "icon": "Bell"}
+        ],
+        "ADMIN": [
+          {"label": "Enrolment requests", "page": "enrolment-queue", "icon": "ClipboardCheck"},
+          {"label": "Inbox", "page": "inbox", "icon": "Bell"}
+        ],
+        "LECTURER": [
+          {"label": "My courses", "page": "my-courses", "icon": "Presentation"},
+          {"label": "Inbox", "page": "inbox", "icon": "Bell"}
+        ],
+        "STUDENT": [
+          {"label": "My studies", "page": "my-studies", "icon": "GraduationCap"},
+          {"label": "Inbox", "page": "inbox", "icon": "Bell"}
+        ]
+      }
+    }},
+    "menus": {"desk": [
+      {"label": "Registry", "items": [
+        {"label": "Enrolment requests", "page": "enrolment-queue", "icon": "ClipboardCheck", "roles": "@REGISTRY", "badge": {"entity": "Enrolment", "states": ["REQUESTED"]}},
+        {"label": "Enrolments", "page": "enrolments", "icon": "ClipboardList", "roles": "@REGISTRY"},
+        {"label": "Courses", "page": "courses", "icon": "BookOpen", "roles": "@REGISTRY"},
+        {"label": "Students", "page": "students", "icon": "GraduationCap", "roles": "@REGISTRY", "badge": {"entity": "Student", "states": ["PENDING"]}},
+        {"label": "Programmes", "page": "programmes", "icon": "Library", "roles": "@REGISTRY"},
+        {"label": "Lecturers", "page": "lecturers", "icon": "Presentation", "roles": "@REGISTRY"}
+      ]},
+      {"label": "Teaching", "items": [
+        {"label": "My courses", "page": "my-courses", "icon": "Presentation", "roles": "LECTURER"},
+        {"label": "My students", "page": "enrolments", "icon": "UsersRound", "roles": "LECTURER", "badge": {"entity": "Enrolment", "states": ["APPROVED"]}}
+      ]},
+      {"label": "Studies", "items": [
+        {"label": "My studies", "page": "my-studies", "icon": "GraduationCap", "roles": "STUDENT"},
+        {"label": "Course catalogue", "page": "courses", "icon": "BookOpen", "roles": "STUDENT"}
+      ]},
+      {"label": "Updates", "items": [{"label": "Inbox", "page": "inbox", "icon": "Bell", "badge": "unread"}]}
+    ]},
+    "views": {
+      "catalogue": {"params": {"term": {}}, "children": [
+        {
+          "el": "each",
+          "source": {"entity": "Course", "filter": {"state": ["OPEN", "CLOSED"], "where": {"term": "{@term}"}}, "sort": "code:asc", "limit": 40},
+          "as": "c",
+          "class": "grid gap-4 pt-4 md:grid-cols-2 xl:grid-cols-3",
+          "children": [
+            {"el": "card", "title": "{$c.code} · {$c.title}", "subtitle": "{$c.lecturer}", "meta": "{plural:$c.credits|# credit|# credits} · {$c.academicYear}", "status": "$c.state", "audience": "customer", "children": [
+              {"el": "div", "class": "grid gap-3", "children": [
+                {"el": "meter", "value": "$c.enrolledCount", "max": "$c.capacity", "label": "{plural:$c.placesLeft|# place left|# places left}", "format": "hidden", "tone": "auto"},
+                {"el": "div", "class": "flex flex-wrap items-center justify-between gap-2", "children": [
+                  {"el": "a", "to": {"page": "course", "params": {"id": "$c.id"}}, "class": "@link", "text": "Course details"},
+                  {"el": "button", "action": {"procedure": "requestEnrolment", "record": "$c"}, "class": "@btnSmall", "pendingText": "Sending…", "text": "Request a place"}
+                ]}
+              ]}
+            ]}
+          ],
+          "empty": [
+            {"el": "emptyState", "icon": "BookOpen", "title": "Nothing open this term yet", "text": "Courses appear here once the registry opens them for enrolment. Check another term above."}
+          ]
+        }
+      ]},
+      "authPhoto": {"params": {"img": {}, "line": {}}, "children": [
+        {"el": "div", "class": "@authPhoto", "children": [
+          {"el": "img", "src": "unsplash:{@img}", "alt": "", "class": "absolute inset-0 size-full object-cover opacity-45", "width": 900},
+          {"el": "div", "class": "absolute inset-0 bg-gradient-to-t from-[#14213D] via-[#14213D]/40 to-transparent"},
+          {"el": "div", "class": "@authCopy", "children": [
+            {"el": "p", "class": "flex items-center gap-2 text-sm font-medium tracking-wide text-[#E3C07A]", "children": [{"el": "icon", "icon": "Landmark", "class": "size-5"}, "Ashcombe University"]},
+            {"el": "p", "class": "ds-display max-w-md text-3xl leading-snug", "text": "{@line}"},
+            {"el": "p", "class": "max-w-md text-sm text-white/75", "text": "Admissions, courses, enrolments and grades — one calm record for registry, teaching staff and students."}
+          ]}
+        ]}
+      ]}
+    },
+    "pages": [
+      {"id": "login", "surface": "site", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "@authShell", "children": [
+          {"el": "use", "view": "authPhoto", "with": {
+            "img": "1541339907198-e08756dedf3f",
+            "line": "A quieter way to run the academic year."
+          }},
+          {"el": "div", "class": "@authPane", "children": [
+            {"el": "div", "class": "@authCol", "children": [
+              {"el": "div", "class": "grid gap-2", "children": [
+                {"el": "p", "class": "ds-eyebrow", "text": "Ashcombe University"},
+                {"el": "h1", "class": "ds-display text-3xl", "text": "Sign in"},
+                {"el": "p", "class": "@muted", "text": "Registry, teaching staff and students use the same front door."}
+              ]},
+              {"el": "form", "action": {"auth": "signIn"}, "class": "grid gap-3", "children": [
+                {"el": "field", "name": "email", "label": "University email"},
+                {"el": "field", "name": "password", "label": "Password"},
+                {"el": "error", "class": "text-sm text-red-600 dark:text-red-400"},
+                {"el": "button", "action": "submit", "class": "@btnPrimary", "pendingText": "Signing in…", "text": "Sign in"}
+              ]},
+              {"el": "div", "class": "grid gap-2", "children": [
+                {"el": "p", "class": "@tiny uppercase tracking-wide", "text": "Demo accounts"},
+                {"el": "each", "source": "$auth.demoAccounts", "as": "d", "class": "grid gap-2", "children": [
+                  {"el": "button", "action": {"signInAs": "$d"}, "class": "grid min-h-11 gap-0.5 rounded-lg border border-border bg-card px-3 py-2 text-start transition-colors hover:border-primary/60", "children": [
+                    {"el": "span", "class": "text-sm font-medium", "text": "{$d.label}"},
+                    {"el": "span", "class": "@tiny", "text": "{$d.description}"}
+                  ]}
+                ]}
+              ]},
+              {"el": "div", "class": "grid gap-1", "children": [
+                {"el": "p", "class": "@muted", "children": [
+                  "Starting your studies? ",
+                  {"el": "a", "to": "join", "class": "@link", "text": "Create your student account"}
+                ]},
+                {"el": "p", "class": "@muted", "children": [
+                  "Teaching staff: ",
+                  {"el": "a", "to": "staff-join", "class": "@link", "text": "set up your lecturer account"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "join", "surface": "site", "path": "/join", "title": "Create your student account", "layout": "auth", "view": [
+        {"el": "div", "class": "@authShell", "children": [
+          {"el": "use", "view": "authPhoto", "with": {
+            "img": "1523050854058-8df90110c9f1",
+            "line": "Your place at Ashcombe starts here."
+          }},
+          {"el": "div", "class": "@authPane", "children": [
+            {"el": "div", "class": "@authCol", "children": [
+              {"el": "div", "class": "grid gap-2", "children": [
+                {"el": "p", "class": "ds-eyebrow", "text": "New students"},
+                {"el": "h1", "class": "ds-display text-3xl", "text": "Create your student account"},
+                {"el": "p", "class": "@muted", "text": "Use the student number from your offer letter. The registry confirms your admission and programme, usually within a working day."}
+              ]},
+              {"el": "form", "action": {"auth": "register", "registration": "studentSignup"}, "onDone": {"to": "my-studies", "toast": "Account created. The registry will confirm your admission."}, "class": "grid gap-3", "children": [
+                {"el": "field", "name": "fullName", "label": "Full name", "autoComplete": "name"},
+                {"el": "field", "name": "studentNumber", "label": "Student number", "hint": "On your offer letter, e.g. S2610021"},
+                {"el": "field", "name": "email", "label": "Email"},
+                {"el": "field", "name": "password", "label": "Password", "hint": "8 characters or more"},
+                {"el": "field", "name": "dateOfBirth", "label": "Date of birth"},
+                {"el": "error", "class": "text-sm text-red-600 dark:text-red-400"},
+                {"el": "button", "action": "submit", "class": "@btnPrimary", "pendingText": "Creating your account…", "text": "Create account"}
+              ]},
+              {"el": "p", "class": "@muted", "children": [
+                "Already have an account? ",
+                {"el": "a", "to": "login", "class": "@link", "text": "Sign in"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "staff-join", "surface": "site", "path": "/staff/join", "title": "Set up your lecturer account", "layout": "auth", "view": [
+        {"el": "div", "class": "@authShell", "children": [
+          {"el": "use", "view": "authPhoto", "with": {
+            "img": "1481627834876-b7833e8f5570",
+            "line": "Teach, mark and grade without the paperwork."
+          }},
+          {"el": "div", "class": "@authPane", "children": [
+            {"el": "div", "class": "@authCol", "children": [
+              {"el": "div", "class": "grid gap-2", "children": [
+                {"el": "p", "class": "ds-eyebrow", "text": "Teaching staff"},
+                {"el": "h1", "class": "ds-display text-3xl", "text": "Set up your lecturer account"},
+                {"el": "p", "class": "@muted", "text": "You need the staff code the registry sent with your contract."}
+              ]},
+              {"el": "form", "action": {"auth": "register", "registration": "lecturerSignup"}, "onDone": {"to": "my-courses", "toast": "Welcome to Ashcombe."}, "class": "grid gap-3", "children": [
+                {"el": "field", "name": "fullName", "label": "Full name", "autoComplete": "name"},
+                {"el": "field", "name": "email", "label": "University email"},
+                {"el": "field", "name": "password", "label": "Password", "hint": "8 characters or more"},
+                {"el": "field", "name": "department", "label": "Department"},
+                {"el": "field", "name": "jobTitle", "label": "Job title", "placeholder": "Senior Lecturer"},
+                {"el": "field", "name": "inviteCode", "label": "Staff code"},
+                {"el": "error", "class": "text-sm text-red-600 dark:text-red-400"},
+                {"el": "button", "action": "submit", "class": "@btnPrimary", "pendingText": "Setting up…", "text": "Create account"}
+              ]},
+              {"el": "p", "class": "@muted", "children": [
+                "Already set up? ",
+                {"el": "a", "to": "login", "class": "@link", "text": "Sign in"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "inbox", "surface": "desk", "path": "/desk", "title": "Inbox", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Updates", "title": "Inbox", "lead": "Decisions, new requests and grades, newest first."},
+        {"el": "block", "block": {"type": "notifications", "limit": 30}}
+      ]},
+      {"id": "enrolment-queue", "surface": "desk", "path": "/desk/requests", "title": "Enrolment requests", "roles": "@REGISTRY", "layout": "wide", "class": "grid gap-6", "view": [
+        {"el": "pageHeader", "roles": "@REGISTRY", "eyebrow": "Registry · {weekday:$now}", "title": "Enrolment requests", "lead": "Approve or reject each request. A course can't take more students than its capacity.", "actions": [
+          {"label": "All enrolments", "to": "enrolments", "icon": "ClipboardList", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "@kpis", "roles": "@REGISTRY", "children": [
+          {"el": "block", "block": {
+            "type": "kpi",
+            "entity": "Enrolment",
+            "metric": "total",
+            "filter": {"state": ["REQUESTED"]},
+            "title": "Requests waiting",
+            "icon": "Hourglass"
+          }},
+          {"el": "block", "block": {
+            "type": "kpi",
+            "entity": "Course",
+            "metric": "total",
+            "filter": {"state": ["OPEN"]},
+            "title": "Courses open",
+            "icon": "LockOpen"
+          }},
+          {"el": "block", "block": {
+            "type": "kpi",
+            "entity": "Course",
+            "metric": "sum.placesLeft",
+            "filter": {"state": ["OPEN"]},
+            "title": "Places left on open courses",
+            "icon": "Armchair"
+          }},
+          {"el": "block", "block": {
+            "type": "kpi",
+            "entity": "Student",
+            "metric": "total",
+            "filter": {"state": ["PENDING"]},
+            "title": "Awaiting admission",
+            "icon": "UserPlus",
+            "link": "students"
+          }}
+        ]},
+        {"el": "div", "class": "@split", "roles": "@REGISTRY", "children": [
+          {"el": "block", "block": {
+            "type": "queue",
+            "title": "Waiting for a decision",
+            "entity": "Enrolment",
+            "filter": {"state": ["REQUESTED"]},
+            "titleField": "student",
+            "fields": ["course", "studentNumber", "requestedAt"],
+            "actions": ["approve", "reject"],
+            "rowLink": {"page": "enrolment"},
+            "limit": 25,
+            "empty": "No requests waiting. New requests appear here the moment a student asks for a place."
+          }},
+          {"el": "section", "class": "@panel grid content-start gap-2", "children": [
+            {"el": "div", "class": "@panelHead", "children": [
+              {"el": "h2", "class": "@panelTitle", "text": "Course fill"},
+              {"el": "a", "to": "courses", "class": "@link", "text": "All courses"}
+            ]},
+            {"el": "p", "class": "@tiny", "text": "Courses taking students, fullest first."},
+            {
+              "el": "each",
+              "source": {"entity": "Course", "filter": {"state": ["OPEN", "CLOSED"]}, "sort": "placesLeft:asc", "limit": 8},
+              "as": "c",
+              "class": "grid",
+              "children": [
+                {"el": "div", "class": "@row", "children": [
+                  {"el": "div", "class": "flex items-center justify-between gap-3", "children": [
+                    {"el": "a", "to": {"page": "course", "params": {"id": "$c.id"}}, "class": "min-w-0 truncate text-sm font-medium hover:text-primary", "text": "{$c.code} · {$c.title}"},
+                    {"el": "div", "class": "shrink-0", "children": [{"el": "status", "value": "$c.state", "variant": "dot", "size": "sm"}]}
+                  ]},
+                  {"el": "meter", "value": "$c.enrolledCount", "max": "$c.capacity", "label": "{$c.enrolledCount} of {$c.capacity} places", "hint": "{plural:$c.requestedCount|# request waiting|# requests waiting}", "format": "hidden", "tone": "auto"}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "BookOpen", "title": "No courses are taking students", "text": "Open a draft course to start enrolment.", "action": {"label": "Go to courses", "to": "courses"}}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "enrolments", "surface": "desk", "path": "/desk/enrolments", "title": "Enrolments", "roles": "@REGISTRY|LECTURER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Records", "title": "Enrolments", "lead": "Every place on every course, with its mark and grade. Lecturers see the students on their own courses."},
+        {"el": "block", "roles": "@REGISTRY|LECTURER", "block": {
+          "type": "table",
+          "entity": "Enrolment",
+          "columns": ["ref", "course", "student", "state", "mark", "grade", "requestedAt"],
+          "tabs": [
+            {"label": "All"},
+            {"label": "Requested", "state": ["REQUESTED"]},
+            {"label": "Approved", "state": ["APPROVED"]},
+            {"label": "Graded", "state": ["GRADED"]},
+            {"label": "Withdrawn", "state": ["WITHDRAWN"]},
+            {"label": "Rejected", "state": ["REJECTED"]}
+          ],
+          "search": true,
+          "facets": ["grade", "term"],
+          "sort": "requestedAt:desc",
+          "pageSize": 25,
+          "rowLink": {"page": "enrolment"},
+          "rowActions": {"transitions": true},
+          "empty": "No enrolments match. Try another tab or clear the search."
+        }}
+      ]},
+      {"id": "enrolment", "surface": "desk", "path": "/desk/enrolments/[id]", "title": "Enrolment {$page.e.ref}", "load": {"e": {"entity": "Enrolment", "by": {"id": "$param.id"}}}, "header": {"eyebrow": "Enrolment", "breadcrumbs": true}, "content": [
+        {
+          "type": "record",
+          "record": "e",
+          "header": {"title": "course", "subtitle": "student", "state": true, "facts": ["mark", "grade", "credits", "requestedAt"]},
+          "sections": [
+            {"title": "Student and course", "icon": "GraduationCap", "fields": ["student", "studentNumber", "course", "term", "academicYear"]},
+            {"title": "Timetable", "icon": "CalendarClock", "fields": ["schedule", "room"]},
+            {"title": "Decision", "icon": "ClipboardCheck", "fields": ["decidedAt", "decisionNote", "gradedAt"]}
+          ],
+          "span": 8
+        },
+        {"type": "workflowActions", "record": "e", "workflow": "enrolment", "title": "Next step", "span": 4},
+        {"type": "timeline", "record": "e", "workflow": "enrolment", "title": "History", "showNotes": true}
+      ]},
+      {"id": "students", "surface": "desk", "path": "/desk/students", "title": "Students", "roles": "@REGISTRY", "layout": "wide", "view": [
+        {"el": "pageHeader", "roles": "@REGISTRY", "eyebrow": "Registry", "title": "Students", "lead": "Students create their own account with the number on their offer letter. Admit them here to link their programme.", "actions": [
+          {"label": "Programmes", "to": "programmes", "icon": "Library", "variant": "outline"}
+        ]},
+        {"el": "block", "roles": "@REGISTRY", "block": {
+          "type": "table",
+          "entity": "Student",
+          "columns": ["studentNumber", "fullName", "programme", "yearOfStudy", "state", "creditsEarned"],
+          "tabs": [
+            {"label": "All"},
+            {"label": "Awaiting admission", "state": ["PENDING"]},
+            {"label": "Admitted", "state": ["ADMITTED"]},
+            {"label": "Suspended", "state": ["SUSPENDED"]},
+            {"label": "Declined", "state": ["DECLINED"]}
+          ],
+          "search": true,
+          "facets": ["programme"],
+          "sort": "studentNumber:asc",
+          "pageSize": 25,
+          "rowLink": {"page": "student"},
+          "rowActions": {"transitions": true},
+          "empty": "No students match. New accounts appear under Awaiting admission."
+        }}
+      ]},
+      {"id": "student", "surface": "desk", "path": "/desk/students/[id]", "title": "{$page.s.fullName}", "roles": "@REGISTRY", "load": {"s": {"entity": "Student", "by": {"id": "$param.id"}}}, "header": {"eyebrow": "Student", "breadcrumbs": true}, "content": [
+        {
+          "type": "record",
+          "roles": "@REGISTRY",
+          "record": "s",
+          "header": {"title": "fullName", "subtitle": "studentNumber", "state": true, "facts": ["yearOfStudy", "creditsEnrolled", "creditsEarned", "averageMark"]},
+          "sections": [
+            {"title": "Studies", "icon": "GraduationCap", "fields": ["programme", "yearOfStudy", "admittedAt", "gradedCount"]},
+            {"title": "Contact", "icon": "Mail", "fields": ["email", "dateOfBirth"]}
+          ],
+          "edit": true,
+          "span": 8
+        },
+        {"type": "workflowActions", "roles": "@REGISTRY", "record": "s", "workflow": "studentRecord", "title": "Admission", "span": 4},
+        {"type": "related", "roles": "@REGISTRY", "record": "s", "entity": "Enrolment", "via": "student", "title": "Enrolments", "columns": ["course", "term", "academicYear", "state", "mark", "grade"], "rowLink": {"page": "enrolment"}, "empty": "No enrolments yet. Add the student from a course page."},
+        {"type": "timeline", "roles": "@REGISTRY", "record": "s", "workflow": "studentRecord", "title": "Admission history", "showNotes": true}
+      ]},
+      {"id": "programmes", "surface": "desk", "path": "/desk/programmes", "title": "Programmes", "roles": "@REGISTRY", "layout": "wide", "view": [
+        {"el": "pageHeader", "roles": "@REGISTRY", "eyebrow": "Registry", "title": "Programmes", "lead": "Degree programmes students are admitted to. Use “Admit a student” to admit by student number."},
+        {"el": "block", "roles": "@REGISTRY", "block": {
+          "type": "crud",
+          "entity": "Programme",
+          "columns": ["code", "name", "level", "durationYears", "school", "studentCount"],
+          "search": true,
+          "facets": ["level"],
+          "sort": "code:asc",
+          "create": true,
+          "edit": true,
+          "remove": true,
+          "rowActions": {"procedures": ["admitStudent"]}
+        }}
+      ]},
+      {"id": "courses", "surface": "desk", "path": "/desk/courses", "title": "Courses", "roles": "@REGISTRY|STUDENT", "layout": "wide", "class": "grid gap-6", "view": [
+        {"el": "pageHeader", "roles": "@REGISTRY", "eyebrow": "Registry", "title": "Courses", "lead": "Set up each term's courses, open them for enrolment, close them when teaching starts."},
+        {"el": "block", "roles": "@REGISTRY", "block": {
+          "type": "crud",
+          "entity": "Course",
+          "columns": ["code", "title", "term", "academicYear", "lecturer", "enrolledCount", "capacity", "placesLeft", "state"],
+          "tabs": [
+            {"label": "All"},
+            {"label": "Draft", "state": ["DRAFT"]},
+            {"label": "Open", "state": ["OPEN"]},
+            {"label": "Closed", "state": ["CLOSED"]},
+            {"label": "Completed", "state": ["COMPLETED"]}
+          ],
+          "search": true,
+          "facets": ["term", "lecturer"],
+          "sort": "code:asc",
+          "create": true,
+          "edit": true,
+          "rowLink": {"page": "course"},
+          "rowActions": {"transitions": true}
+        }},
+        {"el": "pageHeader", "roles": "STUDENT", "eyebrow": "Course catalogue", "title": "Choose your courses", "lead": "Request a place on any course that is open. The registry confirms places in the order requests arrive."},
+        {"el": "tabs", "roles": "STUDENT", "param": "term", "tabs": [
+          {"id": "autumn", "label": "Autumn", "icon": "Leaf", "children": [{"el": "use", "view": "catalogue", "with": {"term": "AUTUMN"}}]},
+          {"id": "spring", "label": "Spring", "icon": "Sprout", "children": [{"el": "use", "view": "catalogue", "with": {"term": "SPRING"}}]},
+          {"id": "summer", "label": "Summer", "icon": "Sun", "children": [{"el": "use", "view": "catalogue", "with": {"term": "SUMMER"}}]}
+        ]}
+      ]},
+      {"id": "course", "surface": "desk", "path": "/desk/courses/[id]", "title": "{$page.c.code} {$page.c.title}", "load": {"c": {"entity": "Course", "by": {"id": "$param.id"}}}, "header": {"eyebrow": "Course", "breadcrumbs": true}, "content": [
+        {
+          "type": "record",
+          "roles": "@REGISTRY",
+          "record": "c",
+          "header": {"title": "title", "subtitle": "code", "state": true, "facts": ["credits", "enrolledCount", "capacity", "placesLeft"]},
+          "sections": [
+            {"title": "Teaching", "icon": "Presentation", "fields": ["lecturer", "term", "academicYear", "schedule", "room"]},
+            {"title": "Enrolment", "icon": "ClipboardList", "fields": ["requestedCount", "toGradeCount"]},
+            {"title": "About", "icon": "BookOpen", "fields": ["description"]}
+          ],
+          "edit": true,
+          "span": 8
+        },
+        {
+          "type": "record",
+          "roles": "LECTURER|STUDENT",
+          "record": "c",
+          "header": {"title": "title", "subtitle": "code", "state": true, "facts": ["credits", "enrolledCount", "capacity", "placesLeft"]},
+          "sections": [
+            {"title": "Teaching", "icon": "Presentation", "fields": ["lecturer", "term", "academicYear", "schedule", "room"]},
+            {"title": "About", "icon": "BookOpen", "fields": ["description"]}
+          ],
+          "span": 8
+        },
+        {"type": "workflowActions", "record": "c", "workflow": "course", "procedures": ["requestEnrolment", "addStudent", "recordMark"], "title": "Actions", "span": 4},
+        {"type": "related", "roles": "@REGISTRY|LECTURER", "record": "c", "entity": "Enrolment", "via": "course", "title": "Students on this course", "columns": ["student", "studentNumber", "state", "mark", "grade"], "rowLink": {"page": "enrolment"}, "rowActions": {"transitions": true}, "empty": "No students yet. Requests appear here as students ask for a place."},
+        {"type": "related", "roles": "STUDENT", "record": "c", "entity": "Enrolment", "via": "course", "title": "Your enrolment", "columns": ["state", "requestedAt", "mark", "grade"], "rowLink": {"page": "enrolment"}, "empty": "You haven't asked for a place on this course."},
+        {"type": "timeline", "roles": "@REGISTRY|LECTURER", "record": "c", "workflow": "course", "title": "Course history"}
+      ]},
+      {"id": "lecturers", "surface": "desk", "path": "/desk/lecturers", "title": "Lecturers", "roles": "@REGISTRY", "layout": "wide", "view": [
+        {"el": "pageHeader", "roles": "@REGISTRY", "eyebrow": "Registry", "title": "Lecturers", "lead": "Teaching staff set up their own account with the staff code. Keep departments and titles current here."},
+        {"el": "block", "roles": "@REGISTRY", "block": {
+          "type": "crud",
+          "entity": "Lecturer",
+          "columns": ["fullName", "jobTitle", "department", "email", "courseCount"],
+          "search": true,
+          "sort": "fullName:asc",
+          "edit": true
+        }}
+      ]},
+      {"id": "my-courses", "surface": "desk", "path": "/desk/teaching", "title": "My courses", "roles": "LECTURER", "layout": "wide", "class": "grid gap-6", "load": {"me": {"principal": "Lecturer"}}, "view": [
+        {"el": "pageHeader", "roles": "LECTURER", "eyebrow": "{$page.me.department}", "title": "My courses", "lead": "What you teach this year, who is on each course and the marks still to enter.", "actions": [
+          {"label": "My students", "to": "enrolments", "icon": "UsersRound", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "@kpis", "roles": "LECTURER", "children": [
+          {"el": "block", "block": {
+            "type": "kpi",
+            "entity": "Course",
+            "metric": "total",
+            "title": "Courses",
+            "icon": "BookOpen"
+          }},
+          {"el": "block", "block": {
+            "type": "kpi",
+            "entity": "Enrolment",
+            "metric": "total",
+            "filter": {"state": ["APPROVED"]},
+            "title": "Marks to enter",
+            "icon": "NotebookPen"
+          }},
+          {"el": "block", "block": {
+            "type": "kpi",
+            "entity": "Enrolment",
+            "metric": "total",
+            "filter": {"state": ["GRADED"]},
+            "title": "Grades recorded",
+            "icon": "Award"
+          }},
+          {"el": "block", "block": {
+            "type": "kpi",
+            "entity": "Enrolment",
+            "metric": "total",
+            "filter": {"state": ["REQUESTED"]},
+            "title": "Requests pending",
+            "icon": "Hourglass"
+          }}
+        ]},
+        {"el": "div", "class": "@split", "roles": "LECTURER", "children": [
+          {"el": "section", "class": "@stack", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Courses I teach"},
+            {
+              "el": "each",
+              "source": {"entity": "Course", "sort": "code:asc", "limit": 20},
+              "as": "c",
+              "class": "grid gap-4 md:grid-cols-2",
+              "children": [
+                {"el": "card", "title": "{$c.code} · {$c.title}", "subtitle": "{$c.term} {$c.academicYear}", "meta": "{$c.schedule}", "status": "$c.state", "to": {"page": "course", "params": {"id": "$c.id"}}, "children": [
+                  {"el": "meter", "value": "$c.enrolledCount", "max": "$c.capacity", "label": "{$c.enrolledCount} of {$c.capacity} places", "hint": "{plural:$c.toGradeCount|# mark to enter|# marks to enter}", "format": "hidden", "tone": "primary"}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "BookOpen", "title": "No courses assigned yet", "text": "The registry assigns courses to lecturers. They appear here once they're set up."}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "@panel grid content-start gap-3", "children": [
+            {"el": "div", "class": "@panelHead", "children": [
+              {"el": "h2", "class": "@panelTitle", "text": "Marks to enter"},
+              {"el": "a", "to": "enrolments", "class": "@link", "text": "All students"}
+            ]},
+            {"el": "p", "class": "@tiny", "text": "Approved students without a grade. Open one to record the mark — the grade follows from it."},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Enrolment", "filter": {"state": ["APPROVED"]}, "sort": "studentNumber:asc", "limit": 50},
+              "as": "e",
+              "columns": [
+                {"label": "Student", "value": "{$e.student}"},
+                {"label": "Number", "value": "{$e.studentNumber}", "hide": "sm"},
+                {"label": "Course", "value": "{$e.course}"}
+              ],
+              "to": {"page": "enrolment", "params": {"id": "$e.id"}},
+              "caption": "Marks to enter",
+              "empty": "Every approved student has a grade. Nothing to enter."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "my-studies", "surface": "desk", "path": "/desk/studies", "title": "My studies", "roles": "STUDENT", "layout": "wide", "class": "grid gap-6", "load": {"me": {"principal": "Student"}}, "view": [
+        {"el": "pageHeader", "roles": "STUDENT", "eyebrow": "{$page.me.studentNumber}", "title": "Hello, *{$page.me.fullName}*", "lead": "Your courses this term, your timetable and the grades you've earned.", "actions": [{"label": "Course catalogue", "to": "courses", "icon": "BookOpen"}]},
+        {"el": "div", "roles": "STUDENT", "when": {"$page.me.state": "PENDING"}, "children": [
+          {"el": "emptyState", "variant": "card", "icon": "Hourglass", "title": "Your admission is being confirmed", "text": "The registry checks your student number against your offer and links your programme. You can request courses as soon as that's done."}
+        ]},
+        {"el": "div", "roles": "STUDENT", "children": [
+          {"el": "facts", "record": "$page.me", "fields": ["programme", "yearOfStudy", "creditsEnrolled", "creditsEarned", "averageMark"]}
+        ]},
+        {"el": "div", "class": "@split", "roles": "STUDENT", "children": [
+          {"el": "section", "class": "@panel grid content-start gap-3", "children": [
+            {"el": "div", "class": "@panelHead", "children": [
+              {"el": "h2", "class": "@panelTitle", "text": "My timetable"},
+              {"el": "p", "class": "@tiny", "text": "Courses with a confirmed place"}
+            ]},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Enrolment", "filter": {"state": ["APPROVED"]}, "sort": "requestedAt:asc", "limit": 20},
+              "as": "e",
+              "columns": [
+                {"label": "Course", "value": "{$e.course}"},
+                {"label": "When", "value": "{$e.schedule}", "hide": "sm"},
+                {"label": "Room", "value": "{$e.room}", "hide": "md"},
+                {"label": "Credits", "value": "{$e.credits}", "align": "end"}
+              ],
+              "to": {"page": "enrolment", "params": {"id": "$e.id"}},
+              "caption": "My timetable",
+              "empty": "No confirmed places yet. Request courses from the catalogue."
+            }
+          ]},
+          {"el": "section", "class": "@panel grid content-start gap-3", "children": [
+            {"el": "div", "class": "@panelHead", "children": [
+              {"el": "h2", "class": "@panelTitle", "text": "Requests"},
+              {"el": "a", "to": "courses", "class": "@link", "text": "Request a course"}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "Enrolment", "filter": {"state": ["REQUESTED", "REJECTED", "WITHDRAWN"]}, "sort": "requestedAt:desc", "limit": 10},
+              "as": "r",
+              "class": "grid",
+              "children": [
+                {"el": "div", "class": "@row", "children": [
+                  {"el": "div", "class": "flex items-center justify-between gap-3", "children": [
+                    {"el": "a", "to": {"page": "enrolment", "params": {"id": "$r.id"}}, "class": "min-w-0 truncate text-sm font-medium hover:text-primary", "text": "{$r.course}"},
+                    {"el": "div", "class": "shrink-0", "children": [{"el": "status", "value": "$r.state", "audience": "customer", "size": "sm"}]}
+                  ]},
+                  {"el": "p", "class": "@tiny", "text": "Asked {relative:$r.requestedAt}"}
+                ]}
+              ],
+              "empty": [
+                {"el": "p", "class": "@muted py-2", "text": "No open requests. Browse the catalogue to ask for a place."}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "@panel grid content-start gap-3", "roles": "STUDENT", "children": [
+          {"el": "div", "class": "@panelHead", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Grades"},
+            {"el": "p", "class": "@tiny", "text": "Final once a course is completed"}
+          ]},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Enrolment", "filter": {"state": ["GRADED"]}, "sort": "gradedAt:desc", "limit": 30},
+            "as": "g",
+            "columns": [
+              {"label": "Course", "value": "{$g.course}"},
+              {"label": "Term", "value": "{$g.term} {$g.academicYear}", "hide": "sm"},
+              {"label": "Credits", "value": "{$g.credits}", "align": "end", "hide": "sm"},
+              {"label": "Mark", "value": "{$g.mark}%", "align": "end"},
+              {"label": "Grade", "value": "{$g.grade}", "align": "end"}
+            ],
+            "to": {"page": "enrolment", "params": {"id": "$g.id"}},
+            "caption": "Grades",
+            "empty": "No grades yet. They appear here as your lecturers record them."
+          }
+        ]}
+      ]}
+    ],
+    "labels": {
+      "entities": {"Programme": {"name": "Programme", "plural": "Programmes", "icon": "Library"}, "Lecturer": {"name": "Lecturer", "plural": "Lecturers", "icon": "Presentation"}, "Student": {"name": "Student", "plural": "Students", "icon": "GraduationCap"}, "Course": {"name": "Course", "plural": "Courses", "icon": "BookOpen"}, "Enrolment": {"name": "Enrolment", "plural": "Enrolments", "icon": "ClipboardList"}},
+      "states": {
+        "enrolment": {"REQUESTED": {"text": "Requested", "tone": "warning", "icon": "Hourglass", "customerText": "Waiting for the registry"}, "APPROVED": {"text": "Approved", "tone": "success", "icon": "CircleCheck", "customerText": "Place confirmed"}, "REJECTED": {"text": "Rejected", "tone": "danger", "icon": "CircleX", "customerText": "Not approved"}, "WITHDRAWN": {"text": "Withdrawn", "tone": "muted", "icon": "Undo2", "customerText": "Withdrawn"}, "GRADED": {
+          "text": "Graded",
+          "tone": "primary",
+          "icon": "Award",
+          "customerText": "Grade recorded"
+        }},
+        "course": {"DRAFT": {"text": "Draft", "tone": "muted", "icon": "FilePen"}, "OPEN": {"text": "Open for enrolment", "tone": "success", "icon": "LockOpen"}, "CLOSED": {"text": "Closed", "tone": "info", "icon": "Lock", "customerText": "Enrolment closed"}, "COMPLETED": {
+          "text": "Completed",
+          "tone": "primary",
+          "icon": "BadgeCheck"
+        }},
+        "studentRecord": {"PENDING": {"text": "Awaiting admission", "tone": "warning", "icon": "Hourglass"}, "ADMITTED": {"text": "Admitted", "tone": "success", "icon": "UserCheck"}, "SUSPENDED": {"text": "Suspended", "tone": "danger", "icon": "CirclePause"}, "DECLINED": {"text": "Declined", "tone": "muted", "icon": "UserX"}}
+      },
+      "enums": {
+        "Programme.level": {"UNDERGRADUATE": {"text": "Undergraduate"}, "POSTGRADUATE": {"text": "Postgraduate"}},
+        "Course.term": {"AUTUMN": {"text": "Autumn", "icon": "Leaf"}, "SPRING": {"text": "Spring", "icon": "Sprout"}, "SUMMER": {"text": "Summer", "icon": "Sun"}},
+        "Enrolment.term": {"AUTUMN": {"text": "Autumn"}, "SPRING": {"text": "Spring"}, "SUMMER": {"text": "Summer"}},
+        "Enrolment.grade": {"A": {"text": "A"}, "B": {"text": "B"}, "C": {"text": "C"}, "D": {"text": "D"}, "F": {"text": "F"}}
+      },
+      "fields": {"Programme.durationYears": "Duration (years)", "Programme.studentCount": "Students", "Programme.level": "Level", "Lecturer.courseCount": "Courses", "Student.yearOfStudy": "Year of study", "Student.creditsEnrolled": "Credits this term", "Student.creditsEarned": "Credits earned", "Student.averageMark": "Average mark (%)", "Student.gradedCount": "Courses graded", "Student.admittedAt": "Admitted", "Course.enrolledCount": "Enrolled", "Course.placesLeft": "Places left", "Course.requestedCount": "Requests waiting", "Course.toGradeCount": "Marks to enter", "Course.academicYear": "Academic year", "Course.term": "Term", "Course.lecturer": "Lecturer", "Enrolment.ref": "Reference", "Enrolment.mark": "Mark (%)", "Enrolment.grade": "Grade", "Enrolment.term": "Term", "Enrolment.requestedAt": "Requested", "Enrolment.decidedAt": "Decided", "Enrolment.gradedAt": "Graded", "Enrolment.decisionNote": "Decision note", "Enrolment.studentNumber": "Student number"}
+    }
+  }
+}

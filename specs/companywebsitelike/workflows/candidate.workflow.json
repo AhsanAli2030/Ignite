@@ -1,0 +1,20 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "registration",
+  "name": "candidateSignup",
+  "default": true,
+  "role": "CANDIDATE",
+  "principal": "Candidate",
+  "userField": "user",
+  "email": "email",
+  "password": {"minLength": 8},
+  "fields": {"firstName": {"required": true, "max": 60, "user": "firstName"}, "lastName": {"required": true, "max": 60, "user": "lastName"}, "headline": {"max": 120}, "city": {"max": 80}, "phone": {"max": 40}},
+  "after": [
+    {"notify": {
+      "to": "$user.id",
+      "title": "Welcome, {$principal.firstName}",
+      "body": "Your account is ready. Browse open roles and apply in a couple of minutes.",
+      "link": "/careers"
+    }}
+  ]
+}

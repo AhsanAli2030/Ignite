@@ -1,0 +1,2739 @@
+{
+  "$schema": "../../tools/modctl/schema/app/manifest.v2.schema.json",
+  "version": 2,
+  "app": {"name": "tidemark", "title": "TIDEMARK", "description": "Work, time and attendance for product teams.", "currency": "USD", "locale": "en-GB", "timezone": "Asia/Karachi", "dev": {"webPort": 4700, "apiPort": 4701}},
+  "backend": {
+    "roles": [
+      {"name": "EMPLOYEE", "label": "Employee", "staff": true, "description": "Logs attendance and time, works items, asks questions"}
+    ],
+    "groups": {"ALL": "ADMIN|EMPLOYEE"},
+    "scopes": [
+      {"role": "EMPLOYEE", "principal": "Employee", "userField": "user", "entities": [
+        {"entity": "AttendanceDay", "via": "employee"},
+        {"entity": "TimeEntry", "via": "employee"},
+        {"entity": "Conversation", "via": "employee"},
+        {"entity": "AskMessage", "via": "employee"},
+        {"entity": "ApiToken", "via": "employee"}
+      ]}
+    ],
+    "settings": {"lockThresholdDays": {"type": "int", "value": 3, "public": true, "label": "Days without logged time before an account is locked"}, "leaveDaysPerYear": {
+      "type": "int",
+      "value": 18,
+      "public": true,
+      "label": "Paid leave days a year"
+    }},
+    "entities": [
+      {
+        "model": "Employee",
+        "label": ["firstName", "lastName"],
+        "fields": {
+          "user": {"relation": "User", "onDelete": "Cascade", "unique": true, "inverse": "employee"},
+          "email": "string!unique",
+          "firstName": "string",
+          "lastName": "string",
+          "title": "string?",
+          "region": {"values": ["PK", "UAE", "UK", "US", "EU", "OTHER"], "default": "PK"},
+          "timezone": "string=Asia/Karachi",
+          "employmentType": {"values": ["SALARIED", "HOURLY"], "default": "SALARIED"},
+          "committedDailyMinutes": "int=480",
+          "joinedOn": "date?",
+          "confirmedOn": "date?",
+          "onProbation": "boolean=true",
+          "active": "boolean=true",
+          "photoUrl": "string?",
+          "locked": "boolean=false",
+          "lockedReason": "string?",
+          "inviteCode": "string?",
+          "workedMinutes": "int=0",
+          "requiredMinutes": "int=0",
+          "loggedMinutes": "int=0",
+          "paidMinutes": "int=0",
+          "adjustMinutes": "int=0",
+          "balanceMinutes": "int=0",
+          "leaveFullDays": "int=0",
+          "leaveHalfDays": "int=0",
+          "openItems": "int=0"
+        },
+        "api": {"list": "ADMIN|EMPLOYEE", "detail": "ADMIN|EMPLOYEE", "update": "ADMIN"},
+        "ui": {
+          "list": ["firstName", "lastName", "title", "region", "employmentType", "onProbation", "active"],
+          "form": ["firstName", "lastName", "title", "region", "timezone", "employmentType", "committedDailyMinutes", "joinedOn", "confirmedOn", "onProbation", "active", "photoUrl"],
+          "search": ["firstName", "lastName", "email", "title"]
+        },
+        "system": ["user", "email", "locked", "lockedReason", "inviteCode", "workedMinutes", "requiredMinutes", "loggedMinutes", "paidMinutes", "adjustMinutes", "balanceMinutes", "leaveFullDays", "leaveHalfDays", "openItems"]
+      },
+      {"model": "Expertise", "label": ["name"], "fields": {"name": "string!unique", "active": "boolean=true"}, "api": {"list": "ADMIN|EMPLOYEE", "detail": "ADMIN|EMPLOYEE", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"}, "ui": {
+        "list": ["name", "active"],
+        "form": ["name", "active"]
+      }},
+      {
+        "model": "EmployeeSkill",
+        "label": ["expertise"],
+        "fields": {"employee": {"relation": "Employee", "onDelete": "Cascade", "inverse": "skills"}, "expertise": {"relation": "Expertise", "onDelete": "Cascade", "inverse": "people"}},
+        "api": {"list": "ADMIN|EMPLOYEE", "detail": "ADMIN|EMPLOYEE", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["employee", "expertise"], "form": ["employee", "expertise"]},
+        "unique": [["employee", "expertise"]]
+      },
+      {
+        "model": "AttendanceDay",
+        "label": ["date"],
+        "fields": {
+          "employee": {"relation": "Employee", "onDelete": "Cascade", "inverse": "days"},
+          "date": "date",
+          "kind": {
+            "values": ["WORKDAY", "LEAVE_FULL", "LEAVE_HALF", "LEAVE_SHORT", "HOLIDAY", "PROBATION_LEAVE"],
+            "default": "WORKDAY"
+          },
+          "firstIn": "datetime?",
+          "lastOut": "datetime?",
+          "officeMinutes": "int=0",
+          "homeMinutes": "int=0",
+          "breakMinutes": "int=0",
+          "attendedMinutes": "int=0",
+          "requiredMinutes": "int=0",
+          "loggedMinutes": "int=0",
+          "invalid": "boolean=false",
+          "note": "text?"
+        },
+        "api": {"list": "ADMIN|EMPLOYEE", "detail": "ADMIN|EMPLOYEE", "delete": "ADMIN"},
+        "ui": {"list": ["date", "employee", "kind", "attendedMinutes", "requiredMinutes", "loggedMinutes", "invalid"], "dateField": "date", "search": [
+          "note"
+        ]},
+        "system": ["employee", "date", "kind", "firstIn", "lastOut", "officeMinutes", "homeMinutes", "breakMinutes", "attendedMinutes", "requiredMinutes", "loggedMinutes", "invalid", "note"],
+        "unique": [["employee", "date"]]
+      },
+      {
+        "model": "CalendarDay",
+        "label": ["key"],
+        "fields": {"key": "string!unique", "date": "date", "isWorkingDay": "boolean=true", "expectedMinutes": "int?", "holidayName": "string?"},
+        "api": {"list": "ADMIN|EMPLOYEE", "detail": "ADMIN|EMPLOYEE", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["date", "isWorkingDay", "expectedMinutes", "holidayName"], "form": ["key", "date", "isWorkingDay", "expectedMinutes", "holidayName"], "dateField": "date"}
+      },
+      {
+        "model": "Payout",
+        "label": ["paidOn"],
+        "fields": {"employee": {"relation": "Employee", "onDelete": "Cascade", "inverse": "payouts"}, "paidOn": "date", "minutes": "int", "note": "string?"},
+        "api": {"list": "ADMIN", "detail": "ADMIN", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["employee", "paidOn", "minutes", "note"], "form": ["employee", "paidOn", "minutes", "note"], "dateField": "paidOn"},
+        "invariants": [{"test": {"$row.minutes": {"gte": 1}}, "message": "A payout is at least one minute"}],
+        "hooks": {"afterWrite": [
+          {"find": "Employee", "id": "$row.employee", "as": "emp"},
+          {"aggregate": {
+            "entity": "Employee",
+            "id": "$emp.id",
+            "set": {"paidMinutes": {"fn": "sum", "of": "Payout.minutes", "via": "employee"}, "adjustMinutes": {"fn": "sum", "of": "Adjustment.minutes", "via": "employee"}}
+          }},
+          {"find": "Employee", "id": "$emp.id", "as": "e2"},
+          {
+            "set": {"balanceMinutes": {
+              "sub": [
+                {"add": ["$e2.workedMinutes", "$e2.adjustMinutes"]},
+                {"add": ["$e2.requiredMinutes", "$e2.paidMinutes"]}
+              ]
+            }},
+            "on": "$e2"
+          }
+        ]}
+      },
+      {
+        "model": "Adjustment",
+        "label": ["reason"],
+        "fields": {"employee": {"relation": "Employee", "onDelete": "Cascade", "inverse": "adjustments"}, "date": "date", "minutes": "int", "reason": "string"},
+        "api": {"list": "ADMIN", "detail": "ADMIN", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["employee", "date", "minutes", "reason"], "form": ["employee", "date", "minutes", "reason"], "dateField": "date"},
+        "hooks": {"afterWrite": [
+          {"find": "Employee", "id": "$row.employee", "as": "emp"},
+          {"aggregate": {
+            "entity": "Employee",
+            "id": "$emp.id",
+            "set": {"paidMinutes": {"fn": "sum", "of": "Payout.minutes", "via": "employee"}, "adjustMinutes": {"fn": "sum", "of": "Adjustment.minutes", "via": "employee"}}
+          }},
+          {"find": "Employee", "id": "$emp.id", "as": "e2"},
+          {
+            "set": {"balanceMinutes": {
+              "sub": [
+                {"add": ["$e2.workedMinutes", "$e2.adjustMinutes"]},
+                {"add": ["$e2.requiredMinutes", "$e2.paidMinutes"]}
+              ]
+            }},
+            "on": "$e2"
+          }
+        ]}
+      },
+      {
+        "model": "Project",
+        "label": ["name"],
+        "fields": {
+          "code": "string!unique",
+          "name": "string",
+          "description": "text?",
+          "active": "boolean=true",
+          "deadline": "date?",
+          "originalDeadline": "date?",
+          "color": {"values": ["INDIGO", "TEAL", "AMBER", "ROSE", "VIOLET", "SLATE"], "default": "INDIGO"},
+          "tags": "string?"
+        },
+        "api": {"list": "ADMIN|EMPLOYEE", "detail": "ADMIN|EMPLOYEE", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["name", "code", "deadline", "active"], "form": ["name", "code", "description", "color", "deadline", "tags", "active"], "search": ["name", "code"]},
+        "system": ["originalDeadline"],
+        "hooks": {"afterWrite": [
+          {"if": {"all": [{"$row.originalDeadline": {"isNull": true}}, {"$row.deadline": {"isNull": false}}]}, "then": [
+            {"set": {"originalDeadline": "$row.deadline"}}
+          ]}
+        ]}
+      },
+      {
+        "model": "ProjectMember",
+        "label": ["employee"],
+        "fields": {"project": {"relation": "Project", "onDelete": "Cascade", "inverse": "members"}, "employee": {"relation": "Employee", "onDelete": "Cascade", "inverse": "memberships"}},
+        "api": {"list": "ADMIN|EMPLOYEE", "detail": "ADMIN|EMPLOYEE", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["project", "employee"], "form": ["project", "employee"]},
+        "unique": [["project", "employee"]]
+      },
+      {
+        "model": "Sprint",
+        "label": ["name"],
+        "fields": {"key": "string!unique", "project": {"relation": "Project", "onDelete": "Cascade", "inverse": "sprints"}, "name": "string", "startsAt": "datetime", "endsAt": "datetime", "goal": "text?"},
+        "api": {"list": "ADMIN|EMPLOYEE", "detail": "ADMIN|EMPLOYEE", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["name", "project", "startsAt", "endsAt", "state"], "form": ["key", "project", "name", "startsAt", "endsAt", "goal"], "dateField": "startsAt", "search": ["name", "key"]},
+        "invariants": [{"test": {"$row.endsAt": {"gt": "$row.startsAt"}}, "message": "A sprint ends after it starts"}]
+      },
+      {
+        "model": "WorkItem",
+        "label": ["ref", "title"],
+        "fields": {
+          "ref": "string!unique",
+          "project": {"relation": "Project", "onDelete": "Restrict", "inverse": "items"},
+          "parent": {"relation": "WorkItem", "onDelete": "SetNull", "inverse": "children", "optional": true},
+          "kind": {"values": ["EPIC", "FEATURE", "STORY", "TASK", "BUG"], "default": "TASK"},
+          "title": "string",
+          "description": "text?",
+          "sprint": {"relation": "Sprint", "onDelete": "SetNull", "inverse": "items", "optional": true},
+          "plannedSprint": {"relation": "Sprint", "onDelete": "SetNull", "inverse": "tagged", "optional": true},
+          "assignee": {"relation": "Employee", "onDelete": "SetNull", "inverse": "assigned", "optional": true},
+          "priority": {"values": ["P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8", "P9", "P10"], "default": "P5"},
+          "risk": {"values": ["NONE", "LOW", "MEDIUM", "HIGH"], "default": "NONE"},
+          "stage": {"values": ["ARCHIVE", "REQUESTED", "DISCOVERY", "SPEC_GATHERING", "FINALIZATION", "READY"], "default": "REQUESTED"},
+          "startsOn": "date?",
+          "endsOn": "date?",
+          "estimateMinutes": "int?",
+          "remainingMinutes": "int?",
+          "loggedMinutes": "int=0",
+          "blockedReason": "text?",
+          "completedAt": "datetime?",
+          "tags": "string?"
+        },
+        "api": {"list": "ADMIN|EMPLOYEE", "detail": "ADMIN|EMPLOYEE", "update": "ADMIN|EMPLOYEE", "delete": "ADMIN"},
+        "ui": {
+          "list": ["ref", "title", "kind", "project", "assignee", "priority", "state"],
+          "form": ["title", "description", "parent", "sprint", "assignee", "priority", "risk", "startsOn", "endsOn", "estimateMinutes", "remainingMinutes", "tags"],
+          "search": ["ref", "title", "tags"],
+          "dateField": "endsOn"
+        },
+        "system": ["ref", "project", "kind", "loggedMinutes", "blockedReason", "completedAt", "stage", "plannedSprint"],
+        "numbering": {"field": "ref", "prefix": "TM-", "pad": 4, "start": 1001},
+        "invariants": [
+          {
+            "test": {"any": [
+              {"$row.startsOn": {"isNull": true}},
+              {"$row.endsOn": {"isNull": true}},
+              {"$row.endsOn": {"gte": "$row.startsOn"}}
+            ]},
+            "message": "The end date can't be before the start"
+          }
+        ],
+        "detail": {"include": {
+          "checklist": ["text", "mandatory", "done", "sortOrder"],
+          "children": ["ref", "title", "kind", "state", "assignee"]
+        }}
+      },
+      {
+        "model": "Dependency",
+        "label": ["blocker"],
+        "fields": {"item": {"relation": "WorkItem", "onDelete": "Cascade", "inverse": "dependsOn"}, "blocker": {"relation": "WorkItem", "onDelete": "Cascade", "inverse": "blocks"}},
+        "api": {"list": "ADMIN|EMPLOYEE", "detail": "ADMIN|EMPLOYEE", "create": "ADMIN|EMPLOYEE", "delete": "ADMIN|EMPLOYEE"},
+        "ui": {"list": ["item", "blocker"], "form": ["item", "blocker"]},
+        "unique": [["item", "blocker"]],
+        "invariants": [{"test": {"$row.item": {"ne": "$row.blocker"}}, "message": "An item can't depend on itself"}]
+      },
+      {
+        "model": "ChecklistItem",
+        "label": ["text"],
+        "fields": {"item": {"relation": "WorkItem", "onDelete": "Cascade", "inverse": "checklist"}, "text": "string", "mandatory": "boolean=false", "done": "boolean=false", "sortOrder": "int=0"},
+        "api": {"list": "ADMIN|EMPLOYEE", "detail": "ADMIN|EMPLOYEE", "create": "ADMIN|EMPLOYEE", "update": "ADMIN|EMPLOYEE", "delete": "ADMIN|EMPLOYEE"},
+        "ui": {"list": ["text", "mandatory", "done"], "form": ["item", "text", "mandatory", "done", "sortOrder"]}
+      },
+      {
+        "model": "Comment",
+        "label": ["authorName"],
+        "fields": {"item": {"relation": "WorkItem", "onDelete": "Cascade", "inverse": "comments"}, "authorName": "string", "body": "text"},
+        "api": {"list": "ADMIN|EMPLOYEE", "detail": "ADMIN|EMPLOYEE", "delete": "ADMIN"},
+        "ui": {"list": ["authorName", "body", "createdAt"]},
+        "system": ["item", "authorName", "body"]
+      },
+      {
+        "model": "Risk",
+        "label": ["title"],
+        "fields": {
+          "item": {"relation": "WorkItem", "onDelete": "Cascade", "inverse": "risks"},
+          "title": "string",
+          "note": "text?",
+          "daysAtRisk": "int?",
+          "addressee": {"relation": "Employee", "onDelete": "SetNull", "inverse": "risksAddressed", "optional": true},
+          "outcomeNote": "text?"
+        },
+        "api": {"list": "ADMIN|EMPLOYEE", "detail": "ADMIN|EMPLOYEE"},
+        "ui": {"list": ["title", "item", "daysAtRisk", "addressee", "state"], "search": ["title"]},
+        "system": ["item", "title", "note", "daysAtRisk", "addressee", "outcomeNote"]
+      },
+      {
+        "model": "DayEntry",
+        "label": ["date"],
+        "fields": {"item": {"relation": "WorkItem", "onDelete": "Cascade", "inverse": "progress"}, "employee": {"relation": "Employee", "onDelete": "Cascade", "inverse": "progressEntries"}, "date": "date", "amount": {"values": ["NONE", "HALF", "FULL", "EXTRA"], "default": "FULL"}, "reason": "string?"},
+        "api": {"list": "ADMIN|EMPLOYEE", "detail": "ADMIN|EMPLOYEE"},
+        "ui": {"list": ["date", "item", "employee", "amount", "reason"], "dateField": "date"},
+        "system": ["item", "employee", "date", "amount", "reason"],
+        "unique": [["item", "date"]]
+      },
+      {
+        "model": "TimeEntry",
+        "label": ["date"],
+        "fields": {"item": {"relation": "WorkItem", "onDelete": "Cascade", "inverse": "timeEntries"}, "employee": {"relation": "Employee", "onDelete": "Cascade", "inverse": "timeEntries"}, "day": {"relation": "AttendanceDay", "onDelete": "Cascade", "inverse": "entries"}, "date": "date", "minutes": "int", "note": "string?"},
+        "api": {"list": "ADMIN|EMPLOYEE", "detail": "ADMIN|EMPLOYEE", "delete": "ADMIN"},
+        "ui": {"list": ["date", "item", "employee", "minutes", "note"], "dateField": "date"},
+        "system": ["item", "employee", "day", "date", "minutes", "note"]
+      },
+      {"model": "Conversation", "label": ["title"], "fields": {"employee": {"relation": "Employee", "onDelete": "Cascade", "inverse": "conversations"}, "title": "string"}, "api": {"list": "ADMIN|EMPLOYEE", "detail": "ADMIN|EMPLOYEE"}, "ui": {"list": ["title", "employee", "createdAt"]}, "system": [
+        "employee",
+        "title"
+      ]},
+      {
+        "model": "AskMessage",
+        "label": ["sender"],
+        "fields": {"employee": {"relation": "Employee", "onDelete": "Cascade", "inverse": "askMessages"}, "conversation": {"relation": "Conversation", "onDelete": "Cascade", "inverse": "messages"}, "sender": {"values": ["USER", "ASSISTANT", "SYSTEM"], "default": "USER"}, "body": "text"},
+        "api": {"list": "ADMIN|EMPLOYEE", "detail": "ADMIN|EMPLOYEE"},
+        "ui": {"list": ["sender", "body", "createdAt"]},
+        "system": ["employee", "conversation", "sender", "body"]
+      },
+      {
+        "model": "Device",
+        "label": ["label"],
+        "fields": {
+          "key": "string!unique",
+          "label": "string",
+          "owner": {"relation": "Employee", "onDelete": "SetNull", "inverse": "devices", "optional": true},
+          "timezone": "string=Asia/Karachi",
+          "active": "boolean=true",
+          "lastSeenAt": "datetime?"
+        },
+        "api": {"list": "ADMIN", "detail": "ADMIN", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["label", "owner", "lastSeenAt", "active"], "form": ["label", "key", "owner", "timezone", "active"]}
+      },
+      {
+        "model": "UsageDay",
+        "label": ["key"],
+        "fields": {"key": "string!unique", "device": {"relation": "Device", "onDelete": "Cascade", "inverse": "usage"}, "date": "date", "model": {"values": ["OPUS", "SONNET", "HAIKU"], "default": "SONNET"}, "effort": {"values": ["LOW", "MEDIUM", "HIGH"], "default": "MEDIUM"}, "requests": "int=0", "sessions": "int=0", "inputTokens": "int=0", "outputTokens": "int=0", "costCents": "money"},
+        "api": {"list": "ADMIN", "detail": "ADMIN"},
+        "ui": {"list": ["date", "device", "model", "effort", "requests", "costCents"], "dateField": "date"}
+      },
+      {
+        "model": "ApiToken",
+        "label": ["label"],
+        "fields": {"employee": {"relation": "Employee", "onDelete": "Cascade", "inverse": "tokens"}, "label": "string", "prefix": "string=tm_pat_", "lastUsedAt": "datetime?"},
+        "api": {"list": "ADMIN|EMPLOYEE", "detail": "ADMIN|EMPLOYEE", "create": "EMPLOYEE", "delete": "ADMIN|EMPLOYEE"},
+        "ui": {"list": ["label", "prefix", "lastUsedAt", "createdAt"], "form": ["label"]},
+        "system": ["employee", "prefix", "lastUsedAt"]
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "default", "font": "inter", "mode": "light", "radius": "md"},
+    "brand": {"name": "TIDEMARK", "tagline": "Work, time and attendance in one calm place", "logoIcon": "Waves"},
+    "design": {
+      "colors": {"background": "#FAFAF9", "foreground": "#18181B", "card": "#FFFFFF", "muted": "#F4F4F5", "mutedForeground": "#71717A", "primary": "#4F46E5", "primaryForeground": "#FFFFFF", "accent": "#4F46E5", "border": "#E4E4E7", "dark": {
+        "background": "#0C0C0E",
+        "foreground": "#EDEDEF",
+        "card": "#141417",
+        "muted": "#1C1C21",
+        "mutedForeground": "#A1A1AA",
+        "primary": "#818CF8",
+        "primaryForeground": "#0C0C0E",
+        "accent": "#818CF8",
+        "border": "#27272A"
+      }},
+      "typography": {"heading": "geist", "body": "inter", "headingWeight": 600, "headingTracking": "tight", "headingCase": "normal", "labels": "normal", "scale": "standard"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "soft"},
+      "spacing": "compact",
+      "console": {"nav": "sidebar", "sidebar": "dark"},
+      "page": {"wide": "mx-auto w-full max-w-[1400px] px-4 sm:px-6 lg:px-8 py-6", "narrow": "mx-auto w-full max-w-3xl px-4 sm:px-6 py-8"},
+      "styles": {"panel": "rounded-xl border border-border bg-card p-5 shadow-sm", "panelTitle": "text-sm font-semibold text-foreground", "muted": "text-sm text-muted-foreground", "tiny": "text-xs text-muted-foreground", "chip": "inline-flex items-center rounded-md border border-border bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground", "ref": "font-mono text-xs text-muted-foreground", "btn": "inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-border bg-card px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted", "btnPrimary": "inline-flex h-8 items-center justify-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90", "col": "flex w-72 shrink-0 flex-col gap-2 rounded-xl bg-muted/60 p-2", "colHead": "flex items-center justify-between px-1.5 py-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground", "kcard": "grid gap-2 rounded-lg border border-border bg-card p-3 shadow-sm transition-colors hover:border-primary/40", "grid2": "grid gap-4 lg:grid-cols-2", "grid3": "grid gap-4 md:grid-cols-3", "row": "flex items-center justify-between gap-3 border-b border-border py-2.5 last:border-0", "cell": "grid size-7 place-items-center rounded text-[10px] font-semibold"},
+      "elements": {"pageHeader": {"parts": {"title": "text-xl", "eyebrow": "text-primary"}}, "dataTable": {"variant": "lined", "parts": {"table": "text-sm"}}, "card": {"variant": "compact"}, "emptyState": {"variant": "dashed"}, "field": {"parts": {"control": "rounded-md"}}, "tabs": {"variant": "underline"}},
+      "customCss": [".tm-cell-WORKDAY { background: color-mix(in oklab, var(--primary) 22%, transparent); }", ".tm-cell-LEAVE_FULL, .tm-cell-PROBATION_LEAVE { background: color-mix(in oklab, #f59e0b 30%, transparent); }", ".tm-cell-LEAVE_HALF, .tm-cell-LEAVE_SHORT { background: color-mix(in oklab, #f59e0b 16%, transparent); }", ".tm-cell-HOLIDAY { background: color-mix(in oklab, #14b8a6 22%, transparent); }"]
+    },
+    "auth": {"signInPage": "login", "registerPage": "join", "landing": {"*": "home"}, "demoAccounts": [
+      {"label": "Admin · Hana", "email": "admin@tidemark.dev", "password": "tidemark123", "icon": "ShieldCheck", "description": "Plans sprints, runs attendance and payroll hours, sees every dashboard"},
+      {"label": "Engineer · Maya", "email": "maya@tidemark.dev", "password": "tidemark123", "icon": "Code", "description": "Has active tasks, logs time and records daily progress"},
+      {"label": "QA · Omar", "email": "omar@tidemark.dev", "password": "tidemark123", "icon": "Bug", "description": "Tests items in QA, raises risks"}
+    ]},
+    "surfaces": {"site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "login"}, "app": {
+      "layout": "console",
+      "access": "ADMIN|EMPLOYEE",
+      "basePath": "/app",
+      "home": "home",
+      "menu": "app"
+    }},
+    "navbar": {"notifications": {"roles": "ADMIN|EMPLOYEE", "page": "inbox"}, "account": {
+      "signedOut": [{"label": "Sign in", "page": "login", "icon": "LogIn"}],
+      "byRole": {
+        "ADMIN": [
+          {"label": "Home", "page": "home", "icon": "House"},
+          {"label": "Settings", "page": "settings", "icon": "Settings"}
+        ],
+        "EMPLOYEE": [
+          {"label": "Home", "page": "home", "icon": "House"},
+          {"label": "Settings", "page": "settings", "icon": "Settings"}
+        ]
+      }
+    }},
+    "menus": {"app": [
+      {"label": "My work", "items": [
+        {"label": "Home", "page": "home", "icon": "House"},
+        {"label": "My items", "page": "my-items", "icon": "ListChecks", "roles": "EMPLOYEE"},
+        {"label": "Time", "page": "time", "icon": "Clock", "roles": "EMPLOYEE"},
+        {"label": "Daily progress", "page": "progress", "icon": "CalendarCheck2", "roles": "EMPLOYEE"},
+        {"label": "Ask", "page": "ask", "icon": "Sparkles", "roles": "EMPLOYEE"},
+        {"label": "Inbox", "page": "inbox", "icon": "Bell", "badge": "unread"}
+      ]},
+      {"label": "Plan", "items": [
+        {"label": "Board", "page": "board", "icon": "SquareKanban"},
+        {"label": "Work items", "page": "items", "icon": "ListTree"},
+        {"label": "Backlog", "page": "backlog", "icon": "Inbox"},
+        {"label": "Pipeline", "page": "pipeline", "icon": "Workflow", "roles": "ADMIN"},
+        {"label": "Sprints", "page": "sprints", "icon": "CalendarRange"},
+        {"label": "Timeline", "page": "timeline", "icon": "GanttChart"},
+        {"label": "Projects", "page": "projects", "icon": "FolderKanban", "roles": "ADMIN"}
+      ]},
+      {"label": "People & time", "items": [
+        {"label": "Attendance", "page": "attendance", "icon": "CalendarDays"},
+        {"label": "Ledger", "page": "ledger", "icon": "Scale", "roles": "ADMIN"},
+        {"label": "Leave", "page": "leave", "icon": "Plane", "roles": "ADMIN"},
+        {"label": "Data quality", "page": "quality", "icon": "TriangleAlert"},
+        {"label": "Presence", "page": "presence", "icon": "Grid3x3", "roles": "ADMIN"},
+        {"label": "Calendar", "page": "calendar", "icon": "Calendar"}
+      ]},
+      {"label": "Insights", "items": [
+        {"label": "Pulse", "page": "pulse", "icon": "Activity", "roles": "ADMIN"},
+        {"label": "Workload", "page": "workload", "icon": "Layers", "roles": "ADMIN"},
+        {"label": "Analytics", "page": "analytics", "icon": "ChartColumn", "roles": "ADMIN"},
+        {"label": "Reports", "page": "reports", "icon": "FileSpreadsheet", "roles": "ADMIN"}
+      ]},
+      {"label": "Admin", "items": [
+        {"label": "Employees", "page": "employees", "icon": "Users", "roles": "ADMIN"},
+        {"label": "Expertise", "page": "expertise", "icon": "BadgeCheck", "roles": "ADMIN"},
+        {"label": "Paid hours", "page": "payouts", "icon": "Banknote", "roles": "ADMIN"},
+        {"label": "Adjustments", "page": "adjustments", "icon": "SlidersHorizontal", "roles": "ADMIN"},
+        {"label": "Attendance lock", "page": "lock", "icon": "Lock", "roles": "ADMIN"},
+        {"label": "AI usage", "page": "ai-usage", "icon": "Cpu", "roles": "ADMIN"},
+        {"label": "Import", "page": "import", "icon": "FileUp", "roles": "ADMIN"},
+        {"label": "Bin", "page": "bin", "icon": "Trash2", "roles": "ADMIN", "badge": {"entity": "WorkItem", "states": ["REMOVED"]}},
+        {"label": "How it works", "page": "flows", "icon": "Workflow", "roles": "ADMIN"},
+        {"label": "Staff", "page": "staff", "icon": "UserCog", "roles": "ADMIN"}
+      ]}
+    ]},
+    "pages": [
+      {"id": "login", "surface": "site", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "grid min-h-svh lg:grid-cols-[1fr_1.1fr]", "children": [
+          {"el": "div", "class": "relative hidden overflow-hidden bg-[#111113] lg:block", "children": [
+            {"el": "img", "src": "unsplash:1497366811353-6870744d04b2", "alt": "", "class": "absolute inset-0 size-full object-cover opacity-40", "width": 900},
+            {"el": "div", "class": "absolute inset-x-10 bottom-10 grid gap-3 text-white", "children": [
+              {"el": "p", "class": "flex items-center gap-2 text-sm font-semibold tracking-wide", "children": [{"el": "icon", "icon": "Waves", "class": "size-5 text-[#A5B4FC]"}, "TIDEMARK"]},
+              {"el": "p", "class": "ds-display max-w-md text-3xl leading-tight", "text": "Plan the work, log the time, see the tide."},
+              {"el": "p", "class": "max-w-md text-sm text-white/70", "text": "Sprints, attendance and the ledger that ties them together — for teams that would rather ship than chase spreadsheets."}
+            ]}
+          ]},
+          {"el": "div", "class": "grid content-center justify-items-center px-6 py-12", "children": [
+            {"el": "div", "class": "grid w-full max-w-sm gap-6", "children": [
+              {"el": "div", "class": "grid gap-1.5", "children": [
+                {"el": "h1", "class": "ds-display text-2xl", "text": "Sign in"},
+                {"el": "p", "class": "@muted", "text": "Welcome back. Pick up where the team left off."}
+              ]},
+              {"el": "form", "action": {"auth": "signIn"}, "class": "grid gap-3", "children": [
+                {"el": "field", "name": "email", "label": "Email"},
+                {"el": "field", "name": "password", "label": "Password"},
+                {"el": "error", "class": "text-sm text-red-600"},
+                {"el": "button", "action": "submit", "class": "@btnPrimary h-10 text-sm", "pendingText": "Signing in…", "text": "Sign in"}
+              ]},
+              {"el": "div", "class": "grid gap-2", "children": [
+                {"el": "p", "class": "@tiny uppercase tracking-wide", "text": "Demo accounts"},
+                {"el": "each", "source": "$auth.demoAccounts", "as": "d", "class": "grid gap-1.5", "children": [
+                  {"el": "button", "action": {"signInAs": "$d"}, "class": "grid gap-0.5 rounded-lg border border-border bg-card px-3 py-2 text-start hover:border-primary/50", "children": [
+                    {"el": "span", "class": "text-sm font-medium", "text": "{$d.label}"},
+                    {"el": "span", "class": "@tiny", "text": "{$d.description}"}
+                  ]}
+                ]}
+              ]},
+              {"el": "p", "class": "@muted", "children": [
+                "New teammate with an invite code? ",
+                {"el": "a", "to": "join", "class": "font-medium text-primary", "text": "Create your account"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "join", "surface": "site", "path": "/join", "title": "Join your team", "layout": "auth", "view": [
+        {"el": "div", "class": "grid min-h-svh lg:grid-cols-[1fr_1.1fr]", "children": [
+          {"el": "div", "class": "relative hidden overflow-hidden bg-[#111113] lg:block", "children": [
+            {"el": "img", "src": "unsplash:1497366811353-6870744d04b2", "alt": "", "class": "absolute inset-0 size-full object-cover opacity-40", "width": 900},
+            {"el": "div", "class": "absolute inset-x-10 bottom-10 grid gap-3 text-white", "children": [
+              {"el": "p", "class": "flex items-center gap-2 text-sm font-semibold tracking-wide", "children": [{"el": "icon", "icon": "Waves", "class": "size-5 text-[#A5B4FC]"}, "TIDEMARK"]},
+              {"el": "p", "class": "ds-display max-w-md text-3xl leading-tight", "text": "Plan the work, log the time, see the tide."},
+              {"el": "p", "class": "max-w-md text-sm text-white/70", "text": "Sprints, attendance and the ledger that ties them together — for teams that would rather ship than chase spreadsheets."}
+            ]}
+          ]},
+          {"el": "div", "class": "grid content-center justify-items-center px-6 py-12", "children": [
+            {"el": "div", "class": "grid w-full max-w-sm gap-6", "children": [
+              {"el": "div", "class": "grid gap-1.5", "children": [
+                {"el": "h1", "class": "ds-display text-2xl", "text": "Join your team"},
+                {"el": "p", "class": "@muted", "text": "You need the invite code your admin shared."}
+              ]},
+              {"el": "form", "action": {"auth": "register"}, "onDone": {"to": "home", "toast": "Welcome aboard."}, "class": "grid gap-3", "children": [
+                {"el": "div", "class": "grid grid-cols-2 gap-3", "children": [
+                  {"el": "field", "name": "firstName", "label": "First name"},
+                  {"el": "field", "name": "lastName", "label": "Last name"}
+                ]},
+                {"el": "field", "name": "email", "label": "Work email"},
+                {"el": "field", "name": "password", "label": "Password", "hint": "8 characters or more"},
+                {"el": "field", "name": "title", "label": "Job title"},
+                {"el": "field", "name": "inviteCode", "label": "Invite code"},
+                {"el": "error", "class": "text-sm text-red-600"},
+                {"el": "button", "action": "submit", "class": "@btnPrimary h-10 text-sm", "pendingText": "Creating…", "text": "Create account"}
+              ]},
+              {"el": "p", "class": "@muted", "children": [
+                "Already have an account? ",
+                {"el": "a", "to": "login", "class": "font-medium text-primary", "text": "Sign in"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {
+        "id": "home",
+        "surface": "app",
+        "path": "/app",
+        "title": "Home",
+        "layout": "wide",
+        "class": "grid gap-6",
+        "view": [
+          {"el": "pageHeader", "eyebrow": "{weekday:$now}", "title": "Good to see you, *{$user.firstName}*", "lead": "What needs you, what you did, and how the week is going.", "actions": [
+            {"label": "Log time", "to": "time", "icon": "Clock"},
+            {"label": "New item", "to": "item-new", "icon": "Plus", "variant": "outline"}
+          ]},
+          {"el": "div", "class": "grid gap-4 sm:grid-cols-2 lg:grid-cols-4", "children": [
+            {"el": "div", "class": "@panel grid gap-1", "children": [
+              {"el": "p", "class": "@tiny", "text": "Open items"},
+              {"el": "p", "class": "text-2xl font-semibold tabular-nums", "children": [
+                {"el": "stat", "source": {
+                  "entity": "WorkItem",
+                  "filter": {"state": [
+                    "NEW",
+                    "ACTIVE",
+                    "BLOCKED",
+                    "PAUSED",
+                    "READY_FOR_QA",
+                    "QA_IN_PROGRESS",
+                    "READY_TO_MERGE",
+                    "REOPENED"
+                  ]}
+                }}
+              ]}
+            ]},
+            {"el": "div", "class": "@panel grid gap-1", "children": [
+              {"el": "p", "class": "@tiny", "text": "Blocked"},
+              {"el": "p", "class": "text-2xl font-semibold tabular-nums text-amber-600", "children": [
+                {"el": "stat", "source": {"entity": "WorkItem", "filter": {"state": ["BLOCKED"]}}}
+              ]}
+            ]},
+            {"el": "div", "class": "@panel grid gap-1", "children": [
+              {"el": "p", "class": "@tiny", "text": "In QA"},
+              {"el": "p", "class": "text-2xl font-semibold tabular-nums", "children": [
+                {"el": "stat", "source": {"entity": "WorkItem", "filter": {"state": ["READY_FOR_QA", "QA_IN_PROGRESS"]}}}
+              ]}
+            ]},
+            {"el": "div", "class": "@panel grid gap-1", "children": [
+              {"el": "p", "class": "@tiny", "text": "Open risks"},
+              {"el": "p", "class": "text-2xl font-semibold tabular-nums", "children": [{"el": "stat", "source": {"entity": "Risk", "filter": {"state": ["OPEN"]}}}]}
+            ]}
+          ]},
+          {"el": "div", "class": "grid gap-4 lg:grid-cols-[1.4fr_1fr]", "children": [
+            {"el": "div", "class": "grid content-start gap-4", "children": [
+              {"el": "section", "class": "@panel grid content-start gap-3", "children": [
+                {"el": "div", "class": "flex items-center justify-between", "children": [
+                  {"el": "h2", "class": "@panelTitle", "text": "My work"},
+                  {"el": "a", "to": "my-items", "class": "text-xs font-medium text-primary", "text": "All my items"}
+                ]},
+                {
+                  "el": "each",
+                  "source": {"entity": "WorkItem", "sort": "priority:asc", "limit": 10, "filter": {
+                    "where": {"assignee": "$page.me"},
+                    "state": ["NEW", "ACTIVE", "BLOCKED", "PAUSED", "READY_FOR_QA", "QA_IN_PROGRESS", "READY_TO_MERGE", "REOPENED"]
+                  }},
+                  "as": "i",
+                  "class": "grid",
+                  "children": [
+                    {"el": "div", "class": "@row -mx-2 rounded-md px-2 hover:bg-muted/50", "children": [
+                      {"el": "a", "to": {"page": "item", "params": {"id": "$i.id"}}, "class": "flex min-w-0 items-center gap-2", "children": [
+                        {"el": "span", "class": "@ref", "text": "{$i.ref}"},
+                        {"el": "span", "class": "truncate text-sm", "text": "{$i.title}"}
+                      ]},
+                      {"el": "div", "class": "flex shrink-0 items-center gap-2", "children": [
+                        {"el": "span", "class": "@chip", "text": "{$i.priority}"},
+                        {"el": "status", "value": "$i.state", "variant": "dot", "size": "sm"}
+                      ]}
+                    ]}
+                  ],
+                  "empty": [{"el": "p", "class": "@muted py-2", "text": "Nothing assigned to you right now."}]
+                }
+              ]},
+              {"el": "section", "class": "@panel grid content-start gap-3", "children": [
+                {"el": "div", "class": "flex items-center justify-between", "children": [
+                  {"el": "h2", "class": "@panelTitle", "text": "Blocked across the team"},
+                  {"el": "a", "to": "board", "class": "text-xs font-medium text-primary", "text": "Board"}
+                ]},
+                {
+                  "el": "each",
+                  "source": {"entity": "WorkItem", "sort": "priority:asc", "limit": 6, "filter": {"state": ["BLOCKED"]}},
+                  "as": "i",
+                  "class": "grid",
+                  "children": [
+                    {"el": "div", "class": "@row -mx-2 rounded-md px-2 hover:bg-muted/50", "children": [
+                      {"el": "a", "to": {"page": "item", "params": {"id": "$i.id"}}, "class": "flex min-w-0 items-center gap-2", "children": [
+                        {"el": "span", "class": "@ref", "text": "{$i.ref}"},
+                        {"el": "span", "class": "truncate text-sm", "text": "{$i.title}"}
+                      ]},
+                      {"el": "div", "class": "flex shrink-0 items-center gap-2", "children": [
+                        {"el": "span", "class": "@chip", "text": "{$i.priority}"},
+                        {"el": "status", "value": "$i.state", "variant": "dot", "size": "sm"}
+                      ]}
+                    ]}
+                  ],
+                  "empty": [{"el": "p", "class": "@muted py-2", "text": "Nothing is blocked."}]
+                }
+              ]}
+            ]},
+            {
+              "el": "div",
+              "class": "grid content-start gap-4",
+              "children": [
+                {"el": "section", "class": "@panel grid content-start gap-3", "children": [
+                  {"el": "div", "class": "flex items-center justify-between", "children": [
+                    {"el": "h2", "class": "@panelTitle", "text": "My week"},
+                    {"el": "a", "to": "time", "class": "text-xs font-medium text-primary", "text": "Time"}
+                  ]},
+                  {
+                    "el": "each",
+                    "source": {"entity": "AttendanceDay", "sort": "date:desc", "limit": 7},
+                    "as": "d",
+                    "class": "grid",
+                    "children": [
+                      {"el": "div", "class": "@row", "children": [
+                        {"el": "span", "class": "text-sm", "text": "{weekday:$d.date} {day:$d.date}"},
+                        {"el": "div", "class": "flex items-center gap-3", "children": [
+                          {"el": "span", "class": "@tiny", "text": "{$d.attendedMinutes} min attended"},
+                          {"el": "meter", "value": "$d.loggedMinutes", "max": "$d.attendedMinutes", "format": "hidden", "size": "sm", "class": "w-24"}
+                        ]}
+                      ]}
+                    ],
+                    "empty": [{"el": "p", "class": "@muted py-2", "text": "No days recorded yet."}]
+                  }
+                ]}
+              ],
+              "roles": "EMPLOYEE"
+            }
+          ]},
+          {"el": "section", "class": "@panel grid content-start gap-3", "children": [
+            {"el": "div", "class": "flex items-center justify-between", "children": [{"el": "h2", "class": "@panelTitle", "text": "Open risks"}]},
+            {
+              "el": "each",
+              "source": {"entity": "Risk", "filter": {"state": ["OPEN"]}, "sort": "createdAt:desc", "limit": 6},
+              "as": "r",
+              "class": "grid",
+              "children": [
+                {"el": "div", "class": "@row", "children": [
+                  {"el": "span", "class": "text-sm", "text": "{$r.title}"},
+                  {"el": "span", "class": "@tiny", "text": "{$r.item} · {$r.daysAtRisk} days at risk"}
+                ]}
+              ],
+              "empty": [{"el": "p", "class": "@muted py-2", "text": "No open risks."}]
+            }
+          ]}
+        ],
+        "load": {"me": {"principal": "Employee"}}
+      },
+      {
+        "id": "my-items",
+        "surface": "app",
+        "path": "/app/my-items",
+        "title": "My items",
+        "layout": "wide",
+        "class": "grid gap-6",
+        "view": [
+          {"el": "pageHeader", "lead": "Everything assigned to you, most urgent first.", "actions": [{"label": "New item", "to": "item-new", "icon": "Plus"}]},
+          {"el": "tabs", "param": "tab", "tabs": [
+            {"id": "open", "label": "Open", "children": [
+              {
+                "el": "dataTable",
+                "source": {
+                  "entity": "WorkItem",
+                  "filter": {"where": {"assignee": "$page.me"}, "state": [
+                    "NEW",
+                    "ACTIVE",
+                    "BLOCKED",
+                    "PAUSED",
+                    "READY_FOR_QA",
+                    "QA_IN_PROGRESS",
+                    "READY_TO_MERGE",
+                    "REOPENED"
+                  ]},
+                  "sort": "priority:asc",
+                  "limit": 100
+                },
+                "as": "i",
+                "columns": [
+                  {"label": "Item", "value": "{$i.ref} · {$i.title}"},
+                  {"label": "Kind", "value": "{$i.kind}", "hide": "sm"},
+                  {"label": "Priority", "value": "{$i.priority}"},
+                  {"label": "Ends", "value": "{date:$i.endsOn}", "hide": "md"},
+                  {"label": "Logged", "value": "{$i.loggedMinutes} min", "align": "end", "hide": "md"},
+                  {"label": "Status", "status": "$i.state"}
+                ],
+                "to": {"page": "item", "params": {"id": "$i.id"}},
+                "empty": "Nothing open — nice."
+              }
+            ]},
+            {"id": "done", "label": "Done", "children": [
+              {
+                "el": "dataTable",
+                "source": {
+                  "entity": "WorkItem",
+                  "filter": {"where": {"assignee": "$page.me"}, "state": ["DONE", "READY_FOR_RELEASE", "RELEASED"]},
+                  "sort": "updatedAt:desc",
+                  "limit": 50
+                },
+                "as": "i",
+                "columns": [
+                  {"label": "Item", "value": "{$i.ref} · {$i.title}"},
+                  {"label": "Completed", "value": "{date:$i.completedAt}"},
+                  {"label": "Status", "status": "$i.state"}
+                ],
+                "to": {"page": "item", "params": {"id": "$i.id"}},
+                "empty": "Nothing finished yet."
+              }
+            ]}
+          ]}
+        ],
+        "roles": "EMPLOYEE",
+        "load": {"me": {"principal": "Employee"}}
+      },
+      {
+        "id": "time",
+        "surface": "app",
+        "path": "/app/time",
+        "title": "Time",
+        "layout": "wide",
+        "class": "grid gap-6",
+        "view": [
+          {"el": "pageHeader", "lead": "Record the day first, then log time against your items — you can't log more than you attended."},
+          {"el": "div", "class": "grid gap-6 lg:grid-cols-[1fr_1.4fr]", "children": [
+            {"el": "section", "class": "@panel grid content-start gap-4", "children": [
+              {"el": "h2", "class": "@panelTitle", "text": "Record a day"},
+              {
+                "el": "form",
+                "action": {"procedure": "recordDay"},
+                "fields": [
+                  "date",
+                  "kind",
+                  "firstIn",
+                  "lastOut",
+                  "officeMinutes",
+                  "homeMinutes",
+                  "breakMinutes",
+                  {"name": "note", "rows": 2, "wide": true}
+                ],
+                "columns": 2,
+                "submit": "Record day"
+              }
+            ]},
+            {"el": "section", "class": "@panel grid content-start gap-3", "children": [
+              {"el": "h2", "class": "@panelTitle", "text": "Log time on your items"},
+              {
+                "el": "each",
+                "source": {
+                  "entity": "WorkItem",
+                  "filter": {"where": {"assignee": "$page.me"}, "state": [
+                    "NEW",
+                    "ACTIVE",
+                    "BLOCKED",
+                    "PAUSED",
+                    "READY_FOR_QA",
+                    "QA_IN_PROGRESS",
+                    "READY_TO_MERGE",
+                    "REOPENED"
+                  ]},
+                  "sort": "priority:asc",
+                  "limit": 30
+                },
+                "as": "i",
+                "class": "grid",
+                "empty": [
+                  {"el": "emptyState", "icon": "ListChecks", "title": "Nothing assigned", "text": "Items assigned to you show up here."}
+                ],
+                "children": [
+                  {"el": "div", "class": "@row", "children": [
+                    {"el": "a", "to": {"page": "item", "params": {"id": "$i.id"}}, "class": "flex min-w-0 items-center gap-2", "children": [
+                      {"el": "span", "class": "@ref", "text": "{$i.ref}"},
+                      {"el": "span", "class": "truncate text-sm", "text": "{$i.title}"}
+                    ]},
+                    {"el": "div", "class": "flex shrink-0 items-center gap-2", "children": [
+                      {"el": "span", "class": "@tiny", "text": "{$i.loggedMinutes} min"},
+                      {"el": "dialog", "title": "Log time on {$i.ref}", "trigger": ["Log time"], "size": "sm", "parts": {"trigger": "@btn"}, "children": [
+                        {"el": "form", "action": {"procedure": "logTime", "record": "$i"}, "fields": ["date", "minutes", "note"], "submit": "Log time"}
+                      ]}
+                    ]}
+                  ]}
+                ]
+              }
+            ]}
+          ]},
+          {"el": "section", "class": "@panel grid gap-3", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Your days"},
+            {
+              "el": "dataTable",
+              "source": {"entity": "AttendanceDay", "sort": "date:desc", "limit": 31},
+              "as": "d",
+              "columns": [
+                {"label": "Day", "value": "{weekday:$d.date} {date:$d.date}"},
+                {"label": "Kind", "value": "{$d.kind}"},
+                {"label": "Office", "value": "{$d.officeMinutes} min", "hide": "sm"},
+                {"label": "Home", "value": "{$d.homeMinutes} min", "hide": "sm"},
+                {"label": "Attended", "value": "{$d.attendedMinutes} min", "align": "end"},
+                {"label": "Logged", "value": "{$d.loggedMinutes} min", "align": "end"},
+                {"label": "Required", "value": "{$d.requiredMinutes} min", "align": "end", "hide": "md"}
+              ],
+              "empty": "No days recorded yet — record today on the left."
+            }
+          ]}
+        ],
+        "roles": "EMPLOYEE",
+        "load": {"me": {"principal": "Employee"}}
+      },
+      {
+        "id": "progress",
+        "surface": "app",
+        "path": "/app/progress",
+        "title": "Daily progress",
+        "layout": "wide",
+        "class": "grid gap-6",
+        "view": [
+          {"el": "pageHeader", "lead": "How much of a day each epic, feature or story you own moved forward. Below a full day, say why."},
+          {"el": "section", "class": "@panel grid gap-2", "children": [
+            {
+              "el": "each",
+              "source": {
+                "entity": "WorkItem",
+                "filter": {"where": {"assignee": "$page.me", "kind": "EPIC"}, "state": [
+                  "NEW",
+                  "ACTIVE",
+                  "BLOCKED",
+                  "PAUSED",
+                  "READY_FOR_QA",
+                  "QA_IN_PROGRESS",
+                  "READY_TO_MERGE",
+                  "REOPENED"
+                ]},
+                "sort": "priority:asc",
+                "limit": 40
+              },
+              "as": "i",
+              "class": "grid",
+              "children": [
+                {"el": "div", "class": "@row", "children": [
+                  {"el": "a", "to": {"page": "item", "params": {"id": "$i.id"}}, "class": "flex min-w-0 items-center gap-2", "children": [
+                    {"el": "span", "class": "@chip", "text": "{$i.kind}"},
+                    {"el": "span", "class": "@ref", "text": "{$i.ref}"},
+                    {"el": "span", "class": "truncate text-sm", "text": "{$i.title}"}
+                  ]},
+                  {"el": "dialog", "title": "Progress on {$i.ref}", "description": "Record one day at a time.", "trigger": ["Record a day"], "size": "sm", "parts": {"trigger": "@btn"}, "children": [
+                    {"el": "form", "action": {"procedure": "recordProgress", "record": "$i"}, "fields": ["date", {"name": "amount", "type": "pills"}, "reason"], "submit": "Record"}
+                  ]}
+                ]}
+              ]
+            },
+            {
+              "el": "each",
+              "source": {
+                "entity": "WorkItem",
+                "filter": {"where": {"assignee": "$page.me", "kind": "FEATURE"}, "state": [
+                  "NEW",
+                  "ACTIVE",
+                  "BLOCKED",
+                  "PAUSED",
+                  "READY_FOR_QA",
+                  "QA_IN_PROGRESS",
+                  "READY_TO_MERGE",
+                  "REOPENED"
+                ]},
+                "sort": "priority:asc",
+                "limit": 40
+              },
+              "as": "i",
+              "class": "grid",
+              "children": [
+                {"el": "div", "class": "@row", "children": [
+                  {"el": "a", "to": {"page": "item", "params": {"id": "$i.id"}}, "class": "flex min-w-0 items-center gap-2", "children": [
+                    {"el": "span", "class": "@chip", "text": "{$i.kind}"},
+                    {"el": "span", "class": "@ref", "text": "{$i.ref}"},
+                    {"el": "span", "class": "truncate text-sm", "text": "{$i.title}"}
+                  ]},
+                  {"el": "dialog", "title": "Progress on {$i.ref}", "description": "Record one day at a time.", "trigger": ["Record a day"], "size": "sm", "parts": {"trigger": "@btn"}, "children": [
+                    {"el": "form", "action": {"procedure": "recordProgress", "record": "$i"}, "fields": ["date", {"name": "amount", "type": "pills"}, "reason"], "submit": "Record"}
+                  ]}
+                ]}
+              ]
+            },
+            {
+              "el": "each",
+              "source": {
+                "entity": "WorkItem",
+                "filter": {"where": {"assignee": "$page.me", "kind": "STORY"}, "state": [
+                  "NEW",
+                  "ACTIVE",
+                  "BLOCKED",
+                  "PAUSED",
+                  "READY_FOR_QA",
+                  "QA_IN_PROGRESS",
+                  "READY_TO_MERGE",
+                  "REOPENED"
+                ]},
+                "sort": "priority:asc",
+                "limit": 40
+              },
+              "as": "i",
+              "class": "grid",
+              "children": [
+                {"el": "div", "class": "@row", "children": [
+                  {"el": "a", "to": {"page": "item", "params": {"id": "$i.id"}}, "class": "flex min-w-0 items-center gap-2", "children": [
+                    {"el": "span", "class": "@chip", "text": "{$i.kind}"},
+                    {"el": "span", "class": "@ref", "text": "{$i.ref}"},
+                    {"el": "span", "class": "truncate text-sm", "text": "{$i.title}"}
+                  ]},
+                  {"el": "dialog", "title": "Progress on {$i.ref}", "description": "Record one day at a time.", "trigger": ["Record a day"], "size": "sm", "parts": {"trigger": "@btn"}, "children": [
+                    {"el": "form", "action": {"procedure": "recordProgress", "record": "$i"}, "fields": ["date", {"name": "amount", "type": "pills"}, "reason"], "submit": "Record"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "@panel grid gap-3", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Recently recorded"},
+            {
+              "el": "dataTable",
+              "source": {"entity": "DayEntry", "filter": {"where": {"employee": "$page.me"}}, "sort": "date:desc", "limit": 30},
+              "as": "e",
+              "columns": [
+                {"label": "Day", "value": "{date:$e.date}"},
+                {"label": "Item", "value": "{$e.item}"},
+                {"label": "Amount", "value": "{$e.amount}"},
+                {"label": "Reason", "value": "{$e.reason}", "hide": "sm"}
+              ],
+              "empty": "Nothing recorded yet."
+            }
+          ]}
+        ],
+        "roles": "EMPLOYEE",
+        "load": {"me": {"principal": "Employee"}}
+      },
+      {
+        "id": "ask",
+        "surface": "app",
+        "path": "/app/ask",
+        "title": "Ask",
+        "layout": "wide",
+        "class": "grid gap-6",
+        "view": [
+          {"el": "div", "class": "mx-auto grid w-full max-w-2xl gap-6 pt-8 text-center", "children": [
+            {"el": "h1", "class": "ds-display text-3xl", "text": "Ask about the work"},
+            {"el": "p", "class": "@muted", "text": "Questions about projects, people's load, dates and attendance. Answers point you to the right dashboard."},
+            {"el": "form", "action": {"procedure": "startConversation"}, "onDone": {"to": {"page": "conversation", "params": {"id": "$result.id"}}}, "class": "grid gap-2 text-start", "children": [
+              {"el": "field", "name": "body", "label": "Your question", "rows": 3, "placeholder": "Which projects are at risk this sprint?"},
+              {"el": "error", "class": "text-sm text-red-600"},
+              {"el": "button", "action": "submit", "class": "@btnPrimary h-9 justify-self-end", "pendingText": "Asking…", "children": [{"el": "icon", "icon": "Sparkles", "class": "size-4"}, "Ask"]}
+            ]},
+            {"el": "div", "class": "grid gap-2 text-start sm:grid-cols-2", "children": [
+              {"el": "a", "to": "pulse", "class": "@panel text-sm hover:border-primary/40", "text": "Which sprint is behind? → Pulse"},
+              {"el": "a", "to": "workload", "class": "@panel text-sm hover:border-primary/40", "text": "Who has room this week? → Workload"},
+              {"el": "a", "to": "timeline", "class": "@panel text-sm hover:border-primary/40", "text": "What lands when? → Timeline"},
+              {"el": "a", "to": "analytics", "class": "@panel text-sm hover:border-primary/40", "text": "How is attendance trending? → Analytics"}
+            ]}
+          ]},
+          {"el": "section", "class": "@panel mx-auto grid w-full max-w-2xl gap-2", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Your conversations"},
+            {
+              "el": "each",
+              "source": {"entity": "Conversation", "sort": "createdAt:desc", "limit": 20},
+              "as": "c",
+              "class": "grid",
+              "children": [
+                {"el": "a", "to": {"page": "conversation", "params": {"id": "$c.id"}}, "class": "@row text-sm hover:text-primary", "children": [
+                  {"el": "span", "class": "truncate", "text": "{$c.title}"},
+                  {"el": "span", "class": "@tiny", "text": "{relative:$c.createdAt}"}
+                ]}
+              ],
+              "empty": [{"el": "p", "class": "@muted", "text": "No questions yet."}]
+            }
+          ]}
+        ],
+        "roles": "EMPLOYEE"
+      },
+      {
+        "id": "conversation",
+        "surface": "app",
+        "path": "/app/ask/[id]",
+        "title": "{$page.c.title}",
+        "layout": "narrow",
+        "class": "grid gap-6",
+        "view": [
+          {"el": "pageHeader", "back": {"to": "ask", "label": "Ask"}, "title": "{$page.c.title}"},
+          {"el": "thread", "conversation": "$page.c", "entity": "AskMessage", "field": "conversation", "body": "body", "sender": "sender", "mine": {"EMPLOYEE": "USER"}, "system": "SYSTEM", "send": {"procedure": "askFollowUp", "record": "$page.c"}, "variant": "flat", "class": "min-h-[60vh]"}
+        ],
+        "roles": "EMPLOYEE",
+        "load": {"c": {"entity": "Conversation", "by": {"id": "$param.id"}}}
+      },
+      {"id": "inbox", "surface": "app", "path": "/app/inbox", "title": "Inbox", "content": [{"type": "notifications", "limit": 60}], "header": {"subtitle": "Blocks, assignments, comments and risks addressed to you"}},
+      {
+        "id": "settings",
+        "surface": "app",
+        "path": "/app/settings",
+        "title": "Settings",
+        "layout": "narrow",
+        "class": "grid gap-6",
+        "view": [
+          {"el": "pageHeader", "lead": "Your account and personal access tokens."},
+          {"el": "section", "class": "@panel grid gap-3", "roles": "EMPLOYEE", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Account"},
+            {
+              "el": "facts",
+              "record": "$page.me",
+              "fields": ["email", "title", "timezone", "committedDailyMinutes", "joinedOn", "confirmedOn"],
+              "variant": "tiles"
+            }
+          ]},
+          {"el": "section", "class": "@panel grid gap-3", "roles": "EMPLOYEE", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Your standing"},
+            {
+              "el": "facts",
+              "record": "$page.me",
+              "fields": ["workedMinutes", "requiredMinutes", "adjustMinutes", "paidMinutes", "balanceMinutes", "leaveFullDays", "leaveHalfDays"],
+              "variant": "tiles"
+            }
+          ]},
+          {"el": "section", "class": "@panel grid gap-3", "roles": "EMPLOYEE", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Personal access tokens"},
+            {"el": "p", "class": "@muted", "text": "Tokens let tools act as you. Issuing a real secret needs the token capability (elements.md D14); this list records labels only."},
+            {"el": "block", "block": {
+              "type": "crud",
+              "entity": "ApiToken",
+              "columns": ["label", "prefix", "lastUsedAt", "createdAt"],
+              "create": true,
+              "remove": true
+            }}
+          ]}
+        ],
+        "load": {"me": {"principal": "Employee"}}
+      },
+      {"id": "board", "surface": "app", "path": "/app/board", "title": "Board", "layout": "wide", "class": "grid gap-4", "view": [
+        {"el": "pageHeader", "lead": "Tasks and bugs by state. Move a card with its buttons; blocking asks for a reason.", "actions": [{"label": "New item", "to": "item-new", "icon": "Plus"}]},
+        {"el": "div", "class": "flex gap-3 overflow-x-auto pb-4", "children": [
+          {"el": "section", "class": "@col", "children": [
+            {"el": "div", "class": "@colHead", "children": [
+              "New",
+              {"el": "span", "class": "@chip", "children": [{"el": "stat", "source": {"entity": "WorkItem", "filter": {"state": ["NEW"]}}}]}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "WorkItem", "filter": {"state": ["NEW"], "where": {"kind": "TASK"}}, "sort": "priority:asc", "limit": 20},
+              "as": "i",
+              "class": "grid gap-2",
+              "children": [
+                {"el": "div", "class": "@kcard", "children": [
+                  {"el": "a", "to": {"page": "item", "params": {"id": "$i.id"}}, "class": "grid gap-1", "children": [
+                    {"el": "span", "class": "flex items-center gap-1.5", "children": [
+                      {"el": "span", "class": "@ref", "text": "{$i.ref}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.kind}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.priority}"}
+                    ]},
+                    {"el": "span", "class": "line-clamp-2 text-sm font-medium", "text": "{$i.title}"}
+                  ]},
+                  {"el": "div", "class": "flex items-center justify-between gap-2", "children": [
+                    {"el": "span", "class": "@tiny truncate", "text": "{$i.assignee}"},
+                    {"el": "div", "class": "flex gap-1", "children": [
+                      {"el": "button", "action": {"transition": "workItem.start", "record": "$i"}, "class": "@btn h-7 px-2", "text": "Start"}
+                    ]}
+                  ]}
+                ]}
+              ]
+            },
+            {
+              "el": "each",
+              "source": {"entity": "WorkItem", "filter": {"state": ["NEW"], "where": {"kind": "BUG"}}, "sort": "priority:asc", "limit": 20},
+              "as": "i",
+              "class": "grid gap-2",
+              "children": [
+                {"el": "div", "class": "@kcard", "children": [
+                  {"el": "a", "to": {"page": "item", "params": {"id": "$i.id"}}, "class": "grid gap-1", "children": [
+                    {"el": "span", "class": "flex items-center gap-1.5", "children": [
+                      {"el": "span", "class": "@ref", "text": "{$i.ref}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.kind}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.priority}"}
+                    ]},
+                    {"el": "span", "class": "line-clamp-2 text-sm font-medium", "text": "{$i.title}"}
+                  ]},
+                  {"el": "div", "class": "flex items-center justify-between gap-2", "children": [
+                    {"el": "span", "class": "@tiny truncate", "text": "{$i.assignee}"},
+                    {"el": "div", "class": "flex gap-1", "children": [
+                      {"el": "button", "action": {"transition": "workItem.start", "record": "$i"}, "class": "@btn h-7 px-2", "text": "Start"}
+                    ]}
+                  ]}
+                ]}
+              ]
+            },
+            {
+              "el": "each",
+              "source": {"entity": "WorkItem", "filter": {"state": ["NEW"], "where": {"kind": "STORY"}}, "sort": "priority:asc", "limit": 20},
+              "as": "i",
+              "class": "grid gap-2",
+              "children": [
+                {"el": "div", "class": "@kcard", "children": [
+                  {"el": "a", "to": {"page": "item", "params": {"id": "$i.id"}}, "class": "grid gap-1", "children": [
+                    {"el": "span", "class": "flex items-center gap-1.5", "children": [
+                      {"el": "span", "class": "@ref", "text": "{$i.ref}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.kind}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.priority}"}
+                    ]},
+                    {"el": "span", "class": "line-clamp-2 text-sm font-medium", "text": "{$i.title}"}
+                  ]},
+                  {"el": "div", "class": "flex items-center justify-between gap-2", "children": [
+                    {"el": "span", "class": "@tiny truncate", "text": "{$i.assignee}"},
+                    {"el": "div", "class": "flex gap-1", "children": [
+                      {"el": "button", "action": {"transition": "workItem.start", "record": "$i"}, "class": "@btn h-7 px-2", "text": "Start"}
+                    ]}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "@col", "children": [
+            {"el": "div", "class": "@colHead", "children": [
+              "Active",
+              {"el": "span", "class": "@chip", "children": [
+                {"el": "stat", "source": {"entity": "WorkItem", "filter": {"state": ["ACTIVE"]}}}
+              ]}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "WorkItem", "filter": {"state": ["ACTIVE"], "where": {"kind": "TASK"}}, "sort": "priority:asc", "limit": 20},
+              "as": "i",
+              "class": "grid gap-2",
+              "children": [
+                {"el": "div", "class": "@kcard", "children": [
+                  {"el": "a", "to": {"page": "item", "params": {"id": "$i.id"}}, "class": "grid gap-1", "children": [
+                    {"el": "span", "class": "flex items-center gap-1.5", "children": [
+                      {"el": "span", "class": "@ref", "text": "{$i.ref}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.kind}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.priority}"}
+                    ]},
+                    {"el": "span", "class": "line-clamp-2 text-sm font-medium", "text": "{$i.title}"}
+                  ]},
+                  {"el": "div", "class": "flex items-center justify-between gap-2", "children": [
+                    {"el": "span", "class": "@tiny truncate", "text": "{$i.assignee}"},
+                    {"el": "div", "class": "flex gap-1", "children": [
+                      {"el": "button", "action": {"transition": "workItem.sendToQa", "record": "$i"}, "class": "@btn h-7 px-2", "text": "To QA"},
+                      {"el": "button", "action": {"transition": "workItem.complete", "record": "$i"}, "class": "@btn h-7 px-2", "text": "Done"}
+                    ]}
+                  ]}
+                ]}
+              ]
+            },
+            {
+              "el": "each",
+              "source": {"entity": "WorkItem", "filter": {"state": ["ACTIVE"], "where": {"kind": "BUG"}}, "sort": "priority:asc", "limit": 20},
+              "as": "i",
+              "class": "grid gap-2",
+              "children": [
+                {"el": "div", "class": "@kcard", "children": [
+                  {"el": "a", "to": {"page": "item", "params": {"id": "$i.id"}}, "class": "grid gap-1", "children": [
+                    {"el": "span", "class": "flex items-center gap-1.5", "children": [
+                      {"el": "span", "class": "@ref", "text": "{$i.ref}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.kind}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.priority}"}
+                    ]},
+                    {"el": "span", "class": "line-clamp-2 text-sm font-medium", "text": "{$i.title}"}
+                  ]},
+                  {"el": "div", "class": "flex items-center justify-between gap-2", "children": [
+                    {"el": "span", "class": "@tiny truncate", "text": "{$i.assignee}"},
+                    {"el": "div", "class": "flex gap-1", "children": [
+                      {"el": "button", "action": {"transition": "workItem.sendToQa", "record": "$i"}, "class": "@btn h-7 px-2", "text": "To QA"},
+                      {"el": "button", "action": {"transition": "workItem.complete", "record": "$i"}, "class": "@btn h-7 px-2", "text": "Done"}
+                    ]}
+                  ]}
+                ]}
+              ]
+            },
+            {
+              "el": "each",
+              "source": {"entity": "WorkItem", "filter": {"state": ["ACTIVE"], "where": {"kind": "STORY"}}, "sort": "priority:asc", "limit": 20},
+              "as": "i",
+              "class": "grid gap-2",
+              "children": [
+                {"el": "div", "class": "@kcard", "children": [
+                  {"el": "a", "to": {"page": "item", "params": {"id": "$i.id"}}, "class": "grid gap-1", "children": [
+                    {"el": "span", "class": "flex items-center gap-1.5", "children": [
+                      {"el": "span", "class": "@ref", "text": "{$i.ref}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.kind}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.priority}"}
+                    ]},
+                    {"el": "span", "class": "line-clamp-2 text-sm font-medium", "text": "{$i.title}"}
+                  ]},
+                  {"el": "div", "class": "flex items-center justify-between gap-2", "children": [
+                    {"el": "span", "class": "@tiny truncate", "text": "{$i.assignee}"},
+                    {"el": "div", "class": "flex gap-1", "children": [
+                      {"el": "button", "action": {"transition": "workItem.sendToQa", "record": "$i"}, "class": "@btn h-7 px-2", "text": "To QA"},
+                      {"el": "button", "action": {"transition": "workItem.complete", "record": "$i"}, "class": "@btn h-7 px-2", "text": "Done"}
+                    ]}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "@col", "children": [
+            {"el": "div", "class": "@colHead", "children": [
+              "Blocked",
+              {"el": "span", "class": "@chip", "children": [
+                {"el": "stat", "source": {"entity": "WorkItem", "filter": {"state": ["BLOCKED"]}}}
+              ]}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "WorkItem", "filter": {"state": ["BLOCKED"], "where": {"kind": "TASK"}}, "sort": "priority:asc", "limit": 20},
+              "as": "i",
+              "class": "grid gap-2",
+              "children": [
+                {"el": "div", "class": "@kcard", "children": [
+                  {"el": "a", "to": {"page": "item", "params": {"id": "$i.id"}}, "class": "grid gap-1", "children": [
+                    {"el": "span", "class": "flex items-center gap-1.5", "children": [
+                      {"el": "span", "class": "@ref", "text": "{$i.ref}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.kind}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.priority}"}
+                    ]},
+                    {"el": "span", "class": "line-clamp-2 text-sm font-medium", "text": "{$i.title}"}
+                  ]},
+                  {"el": "div", "class": "flex items-center justify-between gap-2", "children": [
+                    {"el": "span", "class": "@tiny truncate", "text": "{$i.assignee}"},
+                    {"el": "div", "class": "flex gap-1", "children": [
+                      {"el": "button", "action": {"transition": "workItem.unblock", "record": "$i"}, "class": "@btn h-7 px-2", "text": "Unblock"}
+                    ]}
+                  ]}
+                ]}
+              ]
+            },
+            {
+              "el": "each",
+              "source": {"entity": "WorkItem", "filter": {"state": ["BLOCKED"], "where": {"kind": "BUG"}}, "sort": "priority:asc", "limit": 20},
+              "as": "i",
+              "class": "grid gap-2",
+              "children": [
+                {"el": "div", "class": "@kcard", "children": [
+                  {"el": "a", "to": {"page": "item", "params": {"id": "$i.id"}}, "class": "grid gap-1", "children": [
+                    {"el": "span", "class": "flex items-center gap-1.5", "children": [
+                      {"el": "span", "class": "@ref", "text": "{$i.ref}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.kind}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.priority}"}
+                    ]},
+                    {"el": "span", "class": "line-clamp-2 text-sm font-medium", "text": "{$i.title}"}
+                  ]},
+                  {"el": "div", "class": "flex items-center justify-between gap-2", "children": [
+                    {"el": "span", "class": "@tiny truncate", "text": "{$i.assignee}"},
+                    {"el": "div", "class": "flex gap-1", "children": [
+                      {"el": "button", "action": {"transition": "workItem.unblock", "record": "$i"}, "class": "@btn h-7 px-2", "text": "Unblock"}
+                    ]}
+                  ]}
+                ]}
+              ]
+            },
+            {
+              "el": "each",
+              "source": {"entity": "WorkItem", "filter": {"state": ["BLOCKED"], "where": {"kind": "STORY"}}, "sort": "priority:asc", "limit": 20},
+              "as": "i",
+              "class": "grid gap-2",
+              "children": [
+                {"el": "div", "class": "@kcard", "children": [
+                  {"el": "a", "to": {"page": "item", "params": {"id": "$i.id"}}, "class": "grid gap-1", "children": [
+                    {"el": "span", "class": "flex items-center gap-1.5", "children": [
+                      {"el": "span", "class": "@ref", "text": "{$i.ref}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.kind}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.priority}"}
+                    ]},
+                    {"el": "span", "class": "line-clamp-2 text-sm font-medium", "text": "{$i.title}"}
+                  ]},
+                  {"el": "div", "class": "flex items-center justify-between gap-2", "children": [
+                    {"el": "span", "class": "@tiny truncate", "text": "{$i.assignee}"},
+                    {"el": "div", "class": "flex gap-1", "children": [
+                      {"el": "button", "action": {"transition": "workItem.unblock", "record": "$i"}, "class": "@btn h-7 px-2", "text": "Unblock"}
+                    ]}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "@col", "children": [
+            {"el": "div", "class": "@colHead", "children": [
+              "Ready for QA",
+              {"el": "span", "class": "@chip", "children": [
+                {"el": "stat", "source": {"entity": "WorkItem", "filter": {"state": ["READY_FOR_QA"]}}}
+              ]}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "WorkItem", "filter": {"state": ["READY_FOR_QA"], "where": {"kind": "TASK"}}, "sort": "priority:asc", "limit": 20},
+              "as": "i",
+              "class": "grid gap-2",
+              "children": [
+                {"el": "div", "class": "@kcard", "children": [
+                  {"el": "a", "to": {"page": "item", "params": {"id": "$i.id"}}, "class": "grid gap-1", "children": [
+                    {"el": "span", "class": "flex items-center gap-1.5", "children": [
+                      {"el": "span", "class": "@ref", "text": "{$i.ref}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.kind}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.priority}"}
+                    ]},
+                    {"el": "span", "class": "line-clamp-2 text-sm font-medium", "text": "{$i.title}"}
+                  ]},
+                  {"el": "div", "class": "flex items-center justify-between gap-2", "children": [
+                    {"el": "span", "class": "@tiny truncate", "text": "{$i.assignee}"},
+                    {"el": "div", "class": "flex gap-1", "children": [
+                      {"el": "button", "action": {"transition": "workItem.startQa", "record": "$i"}, "class": "@btn h-7 px-2", "text": "Start QA"}
+                    ]}
+                  ]}
+                ]}
+              ]
+            },
+            {
+              "el": "each",
+              "source": {"entity": "WorkItem", "filter": {"state": ["READY_FOR_QA"], "where": {"kind": "BUG"}}, "sort": "priority:asc", "limit": 20},
+              "as": "i",
+              "class": "grid gap-2",
+              "children": [
+                {"el": "div", "class": "@kcard", "children": [
+                  {"el": "a", "to": {"page": "item", "params": {"id": "$i.id"}}, "class": "grid gap-1", "children": [
+                    {"el": "span", "class": "flex items-center gap-1.5", "children": [
+                      {"el": "span", "class": "@ref", "text": "{$i.ref}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.kind}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.priority}"}
+                    ]},
+                    {"el": "span", "class": "line-clamp-2 text-sm font-medium", "text": "{$i.title}"}
+                  ]},
+                  {"el": "div", "class": "flex items-center justify-between gap-2", "children": [
+                    {"el": "span", "class": "@tiny truncate", "text": "{$i.assignee}"},
+                    {"el": "div", "class": "flex gap-1", "children": [
+                      {"el": "button", "action": {"transition": "workItem.startQa", "record": "$i"}, "class": "@btn h-7 px-2", "text": "Start QA"}
+                    ]}
+                  ]}
+                ]}
+              ]
+            },
+            {
+              "el": "each",
+              "source": {"entity": "WorkItem", "filter": {"state": ["READY_FOR_QA"], "where": {"kind": "STORY"}}, "sort": "priority:asc", "limit": 20},
+              "as": "i",
+              "class": "grid gap-2",
+              "children": [
+                {"el": "div", "class": "@kcard", "children": [
+                  {"el": "a", "to": {"page": "item", "params": {"id": "$i.id"}}, "class": "grid gap-1", "children": [
+                    {"el": "span", "class": "flex items-center gap-1.5", "children": [
+                      {"el": "span", "class": "@ref", "text": "{$i.ref}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.kind}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.priority}"}
+                    ]},
+                    {"el": "span", "class": "line-clamp-2 text-sm font-medium", "text": "{$i.title}"}
+                  ]},
+                  {"el": "div", "class": "flex items-center justify-between gap-2", "children": [
+                    {"el": "span", "class": "@tiny truncate", "text": "{$i.assignee}"},
+                    {"el": "div", "class": "flex gap-1", "children": [
+                      {"el": "button", "action": {"transition": "workItem.startQa", "record": "$i"}, "class": "@btn h-7 px-2", "text": "Start QA"}
+                    ]}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "@col", "children": [
+            {"el": "div", "class": "@colHead", "children": [
+              "In QA",
+              {"el": "span", "class": "@chip", "children": [
+                {"el": "stat", "source": {"entity": "WorkItem", "filter": {"state": ["QA_IN_PROGRESS"]}}}
+              ]}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "WorkItem", "filter": {"state": ["QA_IN_PROGRESS"], "where": {"kind": "TASK"}}, "sort": "priority:asc", "limit": 20},
+              "as": "i",
+              "class": "grid gap-2",
+              "children": [
+                {"el": "div", "class": "@kcard", "children": [
+                  {"el": "a", "to": {"page": "item", "params": {"id": "$i.id"}}, "class": "grid gap-1", "children": [
+                    {"el": "span", "class": "flex items-center gap-1.5", "children": [
+                      {"el": "span", "class": "@ref", "text": "{$i.ref}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.kind}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.priority}"}
+                    ]},
+                    {"el": "span", "class": "line-clamp-2 text-sm font-medium", "text": "{$i.title}"}
+                  ]},
+                  {"el": "div", "class": "flex items-center justify-between gap-2", "children": [
+                    {"el": "span", "class": "@tiny truncate", "text": "{$i.assignee}"},
+                    {"el": "div", "class": "flex gap-1", "children": [
+                      {"el": "button", "action": {"transition": "workItem.passQa", "record": "$i"}, "class": "@btn h-7 px-2", "text": "Pass"}
+                    ]}
+                  ]}
+                ]}
+              ]
+            },
+            {
+              "el": "each",
+              "source": {"entity": "WorkItem", "filter": {"state": ["QA_IN_PROGRESS"], "where": {"kind": "BUG"}}, "sort": "priority:asc", "limit": 20},
+              "as": "i",
+              "class": "grid gap-2",
+              "children": [
+                {"el": "div", "class": "@kcard", "children": [
+                  {"el": "a", "to": {"page": "item", "params": {"id": "$i.id"}}, "class": "grid gap-1", "children": [
+                    {"el": "span", "class": "flex items-center gap-1.5", "children": [
+                      {"el": "span", "class": "@ref", "text": "{$i.ref}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.kind}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.priority}"}
+                    ]},
+                    {"el": "span", "class": "line-clamp-2 text-sm font-medium", "text": "{$i.title}"}
+                  ]},
+                  {"el": "div", "class": "flex items-center justify-between gap-2", "children": [
+                    {"el": "span", "class": "@tiny truncate", "text": "{$i.assignee}"},
+                    {"el": "div", "class": "flex gap-1", "children": [
+                      {"el": "button", "action": {"transition": "workItem.passQa", "record": "$i"}, "class": "@btn h-7 px-2", "text": "Pass"}
+                    ]}
+                  ]}
+                ]}
+              ]
+            },
+            {
+              "el": "each",
+              "source": {"entity": "WorkItem", "filter": {"state": ["QA_IN_PROGRESS"], "where": {"kind": "STORY"}}, "sort": "priority:asc", "limit": 20},
+              "as": "i",
+              "class": "grid gap-2",
+              "children": [
+                {"el": "div", "class": "@kcard", "children": [
+                  {"el": "a", "to": {"page": "item", "params": {"id": "$i.id"}}, "class": "grid gap-1", "children": [
+                    {"el": "span", "class": "flex items-center gap-1.5", "children": [
+                      {"el": "span", "class": "@ref", "text": "{$i.ref}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.kind}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.priority}"}
+                    ]},
+                    {"el": "span", "class": "line-clamp-2 text-sm font-medium", "text": "{$i.title}"}
+                  ]},
+                  {"el": "div", "class": "flex items-center justify-between gap-2", "children": [
+                    {"el": "span", "class": "@tiny truncate", "text": "{$i.assignee}"},
+                    {"el": "div", "class": "flex gap-1", "children": [
+                      {"el": "button", "action": {"transition": "workItem.passQa", "record": "$i"}, "class": "@btn h-7 px-2", "text": "Pass"}
+                    ]}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "@col", "children": [
+            {"el": "div", "class": "@colHead", "children": [
+              "Ready to merge",
+              {"el": "span", "class": "@chip", "children": [
+                {"el": "stat", "source": {"entity": "WorkItem", "filter": {"state": ["READY_TO_MERGE"]}}}
+              ]}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "WorkItem", "filter": {"state": ["READY_TO_MERGE"], "where": {"kind": "TASK"}}, "sort": "priority:asc", "limit": 20},
+              "as": "i",
+              "class": "grid gap-2",
+              "children": [
+                {"el": "div", "class": "@kcard", "children": [
+                  {"el": "a", "to": {"page": "item", "params": {"id": "$i.id"}}, "class": "grid gap-1", "children": [
+                    {"el": "span", "class": "flex items-center gap-1.5", "children": [
+                      {"el": "span", "class": "@ref", "text": "{$i.ref}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.kind}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.priority}"}
+                    ]},
+                    {"el": "span", "class": "line-clamp-2 text-sm font-medium", "text": "{$i.title}"}
+                  ]},
+                  {"el": "div", "class": "flex items-center justify-between gap-2", "children": [
+                    {"el": "span", "class": "@tiny truncate", "text": "{$i.assignee}"},
+                    {"el": "div", "class": "flex gap-1", "children": [
+                      {"el": "button", "action": {"transition": "workItem.complete", "record": "$i"}, "class": "@btn h-7 px-2", "text": "Done"}
+                    ]}
+                  ]}
+                ]}
+              ]
+            },
+            {
+              "el": "each",
+              "source": {"entity": "WorkItem", "filter": {"state": ["READY_TO_MERGE"], "where": {"kind": "BUG"}}, "sort": "priority:asc", "limit": 20},
+              "as": "i",
+              "class": "grid gap-2",
+              "children": [
+                {"el": "div", "class": "@kcard", "children": [
+                  {"el": "a", "to": {"page": "item", "params": {"id": "$i.id"}}, "class": "grid gap-1", "children": [
+                    {"el": "span", "class": "flex items-center gap-1.5", "children": [
+                      {"el": "span", "class": "@ref", "text": "{$i.ref}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.kind}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.priority}"}
+                    ]},
+                    {"el": "span", "class": "line-clamp-2 text-sm font-medium", "text": "{$i.title}"}
+                  ]},
+                  {"el": "div", "class": "flex items-center justify-between gap-2", "children": [
+                    {"el": "span", "class": "@tiny truncate", "text": "{$i.assignee}"},
+                    {"el": "div", "class": "flex gap-1", "children": [
+                      {"el": "button", "action": {"transition": "workItem.complete", "record": "$i"}, "class": "@btn h-7 px-2", "text": "Done"}
+                    ]}
+                  ]}
+                ]}
+              ]
+            },
+            {
+              "el": "each",
+              "source": {"entity": "WorkItem", "filter": {"state": ["READY_TO_MERGE"], "where": {"kind": "STORY"}}, "sort": "priority:asc", "limit": 20},
+              "as": "i",
+              "class": "grid gap-2",
+              "children": [
+                {"el": "div", "class": "@kcard", "children": [
+                  {"el": "a", "to": {"page": "item", "params": {"id": "$i.id"}}, "class": "grid gap-1", "children": [
+                    {"el": "span", "class": "flex items-center gap-1.5", "children": [
+                      {"el": "span", "class": "@ref", "text": "{$i.ref}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.kind}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.priority}"}
+                    ]},
+                    {"el": "span", "class": "line-clamp-2 text-sm font-medium", "text": "{$i.title}"}
+                  ]},
+                  {"el": "div", "class": "flex items-center justify-between gap-2", "children": [
+                    {"el": "span", "class": "@tiny truncate", "text": "{$i.assignee}"},
+                    {"el": "div", "class": "flex gap-1", "children": [
+                      {"el": "button", "action": {"transition": "workItem.complete", "record": "$i"}, "class": "@btn h-7 px-2", "text": "Done"}
+                    ]}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "@col", "children": [
+            {"el": "div", "class": "@colHead", "children": [
+              "Done",
+              {"el": "span", "class": "@chip", "children": [
+                {"el": "stat", "source": {"entity": "WorkItem", "filter": {"state": ["DONE"]}}}
+              ]}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "WorkItem", "filter": {"state": ["DONE"], "where": {"kind": "TASK"}}, "sort": "priority:asc", "limit": 20},
+              "as": "i",
+              "class": "grid gap-2",
+              "children": [
+                {"el": "div", "class": "@kcard", "children": [
+                  {"el": "a", "to": {"page": "item", "params": {"id": "$i.id"}}, "class": "grid gap-1", "children": [
+                    {"el": "span", "class": "flex items-center gap-1.5", "children": [
+                      {"el": "span", "class": "@ref", "text": "{$i.ref}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.kind}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.priority}"}
+                    ]},
+                    {"el": "span", "class": "line-clamp-2 text-sm font-medium", "text": "{$i.title}"}
+                  ]},
+                  {"el": "div", "class": "flex items-center justify-between gap-2", "children": [
+                    {"el": "span", "class": "@tiny truncate", "text": "{$i.assignee}"},
+                    {"el": "div", "class": "flex gap-1", "children": [
+                      {"el": "button", "action": {"transition": "workItem.readyForRelease", "record": "$i"}, "class": "@btn h-7 px-2", "text": "Queue release"}
+                    ]}
+                  ]}
+                ]}
+              ]
+            },
+            {
+              "el": "each",
+              "source": {"entity": "WorkItem", "filter": {"state": ["DONE"], "where": {"kind": "BUG"}}, "sort": "priority:asc", "limit": 20},
+              "as": "i",
+              "class": "grid gap-2",
+              "children": [
+                {"el": "div", "class": "@kcard", "children": [
+                  {"el": "a", "to": {"page": "item", "params": {"id": "$i.id"}}, "class": "grid gap-1", "children": [
+                    {"el": "span", "class": "flex items-center gap-1.5", "children": [
+                      {"el": "span", "class": "@ref", "text": "{$i.ref}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.kind}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.priority}"}
+                    ]},
+                    {"el": "span", "class": "line-clamp-2 text-sm font-medium", "text": "{$i.title}"}
+                  ]},
+                  {"el": "div", "class": "flex items-center justify-between gap-2", "children": [
+                    {"el": "span", "class": "@tiny truncate", "text": "{$i.assignee}"},
+                    {"el": "div", "class": "flex gap-1", "children": [
+                      {"el": "button", "action": {"transition": "workItem.readyForRelease", "record": "$i"}, "class": "@btn h-7 px-2", "text": "Queue release"}
+                    ]}
+                  ]}
+                ]}
+              ]
+            },
+            {
+              "el": "each",
+              "source": {"entity": "WorkItem", "filter": {"state": ["DONE"], "where": {"kind": "STORY"}}, "sort": "priority:asc", "limit": 20},
+              "as": "i",
+              "class": "grid gap-2",
+              "children": [
+                {"el": "div", "class": "@kcard", "children": [
+                  {"el": "a", "to": {"page": "item", "params": {"id": "$i.id"}}, "class": "grid gap-1", "children": [
+                    {"el": "span", "class": "flex items-center gap-1.5", "children": [
+                      {"el": "span", "class": "@ref", "text": "{$i.ref}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.kind}"},
+                      {"el": "span", "class": "@chip", "text": "{$i.priority}"}
+                    ]},
+                    {"el": "span", "class": "line-clamp-2 text-sm font-medium", "text": "{$i.title}"}
+                  ]},
+                  {"el": "div", "class": "flex items-center justify-between gap-2", "children": [
+                    {"el": "span", "class": "@tiny truncate", "text": "{$i.assignee}"},
+                    {"el": "div", "class": "flex gap-1", "children": [
+                      {"el": "button", "action": {"transition": "workItem.readyForRelease", "record": "$i"}, "class": "@btn h-7 px-2", "text": "Queue release"}
+                    ]}
+                  ]}
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {
+        "id": "pipeline",
+        "surface": "app",
+        "path": "/app/pipeline",
+        "title": "Pipeline",
+        "layout": "wide",
+        "class": "grid gap-4",
+        "view": [
+          {"el": "pageHeader", "lead": "Epics, features and stories maturing before a sprint. Open a card to move its stage or tag it for a sprint."},
+          {
+            "el": "div",
+            "class": "flex gap-3 overflow-x-auto pb-4",
+            "children": [
+              {"el": "section", "class": "@col", "children": [
+                {"el": "div", "class": "@colHead", "children": ["Requested"]},
+                {
+                  "el": "each",
+                  "source": {
+                    "entity": "WorkItem",
+                    "filter": {"where": {"stage": "REQUESTED", "kind": "EPIC"}, "state": [
+                      "NEW",
+                      "ACTIVE",
+                      "BLOCKED",
+                      "PAUSED",
+                      "READY_FOR_QA",
+                      "QA_IN_PROGRESS",
+                      "READY_TO_MERGE",
+                      "REOPENED"
+                    ]},
+                    "sort": "priority:asc",
+                    "limit": 20
+                  },
+                  "as": "i",
+                  "class": "grid gap-2",
+                  "children": [
+                    {"el": "div", "class": "@kcard", "children": [
+                      {"el": "a", "to": {"page": "item", "params": {"id": "$i.id"}}, "class": "grid gap-1", "children": [
+                        {"el": "span", "class": "flex items-center gap-1.5", "children": [
+                          {"el": "span", "class": "@ref", "text": "{$i.ref}"},
+                          {"el": "span", "class": "@chip", "text": "{$i.kind}"},
+                          {"el": "span", "class": "@chip", "text": "{$i.priority}"}
+                        ]},
+                        {"el": "span", "class": "line-clamp-2 text-sm font-medium", "text": "{$i.title}"}
+                      ]},
+                      {"el": "div", "class": "flex items-center justify-between gap-2", "children": [
+                        {"el": "span", "class": "@tiny truncate", "text": "{$i.assignee}"},
+                        {"el": "div", "class": "flex gap-1", "children": []}
+                      ]}
+                    ]}
+                  ]
+                },
+                {
+                  "el": "each",
+                  "source": {
+                    "entity": "WorkItem",
+                    "filter": {"where": {"stage": "REQUESTED", "kind": "FEATURE"}, "state": [
+                      "NEW",
+                      "ACTIVE",
+                      "BLOCKED",
+                      "PAUSED",
+                      "READY_FOR_QA",
+                      "QA_IN_PROGRESS",
+                      "READY_TO_MERGE",
+                      "REOPENED"
+                    ]},
+                    "sort": "priority:asc",
+                    "limit": 20
+                  },
+                  "as": "i",
+                  "class": "grid gap-2",
+                  "children": [
+                    {"el": "div", "class": "@kcard", "children": [
+                      {"el": "a", "to": {"page": "item", "params": {"id": "$i.id"}}, "class": "grid gap-1", "children": [
+                        {"el": "span", "class": "flex items-center gap-1.5", "children": [
+                          {"el": "span", "class": "@ref", "text": "{$i.ref}"},
+                          {"el": "span", "class": "@chip", "text": "{$i.kind}"},
+                          {"el": "span", "class": "@chip", "text": "{$i.priority}"}
+                        ]},
+                        {"el": "span", "class": "line-clamp-2 text-sm font-medium", "text": "{$i.title}"}
+                      ]},
+                      {"el": "div", "class": "flex items-center justify-between gap-2", "children": [
+                        {"el": "span", "class": "@tiny truncate", "text": "{$i.assignee}"},
+                        {"el": "div", "class": "flex gap-1", "children": []}
+                      ]}
+                    ]}
+                  ]
+                }
+              ]},
+              {"el": "section", "class": "@col", "children": [
+                {"el": "div", "class": "@colHead", "children": ["Discovery"]},
+                {
+                  "el": "each",
+                  "source": {
+                    "entity": "WorkItem",
+                    "filter": {"where": {"stage": "DISCOVERY", "kind": "EPIC"}, "state": [
+                      "NEW",
+                      "ACTIVE",
+                      "BLOCKED",
+                      "PAUSED",
+                      "READY_FOR_QA",
+                      "QA_IN_PROGRESS",
+                      "READY_TO_MERGE",
+                      "REOPENED"
+                    ]},
+                    "sort": "priority:asc",
+                    "limit": 20
+                  },
+                  "as": "i",
+                  "class": "grid gap-2",
+                  "children": [
+                    {"el": "div", "class": "@kcard", "children": [
+                      {"el": "a", "to": {"page": "item", "params": {"id": "$i.id"}}, "class": "grid gap-1", "children": [
+                        {"el": "span", "class": "flex items-center gap-1.5", "children": [
+                          {"el": "span", "class": "@ref", "text": "{$i.ref}"},
+                          {"el": "span", "class": "@chip", "text": "{$i.kind}"},
+                          {"el": "span", "class": "@chip", "text": "{$i.priority}"}
+                        ]},
+                        {"el": "span", "class": "line-clamp-2 text-sm font-medium", "text": "{$i.title}"}
+                      ]},
+                      {"el": "div", "class": "flex items-center justify-between gap-2", "children": [
+                        {"el": "span", "class": "@tiny truncate", "text": "{$i.assignee}"},
+                        {"el": "div", "class": "flex gap-1", "children": []}
+                      ]}
+                    ]}
+                  ]
+                },
+                {
+                  "el": "each",
+                  "source": {
+                    "entity": "WorkItem",
+                    "filter": {"where": {"stage": "DISCOVERY", "kind": "FEATURE"}, "state": [
+                      "NEW",
+                      "ACTIVE",
+                      "BLOCKED",
+                      "PAUSED",
+                      "READY_FOR_QA",
+                      "QA_IN_PROGRESS",
+                      "READY_TO_MERGE",
+                      "REOPENED"
+                    ]},
+                    "sort": "priority:asc",
+                    "limit": 20
+                  },
+                  "as": "i",
+                  "class": "grid gap-2",
+                  "children": [
+                    {"el": "div", "class": "@kcard", "children": [
+                      {"el": "a", "to": {"page": "item", "params": {"id": "$i.id"}}, "class": "grid gap-1", "children": [
+                        {"el": "span", "class": "flex items-center gap-1.5", "children": [
+                          {"el": "span", "class": "@ref", "text": "{$i.ref}"},
+                          {"el": "span", "class": "@chip", "text": "{$i.kind}"},
+                          {"el": "span", "class": "@chip", "text": "{$i.priority}"}
+                        ]},
+                        {"el": "span", "class": "line-clamp-2 text-sm font-medium", "text": "{$i.title}"}
+                      ]},
+                      {"el": "div", "class": "flex items-center justify-between gap-2", "children": [
+                        {"el": "span", "class": "@tiny truncate", "text": "{$i.assignee}"},
+                        {"el": "div", "class": "flex gap-1", "children": []}
+                      ]}
+                    ]}
+                  ]
+                }
+              ]},
+              {"el": "section", "class": "@col", "children": [
+                {"el": "div", "class": "@colHead", "children": ["Spec gathering"]},
+                {
+                  "el": "each",
+                  "source": {
+                    "entity": "WorkItem",
+                    "filter": {"where": {"stage": "SPEC_GATHERING", "kind": "EPIC"}, "state": [
+                      "NEW",
+                      "ACTIVE",
+                      "BLOCKED",
+                      "PAUSED",
+                      "READY_FOR_QA",
+                      "QA_IN_PROGRESS",
+                      "READY_TO_MERGE",
+                      "REOPENED"
+                    ]},
+                    "sort": "priority:asc",
+                    "limit": 20
+                  },
+                  "as": "i",
+                  "class": "grid gap-2",
+                  "children": [
+                    {"el": "div", "class": "@kcard", "children": [
+                      {"el": "a", "to": {"page": "item", "params": {"id": "$i.id"}}, "class": "grid gap-1", "children": [
+                        {"el": "span", "class": "flex items-center gap-1.5", "children": [
+                          {"el": "span", "class": "@ref", "text": "{$i.ref}"},
+                          {"el": "span", "class": "@chip", "text": "{$i.kind}"},
+                          {"el": "span", "class": "@chip", "text": "{$i.priority}"}
+                        ]},
+                        {"el": "span", "class": "line-clamp-2 text-sm font-medium", "text": "{$i.title}"}
+                      ]},
+                      {"el": "div", "class": "flex items-center justify-between gap-2", "children": [
+                        {"el": "span", "class": "@tiny truncate", "text": "{$i.assignee}"},
+                        {"el": "div", "class": "flex gap-1", "children": []}
+                      ]}
+                    ]}
+                  ]
+                },
+                {
+                  "el": "each",
+                  "source": {
+                    "entity": "WorkItem",
+                    "filter": {"where": {"stage": "SPEC_GATHERING", "kind": "FEATURE"}, "state": [
+                      "NEW",
+                      "ACTIVE",
+                      "BLOCKED",
+                      "PAUSED",
+                      "READY_FOR_QA",
+                      "QA_IN_PROGRESS",
+                      "READY_TO_MERGE",
+                      "REOPENED"
+                    ]},
+                    "sort": "priority:asc",
+                    "limit": 20
+                  },
+                  "as": "i",
+                  "class": "grid gap-2",
+                  "children": [
+                    {"el": "div", "class": "@kcard", "children": [
+                      {"el": "a", "to": {"page": "item", "params": {"id": "$i.id"}}, "class": "grid gap-1", "children": [
+                        {"el": "span", "class": "flex items-center gap-1.5", "children": [
+                          {"el": "span", "class": "@ref", "text": "{$i.ref}"},
+                          {"el": "span", "class": "@chip", "text": "{$i.kind}"},
+                          {"el": "span", "class": "@chip", "text": "{$i.priority}"}
+                        ]},
+                        {"el": "span", "class": "line-clamp-2 text-sm font-medium", "text": "{$i.title}"}
+                      ]},
+                      {"el": "div", "class": "flex items-center justify-between gap-2", "children": [
+                        {"el": "span", "class": "@tiny truncate", "text": "{$i.assignee}"},
+                        {"el": "div", "class": "flex gap-1", "children": []}
+                      ]}
+                    ]}
+                  ]
+                }
+              ]},
+              {"el": "section", "class": "@col", "children": [
+                {"el": "div", "class": "@colHead", "children": ["Finalization"]},
+                {
+                  "el": "each",
+                  "source": {
+                    "entity": "WorkItem",
+                    "filter": {"where": {"stage": "FINALIZATION", "kind": "EPIC"}, "state": [
+                      "NEW",
+                      "ACTIVE",
+                      "BLOCKED",
+                      "PAUSED",
+                      "READY_FOR_QA",
+                      "QA_IN_PROGRESS",
+                      "READY_TO_MERGE",
+                      "REOPENED"
+                    ]},
+                    "sort": "priority:asc",
+                    "limit": 20
+                  },
+                  "as": "i",
+                  "class": "grid gap-2",
+                  "children": [
+                    {"el": "div", "class": "@kcard", "children": [
+                      {"el": "a", "to": {"page": "item", "params": {"id": "$i.id"}}, "class": "grid gap-1", "children": [
+                        {"el": "span", "class": "flex items-center gap-1.5", "children": [
+                          {"el": "span", "class": "@ref", "text": "{$i.ref}"},
+                          {"el": "span", "class": "@chip", "text": "{$i.kind}"},
+                          {"el": "span", "class": "@chip", "text": "{$i.priority}"}
+                        ]},
+                        {"el": "span", "class": "line-clamp-2 text-sm font-medium", "text": "{$i.title}"}
+                      ]},
+                      {"el": "div", "class": "flex items-center justify-between gap-2", "children": [
+                        {"el": "span", "class": "@tiny truncate", "text": "{$i.assignee}"},
+                        {"el": "div", "class": "flex gap-1", "children": []}
+                      ]}
+                    ]}
+                  ]
+                },
+                {
+                  "el": "each",
+                  "source": {
+                    "entity": "WorkItem",
+                    "filter": {"where": {"stage": "FINALIZATION", "kind": "FEATURE"}, "state": [
+                      "NEW",
+                      "ACTIVE",
+                      "BLOCKED",
+                      "PAUSED",
+                      "READY_FOR_QA",
+                      "QA_IN_PROGRESS",
+                      "READY_TO_MERGE",
+                      "REOPENED"
+                    ]},
+                    "sort": "priority:asc",
+                    "limit": 20
+                  },
+                  "as": "i",
+                  "class": "grid gap-2",
+                  "children": [
+                    {"el": "div", "class": "@kcard", "children": [
+                      {"el": "a", "to": {"page": "item", "params": {"id": "$i.id"}}, "class": "grid gap-1", "children": [
+                        {"el": "span", "class": "flex items-center gap-1.5", "children": [
+                          {"el": "span", "class": "@ref", "text": "{$i.ref}"},
+                          {"el": "span", "class": "@chip", "text": "{$i.kind}"},
+                          {"el": "span", "class": "@chip", "text": "{$i.priority}"}
+                        ]},
+                        {"el": "span", "class": "line-clamp-2 text-sm font-medium", "text": "{$i.title}"}
+                      ]},
+                      {"el": "div", "class": "flex items-center justify-between gap-2", "children": [
+                        {"el": "span", "class": "@tiny truncate", "text": "{$i.assignee}"},
+                        {"el": "div", "class": "flex gap-1", "children": []}
+                      ]}
+                    ]}
+                  ]
+                }
+              ]},
+              {"el": "section", "class": "@col", "children": [
+                {"el": "div", "class": "@colHead", "children": ["Ready"]},
+                {
+                  "el": "each",
+                  "source": {
+                    "entity": "WorkItem",
+                    "filter": {"where": {"stage": "READY", "kind": "EPIC"}, "state": [
+                      "NEW",
+                      "ACTIVE",
+                      "BLOCKED",
+                      "PAUSED",
+                      "READY_FOR_QA",
+                      "QA_IN_PROGRESS",
+                      "READY_TO_MERGE",
+                      "REOPENED"
+                    ]},
+                    "sort": "priority:asc",
+                    "limit": 20
+                  },
+                  "as": "i",
+                  "class": "grid gap-2",
+                  "children": [
+                    {"el": "div", "class": "@kcard", "children": [
+                      {"el": "a", "to": {"page": "item", "params": {"id": "$i.id"}}, "class": "grid gap-1", "children": [
+                        {"el": "span", "class": "flex items-center gap-1.5", "children": [
+                          {"el": "span", "class": "@ref", "text": "{$i.ref}"},
+                          {"el": "span", "class": "@chip", "text": "{$i.kind}"},
+                          {"el": "span", "class": "@chip", "text": "{$i.priority}"}
+                        ]},
+                        {"el": "span", "class": "line-clamp-2 text-sm font-medium", "text": "{$i.title}"}
+                      ]},
+                      {"el": "div", "class": "flex items-center justify-between gap-2", "children": [
+                        {"el": "span", "class": "@tiny truncate", "text": "{$i.assignee}"},
+                        {"el": "div", "class": "flex gap-1", "children": []}
+                      ]}
+                    ]}
+                  ]
+                },
+                {
+                  "el": "each",
+                  "source": {
+                    "entity": "WorkItem",
+                    "filter": {"where": {"stage": "READY", "kind": "FEATURE"}, "state": [
+                      "NEW",
+                      "ACTIVE",
+                      "BLOCKED",
+                      "PAUSED",
+                      "READY_FOR_QA",
+                      "QA_IN_PROGRESS",
+                      "READY_TO_MERGE",
+                      "REOPENED"
+                    ]},
+                    "sort": "priority:asc",
+                    "limit": 20
+                  },
+                  "as": "i",
+                  "class": "grid gap-2",
+                  "children": [
+                    {"el": "div", "class": "@kcard", "children": [
+                      {"el": "a", "to": {"page": "item", "params": {"id": "$i.id"}}, "class": "grid gap-1", "children": [
+                        {"el": "span", "class": "flex items-center gap-1.5", "children": [
+                          {"el": "span", "class": "@ref", "text": "{$i.ref}"},
+                          {"el": "span", "class": "@chip", "text": "{$i.kind}"},
+                          {"el": "span", "class": "@chip", "text": "{$i.priority}"}
+                        ]},
+                        {"el": "span", "class": "line-clamp-2 text-sm font-medium", "text": "{$i.title}"}
+                      ]},
+                      {"el": "div", "class": "flex items-center justify-between gap-2", "children": [
+                        {"el": "span", "class": "@tiny truncate", "text": "{$i.assignee}"},
+                        {"el": "div", "class": "flex gap-1", "children": []}
+                      ]}
+                    ]}
+                  ]
+                }
+              ]}
+            ],
+            "roles": "ADMIN"
+          }
+        ],
+        "roles": "ADMIN"
+      },
+      {
+        "id": "items",
+        "surface": "app",
+        "path": "/app/items",
+        "title": "Work items",
+        "content": [
+          {
+            "type": "table",
+            "entity": "WorkItem",
+            "columns": ["ref", "title", "kind", "project", "assignee", "priority", "endsOn", "state"],
+            "search": true,
+            "facets": ["kind", "priority", "project"],
+            "sort": "updatedAt:desc",
+            "pageSize": 25,
+            "tabs": [
+              {"label": "Open", "state": [
+                "NEW",
+                "ACTIVE",
+                "BLOCKED",
+                "PAUSED",
+                "READY_FOR_QA",
+                "QA_IN_PROGRESS",
+                "READY_TO_MERGE",
+                "REOPENED"
+              ]},
+              {"label": "Blocked", "state": ["BLOCKED"]},
+              {"label": "In QA", "state": ["READY_FOR_QA", "QA_IN_PROGRESS"]},
+              {"label": "Done", "state": ["DONE", "READY_FOR_RELEASE", "RELEASED"]}
+            ],
+            "rowLink": {"page": "item"},
+            "rowActions": {"transitions": true},
+            "empty": "No items match."
+          }
+        ],
+        "header": {"actions": [{"label": "New item", "page": "item-new", "icon": "Plus"}]}
+      },
+      {
+        "id": "backlog",
+        "surface": "app",
+        "path": "/app/backlog",
+        "title": "Backlog",
+        "content": [
+          {"type": "table", "entity": "WorkItem", "columns": ["ref", "title", "kind", "project", "stage", "priority", "estimateMinutes"], "search": true, "facets": ["kind", "stage", "project"], "filter": {"state": ["NEW", "PAUSED", "REOPENED"]}, "sort": "priority:asc", "pageSize": 25, "rowLink": {"page": "item"}, "empty": "The backlog is empty."}
+        ],
+        "header": {"subtitle": "New, paused and reopened work, most urgent first", "actions": [{"label": "New item", "page": "item-new", "icon": "Plus"}]}
+      },
+      {
+        "id": "item-new",
+        "surface": "app",
+        "path": "/app/items/new",
+        "title": "New item",
+        "content": [
+          {"type": "procedureForm", "procedure": "createItem", "submitLabel": "Create item", "onSuccess": {"page": "items", "toast": "Item created."}}
+        ],
+        "header": {"subtitle": "Pick a parent one level up: Epic → Feature → Story → Task or Bug"}
+      },
+      {
+        "id": "item",
+        "surface": "app",
+        "path": "/app/items/[id]",
+        "title": "{$page.i.ref} · {$page.i.title}",
+        "layout": "wide",
+        "class": "grid gap-6",
+        "view": [
+          {"el": "pageHeader", "back": {"to": "items", "label": "Work items"}, "eyebrow": "{$page.i.ref} · {$page.i.kind} · {$page.i.project}", "title": "{$page.i.title}", "children": [{"el": "status", "value": "$page.i.state", "size": "lg"}]},
+          {"el": "p", "class": "rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-200", "when": {"$page.i.blockedReason": {"isNull": false}}, "text": "Blocked: {$page.i.blockedReason}"},
+          {"el": "div", "class": "@grid2", "children": [
+            {"el": "block", "block": {
+              "type": "workflowActions",
+              "record": "i",
+              "workflow": "workItem",
+              "procedures": ["logTime", "recordProgress", "comment", "raiseRisk", "moveStage", "tagForSprint", "addToSprint"]
+            }},
+            {"el": "section", "class": "@panel grid content-start gap-3", "children": [
+              {"el": "h2", "class": "@panelTitle", "text": "Properties"},
+              {"el": "facts", "record": "$page.i", "fields": [
+                "assignee",
+                "sprint",
+                "plannedSprint",
+                "priority",
+                "risk",
+                "stage",
+                "startsOn",
+                "endsOn",
+                "estimateMinutes",
+                "remainingMinutes",
+                "loggedMinutes",
+                "parent",
+                "tags"
+              ]},
+              {"el": "meter", "value": "$page.i.loggedMinutes", "max": "$page.i.estimateMinutes", "label": "Logged against estimate", "format": "percent", "when": {"$page.i.estimateMinutes": {"gt": 0}}}
+            ]}
+          ]},
+          {"el": "section", "class": "@panel grid gap-2", "when": {"$page.i.description": {"isNull": false}}, "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Description"},
+            {"el": "p", "class": "whitespace-pre-line text-sm leading-6", "text": "{$page.i.description}"}
+          ]},
+          {"el": "div", "class": "@grid2", "children": [
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "i",
+              "include": "checklist",
+              "title": "Checklist",
+              "columns": ["text", "mandatory", "done"],
+              "create": true,
+              "empty": "No checklist yet. Mandatory items must be ticked before Done."
+            }},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "i",
+              "include": "children",
+              "title": "Sub-items",
+              "columns": ["ref", "title", "kind", "assignee", "state"],
+              "rowLink": {"page": "item"},
+              "empty": "No sub-items."
+            }}
+          ]},
+          {"el": "div", "class": "@grid2", "children": [
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "i",
+              "entity": "Risk",
+              "via": "item",
+              "title": "Risks",
+              "columns": ["title", "daysAtRisk", "state"],
+              "rowActions": {"transitions": true},
+              "empty": "No risks raised."
+            }},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "i",
+              "entity": "Dependency",
+              "via": "item",
+              "title": "Depends on",
+              "columns": ["blocker"],
+              "create": true,
+              "empty": "No dependencies."
+            }}
+          ]},
+          {"el": "section", "class": "@panel grid gap-3", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Activity"},
+            {"el": "each", "source": {"entity": "Comment", "filter": {"where": {"item": "$page.i"}}, "sort": "createdAt:asc", "limit": 100}, "as": "c", "class": "grid gap-3", "empty": [{"el": "p", "class": "@muted", "text": "No comments yet."}], "children": [
+              {"el": "div", "class": "flex gap-3", "children": [
+                {"el": "avatar", "name": "{$c.authorName}", "size": "sm"},
+                {"el": "div", "class": "grid gap-0.5", "children": [
+                  {"el": "p", "class": "text-xs", "children": [
+                    {"el": "strong", "text": "{$c.authorName}"},
+                    {"el": "span", "class": "text-muted-foreground", "text": " · {relative:$c.createdAt}"}
+                  ]},
+                  {"el": "p", "class": "whitespace-pre-line text-sm", "text": "{$c.body}"}
+                ]}
+              ]}
+            ]},
+            {"el": "form", "action": {"procedure": "comment", "record": "$page.i"}, "fields": [{"name": "body", "rows": 2, "placeholder": "Write a comment…"}], "submit": "Comment"}
+          ]},
+          {"el": "block", "block": {"type": "timeline", "record": "i", "workflow": "workItem", "showNotes": true}}
+        ],
+        "load": {"i": {"entity": "WorkItem", "by": {"id": "$param.id"}}}
+      },
+      {
+        "id": "sprints",
+        "surface": "app",
+        "path": "/app/sprints",
+        "title": "Sprints",
+        "content": [
+          {
+            "type": "crud",
+            "entity": "Sprint",
+            "columns": ["name", "project", "startsAt", "endsAt", "state"],
+            "search": true,
+            "facets": ["project"],
+            "sort": "startsAt:desc",
+            "tabs": [
+              {"label": "Active", "state": ["ACTIVE"]},
+              {"label": "Planned", "state": ["PLANNED"]},
+              {"label": "Closed", "state": ["CLOSED"]}
+            ],
+            "rowLink": {"page": "sprint"},
+            "rowActions": {"transitions": true},
+            "create": true,
+            "edit": true
+          }
+        ],
+        "header": {"subtitle": "Sprints start and close on their dates; admins can start or close early"}
+      },
+      {
+        "id": "sprint",
+        "surface": "app",
+        "path": "/app/sprints/[id]",
+        "title": "{$page.s.name}",
+        "content": [
+          {
+            "type": "record",
+            "record": "s",
+            "header": {"title": "name", "subtitle": "project", "state": true},
+            "sections": [{"title": "Sprint", "icon": "CalendarRange", "fields": ["startsAt", "endsAt", "goal"]}],
+            "span": 8
+          },
+          {"type": "workflowActions", "record": "s", "workflow": "sprint", "span": 4},
+          {
+            "type": "related",
+            "record": "s",
+            "entity": "WorkItem",
+            "via": "sprint",
+            "title": "In this sprint",
+            "columns": ["ref", "title", "kind", "assignee", "estimateMinutes", "loggedMinutes", "state"],
+            "rowLink": {"page": "item"},
+            "empty": "Nothing planned yet."
+          },
+          {"type": "related", "record": "s", "entity": "WorkItem", "via": "plannedSprint", "title": "Tagged for this sprint", "columns": ["ref", "title", "kind", "stage", "priority"], "rowLink": {"page": "item"}, "empty": "Nothing tagged."},
+          {"type": "timeline", "record": "s", "workflow": "sprint"}
+        ],
+        "load": {"s": {"entity": "Sprint", "by": {"id": "$param.id"}}},
+        "header": {"breadcrumbs": true}
+      },
+      {"id": "timeline", "surface": "app", "path": "/app/timeline", "title": "Timeline", "layout": "wide", "class": "grid gap-6", "view": [
+        {"el": "pageHeader", "lead": "Dated work in start order. A drag-to-reschedule Gantt needs the gantt element (elements.md C3)."},
+        {
+          "el": "dataTable",
+          "source": {
+            "entity": "WorkItem",
+            "filter": {"state": [
+              "NEW",
+              "ACTIVE",
+              "BLOCKED",
+              "PAUSED",
+              "READY_FOR_QA",
+              "QA_IN_PROGRESS",
+              "READY_TO_MERGE",
+              "REOPENED"
+            ]},
+            "sort": "startsOn:asc",
+            "limit": 100
+          },
+          "as": "i",
+          "columns": [
+            {"label": "Item", "value": "{$i.ref} · {$i.title}"},
+            {"label": "Kind", "value": "{$i.kind}", "hide": "sm"},
+            {"label": "Starts", "value": "{date:$i.startsOn}"},
+            {"label": "Ends", "value": "{date:$i.endsOn}"},
+            {"label": "Owner", "value": "{$i.assignee}", "hide": "md"},
+            {"label": "Status", "status": "$i.state"}
+          ],
+          "to": {"page": "item", "params": {"id": "$i.id"}},
+          "empty": "Nothing scheduled."
+        }
+      ]},
+      {
+        "id": "projects",
+        "surface": "app",
+        "path": "/app/projects",
+        "title": "Projects",
+        "content": [
+          {"type": "crud", "entity": "Project", "columns": ["name", "code", "deadline", "active"], "search": true, "create": true, "edit": true, "roles": "ADMIN"},
+          {"type": "crud", "title": "Members", "entity": "ProjectMember", "columns": ["project", "employee"], "facets": ["project"], "create": true, "remove": true, "roles": "ADMIN"}
+        ],
+        "roles": "ADMIN"
+      },
+      {
+        "id": "attendance",
+        "surface": "app",
+        "path": "/app/attendance",
+        "title": "Attendance",
+        "content": [
+          {"type": "kpi", "entity": "AttendanceDay", "metric": "total", "period": "30d", "title": "Days recorded (30 days)", "icon": "CalendarDays", "span": 4},
+          {"type": "kpi", "entity": "AttendanceDay", "metric": "sum.attendedMinutes", "period": "30d", "title": "Minutes attended (30 days)", "icon": "Clock", "span": 4},
+          {"type": "kpi", "entity": "AttendanceDay", "metric": "sum.loggedMinutes", "period": "30d", "title": "Minutes logged (30 days)", "icon": "ListChecks", "span": 4},
+          {"type": "chart", "title": "Days by kind", "entity": "AttendanceDay", "metric": "by.kind", "kind": "bar", "period": "30d", "span": 6},
+          {"type": "procedureForm", "procedure": "recordDayFor", "title": "Record a day for someone", "submitLabel": "Record", "span": 6, "roles": "ADMIN"},
+          {
+            "type": "table",
+            "entity": "AttendanceDay",
+            "columns": ["date", "employee", "kind", "attendedMinutes", "requiredMinutes", "loggedMinutes", "invalid"],
+            "search": true,
+            "facets": ["kind", "employee"],
+            "sort": "date:desc",
+            "pageSize": 25,
+            "empty": "No days recorded."
+          }
+        ],
+        "header": {"subtitle": "One row per person per day: office, home and break minutes, against what the calendar requires"}
+      },
+      {
+        "id": "ledger",
+        "surface": "app",
+        "path": "/app/ledger",
+        "title": "Ledger",
+        "content": [
+          {
+            "type": "table",
+            "entity": "Employee",
+            "columns": ["firstName", "lastName", "workedMinutes", "requiredMinutes", "adjustMinutes", "paidMinutes", "balanceMinutes"],
+            "search": true,
+            "filter": {"where": {"active": true}},
+            "sort": "balanceMinutes:asc",
+            "pageSize": 50,
+            "rowLink": {"page": "employee"},
+            "empty": "No employees.",
+            "roles": "ADMIN"
+          }
+        ],
+        "roles": "ADMIN",
+        "header": {"subtitle": "Lifetime standing: worked − required + adjustments − paid (minutes). Period ledgers need computed views (elements.md D1)"}
+      },
+      {
+        "id": "leave",
+        "surface": "app",
+        "path": "/app/leave",
+        "title": "Leave",
+        "content": [
+          {
+            "type": "table",
+            "entity": "Employee",
+            "columns": ["firstName", "lastName", "onProbation", "confirmedOn", "leaveFullDays", "leaveHalfDays"],
+            "search": true,
+            "filter": {"where": {"active": true}},
+            "rowLink": {"page": "employee"},
+            "roles": "ADMIN"
+          }
+        ],
+        "roles": "ADMIN",
+        "header": {"subtitle": "Full and half days taken. Entitlement is 18 days a year from confirmation; accrual needs computed views (D1)"}
+      },
+      {
+        "id": "quality",
+        "surface": "app",
+        "path": "/app/quality",
+        "title": "Data quality",
+        "content": [
+          {
+            "type": "table",
+            "entity": "AttendanceDay",
+            "columns": ["date", "employee", "kind", "attendedMinutes", "requiredMinutes", "loggedMinutes", "invalid"],
+            "filter": {"where": {"invalid": true}},
+            "sort": "date:desc",
+            "empty": "No invalid days — everything adds up."
+          }
+        ],
+        "header": {"subtitle": "Days with more than 12 hours in one bucket. Missing-day detection needs a calendar view (D1)"}
+      },
+      {
+        "id": "presence",
+        "surface": "app",
+        "path": "/app/presence",
+        "title": "Presence",
+        "layout": "wide",
+        "class": "grid gap-6",
+        "view": [
+          {"el": "pageHeader", "lead": "Each person's last 14 recorded days, tinted by kind."},
+          {
+            "el": "div",
+            "class": "flex flex-wrap gap-3 text-xs",
+            "children": [
+              {"el": "span", "class": "flex items-center gap-1.5", "children": [{"el": "span", "class": "size-3 rounded tm-cell-WORKDAY"}, "Worked"]},
+              {"el": "span", "class": "flex items-center gap-1.5", "children": [
+                {"el": "span", "class": "size-3 rounded tm-cell-LEAVE_HALF"},
+                "Half / short leave"
+              ]},
+              {"el": "span", "class": "flex items-center gap-1.5", "children": [{"el": "span", "class": "size-3 rounded tm-cell-LEAVE_FULL"}, "Leave"]},
+              {"el": "span", "class": "flex items-center gap-1.5", "children": [{"el": "span", "class": "size-3 rounded tm-cell-HOLIDAY"}, "Holiday"]}
+            ],
+            "roles": "ADMIN"
+          },
+          {
+            "el": "section",
+            "class": "@panel grid gap-1 overflow-x-auto",
+            "children": [
+              {"el": "each", "source": {"entity": "Employee", "filter": {"where": {"active": true}}, "sort": "firstName:asc", "limit": 100}, "as": "e", "class": "grid gap-1", "children": [
+                {"el": "div", "class": "flex items-center gap-3", "children": [
+                  {"el": "a", "to": {"page": "employee", "params": {"id": "$e.id"}}, "class": "w-44 shrink-0 truncate text-sm", "text": "{$e.firstName} {$e.lastName}"},
+                  {
+                    "el": "each",
+                    "source": {"entity": "AttendanceDay", "filter": {"where": {"employee": "$e"}}, "sort": "date:desc", "limit": 14},
+                    "as": "d",
+                    "class": "flex flex-row-reverse gap-1",
+                    "empty": [{"el": "span", "class": "@tiny", "text": "No days recorded"}],
+                    "children": [
+                      {
+                        "el": "span",
+                        "class": "@cell bg-muted",
+                        "classIf": [
+                          {"when": {"$d.kind": "WORKDAY"}, "class": "tm-cell-WORKDAY"},
+                          {"when": {"$d.kind": "LEAVE_FULL"}, "class": "tm-cell-LEAVE_FULL"},
+                          {"when": {"$d.kind": "LEAVE_HALF"}, "class": "tm-cell-LEAVE_HALF"},
+                          {"when": {"$d.kind": "LEAVE_SHORT"}, "class": "tm-cell-LEAVE_SHORT"},
+                          {"when": {"$d.kind": "HOLIDAY"}, "class": "tm-cell-HOLIDAY"},
+                          {"when": {"$d.kind": "PROBATION_LEAVE"}, "class": "tm-cell-PROBATION_LEAVE"}
+                        ],
+                        "label": "{date:$d.date}: {$d.kind}, {$d.attendedMinutes} min",
+                        "text": "{day:$d.date}"
+                      }
+                    ]
+                  }
+                ]}
+              ]}
+            ],
+            "roles": "ADMIN"
+          }
+        ],
+        "roles": "ADMIN"
+      },
+      {
+        "id": "calendar",
+        "surface": "app",
+        "path": "/app/calendar",
+        "title": "Calendar",
+        "content": [
+          {"type": "crud", "entity": "CalendarDay", "columns": ["date", "isWorkingDay", "expectedMinutes", "holidayName"], "sort": "date:asc", "create": true, "edit": true, "remove": true}
+        ],
+        "header": {"subtitle": "Holidays and days with different expected hours"}
+      },
+      {
+        "id": "pulse",
+        "surface": "app",
+        "path": "/app/pulse",
+        "title": "Pulse",
+        "content": [
+          {
+            "type": "kpi",
+            "entity": "WorkItem",
+            "metric": "total",
+            "title": "Open",
+            "icon": "CircleDot",
+            "span": 3,
+            "filter": {"state": [
+              "NEW",
+              "ACTIVE",
+              "BLOCKED",
+              "PAUSED",
+              "READY_FOR_QA",
+              "QA_IN_PROGRESS",
+              "READY_TO_MERGE",
+              "REOPENED"
+            ]},
+            "roles": "ADMIN"
+          },
+          {"type": "kpi", "entity": "WorkItem", "metric": "total", "title": "Blocked", "icon": "OctagonAlert", "span": 3, "filter": {"state": ["BLOCKED"]}, "tone": "warning", "roles": "ADMIN"},
+          {"type": "kpi", "entity": "WorkItem", "metric": "total", "title": "Done (30 days)", "icon": "CircleCheck", "span": 3, "period": "30d", "filter": {"state": ["DONE", "READY_FOR_RELEASE", "RELEASED"]}, "compare": true, "roles": "ADMIN"},
+          {"type": "kpi", "entity": "Risk", "metric": "total", "title": "Open risks", "icon": "TriangleAlert", "span": 3, "filter": {"state": ["OPEN"]}, "roles": "ADMIN"},
+          {"type": "chart", "title": "Items by state", "entity": "WorkItem", "metric": "by.state", "kind": "bar", "period": "all", "span": 6, "roles": "ADMIN"},
+          {"type": "chart", "title": "Items by kind", "entity": "WorkItem", "metric": "by.kind", "kind": "bar", "period": "all", "span": 6, "roles": "ADMIN"},
+          {"type": "queue", "title": "Blocked", "entity": "WorkItem", "filter": {"state": ["BLOCKED"]}, "titleField": "title", "fields": ["ref", "assignee", "blockedReason"], "actions": ["unblock"], "rowLink": {"page": "item"}, "limit": 8, "span": 6, "empty": "Nothing blocked.", "roles": "ADMIN"},
+          {"type": "queue", "title": "Waiting for QA", "entity": "WorkItem", "filter": {"state": ["READY_FOR_QA"]}, "titleField": "title", "fields": ["ref", "assignee"], "actions": ["startQa"], "rowLink": {"page": "item"}, "limit": 8, "span": 6, "empty": "Nothing waiting.", "roles": "ADMIN"}
+        ],
+        "roles": "ADMIN",
+        "header": {"subtitle": "Sprint health across every project"}
+      },
+      {
+        "id": "workload",
+        "surface": "app",
+        "path": "/app/workload",
+        "title": "Workload",
+        "layout": "wide",
+        "class": "grid gap-6",
+        "view": [
+          {"el": "pageHeader", "lead": "Logged time against attended time per person — how much of the day became tracked work."},
+          {
+            "el": "section",
+            "class": "@panel grid gap-1",
+            "children": [
+              {
+                "el": "each",
+                "source": {"entity": "Employee", "filter": {"where": {"active": true}}, "sort": "loggedMinutes:desc", "limit": 100},
+                "as": "e",
+                "class": "grid",
+                "children": [
+                  {"el": "div", "class": "@row", "children": [
+                    {"el": "a", "to": {"page": "employee", "params": {"id": "$e.id"}}, "class": "flex min-w-0 items-center gap-2", "children": [
+                      {"el": "avatar", "name": "{$e.firstName} {$e.lastName}", "src": "$e.photoUrl", "size": "xs"},
+                      {"el": "span", "class": "truncate text-sm", "text": "{$e.firstName} {$e.lastName}"}
+                    ]},
+                    {"el": "div", "class": "flex items-center gap-4", "children": [
+                      {"el": "span", "class": "@tiny hidden sm:inline", "text": "{$e.loggedMinutes} of {$e.workedMinutes} min"},
+                      {"el": "meter", "value": "$e.loggedMinutes", "max": "$e.workedMinutes", "format": "percent", "size": "sm", "class": "w-40"}
+                    ]}
+                  ]}
+                ]
+              }
+            ],
+            "roles": "ADMIN"
+          }
+        ],
+        "roles": "ADMIN"
+      },
+      {
+        "id": "analytics",
+        "surface": "app",
+        "path": "/app/analytics",
+        "title": "Analytics",
+        "content": [
+          {"type": "kpi", "entity": "AttendanceDay", "metric": "sum.attendedMinutes", "title": "Minutes attended (30 days)", "icon": "Clock", "span": 4, "period": "30d", "compare": true, "roles": "ADMIN"},
+          {"type": "kpi", "entity": "TimeEntry", "metric": "sum.minutes", "title": "Minutes logged (30 days)", "icon": "ListChecks", "span": 4, "period": "30d", "compare": true, "roles": "ADMIN"},
+          {"type": "kpi", "entity": "TimeEntry", "metric": "total", "title": "Time entries (30 days)", "icon": "Timer", "span": 4, "period": "30d", "roles": "ADMIN"},
+          {"type": "chart", "title": "Days by kind (30 days)", "entity": "AttendanceDay", "metric": "by.kind", "kind": "bar", "period": "30d", "span": 6, "roles": "ADMIN"},
+          {"type": "chart", "title": "Team by region", "entity": "Employee", "metric": "by.region", "kind": "bar", "period": "all", "span": 6, "roles": "ADMIN"},
+          {"type": "chart", "title": "Employment type", "entity": "Employee", "metric": "by.employmentType", "kind": "donut", "period": "all", "span": 6, "roles": "ADMIN"},
+          {"type": "chart", "title": "Progress recorded", "entity": "DayEntry", "metric": "by.amount", "kind": "donut", "period": "30d", "span": 6, "roles": "ADMIN"}
+        ],
+        "roles": "ADMIN"
+      },
+      {
+        "id": "reports",
+        "surface": "app",
+        "path": "/app/reports",
+        "title": "Reports",
+        "content": [
+          {
+            "type": "table",
+            "title": "Attendance report",
+            "entity": "AttendanceDay",
+            "columns": ["date", "employee", "kind", "attendedMinutes", "requiredMinutes", "loggedMinutes", "invalid"],
+            "search": true,
+            "facets": ["employee", "kind"],
+            "sort": "date:desc",
+            "pageSize": 50,
+            "roles": "ADMIN"
+          },
+          {"type": "table", "title": "Time report", "entity": "TimeEntry", "columns": ["date", "employee", "item", "minutes", "note"], "search": true, "facets": ["employee"], "sort": "date:desc", "pageSize": 50, "roles": "ADMIN"}
+        ],
+        "roles": "ADMIN",
+        "header": {"subtitle": "Filter and read. CSV / Excel export is a compiler gap (elements.md D12)"}
+      },
+      {
+        "id": "employees",
+        "surface": "app",
+        "path": "/app/employees",
+        "title": "Employees",
+        "content": [
+          {"type": "kpi", "entity": "Employee", "metric": "total", "title": "Employees", "icon": "Users", "span": 4, "roles": "ADMIN"},
+          {"type": "kpi", "entity": "Employee", "metric": "total", "title": "On probation", "icon": "Hourglass", "span": 4, "link": "leave", "roles": "ADMIN"},
+          {"type": "kpi", "entity": "Employee", "metric": "total", "title": "Locked", "icon": "Lock", "span": 4, "link": "lock", "roles": "ADMIN"},
+          {
+            "type": "table",
+            "entity": "Employee",
+            "columns": ["firstName", "lastName", "title", "region", "employmentType", "onProbation", "active"],
+            "search": true,
+            "facets": ["region", "employmentType"],
+            "rowLink": {"page": "employee"},
+            "rowActions": {"procedures": ["confirmEmployee", "lockAccount", "unlockAccount"]},
+            "empty": "No employees yet — share the invite code.",
+            "roles": "ADMIN"
+          }
+        ],
+        "roles": "ADMIN",
+        "header": {"subtitle": "New teammates join with the invite code (admin-created logins are a compiler gap, D15)"}
+      },
+      {
+        "id": "employee",
+        "surface": "app",
+        "path": "/app/employees/[id]",
+        "title": "{$page.e.firstName} {$page.e.lastName}",
+        "content": [
+          {
+            "type": "record",
+            "record": "e",
+            "header": {"title": "firstName", "subtitle": "title", "facts": ["balanceMinutes", "workedMinutes", "loggedMinutes", "openItems"]},
+            "sections": [
+              {"title": "Profile", "icon": "User", "fields": [
+                "email",
+                "title",
+                "region",
+                "timezone",
+                "employmentType",
+                "committedDailyMinutes",
+                "joinedOn",
+                "confirmedOn",
+                "onProbation",
+                "active"
+              ]},
+              {"title": "Standing", "icon": "Scale", "fields": [
+                "workedMinutes",
+                "requiredMinutes",
+                "adjustMinutes",
+                "paidMinutes",
+                "balanceMinutes",
+                "leaveFullDays",
+                "leaveHalfDays"
+              ]},
+              {"title": "Lock", "icon": "Lock", "fields": ["locked", "lockedReason"]}
+            ],
+            "edit": true,
+            "span": 8,
+            "roles": "ADMIN"
+          },
+          {"type": "related", "record": "e", "entity": "WorkItem", "via": "assignee", "title": "Assigned work", "columns": ["ref", "title", "kind", "state"], "rowLink": {"page": "item"}, "span": 4, "roles": "ADMIN"},
+          {"type": "related", "record": "e", "entity": "AttendanceDay", "via": "employee", "title": "Recent days", "columns": ["date", "kind", "attendedMinutes", "loggedMinutes"], "roles": "ADMIN"},
+          {"type": "related", "record": "e", "entity": "EmployeeSkill", "via": "employee", "title": "Expertise", "columns": ["expertise"], "create": true, "roles": "ADMIN"}
+        ],
+        "roles": "ADMIN",
+        "load": {"e": {"entity": "Employee", "by": {"id": "$param.id"}}},
+        "header": {"breadcrumbs": true}
+      },
+      {
+        "id": "expertise",
+        "surface": "app",
+        "path": "/app/expertise",
+        "title": "Expertise",
+        "content": [
+          {"type": "crud", "entity": "Expertise", "columns": ["name", "active"], "create": true, "edit": true, "remove": true, "span": 6, "roles": "ADMIN"},
+          {"type": "crud", "title": "Who knows what", "entity": "EmployeeSkill", "columns": ["employee", "expertise"], "facets": ["expertise"], "create": true, "remove": true, "span": 6, "roles": "ADMIN"}
+        ],
+        "roles": "ADMIN"
+      },
+      {
+        "id": "payouts",
+        "surface": "app",
+        "path": "/app/payouts",
+        "title": "Paid hours",
+        "content": [
+          {"type": "kpi", "entity": "Payout", "metric": "sum.minutes", "title": "Minutes paid (all time)", "icon": "Banknote", "span": 6, "period": "all", "roles": "ADMIN"},
+          {"type": "kpi", "entity": "Payout", "metric": "total", "title": "Payouts", "icon": "Receipt", "span": 6, "period": "all", "roles": "ADMIN"},
+          {"type": "crud", "entity": "Payout", "columns": ["employee", "paidOn", "minutes", "note"], "sort": "paidOn:desc", "facets": ["employee"], "create": true, "edit": true, "roles": "ADMIN"}
+        ],
+        "roles": "ADMIN"
+      },
+      {
+        "id": "adjustments",
+        "surface": "app",
+        "path": "/app/adjustments",
+        "title": "Adjustments",
+        "content": [
+          {"type": "crud", "entity": "Adjustment", "columns": ["employee", "date", "minutes", "reason"], "sort": "date:desc", "facets": ["employee"], "create": true, "edit": true, "remove": true, "roles": "ADMIN"}
+        ],
+        "roles": "ADMIN",
+        "header": {"subtitle": "Signed changes to required minutes: + raises what someone owes, − lowers it"}
+      },
+      {
+        "id": "lock",
+        "surface": "app",
+        "path": "/app/lock",
+        "title": "Attendance lock",
+        "content": [
+          {"type": "table", "title": "Locked", "entity": "Employee", "columns": ["firstName", "lastName", "lockedReason"], "filter": {"where": {"locked": true}}, "rowActions": {"procedures": ["unlockAccount"]}, "empty": "Everyone's up to date.", "roles": "ADMIN"},
+          {"type": "table", "title": "Everyone", "entity": "Employee", "columns": ["firstName", "lastName", "loggedMinutes", "workedMinutes"], "filter": {"where": {"locked": false, "active": true}}, "rowActions": {"procedures": ["lockAccount"]}, "search": true, "roles": "ADMIN"}
+        ],
+        "roles": "ADMIN",
+        "header": {"subtitle": "Locked people can't record days or log time until unlocked. Automatic streak locking needs scheduled sweeps (D17)"}
+      },
+      {
+        "id": "ai-usage",
+        "surface": "app",
+        "path": "/app/ai-usage",
+        "title": "AI usage",
+        "content": [
+          {"type": "kpi", "entity": "UsageDay", "metric": "sum.costCents", "title": "Cost (30 days)", "icon": "Wallet", "span": 4, "period": "30d", "format": "money", "compare": true, "roles": "ADMIN"},
+          {"type": "kpi", "entity": "UsageDay", "metric": "sum.requests", "title": "Requests (30 days)", "icon": "Activity", "span": 4, "period": "30d", "roles": "ADMIN"},
+          {"type": "kpi", "entity": "UsageDay", "metric": "sum.sessions", "title": "Sessions (30 days)", "icon": "Terminal", "span": 4, "period": "30d", "roles": "ADMIN"},
+          {"type": "chart", "title": "Requests by model", "entity": "UsageDay", "metric": "by.model", "kind": "donut", "period": "30d", "span": 6, "roles": "ADMIN"},
+          {"type": "chart", "title": "Requests by effort", "entity": "UsageDay", "metric": "by.effort", "kind": "donut", "period": "30d", "span": 6, "roles": "ADMIN"},
+          {"type": "crud", "title": "Devices", "entity": "Device", "columns": ["label", "owner", "lastSeenAt", "active"], "create": true, "edit": true, "roles": "ADMIN"},
+          {"type": "table", "title": "Daily usage", "entity": "UsageDay", "columns": ["date", "device", "model", "effort", "requests", "costCents"], "facets": ["device", "model"], "sort": "date:desc", "pageSize": 30, "roles": "ADMIN"}
+        ],
+        "roles": "ADMIN",
+        "header": {"subtitle": "Coding-assistant usage per machine. Live ingest is a compiler gap (D13); rows are seeded"}
+      },
+      {
+        "id": "import",
+        "surface": "app",
+        "path": "/app/import",
+        "title": "Import",
+        "layout": "narrow",
+        "class": "grid gap-6",
+        "view": [
+          {"el": "pageHeader", "lead": "Bulk-create work items from a spreadsheet."},
+          {"el": "emptyState", "icon": "FileUp", "title": "Spreadsheet import isn't available in this build", "variant": "card", "text": "The reference flow is: pick a project → drop an .xlsx → dry run → review the creation order and row errors → commit → revert from the bin. It needs file uploads and an import capability (elements.md C11, D11, D12).", "action": {"label": "Create an item instead", "to": "item-new"}, "roles": "ADMIN"}
+        ],
+        "roles": "ADMIN"
+      },
+      {
+        "id": "bin",
+        "surface": "app",
+        "path": "/app/bin",
+        "title": "Bin",
+        "content": [
+          {"type": "table", "entity": "WorkItem", "columns": ["ref", "title", "kind", "project", "updatedAt"], "filter": {"state": ["REMOVED"]}, "rowActions": {"transitions": ["restore"]}, "rowLink": {"page": "item"}, "empty": "Nothing in the bin.", "roles": "ADMIN"}
+        ],
+        "roles": "ADMIN",
+        "header": {"subtitle": "Removed items. Restore puts them back as New"}
+      },
+      {
+        "id": "flows",
+        "surface": "app",
+        "path": "/app/flows",
+        "title": "How it works",
+        "content": [{"type": "diagram", "workflows": ["workItem", "sprint", "risk"], "roles": "ADMIN"}],
+        "roles": "ADMIN"
+      },
+      {
+        "id": "staff",
+        "surface": "app",
+        "path": "/app/staff",
+        "title": "Staff",
+        "content": [
+          {"type": "staffUsers", "columns": ["name", "email", "role", "status", "joined"], "search": true, "roles": "ADMIN"}
+        ],
+        "roles": "ADMIN"
+      }
+    ],
+    "notFound": [
+      {"el": "div", "class": "mx-auto grid max-w-md justify-items-center gap-4 py-24 text-center", "children": [
+        {"el": "p", "class": "ds-display text-6xl text-primary", "text": "404"},
+        {"el": "h1", "class": "ds-display text-2xl", "text": "This page drifted off"},
+        {"el": "p", "class": "@muted", "text": "The link may be old. Home has everything you need today."},
+        {"el": "a", "to": "home", "class": "@btnPrimary h-9", "text": "Go home"}
+      ]}
+    ],
+    "labels": {
+      "entities": {"WorkItem": {"name": "Work item", "plural": "Work items", "icon": "ListTree"}, "AttendanceDay": {"name": "Day", "plural": "Days", "icon": "CalendarDays"}, "Employee": {"name": "Employee", "plural": "Employees", "icon": "Users"}, "Sprint": {"name": "Sprint", "plural": "Sprints", "icon": "CalendarRange"}, "Risk": {"name": "Risk", "plural": "Risks", "icon": "TriangleAlert"}, "TimeEntry": {"name": "Time entry", "plural": "Time entries", "icon": "Clock"}},
+      "states": {
+        "workItem": {"NEW": {"text": "New", "tone": "muted", "icon": "Circle"}, "ACTIVE": {"text": "Active", "tone": "info", "icon": "CircleDot"}, "BLOCKED": {"text": "Blocked", "tone": "danger", "icon": "OctagonAlert"}, "PAUSED": {"text": "Paused", "tone": "muted", "icon": "CirclePause"}, "READY_FOR_QA": {"text": "Ready for QA", "tone": "warning", "icon": "FlaskConical"}, "QA_IN_PROGRESS": {"text": "In QA", "tone": "warning", "icon": "Microscope"}, "READY_TO_MERGE": {"text": "Ready to merge", "tone": "primary", "icon": "GitMerge"}, "REOPENED": {"text": "Reopened", "tone": "danger", "icon": "RotateCcw"}, "DONE": {"text": "Done", "tone": "success", "icon": "CircleCheck"}, "READY_FOR_RELEASE": {"text": "Ready for release", "tone": "success", "icon": "PackageCheck"}, "RELEASED": {"text": "Released", "tone": "success", "icon": "Rocket"}, "REMOVED": {"text": "Removed", "tone": "muted", "icon": "Trash2"}},
+        "sprint": {"PLANNED": {"text": "Planned", "tone": "muted", "icon": "CalendarClock"}, "ACTIVE": {"text": "Active", "tone": "info", "icon": "Play"}, "CLOSED": {"text": "Closed", "tone": "success", "icon": "CircleCheck"}},
+        "risk": {"OPEN": {"text": "Open", "tone": "warning", "icon": "TriangleAlert"}, "AVOIDED": {"text": "Avoided", "tone": "success", "icon": "ShieldCheck"}, "LANDED": {"text": "Happened", "tone": "danger", "icon": "Flame"}}
+      },
+      "enums": {
+        "WorkItem.kind": {"EPIC": {"text": "Epic", "icon": "Mountain"}, "FEATURE": {"text": "Feature", "icon": "Puzzle"}, "STORY": {"text": "Story", "icon": "BookOpen"}, "TASK": {"text": "Task", "icon": "CheckSquare"}, "BUG": {"text": "Bug", "icon": "Bug"}},
+        "WorkItem.stage": {"ARCHIVE": {"text": "Archive"}, "REQUESTED": {"text": "Requested"}, "DISCOVERY": {"text": "Discovery"}, "SPEC_GATHERING": {"text": "Spec gathering"}, "FINALIZATION": {"text": "Finalization"}, "READY": {"text": "Ready"}},
+        "WorkItem.risk": {"NONE": {"text": "None"}, "LOW": {"text": "Low"}, "MEDIUM": {"text": "Medium"}, "HIGH": {"text": "High"}},
+        "AttendanceDay.kind": {"WORKDAY": {"text": "Workday"}, "LEAVE_FULL": {"text": "Full leave"}, "LEAVE_HALF": {"text": "Half leave"}, "LEAVE_SHORT": {"text": "Short leave"}, "HOLIDAY": {"text": "Holiday"}, "PROBATION_LEAVE": {"text": "Probation leave"}},
+        "DayEntry.amount": {"NONE": {"text": "Nothing"}, "HALF": {"text": "Half a day"}, "FULL": {"text": "A full day"}, "EXTRA": {"text": "More than a day"}},
+        "Employee.employmentType": {"SALARIED": {"text": "Salaried"}, "HOURLY": {"text": "Hourly"}},
+        "Employee.region": {"PK": {"text": "Pakistan"}, "UAE": {"text": "UAE"}, "UK": {"text": "UK"}, "US": {"text": "US"}, "EU": {"text": "Europe"}, "OTHER": {"text": "Elsewhere"}}
+      },
+      "fields": {"WorkItem.priority": "Priority level", "WorkItem.estimateMinutes": "Estimate (min)", "WorkItem.remainingMinutes": "Remaining (min)", "WorkItem.loggedMinutes": "Logged (min)", "WorkItem.plannedSprint": "Tagged for", "AttendanceDay.attendedMinutes": "Attended (min)", "AttendanceDay.requiredMinutes": "Required (min)", "AttendanceDay.loggedMinutes": "Logged (min)", "Employee.workedMinutes": "Worked (min)", "Employee.requiredMinutes": "Required (min)", "Employee.loggedMinutes": "Logged (min)", "Employee.paidMinutes": "Paid (min)", "Employee.adjustMinutes": "Adjusted (min)", "Employee.balanceMinutes": "Balance (min)", "Employee.leaveFullDays": "Full leave days", "Employee.leaveHalfDays": "Half leave days", "Employee.committedDailyMinutes": "Committed / day (min)", "UsageDay.costCents": "Cost"},
+      "formats": {"WorkItem.assignee": {"avatar": true}, "AttendanceDay.employee": {"avatar": true}}
+    }
+  }
+}

@@ -1,0 +1,524 @@
+{"$schema": "../../../tools/modctl/schema/app/seed.v2.schema.json", "scenarios": [
+  {"name": "Candidates create their accounts", "steps": [
+    {"at": "-70d@10:12", "do": "register", "with": {
+      "email": "tom.whitaker@example.com",
+      "password": "careers123",
+      "firstName": "Tom",
+      "lastName": "Whitaker",
+      "headline": "Backend engineer · Go and Postgres",
+      "city": "Bristol",
+      "phone": "+44 7700 900112"
+    }},
+    {"at": "-66d@19:40", "do": "register", "with": {
+      "email": "kwame.asante@example.com",
+      "password": "careers123",
+      "firstName": "Kwame",
+      "lastName": "Asante",
+      "headline": "Engineering lead, eight years in fintech",
+      "city": "London",
+      "phone": "+44 7700 900245"
+    }},
+    {"at": "-61d@08:05", "do": "register", "with": {
+      "email": "lucas.ferreira@example.com",
+      "password": "careers123",
+      "firstName": "Lucas",
+      "lastName": "Ferreira",
+      "headline": "Frontend engineer · React and TypeScript",
+      "city": "Lisbon",
+      "phone": "+351 912 345 678"
+    }},
+    {"at": "-58d@21:15", "do": "register", "with": {
+      "email": "hannah.schmidt@example.com",
+      "password": "careers123",
+      "firstName": "Hannah",
+      "lastName": "Schmidt",
+      "headline": "iOS developer",
+      "city": "Berlin",
+      "phone": "+49 151 2345 6789"
+    }},
+    {"at": "-55d@12:30", "do": "register", "with": {
+      "email": "james.oconnor@example.com",
+      "password": "careers123",
+      "firstName": "James",
+      "lastName": "O'Connor",
+      "headline": "Site reliability engineer",
+      "city": "Dublin",
+      "phone": "+353 87 123 4567"
+    }},
+    {"at": "-52d@17:50", "do": "register", "with": {
+      "email": "aisha.bello@example.com",
+      "password": "careers123",
+      "firstName": "Aisha",
+      "lastName": "Bello",
+      "headline": "Product designer · B2B SaaS",
+      "city": "London",
+      "phone": "+44 7700 900376"
+    }},
+    {"at": "-49d@09:20", "do": "register", "with": {
+      "email": "ines.duarte@example.com",
+      "password": "careers123",
+      "firstName": "Inês",
+      "lastName": "Duarte",
+      "headline": "Designer and writer, recent graduate",
+      "city": "Lisbon",
+      "phone": "+351 913 222 019"
+    }},
+    {"at": "-46d@14:45", "do": "register", "with": {
+      "email": "priyanka.desai@example.com",
+      "password": "careers123",
+      "firstName": "Priyanka",
+      "lastName": "Desai",
+      "headline": "Senior product manager",
+      "city": "Manchester",
+      "phone": "+44 7700 900481"
+    }},
+    {"at": "-44d@11:10", "do": "register", "with": {
+      "email": "meilin.wong@example.com",
+      "password": "careers123",
+      "firstName": "Mei Lin",
+      "lastName": "Wong",
+      "headline": "Data analyst · SQL, dbt, Looker",
+      "city": "Manchester",
+      "phone": "+44 7700 900533"
+    }},
+    {"at": "-41d@20:05", "do": "register", "with": {
+      "email": "noah.fischer@example.com",
+      "password": "careers123",
+      "firstName": "Noah",
+      "lastName": "Fischer",
+      "headline": "ML engineer · forecasting",
+      "city": "Munich",
+      "phone": "+49 160 9876 5432"
+    }},
+    {"at": "-38d@08:40", "do": "register", "with": {
+      "email": "fatima.rahman@example.com",
+      "password": "careers123",
+      "firstName": "Fatima",
+      "lastName": "Rahman",
+      "headline": "Content marketer, five years in B2B",
+      "city": "London",
+      "phone": "+44 7700 900624"
+    }},
+    {"at": "-35d@13:25", "do": "register", "with": {
+      "email": "chloe.martin@example.com",
+      "password": "careers123",
+      "firstName": "Chloe",
+      "lastName": "Martin",
+      "headline": "Customer success manager",
+      "city": "Leeds",
+      "phone": "+44 7700 900718"
+    }},
+    {"at": "-34d@18:00", "do": "register", "with": {
+      "email": "oliver.grant@example.com",
+      "password": "careers123",
+      "firstName": "Oliver",
+      "lastName": "Grant",
+      "headline": "Account executive · logistics software",
+      "city": "Manchester",
+      "phone": "+44 7700 900802"
+    }},
+    {"at": "-31d@10:35", "do": "register", "with": {
+      "email": "rafael.costa@example.com",
+      "password": "careers123",
+      "firstName": "Rafael",
+      "lastName": "Costa",
+      "headline": "Graduate, business and languages",
+      "city": "Porto",
+      "phone": "+351 914 778 302"
+    }},
+    {"at": "-30d@16:20", "do": "register", "with": {
+      "email": "sara.khan@example.com",
+      "password": "careers123",
+      "firstName": "Sara",
+      "lastName": "Khan",
+      "headline": "Marketing graduate · content and social",
+      "city": "London",
+      "phone": "+44 7700 900915"
+    }},
+    {"at": "-14d@09:55", "do": "register", "with": {
+      "email": "emily.clarke@example.com",
+      "password": "careers123",
+      "firstName": "Emily",
+      "lastName": "Clarke",
+      "headline": "HR business partner",
+      "city": "London",
+      "phone": "+44 7700 900987"
+    }}
+  ]},
+  {"name": "Engineering roles: backend, frontend, mobile, reliability and management", "steps": [
+    {"at": "-26d@11:30", "do": "update:Application", "on": "Application:ref=APP-1001", "with": {}, "save": "tomSbe"},
+    {"do": "update:Application", "on": "Application:ref=APP-1002", "with": {}, "save": "kwSbe"},
+    {"do": "update:Application", "on": "Application:ref=APP-1003", "with": {}, "save": "lucFe"},
+    {"do": "update:Application", "on": "Application:ref=APP-1004", "with": {}, "save": "hanFe"},
+    {"at": "-25d@09:00", "do": "applicationFlow.scheduleInterview", "on": "$tomSbe", "with": {
+      "scheduledAt": "now+2d@10:00",
+      "round": "PHONE_SCREEN",
+      "format": "VIDEO",
+      "interviewer": "Nadia Petrova",
+      "meetingDetails": "Video link in your calendar invite"
+    }},
+    {"at": "-25d@09:30", "do": "applicationFlow.reject", "on": "$kwSbe", "with": {
+      "note": "Thank you, Kwame. For this hands-on role we went with candidates closer to day-to-day service work — but your leadership background is a great fit for our Engineering Manager role, and we'd love you to apply."
+    }},
+    {"at": "-24d@09:00", "do": "applicationFlow.scheduleInterview", "on": "$lucFe", "with": {
+      "scheduledAt": "now+2d@15:00",
+      "round": "TECHNICAL",
+      "format": "VIDEO",
+      "interviewer": "Joana Silva",
+      "meetingDetails": "Video call — we'll pair on a small console feature"
+    }},
+    {"at": "-24d@14:00", "do": "applicationFlow.startReview", "on": "$hanFe"},
+    {"at": "-23d@12:00", "do": "interviewFlow.complete", "on": "Interview:ref=INT-1001", "with": {
+      "score": 4,
+      "feedback": "Clear thinker, strong on queues and Postgres. Talked through a past outage honestly. Wants more ownership than his current role gives. Move to the technical round."
+    }},
+    {"at": "-23d@15:30", "do": "applicationFlow.reject", "on": "$hanFe", "with": {
+      "note": "Thanks for applying, Hannah. We need deeper React experience for this one, but your iOS background caught our eye — our iOS Engineer role in Berlin may suit you better."
+    }},
+    {"at": "-22d@09:10", "as": "hannah.schmidt@example.com", "do": "apply", "on": "Job:title=iOS Engineer", "save": "hanIos", "with": {
+      "resumeUrl": "https://hannahschmidt.example.com/resume.pdf",
+      "phone": "+49 151 2345 6789",
+      "source": "CAREERS_SITE",
+      "coverLetter": "Thank you for pointing me here! I've shipped two offline-first Swift apps for field technicians and would love to work on the driver app."
+    }},
+    {"at": "-22d@17:00", "do": "interviewFlow.complete", "on": "Interview:ref=INT-1002", "with": {
+      "score": 5,
+      "feedback": "Excellent pairing session. Spotted the render bottleneck in the timeline within ten minutes and explained it well. Strong yes."
+    }},
+    {"at": "-21d@10:00", "do": "addInterview", "on": "$lucFe", "with": {
+      "scheduledAt": "now+2d@11:00",
+      "round": "TEAM",
+      "format": "ONSITE",
+      "interviewer": "Joana Silva and Rui Matos",
+      "meetingDetails": "Lisbon office, Rua da Prata 80 — ask for Joana at reception"
+    }},
+    {"at": "-20d@08:30", "as": "james.oconnor@example.com", "do": "apply", "on": "Job:title=Site Reliability Engineer", "save": "jamSre", "with": {
+      "resumeUrl": "https://jamesoconnor.example.com/cv",
+      "phone": "+353 87 123 4567",
+      "source": "LINKEDIN",
+      "coverLetter": "I run on-call for a 300-node Kubernetes estate at an Irish bank. Your 5am peak is a fun problem."
+    }},
+    {"at": "-20d@13:00", "as": "kwame.asante@example.com", "do": "apply", "on": "Job:title=Engineering Manager, Platform", "save": "kwEm", "with": {
+      "resumeUrl": "https://www.linkedin.com/in/kwame-asante-example",
+      "phone": "+44 7700 900245",
+      "source": "REFERRAL",
+      "coverLetter": "Following your suggestion — I led a platform team of seven for three years and would love to talk."
+    }},
+    {"at": "-19d@14:00", "do": "interviewFlow.complete", "on": "Interview:ref=INT-1003", "with": {
+      "score": 5,
+      "feedback": "Team loved him. Asked great questions about how we test the map. Everyone would hire."
+    }},
+    {"at": "-19d@15:00", "do": "applicationFlow.startReview", "on": "$jamSre"},
+    {"at": "-19d@15:05", "do": "applicationFlow.startReview", "on": "$kwEm"},
+    {"at": "-18d@09:00", "do": "applicationFlow.scheduleInterview", "on": "$jamSre", "with": {
+      "scheduledAt": "now+3d@10:00",
+      "round": "PHONE_SCREEN",
+      "format": "VIDEO",
+      "interviewer": "Nadia Petrova"
+    }},
+    {"at": "-18d@09:15", "do": "applicationFlow.scheduleInterview", "on": "$kwEm", "with": {
+      "scheduledAt": "now+4d@13:00",
+      "round": "TEAM",
+      "format": "ONSITE",
+      "interviewer": "Nadia Petrova and Marcus Webb",
+      "meetingDetails": "London office, 22 Shoreditch High Street — third floor"
+    }},
+    {"at": "-17d@11:00", "do": "applicationFlow.makeOffer", "on": "$lucFe", "with": {"offerSalaryCents": 8600000, "offerStartDate": "now+30d"}},
+    {"at": "-16d@21:10", "as": "tom.whitaker@example.com", "do": "apply", "on": "Job:title=Site Reliability Engineer", "save": "tomSre", "with": {
+      "resumeUrl": "https://drive.example.com/tom-whitaker-cv.pdf",
+      "source": "CAREERS_SITE"
+    }},
+    {"at": "-15d@11:00", "do": "interviewFlow.complete", "on": "Interview:ref=INT-1004", "with": {
+      "score": 4,
+      "feedback": "Very solid on Kubernetes and incident response. Slightly light on Terraform but learns fast. Proceed to the final round."
+    }},
+    {"at": "-14d@15:00", "do": "interviewFlow.complete", "on": "Interview:ref=INT-1005", "with": {
+      "score": 4,
+      "feedback": "Thoughtful about growing engineers and honest about a hard performance case. Wants to stay technical enough to review designs. Final with Amara next."
+    }},
+    {"at": "-13d@10:30", "do": "applicationFlow.startReview", "on": "$hanIos"},
+    {"at": "-12d@09:00", "do": "addInterview", "on": "$tomSbe", "with": {
+      "scheduledAt": "now+14d@14:00",
+      "round": "TECHNICAL",
+      "format": "ONSITE",
+      "interviewer": "Marcus Webb",
+      "meetingDetails": "London office, 22 Shoreditch High Street — we'll design a small service together"
+    }},
+    {"at": "-11d@18:20", "as": "lucas.ferreira@example.com", "do": "apply", "on": "Job:title=Senior Backend Engineer", "save": "lucSbe", "with": {
+      "resumeUrl": "https://lucasferreira.dev/cv",
+      "source": "CAREERS_SITE",
+      "coverLetter": "Applying in parallel in case the backend side suits the team better — I've done a fair bit of Node and Postgres too."
+    }},
+    {"at": "-10d@08:00", "as": "tom.whitaker@example.com", "do": "applicationFlow.withdraw", "on": "$tomSre", "with": {"note": "I'd rather focus on the backend role — thanks for understanding."}},
+    {"at": "-9d@10:00", "do": "addInterview", "on": "$jamSre", "with": {
+      "scheduledAt": "now+12d@10:00",
+      "round": "FINAL",
+      "format": "VIDEO",
+      "interviewer": "Nadia Petrova and Henrik Larsen",
+      "meetingDetails": "Video link in your calendar invite"
+    }},
+    {"at": "-8d@09:40", "do": "applicationFlow.startReview", "on": "$lucSbe"},
+    {"at": "-6d@20:30", "as": "james.oconnor@example.com", "do": "apply", "on": "Job:title=Senior Backend Engineer", "save": "jamSbe", "with": {"resumeUrl": "https://jamesoconnor.example.com/cv", "source": "CAREERS_SITE"}},
+    {"at": "-5d@11:00", "do": "addInterview", "on": "$kwEm", "with": {
+      "scheduledAt": "now+6d@16:00",
+      "round": "FINAL",
+      "format": "ONSITE",
+      "interviewer": "Amara Osei",
+      "meetingDetails": "London office — meet in the Thames room"
+    }},
+    {"at": "-3d@07:45", "as": "kwame.asante@example.com", "do": "apply", "on": "Job:title=Site Reliability Engineer", "save": "kwSre", "with": {
+      "resumeUrl": "https://www.linkedin.com/in/kwame-asante-example",
+      "source": "CAREERS_SITE"
+    }}
+  ]},
+  {"name": "Product, design and data roles", "steps": [
+    {"at": "-30d@09:45", "as": "aisha.bello@example.com", "do": "apply", "on": "Job:title=Product Designer", "save": "aisPd", "with": {
+      "resumeUrl": "https://aishabello.design",
+      "phone": "+44 7700 900376",
+      "source": "CAREERS_SITE",
+      "coverLetter": "I've spent four years designing scheduling tools for clinics — another world of early mornings and messy constraints. I'd love to bring that to dispatch."
+    }},
+    {"at": "-29d@22:10", "as": "ines.duarte@example.com", "do": "apply", "on": "Job:title=Product Designer", "save": "inesPd", "with": {
+      "resumeUrl": "https://inesduarte.example.com/portfolio",
+      "source": "EVENT",
+      "coverLetter": "We met at your Lisbon design meetup — thank you for the talk on depot research!"
+    }},
+    {"at": "-28d@10:00", "do": "applicationFlow.startReview", "on": "$aisPd"},
+    {"at": "-28d@10:10", "do": "applicationFlow.startReview", "on": "$inesPd"},
+    {"at": "-27d@09:00", "do": "applicationFlow.scheduleInterview", "on": "$aisPd", "with": {
+      "scheduledAt": "now+2d@10:00",
+      "round": "PHONE_SCREEN",
+      "format": "VIDEO",
+      "interviewer": "Amara Osei"
+    }},
+    {"at": "-26d@16:00", "do": "applicationFlow.reject", "on": "$inesPd", "with": {
+      "note": "Your portfolio shows real promise, Inês. For this role we need more experience shipping complex B2B products end to end. Our graduate roles open each spring — we'd love to see you there."
+    }},
+    {"at": "-25d@11:00", "do": "interviewFlow.complete", "on": "Interview:ref=INT-1009", "with": {
+      "score": 5,
+      "feedback": "Portfolio walkthrough was outstanding — clear problem framing, real research, honest about what didn't work. Fast-track to the team round."
+    }},
+    {"at": "-24d@09:00", "do": "addInterview", "on": "$aisPd", "with": {
+      "scheduledAt": "now+3d@14:00",
+      "round": "TEAM",
+      "format": "ONSITE",
+      "interviewer": "Amara Osei and Lucía Romero",
+      "meetingDetails": "London office, 22 Shoreditch High Street"
+    }},
+    {"at": "-21d@16:00", "do": "interviewFlow.complete", "on": "Interview:ref=INT-1010", "with": {
+      "score": 5,
+      "feedback": "Great critique session with the squad. Engineers specifically asked to work with her."
+    }},
+    {"at": "-19d@12:00", "do": "applicationFlow.makeOffer", "on": "$aisPd", "with": {"offerSalaryCents": 7900000, "offerStartDate": "now+35d"}},
+    {"at": "-18d@08:20", "as": "priyanka.desai@example.com", "do": "apply", "on": "Job:title=Senior Product Manager, Routing", "save": "priSpm", "with": {
+      "resumeUrl": "https://www.linkedin.com/in/priyanka-desai-example",
+      "phone": "+44 7700 900481",
+      "source": "LINKEDIN",
+      "coverLetter": "I led the optimisation roadmap for a grocery delivery fleet of 900 vans. Routing is my favourite kind of product problem."
+    }},
+    {"at": "-17d@13:30", "as": "meilin.wong@example.com", "do": "apply", "on": "Job:title=Data Analyst", "save": "meiDa", "with": {
+      "resumeUrl": "https://meilinwong.example.com/cv.pdf",
+      "phone": "+44 7700 900533",
+      "source": "CAREERS_SITE"
+    }},
+    {"at": "-16d@10:00", "do": "applicationFlow.startReview", "on": "$priSpm"},
+    {"at": "-16d@10:05", "do": "applicationFlow.startReview", "on": "$meiDa"},
+    {"at": "-15d@09:00", "do": "applicationFlow.scheduleInterview", "on": "$meiDa", "with": {
+      "scheduledAt": "now+2d@11:00",
+      "round": "PHONE_SCREEN",
+      "format": "PHONE",
+      "interviewer": "Henrik Larsen",
+      "meetingDetails": "Henrik will call your mobile"
+    }},
+    {"at": "-13d@12:00", "do": "interviewFlow.complete", "on": "Interview:ref=INT-1011", "with": {
+      "score": 4,
+      "feedback": "Strong SQL, explains clearly. Asked good questions about churn definitions. Technical round next."
+    }},
+    {"at": "-12d@19:00", "as": "noah.fischer@example.com", "do": "apply", "on": "Job:title=Machine Learning Engineer, Forecasting", "save": "noahMl", "with": {
+      "resumeUrl": "https://noahfischer.example.com/cv",
+      "phone": "+49 160 9876 5432",
+      "source": "LINKEDIN",
+      "coverLetter": "I build demand forecasts for a German supermarket chain and would love to apply the same ideas to parcel volumes."
+    }},
+    {"at": "-11d@10:00", "do": "addInterview", "on": "$meiDa", "with": {
+      "scheduledAt": "now+13d@10:00",
+      "round": "TECHNICAL",
+      "format": "VIDEO",
+      "interviewer": "Henrik Larsen and Elena Fischer",
+      "meetingDetails": "Video call — bring a dashboard you're proud of"
+    }},
+    {"at": "-9d@08:50", "as": "noah.fischer@example.com", "do": "apply", "on": "Job:title=Data Analyst", "save": "noahDa", "with": {"resumeUrl": "https://noahfischer.example.com/cv", "source": "CAREERS_SITE"}},
+    {"at": "-7d@14:15", "as": "aisha.bello@example.com", "do": "apply", "on": "Job:title=Senior Product Manager, Routing", "save": "aisSpm", "with": {
+      "resumeUrl": "https://aishabello.design",
+      "source": "CAREERS_SITE",
+      "coverLetter": "A long shot alongside my design application — I've been moving towards product for a while."
+    }},
+    {"at": "-6d@11:00", "do": "applicationFlow.startReview", "on": "$noahDa"}
+  ]},
+  {"name": "Marketing, sales, customer success and people roles", "steps": [
+    {"at": "-26d@09:15", "as": "fatima.rahman@example.com", "do": "apply", "on": "Job:title=Content Marketing Manager", "save": "fatCmm", "with": {
+      "resumeUrl": "https://fatimarahman.example.com/portfolio",
+      "phone": "+44 7700 900624",
+      "source": "REFERRAL",
+      "coverLetter": "Hamza told me about the role. I've run content for two B2B SaaS companies and love turning customer interviews into stories."
+    }},
+    {"at": "-25d@10:00", "do": "applicationFlow.startReview", "on": "$fatCmm"},
+    {"at": "-24d@20:40", "as": "sara.khan@example.com", "do": "apply", "on": "Job:title=Graduate Marketing Executive", "save": "saraMg", "with": {
+      "resumeUrl": "https://drive.example.com/sara-khan-cv.pdf",
+      "phone": "+44 7700 900915",
+      "source": "CAREERS_SITE",
+      "coverLetter": "I've just graduated in Marketing from the University of Leeds, where I ran social for the student union and grew its Instagram to 12,000 followers. I'd love to learn from a team that writes for real operators."
+    }},
+    {"at": "-23d@09:00", "do": "applicationFlow.scheduleInterview", "on": "$fatCmm", "with": {
+      "scheduledAt": "now+2d@10:00",
+      "round": "PHONE_SCREEN",
+      "format": "VIDEO",
+      "interviewer": "Grace Adeyemi"
+    }},
+    {"at": "-23d@18:05", "as": "ines.duarte@example.com", "do": "apply", "on": "Job:title=Content Marketing Manager", "save": "inesCmm", "with": {
+      "resumeUrl": "https://inesduarte.example.com/portfolio",
+      "source": "CAREERS_SITE"
+    }},
+    {"at": "-22d@11:30", "as": "sara.khan@example.com", "do": "apply", "on": "Job:title=Content Marketing Manager", "save": "saraCmm", "with": {
+      "resumeUrl": "https://drive.example.com/sara-khan-cv.pdf",
+      "phone": "+44 7700 900915",
+      "source": "LINKEDIN",
+      "coverLetter": "I know this is a step up from a graduate role, but I've written over 60 published pieces during my degree and freelance work. Samples are linked in my CV."
+    }},
+    {"at": "-21d@11:00", "do": "interviewFlow.complete", "on": "Interview:ref=INT-1013", "with": {
+      "score": 5,
+      "feedback": "Brilliant writing samples and a clear plan for the first 90 days. Final round with Grace and Hamza."
+    }},
+    {"at": "-20d@10:00", "do": "applicationFlow.startReview", "on": "$saraCmm"},
+    {"at": "-20d@10:10", "do": "applicationFlow.startReview", "on": "$inesCmm"},
+    {"at": "-19d@08:40", "as": "chloe.martin@example.com", "do": "apply", "on": "Job:title=Customer Success Manager", "save": "chlCsm", "with": {
+      "resumeUrl": "https://chloemartin.example.com/cv.pdf",
+      "phone": "+44 7700 900718",
+      "source": "CAREERS_SITE",
+      "coverLetter": "Four years looking after 50 accounts at a fleet telematics company — I already speak depot."
+    }},
+    {"at": "-19d@12:25", "as": "oliver.grant@example.com", "do": "apply", "on": "Job:title=Customer Success Manager", "save": "oliCsm", "with": {
+      "resumeUrl": "https://www.linkedin.com/in/oliver-grant-example",
+      "source": "LINKEDIN"
+    }},
+    {"at": "-18d@09:00", "do": "applicationFlow.scheduleInterview", "on": "$saraCmm", "with": {
+      "scheduledAt": "now+3d@14:00",
+      "round": "PHONE_SCREEN",
+      "format": "VIDEO",
+      "interviewer": "Grace Adeyemi",
+      "meetingDetails": "Video link in your calendar invite"
+    }},
+    {"at": "-18d@10:00", "do": "applicationFlow.startReview", "on": "$chlCsm"},
+    {"at": "-18d@10:05", "do": "applicationFlow.startReview", "on": "$oliCsm"},
+    {"at": "-17d@09:00", "do": "applicationFlow.reject", "on": "$inesCmm", "with": {
+      "note": "We've gone with candidates who have more hands-on B2B content experience. Your writing samples were lovely — please do apply for our graduate roles."
+    }},
+    {"at": "-17d@09:30", "do": "applicationFlow.scheduleInterview", "on": "$chlCsm", "with": {
+      "scheduledAt": "now+2d@10:00",
+      "round": "PHONE_SCREEN",
+      "format": "PHONE",
+      "interviewer": "Rachel Moore",
+      "meetingDetails": "Rachel will call your mobile"
+    }},
+    {"at": "-16d@09:00", "do": "addInterview", "on": "$fatCmm", "with": {
+      "scheduledAt": "now+2d@15:00",
+      "round": "FINAL",
+      "format": "ONSITE",
+      "interviewer": "Grace Adeyemi and Hamza Iqbal",
+      "meetingDetails": "London office, 22 Shoreditch High Street"
+    }},
+    {"at": "-15d@11:00", "do": "interviewFlow.complete", "on": "Interview:ref=INT-1015", "with": {
+      "score": 5,
+      "feedback": "Warm, structured, great stories about saving at-risk accounts. Final round in Manchester."
+    }},
+    {"at": "-15d@15:00", "do": "interviewFlow.complete", "on": "Interview:ref=INT-1014", "with": {
+      "score": 4,
+      "feedback": "Junior for the level, but her writing is genuinely good and she's done her homework on our operators. Worth a team interview — could also suit the graduate role."
+    }},
+    {"at": "-14d@16:00", "do": "interviewFlow.complete", "on": "Interview:ref=INT-1016", "with": {
+      "score": 5,
+      "feedback": "Clear yes from both of us. Offer at the top of the band."
+    }},
+    {"at": "-14d@17:00", "do": "applicationFlow.reject", "on": "$oliCsm", "with": {
+      "note": "Thanks, Oliver. We're prioritising candidates with account-management backgrounds for this role — but your sales experience fits our Account Executive opening well."
+    }},
+    {"at": "-13d@10:00", "do": "applicationFlow.makeOffer", "on": "$fatCmm", "with": {"offerSalaryCents": 6400000, "offerStartDate": "now+28d"}},
+    {"at": "-13d@11:00", "do": "addInterview", "on": "$chlCsm", "with": {
+      "scheduledAt": "now+2d@14:00",
+      "round": "FINAL",
+      "format": "ONSITE",
+      "interviewer": "Rachel Moore and Samuel Okafor",
+      "meetingDetails": "Manchester office, Ancoats Works, 15 Blossom Street"
+    }},
+    {"at": "-12d@09:30", "as": "oliver.grant@example.com", "do": "apply", "on": "Job:title=Account Executive, Mid-Market", "save": "oliAe", "with": {
+      "resumeUrl": "https://www.linkedin.com/in/oliver-grant-example",
+      "phone": "+44 7700 900802",
+      "source": "REFERRAL",
+      "coverLetter": "Taking your advice! I closed $1.2m of telematics deals last year with regional carriers."
+    }},
+    {"at": "-12d@14:50", "as": "rafael.costa@example.com", "do": "apply", "on": "Job:title=Sales Development Representative", "save": "rafSdr", "with": {
+      "resumeUrl": "https://drive.example.com/rafael-costa-cv.pdf",
+      "phone": "+351 914 778 302",
+      "source": "EVENT"
+    }},
+    {"at": "-11d@15:00", "do": "interviewFlow.complete", "on": "Interview:ref=INT-1017", "with": {"score": 5, "feedback": "Ran a mock QBR better than some of our team. Offer."}},
+    {"at": "-10d@10:00", "do": "applicationFlow.makeOffer", "on": "$chlCsm", "with": {"offerSalaryCents": 5200000, "offerStartDate": "now+21d"}},
+    {"at": "-10d@19:30", "as": "ines.duarte@example.com", "do": "apply", "on": "Job:title=Graduate Marketing Executive", "save": "inesMg", "with": {
+      "resumeUrl": "https://inesduarte.example.com/portfolio",
+      "source": "CAREERS_SITE",
+      "coverLetter": "Following your kind note — the graduate role is exactly where I'd like to start."
+    }},
+    {"at": "-9d@09:30", "do": "applicationFlow.startReview", "on": "$saraMg"},
+    {"at": "-8d@12:00", "do": "applicationFlow.markHired", "on": "$chlCsm"},
+    {"at": "-8d@14:00", "do": "applicationFlow.startReview", "on": "$oliAe"},
+    {"at": "-7d@08:10", "as": "emily.clarke@example.com", "do": "apply", "on": "Job:title=People Partner", "save": "emPp", "with": {
+      "resumeUrl": "https://emilyclarke.example.com/cv.pdf",
+      "phone": "+44 7700 900987",
+      "source": "REFERRAL",
+      "coverLetter": "I've partnered with engineering leaders through two growth phases, from 120 to 400 people."
+    }},
+    {"at": "-7d@16:45", "as": "rafael.costa@example.com", "do": "apply", "on": "Job:title=Account Executive, Mid-Market", "save": "rafAe", "with": {
+      "resumeUrl": "https://drive.example.com/rafael-costa-cv.pdf",
+      "source": "CAREERS_SITE"
+    }},
+    {"at": "-6d@10:00", "do": "applicationFlow.startReview", "on": "$emPp"},
+    {"at": "-6d@10:10", "do": "applicationFlow.startReview", "on": "$rafAe"},
+    {"at": "-5d@09:00", "do": "applicationFlow.scheduleInterview", "on": "$emPp", "with": {
+      "scheduledAt": "now+3d@10:00",
+      "round": "PHONE_SCREEN",
+      "format": "VIDEO",
+      "interviewer": "Daniel Brooks"
+    }},
+    {"at": "-5d@09:20", "do": "applicationFlow.scheduleInterview", "on": "$rafAe", "with": {
+      "scheduledAt": "now+7d@11:00",
+      "round": "PHONE_SCREEN",
+      "format": "PHONE",
+      "interviewer": "Ben Carter",
+      "meetingDetails": "Ben will call your mobile"
+    }},
+    {"at": "-4d@10:00", "do": "addInterview", "on": "$saraCmm", "with": {
+      "scheduledAt": "now+6d@10:30",
+      "round": "TEAM",
+      "format": "ONSITE",
+      "interviewer": "Grace Adeyemi and Hamza Iqbal",
+      "meetingDetails": "London office, 22 Shoreditch High Street — bring two pieces you've written"
+    }},
+    {"at": "-2d@11:00", "do": "interviewFlow.complete", "on": "Interview:ref=INT-1018", "with": {
+      "score": 4,
+      "feedback": "Practical and calm, strong on UK employment law. Final round with Nadia next week."
+    }},
+    {"at": "-2d@12:00", "do": "addInterview", "on": "$emPp", "with": {
+      "scheduledAt": "now+5d@14:00",
+      "round": "FINAL",
+      "format": "ONSITE",
+      "interviewer": "Daniel Brooks and Nadia Petrova",
+      "meetingDetails": "London office — third floor meeting room"
+    }},
+    {"at": "-1d@09:00", "do": "addNote", "on": "$saraMg", "with": {
+      "kind": "PHONE_SCREEN",
+      "body": "Quick call with Sara — very enthusiastic, great student-union social results. Holding until her content-manager interview finishes; she may be a better fit here.",
+      "score": 4
+    }}
+  ]},
+  {"name": "Closing dates pass", "steps": [{"at": "now", "do": "timers"}]}
+]}

@@ -1,0 +1,117 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "stateMachine",
+  "name": "jobPosting",
+  "label": "Job posting",
+  "subject": "Job",
+  "initial": "DRAFT",
+  "states": ["DRAFT", "OPEN", "PAUSED", "CLOSED", "FILLED"],
+  "final": ["FILLED"],
+  "transitions": [
+    {
+      "action": "publish",
+      "label": "Publish",
+      "from": "DRAFT",
+      "to": "OPEN",
+      "roles": "ADMIN",
+      "pre": {"where": [
+        {
+          "test": {"any": [{"$row.closingDate": {"isNull": true}}, {"$row.closingDate": {"gt": "$now"}}]},
+          "message": "Set a closing date in the future (or clear it) before publishing."
+        }
+      ]},
+      "ui": {"confirm": "Publish {title} on the careers site?", "successToast": "Live on the careers site."},
+      "effects": [{"set": {"publishedAt": "$now"}}]
+    },
+    {"action": "pause", "label": "Pause", "from": "OPEN", "to": "PAUSED", "roles": "ADMIN", "ui": {
+      "confirm": "Hide this role from the careers site for now?",
+      "successToast": "Paused. It's hidden from the site."
+    }},
+    {
+      "action": "resume",
+      "label": "Resume",
+      "from": "PAUSED",
+      "to": "OPEN",
+      "roles": "ADMIN",
+      "pre": {"where": [
+        {
+          "test": {"any": [{"$row.closingDate": {"isNull": true}}, {"$row.closingDate": {"gt": "$now"}}]},
+          "message": "The closing date has passed. Close the role, then reopen it with a new date."
+        }
+      ]},
+      "ui": {"successToast": "Back on the careers site."}
+    },
+    {"action": "close", "label": "Close", "from": ["OPEN", "PAUSED"], "to": "CLOSED", "roles": "ADMIN", "ui": {
+      "confirm": "Stop taking applications for this role?",
+      "successToast": "Closed for applications."
+    }},
+    {"action": "expire", "label": "Close on closing date", "from": "OPEN", "to": "CLOSED", "roles": "system", "timeout": {"after": "PT1M", "since": "closingDate"}, "effects": [
+      {"notify": {
+        "to": {"roles": ["ADMIN"]},
+        "title": "{title} closed for applications",
+        "body": "It reached its closing date with {applicationCount} applications.",
+        "link": "/admin/jobs/{id}"
+      }}
+    ]},
+    {"action": "reopen", "label": "Reopen", "from": "CLOSED", "to": "OPEN", "roles": "ADMIN", "input": {"closingDate": {"type": "datetime", "required": true, "label": "New closing date"}}, "pre": {"where": [{"test": {"$input.closingDate": {"gt": "$now"}}, "message": "Pick a closing date in the future."}]}, "ui": {"successToast": "Open again."}, "effects": [
+      {"set": {"closingDate": "$input.closingDate"}}
+    ]},
+    {"action": "fill", "label": "Mark filled", "from": ["OPEN", "PAUSED", "CLOSED"], "to": "FILLED", "roles": "ADMIN|system", "ui": {
+      "confirm": "Mark every opening for this role as filled?",
+      "successToast": "Role filled."
+    }}
+  ],
+  "procedures": [
+    {
+      "name": "apply",
+      "label": "Apply for this role",
+      "subject": "Job",
+      "roles": "CANDIDATE",
+      "when": ["OPEN"],
+      "input": {"resumeUrl": {"type": "string", "required": true, "max": 300, "pattern": "^https?://", "label": "Link to your CV"}, "phone": {"type": "string", "max": 40, "label": "Phone"}, "source": {"type": "enumOf", "of": "Application.source", "label": "Where did you hear about us?"}, "coverLetter": {
+        "type": "text",
+        "max": 6000,
+        "label": "Cover letter"
+      }},
+      "pre": {
+        "where": [
+          {
+            "test": {"any": [{"$row.closingDate": {"isNull": true}}, {"$row.closingDate": {"gt": "$now"}}]},
+            "message": "Applications for this role have closed."
+          }
+        ],
+        "notExists": [
+          {"entity": "Application", "where": {"job": "$row.id", "candidate": "$actor.candidate.id"}, "message": "You've already applied for this role — follow it under My applications."}
+        ]
+      },
+      "steps": [
+        {"create": "Application", "as": "app", "data": {
+          "job": "$row.id",
+          "candidate": "$actor.candidate.id",
+          "resumeUrl": "$input.resumeUrl",
+          "phone": "$input.phone",
+          "source": {"coalesce": ["$input.source", "CAREERS_SITE"]},
+          "coverLetter": "$input.coverLetter",
+          "submittedAt": "$now"
+        }},
+        {"aggregate": {
+          "entity": "Job",
+          "id": "$row.id",
+          "set": {"applicationCount": {"fn": "count", "of": "Application", "via": "job"}}
+        }},
+        {"aggregate": {
+          "entity": "Candidate",
+          "id": "$actor.candidate.id",
+          "set": {"applicationCount": {"fn": "count", "of": "Application", "via": "candidate"}}
+        }},
+        {"notify": {
+          "to": {"roles": ["ADMIN"]},
+          "title": "New application for {title}",
+          "body": "{$actor.candidate.firstName} {$actor.candidate.lastName} applied — {$app.ref}.",
+          "link": "/admin/applications/{$app.id}"
+        }}
+      ],
+      "returns": {"id": "$app.id", "message": {"fmt": "Application {$app.ref} sent. We'll keep you posted."}}
+    }
+  ]
+}

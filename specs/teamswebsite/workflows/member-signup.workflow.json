@@ -1,0 +1,22 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "registration",
+  "name": "memberSignup",
+  "default": true,
+  "role": "MEMBER",
+  "principal": "Member",
+  "userField": "user",
+  "email": "email",
+  "password": {"minLength": 8},
+  "fields": {"name": {"required": true, "max": 80, "user": "firstName"}, "team": {"required": true}, "jobTitle": {"max": 80}, "inviteCode": {"required": true, "max": 40}},
+  "after": [
+    {"assert": {"$principal.inviteCode": "team-2026"}, "message": "That invite code isn't valid. Ask your manager for this month's code.", "status": 403},
+    {"set": {"inviteCode": null}, "on": "$principal"},
+    {"notify": {
+      "to": "$user.id",
+      "title": "Welcome to the team, {$principal.name}",
+      "body": "Your assigned tasks are in My tasks. Start one when you're ready.",
+      "link": "/app/my-tasks"
+    }}
+  ]
+}

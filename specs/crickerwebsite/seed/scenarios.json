@@ -1,0 +1,104 @@
+{"$schema": "../../../tools/modctl/schema/app/seed.v2.schema.json", "scenarios": [
+  {"name": "Members join the club", "steps": [
+    {"at": "-60d", "do": "register", "with": {
+      "email": "tom@cricker.club",
+      "password": "cricket123",
+      "fullName": "Tom Reeves",
+      "phone": "07700 900111",
+      "membershipType": "SENIOR"
+    }},
+    {"at": "-59d", "do": "register", "with": {
+      "email": "priya@cricker.club",
+      "password": "cricket123",
+      "fullName": "Priya Nair",
+      "phone": "07700 900222",
+      "membershipType": "SENIOR"
+    }},
+    {"at": "-58d", "do": "register", "with": {
+      "email": "jack@cricker.club",
+      "password": "cricket123",
+      "fullName": "Jack Holloway",
+      "membershipType": "JUNIOR"
+    }},
+    {"at": "-40d", "do": "register", "with": {
+      "email": "margaret@cricker.club",
+      "password": "cricket123",
+      "fullName": "Margaret Doyle",
+      "membershipType": "SOCIAL"
+    }},
+    {"at": "-3d", "do": "register", "with": {
+      "email": "owen@cricker.club",
+      "password": "cricket123",
+      "fullName": "Owen Pritchard",
+      "phone": "07700 900333",
+      "membershipType": "SENIOR"
+    }},
+    {"at": "-2d", "do": "register", "with": {
+      "email": "sana@cricker.club",
+      "password": "cricket123",
+      "fullName": "Sana Qureshi",
+      "membershipType": "JUNIOR"
+    }}
+  ]},
+  {"name": "The secretary approves the first members", "steps": [
+    {"at": "-57d", "as": "helen@cricker.club", "do": "memberLifecycle.approve", "on": "Member:email=tom@cricker.club"},
+    {"as": "helen@cricker.club", "do": "memberLifecycle.approve", "on": "Member:email=priya@cricker.club"},
+    {"as": "helen@cricker.club", "do": "memberLifecycle.approve", "on": "Member:email=jack@cricker.club"},
+    {"at": "-38d", "as": "helen@cricker.club", "do": "memberLifecycle.approve", "on": "Member:email=margaret@cricker.club"},
+    {"at": "-10d", "as": "helen@cricker.club", "do": "memberLifecycle.lapse", "on": "Member:email=margaret@cricker.club"}
+  ]},
+  {"name": "Early season fixtures are played", "steps": [
+    {
+      "at": "-45d",
+      "as": "helen@cricker.club",
+      "do": "scheduleFixture",
+      "with": {"opponent": "Oakhill CC", "matchDate": "now+14d@13:00", "venue": "Cricker Green", "homeAway": "HOME"},
+      "save": "f1"
+    },
+    {"as": "tom@cricker.club", "do": "respond", "on": "$f1", "with": {"response": "AVAILABLE"}},
+    {"as": "priya@cricker.club", "do": "respond", "on": "$f1", "with": {"response": "AVAILABLE"}},
+    {"as": "jack@cricker.club", "do": "respond", "on": "$f1", "with": {"response": "MAYBE", "note": "Exam that morning"}},
+    {"at": "-31d@19:00", "as": "helen@cricker.club", "do": "fixtureLifecycle.recordResult", "on": "$f1", "with": {"note": "Won by 24 runs. Tom top-scored with 62."}},
+    {
+      "at": "-30d",
+      "as": "helen@cricker.club",
+      "do": "scheduleFixture",
+      "with": {"opponent": "Thornbury Wanderers", "matchDate": "now+9d@12:30", "venue": "Thornbury Rec", "homeAway": "AWAY"},
+      "save": "f2"
+    },
+    {"as": "tom@cricker.club", "do": "respond", "on": "$f2", "with": {"response": "UNAVAILABLE", "note": "Away on work"}},
+    {"as": "priya@cricker.club", "do": "respond", "on": "$f2", "with": {"response": "AVAILABLE"}},
+    {"at": "-21d@19:00", "as": "helen@cricker.club", "do": "fixtureLifecycle.recordResult", "on": "$f2", "with": {"note": "Lost by 3 wickets."}},
+    {
+      "at": "-20d",
+      "as": "helen@cricker.club",
+      "do": "scheduleFixture",
+      "with": {"opponent": "Millbrook Village", "matchDate": "now+8d@13:00", "venue": "Cricker Green", "homeAway": "HOME"},
+      "save": "f3"
+    },
+    {"at": "-15d", "as": "helen@cricker.club", "do": "fixtureLifecycle.cancel", "on": "$f3", "with": {"note": "Waterlogged outfield"}}
+  ]},
+  {"name": "Upcoming fixtures", "steps": [
+    {
+      "at": "-6d",
+      "as": "helen@cricker.club",
+      "do": "scheduleFixture",
+      "with": {"opponent": "Eastfield CC", "matchDate": "now+10d@13:00", "venue": "Cricker Green", "homeAway": "HOME"},
+      "save": "u1"
+    },
+    {"as": "priya@cricker.club", "do": "respond", "on": "$u1", "with": {"response": "AVAILABLE"}},
+    {"as": "jack@cricker.club", "do": "respond", "on": "$u1", "with": {"response": "AVAILABLE"}},
+    {"at": "-4d", "as": "helen@cricker.club", "do": "scheduleFixture", "with": {
+      "opponent": "Kingsbridge Hawks",
+      "matchDate": "now+17d@12:00",
+      "venue": "Kingsbridge Park",
+      "homeAway": "AWAY"
+    }},
+    {"at": "-1d", "as": "helen@cricker.club", "do": "scheduleFixture", "with": {
+      "opponent": "St Andrews CC",
+      "matchDate": "now+24d@13:00",
+      "venue": "Cricker Green",
+      "homeAway": "HOME"
+    }}
+  ]}
+]}

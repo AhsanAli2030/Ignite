@@ -1,0 +1,21 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "registration",
+  "name": "lecturerSignup",
+  "role": "LECTURER",
+  "principal": "Lecturer",
+  "userField": "user",
+  "email": "email",
+  "password": {"minLength": 8},
+  "fields": {"fullName": {"required": true, "max": 120, "user": "firstName"}, "department": {"required": true, "max": 120}, "jobTitle": {"max": 80}, "inviteCode": {"required": true, "max": 40}},
+  "after": [
+    {"assert": {"$principal.inviteCode": "ASHCOMBE-STAFF-2026"}, "message": "That staff code isn't valid. Ask the registry for the current one.", "status": 403},
+    {"set": {"inviteCode": null}, "on": "$principal"},
+    {"notify": {
+      "to": "$user.id",
+      "title": "Welcome to Ashcombe, {$principal.fullName}",
+      "body": "Your courses appear under My courses once the registry assigns them.",
+      "link": "my-courses"
+    }}
+  ]
+}

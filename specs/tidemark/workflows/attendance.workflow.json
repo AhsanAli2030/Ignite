@@ -1,0 +1,181 @@
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "procedures", "procedures": [
+  {
+    "name": "recordDay",
+    "label": "Record day",
+    "roles": "EMPLOYEE",
+    "input": {"date": {"type": "date", "required": true, "label": "Day"}, "kind": {"type": "enumOf", "of": "AttendanceDay.kind", "required": true, "label": "Kind of day"}, "firstIn": {"type": "datetime", "label": "First in"}, "lastOut": {"type": "datetime", "label": "Last out"}, "officeMinutes": {"type": "int", "min": 0, "max": 1440, "default": 0, "label": "Office (minutes)"}, "homeMinutes": {"type": "int", "min": 0, "max": 1440, "default": 0, "label": "Home (minutes)"}, "breakMinutes": {"type": "int", "min": 0, "max": 1440, "default": 0, "label": "Break (minutes)"}, "note": {
+      "type": "text",
+      "max": 1000,
+      "label": "Work done"
+    }},
+    "pre": {
+      "where": [
+        {
+          "test": {"any": [
+            {"$input.firstIn": {"isNull": true}},
+            {"$input.lastOut": {"isNull": true}},
+            {"$input.lastOut": {"gt": "$input.firstIn"}}
+          ]},
+          "message": "Check-out must be after check-in."
+        },
+        {"test": {"$actor.employee.locked": false}, "message": "Your account is locked for missing time logs. Ask an admin to unlock it."}
+      ],
+      "notExists": [
+        {"entity": "AttendanceDay", "where": {"employee": "$actor.employee.id", "date": "$input.date"}, "message": "You've already recorded that day."}
+      ]
+    },
+    "steps": [
+      {"create": "AttendanceDay", "as": "d", "data": {
+        "employee": "$actor.employee.id",
+        "date": "$input.date",
+        "kind": "$input.kind",
+        "firstIn": "$input.firstIn",
+        "lastOut": "$input.lastOut",
+        "officeMinutes": "$input.officeMinutes",
+        "homeMinutes": "$input.homeMinutes",
+        "breakMinutes": "$input.breakMinutes",
+        "attendedMinutes": {"add": ["$input.officeMinutes", "$input.homeMinutes"]},
+        "requiredMinutes": {"if": {"$input.kind": ["LEAVE_FULL", "HOLIDAY", "PROBATION_LEAVE"]}, "then": 0, "else": {
+          "if": {"$input.kind": "LEAVE_HALF"},
+          "then": {"mulDiv": ["$actor.employee.committedDailyMinutes", 1, 2], "round": "floor"},
+          "else": "$actor.employee.committedDailyMinutes"
+        }},
+        "invalid": {
+          "if": {"any": [
+            {"$input.officeMinutes": {"gt": 720}},
+            {"$input.homeMinutes": {"gt": 720}},
+            {"$input.breakMinutes": {"gt": 720}}
+          ]},
+          "then": true,
+          "else": false
+        },
+        "note": "$input.note"
+      }},
+      {"aggregate": {
+        "entity": "Employee",
+        "id": "$actor.employee.id",
+        "set": {"workedMinutes": {"fn": "sum", "of": "AttendanceDay.attendedMinutes", "via": "employee"}, "requiredMinutes": {"fn": "sum", "of": "AttendanceDay.requiredMinutes", "via": "employee"}, "leaveFullDays": {"fn": "count", "of": "AttendanceDay", "via": "employee", "where": {"kind": ["LEAVE_FULL"]}}, "leaveHalfDays": {
+          "fn": "count",
+          "of": "AttendanceDay",
+          "via": "employee",
+          "where": {"kind": ["LEAVE_HALF"]}
+        }}
+      }},
+      {"find": "Employee", "id": "$actor.employee.id", "as": "e2"},
+      {
+        "set": {"balanceMinutes": {
+          "sub": [
+            {"add": ["$e2.workedMinutes", "$e2.adjustMinutes"]},
+            {"add": ["$e2.requiredMinutes", "$e2.paidMinutes"]}
+          ]
+        }},
+        "on": "$e2"
+      }
+    ],
+    "returns": {"id": "$d.id", "message": {"fmt": "{date:$input.date} recorded."}}
+  },
+  {
+    "name": "recordDayFor",
+    "label": "Record a day for someone",
+    "roles": "ADMIN",
+    "input": {"employee": {"type": "ref", "entity": "Employee", "required": true, "label": "Employee"}, "date": {"type": "date", "required": true, "label": "Day"}, "kind": {"type": "enumOf", "of": "AttendanceDay.kind", "required": true, "label": "Kind of day"}, "firstIn": {"type": "datetime", "label": "First in"}, "lastOut": {"type": "datetime", "label": "Last out"}, "officeMinutes": {"type": "int", "min": 0, "max": 1440, "default": 0, "label": "Office (minutes)"}, "homeMinutes": {"type": "int", "min": 0, "max": 1440, "default": 0, "label": "Home (minutes)"}, "breakMinutes": {"type": "int", "min": 0, "max": 1440, "default": 0, "label": "Break (minutes)"}, "note": {
+      "type": "text",
+      "max": 1000,
+      "label": "Work done"
+    }},
+    "pre": {
+      "where": [
+        {
+          "test": {"any": [
+            {"$input.firstIn": {"isNull": true}},
+            {"$input.lastOut": {"isNull": true}},
+            {"$input.lastOut": {"gt": "$input.firstIn"}}
+          ]},
+          "message": "Check-out must be after check-in."
+        }
+      ],
+      "notExists": [
+        {"entity": "AttendanceDay", "where": {"employee": "$input.employee", "date": "$input.date"}, "message": "That day is already recorded for them."}
+      ]
+    },
+    "steps": [
+      {"find": "Employee", "id": "$input.employee", "as": "who"},
+      {"create": "AttendanceDay", "as": "d", "data": {
+        "employee": "$who.id",
+        "date": "$input.date",
+        "kind": "$input.kind",
+        "firstIn": "$input.firstIn",
+        "lastOut": "$input.lastOut",
+        "officeMinutes": "$input.officeMinutes",
+        "homeMinutes": "$input.homeMinutes",
+        "breakMinutes": "$input.breakMinutes",
+        "attendedMinutes": {"add": ["$input.officeMinutes", "$input.homeMinutes"]},
+        "requiredMinutes": {"if": {"$input.kind": ["LEAVE_FULL", "HOLIDAY", "PROBATION_LEAVE"]}, "then": 0, "else": {
+          "if": {"$input.kind": "LEAVE_HALF"},
+          "then": {"mulDiv": ["$who.committedDailyMinutes", 1, 2], "round": "floor"},
+          "else": "$who.committedDailyMinutes"
+        }},
+        "invalid": {
+          "if": {"any": [
+            {"$input.officeMinutes": {"gt": 720}},
+            {"$input.homeMinutes": {"gt": 720}},
+            {"$input.breakMinutes": {"gt": 720}}
+          ]},
+          "then": true,
+          "else": false
+        },
+        "note": "$input.note"
+      }},
+      {"aggregate": {
+        "entity": "Employee",
+        "id": "$who.id",
+        "set": {"workedMinutes": {"fn": "sum", "of": "AttendanceDay.attendedMinutes", "via": "employee"}, "requiredMinutes": {"fn": "sum", "of": "AttendanceDay.requiredMinutes", "via": "employee"}, "leaveFullDays": {"fn": "count", "of": "AttendanceDay", "via": "employee", "where": {"kind": ["LEAVE_FULL"]}}, "leaveHalfDays": {
+          "fn": "count",
+          "of": "AttendanceDay",
+          "via": "employee",
+          "where": {"kind": ["LEAVE_HALF"]}
+        }}
+      }},
+      {"find": "Employee", "id": "$who.id", "as": "e2"},
+      {
+        "set": {"balanceMinutes": {
+          "sub": [
+            {"add": ["$e2.workedMinutes", "$e2.adjustMinutes"]},
+            {"add": ["$e2.requiredMinutes", "$e2.paidMinutes"]}
+          ]
+        }},
+        "on": "$e2"
+      }
+    ],
+    "returns": {"id": "$d.id", "message": {"fmt": "{date:$input.date} recorded."}}
+  },
+  {
+    "name": "lockAccount",
+    "label": "Lock",
+    "subject": "Employee",
+    "roles": "ADMIN",
+    "input": {"reason": {"type": "string", "required": true, "max": 200, "label": "Reason shown to them"}},
+    "steps": [
+      {"set": {"locked": true, "lockedReason": "$input.reason"}},
+      {"notify": {
+        "to": "$row.user",
+        "title": "Your attendance is locked",
+        "body": "{$input.reason}",
+        "link": "/app/time"
+      }}
+    ],
+    "ui": {"successToast": "Locked."}
+  },
+  {
+    "name": "unlockAccount",
+    "label": "Unlock",
+    "subject": "Employee",
+    "roles": "ADMIN",
+    "steps": [
+      {"set": {"locked": false, "lockedReason": null}},
+      {"notify": {"to": "$row.user", "title": "Your attendance is unlocked", "link": "/app/time"}}
+    ],
+    "ui": {"successToast": "Unlocked."}
+  },
+  {"name": "confirmEmployee", "label": "Confirm (end probation)", "subject": "Employee", "roles": "ADMIN", "input": {"confirmedOn": {"type": "date", "required": true, "label": "Confirmed on"}}, "steps": [{"set": {"confirmedOn": "$input.confirmedOn", "onProbation": false}}], "ui": {"successToast": "Confirmed."}}
+]}

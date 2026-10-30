@@ -1,0 +1,10 @@
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "stateMachine", "name": "milestoneFlow", "label": "Milestone", "subject": "Milestone", "initial": "PLANNED", "states": ["PLANNED", "AT_RISK", "REACHED", "DROPPED"], "final": ["REACHED", "DROPPED"], "transitions": [
+  {"action": "flagRisk", "label": "Flag at risk", "from": "PLANNED", "to": "AT_RISK", "roles": "ADMIN|MANAGER", "pre": {"requireNote": "What puts this date at risk?"}, "effects": [{"set": {"note": "$note"}}], "ui": {"noteLabel": "At risk because", "successToast": "Flagged at risk."}},
+  {"action": "recover", "label": "Back on track", "from": "AT_RISK", "to": "PLANNED", "roles": "ADMIN|MANAGER", "effects": [{"set": {"note": null}}], "ui": {"successToast": "Back on track."}},
+  {"action": "reach", "label": "Mark reached", "from": ["PLANNED", "AT_RISK"], "to": "REACHED", "roles": "ADMIN|MANAGER", "effects": [{"set": {"reachedAt": "$now", "note": null}}], "ui": {"successToast": "Milestone reached."}},
+  {"action": "drop", "label": "Drop", "from": ["PLANNED", "AT_RISK"], "to": "DROPPED", "roles": "ADMIN|MANAGER", "pre": {"requireNote": "Why is it no longer needed?"}, "effects": [{"set": {"note": "$note"}}], "ui": {
+    "danger": true,
+    "noteLabel": "Dropped because",
+    "successToast": "Milestone dropped."
+  }}
+]}

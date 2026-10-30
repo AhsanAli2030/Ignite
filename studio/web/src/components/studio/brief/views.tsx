@@ -1,0 +1,256 @@
+/**
+ * Read views of each Brief section: prose, hairline tables and small diagrams, never form chrome.
+ */
+import { ArrowRight, Check } from 'lucide-react';
+import { RULE_KINDS, type Brief, type BriefField, type BriefLifecycle } from 'studio-shared';
+import { cn } from '@/lib/utils';
+import { Eyebrow } from '../primitives';
+import { Table } from './section';
+
+const roleLabel = (b: Brief, k: string) => b.roles.find((r) => r.key === k)?.label ?? k;
+const recordLabel = (b: Brief, k: string) => b.records.find((r) => r.key === k)?.label ?? k;
+const roles = (b: Brief, ks: string[]) => (ks.length ? ks.map((k) => roleLabel(b, k)).join(', ') : '—');
+
+function Def({ term, children, mono }: { term: string; children: React.ReactNode; mono?: boolean }) {
+  return (
+    <div className="grid grid-cols-[7.5rem_1fr] gap-4 border-b border-border py-3 last:border-b-0 sm:grid-cols-[9rem_1fr]">
+      <dt className="studio-eyebrow pt-0.5">{term}</dt>
+      <dd className={cn('min-w-0 text-[0.9375rem] leading-relaxed', mono && 'studio-num text-sm')}>{children || <span className="text-faint">—</span>}</dd>
+    </div>
+  );
+}
+
+export function OverviewView({ b }: { b: Brief }) {
+  return (
+    <div className="space-y-5">
+      {b.app.oneLiner && <p className="studio-display max-w-[44ch] text-[1.375rem] leading-[1.35] text-pretty">{b.app.oneLiner}</p>}
+      <dl className="border-y border-border">
+        <Def term="Name">{b.app.name}</Def>
+        <Def term="Audience">{b.app.audience}</Def>
+        <Def term="Locale" mono>{b.app.locale}</Def>
+        <Def term="Currency" mono>{b.app.currency}</Def>
+        <Def term="Timezone" mono>{b.app.timezone}</Def>
+      </dl>
+    </div>
+  );
+}
+
+export function RolesView({ b }: { b: Brief }) {
+  return (
+    <ul className="divide-y divide-border border-y border-border">
+      {b.roles.map((r) => (
+        <li key={r.key} className="grid gap-1 py-4 sm:grid-cols-[12rem_1fr] sm:gap-6">
+          <div>
+            <div className="studio-display text-[1.1875rem] leading-tight">{r.label}</div>
+            <div className="studio-num mt-1 text-[0.6875rem] text-faint">{r.key}</div>
+          </div>
+          <div className="space-y-1.5">
+            <p className="text-[0.9375rem] leading-relaxed">{r.description || <span className="text-faint">No description yet</span>}</p>
+            <p className="text-meta text-muted-foreground">
+              {r.staff ? 'Staff' : 'Outside the team'}
+              {r.landsOn && <> · lands on <span className="text-foreground">{b.screens.find((s) => s.key === r.landsOn)?.title ?? r.landsOn}</span></>}
+            </p>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function fieldType(b: Brief, f: BriefField) {
+  if (f.type === 'relation') return <span>→ {recordLabel(b, f.relation?.to ?? '?')}{f.relation?.many && <span className="text-muted-foreground"> (many)</span>}</span>;
+  if (f.type === 'enum') return <span><span className="studio-num text-sm text-muted-foreground">one of </span>{f.options?.length ? f.options.join(' · ') : <span className="text-faint">no options yet</span>}</span>;
+  return <span className="studio-num text-sm">{f.type}</span>;
+}
+
+export function RecordsView({ b }: { b: Brief }) {
+  return (
+    <div className="space-y-10">
+      {b.records.map((r) => (
+        <article key={r.key} className="space-y-3">
+          <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h3 className="studio-display text-[1.25rem] leading-tight">{r.label}</h3>
+            <span className="studio-num text-[0.6875rem] text-faint">{r.key}</span>
+            {r.ownedBy && <span className="text-meta text-muted-foreground">· each {roleLabel(b, r.ownedBy).toLowerCase()} sees their own</span>}
+          </header>
+          {r.description && <p className="max-w-[62ch] text-[0.9375rem] leading-relaxed text-muted-foreground">{r.description}</p>}
+          {r.fields.length ? (
+            <Table head={['Field', 'Type', 'Required', 'Notes']} cols={['28%', '42%', '12%', '18%']}>
+              {r.fields.map((f) => (
+                <tr key={f.key}>
+                  <td><div>{f.label}</div><div className="studio-num text-[0.6875rem] text-faint">{f.key}</div></td>
+                  <td className="max-w-[22rem]">{fieldType(b, f)}</td>
+                  <td>{f.required ? <Check className="size-3.5 text-foreground" aria-label="Required" /> : <span className="text-faint">—</span>}</td>
+                  <td className="text-muted-foreground">{f.notes ?? ''}</td>
+                </tr>
+              ))}
+            </Table>
+          ) : <p className="text-meta text-faint">No fields yet.</p>}
+        </article>
+      ))}
+    </div>
+  );
+}
+
+/** States in order as small labelled marks joined by hairline arrows; final states are ringed. */
+function StateRow({ l }: { l: BriefLifecycle }) {
+  return (
+    <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-2" aria-label="States">
+      {l.states.map((s, i) => (
+        <li key={s.key} className="flex items-center gap-1.5">
+          {i > 0 && <ArrowRight className="size-3 text-faint" aria-hidden />}
+          <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-sm', s.final ? 'border-foreground/60 text-foreground' : 'border-border-strong text-foreground/85')}>
+            {s.final && <span className="size-1.5 rounded-full bg-foreground" aria-hidden />}
+            {s.label}
+            {s.final && <span className="sr-only">(final)</span>}
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export function LifecyclesView({ b }: { b: Brief }) {
+  return (
+    <div className="space-y-10">
+      {b.lifecycles.map((l) => (
+        <article key={l.record} className="space-y-4">
+          <h3 className="studio-display text-[1.25rem] leading-tight">{recordLabel(b, l.record)}</h3>
+          <StateRow l={l} />
+          {l.moves.length > 0 && (
+            <Table head={['Move', 'From → to', 'Who', 'Guard']} cols={['20%', '30%', '25%', '25%']}>
+              {l.moves.map((m) => {
+                const st = (k: string) => l.states.find((s) => s.key === k)?.label ?? k;
+                return (
+                  <tr key={m.key}>
+                    <td>{m.label}</td>
+                    <td className="text-muted-foreground">{m.from.map(st).join(', ') || 'start'} <span className="text-faint">→</span> <span className="text-foreground">{st(m.to)}</span></td>
+                    <td>{roles(b, m.roles)}</td>
+                    <td className="text-muted-foreground">{m.guard ?? (m.needsNote ? 'A note is required' : '—')}</td>
+                  </tr>
+                );
+              })}
+            </Table>
+          )}
+        </article>
+      ))}
+    </div>
+  );
+}
+
+const KIND_LABEL: Record<(typeof RULE_KINDS)[number], string> = { validation: 'Must hold', permission: 'Who can see and do what', computation: 'Calculated', automation: 'Happens on its own' };
+
+export function RulesView({ b }: { b: Brief }) {
+  return (
+    <div className="grid gap-8 sm:grid-cols-2">
+      {RULE_KINDS.filter((k) => b.rules.some((r) => r.kind === k)).map((k) => (
+        <div key={k} className="space-y-2">
+          <Eyebrow>{KIND_LABEL[k]}</Eyebrow>
+          <ul className="space-y-2.5">
+            {b.rules.filter((r) => r.kind === k).map((r, i) => (
+              <li key={i} className="border-l border-border-strong pl-3 text-[0.9375rem] leading-relaxed">{r.text}</li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function ScreensView({ b }: { b: Brief }) {
+  return (
+    <Table head={['Screen', 'Kind', 'Who', 'Purpose']} cols={['22%', '14%', '28%', '36%']}>
+      {b.screens.map((s) => (
+        <tr key={s.key}>
+          <td>{s.title}</td>
+          <td className="studio-num text-sm text-muted-foreground">{s.kind}</td>
+          <td>{roles(b, s.roles)}</td>
+          <td className="text-muted-foreground">{s.purpose}</td>
+        </tr>
+      ))}
+    </Table>
+  );
+}
+
+export function NotificationsView({ b }: { b: Brief }) {
+  return (
+    <Table head={['When', 'Who hears']}>
+      {b.notifications.map((n, i) => (
+        <tr key={i}><td>{n.when}</td><td className="text-muted-foreground">{n.to}</td></tr>
+      ))}
+    </Table>
+  );
+}
+
+export function ReportsView({ b }: { b: Brief }) {
+  return (
+    <ul className="divide-y divide-border border-y border-border">
+      {b.reports.map((r, i) => (
+        <li key={i} className="grid gap-1 py-3.5 sm:grid-cols-[14rem_1fr_auto] sm:gap-6">
+          <span className="studio-display text-[1.125rem] leading-snug">{r.title}</span>
+          <span className="text-[0.9375rem] text-muted-foreground">{r.measures || '—'}</span>
+          <span className="text-meta text-muted-foreground">{roles(b, r.roles)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Swatch({ name, hex }: { name: string; hex: string }) {
+  return (
+    <div className="min-w-0 flex-1">
+      <div className="h-20 rounded-md border border-border" style={{ background: hex || 'transparent' }} aria-hidden />
+      <div className="mt-2 text-sm">{name}</div>
+      <div className="studio-num text-[0.6875rem] uppercase text-muted-foreground">{hex || '—'}</div>
+    </div>
+  );
+}
+
+export function DesignView({ b }: { b: Brief }) {
+  const d = b.design;
+  return (
+    <div className="space-y-8">
+      {d.direction && <p className="studio-display max-w-[48ch] text-[1.25rem] leading-[1.4] text-pretty">{d.direction}</p>}
+      <div className="flex gap-3">
+        <Swatch name="Canvas" hex={d.palette.canvas} />
+        <Swatch name="Ink" hex={d.palette.ink} />
+        <Swatch name="Accent" hex={d.palette.accent} />
+      </div>
+      <div className="grid gap-6 border-y border-border py-6 sm:grid-cols-2">
+        <div>
+          <Eyebrow>Headings · {d.typeface.heading || 'not chosen'}</Eyebrow>
+          <p className="studio-display mt-2 text-[2.25rem] leading-none">Aa Bb Qq</p>
+          <p className="studio-display mt-2 text-[1.125rem] text-muted-foreground">{b.app.name || 'The app'}, set in the heading face</p>
+        </div>
+        <div>
+          <Eyebrow>Body · {d.typeface.body || 'not chosen'}</Eyebrow>
+          <p className="mt-2 text-[2.25rem] leading-none tracking-tight">Aa Bb Qq</p>
+          <p className="mt-2 text-[0.9375rem] leading-relaxed text-muted-foreground">Tables, forms and long reading text use the body face.</p>
+        </div>
+      </div>
+      <dl className="flex flex-wrap gap-x-10 gap-y-3 text-sm">
+        {[['Density', d.density], ['Corners', d.corners], ['Dark mode', d.darkMode ? 'yes' : 'no']].map(([k, v]) => (
+          <div key={k} className="flex items-baseline gap-2"><dt className="studio-eyebrow">{k}</dt><dd>{v}</dd></div>
+        ))}
+      </dl>
+      <p className="text-meta text-faint">Font names are what the generated app will use; here they’re shown in Studio’s own faces.</p>
+    </div>
+  );
+}
+
+export function DemoView({ b }: { b: Brief }) {
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {b.demo.personas.map((p, i) => (
+          <article key={i} className="rounded-lg border border-border bg-card p-4">
+            <Eyebrow>{roleLabel(b, p.role)}</Eyebrow>
+            <h3 className="studio-display mt-1.5 text-[1.25rem] leading-tight">{p.name}</h3>
+            <p className="mt-1.5 text-[0.9375rem] leading-relaxed text-muted-foreground">{p.story}</p>
+          </article>
+        ))}
+      </div>
+      <p className="text-meta text-muted-foreground">Volume: <span className="text-foreground">{b.demo.volume}</span> — about a month of believable activity.</p>
+    </div>
+  );
+}

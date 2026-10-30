@@ -1,0 +1,71 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "stateMachine",
+  "name": "interviewFlow",
+  "label": "Interview",
+  "subject": "Interview",
+  "initial": "SCHEDULED",
+  "states": ["SCHEDULED", "COMPLETED", "CANCELLED", "NO_SHOW"],
+  "final": ["COMPLETED", "CANCELLED", "NO_SHOW"],
+  "transitions": [
+    {
+      "action": "complete",
+      "label": "Record outcome",
+      "from": "SCHEDULED",
+      "to": "COMPLETED",
+      "roles": "ADMIN",
+      "input": {"score": {"type": "int", "required": true, "min": 1, "max": 5, "label": "Score, 1 to 5"}, "feedback": {
+        "type": "text",
+        "required": true,
+        "max": 5000,
+        "label": "Scorecard (never shown to the candidate)"
+      }},
+      "ui": {"successToast": "Scorecard saved on the application."},
+      "effects": [
+        {"set": {"completedAt": "$now"}},
+        {"create": "ApplicationNote", "data": {
+          "application": "$row.application",
+          "kind": "SCORECARD",
+          "body": "$input.feedback",
+          "score": "$input.score"
+        }}
+      ]
+    },
+    {"action": "cancel", "label": "Cancel interview", "from": "SCHEDULED", "to": "CANCELLED", "roles": "ADMIN|system", "pre": {"requireNote": "Why is it cancelled? The candidate will see this"}, "ui": {"danger": true, "successToast": "Interview cancelled. The candidate has been told."}, "effects": [
+      {"notify": {
+        "to": "$row.candidate.user",
+        "title": "Interview {ref} cancelled",
+        "body": "{$note}",
+        "link": "/me/interviews"
+      }}
+    ]},
+    {"action": "markNoShow", "label": "Mark no-show", "from": "SCHEDULED", "to": "NO_SHOW", "roles": "ADMIN", "ui": {
+      "confirm": "Record that the candidate didn't attend?",
+      "successToast": "Recorded as a no-show."
+    }}
+  ],
+  "procedures": [
+    {
+      "name": "reschedule",
+      "label": "Reschedule",
+      "subject": "Interview",
+      "roles": "ADMIN",
+      "when": ["SCHEDULED"],
+      "input": {"scheduledAt": {"type": "datetime", "required": true, "label": "New date and time"}, "meetingDetails": {"type": "string", "max": 300, "label": "Where, or the video link"}},
+      "pre": {"where": [{"test": {"$input.scheduledAt": {"gt": "$now"}}, "message": "Pick a time in the future."}]},
+      "steps": [
+        {"set": {
+          "scheduledAt": "$input.scheduledAt",
+          "meetingDetails": {"coalesce": ["$input.meetingDetails", "$row.meetingDetails"]}
+        }},
+        {"notify": {
+          "to": "$row.candidate.user",
+          "title": "Interview {ref} moved",
+          "body": "New time: {datetime:$input.scheduledAt}.",
+          "link": "/me/interviews"
+        }}
+      ],
+      "returns": {"message": "Rescheduled. The candidate has been told."}
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "stateMachine", "name": "memberLifecycle", "label": "Membership", "subject": "Member", "initial": "PENDING", "states": ["PENDING", "ACTIVE", "LAPSED"], "final": ["LAPSED"], "transitions": [
+  {"action": "approve", "label": "Approve", "from": "PENDING", "to": "ACTIVE", "roles": "ADMIN", "ui": {"successToast": "Member approved."}, "effects": [
+    {"notify": {
+      "to": "$row.user",
+      "title": "Welcome to Cricker Cricket Club",
+      "body": "Your membership is approved. Check the fixtures and set your availability."
+    }}
+  ]},
+  {"action": "lapse", "label": "Mark lapsed", "from": "ACTIVE", "to": "LAPSED", "roles": "ADMIN", "ui": {"confirm": "Mark this membership as lapsed?", "danger": true}}
+]}

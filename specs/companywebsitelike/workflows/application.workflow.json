@@ -1,0 +1,178 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "stateMachine",
+  "name": "applicationFlow",
+  "label": "Application",
+  "subject": "Application",
+  "initial": "SUBMITTED",
+  "states": ["SUBMITTED", "IN_REVIEW", "INTERVIEW", "OFFERED", "HIRED", "REJECTED", "WITHDRAWN"],
+  "final": ["HIRED", "REJECTED", "WITHDRAWN"],
+  "transitions": [
+    {"action": "startReview", "label": "Start review", "from": "SUBMITTED", "to": "IN_REVIEW", "roles": "ADMIN", "ui": {"successToast": "Review started. The candidate has been told."}, "effects": [
+      {"set": {"reviewStartedAt": "$now"}},
+      {"use": "tellCandidate", "with": {
+        "title": "Your application {ref} is being reviewed",
+        "body": "The hiring team has started reading your application for {$row.job.title}."
+      }}
+    ]},
+    {
+      "action": "scheduleInterview",
+      "label": "Schedule interview",
+      "from": "IN_REVIEW",
+      "to": "INTERVIEW",
+      "roles": "ADMIN",
+      "input": {"scheduledAt": {"type": "datetime", "required": true, "label": "Date and time"}, "round": {"type": "enumOf", "of": "Interview.round", "label": "Round"}, "format": {"type": "enumOf", "of": "Interview.format", "label": "Format"}, "interviewer": {"type": "string", "required": true, "max": 120, "label": "Interviewer"}, "meetingDetails": {"type": "string", "max": 300, "label": "Where, or the video link"}},
+      "ui": {"successToast": "Interview booked. The candidate has been told."},
+      "effects": [
+        {"use": "bookInterview"},
+        {"use": "tellCandidate", "with": {
+          "title": "Interview booked for {$row.job.title}",
+          "body": "{datetime:$input.scheduledAt} with {$input.interviewer}. Details are on your application page."
+        }}
+      ]
+    },
+    {
+      "action": "makeOffer",
+      "label": "Make offer",
+      "from": "INTERVIEW",
+      "to": "OFFERED",
+      "roles": "ADMIN",
+      "input": {"offerSalaryCents": {"type": "money", "required": true, "min": 1, "label": "Annual salary"}, "offerStartDate": {"type": "date", "label": "Proposed start date"}},
+      "ui": {"successToast": "Offer recorded. The candidate has been told."},
+      "effects": [
+        {"set": {"offerSalaryCents": "$input.offerSalaryCents", "offerStartDate": "$input.offerStartDate"}},
+        {"use": "tellCandidate", "with": {
+          "title": "Good news — an offer for {$row.job.title}",
+          "body": "We'd love you to join us. The details are on your application page."
+        }}
+      ]
+    },
+    {"action": "markHired", "label": "Mark hired", "from": "OFFERED", "to": "HIRED", "roles": "ADMIN", "ui": {"confirm": "Mark this candidate as hired?", "successToast": "Hired. Welcome to the team."}, "effects": [
+      {"set": {"decidedAt": "$now"}},
+      {"aggregate": {
+        "entity": "Job",
+        "id": "$row.job",
+        "set": {"hiredCount": {"fn": "count", "of": "Application", "via": "job", "where": {"state": ["HIRED"]}}}
+      }},
+      {"find": "Job", "id": "$row.job", "as": "j"},
+      {"if": {"$j.hiredCount": {"gte": "$j.openings"}}, "then": [
+        {"transition": {
+          "workflow": "jobPosting",
+          "action": "fill",
+          "target": "$j.id",
+          "when": ["OPEN", "PAUSED", "CLOSED"],
+          "note": "Every opening is filled."
+        }}
+      ]},
+      {"use": "tellCandidate", "with": {
+        "title": "Welcome aboard!",
+        "body": "You're hired as {$row.job.title}. The People team will be in touch about your first day."
+      }}
+    ]},
+    {
+      "action": "reject",
+      "label": "Reject",
+      "from": ["SUBMITTED", "IN_REVIEW", "INTERVIEW", "OFFERED"],
+      "to": "REJECTED",
+      "roles": "ADMIN",
+      "pre": {"requireNote": "Tell the candidate why — they will see this note"},
+      "ui": {"danger": true, "noteLabel": "Reason (shared with the candidate)", "successToast": "Application closed. The candidate has been told."},
+      "effects": [
+        {"set": {"rejectionReason": "$note", "decidedAt": "$now"}},
+        {"transition": {
+          "workflow": "interviewFlow",
+          "action": "cancel",
+          "targets": "$row.interviews",
+          "when": ["SCHEDULED"],
+          "note": "The application was closed."
+        }},
+        {"use": "tellCandidate", "with": {
+          "title": "An update on your application for {$row.job.title}",
+          "body": "{$note}"
+        }}
+      ]
+    },
+    {
+      "action": "withdraw",
+      "label": "Withdraw application",
+      "from": ["SUBMITTED", "IN_REVIEW", "INTERVIEW", "OFFERED"],
+      "to": "WITHDRAWN",
+      "roles": "CANDIDATE",
+      "pre": {"requireNote": "Let the team know why you're withdrawing"},
+      "ui": {"danger": true, "confirm": "Withdraw this application? You can't undo this.", "noteLabel": "Why are you withdrawing?", "successToast": "Application withdrawn."},
+      "effects": [
+        {"set": {"withdrawalReason": "$note", "decidedAt": "$now"}},
+        {"transition": {
+          "workflow": "interviewFlow",
+          "action": "cancel",
+          "targets": "$row.interviews",
+          "when": ["SCHEDULED"],
+          "note": "The candidate withdrew."
+        }},
+        {"notify": {
+          "to": {"roles": ["ADMIN"]},
+          "title": "{ref} was withdrawn",
+          "body": "{$note}",
+          "link": "/admin/applications/{id}"
+        }}
+      ]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "addInterview",
+      "label": "Add another interview",
+      "subject": "Application",
+      "roles": "ADMIN",
+      "when": ["INTERVIEW"],
+      "input": {"scheduledAt": {"type": "datetime", "required": true, "label": "Date and time"}, "round": {"type": "enumOf", "of": "Interview.round", "label": "Round"}, "format": {"type": "enumOf", "of": "Interview.format", "label": "Format"}, "interviewer": {"type": "string", "required": true, "max": 120, "label": "Interviewer"}, "meetingDetails": {"type": "string", "max": 300, "label": "Where, or the video link"}},
+      "steps": [
+        {"use": "bookInterview"},
+        {"use": "tellCandidate", "with": {
+          "title": "Another interview for {$row.job.title}",
+          "body": "{datetime:$input.scheduledAt} with {$input.interviewer}."
+        }}
+      ],
+      "returns": {"message": "Interview booked. The candidate has been told."}
+    },
+    {
+      "name": "addNote",
+      "label": "Add a note",
+      "subject": "Application",
+      "roles": "ADMIN",
+      "input": {"kind": {"type": "enumOf", "of": "ApplicationNote.kind", "label": "Kind"}, "body": {"type": "text", "required": true, "max": 5000, "label": "Note (never shown to the candidate)"}, "score": {
+        "type": "int",
+        "min": 1,
+        "max": 5,
+        "label": "Score, 1 to 5"
+      }},
+      "steps": [
+        {"create": "ApplicationNote", "as": "n", "data": {
+          "application": "$row.id",
+          "kind": {"coalesce": ["$input.kind", "NOTE"]},
+          "body": "$input.body",
+          "score": "$input.score"
+        }}
+      ],
+      "returns": {"id": "$n.id", "message": "Note added."}
+    }
+  ],
+  "fragments": {
+    "tellCandidate": {"params": {"title": {}, "body": {}}, "steps": [
+      {"notify": {"to": "$row.candidate.user", "title": "{@title}", "body": "{@body}", "link": "/me/applications/{id}"}}
+    ]},
+    "bookInterview": [
+      {"create": "Interview", "as": "iv", "data": {
+        "application": "$row.id",
+        "candidate": "$row.candidate",
+        "job": "$row.job",
+        "scheduledAt": "$input.scheduledAt",
+        "round": {"coalesce": ["$input.round", "TEAM"]},
+        "format": {"coalesce": ["$input.format", "VIDEO"]},
+        "interviewer": "$input.interviewer",
+        "meetingDetails": "$input.meetingDetails",
+        "durationMinutes": "$settings.interviewMinutes"
+      }}
+    ]
+  }
+}

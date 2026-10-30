@@ -1,0 +1,4 @@
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "stateMachine", "name": "risk", "label": "Risk", "subject": "Risk", "initial": "OPEN", "states": ["OPEN", "AVOIDED", "LANDED"], "final": ["AVOIDED", "LANDED"], "transitions": [
+  {"action": "avoid", "label": "Avoided", "from": "OPEN", "to": "AVOIDED", "roles": "ADMIN|EMPLOYEE", "input": {"outcomeNote": {"type": "text", "max": 1000, "label": "How was it avoided?"}}, "effects": [{"set": {"outcomeNote": "$input.outcomeNote"}}], "ui": {"successToast": "Marked avoided."}},
+  {"action": "land", "label": "It happened", "from": "OPEN", "to": "LANDED", "roles": "ADMIN|EMPLOYEE", "pre": {"requireNote": "What was the impact?"}, "effects": [{"set": {"outcomeNote": "$note"}}], "ui": {"successToast": "Recorded."}}
+]}

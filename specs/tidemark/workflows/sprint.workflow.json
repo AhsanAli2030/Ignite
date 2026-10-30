@@ -1,0 +1,6 @@
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "stateMachine", "name": "sprint", "label": "Sprint", "subject": "Sprint", "initial": "PLANNED", "states": ["PLANNED", "ACTIVE", "CLOSED"], "final": ["CLOSED"], "transitions": [
+  {"action": "begin", "label": "Start", "from": "PLANNED", "to": "ACTIVE", "roles": "system", "timeout": {"after": "PT0S", "since": "startsAt"}},
+  {"action": "startNow", "label": "Start now", "from": "PLANNED", "to": "ACTIVE", "roles": "ADMIN", "ui": {"successToast": "Sprint started."}},
+  {"action": "finish", "label": "Close", "from": "ACTIVE", "to": "CLOSED", "roles": "system", "timeout": {"after": "PT0S", "since": "endsAt"}},
+  {"action": "closeNow", "label": "Close now", "from": "ACTIVE", "to": "CLOSED", "roles": "ADMIN", "ui": {"confirm": "Close {name} now?", "successToast": "Sprint closed."}}
+]}

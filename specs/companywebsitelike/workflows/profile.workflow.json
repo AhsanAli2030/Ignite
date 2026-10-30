@@ -1,0 +1,15 @@
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "procedures", "procedures": [
+  {
+    "name": "updateProfile",
+    "label": "Save profile",
+    "roles": "CANDIDATE",
+    "input": {"headline": {"type": "string", "max": 120, "label": "Headline"}, "city": {"type": "string", "max": 80, "label": "City"}, "phone": {"type": "string", "max": 40, "label": "Phone"}, "resumeUrl": {"type": "string", "max": 300, "label": "CV link"}, "linkedinUrl": {"type": "string", "max": 300, "label": "LinkedIn"}, "portfolioUrl": {"type": "string", "max": 300, "label": "Portfolio or website"}, "about": {"type": "text", "max": 3000, "label": "About you"}},
+    "steps": [
+      {
+        "set": {"headline": "$input.headline", "city": "$input.city", "phone": "$input.phone", "resumeUrl": "$input.resumeUrl", "linkedinUrl": "$input.linkedinUrl", "portfolioUrl": "$input.portfolioUrl", "about": "$input.about"},
+        "on": "$actor.candidate"
+      }
+    ],
+    "returns": {"message": "Profile saved."}
+  }
+]}

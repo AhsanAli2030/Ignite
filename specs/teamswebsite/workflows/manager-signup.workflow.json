@@ -1,0 +1,21 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "registration",
+  "name": "managerSignup",
+  "role": "MANAGER",
+  "principal": "Member",
+  "userField": "user",
+  "email": "email",
+  "password": {"minLength": 8},
+  "fields": {"name": {"required": true, "max": 80, "user": "firstName"}, "team": {"required": true}, "jobTitle": {"max": 80}, "inviteCode": {"required": true, "max": 40}},
+  "after": [
+    {"assert": {"$principal.inviteCode": "lead-2026"}, "message": "That manager code isn't valid. Ask the workspace admin.", "status": 403},
+    {"set": {"inviteCode": null}, "on": "$principal"},
+    {"notify": {
+      "to": "$user.id",
+      "title": "Welcome, {$principal.name}",
+      "body": "Create a project, add your team and start assigning work.",
+      "link": "/app"
+    }}
+  ]
+}

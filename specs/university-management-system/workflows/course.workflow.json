@@ -1,0 +1,182 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "stateMachine",
+  "name": "course",
+  "label": "Course",
+  "subject": "Course",
+  "initial": "DRAFT",
+  "states": ["DRAFT", "OPEN", "CLOSED", "COMPLETED"],
+  "final": ["COMPLETED"],
+  "transitions": [
+    {
+      "action": "open",
+      "label": "Open for enrolment",
+      "from": "DRAFT",
+      "to": "OPEN",
+      "roles": "@REGISTRY",
+      "pre": {"requireFields": ["lecturer", "capacity"], "where": [
+        {"test": {"$row.capacity": {"gte": 1}}, "message": "Give the course at least one place before opening it"}
+      ]},
+      "effects": [
+        {"notify": {
+          "to": "$row.lecturer.user",
+          "title": "{code} is open for enrolment",
+          "body": "Students can now request a place on {title}.",
+          "link": "course"
+        }}
+      ],
+      "ui": {"successToast": "Course is open for enrolment"}
+    },
+    {
+      "action": "close",
+      "label": "Close enrolment",
+      "from": "OPEN",
+      "to": "CLOSED",
+      "roles": "@REGISTRY",
+      "effects": [
+        {"notify": {
+          "to": "$row.lecturer.user",
+          "title": "Enrolment closed for {code}",
+          "body": "Teaching is under way — you can now enter marks for {title}.",
+          "link": "course"
+        }}
+      ],
+      "ui": {"confirm": "Close enrolment? Students can no longer ask for a place, and the lecturer can start entering marks.", "successToast": "Enrolment closed"}
+    },
+    {"action": "reopen", "label": "Reopen", "from": "CLOSED", "to": "OPEN", "roles": "@REGISTRY", "ui": {
+      "confirm": "Reopen enrolment? Marks can't be entered while the course is open.",
+      "successToast": "Course reopened for enrolment"
+    }},
+    {
+      "action": "complete",
+      "label": "Mark completed",
+      "from": "CLOSED",
+      "to": "COMPLETED",
+      "roles": "@REGISTRY",
+      "pre": {"notExists": [
+        {"entity": "Enrolment", "where": {"course": "$row.id", "state": ["APPROVED"]}, "message": "Every approved student needs a grade before the course can be completed"},
+        {"entity": "Enrolment", "where": {"course": "$row.id", "state": ["REQUESTED"]}, "message": "Approve or reject the open requests first"}
+      ]},
+      "effects": [
+        {"notify": {
+          "to": "$row.lecturer.user",
+          "title": "{code} is completed",
+          "body": "Grades for {title} are now final.",
+          "link": "course"
+        }}
+      ],
+      "ui": {"confirm": "Mark this course completed? Its grades become final.", "successToast": "Course completed — grades are final"}
+    }
+  ],
+  "procedures": [
+    {
+      "name": "requestEnrolment",
+      "label": "Request a place",
+      "subject": "Course",
+      "roles": "STUDENT",
+      "when": ["OPEN"],
+      "pre": {
+        "where": [
+          {"test": {"$actor.student.state": "ADMITTED"}, "message": "The registry hasn't confirmed your admission yet — you can request courses once it has"},
+          {"test": {"$row.enrolledCount": {"lt": "$row.capacity"}}, "message": "This course is full — there are no places left"}
+        ],
+        "notExists": [
+          {
+            "entity": "Enrolment",
+            "where": {"course": "$row.id", "student": "$actor.student.id", "state": ["REQUESTED", "APPROVED", "GRADED"]},
+            "message": "You already have a place or a request on this course"
+          }
+        ]
+      },
+      "steps": [
+        {"create": "Enrolment", "as": "e", "data": {
+          "ref": {"fmt": "{$actor.student.studentNumber}-{$row.code}"},
+          "student": "$actor.student.id",
+          "course": "$row.id",
+          "lecturer": "$row.lecturer",
+          "studentNumber": "$actor.student.studentNumber",
+          "credits": "$row.credits",
+          "term": "$row.term",
+          "academicYear": "$row.academicYear",
+          "schedule": "$row.schedule",
+          "room": "$row.room",
+          "requestedAt": "$now"
+        }},
+        {"use": "recount", "with": {"course": "$row.id", "student": "$actor.student.id"}},
+        {"notify": {
+          "to": {"roles": ["REGISTRAR"]},
+          "title": "New enrolment request for {$row.code}",
+          "body": "{$actor.student.fullName} ({$actor.student.studentNumber}) asked for a place on {$row.title}.",
+          "link": "enrolment-queue"
+        }}
+      ],
+      "returns": {"enrolmentId": "$e.id"},
+      "ui": {"successToast": "Request sent — the registry will confirm your place"}
+    },
+    {
+      "name": "addStudent",
+      "label": "Add a student",
+      "subject": "Course",
+      "roles": "@REGISTRY",
+      "when": ["OPEN", "CLOSED"],
+      "input": {"studentNumber": {"type": "string", "required": true, "max": 20, "label": "Student number"}},
+      "steps": [
+        {"find": "Student", "where": {"studentNumber": "$input.studentNumber"}, "as": "st", "require": true, "message": "No student has that number"},
+        {"assert": {"$st.state": "ADMITTED"}, "message": "Only admitted students can be added to a course"},
+        {
+          "find": "Enrolment",
+          "where": {"course": "$row.id", "student": "$st.id", "state": ["REQUESTED", "APPROVED", "GRADED"]},
+          "as": "dup"
+        },
+        {"assert": {"$dup.id": {"isNull": true}}, "message": "That student already has a place or a request on this course"},
+        {"create": "Enrolment", "as": "e", "data": {
+          "ref": {"fmt": "{$st.studentNumber}-{$row.code}"},
+          "student": "$st.id",
+          "course": "$row.id",
+          "lecturer": "$row.lecturer",
+          "studentNumber": "$st.studentNumber",
+          "credits": "$row.credits",
+          "term": "$row.term",
+          "academicYear": "$row.academicYear",
+          "schedule": "$row.schedule",
+          "room": "$row.room",
+          "requestedAt": "$now"
+        }},
+        {"transition": {
+          "workflow": "enrolment",
+          "action": "approve",
+          "target": "$e.id",
+          "note": "Added by the registry",
+          "require": true
+        }}
+      ],
+      "returns": {"enrolmentId": "$e.id"},
+      "ui": {"successToast": "Student added to the course"}
+    },
+    {
+      "name": "recordMark",
+      "label": "Record a mark",
+      "subject": "Course",
+      "roles": "LECTURER",
+      "when": ["CLOSED"],
+      "input": {"studentNumber": {"type": "string", "required": true, "max": 20, "label": "Student number"}, "mark": {"type": "int", "required": true, "min": 0, "max": 100, "label": "Mark (%)"}},
+      "steps": [
+        {
+          "find": "Enrolment",
+          "where": {"course": "$row.id", "studentNumber": "$input.studentNumber", "state": ["APPROVED"]},
+          "as": "en",
+          "require": true,
+          "message": "No approved student with that number is waiting for a mark on this course"
+        },
+        {"transition": {
+          "workflow": "enrolment",
+          "action": "grade",
+          "target": "$en.id",
+          "input": {"mark": "$input.mark"},
+          "require": true
+        }}
+      ],
+      "ui": {"successToast": "Mark recorded"}
+    }
+  ]
+}

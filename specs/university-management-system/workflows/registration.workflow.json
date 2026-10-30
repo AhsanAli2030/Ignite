@@ -1,0 +1,26 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "registration",
+  "name": "studentSignup",
+  "default": true,
+  "role": "STUDENT",
+  "principal": "Student",
+  "userField": "user",
+  "email": "email",
+  "password": {"minLength": 8},
+  "fields": {"fullName": {"required": true, "max": 120, "user": "firstName"}, "studentNumber": {"required": true, "max": 20}, "dateOfBirth": {}},
+  "after": [
+    {"notify": {
+      "to": "$user.id",
+      "title": "Welcome, {$principal.fullName}",
+      "body": "The registry will confirm your admission for student number {$principal.studentNumber} shortly.",
+      "link": "my-studies"
+    }},
+    {"notify": {
+      "to": {"roles": ["REGISTRAR"]},
+      "title": "New student account: {$principal.fullName}",
+      "body": "Student number {$principal.studentNumber} is waiting for admission.",
+      "link": "students"
+    }}
+  ]
+}

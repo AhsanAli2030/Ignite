@@ -4,6 +4,7 @@
   "workspaces": [
     "apps/*",
     "template/*",
+    "studio/*",
     "tools/*",
     "gen-projects/*/*"
   ],
@@ -11,6 +12,8 @@
     "setup": "cp -n apps/api/.env.example apps/api/.env || true && cp -n apps/web/.env.example apps/web/.env.local || true && bun install && bun --cwd apps/api prisma:generate",
     "dev": "concurrently -n web,api -c cyan,magenta \"bun --cwd apps/web dev\" \"bun --cwd apps/api start:dev\"",
     "dev:template": "concurrently -n t-web,t-api -c green,yellow \"bun --cwd template/web dev\" \"bun --cwd template/api start:dev\"",
+    "setup:studio": "cp -n studio/api/.env.example studio/api/.env || true && cp -n studio/web/.env.example studio/web/.env.local || true && bun install && bun --cwd studio/api prisma:generate",
+    "dev:studio": "concurrently -n s-web,s-api -c blue,red \"bun --cwd studio/web dev\" \"bun --cwd studio/api start:dev\"",
     "project:create": "bun tools/modctl/src/cli.ts project",
     "project:sync": "bun tools/modctl/src/cli.ts project:sync",
     "module:install": "bun tools/modctl/src/cli.ts install",

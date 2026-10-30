@@ -1,0 +1,133 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "stateMachine",
+  "name": "studentRecord",
+  "label": "Student record",
+  "subject": "Student",
+  "initial": "PENDING",
+  "states": ["PENDING", "ADMITTED", "SUSPENDED", "DECLINED"],
+  "final": ["DECLINED"],
+  "transitions": [
+    {
+      "action": "admit",
+      "label": "Admit",
+      "from": "PENDING",
+      "to": "ADMITTED",
+      "roles": "@REGISTRY|system",
+      "input": {"programme": {"type": "ref", "entity": "Programme", "required": true, "label": "Programme"}, "yearOfStudy": {
+        "type": "int",
+        "required": true,
+        "min": 1,
+        "max": 7,
+        "default": 1,
+        "label": "Year of study"
+      }},
+      "effects": [
+        {"set": {"programme": "$input.programme", "yearOfStudy": "$input.yearOfStudy", "admittedAt": "$now"}},
+        {"aggregate": {
+          "entity": "Programme",
+          "id": "$input.programme",
+          "set": {"studentCount": {
+            "fn": "count",
+            "of": "Student",
+            "via": "programme",
+            "where": {"state": ["ADMITTED"]}
+          }}
+        }},
+        {"notify": {
+          "to": "$row.user",
+          "title": "Welcome to Ashcombe — your admission is confirmed",
+          "body": "You can now request courses from the catalogue.",
+          "link": "my-studies"
+        }}
+      ],
+      "ui": {"successToast": "Student admitted"}
+    },
+    {
+      "action": "decline",
+      "label": "Decline",
+      "from": "PENDING",
+      "to": "DECLINED",
+      "roles": "@REGISTRY",
+      "pre": {"requireNote": "Why can't this account be admitted?"},
+      "effects": [
+        {"notify": {
+          "to": "$row.user",
+          "title": "We couldn't confirm your admission",
+          "body": "{$note}",
+          "link": "my-studies"
+        }}
+      ],
+      "ui": {"danger": true, "noteLabel": "Reason for the applicant", "successToast": "Account declined"}
+    },
+    {
+      "action": "suspend",
+      "label": "Suspend",
+      "from": "ADMITTED",
+      "to": "SUSPENDED",
+      "roles": "@REGISTRY",
+      "pre": {"requireNote": "Why is this student being suspended?"},
+      "effects": [
+        {"aggregate": {
+          "entity": "Programme",
+          "id": "$row.programme",
+          "set": {"studentCount": {
+            "fn": "count",
+            "of": "Student",
+            "via": "programme",
+            "where": {"state": ["ADMITTED"]}
+          }}
+        }}
+      ],
+      "ui": {"danger": true, "confirm": "Suspend this student? They can't request courses while suspended.", "successToast": "Student suspended"}
+    },
+    {
+      "action": "reinstate",
+      "label": "Reinstate",
+      "from": "SUSPENDED",
+      "to": "ADMITTED",
+      "roles": "@REGISTRY",
+      "effects": [
+        {"aggregate": {
+          "entity": "Programme",
+          "id": "$row.programme",
+          "set": {"studentCount": {
+            "fn": "count",
+            "of": "Student",
+            "via": "programme",
+            "where": {"state": ["ADMITTED"]}
+          }}
+        }}
+      ],
+      "ui": {"successToast": "Student reinstated"}
+    }
+  ],
+  "procedures": [
+    {
+      "name": "admitStudent",
+      "label": "Admit a student",
+      "subject": "Programme",
+      "roles": "@REGISTRY",
+      "input": {"studentNumber": {"type": "string", "required": true, "max": 20, "label": "Student number"}, "yearOfStudy": {
+        "type": "int",
+        "required": true,
+        "min": 1,
+        "max": 7,
+        "default": 1,
+        "label": "Year of study"
+      }},
+      "steps": [
+        {"find": "Student", "where": {"studentNumber": "$input.studentNumber"}, "as": "st", "require": true, "message": "No student account has that number yet"},
+        {"assert": {"$st.state": "PENDING"}, "message": "That student has already been admitted or declined"},
+        {"transition": {
+          "workflow": "studentRecord",
+          "action": "admit",
+          "target": "$st.id",
+          "input": {"programme": "$row.id", "yearOfStudy": "$input.yearOfStudy"},
+          "require": true
+        }}
+      ],
+      "ui": {"successToast": "Student admitted to the programme"}
+    }
+  ]
+}

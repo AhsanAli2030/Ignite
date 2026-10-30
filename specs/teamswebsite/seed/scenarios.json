@@ -1,0 +1,786 @@
+{"$schema": "../../../tools/modctl/schema/app/seed.v2.schema.json", "scenarios": [
+  {"name": "Managers and the team join the workspace", "steps": [
+    {"at": "-45d@09:00", "do": "register:managerSignup", "with": {
+      "email": "priya@teams.dev",
+      "password": "teams123",
+      "name": "Priya Shah",
+      "team": "ENGINEERING",
+      "jobTitle": "Engineering manager",
+      "inviteCode": "lead-2026"
+    }},
+    {"at": "-45d@09:20", "do": "register:managerSignup", "with": {
+      "email": "daniel@teams.dev",
+      "password": "teams123",
+      "name": "Daniel Okafor",
+      "team": "MARKETING",
+      "jobTitle": "Head of marketing",
+      "inviteCode": "lead-2026"
+    }},
+    {"at": "-44d@10:00", "do": "register", "with": {"password": "teams123", "inviteCode": "team-2026"}, "each": [
+      {"email": "tom@teams.dev", "name": "Tom Reyes", "team": "DESIGN", "jobTitle": "Product designer"},
+      {"email": "aisha@teams.dev", "name": "Aisha Rahman", "team": "ENGINEERING", "jobTitle": "Backend engineer"},
+      {"email": "lukas@teams.dev", "name": "Lukas Becker", "team": "ENGINEERING", "jobTitle": "Frontend engineer"},
+      {"email": "mei@teams.dev", "name": "Mei Chen", "team": "ENGINEERING", "jobTitle": "Mobile engineer"},
+      {"email": "sam@teams.dev", "name": "Sam Whitfield", "team": "ENGINEERING", "jobTitle": "QA engineer"},
+      {"email": "nadia@teams.dev", "name": "Nadia Petrova", "team": "DESIGN", "jobTitle": "UX researcher"},
+      {"email": "jonah@teams.dev", "name": "Jonah Ellis", "team": "DESIGN", "jobTitle": "Brand designer"},
+      {"email": "carla@teams.dev", "name": "Carla Mendes", "team": "MARKETING", "jobTitle": "Content strategist"},
+      {"email": "ravi@teams.dev", "name": "Ravi Kapoor", "team": "MARKETING", "jobTitle": "Growth marketer"},
+      {"email": "hannah@teams.dev", "name": "Hannah Brooks", "team": "OPERATIONS", "jobTitle": "Operations coordinator"},
+      {"email": "felix@teams.dev", "name": "Felix Turner", "team": "OPERATIONS", "jobTitle": "IT and facilities lead"},
+      {"email": "zara@teams.dev", "name": "Zara Ahmed", "team": "OPERATIONS", "jobTitle": "Data analyst"}
+    ]},
+    {"at": "-43d@11:00", "as": "tom@teams.dev", "do": "updateMyProfile", "with": {
+      "jobTitle": "Product designer",
+      "phone": "+44 20 7946 0182",
+      "location": "London office",
+      "bio": "Interaction and visual design for the website and mobile app. Ask me about Figma libraries and colour contrast."
+    }},
+    {"at": "-43d@11:30", "do": "update:Member", "on": "Member:email=priya@teams.dev", "with": {
+      "jobTitle": "Engineering manager",
+      "phone": "+44 20 7946 0110",
+      "location": "London office",
+      "bio": "Runs the website, mobile and partner API teams. Office hours Tuesdays 14:00–16:00."
+    }},
+    {"at": "-43d@12:00", "as": "aisha@teams.dev", "do": "updateMyProfile", "with": {
+      "jobTitle": "Backend engineer",
+      "location": "Remote, Manchester",
+      "bio": "APIs, auth and data. On call the first week of every month."
+    }}
+  ]},
+  {"name": "Seven projects, six weeks of work, reviews and updates", "steps": [
+    {"at": "-40d@09:00", "do": "update:Member", "on": "Member:email=priya@teams.dev", "with": {}, "save": "priya"},
+    {"do": "update:Member", "on": "Member:email=daniel@teams.dev", "with": {}, "save": "daniel"},
+    {"do": "update:Member", "on": "Member:email=tom@teams.dev", "with": {}, "save": "tom"},
+    {"do": "update:Member", "on": "Member:email=aisha@teams.dev", "with": {}, "save": "aisha"},
+    {"do": "update:Member", "on": "Member:email=lukas@teams.dev", "with": {}, "save": "lukas"},
+    {"do": "update:Member", "on": "Member:email=mei@teams.dev", "with": {}, "save": "mei"},
+    {"do": "update:Member", "on": "Member:email=sam@teams.dev", "with": {}, "save": "sam"},
+    {"do": "update:Member", "on": "Member:email=nadia@teams.dev", "with": {}, "save": "nadia"},
+    {"do": "update:Member", "on": "Member:email=jonah@teams.dev", "with": {}, "save": "jonah"},
+    {"do": "update:Member", "on": "Member:email=carla@teams.dev", "with": {}, "save": "carla"},
+    {"do": "update:Member", "on": "Member:email=ravi@teams.dev", "with": {}, "save": "ravi"},
+    {"do": "update:Member", "on": "Member:email=hannah@teams.dev", "with": {}, "save": "hannah"},
+    {"do": "update:Member", "on": "Member:email=felix@teams.dev", "with": {}, "save": "felix"},
+    {"do": "update:Member", "on": "Member:email=zara@teams.dev", "with": {}, "save": "zara"},
+    {"at": "-40d@10:00", "as": "priya@teams.dev", "do": "create:Project", "save": "web", "with": {
+      "code": "WEB",
+      "name": "Website relaunch",
+      "description": "New marketing site on the new CMS: fresh homepage, pricing page and templates, with accessibility and analytics built in from the start.",
+      "ownerId": "$priya.id",
+      "startDate": "now",
+      "dueDate": "now+61d"
+    }},
+    {"as": "priya@teams.dev", "do": "create:Project", "save": "mob", "with": {
+      "code": "MOB",
+      "name": "Mobile app 2.0",
+      "description": "Offline sync, notification preferences and a round of stability fixes for the iOS and Android apps.",
+      "ownerId": "$priya.id",
+      "startDate": "now",
+      "dueDate": "now+85d"
+    }},
+    {"as": "priya@teams.dev", "do": "create:Project", "save": "api", "with": {
+      "code": "API",
+      "name": "Partner API",
+      "description": "A documented, rate-limited API with a sandbox so partners can integrate without asking us for exports.",
+      "ownerId": "$priya.id",
+      "startDate": "now+5d",
+      "dueDate": "now+50d"
+    }},
+    {"as": "daniel@teams.dev", "do": "create:Project", "save": "q4c", "with": {
+      "code": "Q4C",
+      "name": "Q4 product campaign",
+      "description": "The end-of-year campaign: landing page, paid social and an email nurture sequence around the 2.0 launch.",
+      "ownerId": "$daniel.id",
+      "startDate": "now+5d",
+      "dueDate": "now+70d"
+    }},
+    {"as": "daniel@teams.dev", "do": "create:Project", "save": "off", "with": {
+      "code": "OFF",
+      "name": "Office move to Kings Cross",
+      "description": "Moving the London team to the new floor: movers, network, seating and the move weekend itself.",
+      "ownerId": "$daniel.id",
+      "startDate": "now",
+      "dueDate": "now+60d"
+    }},
+    {"as": "priya@teams.dev", "do": "create:Project", "save": "dsh", "with": {
+      "code": "DSH",
+      "name": "Ops analytics dashboard",
+      "description": "One dashboard for the operations KPIs every team lead asks about, refreshed daily.",
+      "ownerId": "$priya.id",
+      "startDate": "now+35d",
+      "dueDate": "now+100d"
+    }},
+    {"as": "daniel@teams.dev", "do": "create:Project", "save": "brd", "with": {
+      "code": "BRD",
+      "name": "Brand refresh",
+      "description": "New logo lockups and an updated brand guidelines document.",
+      "ownerId": "$daniel.id",
+      "startDate": "now",
+      "dueDate": "now+30d"
+    }},
+    {"at": "-38d@09:30", "do": "create:ProjectMember", "with": {"projectId": "$web.id"}, "each": [
+      {"memberId": "$priya.id", "role": "LEAD", "allocationPct": 20},
+      {"memberId": "$tom.id", "role": "CONTRIBUTOR", "allocationPct": 50},
+      {"memberId": "$lukas.id", "role": "CONTRIBUTOR", "allocationPct": 60},
+      {"memberId": "$aisha.id", "role": "CONTRIBUTOR", "allocationPct": 30},
+      {"memberId": "$nadia.id", "role": "REVIEWER", "allocationPct": 40},
+      {"memberId": "$carla.id", "role": "CONTRIBUTOR", "allocationPct": 30}
+    ]},
+    {"do": "create:ProjectMember", "with": {"projectId": "$mob.id"}, "each": [
+      {"memberId": "$priya.id", "role": "LEAD", "allocationPct": 20},
+      {"memberId": "$mei.id", "role": "CONTRIBUTOR", "allocationPct": 80},
+      {"memberId": "$aisha.id", "role": "CONTRIBUTOR", "allocationPct": 40},
+      {"memberId": "$sam.id", "role": "REVIEWER", "allocationPct": 50},
+      {"memberId": "$tom.id", "role": "CONTRIBUTOR", "allocationPct": 30}
+    ]},
+    {"do": "create:ProjectMember", "with": {"projectId": "$api.id"}, "each": [
+      {"memberId": "$priya.id", "role": "LEAD", "allocationPct": 10},
+      {"memberId": "$aisha.id", "role": "CONTRIBUTOR", "allocationPct": 30},
+      {"memberId": "$lukas.id", "role": "CONTRIBUTOR", "allocationPct": 40},
+      {"memberId": "$sam.id", "role": "CONTRIBUTOR", "allocationPct": 50}
+    ]},
+    {"do": "create:ProjectMember", "with": {"projectId": "$q4c.id"}, "each": [
+      {"memberId": "$daniel.id", "role": "LEAD", "allocationPct": 30},
+      {"memberId": "$carla.id", "role": "CONTRIBUTOR", "allocationPct": 60},
+      {"memberId": "$ravi.id", "role": "CONTRIBUTOR", "allocationPct": 70},
+      {"memberId": "$jonah.id", "role": "CONTRIBUTOR", "allocationPct": 50}
+    ]},
+    {"do": "create:ProjectMember", "with": {"projectId": "$off.id"}, "each": [
+      {"memberId": "$daniel.id", "role": "LEAD", "allocationPct": 10},
+      {"memberId": "$hannah.id", "role": "CONTRIBUTOR", "allocationPct": 60},
+      {"memberId": "$felix.id", "role": "CONTRIBUTOR", "allocationPct": 60}
+    ]},
+    {"do": "create:ProjectMember", "with": {"projectId": "$dsh.id"}, "each": [
+      {"memberId": "$priya.id", "role": "LEAD", "allocationPct": 10},
+      {"memberId": "$zara.id", "role": "CONTRIBUTOR", "allocationPct": 70}
+    ]},
+    {"do": "create:ProjectMember", "with": {"projectId": "$brd.id"}, "each": [
+      {"memberId": "$daniel.id", "role": "LEAD", "allocationPct": 10},
+      {"memberId": "$jonah.id", "role": "CONTRIBUTOR", "allocationPct": 50},
+      {"memberId": "$tom.id", "role": "REVIEWER", "allocationPct": 20}
+    ]},
+    {"at": "-38d@10:00", "do": "create:Milestone", "save": "msWebDesign", "with": {
+      "projectId": "$web.id",
+      "name": "Design sign-off",
+      "dueDate": "now+28d",
+      "description": "Homepage, navigation and pricing designs agreed with marketing."
+    }},
+    {"do": "create:Milestone", "with": {"projectId": "$web.id"}, "each": [
+      {"name": "Beta site live", "dueDate": "now+45d", "description": "The new site on a beta domain for internal testing."},
+      {"name": "Public launch", "dueDate": "now+59d", "description": "DNS switched, redirects live, old site retired."}
+    ]},
+    {"do": "create:Milestone", "save": "msMobFreeze", "with": {
+      "projectId": "$mob.id",
+      "name": "Feature freeze",
+      "dueDate": "now+53d",
+      "description": "No new features after this date; fixes only."
+    }},
+    {"do": "create:Milestone", "with": {
+      "projectId": "$mob.id",
+      "name": "Store submission",
+      "dueDate": "now+78d",
+      "description": "2.0 submitted to the App Store and Google Play."
+    }},
+    {"do": "create:Milestone", "with": {"projectId": "$api.id"}, "each": [
+      {"name": "Sandbox open to pilot partners", "dueDate": "now+41d", "description": "Three pilot partners can call the sandbox with their own keys."},
+      {"name": "General availability", "dueDate": "now+48d", "description": "Docs published and production keys available to every partner."}
+    ]},
+    {"do": "create:Milestone", "with": {"projectId": "$q4c.id"}, "each": [
+      {"name": "Creative approved", "dueDate": "now+44d", "description": "Visual identity and key messages signed off."},
+      {"name": "Campaign live", "dueDate": "now+68d", "description": "Landing page, social and email all running."}
+    ]},
+    {"do": "create:Milestone", "save": "msOffLease", "with": {"projectId": "$off.id", "name": "Lease signed", "dueDate": "now+26d"}},
+    {"do": "create:Milestone", "save": "msBrdGuide", "with": {
+      "projectId": "$brd.id",
+      "name": "Guidelines published",
+      "dueDate": "now+26d",
+      "description": "Brand guidelines PDF in the shared drive."
+    }},
+    {"at": "-38d@11:00", "as": "priya@teams.dev", "do": "projectFlow.kickOff", "on": "$web.id"},
+    {"as": "priya@teams.dev", "do": "projectFlow.kickOff", "on": "$mob.id"},
+    {"as": "priya@teams.dev", "do": "projectFlow.kickOff", "on": "$api.id"},
+    {"as": "daniel@teams.dev", "do": "projectFlow.kickOff", "on": "$q4c.id"},
+    {"as": "daniel@teams.dev", "do": "projectFlow.kickOff", "on": "$off.id"},
+    {"as": "daniel@teams.dev", "do": "projectFlow.kickOff", "on": "$brd.id"},
+    {"at": "-30d@09:00", "as": "priya@teams.dev", "do": "createTask", "save": "webAudit", "with": {
+      "project": "$web.id",
+      "title": "Audit current site content and redirects",
+      "description": "List every page on the old site, decide keep / merge / drop, and map the redirects we need.",
+      "assignee": "$carla.id",
+      "priority": "MEDIUM",
+      "kind": "RESEARCH",
+      "dueDate": "now+12d",
+      "estimateHours": 12
+    }},
+    {"as": "priya@teams.dev", "do": "createTask", "save": "webHero", "with": {
+      "project": "$web.id",
+      "title": "Design new homepage hero and navigation",
+      "description": "Hero, primary navigation and footer for desktop and mobile, in both themes.",
+      "assignee": "$tom.id",
+      "priority": "HIGH",
+      "kind": "DESIGN",
+      "dueDate": "now+18d",
+      "estimateHours": 24
+    }},
+    {"as": "priya@teams.dev", "do": "createTask", "save": "webTemplates", "with": {
+      "project": "$web.id",
+      "title": "Build responsive page templates",
+      "description": "Article, landing and team page templates in the new CMS, using the design tokens.",
+      "assignee": "$lukas.id",
+      "priority": "HIGH",
+      "kind": "FEATURE",
+      "dueDate": "now+34d",
+      "estimateHours": 40
+    }},
+    {"as": "priya@teams.dev", "do": "createTask", "save": "mobPush", "with": {
+      "project": "$mob.id",
+      "title": "Push notification preferences screen",
+      "assignee": "$tom.id",
+      "priority": "MEDIUM",
+      "kind": "DESIGN",
+      "dueDate": "now+14d",
+      "estimateHours": 10
+    }},
+    {"as": "priya@teams.dev", "do": "createTask", "save": "mobSync", "with": {
+      "project": "$mob.id",
+      "title": "Offline sync for saved items",
+      "description": "Saved items work offline and sync when the connection is back, without losing edits made on two devices.",
+      "assignee": "$mei.id",
+      "priority": "HIGH",
+      "kind": "FEATURE",
+      "dueDate": "now+40d",
+      "estimateHours": 60
+    }},
+    {"as": "priya@teams.dev", "do": "createTask", "save": "apiSpec", "with": {
+      "project": "$api.id",
+      "title": "Write the OpenAPI spec for partner endpoints",
+      "assignee": "$aisha.id",
+      "priority": "HIGH",
+      "kind": "RESEARCH",
+      "dueDate": "now+10d",
+      "estimateHours": 16
+    }},
+    {"as": "daniel@teams.dev", "do": "createTask", "save": "q4Brief", "with": {
+      "project": "$q4c.id",
+      "title": "Campaign brief and key messages",
+      "assignee": "$carla.id",
+      "priority": "HIGH",
+      "kind": "CONTENT",
+      "dueDate": "now+10d",
+      "estimateHours": 8
+    }},
+    {"as": "daniel@teams.dev", "do": "createTask", "save": "offMovers", "with": {
+      "project": "$off.id",
+      "title": "Shortlist moving companies",
+      "description": "Three quotes, including IT equipment handling and weekend availability.",
+      "assignee": "$hannah.id",
+      "priority": "MEDIUM",
+      "kind": "RESEARCH",
+      "dueDate": "now+15d",
+      "estimateHours": 6
+    }},
+    {"as": "daniel@teams.dev", "do": "createTask", "save": "offNetwork", "with": {
+      "project": "$off.id",
+      "title": "Network and Wi-Fi survey of the new floor",
+      "assignee": "$felix.id",
+      "priority": "HIGH",
+      "kind": "CHORE",
+      "dueDate": "now+22d",
+      "estimateHours": 8
+    }},
+    {"as": "daniel@teams.dev", "do": "createTask", "save": "brdLogo", "with": {
+      "project": "$brd.id",
+      "title": "New logo lockups",
+      "description": "Horizontal, stacked and icon-only lockups in light and dark.",
+      "assignee": "$jonah.id",
+      "priority": "HIGH",
+      "kind": "DESIGN",
+      "dueDate": "now+8d",
+      "estimateHours": 16
+    }},
+    {"as": "daniel@teams.dev", "do": "createTask", "save": "brdGuide", "with": {
+      "project": "$brd.id",
+      "title": "Update the brand guidelines PDF",
+      "assignee": "$tom.id",
+      "priority": "MEDIUM",
+      "kind": "DESIGN",
+      "dueDate": "now+12d",
+      "estimateHours": 10
+    }},
+    {"at": "-29d@09:30", "as": "carla@teams.dev", "do": "taskFlow.start", "on": "$webAudit.id"},
+    {"as": "tom@teams.dev", "do": "taskFlow.start", "on": "$webHero.id"},
+    {"as": "aisha@teams.dev", "do": "taskFlow.start", "on": "$apiSpec.id"},
+    {"as": "carla@teams.dev", "do": "taskFlow.start", "on": "$q4Brief.id"},
+    {"as": "jonah@teams.dev", "do": "taskFlow.start", "on": "$brdLogo.id"},
+    {"as": "hannah@teams.dev", "do": "taskFlow.start", "on": "$offMovers.id"},
+    {"at": "-28d@10:00", "as": "tom@teams.dev", "do": "taskFlow.start", "on": "$mobPush.id"},
+    {"as": "tom@teams.dev", "do": "taskFlow.start", "on": "$brdGuide.id"},
+    {"as": "felix@teams.dev", "do": "taskFlow.start", "on": "$offNetwork.id"},
+    {"do": "create:ChecklistItem", "with": {"taskId": "$webHero.id"}, "each": [
+      {"text": "Desktop hero frame", "sortOrder": 1, "done": true},
+      {"text": "Mobile hero frame", "sortOrder": 2, "done": true},
+      {"text": "Navigation states: hover, active, focus", "sortOrder": 3, "done": true},
+      {"text": "Contrast check in both themes", "sortOrder": 4, "done": true}
+    ]},
+    {"do": "create:ChecklistItem", "with": {"taskId": "$webTemplates.id"}, "each": [
+      {"text": "Article template", "sortOrder": 1, "done": true},
+      {"text": "Landing template", "sortOrder": 2},
+      {"text": "Team page template", "sortOrder": 3}
+    ]},
+    {"at": "-26d@17:00", "as": "tom@teams.dev", "do": "logTime", "on": "$webHero.id", "with": {
+      "date": "now",
+      "minutes": 240,
+      "note": "Hero layout explorations, three directions"
+    }},
+    {"as": "carla@teams.dev", "do": "logTime", "on": "$webAudit.id", "with": {
+      "date": "now",
+      "minutes": 180,
+      "note": "Crawled the sitemap and listed redirects"
+    }},
+    {"as": "aisha@teams.dev", "do": "logTime", "on": "$apiSpec.id", "with": {"date": "now", "minutes": 300, "note": "Drafted endpoints and the auth flow"}},
+    {"at": "-26d@17:30", "as": "tom@teams.dev", "do": "comment", "on": "$webHero.id", "with": {
+      "body": "Three hero directions are in the Figma file. I'm leaning towards B — calmer, and the product shot does the talking."
+    }},
+    {"at": "-26d@18:00", "as": "priya@teams.dev", "do": "comment", "on": "$webHero.id", "with": {"body": "Agree on B. Keep the navigation to five items if you can."}},
+    {"at": "-25d@15:00", "as": "jonah@teams.dev", "do": "taskFlow.submit", "on": "$brdLogo.id"},
+    {"as": "aisha@teams.dev", "do": "taskFlow.submit", "on": "$apiSpec.id"},
+    {"at": "-24d@10:00", "as": "daniel@teams.dev", "do": "taskFlow.approve", "on": "$brdLogo.id"},
+    {"as": "priya@teams.dev", "do": "taskFlow.approve", "on": "$apiSpec.id"},
+    {"at": "-23d@16:00", "as": "carla@teams.dev", "do": "taskFlow.submit", "on": "$q4Brief.id"},
+    {"at": "-22d@11:00", "as": "daniel@teams.dev", "do": "taskFlow.approve", "on": "$q4Brief.id"},
+    {"as": "tom@teams.dev", "do": "taskFlow.submit", "on": "$brdGuide.id"},
+    {"at": "-21d@10:00", "as": "carla@teams.dev", "do": "taskFlow.submit", "on": "$webAudit.id"},
+    {"as": "daniel@teams.dev", "do": "taskFlow.approve", "on": "$brdGuide.id"},
+    {"at": "-20d@09:30", "as": "priya@teams.dev", "do": "taskFlow.approve", "on": "$webAudit.id"},
+    {"as": "mei@teams.dev", "do": "taskFlow.start", "on": "$mobSync.id"},
+    {"as": "tom@teams.dev", "do": "taskFlow.submit", "on": "$mobPush.id"},
+    {"at": "-20d@16:00", "as": "tom@teams.dev", "do": "logTime", "on": "$webHero.id", "with": {"date": "now", "minutes": 180, "note": "Navigation states and mobile frames"}},
+    {"at": "-19d@10:00", "as": "priya@teams.dev", "do": "taskFlow.approve", "on": "$mobPush.id"},
+    {"at": "-18d@15:00", "as": "hannah@teams.dev", "do": "taskFlow.submit", "on": "$offMovers.id"},
+    {"as": "mei@teams.dev", "do": "logTime", "on": "$mobSync.id", "with": {"date": "now", "minutes": 360, "note": "Local store and change queue"}},
+    {"at": "-17d@10:00", "as": "daniel@teams.dev", "do": "taskFlow.approve", "on": "$offMovers.id"},
+    {"at": "-15d@17:00", "as": "tom@teams.dev", "do": "taskFlow.submit", "on": "$webHero.id"},
+    {"at": "-14d@09:00", "as": "priya@teams.dev", "do": "taskFlow.reject", "on": "$webHero.id", "with": {
+      "note": "The hero image crops badly at 360px wide and the nav spacing feels loose. Please check small screens and tighten the spacing."
+    }},
+    {"at": "-14d@10:00", "as": "priya@teams.dev", "do": "createTask", "save": "webBlog", "with": {
+      "project": "$web.id",
+      "title": "Migrate blog posts to the new CMS",
+      "assignee": "$aisha.id",
+      "priority": "MEDIUM",
+      "kind": "FEATURE",
+      "dueDate": "now+22d",
+      "estimateHours": 20
+    }},
+    {"as": "priya@teams.dev", "do": "createTask", "save": "webPricing", "with": {
+      "project": "$web.id",
+      "title": "Design the pricing page",
+      "description": "Plan comparison, monthly / annual toggle and an FAQ. Plan names come from marketing.",
+      "assignee": "$tom.id",
+      "priority": "HIGH",
+      "kind": "DESIGN",
+      "dueDate": "now+12d",
+      "estimateHours": 16
+    }},
+    {"as": "priya@teams.dev", "do": "createTask", "save": "webA11y", "with": {
+      "project": "$web.id",
+      "title": "Write the accessibility checklist",
+      "assignee": "$nadia.id",
+      "priority": "MEDIUM",
+      "kind": "RESEARCH",
+      "dueDate": "now+16d",
+      "estimateHours": 8
+    }},
+    {"as": "priya@teams.dev", "do": "createTask", "save": "mobCrash", "with": {
+      "project": "$mob.id",
+      "title": "Crash on Android 14 when rotating the device",
+      "description": "Reported by 2% of Android 14 users. Happens on the item detail screen.",
+      "assignee": "$mei.id",
+      "priority": "HIGH",
+      "kind": "BUG",
+      "dueDate": "now+10d",
+      "estimateHours": 8
+    }},
+    {"as": "priya@teams.dev", "do": "createTask", "save": "mobRegression", "with": {
+      "project": "$mob.id",
+      "title": "Regression test plan for 2.0",
+      "assignee": "$sam.id",
+      "priority": "MEDIUM",
+      "kind": "CHORE",
+      "dueDate": "now+23d",
+      "estimateHours": 12
+    }},
+    {"as": "priya@teams.dev", "do": "createTask", "save": "mobToken", "with": {
+      "project": "$mob.id",
+      "title": "Token refresh endpoint for mobile",
+      "assignee": "$aisha.id",
+      "priority": "HIGH",
+      "kind": "FEATURE",
+      "dueDate": "now+8d",
+      "estimateHours": 10
+    }},
+    {"as": "priya@teams.dev", "do": "createTask", "save": "apiRate", "with": {
+      "project": "$api.id",
+      "title": "Rate limiting per partner key",
+      "description": "Token bucket per key, 429 with Retry-After, and usage visible to us.",
+      "assignee": "$aisha.id",
+      "priority": "HIGH",
+      "kind": "FEATURE",
+      "dueDate": "now+17d",
+      "estimateHours": 16
+    }},
+    {"as": "priya@teams.dev", "do": "createTask", "save": "apiSandbox", "with": {
+      "project": "$api.id",
+      "title": "Sandbox environment for partners",
+      "assignee": "$lukas.id",
+      "priority": "MEDIUM",
+      "kind": "FEATURE",
+      "dueDate": "now+13d",
+      "estimateHours": 20
+    }},
+    {"as": "priya@teams.dev", "do": "createTask", "save": "apiWebhooks", "with": {
+      "project": "$api.id",
+      "title": "Contract tests for webhooks",
+      "assignee": "$sam.id",
+      "priority": "MEDIUM",
+      "kind": "CHORE",
+      "dueDate": "now+19d",
+      "estimateHours": 10
+    }},
+    {"as": "daniel@teams.dev", "do": "createTask", "save": "q4Landing", "with": {
+      "project": "$q4c.id",
+      "title": "Landing page copy",
+      "assignee": "$carla.id",
+      "priority": "MEDIUM",
+      "kind": "CONTENT",
+      "dueDate": "now+16d",
+      "estimateHours": 8
+    }},
+    {"as": "daniel@teams.dev", "do": "createTask", "save": "q4Visual", "with": {
+      "project": "$q4c.id",
+      "title": "Campaign visual identity",
+      "assignee": "$jonah.id",
+      "priority": "HIGH",
+      "kind": "DESIGN",
+      "dueDate": "now+19d",
+      "estimateHours": 20
+    }},
+    {"as": "daniel@teams.dev", "do": "createTask", "save": "q4Audience", "with": {
+      "project": "$q4c.id",
+      "title": "Paid social audience plan",
+      "assignee": "$ravi.id",
+      "priority": "MEDIUM",
+      "kind": "RESEARCH",
+      "dueDate": "now+9d",
+      "estimateHours": 6
+    }},
+    {"as": "daniel@teams.dev", "do": "createTask", "save": "offDesks", "with": {
+      "project": "$off.id",
+      "title": "Desk plan and seating chart",
+      "assignee": "$hannah.id",
+      "priority": "LOW",
+      "kind": "CHORE",
+      "dueDate": "now+24d",
+      "estimateHours": 4
+    }},
+    {"at": "-14d@16:00", "as": "priya@teams.dev", "do": "postUpdate", "on": "$web.id", "with": {
+      "health": "ON_TRACK",
+      "summary": "Content audit done and approved. Homepage hero went back for small-screen fixes; templates start next week."
+    }},
+    {"as": "priya@teams.dev", "do": "postUpdate", "on": "$mob.id", "with": {
+      "health": "ON_TRACK",
+      "summary": "Notification preferences shipped to design QA. Offline sync is the long pole — Mei has the local store working."
+    }},
+    {"as": "daniel@teams.dev", "do": "postUpdate", "on": "$q4c.id", "with": {
+      "health": "ON_TRACK",
+      "summary": "Brief and key messages approved. Landing copy, visuals and audience plan all assigned."
+    }},
+    {"at": "-13d@09:30", "as": "aisha@teams.dev", "do": "taskFlow.start", "on": "$mobToken.id"},
+    {"as": "mei@teams.dev", "do": "taskFlow.start", "on": "$mobCrash.id"},
+    {"as": "ravi@teams.dev", "do": "taskFlow.start", "on": "$q4Audience.id"},
+    {"at": "-13d@17:00", "as": "tom@teams.dev", "do": "logTime", "on": "$webHero.id", "with": {
+      "date": "now",
+      "minutes": 120,
+      "note": "Small-screen crop and nav spacing fixes"
+    }},
+    {"at": "-12d@11:00", "as": "tom@teams.dev", "do": "taskFlow.submit", "on": "$webHero.id"},
+    {"as": "nadia@teams.dev", "do": "comment", "on": "$webHero.id", "with": {"body": "Checked contrast on the new version — passes AA in both themes."}},
+    {"as": "daniel@teams.dev", "do": "milestoneFlow.reach", "on": "$msOffLease.id"},
+    {"as": "hannah@teams.dev", "do": "comment", "on": "$offMovers.id", "with": {
+      "body": "Went with Northside Movers — they handle the IT kit and can do a Saturday."
+    }},
+    {"at": "-11d@09:30", "as": "priya@teams.dev", "do": "taskFlow.approve", "on": "$webHero.id"},
+    {"as": "priya@teams.dev", "do": "milestoneFlow.reach", "on": "$msWebDesign.id"},
+    {"as": "daniel@teams.dev", "do": "milestoneFlow.reach", "on": "$msBrdGuide.id"},
+    {"at": "-10d@09:30", "as": "lukas@teams.dev", "do": "taskFlow.start", "on": "$webTemplates.id"},
+    {"as": "nadia@teams.dev", "do": "taskFlow.start", "on": "$webA11y.id"},
+    {"as": "sam@teams.dev", "do": "taskFlow.start", "on": "$apiWebhooks.id"},
+    {"as": "daniel@teams.dev", "do": "projectFlow.complete", "on": "$brd.id"},
+    {"at": "-10d@15:00", "as": "mei@teams.dev", "do": "logTime", "on": "$mobCrash.id", "with": {
+      "date": "now",
+      "minutes": 300,
+      "note": "Reproduced and traced the state restore"
+    }},
+    {"as": "mei@teams.dev", "do": "logTime", "on": "$mobSync.id", "with": {"date": "now", "minutes": 240, "note": "Conflict resolution"}},
+    {"as": "mei@teams.dev", "do": "comment", "on": "$mobSync.id", "with": {
+      "body": "Conflict resolution approach is written up in the spec: last write wins per field, with a merge prompt for notes."
+    }},
+    {"as": "aisha@teams.dev", "do": "logTime", "on": "$mobToken.id", "with": {"date": "now", "minutes": 270, "note": "Refresh endpoint and rotation"}},
+    {"as": "felix@teams.dev", "do": "comment", "on": "$offNetwork.id", "with": {
+      "body": "Survey is booked, but I need a building access card for the new floor first."
+    }},
+    {"do": "create:ChecklistItem", "with": {"taskId": "$mobCrash.id"}, "each": [
+      {"text": "Reproduce on Android 14", "sortOrder": 1, "done": true},
+      {"text": "Fix the state restore", "sortOrder": 2, "done": true},
+      {"text": "Add a rotation UI test", "sortOrder": 3}
+    ]},
+    {"at": "-9d@09:00", "as": "tom@teams.dev", "do": "taskFlow.start", "on": "$webPricing.id"},
+    {"as": "daniel@teams.dev", "do": "projectFlow.pause", "on": "$off.id", "with": {
+      "note": "The landlord pushed the handover back about three weeks. Pausing until we have a new date."
+    }},
+    {"as": "daniel@teams.dev", "do": "postUpdate", "on": "$off.id", "with": {
+      "health": "OFF_TRACK",
+      "summary": "Handover delayed by the landlord. Movers are booked provisionally; network survey waits for access cards."
+    }},
+    {"as": "hannah@teams.dev", "do": "comment", "on": "$offNetwork.id", "with": {
+      "body": "Access cards are on hold along with the move — I'll chase the building manager."
+    }},
+    {"as": "aisha@teams.dev", "do": "comment", "on": "$mobSync.id", "with": {
+      "body": "The API side supports If-Match now, so the client can detect conflicts."
+    }},
+    {"do": "create:ChecklistItem", "with": {"taskId": "$webPricing.id"}, "each": [
+      {"text": "Plan comparison table", "sortOrder": 1, "done": true},
+      {"text": "Monthly / annual toggle", "sortOrder": 2},
+      {"text": "FAQ section", "sortOrder": 3},
+      {"text": "Mobile layout", "sortOrder": 4}
+    ]},
+    {"at": "-8d@09:30", "as": "aisha@teams.dev", "do": "taskFlow.submit", "on": "$mobToken.id"},
+    {"as": "sam@teams.dev", "do": "taskFlow.start", "on": "$mobRegression.id"},
+    {"as": "lukas@teams.dev", "do": "taskFlow.start", "on": "$apiSandbox.id"},
+    {"as": "carla@teams.dev", "do": "taskFlow.start", "on": "$q4Landing.id"},
+    {"at": "-8d@17:00", "as": "lukas@teams.dev", "do": "logTime", "on": "$webTemplates.id", "with": {"date": "now", "minutes": 300, "note": "Article template and shared layout"}},
+    {"as": "tom@teams.dev", "do": "logTime", "on": "$webPricing.id", "with": {"date": "now", "minutes": 210, "note": "Plan comparison table"}},
+    {"at": "-7d@10:00", "as": "priya@teams.dev", "do": "taskFlow.approve", "on": "$mobToken.id"},
+    {"as": "priya@teams.dev", "do": "postUpdate", "on": "$web.id", "with": {
+      "health": "AT_RISK",
+      "summary": "Design sign-off reached. The pricing page is behind while we wait for final plan names; templates are on track."
+    }},
+    {"as": "priya@teams.dev", "do": "postUpdate", "on": "$api.id", "with": {
+      "health": "ON_TRACK",
+      "summary": "Spec approved. Rate limiting, sandbox and webhook tests are in progress."
+    }},
+    {"at": "-6d@09:30", "as": "aisha@teams.dev", "do": "taskFlow.start", "on": "$webBlog.id"},
+    {"as": "aisha@teams.dev", "do": "taskFlow.start", "on": "$apiRate.id"},
+    {"as": "ravi@teams.dev", "do": "taskFlow.submit", "on": "$q4Audience.id"},
+    {"as": "jonah@teams.dev", "do": "taskFlow.start", "on": "$q4Visual.id"},
+    {"at": "-6d@17:00", "as": "nadia@teams.dev", "do": "logTime", "on": "$webA11y.id", "with": {"date": "now", "minutes": 180, "note": "WCAG 2.2 checklist draft"}},
+    {"as": "lukas@teams.dev", "do": "logTime", "on": "$apiSandbox.id", "with": {"date": "now", "minutes": 200, "note": "Provisioning script"}},
+    {"as": "carla@teams.dev", "do": "logTime", "on": "$q4Landing.id", "with": {"date": "now", "minutes": 200, "note": "First draft and headline options"}},
+    {"do": "create:ChecklistItem", "with": {"taskId": "$apiRate.id"}, "each": [
+      {"text": "Token bucket per key", "sortOrder": 1, "done": true},
+      {"text": "429 response with Retry-After", "sortOrder": 2},
+      {"text": "Usage chart for partner success", "sortOrder": 3}
+    ]},
+    {"at": "-5d@09:00", "as": "daniel@teams.dev", "do": "taskFlow.approve", "on": "$q4Audience.id"},
+    {"as": "mei@teams.dev", "do": "taskFlow.submit", "on": "$mobCrash.id"},
+    {"as": "mei@teams.dev", "do": "comment", "on": "$mobCrash.id", "with": {
+      "body": "Root cause: the activity was recreated without its saved state. Fix is in, tested on a Pixel 7 and a Galaxy S23."
+    }},
+    {"at": "-5d@10:00", "as": "priya@teams.dev", "do": "createTask", "save": "webAnalytics", "with": {
+      "project": "$web.id",
+      "title": "Set up analytics events",
+      "description": "Page views, sign-up starts and pricing toggle clicks.",
+      "priority": "LOW",
+      "kind": "CHORE",
+      "dueDate": "now+19d",
+      "estimateHours": 6
+    }},
+    {"as": "priya@teams.dev", "do": "createTask", "save": "webUsability", "with": {
+      "project": "$web.id",
+      "title": "Usability test the new navigation",
+      "assignee": "$nadia.id",
+      "priority": "MEDIUM",
+      "kind": "RESEARCH",
+      "dueDate": "now+17d",
+      "estimateHours": 10
+    }},
+    {"as": "priya@teams.dev", "do": "createTask", "save": "webMobileMenu", "with": {
+      "project": "$web.id",
+      "title": "Design mobile menu interactions",
+      "assignee": "$tom.id",
+      "priority": "MEDIUM",
+      "kind": "DESIGN",
+      "dueDate": "now+11d",
+      "estimateHours": 8
+    }},
+    {"as": "priya@teams.dev", "do": "createTask", "save": "mobScreens", "with": {
+      "project": "$mob.id",
+      "title": "App store screenshots",
+      "assignee": "$tom.id",
+      "priority": "LOW",
+      "kind": "DESIGN",
+      "dueDate": "now+25d",
+      "estimateHours": 6
+    }},
+    {"as": "priya@teams.dev", "do": "createTask", "save": "mobDarkMode", "with": {
+      "project": "$mob.id",
+      "title": "Dark mode colour tokens",
+      "priority": "LOW",
+      "kind": "DESIGN",
+      "dueDate": "now+30d",
+      "estimateHours": 6
+    }},
+    {"as": "priya@teams.dev", "do": "createTask", "save": "apiDocs", "with": {
+      "project": "$api.id",
+      "title": "Partner developer docs",
+      "assignee": "$lukas.id",
+      "priority": "LOW",
+      "kind": "CONTENT",
+      "dueDate": "now+14d",
+      "estimateHours": 12
+    }},
+    {"as": "priya@teams.dev", "do": "createTask", "save": "apiPagination", "with": {
+      "project": "$api.id",
+      "title": "Fix pagination off-by-one in /orders",
+      "description": "Page 2 repeats the last item of page 1. Two partners reported it.",
+      "assignee": "$sam.id",
+      "priority": "HIGH",
+      "kind": "BUG",
+      "dueDate": "now+2d",
+      "estimateHours": 3
+    }},
+    {"as": "daniel@teams.dev", "do": "createTask", "save": "q4Nurture", "with": {
+      "project": "$q4c.id",
+      "title": "Email nurture sequence",
+      "assignee": "$ravi.id",
+      "priority": "MEDIUM",
+      "kind": "CONTENT",
+      "dueDate": "now+17d",
+      "estimateHours": 10
+    }},
+    {"as": "daniel@teams.dev", "do": "createTask", "save": "q4Social", "with": {
+      "project": "$q4c.id",
+      "title": "Launch-day social posts",
+      "assignee": "$jonah.id",
+      "priority": "LOW",
+      "kind": "CONTENT",
+      "dueDate": "now+29d",
+      "estimateHours": 6
+    }},
+    {"as": "priya@teams.dev", "do": "createTask", "save": "dshKpis", "with": {
+      "project": "$dsh.id",
+      "title": "Gather KPI definitions from team leads",
+      "assignee": "$zara.id",
+      "priority": "MEDIUM",
+      "kind": "RESEARCH",
+      "dueDate": "now+12d",
+      "estimateHours": 8
+    }},
+    {"as": "priya@teams.dev", "do": "createTask", "save": "dshTool", "with": {
+      "project": "$dsh.id",
+      "title": "Pick a BI tool",
+      "assignee": "$zara.id",
+      "priority": "LOW",
+      "kind": "RESEARCH",
+      "dueDate": "now+20d",
+      "estimateHours": 6
+    }},
+    {"at": "-5d@11:00", "as": "sam@teams.dev", "do": "taskFlow.start", "on": "$apiPagination.id"},
+    {"at": "-5d@16:00", "as": "aisha@teams.dev", "do": "logTime", "on": "$apiRate.id", "with": {"date": "now", "minutes": 300, "note": "Token bucket and Redis counters"}},
+    {"as": "sam@teams.dev", "do": "logTime", "on": "$apiWebhooks.id", "with": {"date": "now", "minutes": 240, "note": "Contract tests for 14 events"}},
+    {"at": "-4d@09:30", "as": "tom@teams.dev", "do": "taskFlow.start", "on": "$webMobileMenu.id"},
+    {"as": "sam@teams.dev", "do": "taskFlow.submit", "on": "$apiPagination.id"},
+    {"as": "zara@teams.dev", "do": "taskFlow.start", "on": "$dshKpis.id"},
+    {"as": "sam@teams.dev", "do": "comment", "on": "$mobCrash.id", "with": {
+      "body": "Reproduced on three devices before the fix; can't reproduce on two of them after it. Testing the third tomorrow."
+    }},
+    {"at": "-4d@17:00", "as": "jonah@teams.dev", "do": "logTime", "on": "$q4Visual.id", "with": {"date": "now", "minutes": 240, "note": "Moodboard and two colour routes"}},
+    {"do": "create:ChecklistItem", "with": {"taskId": "$webMobileMenu.id"}, "each": [
+      {"text": "Open / close animation", "sortOrder": 1, "done": true},
+      {"text": "Focus trap", "sortOrder": 2, "done": true},
+      {"text": "Reduced-motion variant", "sortOrder": 3, "done": true}
+    ]},
+    {"do": "create:ChecklistItem", "with": {"taskId": "$q4Landing.id"}, "each": [
+      {"text": "Headline options", "sortOrder": 1, "done": true},
+      {"text": "Body copy v2", "sortOrder": 2, "done": true},
+      {"text": "Legal review", "sortOrder": 3}
+    ]},
+    {"at": "-3d@09:30", "as": "priya@teams.dev", "do": "taskFlow.approve", "on": "$apiPagination.id"},
+    {"as": "priya@teams.dev", "do": "createTask", "save": "webContactBug", "with": {
+      "project": "$web.id",
+      "title": "Fix the broken contact form on staging",
+      "description": "Submitting returns a 500 when the message has an emoji in it.",
+      "assignee": "$lukas.id",
+      "priority": "HIGH",
+      "kind": "BUG",
+      "dueDate": "now+4d",
+      "estimateHours": 2
+    }},
+    {"as": "priya@teams.dev", "do": "createTask", "save": "mobBetaEmail", "with": {
+      "project": "$mob.id",
+      "title": "Beta tester onboarding email",
+      "priority": "MEDIUM",
+      "kind": "CONTENT",
+      "dueDate": "now+21d",
+      "estimateHours": 3
+    }},
+    {"as": "daniel@teams.dev", "do": "createTask", "save": "q4Quotes", "with": {
+      "project": "$q4c.id",
+      "title": "Customer quote round-up",
+      "priority": "LOW",
+      "kind": "CONTENT",
+      "dueDate": "now+18d",
+      "estimateHours": 4
+    }},
+    {"as": "priya@teams.dev", "do": "postUpdate", "on": "$mob.id", "with": {
+      "health": "AT_RISK",
+      "summary": "The Android crash fix is in review. Offline sync needs another two weeks, which puts the feature freeze date at risk."
+    }},
+    {"as": "priya@teams.dev", "do": "milestoneFlow.flagRisk", "on": "$msMobFreeze.id", "with": {"note": "Offline sync needs about two more weeks of work."}},
+    {"at": "-3d@16:00", "as": "tom@teams.dev", "do": "comment", "on": "$webPricing.id", "with": {
+      "body": "Still waiting on final plan names from marketing before I lock the table."
+    }},
+    {"as": "tom@teams.dev", "do": "logTime", "on": "$webPricing.id", "with": {"date": "now", "minutes": 150, "note": "Annual toggle and FAQ layout"}},
+    {"as": "tom@teams.dev", "do": "logTime", "on": "$webMobileMenu.id", "with": {"date": "now", "minutes": 180, "note": "Menu animation and focus order"}},
+    {"as": "lukas@teams.dev", "do": "logTime", "on": "$webTemplates.id", "with": {"date": "now", "minutes": 240, "note": "Landing template"}},
+    {"as": "zara@teams.dev", "do": "logTime", "on": "$dshKpis.id", "with": {"date": "now", "minutes": 120, "note": "Interviews with Hannah and Felix"}},
+    {"at": "-2d@09:30", "as": "lukas@teams.dev", "do": "taskFlow.start", "on": "$webContactBug.id"},
+    {"as": "sam@teams.dev", "do": "taskFlow.submit", "on": "$apiWebhooks.id"},
+    {"as": "sam@teams.dev", "do": "comment", "on": "$apiWebhooks.id", "with": {"body": "All 14 contract tests are green against staging."}},
+    {"as": "priya@teams.dev", "do": "comment", "on": "$webPricing.id", "with": {
+      "body": "Daniel confirms the plan names today — go ahead with placeholders so you're not blocked."
+    }},
+    {"as": "lukas@teams.dev", "do": "comment", "on": "$apiSandbox.id", "with": {
+      "body": "Provisioning script is done; waiting on DNS for the sandbox subdomain."
+    }},
+    {"as": "daniel@teams.dev", "do": "postUpdate", "on": "$q4c.id", "with": {
+      "health": "ON_TRACK",
+      "summary": "Audience plan approved. Landing copy v2 is nearly ready and visuals are coming together."
+    }},
+    {"at": "-2d@15:00", "as": "lukas@teams.dev", "do": "logTime", "on": "$apiSandbox.id", "with": {"date": "now", "minutes": 120, "note": "Seed data for sandbox partners"}},
+    {"as": "tom@teams.dev", "do": "create:Reminder", "each": [
+      {"title": "Prep the pricing page review with Priya", "remindOn": "now+2d"},
+      {"title": "Export the mobile menu prototype for Nadia's usability test", "remindOn": "now+3d"},
+      {"title": "Book a desk for Thursday's workshop", "remindOn": "now+1d", "done": true}
+    ]},
+    {"as": "aisha@teams.dev", "do": "create:Reminder", "each": [
+      {"title": "Pair with Lukas on sandbox rate limits", "remindOn": "now+1d"},
+      {"title": "Write the token refresh runbook for on-call", "remindOn": "now+3d"},
+      {"title": "Move the old blog images to the new bucket", "remindOn": "now+6d"}
+    ]},
+    {"at": "-1d@10:00", "as": "nadia@teams.dev", "do": "taskFlow.submit", "on": "$webA11y.id"},
+    {"as": "nadia@teams.dev", "do": "comment", "on": "$webA11y.id", "with": {
+      "body": "The checklist covers WCAG 2.2 AA. I flagged six issues on staging and linked each one."
+    }},
+    {"as": "tom@teams.dev", "do": "taskFlow.submit", "on": "$webMobileMenu.id"},
+    {"as": "carla@teams.dev", "do": "taskFlow.submit", "on": "$q4Landing.id"},
+    {"as": "carla@teams.dev", "do": "comment", "on": "$q4Landing.id", "with": {"body": "Draft v2 is in the doc, with headline options at the top."}},
+    {"as": "priya@teams.dev", "do": "comment", "on": "$apiSandbox.id", "with": {"body": "Felix can help with DNS — I've pinged him."}},
+    {"as": "priya@teams.dev", "do": "postUpdate", "on": "$api.id", "with": {
+      "health": "AT_RISK",
+      "summary": "Pagination bug fixed and approved. The sandbox slipped a few days on DNS, which risks the pilot date."
+    }},
+    {"at": "now", "do": "timers"}
+  ]}
+]}

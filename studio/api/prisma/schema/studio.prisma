@@ -1,0 +1,149 @@
+// STUDIO — projects, the interview, brief versions, builds and their events.
+// Spec: docs/superpowers/specs/2026-10-30-studio-design.md §5.
+
+enum ProjectStatus {
+  DRAFTING
+  READY
+  BUILDING
+  LIVE
+  FAILED
+  ARCHIVED
+}
+
+enum MessageRole {
+  STUDIO
+  PERSON
+  SYSTEM
+}
+
+enum JobStatus {
+  QUEUED
+  RUNNING
+  PASSED
+  FAILED
+  CANCELLED
+}
+
+enum ArtifactKind {
+  SPEC_DOC
+  MANIFEST
+  WORKFLOW
+  SEED
+  SCREENSHOT
+  ZIP
+}
+
+model Project {
+  id        String        @id @default(cuid())
+  /// The app's name in specs/ and gen-projects/ (unique across the repo).
+  slug      String        @unique
+  name      String
+  oneLiner  String?       @db.Text
+  status    ProjectStatus @default(DRAFTING)
+  archived  Boolean       @default(false)
+  ownerId   String
+  owner     User          @relation(fields: [ownerId], references: [id])
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  messages Message[]
+  briefs   Brief[]
+  jobs     BuildJob[]
+
+  @@index([ownerId, updatedAt])
+}
+
+model Message {
+  id          String      @id @default(cuid())
+  projectId   String
+  project     Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  role        MessageRole
+  text        String      @db.Text
+  dimension   String?
+  suggestions Json?
+  createdAt   DateTime    @default(now())
+
+  @@index([projectId, createdAt])
+}
+
+model Brief {
+  id         String    @id @default(cuid())
+  projectId  String
+  project    Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  version    Int
+  data       Json
+  coverage   Int
+  approvedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@unique([projectId, version])
+}
+
+model BuildJob {
+  id           String    @id @default(cuid())
+  number       Int
+  projectId    String
+  project      Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  briefVersion Int
+  /// How Claude was paid for this build: "subscription" (the logged-in Claude plan) or "api-key".
+  billing      String    @default("api-key")
+  status       JobStatus @default(QUEUED)
+  phase        String    @default("queued")
+  /// The Agent SDK session, so fix and review rounds resume it.
+  sessionId    String?
+  pid          Int?
+  /// Ports reserved at approval; the preview runs on them once the build passes.
+  webPort      Int
+  apiPort      Int
+  fixRounds    Int       @default(0)
+  reviewRounds Int       @default(0)
+  costUsd      Decimal   @default(0) @db.Decimal(10, 4)
+  turns        Int       @default(0)
+  error        String?   @db.Text
+  startedAt    DateTime?
+  endedAt      DateTime?
+  createdAt    DateTime  @default(now())
+
+  events    JobEvent[]
+  artifacts Artifact[]
+
+  @@unique([projectId, number])
+  @@index([status, createdAt])
+}
+
+model JobEvent {
+  id    String   @id @default(cuid())
+  jobId String
+  job   BuildJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  seq   Int
+  type  String
+  data  Json
+  at    DateTime @default(now())
+
+  @@unique([jobId, seq])
+}
+
+model Artifact {
+  id        String       @id @default(cuid())
+  jobId     String
+  job       BuildJob     @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  kind      ArtifactKind
+  path      String
+  label     String?
+  createdAt DateTime     @default(now())
+
+  @@index([jobId, kind])
+}
+
+/// One row (id = 1): build limits and concurrency, edited on the Settings screen.
+model StudioSetting {
+  id          Int      @id @default(1)
+  turns       Int      @default(120)
+  costUsd     Decimal  @default(12) @db.Decimal(10, 2)
+  minutes     Int      @default(45)
+  gateRounds  Int      @default(3)
+  concurrency Int      @default(1)
+  /// A visual-review round after the crawls (slower; off by default for speed).
+  review      Boolean  @default(false)
+  updatedAt   DateTime @updatedAt
+}

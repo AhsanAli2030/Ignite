@@ -1,0 +1,1305 @@
+{
+  "$schema": "../../tools/modctl/schema/app/manifest.v2.schema.json",
+  "version": 2,
+  "app": {"name": "companywebsitelike", "title": "Company Careers Website", "description": "A public company website with a careers section where signed-in candidates apply for jobs and track their application progress, and admins post job roles.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5108, "apiPort": 5109}},
+  "backend": {
+    "roles": [
+      {"name": "CANDIDATE", "label": "Candidate", "staff": false, "description": "Signs in, applies for jobs and tracks application progress"}
+    ],
+    "groups": {"ALL": "ADMIN|CANDIDATE"},
+    "scopes": [
+      {"role": "CANDIDATE", "principal": "Candidate", "userField": "user", "entities": [
+        {"entity": "Application", "via": "candidate"},
+        {"entity": "Interview", "via": "candidate"},
+        {"entity": "SavedJob", "via": "candidate"}
+      ]}
+    ],
+    "settings": {"interviewMinutes": {"type": "int", "value": 45, "public": true}},
+    "entities": [
+      {
+        "model": "Candidate",
+        "label": ["firstName", "lastName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "firstName": "string", "lastName": "string", "email": "string!unique", "phone": "string?", "headline": "string?", "city": "string?", "linkedinUrl": "string?", "portfolioUrl": "string?", "resumeUrl": "string?", "about": "text?", "applicationCount": "int=0"},
+        "system": ["applicationCount"],
+        "api": {"list": "ADMIN", "detail": "ADMIN"},
+        "ui": {"list": ["firstName", "lastName", "email", "headline", "city", "applicationCount"], "search": ["firstName", "lastName", "email"]},
+        "detail": {"include": {
+          "applications": ["ref", "job", "submittedAt", "state"],
+          "interviews": ["ref", "job", "round", "scheduledAt", "state"]
+        }}
+      },
+      {
+        "model": "Department",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "slug": "string!unique", "summary": "string", "description": "text?", "headName": "string?", "headTitle": "string?", "imageUrl": "string?", "sortOrder": "int=0"},
+        "api": {"list": "ADMIN", "detail": "ADMIN", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {
+          "list": ["name", "summary", "headName", "sortOrder"],
+          "form": ["name", "slug", "summary", "description", "headName", "headTitle", "imageUrl", "sortOrder"],
+          "search": ["name", "summary"],
+          "public": ["name", "slug", "summary", "description", "headName", "headTitle", "imageUrl", "sortOrder"],
+          "publicKey": "slug"
+        }
+      },
+      {
+        "model": "Location",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "slug": "string!unique", "city": "string", "country": "string", "kind": {"values": ["HEADQUARTERS", "OFFICE", "REMOTE"], "default": "OFFICE"}, "address": "string?", "summary": "string?", "imageUrl": "string?", "sortOrder": "int=0"},
+        "api": {"list": "ADMIN", "detail": "ADMIN", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {
+          "list": ["name", "city", "country", "kind", "sortOrder"],
+          "form": ["name", "slug", "city", "country", "kind", "address", "summary", "imageUrl", "sortOrder"],
+          "search": ["name", "city", "country"],
+          "public": ["name", "slug", "city", "country", "kind", "address", "summary", "imageUrl", "sortOrder"],
+          "publicKey": "slug"
+        }
+      },
+      {
+        "model": "Job",
+        "label": ["title"],
+        "fields": {
+          "title": "string",
+          "slug": "string!unique",
+          "department": {"relation": "Department", "onDelete": "Restrict", "inverse": "jobs"},
+          "location": {"relation": "Location", "onDelete": "Restrict", "inverse": "jobs"},
+          "employmentType": {"values": ["FULL_TIME", "PART_TIME", "CONTRACT", "INTERNSHIP"], "default": "FULL_TIME"},
+          "workplace": {"values": ["ONSITE", "HYBRID", "REMOTE"], "default": "HYBRID"},
+          "seniority": {"values": ["GRADUATE", "MID", "SENIOR", "LEAD"], "default": "MID"},
+          "summary": "string",
+          "description": "text",
+          "responsibilities": "text?",
+          "requirements": "text?",
+          "salaryMinCents": "money?",
+          "salaryMaxCents": "money?",
+          "openings": "int=1",
+          "closingDate": "datetime?",
+          "hiringManager": "string?",
+          "featured": "boolean=false",
+          "publishedAt": "datetime?",
+          "applicationCount": "int=0",
+          "hiredCount": "int=0"
+        },
+        "system": ["publishedAt", "applicationCount", "hiredCount"],
+        "api": {"list": "ADMIN", "detail": "ADMIN", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {
+          "list": ["title", "department", "location", "workplace", "applicationCount", "closingDate", "state"],
+          "form": ["title", "slug", "department", "location", "employmentType", "workplace", "seniority", "summary", "description", "responsibilities", "requirements", "salaryMinCents", "salaryMaxCents", "openings", "closingDate", "hiringManager", "featured"],
+          "search": ["title", "summary", "hiringManager"],
+          "public": ["title", "slug", "department", "location", "employmentType", "workplace", "seniority", "summary", "description", "responsibilities", "requirements", "salaryMinCents", "salaryMaxCents", "openings", "closingDate", "featured", "publishedAt"],
+          "publicKey": "slug"
+        },
+        "publicWhere": {"state": ["OPEN"]},
+        "invariants": [
+          {
+            "test": {"any": [
+              {"$row.salaryMinCents": {"isNull": true}},
+              {"$row.salaryMaxCents": {"isNull": true}},
+              {"$row.salaryMaxCents": {"gte": "$row.salaryMinCents"}}
+            ]},
+            "message": "The top of the salary range can't be below the bottom."
+          },
+          {"test": {"$row.openings": {"gte": 1}}, "message": "A role needs at least one opening."}
+        ],
+        "detail": {"include": {"applications": ["ref", "candidate", "source", "submittedAt", "state"]}}
+      },
+      {
+        "model": "Application",
+        "label": ["ref"],
+        "fields": {
+          "ref": "string!unique",
+          "job": {"relation": "Job", "onDelete": "Restrict", "inverse": "applications"},
+          "candidate": {"relation": "Candidate", "onDelete": "Cascade", "inverse": "applications"},
+          "resumeUrl": "string",
+          "phone": "string?",
+          "coverLetter": "text?",
+          "source": {"values": ["CAREERS_SITE", "REFERRAL", "LINKEDIN", "EVENT"], "default": "CAREERS_SITE"},
+          "submittedAt": "datetime=now",
+          "reviewStartedAt": "datetime?",
+          "offerSalaryCents": "money?",
+          "offerStartDate": "date?",
+          "decidedAt": "datetime?",
+          "rejectionReason": "text?",
+          "withdrawalReason": "text?"
+        },
+        "system": ["ref", "job", "candidate", "resumeUrl", "phone", "coverLetter", "submittedAt", "reviewStartedAt", "offerSalaryCents", "offerStartDate", "decidedAt", "rejectionReason", "withdrawalReason"],
+        "numbering": {"field": "ref", "prefix": "APP-", "pad": 4, "start": 1001},
+        "unique": [["candidate", "job"]],
+        "api": {"list": "CANDIDATE|ADMIN", "detail": "CANDIDATE|ADMIN", "update": "ADMIN"},
+        "ui": {"list": ["ref", "candidate", "job", "source", "submittedAt", "state"], "form": ["source"], "search": ["ref", "phone"], "dateField": "submittedAt"},
+        "detail": {"include": {"interviews": ["ref", "round", "format", "scheduledAt", "interviewer", "state"]}}
+      },
+      {
+        "model": "Interview",
+        "label": ["ref"],
+        "fields": {"ref": "string!unique", "application": {"relation": "Application", "onDelete": "Cascade", "inverse": "interviews"}, "candidate": {"relation": "Candidate", "onDelete": "Cascade", "inverse": "interviews"}, "job": {"relation": "Job", "onDelete": "Restrict", "inverse": "interviews"}, "round": {"values": ["PHONE_SCREEN", "TECHNICAL", "TEAM", "FINAL"], "default": "TEAM"}, "format": {"values": ["VIDEO", "PHONE", "ONSITE"], "default": "VIDEO"}, "scheduledAt": "datetime", "durationMinutes": "int=45", "interviewer": "string", "meetingDetails": "string?", "completedAt": "datetime?"},
+        "system": ["ref", "application", "candidate", "job", "completedAt"],
+        "numbering": {"field": "ref", "prefix": "INT-", "pad": 4, "start": 1001},
+        "api": {"list": "CANDIDATE|ADMIN", "detail": "CANDIDATE|ADMIN", "update": "ADMIN"},
+        "ui": {
+          "list": ["ref", "candidate", "job", "round", "format", "scheduledAt", "interviewer", "state"],
+          "form": ["round", "format", "scheduledAt", "durationMinutes", "interviewer", "meetingDetails"],
+          "search": ["ref", "interviewer"],
+          "dateField": "scheduledAt"
+        }
+      },
+      {
+        "model": "ApplicationNote",
+        "label": ["body"],
+        "audit": true,
+        "fields": {
+          "application": {"relation": "Application", "onDelete": "Cascade", "inverse": "notes"},
+          "kind": {"values": ["NOTE", "PHONE_SCREEN", "SCORECARD", "REFERENCE"], "default": "NOTE"},
+          "body": "text",
+          "score": "int?"
+        },
+        "system": ["application"],
+        "api": {"list": "ADMIN", "detail": "ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["kind", "body", "score", "createdAt"], "search": ["body"]},
+        "invariants": [
+          {
+            "test": {"any": [{"$row.score": {"isNull": true}}, {"$row.score": {"gte": 1, "lte": 5}}]},
+            "message": "Scores run from 1 to 5."
+          }
+        ]
+      },
+      {
+        "model": "SavedJob",
+        "label": ["job"],
+        "fields": {"candidate": {"relation": "Candidate", "onDelete": "Cascade", "inverse": "savedJobs"}, "job": {"relation": "Job", "onDelete": "Cascade", "inverse": "saves"}},
+        "unique": [["candidate", "job"]],
+        "api": {"list": "CANDIDATE", "detail": "CANDIDATE", "create": "CANDIDATE", "delete": "CANDIDATE"},
+        "ui": {"list": ["job", "createdAt"], "form": ["job"]}
+      },
+      {
+        "model": "Benefit",
+        "label": ["title"],
+        "fields": {"title": "string!unique", "text": "string", "kind": {"values": ["VALUE", "BENEFIT", "PERK"], "default": "BENEFIT"}, "sortOrder": "int=0"},
+        "api": {"list": "ADMIN", "detail": "ADMIN", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["title", "kind", "text", "sortOrder"], "form": ["title", "kind", "text", "sortOrder"], "search": ["title", "text"], "public": ["title", "text", "kind", "sortOrder"]}
+      },
+      {
+        "model": "Story",
+        "label": ["name"],
+        "fields": {
+          "name": "string!unique",
+          "role": "string",
+          "quote": "text",
+          "photoUrl": "string?",
+          "department": {"relation": "Department", "onDelete": "SetNull", "optional": true, "inverse": "stories"},
+          "yearsHere": "int?",
+          "published": "boolean=true",
+          "sortOrder": "int=0"
+        },
+        "api": {"list": "ADMIN", "detail": "ADMIN", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["photoUrl", "name", "role", "department", "published", "sortOrder"], "form": ["name", "role", "quote", "photoUrl", "department", "yearsHere", "published", "sortOrder"], "search": ["name", "role"], "public": [
+          "name",
+          "role",
+          "quote",
+          "photoUrl",
+          "department",
+          "yearsHere",
+          "published",
+          "sortOrder"
+        ]},
+        "publicWhere": {"published": true}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "default", "font": "inter", "mode": "light", "radius": "lg"},
+    "brand": {"name": "Company Careers Website", "tagline": "Build the software that keeps cities moving", "logoIcon": "Compass"},
+    "design": {
+      "colors": {"background": "#F7F9FC", "foreground": "#0F1B2D", "card": "#FFFFFF", "muted": "#EEF2F8", "mutedForeground": "#55657D", "primary": "#1D4ED8", "primaryForeground": "#FFFFFF", "accent": "#1D4ED8", "border": "#DCE3EE", "dark": {
+        "background": "#0A1322",
+        "foreground": "#E7EDF7",
+        "card": "#101C30",
+        "muted": "#16243B",
+        "mutedForeground": "#97A6BF",
+        "primary": "#6E95FF",
+        "primaryForeground": "#0A1322",
+        "accent": "#6E95FF",
+        "border": "#22334F"
+      }},
+      "typography": {"heading": "plus-jakarta", "body": "inter", "headingWeight": 700, "headingTracking": "tight", "headingCase": "normal", "labels": "normal", "scale": "large"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "soft"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "console": {"nav": "sidebar", "sidebar": "dark"},
+      "account": {"nav": "sidebar"},
+      "page": {"wide": "mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 py-10", "narrow": "mx-auto w-full max-w-3xl px-4 sm:px-6 py-10"},
+      "styles": {"container": "mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8", "section": "@container py-16 md:py-24", "eyebrow": "text-xs font-semibold uppercase tracking-[0.16em] text-primary", "h2": "ds-display text-3xl text-foreground md:text-4xl", "lead": "text-lg leading-8 text-muted-foreground", "panel": "rounded-2xl border border-border bg-card p-6 shadow-sm", "panelTitle": "text-base font-semibold text-foreground", "muted": "text-sm text-muted-foreground", "tiny": "text-xs text-muted-foreground", "grid2": "grid gap-6 lg:grid-cols-2", "grid3": "grid gap-6 md:grid-cols-2 lg:grid-cols-3", "chip": "inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-muted-foreground", "btnPrimary": "inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90", "btn": "inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-border bg-card px-5 text-sm font-semibold text-foreground transition-colors hover:bg-muted", "btnGhost": "inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-white/40 px-5 text-sm font-semibold text-white transition-colors hover:bg-white/10", "col": "flex w-72 shrink-0 flex-col gap-3 rounded-2xl bg-muted/70 p-3", "colHead": "flex items-center justify-between px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground", "kcard": "grid gap-1.5 rounded-xl border border-border bg-card p-3 shadow-sm transition-colors hover:border-primary/50", "iconTile": "grid size-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary", "prose": "whitespace-pre-line text-base leading-7 text-foreground/90", "heroStat": "ds-display text-3xl text-white md:text-4xl", "quote": "grid content-between gap-6 rounded-2xl border border-border bg-card p-6 shadow-sm", "linkMore": "inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline"},
+      "elements": {"pageHeader": {"variant": "standard", "parts": {"eyebrow": "text-primary tracking-[0.14em]"}}, "dataTable": {"variant": "lined", "parts": {"table": "text-sm"}}, "card": {"parts": {"root": "rounded-2xl", "title": "text-base font-semibold"}}, "emptyState": {"variant": "dashed"}, "field": {"parts": {"control": "rounded-lg"}}, "tabs": {"variant": "pills"}, "siteHeader": {"variant": "bar"}, "siteFooter": {"variant": "columns"}}
+    },
+    "auth": {"signInPage": "login", "registerPage": "join", "landing": {"CANDIDATE": "my-applications", "*": "admin-dashboard"}, "demoAccounts": [
+      {"label": "Candidate · Sara Khan", "email": "sara.khan@example.com", "password": "careers123", "icon": "UserRound", "description": "Marketing graduate with two applications — one at interview"},
+      {"label": "Admin · Daniel Brooks", "email": "daniel@companycareers.dev", "password": "careers123", "icon": "ShieldCheck", "description": "HR manager: posts roles and moves applications through hiring"}
+    ]},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "class": "flex min-h-svh flex-col",
+        "main": "flex-1",
+        "header": [
+          {
+            "el": "siteHeader",
+            "links": [
+              {"label": "Open roles", "to": "jobs"},
+              {"label": "Teams", "to": "teams"},
+              {"label": "Locations", "to": "locations"},
+              {"label": "Life here", "to": "life"},
+              {"label": "How we hire", "to": "how-we-hire"},
+              {"label": "About", "to": "about"}
+            ],
+            "actions": [
+              {"label": "Sign in", "to": {"page": "login", "next": true}, "when": "signedOut"},
+              {"label": "My applications", "to": "my-applications", "roles": "CANDIDATE"},
+              {"label": "Hiring dashboard", "to": "admin-dashboard", "roles": "ADMIN"},
+              {"label": "See open roles", "to": "jobs", "variant": "primary"}
+            ],
+            "account": "menu",
+            "theme": "bar"
+          }
+        ],
+        "footer": [{"el": "siteFooter", "theme": true}]
+      }},
+      "me": {"layout": "account", "access": "CANDIDATE", "basePath": "/me", "home": "my-applications", "menu": "me"},
+      "admin": {"layout": "console", "access": "ADMIN", "basePath": "/admin", "home": "admin-dashboard", "menu": "admin"}
+    },
+    "navbar": {
+      "links": [
+        {"label": "Open roles", "page": "jobs"},
+        {"label": "Teams", "page": "teams"},
+        {"label": "Life here", "page": "life"}
+      ],
+      "notifications": {"roles": "CANDIDATE", "page": "me-inbox"},
+      "account": {
+        "signedOut": [
+          {"label": "Sign in", "page": "login", "icon": "LogIn"},
+          {"label": "Create an account", "page": "join", "icon": "UserPlus"}
+        ],
+        "byRole": {
+          "CANDIDATE": [
+            {"label": "My applications", "page": "my-applications", "icon": "FileText"},
+            {"label": "Interviews", "page": "my-interviews", "icon": "CalendarClock"},
+            {"label": "Saved roles", "page": "saved-jobs", "icon": "Bookmark"},
+            {"label": "Profile", "page": "profile", "icon": "UserRound"}
+          ],
+          "ADMIN": [
+            {"label": "Hiring dashboard", "page": "admin-dashboard", "icon": "LayoutDashboard"},
+            {"label": "Manage jobs", "page": "admin-jobs", "icon": "Briefcase"},
+            {"label": "Applications board", "page": "admin-board", "icon": "SquareKanban"}
+          ]
+        }
+      }
+    },
+    "footer": {
+      "note": "© 2026 Company Careers Website. Applications are real; the company is a demo.",
+      "about": "We build routing, fleet and delivery software for independent logistics operators across Europe.",
+      "columns": [
+        {"title": "Careers", "links": [
+          {"label": "Open roles", "page": "jobs"},
+          {"label": "Teams", "page": "teams"},
+          {"label": "How we hire", "page": "how-we-hire"}
+        ]},
+        {"title": "Company", "links": [
+          {"label": "About us", "page": "about"},
+          {"label": "Life here", "page": "life"},
+          {"label": "Locations", "page": "locations"}
+        ]},
+        {"title": "Candidates", "links": [
+          {"label": "Sign in", "page": "login"},
+          {"label": "Create an account", "page": "join"},
+          {"label": "My applications", "page": "my-applications"}
+        ]}
+      ],
+      "social": [
+        {"network": "linkedin", "href": "https://linkedin.com"},
+        {"network": "instagram", "href": "https://instagram.com"}
+      ]
+    },
+    "menus": {
+      "me": [
+        {"label": "My search", "items": [
+          {"label": "My applications", "page": "my-applications", "icon": "FileText"},
+          {"label": "Interviews", "page": "my-interviews", "icon": "CalendarClock"},
+          {"label": "Saved roles", "page": "saved-jobs", "icon": "Bookmark"},
+          {"label": "Browse open roles", "page": "jobs", "icon": "Search"}
+        ]},
+        {"label": "Account", "items": [
+          {"label": "Profile", "page": "profile", "icon": "UserRound"},
+          {"label": "Inbox", "page": "me-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "admin": [
+        {"label": "Overview", "items": [
+          {"label": "Dashboard", "page": "admin-dashboard", "icon": "LayoutDashboard"},
+          {"label": "Inbox", "page": "admin-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "Reports", "page": "admin-reports", "icon": "ChartColumn"}
+        ]},
+        {"label": "Hiring", "items": [
+          {"label": "Applications", "page": "admin-applications", "icon": "FileText", "badge": {"entity": "Application", "states": ["SUBMITTED"]}},
+          {"label": "Board", "page": "admin-board", "icon": "SquareKanban"},
+          {"label": "Interviews", "page": "admin-interviews", "icon": "CalendarClock", "badge": {"entity": "Interview", "states": ["SCHEDULED"]}},
+          {"label": "Candidates", "page": "admin-candidates", "icon": "Users"}
+        ]},
+        {"label": "Roles", "items": [
+          {"label": "Manage jobs", "page": "admin-jobs", "icon": "Briefcase", "badge": {"entity": "Job", "states": ["DRAFT"]}},
+          {"label": "Post a job", "page": "admin-job-new", "icon": "Plus"}
+        ]},
+        {"label": "Careers site", "items": [
+          {"label": "Departments", "page": "admin-departments", "icon": "Building2"},
+          {"label": "Locations", "page": "admin-locations", "icon": "MapPin"},
+          {"label": "Benefits & values", "page": "admin-benefits", "icon": "Sparkles"},
+          {"label": "Stories", "page": "admin-stories", "icon": "Quote"},
+          {"label": "View the site", "page": "home", "icon": "ExternalLink"}
+        ]},
+        {"label": "System", "items": [{"label": "How it works", "page": "admin-flows", "icon": "Workflow"}]}
+      ]
+    },
+    "labels": {
+      "entities": {"Candidate": {"name": "Candidate", "plural": "Candidates", "icon": "UserRound"}, "Department": {"name": "Department", "plural": "Departments", "icon": "Building2"}, "Location": {"name": "Location", "plural": "Locations", "icon": "MapPin"}, "Job": {"name": "Job", "plural": "Jobs", "icon": "Briefcase"}, "Application": {"name": "Application", "plural": "Applications", "icon": "FileText"}, "Interview": {"name": "Interview", "plural": "Interviews", "icon": "CalendarClock"}, "ApplicationNote": {"name": "Note", "plural": "Notes", "icon": "NotebookPen"}, "SavedJob": {"name": "Saved role", "plural": "Saved roles", "icon": "Bookmark"}, "Benefit": {"name": "Benefit or value", "plural": "Benefits & values", "icon": "Sparkles"}, "Story": {"name": "Story", "plural": "Stories", "icon": "Quote"}},
+      "states": {
+        "applicationFlow": {"SUBMITTED": {"text": "Submitted", "tone": "neutral", "customerText": "Received", "icon": "Send"}, "IN_REVIEW": {"text": "In review", "tone": "info", "customerText": "Being reviewed", "icon": "Eye"}, "INTERVIEW": {"text": "Interview", "tone": "primary", "customerText": "Interviewing", "icon": "CalendarClock"}, "OFFERED": {"text": "Offered", "tone": "warning", "customerText": "Offer made", "icon": "Award"}, "HIRED": {"text": "Hired", "tone": "success", "customerText": "Hired — welcome aboard", "icon": "PartyPopper"}, "REJECTED": {"text": "Rejected", "tone": "danger", "customerText": "Not progressing", "icon": "CircleX"}, "WITHDRAWN": {
+          "text": "Withdrawn",
+          "tone": "muted",
+          "customerText": "Withdrawn by you",
+          "icon": "Undo2"
+        }},
+        "jobPosting": {"DRAFT": {"text": "Draft", "tone": "muted", "icon": "PencilLine"}, "OPEN": {"text": "Open", "tone": "success", "icon": "CircleCheck"}, "PAUSED": {"text": "Paused", "tone": "warning", "icon": "CirclePause"}, "CLOSED": {"text": "Closed", "tone": "neutral", "icon": "Lock"}, "FILLED": {"text": "Filled", "tone": "primary", "icon": "UserCheck"}},
+        "interviewFlow": {"SCHEDULED": {"text": "Scheduled", "tone": "info", "customerText": "Booked", "icon": "CalendarClock"}, "COMPLETED": {"text": "Completed", "tone": "success", "customerText": "Done", "icon": "CircleCheck"}, "CANCELLED": {"text": "Cancelled", "tone": "muted", "customerText": "Cancelled", "icon": "CalendarX"}, "NO_SHOW": {
+          "text": "No-show",
+          "tone": "danger",
+          "customerText": "Missed",
+          "icon": "UserX"
+        }}
+      },
+      "enums": {
+        "Job.workplace": {"ONSITE": {"text": "On-site", "icon": "Building"}, "HYBRID": {"text": "Hybrid", "icon": "Shuffle"}, "REMOTE": {"text": "Remote", "icon": "Globe"}},
+        "Job.employmentType": {"FULL_TIME": {"text": "Full-time"}, "PART_TIME": {"text": "Part-time"}, "CONTRACT": {"text": "Contract"}, "INTERNSHIP": {"text": "Internship"}},
+        "Job.seniority": {"GRADUATE": {"text": "Graduate"}, "MID": {"text": "Mid-level"}, "SENIOR": {"text": "Senior"}, "LEAD": {"text": "Lead"}},
+        "Application.source": {"CAREERS_SITE": {"text": "Careers site", "icon": "Globe"}, "REFERRAL": {"text": "Referral", "icon": "Handshake"}, "LINKEDIN": {"text": "LinkedIn", "icon": "AtSign"}, "EVENT": {"text": "Event or meetup", "icon": "Ticket"}},
+        "Interview.round": {"PHONE_SCREEN": {"text": "Phone screen"}, "TECHNICAL": {"text": "Skills interview"}, "TEAM": {"text": "Team interview"}, "FINAL": {"text": "Final interview"}},
+        "Interview.format": {"VIDEO": {"text": "Video call", "icon": "Video"}, "PHONE": {"text": "Phone", "icon": "Phone"}, "ONSITE": {"text": "In person", "icon": "Building"}},
+        "ApplicationNote.kind": {"NOTE": {"text": "Note", "icon": "StickyNote"}, "PHONE_SCREEN": {"text": "Phone screen", "icon": "Phone"}, "SCORECARD": {"text": "Scorecard", "icon": "ClipboardCheck"}, "REFERENCE": {"text": "Reference", "icon": "BadgeCheck"}},
+        "Benefit.kind": {"VALUE": {"text": "Value", "icon": "Heart"}, "BENEFIT": {"text": "Benefit", "icon": "ShieldCheck"}, "PERK": {"text": "Perk", "icon": "Gift"}},
+        "Location.kind": {"HEADQUARTERS": {"text": "Headquarters", "icon": "Landmark"}, "OFFICE": {"text": "Office", "icon": "Building2"}, "REMOTE": {"text": "Remote hub", "icon": "Globe"}}
+      },
+      "fields": {"Job.salaryMinCents": "Salary from", "Job.salaryMaxCents": "Salary to", "Job.closingDate": "Closing date", "Job.applicationCount": "Applications", "Job.hiredCount": "Hired", "Job.workplace": "Workplace", "Job.employmentType": "Contract type", "Job.seniority": "Level", "Job.department": "Department", "Job.featured": "Featured on the home page", "Application.resumeUrl": "CV link", "Application.offerSalaryCents": "Offered salary", "Application.offerStartDate": "Start date", "Application.submittedAt": "Applied", "Application.source": "Source", "Interview.scheduledAt": "When", "Interview.durationMinutes": "Length (minutes)", "Interview.meetingDetails": "Where or link", "Interview.round": "Round", "Candidate.applicationCount": "Applications", "Candidate.resumeUrl": "CV link", "ApplicationNote.score": "Score", "Story.yearsHere": "Years with us", "Story.photoUrl": "Photo"},
+      "formats": {"ApplicationNote.score": {"rating": {"scale": 5}}, "Application.candidate": {"avatar": true}, "Interview.candidate": {"avatar": true}, "Story.photoUrl": {"image": {"size": "sm", "shape": "circle"}}}
+    },
+    "views": {
+      "jobCard": {"params": {"j": {}}, "children": [
+        {"el": "card", "variant": "compact", "title": "{$j.title}", "subtitle": "{$j.department} · {$j.location}", "meta": "{$j.workplace} · {$j.employmentType} · {$j.seniority}", "badge": "Featured", "badgeWhen": "$j.featured", "to": {"page": "job", "params": {"slug": "$j.slug"}}, "children": [
+          {"el": "p", "class": "@tiny", "when": {"$j.closingDate": {"isNull": false}}, "text": "Closes {date:$j.closingDate}"},
+          {"el": "p", "class": "@tiny", "when": {"$j.closingDate": {"isNull": true}}, "text": "Rolling applications"}
+        ]}
+      ]},
+      "boardColumn": {"params": {"state": {}, "label": {}, "icon": {}}, "children": [
+        {"el": "section", "class": "@col", "children": [
+          {"el": "div", "class": "@colHead", "children": [
+            {"el": "span", "class": "flex items-center gap-1.5", "children": [{"el": "icon", "icon": "{@icon}", "class": "size-3.5"}, "{@label}"]},
+            {"el": "span", "class": "tabular-nums", "children": [
+              {"el": "stat", "source": {"entity": "Application", "filter": {"state": ["{@state}"]}}}
+            ]}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Application", "filter": {"state": ["{@state}"]}, "sort": "submittedAt:desc", "limit": 25},
+            "as": "a",
+            "class": "grid gap-2",
+            "children": [
+              {"el": "div", "class": "@kcard", "children": [
+                {"el": "div", "class": "flex items-center justify-between gap-2", "children": [
+                  {"el": "a", "to": {"page": "admin-application", "params": {"id": "$a.id"}}, "class": "truncate text-sm font-semibold hover:text-primary", "text": "{$a.candidate}"},
+                  {"el": "span", "class": "@tiny font-mono", "text": "{$a.ref}"}
+                ]},
+                {"el": "p", "class": "@tiny truncate", "text": "{$a.job}"},
+                {"el": "p", "class": "@tiny", "text": "Applied {relative:$a.submittedAt}"},
+                {"el": "div", "class": "flex gap-3 pt-1", "children": [
+                  {"el": "button", "action": {"transition": "applicationFlow.startReview", "record": "$a"}, "class": "text-xs font-semibold text-primary", "text": "Start review", "pendingText": "Starting…"},
+                  {"el": "button", "action": {"transition": "applicationFlow.markHired", "record": "$a"}, "class": "text-xs font-semibold text-primary", "text": "Mark hired", "pendingText": "Saving…"}
+                ]}
+              ]}
+            ],
+            "empty": [{"el": "p", "class": "@tiny px-1 py-6 text-center", "text": "Nothing in this stage."}]
+          }
+        ]}
+      ]}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Careers", "view": [
+        {"el": "section", "class": "relative isolate overflow-hidden bg-slate-950", "children": [
+          {"el": "img", "src": "unsplash:1497366216548-37526070297c", "alt": "Our London office, bright and full of plants", "eager": true, "width": 1920, "class": "absolute inset-0 -z-10 h-full w-full object-cover opacity-55"},
+          {"el": "div", "class": "@container grid gap-8 py-28 md:py-40", "children": [
+            {"el": "p", "class": "text-xs font-semibold uppercase tracking-[0.18em] text-blue-200", "text": "Careers · London, Manchester, Lisbon, Berlin and remote"},
+            {"el": "h1", "class": "ds-display max-w-3xl text-4xl text-white md:text-6xl", "text": "Build the software that keeps cities moving."},
+            {"el": "p", "class": "max-w-2xl text-lg leading-8 text-slate-200", "text": "Twelve hundred independent delivery firms plan their routes, run their fleets and keep their promises on what we make. Come and help them do it better."},
+            {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+              {"el": "a", "to": "jobs", "class": "@btnPrimary", "children": ["See open roles", {"el": "icon", "icon": "ArrowRight", "class": "size-4"}]},
+              {"el": "a", "to": "how-we-hire", "class": "@btnGhost", "text": "How we hire"}
+            ]},
+            {"el": "div", "class": "grid max-w-3xl grid-cols-2 gap-6 border-t border-white/20 pt-8 md:grid-cols-4", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "@heroStat", "children": [{"el": "stat", "source": {"entity": "Job", "public": true}}]},
+                {"el": "p", "class": "text-sm text-slate-300", "text": "Roles open now"}
+              ]},
+              {"el": "div", "children": [
+                {"el": "p", "class": "@heroStat", "text": "240"},
+                {"el": "p", "class": "text-sm text-slate-300", "text": "People on the team"}
+              ]},
+              {"el": "div", "children": [
+                {"el": "p", "class": "@heroStat", "text": "31"},
+                {"el": "p", "class": "text-sm text-slate-300", "text": "Nationalities"}
+              ]},
+              {"el": "div", "children": [
+                {"el": "p", "class": "@heroStat", "text": "4.7"},
+                {"el": "p", "class": "text-sm text-slate-300", "text": "Employee rating"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@section grid gap-10", "children": [
+          {"el": "div", "class": "grid max-w-2xl gap-3", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "What we care about"},
+            {"el": "h2", "class": "@h2", "text": "Small teams, real ownership, calm pace."},
+            {"el": "p", "class": "@lead", "text": "We hire people who like to finish things. Here's what that looks like day to day."}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Benefit", "public": true, "filter": {"where": {"kind": "VALUE"}}, "sort": "sortOrder:asc", "limit": 8},
+            "as": "v",
+            "class": "grid gap-6 sm:grid-cols-2 lg:grid-cols-4",
+            "children": [
+              {"el": "div", "class": "@panel grid content-start gap-3", "children": [
+                {"el": "div", "class": "@iconTile", "children": [{"el": "icon", "icon": "Sparkles", "class": "size-5"}]},
+                {"el": "h3", "class": "@panelTitle", "text": "{$v.title}"},
+                {"el": "p", "class": "@muted", "text": "{$v.text}"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "border-y border-border bg-card", "children": [
+          {"el": "div", "class": "@section grid gap-8", "children": [
+            {"el": "div", "class": "flex flex-wrap items-end justify-between gap-4", "children": [
+              {"el": "div", "class": "grid gap-3", "children": [
+                {"el": "p", "class": "@eyebrow", "text": "Featured roles"},
+                {"el": "h2", "class": "@h2", "text": "Where we need help most"}
+              ]},
+              {"el": "a", "to": "jobs", "class": "@linkMore", "children": ["Every open role", {"el": "icon", "icon": "ArrowRight", "class": "size-4"}]}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "Job", "public": true, "filter": {"where": {"featured": true}}, "sort": "publishedAt:desc", "limit": 6},
+              "as": "j",
+              "class": "@grid3",
+              "children": [{"el": "use", "view": "jobCard", "with": {"j": "$j"}}],
+              "empty": [
+                {"el": "emptyState", "icon": "Briefcase", "title": "No featured roles right now", "text": "Every open role is still listed on the careers page.", "action": {"label": "See open roles", "to": "jobs"}}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "@section grid gap-8", "children": [
+          {"el": "div", "class": "flex flex-wrap items-end justify-between gap-4", "children": [
+            {"el": "div", "class": "grid gap-3", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Teams"},
+              {"el": "h2", "class": "@h2", "text": "Find the team you'd fit"}
+            ]},
+            {"el": "a", "to": "teams", "class": "@linkMore", "children": ["All teams", {"el": "icon", "icon": "ArrowRight", "class": "size-4"}]}
+          ]},
+          {"el": "each", "source": {"entity": "Department", "public": true, "sort": "sortOrder:asc", "limit": 8}, "as": "d", "class": "grid gap-6 sm:grid-cols-2 lg:grid-cols-4", "children": [
+            {"el": "card", "image": "$d.imageUrl", "title": "{$d.name}", "subtitle": "{$d.summary}", "ratio": "landscape", "to": {"page": "department", "params": {"slug": "$d.slug"}}}
+          ]}
+        ]},
+        {"el": "section", "class": "bg-muted/60", "children": [
+          {"el": "div", "class": "@section grid gap-10 lg:grid-cols-[1fr_1.2fr] lg:items-center", "children": [
+            {"el": "img", "src": "unsplash:1522071820081-009f0129c71c", "alt": "Colleagues planning together around laptops", "width": 900, "class": "aspect-[4/3] w-full rounded-3xl object-cover"},
+            {"el": "div", "class": "grid gap-6", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Life here"},
+              {"el": "h2", "class": "@h2", "text": "In their own words"},
+              {"el": "each", "source": {"entity": "Story", "public": true, "sort": "sortOrder:asc", "limit": 2}, "as": "s", "class": "grid gap-4", "children": [
+                {"el": "figure", "class": "@quote", "children": [
+                  {"el": "blockquote", "class": "text-base leading-7 text-foreground", "text": "“{$s.quote}”"},
+                  {"el": "figcaption", "class": "flex items-center gap-3", "children": [
+                    {"el": "avatar", "name": "{$s.name}", "src": "$s.photoUrl", "size": "md"},
+                    {"el": "div", "children": [
+                      {"el": "p", "class": "text-sm font-semibold", "text": "{$s.name}"},
+                      {"el": "p", "class": "@tiny", "text": "{$s.role}"}
+                    ]}
+                  ]}
+                ]}
+              ]},
+              {"el": "a", "to": "life", "class": "@linkMore", "children": [
+                "More about life here",
+                {"el": "icon", "icon": "ArrowRight", "class": "size-4"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@section", "children": [
+          {"el": "div", "class": "grid gap-6 rounded-3xl bg-primary px-8 py-12 text-primary-foreground md:grid-cols-[1fr_auto] md:items-center md:px-12", "children": [
+            {"el": "div", "class": "grid gap-2", "children": [
+              {"el": "h2", "class": "ds-display text-3xl", "text": "Not ready to apply yet?"},
+              {"el": "p", "class": "text-base opacity-90", "text": "Create an account to save roles and apply in two minutes when the right one appears."}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+              {"el": "a", "to": "join", "when": "signedOut", "class": "inline-flex h-11 items-center rounded-lg bg-white px-5 text-sm font-semibold text-blue-800 hover:bg-blue-50", "text": "Create an account"},
+              {"el": "a", "to": "jobs", "class": "inline-flex h-11 items-center rounded-lg border border-white/50 px-5 text-sm font-semibold hover:bg-white/10", "text": "Browse roles"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "jobs", "surface": "site", "path": "/careers", "title": "Open roles", "layout": "wide", "class": "grid gap-8", "view": [
+        {"el": "pageHeader", "eyebrow": "Careers", "lead": "Every role here is open right now. Read what the work is really like, then apply in a few minutes.", "children": [
+          {"el": "p", "class": "@chip", "children": [{"el": "stat", "source": {"entity": "Job", "public": true}}, " open roles"]}
+        ]},
+        {"el": "tabs", "param": "show", "tabs": [
+          {"id": "all", "label": "All roles", "icon": "Briefcase", "count": {"entity": "Job", "public": true}, "children": [
+            {"el": "each", "source": {"entity": "Job", "public": true, "sort": "publishedAt:desc", "limit": 60}, "as": "j", "class": "@grid2", "children": [{"el": "use", "view": "jobCard", "with": {"j": "$j"}}], "empty": [
+              {"el": "emptyState", "icon": "SearchX", "title": "No roles are open right now", "text": "We post new roles here first. Create an account and we'll keep your details ready.", "action": {"label": "Create an account", "to": "join"}}
+            ]}
+          ]},
+          {"id": "hybrid", "label": "Hybrid", "icon": "Shuffle", "count": {"entity": "Job", "public": true, "filter": {"where": {"workplace": "HYBRID"}}}, "children": [
+            {
+              "el": "each",
+              "source": {"entity": "Job", "public": true, "filter": {"where": {"workplace": "HYBRID"}}, "sort": "publishedAt:desc", "limit": 60},
+              "as": "j",
+              "class": "@grid2",
+              "children": [{"el": "use", "view": "jobCard", "with": {"j": "$j"}}],
+              "empty": [
+                {"el": "emptyState", "icon": "Shuffle", "title": "No hybrid roles open", "text": "Try the remote or on-site tabs, or browse by team.", "action": {"label": "Browse teams", "to": "teams"}}
+              ]
+            }
+          ]},
+          {"id": "remote", "label": "Remote", "icon": "Globe", "count": {"entity": "Job", "public": true, "filter": {"where": {"workplace": "REMOTE"}}}, "children": [
+            {
+              "el": "each",
+              "source": {"entity": "Job", "public": true, "filter": {"where": {"workplace": "REMOTE"}}, "sort": "publishedAt:desc", "limit": 60},
+              "as": "j",
+              "class": "@grid2",
+              "children": [{"el": "use", "view": "jobCard", "with": {"j": "$j"}}],
+              "empty": [
+                {"el": "emptyState", "icon": "Globe", "title": "No remote roles open right now", "text": "Remote roles go fast. Check back soon, or look at our hybrid roles.", "action": {"label": "Browse teams", "to": "teams"}}
+              ]
+            }
+          ]},
+          {"id": "onsite", "label": "On-site", "icon": "Building", "count": {"entity": "Job", "public": true, "filter": {"where": {"workplace": "ONSITE"}}}, "children": [
+            {
+              "el": "each",
+              "source": {"entity": "Job", "public": true, "filter": {"where": {"workplace": "ONSITE"}}, "sort": "publishedAt:desc", "limit": 60},
+              "as": "j",
+              "class": "@grid2",
+              "children": [{"el": "use", "view": "jobCard", "with": {"j": "$j"}}],
+              "empty": [
+                {"el": "emptyState", "icon": "Building", "title": "No on-site roles open", "text": "Most of our roles are hybrid — have a look there.", "action": {"label": "See our offices", "to": "locations"}}
+              ]
+            }
+          ]},
+          {"id": "early", "label": "Graduates", "icon": "GraduationCap", "count": {"entity": "Job", "public": true, "filter": {"where": {"seniority": "GRADUATE"}}}, "children": [
+            {
+              "el": "each",
+              "source": {"entity": "Job", "public": true, "filter": {"where": {"seniority": "GRADUATE"}}, "sort": "publishedAt:desc", "limit": 60},
+              "as": "j",
+              "class": "@grid2",
+              "children": [{"el": "use", "view": "jobCard", "with": {"j": "$j"}}],
+              "empty": [
+                {"el": "emptyState", "icon": "GraduationCap", "title": "No graduate roles open right now", "text": "Our graduate intake opens each spring and autumn.", "action": {"label": "How we hire", "to": "how-we-hire"}}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "@panel grid gap-4 md:grid-cols-[1fr_auto] md:items-center", "children": [
+          {"el": "div", "class": "grid gap-1", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Don't see your role?"},
+            {"el": "p", "class": "@muted", "text": "Teams open new roles every few weeks. Meet the teams and see who you'd work with."}
+          ]},
+          {"el": "a", "to": "teams", "class": "@btn", "text": "Meet the teams"}
+        ]}
+      ]},
+      {"id": "job", "surface": "site", "path": "/careers/[slug]", "title": "{$page.job.title}", "layout": "wide", "class": "grid gap-8", "load": {"job": {"entity": "Job", "by": {"slug": "$param.slug"}, "source": "public"}, "me": {"principal": "Candidate"}}, "view": [
+        {"el": "pageHeader", "back": {"to": "jobs", "label": "All open roles"}, "eyebrow": "{$page.job.department} · {$page.job.location}", "title": "{$page.job.title}", "lead": "{$page.job.summary}", "children": [
+          {"el": "countdown", "when": {"$page.job.closingDate": {"isNull": false}}, "to": "$page.job.closingDate", "prefix": "Closes in", "variant": "pill", "warnBelow": 4320, "doneText": "Applications have closed"}
+        ]},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[minmax(0,1fr)_380px]", "children": [
+          {"el": "article", "class": "grid content-start gap-6", "children": [
+            {"el": "section", "class": "@panel grid gap-3", "children": [
+              {"el": "h2", "class": "@panelTitle", "text": "About the role"},
+              {"el": "p", "class": "@prose", "text": "{$page.job.description}"}
+            ]},
+            {"el": "section", "class": "@panel grid gap-3", "when": {"$page.job.responsibilities": {"isNull": false}}, "children": [
+              {"el": "h2", "class": "@panelTitle", "text": "What you'll do"},
+              {"el": "p", "class": "@prose", "text": "{$page.job.responsibilities}"}
+            ]},
+            {"el": "section", "class": "@panel grid gap-3", "when": {"$page.job.requirements": {"isNull": false}}, "children": [
+              {"el": "h2", "class": "@panelTitle", "text": "What you'll bring"},
+              {"el": "p", "class": "@prose", "text": "{$page.job.requirements}"}
+            ]},
+            {"el": "section", "class": "@panel grid gap-4", "children": [
+              {"el": "h2", "class": "@panelTitle", "text": "What happens after you apply"},
+              {"el": "steps", "variant": "vertical", "current": 1, "items": [
+                {"label": "We read every application within five working days"},
+                {"label": "A 30-minute call with the hiring manager"},
+                {"label": "A skills conversation — no take-home marathons"},
+                {"label": "Meet the team, then a decision within a week"}
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "class": "grid content-start gap-4 lg:sticky lg:top-24", "children": [
+            {"el": "section", "class": "@panel grid gap-4", "children": [
+              {"el": "facts", "record": "$page.job", "fields": ["location", "workplace", "employmentType", "seniority", "closingDate"]},
+              {
+                "el": "p",
+                "class": "text-sm font-semibold",
+                "when": {"all": [
+                  {"$page.job.salaryMinCents": {"isNull": false}},
+                  {"$page.job.salaryMaxCents": {"isNull": false}}
+                ]},
+                "text": "{money:$page.job.salaryMinCents} – {money:$page.job.salaryMaxCents} a year"
+              },
+              {"el": "toggle", "roles": "CANDIDATE", "entity": "SavedJob", "field": "job", "target": "$page.job", "variant": "pill", "label": "Save this role", "labelOn": "Saved", "undo": true}
+            ]},
+            {"el": "section", "class": "@panel grid gap-4", "when": "signedOut", "children": [
+              {"el": "h2", "class": "@panelTitle", "text": "Ready to apply?"},
+              {"el": "p", "class": "@muted", "text": "Sign in or create a free account to apply. You'll be able to follow every step from your account."},
+              {"el": "a", "to": {"page": "login", "next": true}, "class": "@btnPrimary", "text": "Sign in to apply"},
+              {"el": "a", "to": "join", "class": "@btn", "text": "Create an account"}
+            ]},
+            {"el": "section", "class": "@panel grid gap-4", "roles": "CANDIDATE", "children": [
+              {"el": "h2", "class": "@panelTitle", "text": "Apply for this role"},
+              {
+                "el": "each",
+                "roles": "CANDIDATE",
+                "source": {"entity": "Application", "filter": {"where": {"job": "$page.job.id"}}, "limit": 1},
+                "as": "a",
+                "class": "grid gap-3",
+                "children": [
+                  {"el": "div", "children": [{"el": "status", "value": "$a.state", "audience": "customer"}]},
+                  {"el": "p", "class": "@muted", "text": "You applied on {date:$a.submittedAt} — reference {$a.ref}."},
+                  {"el": "a", "to": {"page": "my-application", "params": {"id": "$a.id"}}, "class": "@btn", "text": "Track your application"}
+                ],
+                "empty": [
+                  {
+                    "el": "form",
+                    "action": {"procedure": "apply", "record": "$page.job"},
+                    "fields": [
+                      {"name": "resumeUrl", "hint": "A link to your CV — Google Drive, Dropbox, LinkedIn or your own site.", "placeholder": "https://"},
+                      {"name": "phone", "placeholder": "+44 7700 900000"},
+                      {"name": "source"},
+                      {"name": "coverLetter", "rows": 6, "hint": "Optional. A few lines on why this role — we read every one."}
+                    ],
+                    "initial": {"resumeUrl": "$page.me.resumeUrl", "phone": "$page.me.phone"},
+                    "submit": "Send application",
+                    "onDone": {"to": "my-applications"}
+                  }
+                ]
+              }
+            ]},
+            {"el": "section", "class": "@panel grid gap-3", "roles": "ADMIN", "children": [
+              {"el": "p", "class": "@muted", "text": "You're signed in as the hiring team. Candidates apply here."},
+              {"el": "a", "to": "admin-jobs", "class": "@btn", "text": "Manage jobs"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "teams", "surface": "site", "path": "/careers/teams", "title": "Teams", "layout": "wide", "class": "grid gap-8", "view": [
+        {"el": "pageHeader", "eyebrow": "Teams", "lead": "Seven teams, each small enough that everyone knows what everyone else is doing."},
+        {
+          "el": "each",
+          "source": {"entity": "Department", "public": true, "sort": "sortOrder:asc", "limit": 20},
+          "as": "d",
+          "class": "@grid3",
+          "children": [
+            {"el": "card", "image": "$d.imageUrl", "title": "{$d.name}", "subtitle": "{$d.summary}", "meta": "Led by {$d.headName}", "ratio": "landscape", "to": {"page": "department", "params": {"slug": "$d.slug"}}}
+          ],
+          "empty": [
+            {"el": "emptyState", "icon": "Building2", "title": "Teams are on their way", "text": "We're writing up each team. In the meantime, every open role is listed.", "action": {"label": "See open roles", "to": "jobs"}}
+          ]
+        }
+      ]},
+      {"id": "department", "surface": "site", "path": "/careers/teams/[slug]", "title": "{$page.dept.name}", "layout": "wide", "class": "grid gap-8", "load": {"dept": {"entity": "Department", "by": {"slug": "$param.slug"}, "source": "public"}}, "view": [
+        {"el": "pageHeader", "back": {"to": "teams", "label": "All teams"}, "eyebrow": "Team", "title": "{$page.dept.name}", "lead": "{$page.dept.summary}"},
+        {"el": "div", "class": "grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]", "children": [
+          {"el": "section", "class": "@panel grid gap-3", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "What the team does"},
+            {"el": "p", "class": "@prose", "text": "{$page.dept.description}"}
+          ]},
+          {"el": "section", "class": "@panel grid content-start gap-4", "when": {"$page.dept.headName": {"isNull": false}}, "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "You'd work with"},
+            {"el": "div", "class": "flex items-center gap-3", "children": [
+              {"el": "avatar", "name": "{$page.dept.headName}", "size": "lg"},
+              {"el": "div", "children": [
+                {"el": "p", "class": "font-semibold", "text": "{$page.dept.headName}"},
+                {"el": "p", "class": "@muted", "text": "{$page.dept.headTitle}"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "grid gap-4", "children": [
+          {"el": "h2", "class": "@h2 text-2xl md:text-3xl", "text": "Open roles in {$page.dept.name}"},
+          {
+            "el": "each",
+            "source": {"entity": "Job", "public": true, "filter": {"where": {"department": "$page.dept.id"}}, "sort": "publishedAt:desc", "limit": 40},
+            "as": "j",
+            "class": "@grid2",
+            "children": [{"el": "use", "view": "jobCard", "with": {"j": "$j"}}],
+            "empty": [
+              {"el": "emptyState", "icon": "Briefcase", "title": "No open roles in this team right now", "text": "Have a look at what other teams are hiring for.", "action": {"label": "All open roles", "to": "jobs"}}
+            ]
+          }
+        ]},
+        {
+          "el": "each",
+          "source": {"entity": "Story", "public": true, "filter": {"where": {"department": "$page.dept.id"}}, "sort": "sortOrder:asc", "limit": 4},
+          "as": "s",
+          "class": "@grid2",
+          "children": [
+            {"el": "figure", "class": "@quote", "children": [
+              {"el": "blockquote", "class": "text-base leading-7", "text": "“{$s.quote}”"},
+              {"el": "figcaption", "class": "flex items-center gap-3", "children": [
+                {"el": "avatar", "name": "{$s.name}", "src": "$s.photoUrl"},
+                {"el": "div", "children": [
+                  {"el": "p", "class": "text-sm font-semibold", "text": "{$s.name}"},
+                  {"el": "p", "class": "@tiny", "text": "{$s.role}"}
+                ]}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "locations", "surface": "site", "path": "/careers/locations", "title": "Where we work", "layout": "wide", "class": "grid gap-8", "view": [
+        {"el": "pageHeader", "eyebrow": "Locations", "lead": "Four offices and a remote hub. Most teams meet in person two days a week; some never need to."},
+        {
+          "el": "each",
+          "source": {"entity": "Location", "public": true, "sort": "sortOrder:asc", "limit": 20},
+          "as": "l",
+          "class": "@grid3",
+          "children": [
+            {"el": "card", "variant": "overlay", "image": "$l.imageUrl", "title": "{$l.name}", "subtitle": "{$l.city}, {$l.country}", "meta": "{$l.kind}", "ratio": "portrait", "children": [{"el": "p", "class": "text-sm", "text": "{$l.summary}"}]}
+          ],
+          "empty": [
+            {"el": "emptyState", "icon": "MapPin", "title": "Offices coming soon", "text": "We're adding our offices here. Every role lists where it's based.", "action": {"label": "See open roles", "to": "jobs"}}
+          ]
+        }
+      ]},
+      {"id": "life", "surface": "site", "path": "/life", "title": "Life here", "layout": "wide", "class": "grid gap-10", "view": [
+        {"el": "pageHeader", "eyebrow": "Life here", "lead": "What it's actually like to work here, from the people who do."},
+        {"el": "img", "src": "unsplash:1521737604893-d14cc237f11d", "alt": "The team celebrating a launch together", "width": 1400, "class": "aspect-[21/9] w-full rounded-3xl object-cover"},
+        {
+          "el": "each",
+          "source": {"entity": "Story", "public": true, "sort": "sortOrder:asc", "limit": 12},
+          "as": "s",
+          "class": "@grid3",
+          "children": [
+            {"el": "figure", "class": "@quote", "children": [
+              {"el": "blockquote", "class": "text-base leading-7", "text": "“{$s.quote}”"},
+              {"el": "figcaption", "class": "flex items-center gap-3", "children": [
+                {"el": "avatar", "name": "{$s.name}", "src": "$s.photoUrl"},
+                {"el": "div", "children": [
+                  {"el": "p", "class": "text-sm font-semibold", "text": "{$s.name}"},
+                  {"el": "p", "class": "@tiny", "text": "{$s.role} · {$s.department}"}
+                ]}
+              ]}
+            ]}
+          ],
+          "empty": [
+            {"el": "emptyState", "icon": "Quote", "title": "Stories coming soon", "text": "We're collecting stories from the team."}
+          ]
+        },
+        {"el": "section", "class": "grid gap-6", "children": [
+          {"el": "div", "class": "grid gap-3", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Benefits"},
+            {"el": "h2", "class": "@h2", "text": "Looked after, wherever you sit"}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Benefit", "public": true, "filter": {"where": {"kind": "BENEFIT"}}, "sort": "sortOrder:asc", "limit": 20},
+            "as": "b",
+            "class": "@grid3",
+            "children": [
+              {"el": "div", "class": "@panel flex gap-4", "children": [
+                {"el": "div", "class": "@iconTile", "children": [{"el": "icon", "icon": "ShieldCheck", "class": "size-5"}]},
+                {"el": "div", "class": "grid gap-1", "children": [
+                  {"el": "h3", "class": "@panelTitle", "text": "{$b.title}"},
+                  {"el": "p", "class": "@muted", "text": "{$b.text}"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "grid gap-6", "children": [
+          {"el": "div", "class": "grid gap-3", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Perks"},
+            {"el": "h2", "class": "@h2", "text": "The small things"}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Benefit", "public": true, "filter": {"where": {"kind": "PERK"}}, "sort": "sortOrder:asc", "limit": 20},
+            "as": "b",
+            "class": "grid gap-4 sm:grid-cols-2 lg:grid-cols-4",
+            "children": [
+              {"el": "div", "class": "@panel grid gap-2", "children": [
+                {"el": "icon", "icon": "Gift", "class": "size-5 text-primary"},
+                {"el": "h3", "class": "@panelTitle", "text": "{$b.title}"},
+                {"el": "p", "class": "@muted", "text": "{$b.text}"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "how-we-hire", "surface": "site", "path": "/how-we-hire", "title": "How we hire", "layout": "wide", "class": "grid gap-10", "view": [
+        {"el": "pageHeader", "eyebrow": "Hiring", "lead": "Four steps, about three weeks, and you'll always know where you stand.", "actions": [{"label": "See open roles", "to": "jobs", "icon": "ArrowRight"}]},
+        {"el": "div", "class": "grid gap-6 md:grid-cols-2 lg:grid-cols-4", "children": [
+          {"el": "div", "class": "@panel grid content-start gap-3", "children": [
+            {"el": "div", "class": "@iconTile", "children": [{"el": "icon", "icon": "Send", "class": "size-5"}]},
+            {"el": "h3", "class": "@panelTitle", "text": "1. You apply"},
+            {"el": "p", "class": "@muted", "text": "A CV link and, if you like, a few lines on why. A real person reads it within five working days."}
+          ]},
+          {"el": "div", "class": "@panel grid content-start gap-3", "children": [
+            {"el": "div", "class": "@iconTile", "children": [{"el": "icon", "icon": "Phone", "class": "size-5"}]},
+            {"el": "h3", "class": "@panelTitle", "text": "2. A first call"},
+            {"el": "p", "class": "@muted", "text": "Thirty minutes with the hiring manager about the role, the team and what you want next."}
+          ]},
+          {"el": "div", "class": "@panel grid content-start gap-3", "children": [
+            {"el": "div", "class": "@iconTile", "children": [{"el": "icon", "icon": "Lightbulb", "class": "size-5"}]},
+            {"el": "h3", "class": "@panelTitle", "text": "3. Show us how you work"},
+            {"el": "p", "class": "@muted", "text": "A focused conversation about real work. No unpaid take-home projects, ever."}
+          ]},
+          {"el": "div", "class": "@panel grid content-start gap-3", "children": [
+            {"el": "div", "class": "@iconTile", "children": [{"el": "icon", "icon": "Handshake", "class": "size-5"}]},
+            {"el": "h3", "class": "@panelTitle", "text": "4. Meet the team"},
+            {"el": "p", "class": "@muted", "text": "Meet the people you'd work with. We decide within a week and tell you why either way."}
+          ]}
+        ]},
+        {"el": "section", "class": "grid gap-6 lg:grid-cols-[1fr_1.4fr]", "children": [
+          {"el": "div", "class": "grid content-start gap-3", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Questions"},
+            {"el": "h2", "class": "@h2", "text": "What candidates ask us"},
+            {"el": "p", "class": "@lead", "text": "Still curious? Apply anyway — you can ask the hiring manager anything on the first call."}
+          ]},
+          {"el": "accordion", "variant": "separated", "defaultOpen": 0, "items": [
+            {"title": "Can I apply for more than one role?", "children": [
+              "Yes. You can apply once for each role, and each application is tracked separately in your account."
+            ]},
+            {"title": "How will I know where my application is?", "children": [
+              "Every application has a page in your account showing its stage. You'll also get a notification whenever it moves."
+            ]},
+            {"title": "Do you sponsor visas?", "children": [
+              "For our London, Lisbon and Berlin offices, yes, for most mid-level and senior roles. Each role says if it can't."
+            ]},
+            {"title": "What if I'm not successful?", "children": [
+              "We always tell you, with a short reason. You're welcome to apply for other roles straight away."
+            ]},
+            {"title": "Can I withdraw an application?", "children": ["Any time before a decision, from the application's page in your account."]}
+          ]}
+        ]}
+      ]},
+      {"id": "about", "surface": "site", "path": "/about", "title": "About us", "layout": "wide", "class": "grid gap-10", "view": [
+        {"el": "pageHeader", "eyebrow": "About us", "lead": "Started in 2015 by two former couriers who were tired of planning routes on paper."},
+        {"el": "div", "class": "@grid2 lg:items-center", "children": [
+          {"el": "div", "class": "grid gap-4", "children": [
+            {"el": "h2", "class": "@h2", "text": "Software for the firms that do the last mile"},
+            {"el": "p", "class": "@lead", "text": "Big carriers have big IT departments. The independent delivery firms that move most of Europe's parcels don't. We build the routing, fleet and proof-of-delivery tools they run their day on — simple to start, fast to learn, and priced so a ten-van business can afford it."},
+            {"el": "p", "class": "@lead", "text": "Today 1,200 operators in nine countries move three million parcels a day on our platform. We're profitable, independent, and growing at a pace that lets us do things properly."}
+          ]},
+          {"el": "img", "src": "unsplash:1600880292203-757bb62b4baf", "alt": "A product review around the big table in Manchester", "width": 900, "class": "aspect-[4/3] w-full rounded-3xl object-cover"}
+        ]},
+        {"el": "div", "class": "grid gap-6 sm:grid-cols-2 lg:grid-cols-4", "children": [
+          {"el": "div", "class": "@panel grid gap-1", "children": [
+            {"el": "p", "class": "ds-display text-4xl text-primary", "text": "2015"},
+            {"el": "p", "class": "@muted", "text": "Founded in Manchester"}
+          ]},
+          {"el": "div", "class": "@panel grid gap-1", "children": [
+            {"el": "p", "class": "ds-display text-4xl text-primary", "text": "1,200"},
+            {"el": "p", "class": "@muted", "text": "Delivery firms on the platform"}
+          ]},
+          {"el": "div", "class": "@panel grid gap-1", "children": [
+            {"el": "p", "class": "ds-display text-4xl text-primary", "text": "3m"},
+            {"el": "p", "class": "@muted", "text": "Parcels routed every day"}
+          ]},
+          {"el": "div", "class": "@panel grid gap-1", "children": [
+            {"el": "p", "class": "ds-display text-4xl text-primary", "text": "9"},
+            {"el": "p", "class": "@muted", "text": "Countries we serve"}
+          ]}
+        ]},
+        {"el": "section", "class": "grid gap-6", "children": [
+          {"el": "div", "class": "grid gap-3", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Our values"},
+            {"el": "h2", "class": "@h2", "text": "How we work together"}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Benefit", "public": true, "filter": {"where": {"kind": "VALUE"}}, "sort": "sortOrder:asc", "limit": 8},
+            "as": "v",
+            "class": "@grid2",
+            "children": [
+              {"el": "div", "class": "@panel grid gap-2", "children": [
+                {"el": "h3", "class": "@panelTitle", "text": "{$v.title}"},
+                {"el": "p", "class": "@muted", "text": "{$v.text}"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {
+        "id": "login",
+        "surface": "site",
+        "path": "/login",
+        "title": "Sign in",
+        "layout": "auth",
+        "aside": {"style": "cover", "side": "left", "image": "unsplash:1497366811353-6870744d04b2", "heading": "Welcome back.", "text": "Sign in to follow your applications, see interview times and pick up where you left off.", "highlights": [
+          {"icon": "FileText", "title": "Every application in one place", "text": "With its stage, live"},
+          {"icon": "Bell", "title": "Told the moment it moves", "text": "No more inbox guessing"}
+        ]},
+        "content": [
+          {"type": "authForm", "mode": "signIn", "heading": "Sign in", "subheading": "Candidates and the hiring team use the same sign-in."}
+        ]
+      },
+      {
+        "id": "join",
+        "surface": "site",
+        "path": "/join",
+        "title": "Create an account",
+        "layout": "auth",
+        "aside": {"style": "cover", "side": "left", "image": "unsplash:1497215728101-856f4ea42174", "heading": "Your next role starts here.", "text": "One account to apply for any role, save the ones you like and follow each application from first read to offer.", "quote": {
+          "text": "I knew where I stood at every stage — that alone made me want to work here.",
+          "author": "Lucía Romero",
+          "role": "Product designer, joined 2024",
+          "rating": 5
+        }},
+        "content": [
+          {"type": "authForm", "mode": "register", "registration": "candidateSignup", "heading": "Create your account", "subheading": "It takes a minute. You can apply straight after."}
+        ]
+      },
+      {
+        "id": "my-applications",
+        "surface": "me",
+        "path": "/me",
+        "title": "My applications",
+        "load": {"me": {"principal": "Candidate"}},
+        "header": {"eyebrow": "Your search", "subtitle": "Every role you've applied for, and where it stands.", "actions": [{"label": "Browse open roles", "page": "jobs", "icon": "Search"}]},
+        "content": [
+          {"type": "welcome", "heading": "Hi {$page.me.firstName}", "text": "We'll notify you the moment any application moves.", "record": "me", "stats": [
+            {"label": "Applications", "icon": "FileText", "entity": "Application"},
+            {"label": "Interviewing", "icon": "CalendarClock", "entity": "Application", "filter": {"state": ["INTERVIEW"]}},
+            {"label": "Offers", "icon": "Award", "entity": "Application", "filter": {"state": ["OFFERED"]}},
+            {"label": "Interviews booked", "icon": "Video", "entity": "Interview", "filter": {"state": ["SCHEDULED"]}, "link": "my-interviews"}
+          ]},
+          {
+            "type": "table",
+            "entity": "Application",
+            "scope": "own",
+            "title": "Applications",
+            "columns": ["ref", "job", "submittedAt", "state"],
+            "tabs": [
+              {"label": "Active", "state": ["SUBMITTED", "IN_REVIEW", "INTERVIEW", "OFFERED"]},
+              {"label": "Closed", "state": ["HIRED", "REJECTED", "WITHDRAWN"]}
+            ],
+            "sort": "submittedAt:desc",
+            "pageSize": 20,
+            "rowLink": {"page": "my-application"},
+            "empty": "Nothing here yet. Browse open roles and apply in a few minutes — your applications will show up here."
+          }
+        ]
+      },
+      {"id": "my-application", "surface": "me", "path": "/me/applications/[id]", "title": "Application {$page.a.ref}", "load": {"a": {"entity": "Application", "by": {"id": "$param.id"}}}, "header": {"breadcrumbs": true, "subtitle": "Applied {date:$page.a.submittedAt}"}, "content": [
+        {"type": "progress", "record": "a", "workflow": "applicationFlow", "path": ["SUBMITTED", "IN_REVIEW", "INTERVIEW", "OFFERED", "HIRED"]},
+        {"type": "record", "record": "a", "audience": "customer", "span": 8, "header": {"title": "ref", "state": true, "facts": ["job", "submittedAt", "offerSalaryCents", "offerStartDate"]}, "sections": [
+          {"title": "What you sent", "icon": "FileText", "fields": ["resumeUrl", "phone", "source", "coverLetter"]},
+          {"title": "Outcome", "icon": "Flag", "fields": ["decidedAt", "rejectionReason", "withdrawalReason"]}
+        ]},
+        {"type": "workflowActions", "record": "a", "workflow": "applicationFlow", "audience": "customer", "span": 4, "title": "Your options", "description": "You can withdraw at any point before a decision."},
+        {"type": "related", "record": "a", "include": "interviews", "title": "Interviews", "columns": ["ref", "round", "format", "scheduledAt", "interviewer", "state"], "empty": "No interviews yet. When the team books one it appears here with the time and who you'll meet."},
+        {"type": "timeline", "record": "a", "workflow": "applicationFlow", "audience": "customer", "showNotes": true, "title": "History"}
+      ]},
+      {"id": "my-interviews", "surface": "me", "path": "/me/interviews", "title": "Interviews", "header": {"eyebrow": "Your search", "subtitle": "Times, formats and who you'll meet."}, "content": [
+        {
+          "type": "table",
+          "entity": "Interview",
+          "scope": "own",
+          "columns": ["ref", "job", "round", "format", "scheduledAt", "durationMinutes", "interviewer", "meetingDetails", "state"],
+          "tabs": [
+            {"label": "Upcoming", "state": ["SCHEDULED"]},
+            {"label": "Past", "state": ["COMPLETED", "CANCELLED", "NO_SHOW"]}
+          ],
+          "sort": "scheduledAt:asc",
+          "pageSize": 20,
+          "empty": "No interviews booked. When the hiring team schedules one, it shows here and you'll get a notification."
+        }
+      ]},
+      {
+        "id": "saved-jobs",
+        "surface": "me",
+        "path": "/me/saved",
+        "title": "Saved roles",
+        "header": {"eyebrow": "Your search", "subtitle": "Roles you've bookmarked to come back to.", "actions": [{"label": "Browse open roles", "page": "jobs", "icon": "Search"}]},
+        "content": [
+          {"type": "crud", "entity": "SavedJob", "scope": "own", "columns": ["job", "createdAt"], "sort": "createdAt:desc", "create": false, "edit": false, "remove": true}
+        ]
+      },
+      {"id": "profile", "surface": "me", "path": "/me/profile", "title": "Your profile", "layout": "narrow", "class": "grid gap-6", "load": {"me": {"principal": "Candidate"}}, "view": [
+        {"el": "pageHeader", "eyebrow": "Account", "lead": "The hiring team sees this alongside every application you send."},
+        {"el": "section", "class": "@panel grid gap-5", "children": [
+          {"el": "div", "class": "flex items-center gap-4", "children": [
+            {"el": "avatar", "name": "{$page.me.firstName} {$page.me.lastName}", "size": "lg"},
+            {"el": "div", "children": [
+              {"el": "p", "class": "text-lg font-semibold", "text": "{$page.me.firstName} {$page.me.lastName}"},
+              {"el": "p", "class": "@muted", "text": "{$page.me.email}"}
+            ]}
+          ]},
+          {"el": "facts", "record": "$page.me", "fields": ["headline", "city", "phone", "applicationCount"], "variant": "tiles"}
+        ]},
+        {"el": "section", "class": "@panel grid gap-4", "children": [
+          {"el": "h2", "class": "@panelTitle", "text": "Edit your details"},
+          {
+            "el": "form",
+            "action": {"procedure": "updateProfile"},
+            "columns": 2,
+            "fields": [
+              {"name": "headline", "placeholder": "Marketing graduate · content and social", "wide": true},
+              {"name": "city"},
+              {"name": "phone"},
+              {"name": "resumeUrl", "hint": "We'll fill this in for you when you apply.", "wide": true},
+              {"name": "linkedinUrl"},
+              {"name": "portfolioUrl"},
+              {"name": "about", "rows": 5, "wide": true}
+            ],
+            "initial": {"headline": "$page.me.headline", "city": "$page.me.city", "phone": "$page.me.phone", "resumeUrl": "$page.me.resumeUrl", "linkedinUrl": "$page.me.linkedinUrl", "portfolioUrl": "$page.me.portfolioUrl", "about": "$page.me.about"},
+            "submit": "Save profile"
+          }
+        ]}
+      ]},
+      {"id": "me-inbox", "surface": "me", "path": "/me/inbox", "title": "Inbox", "header": {"eyebrow": "Account", "subtitle": "Updates on your applications and interviews."}, "content": [
+        {"type": "notifications", "limit": 50}
+      ]},
+      {
+        "id": "admin-dashboard",
+        "surface": "admin",
+        "path": "/admin",
+        "title": "Hiring dashboard",
+        "header": {"eyebrow": "Hiring", "subtitle": "What needs you today across roles, applications and interviews.", "actions": [
+          {"label": "Post a job", "page": "admin-job-new", "icon": "Plus"},
+          {"label": "Board", "page": "admin-board", "icon": "SquareKanban", "variant": "outline"}
+        ]},
+        "content": [
+          {"type": "kpi", "title": "Applications (30 days)", "entity": "Application", "metric": "total", "period": "30d", "compare": true, "icon": "FileText", "link": "admin-applications", "span": 3},
+          {"type": "kpi", "title": "Waiting for review", "entity": "Application", "metric": "by.state.SUBMITTED", "icon": "Inbox", "tone": "warning", "link": "admin-board", "span": 3},
+          {"type": "kpi", "title": "In interview", "entity": "Application", "metric": "by.state.INTERVIEW", "icon": "CalendarClock", "span": 3},
+          {"type": "kpi", "title": "Open roles", "entity": "Job", "metric": "by.state.OPEN", "icon": "Briefcase", "link": "admin-jobs", "span": 3},
+          {"type": "chart", "title": "Applications by stage", "entity": "Application", "metric": "by.state", "kind": "bar", "span": 6},
+          {"type": "queue", "title": "New applications", "entity": "Application", "filter": {"state": ["SUBMITTED"]}, "titleField": "candidate", "fields": ["job", "submittedAt"], "actions": ["startReview"], "rowLink": {"page": "admin-application"}, "limit": 8, "empty": "You're all caught up — no new applications to read.", "span": 6},
+          {"type": "table", "title": "Open roles and their applications", "entity": "Job", "filter": {"state": ["OPEN"]}, "columns": ["title", "department", "applicationCount", "closingDate"], "sort": "closingDate:asc", "pageSize": 8, "rowLink": {"page": "admin-job"}, "empty": "No roles are open. Post one to start hiring.", "span": 6},
+          {"type": "table", "title": "Upcoming interviews", "entity": "Interview", "filter": {"state": ["SCHEDULED"]}, "columns": ["scheduledAt", "candidate", "job", "round"], "sort": "scheduledAt:asc", "pageSize": 8, "rowLink": {"page": "admin-interview"}, "empty": "No interviews booked.", "span": 6}
+        ]
+      },
+      {"id": "admin-reports", "surface": "admin", "path": "/admin/reports", "title": "Reports", "header": {"eyebrow": "Insights", "subtitle": "Where applications come from and where they end up."}, "content": [
+        {"type": "kpi", "title": "Applications, all time", "entity": "Application", "metric": "total", "period": "all", "icon": "FileText", "span": 3},
+        {"type": "kpi", "title": "Hired", "entity": "Application", "metric": "by.state.HIRED", "icon": "UserCheck", "tone": "success", "span": 3},
+        {"type": "kpi", "title": "Offers out", "entity": "Application", "metric": "by.state.OFFERED", "icon": "Award", "span": 3},
+        {"type": "kpi", "title": "Interviews this month", "entity": "Interview", "metric": "total", "period": "30d", "compare": true, "icon": "CalendarClock", "span": 3},
+        {"type": "chart", "title": "Applications by stage", "entity": "Application", "metric": "by.state", "kind": "bar", "span": 6},
+        {"type": "stats", "title": "Pipeline counts", "workflow": "applicationFlow", "span": 6},
+        {"type": "chart", "title": "Where candidates found us", "entity": "Application", "metric": "by.source", "kind": "donut", "span": 4},
+        {"type": "chart", "title": "Open roles by workplace", "entity": "Job", "metric": "by.workplace", "kind": "donut", "filter": {"state": ["OPEN"]}, "span": 4},
+        {"type": "chart", "title": "Interviews by round", "entity": "Interview", "metric": "by.round", "kind": "bar", "span": 4},
+        {
+          "type": "table",
+          "title": "Open jobs with application counts",
+          "entity": "Job",
+          "filter": {"state": ["OPEN"]},
+          "columns": ["title", "department", "location", "applicationCount", "hiredCount", "closingDate"],
+          "sort": "applicationCount:desc",
+          "pageSize": 25,
+          "rowLink": {"page": "admin-job"},
+          "empty": "No open roles right now."
+        }
+      ]},
+      {
+        "id": "admin-jobs",
+        "surface": "admin",
+        "path": "/admin/jobs",
+        "title": "Manage jobs",
+        "header": {"eyebrow": "Roles", "subtitle": "Draft, publish, pause and close roles on the careers site.", "actions": [{"label": "Post a job", "page": "admin-job-new", "icon": "Plus"}]},
+        "content": [
+          {
+            "type": "crud",
+            "entity": "Job",
+            "columns": ["title", "department", "location", "workplace", "applicationCount", "closingDate", "state"],
+            "tabs": [
+              {"label": "Open", "state": ["OPEN"]},
+              {"label": "Drafts", "state": ["DRAFT"]},
+              {"label": "Paused", "state": ["PAUSED"]},
+              {"label": "Closed", "state": ["CLOSED"]},
+              {"label": "Filled", "state": ["FILLED"]}
+            ],
+            "search": true,
+            "facets": ["department", "workplace", "employmentType"],
+            "sort": "updatedAt:desc",
+            "create": true,
+            "edit": true,
+            "remove": true,
+            "rowLink": {"page": "admin-job"},
+            "rowActions": {"transitions": true},
+            "description": "New roles start as drafts. Publish one to put it on the careers site."
+          }
+        ]
+      },
+      {"id": "admin-job-new", "surface": "admin", "path": "/admin/jobs/new", "title": "Post a job", "header": {"eyebrow": "Roles", "subtitle": "New roles start as drafts. Publish when the copy is ready."}, "content": [
+        {
+          "type": "form",
+          "entity": "Job",
+          "mode": "create",
+          "fields": ["title", "slug", "department", "location", "employmentType", "workplace", "seniority", "summary", "description", "responsibilities", "requirements", "salaryMinCents", "salaryMaxCents", "openings", "closingDate", "hiringManager", "featured"],
+          "onSuccess": {"page": "admin-jobs", "toast": "Draft saved. Publish it when it's ready."}
+        }
+      ]},
+      {"id": "admin-job", "surface": "admin", "path": "/admin/jobs/[id]", "title": "{$page.j.title}", "load": {"j": {"entity": "Job", "by": {"id": "$param.id"}}}, "header": {"breadcrumbs": true, "subtitle": "{$page.j.department} · {$page.j.location}"}, "content": [
+        {"type": "record", "record": "j", "edit": true, "span": 8, "header": {"title": "title", "state": true, "facts": ["applicationCount", "hiredCount", "openings", "closingDate"]}, "sections": [
+          {"title": "The role", "icon": "Briefcase", "fields": [
+            "department",
+            "location",
+            "employmentType",
+            "workplace",
+            "seniority",
+            "hiringManager",
+            "salaryMinCents",
+            "salaryMaxCents",
+            "featured",
+            "publishedAt"
+          ]},
+          {"title": "Careers site copy", "icon": "FileText", "fields": ["slug", "summary", "description", "responsibilities", "requirements"]}
+        ]},
+        {"type": "workflowActions", "record": "j", "workflow": "jobPosting", "span": 4, "title": "Posting"},
+        {"type": "related", "record": "j", "include": "applications", "title": "Applications", "columns": ["ref", "candidate", "source", "submittedAt", "state"], "rowLink": {"page": "admin-application"}, "rowActions": {"transitions": true}, "empty": "No applications yet. Once the role is open, they arrive here."},
+        {"type": "timeline", "record": "j", "workflow": "jobPosting", "showNotes": true, "title": "Posting history"}
+      ]},
+      {
+        "id": "admin-applications",
+        "surface": "admin",
+        "path": "/admin/applications",
+        "title": "Applications",
+        "header": {"eyebrow": "Hiring", "subtitle": "Every application, by stage.", "actions": [
+          {"label": "Board view", "page": "admin-board", "icon": "SquareKanban", "variant": "outline"}
+        ]},
+        "content": [
+          {
+            "type": "table",
+            "entity": "Application",
+            "columns": ["ref", "candidate", "job", "source", "submittedAt", "state"],
+            "tabs": [
+              {"label": "New", "state": ["SUBMITTED"]},
+              {"label": "In review", "state": ["IN_REVIEW"]},
+              {"label": "Interview", "state": ["INTERVIEW"]},
+              {"label": "Offered", "state": ["OFFERED"]},
+              {"label": "Hired", "state": ["HIRED"]},
+              {"label": "Closed", "state": ["REJECTED", "WITHDRAWN"]}
+            ],
+            "search": true,
+            "facets": ["job", "source"],
+            "sort": "submittedAt:desc",
+            "pageSize": 25,
+            "rowLink": {"page": "admin-application"},
+            "rowActions": {"transitions": true},
+            "empty": "No applications in this stage."
+          }
+        ]
+      },
+      {"id": "admin-board", "surface": "admin", "path": "/admin/board", "title": "Applications board", "layout": "wide", "class": "grid gap-6", "view": [
+        {"el": "pageHeader", "eyebrow": "Hiring", "lead": "Live applications by stage. Open a card to schedule an interview, make an offer or reject.", "actions": [
+          {"label": "Table view", "to": "admin-applications", "icon": "Table", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "flex gap-4 overflow-x-auto pb-4", "children": [
+          {"el": "use", "view": "boardColumn", "with": {"state": "SUBMITTED", "label": "Submitted", "icon": "Send"}},
+          {"el": "use", "view": "boardColumn", "with": {"state": "IN_REVIEW", "label": "In review", "icon": "Eye"}},
+          {"el": "use", "view": "boardColumn", "with": {"state": "INTERVIEW", "label": "Interview", "icon": "CalendarClock"}},
+          {"el": "use", "view": "boardColumn", "with": {"state": "OFFERED", "label": "Offered", "icon": "Award"}},
+          {"el": "use", "view": "boardColumn", "with": {"state": "HIRED", "label": "Hired", "icon": "PartyPopper"}},
+          {"el": "use", "view": "boardColumn", "with": {"state": "REJECTED", "label": "Rejected", "icon": "CircleX"}}
+        ]}
+      ]},
+      {
+        "id": "admin-application",
+        "surface": "admin",
+        "path": "/admin/applications/[id]",
+        "title": "Application {$page.a.ref}",
+        "load": {"a": {"entity": "Application", "by": {"id": "$param.id"}}},
+        "header": {"breadcrumbs": true, "subtitle": "{$page.a.candidate} for {$page.a.job}", "actions": [
+          {"label": "Board", "page": "admin-board", "icon": "SquareKanban", "variant": "outline"}
+        ]},
+        "content": [
+          {"type": "progress", "record": "a", "workflow": "applicationFlow", "path": ["SUBMITTED", "IN_REVIEW", "INTERVIEW", "OFFERED", "HIRED"]},
+          {"type": "record", "record": "a", "edit": true, "span": 8, "header": {"title": "ref", "state": true, "facts": ["candidate", "job", "submittedAt", "source"]}, "sections": [
+            {"title": "Application", "icon": "FileText", "fields": ["resumeUrl", "phone", "coverLetter"]},
+            {"title": "Offer", "icon": "Award", "fields": ["offerSalaryCents", "offerStartDate"]},
+            {"title": "Outcome", "icon": "Flag", "fields": ["reviewStartedAt", "decidedAt", "rejectionReason", "withdrawalReason"]}
+          ]},
+          {"type": "workflowActions", "record": "a", "workflow": "applicationFlow", "procedures": ["addInterview", "addNote"], "span": 4, "title": "Next step"},
+          {"type": "related", "record": "a", "include": "interviews", "title": "Interviews", "columns": ["ref", "round", "format", "scheduledAt", "interviewer", "state"], "rowLink": {"page": "admin-interview"}, "rowActions": {"transitions": true}, "empty": "No interviews yet. Schedule one from Next step."},
+          {"type": "related", "record": "a", "entity": "ApplicationNote", "via": "application", "title": "Notes and scorecards", "columns": ["kind", "body", "score", "createdAt"], "empty": "No notes yet. Add phone-screen notes, references and scorecards here — candidates never see them."},
+          {"type": "timeline", "record": "a", "workflow": "applicationFlow", "showNotes": true, "title": "History"}
+        ]
+      },
+      {"id": "admin-interviews", "surface": "admin", "path": "/admin/interviews", "title": "Interviews", "header": {"eyebrow": "Hiring", "subtitle": "Every interview across every role."}, "content": [
+        {
+          "type": "table",
+          "entity": "Interview",
+          "columns": ["ref", "scheduledAt", "candidate", "job", "round", "format", "interviewer", "state"],
+          "tabs": [
+            {"label": "Upcoming", "state": ["SCHEDULED"]},
+            {"label": "Completed", "state": ["COMPLETED"]},
+            {"label": "Cancelled & no-shows", "state": ["CANCELLED", "NO_SHOW"]}
+          ],
+          "search": true,
+          "facets": ["round", "format"],
+          "sort": "scheduledAt:asc",
+          "pageSize": 25,
+          "rowLink": {"page": "admin-interview"},
+          "rowActions": {"transitions": true},
+          "empty": "No interviews here. Schedule one from an application in review."
+        }
+      ]},
+      {"id": "admin-interview", "surface": "admin", "path": "/admin/interviews/[id]", "title": "Interview {$page.i.ref}", "load": {"i": {"entity": "Interview", "by": {"id": "$param.id"}}}, "header": {"breadcrumbs": true, "subtitle": "{$page.i.candidate} · {$page.i.job}"}, "content": [
+        {"type": "record", "record": "i", "edit": true, "span": 8, "header": {"title": "ref", "state": true, "facts": ["candidate", "job", "scheduledAt", "round"]}, "sections": [
+          {"title": "Details", "icon": "CalendarClock", "fields": [
+            "application",
+            "format",
+            "durationMinutes",
+            "interviewer",
+            "meetingDetails",
+            "completedAt"
+          ]}
+        ]},
+        {"type": "workflowActions", "record": "i", "workflow": "interviewFlow", "procedures": ["reschedule"], "span": 4, "title": "Interview"},
+        {"type": "timeline", "record": "i", "workflow": "interviewFlow", "showNotes": true, "title": "History"}
+      ]},
+      {"id": "admin-candidates", "surface": "admin", "path": "/admin/candidates", "title": "Candidates", "header": {"eyebrow": "Hiring", "subtitle": "Everyone who has created an account."}, "content": [
+        {"type": "table", "entity": "Candidate", "columns": ["firstName", "lastName", "email", "headline", "city", "applicationCount"], "search": true, "sort": "createdAt:desc", "pageSize": 25, "rowLink": {"page": "admin-candidate"}, "empty": "No candidates yet. They appear here as soon as they sign up."}
+      ]},
+      {"id": "admin-candidate", "surface": "admin", "path": "/admin/candidates/[id]", "title": "{$page.c.firstName} {$page.c.lastName}", "load": {"c": {"entity": "Candidate", "by": {"id": "$param.id"}}}, "header": {"breadcrumbs": true, "subtitle": "{$page.c.headline}"}, "content": [
+        {"type": "record", "record": "c", "header": {"title": "email", "facts": ["city", "phone", "applicationCount"]}, "sections": [
+          {"title": "Profile", "icon": "UserRound", "fields": ["headline", "resumeUrl", "linkedinUrl", "portfolioUrl", "about"]}
+        ]},
+        {"type": "related", "record": "c", "include": "applications", "title": "Applications", "columns": ["ref", "job", "submittedAt", "state"], "rowLink": {"page": "admin-application"}, "empty": "No applications yet.", "span": 6},
+        {"type": "related", "record": "c", "include": "interviews", "title": "Interviews", "columns": ["ref", "job", "round", "scheduledAt", "state"], "rowLink": {"page": "admin-interview"}, "empty": "No interviews yet.", "span": 6}
+      ]},
+      {"id": "admin-departments", "surface": "admin", "path": "/admin/departments", "title": "Departments", "header": {"eyebrow": "Careers site", "subtitle": "The teams shown on the careers site, with their lead and description."}, "content": [
+        {"type": "crud", "entity": "Department", "columns": ["name", "summary", "headName", "sortOrder"], "search": true, "sort": "sortOrder:asc", "create": true, "edit": true, "remove": true, "description": "Every role belongs to a department. Add a team before posting its first role."}
+      ]},
+      {"id": "admin-locations", "surface": "admin", "path": "/admin/locations", "title": "Locations", "header": {"eyebrow": "Careers site", "subtitle": "Offices and hubs that roles can be based in."}, "content": [
+        {"type": "crud", "entity": "Location", "columns": ["name", "city", "country", "kind", "sortOrder"], "search": true, "facets": ["kind"], "sort": "sortOrder:asc", "create": true, "edit": true, "remove": true, "description": "Add an office or a remote hub; roles pick their location from this list."}
+      ]},
+      {"id": "admin-benefits", "surface": "admin", "path": "/admin/benefits", "title": "Benefits & values", "header": {"eyebrow": "Careers site", "subtitle": "Values, benefits and perks shown on the home, About and Life pages."}, "content": [
+        {"type": "crud", "entity": "Benefit", "columns": ["title", "kind", "text", "sortOrder"], "search": true, "facets": ["kind"], "sort": "sortOrder:asc", "create": true, "edit": true, "remove": true, "description": "Values show on Home and About; benefits and perks on Life here."}
+      ]},
+      {"id": "admin-stories", "surface": "admin", "path": "/admin/stories", "title": "Stories", "header": {"eyebrow": "Careers site", "subtitle": "Quotes from the team. Unpublished stories stay off the site."}, "content": [
+        {"type": "crud", "entity": "Story", "columns": ["photoUrl", "name", "role", "department", "published", "sortOrder"], "search": true, "facets": ["department"], "sort": "sortOrder:asc", "create": true, "edit": true, "remove": true, "description": "Ask a teammate for two sentences about why they stay. Untick Published to hide one."}
+      ]},
+      {"id": "admin-inbox", "surface": "admin", "path": "/admin/inbox", "title": "Inbox", "header": {"eyebrow": "Overview", "subtitle": "New applications, withdrawals and roles that closed."}, "content": [
+        {"type": "notifications", "limit": 50}
+      ]},
+      {"id": "admin-flows", "surface": "admin", "path": "/admin/how-it-works", "title": "How it works", "header": {"eyebrow": "System", "subtitle": "The hiring, posting and interview lifecycles, and the data behind them."}, "content": [
+        {"type": "diagram", "workflows": ["applicationFlow", "jobPosting", "interviewFlow"]},
+        {"type": "erd"}
+      ]}
+    ]
+  }
+}

@@ -1,0 +1,80 @@
+# STUDIO Builder
+
+Turns an approved Brief into a CodeCraft spec (`specs/<slug>/`) and generates the app, by running a Claude Agent SDK
+session (`claude-opus-5-5`) inside the repo under strict guards. The STUDIO API's worker spawns it; it never runs
+the app or the crawl itself (the worker does, then resumes it with feedback). Contract:
+`docs/superpowers/specs/2026-10-30-studio-design.md` §11.
+
+## Run
+
+```bash
+# cwd = the CodeCraftStarter root; ANTHROPIC_API_KEY in the environment
+bun studio/builder/src/builder.ts --job <id> --slug <slug> --brief <file.json> --web-port <n> --api-port <n>
+bun studio/builder/src/builder.ts ... --mode fix    --resume <sessionId> --feedback <crawl-output.txt>
+bun studio/builder/src/builder.ts ... --mode review --resume <sessionId> --feedback <screenshot-list.txt>
+bun studio/builder/src/builder.ts --dry-run --job dry --slug sample --brief /dev/null --web-port 5100 --api-port 5101
+```
+
+| Flag | Meaning |
+|---|---|
+| `--job` | The BuildJob id (used in the prompt and logs) |
+| `--slug` | The app slug: lowercase letters, digits, dashes. The agent writes only `specs/<slug>/` |
+| `--brief` | Path to the approved Brief JSON (studio-shared `briefSchema`); build mode only |
+| `--web-port`, `--api-port` | Written into the manifest's `app.dev`; the worker runs and crawls the app there |
+| `--mode` | `build` (default), `fix` (crawl failures in `--feedback`), `review` (screenshot paths in `--feedback`) |
+| `--resume` | The agent session id from an earlier run's `session` event (required for fix/review) |
+| `--max-turns`, `--max-cost` | Limits passed to the SDK (`maxTurns`, `maxBudgetUsd`); defaults 120 and 12 |
+| `--dry-run` | No model: exercises the guard against a table of commands and paths and the output parsers |
+
+## Output (stdout, one JSON object per line)
+
+Everything human goes to stderr. stdout carries studio-shared `JobEvent`s plus one extra type:
+
+| Event | When |
+|---|---|
+| `{type:"session", id}` | As soon as the SDK reports the session id — store it for `--resume` |
+| `phase` | `spec` (build start), `manifest` (first manifest/workflow/seed write), `check` (first app:check), `seed` (first app:create/gen), `review` (review mode) |
+| `file {path, kind, bytes}` | Every Write/Edit inside `specs/<slug>/`; `path` is relative to it; kind `doc`/`manifest`/`workflow`/`seed` |
+| `gate {gate:"check", ok, errors, warnings, detail?}` | After every `app:check` (and a failed check inside app:create/gen) |
+| `gate {gate:"seed", ok, detail}` | After every `app:create` / `app:gen` (scenarios and steps replayed, or the failing step) |
+| `note {text}` | The first sentence of the agent's replies, at most every 6 s |
+| `usage {turns, costUsd}` | After each agent turn (estimated from token usage), exact at the end |
+| `error {message, phase}` | When it stops without passing, crashes, or is stopped |
+
+The Builder never emits `done`: the worker does, after it starts the app and the crawls pass.
+
+## Exit codes
+
+- `0` — gates passed: the last `app:check` had 0 errors and the last `app:create` / `app:gen --seed` succeeded with no
+  spec edit after it.
+- `2` — gave up: turn or budget limit, or the agent stopped without passing (a Stop hook nudges it up to 3 times first),
+  or SIGTERM.
+- `1` — crash or bad invocation (missing flags, not in the repo root, no `ANTHROPIC_API_KEY`).
+
+## Guard (`src/guard.ts`)
+
+Every tool call goes through a PreToolUse hook (and `canUseTool` as a backstop); nothing is pre-approved.
+
+- **Tools:** Read, Write, Edit, Glob, Grep, Bash, TodoWrite. No web, no subagents. `settingSources: []`, so the repo's
+  CLAUDE.md and settings are not loaded; the Builder's instructions are `prompt/*.md`, appended to the Claude Code
+  system prompt.
+- **Write/Edit:** only paths that resolve (realpath) inside `specs/<slug>/`.
+- **Read:** only inside `specs/`, `docs/`, `tools/modctl/`, `studio/builder/prompt/`, `gen-projects/`, and never a `.env*`
+  file. Recursive searches (Grep, Glob, `grep -r`, `find`) inside `gen-projects/` must stay in a `src` folder.
+- **Bash:**
+  - **Generator:** `bun run app:fmt|app:check|app:create|app:gen <slug>`, with only `--check` (fmt), `--replace`
+    (create) and `--seed` (gen) as flags. `--reset-db` is never allowed.
+  - **Read-only:** `ls`, `cat`, `head`, `tail`, `grep`, `wc`, `sed -n` (print only), `find` (no `-exec`/`-delete`).
+  - **Composition:** `2>&1` and pipes into `head`/`tail`/`grep`/`wc`/`sed -n` are allowed. No `;`, `&&`, `||`, `&`,
+    redirection or subshells.
+
+## For the API worker
+
+- **Environment:** `ANTHROPIC_API_KEY` (from `studio/api/.env`) plus `PATH` with `bun`. The SDK runs its bundled Claude
+  Code; sessions are stored under `~/.claude/projects/` for `--resume`.
+- **Free the API port first.** `app:create` and `app:gen --seed` start their own API on the manifest's `apiPort` to
+  replay scenarios. Stop the app's preview before every Builder run, or the replay fails ("an API is already running
+  on :port").
+- **Crawls.** Set `EDGE_PLAYWRIGHT` to the path printed by `bun studio/builder/src/playwright-path.ts` (or import
+  `PLAYWRIGHT_ENTRY` from it); the crawl drives the system Chrome.
+- **Slugs.** Pass a slug that doesn't collide with a hand-made spec; the Builder will happily overwrite `specs/<slug>/`.

@@ -1,0 +1,15 @@
+// Base schema config. Models live in per-module files alongside this one
+// (e.g. auth.prisma) — Prisma merges every *.prisma in this folder.
+// STUDIO's own Prisma client is generated into src/generated/prisma (import it through src/prisma/client.ts),
+// so it never clashes with the workspace's shared @prisma/client.
+// The datasource url is supplied by prisma.config.ts (env DATABASE_URL).
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "mysql"
+}

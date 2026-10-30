@@ -1,0 +1,147 @@
+/**
+ * The STUDIO Interviewer as an Agent SDK run: one turn per answer, spawned by the API.
+ *
+ *   bun studio/builder/src/interviewer.ts --input <file.json>
+ *
+ * The input file is { brief, version, transcript: [{role, text}], answer }. The model gets two tools,
+ * update_brief and ask; this script applies patches to its own copy of the Brief (studio-shared) so
+ * the tool result can report coverage and lint, and prints NDJSON on stdout for the API to persist
+ * and relay:
+ *   {type:'brief.patch', path, value} · {type:'coverage', ...} · {type:'ask', question, dimension, suggestions}
+ *   {type:'usage', turns, costUsd} · {type:'error', message}
+ * Exit 0 when ask was called, 2 when the turn ended without a question, 1 on a crash or bad input.
+ * Auth follows STUDIO_CLAUDE_AUTH (src/auth.ts): by default the Claude subscription logged in here.
+ */
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createSdkMcpServer, query, tool, type Options } from '@anthropic-ai/claude-agent-sdk';
+import { z } from 'zod';
+import { DIMENSIONS, applyPatch, briefSchema, coverage, lint, type Brief, type DimensionKey } from 'studio-shared';
+import { authProblem, claudeEnv } from './auth.ts';
+import { supportedFonts } from './fonts.ts';
+
+const MODEL = 'claude-sonnet-5-5'; // fast chat turns: the user chose Sonnet 5.5 for speed
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const SYSTEM = readFileSync(path.join(HERE, '..', 'prompt', 'interviewer.md'), 'utf8').replace(/^<!--.*?-->\n/, '') +
+  `\n\n## Fonts\nThe generator supports only these typefaces; propose design.typeface.heading/body only from this list (use the key as written): ${supportedFonts(process.cwd()).join(', ')}.`;
+const DIMENSION_KEYS = DIMENSIONS.map((d) => d.key) as [DimensionKey, ...DimensionKey[]];
+
+const out = (e: Record<string, unknown>) => process.stdout.write(`${JSON.stringify(e)}\n`);
+const log = (m: string) => process.stderr.write(`[interviewer] ${m}\n`);
+
+const inputSchema = z.object({
+  brief: z.unknown(),
+  version: z.number(),
+  transcript: z.array(z.object({ role: z.string(), text: z.string() })),
+  answer: z.string(),
+});
+
+function context(brief: Brief, version: number, transcript: { role: string; text: string }[], answer: string) {
+  const cov = coverage(brief);
+  const items = lint(brief);
+  const dims = DIMENSIONS.map((d) => `${d.label} ${cov.byDimension[d.key]}%`).join(' · ');
+  return [
+    `<brief version="${version}">\n${JSON.stringify(brief)}\n</brief>`,
+    `<coverage total="${cov.total}%">${dims}. Weakest: ${cov.weakest ?? 'none'}.</coverage>`,
+    `<lint>${items.length ? items.map((i) => `${i.level}: ${i.section} — ${i.message}`).join('\n') : 'none'}</lint>`,
+    `<transcript>\n${transcript.map((m) => `${m.role === 'STUDIO' ? 'Studio' : 'Person'}: ${m.text}`).join('\n')}\n</transcript>`,
+    `<latest_answer>\n${answer}\n</latest_answer>`,
+    'Record what the latest answer tells you with update_brief, then call ask with the next question.',
+  ].join('\n\n');
+}
+
+async function main() {
+  const i = process.argv.indexOf('--input');
+  if (i === -1 || !process.argv[i + 1]) { log('usage: interviewer.ts --input <file.json>'); process.exit(1); }
+  const problem = authProblem();
+  if (problem) { out({ type: 'error', message: problem }); process.exit(1); }
+
+  const input = inputSchema.parse(JSON.parse(readFileSync(process.argv[i + 1], 'utf8')));
+  let brief = briefSchema.parse(input.brief);
+  let asked = false;
+
+  const updateBrief = tool(
+    'update_brief',
+    'Apply changes to the Brief. Each patch sets the value at a dot path ("-" appends to an array); value_json is the new value as JSON text. Returns the new coverage, the weakest dimension and any lint problems.',
+    { patches: z.array(z.object({ path: z.string().min(1), value_json: z.string() })) },
+    async ({ patches }) => {
+      const rejected: { path: string; reason: string }[] = [];
+      let applied = 0;
+      for (const p of patches) {
+        let value: unknown;
+        try { value = JSON.parse(p.value_json); } catch { rejected.push({ path: p.path, reason: 'value_json is not valid JSON' }); continue; }
+        try {
+          brief = applyPatch(brief, { path: p.path, value });
+          applied++;
+          out({ type: 'brief.patch', path: p.path, value });
+        } catch (e) {
+          const why = e instanceof z.ZodError ? e.issues.slice(0, 3).map((x) => `${x.path.join('.')}: ${x.message}`).join('; ') : (e as Error).message;
+          rejected.push({ path: p.path, reason: why.slice(0, 300) });
+        }
+      }
+      const cov = coverage(brief);
+      out({ type: 'coverage', ...cov });
+      const items = lint(brief);
+      const report = {
+        applied, rejected, coverage: cov.total, byDimension: cov.byDimension, weakest: cov.weakest,
+        blocking: items.filter((x) => x.level === 'blocking').map((x) => `${x.section}: ${x.message}`),
+        advisory: items.filter((x) => x.level === 'advisory').map((x) => `${x.section}: ${x.message}`).slice(0, 8),
+      };
+      return { content: [{ type: 'text', text: JSON.stringify(report) }], isError: applied === 0 && rejected.length > 0 };
+    },
+  );
+
+  const ask = tool(
+    'ask',
+    'Finish the turn: the one next question (≤ 2 sentences, plain words, no preamble), the dimension it is about, and 2–4 short ready-to-send answers.',
+    { question: z.string(), dimension: z.enum(DIMENSION_KEYS), suggestions: z.array(z.string()) },
+    async ({ question, dimension, suggestions }) => {
+      if (!asked && question.trim()) {
+        asked = true;
+        out({ type: 'ask', question: question.trim(), dimension, suggestions: suggestions.map((s) => s.trim()).filter(Boolean).slice(0, 4) });
+      }
+      return { content: [{ type: 'text', text: 'ok — the turn is over; stop here.' }] };
+    },
+  );
+
+  const abort = new AbortController();
+  for (const sig of ['SIGTERM', 'SIGINT'] as const) process.on(sig, () => abort.abort());
+
+  const options: Options = {
+    model: MODEL,
+    cwd: process.cwd(),
+    settingSources: [], // no CLAUDE.md, no project settings: the interviewer's rules are its own
+    systemPrompt: SYSTEM,
+    tools: [], // no built-in tools at all — only the two below
+    mcpServers: { studio: createSdkMcpServer({ name: 'studio', version: '1.0.0', tools: [updateBrief, ask] }) },
+    allowedTools: ['mcp__studio__update_brief', 'mcp__studio__ask'],
+    strictMcpConfig: true,
+    permissionMode: 'default',
+    thinking: { type: 'adaptive' },
+    effort: 'low',
+    maxTurns: 8,
+    abortController: abort,
+    env: claudeEnv(),
+  };
+
+  try {
+    for await (const m of query({ prompt: context(brief, input.version, input.transcript, input.answer), options })) {
+      if (m.type === 'result') {
+        out({ type: 'usage', turns: m.num_turns, costUsd: m.total_cost_usd });
+        if (m.subtype !== 'success' && !asked) out({ type: 'error', message: 'The interviewer stopped before asking the next question. Send your answer again.' });
+      }
+    }
+  } catch (e) {
+    if (abort.signal.aborted) process.exit(2);
+    const msg = (e as Error).message ?? String(e);
+    log(msg);
+    out({ type: 'error', message: /login|auth|credential|401|403/i.test(msg)
+      ? 'Claude Code isn’t signed in on this machine. Run `claude` in a terminal and /login with your Claude account, then try again.'
+      : 'The interview stopped unexpectedly. Send your answer again.' });
+    process.exit(1);
+  }
+  process.exit(asked ? 0 : 2);
+}
+
+main().catch((e) => { log((e as Error).stack ?? String(e)); out({ type: 'error', message: 'The interview stopped unexpectedly. Send your answer again.' }); process.exit(1); });

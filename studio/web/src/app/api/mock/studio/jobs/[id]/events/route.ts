@@ -1,0 +1,21 @@
+import { notFound, sleep, sse } from '../../../_lib';
+import { jobEvents } from '@/lib/mock/studio/store';
+
+type Ctx = { params: Promise<{ id: string }> };
+
+/** Replays the job's events from Last-Event-ID (or the start), then streams new ones as they happen. */
+export async function GET(req: Request, { params }: Ctx) {
+  const { id } = await params;
+  if (!jobEvents(id)) return notFound('No such build');
+  const from = Number(req.headers.get('last-event-id') ?? new URL(req.url).searchParams.get('after') ?? 0);
+  return sse(async (send, signal) => {
+    let sent = from;
+    for (;;) {
+      const cur = jobEvents(id)!;
+      for (const e of cur.events) if (e.seq > sent) { send(e, e.seq); sent = e.seq; }
+      const finished = cur.events.some((e) => e.type === 'done') || !!cur.job.cancelledAt;
+      if (finished || signal.aborted) return;
+      await sleep(400);
+    }
+  }, req.signal);
+}

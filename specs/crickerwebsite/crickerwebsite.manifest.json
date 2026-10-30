@@ -1,0 +1,183 @@
+{
+  "$schema": "../../tools/modctl/schema/app/manifest.v2.schema.json",
+  "version": 2,
+  "app": {"name": "crickerwebsite", "title": "Cricker Cricket Club", "description": "Club website for fixtures, results and member management", "currency": "GBP", "locale": "en-GB", "timezone": "Europe/London", "dev": {"webPort": 5104, "apiPort": 5105}},
+  "backend": {
+    "roles": [
+      {"name": "MEMBER", "label": "Member", "staff": false, "description": "Sees fixtures and sets availability"}
+    ],
+    "groups": {"ALL": "ADMIN|MEMBER"},
+    "scopes": [
+      {"role": "MEMBER", "principal": "Member", "userField": "user", "entities": [{"entity": "Availability", "via": "member"}]}
+    ],
+    "entities": [
+      {
+        "model": "Member",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "fullName": "string", "email": "string!unique", "phone": "string?", "membershipType": {"values": ["SENIOR", "JUNIOR", "SOCIAL"], "default": "SENIOR"}},
+        "system": ["user", "email"],
+        "api": {"list": "ADMIN", "detail": "ADMIN", "update": "ADMIN"},
+        "ui": {"list": ["fullName", "email", "phone", "membershipType", "state"], "form": ["fullName", "phone", "membershipType"], "search": ["fullName", "email"]}
+      },
+      {
+        "model": "Fixture",
+        "label": ["opponent"],
+        "fields": {"opponent": "string", "matchDate": "datetime", "venue": "string", "homeAway": {"values": ["HOME", "AWAY"], "default": "HOME"}, "result": "text?"},
+        "system": ["result"],
+        "api": {"list": "@ALL", "detail": "@ALL", "update": "ADMIN"},
+        "ui": {"list": ["opponent", "matchDate", "venue", "homeAway", "state"], "form": ["opponent", "matchDate", "venue", "homeAway"], "search": ["opponent", "venue"], "dateField": "matchDate"},
+        "detail": {"include": {"availabilities": ["member", "response", "note"]}}
+      },
+      {
+        "model": "Availability",
+        "label": ["response"],
+        "fields": {"member": {"relation": "Member", "onDelete": "Cascade", "inverse": "availabilities"}, "fixture": {"relation": "Fixture", "onDelete": "Cascade", "inverse": "availabilities"}, "response": {"values": ["AVAILABLE", "UNAVAILABLE", "MAYBE"], "default": "AVAILABLE"}, "note": "string?"},
+        "system": ["member", "fixture"],
+        "unique": [["member", "fixture"]],
+        "api": {"list": "@ALL", "detail": "@ALL", "update": "@ALL", "delete": "@ALL"},
+        "ui": {"list": ["member", "fixture", "response", "note"], "form": ["response", "note"]}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "nature", "font": "inter", "mode": "light", "radius": "lg"},
+    "brand": {"name": "Cricker Cricket Club", "tagline": "Fixtures, results and members", "logoIcon": "Trophy"},
+    "design": {
+      "colors": {"background": "#FAF6EA", "foreground": "#1B2A21", "card": "#FFFDF7", "muted": "#F0EAD6", "mutedForeground": "#5F6B60", "primary": "#2E7D4F", "primaryForeground": "#FFFFFF", "accent": "#2E7D4F", "border": "#E3DCC3", "dark": {
+        "background": "#101A14",
+        "foreground": "#EEF0E6",
+        "card": "#17231B",
+        "muted": "#1F2D24",
+        "mutedForeground": "#A3B1A5",
+        "primary": "#5FBF86",
+        "primaryForeground": "#0E1A12",
+        "accent": "#5FBF86",
+        "border": "#2A3A2F"
+      }},
+      "typography": {"heading": "libre-baskerville", "body": "inter", "headingWeight": 700, "headingTracking": "tight", "labels": "normal"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "soft"},
+      "spacing": "comfortable",
+      "console": {"nav": "sidebar", "sidebar": "dark"},
+      "elements": {"emptyState": {"variant": "dashed"}}
+    },
+    "auth": {"signInPage": "login", "registerPage": "register", "landing": {"ADMIN": "admin-dashboard", "MEMBER": "fixtures", "*": "fixtures"}, "demoAccounts": [
+      {"label": "Secretary · Helen", "email": "helen@cricker.club", "password": "cricket123", "icon": "ShieldCheck", "description": "Approves members, schedules fixtures, records results"},
+      {"label": "Player · Tom", "email": "tom@cricker.club", "password": "cricket123", "icon": "Trophy", "description": "Sees fixtures and sets availability"}
+    ]},
+    "surfaces": {"site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home"}, "app": {
+      "layout": "console",
+      "access": "ADMIN|MEMBER",
+      "basePath": "/app",
+      "home": "fixtures",
+      "menu": "app"
+    }},
+    "navbar": {"notifications": {"roles": "ADMIN|MEMBER", "page": "inbox"}, "account": {
+      "signedOut": [{"label": "Sign in", "page": "login"}, {"label": "Join the club", "page": "register"}],
+      "byRole": {
+        "ADMIN": [
+          {"label": "Dashboard", "page": "admin-dashboard", "icon": "LayoutDashboard"},
+          {"label": "Fixtures", "page": "fixtures", "icon": "CalendarDays"}
+        ],
+        "MEMBER": [
+          {"label": "Fixtures", "page": "fixtures", "icon": "CalendarDays"},
+          {"label": "My availability", "page": "my-availability", "icon": "CalendarCheck"}
+        ]
+      }
+    }},
+    "footer": {"note": "© Cricker Cricket Club", "about": "Fixtures, results and membership for the club."},
+    "menus": {"app": [
+      {"label": "Club", "items": [
+        {"label": "Dashboard", "page": "admin-dashboard", "icon": "LayoutDashboard", "roles": "ADMIN"},
+        {"label": "Fixtures", "page": "fixtures", "icon": "CalendarDays"},
+        {"label": "My availability", "page": "my-availability", "icon": "CalendarCheck", "roles": "MEMBER"},
+        {"label": "Members", "page": "members", "icon": "Users", "roles": "ADMIN", "badge": {"entity": "Member", "states": ["PENDING"]}},
+        {"label": "Inbox", "page": "inbox", "icon": "Bell", "badge": "unread"}
+      ]}
+    ]},
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Cricker Cricket Club", "layout": "full", "content": [
+        {"type": "hero", "variant": "centered", "icon": "Trophy", "eyebrow": "Est. on the village green", "heading": "Fixtures, results and the club in one place", "subheading": "Join Cricker Cricket Club, see who we play next and tell the captain when you are free.", "cta": {"label": "Join the club", "page": "register"}, "secondaryCta": {"label": "Member sign in", "page": "login"}},
+        {"type": "features", "style": "cards", "columns": 3, "items": [
+          {"icon": "CalendarDays", "title": "Fixtures", "text": "Every match, home and away, with the venue and start time."},
+          {"icon": "CalendarCheck", "title": "Availability", "text": "Reply in a tap so the captain can pick the side."},
+          {"icon": "Bell", "title": "Club news", "text": "Get told when a fixture is added or called off."}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/login", "title": "Sign in", "content": [{"type": "authForm", "mode": "signIn"}]},
+      {"id": "register", "surface": "site", "path": "/join", "title": "Join the club", "content": [
+        {"type": "authForm", "mode": "register", "registration": "memberSignup", "heading": "Apply for membership", "subheading": "The secretary approves new members, usually within a few days."}
+      ]},
+      {
+        "id": "admin-dashboard",
+        "surface": "app",
+        "path": "/app/dashboard",
+        "title": "Dashboard",
+        "roles": "ADMIN",
+        "layout": "wide",
+        "header": {"eyebrow": "Club secretary", "subtitle": "Upcoming fixtures and members waiting for approval", "actions": [{"label": "Schedule fixture", "page": "fixture-new", "icon": "Plus"}]},
+        "content": [
+          {"type": "kpi", "entity": "Fixture", "metric": "by.state.SCHEDULED", "title": "Upcoming fixtures", "icon": "CalendarDays", "roles": "ADMIN", "span": 3, "link": "fixtures"},
+          {"type": "kpi", "entity": "Member", "metric": "by.state.PENDING", "title": "Awaiting approval", "icon": "UserPlus", "tone": "warning", "roles": "ADMIN", "span": 3, "link": "members"},
+          {"type": "kpi", "entity": "Member", "metric": "by.state.ACTIVE", "title": "Active members", "icon": "Users", "roles": "ADMIN", "span": 3},
+          {"type": "kpi", "entity": "Fixture", "metric": "by.state.PLAYED", "title": "Matches played", "icon": "Trophy", "roles": "ADMIN", "span": 3},
+          {"type": "queue", "entity": "Member", "title": "Pending members", "filter": {"state": ["PENDING"]}, "titleField": "fullName", "fields": ["membershipType", "email"], "actions": true, "limit": 6, "roles": "ADMIN", "span": 6, "empty": "No one is waiting. New applications appear here."},
+          {"type": "queue", "entity": "Fixture", "title": "Next fixtures", "filter": {"state": ["SCHEDULED"]}, "titleField": "opponent", "fields": ["matchDate", "venue", "homeAway"], "actions": false, "rowLink": {"page": "fixture"}, "limit": 6, "roles": "ADMIN", "span": 6, "empty": "No fixtures scheduled. Add the next match."},
+          {"type": "chart", "entity": "Availability", "metric": "by.response", "kind": "donut", "title": "Availability replies", "roles": "ADMIN", "span": 6}
+        ]
+      },
+      {
+        "id": "fixtures",
+        "surface": "app",
+        "path": "/app/fixtures",
+        "title": "Fixtures",
+        "header": {"subtitle": "Upcoming matches and results", "actions": [{"label": "Schedule fixture", "page": "fixture-new", "icon": "Plus"}]},
+        "content": [
+          {"type": "table", "entity": "Fixture", "columns": ["opponent", "matchDate", "venue", "homeAway", "state", "result"], "search": true, "facets": ["homeAway"], "sort": "matchDate:asc", "pageSize": 20, "rowLink": {"page": "fixture"}, "rowActions": {"transitions": true}, "empty": "No fixtures match.", "tabs": [
+            {"label": "Upcoming", "state": ["SCHEDULED"]},
+            {"label": "Played", "state": ["PLAYED"]},
+            {"label": "Cancelled", "state": ["CANCELLED"]}
+          ]}
+        ]
+      },
+      {"id": "fixture-new", "surface": "app", "path": "/app/fixtures/new", "title": "Schedule a fixture", "roles": "ADMIN", "layout": "narrow", "content": [
+        {"type": "procedureForm", "procedure": "scheduleFixture", "submitLabel": "Schedule fixture", "roles": "ADMIN", "onSuccess": {"page": "fixtures", "toast": "Fixture scheduled"}}
+      ]},
+      {"id": "fixture", "surface": "app", "path": "/app/fixtures/[id]", "title": "{$page.f.opponent}", "load": {"f": {"entity": "Fixture", "by": {"id": "$param.id"}}}, "header": {"breadcrumbs": true, "subtitle": "{datetime:$page.f.matchDate} · {$page.f.venue}"}, "content": [
+        {
+          "type": "record",
+          "record": "f",
+          "header": {"title": "opponent", "state": true, "facts": ["matchDate", "venue", "homeAway", "result"]},
+          "span": 8
+        },
+        {"type": "workflowActions", "record": "f", "workflow": "fixtureLifecycle", "procedures": ["respond"], "span": 4},
+        {"type": "related", "record": "f", "entity": "Availability", "via": "fixture", "title": "Availability", "columns": ["member", "response", "note"], "empty": "No replies yet."},
+        {"type": "timeline", "record": "f", "workflow": "fixtureLifecycle", "showNotes": true, "roles": "ADMIN"}
+      ]},
+      {"id": "members", "surface": "app", "path": "/app/members", "title": "Members", "roles": "ADMIN", "header": {"subtitle": "Approve applications and keep the register tidy"}, "content": [
+        {"type": "crud", "entity": "Member", "columns": ["fullName", "email", "phone", "membershipType", "state"], "search": true, "facets": ["membershipType"], "sort": "createdAt:desc", "rowActions": {"transitions": true}, "edit": true, "roles": "ADMIN", "tabs": [
+          {"label": "Pending", "state": ["PENDING"]},
+          {"label": "Active", "state": ["ACTIVE"]},
+          {"label": "Lapsed", "state": ["LAPSED"]}
+        ]}
+      ]},
+      {"id": "my-availability", "surface": "app", "path": "/app/availability", "title": "My availability", "roles": "MEMBER", "header": {"subtitle": "Tell the captain when you can play"}, "content": [
+        {"type": "table", "entity": "Fixture", "title": "Fixtures waiting for your reply", "filter": {"state": ["SCHEDULED"]}, "columns": ["opponent", "matchDate", "venue", "homeAway"], "sort": "matchDate:asc", "pageSize": 10, "rowLink": {"page": "fixture"}, "rowActions": {"procedures": ["respond"]}, "roles": "MEMBER", "empty": "No upcoming fixtures. Check back soon."},
+        {"type": "crud", "entity": "Availability", "title": "My replies", "scope": "own", "columns": ["fixture", "response", "note"], "edit": true, "roles": "MEMBER"}
+      ]},
+      {"id": "inbox", "surface": "app", "path": "/app/inbox", "title": "Inbox", "content": [{"type": "notifications", "limit": 30}]}
+    ],
+    "labels": {
+      "entities": {"Member": {"name": "Member", "plural": "Members", "icon": "Users"}, "Fixture": {"name": "Fixture", "plural": "Fixtures", "icon": "CalendarDays"}, "Availability": {"name": "Reply", "plural": "Availability", "icon": "CalendarCheck"}},
+      "states": {
+        "memberLifecycle": {"PENDING": {"text": "Pending", "tone": "warning"}, "ACTIVE": {"text": "Active", "tone": "success"}, "LAPSED": {"text": "Lapsed", "tone": "muted"}},
+        "fixtureLifecycle": {"SCHEDULED": {"text": "Scheduled", "tone": "info"}, "PLAYED": {"text": "Played", "tone": "success"}, "CANCELLED": {"text": "Cancelled", "tone": "muted"}}
+      },
+      "enums": {"Member.membershipType": {"SENIOR": {"text": "Senior"}, "JUNIOR": {"text": "Junior"}, "SOCIAL": {"text": "Social"}}, "Fixture.homeAway": {"HOME": {"text": "Home"}, "AWAY": {"text": "Away"}}, "Availability.response": {
+        "AVAILABLE": {"text": "Available", "icon": "Check"},
+        "UNAVAILABLE": {"text": "Unavailable", "icon": "X"},
+        "MAYBE": {"text": "Maybe", "icon": "CircleHelp"}
+      }},
+      "fields": {"Member.membershipType": "Membership type", "Fixture.homeAway": "Home or away", "Fixture.matchDate": "Match date"}
+    }
+  }
+}

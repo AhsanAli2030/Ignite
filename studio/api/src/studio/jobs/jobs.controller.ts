@@ -1,0 +1,63 @@
+import { Controller, Get, HttpCode, Param, Post, Query, Req, Res } from '@nestjs/common';
+import type { Request, Response } from 'express';
+import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
+import type { StoredJobEvent } from '../shared';
+import { openSse } from '../sse';
+import { JobsService } from './jobs.service';
+import { WorkerService } from './worker.service';
+
+/** /apis/v1/studio/jobs — one build, its live event stream, cancel and retry. */
+@Controller('studio/jobs')
+export class JobsController {
+  constructor(private readonly jobs: JobsService, private readonly worker: WorkerService) {}
+
+  @Get(':id')
+  get(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.jobs.get(user, id);
+  }
+
+  /**
+   * Replays stored events after Last-Event-ID (or ?after=), then streams new ones until the build's
+   * `done` event. Subscribes before replaying so nothing falls between the two.
+   */
+  @Get(':id/events')
+  async events(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query('after') after: string | undefined, @Req() req: Request, @Res() res: Response) {
+    const job = await this.jobs.find(user, id);
+    let sent = Number(req.headers['last-event-id'] ?? after ?? 0) || 0;
+    const sse = openSse(res);
+    const pending: StoredJobEvent[] = [];
+    let replaying = true;
+    const deliver = (e: StoredJobEvent) => {
+      if (e.seq <= sent) return;
+      sse.send(e, e.seq);
+      sent = e.seq;
+      if (e.type === 'done') { this.jobs.bus.off(id, onEvent); sse.end(); }
+    };
+    const onEvent = (e: StoredJobEvent) => (replaying ? pending.push(e) : deliver(e));
+    this.jobs.bus.on(id, onEvent);
+    sse.onClose(() => this.jobs.bus.off(id, onEvent));
+    for (const e of await this.jobs.eventsAfter(id, sent)) deliver(e);
+    replaying = false;
+    for (const e of pending.sort((a, b) => a.seq - b.seq)) deliver(e);
+    // A finished build with no stored `done` (older data) still ends the stream.
+    const fresh = await this.jobs.find(user, id);
+    if (sse.open && !['QUEUED', 'RUNNING'].includes(fresh.status) && !(await this.jobs.eventsAfter(id, sent)).length) {
+      this.jobs.bus.off(id, onEvent);
+      sse.end();
+    }
+    void job;
+  }
+
+  @Post(':id/cancel')
+  @HttpCode(200)
+  async cancel(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    await this.jobs.find(user, id);
+    await this.worker.cancel(id);
+    return this.jobs.get(user, id);
+  }
+
+  @Post(':id/retry')
+  retry(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.jobs.retry(user, id);
+  }
+}

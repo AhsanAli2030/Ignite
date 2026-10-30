@@ -1,0 +1,18 @@
+import { Module } from '@nestjs/common';
+import { AdminController } from './admin.controller';
+import { InterviewService } from './interview.service';
+import { JobsController } from './jobs/jobs.controller';
+import { JobsService } from './jobs/jobs.service';
+import { WorkerService } from './jobs/worker.service';
+import { PreviewService } from './preview.service';
+import { ProjectsController } from './projects.controller';
+import { ProjectsService } from './projects.service';
+import { SettingsService } from './settings.service';
+import { SpecService } from './spec.service';
+
+/** STUDIO: projects, the interview, briefs, builds (the worker), specs and previews. */
+@Module({
+  controllers: [ProjectsController, JobsController, AdminController],
+  providers: [SettingsService, PreviewService, ProjectsService, InterviewService, JobsService, WorkerService, SpecService],
+})
+export class StudioModule {}

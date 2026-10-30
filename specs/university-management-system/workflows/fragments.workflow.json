@@ -1,0 +1,26 @@
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "fragments", "fragments": {
+  "recount": {"params": {"course": {"doc": "the course id"}, "student": {"doc": "the student id"}}, "steps": [
+    {"aggregate": {
+      "entity": "Course",
+      "id": "{@course}",
+      "set": {"enrolledCount": {"fn": "count", "of": "Enrolment", "via": "course", "where": {"state": ["APPROVED", "GRADED"]}}, "requestedCount": {"fn": "count", "of": "Enrolment", "via": "course", "where": {"state": ["REQUESTED"]}}, "toGradeCount": {
+        "fn": "count",
+        "of": "Enrolment",
+        "via": "course",
+        "where": {"state": ["APPROVED"]}
+      }}
+    }},
+    {"find": "Course", "id": "{@course}", "as": "fc"},
+    {"set": {"placesLeft": {"max": [0, {"sub": ["$fc.capacity", "$fc.enrolledCount"]}]}}, "on": "$fc"},
+    {"aggregate": {
+      "entity": "Student",
+      "id": "{@student}",
+      "set": {
+        "creditsEnrolled": {"fn": "sum", "of": "Enrolment.credits", "via": "student", "where": {"state": ["APPROVED"]}},
+        "creditsEarned": {"fn": "sum", "of": "Enrolment.credits", "via": "student", "where": {"state": ["GRADED"], "grade": ["A", "B", "C", "D"]}},
+        "averageMark": {"fn": "avg", "of": "Enrolment.mark", "via": "student", "where": {"state": ["GRADED"]}},
+        "gradedCount": {"fn": "count", "of": "Enrolment", "via": "student", "where": {"state": ["GRADED"]}}
+      }
+    }}
+  ]}
+}}

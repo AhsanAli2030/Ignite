@@ -1,0 +1,89 @@
+/**
+ * The quality gate: does specs/<slug> describe a complete, premium product, not a sketch? A
+ * deterministic score against targets scaled from the brief, calibrated on the golden specs
+ * (TIDEMARK, HAVEN). The Builder's Stop hook keeps the agent going until it passes.
+ *
+ *   bun studio/builder/src/quality.ts <slug> [--brief <file>]    # prints the report (exit 0 = pass)
+ */
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import path from 'node:path';
+import type { Brief } from 'studio-shared';
+
+export type Quality = { ok: boolean; summary: string; missing: string[] };
+
+const size = (p: string) => (existsSync(p) ? statSync(p).size : 0);
+const json = (p: string): any => {
+  try { return JSON.parse(readFileSync(p, 'utf8')); } catch { return null; }
+};
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+export function quality(root: string, slug: string, brief?: Brief | null): Quality {
+  const dir = path.join(root, 'specs', slug);
+  const m = json(path.join(dir, `${slug}.manifest.json`));
+  if (!m) return { ok: false, summary: 'No manifest yet', missing: [`write specs/${slug}/${slug}.manifest.json`] };
+
+  const entities: { model: string }[] = m.backend?.entities ?? [];
+  const pages: { id?: string; roles?: string }[] = m.frontend?.pages ?? [];
+  const roles = ['ADMIN', ...((m.backend?.roles ?? []) as { name: string }[]).map((r) => r.name)];
+  const design = m.frontend?.design ?? {};
+  const demo: unknown[] = m.frontend?.auth?.demoAccounts ?? [];
+  const wfDir = path.join(dir, 'workflows');
+  const workflows = existsSync(wfDir) ? readdirSync(wfDir).filter((f) => f.endsWith('.workflow.json')).length : 0;
+  const seedBytes = size(path.join(dir, 'seed', 'catalog.json')) + size(path.join(dir, 'seed', 'scenarios.json'));
+  const scenarios = (json(path.join(dir, 'seed', 'scenarios.json'))?.scenarios ?? []).length;
+
+  const records = brief?.records.length ?? 0;
+  const briefRoles = brief?.roles.length ?? 2;
+  const lifecycles = brief?.lifecycles.length ?? 0;
+  const want = {
+    entities: Math.max(8, records + 4),
+    pages: Math.max(24, Math.ceil(3 * briefRoles + 1.5 * entities.length)),
+    elements: 5,
+    styles: 10,
+    seedKb: 20,
+    scenarios: 2,
+    workflows: Math.max(1, lifecycles),
+  };
+
+  const pageText = pages.map((p) => JSON.stringify(p));
+  const pagesFor = (model: string) => pageText.filter((t) => t.includes(`"${model}"`)).length;
+  const rolePages = (role: string) =>
+    pages.filter((p, i) => (!p.roles || String(p.roles).split('|').includes(role)) && /"(chart|kpi|kpiCard|statGrid|kpis)"/.test(pageText[i])).length;
+
+  const missing: string[] = [];
+  if (entities.length < want.entities) missing.push(`entities: ${entities.length} of ${want.entities} — add the supporting records a real team needs (people, settings, history, reference data)`);
+  if (pages.length < want.pages) missing.push(`pages: ${pages.length} of ${want.pages} — every record needs a list page and a record page; every role a dashboard; plus inbox, settings/profile, admin`);
+  const thin = entities.filter((e) => pagesFor(e.model) < 1).map((e) => e.model);
+  if (thin.length > Math.floor(entities.length * 0.3)) missing.push(`records with no page: ${thin.slice(0, 8).join(', ')} — give each a list page and a record page`);
+  if (brief) {
+    for (const r of brief.records) {
+      const e = entities.find((x) => norm(x.model) === norm(r.key) || norm(x.model) === norm(r.label));
+      if (e && pagesFor(e.model) < 2) missing.push(`${e.model} (from the brief) needs both a list page and a record page`);
+    }
+  }
+  const noDash = roles.filter((r) => rolePages(r) < 1);
+  if (noDash.length) missing.push(`roles without a dashboard (KPIs/charts): ${noDash.join(', ')}`);
+  if (!design.colors?.dark) missing.push('design.colors.dark — a real dark palette');
+  if (!design.typography) missing.push('design.typography — heading and body fonts');
+  if (Object.keys(design.elements ?? {}).length < want.elements) missing.push(`design.elements presets: ${Object.keys(design.elements ?? {}).length} of ${want.elements} (pageHeader, dataTable, card, emptyState, field, tabs …)`);
+  if (Object.keys(design.styles ?? {}).length < want.styles) missing.push(`design.styles named classes: ${Object.keys(design.styles ?? {}).length} of ${want.styles} — define the look once and use them as @name`);
+  if (demo.length < roles.length - 0) missing.push(`demoAccounts: ${demo.length} for ${roles.length} roles (${roles.join(', ')}) — one per role`);
+  if (workflows < want.workflows) missing.push(`workflows: ${workflows} of ${want.workflows} — one per lifecycle in the brief`);
+  if (seedBytes < want.seedKb * 1024) missing.push(`seed: ${Math.round(seedBytes / 1024)} KB of catalog + scenarios, want ≥ ${want.seedKb} KB — 15–40 believable rows per main record, with history`);
+  if (scenarios < want.scenarios) missing.push(`scenarios: ${scenarios} of ${want.scenarios} — people sign up, then rows move through the real workflows`);
+
+  const summary = `${entities.length}/${want.entities} entities · ${pages.length}/${want.pages} pages · ${workflows} workflows · ` +
+    `${Object.keys(design.elements ?? {}).length} presets · ${Object.keys(design.styles ?? {}).length} styles · ` +
+    `${Math.round(seedBytes / 1024)} KB seed · ${demo.length} demo logins`;
+  return { ok: missing.length === 0, summary, missing };
+}
+
+if (import.meta.main) {
+  const [slug] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+  const bi = process.argv.indexOf('--brief');
+  const brief = bi > -1 ? (JSON.parse(readFileSync(process.argv[bi + 1], 'utf8')) as Brief) : null;
+  const q = quality(process.cwd(), slug, brief);
+  console.log(`${q.ok ? '✓' : '✗'} quality ${slug}: ${q.summary}`);
+  for (const x of q.missing) console.log(`  - ${x}`);
+  process.exit(q.ok ? 0 : 1);
+}

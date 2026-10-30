@@ -1,0 +1,22 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "registration",
+  "name": "employeeSignup",
+  "default": true,
+  "role": "EMPLOYEE",
+  "principal": "Employee",
+  "userField": "user",
+  "email": "email",
+  "password": {"minLength": 8},
+  "fields": {"firstName": {"required": true, "max": 60, "user": "firstName"}, "lastName": {"required": true, "max": 60, "user": "lastName"}, "title": {"max": 80}, "inviteCode": {"required": true, "max": 60}},
+  "after": [
+    {"assert": {"$principal.inviteCode": "tidemark-2026"}, "message": "That invite code isn't valid. Ask an admin for the current one.", "status": 403},
+    {"set": {"inviteCode": null}, "on": "$principal"},
+    {"notify": {
+      "to": "$user.id",
+      "title": "Welcome to TIDEMARK, {$principal.firstName}",
+      "body": "Record today's attendance, then log time against your items.",
+      "link": "/app"
+    }}
+  ]
+}

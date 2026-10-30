@@ -1,0 +1,7 @@
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "registration", "name": "memberSignup", "default": true, "role": "MEMBER", "principal": "Member", "userField": "user", "email": "email", "password": {"minLength": 8}, "fields": {"fullName": {"required": true, "max": 120}, "phone": {"max": 40}, "membershipType": {}}, "after": [
+  {"notify": {
+    "to": {"roles": ["ADMIN"]},
+    "title": "New membership application: {$principal.fullName}",
+    "body": "Approve them from the Members page."
+  }}
+]}

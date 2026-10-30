@@ -1,0 +1,16 @@
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "procedures", "procedures": [
+  {
+    "name": "updateMyProfile",
+    "label": "Save profile",
+    "roles": "MEMBER",
+    "input": {"jobTitle": {"type": "string", "max": 80, "label": "Job title"}, "phone": {"type": "string", "max": 40, "label": "Phone"}, "location": {"type": "string", "max": 80, "label": "Where you work"}, "bio": {"type": "text", "max": 1000, "label": "About you"}},
+    "steps": [
+      {
+        "set": {"jobTitle": "$input.jobTitle", "phone": "$input.phone", "location": "$input.location", "bio": "$input.bio"},
+        "on": "$actor.member"
+      }
+    ],
+    "returns": {"message": "Profile saved."}
+  },
+  {"name": "toggleChecklistItem", "label": "Tick / untick", "subject": "ChecklistItem", "roles": "ADMIN|MANAGER|MEMBER", "steps": [{"set": {"done": {"if": {"$row.done": true}, "then": false, "else": true}}}], "returns": {"message": "Checklist updated."}}
+]}

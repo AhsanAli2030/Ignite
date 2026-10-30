@@ -1,0 +1,1486 @@
+{
+  "$schema": "../../tools/modctl/schema/app/manifest.v2.schema.json",
+  "version": 2,
+  "app": {"name": "teamswebsite", "title": "Teams Website", "description": "A company workspace to organise team members, projects and tasks", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5106, "apiPort": 5107}},
+  "backend": {
+    "roles": [
+      {"name": "MANAGER", "label": "Manager", "staff": true, "description": "Creates projects, assigns tasks and oversees the team"},
+      {"name": "MEMBER", "label": "Team member", "staff": true, "description": "Works on assigned tasks and updates progress"}
+    ],
+    "groups": {"LEADS": "ADMIN|MANAGER", "ALL": "ADMIN|MANAGER|MEMBER", "PEOPLE": "MEMBER"},
+    "scopes": [
+      {"role": "MEMBER", "principal": "Member", "userField": "user", "entities": [
+        {"entity": "Reminder", "via": "member"},
+        {"entity": "TimeLog", "via": "member"}
+      ]}
+    ],
+    "settings": {"overdueAfter": {"type": "duration", "value": "P1D"}},
+    "entities": [
+      {
+        "model": "Member",
+        "label": ["name"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "name": "string", "email": "string!unique", "jobTitle": "string?", "team": {"values": ["ENGINEERING", "DESIGN", "MARKETING", "OPERATIONS"]}, "phone": "string?", "location": "string?", "bio": "text?", "inviteCode": "string?", "active": "boolean=true", "openTaskCount": "int=0", "doneTaskCount": "int=0"},
+        "system": ["inviteCode", "openTaskCount", "doneTaskCount"],
+        "api": {"list": "@ALL", "detail": "@ALL", "update": "@LEADS", "delete": "ADMIN"},
+        "ui": {"list": ["name", "jobTitle", "team", "openTaskCount", "doneTaskCount", "active"], "form": ["name", "jobTitle", "team", "phone", "location", "bio", "active"], "search": ["name", "email", "jobTitle"]}
+      },
+      {
+        "model": "Project",
+        "label": ["name"],
+        "fields": {"code": "string!unique", "name": "string", "description": "text?", "owner": {"relation": "Member", "onDelete": "Restrict", "inverse": "ownedProjects"}, "startDate": "date?", "dueDate": "date?", "health": {"values": ["ON_TRACK", "AT_RISK", "OFF_TRACK"], "default": "ON_TRACK"}, "startedAt": "datetime?", "completedAt": "datetime?", "holdReason": "text?", "taskCount": "int=0", "todoCount": "int=0", "activeCount": "int=0", "reviewCount": "int=0", "doneCount": "int=0", "openCount": "int=0", "overdueCount": "int=0"},
+        "system": ["health", "startedAt", "completedAt", "holdReason", "taskCount", "todoCount", "activeCount", "reviewCount", "doneCount", "openCount", "overdueCount"],
+        "api": {"list": "@ALL", "detail": "@ALL", "create": "@LEADS", "update": "@LEADS", "delete": "ADMIN"},
+        "ui": {"list": ["code", "name", "owner", "health", "openCount", "dueDate", "state"], "form": ["code", "name", "description", "owner", "startDate", "dueDate"], "search": ["code", "name"], "dateField": "dueDate"},
+        "invariants": [
+          {
+            "test": {"any": [
+              {"$row.startDate": {"isNull": true}},
+              {"$row.dueDate": {"isNull": true}},
+              {"$row.dueDate": {"gte": "$row.startDate"}}
+            ]},
+            "message": "The due date can't be before the start date"
+          }
+        ],
+        "detail": {"include": {
+          "tasks": ["ref", "title", "assignee", "priority", "dueDate", "state"],
+          "milestones": ["name", "dueDate", "state"],
+          "people": ["member", "role", "allocationPct"]
+        }}
+      },
+      {
+        "model": "Task",
+        "label": ["ref", "title"],
+        "fields": {
+          "ref": "string!unique",
+          "title": "string",
+          "description": "text?",
+          "project": {"relation": "Project", "onDelete": "Restrict", "inverse": "tasks"},
+          "assignee": {"relation": "Member", "onDelete": "SetNull", "optional": true, "inverse": "assignedTasks"},
+          "priority": {"values": ["HIGH", "MEDIUM", "LOW"], "default": "MEDIUM"},
+          "kind": {"values": ["FEATURE", "BUG", "DESIGN", "RESEARCH", "CONTENT", "CHORE"], "default": "FEATURE"},
+          "dueDate": "date?",
+          "estimateHours": "int?",
+          "loggedMinutes": "int=0",
+          "overdue": "boolean=false",
+          "startedAt": "datetime?",
+          "submittedAt": "datetime?",
+          "completedAt": "datetime?",
+          "reviewNote": "text?"
+        },
+        "system": ["ref", "loggedMinutes", "overdue", "startedAt", "submittedAt", "completedAt", "reviewNote"],
+        "numbering": {"field": "ref", "prefix": "TSK-", "pad": 3, "start": 101},
+        "api": {"list": "@ALL", "detail": "@ALL", "update": "@LEADS", "delete": "ADMIN"},
+        "ui": {
+          "list": ["ref", "title", "project", "assignee", "priority", "dueDate", "state"],
+          "form": ["title", "description", "project", "priority", "kind", "dueDate", "estimateHours"],
+          "search": ["ref", "title"],
+          "dateField": "dueDate"
+        },
+        "detail": {"include": {"checklist": ["text", "done", "sortOrder"]}},
+        "hooks": {"afterWrite": [
+          {"if": {"$row.overdue": true, "$row.dueDate": {"gte": "$now"}}, "then": [{"set": {"overdue": false}}]},
+          {"aggregate": {
+            "entity": "Project",
+            "id": "$row.project",
+            "set": {"overdueCount": {"fn": "count", "of": "Task", "via": "project", "where": {"overdue": true}}}
+          }}
+        ]}
+      },
+      {
+        "model": "Milestone",
+        "label": ["name"],
+        "fields": {"project": {"relation": "Project", "onDelete": "Cascade", "inverse": "milestones"}, "name": "string", "dueDate": "date", "description": "text?", "reachedAt": "datetime?", "note": "text?"},
+        "system": ["reachedAt", "note"],
+        "api": {"list": "@ALL", "detail": "@ALL", "create": "@LEADS", "update": "@LEADS", "delete": "@LEADS"},
+        "ui": {"list": ["name", "project", "dueDate", "state"], "form": ["project", "name", "dueDate", "description"], "search": ["name"], "dateField": "dueDate"}
+      },
+      {
+        "model": "Comment",
+        "label": ["authorName"],
+        "fields": {
+          "task": {"relation": "Task", "onDelete": "Cascade", "inverse": "comments"},
+          "author": {"relation": "Member", "onDelete": "SetNull", "optional": true, "inverse": "comments"},
+          "authorName": "string",
+          "body": "text"
+        },
+        "api": {"list": "@ALL", "detail": "@ALL", "delete": "ADMIN"},
+        "ui": {"list": ["authorName", "task", "body", "createdAt"], "search": ["body"]}
+      },
+      {
+        "model": "TimeLog",
+        "label": ["date"],
+        "fields": {"task": {"relation": "Task", "onDelete": "Cascade", "inverse": "timeLogs"}, "member": {"relation": "Member", "onDelete": "Cascade", "inverse": "timeLogs"}, "date": "date", "minutes": "int", "note": "string?"},
+        "api": {"list": "@ALL", "detail": "@ALL", "delete": "ADMIN"},
+        "ui": {"list": ["date", "task", "member", "minutes", "note"], "dateField": "date"},
+        "invariants": [{"test": {"$row.minutes": {"gt": 0}}, "message": "Log at least one minute"}]
+      },
+      {
+        "model": "ChecklistItem",
+        "label": ["text"],
+        "fields": {"task": {"relation": "Task", "onDelete": "Cascade", "inverse": "checklist"}, "text": "string", "done": "boolean=false", "sortOrder": "int=0"},
+        "api": {"list": "@ALL", "detail": "@ALL", "create": "@ALL", "update": "@LEADS", "delete": "@LEADS"},
+        "ui": {"list": ["text", "done"], "form": ["task", "text", "done", "sortOrder"]}
+      },
+      {
+        "model": "Reminder",
+        "label": ["title"],
+        "fields": {
+          "member": {"relation": "Member", "onDelete": "Cascade", "inverse": "reminders"},
+          "title": "string",
+          "remindOn": "date",
+          "note": "text?",
+          "task": {"relation": "Task", "onDelete": "SetNull", "optional": true, "inverse": "reminders"},
+          "done": "boolean=false"
+        },
+        "api": {"list": "@PEOPLE", "detail": "@PEOPLE", "create": "@PEOPLE", "update": "@PEOPLE", "delete": "@PEOPLE"},
+        "ui": {"list": ["title", "remindOn", "task", "done"], "form": ["title", "remindOn", "task", "note", "done"], "search": ["title"], "dateField": "remindOn"}
+      },
+      {
+        "model": "Announcement",
+        "label": ["title"],
+        "fields": {"slug": "string!unique", "title": "string", "body": "text", "kind": {"values": ["NEWS", "EVENT", "POLICY", "SHOUTOUT"], "default": "NEWS"}, "pinned": "boolean=false", "postedBy": "string", "postedAt": "datetime=now"},
+        "api": {"list": "@ALL", "detail": "@ALL", "create": "@LEADS", "update": "@LEADS", "delete": "@LEADS"},
+        "ui": {"list": ["title", "kind", "postedBy", "pinned", "postedAt"], "form": ["slug", "title", "body", "kind", "pinned", "postedBy"], "search": ["title", "body"], "dateField": "postedAt"}
+      },
+      {
+        "model": "StatusUpdate",
+        "label": ["authorName"],
+        "fields": {"project": {"relation": "Project", "onDelete": "Cascade", "inverse": "updates"}, "health": {"values": ["ON_TRACK", "AT_RISK", "OFF_TRACK"], "default": "ON_TRACK"}, "summary": "text", "authorName": "string"},
+        "api": {"list": "@ALL", "detail": "@ALL", "delete": "ADMIN"},
+        "ui": {"list": ["project", "health", "summary", "authorName", "createdAt"]}
+      },
+      {
+        "model": "ProjectMember",
+        "label": ["role"],
+        "fields": {
+          "project": {"relation": "Project", "onDelete": "Cascade", "inverse": "people"},
+          "member": {"relation": "Member", "onDelete": "Cascade", "inverse": "projectRoles"},
+          "role": {"values": ["LEAD", "CONTRIBUTOR", "REVIEWER", "STAKEHOLDER"], "default": "CONTRIBUTOR"},
+          "allocationPct": "int=50"
+        },
+        "unique": [["project", "member"]],
+        "api": {"list": "@ALL", "detail": "@ALL", "create": "@LEADS", "update": "@LEADS", "delete": "@LEADS"},
+        "ui": {"list": ["project", "member", "role", "allocationPct"], "form": ["project", "member", "role", "allocationPct"]},
+        "invariants": [
+          {"test": {"$row.allocationPct": {"gte": 0, "lte": 100}}, "message": "Allocation is a percentage between 0 and 100"}
+        ]
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "default", "font": "inter", "mode": "light", "radius": "lg"},
+    "brand": {"name": "Teams Website", "tagline": "Projects, tasks and people in one calm place", "logoIcon": "UsersRound"},
+    "design": {
+      "colors": {"background": "#F7FAFA", "foreground": "#12302F", "card": "#FFFFFF", "muted": "#EBF2F1", "mutedForeground": "#55706E", "primary": "#0F766E", "primaryForeground": "#FFFFFF", "accent": "#0F766E", "border": "#D8E4E2", "dark": {
+        "background": "#0B1716",
+        "foreground": "#E3EFED",
+        "card": "#10201F",
+        "muted": "#172C2A",
+        "mutedForeground": "#93ADAA",
+        "primary": "#2DD4BF",
+        "primaryForeground": "#062320",
+        "accent": "#2DD4BF",
+        "border": "#22403D"
+      }},
+      "typography": {"heading": "outfit", "body": "inter", "headingWeight": 600, "headingTracking": "tight", "headingCase": "normal", "labels": "normal", "scale": "standard"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "soft"},
+      "spacing": "comfortable",
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "page": {"wide": "mx-auto w-full max-w-[1360px] px-4 sm:px-6 lg:px-8 py-8", "narrow": "mx-auto w-full max-w-3xl px-4 sm:px-6 py-10"},
+      "styles": {"panel": "rounded-2xl border border-border bg-card p-5 shadow-sm", "panelTitle": "text-sm font-semibold text-foreground", "panelHead": "flex items-center justify-between gap-3", "link": "text-xs font-medium text-primary hover:underline", "muted": "text-sm text-muted-foreground", "tiny": "text-xs text-muted-foreground", "kpi": "@panel grid content-start gap-1", "kpiValue": "text-3xl font-semibold tabular-nums tracking-tight", "chip": "inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground", "ref": "font-mono text-[11px] text-muted-foreground", "row": "flex items-center justify-between gap-3 border-b border-border py-3 last:border-0", "grid2": "grid gap-5 lg:grid-cols-2", "grid4": "grid gap-4 sm:grid-cols-2 lg:grid-cols-4", "split": "grid gap-5 lg:grid-cols-[1.5fr_1fr]", "stack": "grid content-start gap-5", "board": "flex gap-4 overflow-x-auto pb-3", "col": "flex w-72 shrink-0 flex-col gap-3 rounded-2xl bg-muted/60 p-3", "colHead": "flex items-center justify-between px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground", "kcard": "grid gap-2 rounded-xl border border-border bg-card p-3 shadow-sm transition-colors hover:border-primary/50", "btnPrimary": "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:opacity-90", "titleLink": "truncate text-sm font-medium text-foreground hover:text-primary", "warn": "rounded-xl border border-amber-300/60 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/40 dark:text-amber-200", "danger": "rounded-xl border border-red-300/60 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-500/30 dark:bg-red-950/40 dark:text-red-200", "late": "font-semibold text-red-600 dark:text-red-400", "prose": "whitespace-pre-line text-sm leading-6"},
+      "elements": {"pageHeader": {"variant": "standard", "parts": {"eyebrow": "text-primary", "title": "text-2xl"}}, "dataTable": {"variant": "lined", "parts": {"table": "text-sm"}}, "card": {"variant": "stacked"}, "emptyState": {"variant": "dashed"}, "field": {"parts": {"control": "rounded-lg"}}, "tabs": {"variant": "underline"}, "meter": {"size": "sm"}, "status": {
+        "variant": "pill"
+      }}
+    },
+    "auth": {"signInPage": "login", "registerPage": "join", "landing": {"MEMBER": "my-tasks", "MANAGER": "dashboard", "ADMIN": "dashboard", "*": "dashboard"}, "demoAccounts": [
+      {"label": "Manager · Priya", "email": "priya@teams.dev", "password": "teams123", "icon": "Briefcase", "description": "Runs three engineering projects and approves work in review"},
+      {"label": "Team member · Tom", "email": "tom@teams.dev", "password": "teams123", "icon": "PenTool", "description": "Designer with tasks in progress, one in review and one overdue"},
+      {"label": "Team member · Aisha", "email": "aisha@teams.dev", "password": "teams123", "icon": "Code", "description": "Backend engineer across the website, mobile and partner API"},
+      {"label": "Admin · Grace", "email": "grace@teams.dev", "password": "teams123", "icon": "ShieldCheck", "description": "Workspace admin: accounts, reports and every project"}
+    ]},
+    "surfaces": {"site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "welcome"}, "app": {
+      "layout": "console",
+      "access": "ADMIN|MANAGER|MEMBER",
+      "basePath": "/app",
+      "home": "dashboard",
+      "menu": "app"
+    }},
+    "navbar": {"links": [{"label": "How it works", "page": "welcome"}], "notifications": {"roles": "ADMIN|MANAGER|MEMBER", "page": "inbox"}, "account": {
+      "signedOut": [
+        {"label": "Sign in", "page": "login", "icon": "LogIn"},
+        {"label": "Join your team", "page": "join", "icon": "UserPlus"}
+      ],
+      "byRole": {
+        "ADMIN": [
+          {"label": "Dashboard", "page": "dashboard", "icon": "LayoutDashboard"},
+          {"label": "Reports", "page": "reports", "icon": "ChartColumn"}
+        ],
+        "MANAGER": [
+          {"label": "Dashboard", "page": "dashboard", "icon": "LayoutDashboard"},
+          {"label": "Review queue", "page": "review", "icon": "ClipboardCheck"}
+        ],
+        "MEMBER": [
+          {"label": "My tasks", "page": "my-tasks", "icon": "ListTodo"},
+          {"label": "My profile", "page": "profile", "icon": "CircleUser"}
+        ]
+      }
+    }},
+    "footer": {"note": "© Teams Website", "about": "A calm workspace for company teams: projects, tasks, reviews and the people doing the work.", "columns": [
+      {"title": "Workspace", "links": [
+        {"label": "Sign in", "page": "login"},
+        {"label": "Join your team", "page": "join"}
+      ]}
+    ]},
+    "menus": {"app": [
+      {"label": "Workspace", "items": [
+        {"label": "Dashboard", "page": "dashboard", "icon": "LayoutDashboard", "roles": "ADMIN|MANAGER"},
+        {"label": "My tasks", "page": "my-tasks", "icon": "ListTodo", "roles": "MEMBER"},
+        {"label": "My board", "page": "my-board", "icon": "SquareKanban", "roles": "MEMBER"},
+        {"label": "Reminders", "page": "reminders", "icon": "AlarmClock", "roles": "MEMBER"},
+        {"label": "Inbox", "page": "inbox", "icon": "Bell", "badge": "unread"}
+      ]},
+      {"label": "Work", "items": [
+        {"label": "Task board", "page": "board", "icon": "Columns3"},
+        {"label": "All tasks", "page": "tasks", "icon": "ListChecks"},
+        {"label": "Projects", "page": "projects", "icon": "FolderKanban"},
+        {"label": "Milestones", "page": "milestones", "icon": "Flag"},
+        {"label": "Review queue", "page": "review", "icon": "ClipboardCheck", "roles": "ADMIN|MANAGER", "badge": {"entity": "Task", "states": ["IN_REVIEW"]}},
+        {"label": "Overdue", "page": "overdue", "icon": "CalendarX"},
+        {"label": "Status updates", "page": "updates", "icon": "Activity"},
+        {"label": "Announcements", "page": "announcements", "icon": "Megaphone"}
+      ]},
+      {"label": "People & time", "items": [
+        {"label": "Members", "page": "members", "icon": "Users", "roles": "ADMIN|MANAGER"},
+        {"label": "Workload", "page": "workload", "icon": "Gauge", "roles": "ADMIN|MANAGER"},
+        {"label": "Time logs", "page": "time", "icon": "Clock"},
+        {"label": "My profile", "page": "profile", "icon": "CircleUser", "roles": "MEMBER"}
+      ]},
+      {"label": "Insights", "items": [
+        {"label": "Reports", "page": "reports", "icon": "ChartColumn", "roles": "ADMIN|MANAGER"}
+      ]},
+      {"label": "Admin", "items": [
+        {"label": "How it works", "page": "flows", "icon": "Workflow", "roles": "ADMIN|MANAGER"},
+        {"label": "Staff accounts", "page": "staff", "icon": "UserCog", "roles": "ADMIN"},
+        {"label": "Data model", "page": "model", "icon": "Database", "roles": "ADMIN"}
+      ]}
+    ]},
+    "views": {
+      "taskRow": {"params": {"t": {}}, "children": [
+        {"el": "div", "class": "@row", "children": [
+          {"el": "div", "class": "grid min-w-0 gap-0.5", "children": [
+            {"el": "a", "to": {"page": "task", "params": {"id": "$t.id"}}, "class": "@titleLink", "text": "{$t.title}"},
+            {"el": "p", "class": "@tiny", "children": [
+              {"el": "span", "class": "font-mono", "text": "{$t.ref}"},
+              " · {$t.project}",
+              {"el": "span", "when": {"$t.dueDate": {"isNull": false}}, "classIf": [{"when": {"$t.overdue": true}, "class": "@late"}], "text": " · Due {date:$t.dueDate}"}
+            ]}
+          ]},
+          {"el": "div", "class": "flex shrink-0 items-center gap-2", "children": [
+            {"el": "span", "class": "@chip hidden sm:inline-flex", "text": "{$t.priority}"},
+            {"el": "status", "value": "$t.state", "variant": "dot"}
+          ]}
+        ]}
+      ]},
+      "taskCard": {"params": {"t": {}}, "children": [
+        {"el": "div", "class": "@kcard", "children": [
+          {"el": "div", "class": "flex items-center justify-between gap-2", "children": [
+            {"el": "span", "class": "@ref", "text": "{$t.ref}"},
+            {"el": "span", "class": "@chip", "text": "{$t.priority}"}
+          ]},
+          {"el": "a", "to": {"page": "task", "params": {"id": "$t.id"}}, "class": "text-sm font-medium leading-snug hover:text-primary", "text": "{$t.title}"},
+          {"el": "p", "class": "@tiny", "text": "{$t.project}"},
+          {"el": "div", "class": "flex items-center justify-between gap-2", "children": [
+            {"el": "span", "class": "@tiny truncate", "when": {"$t.assignee": {"isNull": false}}, "text": "{$t.assignee}"},
+            {"el": "span", "class": "@tiny italic", "when": {"$t.assignee": {"isNull": true}}, "text": "Unassigned"},
+            {"el": "span", "class": "@tiny shrink-0", "when": {"$t.dueDate": {"isNull": false}}, "classIf": [{"when": {"$t.overdue": true}, "class": "@late"}], "text": "{date:$t.dueDate}"}
+          ]}
+        ]}
+      ]},
+      "boardCol": {"params": {"state": {}, "title": {}}, "children": [
+        {"el": "section", "class": "@col", "children": [
+          {"el": "div", "class": "@colHead", "children": [
+            {"el": "span", "text": "{@title}"},
+            {"el": "stat", "source": {"entity": "Task", "filter": {"state": ["{@state}"]}}}
+          ]},
+          {"el": "each", "source": {"entity": "Task", "filter": {"state": ["{@state}"]}, "sort": "dueDate:asc", "limit": 40}, "as": "t", "class": "grid gap-2", "children": [{"el": "use", "view": "taskCard", "with": {"t": "$t"}}], "empty": [
+            {"el": "p", "class": "@tiny px-1 py-6 text-center", "text": "Nothing here right now."}
+          ]}
+        ]}
+      ]},
+      "myBoardCol": {"params": {"state": {}, "title": {}}, "children": [
+        {"el": "section", "class": "@col", "children": [
+          {"el": "div", "class": "@colHead", "children": [
+            {"el": "span", "text": "{@title}"},
+            {"el": "stat", "source": {
+              "entity": "Task",
+              "filter": {"state": ["{@state}"], "where": {"assignee": "$page.me"}}
+            }}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Task", "filter": {"state": ["{@state}"], "where": {"assignee": "$page.me"}}, "sort": "dueDate:asc", "limit": 40},
+            "as": "t",
+            "class": "grid gap-2",
+            "children": [{"el": "use", "view": "taskCard", "with": {"t": "$t"}}],
+            "empty": [{"el": "p", "class": "@tiny px-1 py-6 text-center", "text": "Nothing of yours here."}]
+          }
+        ]}
+      ]},
+      "myTasksIn": {"params": {"state": {}, "empty": {}}, "children": [
+        {
+          "el": "each",
+          "source": {"entity": "Task", "filter": {"state": ["{@state}"], "where": {"assignee": "$page.me"}}, "sort": "dueDate:asc", "limit": 50},
+          "as": "t",
+          "class": "grid",
+          "children": [{"el": "use", "view": "taskRow", "with": {"t": "$t"}}],
+          "empty": [
+            {"el": "emptyState", "icon": "ListTodo", "title": "{@empty}", "text": "New assignments land here, and you'll get a notification too.", "action": {"label": "Open the task board", "to": "board"}}
+          ]
+        }
+      ]},
+      "projectCard": {"params": {"p": {}}, "children": [
+        {"el": "article", "class": "@panel grid content-start gap-3", "children": [
+          {"el": "div", "class": "flex items-start justify-between gap-3", "children": [
+            {"el": "div", "class": "grid min-w-0 gap-0.5", "children": [
+              {"el": "a", "to": {"page": "project", "params": {"id": "$p.id"}}, "class": "truncate text-base font-semibold hover:text-primary", "text": "{$p.name}"},
+              {"el": "p", "class": "@tiny", "text": "{$p.code} · {$p.owner}"}
+            ]},
+            {"el": "status", "value": "$p.state"}
+          ]},
+          {"el": "p", "class": "@muted line-clamp-2", "when": {"$p.description": {"isNull": false}}, "text": "{$p.description}"},
+          {"el": "meter", "when": {"$p.taskCount": {"gt": 0}}, "value": "$p.doneCount", "max": "$p.taskCount", "label": "Tasks done", "format": "percent"},
+          {"el": "div", "class": "flex flex-wrap items-center gap-2", "children": [
+            {"el": "span", "class": "@chip", "text": "{plural:$p.openCount|# open task|# open tasks}"},
+            {"el": "span", "class": "@chip", "text": "{$p.health}"},
+            {"el": "span", "class": "@chip text-red-600 dark:text-red-400", "when": {"$p.overdueCount": {"gt": 0}}, "text": "{$p.overdueCount} overdue"},
+            {"el": "span", "class": "@tiny ms-auto", "when": {"$p.dueDate": {"isNull": false}}, "text": "Due {date:$p.dueDate}"}
+          ]}
+        ]}
+      ]},
+      "projectGrid": {"params": {"state": {}}, "children": [
+        {"el": "each", "source": {"entity": "Project", "filter": {"state": ["{@state}"]}, "sort": "dueDate:asc", "limit": 60}, "as": "p", "class": "grid gap-4 md:grid-cols-2 xl:grid-cols-3", "children": [{"el": "use", "view": "projectCard", "with": {"p": "$p"}}], "empty": [
+          {"el": "emptyState", "icon": "FolderKanban", "title": "No projects here", "text": "Projects move between these tabs as they start, pause and finish."}
+        ]}
+      ]}
+    },
+    "pages": [
+      {"id": "welcome", "surface": "site", "path": "/", "title": "Teams Website", "layout": "full", "content": [
+        {"type": "hero", "variant": "split", "eyebrow": "For company teams", "heading": "Projects, tasks and people — in one calm place", "subheading": "Plan the work, hand it to the right person and see what's waiting for review, without chasing anyone.", "imageUrl": "unsplash:1522071820081-009f0129c71c", "cta": {"label": "Sign in", "page": "login", "icon": "LogIn"}, "secondaryCta": {"label": "Join your team", "page": "join"}, "stats": [
+          {"value": "4", "label": "Steps from to-do to done"},
+          {"value": "1", "label": "Board for the whole team"},
+          {"value": "0", "label": "Status chasers needed"}
+        ]},
+        {"type": "features", "style": "cards", "columns": 3, "eyebrow": "How it works", "title": "Everything a team needs to ship", "items": [
+          {"icon": "ListTodo", "title": "Tasks with an owner", "text": "Every task has a project, a priority, a due date and one person responsible."},
+          {"icon": "Columns3", "title": "A board for the whole team", "text": "To do, in progress, in review, done — the flow of work at a glance."},
+          {"icon": "ClipboardCheck", "title": "Reviews that close the loop", "text": "Submit work for review; managers approve it or send it back with a note."},
+          {"icon": "BellRing", "title": "Notifications that matter", "text": "Hear about new assignments, reviews and decisions — nothing else."},
+          {"icon": "ChartColumn", "title": "Progress by project", "text": "Counts by status and overdue work for every project, always up to date."},
+          {"icon": "Clock", "title": "Time where the work is", "text": "Log time against the task you worked on; your week adds itself up."}
+        ]},
+        {"type": "promo", "eyebrow": "For managers", "heading": "See what needs you first", "text": "Your dashboard opens on the work waiting for review, the tasks running late and every project's progress — so the weekly status meeting can be ten minutes, not an hour.", "image": "unsplash:1552664730-d307ca884978", "cta": {"label": "Sign in to your dashboard", "page": "login"}, "align": "right", "tone": "light"},
+        {"type": "cta", "heading": "Your team is already here", "text": "Ask your manager for this month's invite code and join in a minute.", "primary": {"label": "Join your team", "page": "join"}, "secondary": {"label": "Sign in", "page": "login"}, "tone": "primary"}
+      ]},
+      {
+        "id": "login",
+        "surface": "site",
+        "path": "/login",
+        "title": "Sign in",
+        "layout": "auth",
+        "aside": {"style": "panel", "side": "left", "image": "unsplash:1552664730-d307ca884978", "heading": "Good work, clearly shared.", "text": "Sign in to pick up your tasks, review your team's work and see how every project is going.", "highlights": [
+          {"icon": "ListTodo", "title": "Your tasks first", "text": "Sorted by due date"},
+          {"icon": "ClipboardCheck", "title": "Reviews in one queue", "text": "Approve or send back with a note"}
+        ]},
+        "content": [
+          {"type": "authForm", "mode": "signIn", "heading": "Welcome back", "subheading": "Use your work email, or try one of the demo accounts."}
+        ]
+      },
+      {
+        "id": "join",
+        "surface": "site",
+        "path": "/join",
+        "title": "Join your team",
+        "layout": "auth",
+        "aside": {"style": "panel", "side": "left", "image": "unsplash:1522071820081-009f0129c71c", "heading": "Your team is waiting.", "text": "Create your account with the invite code your manager shared, and your assigned tasks will be ready."},
+        "content": [
+          {"type": "authForm", "mode": "register", "registration": "memberSignup", "heading": "Join your team", "subheading": "You'll need this month's invite code from your manager."}
+        ]
+      },
+      {"id": "dashboard", "surface": "app", "path": "/app", "title": "Dashboard", "roles": "ADMIN|MANAGER", "layout": "wide", "class": "grid gap-6", "view": [
+        {"el": "pageHeader", "eyebrow": "{weekday:$now} · Team overview", "title": "What needs *you* today", "lead": "Projects in flight, work waiting for review and anything running late.", "actions": [
+          {"label": "New task", "to": "task-new", "icon": "Plus"},
+          {"label": "New project", "to": "project-new", "icon": "FolderPlus", "variant": "outline"}
+        ]},
+        {"el": "div", "roles": "ADMIN|MANAGER", "class": "grid gap-6", "children": [
+          {"el": "div", "class": "@grid4", "children": [
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@tiny", "text": "Active projects"},
+              {"el": "p", "class": "@kpiValue", "children": [
+                {"el": "stat", "source": {"entity": "Project", "filter": {"state": ["ACTIVE"]}}}
+              ]},
+              {"el": "a", "to": "projects", "class": "@link", "text": "All projects"}
+            ]},
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@tiny", "text": "Open tasks"},
+              {"el": "p", "class": "@kpiValue", "children": [
+                {"el": "stat", "source": {"entity": "Task", "filter": {"state": ["TODO", "IN_PROGRESS", "IN_REVIEW"]}}}
+              ]},
+              {"el": "a", "to": "board", "class": "@link", "text": "Task board"}
+            ]},
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@tiny", "text": "Waiting for review"},
+              {"el": "p", "class": "@kpiValue text-amber-600 dark:text-amber-400", "children": [
+                {"el": "stat", "source": {"entity": "Task", "filter": {"state": ["IN_REVIEW"]}}}
+              ]},
+              {"el": "a", "to": "review", "class": "@link", "text": "Review queue"}
+            ]},
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@tiny", "text": "Overdue"},
+              {"el": "p", "class": "@kpiValue text-red-600 dark:text-red-400", "children": [
+                {"el": "stat", "source": {
+                  "entity": "Task",
+                  "filter": {"state": ["TODO", "IN_PROGRESS", "IN_REVIEW"], "where": {"overdue": true}}
+                }}
+              ]},
+              {"el": "a", "to": "overdue", "class": "@link", "text": "See what's late"}
+            ]}
+          ]},
+          {"el": "div", "class": "@split", "children": [
+            {"el": "div", "class": "@stack", "children": [
+              {"el": "section", "class": "@panel grid content-start gap-2", "children": [
+                {"el": "div", "class": "@panelHead", "children": [
+                  {"el": "h2", "class": "@panelTitle", "text": "Projects in flight"},
+                  {"el": "a", "to": "reports", "class": "@link", "text": "Progress report"}
+                ]},
+                {
+                  "el": "each",
+                  "source": {"entity": "Project", "filter": {"state": ["ACTIVE"]}, "sort": "dueDate:asc", "limit": 8},
+                  "as": "p",
+                  "class": "grid",
+                  "children": [
+                    {"el": "div", "class": "@row", "children": [
+                      {"el": "div", "class": "grid min-w-0 gap-0.5", "children": [
+                        {"el": "a", "to": {"page": "project", "params": {"id": "$p.id"}}, "class": "@titleLink", "text": "{$p.name}"},
+                        {"el": "p", "class": "@tiny", "text": "{$p.owner} · {plural:$p.openCount|# open task|# open tasks} · Due {date:$p.dueDate}"}
+                      ]},
+                      {"el": "div", "class": "flex shrink-0 items-center gap-3", "children": [
+                        {"el": "meter", "when": {"$p.taskCount": {"gt": 0}}, "value": "$p.doneCount", "max": "$p.taskCount", "format": "percent", "class": "hidden w-28 sm:block"},
+                        {"el": "span", "class": "@chip", "text": "{$p.health}"}
+                      ]}
+                    ]}
+                  ],
+                  "empty": [
+                    {"el": "emptyState", "icon": "FolderKanban", "title": "No active projects", "text": "Kick off a project to start assigning work.", "action": {"label": "New project", "to": "project-new"}}
+                  ]
+                }
+              ]},
+              {"el": "section", "class": "@panel grid content-start gap-2", "children": [
+                {"el": "div", "class": "@panelHead", "children": [
+                  {"el": "h2", "class": "@panelTitle", "text": "Overdue tasks"},
+                  {"el": "a", "to": "overdue", "class": "@link", "text": "All overdue"}
+                ]},
+                {
+                  "el": "each",
+                  "source": {"entity": "Task", "filter": {"state": ["TODO", "IN_PROGRESS", "IN_REVIEW"], "where": {"overdue": true}}, "sort": "dueDate:asc", "limit": 8},
+                  "as": "t",
+                  "class": "grid",
+                  "children": [{"el": "use", "view": "taskRow", "with": {"t": "$t"}}],
+                  "empty": [{"el": "p", "class": "@muted py-3", "text": "Nothing is overdue. Nice work, team."}]
+                }
+              ]}
+            ]},
+            {"el": "div", "class": "@stack", "children": [
+              {"el": "block", "block": {
+                "type": "queue",
+                "title": "Waiting for your review",
+                "entity": "Task",
+                "filter": {"state": ["IN_REVIEW"]},
+                "titleField": "title",
+                "fields": ["ref", "assignee", "project"],
+                "actions": true,
+                "rowLink": {"page": "task"},
+                "limit": 6,
+                "empty": "Nothing is waiting for review."
+              }},
+              {"el": "block", "block": {
+                "type": "chart",
+                "title": "Tasks by status",
+                "entity": "Task",
+                "metric": "by.state",
+                "kind": "donut"
+              }},
+              {"el": "section", "class": "@panel grid content-start gap-2", "children": [
+                {"el": "div", "class": "@panelHead", "children": [
+                  {"el": "h2", "class": "@panelTitle", "text": "Pinned for the team"},
+                  {"el": "a", "to": "announcements", "class": "@link", "text": "Announcements"}
+                ]},
+                {
+                  "el": "each",
+                  "source": {"entity": "Announcement", "filter": {"where": {"pinned": true}}, "sort": "postedAt:desc", "limit": 3},
+                  "as": "a",
+                  "class": "grid",
+                  "children": [
+                    {"el": "div", "class": "grid gap-0.5 border-b border-border py-3 last:border-0", "children": [
+                      {"el": "p", "class": "text-sm font-medium", "text": "{$a.title}"},
+                      {"el": "p", "class": "@tiny", "text": "{$a.postedBy} · {relative:$a.postedAt}"}
+                    ]}
+                  ],
+                  "empty": [
+                    {"el": "p", "class": "@muted py-3", "text": "Nothing pinned. Pin an announcement to keep it here."}
+                  ]
+                }
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "emptyState", "roles": "MEMBER", "icon": "LayoutDashboard", "title": "This overview is for managers", "text": "Your own work lives in My tasks.", "action": {"label": "Go to my tasks", "to": "my-tasks"}}
+      ]},
+      {"id": "my-tasks", "surface": "app", "path": "/app/my-tasks", "title": "My tasks", "layout": "wide", "class": "grid gap-6", "load": {"me": {"principal": "Member"}}, "view": [
+        {"el": "pageHeader", "eyebrow": "My work", "title": "My tasks", "lead": "Everything assigned to you, soonest due first.", "actions": [
+          {"label": "My board", "to": "my-board", "icon": "SquareKanban", "variant": "outline"},
+          {"label": "Reminders", "to": "reminders", "icon": "AlarmClock", "variant": "ghost"}
+        ]},
+        {"el": "div", "roles": "MEMBER", "class": "grid gap-6", "children": [
+          {"el": "div", "class": "@grid4", "children": [
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@tiny", "text": "To do"},
+              {"el": "p", "class": "@kpiValue", "children": [
+                {"el": "stat", "source": {
+                  "entity": "Task",
+                  "filter": {"state": ["TODO"], "where": {"assignee": "$page.me"}}
+                }}
+              ]}
+            ]},
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@tiny", "text": "In progress"},
+              {"el": "p", "class": "@kpiValue", "children": [
+                {"el": "stat", "source": {
+                  "entity": "Task",
+                  "filter": {"state": ["IN_PROGRESS"], "where": {"assignee": "$page.me"}}
+                }}
+              ]}
+            ]},
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@tiny", "text": "In review"},
+              {"el": "p", "class": "@kpiValue text-amber-600 dark:text-amber-400", "children": [
+                {"el": "stat", "source": {
+                  "entity": "Task",
+                  "filter": {"state": ["IN_REVIEW"], "where": {"assignee": "$page.me"}}
+                }}
+              ]}
+            ]},
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@tiny", "text": "Overdue"},
+              {"el": "p", "class": "@kpiValue text-red-600 dark:text-red-400", "children": [
+                {"el": "stat", "source": {
+                  "entity": "Task",
+                  "filter": {"state": ["TODO", "IN_PROGRESS", "IN_REVIEW"], "where": {"assignee": "$page.me", "overdue": true}}
+                }}
+              ]}
+            ]}
+          ]},
+          {"el": "div", "class": "@split", "children": [
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "tabs", "param": "tab", "tabs": [
+                {"id": "todo", "label": "To do", "icon": "Circle", "count": {"entity": "Task", "filter": {"state": ["TODO"], "where": {"assignee": "$page.me"}}}, "children": [
+                  {"el": "use", "view": "myTasksIn", "with": {"state": "TODO", "empty": "Nothing waiting to start"}}
+                ]},
+                {"id": "doing", "label": "In progress", "icon": "CircleDashed", "count": {"entity": "Task", "filter": {"state": ["IN_PROGRESS"], "where": {"assignee": "$page.me"}}}, "children": [
+                  {"el": "use", "view": "myTasksIn", "with": {"state": "IN_PROGRESS", "empty": "Nothing in progress"}}
+                ]},
+                {"id": "review", "label": "In review", "icon": "Eye", "count": {"entity": "Task", "filter": {"state": ["IN_REVIEW"], "where": {"assignee": "$page.me"}}}, "children": [
+                  {"el": "use", "view": "myTasksIn", "with": {"state": "IN_REVIEW", "empty": "Nothing waiting for review"}}
+                ]},
+                {"id": "done", "label": "Done", "icon": "CircleCheck", "children": [
+                  {"el": "use", "view": "myTasksIn", "with": {"state": "DONE", "empty": "No finished tasks yet"}}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "@stack", "children": [
+              {"el": "section", "class": "@panel grid content-start gap-2", "children": [
+                {"el": "div", "class": "@panelHead", "children": [
+                  {"el": "h2", "class": "@panelTitle", "text": "Reminders"},
+                  {"el": "a", "to": "reminders", "class": "@link", "text": "Manage"}
+                ]},
+                {
+                  "el": "each",
+                  "source": {"entity": "Reminder", "filter": {"where": {"done": false}}, "sort": "remindOn:asc", "limit": 6},
+                  "as": "r",
+                  "class": "grid",
+                  "children": [
+                    {"el": "div", "class": "@row", "children": [
+                      {"el": "span", "class": "truncate text-sm", "text": "{$r.title}"},
+                      {"el": "span", "class": "@tiny shrink-0", "text": "{date:$r.remindOn}"}
+                    ]}
+                  ],
+                  "empty": [
+                    {"el": "p", "class": "@muted py-3", "text": "No reminders. Add one for anything you don't want to forget."}
+                  ]
+                }
+              ]},
+              {"el": "section", "class": "@panel grid content-start gap-2", "children": [
+                {"el": "div", "class": "@panelHead", "children": [
+                  {"el": "h2", "class": "@panelTitle", "text": "My projects"},
+                  {"el": "a", "to": "projects", "class": "@link", "text": "All projects"}
+                ]},
+                {
+                  "el": "each",
+                  "source": {"entity": "ProjectMember", "filter": {"where": {"member": "$page.me"}}, "limit": 10},
+                  "as": "pm",
+                  "class": "grid",
+                  "children": [
+                    {"el": "div", "class": "@row", "children": [
+                      {"el": "span", "class": "truncate text-sm font-medium", "text": "{$pm.project}"},
+                      {"el": "span", "class": "@chip", "text": "{$pm.role} · {$pm.allocationPct}%"}
+                    ]}
+                  ],
+                  "empty": [
+                    {"el": "p", "class": "@muted py-3", "text": "You're not on a project team yet. Your manager adds you."}
+                  ]
+                }
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "emptyState", "roles": "ADMIN|MANAGER", "icon": "ListTodo", "title": "My tasks is the team member's view", "text": "As a manager, follow the work on the board, the review queue and the dashboard.", "action": {"label": "Open the task board", "to": "board"}}
+      ]},
+      {"id": "board", "surface": "app", "path": "/app/board", "title": "Task board", "layout": "wide", "class": "grid gap-6", "view": [
+        {"el": "pageHeader", "eyebrow": "Work", "title": "Task board", "lead": "Every open task by status. Open a card to move it along.", "actions": [{"label": "All tasks", "to": "tasks", "icon": "ListChecks", "variant": "outline"}], "children": [
+          {"el": "a", "roles": "ADMIN|MANAGER", "to": "task-new", "class": "@btnPrimary", "text": "New task"}
+        ]},
+        {"el": "div", "class": "@board", "children": [
+          {"el": "use", "view": "boardCol", "with": {"state": "TODO", "title": "To do"}},
+          {"el": "use", "view": "boardCol", "with": {"state": "IN_PROGRESS", "title": "In progress"}},
+          {"el": "use", "view": "boardCol", "with": {"state": "IN_REVIEW", "title": "In review"}},
+          {"el": "use", "view": "boardCol", "with": {"state": "DONE", "title": "Done"}}
+        ]}
+      ]},
+      {"id": "my-board", "surface": "app", "path": "/app/my-board", "title": "My board", "layout": "wide", "class": "grid gap-6", "load": {"me": {"principal": "Member"}}, "view": [
+        {"el": "pageHeader", "eyebrow": "My work", "title": "My board", "lead": "Just your tasks, by status.", "actions": [
+          {"label": "Team board", "to": "board", "icon": "Columns3", "variant": "outline"}
+        ]},
+        {"el": "div", "roles": "MEMBER", "class": "@board", "children": [
+          {"el": "use", "view": "myBoardCol", "with": {"state": "TODO", "title": "To do"}},
+          {"el": "use", "view": "myBoardCol", "with": {"state": "IN_PROGRESS", "title": "In progress"}},
+          {"el": "use", "view": "myBoardCol", "with": {"state": "IN_REVIEW", "title": "In review"}},
+          {"el": "use", "view": "myBoardCol", "with": {"state": "DONE", "title": "Done"}}
+        ]},
+        {"el": "emptyState", "roles": "ADMIN|MANAGER", "icon": "SquareKanban", "title": "My board is the team member's view", "text": "The team board shows everyone's work.", "action": {"label": "Open the team board", "to": "board"}}
+      ]},
+      {"id": "tasks", "surface": "app", "path": "/app/tasks", "title": "All tasks", "layout": "wide", "class": "grid gap-6", "view": [
+        {"el": "pageHeader", "eyebrow": "Work", "title": "All tasks", "lead": "Search and filter every task across projects.", "children": [
+          {"el": "a", "roles": "ADMIN|MANAGER", "to": "task-new", "class": "@btnPrimary", "text": "New task"}
+        ]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Task",
+          "columns": ["ref", "title", "project", "assignee", "priority", "dueDate", "state"],
+          "search": true,
+          "facets": ["project", "assignee", "priority", "kind"],
+          "sort": "dueDate:asc",
+          "pageSize": 25,
+          "tabs": [
+            {"label": "Open", "state": ["TODO", "IN_PROGRESS", "IN_REVIEW"]},
+            {"label": "To do", "state": ["TODO"]},
+            {"label": "In progress", "state": ["IN_PROGRESS"]},
+            {"label": "In review", "state": ["IN_REVIEW"]},
+            {"label": "Done", "state": ["DONE"]}
+          ],
+          "rowLink": {"page": "task"},
+          "rowActions": {"transitions": true},
+          "empty": "No tasks match. Try another tab or clear the search."
+        }}
+      ]},
+      {"id": "task", "surface": "app", "path": "/app/tasks/[id]", "title": "{$page.t.ref} · {$page.t.title}", "layout": "wide", "class": "grid gap-6", "load": {"t": {"entity": "Task", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "tasks", "label": "All tasks"}, "eyebrow": "{$page.t.ref} · {$page.t.project}", "title": "{$page.t.title}", "children": [{"el": "status", "value": "$page.t.state", "size": "lg"}]},
+        {"el": "p", "class": "@danger", "when": {"$page.t.overdue": true}, "text": "This task is overdue — it was due {date:$page.t.dueDate}."},
+        {
+          "el": "p",
+          "class": "@warn",
+          "when": {"all": [{"$page.t.reviewNote": {"isNull": false}}, {"$page.t.state": "IN_PROGRESS"}]},
+          "text": "Sent back for changes: {$page.t.reviewNote}"
+        },
+        {"el": "p", "class": "@warn", "when": {"$page.t.assignee": {"isNull": true}}, "text": "Nobody has this task yet. It needs an assignee before it can start."},
+        {"el": "div", "class": "@grid2", "children": [
+          {"el": "block", "block": {
+            "type": "workflowActions",
+            "title": "Move it along",
+            "record": "t",
+            "workflow": "taskFlow",
+            "procedures": ["assignTask", "takeTask", "updateTask", "logTime"]
+          }},
+          {"el": "section", "class": "@panel grid content-start gap-3", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Details"},
+            {"el": "facts", "record": "$page.t", "fields": [
+              "project",
+              "assignee",
+              "priority",
+              "kind",
+              "dueDate",
+              "estimateHours",
+              "loggedMinutes",
+              "startedAt",
+              "submittedAt",
+              "completedAt"
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@panel grid gap-2", "when": {"$page.t.description": {"isNull": false}}, "children": [
+          {"el": "h2", "class": "@panelTitle", "text": "Description"},
+          {"el": "p", "class": "@prose", "text": "{$page.t.description}"}
+        ]},
+        {"el": "div", "class": "@grid2", "children": [
+          {"el": "block", "block": {
+            "type": "related",
+            "title": "Checklist",
+            "record": "t",
+            "include": "checklist",
+            "columns": ["text", "done"],
+            "create": true,
+            "rowActions": {"procedures": ["toggleChecklistItem"]},
+            "empty": "No checklist yet. Break the task into steps so progress is visible."
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "title": "Time logged",
+            "record": "t",
+            "entity": "TimeLog",
+            "via": "task",
+            "columns": ["member", "date", "minutes", "note"],
+            "empty": "No time logged yet. Use Log time once you've worked on it."
+          }}
+        ]},
+        {"el": "section", "class": "@panel grid gap-4", "children": [
+          {"el": "h2", "class": "@panelTitle", "text": "Discussion"},
+          {"el": "each", "source": {"entity": "Comment", "filter": {"where": {"task": "$page.t"}}, "sort": "createdAt:asc", "limit": 100}, "as": "c", "class": "grid gap-4", "empty": [{"el": "p", "class": "@muted", "text": "No comments yet. Ask a question or share an update."}], "children": [
+            {"el": "div", "class": "flex gap-3", "children": [
+              {"el": "avatar", "name": "{$c.authorName}", "size": "sm"},
+              {"el": "div", "class": "grid gap-0.5", "children": [
+                {"el": "p", "class": "text-xs", "children": [
+                  {"el": "strong", "text": "{$c.authorName}"},
+                  {"el": "span", "class": "text-muted-foreground", "text": " · {relative:$c.createdAt}"}
+                ]},
+                {"el": "p", "class": "@prose", "text": "{$c.body}"}
+              ]}
+            ]}
+          ]},
+          {
+            "el": "form",
+            "action": {"procedure": "comment", "record": "$page.t"},
+            "fields": [{"name": "body", "label": "Add a comment", "rows": 3, "placeholder": "Write a comment…"}],
+            "submit": "Post comment"
+          }
+        ]},
+        {"el": "block", "block": {
+          "type": "timeline",
+          "title": "History",
+          "record": "t",
+          "workflow": "taskFlow",
+          "showNotes": true
+        }}
+      ]},
+      {"id": "task-new", "surface": "app", "path": "/app/tasks/new", "title": "New task", "layout": "narrow", "class": "grid gap-6", "view": [
+        {"el": "pageHeader", "back": {"to": "tasks", "label": "All tasks"}, "eyebrow": "Work", "title": "New task", "lead": "Give it a clear title, one owner and a due date. The assignee hears about it straight away."},
+        {"el": "div", "roles": "ADMIN|MANAGER", "class": "@panel", "children": [
+          {"el": "block", "block": {
+            "type": "procedureForm",
+            "procedure": "createTask",
+            "submitLabel": "Create task",
+            "onSuccess": {"page": "tasks", "toast": "Task created"}
+          }}
+        ]},
+        {"el": "emptyState", "roles": "MEMBER", "icon": "Lock", "title": "Managers create tasks", "text": "Ask your manager to add it, or take an unassigned task from the board.", "action": {"label": "Open the task board", "to": "board"}}
+      ]},
+      {"id": "projects", "surface": "app", "path": "/app/projects", "title": "Projects", "layout": "wide", "class": "grid gap-6", "view": [
+        {"el": "pageHeader", "eyebrow": "Work", "title": "Projects", "lead": "Every body of work, its owner and how far along it is.", "children": [
+          {"el": "a", "roles": "ADMIN|MANAGER", "to": "project-new", "class": "@btnPrimary", "text": "New project"}
+        ]},
+        {"el": "tabs", "param": "tab", "tabs": [
+          {"id": "active", "label": "Active", "count": {"entity": "Project", "filter": {"state": ["ACTIVE"]}}, "children": [{"el": "use", "view": "projectGrid", "with": {"state": "ACTIVE"}}]},
+          {"id": "planning", "label": "Planning", "count": {"entity": "Project", "filter": {"state": ["PLANNING"]}}, "children": [{"el": "use", "view": "projectGrid", "with": {"state": "PLANNING"}}]},
+          {"id": "hold", "label": "On hold", "count": {"entity": "Project", "filter": {"state": ["ON_HOLD"]}}, "children": [{"el": "use", "view": "projectGrid", "with": {"state": "ON_HOLD"}}]},
+          {"id": "completed", "label": "Completed", "children": [{"el": "use", "view": "projectGrid", "with": {"state": "COMPLETED"}}]},
+          {"id": "archived", "label": "Archived", "children": [{"el": "use", "view": "projectGrid", "with": {"state": "ARCHIVED"}}]}
+        ]}
+      ]},
+      {"id": "project", "surface": "app", "path": "/app/projects/[id]", "title": "{$page.p.name}", "layout": "wide", "class": "grid gap-6", "load": {"p": {"entity": "Project", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "projects", "label": "All projects"}, "eyebrow": "{$page.p.code} · Owned by {$page.p.owner}", "title": "{$page.p.name}", "children": [{"el": "status", "value": "$page.p.state", "size": "lg"}]},
+        {
+          "el": "p",
+          "class": "@warn",
+          "when": {"all": [{"$page.p.holdReason": {"isNull": false}}, {"$page.p.state": "ON_HOLD"}]},
+          "text": "On hold: {$page.p.holdReason}"
+        },
+        {"el": "div", "class": "@grid4", "children": [
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@tiny", "text": "To do"},
+            {"el": "p", "class": "@kpiValue", "text": "{$page.p.todoCount}"}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@tiny", "text": "In progress"},
+            {"el": "p", "class": "@kpiValue", "text": "{$page.p.activeCount}"}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@tiny", "text": "In review"},
+            {"el": "p", "class": "@kpiValue", "text": "{$page.p.reviewCount}"}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@tiny", "text": "Done"},
+            {"el": "p", "class": "@kpiValue", "text": "{$page.p.doneCount}"}
+          ]}
+        ]},
+        {"el": "div", "class": "@grid2", "children": [
+          {"el": "block", "block": {
+            "type": "workflowActions",
+            "title": "Project actions",
+            "record": "p",
+            "workflow": "projectFlow",
+            "procedures": ["postUpdate"]
+          }},
+          {"el": "section", "class": "@panel grid content-start gap-3", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Details"},
+            {"el": "facts", "record": "$page.p", "fields": [
+              "owner",
+              "health",
+              "startDate",
+              "dueDate",
+              "taskCount",
+              "overdueCount",
+              "startedAt",
+              "completedAt"
+            ]},
+            {"el": "meter", "when": {"$page.p.taskCount": {"gt": 0}}, "value": "$page.p.doneCount", "max": "$page.p.taskCount", "label": "Tasks done", "format": "percent"}
+          ]}
+        ]},
+        {"el": "section", "class": "@panel grid gap-2", "when": {"$page.p.description": {"isNull": false}}, "children": [
+          {"el": "h2", "class": "@panelTitle", "text": "About this project"},
+          {"el": "p", "class": "@prose", "text": "{$page.p.description}"}
+        ]},
+        {"el": "block", "block": {
+          "type": "related",
+          "title": "Tasks",
+          "record": "p",
+          "include": "tasks",
+          "columns": ["ref", "title", "assignee", "priority", "dueDate", "state"],
+          "rowLink": {"page": "task"},
+          "empty": "No tasks yet. Managers add them from New task."
+        }},
+        {"el": "div", "class": "@grid2", "children": [
+          {"el": "block", "block": {
+            "type": "related",
+            "roles": "ADMIN|MANAGER",
+            "title": "Milestones",
+            "record": "p",
+            "include": "milestones",
+            "columns": ["name", "dueDate", "state"],
+            "create": true,
+            "rowLink": {"page": "milestone"},
+            "rowActions": {"transitions": true},
+            "empty": "No milestones yet. Add the dates that matter."
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "roles": "MEMBER",
+            "title": "Milestones",
+            "record": "p",
+            "include": "milestones",
+            "columns": ["name", "dueDate", "state"],
+            "rowLink": {"page": "milestone"},
+            "empty": "No milestones set for this project."
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "roles": "ADMIN|MANAGER",
+            "title": "Project team",
+            "record": "p",
+            "include": "people",
+            "columns": ["member", "role", "allocationPct"],
+            "create": true,
+            "empty": "Nobody on the team yet. Add the people working on it."
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "roles": "MEMBER",
+            "title": "Project team",
+            "record": "p",
+            "include": "people",
+            "columns": ["member", "role", "allocationPct"],
+            "empty": "Nobody on the team yet."
+          }}
+        ]},
+        {"el": "section", "class": "@panel grid gap-3", "children": [
+          {"el": "h2", "class": "@panelTitle", "text": "Status updates"},
+          {
+            "el": "each",
+            "source": {"entity": "StatusUpdate", "filter": {"where": {"project": "$page.p"}}, "sort": "createdAt:desc", "limit": 10},
+            "as": "u",
+            "class": "grid",
+            "children": [
+              {"el": "div", "class": "grid gap-1 border-b border-border py-3 last:border-0", "children": [
+                {"el": "div", "class": "flex items-center justify-between gap-3", "children": [
+                  {"el": "span", "class": "@chip", "text": "{$u.health}"},
+                  {"el": "span", "class": "@tiny", "text": "{$u.authorName} · {relative:$u.createdAt}"}
+                ]},
+                {"el": "p", "class": "@prose", "text": "{$u.summary}"}
+              ]}
+            ],
+            "empty": [
+              {"el": "p", "class": "@muted", "text": "No updates yet. Post one each week so the team knows where things stand."}
+            ]
+          }
+        ]},
+        {"el": "block", "block": {
+          "type": "timeline",
+          "title": "History",
+          "record": "p",
+          "workflow": "projectFlow",
+          "showNotes": true
+        }}
+      ]},
+      {"id": "project-new", "surface": "app", "path": "/app/projects/new", "title": "New project", "layout": "narrow", "class": "grid gap-6", "view": [
+        {"el": "pageHeader", "back": {"to": "projects", "label": "All projects"}, "eyebrow": "Work", "title": "New project", "lead": "A short code, a clear name and one owner. It starts in planning until you kick it off."},
+        {"el": "div", "roles": "ADMIN|MANAGER", "class": "@panel", "children": [
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Project",
+            "mode": "create",
+            "fields": ["code", "name", "description", "owner", "startDate", "dueDate"],
+            "onSuccess": {"page": "projects", "toast": "Project created"}
+          }}
+        ]},
+        {"el": "emptyState", "roles": "MEMBER", "icon": "Lock", "title": "Managers create projects", "text": "Have an idea for one? Raise it with your manager.", "action": {"label": "See all projects", "to": "projects"}}
+      ]},
+      {"id": "milestones", "surface": "app", "path": "/app/milestones", "title": "Milestones", "layout": "wide", "class": "grid gap-6", "view": [
+        {"el": "pageHeader", "eyebrow": "Work", "title": "Milestones", "lead": "The dates each project is working towards."},
+        {"el": "block", "block": {
+          "type": "crud",
+          "roles": "ADMIN|MANAGER",
+          "entity": "Milestone",
+          "columns": ["name", "project", "dueDate", "state"],
+          "search": true,
+          "facets": ["project"],
+          "sort": "dueDate:asc",
+          "tabs": [
+            {"label": "Upcoming", "state": ["PLANNED", "AT_RISK"]},
+            {"label": "At risk", "state": ["AT_RISK"]},
+            {"label": "Reached", "state": ["REACHED"]},
+            {"label": "Dropped", "state": ["DROPPED"]}
+          ],
+          "create": true,
+          "edit": true,
+          "remove": true,
+          "rowLink": {"page": "milestone"},
+          "rowActions": {"transitions": true}
+        }},
+        {"el": "block", "block": {
+          "type": "table",
+          "roles": "MEMBER",
+          "entity": "Milestone",
+          "columns": ["name", "project", "dueDate", "state"],
+          "search": true,
+          "facets": ["project"],
+          "sort": "dueDate:asc",
+          "pageSize": 25,
+          "tabs": [{"label": "Upcoming", "state": ["PLANNED", "AT_RISK"]}, {"label": "Reached", "state": ["REACHED"]}],
+          "rowLink": {"page": "milestone"},
+          "empty": "No milestones here."
+        }}
+      ]},
+      {"id": "milestone", "surface": "app", "path": "/app/milestones/[id]", "title": "{$page.ms.name}", "layout": "wide", "class": "grid gap-6", "load": {"ms": {"entity": "Milestone", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "milestones", "label": "Milestones"}, "eyebrow": "{$page.ms.project}", "title": "{$page.ms.name}", "lead": "Due {date:$page.ms.dueDate}", "children": [{"el": "status", "value": "$page.ms.state", "size": "lg"}]},
+        {"el": "p", "class": "@warn", "when": {"$page.ms.note": {"isNull": false}}, "text": "Latest note: {$page.ms.note}"},
+        {"el": "div", "class": "@grid2", "children": [
+          {"el": "block", "block": {
+            "type": "workflowActions",
+            "title": "Milestone actions",
+            "record": "ms",
+            "workflow": "milestoneFlow"
+          }},
+          {"el": "section", "class": "@panel grid content-start gap-3", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Details"},
+            {"el": "facts", "record": "$page.ms", "fields": ["project", "dueDate", "reachedAt"]},
+            {"el": "p", "class": "@prose", "when": {"$page.ms.description": {"isNull": false}}, "text": "{$page.ms.description}"}
+          ]}
+        ]},
+        {"el": "block", "block": {
+          "type": "timeline",
+          "title": "History",
+          "record": "ms",
+          "workflow": "milestoneFlow",
+          "showNotes": true
+        }}
+      ]},
+      {"id": "review", "surface": "app", "path": "/app/review", "title": "Review queue", "roles": "ADMIN|MANAGER", "layout": "wide", "class": "grid gap-6", "view": [
+        {"el": "pageHeader", "eyebrow": "Work", "title": "Review queue", "lead": "Approve finished work, or send it back with a note saying what to change."},
+        {"el": "div", "roles": "ADMIN|MANAGER", "class": "@split", "children": [
+          {"el": "block", "block": {
+            "type": "queue",
+            "title": "Waiting for review",
+            "entity": "Task",
+            "filter": {"state": ["IN_REVIEW"]},
+            "titleField": "title",
+            "fields": ["ref", "project", "assignee", "submittedAt"],
+            "actions": true,
+            "rowLink": {"page": "task"},
+            "limit": 30,
+            "empty": "Nothing is waiting for review. You're all caught up."
+          }},
+          {"el": "section", "class": "@panel grid content-start gap-3", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Recently approved"},
+            {"el": "each", "source": {"entity": "Task", "filter": {"state": ["DONE"]}, "sort": "completedAt:desc", "limit": 8}, "as": "t", "class": "grid", "children": [{"el": "use", "view": "taskRow", "with": {"t": "$t"}}], "empty": [
+              {"el": "p", "class": "@muted", "text": "Nothing approved yet."}
+            ]}
+          ]}
+        ]},
+        {"el": "emptyState", "roles": "MEMBER", "icon": "ClipboardCheck", "title": "Reviews are done by managers", "text": "Submit your task for review from its page when it's ready.", "action": {"label": "My tasks", "to": "my-tasks"}}
+      ]},
+      {"id": "overdue", "surface": "app", "path": "/app/overdue", "title": "Overdue", "layout": "wide", "class": "grid gap-6", "view": [
+        {"el": "pageHeader", "eyebrow": "Work", "title": "Overdue tasks", "lead": "Open tasks past their due date, oldest first. Move the date or get them over the line."},
+        {"el": "section", "class": "@panel", "children": [
+          {
+            "el": "dataTable",
+            "source": {"entity": "Task", "filter": {"state": ["TODO", "IN_PROGRESS", "IN_REVIEW"], "where": {"overdue": true}}, "sort": "dueDate:asc", "limit": 50},
+            "as": "t",
+            "caption": "Overdue tasks",
+            "columns": [
+              {"label": "Ref", "value": "{$t.ref}", "hide": "sm"},
+              {"label": "Task", "value": "{$t.title}"},
+              {"label": "Project", "value": "{$t.project}", "hide": "md"},
+              {"label": "Assignee", "value": "{$t.assignee}"},
+              {"label": "Due", "value": "{date:$t.dueDate}"},
+              {"label": "Status", "status": "$t.state"}
+            ],
+            "to": {"page": "task", "params": {"id": "$t.id"}},
+            "empty": "Nothing is overdue. Nice work, team."
+          }
+        ]}
+      ]},
+      {"id": "updates", "surface": "app", "path": "/app/updates", "title": "Status updates", "layout": "wide", "class": "grid gap-6", "view": [
+        {"el": "pageHeader", "eyebrow": "Work", "title": "Status updates", "lead": "Weekly notes from project leads: how it's going and what changed."},
+        {
+          "el": "each",
+          "source": {"entity": "StatusUpdate", "sort": "createdAt:desc", "limit": 40},
+          "as": "u",
+          "class": "@grid2",
+          "children": [
+            {"el": "article", "class": "@panel grid content-start gap-2", "children": [
+              {"el": "div", "class": "flex items-center justify-between gap-3", "children": [
+                {"el": "span", "class": "text-sm font-semibold", "text": "{$u.project}"},
+                {"el": "span", "class": "@chip", "text": "{$u.health}"}
+              ]},
+              {"el": "p", "class": "@prose", "text": "{$u.summary}"},
+              {"el": "p", "class": "@tiny", "text": "{$u.authorName} · {relative:$u.createdAt}"}
+            ]}
+          ],
+          "empty": [
+            {"el": "emptyState", "icon": "Activity", "title": "No status updates yet", "text": "Project leads post them from a project's page.", "action": {"label": "See projects", "to": "projects"}}
+          ]
+        }
+      ]},
+      {"id": "announcements", "surface": "app", "path": "/app/announcements", "title": "Announcements", "layout": "wide", "class": "grid gap-6", "view": [
+        {"el": "pageHeader", "eyebrow": "Company", "title": "Announcements", "lead": "News, events and policies for everyone."},
+        {
+          "el": "each",
+          "source": {"entity": "Announcement", "sort": "postedAt:desc", "limit": 30},
+          "as": "a",
+          "class": "@grid2",
+          "children": [
+            {"el": "article", "class": "@panel grid content-start gap-2", "children": [
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "span", "class": "@chip", "text": "{$a.kind}"},
+                {"el": "span", "class": "@chip", "when": {"$a.pinned": true}, "text": "Pinned"}
+              ]},
+              {"el": "h2", "class": "text-base font-semibold", "text": "{$a.title}"},
+              {"el": "p", "class": "@prose", "text": "{$a.body}"},
+              {"el": "p", "class": "@tiny", "text": "{$a.postedBy} · {relative:$a.postedAt}"}
+            ]}
+          ],
+          "empty": [
+            {"el": "emptyState", "icon": "Megaphone", "title": "No announcements yet", "text": "Managers post news and events here."}
+          ]
+        },
+        {"el": "block", "block": {
+          "type": "crud",
+          "roles": "ADMIN|MANAGER",
+          "title": "Manage announcements",
+          "entity": "Announcement",
+          "columns": ["title", "kind", "postedBy", "pinned", "postedAt"],
+          "sort": "postedAt:desc",
+          "search": true,
+          "facets": ["kind"],
+          "create": true,
+          "edit": true,
+          "remove": true
+        }}
+      ]},
+      {"id": "members", "surface": "app", "path": "/app/members", "title": "Members", "roles": "ADMIN|MANAGER", "layout": "wide", "class": "grid gap-6", "view": [
+        {"el": "pageHeader", "eyebrow": "People", "title": "Members", "lead": "The team directory: who's who, which team they're on and what they're carrying.", "actions": [{"label": "Workload", "to": "workload", "icon": "Gauge", "variant": "outline"}]},
+        {"el": "block", "block": {
+          "type": "crud",
+          "roles": "ADMIN|MANAGER",
+          "entity": "Member",
+          "columns": ["name", "jobTitle", "team", "openTaskCount", "doneTaskCount", "active"],
+          "search": true,
+          "facets": ["team"],
+          "sort": "name:asc",
+          "rowLink": {"page": "member"},
+          "create": false,
+          "edit": true,
+          "remove": false
+        }},
+        {"el": "emptyState", "roles": "MEMBER", "icon": "Users", "title": "The directory is for managers", "text": "You can see who's on each project from its page.", "action": {"label": "See projects", "to": "projects"}}
+      ]},
+      {"id": "member", "surface": "app", "path": "/app/members/[id]", "title": "{$page.m.name}", "roles": "ADMIN|MANAGER", "layout": "wide", "class": "grid gap-6", "load": {"m": {"entity": "Member", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "members", "label": "Members"}, "eyebrow": "{$page.m.team}", "title": "{$page.m.name}", "lead": "{$page.m.jobTitle}", "children": [{"el": "avatar", "name": "{$page.m.name}", "size": "lg"}]},
+        {"el": "div", "roles": "ADMIN|MANAGER", "class": "grid gap-6", "children": [
+          {"el": "div", "class": "@grid2", "children": [
+            {"el": "section", "class": "@panel grid content-start gap-3", "children": [
+              {"el": "h2", "class": "@panelTitle", "text": "Contact and load"},
+              {"el": "facts", "record": "$page.m", "fields": [
+                "email",
+                "phone",
+                "location",
+                "team",
+                "openTaskCount",
+                "doneTaskCount",
+                "active"
+              ]}
+            ]},
+            {"el": "section", "class": "@panel grid content-start gap-2", "children": [
+              {"el": "h2", "class": "@panelTitle", "text": "About"},
+              {"el": "p", "class": "@prose", "when": {"$page.m.bio": {"isNull": false}}, "text": "{$page.m.bio}"},
+              {"el": "p", "class": "@muted", "when": {"$page.m.bio": {"isNull": true}}, "text": "No bio yet. Members add one from their profile."}
+            ]}
+          ]},
+          {"el": "block", "block": {
+            "type": "related",
+            "title": "Assigned tasks",
+            "record": "m",
+            "entity": "Task",
+            "via": "assignee",
+            "columns": ["ref", "title", "project", "priority", "dueDate", "state"],
+            "rowLink": {"page": "task"},
+            "empty": "Nothing assigned right now."
+          }},
+          {"el": "div", "class": "@grid2", "children": [
+            {"el": "block", "block": {
+              "type": "related",
+              "title": "Projects",
+              "record": "m",
+              "entity": "ProjectMember",
+              "via": "member",
+              "columns": ["project", "role", "allocationPct"],
+              "empty": "Not on a project team yet."
+            }},
+            {"el": "block", "block": {
+              "type": "related",
+              "title": "Time logged",
+              "record": "m",
+              "entity": "TimeLog",
+              "via": "member",
+              "columns": ["date", "task", "minutes"],
+              "empty": "No time logged yet."
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "workload", "surface": "app", "path": "/app/workload", "title": "Workload", "roles": "ADMIN|MANAGER", "layout": "wide", "class": "grid gap-6", "view": [
+        {"el": "pageHeader", "eyebrow": "People", "title": "Workload", "lead": "Open tasks per person, busiest first. Spread the load before anyone's swamped."},
+        {"el": "div", "roles": "ADMIN|MANAGER", "class": "@split", "children": [
+          {"el": "section", "class": "@panel grid content-start gap-2", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Open tasks by person"},
+            {
+              "el": "each",
+              "source": {"entity": "Member", "filter": {"where": {"active": true}}, "sort": "openTaskCount:desc", "limit": 50},
+              "as": "m",
+              "class": "grid",
+              "children": [
+                {"el": "div", "class": "@row", "children": [
+                  {"el": "div", "class": "flex min-w-0 items-center gap-3", "children": [
+                    {"el": "avatar", "name": "{$m.name}", "size": "sm"},
+                    {"el": "div", "class": "grid min-w-0 gap-0.5", "children": [
+                      {"el": "a", "to": {"page": "member", "params": {"id": "$m.id"}}, "class": "@titleLink", "text": "{$m.name}"},
+                      {"el": "p", "class": "@tiny truncate", "text": "{$m.jobTitle} · {$m.team}"}
+                    ]}
+                  ]},
+                  {"el": "div", "class": "flex shrink-0 items-center gap-3", "children": [
+                    {"el": "meter", "value": "$m.openTaskCount", "max": 8, "format": "hidden", "class": "hidden w-32 sm:block"},
+                    {"el": "span", "class": "@chip", "text": "{$m.openTaskCount} open"},
+                    {"el": "span", "class": "@tiny hidden md:inline", "text": "{$m.doneTaskCount} done"}
+                  ]}
+                ]}
+              ],
+              "empty": [{"el": "p", "class": "@muted", "text": "No active members yet."}]
+            }
+          ]},
+          {"el": "div", "class": "@stack", "children": [
+            {"el": "block", "block": {
+              "type": "chart",
+              "title": "People by team",
+              "entity": "Member",
+              "metric": "by.team",
+              "kind": "donut"
+            }},
+            {"el": "block", "block": {
+              "type": "chart",
+              "title": "Open tasks by priority",
+              "entity": "Task",
+              "metric": "by.priority",
+              "kind": "donut",
+              "filter": {"state": ["TODO", "IN_PROGRESS", "IN_REVIEW"]}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "time", "surface": "app", "path": "/app/time", "title": "Time logs", "layout": "wide", "class": "grid gap-6", "view": [
+        {"el": "pageHeader", "eyebrow": "People & time", "title": "Time logs", "lead": "Time logged against tasks. Team members see their own; managers see everyone's. Log time from a task's page."},
+        {"el": "div", "class": "@grid4", "children": [
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@tiny", "text": "Minutes, last 7 days"},
+            {"el": "p", "class": "@kpiValue", "children": [
+              {"el": "stat", "source": {"entity": "TimeLog", "period": "7d"}, "metric": "sum.minutes"}
+            ]}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@tiny", "text": "Minutes, last 30 days"},
+            {"el": "p", "class": "@kpiValue", "children": [
+              {"el": "stat", "source": {"entity": "TimeLog", "period": "30d"}, "metric": "sum.minutes"}
+            ]}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@tiny", "text": "Entries, last 30 days"},
+            {"el": "p", "class": "@kpiValue", "children": [{"el": "stat", "source": {"entity": "TimeLog", "period": "30d"}}]}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@tiny", "text": "Average entry (minutes)"},
+            {"el": "p", "class": "@kpiValue", "children": [
+              {"el": "stat", "source": {"entity": "TimeLog", "period": "30d"}, "metric": "avg.minutes"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@panel", "children": [
+          {"el": "chart", "source": {"entity": "TimeLog", "limit": 100}, "field": "minutes", "date": "date", "by": "day", "periods": 21, "variant": "column", "title": "Minutes logged per day", "compare": true}
+        ]},
+        {"el": "section", "class": "@panel", "children": [
+          {
+            "el": "dataTable",
+            "source": {"entity": "TimeLog", "sort": "date:desc", "limit": 50},
+            "as": "l",
+            "caption": "Recent time logs",
+            "columns": [
+              {"label": "Date", "value": "{date:$l.date}"},
+              {"label": "Task", "value": "{$l.task}"},
+              {"label": "Who", "value": "{$l.member}", "hide": "sm"},
+              {"label": "Minutes", "value": "{$l.minutes}", "align": "end"},
+              {"label": "Note", "value": "{$l.note}", "hide": "md"}
+            ],
+            "empty": "No time logged yet. Open a task you're working on and use Log time."
+          }
+        ]}
+      ]},
+      {"id": "reminders", "surface": "app", "path": "/app/reminders", "title": "Reminders", "roles": "MEMBER", "layout": "wide", "class": "grid gap-6", "view": [
+        {"el": "pageHeader", "eyebrow": "My work", "title": "Reminders", "lead": "A private list of things not to forget. Only you can see it."},
+        {"el": "block", "block": {
+          "type": "crud",
+          "roles": "MEMBER",
+          "entity": "Reminder",
+          "scope": "own",
+          "columns": ["title", "remindOn", "task", "done"],
+          "search": true,
+          "sort": "remindOn:asc",
+          "tabs": [{"label": "Open", "where": {"done": false}}, {"label": "Done", "where": {"done": true}}],
+          "create": true,
+          "edit": true,
+          "remove": true
+        }},
+        {"el": "emptyState", "roles": "ADMIN|MANAGER", "icon": "AlarmClock", "title": "Reminders are personal", "text": "Team members keep their own private lists here."}
+      ]},
+      {"id": "profile", "surface": "app", "path": "/app/profile", "title": "My profile", "layout": "wide", "class": "grid gap-6", "load": {"me": {"principal": "Member"}}, "view": [
+        {"el": "pageHeader", "eyebrow": "Account", "title": "My profile", "lead": "How the team sees you in the directory and on projects."},
+        {"el": "div", "roles": "MEMBER", "class": "@grid2", "children": [
+          {"el": "section", "class": "@panel grid content-start gap-4", "children": [
+            {"el": "div", "class": "flex items-center gap-4", "children": [
+              {"el": "avatar", "name": "{$page.me.name}", "size": "lg"},
+              {"el": "div", "class": "grid gap-0.5", "children": [
+                {"el": "p", "class": "text-lg font-semibold", "text": "{$page.me.name}"},
+                {"el": "p", "class": "@muted", "text": "{$page.me.jobTitle}"}
+              ]}
+            ]},
+            {"el": "facts", "record": "$page.me", "fields": ["email", "team", "phone", "location", "openTaskCount", "doneTaskCount"]}
+          ]},
+          {"el": "section", "class": "@panel grid content-start gap-3", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Edit your details"},
+            {
+              "el": "form",
+              "action": {"procedure": "updateMyProfile"},
+              "initial": {"jobTitle": "$page.me.jobTitle", "phone": "$page.me.phone", "location": "$page.me.location", "bio": "$page.me.bio"},
+              "fields": [
+                "jobTitle",
+                "phone",
+                "location",
+                {"name": "bio", "rows": 4, "hint": "A line or two about what you work on."}
+              ],
+              "submit": "Save profile"
+            }
+          ]}
+        ]},
+        {"el": "emptyState", "roles": "ADMIN|MANAGER", "icon": "CircleUser", "title": "Profiles are edited by team members", "text": "Managers can update anyone's details from the Members directory.", "action": {"label": "Open Members", "to": "members"}}
+      ]},
+      {"id": "inbox", "surface": "app", "path": "/app/inbox", "title": "Inbox", "layout": "narrow", "class": "grid gap-6", "view": [
+        {"el": "pageHeader", "eyebrow": "Workspace", "title": "Inbox", "lead": "Assignments, reviews and decisions about your work."},
+        {"el": "block", "block": {"type": "notifications", "limit": 50}}
+      ]},
+      {"id": "reports", "surface": "app", "path": "/app/reports", "title": "Reports", "roles": "ADMIN|MANAGER", "layout": "wide", "class": "grid gap-6", "view": [
+        {"el": "pageHeader", "eyebrow": "Insights", "title": "Task progress by *project*", "lead": "Tasks per status for every project, what's finishing each week and what's running late."},
+        {"el": "div", "roles": "ADMIN|MANAGER", "class": "grid gap-6", "children": [
+          {"el": "div", "class": "@grid4", "children": [
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@tiny", "text": "Open tasks"},
+              {"el": "p", "class": "@kpiValue", "children": [
+                {"el": "stat", "source": {"entity": "Task", "filter": {"state": ["TODO", "IN_PROGRESS", "IN_REVIEW"]}}}
+              ]}
+            ]},
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@tiny", "text": "Done"},
+              {"el": "p", "class": "@kpiValue", "children": [{"el": "stat", "source": {"entity": "Task", "filter": {"state": ["DONE"]}}}]}
+            ]},
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@tiny", "text": "Waiting for review"},
+              {"el": "p", "class": "@kpiValue", "children": [
+                {"el": "stat", "source": {"entity": "Task", "filter": {"state": ["IN_REVIEW"]}}}
+              ]}
+            ]},
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@tiny", "text": "Overdue"},
+              {"el": "p", "class": "@kpiValue text-red-600 dark:text-red-400", "children": [
+                {"el": "stat", "source": {
+                  "entity": "Task",
+                  "filter": {"state": ["TODO", "IN_PROGRESS", "IN_REVIEW"], "where": {"overdue": true}}
+                }}
+              ]}
+            ]}
+          ]},
+          {"el": "section", "class": "@panel grid gap-3", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Tasks per status, by project"},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Project", "sort": "dueDate:asc", "limit": 50},
+              "as": "p",
+              "caption": "Tasks per status, by project",
+              "columns": [
+                {"label": "Project", "value": "{$p.name}"},
+                {"label": "To do", "value": "{$p.todoCount}", "align": "end"},
+                {"label": "In progress", "value": "{$p.activeCount}", "align": "end"},
+                {"label": "In review", "value": "{$p.reviewCount}", "align": "end", "hide": "sm"},
+                {"label": "Done", "value": "{$p.doneCount}", "align": "end"},
+                {"label": "Overdue", "value": "{$p.overdueCount}", "align": "end"},
+                {"label": "Health", "value": "{$p.health}", "hide": "md"},
+                {"label": "Status", "status": "$p.state"}
+              ],
+              "to": {"page": "project", "params": {"id": "$p.id"}},
+              "empty": "No projects yet."
+            }
+          ]},
+          {"el": "div", "class": "@grid2", "children": [
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "chart", "source": {"entity": "Task", "filter": {"state": ["DONE"]}, "limit": 100}, "field": "count", "date": "completedAt", "by": "week", "periods": 8, "variant": "column", "title": "Tasks approved per week", "compare": true}
+            ]},
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "chart", "source": {"entity": "Task", "limit": 100}, "field": "count", "date": "startedAt", "by": "week", "periods": 8, "variant": "area", "title": "Tasks started per week"}
+            ]}
+          ]},
+          {"el": "div", "class": "@grid2", "children": [
+            {"el": "block", "block": {
+              "type": "chart",
+              "title": "All tasks by status",
+              "entity": "Task",
+              "metric": "by.state",
+              "kind": "donut"
+            }},
+            {"el": "block", "block": {
+              "type": "chart",
+              "title": "Projects by health",
+              "entity": "Project",
+              "metric": "by.health",
+              "kind": "donut",
+              "filter": {"state": ["ACTIVE", "ON_HOLD", "PLANNING"]}
+            }},
+            {"el": "block", "block": {
+              "type": "chart",
+              "title": "Tasks by type",
+              "entity": "Task",
+              "metric": "by.kind",
+              "kind": "bar"
+            }},
+            {"el": "block", "block": {
+              "type": "chart",
+              "title": "Tasks by priority",
+              "entity": "Task",
+              "metric": "by.priority",
+              "kind": "donut"
+            }}
+          ]},
+          {"el": "section", "class": "@panel grid gap-3", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Overdue tasks"},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Task", "filter": {"state": ["TODO", "IN_PROGRESS", "IN_REVIEW"], "where": {"overdue": true}}, "sort": "dueDate:asc", "limit": 50},
+              "as": "t",
+              "caption": "Overdue tasks",
+              "columns": [
+                {"label": "Project", "value": "{$t.project}"},
+                {"label": "Task", "value": "{$t.ref} · {$t.title}"},
+                {"label": "Assignee", "value": "{$t.assignee}", "hide": "sm"},
+                {"label": "Due", "value": "{date:$t.dueDate}"},
+                {"label": "Status", "status": "$t.state"}
+              ],
+              "to": {"page": "task", "params": {"id": "$t.id"}},
+              "empty": "Nothing is overdue."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "flows", "surface": "app", "path": "/app/flows", "title": "How it works", "roles": "ADMIN|MANAGER", "layout": "wide", "class": "grid gap-6", "view": [
+        {"el": "pageHeader", "eyebrow": "Admin", "title": "How work moves", "lead": "The live rules for tasks, projects and milestones: who can move what, and what happens when they do."},
+        {"el": "block", "block": {
+          "type": "diagram",
+          "roles": "ADMIN|MANAGER",
+          "workflows": ["taskFlow", "projectFlow", "milestoneFlow"]
+        }}
+      ]},
+      {"id": "staff", "surface": "app", "path": "/app/staff", "title": "Staff accounts", "roles": "ADMIN", "layout": "wide", "class": "grid gap-6", "view": [
+        {"el": "pageHeader", "eyebrow": "Admin", "title": "Staff accounts", "lead": "Every sign-in for this workspace and its role."},
+        {"el": "block", "block": {
+          "type": "staffUsers",
+          "roles": "ADMIN",
+          "columns": ["name", "email", "role", "status", "joined"],
+          "search": true,
+          "empty": "No accounts yet."
+        }}
+      ]},
+      {"id": "model", "surface": "app", "path": "/app/model", "title": "Data model", "roles": "ADMIN", "layout": "wide", "class": "grid gap-6", "view": [
+        {"el": "pageHeader", "eyebrow": "Admin", "title": "Data model", "lead": "The records this workspace keeps and how they connect."},
+        {"el": "block", "block": {"type": "erd", "roles": "ADMIN"}}
+      ]}
+    ],
+    "labels": {
+      "entities": {"Member": {"name": "Member", "plural": "Members", "icon": "User"}, "Project": {"name": "Project", "plural": "Projects", "icon": "FolderKanban"}, "Task": {"name": "Task", "plural": "Tasks", "icon": "SquareCheck"}, "Milestone": {"name": "Milestone", "plural": "Milestones", "icon": "Flag"}, "Comment": {"name": "Comment", "plural": "Comments", "icon": "MessageSquare"}, "TimeLog": {"name": "Time log", "plural": "Time logs", "icon": "Clock"}, "ChecklistItem": {"name": "Checklist item", "plural": "Checklist", "icon": "ListChecks"}, "Reminder": {"name": "Reminder", "plural": "Reminders", "icon": "AlarmClock"}, "Announcement": {"name": "Announcement", "plural": "Announcements", "icon": "Megaphone"}, "StatusUpdate": {"name": "Status update", "plural": "Status updates", "icon": "Activity"}, "ProjectMember": {"name": "Project member", "plural": "Project team", "icon": "Users"}},
+      "states": {
+        "taskFlow": {"TODO": {"text": "To do", "tone": "neutral", "icon": "Circle"}, "IN_PROGRESS": {"text": "In progress", "tone": "info", "icon": "CircleDashed"}, "IN_REVIEW": {"text": "In review", "tone": "warning", "icon": "Eye"}, "DONE": {"text": "Done", "tone": "success", "icon": "CircleCheck"}},
+        "projectFlow": {"PLANNING": {"text": "Planning", "tone": "muted", "icon": "PencilRuler"}, "ACTIVE": {"text": "Active", "tone": "primary", "icon": "Rocket"}, "ON_HOLD": {"text": "On hold", "tone": "warning", "icon": "Pause"}, "COMPLETED": {"text": "Completed", "tone": "success", "icon": "BadgeCheck"}, "ARCHIVED": {"text": "Archived", "tone": "muted", "icon": "Archive"}},
+        "milestoneFlow": {"PLANNED": {"text": "Planned", "tone": "info", "icon": "Flag"}, "AT_RISK": {"text": "At risk", "tone": "warning", "icon": "TriangleAlert"}, "REACHED": {"text": "Reached", "tone": "success", "icon": "FlagTriangleRight"}, "DROPPED": {"text": "Dropped", "tone": "muted", "icon": "X"}}
+      },
+      "enums": {
+        "Member.team": {"ENGINEERING": {"text": "Engineering", "icon": "Code"}, "DESIGN": {"text": "Design", "icon": "Palette"}, "MARKETING": {"text": "Marketing", "icon": "Megaphone"}, "OPERATIONS": {"text": "Operations", "icon": "Settings2"}},
+        "Task.priority": {"HIGH": {"text": "High", "icon": "ChevronsUp"}, "MEDIUM": {"text": "Medium", "icon": "ChevronUp"}, "LOW": {"text": "Low", "icon": "ChevronDown"}},
+        "Task.kind": {"FEATURE": {"text": "Feature", "icon": "Sparkles"}, "BUG": {"text": "Bug", "icon": "Bug"}, "DESIGN": {"text": "Design", "icon": "Palette"}, "RESEARCH": {"text": "Research", "icon": "Search"}, "CONTENT": {"text": "Content", "icon": "FileText"}, "CHORE": {"text": "Chore", "icon": "Wrench"}},
+        "Project.health": {"ON_TRACK": {"text": "On track", "icon": "CircleCheck"}, "AT_RISK": {"text": "At risk", "icon": "TriangleAlert"}, "OFF_TRACK": {"text": "Off track", "icon": "OctagonAlert"}},
+        "StatusUpdate.health": {"ON_TRACK": {"text": "On track", "icon": "CircleCheck"}, "AT_RISK": {"text": "At risk", "icon": "TriangleAlert"}, "OFF_TRACK": {"text": "Off track", "icon": "OctagonAlert"}},
+        "ProjectMember.role": {"LEAD": {"text": "Lead", "icon": "Crown"}, "CONTRIBUTOR": {"text": "Contributor", "icon": "Hammer"}, "REVIEWER": {"text": "Reviewer", "icon": "Eye"}, "STAKEHOLDER": {"text": "Stakeholder", "icon": "Handshake"}},
+        "Announcement.kind": {"NEWS": {"text": "News", "icon": "Newspaper"}, "EVENT": {"text": "Event", "icon": "CalendarDays"}, "POLICY": {"text": "Policy", "icon": "ScrollText"}, "SHOUTOUT": {"text": "Shout-out", "icon": "PartyPopper"}}
+      },
+      "fields": {"Member.jobTitle": "Job title", "Member.openTaskCount": "Open tasks", "Member.doneTaskCount": "Done tasks", "Project.code": "Code", "Project.dueDate": "Due date", "Project.startDate": "Start date", "Project.taskCount": "Tasks", "Project.todoCount": "To do", "Project.activeCount": "In progress", "Project.reviewCount": "In review", "Project.doneCount": "Done", "Project.openCount": "Open tasks", "Project.overdueCount": "Overdue", "Project.startedAt": "Kicked off", "Project.completedAt": "Completed", "Task.ref": "Ref", "Task.priority": "Priority level", "Task.kind": "Type", "Task.dueDate": "Due date", "Task.estimateHours": "Estimate (hours)", "Task.loggedMinutes": "Logged (minutes)", "Task.startedAt": "Started", "Task.submittedAt": "Submitted", "Task.completedAt": "Approved", "Milestone.dueDate": "Due date", "TimeLog.minutes": "Minutes", "Reminder.remindOn": "Remind me on", "ProjectMember.allocationPct": "Allocation (%)", "Announcement.postedBy": "Posted by", "Announcement.postedAt": "Posted", "StatusUpdate.authorName": "Posted by", "Comment.authorName": "Author"},
+      "formats": {"Task.assignee": {"avatar": true}, "Project.owner": {"avatar": true}, "TimeLog.member": {"avatar": true}, "ProjectMember.member": {"avatar": true}}
+    }
+  }
+}

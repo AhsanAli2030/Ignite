@@ -1,0 +1,295 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "stateMachine",
+  "name": "workItem",
+  "label": "Work item",
+  "subject": "WorkItem",
+  "initial": "NEW",
+  "states": ["NEW", "ACTIVE", "BLOCKED", "PAUSED", "READY_FOR_QA", "QA_IN_PROGRESS", "READY_TO_MERGE", "REOPENED", "DONE", "READY_FOR_RELEASE", "RELEASED", "REMOVED"],
+  "final": ["RELEASED"],
+  "transitions": [
+    {"action": "start", "label": "Start", "from": ["NEW", "REOPENED", "PAUSED"], "to": "ACTIVE", "roles": "ADMIN|EMPLOYEE", "ui": {"successToast": "Started."}},
+    {"action": "block", "label": "Block", "from": ["NEW", "ACTIVE", "PAUSED", "REOPENED", "READY_FOR_QA", "QA_IN_PROGRESS"], "to": "BLOCKED", "roles": "ADMIN|EMPLOYEE", "pre": {"requireNote": "Why is it blocked? The team and the parent's owner will see this"}, "ui": {"noteLabel": "Blocked because", "successToast": "Marked blocked."}, "effects": [
+      {"set": {"blockedReason": "$note"}},
+      {"if": {"$row.parent": {"isNull": false}}, "then": [
+        {"find": "WorkItem", "id": "$row.parent", "as": "par"},
+        {"if": {"$par.assignee": {"isNull": false}}, "then": [
+          {"find": "Employee", "id": "$par.assignee", "as": "pa"},
+          {"notify": {"to": "$pa.user", "title": "{ref} is blocked", "body": "{$note}", "link": "/app/items/{id}"}}
+        ]}
+      ]}
+    ]},
+    {"action": "unblock", "label": "Unblock", "from": "BLOCKED", "to": "ACTIVE", "roles": "ADMIN|EMPLOYEE", "ui": {"successToast": "Unblocked."}, "effects": [{"set": {"blockedReason": null}}]},
+    {"action": "pause", "label": "Pause", "from": "ACTIVE", "to": "PAUSED", "roles": "ADMIN|EMPLOYEE", "ui": {"successToast": "Paused."}},
+    {"action": "sendToQa", "label": "Ready for QA", "from": ["ACTIVE", "REOPENED"], "to": "READY_FOR_QA", "roles": "ADMIN|EMPLOYEE", "ui": {"successToast": "Sent to QA."}},
+    {"action": "startQa", "label": "Start QA", "from": "READY_FOR_QA", "to": "QA_IN_PROGRESS", "roles": "ADMIN|EMPLOYEE", "ui": {"successToast": "QA started."}},
+    {"action": "passQa", "label": "Pass QA", "from": "QA_IN_PROGRESS", "to": "READY_TO_MERGE", "roles": "ADMIN|EMPLOYEE", "ui": {"successToast": "Passed QA."}},
+    {"action": "reopen", "label": "Reopen", "from": ["READY_FOR_QA", "QA_IN_PROGRESS", "READY_TO_MERGE", "DONE", "READY_FOR_RELEASE"], "to": "REOPENED", "roles": "ADMIN|EMPLOYEE", "pre": {"requireNote": "What needs another look?"}, "ui": {"noteLabel": "Reopened because", "successToast": "Reopened."}, "effects": [
+      {"set": {"completedAt": null}},
+      {"if": {"$row.assignee": {"isNull": false}}, "then": [
+        {"notify": {
+          "to": "$row.assignee.user",
+          "title": "{ref} was reopened",
+          "link": "/app/items/{id}",
+          "body": "{$note}"
+        }}
+      ]}
+    ]},
+    {
+      "action": "complete",
+      "label": "Done",
+      "from": ["ACTIVE", "QA_IN_PROGRESS", "READY_TO_MERGE"],
+      "to": "DONE",
+      "roles": "ADMIN|EMPLOYEE",
+      "pre": {"notExists": [
+        {"entity": "ChecklistItem", "where": {"item": "$row.id", "mandatory": true, "done": false}, "message": "Tick every mandatory checklist item before marking this done."}
+      ]},
+      "ui": {"successToast": "Done."},
+      "effects": [
+        {"set": {"completedAt": "$now", "remainingMinutes": 0}},
+        {"if": {"$row.parent": {"isNull": false}}, "then": [
+          {"find": "WorkItem", "id": "$row.parent", "as": "par"},
+          {"if": {"$par.assignee": {"isNull": false}}, "then": [
+            {"find": "Employee", "id": "$par.assignee", "as": "pa"},
+            {"notify": {"to": "$pa.user", "title": "{ref} is done", "body": "{title}", "link": "/app/items/{id}"}}
+          ]}
+        ]}
+      ]
+    },
+    {"action": "readyForRelease", "label": "Ready for release", "from": "DONE", "to": "READY_FOR_RELEASE", "roles": "ADMIN|EMPLOYEE", "ui": {"successToast": "Queued for release."}},
+    {"action": "release", "label": "Release", "from": "READY_FOR_RELEASE", "to": "RELEASED", "roles": "ADMIN|EMPLOYEE", "ui": {
+      "confirm": "Release {ref}? Released items are final.",
+      "successToast": "Released."
+    }},
+    {"action": "remove", "label": "Remove", "from": ["NEW", "ACTIVE", "BLOCKED", "PAUSED", "REOPENED", "READY_FOR_QA"], "to": "REMOVED", "roles": "ADMIN|EMPLOYEE", "pre": {"requireNote": "Why remove it? It goes to the bin"}, "ui": {
+      "danger": true,
+      "noteLabel": "Removed because",
+      "successToast": "Moved to the bin."
+    }},
+    {"action": "restore", "label": "Restore", "from": "REMOVED", "to": "NEW", "roles": "ADMIN", "ui": {"successToast": "Restored from the bin."}}
+  ],
+  "procedures": [
+    {
+      "name": "createItem",
+      "label": "Create item",
+      "roles": "ADMIN|EMPLOYEE",
+      "input": {"project": {"type": "ref", "entity": "Project", "required": true, "label": "Project"}, "kind": {"type": "enumOf", "of": "WorkItem.kind", "required": true, "label": "Kind"}, "parent": {"type": "ref", "entity": "WorkItem", "label": "Parent"}, "title": {"type": "string", "required": true, "max": 255, "label": "Title"}, "description": {"type": "text", "max": 20000, "label": "Description (markdown)"}, "priority": {"type": "enumOf", "of": "WorkItem.priority", "label": "Priority"}, "assignee": {"type": "ref", "entity": "Employee", "label": "Assignee"}, "sprint": {"type": "ref", "entity": "Sprint", "label": "Sprint"}, "estimateMinutes": {"type": "int", "min": 0, "max": 60000, "label": "Estimate (minutes)"}, "startsOn": {"type": "date", "label": "Starts"}, "endsOn": {"type": "date", "label": "Ends"}},
+      "pre": {"where": [
+        {
+          "test": {"any": [
+            {"$input.startsOn": {"isNull": true}},
+            {"$input.endsOn": {"isNull": true}},
+            {"$input.endsOn": {"gte": "$input.startsOn"}}
+          ]},
+          "message": "The end date can't be before the start."
+        }
+      ]},
+      "steps": [
+        {
+          "if": {"$input.parent": {"isNull": false}},
+          "then": [
+            {"find": "WorkItem", "id": "$input.parent", "as": "p"},
+            {"assert": {"$p.project": "$input.project"}, "message": "A parent must be in the same project."},
+            {
+              "assert": {"any": [
+                {"$input.kind": "FEATURE", "$p.kind": "EPIC"},
+                {"$input.kind": "STORY", "$p.kind": "FEATURE"},
+                {"$input.kind": ["TASK", "BUG"], "$p.kind": "STORY"}
+              ]},
+              "message": "Pick a parent one level up: Epic → Feature → Story → Task or Bug."
+            },
+            {"assert": {"$p.state": {"ne": "REMOVED"}}, "message": "That parent is in the bin."}
+          ],
+          "else": [{"assert": {"$input.kind": ["EPIC", "FEATURE", "STORY", "TASK", "BUG"]}, "message": "Pick a kind."}]
+        },
+        {"create": "WorkItem", "as": "w", "data": {
+          "project": "$input.project",
+          "kind": "$input.kind",
+          "parent": "$input.parent",
+          "title": "$input.title",
+          "description": "$input.description",
+          "priority": {"coalesce": ["$input.priority", "P5"]},
+          "assignee": "$input.assignee",
+          "sprint": "$input.sprint",
+          "estimateMinutes": "$input.estimateMinutes",
+          "remainingMinutes": "$input.estimateMinutes",
+          "startsOn": "$input.startsOn",
+          "endsOn": "$input.endsOn"
+        }},
+        {"if": {"$input.assignee": {"isNull": false}}, "then": [
+          {"find": "Employee", "id": "$input.assignee", "as": "who"},
+          {"notify": {
+            "to": "$who.user",
+            "title": "{$w.ref} was assigned to you",
+            "body": "{$input.title}",
+            "link": "/app/items/{$w.id}"
+          }}
+        ]}
+      ],
+      "returns": {"id": "$w.id", "message": {"fmt": "{$w.ref} created."}}
+    },
+    {
+      "name": "logTime",
+      "label": "Log time",
+      "subject": "WorkItem",
+      "roles": "EMPLOYEE",
+      "input": {"date": {"type": "date", "required": true, "label": "Day"}, "minutes": {"type": "int", "required": true, "min": 5, "max": 1440, "label": "Minutes"}, "note": {"type": "string", "max": 300, "label": "Note"}},
+      "pre": {"where": [
+        {"test": {"$row.state": {"ne": "REMOVED"}}, "message": "This item is in the bin."},
+        {"test": {"$actor.employee.locked": false}, "message": "Your account is locked for missing time logs. Ask an admin to unlock it."}
+      ]},
+      "steps": [
+        {"find": "AttendanceDay", "where": {"employee": "$actor.employee.id", "date": "$input.date"}, "as": "d", "require": true, "message": "Record your attendance for that day first — time can't exceed the time you attended."},
+        {"assert": {"$input.minutes": {"lte": {"sub": ["$d.attendedMinutes", "$d.loggedMinutes"]}}}, "message": "That's more than you attended that day. Fix the attendance first, or log less."},
+        {"create": "TimeEntry", "as": "t", "data": {
+          "item": "$row.id",
+          "employee": "$actor.employee.id",
+          "day": "$d.id",
+          "date": "$input.date",
+          "minutes": "$input.minutes",
+          "note": "$input.note"
+        }},
+        {"aggregate": {
+          "entity": "AttendanceDay",
+          "id": "$d.id",
+          "set": {"loggedMinutes": {"fn": "sum", "of": "TimeEntry.minutes", "via": "day"}}
+        }},
+        {"aggregate": {
+          "entity": "WorkItem",
+          "id": "$row.id",
+          "set": {"loggedMinutes": {"fn": "sum", "of": "TimeEntry.minutes", "via": "item"}}
+        }},
+        {"aggregate": {
+          "entity": "Employee",
+          "id": "$actor.employee.id",
+          "set": {"loggedMinutes": {"fn": "sum", "of": "TimeEntry.minutes", "via": "employee"}}
+        }},
+        {"if": {"$row.remainingMinutes": {"isNull": false}}, "then": [
+          {"set": {"remainingMinutes": {"max": [0, {"sub": ["$row.remainingMinutes", "$input.minutes"]}]}}}
+        ]}
+      ],
+      "returns": {"id": "$t.id", "message": {"fmt": "Logged {$input.minutes} min on {ref}."}}
+    },
+    {
+      "name": "recordProgress",
+      "label": "Record progress",
+      "subject": "WorkItem",
+      "roles": "EMPLOYEE",
+      "input": {"date": {"type": "date", "required": true, "label": "Day"}, "amount": {"type": "enumOf", "of": "DayEntry.amount", "required": true, "label": "How much of a day"}, "reason": {
+        "type": "string",
+        "max": 300,
+        "label": "Why less than a full day?"
+      }},
+      "pre": {
+        "where": [
+          {"test": {"$row.kind": ["EPIC", "FEATURE", "STORY"]}, "message": "Daily progress is recorded on epics, features and stories."},
+          {"test": {"$row.assignee": "$actor.employee.id"}, "message": "You can only record progress on your own items."},
+          {
+            "test": {"any": [{"$input.amount": ["FULL", "EXTRA"]}, {"$input.reason": {"isNull": false}}]},
+            "message": "A day below 1 needs a reason."
+          }
+        ],
+        "notExists": [
+          {"entity": "DayEntry", "where": {"item": "$row.id", "date": "$input.date"}, "message": "That day is already recorded for this item."}
+        ]
+      },
+      "steps": [
+        {"create": "DayEntry", "as": "e", "data": {
+          "item": "$row.id",
+          "employee": "$actor.employee.id",
+          "date": "$input.date",
+          "amount": "$input.amount",
+          "reason": "$input.reason"
+        }}
+      ],
+      "returns": {"id": "$e.id", "message": {"fmt": "Progress recorded for {date:$input.date}."}}
+    },
+    {
+      "name": "comment",
+      "label": "Comment",
+      "subject": "WorkItem",
+      "roles": "ADMIN|EMPLOYEE",
+      "input": {"body": {"type": "text", "required": true, "max": 5000, "label": "Comment"}},
+      "steps": [
+        {"create": "Comment", "as": "c", "data": {
+          "item": "$row.id",
+          "authorName": {"coalesce": ["$actor.employee.firstName", "Admin"]},
+          "body": "$input.body"
+        }},
+        {"if": {"$row.assignee": {"isNull": false}}, "then": [
+          {"notify": {
+            "to": "$row.assignee.user",
+            "title": "New comment on {ref}",
+            "link": "/app/items/{id}",
+            "body": "{$input.body}"
+          }}
+        ]}
+      ],
+      "returns": {"id": "$c.id", "message": "Comment posted."}
+    },
+    {
+      "name": "raiseRisk",
+      "label": "Raise a risk",
+      "subject": "WorkItem",
+      "roles": "ADMIN|EMPLOYEE",
+      "input": {"title": {"type": "string", "required": true, "max": 200, "label": "What could delay this?"}, "note": {"type": "text", "max": 2000, "label": "Detail"}, "daysAtRisk": {"type": "int", "min": 0, "max": 365, "label": "Days at risk"}, "addressee": {
+        "type": "ref",
+        "entity": "Employee",
+        "label": "Address it to"
+      }},
+      "steps": [
+        {"create": "Risk", "as": "r", "data": {
+          "item": "$row.id",
+          "title": "$input.title",
+          "note": "$input.note",
+          "daysAtRisk": "$input.daysAtRisk",
+          "addressee": "$input.addressee"
+        }},
+        {"if": {"$input.addressee": {"isNull": false}}, "then": [
+          {"find": "Employee", "id": "$input.addressee", "as": "to"},
+          {"notify": {
+            "to": "$to.user",
+            "title": "A risk on {ref} is addressed to you",
+            "body": "{$input.title}",
+            "link": "/app/items/{id}"
+          }}
+        ]}
+      ],
+      "returns": {"id": "$r.id", "message": "Risk raised."}
+    },
+    {"name": "moveStage", "label": "Move stage", "subject": "WorkItem", "roles": "ADMIN", "input": {"stage": {"type": "enumOf", "of": "WorkItem.stage", "required": true, "label": "Stage"}}, "steps": [{"set": {"stage": "$input.stage"}}], "ui": {
+      "successToast": "Stage moved."
+    }},
+    {"name": "tagForSprint", "label": "Tag for a sprint", "subject": "WorkItem", "roles": "ADMIN", "input": {"sprint": {"type": "ref", "entity": "Sprint", "required": true, "label": "Sprint"}}, "steps": [{"set": {"plannedSprint": "$input.sprint", "stage": "READY"}}], "ui": {
+      "successToast": "Tagged for the sprint."
+    }},
+    {
+      "name": "addToSprint",
+      "label": "Add to sprint",
+      "subject": "WorkItem",
+      "roles": "ADMIN",
+      "input": {"sprint": {"type": "ref", "entity": "Sprint", "required": true, "label": "Sprint"}, "assignee": {"type": "ref", "entity": "Employee", "label": "Owner"}, "estimateMinutes": {"type": "int", "min": 0, "max": 60000, "label": "Estimate (minutes)"}},
+      "pre": {"where": [
+        {"test": {"$row.state": {"nin": ["REMOVED", "RELEASED"]}}, "message": "Closed items can't be planned."}
+      ]},
+      "steps": [
+        {"set": {
+          "sprint": "$input.sprint",
+          "plannedSprint": null,
+          "assignee": {"coalesce": ["$input.assignee", "$row.assignee"]},
+          "estimateMinutes": {"coalesce": ["$input.estimateMinutes", "$row.estimateMinutes"]},
+          "remainingMinutes": {"coalesce": ["$input.estimateMinutes", "$row.remainingMinutes"]}
+        }},
+        {"if": {"$row.assignee": {"isNull": false}}, "then": [
+          {"notify": {
+            "to": "$row.assignee.user",
+            "title": "{ref} is in a sprint",
+            "link": "/app/items/{id}",
+            "body": "{title}"
+          }}
+        ]}
+      ],
+      "ui": {"successToast": "Added to the sprint."}
+    }
+  ]
+}
