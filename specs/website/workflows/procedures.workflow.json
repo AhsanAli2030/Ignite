@@ -1,0 +1,46 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "bookTrip",
+    "label": "Book a trip",
+    "roles": "TRAVELLER",
+    "input": {"departure": {"type": "ref", "entity": "Departure", "required": true, "label": "Departure"}, "seats": {"type": "int", "required": true, "min": 1, "max": 20, "label": "Seats"}, "leadName": {"type": "string", "required": true, "max": 120, "label": "Lead traveller"}, "email": {"type": "string", "required": true, "label": "Email"}, "phone": {"type": "string", "label": "Phone"}, "travellerNames": {"type": "text", "label": "Other travellers"}},
+    "steps": [
+      {"find": "Traveller", "where": {"user": "$actor.id"}, "as": "me", "require": true, "message": "No traveller profile for this account."},
+      {"find": "Departure", "id": "$input.departure", "as": "dep", "require": true},
+      {"assert": {"$dep.state": "OPEN"}, "message": "This departure is not open for booking."},
+      {"adjust": "Departure", "id": "$dep.id", "field": "seatsBooked", "by": "$input.seats", "max": "$dep.seatsTotal", "message": "Not enough seats left on this departure.", "as": "seatAdj"},
+      {
+        "create": "Booking",
+        "data": {
+          "traveller": "$me.id",
+          "departure": "$dep.id",
+          "leadName": "$input.leadName",
+          "email": "$input.email",
+          "phone": "$input.phone",
+          "travellerNames": "$input.travellerNames",
+          "seats": "$input.seats",
+          "bookedAt": "$now",
+          "totalPrice": {"mul": ["$input.seats", "$dep.pricePerSeat"]},
+          "depositAmount": {"if": {"$dep.startDate": {"lte": {"shift": ["$now", "P56D"]}}}, "then": {"mul": ["$input.seats", "$dep.pricePerSeat"]}, "else": {
+            "mulDiv": [{"mul": ["$input.seats", "$dep.pricePerSeat"]}, 20, 100],
+            "round": "halfUp"
+          }},
+          "balanceAmount": {"if": {"$dep.startDate": {"lte": {"shift": ["$now", "P56D"]}}}, "then": 0, "else": {
+            "sub": [
+              {"mul": ["$input.seats", "$dep.pricePerSeat"]},
+              {"mulDiv": [{"mul": ["$input.seats", "$dep.pricePerSeat"]}, 20, 100], "round": "halfUp"}
+            ]
+          }},
+          "balanceDueDate": {"shift": ["$dep.startDate", {"days": -56}]},
+          "payInFull": {"if": {"$dep.startDate": {"lte": {"shift": ["$now", "P56D"]}}}, "then": true, "else": false}
+        },
+        "as": "b"
+      },
+      {"if": {"$seatAdj.after": {"gte": "$dep.seatsTotal"}}, "then": [
+        {"transition": {"workflow": "departureFlow", "action": "markFull", "target": "$dep.id"}}
+      ]},
+      {"notify": {"to": "$actor.id", "title": "Booking received", "body": "Your booking is awaiting its deposit."}}
+    ],
+    "returns": {"id": "$b.id", "message": "Booking made."}
+  }
+]}

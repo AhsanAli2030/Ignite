@@ -111,6 +111,9 @@ app-specific is hand-written.
 bun run app:check  <app>           # validate (file#/json/pointer errors, "did you mean")
 bun run app:create <app>           # gen-projects/<app>: project shell + code + DB + seed + scenarios
 bun run app:gen    <app> [--seed]  # regenerate into it ([gen] files rewritten, prisma db push)
+bun run app:data   <app>           # the data part only (API, schema, seed — no web): DB pushed + demo data loaded;
+                                   #   removes nothing, never resets (Studio's Spec stage proves the seed with it)
+bun run app:autoseed <app>         # demo data from the data model (no AI; composite uniques never repeat)
 bun run app:test   <app>           # API suite against <app>_test_db
 bun run app:schemas                # JSON Schemas for editor autocomplete (schema/app/*.v2.schema.json)
 ```

@@ -1,0 +1,12 @@
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "stateMachine", "name": "reviewFlow", "label": "Review", "subject": "Review", "initial": "PENDING", "states": ["PENDING", "PUBLISHED", "HIDDEN"], "transitions": [
+  {"action": "publish", "label": "Publish", "from": ["PENDING", "HIDDEN"], "to": "PUBLISHED", "roles": "@STAFF", "ui": {"successToast": "Published on the shop."}, "effects": [
+    {"use": "reviewTotals", "with": {"product": "$row.product"}},
+    {"notify": {
+      "to": "$row.customer.user",
+      "title": "Your review of {$row.product.name} is live",
+      "body": "Thanks for helping other shoppers find their fit.",
+      "link": "my-reviews"
+    }}
+  ]},
+  {"action": "hide", "label": "Hide", "from": ["PENDING", "PUBLISHED"], "to": "HIDDEN", "roles": "@STAFF", "pre": {"requireNote": "Why hide this review?"}, "ui": {"danger": true, "noteLabel": "Reason", "successToast": "Hidden from the shop."}, "effects": [{"use": "reviewTotals", "with": {"product": "$row.product"}}]}
+]}

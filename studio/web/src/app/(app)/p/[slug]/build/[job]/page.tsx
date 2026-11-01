@@ -4,18 +4,21 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { use, useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, ArrowUpRight, RotateCcw } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import type { StoredJobEvent } from 'studio-shared';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
+import { BuildStage } from '@/components/studio/build/build-stage';
+import { foldBuild } from '@/components/studio/build/build-state';
 import { describe } from '@/components/studio/build/describe';
 import { GateList } from '@/components/studio/build/gates';
 import { PhaseTimeline } from '@/components/studio/build/phase-timeline';
 import { EmptyNote, Eyebrow, Ghost, StatusMark, duration, money } from '@/components/studio/primitives';
 import { keys, subscribeJob, useJob, useJobAction, useProject } from '@/lib/studio/api';
+import { useAuthStore } from '@/lib/stores';
 
 /** Re-renders every second while `on`, so elapsed time ticks. */
 function useTick(on: boolean) {
@@ -54,6 +57,8 @@ export default function JobPage({ params }: { params: Promise<{ slug: string; jo
   }, [jobId, slug, qc]);
 
   const view = useMemo(() => describe(events, job?.status), [events, job?.status]);
+  const build = useMemo(() => foldBuild(events), [events]);
+  const admin = useAuthStore((st) => st.user?.roles?.includes('ADMIN') ?? false);
   const finished = !!view.done || (job && job.status !== 'RUNNING' && job.status !== 'QUEUED');
   const running = !finished;
   useTick(running);
@@ -88,8 +93,54 @@ export default function JobPage({ params }: { params: Promise<{ slug: string; jo
   const cost = view.usage?.costUsd ?? job.costUsd;
   const notes = events.filter((e) => e.type === 'note').map((e) => (e as Extract<StoredJobEvent, { type: 'note' }>).text);
 
+  const cancelDialog = running ? (
+    <AlertDialog>
+      <AlertDialogTrigger className="inline-flex h-9 items-center rounded-md border border-border-strong px-3.5 text-sm hover:bg-muted">Stop</AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle className="studio-display text-xl font-normal">Stop build #{job.number}?</AlertDialogTitle>
+          <AlertDialogDescription>Studio stops where it is. Nothing is lost: the spec stays approved, and you can build again at any time.</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Keep building</AlertDialogCancel>
+          <AlertDialogAction onClick={cancel} className="bg-danger text-background hover:bg-danger/90">Stop the build</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  ) : null;
+
+  // what admins see under "Behind the scenes": the generator's phases, its checks, Claude's notes, usage
+  const behind = (
+    <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-16">
+      <section aria-labelledby="phases-h" className="min-w-0">
+        <h3 id="phases-h" className="studio-display mb-6 text-[1.25rem] leading-none">Phases</h3>
+        {!view.started ? <p className="text-[0.9375rem] text-muted-foreground">Queued — the builder starts in a moment.</p> : <PhaseTimeline phases={view.phases} activity={view.activity} />}
+        {view.error && <p className="mt-6 text-[0.9375rem] text-danger">{view.error.message}</p>}
+        {status !== 'PASSED' && notes.length > 0 && <p className="mt-2 text-meta text-muted-foreground">Last note: {notes[notes.length - 1]}</p>}
+      </section>
+      <aside className="space-y-8">
+        <GateList gates={view.gates} running={running} />
+        <section aria-label="Usage">
+          <Eyebrow className="mb-2">Usage</Eyebrow>
+          <dl className="grid grid-cols-3 border-y border-border">
+            {[
+              ['Turns', String(turns)],
+              [job.billing === 'subscription' ? 'Cost (API-equivalent)' : 'Cost', money(cost)],
+              ['Elapsed', duration(job.startedAt && events.length > 0 ? job.startedAt : null, view.done ? (job.endedAt ?? events[events.length - 1]?.at ?? null) : null)],
+            ].map(([k, v], i) => (
+              <div key={k} className={i > 0 ? 'border-l border-border py-3 pl-3' : 'py-3'}>
+                <dt className="text-meta text-muted-foreground">{k}</dt>
+                <dd className="studio-num mt-0.5 text-[1.0625rem]">{v}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      </aside>
+    </div>
+  );
+
   return (
-    <div className="space-y-12">
+    <div className="space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <Link href={`/p/${slug}/build`} className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-3.5" /> All builds</Link>
         <div className="flex items-center gap-4">
@@ -98,101 +149,15 @@ export default function JobPage({ params }: { params: Promise<{ slug: string; jo
         </div>
       </div>
 
-      {view.done && status === 'PASSED' && view.done.simulated && (
+      {view.done && status === 'PASSED' && view.done.simulated ? (
         <section className="studio-rise grid gap-3 border-y border-border py-8">
           <Eyebrow>Simulated build</Eyebrow>
           <h2 className="studio-display text-[2rem] leading-tight">Build #{job.number} was a rehearsal.</h2>
-          <p className="max-w-2xl text-[1rem] leading-relaxed text-muted-foreground">
-            This prototype replays what a build looks like. The Builder that writes the spec, generates the app and starts it isn’t connected yet, so
-            no app was generated and there is nothing to preview. Once it is connected, the same brief builds for real and this page links to the running app.
-          </p>
+          <p className="max-w-2xl text-[1rem] leading-relaxed text-muted-foreground">This prototype replays what a build looks like; no app was generated.</p>
         </section>
+      ) : (
+        <BuildStage s={build} job={job} project={project} slug={slug} admin={admin} behind={behind} onRetry={retry} retrying={action.isPending} cancel={cancelDialog} />
       )}
-
-      {view.done && status === 'PASSED' && !view.done.simulated && (
-        <section className="studio-rise grid gap-6 border-y border-success/30 py-8 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
-          <div className="space-y-3">
-            <Eyebrow className="text-success">All gates green</Eyebrow>
-            <h2 className="studio-display text-[2rem] leading-tight">Build #{job.number} passed.</h2>
-            <p className="max-w-2xl text-[1rem] leading-relaxed text-muted-foreground">{view.done.summary}</p>
-            {view.done.gaps.length > 0 && (
-              <div className="pt-2">
-                <p className="text-meta text-muted-foreground">Built with a fallback where the kit has a gap:</p>
-                <ul className="mt-1.5 space-y-1 text-[0.9375rem]">{view.done.gaps.map((g) => <li key={g} className="flex gap-2"><span className="text-faint">—</span><span>{g}</span></li>)}</ul>
-              </div>
-            )}
-          </div>
-          <Link href={`/p/${slug}/preview`} className="inline-flex h-10 items-center gap-1.5 self-start rounded-md bg-primary px-4 text-sm text-primary-foreground hover:bg-primary-bright sm:self-end">
-            Open the preview <ArrowUpRight className="size-3.5" />
-          </Link>
-        </section>
-      )}
-
-      {view.done && status !== 'PASSED' && (
-        <section className="studio-rise grid gap-6 border-y border-danger/30 py-8 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
-          <div className="space-y-3">
-            <Eyebrow className="text-danger">{status === 'CANCELLED' ? 'Cancelled' : 'Needs attention'}</Eyebrow>
-            <h2 className="studio-display text-[2rem] leading-tight">{status === 'CANCELLED' ? `Build #${job.number} was cancelled.` : `Build #${job.number} stopped.`}</h2>
-            <p className="max-w-2xl text-[1rem] leading-relaxed text-foreground/85">{view.error?.message ?? view.done.summary}</p>
-            {status !== 'CANCELLED' && notes.length > 0 && <p className="max-w-2xl text-[0.9375rem] text-muted-foreground">Studio’s last step: {notes[notes.length - 1].replace(/\.$/, '')}.</p>}
-          </div>
-          <button type="button" onClick={retry} disabled={action.isPending} className="inline-flex h-10 items-center gap-1.5 self-start rounded-md bg-primary px-4 text-sm text-primary-foreground hover:bg-primary-bright disabled:opacity-50 sm:self-end">
-            <RotateCcw className="size-3.5" /> {action.isPending ? 'Starting…' : 'Build again'}
-          </button>
-        </section>
-      )}
-
-      <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-16">
-        <section aria-labelledby="phases-h" className="min-w-0">
-          <h2 id="phases-h" className="studio-display mb-6 text-[1.5rem] leading-none">What Studio is doing</h2>
-          {!view.started ? (
-            <div className="flex items-center gap-4 text-[0.9375rem] text-muted-foreground">
-              <span className="relative grid size-5 place-items-center"><span className="absolute size-3 rounded-full bg-primary/30 motion-safe:animate-ping" /><span className="relative size-2 rounded-full bg-primary" /></span>
-              Queued — the builder starts in a moment.
-            </div>
-          ) : (
-            <PhaseTimeline phases={view.phases} activity={view.activity} />
-          )}
-        </section>
-
-        <aside className="space-y-8 lg:sticky lg:top-24 lg:self-start">
-          <GateList gates={view.gates} running={running} />
-          <section aria-label="Usage">
-            <Eyebrow className="mb-2">Usage</Eyebrow>
-            <dl className="grid grid-cols-3 border-y border-border">
-              {[
-                ['Turns', String(turns)],
-                [job.billing === 'subscription' ? 'Cost (API-equivalent)' : 'Cost', money(cost)],
-                ['Elapsed', duration(job.startedAt && events.length > 0 ? job.startedAt : null, view.done ? (job.endedAt ?? events[events.length - 1]?.at ?? null) : null)],
-              ].map(([k, v], i) => (
-                <div key={k} className={i > 0 ? 'border-l border-border py-3 pl-3' : 'py-3'}>
-                  <dt className="text-meta text-muted-foreground">{k}</dt>
-                  <dd className="studio-num mt-0.5 text-[1.0625rem]">{v}</dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-          <div className="flex flex-wrap gap-3">
-            {running && (
-              <AlertDialog>
-                <AlertDialogTrigger className="inline-flex h-9 items-center rounded-md border border-border-strong px-3.5 text-sm hover:bg-muted">Cancel build</AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle className="studio-display text-xl font-normal">Cancel build #{job.number}?</AlertDialogTitle>
-                    <AlertDialogDescription>Studio stops where it is. Nothing is lost: the brief stays approved, and you can build again at any time.</AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>Keep building</AlertDialogCancel>
-                    <AlertDialogAction onClick={cancel} className="bg-danger text-background hover:bg-danger/90">Cancel the build</AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
-            )}
-          </div>
-        </aside>
-      </div>
-
-
     </div>
   );
 }

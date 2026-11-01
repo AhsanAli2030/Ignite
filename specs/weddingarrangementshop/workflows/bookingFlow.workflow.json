@@ -1,0 +1,69 @@
+{"kind": "stateMachine", "name": "bookingFlow", "label": "Wedding booking", "subject": "Booking", "initial": "ENQUIRY", "states": ["ENQUIRY", "CONSULTATION", "QUOTED", "CONFIRMED", "IN_PLANNING", "COMPLETED", "CANCELLED"], "final": ["COMPLETED", "CANCELLED"], "transitions": [
+  {"action": "bookConsultation", "label": "Book consultation", "from": "ENQUIRY", "to": "CONSULTATION", "roles": "PLANNER|OWNER"},
+  {"action": "sendQuote", "label": "Send quote", "from": "CONSULTATION", "to": "QUOTED", "roles": "PLANNER|OWNER", "effects": [
+    {"set": {"quoteSentOn": "$now"}},
+    {"notify": {"to": "$row.customer", "title": "Your quote for {date:weddingDate} is ready"}}
+  ]},
+  {
+    "action": "confirm",
+    "label": "Pay deposit and confirm",
+    "from": "QUOTED",
+    "to": "CONFIRMED",
+    "roles": "COUPLE|PLANNER|OWNER",
+    "input": {"deposit": {"type": "money", "required": true, "label": "Deposit paid (30% of package price)"}},
+    "pre": {"where": [
+      {
+        "test": {"$input.deposit": {"gte": {"mulDiv": ["$row.package.price", 30, 100], "round": "floor"}}},
+        "message": "The deposit must be at least 30% of the package price"
+      }
+    ]},
+    "effects": [
+      {"set": {"depositPaid": "$input.deposit", "depositPaidOn": "$now"}},
+      {"find": "Package", "id": "$row.package", "as": "pkg"},
+      {"each": "$pkg.checklistItems", "as": "ci", "do": [
+        {"create": "Task", "data": {
+          "title": "$ci.title",
+          "booking": "$row.id",
+          "category": "$ci.category",
+          "dueDate": {"shift": ["$row.weddingDate", {"days": {"neg": "$ci.daysBeforeWedding"}}]},
+          "done": false
+        }}
+      ]},
+      {"notify": {
+        "to": "$row.customer",
+        "title": "Receipt: deposit of {money:depositPaid} received for {coupleNames}"
+      }},
+      {"notify": {"to": {"roles": ["PLANNER"]}, "title": "Deposit received for {coupleNames}"}}
+    ]
+  },
+  {"action": "startPlanning", "label": "Start planning", "from": "CONFIRMED", "to": "IN_PLANNING", "roles": "PLANNER|OWNER"},
+  {"action": "complete", "label": "Mark completed", "from": "IN_PLANNING", "to": "COMPLETED", "roles": "PLANNER|OWNER"},
+  {
+    "action": "cancel",
+    "label": "Cancel",
+    "from": ["ENQUIRY", "CONSULTATION", "QUOTED", "CONFIRMED", "IN_PLANNING"],
+    "to": "CANCELLED",
+    "roles": "COUPLE|PLANNER|OWNER",
+    "pre": {"requireNote": "Why is this booking being cancelled?"},
+    "effects": [
+      {"if": {"$row.depositPaidOn": {"isNull": false, "gte": {"shift": ["$now", {"days": -14}]}}}, "then": [{"set": {"refundAmount": "$row.depositPaid"}}], "else": [
+        {"set": {"refundAmount": 0}}
+      ]},
+      {"notify": {"to": {"roles": ["PLANNER", "OWNER"]}, "title": "Booking for {coupleNames} was cancelled"}}
+    ],
+    "ui": {"confirm": "Cancel this booking?", "danger": true}
+  },
+  {
+    "action": "expireQuote",
+    "label": "Expire quote",
+    "from": "QUOTED",
+    "to": "CANCELLED",
+    "roles": "system",
+    "effects": [
+      {"set": {"refundAmount": 0}},
+      {"notify": {"to": "$row.customer", "title": "Your quote has expired"}},
+      {"notify": {"to": {"roles": ["PLANNER"]}, "title": "Quote for {coupleNames} expired"}}
+    ],
+    "timeout": {"after": "P14D", "since": "quoteSentOn"}
+  }
+]}

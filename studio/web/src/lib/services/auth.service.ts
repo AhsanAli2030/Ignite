@@ -15,7 +15,7 @@ import {
 
 class AuthService {
     async login(payload: LoginPayload): Promise<LoginResponse> {
-        const response = await apiClient.post<BackendLoginResponse>('/auth/login', payload);
+        const response = await apiClient.post<BackendLoginResponse>('/auth/login', payload, { skipAuth: true });
         return { user: transformUser(response.user), expiresAt: response.expiresAt };
     }
 

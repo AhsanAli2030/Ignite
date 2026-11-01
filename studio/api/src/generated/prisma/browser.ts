@@ -33,6 +33,12 @@ export type RefreshToken = Prisma.RefreshTokenModel
  */
 export type Project = Prisma.ProjectModel
 /**
+ * Model UsageEntry
+ * What the AI spent on a project: one row per model per finished call (an interview turn, a spec
+ * agent, a builder run), with its tokens and API-equivalent cost. The Usage tab adds them up.
+ */
+export type UsageEntry = Prisma.UsageEntryModel
+/**
  * Model Message
  * 
  */

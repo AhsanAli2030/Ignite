@@ -218,6 +218,7 @@ export type ProjectWhereInput = {
   messages?: Prisma.MessageListRelationFilter
   briefs?: Prisma.BriefListRelationFilter
   jobs?: Prisma.BuildJobListRelationFilter
+  usage?: Prisma.UsageEntryListRelationFilter
 }
 
 export type ProjectOrderByWithRelationInput = {
@@ -234,6 +235,7 @@ export type ProjectOrderByWithRelationInput = {
   messages?: Prisma.MessageOrderByRelationAggregateInput
   briefs?: Prisma.BriefOrderByRelationAggregateInput
   jobs?: Prisma.BuildJobOrderByRelationAggregateInput
+  usage?: Prisma.UsageEntryOrderByRelationAggregateInput
   _relevance?: Prisma.ProjectOrderByRelevanceInput
 }
 
@@ -254,6 +256,7 @@ export type ProjectWhereUniqueInput = Prisma.AtLeast<{
   messages?: Prisma.MessageListRelationFilter
   briefs?: Prisma.BriefListRelationFilter
   jobs?: Prisma.BuildJobListRelationFilter
+  usage?: Prisma.UsageEntryListRelationFilter
 }, "id" | "slug">
 
 export type ProjectOrderByWithAggregationInput = {
@@ -299,6 +302,7 @@ export type ProjectCreateInput = {
   messages?: Prisma.MessageCreateNestedManyWithoutProjectInput
   briefs?: Prisma.BriefCreateNestedManyWithoutProjectInput
   jobs?: Prisma.BuildJobCreateNestedManyWithoutProjectInput
+  usage?: Prisma.UsageEntryCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectUncheckedCreateInput = {
@@ -314,6 +318,7 @@ export type ProjectUncheckedCreateInput = {
   messages?: Prisma.MessageUncheckedCreateNestedManyWithoutProjectInput
   briefs?: Prisma.BriefUncheckedCreateNestedManyWithoutProjectInput
   jobs?: Prisma.BuildJobUncheckedCreateNestedManyWithoutProjectInput
+  usage?: Prisma.UsageEntryUncheckedCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectUpdateInput = {
@@ -329,6 +334,7 @@ export type ProjectUpdateInput = {
   messages?: Prisma.MessageUpdateManyWithoutProjectNestedInput
   briefs?: Prisma.BriefUpdateManyWithoutProjectNestedInput
   jobs?: Prisma.BuildJobUpdateManyWithoutProjectNestedInput
+  usage?: Prisma.UsageEntryUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectUncheckedUpdateInput = {
@@ -344,6 +350,7 @@ export type ProjectUncheckedUpdateInput = {
   messages?: Prisma.MessageUncheckedUpdateManyWithoutProjectNestedInput
   briefs?: Prisma.BriefUncheckedUpdateManyWithoutProjectNestedInput
   jobs?: Prisma.BuildJobUncheckedUpdateManyWithoutProjectNestedInput
+  usage?: Prisma.UsageEntryUncheckedUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectCreateManyInput = {
@@ -488,6 +495,20 @@ export type EnumProjectStatusFieldUpdateOperationsInput = {
   set?: $Enums.ProjectStatus
 }
 
+export type ProjectCreateNestedOneWithoutUsageInput = {
+  create?: Prisma.XOR<Prisma.ProjectCreateWithoutUsageInput, Prisma.ProjectUncheckedCreateWithoutUsageInput>
+  connectOrCreate?: Prisma.ProjectCreateOrConnectWithoutUsageInput
+  connect?: Prisma.ProjectWhereUniqueInput
+}
+
+export type ProjectUpdateOneRequiredWithoutUsageNestedInput = {
+  create?: Prisma.XOR<Prisma.ProjectCreateWithoutUsageInput, Prisma.ProjectUncheckedCreateWithoutUsageInput>
+  connectOrCreate?: Prisma.ProjectCreateOrConnectWithoutUsageInput
+  upsert?: Prisma.ProjectUpsertWithoutUsageInput
+  connect?: Prisma.ProjectWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.ProjectUpdateToOneWithWhereWithoutUsageInput, Prisma.ProjectUpdateWithoutUsageInput>, Prisma.ProjectUncheckedUpdateWithoutUsageInput>
+}
+
 export type ProjectCreateNestedOneWithoutMessagesInput = {
   create?: Prisma.XOR<Prisma.ProjectCreateWithoutMessagesInput, Prisma.ProjectUncheckedCreateWithoutMessagesInput>
   connectOrCreate?: Prisma.ProjectCreateOrConnectWithoutMessagesInput
@@ -542,6 +563,7 @@ export type ProjectCreateWithoutOwnerInput = {
   messages?: Prisma.MessageCreateNestedManyWithoutProjectInput
   briefs?: Prisma.BriefCreateNestedManyWithoutProjectInput
   jobs?: Prisma.BuildJobCreateNestedManyWithoutProjectInput
+  usage?: Prisma.UsageEntryCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectUncheckedCreateWithoutOwnerInput = {
@@ -556,6 +578,7 @@ export type ProjectUncheckedCreateWithoutOwnerInput = {
   messages?: Prisma.MessageUncheckedCreateNestedManyWithoutProjectInput
   briefs?: Prisma.BriefUncheckedCreateNestedManyWithoutProjectInput
   jobs?: Prisma.BuildJobUncheckedCreateNestedManyWithoutProjectInput
+  usage?: Prisma.UsageEntryUncheckedCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectCreateOrConnectWithoutOwnerInput = {
@@ -599,6 +622,82 @@ export type ProjectScalarWhereInput = {
   updatedAt?: Prisma.DateTimeFilter<"Project"> | Date | string
 }
 
+export type ProjectCreateWithoutUsageInput = {
+  id?: string
+  slug: string
+  name: string
+  oneLiner?: string | null
+  status?: $Enums.ProjectStatus
+  archived?: boolean
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  owner: Prisma.UserCreateNestedOneWithoutProjectsInput
+  messages?: Prisma.MessageCreateNestedManyWithoutProjectInput
+  briefs?: Prisma.BriefCreateNestedManyWithoutProjectInput
+  jobs?: Prisma.BuildJobCreateNestedManyWithoutProjectInput
+}
+
+export type ProjectUncheckedCreateWithoutUsageInput = {
+  id?: string
+  slug: string
+  name: string
+  oneLiner?: string | null
+  status?: $Enums.ProjectStatus
+  archived?: boolean
+  ownerId: string
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  messages?: Prisma.MessageUncheckedCreateNestedManyWithoutProjectInput
+  briefs?: Prisma.BriefUncheckedCreateNestedManyWithoutProjectInput
+  jobs?: Prisma.BuildJobUncheckedCreateNestedManyWithoutProjectInput
+}
+
+export type ProjectCreateOrConnectWithoutUsageInput = {
+  where: Prisma.ProjectWhereUniqueInput
+  create: Prisma.XOR<Prisma.ProjectCreateWithoutUsageInput, Prisma.ProjectUncheckedCreateWithoutUsageInput>
+}
+
+export type ProjectUpsertWithoutUsageInput = {
+  update: Prisma.XOR<Prisma.ProjectUpdateWithoutUsageInput, Prisma.ProjectUncheckedUpdateWithoutUsageInput>
+  create: Prisma.XOR<Prisma.ProjectCreateWithoutUsageInput, Prisma.ProjectUncheckedCreateWithoutUsageInput>
+  where?: Prisma.ProjectWhereInput
+}
+
+export type ProjectUpdateToOneWithWhereWithoutUsageInput = {
+  where?: Prisma.ProjectWhereInput
+  data: Prisma.XOR<Prisma.ProjectUpdateWithoutUsageInput, Prisma.ProjectUncheckedUpdateWithoutUsageInput>
+}
+
+export type ProjectUpdateWithoutUsageInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  slug?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  oneLiner?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  status?: Prisma.EnumProjectStatusFieldUpdateOperationsInput | $Enums.ProjectStatus
+  archived?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  owner?: Prisma.UserUpdateOneRequiredWithoutProjectsNestedInput
+  messages?: Prisma.MessageUpdateManyWithoutProjectNestedInput
+  briefs?: Prisma.BriefUpdateManyWithoutProjectNestedInput
+  jobs?: Prisma.BuildJobUpdateManyWithoutProjectNestedInput
+}
+
+export type ProjectUncheckedUpdateWithoutUsageInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  slug?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  oneLiner?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  status?: Prisma.EnumProjectStatusFieldUpdateOperationsInput | $Enums.ProjectStatus
+  archived?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  ownerId?: Prisma.StringFieldUpdateOperationsInput | string
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  messages?: Prisma.MessageUncheckedUpdateManyWithoutProjectNestedInput
+  briefs?: Prisma.BriefUncheckedUpdateManyWithoutProjectNestedInput
+  jobs?: Prisma.BuildJobUncheckedUpdateManyWithoutProjectNestedInput
+}
+
 export type ProjectCreateWithoutMessagesInput = {
   id?: string
   slug: string
@@ -611,6 +710,7 @@ export type ProjectCreateWithoutMessagesInput = {
   owner: Prisma.UserCreateNestedOneWithoutProjectsInput
   briefs?: Prisma.BriefCreateNestedManyWithoutProjectInput
   jobs?: Prisma.BuildJobCreateNestedManyWithoutProjectInput
+  usage?: Prisma.UsageEntryCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectUncheckedCreateWithoutMessagesInput = {
@@ -625,6 +725,7 @@ export type ProjectUncheckedCreateWithoutMessagesInput = {
   updatedAt?: Date | string
   briefs?: Prisma.BriefUncheckedCreateNestedManyWithoutProjectInput
   jobs?: Prisma.BuildJobUncheckedCreateNestedManyWithoutProjectInput
+  usage?: Prisma.UsageEntryUncheckedCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectCreateOrConnectWithoutMessagesInput = {
@@ -655,6 +756,7 @@ export type ProjectUpdateWithoutMessagesInput = {
   owner?: Prisma.UserUpdateOneRequiredWithoutProjectsNestedInput
   briefs?: Prisma.BriefUpdateManyWithoutProjectNestedInput
   jobs?: Prisma.BuildJobUpdateManyWithoutProjectNestedInput
+  usage?: Prisma.UsageEntryUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectUncheckedUpdateWithoutMessagesInput = {
@@ -669,6 +771,7 @@ export type ProjectUncheckedUpdateWithoutMessagesInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   briefs?: Prisma.BriefUncheckedUpdateManyWithoutProjectNestedInput
   jobs?: Prisma.BuildJobUncheckedUpdateManyWithoutProjectNestedInput
+  usage?: Prisma.UsageEntryUncheckedUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectCreateWithoutBriefsInput = {
@@ -683,6 +786,7 @@ export type ProjectCreateWithoutBriefsInput = {
   owner: Prisma.UserCreateNestedOneWithoutProjectsInput
   messages?: Prisma.MessageCreateNestedManyWithoutProjectInput
   jobs?: Prisma.BuildJobCreateNestedManyWithoutProjectInput
+  usage?: Prisma.UsageEntryCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectUncheckedCreateWithoutBriefsInput = {
@@ -697,6 +801,7 @@ export type ProjectUncheckedCreateWithoutBriefsInput = {
   updatedAt?: Date | string
   messages?: Prisma.MessageUncheckedCreateNestedManyWithoutProjectInput
   jobs?: Prisma.BuildJobUncheckedCreateNestedManyWithoutProjectInput
+  usage?: Prisma.UsageEntryUncheckedCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectCreateOrConnectWithoutBriefsInput = {
@@ -727,6 +832,7 @@ export type ProjectUpdateWithoutBriefsInput = {
   owner?: Prisma.UserUpdateOneRequiredWithoutProjectsNestedInput
   messages?: Prisma.MessageUpdateManyWithoutProjectNestedInput
   jobs?: Prisma.BuildJobUpdateManyWithoutProjectNestedInput
+  usage?: Prisma.UsageEntryUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectUncheckedUpdateWithoutBriefsInput = {
@@ -741,6 +847,7 @@ export type ProjectUncheckedUpdateWithoutBriefsInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   messages?: Prisma.MessageUncheckedUpdateManyWithoutProjectNestedInput
   jobs?: Prisma.BuildJobUncheckedUpdateManyWithoutProjectNestedInput
+  usage?: Prisma.UsageEntryUncheckedUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectCreateWithoutJobsInput = {
@@ -755,6 +862,7 @@ export type ProjectCreateWithoutJobsInput = {
   owner: Prisma.UserCreateNestedOneWithoutProjectsInput
   messages?: Prisma.MessageCreateNestedManyWithoutProjectInput
   briefs?: Prisma.BriefCreateNestedManyWithoutProjectInput
+  usage?: Prisma.UsageEntryCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectUncheckedCreateWithoutJobsInput = {
@@ -769,6 +877,7 @@ export type ProjectUncheckedCreateWithoutJobsInput = {
   updatedAt?: Date | string
   messages?: Prisma.MessageUncheckedCreateNestedManyWithoutProjectInput
   briefs?: Prisma.BriefUncheckedCreateNestedManyWithoutProjectInput
+  usage?: Prisma.UsageEntryUncheckedCreateNestedManyWithoutProjectInput
 }
 
 export type ProjectCreateOrConnectWithoutJobsInput = {
@@ -799,6 +908,7 @@ export type ProjectUpdateWithoutJobsInput = {
   owner?: Prisma.UserUpdateOneRequiredWithoutProjectsNestedInput
   messages?: Prisma.MessageUpdateManyWithoutProjectNestedInput
   briefs?: Prisma.BriefUpdateManyWithoutProjectNestedInput
+  usage?: Prisma.UsageEntryUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectUncheckedUpdateWithoutJobsInput = {
@@ -813,6 +923,7 @@ export type ProjectUncheckedUpdateWithoutJobsInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   messages?: Prisma.MessageUncheckedUpdateManyWithoutProjectNestedInput
   briefs?: Prisma.BriefUncheckedUpdateManyWithoutProjectNestedInput
+  usage?: Prisma.UsageEntryUncheckedUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectCreateManyOwnerInput = {
@@ -838,6 +949,7 @@ export type ProjectUpdateWithoutOwnerInput = {
   messages?: Prisma.MessageUpdateManyWithoutProjectNestedInput
   briefs?: Prisma.BriefUpdateManyWithoutProjectNestedInput
   jobs?: Prisma.BuildJobUpdateManyWithoutProjectNestedInput
+  usage?: Prisma.UsageEntryUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectUncheckedUpdateWithoutOwnerInput = {
@@ -852,6 +964,7 @@ export type ProjectUncheckedUpdateWithoutOwnerInput = {
   messages?: Prisma.MessageUncheckedUpdateManyWithoutProjectNestedInput
   briefs?: Prisma.BriefUncheckedUpdateManyWithoutProjectNestedInput
   jobs?: Prisma.BuildJobUncheckedUpdateManyWithoutProjectNestedInput
+  usage?: Prisma.UsageEntryUncheckedUpdateManyWithoutProjectNestedInput
 }
 
 export type ProjectUncheckedUpdateManyWithoutOwnerInput = {
@@ -874,12 +987,14 @@ export type ProjectCountOutputType = {
   messages: number
   briefs: number
   jobs: number
+  usage: number
 }
 
 export type ProjectCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   messages?: boolean | ProjectCountOutputTypeCountMessagesArgs
   briefs?: boolean | ProjectCountOutputTypeCountBriefsArgs
   jobs?: boolean | ProjectCountOutputTypeCountJobsArgs
+  usage?: boolean | ProjectCountOutputTypeCountUsageArgs
 }
 
 /**
@@ -913,6 +1028,13 @@ export type ProjectCountOutputTypeCountJobsArgs<ExtArgs extends runtime.Types.Ex
   where?: Prisma.BuildJobWhereInput
 }
 
+/**
+ * ProjectCountOutputType without action
+ */
+export type ProjectCountOutputTypeCountUsageArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.UsageEntryWhereInput
+}
+
 
 export type ProjectSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
@@ -928,6 +1050,7 @@ export type ProjectSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs 
   messages?: boolean | Prisma.Project$messagesArgs<ExtArgs>
   briefs?: boolean | Prisma.Project$briefsArgs<ExtArgs>
   jobs?: boolean | Prisma.Project$jobsArgs<ExtArgs>
+  usage?: boolean | Prisma.Project$usageArgs<ExtArgs>
   _count?: boolean | Prisma.ProjectCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["project"]>
 
@@ -951,6 +1074,7 @@ export type ProjectInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs
   messages?: boolean | Prisma.Project$messagesArgs<ExtArgs>
   briefs?: boolean | Prisma.Project$briefsArgs<ExtArgs>
   jobs?: boolean | Prisma.Project$jobsArgs<ExtArgs>
+  usage?: boolean | Prisma.Project$usageArgs<ExtArgs>
   _count?: boolean | Prisma.ProjectCountOutputTypeDefaultArgs<ExtArgs>
 }
 
@@ -961,6 +1085,7 @@ export type $ProjectPayload<ExtArgs extends runtime.Types.Extensions.InternalArg
     messages: Prisma.$MessagePayload<ExtArgs>[]
     briefs: Prisma.$BriefPayload<ExtArgs>[]
     jobs: Prisma.$BuildJobPayload<ExtArgs>[]
+    usage: Prisma.$UsageEntryPayload<ExtArgs>[]
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: string
@@ -1319,6 +1444,7 @@ export interface Prisma__ProjectClient<T, Null = never, ExtArgs extends runtime.
   messages<T extends Prisma.Project$messagesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Project$messagesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$MessagePayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   briefs<T extends Prisma.Project$briefsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Project$briefsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$BriefPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   jobs<T extends Prisma.Project$jobsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Project$jobsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$BuildJobPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  usage<T extends Prisma.Project$usageArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Project$usageArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$UsageEntryPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -1774,6 +1900,30 @@ export type Project$jobsArgs<ExtArgs extends runtime.Types.Extensions.InternalAr
   take?: number
   skip?: number
   distinct?: Prisma.BuildJobScalarFieldEnum | Prisma.BuildJobScalarFieldEnum[]
+}
+
+/**
+ * Project.usage
+ */
+export type Project$usageArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the UsageEntry
+   */
+  select?: Prisma.UsageEntrySelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the UsageEntry
+   */
+  omit?: Prisma.UsageEntryOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.UsageEntryInclude<ExtArgs> | null
+  where?: Prisma.UsageEntryWhereInput
+  orderBy?: Prisma.UsageEntryOrderByWithRelationInput | Prisma.UsageEntryOrderByWithRelationInput[]
+  cursor?: Prisma.UsageEntryWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.UsageEntryScalarFieldEnum | Prisma.UsageEntryScalarFieldEnum[]
 }
 
 /**

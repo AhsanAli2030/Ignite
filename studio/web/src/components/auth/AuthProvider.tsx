@@ -4,6 +4,10 @@
  * (the server is the source of truth). Refreshes the persisted user + roles and
  * clears `isLoading`. Mount ABOVE AuthGuard so it runs while the guard shows its
  * loader.
+ *
+ * Only the server saying "no session" (a 401) signs the person out. An API that
+ * is restarting or unreachable is asked again with backoff (1 s, 2 s, 4 s … 30 s),
+ * and the remembered user keeps working meanwhile.
  */
 
 'use client';
@@ -18,20 +22,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     useEffect(() => {
         let active = true;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const probe = (attempt: number) => {
+            authService
+                .getProfile()
+                .then((user) => {
+                    if (!active) return;
+                    setUser(user);
+                    setLoading(false);
+                })
+                .catch((e: unknown) => {
+                    if (!active) return;
+                    if ((e as { status?: number } | null)?.status === 401) {
+                        setUser(null);
+                        setLoading(false);
+                        return;
+                    }
+                    if (useAuthStore.getState().user) setLoading(false);
+                    timer = setTimeout(() => probe(attempt + 1), Math.min(30_000, 1000 * 2 ** attempt));
+                });
+        };
         setLoading(true);
-        authService
-            .getProfile()
-            .then((user) => {
-                if (active) setUser(user);
-            })
-            .catch(() => {
-                if (active) setUser(null);
-            })
-            .finally(() => {
-                if (active) setLoading(false);
-            });
+        probe(0);
         return () => {
             active = false;
+            clearTimeout(timer);
         };
     }, [setUser, setLoading]);
 

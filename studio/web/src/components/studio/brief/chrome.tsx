@@ -132,7 +132,7 @@ type ApproveState =
 export function approveState(view: BriefView, isLatest: boolean, jobs: Job[] | undefined): ApproveState {
   const latest = Math.max(...view.versions.map((v) => v.version));
   if (!isLatest) return { kind: 'old', latest };
-  if (view.approvedAt) return { kind: 'approved', at: view.approvedAt, job: jobs?.find((j) => j.briefVersion === view.version) };
+  if (view.approvedAt) return { kind: 'approved', at: view.approvedAt, job: jobs?.find((j) => j.briefVersion === view.version && j.kind === 'SPEC') };
   const blocking = view.lint.filter((l) => l.level === 'blocking').length;
   if (blocking) return { kind: 'blocked', count: blocking };
   if (view.detail.total < APPROVE_AT) return { kind: 'short', need: APPROVE_AT - view.detail.total };
@@ -143,11 +143,11 @@ function Sentence({ s, slug }: { s: ApproveState; slug: string }) {
   switch (s.kind) {
     case 'old': return <>An earlier version, read-only. The working brief is v{s.latest}.</>;
     case 'approved': return s.job
-      ? <>Approved {ago(s.at)} and built as <Link className="text-foreground underline underline-offset-4" href={`/p/${slug}/build/${s.job.id}`}>build #{s.job.number}</Link>. Edits start a new version.</>
+      ? <>Approved {ago(s.at)}; its <Link className="text-foreground underline underline-offset-4" href={`/p/${slug}/spec`}>spec</Link> is written from it. Edits start a new version.</>
       : <>Approved {ago(s.at)}. Edits start a new version.</>;
     case 'blocked': return <>Resolve {s.count} blocking item{s.count === 1 ? '' : 's'} first.</>;
     case 'short': return <>{s.need} more points of coverage before it can be built. Keep the interview going, or fill sections in here.</>;
-    case 'ready': return <>Approving freezes this version and starts a build. You can still change things afterwards.</>;
+    case 'ready': return <>Approving freezes this version. Studio then designs the data model and workflows for you to check, before anything is built.</>;
   }
 }
 
@@ -156,8 +156,8 @@ export function ApprovePanel({ view, slug, state, onApprove, pending, compact = 
   const button =
     state.kind === 'approved' ? (
       state.job ? (
-        <Link href={`/p/${slug}/build/${state.job.id}`} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-border-strong px-3.5 text-sm hover:bg-muted">
-          Build #{state.job.number} <ArrowRight className="size-3.5" />
+        <Link href={`/p/${slug}/spec`} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-border-strong px-3.5 text-sm hover:bg-muted">
+          Open the spec <ArrowRight className="size-3.5" />
         </Link>
       ) : null
     ) : state.kind === 'old' ? null : (
@@ -167,7 +167,7 @@ export function ApprovePanel({ view, slug, state, onApprove, pending, compact = 
         disabled={state.kind !== 'ready' || pending}
         className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-primary px-3.5 text-sm text-primary-foreground transition-[opacity,background-color] hover:bg-primary-bright disabled:opacity-30"
       >
-        {pending ? 'Starting the build…' : 'Approve and build'}
+        {pending ? 'Approving…' : 'Approve and write the spec'}
       </button>
     );
 

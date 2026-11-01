@@ -26,6 +26,41 @@ const filled = (...xs: string[]) => xs.filter((x) => x.trim().length > 0).length
 
 export const APPROVE_AT = 85;
 
+/**
+ * The interview's agenda: the order a consultant would cover things in. The interview asks within
+ * the first stage that isn't done, so design and demo data come last instead of whenever their
+ * weight happens to be the largest gap.
+ */
+export const STAGES = [
+  { key: 'business', label: 'Understanding the business', dims: ['purpose'] },
+  { key: 'people', label: 'People and access', dims: ['roles'] },
+  { key: 'work', label: 'The work itself', dims: ['records', 'lifecycles'] },
+  { key: 'rules', label: 'Rules and edge cases', dims: ['rules'] },
+  { key: 'signals', label: 'Screens, alerts and reports', dims: ['screens', 'notifications', 'reports'] },
+  { key: 'finish', label: 'Look, feel and demo', dims: ['design', 'demo'] },
+  { key: 'review', label: 'Review', dims: [] },
+] as const satisfies readonly { key: string; label: string; dims: readonly DimensionKey[] }[];
+
+export type StageKey = (typeof STAGES)[number]['key'];
+export type Stage = { key: StageKey; label: string; number: number; of: number; focus: DimensionKey | null };
+
+/** The first stage that isn't done, and the weakest dimension within it. */
+export function stageOf(b: Brief, cov: Coverage = coverage(b)): Stage {
+  const of = STAGES.length;
+  for (let i = 0; i < STAGES.length; i++) {
+    const s = STAGES[i];
+    const open = (s.dims as readonly DimensionKey[]).filter((d) => cov.byDimension[d] < 100);
+    // Understanding the business also needs the industry: purpose alone fills from the one-liner.
+    const businessOpen = s.key === 'business' && !b.context.industry.trim();
+    if (open.length || businessOpen) {
+      const focus = open.sort((x, y) => cov.byDimension[x] - cov.byDimension[y])[0] ?? 'purpose';
+      return { key: s.key, label: s.label, number: i + 1, of, focus };
+    }
+  }
+  const last = STAGES[of - 1];
+  return { key: last.key, label: last.label, number: of, of, focus: null };
+}
+
 export function coverage(b: Brief): Coverage {
   const statusRecords = b.records.filter((r) => r.fields.some((f) => f.key === 'status' || f.type === 'enum'));
   const roleLanding = b.roles.filter((r) => b.screens.some((s) => s.roles.includes(r.key))).length;
@@ -44,7 +79,8 @@ export function coverage(b: Brief): Coverage {
     screens: b.roles.length === 0 ? 0 : (part(roleLanding, b.roles.length) + part(recordScreens, Math.max(1, b.records.length))) / 2,
     notifications: part(b.notifications.length, 1),
     reports: part(b.reports.length, 1),
-    design: part(filled(b.design.direction, b.design.palette.accent, b.design.typeface.heading), 3),
+    // the look is designed at build time; the brief only needs to know whether the person has one in mind
+    design: part(filled(b.design.direction), 1),
     demo: part(b.demo.personas.length, 2),
   };
 

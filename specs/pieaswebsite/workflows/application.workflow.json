@@ -1,0 +1,150 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "stateMachine",
+  "name": "applicationFlow",
+  "label": "PIEAS Test application",
+  "subject": "Application",
+  "initial": "DRAFT",
+  "states": ["DRAFT", "SUBMITTED", "UNDER_REVIEW", "CHANGES_REQUESTED", "ACCEPTED", "REJECTED", "WITHDRAWN"],
+  "final": ["ACCEPTED", "REJECTED", "WITHDRAWN"],
+  "transitions": [
+    {
+      "action": "submit",
+      "label": "Submit application",
+      "from": "DRAFT",
+      "to": "SUBMITTED",
+      "roles": "APPLICANT",
+      "pre": {"where": [
+        {"test": {"$row.testSession.active": true}, "message": "Applications for this test session have closed."},
+        {"test": {"$row.previousMarks": {"gte": "$settings.minimumMarksPct"}}, "message": "PIEAS programmes need at least 60% in your previous qualification."}
+      ]},
+      "effects": [
+        {"set": {"submittedOn": "$now"}},
+        {"notify": {
+          "to": {"roles": ["ADMISSIONS"]},
+          "title": "New application {number} from {fullName}",
+          "body": "Submitted for {program}. It is waiting in the review queue.",
+          "link": "application"
+        }}
+      ],
+      "ui": {"confirm": "Submit your application? You can’t edit it while admissions reviews it.", "successToast": "Application submitted. We’ll message you when it is reviewed."}
+    },
+    {
+      "action": "startReview",
+      "label": "Start review",
+      "from": "SUBMITTED",
+      "to": "UNDER_REVIEW",
+      "roles": "ADMISSIONS|ADMIN",
+      "effects": [
+        {"notify": {
+          "to": "$row.applicant.user",
+          "title": "Your application {number} is under review",
+          "link": "my-application-record"
+        }}
+      ],
+      "ui": {"successToast": "Review started."}
+    },
+    {
+      "action": "requestChanges",
+      "label": "Return for corrections",
+      "from": "UNDER_REVIEW",
+      "to": "CHANGES_REQUESTED",
+      "roles": "ADMISSIONS|ADMIN",
+      "pre": {"requireNote": "What should the applicant correct? They will see this note."},
+      "effects": [
+        {"set": {"decisionNote": "$note"}},
+        {"notify": {
+          "to": "$row.applicant.user",
+          "title": "Your application {number} needs corrections",
+          "body": "{$note}",
+          "link": "my-application-record"
+        }}
+      ],
+      "ui": {"noteLabel": "Corrections needed", "successToast": "Returned to the applicant."}
+    },
+    {
+      "action": "resubmit",
+      "label": "Resubmit",
+      "from": "CHANGES_REQUESTED",
+      "to": "SUBMITTED",
+      "roles": "APPLICANT",
+      "pre": {"where": [
+        {"test": {"$row.testSession.active": true}, "message": "Applications for this test session have closed."},
+        {"test": {"$row.previousMarks": {"gte": "$settings.minimumMarksPct"}}, "message": "PIEAS programmes need at least 60% in your previous qualification."}
+      ]},
+      "effects": [
+        {"set": {"submittedOn": "$now"}},
+        {"notify": {
+          "to": {"roles": ["ADMISSIONS"]},
+          "title": "{fullName} resubmitted application {number}",
+          "body": "The corrections are in. It is back in the review queue.",
+          "link": "application"
+        }}
+      ],
+      "ui": {"confirm": "Resubmit with your corrections? The application locks again while it is reviewed.", "successToast": "Resubmitted."}
+    },
+    {
+      "action": "accept",
+      "label": "Accept for test",
+      "from": "UNDER_REVIEW",
+      "to": "ACCEPTED",
+      "roles": "ADMISSIONS|ADMIN",
+      "effects": [
+        {"set": {"decidedAt": "$now", "decisionNote": null, "testRollNumber": {"fmt": "TR-{number}"}}},
+        {"notify": {
+          "to": "$row.applicant.user",
+          "title": "You are accepted for the PIEAS Test",
+          "body": "Application {number} is accepted. Your test roll number is TR-{number}.",
+          "link": "my-application-record"
+        }}
+      ],
+      "ui": {"confirm": "Accept {fullName} for the PIEAS Test?", "successToast": "Accepted. The applicant has been told."}
+    },
+    {
+      "action": "reject",
+      "label": "Reject",
+      "from": "UNDER_REVIEW",
+      "to": "REJECTED",
+      "roles": "ADMISSIONS|ADMIN",
+      "pre": {"requireNote": "Why is this application rejected? The applicant will see this."},
+      "effects": [
+        {"set": {"decidedAt": "$now", "decisionNote": "$note"}},
+        {"notify": {
+          "to": "$row.applicant.user",
+          "title": "Decision on your application {number}",
+          "body": "{$note}",
+          "link": "my-application-record"
+        }}
+      ],
+      "ui": {"danger": true, "noteLabel": "Reason", "successToast": "Rejected. The applicant has been told."}
+    },
+    {"action": "withdraw", "label": "Withdraw", "from": ["DRAFT", "SUBMITTED", "UNDER_REVIEW", "CHANGES_REQUESTED"], "to": "WITHDRAWN", "roles": "APPLICANT", "ui": {
+      "danger": true,
+      "confirm": "Withdraw this application? You can’t undo this.",
+      "successToast": "Application withdrawn."
+    }}
+  ],
+  "procedures": [
+    {
+      "name": "updateDetails",
+      "label": "Edit details",
+      "subject": "Application",
+      "roles": "APPLICANT",
+      "when": ["DRAFT", "CHANGES_REQUESTED"],
+      "input": {"fullName": {"type": "string", "max": 120, "label": "Full name"}, "phone": {"type": "string", "max": 30, "label": "Phone"}, "city": {"type": "string", "max": 60, "label": "City"}, "program": {"type": "enumOf", "of": "Application.program", "label": "Programme"}, "qualification": {"type": "enumOf", "of": "Application.qualification", "label": "Qualification"}, "previousMarks": {"type": "int", "min": 0, "max": 100, "label": "Previous marks (%)"}, "testCentre": {"type": "ref", "entity": "TestCentre", "label": "Test centre"}, "statement": {"type": "text", "max": 2000, "label": "Why PIEAS?"}},
+      "steps": [
+        {"set": {
+          "fullName": {"coalesce": ["$input.fullName", "$row.fullName"]},
+          "phone": {"coalesce": ["$input.phone", "$row.phone"]},
+          "city": {"coalesce": ["$input.city", "$row.city"]},
+          "program": {"coalesce": ["$input.program", "$row.program"]},
+          "qualification": {"coalesce": ["$input.qualification", "$row.qualification"]},
+          "previousMarks": {"coalesce": ["$input.previousMarks", "$row.previousMarks"]},
+          "testCentre": {"coalesce": ["$input.testCentre", "$row.testCentre"]},
+          "statement": {"coalesce": ["$input.statement", "$row.statement"]}
+        }}
+      ],
+      "returns": {"message": "Your application is updated."}
+    }
+  ]
+}

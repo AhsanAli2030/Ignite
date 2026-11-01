@@ -6,22 +6,31 @@
  *   specs/<app>/seed/*.json               (optional demo data)
  *
  *   modctl app:check  <app>                 validate everything, write nothing
+ *                     [--scope=data]          only app + backend + workflows + seed (no frontend yet)
  *   modctl app:create <app> [--replace]     new project gen-projects/<app>, DB, seed, scenarios
  *   modctl app:gen    <app> [--check]       regenerate into the existing project (+ db push)
  *                     [--keep-chassis]        skip pruning unused base-project files
  *                     [--seed]                + upsert seed data and replay scenarios (once per DB)
  *                     [--design-from=<other>] a preview in another app's design and theme (app:gen <app> restores its own)
+ *   modctl app:data   <app>                 the data part only (API, schema, seed — no web): project created if
+ *                                           missing, schema pushed to its DB, demo data loaded. Removes nothing
+ *                                           (a built app keeps its pages) and never resets the DB. The Spec stage
+ *                                           runs it, so demo data is proven in the database before any build.
  *   modctl app:test   <app> [--only=T07]    API scenario suite against an isolated test DB
+ *   modctl app:autoseed <app> [--volume=small|medium|large] [--people=<file>]
+ *                                           demo data from the data model (no AI, deterministic)
  *   modctl app:schemas                      (re)write the JSON Schemas for editors
  */
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { execa } from 'execa';
 import { z } from 'zod';
 import { REPO } from '../manifests';
 import { applyPins } from '../codemod';
 import { writeOutputs } from '../gen/writer';
 import { appOwner } from '../app/owner';
+import { autoseed, type Volume } from '../app/autoseed';
+import { loadApp } from '../app/model';
 import { planApp, type AppPlan } from '../app/pipeline';
 import { pointAtOwnClient } from '../app/prisma-client';
 import { isPristineChassis, pruneChassis, type PruneResult } from '../app/prune';
@@ -46,6 +55,8 @@ export interface AppOpts {
   json?: boolean;
   only?: string;
   designFrom?: string;
+  /** app:check only: `data` checks app + backend + workflows + seed, before a frontend exists. */
+  scope?: 'all' | 'data';
 }
 
 function report(plan: { diagnostics: AppPlan['diagnostics'] }, json?: boolean): boolean {
@@ -56,18 +67,47 @@ function report(plan: { diagnostics: AppPlan['diagnostics'] }, json?: boolean): 
 }
 
 export async function runAppCheck(app: string, opts: AppOpts = {}): Promise<number> {
-  const plan = planApp(app, { specDir: opts.spec });
+  const plan = planApp(app, { specDir: opts.spec, scope: opts.scope });
   const ok = report(plan, opts.json);
   if (!('model' in plan)) return 1;
   if (!opts.json) {
     const m = plan.model;
+    const pages = opts.scope === 'data' ? 'data only' : `${m.frontend.pages.length} pages`;
     console.log(
       `\n${ok ? '✓' : '✗'} ${m.title}: ${m.entities.length} entities · ${m.workflows.length} workflows · ${m.procedures.length} procedures` +
-        `${m.checkout ? ' · checkout' : ''}${m.stay ? ' · stays' : ''}${m.registrations.length > 1 ? ` · ${m.registrations.length} registrations` : m.registration ? ' · registration' : ''} · ${m.frontend.pages.length} pages · ${plan.files.length} files` +
+        `${m.checkout ? ' · checkout' : ''}${m.stay ? ' · stays' : ''}${m.registrations.length > 1 ? ` · ${m.registrations.length} registrations` : m.registration ? ' · registration' : ''} · ${pages} · ${plan.files.length} files` +
         ` — ${plan.diagnostics.errors.length} error(s), ${plan.diagnostics.warnings.length} warning(s)`,
     );
   }
   return ok ? 0 : 1;
+}
+
+/**
+ * app:autoseed — writes seed/users.json and seed/catalog.json from the data model (no AI, same
+ * output every time). Reads the model without the current seed, which a schema change may have
+ * made stale. `--people` is a JSON file of { role, name } for the demo users' names.
+ */
+export async function runAppAutoseed(app: string, opts: AppOpts & { volume?: Volume; people?: string } = {}): Promise<number> {
+  const { model, diagnostics } = loadApp(app, { specDir: opts.spec, scope: 'data', seed: false });
+  if (!model) {
+    report({ diagnostics }, opts.json);
+    return 1;
+  }
+  const people = opts.people ? (JSON.parse(readFileSync(opts.people, 'utf8')) as { role: string; name: string }[]) : undefined;
+  const out = autoseed(model, { volume: opts.volume, people });
+  const dir = join(model.specDir, 'seed');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'users.json'), `${JSON.stringify({ users: out.users }, null, 2)}\n`);
+  writeFileSync(join(dir, 'catalog.json'), `${JSON.stringify(out.catalog, null, 2)}\n`);
+  const rows = Object.values(out.counts).reduce((a, b) => a + b, 0);
+  if (opts.json) {
+    const demo = out.users.filter((u, i, all) => all.findIndex((x) => x.role === u.role) === i);
+    console.log(JSON.stringify({ counts: out.counts, rows, users: out.users.length, demo, skipped: out.skipped }));
+  } else {
+    console.log(`✓ ${model.title}: ${out.users.length} users · ${rows} rows in ${Object.keys(out.counts).length} entities → ${relative(process.cwd(), dir) || dir}`);
+    for (const [e, why] of Object.entries(out.skipped)) console.log(`  ! ${e} not seeded: ${why}`);
+  }
+  return 0;
 }
 
 async function inApi(root: string, args: string[], env: Record<string, string> = {}) {
@@ -148,6 +188,36 @@ export async function runAppCreate(app: string, opts: AppOpts = {}): Promise<num
   console.log(`  web:  http://localhost:${opts.webPort ?? model.webPort}`);
   console.log(`  api:  http://localhost:${opts.apiPort ?? model.apiPort}/apis/v1/docs`);
   for (const a of model.frontend.auth.demoAccounts ?? []) console.log(`  login ${a.label.padEnd(18)} ${a.email} / ${a.password}`);
+  return 0;
+}
+
+/**
+ * The data part of an app (platform, API, Prisma schema, seed — no web), for the Spec stage: the project is
+ * created if it is missing, the schema pushed to its database and the demo users and catalog loaded, so the
+ * demo data is proven in the database long before a build. Nothing is removed (an app that was built keeps
+ * its pages) and the database is never reset. Scenarios replay with the build (`app:gen --seed`).
+ */
+export async function runAppData(app: string, opts: AppOpts = {}): Promise<number> {
+  const plan = planApp(app, { specDir: opts.spec, scope: 'data' });
+  if (!report(plan) || !('model' in plan)) {
+    console.error(`\n✗ fix the spec first (bun run app:check ${app} --scope=data)`);
+    return 1;
+  }
+  const { model } = plan;
+  const root = join(REPO, 'gen-projects', app);
+  const fresh = !existsSync(root);
+  if (fresh) {
+    const shell = await createProjectShell(app, { webPort: opts.webPort ?? model.webPort, apiPort: opts.apiPort ?? model.apiPort, extraApiEnv: { APP_TIMER_INTERVAL_MS: '30000' } });
+    if (typeof shell === 'number') return shell;
+  }
+  const result = writeOutputs(plan.files, { root, moduleName: app, force: fresh || opts.force, owner: appOwner(app), partial: true, adopt: (rel) => isPristineChassis(root, rel) });
+  printGenResult(app, false, result);
+  const pins = applyPins(plan.pins, { apps: root });
+  for (const c of pins.changes) console.log(`  pin:    ${c}`);
+  if (!ownPrismaClient(root, false)) return 1;
+  await dbPushAndSeed(root, { reset: false, seed: true });
+  const rows = Object.values(model.seed.catalog ?? {}).reduce((n, r) => n + (Array.isArray(r) ? r.length : 0), 0);
+  console.log(`\n✓ ${model.title}: the data model is in its database, with ${model.seed.users?.users.length ?? 0} people and ${rows} rows of demo data`);
   return 0;
 }
 

@@ -1,0 +1,63 @@
+{
+  "kind": "stateMachine",
+  "name": "leaveRequestFlow",
+  "label": "Leave request",
+  "subject": "LeaveRequest",
+  "initial": "REQUESTED",
+  "states": ["REQUESTED", "APPROVED", "REJECTED", "WITHDRAWN"],
+  "final": ["APPROVED", "REJECTED", "WITHDRAWN"],
+  "transitions": [
+    {"action": "approveLeave", "label": "Approve", "from": ["REQUESTED"], "to": "APPROVED", "roles": "HR|ADMIN", "effects": [
+      {"set": {"decidedAt": "$now"}},
+      {"find": "Employee", "id": "$row.employee", "as": "emp"},
+      {"if": {"$emp.user": {"isNull": false}}, "then": [
+        {"notify": {"to": "$emp.user", "title": "Your leave from {date:startDate} was approved"}}
+      ]}
+    ]},
+    {
+      "action": "rejectLeave",
+      "label": "Reject",
+      "from": ["REQUESTED"],
+      "to": "REJECTED",
+      "roles": "HR|ADMIN",
+      "pre": {"requireNote": "Why is it rejected?"},
+      "effects": [
+        {"set": {"decidedAt": "$now", "decisionNote": "$note"}},
+        {"find": "Employee", "id": "$row.employee", "as": "emp"},
+        {"if": {"$emp.user": {"isNull": false}}, "then": [
+          {"notify": {"to": "$emp.user", "title": "Your leave from {date:startDate} was rejected", "body": "{$note}"}}
+        ]}
+      ],
+      "ui": {"danger": true}
+    },
+    {"action": "withdrawLeave", "label": "Withdraw", "from": ["REQUESTED"], "to": "WITHDRAWN", "roles": "EMPLOYEE"}
+  ],
+  "procedures": [
+    {
+      "name": "requestLeave",
+      "label": "Request leave",
+      "roles": "EMPLOYEE",
+      "input": {"leaveType": {"type": "enumOf", "of": "LeaveRequest.leaveType", "required": true, "label": "Leave type"}, "startDate": {"type": "date", "required": true, "label": "First day away"}, "endDate": {"type": "date", "required": true, "label": "Last day away"}, "reason": {
+        "type": "text",
+        "label": "Reason"
+      }},
+      "pre": {"where": [
+        {"test": {"$input.endDate": {"gte": "$input.startDate"}}, "message": "The last day can't be before the first day."}
+      ]},
+      "steps": [
+        {"find": "Employee", "where": {"user": "$actor.id"}, "as": "me", "require": true, "message": "Your account has no employee record."},
+        {
+          "create": "LeaveRequest",
+          "data": {"employee": "$me.id", "leaveType": "$input.leaveType", "startDate": "$input.startDate", "endDate": "$input.endDate", "reason": "$input.reason"},
+          "as": "lr"
+        },
+        {"notify": {
+          "to": {"roles": ["HR"]},
+          "title": "New leave request from {$me.fullName}",
+          "body": "{date:$input.startDate} to {date:$input.endDate}"
+        }}
+      ],
+      "returns": {"id": "$lr.id", "message": "Leave requested."}
+    }
+  ]
+}

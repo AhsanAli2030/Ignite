@@ -9,7 +9,7 @@ import * as E from '@/components/studio/brief/editors';
 import { Section } from '@/components/studio/brief/section';
 import * as V from '@/components/studio/brief/views';
 import { EmptyNote, Ghost } from '@/components/studio/primitives';
-import { useApproveBrief, useBrief, useJobs, usePatchBrief } from '@/lib/studio/api';
+import { useApproveBrief, useBrief, useJobs, usePatchBrief, useSpecModel } from '@/lib/studio/api';
 
 export default function BriefPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = use(params);
@@ -17,6 +17,8 @@ export default function BriefPage({ params }: { params: Promise<{ slug: string }
   const [version, setVersion] = useState<number | undefined>();
   const { data: view, isLoading, error } = useBrief(slug, version);
   const { data: jobs } = useJobs(slug);
+  // the look a build gave the app, shown in the Design section
+  const look = useSpecModel(slug).data?.look ?? null;
   const patch = usePatchBrief(slug);
   const approve = useApproveBrief(slug);
 
@@ -46,8 +48,8 @@ export default function BriefPage({ params }: { params: Promise<{ slug: string }
 
   const onApprove = async () => {
     try {
-      const r = await approve.mutateAsync();
-      router.push(`/p/${slug}/build/${r.job.id}`);
+      await approve.mutateAsync();
+      router.push(`/p/${slug}/spec`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'The brief couldn’t be approved');
     }
@@ -86,7 +88,7 @@ export default function BriefPage({ params }: { params: Promise<{ slug: string }
         <Section n={n('screens')} id="screens" title="Screens" {...common} empty={!b.screens.length} aside={<span className="studio-num">{b.screens.length}</span>} view={<V.ScreensView b={b} />} edit={(d, set) => <E.ScreensEdit d={d} set={set} />} />
         <Section n={n('notifications')} id="notifications" title="Notifications" {...common} empty={!b.notifications.length} view={<V.NotificationsView b={b} />} edit={(d, set) => <E.NotificationsEdit d={d} set={set} />} />
         <Section n={n('reports')} id="reports" title="Reports" {...common} empty={!b.reports.length} view={<V.ReportsView b={b} />} edit={(d, set) => <E.ReportsEdit d={d} set={set} />} />
-        <Section n={n('design')} id="design" title="Design" {...common} empty={!b.design.direction && !b.design.palette.accent} view={<V.DesignView b={b} />} edit={(d, set) => <E.DesignEdit d={d} set={set} />} />
+        <Section n={n('design')} id="design" title="Design" {...common} empty={!b.design.direction && !b.design.palette.accent} view={<V.DesignView b={b} look={look} />} edit={(d, set) => <E.DesignEdit d={d} set={set} />} />
         <Section n={n('demo')} id="demo" title="Demo data" {...common} empty={!b.demo.personas.length} view={<V.DemoView b={b} />} edit={(d, set) => <E.DemoEdit d={d} set={set} />} />
         {b.openQuestions.length > 0 && (
           <section className="space-y-3 border-t border-border pt-4">

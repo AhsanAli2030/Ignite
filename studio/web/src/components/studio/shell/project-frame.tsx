@@ -3,10 +3,12 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, Lock } from 'lucide-react';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import type { Project } from '@/lib/mock/studio/schemas';
 import { useJobs, useProject } from '@/lib/studio/api';
 import { cn } from '@/lib/utils';
-import { Display, Eyebrow, Ghost, Meter, StatusMark, ago } from '../primitives';
+import { Display, EmptyNote, Eyebrow, Ghost, Meter, StatusMark, ago, money } from '../primitives';
 
 const TABS = [
   { key: '', label: 'Interview' },
@@ -14,7 +16,22 @@ const TABS = [
   { key: 'spec', label: 'Spec' },
   { key: 'build', label: 'Build' },
   { key: 'preview', label: 'Preview' },
+  { key: 'usage', label: 'Usage' },
 ] as const;
+
+type TabKey = (typeof TABS)[number]['key'];
+
+/**
+ * Why a tab is closed, or null when it is open. The stages unlock in order: the brief once the
+ * interview is complete, the spec once the brief is approved, the build once the spec is approved.
+ */
+function lockOf(p: Project, tab: TabKey): string | null {
+  if (tab === 'brief' && !p.briefReady) return `Finish the interview first: the brief is ${p.coverage}% covered, and needs 85% with nothing blocking.`;
+  if (tab === 'spec' && !p.briefApproved) return 'Approve the brief first: the spec is written from it.';
+  if (tab === 'build' && !p.specApproved) return p.briefApproved ? 'Approve the spec first: the build starts from it.' : 'Approve the brief, then the spec.';
+  if (tab === 'preview' && !p.preview) return 'Nothing is built yet: the preview opens once a build passes.';
+  return null;
+}
 
 /** What the project most needs next, as one primary link. */
 function NextStep({ slug }: { slug: string }) {
@@ -22,13 +39,17 @@ function NextStep({ slug }: { slug: string }) {
   const { data: p } = useProject(slug);
   const { data: jobs } = useJobs(slug);
   if (!p) return null;
-  const running = jobs?.find((j) => j.status === 'RUNNING');
+  const builds = jobs?.filter((j) => j.kind === 'BUILD');
+  const running = builds?.find((j) => j.status === 'RUNNING');
   const link =
-    p.status === 'DRAFTING' ? { href: `/p/${slug}/brief`, label: 'Review the brief' }
-    : p.status === 'READY' && !p.lastBuild ? { href: `/p/${slug}/brief`, label: 'Approve and build' }
+    p.status === 'DRAFTING' ? (p.briefReady ? { href: `/p/${slug}/brief`, label: 'Review the brief' } : null)
+    : p.status === 'READY' ? { href: `/p/${slug}/spec`, label: 'Open the spec' }
+    : p.status === 'SPECCING' ? { href: `/p/${slug}/spec`, label: 'Watch the spec' }
+    : p.status === 'SPEC_READY' ? { href: `/p/${slug}/spec`, label: 'Review the spec' }
+    : p.status === 'SPEC_FAILED' ? { href: `/p/${slug}/spec`, label: 'See what the spec needs' }
     : p.status === 'BUILDING' && running ? { href: `/p/${slug}/build/${running.id}`, label: 'Watch the build' }
-    : p.status === 'LIVE' ? { href: `/p/${slug}/preview`, label: 'Open the preview' }
-    : p.status === 'FAILED' && jobs?.[0] ? { href: `/p/${slug}/build/${jobs[0].id}`, label: 'See what failed' }
+    : p.status === 'LIVE' || p.status === 'STOPPED' ? { href: `/p/${slug}/preview`, label: 'Open the preview' }
+    : p.status === 'FAILED' && builds?.[0] ? { href: `/p/${slug}/build/${builds[0].id}`, label: 'See what failed' }
     : null;
   // Nothing to suggest when the person is already where the link goes.
   if (!link || path === link.href || (link.href.includes('/build/') && path.startsWith(`/p/${slug}/build/`))) return null;
@@ -46,7 +67,8 @@ function NextStep({ slug }: { slug: string }) {
 export function ProjectFrame({ slug, children }: { slug: string; children: ReactNode }) {
   const { data: p, isLoading, error } = useProject(slug);
   const path = usePathname();
-  const section = path.split('/')[3] ?? '';
+  const section = (path.split('/')[3] ?? '') as TabKey;
+  const locked = p ? lockOf(p, section) : null;
 
   return (
     <div className="mx-auto w-full max-w-[1240px] px-4 sm:px-8">
@@ -81,17 +103,35 @@ export function ProjectFrame({ slug, children }: { slug: string; children: React
           <ul className="flex min-w-max gap-6 border-b border-border">
             {TABS.map((t) => {
               const active = section === t.key;
+              const lock = p ? lockOf(p, t.key) : null;
+              if (lock && !active) {
+                return (
+                  <li key={t.key}>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <span aria-disabled="true" tabIndex={0} className="relative -mb-px inline-flex h-11 cursor-not-allowed items-center gap-1.5 border-b-2 border-transparent text-sm text-faint focus-visible:outline-none">
+                          <Lock className="size-3" aria-hidden /> {t.label}
+                        </span>
+                      </TooltipTrigger>
+                      <TooltipContent side="bottom" className="max-w-64">{lock}</TooltipContent>
+                    </Tooltip>
+                  </li>
+                );
+              }
+              // Usage isn't a stage: it sits apart, at the end, with what the project has spent so far
+              const usage = t.key === 'usage';
               return (
-                <li key={t.key}>
+                <li key={t.key} className={usage ? 'ml-auto' : undefined}>
                   <Link
                     href={`/p/${slug}${t.key ? `/${t.key}` : ''}`}
                     aria-current={active ? 'page' : undefined}
                     className={cn(
-                      'relative -mb-px inline-flex h-11 items-center border-b-2 text-sm transition-colors focus-visible:outline-none focus-visible:text-foreground',
+                      'relative -mb-px inline-flex h-11 items-center gap-2 border-b-2 text-sm transition-colors focus-visible:outline-none focus-visible:text-foreground',
                       active ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
                     )}
                   >
                     {t.label}
+                    {usage && !!p?.costUsd && <span className="studio-num text-[0.75rem] text-faint">{money(p.costUsd)}</span>}
                   </Link>
                 </li>
               );
@@ -99,7 +139,12 @@ export function ProjectFrame({ slug, children }: { slug: string; children: React
           </ul>
         </nav>
       </div>
-      <div className="py-8 sm:py-10">{children}</div>
+      <div className="py-8 sm:py-10">
+        {/* a locked stage opened by its address: say why, instead of a half-empty page */}
+        {locked ? (
+          <EmptyNote title="This step isn’t open yet." action={<Link href={`/p/${slug}`} className="text-sm underline underline-offset-4">Back to the interview</Link>}>{locked}</EmptyNote>
+        ) : children}
+      </div>
     </div>
   );
 }

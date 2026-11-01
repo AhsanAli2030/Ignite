@@ -9,10 +9,11 @@ import { ProjectsController } from './projects.controller';
 import { ProjectsService } from './projects.service';
 import { SettingsService } from './settings.service';
 import { SpecService } from './spec.service';
+import { UsageService } from './usage.service';
 
 /** STUDIO: projects, the interview, briefs, builds (the worker), specs and previews. */
 @Module({
   controllers: [ProjectsController, JobsController, AdminController],
-  providers: [SettingsService, PreviewService, ProjectsService, InterviewService, JobsService, WorkerService, SpecService],
+  providers: [SettingsService, PreviewService, ProjectsService, InterviewService, JobsService, WorkerService, SpecService, UsageService],
 })
 export class StudioModule {}

@@ -1253,6 +1253,12 @@ export const ManifestSchema = z.strictObject({
 });
 export type ManifestSpec = z.infer<typeof ManifestSchema>;
 
+/**
+ * The data part of a manifest (`app:check --scope data`): app and backend, the frontend not yet
+ * written. Studio's Spec stage checks the data model and workflows before any screen exists.
+ */
+export const DataManifestSchema = ManifestSchema.omit({ frontend: true }).extend({ frontend: z.unknown().optional() });
+
 // ── workflow files ─────────────────────────────────────────────────────────────
 
 export type InputField =

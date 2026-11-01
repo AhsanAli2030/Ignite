@@ -11,6 +11,7 @@
 export type * from './models/User'
 export type * from './models/RefreshToken'
 export type * from './models/Project'
+export type * from './models/UsageEntry'
 export type * from './models/Message'
 export type * from './models/Brief'
 export type * from './models/BuildJob'

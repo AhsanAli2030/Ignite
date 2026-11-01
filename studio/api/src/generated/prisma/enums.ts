@@ -49,6 +49,15 @@ export const JobStatus = {
 export type JobStatus = (typeof JobStatus)[keyof typeof JobStatus]
 
 
+export const JobKind = {
+  SPEC: 'SPEC',
+  BUILD: 'BUILD',
+  CHANGE: 'CHANGE'
+} as const
+
+export type JobKind = (typeof JobKind)[keyof typeof JobKind]
+
+
 export const ArtifactKind = {
   SPEC_DOC: 'SPEC_DOC',
   MANIFEST: 'MANIFEST',
@@ -59,3 +68,13 @@ export const ArtifactKind = {
 } as const
 
 export type ArtifactKind = (typeof ArtifactKind)[keyof typeof ArtifactKind]
+
+
+export const UsageStage = {
+  INTERVIEW: 'INTERVIEW',
+  SPEC: 'SPEC',
+  BUILD: 'BUILD',
+  CHANGE: 'CHANGE'
+} as const
+
+export type UsageStage = (typeof UsageStage)[keyof typeof UsageStage]

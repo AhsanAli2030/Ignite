@@ -1,0 +1,1379 @@
+{
+  "$schema": "../../tools/modctl/schema/app/manifest.v2.schema.json",
+  "version": 2,
+  "app": {"name": "weddingarrangementshop", "title": "Wedding Arrangement Shop", "description": "Wedding planning shop: couples browse packages, enquire and book, and the team runs each wedding from enquiry to the big day", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5118, "apiPort": 5119}},
+  "backend": {
+    "roles": [
+      {"name": "COUPLE", "label": "Couple", "staff": false, "description": "Browses packages, enquires, books and follows their wedding plan"},
+      {"name": "PLANNER", "label": "Wedding planner", "staff": true, "description": "Handles enquiries, quotes and plans assigned weddings"},
+      {"name": "OWNER", "label": "Shop owner", "staff": true, "description": "Oversees all bookings, packages, pricing and revenue"}
+    ],
+    "groups": {"STAFF": "ADMIN|OWNER|PLANNER", "MGMT": "ADMIN|OWNER"},
+    "scopes": [
+      {"role": "COUPLE", "principal": "Couple", "userField": "user", "entities": [{"entity": "Booking", "via": "couple"}]}
+    ],
+    "entities": [
+      {
+        "model": "Planner",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "fullName": "string", "email": "string!unique", "phone": "string?"},
+        "api": {"list": "@STAFF", "detail": "@STAFF", "update": "@MGMT", "delete": "@MGMT"},
+        "ui": {"list": ["fullName", "email", "phone"], "form": ["fullName", "email", "phone"], "search": ["fullName", "email"]}
+      },
+      {
+        "model": "Couple",
+        "label": ["coupleNames"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "coupleNames": "string", "email": "string!unique", "phone": "string?"},
+        "api": {"list": "@STAFF", "detail": "COUPLE|@STAFF", "update": "COUPLE|@MGMT"},
+        "ui": {"list": ["coupleNames", "email", "phone"], "form": ["coupleNames", "phone"], "search": ["coupleNames", "email"]}
+      },
+      {
+        "model": "Package",
+        "label": ["name"],
+        "fields": {
+          "name": "string!unique",
+          "description": "text",
+          "tier": {"values": ["DAY_OF_COORDINATION", "PARTIAL_PLANNING", "FULL_PLANNING", "DESTINATION"], "default": "FULL_PLANNING"},
+          "price": "money",
+          "photo": "string?",
+          "active": "boolean=true"
+        },
+        "api": {"list": "COUPLE|@STAFF", "detail": "COUPLE|@STAFF", "create": "@MGMT", "update": "@MGMT", "delete": "@MGMT"},
+        "ui": {"list": ["name", "tier", "price", "active"], "form": ["name", "description", "tier", "price", "photo", "active"], "search": ["name", "description"], "public": ["name", "description", "tier", "price", "photo"]},
+        "publicWhere": {"active": true},
+        "detail": {"include": {"checklistItems": ["title", "category", "daysBeforeWedding"]}}
+      },
+      {
+        "model": "Booking",
+        "label": ["reference", "coupleNames"],
+        "fields": {
+          "reference": "string!unique",
+          "couple": {"relation": "Couple", "onDelete": "Restrict", "inverse": "bookings"},
+          "customer": {"relation": "User", "onDelete": "SetNull", "optional": true},
+          "planner": {"relation": "Planner", "onDelete": "SetNull", "optional": true, "inverse": "bookings"},
+          "coupleNames": "string",
+          "email": "string",
+          "phone": "string?",
+          "weddingDate": "date",
+          "venue": "string?",
+          "guestCount": "int",
+          "package": {"relation": "Package", "onDelete": "Restrict", "inverse": "bookings"},
+          "budget": "money?",
+          "quoteAmount": "money?",
+          "depositDue": "money?",
+          "depositPaid": "money?",
+          "notes": "text?",
+          "depositPaidOn": "date?",
+          "refundAmount": "money?",
+          "quoteSentOn": "date?",
+          "consultationAt": "datetime?",
+          "confirmedAt": "datetime?",
+          "completedAt": "datetime?",
+          "cancelledAt": "datetime?",
+          "cancelReason": "text?"
+        },
+        "system": ["reference", "couple", "customer", "quoteAmount", "depositDue", "depositPaid", "depositPaidOn", "refundAmount", "quoteSentOn", "confirmedAt", "completedAt", "cancelledAt", "consultationAt"],
+        "numbering": {"field": "reference", "prefix": "WED-", "pad": 4, "start": 1001},
+        "unique": [["planner", "weddingDate"]],
+        "api": {"list": "COUPLE|@STAFF", "detail": "COUPLE|@STAFF", "create": "COUPLE", "update": "@STAFF", "delete": "@MGMT"},
+        "ui": {
+          "list": ["reference", "coupleNames", "weddingDate", "package", "planner", "guestCount", "state"],
+          "form": ["coupleNames", "email", "phone", "weddingDate", "venue", "guestCount", "package", "budget", "notes", "planner"],
+          "search": ["reference", "coupleNames", "email", "venue"],
+          "dateField": "weddingDate"
+        },
+        "detail": {"include": {
+          "tasks": ["title", "dueDate", "category", "done"],
+          "payments": ["reference", "kind", "amount", "paidAt"]
+        }},
+        "invariants": [{"test": {"$row.guestCount": {"gte": 1}}, "message": "Guest count must be at least 1"}]
+      },
+      {
+        "model": "Task",
+        "label": ["title"],
+        "fields": {
+          "title": "string",
+          "booking": {"relation": "Booking", "onDelete": "Cascade", "inverse": "tasks"},
+          "dueDate": "date",
+          "category": {
+            "values": ["VENUE", "CATERING", "FLOWERS_AND_DECOR", "PHOTOGRAPHY", "MUSIC", "ATTIRE", "PAPERWORK"],
+            "default": "PAPERWORK"
+          },
+          "done": "boolean=false",
+          "completedAt": "datetime?"
+        },
+        "system": ["completedAt"],
+        "api": {"list": "@STAFF", "detail": "@STAFF", "create": "@STAFF", "update": "@STAFF", "delete": "@STAFF"},
+        "ui": {"list": ["title", "booking", "category", "dueDate", "done"], "form": ["title", "booking", "category", "dueDate", "done"], "search": ["title"], "dateField": "dueDate"}
+      },
+      {
+        "model": "ChecklistItem",
+        "label": ["title"],
+        "fields": {
+          "package": {"relation": "Package", "onDelete": "Restrict", "inverse": "checklistItems"},
+          "title": "string",
+          "category": {
+            "values": ["VENUE", "CATERING", "FLOWERS_AND_DECOR", "PHOTOGRAPHY", "MUSIC", "ATTIRE", "PAPERWORK"],
+            "default": "PAPERWORK"
+          },
+          "daysBeforeWedding": "int"
+        },
+        "api": {"list": "@STAFF", "detail": "@STAFF", "create": "@MGMT", "update": "@MGMT", "delete": "@MGMT"},
+        "ui": {"list": ["title", "package", "category", "daysBeforeWedding"], "form": ["package", "title", "category", "daysBeforeWedding"], "search": ["title"]},
+        "invariants": [
+          {"test": {"$row.daysBeforeWedding": {"gte": 0}}, "message": "Days before wedding can't be negative"}
+        ]
+      },
+      {
+        "model": "Payment",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "booking": {"relation": "Booking", "onDelete": "Restrict", "inverse": "payments"}, "kind": {"values": ["DEPOSIT", "REFUND"], "default": "DEPOSIT"}, "amount": "money", "paidAt": "datetime=now", "providerRef": "string?"},
+        "system": ["reference", "paidAt"],
+        "numbering": {"field": "reference", "prefix": "PAY-", "pad": 5, "start": 1},
+        "api": {"list": "@STAFF", "detail": "@STAFF", "create": "@MGMT"},
+        "ui": {"list": ["reference", "booking", "kind", "amount", "paidAt"], "form": ["booking", "kind", "amount", "providerRef"], "search": ["reference", "providerRef"], "dateField": "paidAt"}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "graphite", "font": "instrument-sans", "mode": "dark", "radius": "lg"},
+    "brand": {"name": "Wedding Arrangement Shop", "tagline": "Planned to the minute, felt for a lifetime", "logoIcon": "Gem"},
+    "design": {
+      "colors": {"background": "#F5EFE7", "foreground": "#1D1714", "card": "#FFFBF5", "muted": "#EBE2D6", "mutedForeground": "#6B5D52", "primary": "#9B1340", "primaryForeground": "#FFF4EE", "accent": "#9B1340", "border": "#DCCFBF", "dark": {
+        "background": "#110D0B",
+        "foreground": "#F1E7DB",
+        "card": "#1A1512",
+        "muted": "#251E19",
+        "mutedForeground": "#A69485",
+        "primary": "#F35A84",
+        "primaryForeground": "#1C0810",
+        "accent": "#F35A84",
+        "border": "#342A22"
+      }},
+      "typography": {"heading": "prata", "body": "instrument-sans", "headingWeight": 400, "headingTracking": "tight", "headingCase": "normal", "labels": "normal", "scale": "large"},
+      "shape": {"corners": "rounded", "buttons": "pill", "shadows": "none"},
+      "spacing": "compact",
+      "footer": {"tone": "dark"},
+      "console": {"nav": "sidebar", "sidebar": "dark"},
+      "account": {"nav": "tabs"},
+      "page": {"wide": "mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 py-6", "narrow": "mx-auto w-full max-w-3xl px-4 sm:px-6 py-8"},
+      "styles": {"mono": "font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground", "monoAccent": "font-mono text-[11px] uppercase tracking-[0.16em] text-primary", "panel": "rounded-2xl border border-border bg-card p-5", "panelHead": "mb-3 flex items-center justify-between gap-3", "h2": "ds-display text-xl text-foreground", "kpiGrid": "grid gap-3 sm:grid-cols-2 lg:grid-cols-4", "kpi": "rounded-2xl border border-border bg-card px-4 py-3", "kpiValue": "ds-display mt-1 text-3xl tabular-nums text-foreground", "grid2": "grid gap-4 lg:grid-cols-2", "grid3": "grid gap-4 sm:grid-cols-2 lg:grid-cols-3", "split": "grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]", "stack": "flex flex-col gap-4", "row": "flex items-center justify-between gap-3 border-b border-border py-2.5 last:border-0", "rowMain": "flex min-w-0 flex-col", "rowTitle": "truncate text-sm font-medium text-foreground hover:text-primary", "link": "text-xs font-medium text-primary hover:underline", "pill": "inline-flex h-10 items-center gap-2 rounded-full bg-primary px-5 text-sm font-medium text-primary-foreground hover:opacity-90", "pillGhost": "inline-flex h-10 items-center gap-2 rounded-full border border-border px-5 text-sm font-medium text-foreground hover:border-primary", "section": "mx-auto w-full max-w-6xl px-5 py-14 sm:py-20", "lead": "max-w-xl text-base text-muted-foreground", "display": "ds-display text-4xl leading-[1.02] sm:text-6xl", "column": "flex w-72 shrink-0 flex-col gap-2 rounded-2xl border border-border bg-muted/40 p-3", "boardCard": "flex flex-col gap-1 rounded-xl border border-border bg-card p-3 hover:border-primary", "step": "flex flex-col gap-2 rounded-2xl border border-border bg-card p-5", "stepNo": "font-mono text-xs text-primary", "demoBtn": "flex w-full flex-col items-start gap-0.5 rounded-2xl border border-border bg-card px-4 py-3 text-left hover:border-primary", "prose": "whitespace-pre-line text-sm leading-relaxed text-muted-foreground"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "eyebrow": "font-mono text-[11px] uppercase tracking-[0.18em] text-primary",
+          "lead": "text-muted-foreground"
+        }},
+        "card": {"variant": "stacked", "ratio": "landscape", "parts": {
+          "media": "rounded-2xl",
+          "subtitle": "font-mono text-[11px] uppercase tracking-[0.14em]"
+        }},
+        "dataTable": {"variant": "lined", "parts": {"head": "font-mono text-[11px] uppercase tracking-[0.14em]"}},
+        "emptyState": {"variant": "dashed"},
+        "facts": {"variant": "list", "parts": {"label": "font-mono text-[11px] uppercase tracking-[0.12em]"}},
+        "tabs": {"variant": "pills"},
+        "status": {"variant": "pill"},
+        "field": {"variant": "stacked"},
+        "siteHeader": {"variant": "bar"},
+        "siteFooter": {"variant": "columns"}
+      }
+    },
+    "auth": {
+      "signInPage": "login",
+      "landing": {"COUPLE": "my-wedding", "PLANNER": "planner-dashboard", "OWNER": "owner-dashboard", "ADMIN": "owner-dashboard", "*": "owner-dashboard"},
+      "demoAccounts": [
+        {"label": "Couple · Amelia & James Carter", "email": "ameliajamescarter@weddingarrangementshop.dev", "password": "demo1234", "icon": "Heart", "description": "Your booking, deposit and checklist"},
+        {"label": "Planner · Priya Nair", "email": "priyanair@weddingarrangementshop.dev", "password": "demo1234", "icon": "ClipboardList", "description": "Enquiries, quotes and tasks due"},
+        {"label": "Owner · Helena Rossi", "email": "helenarossi@weddingarrangementshop.dev", "password": "demo1234", "icon": "Crown", "description": "Revenue, pipeline and pricing"},
+        {"label": "Admin · Pavel Silva", "email": "pavelsilva@weddingarrangementshop.dev", "password": "demo1234", "icon": "ShieldCheck", "description": "Everything, plus staff accounts"}
+      ]
+    },
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "class": "flex min-h-svh flex-col",
+        "main": "flex-1",
+        "header": [
+          {
+            "el": "siteHeader",
+            "links": [{"label": "Packages", "to": "packages-public"}, {"label": "How it works", "to": "how-it-works"}],
+            "actions": [
+              {"label": "Sign in", "to": {"page": "login", "next": true}, "when": "signedOut"},
+              {"label": "My wedding", "to": "my-wedding", "roles": "COUPLE", "variant": "outline"},
+              {"label": "Console", "to": "owner-dashboard", "roles": "@STAFF", "variant": "outline"},
+              {"label": "Start planning", "to": "enquire", "variant": "primary"}
+            ],
+            "account": "menu",
+            "theme": "bar"
+          }
+        ],
+        "footer": [{"el": "siteFooter", "theme": true}]
+      }},
+      "wedding": {"layout": "account", "access": "COUPLE", "basePath": "/wedding", "home": "my-wedding", "menu": "couple", "chrome": {
+        "class": "flex min-h-svh flex-col",
+        "main": "flex-1",
+        "header": [
+          {"el": "siteHeader", "label": "Our wedding", "tabs": "couple", "links": [{"label": "Packages", "to": "my-packages"}], "account": "name", "theme": "menu"}
+        ],
+        "footer": [{"el": "siteFooter", "variant": "minimal"}]
+      }},
+      "console": {"layout": "console", "access": "@STAFF", "basePath": "/console", "home": "owner-dashboard", "menu": "console"}
+    },
+    "navbar": {"notifications": {"roles": "@STAFF", "page": "inbox"}, "account": {
+      "signedOut": [{"label": "Sign in", "page": "login", "icon": "LogIn"}],
+      "byRole": {
+        "COUPLE": [
+          {"label": "My wedding", "page": "my-wedding", "icon": "Heart"},
+          {"label": "Messages", "page": "my-inbox", "icon": "Bell"},
+          {"label": "Profile", "page": "my-profile", "icon": "UserRound"}
+        ],
+        "PLANNER": [
+          {"label": "My weddings", "page": "planner-dashboard", "icon": "LayoutDashboard"},
+          {"label": "Inbox", "page": "inbox", "icon": "Bell"}
+        ],
+        "OWNER": [
+          {"label": "Overview", "page": "owner-dashboard", "icon": "LayoutDashboard"},
+          {"label": "Revenue", "page": "revenue", "icon": "ChartColumn"}
+        ],
+        "ADMIN": [
+          {"label": "Overview", "page": "owner-dashboard", "icon": "LayoutDashboard"},
+          {"label": "Staff accounts", "page": "staff", "icon": "UserCog"}
+        ]
+      }
+    }},
+    "footer": {
+      "note": "© Wedding Arrangement Shop · A demo app: the bookings are real, the weddings are not.",
+      "about": "Full-service wedding planning, from the first enquiry to the last dance.",
+      "columns": [
+        {"title": "Plan", "links": [
+          {"label": "Packages", "page": "packages-public"},
+          {"label": "How it works", "page": "how-it-works"},
+          {"label": "Start planning", "page": "enquire"}
+        ]},
+        {"title": "Account", "links": [
+          {"label": "Sign in", "page": "login"},
+          {"label": "My wedding", "page": "my-wedding"}
+        ]}
+      ],
+      "social": [{"network": "instagram", "href": "https://instagram.com"}]
+    },
+    "menus": {
+      "couple": [
+        {"label": "Our wedding", "items": [
+          {"label": "My wedding", "page": "my-wedding", "icon": "Heart"},
+          {"label": "Enquire", "page": "enquire", "icon": "Send"},
+          {"label": "Packages", "page": "my-packages", "icon": "Gem"},
+          {"label": "Messages", "page": "my-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "Profile", "page": "my-profile", "icon": "UserRound"}
+        ]}
+      ],
+      "console": [
+        {"label": "Today", "items": [
+          {"label": "My weddings", "page": "planner-dashboard", "icon": "LayoutDashboard", "roles": "PLANNER"},
+          {"label": "Overview", "page": "owner-dashboard", "icon": "Gauge", "roles": "@MGMT"},
+          {"label": "Inbox", "page": "inbox", "icon": "Bell", "badge": "unread"}
+        ]},
+        {"label": "Weddings", "items": [
+          {"label": "All bookings", "page": "bookings", "icon": "BookHeart", "badge": {"entity": "Booking", "states": ["ENQUIRY"]}},
+          {"label": "Pipeline board", "page": "board", "icon": "SquareKanban"},
+          {"label": "Calendar", "page": "calendar", "icon": "CalendarHeart"},
+          {"label": "Planning tasks", "page": "tasks", "icon": "ListChecks"},
+          {"label": "Due soon", "page": "due", "icon": "AlarmClock"}
+        ]},
+        {"label": "Shop", "items": [
+          {"label": "Packages", "page": "packages", "icon": "Gem"},
+          {"label": "Standard checklists", "page": "checklists", "icon": "ClipboardList", "roles": "@MGMT"},
+          {"label": "Payments", "page": "payments", "icon": "Banknote", "roles": "@MGMT"},
+          {"label": "Revenue", "page": "revenue", "icon": "ChartColumn", "roles": "@MGMT"}
+        ]},
+        {"label": "People", "items": [
+          {"label": "Planners", "page": "planners", "icon": "Users"},
+          {"label": "Couples", "page": "couples", "icon": "HeartHandshake"},
+          {"label": "How bookings flow", "page": "flow", "icon": "Workflow", "roles": "@MGMT"},
+          {"label": "Staff accounts", "page": "staff", "icon": "UserCog", "roles": "ADMIN"}
+        ]}
+      ]
+    },
+    "views": {
+      "boardColumn": {"params": {"state": {}, "title": {}}, "children": [
+        {"el": "div", "class": "@column", "children": [
+          {"el": "div", "class": "flex items-center justify-between px-1", "children": [
+            {"el": "p", "class": "@mono", "text": "{@title}"},
+            {"el": "span", "class": "font-mono text-xs text-primary", "children": [
+              {"el": "stat", "source": {"entity": "Booking", "filter": {"state": ["{@state}"]}}}
+            ]}
+          ]},
+          {"el": "each", "as": "b", "class": "flex flex-col gap-2", "source": {"entity": "Booking", "filter": {"state": ["{@state}"]}, "sort": "weddingDate:asc", "limit": 30}, "empty": [{"el": "p", "class": "px-1 py-4 text-xs text-muted-foreground", "text": "Nothing at this stage."}], "children": [
+            {"el": "a", "class": "@boardCard", "to": {"page": "booking", "params": {"id": "$b.id"}}, "children": [
+              {"el": "span", "class": "@mono", "text": "{$b.reference}"},
+              {"el": "span", "class": "text-sm font-medium", "text": "{$b.coupleNames}"},
+              {"el": "span", "class": "text-xs text-muted-foreground", "text": "{date:$b.weddingDate} · {plural:$b.guestCount|# guest|# guests}"},
+              {"el": "span", "class": "text-xs text-muted-foreground", "text": "{$b.package}"}
+            ]}
+          ]}
+        ]}
+      ]},
+      "step": {"params": {"no": {}, "title": {}, "text": {}}, "children": [
+        {"el": "div", "class": "@step", "children": [
+          {"el": "span", "class": "@stepNo", "text": "{@no}"},
+          {"el": "h3", "class": "ds-display text-lg", "text": "{@title}"},
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "{@text}"}
+        ]}
+      ]}
+    },
+    "notFound": [
+      {"el": "section", "class": "@section flex flex-col items-start gap-4", "children": [
+        {"el": "p", "class": "@monoAccent", "text": "404 · Not on the guest list"},
+        {"el": "h1", "class": "@display", "text": "This page wasn't invited."},
+        {"el": "p", "class": "@lead", "text": "The link may be old, or the page has moved. Start again from the home page."},
+        {"el": "a", "class": "@pill", "to": "home", "text": "Back to home"}
+      ]}
+    ],
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Wedding planning, done properly", "view": [
+        {"el": "section", "class": "@section grid items-center gap-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]", "children": [
+          {"el": "div", "class": "flex flex-col gap-6", "children": [
+            {"el": "p", "class": "@monoAccent", "text": "Full-service wedding planning · Since 2014"},
+            {"el": "h1", "class": "ds-display text-5xl leading-[0.98] sm:text-7xl", "children": [
+              "One day. ",
+              {"el": "em", "class": "text-primary", "text": "A thousand details."},
+              " We hold every one."
+            ]},
+            {"el": "p", "class": "@lead", "text": "Pick a planning package, tell us the date and the guest count, and a named planner takes it from there: the consultation, the quote, the suppliers and a checklist that runs itself."},
+            {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+              {"el": "a", "class": "@pill", "to": "enquire", "children": [{"el": "icon", "icon": "Send"}, "Start your enquiry"]},
+              {"el": "a", "class": "@pillGhost", "to": "packages-public", "text": "See the packages"}
+            ]},
+            {"el": "dl", "class": "grid max-w-md grid-cols-3 gap-4 border-t border-border pt-5", "children": [
+              {"el": "div", "children": [
+                {"el": "dt", "class": "@mono", "text": "Weddings"},
+                {"el": "dd", "class": "ds-display text-2xl", "text": "640+"}
+              ]},
+              {"el": "div", "children": [
+                {"el": "dt", "class": "@mono", "text": "Deposit"},
+                {"el": "dd", "class": "ds-display text-2xl", "text": "30%"}
+              ]},
+              {"el": "div", "children": [
+                {"el": "dt", "class": "@mono", "text": "Refundable"},
+                {"el": "dd", "class": "ds-display text-2xl", "text": "14 days"}
+              ]}
+            ]}
+          ]},
+          {"el": "img", "class": "aspect-[4/5] w-full rounded-3xl object-cover", "src": "unsplash:1519741497674-611481863552", "alt": "A couple on their wedding day", "eager": true, "width": 640}
+        ]},
+        {"el": "section", "class": "border-y border-border bg-card", "children": [
+          {"el": "div", "class": "@section", "children": [
+            {"el": "div", "class": "mb-8 flex flex-wrap items-end justify-between gap-4", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "@monoAccent", "text": "Packages"},
+                {"el": "h2", "class": "ds-display mt-2 text-4xl", "text": "Choose how much we carry"}
+              ]},
+              {"el": "a", "class": "@link", "to": "packages-public", "text": "All packages →"}
+            ]},
+            {
+              "el": "each",
+              "as": "p",
+              "class": "@grid3",
+              "source": {"entity": "Package", "public": true, "sort": "price:desc", "limit": 6},
+              "empty": [
+                {"el": "emptyState", "icon": "Gem", "title": "New packages are on their way", "text": "Tell us about your day and we'll tailor one for you.", "action": {"label": "Enquire", "to": "enquire"}}
+              ],
+              "children": [
+                {"el": "card", "image": "$p.photo", "title": "{$p.name}", "subtitle": "{$p.tier}", "price": "$p.price", "priceNote": "from", "to": {"page": "package-public", "params": {"id": "$p.id"}}}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "@section", "children": [
+          {"el": "p", "class": "@monoAccent", "text": "The process"},
+          {"el": "h2", "class": "ds-display mt-2 mb-8 text-4xl", "text": "From hello to the last dance"},
+          {"el": "div", "class": "@grid3", "children": [
+            {"el": "use", "view": "step", "with": {
+              "no": "01",
+              "title": "Enquire",
+              "text": "Your date, the guest count, the venue if you have one, and the package you like."
+            }},
+            {"el": "use", "view": "step", "with": {
+              "no": "02",
+              "title": "Consultation",
+              "text": "A planner calls to hear the whole story and books a sit-down."
+            }},
+            {"el": "use", "view": "step", "with": {
+              "no": "03",
+              "title": "Quote",
+              "text": "A written quote, valid for 14 days. We'll nudge you on day 10."
+            }},
+            {"el": "use", "view": "step", "with": {
+              "no": "04",
+              "title": "Deposit",
+              "text": "Pay 30% online and the date is yours. Fully refundable for 14 days."
+            }},
+            {"el": "use", "view": "step", "with": {
+              "no": "05",
+              "title": "Planning",
+              "text": "Your checklist appears, each task dated back from the big day."
+            }},
+            {"el": "use", "view": "step", "with": {
+              "no": "06",
+              "title": "The day",
+              "text": "Your planner runs the timeline so you can just be there."
+            }}
+          ]}
+        ]},
+        {"el": "section", "class": "@section grid items-center gap-10 lg:grid-cols-2", "children": [
+          {"el": "img", "class": "aspect-[4/3] w-full rounded-3xl object-cover", "src": "unsplash:1519225421980-715cb0215aed", "alt": "A dressed wedding reception table", "width": 640},
+          {"el": "blockquote", "class": "flex flex-col gap-4", "children": [
+            {"el": "p", "class": "ds-display text-3xl leading-snug", "text": "“We stopped keeping spreadsheets the week we booked. Priya had every supplier, every deadline, every name card.”"},
+            {"el": "p", "class": "@mono", "text": "Sana & Oliver · Married in June, 140 guests"}
+          ]}
+        ]},
+        {"el": "section", "class": "@section", "children": [
+          {"el": "div", "class": "flex flex-col items-start gap-5 rounded-3xl border border-border bg-card p-8 sm:p-12", "children": [
+            {"el": "p", "class": "@monoAccent", "text": "Dates fill a year ahead"},
+            {"el": "h2", "class": "ds-display text-4xl", "text": "Hold your date with a short enquiry."},
+            {"el": "p", "class": "@lead", "text": "It takes two minutes. A planner replies within one working day."},
+            {"el": "a", "class": "@pill", "to": "enquire", "text": "Start your enquiry"}
+          ]}
+        ]}
+      ]},
+      {"id": "packages-public", "surface": "site", "path": "/packages", "title": "Planning packages", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Packages", "title": "Planning, *at the level you need*", "lead": "From a coordinator on the day to a planner who runs the whole year. Every package ends with the same calm wedding."},
+        {
+          "el": "each",
+          "as": "p",
+          "class": "@grid3",
+          "source": {"entity": "Package", "public": true, "sort": "price:asc", "limit": 24},
+          "empty": [
+            {"el": "emptyState", "icon": "Gem", "title": "No packages listed right now", "text": "Send us an enquiry and we'll put one together for you.", "action": {"label": "Enquire", "to": "enquire"}}
+          ],
+          "children": [
+            {"el": "card", "image": "$p.photo", "title": "{$p.name}", "subtitle": "{$p.tier}", "price": "$p.price", "to": {"page": "package-public", "params": {"id": "$p.id"}}}
+          ]
+        }
+      ]},
+      {"id": "package-public", "surface": "site", "path": "/packages/[id]", "title": "{$page.pkg.name}", "layout": "wide", "load": {"pkg": {"entity": "Package", "by": {"id": "$param.id"}, "source": "public"}}, "view": [
+        {"el": "pageHeader", "back": {"to": "packages-public", "label": "All packages"}, "eyebrow": "{$page.pkg.tier}", "title": "{$page.pkg.name}"},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]", "children": [
+          {"el": "img", "class": "aspect-[4/3] w-full rounded-3xl object-cover", "src": "{$page.pkg.photo}", "alt": "{$page.pkg.name}", "width": 720, "when": {"$page.pkg.photo": {"isNull": false}}},
+          {"el": "div", "class": "@stack", "children": [
+            {"el": "div", "class": "@panel", "children": [
+              {"el": "p", "class": "@mono", "text": "Package price"},
+              {"el": "p", "class": "ds-display mt-1 text-4xl text-primary", "text": "{money:$page.pkg.price}"},
+              {"el": "p", "class": "mt-2 text-sm text-muted-foreground", "text": "30% deposit holds the date, fully refundable for 14 days."}
+            ]},
+            {"el": "p", "class": "@prose", "text": "{$page.pkg.description}"},
+            {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+              {"el": "a", "class": "@pill", "to": "enquire", "text": "Enquire about this package"},
+              {"el": "a", "class": "@pillGhost", "to": "how-it-works", "text": "How it works"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "how-it-works", "surface": "site", "path": "/how-it-works", "title": "How it works", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "The process", "title": "How a wedding *comes together*", "lead": "Six stages, one planner, and a clear rule for every payment."},
+        {"el": "steps", "variant": "vertical", "current": 1, "items": [
+          {"label": "Enquiry"},
+          {"label": "Consultation booked"},
+          {"label": "Quote sent"},
+          {"label": "Deposit paid and confirmed"},
+          {"label": "In planning"},
+          {"label": "The day"}
+        ]},
+        {"el": "h2", "class": "ds-display mt-10 mb-3 text-2xl", "text": "Questions couples ask"},
+        {"el": "accordion", "variant": "separated", "items": [
+          {"title": "How much is the deposit?", "children": [
+            "30% of the package price, paid online. The moment it clears, your booking is confirmed and you get a receipt."
+          ]},
+          {"title": "Can I get the deposit back?", "children": [
+            "Yes, in full, if you cancel within 14 days of paying it. After 14 days the deposit is non-refundable, because we have started booking suppliers for you."
+          ]},
+          {"title": "How long is a quote valid?", "children": [
+            "14 days. We remind you on day 10; if no deposit arrives by day 14, the quote lapses and the date is released."
+          ]},
+          {"title": "Where do I see my checklist?", "children": [
+            "Once you're confirmed, your package's standard tasks are copied onto your wedding, each dated back from the big day. Sign in and open My wedding."
+          ]},
+          {"title": "Can one planner take two weddings on the same day?", "children": [
+            "Never. Each planner runs one wedding per date, so yours always has their full attention."
+          ]}
+        ]},
+        {"el": "div", "class": "mt-10", "children": [{"el": "a", "class": "@pill", "to": "enquire", "text": "Start your enquiry"}]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/login", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "main", "class": "mx-auto flex min-h-svh w-full max-w-2xl flex-col justify-center gap-8 px-6 py-16", "children": [
+          {"el": "a", "class": "@mono hover:text-primary", "to": "home", "text": "← Wedding Arrangement Shop"},
+          {"el": "div", "class": "flex flex-col gap-4", "children": [
+            {"el": "p", "class": "@monoAccent", "text": "Sign in"},
+            {"el": "h1", "class": "ds-display text-5xl leading-[0.95] sm:text-7xl", "children": [
+              "Every vow deserves ",
+              {"el": "em", "class": "text-primary", "text": "a plan."}
+            ]},
+            {"el": "p", "class": "@lead", "text": "Couples follow their booking and checklist here. The team runs every wedding from the console."}
+          ]},
+          {"el": "div", "class": "@panel", "children": [{"el": "form", "action": {"auth": "signIn"}, "submit": "Sign in"}]},
+          {"el": "div", "class": "flex flex-col gap-3", "children": [
+            {"el": "p", "class": "@mono", "text": "Or look around as"},
+            {"el": "each", "source": "$auth.demoAccounts", "as": "a", "class": "grid gap-2 sm:grid-cols-2", "children": [
+              {"el": "button", "class": "@demoBtn", "action": {"signInAs": "$a"}, "children": [
+                {"el": "span", "class": "text-sm font-medium", "text": "{$a.label}"},
+                {"el": "span", "class": "text-xs text-muted-foreground", "text": "{$a.description}"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-wedding", "surface": "wedding", "path": "/wedding", "title": "My wedding", "layout": "wide", "roles": "COUPLE", "load": {"me": {"principal": "Couple"}}, "view": [
+        {"el": "pageHeader", "eyebrow": "Our wedding", "title": "Hello, *{$user.firstName}*", "lead": "Where your booking stands, what's paid and what's next.", "actions": [{"label": "New enquiry", "to": "enquire", "icon": "Send"}]},
+        {"el": "div", "class": "grid gap-3 sm:grid-cols-3 mb-4", "roles": "COUPLE", "children": [
+          {"el": "block", "block": {
+            "type": "kpi",
+            "title": "Our bookings",
+            "entity": "Booking",
+            "metric": "total",
+            "period": "all",
+            "format": "count",
+            "icon": "Heart"
+          }},
+          {"el": "block", "block": {
+            "type": "kpi",
+            "title": "Deposits paid",
+            "entity": "Booking",
+            "metric": "sum.depositPaid",
+            "period": "all",
+            "format": "money",
+            "icon": "Banknote"
+          }},
+          {"el": "block", "block": {
+            "type": "kpi",
+            "title": "Awaiting our deposit",
+            "entity": "Booking",
+            "metric": "by.state.QUOTED",
+            "period": "all",
+            "format": "count",
+            "icon": "FileText"
+          }}
+        ]},
+        {"el": "section", "class": "@panel mb-4", "roles": "COUPLE", "children": [
+          {"el": "h2", "class": "@h2 mb-3", "text": "Where our bookings stand"},
+          {"el": "block", "block": {"type": "chart", "entity": "Booking", "metric": "by.state", "kind": "bar"}}
+        ]},
+        {
+          "el": "each",
+          "as": "b",
+          "class": "@grid2",
+          "source": {"entity": "Booking", "sort": "weddingDate:asc", "limit": 10},
+          "empty": [
+            {"el": "emptyState", "variant": "card", "icon": "Heart", "title": "No enquiry yet", "text": "Tell us your date and guest count and a planner will be in touch within a working day.", "action": {"label": "Start your enquiry", "to": "enquire"}}
+          ],
+          "children": [
+            {"el": "article", "class": "@panel flex flex-col gap-3", "children": [
+              {"el": "div", "class": "flex items-center justify-between gap-3", "children": [
+                {"el": "span", "class": "@mono", "text": "{$b.reference}"},
+                {"el": "status", "value": "$b.state", "audience": "customer", "size": "sm"}
+              ]},
+              {"el": "p", "class": "ds-display text-2xl", "text": "{date:$b.weddingDate}"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$b.package} · {plural:$b.guestCount|# guest|# guests}"},
+              {"el": "a", "class": "@link", "to": {"page": "my-booking", "params": {"id": "$b.id"}}, "text": "Open booking →"}
+            ]}
+          ]
+        },
+        {"el": "section", "class": "mt-8", "children": [
+          {"el": "h2", "class": "@h2 mb-3", "text": "What happens next"},
+          {"el": "div", "class": "@grid3", "children": [
+            {"el": "use", "view": "step", "with": {
+              "no": "01",
+              "title": "We call you",
+              "text": "Your planner books a consultation to hear the whole plan."
+            }},
+            {"el": "use", "view": "step", "with": {
+              "no": "02",
+              "title": "You get a quote",
+              "text": "It's valid for 14 days; we remind you on day 10."
+            }},
+            {"el": "use", "view": "step", "with": {
+              "no": "03",
+              "title": "Deposit and checklist",
+              "text": "Pay 30% online and your planning checklist appears on the booking."
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "my-booking", "surface": "wedding", "path": "/wedding/bookings/[id]", "title": "{$page.b.reference}", "layout": "wide", "load": {"b": {"entity": "Booking", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "my-wedding", "label": "My wedding"}, "eyebrow": "{$page.b.reference} · {$page.b.package}", "title": "{date:$page.b.weddingDate}", "lead": "{$page.b.venue}", "children": [
+          {"el": "status", "value": "$page.b.state", "audience": "customer", "size": "lg"}
+        ]},
+        {"el": "block", "block": {
+          "type": "progress",
+          "record": "b",
+          "workflow": "bookingFlow",
+          "path": ["ENQUIRY", "CONSULTATION", "QUOTED", "CONFIRMED", "IN_PLANNING", "COMPLETED"]
+        }},
+        {"el": "div", "class": "@split mt-4", "children": [
+          {"el": "div", "class": "@stack", "children": [
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "h2", "class": "@h2 mb-2", "text": "Your booking"},
+              {"el": "facts", "record": "$page.b", "fields": [
+                "coupleNames",
+                "weddingDate",
+                "venue",
+                "guestCount",
+                "package",
+                "planner",
+                "budget",
+                "notes"
+              ]}
+            ]},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "b",
+              "include": "tasks",
+              "title": "Planning checklist",
+              "columns": ["title", "category", "dueDate", "done"],
+              "empty": "Your checklist appears here once the deposit is paid."
+            }}
+          ]},
+          {"el": "div", "class": "@stack", "children": [
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "h2", "class": "@h2 mb-2", "text": "Money"},
+              {"el": "facts", "record": "$page.b", "fields": ["quoteAmount", "depositPaid", "depositPaidOn", "quoteSentOn", "refundAmount"]},
+              {"el": "p", "class": "mt-3 text-xs text-muted-foreground", "text": "The deposit is 30% of the package price and fully refundable for 14 days after you pay it."}
+            ]},
+            {"el": "block", "block": {
+              "type": "workflowActions",
+              "record": "b",
+              "workflow": "bookingFlow",
+              "audience": "customer",
+              "title": "Next step"
+            }},
+            {"el": "block", "block": {
+              "type": "timeline",
+              "record": "b",
+              "workflow": "bookingFlow",
+              "audience": "customer",
+              "title": "History"
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "enquire", "surface": "wedding", "path": "/wedding/enquire", "title": "Enquire or book", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "New enquiry", "title": "Tell us about *your day*", "lead": "The date, the guests and the package you like. A planner replies within one working day."},
+        {"el": "div", "class": "@panel", "children": [
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Booking",
+            "mode": "create",
+            "fields": ["coupleNames", "email", "phone", "weddingDate", "venue", "guestCount", "package", "budget", "notes"],
+            "onSuccess": {"page": "my-wedding", "toast": "Enquiry sent. Your planner will be in touch."}
+          }}
+        ]}
+      ]},
+      {"id": "my-packages", "surface": "wedding", "path": "/wedding/packages", "title": "Packages", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Packages", "title": "Planning packages", "lead": "Compare the service levels, then enquire with the one that fits.", "actions": [{"label": "Enquire", "to": "enquire", "icon": "Send"}]},
+        {
+          "el": "each",
+          "as": "p",
+          "class": "@grid3",
+          "source": {"entity": "Package", "filter": {"where": {"active": true}}, "sort": "price:asc", "limit": 24},
+          "empty": [
+            {"el": "emptyState", "icon": "Gem", "title": "No packages listed right now", "text": "Send an enquiry and we'll tailor one for you.", "action": {"label": "Enquire", "to": "enquire"}}
+          ],
+          "children": [
+            {"el": "card", "image": "$p.photo", "title": "{$p.name}", "subtitle": "{$p.tier}", "price": "$p.price", "to": {"page": "package-public", "params": {"id": "$p.id"}}}
+          ]
+        }
+      ]},
+      {"id": "my-inbox", "surface": "wedding", "path": "/wedding/messages", "title": "Messages", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Messages", "lead": "Quotes, receipts and reminders about your wedding."},
+        {"el": "block", "block": {"type": "notifications", "limit": 50}}
+      ]},
+      {"id": "my-profile", "surface": "wedding", "path": "/wedding/profile", "title": "Profile", "layout": "narrow", "load": {"me": {"principal": "Couple"}}, "view": [
+        {"el": "pageHeader", "eyebrow": "Profile", "lead": "How we address you, and the number we call."},
+        {"el": "block", "block": {
+          "type": "record",
+          "record": "me",
+          "header": {"title": "coupleNames", "subtitle": "email"},
+          "sections": [{"title": "Contact", "icon": "Phone", "fields": ["coupleNames", "email", "phone"]}],
+          "edit": true
+        }}
+      ]},
+      {"id": "planner-dashboard", "surface": "console", "path": "/console", "title": "My weddings", "layout": "wide", "roles": "PLANNER", "view": [
+        {"el": "pageHeader", "eyebrow": "{weekday:$now} · Planner", "title": "Good to see you, *{$user.firstName}*", "lead": "New enquiries, your weddings and the tasks due this week.", "actions": [
+          {"label": "All bookings", "to": "bookings", "icon": "BookHeart"},
+          {"label": "Due soon", "to": "due", "icon": "AlarmClock", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "@kpiGrid", "roles": "PLANNER", "children": [
+          {"el": "block", "block": {
+            "type": "kpi",
+            "title": "New enquiries",
+            "entity": "Booking",
+            "metric": "by.state.ENQUIRY",
+            "period": "all",
+            "format": "count",
+            "icon": "Inbox",
+            "link": "bookings"
+          }},
+          {"el": "block", "block": {
+            "type": "kpi",
+            "title": "Consultations booked",
+            "entity": "Booking",
+            "metric": "by.state.CONSULTATION",
+            "period": "all",
+            "format": "count",
+            "icon": "CalendarClock",
+            "link": "board"
+          }},
+          {"el": "block", "block": {
+            "type": "kpi",
+            "title": "Quotes awaiting deposit",
+            "entity": "Booking",
+            "metric": "by.state.QUOTED",
+            "period": "all",
+            "format": "count",
+            "icon": "FileText",
+            "link": "board"
+          }},
+          {"el": "block", "block": {
+            "type": "kpi",
+            "title": "Weddings in planning",
+            "entity": "Booking",
+            "metric": "by.state.IN_PLANNING",
+            "period": "all",
+            "format": "count",
+            "icon": "Sparkles",
+            "link": "calendar"
+          }}
+        ]},
+        {"el": "div", "class": "@grid2 mt-4", "roles": "PLANNER", "children": [
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "h2", "class": "@h2 mb-3", "text": "Bookings by stage"},
+            {"el": "block", "block": {"type": "chart", "entity": "Booking", "metric": "by.state", "kind": "bar"}}
+          ]},
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "h2", "class": "@h2 mb-3", "text": "Tasks by planning area"},
+            {"el": "block", "block": {"type": "chart", "entity": "Task", "metric": "by.category", "kind": "bar"}}
+          ]}
+        ]},
+        {"el": "div", "class": "@grid2 mt-4", "roles": "PLANNER", "children": [
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "div", "class": "@panelHead", "children": [
+              {"el": "h2", "class": "@h2", "text": "New enquiries"},
+              {"el": "a", "class": "@link", "to": "bookings", "text": "All bookings"}
+            ]},
+            {
+              "el": "each",
+              "as": "b",
+              "source": {"entity": "Booking", "filter": {"state": ["ENQUIRY"]}, "sort": "createdAt:desc", "limit": 6},
+              "empty": [
+                {"el": "emptyState", "icon": "Inbox", "title": "No new enquiries", "text": "New enquiries from the website land here first."}
+              ],
+              "children": [
+                {"el": "div", "class": "@row", "children": [
+                  {"el": "div", "class": "@rowMain", "children": [
+                    {"el": "a", "class": "@rowTitle", "to": {"page": "booking", "params": {"id": "$b.id"}}, "text": "{$b.coupleNames}"},
+                    {"el": "span", "class": "@mono", "text": "{$b.reference} · {date:$b.weddingDate}"}
+                  ]},
+                  {"el": "button", "class": "@pillGhost h-8 px-3 text-xs", "action": {"transition": "bookingFlow.bookConsultation", "record": "$b"}, "text": "Book consultation", "pendingText": "Booking…"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "div", "class": "@panelHead", "children": [
+              {"el": "h2", "class": "@h2", "text": "Tasks due"},
+              {"el": "a", "class": "@link", "to": "due", "text": "Due soon"}
+            ]},
+            {
+              "el": "each",
+              "as": "t",
+              "source": {"entity": "Task", "filter": {"where": {"done": false}}, "sort": "dueDate:asc", "limit": 8},
+              "empty": [
+                {"el": "emptyState", "icon": "ListChecks", "title": "Nothing outstanding", "text": "Tasks appear when a booking is confirmed."}
+              ],
+              "children": [
+                {"el": "div", "class": "@row", "children": [
+                  {"el": "div", "class": "@rowMain", "children": [
+                    {"el": "span", "class": "truncate text-sm font-medium", "text": "{$t.title}"},
+                    {"el": "span", "class": "@mono", "text": "{$t.category} · {$t.booking}"}
+                  ]},
+                  {"el": "span", "class": "font-mono text-xs text-primary", "text": "{date:$t.dueDate}"}
+                ]}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "@panel mt-4", "roles": "PLANNER", "children": [
+          {"el": "div", "class": "@panelHead", "children": [
+            {"el": "h2", "class": "@h2", "text": "Weddings in hand"},
+            {"el": "a", "class": "@link", "to": "calendar", "text": "Calendar"}
+          ]},
+          {
+            "el": "dataTable",
+            "as": "b",
+            "source": {"entity": "Booking", "filter": {"state": ["CONSULTATION", "QUOTED", "CONFIRMED", "IN_PLANNING"]}, "sort": "weddingDate:asc", "limit": 20},
+            "columns": [
+              {"label": "Ref", "value": "{$b.reference}", "hide": "sm"},
+              {"label": "Couple", "value": "{$b.coupleNames}"},
+              {"label": "Date", "value": "{date:$b.weddingDate}"},
+              {"label": "Planner", "value": "{$b.planner}", "hide": "md"},
+              {"label": "Guests", "value": "{$b.guestCount}", "align": "end", "hide": "md"},
+              {"label": "Stage", "status": "$b.state"}
+            ],
+            "to": {"page": "booking", "params": {"id": "$b.id"}},
+            "empty": "No weddings are assigned to you yet.",
+            "caption": "My weddings"
+          }
+        ]}
+      ]},
+      {"id": "owner-dashboard", "surface": "console", "path": "/console/overview", "title": "Overview", "layout": "wide", "roles": "ADMIN|OWNER", "view": [
+        {"el": "pageHeader", "eyebrow": "{weekday:$now} · Shop", "title": "The shop *at a glance*", "lead": "Deposits in, the pipeline by stage and the weddings coming up.", "actions": [
+          {"label": "Revenue", "to": "revenue", "icon": "ChartColumn"},
+          {"label": "Packages", "to": "packages", "icon": "Gem", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "@kpiGrid", "roles": "ADMIN|OWNER", "children": [
+          {"el": "block", "block": {
+            "type": "kpi",
+            "title": "Deposits received",
+            "entity": "Payment",
+            "metric": "sum.amount",
+            "period": "30d",
+            "format": "money",
+            "icon": "Banknote",
+            "compare": true,
+            "link": "payments"
+          }},
+          {"el": "block", "block": {
+            "type": "kpi",
+            "title": "All enquiries",
+            "entity": "Booking",
+            "metric": "total",
+            "period": "all",
+            "format": "count",
+            "icon": "BookHeart",
+            "link": "bookings"
+          }},
+          {"el": "block", "block": {
+            "type": "kpi",
+            "title": "Confirmed",
+            "entity": "Booking",
+            "metric": "by.state.CONFIRMED",
+            "period": "all",
+            "format": "count",
+            "icon": "BadgeCheck",
+            "link": "board"
+          }},
+          {"el": "block", "block": {
+            "type": "kpi",
+            "title": "Awaiting a reply",
+            "entity": "Booking",
+            "metric": "by.state.ENQUIRY",
+            "period": "all",
+            "format": "count",
+            "icon": "Inbox",
+            "link": "bookings"
+          }}
+        ]},
+        {"el": "div", "class": "@grid2 mt-4", "roles": "@MGMT", "children": [
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "chart", "source": {"entity": "Payment", "filter": {"where": {"kind": "DEPOSIT"}}, "limit": 100}, "field": "amount", "date": "paidAt", "by": "month", "periods": 6, "variant": "area", "format": "money", "title": "Deposits received by month", "compare": true}
+          ]},
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "h2", "class": "@h2 mb-3", "text": "Bookings by stage"},
+            {"el": "block", "block": {"type": "chart", "entity": "Booking", "metric": "by.state", "kind": "bar"}}
+          ]}
+        ]},
+        {"el": "section", "class": "@panel mt-4", "roles": "@MGMT", "children": [
+          {"el": "div", "class": "@panelHead", "children": [
+            {"el": "h2", "class": "@h2", "text": "Pipeline"},
+            {"el": "a", "class": "@link", "to": "board", "text": "Board"}
+          ]},
+          {
+            "el": "dataTable",
+            "as": "b",
+            "source": {"entity": "Booking", "filter": {"state": ["ENQUIRY", "CONSULTATION", "QUOTED"]}, "sort": "weddingDate:asc", "limit": 12},
+            "columns": [
+              {"label": "Ref", "value": "{$b.reference}", "hide": "sm"},
+              {"label": "Couple", "value": "{$b.coupleNames}"},
+              {"label": "Date", "value": "{date:$b.weddingDate}"},
+              {"label": "Planner", "value": "{$b.planner}", "hide": "md"},
+              {"label": "Package", "value": "{$b.package}", "hide": "md"},
+              {"label": "Stage", "status": "$b.state"}
+            ],
+            "to": {"page": "booking", "params": {"id": "$b.id"}},
+            "empty": "The pipeline is clear.",
+            "caption": "Pipeline"
+          }
+        ]},
+        {"el": "section", "class": "@panel mt-4", "roles": "@MGMT", "children": [
+          {"el": "div", "class": "@panelHead", "children": [
+            {"el": "h2", "class": "@h2", "text": "Coming up in the next 90 days"},
+            {"el": "a", "class": "@link", "to": "calendar", "text": "Calendar"}
+          ]},
+          {
+            "el": "each",
+            "as": "b",
+            "source": {"entity": "Booking", "range": {"days": 90}, "sort": "weddingDate:asc", "limit": 10},
+            "empty": [
+              {"el": "emptyState", "icon": "CalendarHeart", "title": "No weddings in the next 90 days", "text": "Confirmed weddings show here as their date approaches.", "action": {"label": "Open the pipeline", "to": "board"}}
+            ],
+            "children": [
+              {"el": "div", "class": "@row", "children": [
+                {"el": "div", "class": "@rowMain", "children": [
+                  {"el": "a", "class": "@rowTitle", "to": {"page": "booking", "params": {"id": "$b.id"}}, "text": "{$b.coupleNames}"},
+                  {"el": "span", "class": "@mono", "text": "{date:$b.weddingDate} · {$b.planner}"}
+                ]},
+                {"el": "status", "value": "$b.state", "size": "sm"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "bookings", "surface": "console", "path": "/console/bookings", "title": "All bookings", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Weddings", "lead": "Every enquiry and wedding, by stage.", "actions": [
+          {"label": "Board", "to": "board", "icon": "SquareKanban"},
+          {"label": "Calendar", "to": "calendar", "icon": "CalendarHeart", "variant": "outline"}
+        ]},
+        {"el": "block", "roles": "@STAFF", "block": {
+          "type": "table",
+          "entity": "Booking",
+          "columns": ["reference", "coupleNames", "weddingDate", "package", "planner", "guestCount", "state"],
+          "search": true,
+          "facets": ["package", "planner"],
+          "sort": "weddingDate:asc",
+          "pageSize": 25,
+          "tabs": [
+            {"label": "Open", "state": ["ENQUIRY", "CONSULTATION", "QUOTED", "CONFIRMED", "IN_PLANNING"]},
+            {"label": "Enquiries", "state": ["ENQUIRY"]},
+            {"label": "Quoted", "state": ["QUOTED"]},
+            {"label": "Confirmed", "state": ["CONFIRMED", "IN_PLANNING"]},
+            {"label": "Closed", "state": ["COMPLETED", "CANCELLED"]}
+          ],
+          "rowLink": {"page": "booking"},
+          "rowActions": {"transitions": true},
+          "empty": "No bookings match. Try another stage or clear the search."
+        }}
+      ]},
+      {"id": "board", "surface": "console", "path": "/console/board", "title": "Pipeline board", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Weddings", "lead": "Open bookings by stage, soonest wedding first."},
+        {"el": "div", "class": "-mx-1 flex gap-3 overflow-x-auto px-1 pb-3", "roles": "@STAFF", "children": [
+          {"el": "use", "view": "boardColumn", "with": {"state": "ENQUIRY", "title": "Enquiry"}},
+          {"el": "use", "view": "boardColumn", "with": {"state": "CONSULTATION", "title": "Consultation"}},
+          {"el": "use", "view": "boardColumn", "with": {"state": "QUOTED", "title": "Quote sent"}},
+          {"el": "use", "view": "boardColumn", "with": {"state": "CONFIRMED", "title": "Confirmed"}},
+          {"el": "use", "view": "boardColumn", "with": {"state": "IN_PLANNING", "title": "In planning"}}
+        ]}
+      ]},
+      {"id": "booking", "surface": "console", "path": "/console/bookings/[id]", "title": "{$page.b.reference} · {$page.b.coupleNames}", "layout": "wide", "load": {"b": {"entity": "Booking", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "bookings", "label": "All bookings"}, "eyebrow": "{$page.b.reference} · {$page.b.package}", "title": "{$page.b.coupleNames}", "lead": "{date:$page.b.weddingDate} · {plural:$page.b.guestCount|# guest|# guests}", "children": [{"el": "status", "value": "$page.b.state", "size": "lg"}]},
+        {"el": "div", "class": "@split", "roles": "@STAFF", "children": [
+          {"el": "div", "class": "@stack", "children": [
+            {"el": "block", "block": {
+              "type": "record",
+              "record": "b",
+              "sections": [
+                {"title": "Wedding", "icon": "Heart", "fields": ["weddingDate", "venue", "guestCount", "package", "planner", "budget"]},
+                {"title": "Contact", "icon": "Phone", "fields": ["coupleNames", "email", "phone", "couple"]},
+                {"title": "Notes", "icon": "StickyNote", "fields": ["notes", "cancelReason"]}
+              ],
+              "edit": true
+            }},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "b",
+              "entity": "Task",
+              "via": "booking",
+              "title": "Planning tasks",
+              "columns": ["title", "category", "dueDate", "done"],
+              "create": true,
+              "empty": "No tasks yet. They're copied from the package's checklist when the deposit is paid."
+            }}
+          ]},
+          {"el": "div", "class": "@stack", "children": [
+            {"el": "block", "block": {
+              "type": "workflowActions",
+              "record": "b",
+              "workflow": "bookingFlow",
+              "title": "Move this booking"
+            }},
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "h2", "class": "@h2 mb-2", "text": "Money"},
+              {"el": "facts", "record": "$page.b", "fields": ["quoteAmount", "depositDue", "depositPaid", "depositPaidOn", "refundAmount"]}
+            ]},
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "h2", "class": "@h2 mb-2", "text": "Key dates"},
+              {"el": "facts", "record": "$page.b", "fields": ["consultationAt", "quoteSentOn", "confirmedAt", "completedAt", "cancelledAt"]}
+            ]},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "b",
+              "entity": "Payment",
+              "via": "booking",
+              "title": "Payments",
+              "columns": ["reference", "kind", "amount", "paidAt"],
+              "empty": "No payments recorded."
+            }}
+          ]}
+        ]},
+        {"el": "block", "roles": "@STAFF", "block": {
+          "type": "timeline",
+          "record": "b",
+          "workflow": "bookingFlow",
+          "showNotes": true,
+          "title": "History"
+        }}
+      ]},
+      {"id": "calendar", "surface": "console", "path": "/console/calendar", "title": "Wedding calendar", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Weddings", "lead": "The next six months, day by day, with each wedding's planner."},
+        {"el": "div", "class": "@split", "roles": "@STAFF", "children": [
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "h2", "class": "@h2 mb-3", "text": "Upcoming"},
+            {
+              "el": "each",
+              "as": "day",
+              "groupBy": {"day": "weddingDate"},
+              "source": {"entity": "Booking", "range": {"days": 180}, "sort": "weddingDate:asc", "limit": 100},
+              "empty": [
+                {"el": "emptyState", "icon": "CalendarHeart", "title": "No weddings in the next six months", "text": "When a booking is made for a coming date, it lands on this calendar.", "action": {"label": "See all bookings", "to": "bookings"}}
+              ],
+              "children": [
+                {"el": "div", "class": "grid grid-cols-[4.5rem_minmax(0,1fr)] gap-3 border-b border-border py-3 last:border-0", "children": [
+                  {"el": "div", "class": "flex flex-col", "children": [
+                    {"el": "span", "class": "@monoAccent", "text": "{weekday:$day.date}"},
+                    {"el": "span", "class": "ds-display text-2xl", "text": "{day:$day.date}"},
+                    {"el": "span", "class": "@mono", "text": "{month:$day.date}"}
+                  ]},
+                  {"el": "each", "source": "$day.items", "as": "b", "class": "flex flex-col gap-2", "children": [
+                    {"el": "a", "class": "@boardCard", "to": {"page": "booking", "params": {"id": "$b.id"}}, "children": [
+                      {"el": "span", "class": "text-sm font-medium", "text": "{$b.coupleNames}"},
+                      {"el": "span", "class": "text-xs text-muted-foreground", "text": "{$b.venue} · {$b.planner} · {plural:$b.guestCount|# guest|# guests}"}
+                    ]}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "h2", "class": "@h2 mb-3", "text": "Recently held"},
+            {
+              "el": "each",
+              "as": "b",
+              "source": {"entity": "Booking", "filter": {"state": ["COMPLETED", "IN_PLANNING", "CONFIRMED"]}, "sort": "weddingDate:desc", "limit": 8},
+              "empty": [{"el": "p", "class": "text-sm text-muted-foreground", "text": "No weddings held yet."}],
+              "children": [
+                {"el": "div", "class": "@row", "children": [
+                  {"el": "div", "class": "@rowMain", "children": [
+                    {"el": "a", "class": "@rowTitle", "to": {"page": "booking", "params": {"id": "$b.id"}}, "text": "{$b.coupleNames}"},
+                    {"el": "span", "class": "@mono", "text": "{date:$b.weddingDate}"}
+                  ]},
+                  {"el": "status", "value": "$b.state", "size": "sm"}
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "tasks", "surface": "console", "path": "/console/tasks", "title": "Planning tasks", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Weddings", "lead": "Every wedding's checklist, by area and due date. Tick a task off by editing it.", "actions": [{"label": "Due soon", "to": "due", "icon": "AlarmClock"}]},
+        {"el": "block", "roles": "@STAFF", "block": {
+          "type": "crud",
+          "entity": "Task",
+          "columns": ["title", "booking", "category", "dueDate", "done"],
+          "search": true,
+          "facets": ["category", "booking"],
+          "sort": "dueDate:asc",
+          "tabs": [
+            {"label": "Open", "where": {"done": false}},
+            {"label": "Done", "where": {"done": true}},
+            {"label": "All"}
+          ],
+          "create": true,
+          "edit": true,
+          "remove": true
+        }}
+      ]},
+      {"id": "due", "surface": "console", "path": "/console/tasks/due", "title": "Due soon", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Weddings", "lead": "What falls due in the next seven days, then everything still open, oldest first."},
+        {"el": "div", "class": "@grid2", "roles": "@STAFF", "children": [
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "h2", "class": "@h2 mb-3", "text": "Next 7 days"},
+            {
+              "el": "each",
+              "as": "t",
+              "source": {"entity": "Task", "filter": {"where": {"done": false}}, "range": {"days": 7}, "sort": "dueDate:asc", "limit": 50},
+              "empty": [
+                {"el": "emptyState", "icon": "PartyPopper", "title": "Nothing due this week", "text": "Use the list beside this to get ahead."}
+              ],
+              "children": [
+                {"el": "div", "class": "@row", "children": [
+                  {"el": "div", "class": "@rowMain", "children": [
+                    {"el": "span", "class": "truncate text-sm font-medium", "text": "{$t.title}"},
+                    {"el": "span", "class": "@mono", "text": "{$t.category} · {$t.booking}"}
+                  ]},
+                  {"el": "span", "class": "font-mono text-xs text-primary", "text": "{date:$t.dueDate}"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "h2", "class": "@h2 mb-3", "text": "Open, oldest first"},
+            {
+              "el": "dataTable",
+              "as": "t",
+              "source": {"entity": "Task", "filter": {"where": {"done": false}}, "sort": "dueDate:asc", "limit": 50},
+              "columns": [
+                {"label": "Due", "value": "{date:$t.dueDate}"},
+                {"label": "Task", "value": "{$t.title}"},
+                {"label": "Wedding", "value": "{$t.booking}", "hide": "md"},
+                {"label": "Area", "value": "{$t.category}", "hide": "sm"}
+              ],
+              "empty": "Every task is done.",
+              "caption": "Open tasks"
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "packages", "surface": "console", "path": "/console/packages", "title": "Packages", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Shop", "lead": "The planning services couples can buy. Only the owner changes prices."},
+        {"el": "block", "roles": "@MGMT", "block": {
+          "type": "crud",
+          "entity": "Package",
+          "columns": ["name", "tier", "price", "active"],
+          "search": true,
+          "facets": ["tier"],
+          "sort": "price:asc",
+          "rowLink": {"page": "package"},
+          "create": true,
+          "edit": true,
+          "remove": true
+        }},
+        {"el": "block", "roles": "PLANNER", "block": {
+          "type": "table",
+          "entity": "Package",
+          "columns": ["name", "tier", "price", "active"],
+          "search": true,
+          "facets": ["tier"],
+          "sort": "price:asc",
+          "pageSize": 25,
+          "rowLink": {"page": "package"},
+          "empty": "No packages yet."
+        }}
+      ]},
+      {"id": "package", "surface": "console", "path": "/console/packages/[id]", "title": "{$page.pkg.name}", "layout": "wide", "load": {"pkg": {"entity": "Package", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "packages", "label": "Packages"}, "eyebrow": "{$page.pkg.tier}", "title": "{$page.pkg.name}", "lead": "{money:$page.pkg.price}"},
+        {"el": "div", "class": "@split", "roles": "@STAFF", "children": [
+          {"el": "div", "class": "@stack", "children": [
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "h2", "class": "@h2 mb-2", "text": "Description"},
+              {"el": "p", "class": "@prose", "text": "{$page.pkg.description}"}
+            ]},
+            {"el": "block", "roles": "@MGMT", "block": {
+              "type": "related",
+              "record": "pkg",
+              "entity": "ChecklistItem",
+              "via": "package",
+              "title": "Standard checklist",
+              "columns": ["title", "category", "daysBeforeWedding"],
+              "create": true,
+              "empty": "No standard tasks yet. Add the tasks every wedding on this package starts with."
+            }},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "pkg",
+              "entity": "Booking",
+              "via": "package",
+              "title": "Bookings on this package",
+              "columns": ["reference", "coupleNames", "weddingDate", "state"],
+              "rowLink": {"page": "booking"},
+              "empty": "No bookings on this package yet."
+            }}
+          ]},
+          {"el": "div", "class": "@stack", "children": [
+            {"el": "img", "class": "aspect-[4/3] w-full rounded-2xl object-cover", "src": "{$page.pkg.photo}", "alt": "{$page.pkg.name}", "width": 480, "when": {"$page.pkg.photo": {"isNull": false}}},
+            {"el": "section", "class": "@panel", "children": [{"el": "facts", "record": "$page.pkg", "fields": ["tier", "price", "active"]}]}
+          ]}
+        ]}
+      ]},
+      {"id": "checklists", "surface": "console", "path": "/console/checklists", "title": "Standard checklists", "layout": "wide", "roles": "@MGMT", "view": [
+        {"el": "pageHeader", "eyebrow": "Shop", "lead": "The tasks each package starts with. When a deposit is paid, these are copied onto the wedding, dated back from the big day."},
+        {"el": "block", "roles": "@MGMT", "block": {
+          "type": "crud",
+          "entity": "ChecklistItem",
+          "columns": ["title", "package", "category", "daysBeforeWedding"],
+          "search": true,
+          "facets": ["package", "category"],
+          "sort": "daysBeforeWedding:desc",
+          "create": true,
+          "edit": true,
+          "remove": true
+        }}
+      ]},
+      {"id": "payments", "surface": "console", "path": "/console/payments", "title": "Payments", "layout": "wide", "roles": "@MGMT", "view": [
+        {"el": "pageHeader", "eyebrow": "Shop", "lead": "Deposits taken online and refunds paid back, newest first."},
+        {"el": "block", "roles": "@MGMT", "block": {
+          "type": "table",
+          "entity": "Payment",
+          "columns": ["reference", "booking", "kind", "amount", "paidAt"],
+          "search": true,
+          "facets": ["kind"],
+          "sort": "paidAt:desc",
+          "pageSize": 25,
+          "empty": "No payments yet."
+        }}
+      ]},
+      {"id": "revenue", "surface": "console", "path": "/console/revenue", "title": "Revenue and pipeline", "layout": "wide", "roles": "ADMIN|OWNER", "view": [
+        {"el": "pageHeader", "eyebrow": "Insights", "lead": "Deposits per month, bookings by stage, and how many enquiries reach a deposit."},
+        {"el": "div", "class": "@kpiGrid", "roles": "@MGMT", "children": [
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@mono", "text": "Deposits, 30 days"},
+            {"el": "p", "class": "@kpiValue", "children": [
+              {"el": "stat", "source": {"entity": "Payment", "filter": {"where": {"kind": "DEPOSIT"}}, "period": "30d"}, "metric": "sum.amount"}
+            ]}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@mono", "text": "Refunds, 30 days"},
+            {"el": "p", "class": "@kpiValue", "children": [
+              {"el": "stat", "source": {"entity": "Payment", "filter": {"where": {"kind": "REFUND"}}, "period": "30d"}, "metric": "sum.amount"}
+            ]}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@mono", "text": "Enquiries received"},
+            {"el": "p", "class": "@kpiValue", "children": [{"el": "stat", "source": {"entity": "Booking"}}]}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@mono", "text": "Converted to a deposit"},
+            {"el": "p", "class": "@kpiValue", "children": [
+              {"el": "stat", "source": {
+                "entity": "Booking",
+                "filter": {"state": ["CONFIRMED", "IN_PLANNING", "COMPLETED"]}
+              }}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "@grid2 mt-4", "roles": "@MGMT", "children": [
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "chart", "source": {"entity": "Payment", "filter": {"where": {"kind": "DEPOSIT"}}, "limit": 100}, "field": "amount", "date": "paidAt", "by": "month", "periods": 12, "variant": "column", "format": "money", "title": "Deposits per month", "compare": true}
+          ]},
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "chart", "source": {"entity": "Booking", "limit": 100}, "field": "count", "date": "weddingDate", "by": "month", "periods": 12, "variant": "line", "format": "number", "title": "Weddings per month"}
+          ]}
+        ]},
+        {"el": "div", "class": "@grid2 mt-4", "roles": "@MGMT", "children": [
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "h2", "class": "@h2 mb-3", "text": "Bookings by stage"},
+            {"el": "block", "block": {"type": "stats", "workflow": "bookingFlow"}}
+          ]},
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "h2", "class": "@h2 mb-3", "text": "Packages by service level"},
+            {"el": "block", "block": {"type": "chart", "entity": "Package", "metric": "by.tier", "kind": "donut"}}
+          ]}
+        ]}
+      ]},
+      {"id": "planners", "surface": "console", "path": "/console/team", "title": "Planners", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "People", "lead": "The planning team. A planner never takes two weddings on the same date."},
+        {"el": "block", "roles": "@MGMT", "block": {
+          "type": "crud",
+          "entity": "Planner",
+          "columns": ["fullName", "email", "phone"],
+          "search": true,
+          "sort": "fullName:asc",
+          "rowLink": {"page": "planner"},
+          "edit": true
+        }},
+        {"el": "block", "roles": "PLANNER", "block": {
+          "type": "table",
+          "entity": "Planner",
+          "columns": ["fullName", "email", "phone"],
+          "search": true,
+          "sort": "fullName:asc",
+          "pageSize": 25,
+          "rowLink": {"page": "planner"},
+          "empty": "No planners yet."
+        }}
+      ]},
+      {"id": "planner", "surface": "console", "path": "/console/team/[id]", "title": "{$page.p.fullName}", "layout": "wide", "load": {"p": {"entity": "Planner", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "planners", "label": "Planners"}, "eyebrow": "Planner", "title": "{$page.p.fullName}", "lead": "{$page.p.email}"},
+        {"el": "div", "class": "@split", "roles": "@STAFF", "children": [
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "p",
+            "entity": "Booking",
+            "via": "planner",
+            "title": "Weddings",
+            "columns": ["reference", "coupleNames", "weddingDate", "package", "state"],
+            "rowLink": {"page": "booking"},
+            "empty": "No weddings assigned yet."
+          }},
+          {"el": "section", "class": "@panel", "children": [{"el": "facts", "record": "$page.p", "fields": ["fullName", "email", "phone"]}]}
+        ]}
+      ]},
+      {"id": "couples", "surface": "console", "path": "/console/couples", "title": "Couples", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "People", "lead": "Everyone who has an account with us."},
+        {"el": "block", "roles": "@STAFF", "block": {
+          "type": "table",
+          "entity": "Couple",
+          "columns": ["coupleNames", "email", "phone"],
+          "search": true,
+          "sort": "coupleNames:asc",
+          "pageSize": 25,
+          "rowLink": {"page": "couple"},
+          "empty": "No couples yet."
+        }}
+      ]},
+      {"id": "couple", "surface": "console", "path": "/console/couples/[id]", "title": "{$page.c.coupleNames}", "layout": "wide", "load": {"c": {"entity": "Couple", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "couples", "label": "Couples"}, "eyebrow": "Couple", "title": "{$page.c.coupleNames}", "lead": "{$page.c.email}"},
+        {"el": "div", "class": "@split", "roles": "@STAFF", "children": [
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "c",
+            "entity": "Booking",
+            "via": "couple",
+            "title": "Bookings",
+            "columns": ["reference", "weddingDate", "package", "planner", "state"],
+            "rowLink": {"page": "booking"},
+            "empty": "No bookings yet."
+          }},
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "facts", "record": "$page.c", "fields": ["coupleNames", "email", "phone"]}
+          ]}
+        ]}
+      ]},
+      {"id": "inbox", "surface": "console", "path": "/console/inbox", "title": "Inbox", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Today", "lead": "Deposits received, cancellations and quotes that lapsed."},
+        {"el": "block", "block": {"type": "notifications", "limit": 50}}
+      ]},
+      {"id": "flow", "surface": "console", "path": "/console/how-it-works", "title": "How bookings flow", "layout": "wide", "roles": "@MGMT", "view": [
+        {"el": "pageHeader", "eyebrow": "People", "lead": "Every stage a booking passes through, who can move it, and what happens when they do."},
+        {"el": "block", "roles": "@MGMT", "block": {"type": "diagram", "workflows": ["bookingFlow"]}}
+      ]},
+      {"id": "staff", "surface": "console", "path": "/console/staff", "title": "Staff accounts", "layout": "wide", "roles": "ADMIN", "view": [
+        {"el": "pageHeader", "eyebrow": "People", "lead": "Everyone who can sign in to the console."},
+        {"el": "block", "roles": "ADMIN", "block": {
+          "type": "staffUsers",
+          "columns": ["name", "email", "role", "status", "joined"],
+          "search": true
+        }}
+      ]}
+    ],
+    "labels": {
+      "entities": {"Booking": {"name": "Booking", "plural": "Bookings", "icon": "BookHeart"}, "Package": {"name": "Package", "plural": "Packages", "icon": "Gem"}, "Task": {"name": "Task", "plural": "Planning tasks", "icon": "ListChecks"}, "ChecklistItem": {"name": "Standard task", "plural": "Standard checklist", "icon": "ClipboardList"}, "Payment": {"name": "Payment", "plural": "Payments", "icon": "Banknote"}, "Planner": {"name": "Planner", "plural": "Planners", "icon": "Users"}, "Couple": {
+        "name": "Couple",
+        "plural": "Couples",
+        "icon": "HeartHandshake"
+      }},
+      "states": {"bookingFlow": {
+        "ENQUIRY": {"text": "Enquiry", "tone": "neutral", "icon": "Inbox", "customerText": "Enquiry received"},
+        "CONSULTATION": {"text": "Consultation booked", "tone": "info", "icon": "CalendarClock", "customerText": "Consultation booked"},
+        "QUOTED": {"text": "Quote sent", "tone": "warning", "icon": "FileText", "customerText": "Quote ready, deposit due"},
+        "CONFIRMED": {"text": "Confirmed", "tone": "success", "icon": "BadgeCheck", "customerText": "Confirmed, deposit paid"},
+        "IN_PLANNING": {"text": "In planning", "tone": "primary", "icon": "Sparkles", "customerText": "We're planning it"},
+        "COMPLETED": {"text": "Completed", "tone": "muted", "icon": "PartyPopper", "customerText": "Married!"},
+        "CANCELLED": {"text": "Cancelled", "tone": "danger", "icon": "CircleX", "customerText": "Cancelled"}
+      }},
+      "enums": {
+        "Package.tier": {"DAY_OF_COORDINATION": {"text": "Day-of coordination", "icon": "Clock"}, "PARTIAL_PLANNING": {"text": "Partial planning", "icon": "ListTodo"}, "FULL_PLANNING": {"text": "Full planning", "icon": "Crown"}, "DESTINATION": {"text": "Destination", "icon": "Plane"}},
+        "Task.category": {"VENUE": {"text": "Venue", "icon": "Landmark"}, "CATERING": {"text": "Catering", "icon": "UtensilsCrossed"}, "FLOWERS_AND_DECOR": {"text": "Flowers and decor", "icon": "Flower2"}, "PHOTOGRAPHY": {"text": "Photography", "icon": "Camera"}, "MUSIC": {"text": "Music", "icon": "Music"}, "ATTIRE": {"text": "Attire", "icon": "Shirt"}, "PAPERWORK": {"text": "Paperwork", "icon": "FileSignature"}},
+        "ChecklistItem.category": {"VENUE": {"text": "Venue", "icon": "Landmark"}, "CATERING": {"text": "Catering", "icon": "UtensilsCrossed"}, "FLOWERS_AND_DECOR": {"text": "Flowers and decor", "icon": "Flower2"}, "PHOTOGRAPHY": {"text": "Photography", "icon": "Camera"}, "MUSIC": {"text": "Music", "icon": "Music"}, "ATTIRE": {"text": "Attire", "icon": "Shirt"}, "PAPERWORK": {"text": "Paperwork", "icon": "FileSignature"}},
+        "Payment.kind": {"DEPOSIT": {"text": "Deposit", "icon": "ArrowDownLeft"}, "REFUND": {"text": "Refund", "icon": "ArrowUpRight"}}
+      },
+      "fields": {"Package.tier": "Service level", "Package.active": "Available", "Package.price": "Price", "Package.photo": "Photo URL", "Booking.coupleNames": "Couple names", "Booking.weddingDate": "Wedding date", "Booking.guestCount": "Guests", "Booking.depositPaid": "Deposit paid", "Booking.depositPaidOn": "Deposit paid on", "Booking.depositDue": "Deposit due", "Booking.quoteAmount": "Quote", "Booking.quoteSentOn": "Quote sent on", "Booking.refundAmount": "Refund", "Booking.consultationAt": "Consultation", "Booking.confirmedAt": "Confirmed", "Booking.completedAt": "Completed", "Booking.cancelledAt": "Cancelled", "Booking.cancelReason": "Cancellation reason", "Booking.reference": "Ref", "Booking.planner": "Planner", "Task.category": "Planning area", "Task.dueDate": "Due", "Task.booking": "Wedding", "Task.title": "Task", "ChecklistItem.category": "Planning area", "ChecklistItem.daysBeforeWedding": "Days before the wedding", "ChecklistItem.title": "Task", "Payment.kind": "Payment type", "Payment.paidAt": "Paid", "Payment.providerRef": "Provider ref", "Planner.fullName": "Name", "Couple.coupleNames": "Couple names"},
+      "formats": {"Booking.planner": {"avatar": true}, "Planner.fullName": {"avatar": true}, "Package.photo": {"image": {"size": "sm", "shape": "square"}}}
+    }
+  }
+}

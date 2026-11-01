@@ -1,0 +1,70 @@
+{"kind": "stateMachine", "name": "bookingFlow", "label": "Booking", "subject": "Booking", "initial": "PENDING_DEPOSIT", "states": ["PENDING_DEPOSIT", "DEPOSIT_PAID", "FULLY_PAID", "COMPLETED", "CANCELLED"], "final": ["COMPLETED", "CANCELLED"], "transitions": [
+  {
+    "action": "payDeposit",
+    "label": "Record deposit",
+    "from": "PENDING_DEPOSIT",
+    "to": "DEPOSIT_PAID",
+    "roles": "TRAVELLER|BOOKINGS_AGENT",
+    "effects": [
+      {"create": "Payment", "data": {
+        "booking": "$row.id",
+        "kind": "DEPOSIT",
+        "amount": "$row.depositAmount",
+        "paidAt": "$now",
+        "method": "CARD"
+      }},
+      {"notify": {"to": {"roles": ["BOOKINGS_AGENT"]}, "title": "Deposit received for {reference}"}}
+    ],
+    "ui": {"successToast": "Deposit recorded."}
+  },
+  {
+    "action": "payBalance",
+    "label": "Record balance",
+    "from": "DEPOSIT_PAID",
+    "to": "FULLY_PAID",
+    "roles": "TRAVELLER|BOOKINGS_AGENT",
+    "effects": [
+      {"create": "Payment", "data": {
+        "booking": "$row.id",
+        "kind": "BALANCE",
+        "amount": "$row.balanceAmount",
+        "paidAt": "$now",
+        "method": "CARD"
+      }}
+    ],
+    "ui": {"successToast": "Balance recorded."}
+  },
+  {"action": "complete", "label": "Mark completed", "from": "FULLY_PAID", "to": "COMPLETED", "roles": "BOOKINGS_AGENT|TRIP_MANAGER"},
+  {
+    "action": "cancelBooking",
+    "label": "Cancel booking",
+    "from": ["PENDING_DEPOSIT", "DEPOSIT_PAID", "FULLY_PAID"],
+    "to": "CANCELLED",
+    "roles": "TRAVELLER|BOOKINGS_AGENT",
+    "pre": {"requireNote": "Why are you cancelling?"},
+    "effects": [
+      {"set": {"cancelledAt": "$now", "cancelReason": "$note", "refundAmount": 0}},
+      {"find": "Departure", "id": "$row.departure", "as": "dep", "require": true},
+      {"adjust": "Departure", "id": "$row.departure", "field": "seatsBooked", "by": {"neg": "$row.seats"}, "min": 0},
+      {"if": {"$dep.state": "FULL"}, "then": [
+        {"transition": {"workflow": "departureFlow", "action": "reopen", "target": "$dep.id"}}
+      ]},
+      {"if": {"$row.bookedAt": {"isNull": false}}, "then": [
+        {"if": {"$row.state": "DEPOSIT_PAID"}, "then": [
+          {"if": {"$now": {"lte": {"shift": ["$row.bookedAt", "PT48H"]}}}, "then": [{"set": {"refundAmount": "$row.depositAmount"}}]}
+        ]},
+        {"if": {"$row.state": "FULLY_PAID"}, "then": [
+          {"if": {"$now": {"lte": {"shift": ["$row.bookedAt", "PT48H"]}}}, "then": [{"set": {"refundAmount": "$row.totalPrice"}}], "else": [
+            {"if": {"$dep.startDate": {"gt": {"shift": ["$now", "P28D"]}}}, "then": [{"set": {"refundAmount": "$row.balanceAmount"}}]}
+          ]}
+        ]}
+      ]},
+      {"notify": {
+        "to": {"roles": ["BOOKINGS_AGENT"]},
+        "title": "Booking {reference} cancelled",
+        "body": "Refund due: {money:refundAmount}"
+      }}
+    ],
+    "ui": {"confirm": "Cancel this booking?", "danger": true, "noteLabel": "Reason"}
+  }
+]}

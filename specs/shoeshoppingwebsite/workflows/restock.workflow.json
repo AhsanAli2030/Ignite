@@ -1,0 +1,24 @@
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "stateMachine", "name": "restockFlow", "label": "Restock", "subject": "Restock", "initial": "REQUESTED", "states": ["REQUESTED", "ORDERED", "RECEIVED", "CANCELLED"], "final": ["RECEIVED", "CANCELLED"], "transitions": [
+  {"action": "placeWithSupplier", "label": "Mark ordered", "from": "REQUESTED", "to": "ORDERED", "roles": "@STAFF", "ui": {"successToast": "Marked as ordered with the supplier."}, "effects": [{"set": {"orderedAt": "$now"}}]},
+  {"action": "receive", "label": "Receive onto the shelf", "from": "ORDERED", "to": "RECEIVED", "roles": "@STAFF", "input": {"received": {"type": "int", "required": true, "min": 1, "max": 1000, "label": "Pairs received"}}, "ui": {"successToast": "Received — stock updated."}, "effects": [
+    {"adjust": "ProductSize", "id": "$row.size", "field": "stock", "by": "$input.received", "min": 0, "message": "Couldn't add the stock.", "as": "rcv"},
+    {"create": "StockMovement", "data": {
+      "size": "$row.size",
+      "product": "$row.size.product",
+      "change": "$input.received",
+      "reason": "RECEIVED",
+      "balanceAfter": "$rcv.after",
+      "restock": "$row.id",
+      "note": {"fmt": "{number} from {$row.supplier.name}"}
+    }},
+    {"use": "sizeChanged", "with": {"size": "$row.size", "product": "$row.size.product"}},
+    {"set": {"receivedAt": "$now", "receivedQty": "$input.received"}},
+    {"notify": {
+      "to": {"roles": ["STORE_MANAGER", "ADMIN"]},
+      "title": "Restock {number} received",
+      "body": "{$input.received} pairs of {$row.size.sku} are on the shelf.",
+      "link": "admin-restock"
+    }}
+  ]},
+  {"action": "cancel", "label": "Cancel", "from": ["REQUESTED", "ORDERED"], "to": "CANCELLED", "roles": "@STAFF", "pre": {"requireNote": "Why is this restock cancelled?"}, "ui": {"danger": true, "noteLabel": "Reason", "successToast": "Restock cancelled."}}
+]}

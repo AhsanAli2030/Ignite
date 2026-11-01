@@ -1,0 +1,98 @@
+{
+  "kind": "stateMachine",
+  "name": "taskFlow",
+  "label": "Task",
+  "subject": "Task",
+  "initial": "TODO",
+  "states": ["TODO", "IN_PROGRESS", "BLOCKED", "IN_REVIEW", "DONE", "CANCELLED"],
+  "final": ["DONE", "CANCELLED"],
+  "transitions": [
+    {"action": "start", "label": "Start", "from": ["TODO", "BLOCKED"], "to": "IN_PROGRESS", "roles": "EMPLOYEE|TEAM_LEAD|ADMIN", "effects": [{"set": {"blockedReason": null}}]},
+    {"action": "block", "label": "Mark blocked", "from": ["IN_PROGRESS"], "to": "BLOCKED", "roles": "EMPLOYEE|TEAM_LEAD|ADMIN", "pre": {"requireNote": "Why is it blocked?"}, "effects": [
+      {"set": {"blockedReason": "$note"}},
+      {"find": "Employee", "id": "$row.assignee", "as": "who"},
+      {"if": {"$who.manager": {"isNull": false}}, "then": [
+        {"find": "Employee", "id": "$who.manager", "as": "lead"},
+        {"notify": {"to": "$lead.user", "title": "Task blocked: {title}", "body": "{$note}"}}
+      ]}
+    ]},
+    {"action": "submit", "label": "Submit for review", "from": ["IN_PROGRESS"], "to": "IN_REVIEW", "roles": "EMPLOYEE", "effects": [
+      {"find": "Employee", "id": "$row.assignee", "as": "who"},
+      {"if": {"$who.manager": {"isNull": false}}, "then": [
+        {"find": "Employee", "id": "$who.manager", "as": "lead"},
+        {"notify": {"to": "$lead.user", "title": "Task submitted for review: {title}"}}
+      ]}
+    ]},
+    {"action": "approve", "label": "Approve and close", "from": ["IN_REVIEW"], "to": "DONE", "roles": "TEAM_LEAD|ADMIN", "effects": [{"set": {"completedAt": "$now"}}]},
+    {"action": "sendBack", "label": "Send back", "from": ["IN_REVIEW"], "to": "IN_PROGRESS", "roles": "TEAM_LEAD|ADMIN", "pre": {"requireNote": "What needs to change?"}, "effects": [
+      {"set": {"blockedReason": "$note"}},
+      {"notify": {"to": "$row.assignee.user", "title": "Task sent back: {title}", "body": "{$note}"}}
+    ]},
+    {"action": "cancel", "label": "Cancel task", "from": ["TODO", "IN_PROGRESS", "BLOCKED"], "to": "CANCELLED", "roles": "TEAM_LEAD|ADMIN", "pre": {"requireNote": "Why is it cancelled?"}, "effects": [{"notify": {"to": "$row.assignee.user", "title": "Task cancelled: {title}", "body": "{$note}"}}], "ui": {
+      "confirm": "Cancel this task?",
+      "danger": true
+    }}
+  ],
+  "procedures": [
+    {
+      "name": "assignTask",
+      "label": "Assign / reassign",
+      "subject": "Task",
+      "roles": "TEAM_LEAD|ADMIN",
+      "when": ["TODO", "IN_PROGRESS", "BLOCKED"],
+      "input": {"assignee": {
+        "type": "ref",
+        "entity": "Employee",
+        "where": {"leftDate": {"isNull": true}},
+        "required": true,
+        "label": "Assign to"
+      }},
+      "steps": [
+        {"find": "Employee", "id": "$input.assignee", "as": "who", "require": true},
+        {"assert": {"$who.state": "ACTIVE"}, "message": "Employees who have left cannot be assigned work."},
+        {"find": "Employee", "where": {"user": "$actor.id"}, "as": "me", "require": true, "message": "Your account has no employee record."},
+        {"set": {"assignee": "$input.assignee", "assignedBy": "$me.id"}},
+        {"notify": {"to": "$who.user", "title": "Task assigned to you: {title}"}}
+      ],
+      "ui": {"successToast": "Task assigned."}
+    },
+    {
+      "name": "createTask",
+      "label": "Create task",
+      "roles": "TEAM_LEAD|ADMIN",
+      "input": {
+        "title": {"type": "string", "required": true, "max": 255, "label": "Title"},
+        "description": {"type": "text", "label": "Description"},
+        "assignee": {"type": "ref", "entity": "Employee", "where": {"leftDate": {"isNull": true}}, "required": true, "label": "Assign to"},
+        "priority": {"type": "enumOf", "of": "Task.priority", "required": true, "label": "Priority"},
+        "dueDate": {"type": "date", "label": "Due date"},
+        "estimateHours": {"type": "int", "min": 0, "label": "Estimate (hours)"}
+      },
+      "steps": [
+        {"find": "Employee", "id": "$input.assignee", "as": "who", "require": true},
+        {"assert": {"$who.state": "ACTIVE"}, "message": "Employees who have left cannot be assigned work."},
+        {"find": "Employee", "where": {"user": "$actor.id"}, "as": "me", "require": true, "message": "Your account has no employee record."},
+        {
+          "create": "Task",
+          "data": {"title": "$input.title", "description": "$input.description", "assignee": "$input.assignee", "assignedBy": "$me.id", "priority": "$input.priority", "dueDate": "$input.dueDate", "estimateHours": "$input.estimateHours"},
+          "as": "t"
+        },
+        {"if": {"$input.dueDate": {"isNull": false}}, "then": [
+          {
+            "find": "LeaveRequest",
+            "where": {"employee": "$input.assignee", "state": "APPROVED", "startDate": {"lte": "$input.dueDate"}, "endDate": {"gte": "$input.dueDate"}},
+            "as": "away"
+          },
+          {"if": {"$away.id": {"isNull": false}}, "then": [
+            {"notify": {
+              "to": "$actor.id",
+              "title": "Warning: assignee is on approved leave on the due date of {$input.title}"
+            }}
+          ]}
+        ]},
+        {"notify": {"to": "$who.user", "title": "Task assigned to you: {$input.title}"}}
+      ],
+      "returns": {"id": "$t.id", "message": "Task created."}
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "procedures", "procedures": [
+  {
+    "name": "markPaid",
+    "label": "Mark paid",
+    "subject": "Charge",
+    "roles": "ADMIN",
+    "pre": {"where": [{"test": {"$row.paid": false}, "message": "This charge is already paid."}]},
+    "steps": [
+      {"set": {"paid": true, "paidAt": "$now"}},
+      {"find": "Company", "id": "$row.company", "as": "co"},
+      {"notify": {
+        "to": "$co.user",
+        "title": "Payment received for {number}",
+        "body": "{description} · {money:amountCents}. Thank you.",
+        "link": "/company/statements"
+      }}
+    ],
+    "returns": {"message": {"fmt": "{number} marked paid."}}
+  }
+]}

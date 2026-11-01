@@ -11,7 +11,9 @@ const phaseLabel = (k: string) => PHASES.find((p) => p.key === k)?.label ?? k;
 
 export default function BuildHistoryPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = use(params);
-  const { data: jobs, isLoading, error } = useJobs(slug);
+  const { data: all, isLoading, error } = useJobs(slug);
+  // the Build tab lists builds; Spec jobs live on the Spec tab
+  const jobs = all?.filter((j) => j.kind === 'BUILD');
 
   if (isLoading) {
     return <div className="space-y-0">{[0, 1, 2].map((i) => <div key={i} className="flex items-center gap-6 border-t border-border py-5"><Ghost className="h-4 w-10" /><Ghost className="h-4 w-48" /><Ghost className="ml-auto h-4 w-24" /></div>)}</div>;
@@ -59,7 +61,7 @@ export default function BuildHistoryPage({ params }: { params: Promise<{ slug: s
               <span role="cell" className="studio-num text-[0.9375rem] text-foreground">#{j.number}<span className="ml-3 font-sans text-meta text-muted-foreground sm:hidden">brief v{j.briefVersion}</span></span>
               <span role="cell" className="studio-num hidden text-sm text-muted-foreground sm:block">v{j.briefVersion}</span>
               <span role="cell" className="justify-self-end sm:justify-self-auto"><StatusMark status={j.status} /></span>
-              <span role="cell" className="truncate text-sm text-muted-foreground">{j.status === 'PASSED' ? 'All gates green' : j.status === 'FAILED' ? (j.error ?? 'Stopped') : j.status === 'CANCELLED' ? 'Cancelled' : phaseLabel(j.phase)}</span>
+              <span role="cell" className="truncate text-sm text-muted-foreground">{j.status === 'PASSED' ? 'Built and running' : j.status === 'FAILED' ? 'Stopped before it was ready' : j.status === 'CANCELLED' ? 'Stopped by you' : phaseLabel(j.phase)}</span>
               <span role="cell" className="studio-num hidden text-right text-sm sm:block">{duration(j.startedAt, j.endedAt)}</span>
               <span role="cell" className="studio-num hidden text-right text-sm sm:block">{money(j.costUsd)}</span>
               <span role="cell" className="text-right text-meta text-muted-foreground sm:text-sm">

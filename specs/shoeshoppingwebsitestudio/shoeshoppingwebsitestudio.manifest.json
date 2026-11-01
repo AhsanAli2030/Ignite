@@ -1,0 +1,1589 @@
+{
+  "$schema": "../../tools/modctl/schema/app/manifest.v2.schema.json",
+  "version": 2,
+  "app": {"name": "shoeshoppingwebsitestudio", "title": "Shoe Shopping Website", "description": "An online shoe shop with stock per size, orders, delivery and returns", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5116, "apiPort": 5117}},
+  "backend": {
+    "roles": [
+      {"name": "CUSTOMER", "label": "Customer", "staff": false, "description": "Browses shoes, orders, tracks delivery and requests returns"},
+      {"name": "OWNER", "label": "Shop owner", "staff": true, "description": "Manages catalogue, prices, stock, orders and reports"},
+      {"name": "FULFILMENT", "label": "Fulfilment staff", "staff": true, "description": "Picks, packs and ships orders, handles returns received"}
+    ],
+    "groups": {"STAFF": "ADMIN|OWNER|FULFILMENT", "MGMT": "ADMIN|OWNER"},
+    "scopes": [
+      {"role": "CUSTOMER", "principal": "Customer", "userField": "user", "entities": [
+        {"entity": "Order", "via": "customer"},
+        {"entity": "ReturnRequest", "via": "customer"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "Customer",
+        "label": ["name"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "name": "string", "email": "string!unique", "phone": "string?", "defaultAddress": "text?"},
+        "api": {"list": "@STAFF", "detail": "@STAFF", "update": "@MGMT"},
+        "ui": {"list": ["name", "email", "phone", "defaultAddress"], "form": ["name", "email", "phone", "defaultAddress"], "search": ["name", "email", "phone"]},
+        "detail": {"include": {
+          "orders": ["number", "placedAt", "total", "state"],
+          "returns": ["number", "reason", "resolution", "state"]
+        }}
+      },
+      {
+        "model": "Product",
+        "label": ["name"],
+        "fields": {"slug": "string!unique", "name": "string", "description": "text?", "category": {"values": ["TRAINERS", "BOOTS", "SANDALS", "FORMAL", "KIDS"]}, "price": "money", "photo": "string?", "active": "boolean=false"},
+        "api": {"list": "@STAFF", "detail": "@STAFF", "create": "@MGMT", "update": "@MGMT", "delete": "@MGMT"},
+        "ui": {"list": ["photo", "name", "category", "price", "active"], "form": ["name", "slug", "category", "price", "photo", "description", "active"], "search": ["name", "slug"], "public": ["slug", "name", "description", "category", "price", "photo", "active"], "publicKey": "slug"},
+        "publicWhere": {"active": true},
+        "detail": {"include": {"variants": ["sku", "size", "colour", "stock"]}}
+      },
+      {
+        "model": "Variant",
+        "label": ["sku"],
+        "fields": {"product": {"relation": "Product", "onDelete": "Restrict", "inverse": "variants"}, "size": {"relation": "Size", "onDelete": "Restrict", "inverse": "variants"}, "colour": "string", "stock": "int=0", "sku": "string!unique"},
+        "unique": [["product", "size", "colour"]],
+        "invariants": [{"test": {"$row.stock": {"gte": 0}}, "message": "Stock can't be negative"}],
+        "api": {"list": "CUSTOMER|@STAFF", "detail": "CUSTOMER|@STAFF", "create": "@MGMT", "update": "@STAFF", "delete": "@MGMT"},
+        "ui": {"list": ["sku", "product", "size", "colour", "stock"], "form": ["product", "size", "colour", "stock", "sku"], "search": ["sku", "colour"], "public": ["product", "size", "colour", "stock", "sku"]},
+        "detail": {"include": {
+          "movements": ["occurredAt", "reason", "delta", "note"],
+          "orderItems": ["order", "quantity", "unitPrice"]
+        }}
+      },
+      {
+        "model": "Order",
+        "label": ["number"],
+        "fields": {"number": "string!unique", "customer": {"relation": "Customer", "onDelete": "Restrict", "inverse": "orders"}, "placedAt": "datetime=now", "subtotal": "money=0", "total": "money=0", "deliveryAddress": "text", "carrier": "string?", "trackingNumber": "string?", "shippedAt": "datetime?", "deliveredAt": "datetime?", "cancelledAt": "datetime?", "cancelReason": "text?"},
+        "system": ["number", "placedAt", "subtotal", "total", "shippedAt", "deliveredAt", "cancelledAt"],
+        "numbering": {"field": "number", "prefix": "ORD-", "pad": 5, "start": 1},
+        "invariants": [{"test": {"$row.total": {"gte": 0}}, "message": "Total can't be negative"}],
+        "api": {"list": "CUSTOMER|@STAFF", "detail": "CUSTOMER|@STAFF", "update": "@STAFF"},
+        "ui": {"list": ["number", "customer", "placedAt", "total", "carrier", "state"], "form": ["deliveryAddress", "carrier", "trackingNumber"], "search": ["number", "trackingNumber", "deliveryAddress"], "dateField": "placedAt"},
+        "detail": {"include": {
+          "items": ["variant", "quantity", "unitPrice"],
+          "returns": ["number", "reason", "resolution", "state"]
+        }}
+      },
+      {
+        "model": "OrderItem",
+        "label": ["quantity"],
+        "fields": {"order": {"relation": "Order", "onDelete": "Cascade", "inverse": "items"}, "variant": {"relation": "Variant", "onDelete": "Restrict", "inverse": "orderItems"}, "quantity": "int=1", "unitPrice": "money"},
+        "invariants": [{"test": {"$row.quantity": {"gte": 1}}, "message": "Quantity must be at least 1"}],
+        "api": {"list": "@STAFF", "detail": "@STAFF"},
+        "ui": {"list": ["order", "variant", "quantity", "unitPrice"], "form": ["order", "variant", "quantity", "unitPrice"]}
+      },
+      {
+        "model": "ReturnRequest",
+        "label": ["number"],
+        "fields": {"number": "string!unique", "order": {"relation": "Order", "onDelete": "Restrict", "inverse": "returns"}, "customer": {"relation": "Customer", "onDelete": "Restrict", "inverse": "returns"}, "reason": {"values": ["DOESN_T_FIT", "FAULTY", "NOT_AS_DESCRIBED", "CHANGED_MIND"]}, "resolution": {"values": ["REFUND", "EXCHANGE"]}, "comments": "text?", "requestedAt": "datetime=now", "unworn": "boolean=false", "postageCents": "money?", "refundAmount": "money?", "decisionNote": "text?", "approvedAt": "datetime?", "receivedAt": "datetime?", "completedAt": "datetime?"},
+        "system": ["number", "requestedAt", "postageCents", "refundAmount", "approvedAt", "receivedAt", "completedAt"],
+        "numbering": {"field": "number", "prefix": "RET-", "pad": 4, "start": 1},
+        "api": {"list": "CUSTOMER|@STAFF", "detail": "CUSTOMER|@STAFF", "update": "@MGMT"},
+        "ui": {"list": ["number", "order", "customer", "reason", "resolution", "requestedAt", "state"], "form": ["comments", "decisionNote"], "search": ["number", "comments"], "dateField": "requestedAt"},
+        "detail": {"include": {"items": ["orderItem", "quantity", "condition", "restocked"]}}
+      },
+      {
+        "model": "ReturnItem",
+        "label": ["quantity"],
+        "fields": {"returnRequest": {"relation": "ReturnRequest", "onDelete": "Cascade", "inverse": "items"}, "orderItem": {"relation": "OrderItem", "onDelete": "Restrict", "inverse": "returnItems"}, "quantity": "int=1", "condition": {"values": ["UNWORN", "DAMAGED", "FAULTY"], "optional": true}, "restocked": "boolean=false"},
+        "system": ["restocked"],
+        "api": {"list": "@STAFF", "detail": "@STAFF", "create": "@STAFF", "update": "@STAFF", "delete": "@MGMT"},
+        "ui": {"list": ["returnRequest", "orderItem", "quantity", "condition", "restocked"], "form": ["returnRequest", "orderItem", "quantity", "condition"]}
+      },
+      {
+        "model": "StockMovement",
+        "label": ["reason", "delta"],
+        "fields": {
+          "variant": {"relation": "Variant", "onDelete": "Restrict", "inverse": "movements"},
+          "delta": "int",
+          "reason": {"values": ["ORDER_PLACED", "ORDER_CANCELLED", "RETURN_RESTOCKED", "ADJUSTMENT", "DELIVERY_IN"]},
+          "order": {"relation": "Order", "onDelete": "SetNull", "optional": true, "inverse": "stockMovements"},
+          "returnRequest": {"relation": "ReturnRequest", "onDelete": "SetNull", "optional": true, "inverse": "stockMovements"},
+          "note": "text?",
+          "createdBy": {"relation": "User", "onDelete": "SetNull", "optional": true, "inverse": "stockMovements"},
+          "occurredAt": "datetime=now"
+        },
+        "system": ["occurredAt", "createdBy"],
+        "api": {"list": "@STAFF", "detail": "@STAFF", "create": "@STAFF"},
+        "ui": {"list": ["occurredAt", "variant", "reason", "delta", "note"], "form": ["variant", "delta", "reason", "note"], "search": ["note"], "dateField": "occurredAt"}
+      },
+      {"model": "Size", "label": ["uk"], "fields": {"eu": "string", "uk": "string", "us": "string", "sortOrder": "int=0"}, "unique": [["eu", "uk", "us"]], "api": {"list": "@STAFF", "detail": "@STAFF", "create": "@MGMT", "update": "@MGMT", "delete": "@MGMT"}, "ui": {
+        "list": ["uk", "eu", "us", "sortOrder"],
+        "form": ["uk", "eu", "us", "sortOrder"],
+        "public": ["uk", "eu", "us", "sortOrder"]
+      }}
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "modern-minimal", "font": "instrument-sans", "mode": "light", "radius": "sm"},
+    "brand": {"name": "Shoe Shopping Website", "tagline": "Good shoes, the right size, at your door", "logoIcon": "Footprints"},
+    "design": {
+      "colors": {"background": "#F4F0E8", "foreground": "#16201C", "card": "#FBF9F4", "muted": "#E9E3D7", "mutedForeground": "#596059", "primary": "#1F4A3D", "primaryForeground": "#F4F0E8", "accent": "#7C2232", "border": "#D6CFC1", "dark": {
+        "background": "#0E1412",
+        "foreground": "#EAE4D8",
+        "card": "#151D1A",
+        "muted": "#1D2723",
+        "mutedForeground": "#A3A99F",
+        "primary": "#9CCBB8",
+        "primaryForeground": "#0E1412",
+        "accent": "#E39AA4",
+        "border": "#2A3531"
+      }},
+      "typography": {"heading": "barlow-condensed", "body": "instrument-sans", "headingWeight": 500, "headingTracking": "wide", "headingCase": "upper", "labels": "upper", "scale": "large"},
+      "shape": {"corners": "square", "buttons": "square", "shadows": "none"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "productCard": {"style": "minimal", "image": "portrait"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "page": {"wide": "mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-10 py-8", "narrow": "mx-auto w-full max-w-3xl px-4 sm:px-6 py-10"},
+      "styles": {"eyebrow": "text-[11px] font-medium uppercase tracking-[0.32em] text-accent", "panel": "border border-border bg-card p-6 sm:p-8", "panelTitle": "ds-display text-xl tracking-[0.12em] mb-5", "panelHead": "flex items-center justify-between gap-3 mb-5 border-b border-border pb-3", "grid2": "grid gap-6 lg:grid-cols-2", "grid3": "grid gap-6 md:grid-cols-3", "grid4": "grid gap-4 sm:grid-cols-2 xl:grid-cols-4", "stack": "grid content-start gap-6", "kpi": "grid gap-1 border border-border bg-card p-6", "kpiLabel": "text-[11px] uppercase tracking-[0.28em] text-muted-foreground", "kpiValue": "ds-display text-5xl text-primary", "link": "text-[11px] uppercase tracking-[0.24em] text-primary underline-offset-8 hover:underline", "chip": "border border-border px-3 py-1.5 text-xs uppercase tracking-[0.16em]", "sizeOpt": "cursor-pointer border border-border px-4 py-2.5 text-sm hover:border-foreground aria-checked:border-primary aria-checked:bg-primary aria-checked:text-primary-foreground", "btn": "inline-flex items-center justify-center gap-2 bg-primary px-7 py-3.5 text-xs font-medium uppercase tracking-[0.24em] text-primary-foreground hover:bg-primary/90", "btnGhost": "inline-flex items-center justify-center gap-2 border border-foreground/40 px-7 py-3.5 text-xs font-medium uppercase tracking-[0.24em] hover:border-foreground", "btnSm": "inline-flex items-center gap-1 border border-primary px-3 py-1.5 text-[11px] uppercase tracking-[0.18em] text-primary hover:bg-primary hover:text-primary-foreground", "boardCol": "grid min-h-64 content-start gap-3 border border-border bg-muted/40 p-4", "boardCard": "grid gap-2 border border-border bg-card p-4", "boardHead": "flex items-center justify-between gap-2 border-b border-border pb-3", "rowLine": "flex items-center justify-between gap-3 border-b border-border py-3 last:border-0", "muted": "text-sm text-muted-foreground", "authBg": "relative grid min-h-svh place-items-center overflow-hidden px-4 py-16", "authPhoto": "absolute inset-0 h-full w-full object-cover", "authVeil": "absolute inset-0 bg-gradient-to-t from-black/75 via-black/35 to-black/10", "authCard": "relative grid w-full max-w-md gap-6 border border-border bg-card/95 p-8 backdrop-blur sm:p-10", "authQuote": "absolute bottom-8 start-8 hidden max-w-sm gap-2 text-white lg:grid", "demoBtn": "grid w-full gap-0.5 border border-border px-4 py-3 text-start hover:border-primary hover:bg-muted", "section": "mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-10 py-16", "sectionTitle": "ds-display text-3xl tracking-[0.08em] sm:text-4xl", "catTile": "group grid place-items-center gap-2 border border-border px-4 py-8 text-center hover:border-primary", "railCard": "w-64 shrink-0", "rule": "h-px w-16 bg-accent", "brandMark": "flex items-center gap-2 text-primary"},
+      "elements": {"pageHeader": {"variant": "standard", "parts": {"eyebrow": "@eyebrow", "title": "tracking-[0.06em]"}}, "card": {"parts": {"media": "aspect-[4/5]", "title": "text-sm uppercase tracking-[0.16em]"}}, "dataTable": {"variant": "lined"}, "emptyState": {"variant": "dashed"}, "field": {"variant": "stacked"}, "tabs": {"variant": "underline"}, "status": {"variant": "pill"}, "accordion": {"variant": "plain"}, "siteHeader": {"variant": "bar", "parts": {"tabs": "border-t border-border"}}, "siteFooter": {
+        "variant": "bigBrand",
+        "parts": {"about": "text-base leading-relaxed", "title": "text-sm", "line": "text-base", "note": "text-sm", "theme": "text-sm"}
+      }},
+      "customCss": [".hero-lines{background-image:repeating-linear-gradient(90deg,rgba(31,74,61,.07) 0 1px,transparent 1px 160px);}", ".dark .hero-lines{background-image:repeating-linear-gradient(90deg,rgba(156,203,184,.06) 0 1px,transparent 1px 160px);}"]
+    },
+    "auth": {"signInPage": "login", "registerPage": "register", "landing": {"CUSTOMER": "catalog", "OWNER": "dashboard", "ADMIN": "dashboard", "FULFILMENT": "board", "*": "dashboard"}, "demoAccounts": [
+      {"label": "Admin · Callum Baker", "email": "callumbaker@shoeshoppingwebsitestudio.dev", "password": "demo1234", "icon": "ShieldCheck", "description": "Everything, including staff accounts"},
+      {"label": "Customer · Maya Patel", "email": "mayapatel@shoeshoppingwebsitestudio.dev", "password": "demo1234", "icon": "ShoppingBag", "description": "Orders, deliveries and returns"},
+      {"label": "Shop owner · Sam Turner", "email": "samturner@shoeshoppingwebsitestudio.dev", "password": "demo1234", "icon": "Store", "description": "Catalogue, stock, returns and reports"},
+      {"label": "Fulfilment · Joe Bennett", "email": "joebennett@shoeshoppingwebsitestudio.dev", "password": "demo1234", "icon": "PackageCheck", "description": "Pick, pack and ship today's orders"}
+    ]},
+    "surfaces": {
+      "shop": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "class": "flex min-h-svh flex-col",
+        "main": "flex-1",
+        "header": [
+          {
+            "el": "siteHeader",
+            "links": [
+              {"label": "All shoes", "to": "catalog", "icon": "Footprints"},
+              {"label": "Delivery & returns", "to": "help", "icon": "Truck"},
+              {"label": "My orders", "to": "account-orders", "icon": "Package", "roles": "CUSTOMER"},
+              {"label": "Back office", "to": "board", "icon": "LayoutDashboard", "roles": "@STAFF"}
+            ],
+            "actions": [
+              {"label": "Sign in", "to": {"page": "login", "next": true}, "when": "signedOut", "variant": "outline"}
+            ],
+            "top": [
+              {"el": "p", "class": "bg-primary px-4 py-2 text-center text-[11px] uppercase tracking-[0.28em] text-primary-foreground", "text": "Tracked delivery on every pair · 30 days to return unworn shoes"}
+            ],
+            "tabs": "shopnav",
+            "account": "menu",
+            "theme": "bar",
+            "bell": true
+          }
+        ],
+        "footer": [{"el": "siteFooter", "theme": true}]
+      }},
+      "account": {"layout": "account", "access": "CUSTOMER", "basePath": "/account", "home": "account-home", "menu": "account", "chrome": {
+        "class": "flex min-h-svh flex-col",
+        "main": "flex-1",
+        "header": [
+          {
+            "el": "siteHeader",
+            "links": [
+              {"label": "All shoes", "to": "catalog", "icon": "Footprints"},
+              {"label": "Delivery & returns", "to": "help", "icon": "Truck"}
+            ],
+            "tabs": "account",
+            "account": "menu",
+            "theme": "bar",
+            "bell": true
+          }
+        ],
+        "footer": [{"el": "siteFooter", "variant": "minimal"}]
+      }},
+      "admin": {"layout": "console", "access": "@STAFF", "basePath": "/admin", "home": "dashboard", "menu": "admin"}
+    },
+    "navbar": {"notifications": {"roles": "CUSTOMER", "page": "account-inbox"}, "account": {
+      "signedOut": [
+        {"label": "Sign in", "page": "login", "icon": "LogIn"},
+        {"label": "Create an account", "page": "register", "icon": "UserPlus"}
+      ],
+      "byRole": {
+        "CUSTOMER": [
+          {"label": "My account", "page": "account-home", "icon": "User"},
+          {"label": "My orders", "page": "account-orders", "icon": "Package"},
+          {"label": "My returns", "page": "account-returns", "icon": "Undo2"},
+          {"label": "Messages", "page": "account-inbox", "icon": "Bell"}
+        ],
+        "OWNER": [
+          {"label": "Dashboard", "page": "dashboard", "icon": "LayoutDashboard"},
+          {"label": "Orders board", "page": "board", "icon": "SquareKanban"}
+        ],
+        "FULFILMENT": [
+          {"label": "Orders board", "page": "board", "icon": "SquareKanban"},
+          {"label": "Pick list", "page": "order-lines", "icon": "ClipboardList"}
+        ],
+        "ADMIN": [
+          {"label": "Dashboard", "page": "dashboard", "icon": "LayoutDashboard"},
+          {"label": "Staff", "page": "staff", "icon": "UserCog"}
+        ]
+      }
+    }},
+    "footer": {
+      "note": "© Shoe Shopping Website",
+      "about": "A small shop selling its own range online. Every size counted, every parcel tracked.",
+      "columns": [
+        {"title": "Shop", "links": [
+          {"label": "All shoes", "page": "catalog"},
+          {"label": "Delivery & returns", "page": "help"}
+        ]},
+        {"title": "Your account", "links": [
+          {"label": "My orders", "page": "account-orders"},
+          {"label": "My returns", "page": "account-returns"},
+          {"label": "Create an account", "page": "register"}
+        ]}
+      ],
+      "social": [{"network": "instagram", "href": "https://instagram.com"}]
+    },
+    "menus": {
+      "shopnav": [
+        {"label": "Shop", "items": [
+          {"label": "All shoes", "page": "catalog", "icon": "Footprints"},
+          {"label": "Trainers", "page": "cat-trainers", "icon": "Footprints"},
+          {"label": "Boots", "page": "cat-boots", "icon": "Mountain"},
+          {"label": "Sandals", "page": "cat-sandals", "icon": "Sun"},
+          {"label": "Formal", "page": "cat-formal", "icon": "BriefcaseBusiness"},
+          {"label": "Kids", "page": "cat-kids", "icon": "Baby"}
+        ]}
+      ],
+      "account": [
+        {"label": "Account", "items": [
+          {"label": "Overview", "page": "account-home", "icon": "House"},
+          {"label": "Orders", "page": "account-orders", "icon": "Package"},
+          {"label": "Returns", "page": "account-returns", "icon": "Undo2"},
+          {"label": "Messages", "page": "account-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "Profile", "page": "account-profile", "icon": "User"}
+        ]}
+      ],
+      "admin": [
+        {"label": "Today", "items": [
+          {"label": "Dashboard", "page": "dashboard", "icon": "LayoutDashboard", "roles": "@MGMT"},
+          {"label": "Orders board", "page": "board", "icon": "SquareKanban", "badge": {"entity": "Order", "states": ["PLACED"]}},
+          {"label": "Inbox", "page": "inbox", "icon": "Bell", "badge": "unread"}
+        ]},
+        {"label": "Orders", "items": [
+          {"label": "All orders", "page": "orders", "icon": "ShoppingBag"},
+          {"label": "Pick list", "page": "order-lines", "icon": "ClipboardList"},
+          {"label": "Returns", "page": "returns", "icon": "Undo2", "badge": {"entity": "ReturnRequest", "states": ["REQUESTED", "RECEIVED"]}},
+          {"label": "Returned pairs", "page": "return-items", "icon": "PackageOpen"}
+        ]},
+        {"label": "Catalogue", "items": [
+          {"label": "Products", "page": "products", "icon": "Footprints", "roles": "@MGMT"},
+          {"label": "Stock by size", "page": "stock", "icon": "Boxes"},
+          {"label": "Stock movements", "page": "movements", "icon": "ArrowLeftRight"},
+          {"label": "Sizes", "page": "sizes", "icon": "Ruler", "roles": "@MGMT"}
+        ]},
+        {"label": "People", "items": [
+          {"label": "Customers", "page": "customers", "icon": "Users", "roles": "@MGMT"},
+          {"label": "Staff", "page": "staff", "icon": "UserCog", "roles": "ADMIN"}
+        ]},
+        {"label": "Reports", "items": [
+          {"label": "Sales & best sellers", "page": "report-sales", "icon": "ChartLine", "roles": "@MGMT"},
+          {"label": "Stock health", "page": "report-stock", "icon": "ChartColumn"},
+          {"label": "Returns report", "page": "report-returns", "icon": "ChartPie", "roles": "@MGMT"},
+          {"label": "How it works", "page": "flows", "icon": "Workflow", "roles": "@MGMT"}
+        ]}
+      ]
+    },
+    "views": {
+      "productCard": {"params": {"p": {}}, "children": [
+        {"el": "card", "class": "@railCard", "image": "$p.photo", "title": "{$p.name}", "subtitle": "{$p.category}", "price": "$p.price", "to": {"page": "product", "params": {"slug": "$p.slug"}}}
+      ]},
+      "catTile": {"params": {"icon": {}, "label": {}, "hint": {}, "target": {"default": "catalog"}}, "children": [
+        {"el": "a", "to": "{@target}", "class": "@catTile", "children": [
+          {"el": "icon", "icon": "{@icon}", "class": "size-6 text-accent"},
+          {"el": "strong", "class": "ds-display text-xl tracking-[0.14em]", "text": "{@label}"},
+          {"el": "small", "class": "@muted", "text": "{@hint}"}
+        ]}
+      ]}
+    },
+    "pages": [
+      {"id": "home", "surface": "shop", "path": "/", "title": "Good shoes, the right size", "view": [
+        {"el": "section", "class": "hero-lines border-b border-border", "children": [
+          {"el": "div", "class": "@section grid items-center gap-12 lg:grid-cols-2", "children": [
+            {"el": "div", "class": "grid gap-7", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Our own range · counted by the pair"},
+              {"el": "div", "class": "@rule"},
+              {"el": "h1", "class": "ds-display text-6xl leading-none tracking-[0.04em] sm:text-7xl", "text": "Made to be worn in. Sized to fit from day one."},
+              {"el": "p", "class": "text-lg text-muted-foreground max-w-xl", "text": "Every size and colour is counted on the shelf, so what you see in stock is what we post. Free return postage on faulty pairs, 30 days to change your mind."},
+              {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+                {"el": "a", "to": "catalog", "class": "@btn", "children": [{"el": "icon", "icon": "Footprints"}, {"el": "span", "text": "Shop all shoes"}]},
+                {"el": "a", "to": "help", "class": "@btnGhost", "text": "How delivery works"}
+              ]}
+            ]},
+            {"el": "figure", "class": "relative", "children": [
+              {"el": "img", "src": "unsplash:1549298916-b41d501d3772", "alt": "A pair of leather trainers on a workbench", "eager": true, "width": 720, "class": "aspect-[4/5] w-full border border-border object-cover"},
+              {"el": "figcaption", "class": "absolute bottom-0 start-0 border-e border-t border-border bg-card px-5 py-3 text-[11px] uppercase tracking-[0.24em]", "text": "Packed by hand, tracked to your door"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@section", "children": [
+          {"el": "h2", "class": "@sectionTitle mb-6", "text": "Find your kind of shoe"},
+          {"el": "div", "class": "grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5", "children": [
+            {"el": "use", "view": "catTile", "with": {
+              "icon": "Footprints",
+              "label": "Trainers",
+              "hint": "Everyday and sport",
+              "target": "cat-trainers"
+            }},
+            {"el": "use", "view": "catTile", "with": {
+              "icon": "Mountain",
+              "label": "Boots",
+              "hint": "Built for weather",
+              "target": "cat-boots"
+            }},
+            {"el": "use", "view": "catTile", "with": {
+              "icon": "Sun",
+              "label": "Sandals",
+              "hint": "Open and light",
+              "target": "cat-sandals"
+            }},
+            {"el": "use", "view": "catTile", "with": {
+              "icon": "BriefcaseBusiness",
+              "label": "Formal",
+              "hint": "Polished leather",
+              "target": "cat-formal"
+            }},
+            {"el": "use", "view": "catTile", "with": {"icon": "Baby", "label": "Kids", "hint": "Room to grow", "target": "cat-kids"}}
+          ]}
+        ]},
+        {"el": "section", "class": "@section", "children": [
+          {"el": "rail", "title": "Trainers", "action": {"label": "Shop all", "to": "catalog"}, "children": [
+            {
+              "el": "each",
+              "source": {"entity": "Product", "public": true, "filter": {"where": {"category": "TRAINERS"}}, "sort": "name:asc", "limit": 12},
+              "as": "p",
+              "children": [{"el": "use", "view": "productCard", "with": {"p": "$p"}}],
+              "empty": [
+                {"el": "emptyState", "icon": "Footprints", "title": "New trainers are on their way", "text": "Browse the rest of the range while we restock.", "action": {"label": "See all shoes", "to": "catalog"}}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "@section", "children": [
+          {"el": "rail", "title": "Boots, sandals and smart shoes", "action": {"label": "Shop all", "to": "catalog"}, "children": [
+            {"el": "each", "source": {"entity": "Product", "public": true, "sort": "price:desc", "limit": 12}, "as": "p", "children": [{"el": "use", "view": "productCard", "with": {"p": "$p"}}], "empty": [
+              {"el": "emptyState", "icon": "Footprints", "title": "The shelves are being restocked", "text": "Check back soon for the new season."}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@section", "children": [
+          {"el": "div", "class": "@grid3", "children": [
+            {"el": "div", "class": "@panel grid gap-2", "children": [
+              {"el": "icon", "icon": "Ruler", "class": "size-6 text-primary"},
+              {"el": "h3", "class": "ds-display text-xl", "text": "Stock by the pair"},
+              {"el": "p", "class": "@muted", "text": "Each size and colour has its own count. If it says in stock, it's on our shelf."}
+            ]},
+            {"el": "div", "class": "@panel grid gap-2", "children": [
+              {"el": "icon", "icon": "Truck", "class": "size-6 text-primary"},
+              {"el": "h3", "class": "ds-display text-xl", "text": "Tracked delivery"},
+              {"el": "p", "class": "@muted", "text": "You get the carrier and tracking number the moment your parcel leaves us."}
+            ]},
+            {"el": "div", "class": "@panel grid gap-2", "children": [
+              {"el": "icon", "icon": "Undo2", "class": "size-6 text-primary"},
+              {"el": "h3", "class": "ds-display text-xl", "text": "30-day returns"},
+              {"el": "p", "class": "@muted", "text": "Unworn pairs back within 30 days of delivery. Faulty pairs post back free."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "catalog", "surface": "shop", "path": "/shoes", "title": "All shoes", "layout": "wide", "header": {"eyebrow": "The range", "subtitle": "Pick a pair, then choose your size and colour."}, "content": [
+        {
+          "type": "productGrid",
+          "entity": "Product",
+          "card": {"title": "name", "price": "price", "image": "photo", "subtitle": "category"},
+          "link": {"page": "product", "param": {"slug": "slug"}},
+          "search": true,
+          "facets": ["category"],
+          "sortOptions": [
+            {"label": "Name, A to Z", "value": "name:asc"},
+            {"label": "Price, low to high", "value": "price:asc"},
+            {"label": "Price, high to low", "value": "price:desc"}
+          ],
+          "pageSize": 12
+        }
+      ]},
+      {"id": "cat-trainers", "surface": "shop", "path": "/collections/trainers", "title": "Trainers", "layout": "wide", "header": {"eyebrow": "Collection", "subtitle": "Everyday and sport pairs, counted size by size."}, "content": [
+        {
+          "type": "productGrid",
+          "entity": "Product",
+          "card": {"title": "name", "price": "price", "image": "photo"},
+          "link": {"page": "product", "param": {"slug": "slug"}},
+          "filter": {"category": "TRAINERS"},
+          "sortOptions": [
+            {"label": "Price, low to high", "value": "price:asc"},
+            {"label": "Price, high to low", "value": "price:desc"},
+            {"label": "Name, A to Z", "value": "name:asc"}
+          ],
+          "pageSize": 12
+        }
+      ]},
+      {"id": "cat-boots", "surface": "shop", "path": "/collections/boots", "title": "Boots", "layout": "wide", "header": {"eyebrow": "Collection", "subtitle": "Leather and suede, built for wet pavements and long walks."}, "content": [
+        {
+          "type": "productGrid",
+          "entity": "Product",
+          "card": {"title": "name", "price": "price", "image": "photo"},
+          "link": {"page": "product", "param": {"slug": "slug"}},
+          "filter": {"category": "BOOTS"},
+          "sortOptions": [
+            {"label": "Price, low to high", "value": "price:asc"},
+            {"label": "Price, high to low", "value": "price:desc"},
+            {"label": "Name, A to Z", "value": "name:asc"}
+          ],
+          "pageSize": 12
+        }
+      ]},
+      {"id": "cat-sandals", "surface": "shop", "path": "/collections/sandals", "title": "Sandals", "layout": "wide", "header": {"eyebrow": "Collection", "subtitle": "Open, light pairs for warm days."}, "content": [
+        {
+          "type": "productGrid",
+          "entity": "Product",
+          "card": {"title": "name", "price": "price", "image": "photo"},
+          "link": {"page": "product", "param": {"slug": "slug"}},
+          "filter": {"category": "SANDALS"},
+          "sortOptions": [
+            {"label": "Price, low to high", "value": "price:asc"},
+            {"label": "Price, high to low", "value": "price:desc"},
+            {"label": "Name, A to Z", "value": "name:asc"}
+          ],
+          "pageSize": 12
+        }
+      ]},
+      {"id": "cat-formal", "surface": "shop", "path": "/collections/formal", "title": "Formal", "layout": "wide", "header": {"eyebrow": "Collection", "subtitle": "Polished leather for the office, weddings and the evenings that matter."}, "content": [
+        {
+          "type": "productGrid",
+          "entity": "Product",
+          "card": {"title": "name", "price": "price", "image": "photo"},
+          "link": {"page": "product", "param": {"slug": "slug"}},
+          "filter": {"category": "FORMAL"},
+          "sortOptions": [
+            {"label": "Price, low to high", "value": "price:asc"},
+            {"label": "Price, high to low", "value": "price:desc"},
+            {"label": "Name, A to Z", "value": "name:asc"}
+          ],
+          "pageSize": 12
+        }
+      ]},
+      {"id": "cat-kids", "surface": "shop", "path": "/collections/kids", "title": "Kids", "layout": "wide", "header": {"eyebrow": "Collection", "subtitle": "Sturdy, easy-fastening pairs with room to grow."}, "content": [
+        {
+          "type": "productGrid",
+          "entity": "Product",
+          "card": {"title": "name", "price": "price", "image": "photo"},
+          "link": {"page": "product", "param": {"slug": "slug"}},
+          "filter": {"category": "KIDS"},
+          "sortOptions": [
+            {"label": "Price, low to high", "value": "price:asc"},
+            {"label": "Price, high to low", "value": "price:desc"},
+            {"label": "Name, A to Z", "value": "name:asc"}
+          ],
+          "pageSize": 12
+        }
+      ]},
+      {"id": "product", "surface": "shop", "path": "/shoes/[slug]", "title": "{$page.p.name}", "layout": "wide", "load": {"p": {"entity": "Product", "by": {"slug": "$param.slug"}, "source": "public"}, "me": {"principal": "Customer"}}, "view": [
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-2", "children": [
+          {"el": "gallery", "cover": "$page.p.photo", "variant": "single", "alt": "{$page.p.name}"},
+          {"el": "div", "class": "@stack", "children": [
+            {"el": "pageHeader", "back": {"to": "catalog", "label": "All shoes"}, "eyebrow": "{$page.p.category}", "title": "{$page.p.name}", "lead": "{money:$page.p.price} a pair"},
+            {"el": "p", "class": "text-muted-foreground", "when": {"$page.p.description": {"isNull": false}}, "text": "{$page.p.description}"},
+            {"el": "section", "class": "grid gap-3", "children": [
+              {"el": "h2", "class": "ds-display text-xl", "text": "Sizes and colours"},
+              {
+                "el": "each",
+                "source": {"entity": "Variant", "public": true, "filter": {"where": {"product": "$page.p.id"}}, "sort": "sku:asc", "limit": 40},
+                "as": "v",
+                "class": "flex flex-wrap gap-2",
+                "children": [
+                  {"el": "span", "class": "@chip", "classIf": [{"when": {"$v.stock": {"lt": 1}}, "class": "opacity-50 line-through"}], "text": "{$v.size} · {$v.colour}"}
+                ],
+                "empty": [
+                  {"el": "emptyState", "icon": "Ruler", "title": "No sizes listed yet", "text": "This shoe is being counted in. Check back in a day or two."}
+                ]
+              }
+            ]},
+            {"el": "div", "roles": "CUSTOMER", "class": "@panel", "children": [
+              {"el": "h2", "class": "@panelTitle", "text": "Order this pair"},
+              {"el": "form", "name": "orderForm", "action": {"procedure": "placeOrder"}, "initial": {"quantity": 1, "deliveryAddress": "$page.me.defaultAddress"}, "onDone": {"to": {"page": "account-order", "params": {"id": "$result.id"}}}, "class": "grid gap-4", "children": [
+                {"el": "p", "class": "text-sm font-medium", "text": "Size and colour"},
+                {
+                  "el": "choice",
+                  "name": "variant",
+                  "as": "v",
+                  "source": {"entity": "Variant", "public": true, "filter": {"where": {"product": "$page.p.id"}}, "sort": "sku:asc", "limit": 40},
+                  "class": "flex flex-wrap gap-2",
+                  "option": {"class": "@sizeOpt", "children": [
+                    "{$v.size} · {$v.colour} ",
+                    {"el": "small", "class": "opacity-70", "text": "({$v.stock} left)"}
+                  ]}
+                },
+                {"el": "field", "name": "quantity", "hint": "Up to 10 pairs per order."},
+                {"el": "field", "name": "deliveryAddress", "rows": 3, "hint": "Where should we post it?"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "@btn", "text": "Order and pay", "pendingText": "Placing your order…"}
+              ]}
+            ]},
+            {"el": "div", "when": "signedOut", "class": "@panel grid gap-3", "children": [
+              {"el": "p", "class": "ds-display text-xl", "text": "Sign in to order"},
+              {"el": "p", "class": "@muted", "text": "We need an account to send your tracking number and handle any return."},
+              {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+                {"el": "a", "to": {"page": "login", "next": true}, "class": "@btn", "text": "Sign in"},
+                {"el": "a", "to": "register", "class": "@btnGhost", "text": "Create an account"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "help", "surface": "shop", "path": "/help", "title": "Delivery & returns", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Help", "title": "Delivery and *returns*", "lead": "How we pack, post and take back your shoes."},
+        {"el": "facts", "variant": "tiles", "class": "mb-8", "items": [
+          {"label": "Packed", "value": "Same or next working day", "icon": "PackageCheck"},
+          {"label": "Return window", "value": "30 days from delivery", "icon": "CalendarClock"},
+          {"label": "Faulty pairs", "value": "Free return postage", "icon": "ShieldCheck"},
+          {"label": "Fit or change of mind", "value": "Postage taken off the refund", "icon": "Undo2"}
+        ]},
+        {"el": "accordion", "variant": "separated", "items": [
+          {"title": "When will my order ship?", "children": [
+            "We start picking orders as they come in and pack most the same day. When the parcel leaves, we message you the carrier and tracking number."
+          ]},
+          {"title": "Can I cancel an order?", "children": [
+            "Yes, until it's packed. Message us and the shop owner will cancel it and refund you in full; the pairs go back on the shelf."
+          ]},
+          {"title": "How do I return shoes?", "children": [
+            "Open the order in your account once it's delivered and choose Request a return. Tell us the reason and whether you'd like a refund or an exchange. Once we approve it, post the parcel back."
+          ]},
+          {"title": "Do the shoes need to be unworn?", "children": [
+            "Yes. Try them on indoors on a clean floor. Worn pairs can't be returned unless they're faulty."
+          ]},
+          {"title": "Who pays return postage?", "children": [
+            "We do for faulty pairs and anything not as described. For a pair that doesn't fit or a change of mind, the postage is taken off your refund."
+          ]}
+        ]}
+      ]},
+      {"id": "login", "surface": "shop", "path": "/login", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "@authBg", "children": [
+          {"el": "img", "src": "unsplash:1449505278894-297fdb3edbc1", "alt": "Brown leather shoes on a wooden floor", "eager": true, "width": 1920, "class": "@authPhoto"},
+          {"el": "div", "class": "@authVeil"},
+          {"el": "div", "class": "@authQuote", "children": [
+            {"el": "p", "class": "text-[11px] uppercase tracking-[0.32em] text-white/80", "text": "From our shelf to your door"},
+            {"el": "p", "class": "ds-display text-3xl tracking-[0.06em]", "text": "Every pair counted. Every parcel tracked."}
+          ]},
+          {"el": "div", "class": "@authCard", "children": [
+            {"el": "a", "to": "home", "class": "@brandMark", "children": [
+              {"el": "icon", "icon": "Footprints", "class": "size-5"},
+              {"el": "span", "class": "ds-display text-lg tracking-[0.2em]", "text": "Shoe Shopping Website"}
+            ]},
+            {"el": "div", "class": "grid gap-2", "children": [
+              {"el": "div", "class": "@rule"},
+              {"el": "h1", "class": "ds-display text-4xl tracking-[0.06em]", "text": "Welcome back"},
+              {"el": "p", "class": "@muted", "text": "Sign in to follow your parcel, ask for a return, or open the back office."}
+            ]},
+            {"el": "form", "action": {"auth": "signIn"}},
+            {"el": "div", "class": "grid gap-2", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Or look around as"},
+              {"el": "each", "source": "$auth.demoAccounts", "as": "a", "class": "grid gap-2", "children": [
+                {"el": "button", "action": {"signInAs": "$a"}, "class": "@demoBtn", "children": [
+                  {"el": "strong", "class": "text-sm", "text": "{$a.label}"},
+                  {"el": "small", "class": "text-xs text-muted-foreground", "text": "{$a.description}"}
+                ]}
+              ]}
+            ]},
+            {"el": "p", "class": "@muted text-center", "children": [
+              "New here? ",
+              {"el": "a", "to": "register", "class": "@link", "text": "Create an account"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "register", "surface": "shop", "path": "/join", "title": "Create an account", "layout": "auth", "view": [
+        {"el": "div", "class": "@authBg", "children": [
+          {"el": "img", "src": "unsplash:1520639888713-7851133b1ed0", "alt": "Leather boots laced and ready by the door", "eager": true, "width": 1920, "class": "@authPhoto"},
+          {"el": "div", "class": "@authVeil"},
+          {"el": "div", "class": "@authQuote", "children": [
+            {"el": "p", "class": "text-[11px] uppercase tracking-[0.32em] text-white/80", "text": "30 days to change your mind"},
+            {"el": "p", "class": "ds-display text-3xl tracking-[0.06em]", "text": "The right size, or we take them back."}
+          ]},
+          {"el": "div", "class": "@authCard", "children": [
+            {"el": "a", "to": "home", "class": "@brandMark", "children": [
+              {"el": "icon", "icon": "Footprints", "class": "size-5"},
+              {"el": "span", "class": "ds-display text-lg tracking-[0.2em]", "text": "Shoe Shopping Website"}
+            ]},
+            {"el": "div", "class": "grid gap-2", "children": [
+              {"el": "div", "class": "@rule"},
+              {"el": "h1", "class": "ds-display text-4xl tracking-[0.06em]", "text": "Make yourself at home"},
+              {"el": "p", "class": "@muted", "text": "One account for ordering, tracking and returns. Add an address now and we'll fill it in at checkout."}
+            ]},
+            {"el": "form", "action": {"auth": "register"}, "onDone": {"to": "catalog", "toast": "Welcome in. Have a look around."}},
+            {"el": "p", "class": "@muted text-center", "children": [
+              "Already have an account? ",
+              {"el": "a", "to": "login", "class": "@link", "text": "Sign in"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "account-home", "surface": "account", "path": "/account", "title": "My account", "layout": "wide", "load": {"me": {"principal": "Customer"}}, "view": [
+        {"el": "pageHeader", "eyebrow": "Your account", "title": "Hello, *{$user.firstName}*", "lead": "Where your parcels are, and any returns in progress.", "actions": [{"label": "Shop shoes", "to": "catalog", "icon": "Footprints"}]},
+        {"el": "div", "class": "@grid3 mb-6", "children": [
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "On the way"},
+            {"el": "p", "class": "@kpiValue", "children": [
+              {"el": "stat", "source": {
+                "entity": "Order",
+                "filter": {"state": ["PLACED", "PICKING", "PACKED", "SHIPPED"]}
+              }}
+            ]}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Delivered"},
+            {"el": "p", "class": "@kpiValue", "children": [
+              {"el": "stat", "source": {"entity": "Order", "filter": {"state": ["DELIVERED"]}}}
+            ]}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Returns in progress"},
+            {"el": "p", "class": "@kpiValue", "children": [
+              {"el": "stat", "source": {
+                "entity": "ReturnRequest",
+                "filter": {"state": ["REQUESTED", "APPROVED", "RECEIVED"]}
+              }}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "@grid2", "children": [
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "div", "class": "@panelHead", "children": [
+              {"el": "h2", "class": "ds-display text-xl", "text": "Recent orders"},
+              {"el": "a", "to": "account-orders", "class": "@link", "text": "All orders"}
+            ]},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Order", "sort": "placedAt:desc", "limit": 5},
+              "as": "o",
+              "columns": [
+                {"label": "Order", "value": "{$o.number}"},
+                {"label": "Placed", "value": "{date:$o.placedAt}", "hide": "sm"},
+                {"label": "Total", "value": "{money:$o.total}", "align": "end"},
+                {"label": "Status", "status": "$o.state"}
+              ],
+              "to": {"page": "account-order", "params": {"id": "$o.id"}},
+              "empty": "No orders yet. Your first pair is a click away.",
+              "caption": "Recent orders"
+            }
+          ]},
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "div", "class": "@panelHead", "children": [
+              {"el": "h2", "class": "ds-display text-xl", "text": "Returns"},
+              {"el": "a", "to": "account-returns", "class": "@link", "text": "All returns"}
+            ]},
+            {
+              "el": "dataTable",
+              "source": {"entity": "ReturnRequest", "sort": "requestedAt:desc", "limit": 5},
+              "as": "r",
+              "columns": [
+                {"label": "Return", "value": "{$r.number}"},
+                {"label": "Reason", "value": "{$r.reason}", "hide": "sm"},
+                {"label": "Status", "status": "$r.state"}
+              ],
+              "to": {"page": "account-return", "params": {"id": "$r.id"}},
+              "empty": "No returns. If a pair doesn't fit, request one from the delivered order.",
+              "caption": "Returns"
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "account-orders", "surface": "account", "path": "/account/orders", "title": "My orders", "header": {"eyebrow": "Your account", "subtitle": "Track a parcel or start a return from a delivered order."}, "content": [
+        {
+          "type": "table",
+          "entity": "Order",
+          "scope": "own",
+          "columns": ["number", "placedAt", "total", "carrier", "trackingNumber", "state"],
+          "sort": "placedAt:desc",
+          "pageSize": 10,
+          "search": true,
+          "tabs": [
+            {"label": "On the way", "state": ["PLACED", "PICKING", "PACKED", "SHIPPED"]},
+            {"label": "Delivered", "state": ["DELIVERED"]},
+            {"label": "Cancelled", "state": ["CANCELLED"]}
+          ],
+          "rowLink": {"page": "account-order"},
+          "empty": "No orders here yet. Find a pair in the shop."
+        }
+      ]},
+      {"id": "account-order", "surface": "account", "path": "/account/orders/[id]", "title": "Order {$page.o.number}", "layout": "wide", "load": {"o": {"entity": "Order", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "account-orders", "label": "My orders"}, "eyebrow": "Order {$page.o.number}", "title": "Placed {date:$page.o.placedAt}", "lead": "{money:$page.o.total} · to {$page.o.deliveryAddress}", "children": [
+          {"el": "status", "value": "$page.o.state", "audience": "customer", "size": "lg"}
+        ]},
+        {"el": "block", "block": {
+          "type": "progress",
+          "record": "o",
+          "workflow": "orderFlow",
+          "path": ["PLACED", "PICKING", "PACKED", "SHIPPED", "DELIVERED"]
+        }},
+        {"el": "div", "class": "@grid2 mt-6", "children": [
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Delivery"},
+            {"el": "facts", "record": "$page.o", "fields": [
+              "deliveryAddress",
+              "carrier",
+              "trackingNumber",
+              "shippedAt",
+              "deliveredAt",
+              "total"
+            ]}
+          ]},
+          {"el": "div", "class": "@stack", "children": [
+            {"el": "block", "block": {
+              "type": "workflowActions",
+              "record": "o",
+              "workflow": "orderFlow",
+              "procedures": ["requestReturn"],
+              "audience": "customer",
+              "title": "What you can do"
+            }},
+            {"el": "p", "class": "@muted", "when": {"$page.o.state": ["PLACED", "PICKING", "PACKED", "SHIPPED"]}, "text": "Returns open once the parcel is delivered. You'll have 30 days."}
+          ]}
+        ]},
+        {"el": "div", "class": "@grid2 mt-6", "children": [
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "o",
+            "include": "items",
+            "title": "In this order",
+            "columns": ["variant", "quantity", "unitPrice"],
+            "empty": "No pairs on this order."
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "o",
+            "include": "returns",
+            "title": "Returns on this order",
+            "columns": ["number", "reason", "resolution", "state"],
+            "rowLink": {"page": "account-return"},
+            "empty": "No returns on this order."
+          }}
+        ]},
+        {"el": "block", "block": {
+          "type": "timeline",
+          "record": "o",
+          "workflow": "orderFlow",
+          "audience": "customer",
+          "title": "Order history"
+        }}
+      ]},
+      {"id": "account-returns", "surface": "account", "path": "/account/returns", "title": "My returns", "header": {"eyebrow": "Your account", "subtitle": "Start a return from a delivered order within 30 days."}, "content": [
+        {
+          "type": "table",
+          "entity": "ReturnRequest",
+          "scope": "own",
+          "columns": ["number", "order", "reason", "resolution", "requestedAt", "refundAmount", "state"],
+          "sort": "requestedAt:desc",
+          "pageSize": 10,
+          "rowLink": {"page": "account-return"},
+          "empty": "No returns. Open a delivered order and choose Request a return."
+        }
+      ]},
+      {"id": "account-return", "surface": "account", "path": "/account/returns/[id]", "title": "Return {$page.r.number}", "layout": "wide", "load": {"r": {"entity": "ReturnRequest", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "account-returns", "label": "My returns"}, "eyebrow": "Return {$page.r.number}", "title": "{$page.r.resolution} for order {$page.r.order}", "lead": "Requested {date:$page.r.requestedAt}", "children": [
+          {"el": "status", "value": "$page.r.state", "audience": "customer", "size": "lg"}
+        ]},
+        {"el": "block", "block": {
+          "type": "progress",
+          "record": "r",
+          "workflow": "returnRequestFlow",
+          "path": ["REQUESTED", "APPROVED", "RECEIVED", "REFUNDED"]
+        }},
+        {"el": "div", "class": "@grid2 mt-6", "children": [
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "The details"},
+            {"el": "facts", "record": "$page.r", "fields": [
+              "order",
+              "reason",
+              "resolution",
+              "unworn",
+              "postageCents",
+              "refundAmount",
+              "decisionNote"
+            ]}
+          ]},
+          {"el": "section", "class": "@panel grid gap-3", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "What happens next"},
+            {"el": "p", "when": {"$page.r.state": "REQUESTED"}, "text": "We'll look at your request within a working day and message you."},
+            {"el": "p", "when": {"$page.r.state": "APPROVED"}, "text": "Approved. Post the shoes back in their box with your order number inside."},
+            {"el": "p", "when": {"$page.r.state": "RECEIVED"}, "text": "Your parcel has arrived. We're checking the pairs and will refund or send the exchange shortly."},
+            {"el": "p", "when": {"$page.r.state": "REFUNDED"}, "text": "All done. Refunds reach your card in 3 to 5 working days."},
+            {"el": "p", "when": {"$page.r.state": "REJECTED"}, "text": "We couldn't accept this return. The reason is in the details."}
+          ]}
+        ]},
+        {"el": "block", "block": {
+          "type": "timeline",
+          "record": "r",
+          "workflow": "returnRequestFlow",
+          "audience": "customer",
+          "title": "Return history"
+        }}
+      ]},
+      {"id": "account-inbox", "surface": "account", "path": "/account/messages", "title": "Messages", "header": {"eyebrow": "Your account", "subtitle": "Order, delivery and return updates."}, "content": [{"type": "notifications", "limit": 50}]},
+      {"id": "account-profile", "surface": "account", "path": "/account/profile", "title": "Profile", "layout": "narrow", "load": {"me": {"principal": "Customer"}}, "view": [
+        {"el": "pageHeader", "eyebrow": "Your account", "lead": "The details we use to post your orders."},
+        {"el": "section", "class": "@panel", "children": [
+          {"el": "div", "class": "flex items-center gap-4 mb-6", "children": [
+            {"el": "avatar", "name": "{$page.me.name}", "size": "lg"},
+            {"el": "div", "children": [
+              {"el": "p", "class": "ds-display text-2xl", "text": "{$page.me.name}"},
+              {"el": "p", "class": "@muted", "text": "{$page.me.email}"}
+            ]}
+          ]},
+          {"el": "facts", "record": "$page.me", "fields": ["phone", "defaultAddress"]},
+          {"el": "p", "class": "@muted mt-6", "text": "Need to change your address? Type a new one when you order, or message the shop."}
+        ]}
+      ]},
+      {"id": "dashboard", "surface": "admin", "path": "/admin", "title": "Dashboard", "layout": "wide", "roles": "@MGMT", "view": [
+        {"el": "pageHeader", "eyebrow": "{weekday:$now}", "title": "Today in the *shop*", "lead": "Orders to move, sizes running low and returns waiting on you.", "actions": [
+          {"label": "Orders board", "to": "board", "icon": "SquareKanban"},
+          {"label": "Stock by size", "to": "stock", "icon": "Boxes", "variant": "outline"}
+        ]},
+        {"el": "div", "roles": "FULFILMENT", "class": "@panel mb-6", "children": [
+          {"el": "emptyState", "icon": "SquareKanban", "title": "Your work is on the orders board", "text": "Pick, pack and ship from one place.", "action": {"label": "Open the board", "to": "board"}}
+        ]},
+        {"el": "div", "roles": "@MGMT", "class": "@grid4 mb-6", "children": [
+          {"el": "block", "block": {
+            "type": "kpi",
+            "title": "Orders today",
+            "entity": "Order",
+            "metric": "total",
+            "period": "today",
+            "format": "count",
+            "icon": "ShoppingBag",
+            "compare": true,
+            "link": "orders"
+          }},
+          {"el": "block", "block": {
+            "type": "kpi",
+            "title": "Sales today",
+            "entity": "Order",
+            "metric": "sum.total",
+            "period": "today",
+            "format": "money",
+            "icon": "Banknote",
+            "compare": true
+          }},
+          {"el": "block", "block": {
+            "type": "kpi",
+            "title": "Waiting to pick",
+            "entity": "Order",
+            "metric": "by.state.PLACED",
+            "period": "all",
+            "format": "count",
+            "icon": "ClipboardList",
+            "tone": "warning",
+            "link": "board"
+          }},
+          {"el": "block", "block": {
+            "type": "kpi",
+            "title": "Returns to approve",
+            "entity": "ReturnRequest",
+            "metric": "by.state.REQUESTED",
+            "period": "all",
+            "format": "count",
+            "icon": "Undo2",
+            "link": "returns"
+          }}
+        ]},
+        {"el": "div", "roles": "@MGMT", "class": "@grid2 mb-6", "children": [
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "chart", "source": {"entity": "Order", "limit": 100}, "field": "total", "date": "placedAt", "by": "day", "periods": 14, "format": "money", "variant": "area", "title": "Sales, last 14 days", "compare": true}
+          ]},
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "div", "class": "@panelHead", "children": [
+              {"el": "h2", "class": "ds-display text-xl", "text": "Lowest stock"},
+              {"el": "a", "to": "stock", "class": "@link", "text": "All sizes"}
+            ]},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Variant", "sort": "stock:asc", "limit": 8},
+              "as": "v",
+              "columns": [
+                {"label": "SKU", "value": "{$v.sku}"},
+                {"label": "Shoe", "value": "{$v.product}"},
+                {"label": "Size", "value": "{$v.size} · {$v.colour}", "hide": "sm"},
+                {"label": "Pairs", "value": "{$v.stock}", "align": "end"}
+              ],
+              "to": {"page": "variant", "params": {"id": "$v.id"}},
+              "empty": "Every size is stocked.",
+              "caption": "Lowest stock"
+            }
+          ]}
+        ]},
+        {"el": "div", "roles": "@MGMT", "class": "@grid2", "children": [
+          {"el": "block", "block": {
+            "type": "queue",
+            "title": "Orders to start",
+            "entity": "Order",
+            "filter": {"state": ["PLACED"]},
+            "titleField": "number",
+            "fields": ["customer", "total", "placedAt"],
+            "actions": ["startPicking"],
+            "rowLink": {"page": "order"},
+            "limit": 6,
+            "empty": "No new orders waiting. Nice work."
+          }},
+          {"el": "block", "block": {
+            "type": "queue",
+            "title": "Returns waiting on you",
+            "entity": "ReturnRequest",
+            "filter": {"state": ["REQUESTED", "RECEIVED"]},
+            "titleField": "number",
+            "fields": ["order", "reason", "resolution"],
+            "actions": ["approveReturn"],
+            "rowLink": {"page": "return"},
+            "limit": 6,
+            "empty": "No returns need a decision."
+          }}
+        ]}
+      ]},
+      {"id": "board", "surface": "admin", "path": "/admin/board", "title": "Orders board", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Fulfilment", "lead": "Oldest orders first. Move each one along as you pick, pack and post it.", "actions": [
+          {"label": "Pick list", "to": "order-lines", "icon": "ClipboardList"},
+          {"label": "All orders", "to": "orders", "icon": "ShoppingBag", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid gap-4 md:grid-cols-2 xl:grid-cols-4", "children": [
+          {"el": "section", "class": "@boardCol", "children": [
+            {"el": "div", "class": "@boardHead", "children": [
+              {"el": "h2", "class": "ds-display text-lg", "text": "To pick"},
+              {"el": "span", "class": "@chip", "children": [{"el": "stat", "source": {"entity": "Order", "filter": {"state": ["PLACED"]}}}]}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "Order", "filter": {"state": ["PLACED"]}, "sort": "placedAt:asc", "limit": 30},
+              "as": "o",
+              "live": 30,
+              "children": [
+                {"el": "article", "class": "@boardCard", "children": [
+                  {"el": "a", "to": {"page": "order", "params": {"id": "$o.id"}}, "class": "font-semibold", "text": "{$o.number}"},
+                  {"el": "p", "class": "@muted", "text": "{$o.customer} · {money:$o.total}"},
+                  {"el": "p", "class": "text-xs text-muted-foreground", "text": "Placed {relative:$o.placedAt}"},
+                  {"el": "div", "children": [
+                    {"el": "button", "action": {"transition": "orderFlow.startPicking", "record": "$o"}, "class": "@btnSm", "text": "Start picking", "pendingText": "Starting…"}
+                  ]}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "Inbox", "title": "Nothing new", "text": "New orders land here as they're paid."}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "@boardCol", "children": [
+            {"el": "div", "class": "@boardHead", "children": [
+              {"el": "h2", "class": "ds-display text-lg", "text": "Picking"},
+              {"el": "span", "class": "@chip", "children": [
+                {"el": "stat", "source": {"entity": "Order", "filter": {"state": ["PICKING"]}}}
+              ]}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "Order", "filter": {"state": ["PICKING"]}, "sort": "placedAt:asc", "limit": 30},
+              "as": "o",
+              "live": 30,
+              "children": [
+                {"el": "article", "class": "@boardCard", "children": [
+                  {"el": "a", "to": {"page": "order", "params": {"id": "$o.id"}}, "class": "font-semibold", "text": "{$o.number}"},
+                  {"el": "p", "class": "@muted", "text": "{$o.customer} · {money:$o.total}"},
+                  {"el": "div", "children": [
+                    {"el": "button", "action": {"transition": "orderFlow.markPacked", "record": "$o"}, "class": "@btnSm", "text": "Mark packed", "pendingText": "Saving…"}
+                  ]}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "ClipboardList", "title": "Nothing being picked", "text": "Start picking an order from the first column."}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "@boardCol", "children": [
+            {"el": "div", "class": "@boardHead", "children": [
+              {"el": "h2", "class": "ds-display text-lg", "text": "Packed"},
+              {"el": "span", "class": "@chip", "children": [{"el": "stat", "source": {"entity": "Order", "filter": {"state": ["PACKED"]}}}]}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "Order", "filter": {"state": ["PACKED"]}, "sort": "placedAt:asc", "limit": 30},
+              "as": "o",
+              "live": 30,
+              "children": [
+                {"el": "article", "class": "@boardCard", "children": [
+                  {"el": "a", "to": {"page": "order", "params": {"id": "$o.id"}}, "class": "font-semibold", "text": "{$o.number}"},
+                  {"el": "p", "class": "@muted", "text": "{$o.customer} · {money:$o.total}"},
+                  {"el": "div", "children": [
+                    {"el": "a", "to": {"page": "order", "params": {"id": "$o.id"}}, "class": "@btnSm", "text": "Add tracking and ship"}
+                  ]}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "Package", "title": "No parcels waiting", "text": "Packed orders wait here for a carrier and tracking number."}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "@boardCol", "children": [
+            {"el": "div", "class": "@boardHead", "children": [
+              {"el": "h2", "class": "ds-display text-lg", "text": "Shipped"},
+              {"el": "span", "class": "@chip", "children": [
+                {"el": "stat", "source": {"entity": "Order", "filter": {"state": ["SHIPPED"]}}}
+              ]}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "Order", "filter": {"state": ["SHIPPED"]}, "sort": "placedAt:asc", "limit": 30},
+              "as": "o",
+              "live": 30,
+              "children": [
+                {"el": "article", "class": "@boardCard", "children": [
+                  {"el": "a", "to": {"page": "order", "params": {"id": "$o.id"}}, "class": "font-semibold", "text": "{$o.number}"},
+                  {"el": "p", "class": "@muted", "text": "{$o.carrier} · {$o.trackingNumber}"},
+                  {"el": "div", "children": [
+                    {"el": "button", "action": {"transition": "orderFlow.deliver", "record": "$o"}, "class": "@btnSm", "text": "Mark delivered", "pendingText": "Saving…"}
+                  ]}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "Truck", "title": "Nothing in transit", "text": "Shipped orders stay here until they're delivered."}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {
+        "id": "orders",
+        "surface": "admin",
+        "path": "/admin/orders",
+        "title": "Orders",
+        "header": {"eyebrow": "Orders", "subtitle": "Every order, with its address and tracking.", "actions": [{"label": "Orders board", "page": "board", "icon": "SquareKanban"}]},
+        "content": [
+          {
+            "type": "table",
+            "entity": "Order",
+            "columns": ["number", "customer", "placedAt", "total", "carrier", "trackingNumber", "state"],
+            "search": true,
+            "facets": ["customer"],
+            "sort": "placedAt:desc",
+            "pageSize": 25,
+            "tabs": [
+              {"label": "Open", "state": ["PLACED", "PICKING", "PACKED", "SHIPPED"]},
+              {"label": "To pick", "state": ["PLACED"]},
+              {"label": "Shipped", "state": ["SHIPPED"]},
+              {"label": "Delivered", "state": ["DELIVERED"]},
+              {"label": "Cancelled", "state": ["CANCELLED"]}
+            ],
+            "rowLink": {"page": "order"},
+            "rowActions": {"transitions": ["startPicking", "markPacked", "deliver"]},
+            "empty": "No orders match. Try another tab or clear the search."
+          }
+        ]
+      },
+      {"id": "order", "surface": "admin", "path": "/admin/orders/[id]", "title": "Order {$page.o.number}", "layout": "wide", "load": {"o": {"entity": "Order", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "orders", "label": "Orders"}, "eyebrow": "Order {$page.o.number} · placed {relative:$page.o.placedAt}", "title": "{$page.o.customer}", "lead": "{money:$page.o.total} · {$page.o.deliveryAddress}", "children": [{"el": "status", "value": "$page.o.state", "size": "lg"}]},
+        {"el": "div", "class": "grid gap-6 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "@stack lg:col-span-2", "children": [
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "o",
+              "include": "items",
+              "title": "Pairs to pick",
+              "columns": ["variant", "quantity", "unitPrice"],
+              "empty": "No lines on this order."
+            }},
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "h2", "class": "@panelTitle", "text": "Delivery"},
+              {"el": "facts", "record": "$page.o", "fields": [
+                "deliveryAddress",
+                "carrier",
+                "trackingNumber",
+                "shippedAt",
+                "deliveredAt",
+                "cancelReason"
+              ]}
+            ]}
+          ]},
+          {"el": "div", "class": "@stack", "children": [
+            {"el": "block", "block": {
+              "type": "workflowActions",
+              "record": "o",
+              "workflow": "orderFlow",
+              "title": "Next step"
+            }},
+            {"el": "block", "block": {
+              "type": "record",
+              "record": "o",
+              "title": "Edit delivery",
+              "sections": [
+                {"title": "Address and tracking", "icon": "Truck", "fields": ["deliveryAddress", "carrier", "trackingNumber"]}
+              ],
+              "edit": true
+            }},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "o",
+              "include": "returns",
+              "title": "Returns",
+              "columns": ["number", "reason", "state"],
+              "rowLink": {"page": "return"},
+              "empty": "No returns on this order."
+            }}
+          ]}
+        ]},
+        {"el": "block", "block": {
+          "type": "timeline",
+          "record": "o",
+          "workflow": "orderFlow",
+          "showNotes": true,
+          "title": "History"
+        }}
+      ]},
+      {"id": "order-lines", "surface": "admin", "path": "/admin/pick-list", "title": "Pick list", "header": {"eyebrow": "Orders", "subtitle": "Every pair ordered, with its size, colour and quantity."}, "content": [
+        {"type": "table", "entity": "OrderItem", "columns": ["order", "variant", "quantity", "unitPrice"], "facets": ["order", "variant"], "sort": "createdAt:desc", "pageSize": 30, "empty": "No pairs ordered yet."}
+      ]},
+      {"id": "products", "surface": "admin", "path": "/admin/products", "title": "Products", "roles": "@MGMT", "header": {"eyebrow": "Catalogue", "subtitle": "Shoes, prices and whether they show in the shop."}, "content": [
+        {"type": "crud", "roles": "@MGMT", "entity": "Product", "columns": ["photo", "name", "category", "price", "active"], "search": true, "facets": ["category", "active"], "sort": "name:asc", "create": true, "edit": true, "remove": true, "rowLink": {"page": "product-admin"}}
+      ]},
+      {"id": "product-admin", "surface": "admin", "path": "/admin/products/[id]", "title": "{$page.p.name}", "roles": "@MGMT", "layout": "wide", "load": {"p": {"entity": "Product", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "roles": "@MGMT", "back": {"to": "products", "label": "Products"}, "eyebrow": "{$page.p.category} · {money:$page.p.price}", "title": "{$page.p.name}", "actions": [
+          {"label": "View in shop", "to": {"page": "product", "params": {"slug": "$page.p.slug"}}, "icon": "ExternalLink", "variant": "outline"}
+        ]},
+        {"el": "div", "roles": "@MGMT", "class": "grid gap-6 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "@panel", "children": [
+            {"el": "gallery", "cover": "$page.p.photo", "variant": "single", "alt": "{$page.p.name}"}
+          ]},
+          {"el": "div", "class": "lg:col-span-2", "children": [
+            {"el": "block", "block": {
+              "type": "record",
+              "record": "p",
+              "header": {"title": "name", "facts": ["category", "price", "active"]},
+              "sections": [{"title": "In the shop", "icon": "Store", "fields": ["slug", "description", "photo"]}],
+              "edit": true
+            }}
+          ]}
+        ]},
+        {"el": "block", "roles": "@MGMT", "block": {
+          "type": "related",
+          "record": "p",
+          "include": "variants",
+          "title": "Sizes and colours",
+          "columns": ["sku", "size", "colour", "stock"],
+          "rowLink": {"page": "variant"},
+          "create": true,
+          "empty": "No sizes yet. Add one so customers can order."
+        }}
+      ]},
+      {
+        "id": "stock",
+        "surface": "admin",
+        "path": "/admin/stock",
+        "title": "Stock by size",
+        "header": {"eyebrow": "Catalogue", "subtitle": "Lowest counts first. Two pairs or fewer is low stock.", "actions": [{"label": "Stock movements", "page": "movements", "icon": "ArrowLeftRight"}]},
+        "content": [
+          {"type": "crud", "entity": "Variant", "columns": ["sku", "product", "size", "colour", "stock"], "search": true, "facets": ["product", "size"], "sort": "stock:asc", "create": true, "edit": true, "rowLink": {"page": "variant"}}
+        ]
+      },
+      {"id": "variant", "surface": "admin", "path": "/admin/stock/[id]", "title": "{$page.v.sku}", "layout": "wide", "load": {"v": {"entity": "Variant", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "stock", "label": "Stock by size"}, "eyebrow": "{$page.v.product}", "title": "{$page.v.sku} · {$page.v.size} · {$page.v.colour}", "lead": "{plural:$page.v.stock|# pair|# pairs} on the shelf"},
+        {"el": "div", "class": "@grid2 mb-6", "children": [
+          {"el": "block", "block": {
+            "type": "record",
+            "record": "v",
+            "header": {"title": "sku", "facts": ["stock", "size", "colour", "product"]},
+            "sections": [{"title": "Count", "icon": "Boxes", "fields": ["stock"]}],
+            "edit": true
+          }},
+          {"el": "section", "class": "@panel grid gap-3", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Adjusting a count"},
+            {"el": "p", "class": "@muted", "text": "Recount the shelf, edit the stock figure, then log the change below with a reason so the history adds up."},
+            {"el": "meter", "value": "$page.v.stock", "max": 20, "label": "Shelf level", "tone": "auto", "target": 3}
+          ]}
+        ]},
+        {"el": "div", "class": "@grid2", "children": [
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "v",
+            "include": "movements",
+            "title": "Stock history",
+            "columns": ["occurredAt", "reason", "delta", "note"],
+            "create": true,
+            "empty": "No movements logged for this size yet."
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "v",
+            "include": "orderItems",
+            "title": "Ordered pairs",
+            "columns": ["order", "quantity", "unitPrice"],
+            "empty": "Not ordered yet."
+          }}
+        ]}
+      ]},
+      {
+        "id": "movements",
+        "surface": "admin",
+        "path": "/admin/stock/movements",
+        "title": "Stock movements",
+        "header": {"eyebrow": "Catalogue", "subtitle": "Every pair in and out: orders, cancellations, restocked returns, deliveries and recounts."},
+        "content": [
+          {"type": "crud", "entity": "StockMovement", "columns": ["occurredAt", "variant", "reason", "delta", "note"], "search": true, "facets": ["reason", "variant"], "sort": "occurredAt:desc", "create": true}
+        ]
+      },
+      {"id": "sizes", "surface": "admin", "path": "/admin/sizes", "title": "Sizes", "roles": "@MGMT", "header": {"eyebrow": "Catalogue", "subtitle": "The size chart used across every shoe."}, "content": [
+        {"type": "crud", "roles": "@MGMT", "entity": "Size", "columns": ["uk", "eu", "us", "sortOrder"], "sort": "sortOrder:asc", "create": true, "edit": true, "remove": true}
+      ]},
+      {
+        "id": "returns",
+        "surface": "admin",
+        "path": "/admin/returns",
+        "title": "Returns",
+        "header": {"eyebrow": "Orders", "subtitle": "Approve requests, receive parcels and refund or exchange.", "actions": [{"label": "Returned pairs", "page": "return-items", "icon": "PackageOpen"}]},
+        "content": [
+          {
+            "type": "table",
+            "entity": "ReturnRequest",
+            "columns": ["number", "order", "customer", "reason", "resolution", "requestedAt", "refundAmount", "state"],
+            "search": true,
+            "facets": ["reason", "resolution", "customer"],
+            "sort": "requestedAt:desc",
+            "pageSize": 25,
+            "tabs": [
+              {"label": "To approve", "state": ["REQUESTED"]},
+              {"label": "Awaiting parcel", "state": ["APPROVED"]},
+              {"label": "To refund", "state": ["RECEIVED"]},
+              {"label": "Done", "state": ["REFUNDED", "REJECTED"]}
+            ],
+            "rowLink": {"page": "return"},
+            "rowActions": {"transitions": ["approveReturn", "receiveReturn"]},
+            "empty": "No returns in this stage."
+          }
+        ]
+      },
+      {"id": "return", "surface": "admin", "path": "/admin/returns/[id]", "title": "Return {$page.r.number}", "layout": "wide", "load": {"r": {"entity": "ReturnRequest", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "returns", "label": "Returns"}, "eyebrow": "Return {$page.r.number} · order {$page.r.order}", "title": "{$page.r.customer}: {$page.r.reason}", "lead": "Wants a {$page.r.resolution} · requested {relative:$page.r.requestedAt}", "children": [{"el": "status", "value": "$page.r.state", "size": "lg"}]},
+        {"el": "div", "class": "grid gap-6 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "@stack lg:col-span-2", "children": [
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "h2", "class": "@panelTitle", "text": "The request"},
+              {"el": "facts", "record": "$page.r", "fields": [
+                "order",
+                "customer",
+                "reason",
+                "resolution",
+                "unworn",
+                "comments",
+                "postageCents",
+                "refundAmount",
+                "decisionNote"
+              ]}
+            ]},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "items",
+              "title": "Pairs coming back",
+              "columns": ["orderItem", "quantity", "condition", "restocked"],
+              "create": true,
+              "empty": "Log each pair as the parcel is opened."
+            }}
+          ]},
+          {"el": "div", "class": "@stack", "children": [
+            {"el": "block", "block": {
+              "type": "workflowActions",
+              "record": "r",
+              "workflow": "returnRequestFlow",
+              "title": "Next step"
+            }},
+            {"el": "section", "class": "@panel grid gap-2", "children": [
+              {"el": "h2", "class": "@panelTitle", "text": "Postage rule"},
+              {"el": "p", "class": "@muted", "text": "Faulty or not as described: we pay return postage. Doesn't fit or changed mind: enter the postage when refunding and it comes off the refund."},
+              {"el": "p", "class": "@muted", "text": "Unworn pairs that aren't faulty go back into stock when the return is completed."}
+            ]}
+          ]}
+        ]},
+        {"el": "block", "block": {
+          "type": "timeline",
+          "record": "r",
+          "workflow": "returnRequestFlow",
+          "showNotes": true,
+          "title": "History"
+        }}
+      ]},
+      {"id": "return-items", "surface": "admin", "path": "/admin/returns/pairs", "title": "Returned pairs", "header": {"eyebrow": "Orders", "subtitle": "Each pair received back and the condition it arrived in."}, "content": [
+        {"type": "crud", "entity": "ReturnItem", "columns": ["returnRequest", "orderItem", "quantity", "condition", "restocked"], "facets": ["condition", "returnRequest"], "sort": "createdAt:desc", "create": true, "edit": true}
+      ]},
+      {"id": "customers", "surface": "admin", "path": "/admin/customers", "title": "Customers", "roles": "@MGMT", "header": {"eyebrow": "People", "subtitle": "Shoppers with an account, and what they've ordered."}, "content": [
+        {"type": "table", "roles": "@MGMT", "entity": "Customer", "columns": ["name", "email", "phone", "defaultAddress"], "search": true, "sort": "name:asc", "pageSize": 25, "rowLink": {"page": "customer"}, "empty": "No customers yet. They appear here when they sign up."}
+      ]},
+      {"id": "customer", "surface": "admin", "path": "/admin/customers/[id]", "title": "{$page.c.name}", "roles": "@MGMT", "layout": "wide", "load": {"c": {"entity": "Customer", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "roles": "@MGMT", "back": {"to": "customers", "label": "Customers"}, "eyebrow": "Customer", "title": "{$page.c.name}", "lead": "{$page.c.email}"},
+        {"el": "div", "roles": "@MGMT", "class": "grid gap-6 lg:grid-cols-3", "children": [
+          {"el": "block", "block": {
+            "type": "record",
+            "record": "c",
+            "sections": [{"title": "Contact", "icon": "User", "fields": ["name", "email", "phone", "defaultAddress"]}],
+            "edit": true
+          }},
+          {"el": "div", "class": "@stack lg:col-span-2", "children": [
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "c",
+              "include": "orders",
+              "title": "Orders",
+              "columns": ["number", "placedAt", "total", "state"],
+              "rowLink": {"page": "order"},
+              "empty": "No orders yet."
+            }},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "c",
+              "include": "returns",
+              "title": "Returns",
+              "columns": ["number", "reason", "resolution", "state"],
+              "rowLink": {"page": "return"},
+              "empty": "No returns."
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "report-sales", "surface": "admin", "path": "/admin/reports/sales", "title": "Sales and best sellers", "roles": "@MGMT", "layout": "wide", "view": [
+        {"el": "pageHeader", "roles": "@MGMT", "eyebrow": "Reports", "title": "Daily *sales*", "lead": "Orders, revenue and average order value, then the pairs that sell most."},
+        {"el": "div", "roles": "@MGMT", "class": "@grid3 mb-6", "children": [
+          {"el": "block", "block": {
+            "type": "kpi",
+            "title": "Orders, 30 days",
+            "entity": "Order",
+            "metric": "total",
+            "period": "30d",
+            "format": "count",
+            "icon": "ShoppingBag",
+            "compare": true
+          }},
+          {"el": "block", "block": {
+            "type": "kpi",
+            "title": "Revenue, 30 days",
+            "entity": "Order",
+            "metric": "sum.total",
+            "period": "30d",
+            "format": "money",
+            "icon": "Banknote",
+            "compare": true
+          }},
+          {"el": "block", "block": {
+            "type": "kpi",
+            "title": "Average order value",
+            "entity": "Order",
+            "metric": "avg.total",
+            "period": "30d",
+            "format": "money",
+            "icon": "Scale"
+          }}
+        ]},
+        {"el": "div", "roles": "@MGMT", "class": "@grid2 mb-6", "children": [
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "chart", "source": {"entity": "Order", "limit": 100}, "field": "total", "date": "placedAt", "by": "day", "periods": 30, "format": "money", "variant": "column", "title": "Revenue per day", "compare": true}
+          ]},
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "chart", "source": {"entity": "Order", "limit": 100}, "field": "count", "date": "placedAt", "by": "day", "periods": 30, "format": "number", "variant": "line", "title": "Orders per day"}
+          ]}
+        ]},
+        {"el": "div", "roles": "@MGMT", "class": "@grid2", "children": [
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Best-selling lines"},
+            {
+              "el": "dataTable",
+              "source": {"entity": "OrderItem", "sort": "quantity:desc", "limit": 10},
+              "as": "l",
+              "columns": [
+                {"label": "Size and colour", "value": "{$l.variant}"},
+                {"label": "Order", "value": "{$l.order}", "hide": "sm"},
+                {"label": "Pairs", "value": "{$l.quantity}", "align": "end"},
+                {"label": "Each", "value": "{money:$l.unitPrice}", "align": "end"}
+              ],
+              "empty": "No sales yet.",
+              "caption": "Best-selling lines"
+            }
+          ]},
+          {"el": "block", "block": {
+            "type": "chart",
+            "title": "Orders by stage",
+            "entity": "Order",
+            "metric": "by.state",
+            "kind": "bar",
+            "period": "30d"
+          }}
+        ]}
+      ]},
+      {"id": "report-stock", "surface": "admin", "path": "/admin/reports/stock", "title": "Stock health", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Reports", "title": "Stock *health*", "lead": "Sizes at two pairs or fewer come first. Recount anything that looks wrong.", "actions": [{"label": "Stock by size", "to": "stock", "icon": "Boxes"}]},
+        {"el": "div", "class": "@grid3 mb-6", "children": [
+          {"el": "block", "block": {
+            "type": "kpi",
+            "title": "Sizes listed",
+            "entity": "Variant",
+            "metric": "total",
+            "period": "all",
+            "format": "count",
+            "icon": "Boxes"
+          }},
+          {"el": "block", "block": {
+            "type": "kpi",
+            "title": "Pairs on the shelf",
+            "entity": "Variant",
+            "metric": "sum.stock",
+            "period": "all",
+            "format": "count",
+            "icon": "Footprints"
+          }},
+          {"el": "block", "block": {
+            "type": "kpi",
+            "title": "Movements, 30 days",
+            "entity": "StockMovement",
+            "metric": "total",
+            "period": "30d",
+            "format": "count",
+            "icon": "ArrowLeftRight"
+          }}
+        ]},
+        {"el": "div", "class": "@grid2", "children": [
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Lowest counts"},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Variant", "sort": "stock:asc", "limit": 15},
+              "as": "v",
+              "columns": [
+                {"label": "SKU", "value": "{$v.sku}"},
+                {"label": "Shoe", "value": "{$v.product}"},
+                {"label": "Size", "value": "{$v.size} · {$v.colour}", "hide": "sm"},
+                {"label": "Pairs", "value": "{$v.stock}", "align": "end"}
+              ],
+              "to": {"page": "variant", "params": {"id": "$v.id"}},
+              "empty": "No sizes listed yet.",
+              "caption": "Lowest counts"
+            }
+          ]},
+          {"el": "div", "class": "@stack", "children": [
+            {"el": "block", "block": {
+              "type": "chart",
+              "title": "Stock movements by reason",
+              "entity": "StockMovement",
+              "metric": "by.reason",
+              "kind": "bar",
+              "period": "all"
+            }},
+            {"el": "block", "block": {
+              "type": "chart",
+              "title": "Shoes by category",
+              "entity": "Product",
+              "metric": "by.category",
+              "kind": "bar",
+              "period": "all",
+              "roles": "@MGMT"
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "report-returns", "surface": "admin", "path": "/admin/reports/returns", "title": "Returns report", "roles": "@MGMT", "layout": "wide", "view": [
+        {"el": "pageHeader", "roles": "@MGMT", "eyebrow": "Reports", "title": "Returns, *by reason*", "lead": "Compare returns with orders over the same 30 days to see the return rate."},
+        {"el": "div", "roles": "@MGMT", "class": "@grid3 mb-6", "children": [
+          {"el": "block", "block": {
+            "type": "kpi",
+            "title": "Returns, 30 days",
+            "entity": "ReturnRequest",
+            "metric": "total",
+            "period": "30d",
+            "format": "count",
+            "icon": "Undo2",
+            "compare": true
+          }},
+          {"el": "block", "block": {
+            "type": "kpi",
+            "title": "Orders, 30 days",
+            "entity": "Order",
+            "metric": "total",
+            "period": "30d",
+            "format": "count",
+            "icon": "ShoppingBag"
+          }},
+          {"el": "block", "block": {
+            "type": "kpi",
+            "title": "Refunded, all time",
+            "entity": "ReturnRequest",
+            "metric": "sum.refundAmount",
+            "period": "all",
+            "format": "money",
+            "icon": "Banknote"
+          }}
+        ]},
+        {"el": "div", "roles": "@MGMT", "class": "@grid2 mb-6", "children": [
+          {"el": "block", "block": {
+            "type": "chart",
+            "title": "Returns by reason",
+            "entity": "ReturnRequest",
+            "metric": "by.reason",
+            "kind": "donut",
+            "period": "all"
+          }},
+          {"el": "block", "block": {
+            "type": "chart",
+            "title": "Returns by stage",
+            "entity": "ReturnRequest",
+            "metric": "by.state",
+            "kind": "bar",
+            "period": "all"
+          }}
+        ]},
+        {"el": "section", "roles": "@MGMT", "class": "@panel", "children": [
+          {"el": "chart", "source": {"entity": "ReturnRequest", "limit": 100}, "field": "refundAmount", "date": "requestedAt", "by": "week", "periods": 12, "format": "money", "variant": "area", "title": "Refund value per week"}
+        ]}
+      ]},
+      {"id": "inbox", "surface": "admin", "path": "/admin/inbox", "title": "Inbox", "header": {"eyebrow": "Today", "subtitle": "New orders, low-stock alerts and return requests."}, "content": [
+        {"type": "notifications", "limit": 50}
+      ]},
+      {"id": "flows", "surface": "admin", "path": "/admin/how-it-works", "title": "How it works", "roles": "@MGMT", "header": {"eyebrow": "Reports", "subtitle": "Who can move an order or a return, and what happens when they do."}, "content": [
+        {"type": "diagram", "roles": "@MGMT", "workflows": ["orderFlow", "returnRequestFlow"]}
+      ]},
+      {"id": "staff", "surface": "admin", "path": "/admin/staff", "title": "Staff", "roles": "ADMIN", "header": {"eyebrow": "People", "subtitle": "The owner and fulfilment accounts."}, "content": [
+        {"type": "staffUsers", "roles": "ADMIN", "columns": ["name", "email", "role", "status", "joined"], "search": true}
+      ]}
+    ],
+    "labels": {
+      "entities": {"Order": {"name": "Order", "plural": "Orders", "icon": "ShoppingBag"}, "OrderItem": {"name": "Order line", "plural": "Order lines", "icon": "ClipboardList"}, "Product": {"name": "Shoe", "plural": "Shoes", "icon": "Footprints"}, "Variant": {"name": "Size and colour", "plural": "Sizes and colours", "icon": "Boxes"}, "ReturnRequest": {"name": "Return", "plural": "Returns", "icon": "Undo2"}, "ReturnItem": {"name": "Returned pair", "plural": "Returned pairs", "icon": "PackageOpen"}, "StockMovement": {"name": "Stock movement", "plural": "Stock movements", "icon": "ArrowLeftRight"}, "Customer": {"name": "Customer", "plural": "Customers", "icon": "User"}, "Size": {
+        "name": "Size",
+        "plural": "Sizes",
+        "icon": "Ruler"
+      }},
+      "states": {
+        "orderFlow": {"PLACED": {"text": "Placed and paid", "tone": "info", "customerText": "Order received", "icon": "Receipt"}, "PICKING": {"text": "Being picked", "tone": "warning", "customerText": "Being picked", "icon": "ClipboardList"}, "PACKED": {"text": "Packed", "tone": "primary", "customerText": "Packed, ready to post", "icon": "Package"}, "SHIPPED": {"text": "Shipped", "tone": "primary", "customerText": "On its way", "icon": "Truck"}, "DELIVERED": {"text": "Delivered", "tone": "success", "customerText": "Delivered", "icon": "PackageCheck"}, "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "customerText": "Cancelled and refunded",
+          "icon": "CircleX"
+        }},
+        "returnRequestFlow": {
+          "REQUESTED": {"text": "To approve", "tone": "warning", "customerText": "Request sent", "icon": "Inbox"},
+          "APPROVED": {"text": "Awaiting parcel", "tone": "info", "customerText": "Approved, please post it back", "icon": "Mail"},
+          "RECEIVED": {"text": "Parcel received", "tone": "primary", "customerText": "We have your parcel", "icon": "PackageOpen"},
+          "REFUNDED": {"text": "Refunded or exchanged", "tone": "success", "customerText": "Refunded or exchanged", "icon": "BadgeCheck"},
+          "REJECTED": {"text": "Rejected", "tone": "muted", "customerText": "Not accepted", "icon": "CircleX"}
+        }
+      },
+      "enums": {
+        "Product.category": {"TRAINERS": {"text": "Trainers", "icon": "Footprints"}, "BOOTS": {"text": "Boots", "icon": "Mountain"}, "SANDALS": {"text": "Sandals", "icon": "Sun"}, "FORMAL": {"text": "Formal", "icon": "BriefcaseBusiness"}, "KIDS": {"text": "Kids", "icon": "Baby"}},
+        "ReturnRequest.reason": {"DOESN_T_FIT": {"text": "Doesn't fit"}, "FAULTY": {"text": "Faulty"}, "NOT_AS_DESCRIBED": {"text": "Not as described"}, "CHANGED_MIND": {"text": "Changed mind"}},
+        "ReturnRequest.resolution": {"REFUND": {"text": "Refund", "icon": "Banknote"}, "EXCHANGE": {"text": "Exchange", "icon": "Repeat"}},
+        "ReturnItem.condition": {"UNWORN": {"text": "Unworn"}, "DAMAGED": {"text": "Damaged"}, "FAULTY": {"text": "Faulty"}},
+        "StockMovement.reason": {"ORDER_PLACED": {"text": "Order placed"}, "ORDER_CANCELLED": {"text": "Order cancelled"}, "RETURN_RESTOCKED": {"text": "Return restocked"}, "ADJUSTMENT": {"text": "Count adjustment"}, "DELIVERY_IN": {"text": "Delivery in"}}
+      },
+      "bands": {"Variant.stock": [
+        {"lt": 1, "text": "Out of stock", "tone": "danger"},
+        {"lt": 3, "text": "Low stock", "tone": "warning"},
+        {"text": "In stock", "tone": "success"}
+      ]},
+      "fields": {"Product.active": "Visible in shop", "Product.category": "Category", "Product.photo": "Photo", "Variant.stock": "In stock", "Variant.size": "Size", "Variant.sku": "SKU", "Order.number": "Order", "Order.placedAt": "Placed", "Order.total": "Total", "Order.deliveryAddress": "Delivery address", "Order.trackingNumber": "Tracking number", "Order.shippedAt": "Shipped", "Order.deliveredAt": "Delivered", "Order.cancelReason": "Cancelled because", "OrderItem.variant": "Size and colour", "OrderItem.unitPrice": "Unit price", "ReturnRequest.number": "Return", "ReturnRequest.requestedAt": "Requested", "ReturnRequest.unworn": "Unworn confirmed", "ReturnRequest.postageCents": "Return postage", "ReturnRequest.refundAmount": "Refund", "ReturnRequest.decisionNote": "Our note", "ReturnItem.orderItem": "Order line", "ReturnItem.returnRequest": "Return", "StockMovement.delta": "Change (pairs)", "StockMovement.occurredAt": "When", "Customer.defaultAddress": "Default address", "Size.uk": "UK", "Size.eu": "EU", "Size.us": "US", "Size.sortOrder": "Sort order"},
+      "formats": {"Product.photo": {"image": {"size": "sm", "shape": "square"}}, "Order.customer": {"avatar": true}, "ReturnRequest.customer": {"avatar": true}}
+    }
+  }
+}

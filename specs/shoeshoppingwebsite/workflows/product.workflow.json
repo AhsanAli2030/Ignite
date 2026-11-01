@@ -1,0 +1,169 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "stateMachine",
+  "name": "productFlow",
+  "label": "Product listing",
+  "subject": "Product",
+  "initial": "DRAFT",
+  "states": ["DRAFT", "LIVE", "RETIRED"],
+  "transitions": [
+    {
+      "action": "publish",
+      "label": "Put on sale",
+      "from": "DRAFT",
+      "to": "LIVE",
+      "roles": "@STAFF",
+      "pre": {"requireFields": ["photo"], "exists": [
+        {"entity": "ProductSize", "where": {"product": "$row.id"}, "message": "Add at least one size before putting this shoe on sale."}
+      ]},
+      "ui": {"successToast": "On sale in the shop."}
+    },
+    {
+      "action": "retire",
+      "label": "Retire",
+      "from": "LIVE",
+      "to": "RETIRED",
+      "roles": "@STAFF",
+      "pre": {"notExists": [
+        {"entity": "Order", "where": {"product": "$row.id", "state": ["PLACED", "PAID"]}, "message": "Ship or cancel the open orders for this shoe first."}
+      ]},
+      "ui": {"danger": true, "confirm": "Take this shoe off the shop? Past orders keep it.", "successToast": "Retired from the shop."}
+    },
+    {"action": "relist", "label": "Put back on sale", "from": "RETIRED", "to": "LIVE", "roles": "@STAFF", "ui": {"successToast": "Back on sale."}}
+  ],
+  "procedures": [
+    {
+      "name": "recount",
+      "label": "Recount stock",
+      "subject": "Product",
+      "roles": "@STAFF",
+      "steps": [
+        {"each": "$row.sizes", "as": "sz", "do": [{"use": "sizeChanged", "with": {"size": "$sz.id", "product": "$row.id"}}]}
+      ],
+      "returns": {"message": "Stock totals and low-stock flags recounted."}
+    },
+    {
+      "name": "placeOrder",
+      "label": "Place order",
+      "subject": "ProductSize",
+      "roles": "CUSTOMER",
+      "input": {"quantity": {"type": "int", "required": true, "min": 1, "max": 6, "default": 1, "label": "Pairs"}, "deliveryAddress": {"type": "text", "required": true, "max": 500, "label": "Delivery address"}, "customerNote": {
+        "type": "string",
+        "max": 200,
+        "label": "Note for the packer"
+      }},
+      "pre": {"where": [
+        {"test": {"$row.product.state": "LIVE"}, "message": "This shoe isn't on sale right now."},
+        {"test": {"$row.stock": {"gt": 0}}, "message": "That size is sold out. Pick another size."},
+        {"test": {"$input.quantity": {"lte": "$row.stock"}}, "message": "We don't have that many pairs in this size. Try fewer."}
+      ]},
+      "steps": [
+        {"create": "Order", "as": "o", "data": {
+          "customer": "$actor.customer.id",
+          "product": "$row.product",
+          "size": "$row.id",
+          "quantity": "$input.quantity",
+          "unitPriceCents": "$row.product.priceCents",
+          "totalCents": {"mul": ["$row.product.priceCents", "$input.quantity"]},
+          "deliveryAddress": "$input.deliveryAddress",
+          "customerNote": "$input.customerNote",
+          "placedAt": "$now"
+        }}
+      ],
+      "returns": {"id": "$o.id", "message": {"fmt": "Order {$o.number} placed — pay now to secure your pair."}}
+    },
+    {
+      "name": "adjustStock",
+      "label": "Adjust stock",
+      "subject": "ProductSize",
+      "roles": "@STAFF",
+      "input": {"change": {"type": "int", "required": true, "min": -500, "max": 500, "label": "Change in pairs (minus to remove)"}, "reason": {"type": "enumOf", "of": "StockMovement.reason", "required": true, "label": "Reason"}, "note": {
+        "type": "string",
+        "required": true,
+        "max": 200,
+        "label": "What happened?"
+      }},
+      "pre": {"where": [{"test": {"$input.change": {"ne": 0}}, "message": "Enter a change other than zero."}]},
+      "steps": [
+        {"adjust": "ProductSize", "id": "$row.id", "field": "stock", "by": "$input.change", "min": 0, "message": "Stock can't go below zero.", "as": "adj"},
+        {"create": "StockMovement", "data": {
+          "size": "$row.id",
+          "product": "$row.product",
+          "change": "$input.change",
+          "reason": "$input.reason",
+          "balanceAfter": "$adj.after",
+          "note": "$input.note"
+        }},
+        {"use": "sizeChanged", "with": {"size": "$row.id", "product": "$row.product"}}
+      ],
+      "returns": {"message": {"fmt": "{sku} now has {$adj.after} pairs."}}
+    },
+    {
+      "name": "requestRestock",
+      "label": "Request a restock",
+      "subject": "ProductSize",
+      "roles": "@STAFF",
+      "input": {"supplier": {"type": "ref", "entity": "Supplier", "required": true, "label": "Supplier"}, "quantity": {"type": "int", "required": true, "min": 1, "max": 500, "label": "Pairs"}, "unitCostCents": {"type": "money", "required": true, "min": 1, "label": "Cost per pair"}, "expectedOn": {"type": "date", "label": "Expected"}},
+      "steps": [
+        {"create": "Restock", "as": "r", "data": {
+          "size": "$row.id",
+          "supplier": "$input.supplier",
+          "quantity": "$input.quantity",
+          "unitCostCents": "$input.unitCostCents",
+          "expectedOn": "$input.expectedOn"
+        }}
+      ],
+      "returns": {"id": "$r.id", "message": {"fmt": "Restock {$r.number} requested."}}
+    }
+  ],
+  "fragments": {
+    "sizeChanged": {"params": {"size": {}, "product": {}}, "steps": [
+      {"find": "ProductSize", "id": "{@size}", "as": "fsz", "require": true},
+      {"set": {"isLow": {"if": {"$fsz.stock": {"lte": "$fsz.lowAt"}}, "then": true, "else": false}}, "on": "$fsz"},
+      {"aggregate": {
+        "entity": "Product",
+        "id": "{@product}",
+        "set": {"totalStock": {"fn": "sum", "of": "ProductSize.stock", "via": "product"}, "sizeFrom": {"fn": "min", "of": "ProductSize.sizeUk", "via": "product", "where": {"stock": {"gt": 0}}}, "sizeTo": {
+          "fn": "max",
+          "of": "ProductSize.sizeUk",
+          "via": "product",
+          "where": {"stock": {"gt": 0}}
+        }}
+      }}
+    ]},
+    "orderTotals": {"params": {"customer": {}, "product": {}}, "steps": [
+      {"aggregate": {
+        "entity": "Customer",
+        "id": "{@customer}",
+        "set": {"ordersCount": {"fn": "count", "of": "Order", "via": "customer", "where": {"state": ["PAID", "SHIPPED", "DELIVERED"]}}, "lifetimeCents": {
+          "fn": "sum",
+          "of": "Order.totalCents",
+          "via": "customer",
+          "where": {"state": ["PAID", "SHIPPED", "DELIVERED"]}
+        }}
+      }},
+      {"aggregate": {
+        "entity": "Product",
+        "id": "{@product}",
+        "set": {"soldCount": {
+          "fn": "sum",
+          "of": "Order.quantity",
+          "via": "product",
+          "where": {"state": ["PAID", "SHIPPED", "DELIVERED"]}
+        }}
+      }}
+    ]},
+    "reviewTotals": {"params": {"product": {}}, "steps": [
+      {"aggregate": {
+        "entity": "Product",
+        "id": "{@product}",
+        "set": {"ratingAvg": {"fn": "avg", "of": "Review.rating", "via": "product", "where": {"state": ["PUBLISHED"]}, "scale": 10}, "reviewCount": {
+          "fn": "count",
+          "of": "Review",
+          "via": "product",
+          "where": {"state": ["PUBLISHED"]}
+        }}
+      }}
+    ]}
+  }
+}

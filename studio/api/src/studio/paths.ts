@@ -21,12 +21,16 @@ export const GEN = path.join(REPO, 'gen-projects');
 export const BUILDER_DIR = path.join(REPO, 'studio', 'builder');
 export const BUILDER_ENTRY = path.join(BUILDER_DIR, 'src', 'builder.ts');
 export const INTERVIEWER_ENTRY = path.join(BUILDER_DIR, 'src', 'interviewer.ts');
+export const SNAP_ENTRY = path.join(BUILDER_DIR, 'src', 'snap.ts');
+export const SPEC_ENTRY = path.join(BUILDER_DIR, 'src', 'spec-run.ts');
+export const NAMER_ENTRY = path.join(BUILDER_DIR, 'src', 'namer.ts');
 export const CRAWL = path.join(REPO, 'tools', 'modctl', 'test', 'app', 'crawl.ts');
 /** Runtime state that is not source: job folders (brief, feedback, logs) and preview logs/pids. */
 export const DATA = path.join(REPO, 'studio-data');
 
 export const jobDir = (id: string) => ensure(path.join(DATA, 'jobs', id));
 export const previewDir = () => ensure(path.join(DATA, 'previews'));
+export const thumbsDir = () => ensure(path.join(DATA, 'thumbs'));
 export const shotsDir = (slug: string, mode: 'desktop' | 'mobile' | 'dark') =>
   path.join(REPO, 'tools', 'modctl', 'test', 'app', '.out', slug, mode === 'desktop' ? 'shots' : `shots-${mode}`);
 

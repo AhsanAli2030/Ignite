@@ -12,7 +12,11 @@ import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 
 export type Verdict = { ok: true } | { ok: false; reason: string };
-export type GuardContext = { root: string; slug: string };
+/**
+ * `frozen`: the Spec stage's data model, workflows and seed were approved, so this build writes only the
+ * manifest (its frontend and the entities' presentation keys); the workflow and seed files are locked.
+ */
+export type GuardContext = { root: string; slug: string; frozen?: boolean; mode?: string };
 
 const allow: Verdict = { ok: true };
 const deny = (reason: string): Verdict => ({ ok: false, reason });
@@ -51,6 +55,8 @@ export function checkSearchScope(ctx: GuardContext, p: string): Verdict {
   if (!v.ok) return v;
   const real = resolveReal(ctx.root, p);
   const gen = path.join(realpathSync(ctx.root), 'gen-projects');
+  const specs = path.join(realpathSync(ctx.root), 'specs');
+  if (real === specs || real === gen) return deny(`Search inside specs/${ctx.slug}/ only: other apps are not references.`);
   if (inside(real, gen) && !real.split(path.sep).includes('src')) {
     return deny('Search a generated project only inside its source: gen-projects/<app>/web/src or gen-projects/<app>/api/src.');
   }
@@ -63,6 +69,9 @@ export function checkWritePath(ctx: GuardContext, p: unknown): Verdict {
   if (!inside(real, specDir(ctx))) return deny(`You may only write inside specs/${ctx.slug}/. "${p}" is outside it.`);
   if (ENV_FILE.test(real)) return deny('Environment files are off limits.');
   const rel = path.relative(specDir(ctx), real).split(path.sep).join('/');
+  if (ctx.frozen && /^(workflows|seed)\//.test(rel)) {
+    return deny(`${rel} was approved in the Spec stage and is fixed. Write only ${ctx.slug}.manifest.json: the frontend and the entities' ui/api/detail keys.`);
+  }
   const input = rel === `${ctx.slug}.manifest.json` || /^workflows\/[a-z0-9][a-z0-9-]*\.workflow\.json$/.test(rel) || /^seed\/(users|catalog|scenarios)\.json$/.test(rel);
   if (!input) {
     return deny(`Write only the generator inputs: ${ctx.slug}.manifest.json, workflows/<name>.workflow.json and seed/{users,catalog,scenarios}.json. "${rel}" is not one of them — no docs or other files.`);
@@ -79,6 +88,13 @@ export function checkReadPath(ctx: GuardContext, p: unknown, { optional = false 
   if (ENV_FILE.test(real)) return deny('Environment files (.env) are off limits.');
   if (!READ_ROOTS.some((r) => inside(real, path.join(root, r)))) {
     return deny(`Reading is limited to ${READ_ROOTS.map((r) => `${r}/`).join(', ')}.`);
+  }
+  // Each app is designed from its own brief: other apps' specs and generated code are not references.
+  for (const shared of ['specs', 'gen-projects']) {
+    const dir = path.join(root, shared);
+    if (inside(real, dir) && real !== dir && !inside(real, path.join(dir, ctx.slug))) {
+      return deny(`Other apps' ${shared}/ folders are off limits: design ${ctx.slug} from its own brief, not from another app.`);
+    }
   }
   return allow;
 }
@@ -102,9 +118,12 @@ function words(segment: string): string[] | null {
   return consumed.replace(/\s/g, '') === segment.replace(/\s/g, '') ? out : null;
 }
 
-function checkGenerator(argv: string[], slug: string): Verdict | null {
+function checkGenerator(argv: string[], slug: string, change = false): Verdict | null {
   if (argv[0] !== 'bun' || argv[1] !== 'run' || !/^app:/.test(argv[2] ?? '')) return null;
   const [, , cmd, name, ...flags] = argv;
+  // a change to the running app regenerates it in place: no new project, no reseeding
+  if (change && cmd === 'app:create') return deny(`A change regenerates the running app: use \`bun run app:gen ${slug}\`.`);
+  if (change && flags.includes('--seed')) return deny(`A change keeps the app's data: run \`bun run app:gen ${slug}\` without --seed.`);
   const allowed: Record<string, string[]> = { 'app:fmt': ['--check'], 'app:check': [], 'app:create': ['--replace'], 'app:gen': ['--seed'] };
   if (!(cmd in allowed)) return deny(`Only app:fmt, app:check, app:create and app:gen are available (not ${cmd}).`);
   if (name !== slug) return deny(`Run the generator for your app only: \`bun run ${cmd} ${slug}\`.`);
@@ -167,7 +186,7 @@ export function checkBash(ctx: GuardContext, command: unknown): Verdict {
     const argv = words(segments[i]);
     if (!argv || !argv.length) return deny('That command is too clever to check; keep it to plain words and quotes.');
     if (i === 0) {
-      const gen = checkGenerator(argv, ctx.slug);
+      const gen = checkGenerator(argv, ctx.slug, ctx.mode === 'change');
       if (gen) { if (!gen.ok) return gen; continue; }
     } else if (argv[0] === 'bun') {
       return deny('The generator can only start a pipeline, not follow a pipe.');
@@ -193,10 +212,10 @@ export function checkTool(ctx: GuardContext, name: string, input: Record<string,
     case 'Read':
       return checkReadPath(ctx, input.file_path);
     case 'Glob':
-      return checkSearchScope(ctx, typeof input.path === 'string' && input.path ? input.path : 'specs');
+      return checkSearchScope(ctx, typeof input.path === 'string' && input.path ? input.path : `specs/${ctx.slug}`);
     case 'Grep': {
       if (typeof input.glob === 'string' && /\.env/.test(input.glob)) return deny('Environment files (.env) are off limits.');
-      return checkSearchScope(ctx, typeof input.path === 'string' && input.path ? input.path : 'specs');
+      return checkSearchScope(ctx, typeof input.path === 'string' && input.path ? input.path : `specs/${ctx.slug}`);
     }
     case 'Bash':
       return checkBash(ctx, input.command);

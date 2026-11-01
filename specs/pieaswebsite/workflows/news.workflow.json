@@ -1,0 +1,15 @@
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "stateMachine", "name": "newsFlow", "label": "News item", "subject": "NewsItem", "initial": "DRAFT", "states": ["DRAFT", "PUBLISHED", "ARCHIVED"], "final": ["ARCHIVED"], "transitions": [
+  {"action": "publish", "label": "Publish", "from": "DRAFT", "to": "PUBLISHED", "roles": "ADMIN", "effects": [{"set": {"publishedOn": "$now"}}], "ui": {
+    "confirm": "Publish “{title}” on the website today?",
+    "successToast": "Published on the website."
+  }},
+  {"action": "unpublish", "label": "Unpublish", "from": "PUBLISHED", "to": "DRAFT", "roles": "ADMIN", "ui": {
+    "confirm": "Take “{title}” off the website?",
+    "successToast": "Back to drafts."
+  }},
+  {"action": "archive", "label": "Archive", "from": "PUBLISHED", "to": "ARCHIVED", "roles": "ADMIN", "ui": {
+    "danger": true,
+    "confirm": "Archive “{title}”? Archived items leave the website for good.",
+    "successToast": "Archived."
+  }}
+]}

@@ -1,5 +1,7 @@
-import { Body, Controller, Get, HttpCode, HttpException, HttpStatus, Param, Patch, Post, Query, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpException, HttpStatus, Logger, NotFoundException, Param, Patch, Post, Query, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { createReadStream, existsSync } from 'node:fs';
+import type { Project as ProjectRow } from '../prisma/client';
 import { CurrentUser, type AuthUser } from '../common/decorators/current-user.decorator';
 import { InterviewError, InterviewService } from './interview.service';
 import { claudeProblem } from './paths';
@@ -8,16 +10,20 @@ import { PreviewService } from './preview.service';
 import { FIRST_QUESTION, ProjectsService } from './projects.service';
 import { SpecService } from './spec.service';
 import { openSse } from './sse';
+import { UsageService } from './usage.service';
 
 /** /apis/v1/studio/projects — projects, the interview, briefs, builds, spec and preview of each. */
 @Controller('studio/projects')
 export class ProjectsController {
+  private readonly log = new Logger('Projects');
+
   constructor(
     private readonly projects: ProjectsService,
     private readonly interview: InterviewService,
     private readonly jobs: JobsService,
     private readonly spec: SpecService,
     private readonly preview: PreviewService,
+    private readonly usage: UsageService,
   ) {}
 
   @Get()
@@ -25,25 +31,39 @@ export class ProjectsController {
     return this.projects.list(user);
   }
 
-  /** One line in, a project out — with the interview's first question already asked. */
+  /**
+   * One line in, a project out. It returns at once with `thinking: true`; the interview's opening
+   * question is written in the background, and the interview page waits for it.
+   */
   @Post()
   async create(@CurrentUser() user: AuthUser, @Body() body: Record<string, unknown>) {
-    const p = await this.projects.create(user, typeof body?.line === 'string' ? body.line : '');
-    let asked = false;
-    if (this.interview.ready()) {
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 90_000);
-      try {
-        await this.interview.turn(p, () => undefined, ctrl.signal);
-        asked = true;
-      } catch {
-        /* fall back to the fixed first question */
-      } finally {
-        clearTimeout(timer);
-      }
-    }
-    if (!asked) await this.projects.addMessage(p.id, { role: 'STUDIO', ...FIRST_QUESTION });
+    const p = await this.projects.create(user, typeof body?.line === 'string' ? body.line : '', body?.depth);
+    this.projects.thinking.add(p.slug);
+    void this.openInterview(p);
     return this.projects.get(user, p.slug);
+  }
+
+  /** Asks the opening question with Claude, or the fixed one when Claude can't answer in time. */
+  private async openInterview(p: ProjectRow) {
+    try {
+      if (this.interview.ready()) {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 90_000);
+        try {
+          await this.interview.turn(p, () => undefined, ctrl.signal);
+          return;
+        } catch {
+          /* fall back to the fixed first question */
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+      await this.projects.addMessage(p.id, { role: 'STUDIO', ...FIRST_QUESTION });
+    } catch (e) {
+      this.log.warn(`could not open the interview for ${p.slug}: ${(e as Error).message}`);
+    } finally {
+      this.projects.thinking.delete(p.slug);
+    }
   }
 
   @Get(':slug')
@@ -68,7 +88,7 @@ export class ProjectsController {
     const text = typeof body?.text === 'string' ? body.text.trim() : '';
     if (!text) throw new HttpException('Write an answer first', HttpStatus.BAD_REQUEST);
     if (!this.interview.ready()) throw new HttpException(claudeProblem() ?? 'Claude isn’t available', HttpStatus.SERVICE_UNAVAILABLE);
-    await this.projects.addMessage(p.id, { role: 'PERSON', text: text.slice(0, 8000) });
+    await this.projects.answer(p.id, text.slice(0, 8000));
     const sse = openSse(res);
     const ctrl = new AbortController();
     sse.onClose(() => ctrl.abort());
@@ -111,6 +131,73 @@ export class ProjectsController {
   @Get(':slug/spec/file')
   specFile(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Query('path') file?: string) {
     return this.spec.file(user, slug, file);
+  }
+
+  /** What the AI spent on the project, from the interview on: tokens and API-equivalent cost per call. */
+  @Get(':slug/usage')
+  async usageOf(@CurrentUser() user: AuthUser, @Param('slug') slug: string) {
+    const p = await this.projects.find(user, slug);
+    return this.usage.forProject(p.id);
+  }
+
+  /** The data model, workflows and demo-data summary on disk (the Spec page when nothing is streaming). */
+  @Get(':slug/spec/model')
+  specModel(@CurrentUser() user: AuthUser, @Param('slug') slug: string) {
+    return this.spec.model(user, slug);
+  }
+
+  /** "Try another look": a Spec job that designs a new look for the app, the data model untouched. */
+  @Post(':slug/spec/look')
+  tryLook(@CurrentUser() user: AuthUser, @Param('slug') slug: string) {
+    return this.jobs.tryLook(user, slug);
+  }
+
+  /** A change to the spec, in the person's words: runs a Spec job that edits and re-checks it. */
+  @Post(':slug/spec/edit')
+  editSpec(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Body() body: Record<string, unknown>) {
+    return this.jobs.editSpec(user, slug, typeof body?.prompt === 'string' ? body.prompt : '');
+  }
+
+  /** A change to the running app, in the person's words (the Preview's side panel). */
+  @Post(':slug/changes')
+  requestChange(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Body() body: Record<string, unknown>) {
+    return this.jobs.requestChange(user, slug, typeof body?.prompt === 'string' ? body.prompt : '');
+  }
+
+  /** Undoes a change: the app goes back to how it was before it. */
+  @Post(':slug/changes/:job/undo')
+  undoChange(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Param('job') job: string) {
+    return this.jobs.undoChange(user, slug, job);
+  }
+
+  /** Approves the latest (passed) spec and queues the Build from it. */
+  @Post(':slug/spec/approve')
+  approveSpec(@CurrentUser() user: AuthUser, @Param('slug') slug: string) {
+    return this.jobs.approveSpec(user, slug);
+  }
+
+  /** The app's screenshot for the project list (Studio's own, else the build crawl's). */
+  @Get(':slug/thumb')
+  async thumb(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Res() res: Response) {
+    const p = await this.projects.find(user, slug);
+    const t = this.preview.thumb(p.slug);
+    if (!t) throw new NotFoundException('No screenshot yet');
+    // The URL carries the file's version, so a browser may keep it.
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Cache-Control', 'private, max-age=86400');
+    createReadStream(t.file).pipe(res);
+  }
+
+  /** A picture from a build's tour of the running app (one page). */
+  @Get(':slug/shots/:page')
+  async shot(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Param('page') page: string, @Res() res: Response) {
+    const p = await this.projects.find(user, slug);
+    if (!/^[A-Za-z0-9_-]+$/.test(page)) throw new NotFoundException('No such picture');
+    const file = this.preview.shotFile(p.slug, page);
+    if (!existsSync(file)) throw new NotFoundException('No such picture');
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Cache-Control', 'private, max-age=86400');
+    createReadStream(file).pipe(res);
   }
 
   /** Restarts the last passed build's app if it was stopped. */

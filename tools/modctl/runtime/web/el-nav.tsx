@@ -78,16 +78,17 @@ function Brand({ el, parts, href, label }: { el: string; parts: Parts; href: str
   const Mark = b.logoIcon ? ICONS[b.logoIcon] : undefined;
   return (
     <span className="flex min-w-0 items-center gap-3">
-      <Link href={href} aria-label={t('el.nav.home', { brand: b.name })} {...part(el, 'brand', parts, cn('flex shrink-0 items-center gap-2.5 rounded-md text-foreground', RING))}>
+      {/* on a phone a long name gives way (an ellipsis) instead of running under the actions beside it */}
+      <Link href={href} aria-label={t('el.nav.home', { brand: b.name })} {...part(el, 'brand', parts, cn('flex min-w-0 items-center gap-2.5 rounded-md text-foreground', RING))}>
         {b.logoUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={imageUrl(b.logoUrl, 96)} alt="" {...part(el, 'mark', parts, 'size-8 rounded-lg object-contain')} />
+          <img src={imageUrl(b.logoUrl, 96)} alt="" {...part(el, 'mark', parts, 'size-8 shrink-0 rounded-lg object-contain')} />
         ) : Mark ? (
-          <span {...part(el, 'mark', parts, 'flex size-8 items-center justify-center rounded-[10px] bg-primary text-primary-foreground')}>
+          <span {...part(el, 'mark', parts, 'flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-primary text-primary-foreground')}>
             <Mark className="size-[18px]" aria-hidden />
           </span>
         ) : null}
-        <span {...part(el, 'wordmark', parts, 'ds-display text-lg font-semibold leading-none tracking-tight')}>{b.name}</span>
+        <span {...part(el, 'wordmark', parts, 'ds-display min-w-0 truncate py-0.5 text-lg font-semibold leading-none tracking-tight')}>{b.name}</span>
       </Link>
       {label ? (
         <span {...part(el, 'label', parts, 'hidden truncate border-s border-border ps-3 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground sm:inline')}>{label}</span>
@@ -257,8 +258,8 @@ function Tabs({ menu, parts }: { menu: string; parts: Parts }) {
 
 const ACTION: Record<string, string> = {
   link: 'hidden rounded-full px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground aria-[current=page]:text-foreground sm:inline-flex',
-  primary: 'ds-shape inline-flex h-10 items-center gap-2 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90',
-  outline: 'ds-shape inline-flex h-10 items-center gap-2 rounded-full border border-border bg-background px-4 text-sm font-semibold text-foreground transition hover:bg-muted',
+  primary: 'ds-shape inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90',
+  outline: 'ds-shape inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border border-border bg-background px-4 text-sm font-semibold text-foreground transition hover:bg-muted',
 };
 
 function Drawer({
@@ -430,6 +431,9 @@ export function ElSiteHeader({
       ))}
     </nav>
   ) : null;
+  // on a phone the drawer holds the secondary actions and the theme switch, so the bar keeps room for the
+  // brand: only a primary action, the bell and the account stay in it
+  const roomy = hasDrawer ? 'max-sm:hidden' : undefined;
   const right = (
     <div {...part('siteHeader', 'actions', parts, 'flex items-center justify-end gap-1.5 sm:gap-2')}>
       {visibleActions.map((a) => (
@@ -438,7 +442,7 @@ export function ElSiteHeader({
           href={href(a.to)}
           aria-current={active(a.to, a.exact) ? 'page' : undefined}
           {...(a.variant === 'primary' || a.variant === 'outline' ? { 'data-slot': 'button' } : {})}
-          {...part('siteHeader', 'action', parts, cn(ACTION[a.variant ?? 'link'] ?? ACTION.link, RING))}
+          {...part('siteHeader', 'action', parts, cn(ACTION[a.variant ?? 'link'] ?? ACTION.link, a.variant === 'outline' && roomy, RING))}
         >
           {a.icon ? <a.icon aria-hidden className="size-4" /> : null}
           {a.label}
@@ -446,7 +450,7 @@ export function ElSiteHeader({
       ))}
       {children}
       {bell && SPEC.navbar.notifications ? <NotificationBell page={SPEC.navbar.notifications.page} /> : null}
-      {theme === 'bar' ? <ThemeSwitch el="siteHeader" parts={parts} /> : null}
+      {theme === 'bar' ? <span className={cn('contents', roomy)}><ThemeSwitch el="siteHeader" parts={parts} /></span> : null}
       {account ? <Account parts={parts} look={account} theme={theme === 'menu'} /> : null}
     </div>
   );

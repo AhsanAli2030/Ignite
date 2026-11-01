@@ -3,3 +3,7 @@ export * from './coverage';
 export * from './lint';
 export * from './events';
 export * from './patch';
+export * from './spec-graph';
+export * from './contract';
+export * from './page-sketch';
+export * from './design-tokens';

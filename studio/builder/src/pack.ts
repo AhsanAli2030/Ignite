@@ -9,6 +9,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { WIDGETS } from '../../../tools/modctl/src/app/views/widgets.ts';
 import { supportedFonts } from './fonts.ts';
 
 const read = (root: string, rel: string) => {
@@ -20,6 +21,22 @@ const json = (root: string, rel: string): any => {
 };
 const block = (title: string, body: string, lang = '') => `### ${title}\n\`\`\`${lang}\n${body.trim()}\n\`\`\``;
 const pretty = (v: unknown) => JSON.stringify(v, null, 1);
+
+/** Markup with its look taken out — every class, style and `@name` — so an example teaches structure, never a design. */
+function structural(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(structural);
+  if (v && typeof v === 'object') {
+    return Object.fromEntries(Object.entries(v).filter(([k]) => !['class', 'className', 'style', 'styles', 'variant', 'tone'].includes(k)).map(([k, x]) => [k, structural(x)]));
+  }
+  return v;
+}
+
+/** FORMAT.md with the colours and fonts of its examples masked: they were real apps' designs. */
+function maskDesign(text: string): string {
+  return text
+    .replace(/#[0-9A-Fa-f]{6}\b|#[0-9A-Fa-f]{3}\b/g, '#RRGGBB')
+    .replace(/("(?:heading|body|font)"\s*:\s*)"[a-z0-9-]+"/g, '$1"<font key>"');
+}
 
 /** Arrays cut to their first `n` items, recursively; objects kept whole. */
 function head(v: unknown, n: number): unknown {
@@ -45,11 +62,11 @@ function tidemark(root: string): string {
     block('manifest → app', pretty(m.app), 'json'),
     block('manifest → backend.roles / groups / scopes / settings', pretty({ roles: m.backend?.roles, groups: m.backend?.groups, scopes: m.backend?.scopes, settings: m.backend?.settings }), 'json'),
     block('manifest → backend.entities[WorkItem] (one entity, every field kind)', pretty(entity), 'json'),
-    block('manifest → frontend.theme / brand / design', pretty({ theme: m.frontend?.theme, brand: m.frontend?.brand, design: m.frontend?.design }), 'json'),
-    block('manifest → frontend.auth / surfaces / navbar / menus', pretty({ auth: m.frontend?.auth, surfaces: m.frontend?.surfaces, navbar: m.frontend?.navbar, menus: m.frontend?.menus }), 'json'),
-    block('manifest → frontend.pages[home] (a dashboard view)', pretty(pick('home')), 'json'),
-    block('manifest → frontend.pages[items] (a list page)', pretty(pick('items')), 'json'),
-    block('manifest → frontend.pages[item] (a record page)', pretty(pick('item')), 'json'),
+    // no theme, brand or design block: the look of every app is its own
+    block('manifest → frontend.auth / surfaces / navbar / menus (structure only)', pretty(structural({ auth: { ...m.frontend?.auth, demoAccounts: undefined }, surfaces: m.frontend?.surfaces, navbar: m.frontend?.navbar, menus: m.frontend?.menus })), 'json'),
+    block('manifest → frontend.pages[home] (a dashboard view — structure only, classes removed)', pretty(structural(pick('home'))), 'json'),
+    block('manifest → frontend.pages[items] (a list page — structure only)', pretty(structural(pick('items'))), 'json'),
+    block('manifest → frontend.pages[item] (a record page — structure only)', pretty(structural(pick('item'))), 'json'),
     block('workflows/work-item.workflow.json (lifecycle + procedures)', read(root, 'specs/tidemark/workflows/work-item.workflow.json'), 'json'),
     block('workflows/registration.workflow.json (sign-up)', read(root, 'specs/tidemark/workflows/registration.workflow.json'), 'json'),
     block('seed/users.json', read(root, 'specs/tidemark/seed/users.json'), 'json'),
@@ -62,15 +79,88 @@ function tidemark(root: string): string {
 export function referencePack(root: string): { text: string; tokens: number } {
   const text = [
     '# Reference pack — everything you need is here. Do not read these files again.',
-    '## docs/app-spec/FORMAT.md (the spec format: the contract)',
-    read(root, 'docs/app-spec/FORMAT.md'),
+    '## docs/app-spec/FORMAT.md (the spec format: the contract — example colours and fonts are masked: never borrow a design)',
+    maskDesign(read(root, 'docs/app-spec/FORMAT.md')),
     `## Supported font keys for design.typography (heading/body): ${supportedFonts(root).join(', ')}`,
     '## docs/app-spec/ELEMENTS.md (the kit elements for pages and their props)',
     read(root, 'docs/app-spec/ELEMENTS.md'),
     '## A complete small example: specs/booking',
     booking(root),
-    '## Golden example excerpts: specs/tidemark (a full, passing app — copy its shape and standard, never its content)',
+    '## Golden example excerpts: specs/tidemark (a full, passing app — its structure and standard only; its look is deliberately left out)',
     tidemark(root),
   ].join('\n\n');
   return { text, tokens: Math.round(text.length / 4) };
 }
+
+/** FORMAT.md from `## <from>.` up to (not including) `## <to>.` */
+function formatPart(root: string, from: number, to: number): string {
+  const text = read(root, 'docs/app-spec/FORMAT.md');
+  const start = text.search(new RegExp(`^## ${from}\\. `, 'm'));
+  const end = text.search(new RegExp(`^## ${to}\\. `, 'm'));
+  return start < 0 ? '' : text.slice(start, end > start ? end : undefined).trim();
+}
+
+/** The Spec stage's schema agent: the data model part of the format, and data-only examples. */
+export function dataPack(root: string): string {
+  const m = json(root, 'specs/tidemark/tidemark.manifest.json');
+  const booking = json(root, 'specs/booking/booking.manifest.json');
+  return [
+    '# Reference: the data model (FORMAT.md §1–3) — everything you need is here',
+    formatPart(root, 1, 4),
+    '## Example: specs/booking backend',
+    block('booking → backend', pretty(booking?.backend), 'json'),
+    '## Example: one rich entity from specs/tidemark (data keys only matter now)',
+    block('tidemark → backend.roles / scopes', pretty({ roles: m?.backend?.roles, scopes: m?.backend?.scopes }), 'json'),
+    block('tidemark → backend.entities[WorkItem]', pretty((m?.backend?.entities ?? []).find((e: { model: string }) => e.model === 'WorkItem')), 'json'),
+  ].join('\n\n');
+}
+
+/** The Spec stage's workflows agent: the workflow, step and expression parts of the format. */
+export function workflowPack(root: string): string {
+  return [
+    '# Reference: workflows, steps and expressions (FORMAT.md §5–8) — everything you need is here',
+    formatPart(root, 5, 9),
+    '## Example: specs/booking workflows',
+    booking(root).split('\n\n').filter((b) => b.includes('workflows/')).join('\n\n'),
+    '## Example: specs/tidemark workflows',
+    block('workflows/work-item.workflow.json (lifecycle + procedures)', read(root, 'specs/tidemark/workflows/work-item.workflow.json'), 'json'),
+    block('workflows/registration.workflow.json (sign-up)', read(root, 'specs/tidemark/workflows/registration.workflow.json'), 'json'),
+  ].join('\n\n');
+}
+
+/** FORMAT.md from `### <n> ` up to (not including) the next `### ` or `## ` heading. */
+function formatSection(root: string, n: string): string {
+  const text = read(root, 'docs/app-spec/FORMAT.md');
+  const start = text.search(new RegExp(`^### ${n.replace('.', '\\.')} `, 'm'));
+  if (start < 0) return '';
+  const rest = text.slice(start + 4);
+  const end = rest.search(/^#{2,3} /m);
+  return text.slice(start, end < 0 ? undefined : start + 4 + end).trim();
+}
+
+/**
+ * The Spec stage's look agent: the frontend's shape, the design part of the format (example looks masked:
+ * never borrow one), how kit elements take the look, every element's variants and parts, and the fonts.
+ */
+export function designPack(root: string): string {
+  const elements = read(root, 'docs/app-spec/ELEMENTS.md');
+  const at = elements.indexOf('## Restyling');
+  const restyle = at < 0 ? '' : elements.slice(at, elements.indexOf('\n## ', at + 3)).trim();
+  const kit = Object.entries(WIDGETS)
+    .map(([el, w]) => {
+      const v = (w as { variants?: readonly string[] }).variants ?? [];
+      const p = (w as { parts?: readonly string[] }).parts ?? [];
+      return `- \`${el}\` — variants: ${v.length ? v.join(' | ') : '(none)'}; parts: ${p.join(', ')}`;
+    })
+    .join('\n');
+  return [
+    '# Reference: the look (FORMAT.md §4 and §4.7) — everything you need is here',
+    maskDesign(formatPart(root, 4, 5).split(/^### 4\.1 /m)[0].trim()),
+    maskDesign(formatSection(root, '4.7')),
+    restyle,
+    '## Kit elements: their variants and parts (the keys of design.elements presets)',
+    kit,
+    `## Fonts: the keys design.typography and theme.font take\n${supportedFonts(root).join(', ')}`,
+  ].join('\n\n');
+}
+

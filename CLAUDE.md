@@ -12,7 +12,7 @@
 
 - **A spec in, an app out.** A complete app (DB + API + web + demo data) is generated from
   `specs/<app>/<app>.manifest.json` plus `specs/<app>/workflows/*.workflow.json`:
-  `bun run app:check|app:create|app:gen|app:test <app>`.
+  `bun run app:check|app:create|app:gen|app:test <app>` (`app:data <app>`: the data part only — schema in the DB, demo data loaded, no web).
 - **Docs.** The format reference is `docs/app-spec/FORMAT.md`; how the generator works and every template
   it reuses is `docs/app-spec/GENERATOR.md`; the UI's words (`frontend.text` keys) are `docs/app-spec/TEXT.md`;
   a step-by-step walkthrough of one app from spec to running code is `docs/app-spec/PROCESS.md`.

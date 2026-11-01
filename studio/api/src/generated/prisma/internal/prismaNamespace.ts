@@ -400,6 +400,7 @@ export const ModelName = {
   User: 'User',
   RefreshToken: 'RefreshToken',
   Project: 'Project',
+  UsageEntry: 'UsageEntry',
   Message: 'Message',
   Brief: 'Brief',
   BuildJob: 'BuildJob',
@@ -421,7 +422,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "user" | "refreshToken" | "project" | "message" | "brief" | "buildJob" | "jobEvent" | "artifact" | "studioSetting"
+    modelProps: "user" | "refreshToken" | "project" | "usageEntry" | "message" | "brief" | "buildJob" | "jobEvent" | "artifact" | "studioSetting"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -620,6 +621,72 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         count: {
           args: Prisma.ProjectCountArgs<ExtArgs>
           result: runtime.Types.Utils.Optional<Prisma.ProjectCountAggregateOutputType> | number
+        }
+      }
+    }
+    UsageEntry: {
+      payload: Prisma.$UsageEntryPayload<ExtArgs>
+      fields: Prisma.UsageEntryFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.UsageEntryFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$UsageEntryPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.UsageEntryFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$UsageEntryPayload>
+        }
+        findFirst: {
+          args: Prisma.UsageEntryFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$UsageEntryPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.UsageEntryFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$UsageEntryPayload>
+        }
+        findMany: {
+          args: Prisma.UsageEntryFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$UsageEntryPayload>[]
+        }
+        create: {
+          args: Prisma.UsageEntryCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$UsageEntryPayload>
+        }
+        createMany: {
+          args: Prisma.UsageEntryCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        delete: {
+          args: Prisma.UsageEntryDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$UsageEntryPayload>
+        }
+        update: {
+          args: Prisma.UsageEntryUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$UsageEntryPayload>
+        }
+        deleteMany: {
+          args: Prisma.UsageEntryDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.UsageEntryUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        upsert: {
+          args: Prisma.UsageEntryUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$UsageEntryPayload>
+        }
+        aggregate: {
+          args: Prisma.UsageEntryAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateUsageEntry>
+        }
+        groupBy: {
+          args: Prisma.UsageEntryGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.UsageEntryGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.UsageEntryCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.UsageEntryCountAggregateOutputType> | number
         }
       }
     }
@@ -1100,6 +1167,26 @@ export const ProjectScalarFieldEnum = {
 export type ProjectScalarFieldEnum = (typeof ProjectScalarFieldEnum)[keyof typeof ProjectScalarFieldEnum]
 
 
+export const UsageEntryScalarFieldEnum = {
+  id: 'id',
+  projectId: 'projectId',
+  stage: 'stage',
+  jobId: 'jobId',
+  label: 'label',
+  model: 'model',
+  turns: 'turns',
+  inputTokens: 'inputTokens',
+  outputTokens: 'outputTokens',
+  cacheReadTokens: 'cacheReadTokens',
+  cacheWriteTokens: 'cacheWriteTokens',
+  costUsd: 'costUsd',
+  tokensKnown: 'tokensKnown',
+  createdAt: 'createdAt'
+} as const
+
+export type UsageEntryScalarFieldEnum = (typeof UsageEntryScalarFieldEnum)[keyof typeof UsageEntryScalarFieldEnum]
+
+
 export const MessageScalarFieldEnum = {
   id: 'id',
   projectId: 'projectId',
@@ -1131,6 +1218,13 @@ export const BuildJobScalarFieldEnum = {
   number: 'number',
   projectId: 'projectId',
   briefVersion: 'briefVersion',
+  kind: 'kind',
+  prompt: 'prompt',
+  approvedAt: 'approvedAt',
+  ref: 'ref',
+  reply: 'reply',
+  needsSpec: 'needsSpec',
+  unchanged: 'unchanged',
   billing: 'billing',
   status: 'status',
   phase: 'phase',
@@ -1251,6 +1345,17 @@ export const ProjectOrderByRelevanceFieldEnum = {
 export type ProjectOrderByRelevanceFieldEnum = (typeof ProjectOrderByRelevanceFieldEnum)[keyof typeof ProjectOrderByRelevanceFieldEnum]
 
 
+export const UsageEntryOrderByRelevanceFieldEnum = {
+  id: 'id',
+  projectId: 'projectId',
+  jobId: 'jobId',
+  label: 'label',
+  model: 'model'
+} as const
+
+export type UsageEntryOrderByRelevanceFieldEnum = (typeof UsageEntryOrderByRelevanceFieldEnum)[keyof typeof UsageEntryOrderByRelevanceFieldEnum]
+
+
 export const JsonNullValueFilter = {
   DbNull: DbNull,
   JsonNull: JsonNull,
@@ -1289,6 +1394,10 @@ export type BriefOrderByRelevanceFieldEnum = (typeof BriefOrderByRelevanceFieldE
 export const BuildJobOrderByRelevanceFieldEnum = {
   id: 'id',
   projectId: 'projectId',
+  prompt: 'prompt',
+  ref: 'ref',
+  reply: 'reply',
+  needsSpec: 'needsSpec',
   billing: 'billing',
   phase: 'phase',
   sessionId: 'sessionId',
@@ -1359,6 +1468,27 @@ export type EnumProjectStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$Pr
 
 
 /**
+ * Reference to a field of type 'UsageStage'
+ */
+export type EnumUsageStageFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'UsageStage'>
+    
+
+
+/**
+ * Reference to a field of type 'Int'
+ */
+export type IntFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Int'>
+    
+
+
+/**
+ * Reference to a field of type 'Decimal'
+ */
+export type DecimalFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Decimal'>
+    
+
+
+/**
  * Reference to a field of type 'MessageRole'
  */
 export type EnumMessageRoleFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'MessageRole'>
@@ -1380,9 +1510,9 @@ export type EnumQueryModeFieldRefInput<$PrismaModel> = FieldRefInputType<$Prisma
 
 
 /**
- * Reference to a field of type 'Int'
+ * Reference to a field of type 'JobKind'
  */
-export type IntFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Int'>
+export type EnumJobKindFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'JobKind'>
     
 
 
@@ -1390,13 +1520,6 @@ export type IntFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'In
  * Reference to a field of type 'JobStatus'
  */
 export type EnumJobStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'JobStatus'>
-    
-
-
-/**
- * Reference to a field of type 'Decimal'
- */
-export type DecimalFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Decimal'>
     
 
 
@@ -1567,6 +1690,7 @@ export type GlobalOmitConfig = {
   user?: Prisma.UserOmit
   refreshToken?: Prisma.RefreshTokenOmit
   project?: Prisma.ProjectOmit
+  usageEntry?: Prisma.UsageEntryOmit
   message?: Prisma.MessageOmit
   brief?: Prisma.BriefOmit
   buildJob?: Prisma.BuildJobOmit

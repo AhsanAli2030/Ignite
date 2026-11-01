@@ -1,0 +1,26 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "registration",
+  "name": "companySignup",
+  "default": true,
+  "role": "TENANT",
+  "principal": "Company",
+  "userField": "user",
+  "email": "contactEmail",
+  "password": {"minLength": 8},
+  "fields": {"name": {"required": true, "max": 120}, "contactFirstName": {"required": true, "max": 60, "user": "firstName"}, "contactLastName": {"required": true, "max": 60, "user": "lastName"}, "phone": {"max": 40}, "industry": {"max": 80}, "headcount": {}, "desiredTier": {}, "about": {"max": 2000}},
+  "after": [
+    {"notify": {
+      "to": {"roles": ["ADMIN"]},
+      "title": "New application: {$principal.name}",
+      "body": "{$principal.contactFirstName} {$principal.contactLastName} wants space at Harbourside.",
+      "link": "/console/companies/{$principal.id}"
+    }},
+    {"notify": {
+      "to": "$user.id",
+      "title": "Thanks for applying, {$principal.contactFirstName}",
+      "body": "We review applications within two working days. You'll hear from us here.",
+      "link": "/company"
+    }}
+  ]
+}

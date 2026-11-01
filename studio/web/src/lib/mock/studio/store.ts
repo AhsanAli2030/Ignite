@@ -105,7 +105,7 @@ export function jobView(j: JobRow): Job {
   const err = ev.find((e) => e.type === 'error') as Extract<JobEvent, { type: 'error' }> | undefined;
   const end = j.cancelledAt ?? (done ? j.startedAt + scriptLength(j.script) * 1000 : null);
   return {
-    id: j.id, number: j.number, projectSlug: j.slug, briefVersion: j.briefVersion, status, phase: phase?.phase ?? 'queued',
+    id: j.id, number: j.number, projectSlug: j.slug, briefVersion: j.briefVersion, status, phase: phase?.phase ?? 'queued', kind: 'BUILD',
     costUsd: usage?.costUsd ?? 0, turns: usage?.turns ?? 0, billing: 'api-key',
     webPort: done?.ok && done.webPort ? j.port : null, apiPort: done?.ok && done.webPort ? j.port + 1 : null,
     error: err?.message ?? null, startedAt: iso(j.startedAt), endedAt: end ? iso(end) : null, createdAt: iso(j.startedAt - 4000),
@@ -164,6 +164,8 @@ export function projectView(p: ProjectRow): Project {
       ] : [],
     } : null,
     accent: ACCENTS[p.slug] ?? '#7A2E2E', createdAt: p.createdAt, updatedAt: p.updatedAt,
+    // the prototype has no Spec stage: a built project counts as having an approved spec
+    briefReady: true, briefApproved: !!brief?.approvedAt, specApproved: !!last,
   };
 }
 

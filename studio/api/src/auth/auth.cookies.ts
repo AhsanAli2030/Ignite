@@ -1,7 +1,9 @@
 import type { Response } from 'express';
 
-export const ACCESS_COOKIE = 'access_token';
-export const REFRESH_COOKIE = 'refresh_token';
+// Studio's own names. Cookies are shared by every port on a host, and the apps Studio generates (previewed
+// on other localhost ports) use `access_token` / `refresh_token`: signing in to one must not replace this.
+export const ACCESS_COOKIE = 'studio_access';
+export const REFRESH_COOKIE = 'studio_refresh';
 
 // The refresh cookie is scoped to the auth routes only, so it isn't sent on
 // every API call. Path includes the global `/apis/v1` prefix.

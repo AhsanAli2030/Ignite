@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { ArrowRight, Check } from 'lucide-react';
-import { DIMENSIONS, type Brief, type Coverage, type DimensionKey } from 'studio-shared';
+import { DIMENSIONS, stageOf, type Brief, type Coverage, type DimensionKey } from 'studio-shared';
 import { cn } from '@/lib/utils';
 import { Eyebrow, Meter } from '../primitives';
 
@@ -40,8 +40,8 @@ export function BriefOutline({ slug, brief, cov, flashing, compact = false }: { 
           <span className="studio-num text-sm">{cov.total}<span className="text-faint">%</span></span>
         </div>
         <Meter value={cov.total} tone={cov.total >= 85 ? 'ok' : 'ink'} label="Brief coverage" />
-        {cov.weakest && cov.total < 96 && (
-          <p className="text-meta text-muted-foreground">Next most useful: <span className="text-foreground">{DIMENSIONS.find((d) => d.key === cov.weakest)?.label}</span></p>
+        {stageOf(brief, cov).focus && cov.total < 96 && (
+          <p className="text-meta text-muted-foreground">Next most useful: <span className="text-foreground">{DIMENSIONS.find((d) => d.key === stageOf(brief, cov).focus)?.label}</span></p>
         )}
       </div>
       <ol className="divide-y divide-border border-y border-border">

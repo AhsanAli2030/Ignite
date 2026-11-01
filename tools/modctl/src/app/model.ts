@@ -11,6 +11,7 @@ import type { z } from 'zod';
 import { REPO } from '../manifests';
 import { Diagnostics, pointer, suggest } from './diagnostics';
 import {
+  DataManifestSchema,
   ManifestSchema,
   SeedCatalogSchema,
   SeedScenariosSchema,
@@ -331,7 +332,10 @@ export interface LoadResult {
   diagnostics: Diagnostics;
 }
 
-export function loadApp(app: string, opts: { specDir?: string; designFrom?: string } = {}): LoadResult {
+/** `scope: 'data'` loads a manifest whose frontend isn't written yet (app:check --scope data). */
+export type LoadScope = 'all' | 'data';
+
+export function loadApp(app: string, opts: { specDir?: string; designFrom?: string; scope?: LoadScope; seed?: boolean } = {}): LoadResult {
   const d = new Diagnostics();
   const specDir = resolveSpecDir(app, opts.specDir);
   const rel = (p: string) => relative(specDir, p) || basename(p);
@@ -368,7 +372,9 @@ export function loadApp(app: string, opts: { specDir?: string; designFrom?: stri
       }
     }
   }
-  const manifest = manifestRaw === undefined ? undefined : zodInto(ManifestSchema, manifestRaw, d, rel(manifestFile));
+  const manifest = manifestRaw === undefined ? undefined
+    : opts.scope === 'data' ? (zodInto(DataManifestSchema, manifestRaw, d, rel(manifestFile)) as ManifestSpec | undefined)
+    : zodInto(ManifestSchema, manifestRaw, d, rel(manifestFile));
 
   const wfDir = join(specDir, 'workflows');
   const workflowFiles: { file: string; spec: WorkflowFile }[] = [];
@@ -382,30 +388,33 @@ export function loadApp(app: string, opts: { specDir?: string; designFrom?: stri
     }
   }
 
-  const seedDir = join(specDir, 'seed');
   const seed: AppModel['seed'] = {};
-  const seedFile = (name: string) => (existsSync(join(seedDir, name)) ? join(seedDir, name) : undefined);
-  const usersPath = seedFile('users.json');
-  if (usersPath) seed.users = zodInto(SeedUsersSchema, readJson(usersPath, d, 'seed/users.json'), d, 'seed/users.json');
-  const catalogPath = seedFile('catalog.json');
-  if (catalogPath) {
-    const parsed = zodInto(SeedCatalogSchema, readJson(catalogPath, d, 'seed/catalog.json'), d, 'seed/catalog.json');
-    if (parsed) {
-      const { $schema: _ignored, ...rest } = parsed as Record<string, unknown>;
-      seed.catalog = rest;
+  // seed: false — the data model alone (app:autoseed rewrites the seed, so a stale one mustn't block it)
+  if (opts.seed !== false) {
+    const seedDir = join(specDir, 'seed');
+    const seedFile = (name: string) => (existsSync(join(seedDir, name)) ? join(seedDir, name) : undefined);
+    const usersPath = seedFile('users.json');
+    if (usersPath) seed.users = zodInto(SeedUsersSchema, readJson(usersPath, d, 'seed/users.json'), d, 'seed/users.json');
+    const catalogPath = seedFile('catalog.json');
+    if (catalogPath) {
+      const parsed = zodInto(SeedCatalogSchema, readJson(catalogPath, d, 'seed/catalog.json'), d, 'seed/catalog.json');
+      if (parsed) {
+        const { $schema: _ignored, ...rest } = parsed as Record<string, unknown>;
+        seed.catalog = rest;
+      }
     }
-  }
-  const scenariosPath = seedFile('scenarios.json');
-  if (scenariosPath) {
-    seed.scenarios = zodInto(SeedScenariosSchema, readJson(scenariosPath, d, 'seed/scenarios.json'), d, 'seed/scenarios.json');
-    // a step with `each` runs once per item, the item's values over its `with`: every reader sees plain steps
-    for (const [si, sc] of (seed.scenarios?.scenarios ?? []).entries()) {
-      sc.steps = sc.steps.flatMap((s, i) => {
-        if (!s.each) return [s];
-        if (s.save) d.error(`seed/scenarios.json#/scenarios/${si}/steps/${i}/save`, 'a step with `each` runs several times; it can\'t `save` one result');
-        const { each, ...one } = s;
-        return each.map((item) => ({ ...one, with: { ...(one.with ?? {}), ...item } }));
-      });
+    const scenariosPath = seedFile('scenarios.json');
+    if (scenariosPath) {
+      seed.scenarios = zodInto(SeedScenariosSchema, readJson(scenariosPath, d, 'seed/scenarios.json'), d, 'seed/scenarios.json');
+      // a step with `each` runs once per item, the item's values over its `with`: every reader sees plain steps
+      for (const [si, sc] of (seed.scenarios?.scenarios ?? []).entries()) {
+        sc.steps = sc.steps.flatMap((s, i) => {
+          if (!s.each) return [s];
+          if (s.save) d.error(`seed/scenarios.json#/scenarios/${si}/steps/${i}/save`, 'a step with `each` runs several times; it can\'t `save` one result');
+          const { each, ...one } = s;
+          return each.map((item) => ({ ...one, with: { ...(one.with ?? {}), ...item } }));
+        });
+      }
     }
   }
 

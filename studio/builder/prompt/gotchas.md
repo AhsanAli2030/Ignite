@@ -61,3 +61,6 @@ list disagree, the compiler source (`tools/modctl/src/**`) is the truth — read
     or give each role its own principal entity.
 29. **Fonts are keys, not names.** `design.typography.heading` / `.body` take a font key from the supported list in
     the reference pack (e.g. `fraunces`, `inter`, `ibm-plex-mono`), never a display name like "IBM Plex Sans".
+30. **A personal list is a scope, not a filter.** Page `load`s have no `$user` lookup: a "My tasks" / "My orders"
+    page lists the signed-in person's rows through the role's scope (§3.1) and `"scope": "own"` on its `table` or
+    `cards`.

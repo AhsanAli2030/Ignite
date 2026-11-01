@@ -52,6 +52,28 @@ export const lifecycleSchema = z.object({
   })).default([]),
 });
 
+export const PERSONAS = ['owner', 'manager', 'technical', 'agency', 'unknown'] as const;
+export const DEPTHS = ['quick', 'standard', 'thorough'] as const;
+
+/**
+ * Who is behind the app and how deep the interview should go. The Interviewer fills it on its first
+ * turns (persona and depth are inferred, never asked outright); the Builder reads goals and scale.
+ */
+export const contextSchema = z.object({
+  persona: z.enum(PERSONAS).default('unknown'),
+  /** "Independent footwear retail", "NHS acute ward". */
+  industry: z.string().default(''),
+  /** "One shop, ~400 products, two staff". */
+  scale: z.string().default(''),
+  /** How the work is done today, and what this replaces. */
+  today: z.string().default(''),
+  /** What success looks like. */
+  goals: z.string().default(''),
+  depth: z.enum(DEPTHS).default('standard'),
+  /** True when the person picked the depth on the home page: the Interviewer keeps it. */
+  depthLocked: z.boolean().default(false),
+});
+
 export const SCREEN_KINDS = ['dashboard', 'list', 'record', 'board', 'calendar', 'form', 'public'] as const;
 export const RULE_KINDS = ['validation', 'permission', 'computation', 'automation'] as const;
 
@@ -65,6 +87,7 @@ export const briefSchema = z.object({
     currency: z.string().default('USD'),
     timezone: z.string().default('UTC'),
   }),
+  context: contextSchema.default({ persona: 'unknown', industry: '', scale: '', today: '', goals: '', depth: 'standard', depthLocked: false }),
   roles: z.array(roleSchema).default([]),
   records: z.array(recordSchema).default([]),
   lifecycles: z.array(lifecycleSchema).default([]),
@@ -85,6 +108,8 @@ export const briefSchema = z.object({
     density: z.enum(['compact', 'comfortable']).default('comfortable'),
     corners: z.enum(['sharp', 'rounded', 'pill']).default('rounded'),
     darkMode: z.boolean().default(true),
+    /** The person described the look themselves (it wins over Studio's own design direction at build time). */
+    fromPerson: z.boolean().default(false),
   }),
   demo: z.object({
     personas: z.array(z.object({ name: z.string().min(1), role: key, story: z.string().default('') })).default([]),
@@ -98,6 +123,7 @@ export type BriefRecord = z.infer<typeof recordSchema>;
 export type BriefField = z.infer<typeof fieldSchema>;
 export type BriefRole = z.infer<typeof roleSchema>;
 export type BriefLifecycle = z.infer<typeof lifecycleSchema>;
+export type BriefContext = z.infer<typeof contextSchema>;
 
 export function emptyBrief(): Brief {
   return briefSchema.parse({ app: {}, design: {}, demo: {} });

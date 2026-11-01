@@ -1,7 +1,17 @@
 # Design rubric — premium, never generic
 
-Every app you build must look like a product a design team shipped for this business, not a template. The brief's
-`design` (direction, palette, typeface, density, corners, dark mode) is your starting point; make it specific.
+Every app you build must look like a product a design team shipped for this business, not a template — and not
+like any other app Studio has made. When the person described a look (`design.fromPerson`), it comes first.
+Otherwise design the look yourself from the business and the **design direction drawn for this build** (in the
+prompt): pick the actual colours, fonts, shapes and imagery. There are no reference designs to copy: the examples
+in the reference pack show structure only, and their colours and fonts are masked on purpose. A checker compares
+your design with every other app and sends it back if the font pair or the colour story repeats one.
+
+## The sign-in and sign-up pages are designed, not stock
+Write the sign-in page (and the sign-up page, if roles register themselves) as a **view** with `layout: "auth"`
+(FORMAT §4.9): `{ "el": "form", "action": { "auth": "signIn" } }` is a whole sign-in form, `{ "signInAs": "$a" }`
+signs in as a demo account. Follow the direction's sign-in concept, in this app's own colours and type, with its
+own headline and words. Never use the `authForm` block or the kit's `aside` panel: a checker rejects them.
 
 ## Set the look once (manifest `frontend.design`, FORMAT.md §4.7)
 - **colors**: background, foreground, card, muted, mutedForeground, primary, primaryForeground, accent, border —

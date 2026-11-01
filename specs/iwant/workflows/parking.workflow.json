@@ -1,0 +1,60 @@
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "stateMachine", "name": "parkingFlow", "label": "Parking spot", "subject": "ParkingSpot", "initial": "AVAILABLE", "states": ["AVAILABLE", "ALLOCATED", "UNDER_MAINTENANCE"], "transitions": [
+  {
+    "action": "allocate",
+    "label": "Allocate",
+    "from": "AVAILABLE",
+    "to": "ALLOCATED",
+    "roles": "ADMIN",
+    "input": {
+      "company": {"type": "ref", "entity": "Company", "where": {"state": ["ACTIVE", "ON_NOTICE"]}, "required": true, "label": "Allocate to company"},
+      "vehiclePlate": {"type": "string", "max": 20, "label": "Vehicle plate (optional)"}
+    },
+    "pre": {"where": [{"test": {"$input.company": {"isNull": false}}, "message": "A company must be selected."}]},
+    "effects": [
+      {"set": {
+        "company": "$input.company",
+        "vehiclePlate": "$input.vehiclePlate",
+        "allocatedAt": "$now",
+        "maintenanceNote": null
+      }},
+      {"create": "Allocation", "data": {
+        "company": "$input.company",
+        "kind": "PARKING",
+        "parkingSpot": "$row.id",
+        "code": "$row.code",
+        "tier": "$row.tier",
+        "monthlyRateCents": "$row.monthlyRateCents",
+        "startedAt": "$now",
+        "active": true
+      }},
+      {"aggregate": {
+        "entity": "Company",
+        "id": "$input.company",
+        "set": {"parkingCount": {"fn": "count", "of": "ParkingSpot", "via": "company"}, "parkingRentCents": {"fn": "sum", "of": "ParkingSpot.monthlyRateCents", "via": "company"}}
+      }},
+      {"find": "Company", "id": "$input.company", "as": "co"},
+      {"notify": {
+        "to": "$co.user",
+        "title": "Parking bay {code} is now yours",
+        "body": "{money:monthlyRateCents} a month. Your fob opens the barrier from tomorrow.",
+        "link": "/company/space"
+      }}
+    ],
+    "ui": {"successToast": "Bay allocated."}
+  },
+  {"action": "release", "label": "Release", "from": "ALLOCATED", "to": "AVAILABLE", "roles": "ADMIN", "ui": {"confirm": "Release bay {code}? The company loses it today.", "successToast": "Bay released."}, "effects": [
+    {"update": "Allocation", "where": {"parkingSpot": "$row.id", "active": true}, "set": {"active": false, "endedAt": "$now"}},
+    {"if": {"$row.company": {"isNull": false}}, "then": [
+      {"find": "Company", "id": "$row.company", "as": "co"},
+      {"notify": {"to": "$co.user", "title": "Parking bay {code} has been released", "link": "/company/space"}},
+      {"set": {"company": null, "vehiclePlate": null, "allocatedAt": null}},
+      {"aggregate": {
+        "entity": "Company",
+        "id": "$co.id",
+        "set": {"parkingCount": {"fn": "count", "of": "ParkingSpot", "via": "company"}, "parkingRentCents": {"fn": "sum", "of": "ParkingSpot.monthlyRateCents", "via": "company"}}
+      }}
+    ]}
+  ]},
+  {"action": "startMaintenance", "label": "Start maintenance", "from": "AVAILABLE", "to": "UNDER_MAINTENANCE", "roles": "ADMIN|FACILITIES", "pre": {"requireNote": "What needs fixing?"}, "ui": {"noteLabel": "What needs fixing", "successToast": "Bay taken out of use."}, "effects": [{"set": {"maintenanceNote": "$note"}}]},
+  {"action": "finishMaintenance", "label": "Finish maintenance", "from": "UNDER_MAINTENANCE", "to": "AVAILABLE", "roles": "ADMIN|FACILITIES", "ui": {"successToast": "Bay is available again."}, "effects": [{"set": {"maintenanceNote": null}}]}
+]}

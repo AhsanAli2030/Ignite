@@ -11,7 +11,7 @@ import { emitPlatform } from './emit/platform';
 import { userInversePins } from './emit/prisma';
 import { emitSeed } from './emit/seed';
 import { emitAppWeb } from './emit/web';
-import { loadApp, upperFirst, type AppModel } from './model';
+import { loadApp, upperFirst, type AppModel, type LoadScope } from './model';
 import { validateApp } from './validate';
 
 export interface AppPlan {
@@ -21,11 +21,13 @@ export interface AppPlan {
   diagnostics: Diagnostics;
 }
 
-export function planApp(app: string, opts: { specDir?: string; designFrom?: string } = {}): AppPlan | { diagnostics: Diagnostics } {
+export function planApp(app: string, opts: { specDir?: string; designFrom?: string; scope?: LoadScope } = {}): AppPlan | { diagnostics: Diagnostics } {
   const { model, diagnostics: d } = loadApp(app, opts);
   if (!model) return { diagnostics: d };
   validateApp(model, d);
-  const files: EmitFile[] = [...emitPlatform(), ...emitAppApi(model, d), emitSeed(model, d), ...emitAppWeb(model, d)];
+  // The data scope stops before the web app: there is no frontend to emit yet.
+  const web = opts.scope === 'data' ? [] : emitAppWeb(model, d);
+  const files: EmitFile[] = [...emitPlatform(), ...emitAppApi(model, d), emitSeed(model, d), ...web];
   const byPath = new Map<string, EmitFile>();
   for (const f of files) {
     if (byPath.has(f.path)) d.error(f.path, 'emitted twice');

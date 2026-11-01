@@ -1,0 +1,78 @@
+{
+  "kind": "stateMachine",
+  "name": "taskFlow",
+  "label": "Task",
+  "subject": "Task",
+  "initial": "TODO",
+  "states": ["TODO", "IN_PROGRESS", "BLOCKED", "IN_REVIEW", "DONE", "CANCELLED"],
+  "final": ["DONE", "CANCELLED"],
+  "transitions": [
+    {"action": "start", "label": "Start", "from": ["TODO", "BLOCKED"], "to": "IN_PROGRESS", "roles": "EMPLOYEE|TEAM_LEAD|ADMIN", "effects": [{"set": {"blockedReason": null}}], "ui": {"successToast": "Task started."}},
+    {"action": "block", "label": "Mark blocked", "from": ["IN_PROGRESS"], "to": "BLOCKED", "roles": "EMPLOYEE|TEAM_LEAD|ADMIN", "pre": {"requireNote": "Why is this task blocked?"}, "effects": [{"set": {"blockedReason": "$note"}}, {"use": "notifyLead", "with": {"text": "A task was marked blocked"}}], "ui": {
+      "noteLabel": "Blocked because"
+    }},
+    {"action": "submit", "label": "Submit for review", "from": ["IN_PROGRESS"], "to": "IN_REVIEW", "roles": "EMPLOYEE", "effects": [{"use": "notifyLead", "with": {"text": "A task was submitted for review"}}]},
+    {"action": "approve", "label": "Approve and close", "from": ["IN_REVIEW"], "to": "DONE", "roles": "TEAM_LEAD|ADMIN", "effects": [{"set": {"completedAt": "$now"}}]},
+    {
+      "action": "sendBack",
+      "label": "Send back",
+      "from": ["IN_REVIEW"],
+      "to": "IN_PROGRESS",
+      "roles": "TEAM_LEAD|ADMIN",
+      "pre": {"requireNote": "What needs more work?"},
+      "effects": [
+        {"find": "Employee", "id": "$row.assignee", "as": "asg"},
+        {"if": {"$asg.user": {"isNull": false}}, "then": [
+          {"notify": {"to": "$asg.user", "title": "Task sent back: {title}", "body": "{$note}"}}
+        ]}
+      ],
+      "ui": {"noteLabel": "Reason"}
+    },
+    {"action": "cancel", "label": "Cancel task", "from": ["TODO", "IN_PROGRESS", "BLOCKED"], "to": "CANCELLED", "roles": "TEAM_LEAD|ADMIN", "pre": {"requireNote": "Why is it cancelled?"}, "ui": {"confirm": "Cancel this task?", "danger": true}}
+  ],
+  "procedures": [
+    {
+      "name": "assignTask",
+      "label": "Assign a task",
+      "roles": "TEAM_LEAD|ADMIN",
+      "input": {"title": {"type": "string", "required": true, "max": 200, "label": "Title"}, "description": {"type": "text", "label": "Description"}, "assignee": {"type": "ref", "entity": "Employee", "required": true, "label": "Assign to"}, "priority": {"type": "enumOf", "of": "Task.priority", "required": true, "label": "Priority"}, "dueDate": {"type": "date", "label": "Due date"}, "estimateHours": {"type": "int", "min": 0, "label": "Estimate (hours)"}},
+      "steps": [
+        {"find": "Employee", "id": "$input.assignee", "as": "who", "require": true},
+        {"assert": {"$who.state": "ACTIVE"}, "message": "That person has left and cannot be assigned work."},
+        {"find": "Employee", "where": {"user": "$actor.id"}, "as": "me", "require": true, "message": "Your account has no employee record."},
+        {
+          "create": "Task",
+          "data": {"title": "$input.title", "description": "$input.description", "assignee": "$input.assignee", "assignedBy": "$me.id", "priority": "$input.priority", "dueDate": "$input.dueDate", "estimateHours": "$input.estimateHours"},
+          "as": "t"
+        },
+        {"if": {"$who.user": {"isNull": false}}, "then": [{"notify": {"to": "$who.user", "title": "New task assigned: {$input.title}"}}]}
+      ],
+      "returns": {"id": "$t.id", "message": "Task assigned."}
+    },
+    {
+      "name": "reassignTask",
+      "label": "Reassign",
+      "subject": "Task",
+      "roles": "TEAM_LEAD|ADMIN",
+      "when": ["TODO", "IN_PROGRESS", "BLOCKED", "IN_REVIEW"],
+      "input": {"assignee": {"type": "ref", "entity": "Employee", "required": true, "label": "New assignee"}},
+      "steps": [
+        {"find": "Employee", "id": "$input.assignee", "as": "who", "require": true},
+        {"assert": {"$who.state": "ACTIVE"}, "message": "That person has left and cannot be assigned work."},
+        {"set": {"assignee": "$input.assignee"}},
+        {"if": {"$who.user": {"isNull": false}}, "then": [{"notify": {"to": "$who.user", "title": "Task reassigned to you: {title}"}}]}
+      ],
+      "ui": {"successToast": "Task reassigned."}
+    }
+  ],
+  "fragments": {"notifyLead": {
+    "params": {"text": {"doc": "title"}},
+    "steps": [
+      {"find": "Employee", "id": "$row.assignee", "as": "asg"},
+      {"if": {"$asg.manager": {"isNull": false}}, "then": [
+        {"find": "Employee", "id": "$asg.manager", "as": "lead"},
+        {"if": {"$lead.user": {"isNull": false}}, "then": [{"notify": {"to": "$lead.user", "title": "{@text}", "body": "{title}"}}]}
+      ]}
+    ]
+  }}
+}

@@ -1,0 +1,115 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "stateMachine",
+  "name": "bookingFlow",
+  "label": "Room booking",
+  "subject": "Booking",
+  "initial": "REQUESTED",
+  "states": ["REQUESTED", "APPROVED", "DECLINED", "CANCELLED", "COMPLETED"],
+  "final": ["DECLINED", "CANCELLED", "COMPLETED"],
+  "transitions": [
+    {
+      "action": "approve",
+      "label": "Approve",
+      "from": "REQUESTED",
+      "to": "APPROVED",
+      "roles": "ADMIN",
+      "pre": {"notExists": [
+        {
+          "entity": "Booking",
+          "where": {"room": "$row.room", "state": ["APPROVED"], "startsAt": {"lt": "$row.endsAt"}, "endsAt": {"gt": "$row.startsAt"}},
+          "message": "Another approved booking overlaps this time in the same room."
+        }
+      ]},
+      "effects": [
+        {"set": {"approvedAt": "$now"}},
+        {"notify": {
+          "to": "$row.company.user",
+          "title": "{number} is confirmed",
+          "body": "{$row.room.name} · {datetime:startsAt}",
+          "link": "/company/bookings/{id}"
+        }}
+      ],
+      "ui": {"successToast": "Booking approved."}
+    },
+    {"action": "decline", "label": "Decline", "from": "REQUESTED", "to": "DECLINED", "roles": "ADMIN", "pre": {"requireNote": "Tell the tenant why"}, "ui": {"danger": true, "noteLabel": "Reason the tenant will see", "successToast": "Booking declined."}, "effects": [
+      {"set": {"declineReason": "$note"}},
+      {"notify": {
+        "to": "$row.company.user",
+        "title": "{number} was declined",
+        "body": "{$note}",
+        "link": "/company/bookings/{id}"
+      }}
+    ]},
+    {
+      "action": "cancel",
+      "label": "Cancel",
+      "from": ["REQUESTED", "APPROVED"],
+      "to": "CANCELLED",
+      "roles": "TENANT|ADMIN",
+      "ui": {"danger": true, "confirm": "Cancel booking {number}? The room is released for others.", "successToast": "Booking cancelled."},
+      "effects": [
+        {"set": {"cancelledAt": "$now"}},
+        {"notify": {
+          "to": "$row.company.user",
+          "title": "{number} is cancelled",
+          "body": "{$row.room.name} · {datetime:startsAt}",
+          "link": "/company/bookings/{id}"
+        }},
+        {"notify": {
+          "to": {"roles": ["ADMIN"]},
+          "title": "Booking {number} cancelled",
+          "body": "{$row.room.name} · {datetime:startsAt}",
+          "link": "/console/bookings/{id}"
+        }}
+      ]
+    },
+    {"action": "finish", "label": "Finish", "from": "APPROVED", "to": "COMPLETED", "roles": "system", "timeout": {"after": "$settings.bookingWrapUp", "since": "endsAt"}}
+  ],
+  "procedures": [
+    {
+      "name": "requestBooking",
+      "label": "Book a room",
+      "roles": "TENANT",
+      "input": {"room": {"type": "ref", "entity": "Room", "where": {"active": true}, "required": true, "label": "Room"}, "startsAt": {"type": "datetime", "required": true, "label": "Starts"}, "endsAt": {"type": "datetime", "required": true, "label": "Ends"}, "purpose": {"type": "string", "required": true, "max": 120, "label": "What's it for"}, "attendees": {"type": "int", "required": true, "min": 1, "max": 60, "default": 4, "label": "People"}, "notes": {
+        "type": "text",
+        "max": 1000,
+        "label": "Anything we should set up?"
+      }},
+      "pre": {
+        "where": [
+          {"test": {"$actor.company.state": ["ACTIVE", "ON_NOTICE"]}, "message": "Room bookings open once your company is an active tenant."},
+          {"test": {"$input.endsAt": {"gt": "$input.startsAt"}}, "message": "The booking has to end after it starts."},
+          {"test": {"$input.startsAt": {"gt": "$now"}}, "message": "Pick a time in the future."}
+        ],
+        "notExists": [
+          {
+            "entity": "Booking",
+            "where": {"room": "$input.room", "state": ["APPROVED"], "startsAt": {"lt": "$input.endsAt"}, "endsAt": {"gt": "$input.startsAt"}},
+            "message": "That room is already booked for part of that time. Try another slot or room."
+          }
+        ]
+      },
+      "steps": [
+        {"find": "Room", "id": "$input.room", "as": "rm", "require": true},
+        {"assert": {"$input.attendees": {"lte": "$rm.capacity"}}, "message": "That room seats fewer people. Pick a bigger room."},
+        {"create": "Booking", "as": "b", "data": {
+          "room": "$input.room",
+          "company": "$actor.company.id",
+          "startsAt": "$input.startsAt",
+          "endsAt": "$input.endsAt",
+          "purpose": "$input.purpose",
+          "attendees": "$input.attendees",
+          "notes": "$input.notes"
+        }},
+        {"notify": {
+          "to": {"roles": ["ADMIN", "FACILITIES"]},
+          "title": "Room request {$b.number}: {$rm.name}",
+          "body": "{$actor.company.name} · {datetime:$input.startsAt}",
+          "link": "/console/bookings/{$b.id}"
+        }}
+      ],
+      "returns": {"id": "$b.id", "message": {"fmt": "{$b.number} requested. We'll confirm shortly."}}
+    }
+  ]
+}

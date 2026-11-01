@@ -24,6 +24,15 @@ enum JobStatus {
   CANCELLED
 }
 
+/// SPEC: the data model and workflows, written in parallel and checked (the Spec stage);
+/// BUILD: the rest of the app from an approved spec, generated and started;
+/// CHANGE: a change the person asked for in the Preview, applied to the running app.
+enum JobKind {
+  SPEC
+  BUILD
+  CHANGE
+}
+
 enum ArtifactKind {
   SPEC_DOC
   MANIFEST
@@ -49,8 +58,41 @@ model Project {
   messages Message[]
   briefs   Brief[]
   jobs     BuildJob[]
+  usage    UsageEntry[]
 
   @@index([ownerId, updatedAt])
+}
+
+enum UsageStage {
+  INTERVIEW
+  SPEC
+  BUILD
+  CHANGE
+}
+
+/// What the AI spent on a project: one row per model per finished call (an interview turn, a spec
+/// agent, a builder run), with its tokens and API-equivalent cost. The Usage tab adds them up.
+model UsageEntry {
+  id               String     @id @default(cuid())
+  projectId        String
+  project          Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  stage            UsageStage
+  /// The Spec, Build or Change job it belongs to.
+  jobId            String?
+  label            String
+  model            String
+  turns            Int        @default(0)
+  inputTokens      Int        @default(0)
+  outputTokens     Int        @default(0)
+  cacheReadTokens  Int        @default(0)
+  cacheWriteTokens Int        @default(0)
+  costUsd          Decimal    @default(0) @db.Decimal(10, 4)
+  /// False for a run that only recorded its cost (an older run, or one stopped before it reported).
+  tokensKnown      Boolean    @default(true)
+  createdAt        DateTime   @default(now())
+
+  @@index([projectId, createdAt])
+  @@index([jobId])
 }
 
 model Message {
@@ -85,6 +127,18 @@ model BuildJob {
   projectId    String
   project      Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
   briefVersion Int
+  kind         JobKind   @default(BUILD)
+  /// A Spec job that changes the spec: what the person asked for.
+  prompt       String?   @db.Text
+  /// A passed Spec job the person approved: the Build starts from it.
+  approvedAt   DateTime?
+  /// A CHANGE that undoes another one: that change's id.
+  ref          String?
+  /// A CHANGE's answer to the person; `needsSpec`: the data change it needs (made on the Spec page);
+  /// `unchanged`: it answered without changing the app (nothing to undo).
+  reply        String?   @db.Text
+  needsSpec    String?   @db.Text
+  unchanged    Boolean   @default(false)
   /// How Claude was paid for this build: "subscription" (the logged-in Claude plan) or "api-key".
   billing      String    @default("api-key")
   status       JobStatus @default(QUEUED)

@@ -1,0 +1,1836 @@
+{
+  "version": 2,
+  "app": {"name": "wanted", "title": "ScholarPath", "description": "A scholarship guidance website where students chat with advisors and get help finding and applying for scholarships, with a beautiful, animated interface.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5124, "apiPort": 5125}},
+  "backend": {
+    "roles": [
+      {"name": "CLIENT", "label": "Client", "staff": false, "description": "Student or family seeking scholarship guidance"},
+      {"name": "AGENT", "label": "Agent", "staff": true, "description": "Advisor who chats with clients and guides applications"}
+    ],
+    "groups": {"STAFF": "ADMIN|AGENT", "ALL": "ADMIN|AGENT|CLIENT"},
+    "scopes": [
+      {"role": "CLIENT", "principal": "ClientProfile", "userField": "user", "entities": [
+        {"entity": "Conversation", "via": "client"},
+        {"entity": "Application", "via": "client"},
+        {"entity": "SavedScholarship", "via": "client"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "ClientProfile",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "fullName": "string", "email": "string!unique", "phone": "string?", "homeCountry": "string", "studyLevel": {"values": ["HIGH_SCHOOL", "UNDERGRADUATE", "MASTERS", "PH_D"]}, "fieldOfStudy": "string?", "targetCountries": "string?"},
+        "api": {"list": "ADMIN|AGENT", "detail": "ADMIN|AGENT|CLIENT", "create": "ADMIN|CLIENT", "update": "ADMIN|CLIENT"},
+        "ui": {"list": ["fullName", "email", "homeCountry", "studyLevel", "fieldOfStudy"], "form": ["fullName", "email", "phone", "homeCountry", "studyLevel", "fieldOfStudy", "targetCountries", "user"], "search": [
+          "fullName",
+          "email",
+          "homeCountry"
+        ]}
+      },
+      {
+        "model": "AgentProfile",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "optional": true, "unique": true}, "slug": "string!unique", "fullName": "string", "photo": "string?", "headline": "string", "bio": "text", "specialties": "string?", "languages": "string?", "yearsExperience": "int?", "acceptingStudents": "boolean=false"},
+        "api": {"list": "ADMIN|AGENT|CLIENT", "detail": "ADMIN|AGENT|CLIENT", "create": "ADMIN", "update": "ADMIN|AGENT", "delete": "ADMIN"},
+        "ui": {
+          "list": ["fullName", "headline", "languages", "yearsExperience", "acceptingStudents"],
+          "form": ["fullName", "slug", "photo", "headline", "bio", "specialties", "languages", "yearsExperience", "acceptingStudents"],
+          "search": ["fullName", "specialties", "languages"],
+          "public": ["slug", "fullName", "photo", "headline", "bio", "specialties", "languages", "yearsExperience", "acceptingStudents"]
+        }
+      },
+      {
+        "model": "Scholarship",
+        "label": ["title"],
+        "fields": {"slug": "string!unique", "title": "string", "provider": "string", "country": "string", "level": {"values": ["HIGH_SCHOOL", "UNDERGRADUATE", "MASTERS", "PH_D"]}, "amount": "money?", "deadline": "date", "eligibility": "text?", "link": "string?", "active": "boolean=false"},
+        "api": {"list": "ADMIN|AGENT|CLIENT", "detail": "ADMIN|AGENT|CLIENT", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["title", "provider", "country", "level", "amount", "deadline", "active"], "form": ["title", "slug", "provider", "country", "level", "amount", "deadline", "eligibility", "link", "active"], "search": ["title", "provider", "country"], "dateField": "deadline", "public": [
+          "slug",
+          "title",
+          "provider",
+          "country",
+          "level",
+          "amount",
+          "deadline",
+          "eligibility",
+          "link"
+        ]},
+        "publicWhere": {"active": true}
+      },
+      {
+        "model": "Conversation",
+        "label": ["reference", "topic"],
+        "fields": {
+          "reference": "string!unique",
+          "client": {"relation": "ClientProfile", "onDelete": "Restrict", "inverse": "conversations"},
+          "agent": {"relation": "AgentProfile", "onDelete": "Restrict", "inverse": "conversations"},
+          "topic": "string",
+          "startedAt": "datetime=now",
+          "lastMessageAt": "datetime?",
+          "respondedAt": "datetime?",
+          "reminderSentAt": "datetime?",
+          "declineReason": "text?",
+          "closedAt": "datetime?",
+          "expiredAt": "datetime?"
+        },
+        "system": ["reference", "startedAt", "lastMessageAt", "respondedAt", "reminderSentAt", "declineReason", "closedAt", "expiredAt"],
+        "numbering": {"field": "reference", "prefix": "CHAT-", "pad": 5, "start": 1},
+        "api": {"list": "ADMIN|AGENT|CLIENT", "detail": "ADMIN|AGENT|CLIENT", "create": "CLIENT|ADMIN", "update": "ADMIN"},
+        "ui": {"list": ["reference", "topic", "client", "agent", "startedAt", "lastMessageAt", "state"], "form": ["client", "agent", "topic"], "search": ["reference", "topic"], "dateField": "startedAt"},
+        "detail": {"include": {"messages": ["senderRole", "body", "attachment", "sentAt"]}},
+        "hooks": {"afterWrite": [
+          {"if": {"$row.state": "REQUESTED", "$row.respondedAt": {"isNull": true}, "$row.reminderSentAt": {"isNull": true}}, "then": [
+            {"assert": {"$row.agent.acceptingStudents": true}, "message": "This advisor isn't taking new students right now. Choose another advisor."},
+            {"if": {"$row.agent.user": {"isNull": false}}, "then": [
+              {"notify": {
+                "to": "$row.agent.user",
+                "title": "New chat request: {topic}",
+                "body": "From {$row.client.fullName}",
+                "link": "/app/chats/{id}"
+              }}
+            ]}
+          ]}
+        ]}
+      },
+      {
+        "model": "Application",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "client": {"relation": "ClientProfile", "onDelete": "Restrict", "inverse": "applications"}, "scholarship": {"relation": "Scholarship", "onDelete": "Restrict", "inverse": "applications"}, "agent": {"relation": "AgentProfile", "onDelete": "Restrict", "inverse": "applications"}, "submittedOn": "date?", "notes": "text?", "approvedAt": "datetime?", "changeRequest": "text?", "rejectionReason": "text?", "withdrawnReason": "text?", "awardedAt": "datetime?"},
+        "system": ["reference", "submittedOn", "approvedAt", "changeRequest", "rejectionReason", "withdrawnReason", "awardedAt"],
+        "numbering": {"field": "reference", "prefix": "APP-", "pad": 5, "start": 1},
+        "unique": [["client", "scholarship"]],
+        "api": {"list": "ADMIN|AGENT|CLIENT", "detail": "ADMIN|AGENT|CLIENT", "create": "AGENT", "update": "AGENT|ADMIN"},
+        "ui": {"list": ["reference", "client", "scholarship", "agent", "submittedOn", "state"], "form": ["client", "scholarship", "agent", "notes"], "search": ["reference"]},
+        "detail": {"include": {"events": ["occurredAt", "summary", "note"]}},
+        "hooks": {"afterWrite": [
+          {"notify": {
+            "to": "$row.client.user",
+            "title": "Your advisor updated application {reference}",
+            "body": "{$row.scholarship.title}",
+            "link": "/app/applications/{id}"
+          }}
+        ]}
+      },
+      {
+        "model": "Message",
+        "label": ["sentAt"],
+        "fields": {
+          "conversation": {"relation": "Conversation", "onDelete": "Restrict", "inverse": "messages"},
+          "client": {"relation": "ClientProfile", "onDelete": "Restrict", "optional": true, "inverse": "messages"},
+          "agent": {"relation": "AgentProfile", "onDelete": "Restrict", "optional": true, "inverse": "messages"},
+          "senderRole": {"values": ["CLIENT", "AGENT"]},
+          "body": "text",
+          "attachment": "string?",
+          "sentAt": "datetime=now",
+          "readAt": "datetime?"
+        },
+        "system": ["client", "agent", "sentAt", "readAt"],
+        "api": {"list": "ADMIN|AGENT|CLIENT", "detail": "ADMIN|AGENT|CLIENT", "create": "AGENT|CLIENT"},
+        "ui": {"list": ["sentAt", "senderRole", "body", "attachment"], "form": ["conversation", "senderRole", "body", "attachment"], "dateField": "sentAt"},
+        "hooks": {"afterWrite": [
+          {"find": "Conversation", "id": "$row.conversation", "as": "c", "require": true},
+          {"assert": {"$c.state": ["REQUESTED", "ACTIVE"]}, "message": "This chat is closed. Request a new chat to keep talking."},
+          {"set": {"lastMessageAt": "$now"}, "on": "$c"},
+          {
+            "if": {"$row.senderRole": "CLIENT"},
+            "then": [
+              {"find": "AgentProfile", "id": "$c.agent", "as": "ag"},
+              {"if": {"$ag.user": {"isNull": false}}, "then": [
+                {"notify": {
+                  "to": "$ag.user",
+                  "title": "New message in {$c.reference}",
+                  "body": "{$row.body}",
+                  "link": "/app/chats/{$c.id}"
+                }}
+              ]}
+            ],
+            "else": [
+              {"find": "ClientProfile", "id": "$c.client", "as": "cl"},
+              {"notify": {
+                "to": "$cl.user",
+                "title": "Your advisor replied in {$c.reference}",
+                "body": "{$row.body}",
+                "link": "/app/chats/{$c.id}"
+              }}
+            ]
+          }
+        ]}
+      },
+      {
+        "model": "ApplicationEvent",
+        "label": ["summary"],
+        "fields": {"application": {"relation": "Application", "onDelete": "Cascade", "inverse": "events"}, "actor": {"relation": "User", "onDelete": "SetNull", "optional": true}, "action": "string", "summary": "string", "note": "text?", "occurredAt": "datetime=now"},
+        "system": ["actor", "action", "summary", "note", "occurredAt"],
+        "api": {"list": "ADMIN|AGENT|CLIENT", "detail": "ADMIN|AGENT|CLIENT"},
+        "ui": {"list": ["occurredAt", "application", "summary", "action", "note"], "dateField": "occurredAt"}
+      },
+      {
+        "model": "SavedScholarship",
+        "label": ["scholarship"],
+        "fields": {"client": {"relation": "ClientProfile", "onDelete": "Cascade", "inverse": "savedScholarships"}, "scholarship": {
+          "relation": "Scholarship",
+          "onDelete": "Cascade",
+          "inverse": "savedBy"
+        }},
+        "unique": [["client", "scholarship"]],
+        "api": {"list": "ADMIN|CLIENT", "detail": "ADMIN|CLIENT", "create": "CLIENT", "delete": "CLIENT"},
+        "ui": {"list": ["scholarship", "createdAt"], "form": ["scholarship"]}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "modern-minimal", "font": "onest", "mode": "light", "radius": "md"},
+    "brand": {"name": "ScholarPath", "tagline": "Scholarship guidance, person to person", "logoIcon": "GraduationCap"},
+    "design": {
+      "colors": {"background": "#F7F2EA", "foreground": "#231B15", "card": "#FFFCF7", "muted": "#EFE7DB", "mutedForeground": "#6B5E51", "primary": "#6B1E4A", "primaryForeground": "#FFF6EE", "accent": "#8E2A62", "border": "#E3D7C6", "dark": {
+        "background": "#18130F",
+        "foreground": "#F2E9DD",
+        "card": "#221B16",
+        "muted": "#2D251F",
+        "mutedForeground": "#B9AA99",
+        "primary": "#E7A3C7",
+        "primaryForeground": "#2B0A1D",
+        "accent": "#F1B9D6",
+        "border": "#3B312A"
+      }},
+      "typography": {"heading": "gloock", "body": "onest", "headingWeight": 400, "headingTracking": "tight", "headingCase": "normal", "labels": "normal", "scale": "large"},
+      "shape": {"corners": "square", "buttons": "square", "shadows": "soft"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "topbar", "sidebar": "light"},
+      "page": {"wide": "mx-auto w-full max-w-7xl px-4 sm:px-8 lg:px-10 py-10", "narrow": "mx-auto w-full max-w-3xl px-4 sm:px-6 py-12"},
+      "styles": {"wrap": "mx-auto w-full max-w-7xl px-4 sm:px-8 lg:px-10", "eyebrow": "text-xs font-semibold uppercase tracking-[0.2em] text-accent", "lead": "text-lg leading-relaxed text-muted-foreground", "h2": "ds-display text-3xl sm:text-4xl", "h3": "ds-display text-2xl", "panel": "border border-border bg-card p-6 shadow-[0_1px_0_rgba(35,27,21,0.04),0_12px_32px_-18px_rgba(35,27,21,0.25)]", "panelHead": "mb-5 flex items-baseline justify-between gap-4 border-b border-border pb-3", "panelLink": "text-sm font-medium text-primary underline-offset-4 hover:underline", "grid2": "grid gap-6 lg:grid-cols-2", "grid3": "grid gap-6 sm:grid-cols-2 lg:grid-cols-3", "grid4": "grid gap-4 sm:grid-cols-2 lg:grid-cols-4", "kpi": "@panel wanted-rise flex flex-col gap-2", "kpiLabel": "text-sm text-muted-foreground", "kpiValue": "ds-display text-5xl text-foreground", "row": "flex items-center justify-between gap-4 border-b border-border py-3 last:border-b-0", "rowTitle": "font-medium text-foreground hover:text-primary", "rowMeta": "text-sm text-muted-foreground", "callout": "border border-primary/30 bg-primary/5 px-5 py-4 text-sm leading-relaxed", "btnPrimary": "inline-flex h-12 items-center gap-2 bg-primary px-6 font-medium text-primary-foreground transition hover:-translate-y-0.5 hover:shadow-lg", "btnGhost": "inline-flex h-12 items-center gap-2 border border-foreground/20 px-6 font-medium transition hover:border-primary hover:text-primary", "section": "py-16 sm:py-24", "authCard": "wanted-rise w-full max-w-md border border-border bg-card/95 p-8 sm:p-10 shadow-[0_30px_80px_-40px_rgba(107,30,74,0.45)] backdrop-blur", "demoBtn": "flex w-full flex-col items-start gap-0.5 border border-border bg-background px-4 py-3 text-start transition hover:border-primary hover:bg-primary/5", "column": "flex min-h-64 flex-col gap-3 border border-border bg-muted/40 p-4", "columnHead": "flex items-center justify-between text-sm font-semibold"},
+      "elements": {
+        "pageHeader": {"variant": "split", "parts": {"eyebrow": "@eyebrow", "title": "ds-display", "lead": "max-w-2xl"}},
+        "card": {"parts": {
+          "media": "aspect-[4/3]",
+          "title": "ds-display text-xl",
+          "root": "transition duration-300 hover:-translate-y-1"
+        }},
+        "dataTable": {"variant": "lined"},
+        "emptyState": {"variant": "dashed"},
+        "field": {"variant": "stacked"},
+        "status": {"variant": "pill", "size": "sm"},
+        "tabs": {"variant": "underline"},
+        "facts": {"variant": "list"},
+        "siteHeader": {"variant": "bar", "parts": {"bar": "border-b border-border bg-background/85 backdrop-blur"}},
+        "accordion": {"variant": "separated"}
+      },
+      "customCss": ["@keyframes wanted-rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }", "@keyframes wanted-drift { 0% { background-position: 0% 0%, 100% 100%, 0 0; } 50% { background-position: 30% 20%, 70% 80%, 0 0; } 100% { background-position: 0% 0%, 100% 100%, 0 0; } }", "@keyframes wanted-marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }", "@keyframes wanted-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }", ".wanted-rise { animation: wanted-rise 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both; }", ".wanted-rise-late { animation: wanted-rise 1s 0.25s cubic-bezier(0.2, 0.7, 0.2, 1) both; }", ".wanted-float { animation: wanted-float 7s ease-in-out infinite; }", ".wanted-marquee { overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent); }", ".wanted-marquee-track { display: flex; width: max-content; animation: wanted-marquee 40s linear infinite; }", ".wanted-hero { background: radial-gradient(60rem 30rem at 85% -10%, color-mix(in oklab, var(--primary) 16%, transparent), transparent 70%), radial-gradient(40rem 24rem at -10% 110%, color-mix(in oklab, var(--accent) 10%, transparent), transparent 70%); }", ".wanted-auth-bg { background-color: var(--background); background-image: radial-gradient(42rem 28rem at 15% 10%, color-mix(in oklab, var(--primary) 22%, transparent), transparent 70%), radial-gradient(36rem 26rem at 90% 90%, color-mix(in oklab, var(--accent) 18%, transparent), transparent 70%), radial-gradient(color-mix(in oklab, var(--foreground) 12%, transparent) 1px, transparent 1px); background-size: 140% 140%, 140% 140%, 22px 22px; animation: wanted-drift 24s ease-in-out infinite; }", "@media (prefers-reduced-motion: reduce) { .wanted-rise, .wanted-rise-late, .wanted-float, .wanted-marquee-track, .wanted-auth-bg { animation: none; } }"]
+    },
+    "auth": {"signInPage": "login", "registerPage": "join", "landing": {"CLIENT": "client-home", "AGENT": "agent-inbox", "ADMIN": "admin-dashboard", "*": "home"}, "demoAccounts": [
+      {"label": "Yusuf Sato · Student", "email": "yusufsato@wanted.dev", "password": "demo1234", "icon": "GraduationCap", "description": "Chats, applications and a shortlist of scholarships"},
+      {"label": "Jonas Sato · Advisor", "email": "jonassato@wanted.dev", "password": "demo1234", "icon": "MessagesSquare", "description": "Chat requests, active chats and applications to move on"},
+      {"label": "Lucas Chen · Admin", "email": "lucaschen@wanted.dev", "password": "demo1234", "icon": "ShieldCheck", "description": "Runs the advisor team, the listings and the weekly report"}
+    ]},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "class": "flex min-h-svh flex-col bg-background",
+        "main": "flex-1",
+        "header": [
+          {
+            "el": "siteHeader",
+            "links": [
+              {"label": "Advisors", "to": "advisors", "icon": "Users"},
+              {"label": "Scholarships", "to": "scholarships", "icon": "Award"},
+              {"label": "How it works", "to": "how-it-works", "icon": "Sparkles"}
+            ],
+            "actions": [
+              {"label": "Sign in", "to": {"page": "login", "next": true}, "when": "signedOut"},
+              {"label": "Join free", "to": "join", "variant": "primary", "when": "signedOut"},
+              {"label": "My dashboard", "to": "client-home", "variant": "primary", "roles": "CLIENT"},
+              {"label": "Open inbox", "to": "agent-inbox", "variant": "primary", "roles": "AGENT"},
+              {"label": "Admin overview", "to": "admin-dashboard", "variant": "primary", "roles": "ADMIN"}
+            ],
+            "notes": [{"label": "Advisors online Monday to Saturday, 08:00–20:00 UTC"}],
+            "account": "menu",
+            "theme": "bar"
+          }
+        ],
+        "footer": [{"el": "siteFooter", "variant": "bigBrand", "theme": true}]
+      }},
+      "app": {"layout": "console", "access": "@ALL", "basePath": "/app", "home": "client-home", "menu": "app", "chrome": {
+        "class": "flex min-h-svh flex-col bg-background",
+        "main": "flex-1 pb-16",
+        "header": [
+          {
+            "el": "siteHeader",
+            "label": "Guidance",
+            "home": "home",
+            "links": [
+              {"label": "Home", "to": "client-home", "icon": "House", "roles": "CLIENT", "exact": true},
+              {"label": "Advisors", "to": "agent-directory", "icon": "Users", "roles": "CLIENT"},
+              {"label": "Scholarships", "to": "scholarship-list", "icon": "Award", "roles": "CLIENT|AGENT"},
+              {"label": "Chats", "to": "my-chats", "icon": "MessageCircle", "roles": "CLIENT"},
+              {"label": "Applications", "to": "my-applications", "icon": "FileText", "roles": "CLIENT"},
+              {"label": "Saved", "to": "saved", "icon": "Bookmark", "roles": "CLIENT"},
+              {"label": "Inbox", "to": "agent-inbox", "icon": "Inbox", "roles": "AGENT"},
+              {"label": "Overview", "to": "admin-dashboard", "icon": "LayoutDashboard", "roles": "ADMIN"},
+              {"label": "Conversations", "to": "conversation-list", "icon": "MessagesSquare", "roles": "@STAFF"},
+              {"label": "Applications", "to": "agent-applications", "icon": "FileText", "roles": "@STAFF"},
+              {"label": "Clients", "to": "client-list", "icon": "Contact", "roles": "@STAFF"},
+              {"label": "Team", "to": "manage-agents", "icon": "UsersRound", "roles": "ADMIN"},
+              {"label": "Listings", "to": "manage-scholarships", "icon": "Award", "roles": "ADMIN"},
+              {"label": "Reports", "to": "reports", "icon": "ChartColumn", "roles": "ADMIN"}
+            ],
+            "notes": [{"label": "Need a hand? Message your advisor from any chat."}],
+            "account": "name",
+            "theme": "menu",
+            "bell": true
+          }
+        ]
+      }}
+    },
+    "navbar": {"notifications": {"roles": "@ALL", "page": "notifications"}, "account": {
+      "signedOut": [
+        {"label": "Sign in", "page": "login", "icon": "LogIn"},
+        {"label": "Create an account", "page": "join", "icon": "UserPlus"}
+      ],
+      "byRole": {
+        "CLIENT": [
+          {"label": "My dashboard", "page": "client-home", "icon": "House"},
+          {"label": "My profile", "page": "my-profile", "icon": "UserRound"},
+          {"label": "Saved scholarships", "page": "saved", "icon": "Bookmark"},
+          {"label": "Notifications", "page": "notifications", "icon": "Bell"}
+        ],
+        "AGENT": [
+          {"label": "Inbox", "page": "agent-inbox", "icon": "Inbox"},
+          {"label": "My advisor profile", "page": "advisor-profile", "icon": "UserRound"},
+          {"label": "Activity", "page": "activity", "icon": "History"},
+          {"label": "Notifications", "page": "notifications", "icon": "Bell"}
+        ],
+        "ADMIN": [
+          {"label": "Admin overview", "page": "admin-dashboard", "icon": "LayoutDashboard"},
+          {"label": "Staff accounts", "page": "staff", "icon": "UserCog"},
+          {"label": "How the workflows run", "page": "flows", "icon": "Workflow"},
+          {"label": "Activity", "page": "activity", "icon": "History"},
+          {"label": "Notifications", "page": "notifications", "icon": "Bell"}
+        ]
+      }
+    }},
+    "menus": {"app": [
+      {"label": "Student", "items": [
+        {"label": "Home", "page": "client-home", "icon": "House", "roles": "CLIENT"},
+        {"label": "Advisors", "page": "agent-directory", "icon": "Users", "roles": "CLIENT"},
+        {"label": "Chats", "page": "my-chats", "icon": "MessageCircle", "roles": "CLIENT"},
+        {"label": "Applications", "page": "my-applications", "icon": "FileText", "roles": "CLIENT", "badge": {"entity": "Application", "states": ["AWAITING_APPROVAL"]}},
+        {"label": "Saved", "page": "saved", "icon": "Bookmark", "roles": "CLIENT"}
+      ]},
+      {"label": "Advising", "items": [
+        {"label": "Inbox", "page": "agent-inbox", "icon": "Inbox", "roles": "AGENT", "badge": {"entity": "Conversation", "states": ["REQUESTED"]}},
+        {"label": "Conversations", "page": "conversation-list", "icon": "MessagesSquare", "roles": "@STAFF"},
+        {"label": "Messages", "page": "messages", "icon": "MessageSquareText", "roles": "@STAFF"},
+        {"label": "Applications", "page": "agent-applications", "icon": "FileText", "roles": "@STAFF"},
+        {"label": "Clients", "page": "client-list", "icon": "Contact", "roles": "@STAFF"},
+        {"label": "Scholarships", "page": "scholarship-list", "icon": "Award"}
+      ]},
+      {"label": "Admin", "items": [
+        {"label": "Overview", "page": "admin-dashboard", "icon": "LayoutDashboard", "roles": "ADMIN"},
+        {"label": "Team", "page": "manage-agents", "icon": "UsersRound", "roles": "ADMIN"},
+        {"label": "Listings", "page": "manage-scholarships", "icon": "Award", "roles": "ADMIN"},
+        {"label": "Reports", "page": "reports", "icon": "ChartColumn", "roles": "ADMIN"},
+        {"label": "Inbox", "page": "notifications", "icon": "Bell", "badge": "unread"}
+      ]}
+    ]},
+    "labels": {
+      "entities": {"ClientProfile": {"name": "Client", "plural": "Clients", "icon": "GraduationCap"}, "AgentProfile": {"name": "Advisor", "plural": "Advisors", "icon": "UserRound"}, "Scholarship": {"name": "Scholarship", "plural": "Scholarships", "icon": "Award"}, "Conversation": {"name": "Chat", "plural": "Chats", "icon": "MessageCircle"}, "Application": {"name": "Application", "plural": "Applications", "icon": "FileText"}, "Message": {"name": "Message", "plural": "Messages", "icon": "MessageSquareText"}, "ApplicationEvent": {"name": "Application event", "plural": "Application history", "icon": "History"}, "SavedScholarship": {
+        "name": "Saved scholarship",
+        "plural": "Saved scholarships",
+        "icon": "Bookmark"
+      }},
+      "states": {
+        "conversationFlow": {"REQUESTED": {"text": "Requested", "tone": "warning", "icon": "Hourglass", "customerText": "Waiting for your advisor"}, "ACTIVE": {"text": "Active", "tone": "primary", "icon": "MessageCircle", "customerText": "Chatting"}, "CLOSED": {"text": "Closed", "tone": "muted", "icon": "CircleCheck", "customerText": "Closed"}, "EXPIRED": {
+          "text": "Expired",
+          "tone": "danger",
+          "icon": "TimerOff",
+          "customerText": "No reply in time"
+        }},
+        "applicationFlow": {
+          "DRAFT": {"text": "Draft", "tone": "neutral", "icon": "PencilLine"},
+          "IN_PROGRESS": {"text": "In progress", "tone": "info", "icon": "LoaderCircle"},
+          "AWAITING_APPROVAL": {"text": "Awaiting student approval", "tone": "warning", "icon": "UserCheck", "customerText": "Needs your approval"},
+          "APPROVED": {"text": "Approved by student", "tone": "primary", "icon": "BadgeCheck", "customerText": "You approved it"},
+          "SUBMITTED": {"text": "Submitted", "tone": "info", "icon": "Send"},
+          "AWARDED": {"text": "Awarded", "tone": "success", "icon": "Trophy", "customerText": "Awarded, congratulations"},
+          "REJECTED": {"text": "Rejected", "tone": "danger", "icon": "CircleX", "customerText": "Not successful this time"},
+          "WITHDRAWN": {"text": "Withdrawn", "tone": "muted", "icon": "Undo2"}
+        }
+      },
+      "enums": {
+        "ClientProfile.studyLevel": {"HIGH_SCHOOL": {"text": "High school"}, "UNDERGRADUATE": {"text": "Undergraduate"}, "MASTERS": {"text": "Masters"}, "PH_D": {"text": "PhD"}},
+        "Scholarship.level": {"HIGH_SCHOOL": {"text": "High school"}, "UNDERGRADUATE": {"text": "Undergraduate"}, "MASTERS": {"text": "Masters"}, "PH_D": {"text": "PhD"}},
+        "Message.senderRole": {"CLIENT": {"text": "Student", "icon": "GraduationCap"}, "AGENT": {"text": "Advisor", "icon": "UserRound"}}
+      },
+      "fields": {"ClientProfile.studyLevel": "Study level", "ClientProfile.homeCountry": "Home country", "ClientProfile.fieldOfStudy": "Field of study", "ClientProfile.targetCountries": "Target countries", "AgentProfile.fullName": "Name", "AgentProfile.yearsExperience": "Advising since", "AgentProfile.acceptingStudents": "Taking new students", "AgentProfile.photo": "Photo URL", "Scholarship.level": "Study level", "Scholarship.amount": "Award", "Scholarship.active": "Listed", "Scholarship.link": "Official link", "Conversation.reference": "Chat", "Conversation.agent": "Advisor", "Conversation.client": "Student", "Conversation.startedAt": "Requested", "Conversation.lastMessageAt": "Last message", "Conversation.respondedAt": "Answered", "Application.reference": "Application", "Application.agent": "Guiding advisor", "Application.client": "Student", "Application.notes": "Advisor notes", "Application.approvedAt": "Student approved", "Message.senderRole": "Sent by", "Message.sentAt": "Sent", "ApplicationEvent.occurredAt": "When"},
+      "formats": {"Conversation.client": {"avatar": true}, "Application.client": {"avatar": true}, "AgentProfile.photo": {"image": {"size": "sm", "shape": "circle"}}}
+    },
+    "footer": {
+      "note": "© ScholarPath Scholarship Guidance",
+      "about": "Advisors who know the forms, the deadlines and the people reading them, one chat away.",
+      "columns": [
+        {"title": "Explore", "links": [
+          {"label": "Advisors", "page": "advisors"},
+          {"label": "Scholarships", "page": "scholarships"},
+          {"label": "How it works", "page": "how-it-works"}
+        ]},
+        {"title": "Your account", "links": [{"label": "Sign in", "page": "login"}, {"label": "Join free", "page": "join"}]}
+      ],
+      "social": [
+        {"network": "instagram", "href": "https://instagram.com"},
+        {"network": "linkedin", "href": "https://linkedin.com"},
+        {"network": "youtube", "href": "https://youtube.com"}
+      ]
+    },
+    "views": {
+      "advisorCard": {"params": {"a": {}}, "children": [
+        {"el": "card", "image": "$a.photo", "title": "{$a.fullName}", "subtitle": "{$a.headline}", "meta": "Speaks {$a.languages}", "badge": "Taking new students", "badgeWhen": "$a.acceptingStudents", "to": {"page": "advisor", "params": {"slug": "$a.slug"}}}
+      ]},
+      "advisorAppCard": {"params": {"a": {}}, "children": [
+        {"el": "card", "image": "$a.photo", "title": "{$a.fullName}", "subtitle": "{$a.headline}", "meta": "Speaks {$a.languages}", "badge": "Taking new students", "badgeWhen": "$a.acceptingStudents", "to": {"page": "agent-detail", "params": {"id": "$a.id"}}}
+      ]},
+      "boardColumn": {"params": {"state": {}, "title": {}}, "children": [
+        {"el": "section", "class": "@column", "children": [
+          {"el": "div", "class": "@columnHead", "children": [
+            {"el": "span", "text": "{@title}"},
+            {"el": "span", "class": "@rowMeta", "children": [
+              {"el": "stat", "source": {"entity": "Application", "filter": {"state": ["{@state}"]}}}
+            ]}
+          ]},
+          {"el": "each", "class": "flex flex-col gap-2", "source": {"entity": "Application", "filter": {"state": ["{@state}"]}, "sort": "updatedAt:desc", "limit": 20}, "as": "a", "empty": [{"el": "p", "class": "@rowMeta py-6 text-center", "text": "Nothing here right now."}], "children": [
+            {"el": "a", "to": {"page": "application-detail", "params": {"id": "$a.id"}}, "class": "block border border-border bg-card p-3 transition hover:-translate-y-0.5 hover:border-primary", "children": [
+              {"el": "span", "class": "block text-xs text-muted-foreground", "text": "{$a.reference}"},
+              {"el": "span", "class": "block font-medium", "text": "{$a.scholarship}"},
+              {"el": "span", "class": "block text-sm text-muted-foreground", "text": "{$a.client} · {$a.agent}"}
+            ]}
+          ]}
+        ]}
+      ]},
+      "scholarshipCard": {"params": {"s": {}}, "children": [
+        {"el": "a", "to": {"page": "scholarship", "params": {"slug": "$s.slug"}}, "class": "@panel group flex h-full flex-col gap-4 transition duration-300 hover:-translate-y-1 hover:border-primary", "children": [
+          {"el": "span", "class": "@eyebrow", "text": "{$s.country} · {$s.level}"},
+          {"el": "span", "class": "@h3 group-hover:text-primary", "text": "{$s.title}"},
+          {"el": "span", "class": "@rowMeta", "text": "Offered by {$s.provider}"},
+          {"el": "span", "class": "mt-auto flex items-end justify-between gap-3 border-t border-border pt-4", "children": [
+            {"el": "span", "class": "ds-display text-2xl text-primary", "text": "{$s.amount}"},
+            {"el": "span", "class": "@rowMeta", "text": "Closes {date:$s.deadline}"}
+          ]}
+        ]}
+      ]}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Welcome to ScholarPath", "view": [
+        {"el": "section", "class": "wanted-hero overflow-hidden", "children": [
+          {"el": "div", "class": "@wrap grid items-center gap-14 py-16 sm:py-24 lg:grid-cols-12", "children": [
+            {"el": "div", "class": "wanted-rise lg:col-span-7", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Scholarship guidance, person to person"},
+              {"el": "h1", "class": "ds-display mt-5 text-5xl leading-[1.02] sm:text-7xl", "text": "Find the scholarship. Meet the advisor who gets you there."},
+              {"el": "p", "class": "@lead mt-6 max-w-xl", "text": "Browse advisors who know your destination, chat with them in real time, and follow every application from first draft to award letter."},
+              {"el": "div", "class": "mt-9 flex flex-wrap gap-3", "children": [
+                {"el": "a", "to": "join", "class": "@btnPrimary", "children": [{"el": "icon", "icon": "Sparkles"}, "Join free"]},
+                {"el": "a", "to": "advisors", "class": "@btnGhost", "text": "Meet the advisors"}
+              ]},
+              {"el": "dl", "class": "mt-14 grid max-w-lg grid-cols-3 gap-6 border-t border-border pt-6", "children": [
+                {"el": "div", "children": [
+                  {"el": "dt", "class": "@rowMeta", "text": "Advisors"},
+                  {"el": "dd", "class": "ds-display text-4xl", "children": [{"el": "stat", "source": {"entity": "AgentProfile", "public": true}}]}
+                ]},
+                {"el": "div", "children": [
+                  {"el": "dt", "class": "@rowMeta", "text": "Open listings"},
+                  {"el": "dd", "class": "ds-display text-4xl", "children": [{"el": "stat", "source": {"entity": "Scholarship", "public": true}}]}
+                ]},
+                {"el": "div", "children": [
+                  {"el": "dt", "class": "@rowMeta", "text": "Students a week"},
+                  {"el": "dd", "class": "ds-display text-4xl", "text": "500+"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "wanted-rise-late relative lg:col-span-5", "children": [
+              {"el": "figure", "class": "wanted-float relative border border-border bg-card p-3 shadow-[0_40px_80px_-40px_rgba(107,30,74,0.5)]", "children": [
+                {"el": "img", "src": "unsplash:1523050854058-8df90110c9f1", "alt": "Graduates throwing their caps in the air", "eager": true, "width": 640, "class": "aspect-[4/5] w-full object-cover"},
+                {"el": "figcaption", "class": "absolute -bottom-6 -left-6 max-w-[16rem] border border-border bg-background p-4 text-sm shadow-lg", "children": [
+                  {"el": "p", "class": "@eyebrow", "text": "Awarded this term"},
+                  {"el": "p", "class": "mt-1 font-medium", "text": "Chevening, Commonwealth and DAAD offers, guided here."}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "wanted-marquee border-y border-border bg-card py-5", "children": [
+          {"el": "div", "class": "wanted-marquee-track gap-12 ds-display text-2xl text-muted-foreground", "children": [
+            {"el": "span", "text": "United Kingdom"},
+            {"el": "span", "text": "Canada"},
+            {"el": "span", "text": "Germany"},
+            {"el": "span", "text": "Ireland"},
+            {"el": "span", "text": "Australia"},
+            {"el": "span", "text": "Netherlands"},
+            {"el": "span", "text": "United States"},
+            {"el": "span", "text": "Japan"},
+            {"el": "span", "text": "United Kingdom"},
+            {"el": "span", "text": "Canada"},
+            {"el": "span", "text": "Germany"},
+            {"el": "span", "text": "Ireland"},
+            {"el": "span", "text": "Australia"},
+            {"el": "span", "text": "Netherlands"},
+            {"el": "span", "text": "United States"},
+            {"el": "span", "text": "Japan"}
+          ]}
+        ]},
+        {"el": "section", "class": "@wrap @section", "children": [
+          {"el": "div", "class": "mb-10 flex flex-wrap items-end justify-between gap-4", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "The advisors"},
+              {"el": "h2", "class": "@h2 mt-3", "text": "People who have read a thousand personal statements"}
+            ]},
+            {"el": "a", "to": "advisors", "class": "@panelLink", "text": "See every advisor"}
+          ]},
+          {
+            "el": "each",
+            "class": "@grid4",
+            "source": {"entity": "AgentProfile", "public": true, "sort": "fullName:asc", "limit": 4},
+            "as": "a",
+            "empty": [
+              {"el": "emptyState", "icon": "Users", "title": "Advisors are joining soon", "text": "Check back this week to meet the team."}
+            ],
+            "children": [{"el": "use", "view": "advisorCard", "with": {"a": "$a"}}]
+          }
+        ]},
+        {"el": "section", "class": "border-y border-border bg-card", "children": [
+          {"el": "div", "class": "@wrap @section", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "How it works"},
+            {"el": "h2", "class": "@h2 mt-3 max-w-2xl", "text": "From a first question to a submitted application, in one place"},
+            {"el": "ol", "class": "mt-12 grid gap-8 md:grid-cols-3", "children": [
+              {"el": "li", "class": "wanted-rise border-t-2 border-primary pt-6", "children": [
+                {"el": "p", "class": "ds-display text-5xl text-primary", "text": "01"},
+                {"el": "h3", "class": "@h3 mt-4", "text": "Choose your advisor"},
+                {"el": "p", "class": "@rowMeta mt-2", "text": "Read their story, the countries they know and the languages they speak, then request a chat."}
+              ]},
+              {"el": "li", "class": "wanted-rise border-t-2 border-primary pt-6", "children": [
+                {"el": "p", "class": "ds-display text-5xl text-primary", "text": "02"},
+                {"el": "h3", "class": "@h3 mt-4", "text": "Talk it through"},
+                {"el": "p", "class": "@rowMeta mt-2", "text": "Your advisor accepts within two days. Share drafts, ask anything, and shortlist scholarships together."}
+              ]},
+              {"el": "li", "class": "wanted-rise border-t-2 border-primary pt-6", "children": [
+                {"el": "p", "class": "ds-display text-5xl text-primary", "text": "03"},
+                {"el": "h3", "class": "@h3 mt-4", "text": "Approve and submit"},
+                {"el": "p", "class": "@rowMeta mt-2", "text": "Nothing goes to a provider until you approve the final version. You see every step as it happens."}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@wrap @section", "children": [
+          {"el": "div", "class": "mb-10 flex flex-wrap items-end justify-between gap-4", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Closing soon"},
+              {"el": "h2", "class": "@h2 mt-3", "text": "Scholarships with deadlines ahead"}
+            ]},
+            {"el": "a", "to": "scholarships", "class": "@panelLink", "text": "Browse all scholarships"}
+          ]},
+          {
+            "el": "each",
+            "class": "@grid3",
+            "source": {"entity": "Scholarship", "public": true, "sort": "deadline:asc", "range": {"days": 365}, "limit": 6},
+            "as": "s",
+            "empty": [
+              {"el": "emptyState", "icon": "Award", "title": "New listings are on their way", "text": "Our team adds scholarships every week.", "action": {"label": "Talk to an advisor", "to": "advisors"}}
+            ],
+            "children": [{"el": "use", "view": "scholarshipCard", "with": {"s": "$s"}}]
+          }
+        ]},
+        {"el": "section", "class": "@wrap pb-16 sm:pb-24", "children": [
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-12", "children": [
+            {"el": "div", "class": "lg:col-span-4", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Questions"},
+              {"el": "h2", "class": "@h2 mt-3", "text": "Before you ask"}
+            ]},
+            {"el": "accordion", "class": "lg:col-span-8", "items": [
+              {"title": "Is ScholarPath free for students?", "children": [
+                "Creating an account, browsing scholarships and chatting with an advisor are free. Your advisor will tell you up front if a service has a fee."
+              ]},
+              {"title": "How quickly will an advisor reply?", "children": [
+                "Advisors accept or decline a chat request within 48 hours. If nobody replies in time the request closes and you can choose another advisor straight away."
+              ]},
+              {"title": "Can my parents join the conversation?", "children": [
+                "Yes. Many families share one account, and advisors are used to answering questions from parents as well as students."
+              ]},
+              {"title": "Who submits the application?", "children": [
+                "Your advisor prepares it with you and submits it only after you approve the final version. You can request changes as many times as you need."
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "bg-primary text-primary-foreground", "children": [
+          {"el": "div", "class": "@wrap flex flex-col items-start gap-6 py-16 sm:flex-row sm:items-center sm:justify-between", "children": [
+            {"el": "h2", "class": "ds-display max-w-xl text-4xl", "text": "Your deadline will not wait. Neither will we."},
+            {"el": "a", "to": "join", "class": "inline-flex h-12 items-center gap-2 bg-primary-foreground px-6 font-medium text-primary transition hover:-translate-y-0.5", "text": "Create your free account"}
+          ]}
+        ]}
+      ]},
+      {"id": "advisors", "surface": "site", "path": "/advisors", "title": "Advisors", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "The team", "title": "Advisors who know *where you're going*", "lead": "Every advisor specialises in a few countries and study levels. Find one who speaks your language and fits your plans.", "actions": [{"label": "Join to start a chat", "to": "join", "icon": "MessageCircle"}]},
+        {
+          "el": "each",
+          "class": "@grid4 mt-10",
+          "source": {"entity": "AgentProfile", "public": true, "sort": "fullName:asc", "limit": 48},
+          "as": "a",
+          "empty": [
+            {"el": "emptyState", "icon": "Users", "title": "No advisors listed yet", "text": "The team is being set up. Check back soon."}
+          ],
+          "children": [{"el": "use", "view": "advisorCard", "with": {"a": "$a"}}]
+        }
+      ]},
+      {"id": "advisor", "surface": "site", "path": "/advisors/[slug]", "title": "{$page.a.fullName}", "layout": "wide", "load": {"a": {"entity": "AgentProfile", "by": {"slug": "$param.slug"}, "source": "public"}}, "view": [
+        {"el": "pageHeader", "back": {"to": "advisors", "label": "All advisors"}, "eyebrow": "Advisor", "title": "{$page.a.fullName}", "lead": "{$page.a.headline}"},
+        {"el": "div", "class": "mt-10 grid gap-10 lg:grid-cols-12", "children": [
+          {"el": "div", "class": "lg:col-span-5", "children": [
+            {"el": "img", "src": "{$page.a.photo}", "alt": "Portrait of {$page.a.fullName}", "width": 560, "class": "aspect-[4/5] w-full border border-border object-cover"}
+          ]},
+          {"el": "div", "class": "flex flex-col gap-8 lg:col-span-7", "children": [
+            {"el": "p", "class": "text-xl leading-relaxed", "text": "{$page.a.bio}"},
+            {"el": "facts", "record": "$page.a", "fields": ["specialties", "languages", "yearsExperience", "acceptingStudents"]},
+            {"el": "div", "class": "@callout", "when": {"$page.a.acceptingStudents": true}, "children": [
+              {"el": "p", "text": "{$page.a.fullName} is taking new students. Create a free account to request a chat."}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+              {"el": "a", "when": "signedOut", "to": "join", "class": "@btnPrimary", "text": "Join to chat"},
+              {"el": "a", "when": "signedOut", "to": {"page": "login", "next": true}, "class": "@btnGhost", "text": "I already have an account"},
+              {"el": "a", "roles": "CLIENT", "to": "agent-directory", "class": "@btnPrimary", "text": "Request a chat"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "scholarships", "surface": "site", "path": "/scholarships", "title": "Scholarships", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Open listings", "title": "Scholarships with *deadlines ahead*", "lead": "Checked by our team and sorted by the closing date. Sign in to save them and plan an application with your advisor."},
+        {
+          "el": "each",
+          "class": "@grid3 mt-10",
+          "source": {"entity": "Scholarship", "public": true, "sort": "deadline:asc", "range": {"days": 366}, "limit": 48},
+          "as": "s",
+          "empty": [
+            {"el": "emptyState", "icon": "Award", "title": "No open listings right now", "text": "Our team adds scholarships every week. An advisor can tell you what is coming up.", "action": {"label": "Meet the advisors", "to": "advisors"}}
+          ],
+          "children": [{"el": "use", "view": "scholarshipCard", "with": {"s": "$s"}}]
+        }
+      ]},
+      {"id": "scholarship", "surface": "site", "path": "/scholarships/[slug]", "title": "{$page.s.title}", "layout": "wide", "load": {"s": {"entity": "Scholarship", "by": {"slug": "$param.slug"}, "source": "public"}}, "view": [
+        {"el": "pageHeader", "back": {"to": "scholarships", "label": "All scholarships"}, "eyebrow": "{$page.s.provider} · {$page.s.country}", "title": "{$page.s.title}", "lead": "Closes on {date:$page.s.deadline}"},
+        {"el": "div", "class": "mt-10 grid gap-10 lg:grid-cols-12", "children": [
+          {"el": "section", "class": "@panel lg:col-span-7", "children": [
+            {"el": "h2", "class": "@h3", "text": "Who can apply"},
+            {"el": "p", "class": "mt-4 whitespace-pre-line leading-relaxed", "text": "{$page.s.eligibility}"},
+            {"el": "p", "class": "@rowMeta mt-6", "text": "Official page: {$page.s.link}"}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-6 lg:col-span-5", "children": [
+            {"el": "facts", "variant": "tiles", "record": "$page.s", "fields": ["amount", "level", "country", "deadline"]},
+            {"el": "a", "when": "signedOut", "to": "join", "class": "@btnPrimary justify-center", "text": "Plan this application with an advisor"},
+            {"el": "a", "roles": "CLIENT", "to": "scholarship-list", "class": "@btnPrimary justify-center", "text": "Open in my dashboard"}
+          ]}
+        ]}
+      ]},
+      {"id": "how-it-works", "surface": "site", "path": "/how-it-works", "title": "How it works", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "How it works", "title": "Guidance that *stays with you*", "lead": "A short guide to chats, applications and approvals on ScholarPath."},
+        {
+          "el": "steps",
+          "variant": "vertical",
+          "class": "mt-10",
+          "items": [
+            {"label": "Create a free account"},
+            {"label": "Request a chat with an advisor"},
+            {"label": "Shortlist scholarships together"},
+            {"label": "Approve the final application"},
+            {"label": "Your advisor submits it"}
+          ],
+          "current": 1
+        },
+        {"el": "accordion", "class": "mt-12", "type": "multiple", "defaultOpen": 0, "items": [
+          {"title": "Chat requests", "icon": "MessageCircle", "children": [
+            "Pick an advisor who is taking new students and tell them what you need. They accept or decline within 48 hours; a request with no reply expires and you can ask someone else."
+          ]},
+          {"title": "Applications", "icon": "FileText", "children": [
+            "Your advisor opens an application for each scholarship you go for. You see its status move from draft, to awaiting your approval, to submitted and decided."
+          ]},
+          {"title": "Approvals", "icon": "BadgeCheck", "children": [
+            "Nothing is submitted until you approve the final version. If something needs to change, request changes with a note and your advisor picks it up."
+          ]},
+          {"title": "Privacy", "icon": "Lock", "children": [
+            "Only you, your advisor and our admin team can see your chats and applications."
+          ]}
+        ]},
+        {"el": "div", "class": "mt-12 flex flex-wrap gap-3", "children": [
+          {"el": "a", "to": "join", "class": "@btnPrimary", "text": "Join free"},
+          {"el": "a", "to": "advisors", "class": "@btnGhost", "text": "Meet the advisors"}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/login", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "wanted-auth-bg flex min-h-svh items-center justify-center px-4 py-16", "children": [
+          {"el": "div", "class": "@authCard", "children": [
+            {"el": "a", "to": "home", "class": "ds-display text-2xl text-primary", "text": "ScholarPath"},
+            {"el": "h1", "class": "ds-display mt-8 text-4xl", "text": "Welcome back."},
+            {"el": "p", "class": "@lead mt-3 text-base", "text": "Pick up your chats and applications where you left them."},
+            {"el": "form", "class": "mt-8", "action": {"auth": "signIn"}, "submit": "Sign in"},
+            {"el": "div", "class": "mt-8 border-t border-border pt-6", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Explore with a demo account"},
+              {"el": "each", "class": "mt-4 grid gap-2", "source": "$auth.demoAccounts", "as": "d", "children": [
+                {"el": "button", "class": "@demoBtn", "action": {"signInAs": "$d"}, "children": [
+                  {"el": "span", "class": "font-medium", "text": "{$d.label}"},
+                  {"el": "span", "class": "@rowMeta", "text": "{$d.description}"}
+                ]}
+              ]}
+            ]},
+            {"el": "p", "class": "@rowMeta mt-6", "children": [
+              "New to ScholarPath? ",
+              {"el": "a", "to": "join", "class": "text-primary underline underline-offset-4", "text": "Create a free account"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "join", "surface": "site", "path": "/join", "title": "Create your account", "layout": "auth", "view": [
+        {"el": "div", "class": "wanted-auth-bg flex min-h-svh items-center justify-center px-4 py-16", "children": [
+          {"el": "div", "class": "@authCard max-w-lg", "children": [
+            {"el": "a", "to": "home", "class": "ds-display text-2xl text-primary", "text": "ScholarPath"},
+            {"el": "h1", "class": "ds-display mt-8 text-4xl", "text": "Start with a conversation."},
+            {"el": "p", "class": "@lead mt-3 text-base", "text": "Tell us a little about yourself. Your advisor will see this before your first chat."},
+            {"el": "form", "class": "mt-8", "action": {"auth": "register"}, "columns": 2, "submit": "Create my account", "onDone": {"to": "client-home", "toast": "Welcome to ScholarPath. Let's find your advisor."}, "fields": [
+              {"name": "fullName", "label": "Full name", "wide": true},
+              {"name": "email", "label": "Email", "wide": true},
+              {"name": "password", "label": "Password", "hint": "At least 8 characters", "wide": true},
+              {"name": "homeCountry", "label": "Home country", "placeholder": "e.g. Nigeria"},
+              {"name": "studyLevel", "label": "Level you're applying for"}
+            ]},
+            {"el": "p", "class": "@rowMeta mt-6", "children": [
+              "Already have an account? ",
+              {"el": "a", "to": "login", "class": "text-primary underline underline-offset-4", "text": "Sign in"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "client-home", "surface": "app", "path": "/app", "title": "My dashboard", "layout": "wide", "roles": "CLIENT", "load": {"me": {"principal": "ClientProfile"}}, "view": [
+        {"el": "pageHeader", "eyebrow": "{weekday:$now}", "title": "Hello, *{$page.me.fullName}*", "lead": "Your chats, your applications and the deadlines coming up.", "actions": [
+          {"label": "Find an advisor", "to": "agent-directory", "icon": "Users"},
+          {"label": "Browse scholarships", "to": "scholarship-list", "icon": "Award", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "@grid4 mt-8", "children": [
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Active chats"},
+            {"el": "p", "class": "@kpiValue", "children": [
+              {"el": "stat", "source": {"entity": "Conversation", "filter": {"state": ["ACTIVE"]}}}
+            ]}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Waiting for an advisor"},
+            {"el": "p", "class": "@kpiValue", "children": [
+              {"el": "stat", "source": {"entity": "Conversation", "filter": {"state": ["REQUESTED"]}}}
+            ]}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Applications under way"},
+            {"el": "p", "class": "@kpiValue", "children": [
+              {"el": "stat", "source": {
+                "entity": "Application",
+                "filter": {"state": ["DRAFT", "IN_PROGRESS", "AWAITING_APPROVAL", "APPROVED", "SUBMITTED"]}
+              }}
+            ]}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Saved scholarships"},
+            {"el": "p", "class": "@kpiValue", "children": [{"el": "stat", "source": {"entity": "SavedScholarship"}}]}
+          ]}
+        ]},
+        {"el": "div", "class": "@grid2 mt-8", "roles": "CLIENT", "children": [
+          {"el": "block", "roles": "CLIENT", "block": {
+            "type": "chart",
+            "title": "My applications by status",
+            "entity": "Application",
+            "metric": "by.state",
+            "kind": "bar",
+            "period": "all"
+          }},
+          {"el": "div", "class": "grid gap-4 sm:grid-cols-2", "roles": "CLIENT", "children": [
+            {"el": "block", "roles": "CLIENT", "block": {
+              "type": "kpi",
+              "title": "Awarded",
+              "entity": "Application",
+              "metric": "by.state.AWARDED",
+              "period": "all",
+              "icon": "Trophy",
+              "tone": "success",
+              "link": "my-applications"
+            }},
+            {"el": "block", "roles": "CLIENT", "block": {
+              "type": "kpi",
+              "title": "Submitted",
+              "entity": "Application",
+              "metric": "by.state.SUBMITTED",
+              "period": "all",
+              "icon": "Send",
+              "link": "my-applications"
+            }},
+            {"el": "block", "roles": "CLIENT", "block": {
+              "type": "kpi",
+              "title": "Chats this month",
+              "entity": "Conversation",
+              "metric": "total",
+              "period": "30d",
+              "icon": "MessageCircle",
+              "link": "my-chats"
+            }},
+            {"el": "block", "roles": "CLIENT", "block": {
+              "type": "kpi",
+              "title": "Saved this month",
+              "entity": "SavedScholarship",
+              "metric": "total",
+              "period": "30d",
+              "compare": true,
+              "icon": "Bookmark",
+              "link": "saved"
+            }}
+          ]}
+        ]},
+        {"el": "section", "class": "@panel mt-8 border-primary/40", "children": [
+          {"el": "div", "class": "@panelHead", "children": [
+            {"el": "h2", "class": "@h3", "text": "Waiting for your approval"},
+            {"el": "a", "to": "my-applications", "class": "@panelLink", "text": "All applications"}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Application", "filter": {"state": ["AWAITING_APPROVAL"]}, "sort": "updatedAt:desc", "limit": 10},
+            "as": "a",
+            "empty": [
+              {"el": "emptyState", "variant": "plain", "icon": "BadgeCheck", "title": "Nothing needs your approval", "text": "When your advisor finishes an application, it appears here for you to approve."}
+            ],
+            "children": [
+              {"el": "div", "class": "@row flex-wrap", "children": [
+                {"el": "div", "children": [
+                  {"el": "a", "to": {"page": "application-detail", "params": {"id": "$a.id"}}, "class": "@rowTitle", "text": "{$a.scholarship}"},
+                  {"el": "p", "class": "@rowMeta", "text": "{$a.reference} · guided by {$a.agent}"}
+                ]},
+                {"el": "div", "class": "flex flex-wrap gap-2", "children": [
+                  {"el": "button", "action": {"transition": "applicationFlow.requestChanges", "record": "$a"}, "class": "@btnGhost h-10 px-4 text-sm", "text": "Request changes"},
+                  {"el": "button", "action": {"transition": "applicationFlow.approve", "record": "$a"}, "class": "@btnPrimary h-10 px-4 text-sm", "text": "Approve"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "div", "class": "@grid2 mt-8", "children": [
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "div", "class": "@panelHead", "children": [
+              {"el": "h2", "class": "@h3", "text": "My chats"},
+              {"el": "a", "to": "my-chats", "class": "@panelLink", "text": "All chats"}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "Conversation", "sort": "startedAt:desc", "limit": 5},
+              "as": "c",
+              "empty": [
+                {"el": "emptyState", "variant": "plain", "icon": "MessageCircle", "title": "No chats yet", "text": "Pick an advisor who knows your destination and send a request.", "action": {"label": "Find an advisor", "to": "agent-directory"}}
+              ],
+              "children": [
+                {"el": "div", "class": "@row", "children": [
+                  {"el": "div", "children": [
+                    {"el": "a", "to": {"page": "chat", "params": {"id": "$c.id"}}, "class": "@rowTitle", "text": "{$c.topic}"},
+                    {"el": "p", "class": "@rowMeta", "text": "{$c.agent} · {$c.reference}"}
+                  ]},
+                  {"el": "div", "children": [{"el": "status", "value": "$c.state", "audience": "customer"}]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "div", "class": "@panelHead", "children": [
+              {"el": "h2", "class": "@h3", "text": "Deadlines in the next four months"},
+              {"el": "a", "to": "scholarship-list", "class": "@panelLink", "text": "All scholarships"}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "Scholarship", "filter": {"where": {"active": true}}, "range": {"days": 120}, "sort": "deadline:asc", "limit": 6},
+              "as": "s",
+              "empty": [
+                {"el": "emptyState", "variant": "plain", "icon": "CalendarCheck", "title": "No deadlines in the next four months", "text": "Browse every listing to plan further ahead.", "action": {"label": "Browse scholarships", "to": "scholarship-list"}}
+              ],
+              "children": [
+                {"el": "div", "class": "@row", "children": [
+                  {"el": "div", "children": [
+                    {"el": "a", "to": {"page": "scholarship-detail", "params": {"id": "$s.id"}}, "class": "@rowTitle", "text": "{$s.title}"},
+                    {"el": "p", "class": "@rowMeta", "text": "{$s.provider} · {$s.country} · {$s.level}"}
+                  ]},
+                  {"el": "p", "class": "shrink-0 text-end text-sm", "children": [
+                    {"el": "strong", "class": "block", "text": "{date:$s.deadline}"},
+                    {"el": "span", "class": "@rowMeta", "text": "{relative:$s.deadline}"}
+                  ]}
+                ]}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "@panel mt-8", "children": [
+          {"el": "div", "class": "@panelHead", "children": [
+            {"el": "h2", "class": "@h3", "text": "My applications"},
+            {"el": "a", "to": "my-applications", "class": "@panelLink", "text": "Track them all"}
+          ]},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Application", "sort": "updatedAt:desc", "limit": 6},
+            "as": "a",
+            "caption": "My applications",
+            "columns": [
+              {"label": "Scholarship", "value": "{$a.scholarship}"},
+              {"label": "Advisor", "value": "{$a.agent}", "hide": "sm"},
+              {"label": "Submitted", "value": "{date:$a.submittedOn}", "hide": "md"},
+              {"label": "Status", "status": "$a.state"}
+            ],
+            "to": {"page": "application-detail", "params": {"id": "$a.id"}},
+            "empty": "Your advisor opens an application for each scholarship you go for. It shows up here."
+          }
+        ]}
+      ]},
+      {"id": "agent-directory", "surface": "app", "path": "/app/advisors", "title": "Find an advisor", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Advisors", "title": "Find *your* advisor", "lead": "Each advisor specialises in a few countries and study levels. Open a profile to read their story and request a chat."},
+        {"el": "tabs", "class": "mt-8", "param": "show", "tabs": [
+          {"id": "open", "label": "Taking new students", "icon": "Sparkles", "count": {"entity": "AgentProfile", "filter": {"where": {"acceptingStudents": true}}}, "children": [
+            {
+              "el": "each",
+              "class": "@grid4 mt-6",
+              "source": {"entity": "AgentProfile", "filter": {"where": {"acceptingStudents": true}}, "sort": "fullName:asc", "limit": 48},
+              "as": "a",
+              "empty": [
+                {"el": "emptyState", "icon": "Users", "title": "Every advisor is fully booked right now", "text": "Look through the whole team; advisors reopen their lists every few weeks."}
+              ],
+              "children": [{"el": "use", "view": "advisorAppCard", "with": {"a": "$a"}}]
+            }
+          ]},
+          {"id": "all", "label": "The whole team", "icon": "Users", "children": [
+            {
+              "el": "each",
+              "class": "@grid4 mt-6",
+              "source": {"entity": "AgentProfile", "sort": "fullName:asc", "limit": 60},
+              "as": "a",
+              "empty": [
+                {"el": "emptyState", "icon": "Users", "title": "No advisors yet", "text": "The team is being set up. Check back soon."}
+              ],
+              "children": [{"el": "use", "view": "advisorAppCard", "with": {"a": "$a"}}]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "agent-detail", "surface": "app", "path": "/app/advisors/[id]", "title": "{$page.a.fullName}", "layout": "wide", "load": {"a": {"entity": "AgentProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "agent-directory", "label": "All advisors"}, "eyebrow": "Advisor", "title": "{$page.a.fullName}", "lead": "{$page.a.headline}"},
+        {"el": "div", "class": "mt-8 grid gap-8 lg:grid-cols-12", "children": [
+          {"el": "div", "class": "flex flex-col gap-6 lg:col-span-5", "children": [
+            {"el": "img", "src": "{$page.a.photo}", "alt": "Portrait of {$page.a.fullName}", "width": 520, "class": "aspect-[4/5] w-full border border-border object-cover"},
+            {"el": "facts", "record": "$page.a", "fields": ["specialties", "languages", "yearsExperience", "acceptingStudents"]}
+          ]},
+          {"el": "div", "class": "flex flex-col gap-6 lg:col-span-7", "children": [
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "h2", "class": "@h3", "text": "About {$page.a.fullName}"},
+              {"el": "p", "class": "mt-4 whitespace-pre-line text-lg leading-relaxed", "text": "{$page.a.bio}"}
+            ]},
+            {"el": "block", "roles": "CLIENT", "when": {"$page.a.acceptingStudents": true}, "block": {
+              "type": "form",
+              "entity": "Conversation",
+              "mode": "create",
+              "fields": ["agent", "topic"],
+              "title": "Request a chat",
+              "description": "Choose this advisor and say what you need help with. They accept or decline within 48 hours.",
+              "onSuccess": {"page": "my-chats", "toast": "Request sent. You'll hear back within 48 hours."}
+            }},
+            {"el": "emptyState", "roles": "CLIENT", "when": {"$page.a.acceptingStudents": false}, "variant": "card", "icon": "CalendarClock", "title": "{$page.a.fullName} isn't taking new students right now", "text": "Advisors reopen their lists every few weeks. Meanwhile, someone else on the team may be a great fit.", "action": {"label": "See who's available", "to": "agent-directory"}},
+            {"el": "block", "roles": "ADMIN|AGENT", "block": {
+              "type": "record",
+              "record": "a",
+              "edit": true,
+              "title": "Profile details",
+              "sections": [
+                {"title": "Public profile", "icon": "UserRound", "fields": [
+                  "fullName",
+                  "headline",
+                  "specialties",
+                  "languages",
+                  "yearsExperience",
+                  "acceptingStudents"
+                ]}
+              ]
+            }}
+          ]}
+        ]},
+        {"el": "div", "class": "@grid2 mt-8", "roles": "@STAFF", "children": [
+          {"el": "block", "roles": "@STAFF", "block": {
+            "type": "related",
+            "record": "a",
+            "entity": "Conversation",
+            "via": "agent",
+            "title": "Chats",
+            "columns": ["reference", "topic", "client", "state"],
+            "rowLink": {"page": "chat"},
+            "empty": "No chats with this advisor yet."
+          }},
+          {"el": "block", "roles": "@STAFF", "block": {
+            "type": "related",
+            "record": "a",
+            "entity": "Application",
+            "via": "agent",
+            "title": "Applications guided",
+            "columns": ["reference", "client", "scholarship", "state"],
+            "rowLink": {"page": "application-detail"},
+            "empty": "No applications guided yet."
+          }}
+        ]}
+      ]},
+      {"id": "scholarship-list", "surface": "app", "path": "/app/scholarships", "title": "Scholarships", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Scholarships", "title": "Listings *worth your time*", "lead": "Search by name, provider or country, and filter by study level. Open one to save it or plan an application.", "actions": [
+          {"label": "My saved list", "to": "saved", "icon": "Bookmark", "variant": "outline"}
+        ]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Scholarship",
+          "columns": ["title", "provider", "country", "level", "amount", "deadline"],
+          "search": true,
+          "facets": ["level"],
+          "filter": {"where": {"active": true}},
+          "sort": "deadline:asc",
+          "pageSize": 20,
+          "rowLink": {"page": "scholarship-detail"},
+          "empty": "No listings match. Clear the search or try another study level."
+        }}
+      ]},
+      {"id": "scholarship-detail", "surface": "app", "path": "/app/scholarships/[id]", "title": "{$page.s.title}", "layout": "wide", "load": {"s": {"entity": "Scholarship", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "scholarship-list", "label": "All scholarships"}, "eyebrow": "{$page.s.provider} · {$page.s.country}", "title": "{$page.s.title}", "lead": "Closes on {date:$page.s.deadline} ({relative:$page.s.deadline})", "children": [
+          {"el": "toggle", "roles": "CLIENT", "entity": "SavedScholarship", "field": "scholarship", "target": "$page.s", "variant": "pill", "label": "Save", "labelOn": "Saved", "undo": true}
+        ]},
+        {"el": "div", "class": "mt-8 grid gap-8 lg:grid-cols-12", "children": [
+          {"el": "section", "class": "@panel lg:col-span-7", "children": [
+            {"el": "h2", "class": "@h3", "text": "Who can apply"},
+            {"el": "p", "class": "mt-4 whitespace-pre-line leading-relaxed", "text": "{$page.s.eligibility}"},
+            {"el": "p", "class": "@rowMeta mt-6", "text": "Official page: {$page.s.link}"}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-6 lg:col-span-5", "children": [
+            {"el": "facts", "variant": "tiles", "record": "$page.s", "fields": ["amount", "level", "country", "deadline"]},
+            {"el": "div", "class": "@callout", "roles": "CLIENT", "children": [
+              {"el": "p", "text": "Want to go for it? Your advisor opens the application and prepares it with you; you approve it before it's submitted."},
+              {"el": "p", "class": "mt-3", "children": [
+                {"el": "a", "to": "my-chats", "class": "@panelLink", "text": "Message my advisor"},
+                " · ",
+                {"el": "a", "to": "agent-directory", "class": "@panelLink", "text": "Find an advisor"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "block", "roles": "@STAFF", "block": {
+          "type": "related",
+          "record": "s",
+          "entity": "Application",
+          "via": "scholarship",
+          "title": "Applications to this scholarship",
+          "columns": ["reference", "client", "agent", "state"],
+          "rowLink": {"page": "application-detail"},
+          "empty": "Nobody has applied through ScholarPath yet."
+        }}
+      ]},
+      {"id": "my-chats", "surface": "app", "path": "/app/chats", "title": "My chats", "layout": "wide", "roles": "CLIENT", "view": [
+        {"el": "pageHeader", "eyebrow": "Chats", "title": "Your *conversations*", "lead": "Requests wait up to 48 hours for an advisor to accept. Open a chat to keep talking.", "actions": [
+          {"label": "Request a chat", "to": "agent-directory", "icon": "MessageCirclePlus"}
+        ]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Conversation",
+          "scope": "own",
+          "columns": ["reference", "topic", "agent", "startedAt", "lastMessageAt", "state"],
+          "tabs": [
+            {"label": "Open", "state": ["REQUESTED", "ACTIVE"]},
+            {"label": "Closed", "state": ["CLOSED", "EXPIRED"]}
+          ],
+          "search": true,
+          "sort": "startedAt:desc",
+          "pageSize": 20,
+          "rowLink": {"page": "chat"},
+          "empty": "No chats here yet. Pick an advisor and send a request."
+        }}
+      ]},
+      {"id": "chat", "surface": "app", "path": "/app/chats/[id]", "title": "{$page.c.topic}", "layout": "wide", "load": {"c": {"entity": "Conversation", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "eyebrow": "{$page.c.reference} · requested {relative:$page.c.startedAt}", "title": "{$page.c.topic}", "lead": "{$page.c.client} with {$page.c.agent}", "children": [{"el": "status", "value": "$page.c.state", "size": "lg"}]},
+        {"el": "div", "class": "@callout mt-6", "when": {"$page.c.state": "REQUESTED"}, "children": [
+          {"el": "p", "text": "This request is waiting for {$page.c.agent} to accept. Requests with no answer within 48 hours expire, and the student can choose another advisor."}
+        ]},
+        {"el": "div", "class": "@callout mt-6", "when": {"$page.c.declineReason": {"isNull": false}}, "children": [{"el": "p", "text": "Declined: {$page.c.declineReason}"}]},
+        {"el": "div", "class": "@callout mt-6 flex flex-wrap items-center justify-between gap-3", "when": {"$page.c.state": "EXPIRED"}, "children": [
+          {"el": "p", "text": "This request expired without a reply. You can ask another advisor, or the same one again."},
+          {"el": "a", "roles": "CLIENT", "to": "agent-directory", "class": "@panelLink", "text": "Choose an advisor"}
+        ]},
+        {"el": "div", "class": "mt-6 grid gap-6 lg:grid-cols-12", "children": [
+          {"el": "div", "class": "flex flex-col gap-6 lg:col-span-8", "children": [
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "thread", "conversation": "$page.c", "entity": "Message", "field": "conversation", "body": "body", "sender": "senderRole", "time": "sentAt", "mine": {"CLIENT": "CLIENT", "AGENT": "AGENT"}, "live": 8}
+            ]},
+            {"el": "block", "when": {"$page.c.state": ["REQUESTED", "ACTIVE"]}, "block": {
+              "type": "related",
+              "record": "c",
+              "entity": "Message",
+              "via": "conversation",
+              "title": "Write a message",
+              "description": "Pick who you are, write your message and add a link to any file you want to share.",
+              "columns": ["sentAt", "senderRole", "attachment"],
+              "create": true,
+              "empty": "No messages yet. Say hello."
+            }}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-6 lg:col-span-4", "children": [
+            {"el": "block", "block": {
+              "type": "workflowActions",
+              "record": "c",
+              "workflow": "conversationFlow",
+              "title": "Actions"
+            }},
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "h2", "class": "@h3 mb-4", "text": "Details"},
+              {"el": "facts", "record": "$page.c", "fields": ["client", "agent", "startedAt", "respondedAt", "lastMessageAt"]}
+            ]},
+            {"el": "block", "block": {
+              "type": "timeline",
+              "record": "c",
+              "workflow": "conversationFlow",
+              "title": "History",
+              "showNotes": true
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "my-applications", "surface": "app", "path": "/app/my-applications", "title": "My applications", "layout": "wide", "roles": "CLIENT", "view": [
+        {"el": "pageHeader", "eyebrow": "Applications", "title": "Every application, *every step*", "lead": "Your advisor prepares each one with you. Nothing is submitted until you approve the final version."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Application",
+          "scope": "own",
+          "columns": ["reference", "scholarship", "agent", "submittedOn", "state"],
+          "tabs": [
+            {"label": "Needs you", "state": ["AWAITING_APPROVAL"]},
+            {"label": "Under way", "state": ["DRAFT", "IN_PROGRESS", "APPROVED", "SUBMITTED"]},
+            {"label": "Decided", "state": ["AWARDED", "REJECTED", "WITHDRAWN"]}
+          ],
+          "sort": "updatedAt:desc",
+          "pageSize": 20,
+          "rowLink": {"page": "application-detail"},
+          "rowActions": {"transitions": true},
+          "empty": "Nothing in this list. Your advisor opens an application for each scholarship you go for."
+        }}
+      ]},
+      {"id": "application-detail", "surface": "app", "path": "/app/applications/[id]", "title": "{$page.a.reference}", "layout": "wide", "load": {"a": {"entity": "Application", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "eyebrow": "{$page.a.reference} · guided by {$page.a.agent}", "title": "{$page.a.scholarship}", "lead": "For {$page.a.client}", "children": [{"el": "status", "value": "$page.a.state", "size": "lg"}]},
+        {"el": "block", "block": {
+          "type": "progress",
+          "record": "a",
+          "workflow": "applicationFlow",
+          "path": ["DRAFT", "IN_PROGRESS", "AWAITING_APPROVAL", "APPROVED", "SUBMITTED", "AWARDED"]
+        }},
+        {"el": "div", "class": "@callout mt-6", "roles": "CLIENT", "when": {"$page.a.state": "AWAITING_APPROVAL"}, "children": [
+          {"el": "p", "text": "Your advisor has finished the final version. Approve it so they can submit, or request changes with a note."}
+        ]},
+        {"el": "div", "class": "@callout mt-6", "when": {"$page.a.changeRequest": {"isNull": false}}, "children": [{"el": "p", "text": "Changes requested: {$page.a.changeRequest}"}]},
+        {"el": "div", "class": "mt-6 grid gap-6 lg:grid-cols-12", "children": [
+          {"el": "aside", "class": "flex flex-col gap-6 lg:col-span-4", "children": [
+            {"el": "block", "block": {
+              "type": "workflowActions",
+              "record": "a",
+              "workflow": "applicationFlow",
+              "title": "Next step"
+            }},
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "h2", "class": "@h3 mb-4", "text": "Details"},
+              {"el": "facts", "record": "$page.a", "fields": ["client", "scholarship", "agent", "approvedAt", "submittedOn"]}
+            ]}
+          ]},
+          {"el": "div", "class": "flex flex-col gap-6 lg:col-span-8", "children": [
+            {"el": "section", "class": "@panel", "roles": "CLIENT", "children": [
+              {"el": "h2", "class": "@h3", "text": "Notes from your advisor"},
+              {"el": "p", "class": "mt-4 whitespace-pre-line leading-relaxed", "when": {"$page.a.notes": {"isNull": false}}, "text": "{$page.a.notes}"},
+              {"el": "p", "class": "@rowMeta mt-4", "when": {"$page.a.notes": {"isNull": true}}, "text": "No notes yet. Your advisor adds them as the application takes shape."}
+            ]},
+            {"el": "block", "roles": "@STAFF", "block": {
+              "type": "record",
+              "record": "a",
+              "edit": true,
+              "title": "Advisor notes",
+              "sections": [{"title": "Working notes", "icon": "NotebookPen", "fields": ["notes"]}]
+            }},
+            {"el": "p", "class": "@rowMeta", "roles": "AGENT", "text": "Changed something after the student approved? Send it back for approval before you mark it submitted."},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "a",
+              "include": "events",
+              "title": "Application log",
+              "columns": ["occurredAt", "summary", "note"],
+              "empty": "No entries yet."
+            }},
+            {"el": "block", "block": {
+              "type": "timeline",
+              "record": "a",
+              "workflow": "applicationFlow",
+              "title": "Status history",
+              "showNotes": true
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "saved", "surface": "app", "path": "/app/saved", "title": "Saved scholarships", "layout": "wide", "roles": "CLIENT", "view": [
+        {"el": "pageHeader", "eyebrow": "Saved", "title": "Your *shortlist*", "lead": "Scholarships you've saved. Share the list with your advisor in a chat when you're ready to apply.", "actions": [{"label": "Browse scholarships", "to": "scholarship-list", "icon": "Award"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "SavedScholarship",
+          "scope": "own",
+          "columns": ["scholarship", "createdAt"],
+          "sort": "createdAt:desc",
+          "pageSize": 20,
+          "rowLink": {"page": "scholarship-detail", "param": {"id": "scholarship"}},
+          "empty": "Nothing saved yet. Tap Save on any scholarship to keep it here."
+        }}
+      ]},
+      {"id": "my-profile", "surface": "app", "path": "/app/profile", "title": "My profile", "layout": "narrow", "roles": "CLIENT", "load": {"me": {"principal": "ClientProfile"}}, "view": [
+        {"el": "pageHeader", "eyebrow": "Profile", "title": "About *you*", "lead": "Advisors read this before your first chat. Keep your study plans current."},
+        {"el": "block", "block": {
+          "type": "record",
+          "record": "me",
+          "edit": true,
+          "header": {"title": "fullName", "subtitle": "email"},
+          "sections": [
+            {"title": "Contact", "icon": "Mail", "fields": ["email", "phone"]},
+            {"title": "Study plans", "icon": "GraduationCap", "fields": ["homeCountry", "studyLevel", "fieldOfStudy", "targetCountries"]}
+          ]
+        }}
+      ]},
+      {"id": "notifications", "surface": "app", "path": "/app/notifications", "title": "Notifications", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Inbox", "title": "What's *new*", "lead": "Chat requests, replies and every change to your applications."},
+        {"el": "block", "block": {"type": "notifications", "limit": 50}}
+      ]},
+      {"id": "agent-inbox", "surface": "app", "path": "/app/inbox", "title": "Inbox", "layout": "wide", "roles": "AGENT", "view": [
+        {"el": "pageHeader", "eyebrow": "{weekday:$now}", "title": "Your *inbox*", "lead": "Answer new requests first: students wait at most 48 hours before a request expires.", "actions": [
+          {"label": "Add application", "to": "application-new", "icon": "FilePlus2"},
+          {"label": "All conversations", "to": "conversation-list", "icon": "MessagesSquare", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "@grid4 mt-8", "roles": "AGENT", "children": [
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "New chat requests"},
+            {"el": "p", "class": "@kpiValue text-primary", "children": [
+              {"el": "stat", "source": {"entity": "Conversation", "filter": {"state": ["REQUESTED"]}}}
+            ]}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Active chats"},
+            {"el": "p", "class": "@kpiValue", "children": [
+              {"el": "stat", "source": {"entity": "Conversation", "filter": {"state": ["ACTIVE"]}}}
+            ]}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Waiting on students"},
+            {"el": "p", "class": "@kpiValue", "children": [
+              {"el": "stat", "source": {"entity": "Application", "filter": {"state": ["AWAITING_APPROVAL"]}}}
+            ]}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Approved, ready to submit"},
+            {"el": "p", "class": "@kpiValue", "children": [
+              {"el": "stat", "source": {"entity": "Application", "filter": {"state": ["APPROVED"]}}}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "@grid2 mt-8", "roles": "AGENT", "children": [
+          {"el": "section", "class": "@panel", "roles": "AGENT", "children": [
+            {"el": "chart", "source": {"entity": "Message", "limit": 100}, "field": "count", "date": "sentAt", "by": "week", "periods": 8, "variant": "area", "title": "Messages per week", "compare": true}
+          ]},
+          {"el": "block", "roles": "AGENT", "block": {
+            "type": "chart",
+            "title": "My applications by status",
+            "entity": "Application",
+            "metric": "by.state",
+            "kind": "bar",
+            "period": "all"
+          }}
+        ]},
+        {"el": "div", "class": "@grid4 mt-8", "roles": "AGENT", "children": [
+          {"el": "block", "roles": "AGENT", "block": {
+            "type": "kpi",
+            "title": "Requests this week",
+            "entity": "Conversation",
+            "metric": "total",
+            "period": "7d",
+            "compare": true,
+            "icon": "MessageCirclePlus",
+            "link": "conversation-list"
+          }},
+          {"el": "block", "roles": "AGENT", "block": {
+            "type": "kpi",
+            "title": "Expired, last 30 days",
+            "entity": "Conversation",
+            "metric": "by.state.EXPIRED",
+            "period": "30d",
+            "icon": "TimerOff",
+            "tone": "danger"
+          }},
+          {"el": "block", "roles": "AGENT", "block": {
+            "type": "kpi",
+            "title": "Submitted",
+            "entity": "Application",
+            "metric": "by.state.SUBMITTED",
+            "period": "all",
+            "icon": "Send",
+            "link": "agent-applications"
+          }},
+          {"el": "block", "roles": "AGENT", "block": {
+            "type": "kpi",
+            "title": "Awards won",
+            "entity": "Application",
+            "metric": "by.state.AWARDED",
+            "period": "all",
+            "icon": "Trophy",
+            "tone": "success",
+            "link": "agent-applications"
+          }}
+        ]},
+        {"el": "div", "class": "@grid2 mt-8", "roles": "AGENT", "children": [
+          {"el": "block", "roles": "AGENT", "block": {
+            "type": "queue",
+            "entity": "Conversation",
+            "filter": {"state": ["REQUESTED"]},
+            "title": "New chat requests",
+            "titleField": "topic",
+            "fields": ["client", "agent", "startedAt"],
+            "actions": true,
+            "rowLink": {"page": "chat"},
+            "limit": 20,
+            "empty": "No new requests. Nice work keeping up."
+          }},
+          {"el": "block", "roles": "AGENT", "block": {
+            "type": "queue",
+            "entity": "Conversation",
+            "filter": {"state": ["ACTIVE"]},
+            "title": "Active chats",
+            "titleField": "topic",
+            "fields": ["client", "lastMessageAt"],
+            "actions": true,
+            "rowLink": {"page": "chat"},
+            "limit": 20,
+            "empty": "No active chats. Accept a request to start one."
+          }}
+        ]},
+        {"el": "div", "class": "@grid2 mt-8", "roles": "AGENT", "children": [
+          {"el": "block", "roles": "AGENT", "block": {
+            "type": "queue",
+            "entity": "Application",
+            "filter": {"state": ["APPROVED"]},
+            "title": "Approved: submit to the provider",
+            "titleField": "scholarship",
+            "fields": ["client", "approvedAt"],
+            "actions": true,
+            "rowLink": {"page": "application-detail"},
+            "limit": 20,
+            "empty": "Nothing approved and waiting to go out."
+          }},
+          {"el": "block", "roles": "AGENT", "block": {
+            "type": "queue",
+            "entity": "Application",
+            "filter": {"state": ["DRAFT", "IN_PROGRESS"]},
+            "title": "Being prepared",
+            "titleField": "scholarship",
+            "fields": ["client", "changeRequest"],
+            "actions": true,
+            "rowLink": {"page": "application-detail"},
+            "limit": 20,
+            "empty": "No drafts in progress. Add an application for a student you're advising."
+          }}
+        ]}
+      ]},
+      {"id": "conversation-list", "surface": "app", "path": "/app/conversations", "title": "All conversations", "layout": "wide", "roles": "@STAFF", "view": [
+        {"el": "pageHeader", "eyebrow": "Conversations", "title": "Every chat, *at a glance*", "lead": "Status, student, advisor and the last message time for every conversation."},
+        {"el": "block", "roles": "@STAFF", "block": {
+          "type": "table",
+          "entity": "Conversation",
+          "columns": ["reference", "topic", "client", "agent", "startedAt", "lastMessageAt", "state"],
+          "tabs": [
+            {"label": "Requested", "state": ["REQUESTED"]},
+            {"label": "Active", "state": ["ACTIVE"]},
+            {"label": "Closed", "state": ["CLOSED"]},
+            {"label": "Expired", "state": ["EXPIRED"]}
+          ],
+          "search": true,
+          "facets": ["agent"],
+          "sort": "startedAt:desc",
+          "pageSize": 25,
+          "rowLink": {"page": "chat"},
+          "rowActions": {"transitions": true},
+          "empty": "No conversations in this list."
+        }}
+      ]},
+      {"id": "agent-applications", "surface": "app", "path": "/app/applications", "title": "Applications", "layout": "wide", "roles": "@STAFF", "view": [
+        {"el": "pageHeader", "eyebrow": "Applications", "title": "The *board*", "lead": "Every application by status. Open a card to move it on.", "actions": [{"label": "Add application", "to": "application-new", "icon": "FilePlus2"}]},
+        {"el": "div", "class": "mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-5", "roles": "@STAFF", "children": [
+          {"el": "use", "view": "boardColumn", "with": {"state": "DRAFT", "title": "Draft"}},
+          {"el": "use", "view": "boardColumn", "with": {"state": "IN_PROGRESS", "title": "In progress"}},
+          {"el": "use", "view": "boardColumn", "with": {"state": "AWAITING_APPROVAL", "title": "With the student"}},
+          {"el": "use", "view": "boardColumn", "with": {"state": "APPROVED", "title": "Approved"}},
+          {"el": "use", "view": "boardColumn", "with": {"state": "SUBMITTED", "title": "Submitted"}}
+        ]},
+        {"el": "block", "roles": "@STAFF", "block": {
+          "type": "table",
+          "entity": "Application",
+          "title": "All applications",
+          "columns": ["reference", "client", "scholarship", "agent", "submittedOn", "state"],
+          "tabs": [
+            {"label": "Open", "state": ["DRAFT", "IN_PROGRESS", "AWAITING_APPROVAL", "APPROVED", "SUBMITTED"]},
+            {"label": "Awarded", "state": ["AWARDED"]},
+            {"label": "Rejected", "state": ["REJECTED"]},
+            {"label": "Withdrawn", "state": ["WITHDRAWN"]}
+          ],
+          "search": true,
+          "facets": ["agent", "scholarship"],
+          "sort": "updatedAt:desc",
+          "pageSize": 25,
+          "rowLink": {"page": "application-detail"},
+          "rowActions": {"transitions": true},
+          "empty": "No applications in this list."
+        }}
+      ]},
+      {"id": "application-new", "surface": "app", "path": "/app/applications/new", "title": "Add application", "layout": "narrow", "roles": "AGENT", "view": [
+        {"el": "pageHeader", "back": {"to": "agent-applications", "label": "Applications"}, "eyebrow": "New", "title": "Open an *application*", "lead": "The student sees it straight away in My applications."},
+        {"el": "div", "class": "@callout mt-6", "children": [
+          {"el": "p", "text": "Open applications only for students you've chatted with, and only for listings whose deadline is still ahead."}
+        ]},
+        {"el": "block", "roles": "AGENT", "block": {
+          "type": "form",
+          "entity": "Application",
+          "mode": "create",
+          "fields": ["client", "scholarship", "agent", "notes"],
+          "onSuccess": {"page": "agent-applications", "toast": "Application opened. The student has been told."}
+        }}
+      ]},
+      {"id": "client-list", "surface": "app", "path": "/app/clients", "title": "Clients", "layout": "wide", "roles": "@STAFF", "view": [
+        {"el": "pageHeader", "eyebrow": "Clients", "title": "Students and *families*", "lead": "Profiles, study plans and the applications under way for each student."},
+        {"el": "block", "roles": "@STAFF", "block": {
+          "type": "table",
+          "entity": "ClientProfile",
+          "columns": ["fullName", "email", "homeCountry", "studyLevel", "fieldOfStudy"],
+          "search": true,
+          "facets": ["studyLevel"],
+          "sort": "fullName:asc",
+          "pageSize": 25,
+          "rowLink": {"page": "client-detail"},
+          "empty": "No students match. Clear the search or try another study level."
+        }}
+      ]},
+      {"id": "client-detail", "surface": "app", "path": "/app/clients/[id]", "title": "{$page.c.fullName}", "layout": "wide", "load": {"c": {"entity": "ClientProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "client-list", "label": "All clients"}, "eyebrow": "Student · {$page.c.homeCountry}", "title": "{$page.c.fullName}", "lead": "{$page.c.studyLevel} · {$page.c.fieldOfStudy}", "children": [{"el": "avatar", "name": "{$page.c.fullName}", "size": "lg"}]},
+        {"el": "div", "class": "mt-8 grid gap-6 lg:grid-cols-12", "children": [
+          {"el": "section", "class": "@panel lg:col-span-4", "children": [
+            {"el": "h2", "class": "@h3 mb-4", "text": "Profile"},
+            {"el": "facts", "record": "$page.c", "fields": [
+              "email",
+              "phone",
+              "homeCountry",
+              "studyLevel",
+              "fieldOfStudy",
+              "targetCountries"
+            ]}
+          ]},
+          {"el": "div", "class": "flex flex-col gap-6 lg:col-span-8", "children": [
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "c",
+              "entity": "Conversation",
+              "via": "client",
+              "title": "Chats",
+              "columns": ["reference", "topic", "agent", "startedAt", "state"],
+              "rowLink": {"page": "chat"},
+              "empty": "No chats yet."
+            }},
+            {"el": "block", "roles": "AGENT", "block": {
+              "type": "related",
+              "record": "c",
+              "entity": "Application",
+              "via": "client",
+              "title": "Applications",
+              "columns": ["reference", "scholarship", "agent", "state"],
+              "rowLink": {"page": "application-detail"},
+              "create": true,
+              "empty": "No applications yet. Add one once you've agreed a scholarship together."
+            }},
+            {"el": "block", "roles": "ADMIN|CLIENT", "block": {
+              "type": "related",
+              "record": "c",
+              "entity": "Application",
+              "via": "client",
+              "title": "Applications",
+              "columns": ["reference", "scholarship", "agent", "state"],
+              "rowLink": {"page": "application-detail"},
+              "empty": "No applications yet."
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "advisor-profile", "surface": "app", "path": "/app/advisor-profile", "title": "My advisor profile", "layout": "wide", "roles": "AGENT", "view": [
+        {"el": "pageHeader", "eyebrow": "Profile", "title": "Your public *profile*", "lead": "Find your card, then edit your bio, languages and whether you're taking new students. Students see changes right away."},
+        {"el": "block", "roles": "AGENT", "block": {
+          "type": "crud",
+          "entity": "AgentProfile",
+          "columns": ["photo", "fullName", "headline", "languages", "acceptingStudents"],
+          "search": true,
+          "sort": "fullName:asc",
+          "edit": true,
+          "rowLink": {"page": "agent-detail"}
+        }}
+      ]},
+      {"id": "activity", "surface": "app", "path": "/app/activity", "title": "Activity", "layout": "wide", "roles": "@STAFF", "view": [
+        {"el": "pageHeader", "eyebrow": "Activity", "title": "Application *log*", "lead": "Every recorded step on every application, newest first."},
+        {"el": "block", "roles": "@STAFF", "block": {
+          "type": "table",
+          "entity": "ApplicationEvent",
+          "columns": ["occurredAt", "application", "summary", "action", "note"],
+          "search": true,
+          "sort": "occurredAt:desc",
+          "pageSize": 30,
+          "empty": "Nothing logged yet."
+        }}
+      ]},
+      {"id": "admin-dashboard", "surface": "app", "path": "/app/admin", "title": "Admin overview", "layout": "wide", "roles": "ADMIN", "view": [
+        {"el": "pageHeader", "eyebrow": "{weekday:$now}", "title": "Admin *overview*", "lead": "Advisors, chat volume, listings and applications at a glance.", "actions": [
+          {"label": "Weekly report", "to": "reports", "icon": "ChartColumn"},
+          {"label": "Manage listings", "to": "manage-scholarships", "icon": "Award", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "@grid4 mt-8", "roles": "ADMIN", "children": [
+          {"el": "block", "roles": "ADMIN", "block": {
+            "type": "kpi",
+            "title": "Advisors",
+            "entity": "AgentProfile",
+            "metric": "total",
+            "period": "all",
+            "icon": "UsersRound",
+            "link": "manage-agents"
+          }},
+          {"el": "block", "roles": "ADMIN", "block": {
+            "type": "kpi",
+            "title": "Chat requests this week",
+            "entity": "Conversation",
+            "metric": "total",
+            "period": "7d",
+            "compare": true,
+            "icon": "MessageCirclePlus",
+            "link": "conversation-list"
+          }},
+          {"el": "block", "roles": "ADMIN", "block": {
+            "type": "kpi",
+            "title": "Expired, last 30 days",
+            "entity": "Conversation",
+            "metric": "by.state.EXPIRED",
+            "period": "30d",
+            "icon": "TimerOff",
+            "tone": "danger"
+          }},
+          {"el": "block", "roles": "ADMIN", "block": {
+            "type": "kpi",
+            "title": "Awards won",
+            "entity": "Application",
+            "metric": "by.state.AWARDED",
+            "period": "all",
+            "icon": "Trophy",
+            "tone": "success"
+          }}
+        ]},
+        {"el": "div", "class": "@grid2 mt-8", "roles": "ADMIN", "children": [
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "chart", "source": {"entity": "Conversation", "limit": 100}, "field": "count", "date": "startedAt", "by": "week", "periods": 12, "variant": "area", "title": "Chat requests per week", "compare": true}
+          ]},
+          {"el": "block", "roles": "ADMIN", "block": {
+            "type": "chart",
+            "title": "Applications by status",
+            "entity": "Application",
+            "metric": "by.state",
+            "kind": "bar",
+            "period": "all"
+          }}
+        ]},
+        {"el": "div", "class": "@grid2 mt-8", "roles": "ADMIN", "children": [
+          {"el": "block", "roles": "ADMIN", "block": {
+            "type": "queue",
+            "entity": "Conversation",
+            "filter": {"state": ["REQUESTED"]},
+            "title": "Requests waiting for an answer",
+            "titleField": "topic",
+            "fields": ["client", "agent", "startedAt"],
+            "actions": true,
+            "rowLink": {"page": "chat"},
+            "limit": 10,
+            "empty": "Every request has an answer."
+          }},
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "div", "class": "@panelHead", "children": [
+              {"el": "h2", "class": "@h3", "text": "Recently expired"},
+              {"el": "a", "to": "conversation-list", "class": "@panelLink", "text": "All conversations"}
+            ]},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Conversation", "filter": {"state": ["EXPIRED"]}, "sort": "startedAt:desc", "limit": 8},
+              "as": "c",
+              "caption": "Expired requests",
+              "columns": [
+                {"label": "Topic", "value": "{$c.topic}"},
+                {"label": "Student", "value": "{$c.client}"},
+                {"label": "Advisor", "value": "{$c.agent}", "hide": "sm"},
+                {"label": "Requested", "value": "{date:$c.startedAt}", "hide": "md"}
+              ],
+              "to": {"page": "chat", "params": {"id": "$c.id"}},
+              "empty": "No requests have expired. The team is answering on time."
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "@panel mt-8", "roles": "ADMIN", "children": [
+          {"el": "div", "class": "@panelHead", "children": [
+            {"el": "h2", "class": "@h3", "text": "Listings closing soon"},
+            {"el": "a", "to": "manage-scholarships", "class": "@panelLink", "text": "Manage listings"}
+          ]},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Scholarship", "filter": {"where": {"active": true}}, "range": {"days": 60}, "sort": "deadline:asc", "limit": 8},
+            "as": "s",
+            "caption": "Listings closing in the next 60 days",
+            "columns": [
+              {"label": "Scholarship", "value": "{$s.title}"},
+              {"label": "Provider", "value": "{$s.provider}", "hide": "sm"},
+              {"label": "Level", "value": "{$s.level}", "hide": "md"},
+              {"label": "Deadline", "value": "{date:$s.deadline}", "align": "end"}
+            ],
+            "to": {"page": "scholarship-detail", "params": {"id": "$s.id"}},
+            "empty": "Nothing closes in the next 60 days."
+          }
+        ]}
+      ]},
+      {"id": "reports", "surface": "app", "path": "/app/reports", "title": "Reports", "layout": "wide", "roles": "ADMIN", "view": [
+        {"el": "pageHeader", "eyebrow": "Reports", "title": "Weekly *report*", "lead": "Chat requests and how they were answered this week, applications by status, and how each advisor is doing."},
+        {"el": "h2", "class": "@h2 mt-10", "roles": "ADMIN", "text": "This week"},
+        {"el": "div", "class": "@grid4 mt-6", "roles": "ADMIN", "children": [
+          {"el": "block", "roles": "ADMIN", "block": {
+            "type": "kpi",
+            "title": "New chat requests",
+            "entity": "Conversation",
+            "metric": "total",
+            "period": "7d",
+            "compare": true,
+            "icon": "MessageCirclePlus"
+          }},
+          {"el": "block", "roles": "ADMIN", "block": {
+            "type": "kpi",
+            "title": "Accepted and active",
+            "entity": "Conversation",
+            "metric": "by.state.ACTIVE",
+            "period": "7d",
+            "icon": "MessageCircle",
+            "tone": "primary"
+          }},
+          {"el": "block", "roles": "ADMIN", "block": {
+            "type": "kpi",
+            "title": "Declined or closed",
+            "entity": "Conversation",
+            "metric": "by.state.CLOSED",
+            "period": "7d",
+            "icon": "CircleCheck"
+          }},
+          {"el": "block", "roles": "ADMIN", "block": {
+            "type": "kpi",
+            "title": "Expired",
+            "entity": "Conversation",
+            "metric": "by.state.EXPIRED",
+            "period": "7d",
+            "icon": "TimerOff",
+            "tone": "danger"
+          }}
+        ]},
+        {"el": "div", "class": "@grid2 mt-8", "roles": "ADMIN", "children": [
+          {"el": "block", "roles": "ADMIN", "block": {
+            "type": "chart",
+            "title": "Chat requests by outcome, last 30 days",
+            "entity": "Conversation",
+            "metric": "by.state",
+            "kind": "donut",
+            "period": "30d"
+          }},
+          {"el": "block", "roles": "ADMIN", "block": {
+            "type": "chart",
+            "title": "Applications by status",
+            "entity": "Application",
+            "metric": "by.state",
+            "kind": "bar",
+            "period": "all"
+          }}
+        ]},
+        {"el": "h2", "class": "@h2 mt-14", "roles": "ADMIN", "text": "Advisor performance"},
+        {"el": "p", "class": "@lead mt-2", "roles": "ADMIN", "text": "Compare when each request came in with when it was answered, and see the awards each advisor has guided."},
+        {"el": "div", "class": "@grid2 mt-6", "roles": "ADMIN", "children": [
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "h3", "class": "@h3 mb-4", "text": "Response times"},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Conversation", "sort": "startedAt:desc", "limit": 20},
+              "as": "c",
+              "caption": "Requests and answers",
+              "columns": [
+                {"label": "Advisor", "value": "{$c.agent}"},
+                {"label": "Requested", "value": "{datetime:$c.startedAt}", "hide": "sm"},
+                {"label": "Answered", "value": "{datetime:$c.respondedAt}"},
+                {"label": "Status", "status": "$c.state"}
+              ],
+              "to": {"page": "chat", "params": {"id": "$c.id"}},
+              "empty": "No chat requests yet."
+            }
+          ]},
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "h3", "class": "@h3 mb-4", "text": "Awards won"},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Application", "filter": {"state": ["AWARDED"]}, "sort": "updatedAt:desc", "limit": 20},
+              "as": "a",
+              "caption": "Awarded applications",
+              "columns": [
+                {"label": "Advisor", "value": "{$a.agent}"},
+                {"label": "Student", "value": "{$a.client}", "hide": "sm"},
+                {"label": "Scholarship", "value": "{$a.scholarship}"}
+              ],
+              "to": {"page": "application-detail", "params": {"id": "$a.id"}},
+              "empty": "No awards yet this term."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "manage-agents", "surface": "app", "path": "/app/team", "title": "Manage advisors", "layout": "wide", "roles": "ADMIN", "view": [
+        {"el": "pageHeader", "eyebrow": "Team", "title": "Advisor *profiles*", "lead": "Add advisors, edit their public profiles and switch off new requests when someone's list is full."},
+        {"el": "block", "roles": "ADMIN", "block": {
+          "type": "crud",
+          "entity": "AgentProfile",
+          "columns": ["photo", "fullName", "headline", "languages", "yearsExperience", "acceptingStudents"],
+          "search": true,
+          "facets": ["acceptingStudents"],
+          "sort": "fullName:asc",
+          "create": true,
+          "edit": true,
+          "remove": true,
+          "rowLink": {"page": "agent-detail"}
+        }}
+      ]},
+      {"id": "manage-scholarships", "surface": "app", "path": "/app/listings", "title": "Scholarship listings", "layout": "wide", "roles": "ADMIN", "view": [
+        {"el": "pageHeader", "eyebrow": "Listings", "title": "Scholarship *listings*", "lead": "Keep listings current. Unlisted scholarships and ones past their deadline drop out of the students' search."},
+        {"el": "block", "roles": "ADMIN", "block": {
+          "type": "crud",
+          "entity": "Scholarship",
+          "columns": ["title", "provider", "country", "level", "amount", "deadline", "active"],
+          "tabs": [{"label": "Listed", "where": {"active": true}}, {"label": "Unlisted", "where": {"active": false}}],
+          "search": true,
+          "facets": ["level"],
+          "sort": "deadline:asc",
+          "create": true,
+          "edit": true,
+          "remove": true,
+          "rowLink": {"page": "scholarship-detail"}
+        }}
+      ]},
+      {"id": "flows", "surface": "app", "path": "/app/flows", "title": "How the workflows run", "layout": "wide", "roles": "ADMIN", "view": [
+        {"el": "pageHeader", "eyebrow": "Workflows", "title": "How chats and applications *move*", "lead": "Who can take each step, what it needs, and who gets told."},
+        {"el": "block", "roles": "ADMIN", "block": {"type": "diagram", "workflows": ["conversationFlow", "applicationFlow"]}}
+      ]},
+      {"id": "messages", "surface": "app", "path": "/app/messages", "title": "Messages", "layout": "wide", "roles": "@STAFF", "view": [
+        {"el": "pageHeader", "eyebrow": "Messages", "title": "Every *message*", "lead": "Search what students and advisors have written, newest first. Open one to jump into its chat."},
+        {"el": "block", "roles": "@STAFF", "block": {
+          "type": "table",
+          "entity": "Message",
+          "columns": ["sentAt", "conversation", "senderRole", "body", "attachment"],
+          "search": true,
+          "facets": ["senderRole"],
+          "sort": "sentAt:desc",
+          "pageSize": 25,
+          "rowLink": {"page": "message-detail"},
+          "empty": "No messages yet. They appear here as soon as a chat starts."
+        }}
+      ]},
+      {"id": "message-detail", "surface": "app", "path": "/app/messages/[id]", "title": "Message", "layout": "narrow", "load": {"m": {"entity": "Message", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "messages", "label": "All messages"}, "eyebrow": "{$page.m.senderRole} · {relative:$page.m.sentAt}", "title": "Message in {$page.m.conversation}", "actions": [
+          {"label": "Open the chat", "to": {"page": "chat", "params": {"id": "$page.m.conversation"}}, "icon": "MessageCircle"}
+        ]},
+        {"el": "section", "class": "@panel mt-8", "children": [
+          {"el": "p", "class": "whitespace-pre-line text-lg leading-relaxed", "text": "{$page.m.body}"},
+          {"el": "p", "class": "@rowMeta mt-6", "when": {"$page.m.attachment": {"isNull": false}}, "text": "Attachment: {$page.m.attachment}"}
+        ]},
+        {"el": "section", "class": "@panel mt-6", "children": [
+          {"el": "h2", "class": "@h3 mb-4", "text": "Details"},
+          {"el": "facts", "record": "$page.m", "fields": ["conversation", "senderRole", "sentAt", "readAt"]}
+        ]}
+      ]},
+      {"id": "staff", "surface": "app", "path": "/app/staff", "title": "Staff accounts", "layout": "wide", "roles": "ADMIN", "view": [
+        {"el": "pageHeader", "eyebrow": "Staff", "title": "Staff *accounts*", "lead": "Everyone who can sign in to advise or administer."},
+        {"el": "block", "roles": "ADMIN", "block": {
+          "type": "staffUsers",
+          "columns": ["name", "email", "role", "status", "joined"],
+          "search": true,
+          "empty": "No staff accounts yet."
+        }}
+      ]},
+      {"id": "from-notice-application", "surface": "app", "path": "/app/applicationDetail", "title": "Application updates", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "notifications", "label": "Notifications"}, "eyebrow": "From your notifications", "title": "Latest application *updates*", "lead": "The applications that changed most recently. Open one to see what moved."},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Application", "sort": "updatedAt:desc", "limit": 20},
+          "as": "a",
+          "caption": "Recently updated applications",
+          "columns": [
+            {"label": "Application", "value": "{$a.reference}"},
+            {"label": "Scholarship", "value": "{$a.scholarship}"},
+            {"label": "Student", "value": "{$a.client}", "hide": "sm"},
+            {"label": "Status", "status": "$a.state"}
+          ],
+          "to": {"page": "application-detail", "params": {"id": "$a.id"}},
+          "empty": "No applications yet."
+        }
+      ]},
+      {"id": "from-notice-chat", "surface": "app", "path": "/app/chat", "title": "Chat updates", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "notifications", "label": "Notifications"}, "eyebrow": "From your notifications", "title": "Latest chat *updates*", "lead": "Your most recent chats and requests. Open one to reply."},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Conversation", "sort": "startedAt:desc", "limit": 20},
+          "as": "c",
+          "caption": "Recent chats",
+          "columns": [
+            {"label": "Topic", "value": "{$c.topic}"},
+            {"label": "Student", "value": "{$c.client}", "hide": "sm"},
+            {"label": "Advisor", "value": "{$c.agent}"},
+            {"label": "Status", "status": "$c.state"}
+          ],
+          "to": {"page": "chat", "params": {"id": "$c.id"}},
+          "empty": "No chats yet."
+        }
+      ]},
+      {"id": "from-notice-advisors", "surface": "app", "path": "/app/agentDirectory", "title": "Choose another advisor", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "notifications", "label": "Notifications"}, "eyebrow": "Your request expired", "title": "Choose *another* advisor", "lead": "These advisors are taking new students now. An expired request never blocks a new one."},
+        {
+          "el": "each",
+          "class": "@grid4 mt-8",
+          "source": {"entity": "AgentProfile", "filter": {"where": {"acceptingStudents": true}}, "sort": "fullName:asc", "limit": 24},
+          "as": "a",
+          "empty": [
+            {"el": "emptyState", "icon": "Users", "title": "Every advisor is fully booked right now", "text": "Look through the whole team; lists reopen every few weeks.", "action": {"label": "See the whole team", "to": "agent-directory"}}
+          ],
+          "children": [{"el": "use", "view": "advisorAppCard", "with": {"a": "$a"}}]
+        }
+      ]},
+      {"id": "from-notice-conversations", "surface": "app", "path": "/app/conversationList", "title": "Expired requests", "layout": "wide", "roles": "@STAFF", "view": [
+        {"el": "pageHeader", "back": {"to": "notifications", "label": "Notifications"}, "eyebrow": "From your notifications", "title": "Expired *requests*", "lead": "Requests that went 48 hours without an answer. Check in with the advisor if one keeps slipping."},
+        {
+          "el": "dataTable",
+          "roles": "@STAFF",
+          "source": {"entity": "Conversation", "filter": {"state": ["EXPIRED"]}, "sort": "startedAt:desc", "limit": 30},
+          "as": "c",
+          "caption": "Expired requests",
+          "columns": [
+            {"label": "Topic", "value": "{$c.topic}"},
+            {"label": "Student", "value": "{$c.client}"},
+            {"label": "Advisor", "value": "{$c.agent}"},
+            {"label": "Requested", "value": "{datetime:$c.startedAt}", "hide": "sm"}
+          ],
+          "to": {"page": "chat", "params": {"id": "$c.id"}},
+          "empty": "No requests have expired."
+        }
+      ]}
+    ]
+  }
+}

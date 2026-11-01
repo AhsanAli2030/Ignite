@@ -1,0 +1,134 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "stateMachine",
+  "name": "requestFlow",
+  "label": "Facility request",
+  "subject": "FacilityRequest",
+  "initial": "SUBMITTED",
+  "states": ["SUBMITTED", "IN_PROGRESS", "DONE", "REJECTED"],
+  "final": ["DONE", "REJECTED"],
+  "transitions": [
+    {"action": "start", "label": "Start work", "from": "SUBMITTED", "to": "IN_PROGRESS", "roles": "FACILITIES|ADMIN", "ui": {"successToast": "Work started."}, "effects": [
+      {"set": {"startedAt": "$now"}},
+      {"notify": {
+        "to": "$row.company.user",
+        "title": "Work has started on {number}",
+        "body": "{title}",
+        "link": "/company/requests/{id}"
+      }}
+    ]},
+    {"action": "complete", "label": "Mark done", "from": "IN_PROGRESS", "to": "DONE", "roles": "FACILITIES|ADMIN", "ui": {"noteLabel": "What was done (optional)", "successToast": "Marked done."}, "effects": [
+      {"set": {"completedAt": "$now", "resolution": "$note"}},
+      {"notify": {
+        "to": "$row.company.user",
+        "title": "{number} is done",
+        "body": "{title}",
+        "link": "/company/requests/{id}"
+      }}
+    ]},
+    {"action": "reject", "label": "Reject", "from": "SUBMITTED", "to": "REJECTED", "roles": "ADMIN", "pre": {"requireNote": "Tell the tenant why"}, "ui": {"danger": true, "noteLabel": "Reason the tenant will see", "successToast": "Request rejected."}, "effects": [
+      {"set": {"rejectionReason": "$note"}},
+      {"notify": {
+        "to": "$row.company.user",
+        "title": "{number} was not accepted",
+        "body": "{$note}",
+        "link": "/company/requests/{id}"
+      }}
+    ]}
+  ],
+  "procedures": [
+    {
+      "name": "submitRequest",
+      "label": "New facility request",
+      "roles": "TENANT",
+      "input": {"category": {"type": "enumOf", "of": "FacilityRequest.category", "required": true, "label": "Category"}, "priority": {"type": "enumOf", "of": "FacilityRequest.priority", "label": "Priority"}, "title": {"type": "string", "required": true, "max": 120, "label": "Summary"}, "details": {"type": "text", "required": true, "max": 4000, "label": "Details"}, "location": {"type": "string", "max": 120, "label": "Where"}, "neededBy": {
+        "type": "date",
+        "label": "Needed by"
+      }},
+      "pre": {"where": [
+        {"test": {"$actor.company.state": ["ACTIVE", "ON_NOTICE"]}, "message": "Requests open once your company is an active tenant."}
+      ]},
+      "steps": [
+        {"create": "FacilityRequest", "as": "r", "data": {
+          "company": "$actor.company.id",
+          "submittedAt": "$now",
+          "category": "$input.category",
+          "priority": {"coalesce": ["$input.priority", "NORMAL"]},
+          "title": "$input.title",
+          "details": "$input.details",
+          "location": "$input.location",
+          "neededBy": "$input.neededBy"
+        }},
+        {"notify": {
+          "to": {"roles": ["ADMIN", "FACILITIES"]},
+          "title": "New request {$r.number}: {$input.title}",
+          "body": "{$actor.company.name}",
+          "link": "/console/requests/{$r.id}"
+        }}
+      ],
+      "returns": {"id": "$r.id", "message": {"fmt": "{$r.number} sent. We'll keep you posted."}}
+    },
+    {
+      "name": "assign",
+      "label": "Assign",
+      "subject": "FacilityRequest",
+      "roles": "FACILITIES|ADMIN",
+      "when": ["SUBMITTED", "IN_PROGRESS"],
+      "input": {"assignee": {
+        "type": "ref",
+        "entity": "StaffMember",
+        "where": {"active": true},
+        "required": true,
+        "label": "Who's on it"
+      }},
+      "steps": [{"set": {"assignee": "$input.assignee"}}],
+      "ui": {"successToast": "Assigned."}
+    },
+    {
+      "name": "addNote",
+      "label": "Update the tenant",
+      "subject": "FacilityRequest",
+      "roles": "FACILITIES|ADMIN",
+      "input": {"body": {"type": "text", "required": true, "max": 2000, "label": "Message"}},
+      "steps": [
+        {"create": "RequestNote", "as": "n", "data": {
+          "request": "$row.id",
+          "company": "$row.company",
+          "authorName": "Harbourside facilities",
+          "body": "$input.body",
+          "fromTenant": false
+        }},
+        {"notify": {
+          "to": "$row.company.user",
+          "title": "New message on {number}",
+          "body": "{$input.body}",
+          "link": "/company/requests/{id}"
+        }}
+      ],
+      "returns": {"id": "$n.id", "message": "Sent to the tenant."}
+    },
+    {
+      "name": "replyToCentre",
+      "label": "Message the facilities team",
+      "subject": "FacilityRequest",
+      "roles": "TENANT",
+      "input": {"body": {"type": "text", "required": true, "max": 2000, "label": "Message"}},
+      "steps": [
+        {"create": "RequestNote", "as": "n", "data": {
+          "request": "$row.id",
+          "company": "$row.company",
+          "authorName": {"fmt": "{$actor.company.contactFirstName} · {$actor.company.name}"},
+          "body": "$input.body",
+          "fromTenant": true
+        }},
+        {"notify": {
+          "to": {"roles": ["ADMIN", "FACILITIES"]},
+          "title": "{$actor.company.name} wrote on {number}",
+          "body": "{$input.body}",
+          "link": "/console/requests/{id}"
+        }}
+      ],
+      "returns": {"id": "$n.id", "message": "Message sent."}
+    }
+  ]
+}

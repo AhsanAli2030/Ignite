@@ -1,0 +1,20 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "registration",
+  "name": "customerSignup",
+  "default": true,
+  "role": "CUSTOMER",
+  "principal": "Customer",
+  "userField": "user",
+  "email": "email",
+  "password": {"minLength": 8},
+  "fields": {"firstName": {"required": true, "max": 60, "user": "firstName"}, "lastName": {"required": true, "max": 60, "user": "lastName"}, "phone": {"max": 30}, "city": {"max": 60}, "defaultAddress": {"max": 500}, "shoeSize": {}, "marketingOptIn": {}},
+  "after": [
+    {"notify": {
+      "to": "$user.id",
+      "title": "Welcome, {$principal.firstName}!",
+      "body": "Your size and address are saved. Find your next pair in the shop.",
+      "link": "shop"
+    }}
+  ]
+}

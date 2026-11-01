@@ -1,9 +1,12 @@
 /**
  * API Client for making HTTP requests.
  * Auth is cookie-based (httpOnly access + refresh) — every request sends
- * credentials; on a 401 it silently refreshes once and retries, then gives up
- * and redirects to /login.
+ * credentials; on a 401 it renews the session (shared with Studio's hooks, see
+ * session.ts) and retries. Only when the server has no session does it redirect
+ * to /login; an unreachable API is an error, not a sign-out.
  */
+
+import { renewSession } from './session';
 
 type RequestMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
@@ -24,7 +27,6 @@ interface ApiError {
 
 class ApiClient {
     private baseUrl: string;
-    private refreshInFlight: Promise<boolean> | null = null;
 
     constructor(baseUrl: string = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000') {
         this.baseUrl = baseUrl;
@@ -48,23 +50,6 @@ class ApiClient {
         return url.toString();
     }
 
-    /** Attempt a single cookie refresh; de-duped so concurrent 401s share one call. */
-    private tryRefresh(): Promise<boolean> {
-        if (!this.refreshInFlight) {
-            this.refreshInFlight = fetch(this.buildUrl('/auth/refresh'), {
-                method: 'POST',
-                credentials: 'include',
-                headers: { 'Content-Type': 'application/json' },
-            })
-                .then((r) => r.ok)
-                .catch(() => false)
-                .finally(() => {
-                    this.refreshInFlight = null;
-                });
-        }
-        return this.refreshInFlight;
-    }
-
     private async request<T>(
         method: RequestMethod,
         path: string,
@@ -83,12 +68,15 @@ class ApiClient {
         }
 
         const url = this.buildUrl(path, options.params);
+        const sentAt = Date.now();
         const response = await fetch(url, config);
 
-        // 401 → silently refresh once and retry; otherwise the session is gone.
+        // 401 → renew the session and retry; only a server with no session for us means signed out.
         if (response.status === 401 && !options.skipAuth) {
-            if (!isRetry && (await this.tryRefresh())) {
-                return this.request<T>(method, path, data, options, true);
+            if (!isRetry) {
+                const renewal = await renewSession(sentAt);
+                if (renewal === 'renewed') return this.request<T>(method, path, data, options, true);
+                if (renewal === 'unreachable') throw { message: 'The server isn’t answering', status: 0 } as ApiError;
             }
             if (!options.noRedirect) this.clearAuthAndRedirect();
             throw { message: 'Session expired', status: 401 } as ApiError;

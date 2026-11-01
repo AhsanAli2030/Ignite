@@ -1,0 +1,20 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "registration",
+  "name": "applicantSignup",
+  "default": true,
+  "role": "APPLICANT",
+  "principal": "Applicant",
+  "userField": "user",
+  "email": "email",
+  "password": {"minLength": 8},
+  "fields": {"firstName": {"required": true, "max": 60, "user": "firstName"}, "lastName": {"required": true, "max": 60, "user": "lastName"}, "phone": {"required": true, "max": 30}, "city": {"max": 60}},
+  "after": [
+    {"notify": {
+      "to": "$user.id",
+      "title": "Welcome to PIEAS, {$principal.firstName}",
+      "body": "Start your PIEAS Test application whenever you are ready. You can save it as a draft.",
+      "link": "application-new"
+    }}
+  ]
+}

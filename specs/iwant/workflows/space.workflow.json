@@ -1,0 +1,63 @@
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "stateMachine", "name": "spaceFlow", "label": "Space", "subject": "Space", "initial": "AVAILABLE", "states": ["AVAILABLE", "ALLOCATED", "UNDER_MAINTENANCE"], "transitions": [
+  {
+    "action": "allocate",
+    "label": "Allocate",
+    "from": "AVAILABLE",
+    "to": "ALLOCATED",
+    "roles": "ADMIN",
+    "input": {"company": {
+      "type": "ref",
+      "entity": "Company",
+      "where": {"state": ["ACTIVE", "ON_NOTICE"]},
+      "required": true,
+      "label": "Allocate to company"
+    }},
+    "pre": {"where": [{"test": {"$input.company": {"isNull": false}}, "message": "A company must be selected."}]},
+    "effects": [
+      {"set": {"company": "$input.company", "allocatedAt": "$now", "maintenanceNote": null}},
+      {"create": "Allocation", "data": {
+        "company": "$input.company",
+        "kind": "SPACE",
+        "space": "$row.id",
+        "code": "$row.code",
+        "tier": "$row.tier",
+        "monthlyRateCents": "$row.monthlyRateCents",
+        "startedAt": "$now",
+        "active": true
+      }},
+      {"aggregate": {
+        "entity": "Company",
+        "id": "$input.company",
+        "set": {"spaceCount": {"fn": "count", "of": "Space", "via": "company"}, "spaceRentCents": {"fn": "sum", "of": "Space.monthlyRateCents", "via": "company"}}
+      }},
+      {"find": "Company", "id": "$input.company", "as": "co"},
+      {"notify": {
+        "to": "$co.user",
+        "title": "Space {code} is now yours",
+        "body": "{name}, floor {floor} · {money:monthlyRateCents} a month.",
+        "link": "/company/space"
+      }}
+    ],
+    "ui": {"successToast": "Space allocated."}
+  },
+  {"action": "release", "label": "Release", "from": "ALLOCATED", "to": "AVAILABLE", "roles": "ADMIN", "ui": {"confirm": "Release {code}? The company loses this space today.", "successToast": "Space released."}, "effects": [
+    {"update": "Allocation", "where": {"space": "$row.id", "active": true}, "set": {"active": false, "endedAt": "$now"}},
+    {"if": {"$row.company": {"isNull": false}}, "then": [
+      {"find": "Company", "id": "$row.company", "as": "co"},
+      {"notify": {
+        "to": "$co.user",
+        "title": "Space {code} has been released",
+        "body": "It's no longer allocated to {$co.name}.",
+        "link": "/company/space"
+      }},
+      {"set": {"company": null, "allocatedAt": null}},
+      {"aggregate": {
+        "entity": "Company",
+        "id": "$co.id",
+        "set": {"spaceCount": {"fn": "count", "of": "Space", "via": "company"}, "spaceRentCents": {"fn": "sum", "of": "Space.monthlyRateCents", "via": "company"}}
+      }}
+    ]}
+  ]},
+  {"action": "startMaintenance", "label": "Start maintenance", "from": "AVAILABLE", "to": "UNDER_MAINTENANCE", "roles": "ADMIN|FACILITIES", "pre": {"requireNote": "What needs fixing?"}, "ui": {"noteLabel": "What needs fixing", "successToast": "Space taken out of use."}, "effects": [{"set": {"maintenanceNote": "$note"}}]},
+  {"action": "finishMaintenance", "label": "Finish maintenance", "from": "UNDER_MAINTENANCE", "to": "AVAILABLE", "roles": "ADMIN|FACILITIES", "ui": {"successToast": "Space is available again."}, "effects": [{"set": {"maintenanceNote": null}}]}
+]}

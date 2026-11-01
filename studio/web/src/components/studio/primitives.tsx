@@ -27,9 +27,13 @@ const TONE: Record<Tone, string> = {
 
 const STATUS: Record<string, { label: string; tone: Tone; live?: boolean }> = {
   DRAFTING: { label: 'Drafting', tone: 'muted' },
-  READY: { label: 'Ready to build', tone: 'info' },
+  READY: { label: 'Approved', tone: 'info' },
+  SPECCING: { label: 'Writing the spec', tone: 'accent', live: true },
+  SPEC_READY: { label: 'Spec ready', tone: 'info' },
+  SPEC_FAILED: { label: 'Spec needs attention', tone: 'bad' },
   BUILDING: { label: 'Building', tone: 'accent', live: true },
   LIVE: { label: 'Live', tone: 'ok' },
+  STOPPED: { label: 'Stopped', tone: 'faint' },
   FAILED: { label: 'Needs attention', tone: 'bad' },
   ARCHIVED: { label: 'Archived', tone: 'faint' },
   QUEUED: { label: 'Queued', tone: 'muted' },
@@ -87,6 +91,17 @@ export function EmptyNote({ title, children, action, className }: { title: strin
       {children && <p className="text-[0.9375rem] leading-relaxed text-muted-foreground">{children}</p>}
       {action && <div className="pt-2">{action}</div>}
     </div>
+  );
+}
+
+/** Three dots taking turns: Studio is working on something. */
+export function Dots({ className }: { className?: string }) {
+  return (
+    <span className={cn('studio-dots inline-flex items-center gap-[3px]', className)} aria-hidden>
+      <span className="size-1 rounded-full bg-current" />
+      <span className="size-1 rounded-full bg-current" />
+      <span className="size-1 rounded-full bg-current" />
+    </span>
   );
 }
 

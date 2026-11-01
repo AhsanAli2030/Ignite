@@ -1,0 +1,1747 @@
+{
+  "$schema": "../../tools/modctl/schema/app/manifest.v2.schema.json",
+  "version": 2,
+  "app": {"name": "iwant", "title": "Tenant Hub", "description": "Tenant management and website for a tech business centre: allocate spaces, parking and facilities, and book lounges and meeting rooms.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5112, "apiPort": 5113}},
+  "backend": {
+    "roles": [
+      {"name": "FACILITIES", "label": "Facilities team", "staff": true, "description": "Fulfils facility requests such as internet, electricity and furniture"},
+      {"name": "TENANT", "label": "Tenant", "staff": false, "description": "Tech company representative who requests facilities and books rooms"}
+    ],
+    "groups": {"STAFF": "ADMIN|FACILITIES", "ALL": "ADMIN|FACILITIES|TENANT"},
+    "scopes": [
+      {"role": "TENANT", "principal": "Company", "userField": "user", "entities": [
+        {"entity": "Allocation", "via": "company"},
+        {"entity": "FacilityRequest", "via": "company"},
+        {"entity": "RequestNote", "via": "company"},
+        {"entity": "Booking", "via": "company"},
+        {"entity": "Visitor", "via": "company"},
+        {"entity": "Charge", "via": "company"}
+      ]}
+    ],
+    "settings": {"supportEmail": {"type": "string", "value": "frontdesk@tenanthub.dev", "public": true}, "visitorNoShowAfter": {"type": "duration", "value": "PT12H"}, "bookingWrapUp": {"type": "duration", "value": "PT30M"}},
+    "entities": [
+      {
+        "model": "Company",
+        "label": ["name"],
+        "audit": true,
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "name": "string", "contactFirstName": "string", "contactLastName": "string", "contactEmail": "string!unique", "phone": "string?", "industry": "string?", "website": "string?", "headcount": "int?", "about": "text?", "desiredTier": {"values": ["NORMAL", "PREMIUM"], "default": "NORMAL"}, "approvedAt": "datetime?", "declineReason": "text?", "moveOutOn": "date?", "spaceCount": "int=0", "parkingCount": "int=0", "spaceRentCents": "money=0", "parkingRentCents": "money=0"},
+        "system": ["approvedAt", "declineReason", "moveOutOn", "spaceCount", "parkingCount", "spaceRentCents", "parkingRentCents"],
+        "api": {"list": "@STAFF", "detail": "@STAFF", "update": "ADMIN"},
+        "ui": {
+          "list": ["name", "industry", "contactEmail", "spaceCount", "parkingCount", "state"],
+          "form": ["name", "contactFirstName", "contactLastName", "phone", "industry", "website", "headcount", "desiredTier", "about"],
+          "search": ["name", "contactEmail", "industry"]
+        }
+      },
+      {
+        "model": "Space",
+        "label": ["code", "name"],
+        "fields": {
+          "code": "string!unique",
+          "name": "string",
+          "floor": "int",
+          "kind": {"values": ["PRIVATE_OFFICE", "TEAM_SUITE", "DEDICATED_DESK"], "default": "PRIVATE_OFFICE"},
+          "tier": {"values": ["NORMAL", "PREMIUM"], "default": "NORMAL"},
+          "seats": "int",
+          "areaSqm": "int",
+          "monthlyRateCents": "money",
+          "company": {"relation": "Company", "onDelete": "SetNull", "optional": true, "inverse": "spaces"},
+          "allocatedAt": "datetime?",
+          "maintenanceNote": "text?",
+          "photo": "string?",
+          "description": "text?",
+          "naturalLight": "boolean=false",
+          "kitchenette": "boolean=false",
+          "phoneBooth": "boolean=false",
+          "meetingNook": "boolean=false"
+        },
+        "system": ["company", "allocatedAt", "maintenanceNote"],
+        "api": {"list": "@STAFF", "detail": "@STAFF", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {
+          "list": ["code", "name", "floor", "tier", "seats", "monthlyRateCents", "company", "state"],
+          "form": ["code", "name", "floor", "kind", "tier", "seats", "areaSqm", "monthlyRateCents", "photo", "description", "naturalLight", "kitchenette", "phoneBooth", "meetingNook"],
+          "search": ["code", "name"],
+          "public": ["code", "name", "floor", "kind", "tier", "seats", "areaSqm", "monthlyRateCents", "photo", "description", "naturalLight", "kitchenette", "phoneBooth", "meetingNook"],
+          "publicKey": "code"
+        },
+        "publicWhere": {"state": ["AVAILABLE"]},
+        "invariants": [
+          {"test": {"$row.monthlyRateCents": {"gte": 0}}, "message": "The monthly rate can't be negative"},
+          {"on": ["delete"], "test": {"$row.company": {"isNull": true}}, "message": "Release the space before deleting it"}
+        ]
+      },
+      {
+        "model": "ParkingSpot",
+        "label": ["code"],
+        "fields": {
+          "code": "string!unique",
+          "level": {"values": ["BASEMENT_1", "BASEMENT_2", "SURFACE"], "default": "BASEMENT_1"},
+          "kind": {"values": ["STANDARD", "EV_CHARGING", "ACCESSIBLE", "MOTORBIKE"], "default": "STANDARD"},
+          "tier": {"values": ["NORMAL", "PREMIUM"], "default": "NORMAL"},
+          "monthlyRateCents": "money",
+          "covered": "boolean=true",
+          "company": {"relation": "Company", "onDelete": "SetNull", "optional": true, "inverse": "parkingSpots"},
+          "vehiclePlate": "string?",
+          "allocatedAt": "datetime?",
+          "maintenanceNote": "text?"
+        },
+        "system": ["company", "vehiclePlate", "allocatedAt", "maintenanceNote"],
+        "api": {"list": "@STAFF", "detail": "@STAFF", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["code", "level", "kind", "tier", "monthlyRateCents", "company", "vehiclePlate", "state"], "form": ["code", "level", "kind", "tier", "monthlyRateCents", "covered"], "search": [
+          "code",
+          "vehiclePlate"
+        ]},
+        "invariants": [
+          {"test": {"$row.monthlyRateCents": {"gte": 0}}, "message": "The monthly rate can't be negative"},
+          {"on": ["delete"], "test": {"$row.company": {"isNull": true}}, "message": "Release the bay before deleting it"}
+        ]
+      },
+      {
+        "model": "Allocation",
+        "label": ["code"],
+        "fields": {
+          "company": {"relation": "Company", "onDelete": "Cascade", "inverse": "allocations"},
+          "kind": {"values": ["SPACE", "PARKING"], "default": "SPACE"},
+          "space": {"relation": "Space", "onDelete": "SetNull", "optional": true, "inverse": "allocations"},
+          "parkingSpot": {"relation": "ParkingSpot", "onDelete": "SetNull", "optional": true, "inverse": "allocations"},
+          "code": "string",
+          "tier": {"values": ["NORMAL", "PREMIUM"], "default": "NORMAL"},
+          "monthlyRateCents": "money",
+          "startedAt": "datetime",
+          "endedAt": "datetime?",
+          "active": "boolean=true"
+        },
+        "system": ["company", "kind", "space", "parkingSpot", "code", "tier", "monthlyRateCents", "startedAt", "endedAt", "active"],
+        "api": {"list": "TENANT|@STAFF", "detail": "TENANT|@STAFF"},
+        "ui": {
+          "list": ["code", "kind", "company", "tier", "monthlyRateCents", "startedAt", "endedAt", "active"],
+          "search": ["code"],
+          "dateField": "startedAt"
+        }
+      },
+      {
+        "model": "StaffMember",
+        "label": ["name"],
+        "fields": {
+          "name": "string",
+          "email": "string!unique",
+          "team": {"values": ["FACILITIES", "IT", "RECEPTION", "MANAGEMENT"], "default": "FACILITIES"},
+          "speciality": "string?",
+          "phone": "string?",
+          "active": "boolean=true"
+        },
+        "api": {"list": "@STAFF", "detail": "@STAFF", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["name", "team", "speciality", "email", "phone", "active"], "form": ["name", "email", "team", "speciality", "phone", "active"], "search": ["name", "speciality", "email"]}
+      },
+      {
+        "model": "FacilityRequest",
+        "label": ["number", "title"],
+        "audit": true,
+        "fields": {
+          "number": "string!unique",
+          "company": {"relation": "Company", "onDelete": "Cascade", "inverse": "requests"},
+          "category": {"values": ["INTERNET", "ELECTRICITY", "FURNITURE", "OTHER"], "default": "OTHER"},
+          "title": "string",
+          "details": "text",
+          "priority": {"values": ["LOW", "NORMAL", "HIGH", "URGENT"], "default": "NORMAL"},
+          "location": "string?",
+          "neededBy": "date?",
+          "assignee": {"relation": "StaffMember", "onDelete": "SetNull", "optional": true, "inverse": "requests"},
+          "startedAt": "datetime?",
+          "completedAt": "datetime?",
+          "resolution": "text?",
+          "rejectionReason": "text?",
+          "submittedAt": "datetime=now"
+        },
+        "system": ["number", "company", "startedAt", "completedAt", "resolution", "rejectionReason", "submittedAt"],
+        "numbering": {"field": "number", "prefix": "FR-", "pad": 4, "start": 1001},
+        "api": {"list": "TENANT|@STAFF", "detail": "TENANT|@STAFF", "update": "@STAFF"},
+        "ui": {"list": ["number", "title", "company", "category", "priority", "assignee", "state"], "form": ["title", "details", "category", "priority", "location", "neededBy", "assignee"], "search": ["number", "title", "location"], "dateField": "submittedAt"}
+      },
+      {
+        "model": "RequestNote",
+        "label": ["authorName"],
+        "fields": {"request": {"relation": "FacilityRequest", "onDelete": "Cascade", "inverse": "notes"}, "company": {"relation": "Company", "onDelete": "Cascade", "inverse": "requestNotes"}, "authorName": "string", "body": "text", "fromTenant": "boolean=false"},
+        "system": ["request", "company", "authorName", "body", "fromTenant"],
+        "api": {"list": "TENANT|@STAFF", "detail": "TENANT|@STAFF"},
+        "ui": {"list": ["request", "authorName", "body", "fromTenant"]}
+      },
+      {
+        "model": "Room",
+        "label": ["name"],
+        "fields": {"slug": "string!unique", "name": "string", "kind": {"values": ["BUSINESS_LOUNGE", "MEETING_ROOM"], "default": "MEETING_ROOM"}, "capacity": "int", "floor": "int", "description": "text?", "photo": "string?", "screen": "boolean=false", "videoCall": "boolean=false", "whiteboard": "boolean=false", "coffee": "boolean=false", "active": "boolean=true"},
+        "api": {"list": "TENANT|@STAFF", "detail": "TENANT|@STAFF", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {
+          "list": ["name", "kind", "capacity", "floor", "active"],
+          "form": ["name", "slug", "kind", "capacity", "floor", "description", "photo", "screen", "videoCall", "whiteboard", "coffee", "active"],
+          "search": ["name", "slug"],
+          "public": ["slug", "name", "kind", "capacity", "floor", "description", "photo", "screen", "videoCall", "whiteboard", "coffee"],
+          "publicKey": "slug"
+        },
+        "publicWhere": {"active": true},
+        "invariants": [{"test": {"$row.capacity": {"gte": 1}}, "message": "A room seats at least one person"}]
+      },
+      {
+        "model": "Booking",
+        "label": ["number", "purpose"],
+        "fields": {"number": "string!unique", "room": {"relation": "Room", "onDelete": "Restrict", "inverse": "bookings"}, "company": {"relation": "Company", "onDelete": "Cascade", "inverse": "bookings"}, "startsAt": "datetime", "endsAt": "datetime", "purpose": "string", "attendees": "int=1", "notes": "text?", "approvedAt": "datetime?", "declineReason": "text?", "cancelledAt": "datetime?"},
+        "system": ["number", "room", "company", "startsAt", "endsAt", "purpose", "attendees", "notes", "approvedAt", "declineReason", "cancelledAt"],
+        "numbering": {"field": "number", "prefix": "BK-", "pad": 4, "start": 3001},
+        "api": {"list": "TENANT|@STAFF", "detail": "TENANT|@STAFF"},
+        "ui": {"list": ["number", "room", "company", "startsAt", "endsAt", "attendees", "state"], "search": ["number", "purpose"], "dateField": "startsAt"},
+        "invariants": [
+          {"test": {"$row.endsAt": {"gt": "$row.startsAt"}}, "message": "A booking has to end after it starts"}
+        ]
+      },
+      {
+        "model": "Visitor",
+        "label": ["name"],
+        "fields": {"company": {"relation": "Company", "onDelete": "Cascade", "inverse": "visitors"}, "name": "string", "visitorCompany": "string?", "email": "string?", "expectedAt": "datetime", "purpose": "string?", "arrivedAt": "datetime?", "leftAt": "datetime?"},
+        "system": ["arrivedAt", "leftAt"],
+        "api": {"list": "TENANT|@STAFF", "detail": "TENANT|@STAFF", "create": "TENANT|ADMIN", "update": "TENANT|ADMIN", "delete": "TENANT|ADMIN"},
+        "ui": {"list": ["name", "visitorCompany", "company", "expectedAt", "purpose", "state"], "form": ["company", "name", "visitorCompany", "email", "expectedAt", "purpose"], "search": ["name", "visitorCompany"], "dateField": "expectedAt"}
+      },
+      {
+        "model": "Charge",
+        "label": ["number"],
+        "fields": {"number": "string!unique", "company": {"relation": "Company", "onDelete": "Cascade", "inverse": "charges"}, "period": "date", "kind": {"values": ["RENT", "PARKING", "SERVICES"], "default": "RENT"}, "description": "string", "amountCents": "money", "dueOn": "date", "paid": "boolean=false", "paidAt": "datetime?"},
+        "system": ["number", "paidAt"],
+        "numbering": {"field": "number", "prefix": "INV-", "pad": 5, "start": 24001},
+        "api": {"list": "TENANT|ADMIN", "detail": "TENANT|ADMIN", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {
+          "list": ["number", "company", "period", "kind", "description", "amountCents", "dueOn", "paid"],
+          "form": ["company", "period", "kind", "description", "amountCents", "dueOn", "paid"],
+          "search": ["number", "description"],
+          "dateField": "period"
+        },
+        "invariants": [{"test": {"$row.amountCents": {"gt": 0}}, "message": "A charge needs an amount above zero"}]
+      },
+      {
+        "model": "Announcement",
+        "label": ["title"],
+        "fields": {"slug": "string!unique", "title": "string", "kind": {"values": ["NEWS", "EVENT", "MAINTENANCE", "COMMUNITY"], "default": "NEWS"}, "summary": "string", "body": "text", "image": "string?", "publishedOn": "date", "published": "boolean=true", "pinned": "boolean=false"},
+        "api": {"list": "TENANT|@STAFF", "detail": "TENANT|@STAFF", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {
+          "list": ["title", "kind", "publishedOn", "published", "pinned"],
+          "form": ["title", "slug", "kind", "summary", "body", "image", "publishedOn", "published", "pinned"],
+          "search": ["title", "summary"],
+          "public": ["slug", "title", "kind", "summary", "body", "image", "publishedOn", "pinned"],
+          "publicKey": "slug",
+          "dateField": "publishedOn"
+        },
+        "publicWhere": {"published": true}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "default", "font": "inter", "mode": "light", "radius": "md"},
+    "brand": {"name": "Tenant Hub", "tagline": "Space, parking and rooms at Harbourside Tech Centre", "logoIcon": "Building2"},
+    "design": {
+      "colors": {"background": "#FFFFFF", "foreground": "#37352F", "card": "#FFFFFF", "muted": "#F7F6F3", "mutedForeground": "#787774", "primary": "#2383E2", "primaryForeground": "#FFFFFF", "accent": "#2383E2", "border": "#E9E9E7", "dark": {
+        "background": "#191919",
+        "foreground": "#E6E5E3",
+        "card": "#202020",
+        "muted": "#262625",
+        "mutedForeground": "#9B9A97",
+        "primary": "#529CCA",
+        "primaryForeground": "#141414",
+        "accent": "#529CCA",
+        "border": "#2F2F2E"
+      }},
+      "typography": {"heading": "inter", "body": "inter", "headingWeight": 600, "headingTracking": "tight", "headingCase": "normal", "labels": "normal", "scale": "standard"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "none"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "sidebar"},
+      "page": {"wide": "mx-auto w-full max-w-[1320px] px-4 sm:px-6 lg:px-10 py-8", "narrow": "mx-auto w-full max-w-2xl px-4 sm:px-6 py-10"},
+      "styles": {"panel": "rounded-xl border border-border bg-card p-5", "panelTitle": "text-sm font-semibold text-foreground", "panelHead": "flex items-center justify-between gap-3", "muted": "text-sm text-muted-foreground", "tiny": "text-xs text-muted-foreground", "lead": "text-base leading-7 text-muted-foreground", "eyebrow": "text-xs font-medium uppercase tracking-[0.14em] text-primary", "kpi": "rounded-xl border border-border bg-card p-5 grid gap-1", "kpiLabel": "text-xs font-medium text-muted-foreground", "kpiValue": "text-2xl font-semibold tabular-nums tracking-tight text-foreground", "grid2": "grid gap-4 lg:grid-cols-2", "grid3": "grid gap-5 sm:grid-cols-2 lg:grid-cols-3", "grid4": "grid gap-4 sm:grid-cols-2 lg:grid-cols-4", "row": "flex items-center justify-between gap-3 border-b border-border py-2.5 last:border-0", "col": "flex w-72 shrink-0 flex-col gap-2 rounded-xl bg-muted/70 p-2", "colHead": "flex items-center justify-between px-1.5 py-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground", "kcard": "grid gap-2 rounded-lg border border-border bg-card p-3 transition-colors hover:border-primary/40", "chip": "inline-flex items-center rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground", "ref": "font-mono text-xs text-muted-foreground", "link": "text-xs font-medium text-primary hover:underline", "rowLink": "truncate text-sm font-medium text-foreground hover:underline", "btn": "inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-border bg-card px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted", "btnPrimary": "inline-flex h-8 items-center justify-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90", "notice": "rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-100", "option": "grid gap-0.5 rounded-lg border border-border bg-card p-4 text-start transition-colors hover:border-primary/40 aria-checked:border-primary aria-checked:bg-primary/5", "bay": "grid min-h-20 content-between gap-1 rounded-lg border border-border bg-card p-3 transition-colors hover:border-primary/50", "prose": "whitespace-pre-line text-sm leading-6 text-foreground", "time": "w-28 shrink-0 text-sm tabular-nums text-muted-foreground"},
+      "elements": {"pageHeader": {"parts": {"title": "text-2xl tracking-tight", "eyebrow": "text-muted-foreground", "lead": "max-w-2xl"}}, "dataTable": {"variant": "lined", "parts": {"table": "text-sm"}}, "card": {"parts": {"media": "rounded-lg", "title": "font-semibold"}}, "emptyState": {"variant": "dashed"}, "field": {"parts": {"control": "rounded-md"}}, "tabs": {"variant": "underline"}, "facts": {"variant": "list"}, "status": {
+        "variant": "pill"
+      }}
+    },
+    "auth": {"signInPage": "login", "registerPage": "join", "landing": {"ADMIN": "dashboard", "FACILITIES": "request-board", "TENANT": "my-company", "*": "home"}, "demoAccounts": [
+      {"label": "Centre manager · Priya", "email": "priya@tenanthub.dev", "password": "tenanthub123", "icon": "ShieldCheck", "description": "Allocates spaces and parking, approves bookings and tenants"},
+      {"label": "Facilities · Marcus", "email": "marcus@tenanthub.dev", "password": "tenanthub123", "icon": "Wrench", "description": "Works the request board: internet, power, furniture"},
+      {"label": "Tenant · Sam at Nova Labs", "email": "sam@novalabs.io", "password": "tenanthub123", "icon": "Rocket", "description": "Premium suite, two parking bays, open requests and a meeting booked"},
+      {"label": "Tenant · Elena at Brightwave", "email": "elena@brightwave.io", "password": "tenanthub123", "icon": "Cpu", "description": "Normal office, a lounge booking waiting for approval"}
+    ]},
+    "surfaces": {"site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home"}, "company": {"layout": "account", "access": "TENANT", "basePath": "/company", "home": "my-company", "menu": "company"}, "console": {
+      "layout": "console",
+      "access": "@STAFF",
+      "basePath": "/console",
+      "home": "dashboard",
+      "menu": "console"
+    }},
+    "navbar": {
+      "links": [
+        {"label": "Workspace", "page": "workspace"},
+        {"label": "Meeting rooms", "page": "meeting-rooms"},
+        {"label": "News", "page": "news"}
+      ],
+      "notifications": {"roles": "TENANT", "page": "my-inbox"},
+      "account": {
+        "signedOut": [
+          {"label": "Sign in", "page": "login", "icon": "LogIn"},
+          {"label": "Apply for space", "page": "join", "icon": "Building2"}
+        ],
+        "byRole": {
+          "ADMIN": [
+            {"label": "Dashboard", "page": "dashboard", "icon": "LayoutDashboard"},
+            {"label": "Inbox", "page": "inbox", "icon": "Bell"}
+          ],
+          "FACILITIES": [
+            {"label": "Request board", "page": "request-board", "icon": "SquareKanban"},
+            {"label": "Inbox", "page": "inbox", "icon": "Bell"}
+          ],
+          "TENANT": [
+            {"label": "My company", "page": "my-company", "icon": "Building2"},
+            {"label": "Room bookings", "page": "my-bookings", "icon": "CalendarDays"},
+            {"label": "Facility requests", "page": "my-requests", "icon": "Wrench"},
+            {"label": "Inbox", "page": "my-inbox", "icon": "Bell"}
+          ]
+        }
+      }
+    },
+    "footer": {
+      "note": "© Harbourside Tech Centre · Tenant Hub",
+      "about": "Offices, suites and desks for tech companies on the harbour, with parking, fibre and rooms to meet in.",
+      "columns": [
+        {"title": "The centre", "links": [
+          {"label": "Workspace", "page": "workspace"},
+          {"label": "Meeting rooms", "page": "meeting-rooms"},
+          {"label": "News", "page": "news"}
+        ]},
+        {"title": "Tenants", "links": [
+          {"label": "Sign in", "page": "login"},
+          {"label": "Apply for space", "page": "join"}
+        ]}
+      ],
+      "social": [
+        {"network": "linkedin", "href": "https://linkedin.com"},
+        {"network": "instagram", "href": "https://instagram.com"}
+      ]
+    },
+    "menus": {
+      "company": [
+        {"label": "My company", "items": [
+          {"label": "Overview", "page": "my-company", "icon": "LayoutDashboard"},
+          {"label": "Space & parking", "page": "my-space", "icon": "Building2"},
+          {"label": "Facility requests", "page": "my-requests", "icon": "Wrench"},
+          {"label": "Room bookings", "page": "my-bookings", "icon": "CalendarDays"},
+          {"label": "Visitors", "page": "my-visitors", "icon": "UserCheck"},
+          {"label": "Statements", "page": "my-statements", "icon": "Receipt"},
+          {"label": "Company profile", "page": "my-profile", "icon": "Settings"},
+          {"label": "Inbox", "page": "my-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "console": [
+        {"label": "Overview", "items": [
+          {"label": "Dashboard", "page": "dashboard", "icon": "LayoutDashboard", "roles": "ADMIN"},
+          {"label": "Request board", "page": "request-board", "icon": "SquareKanban", "badge": {"entity": "FacilityRequest", "states": ["SUBMITTED"]}},
+          {"label": "Inbox", "page": "inbox", "icon": "Bell", "badge": "unread"}
+        ]},
+        {"label": "Operations", "items": [
+          {"label": "Facility requests", "page": "requests", "icon": "Wrench"},
+          {"label": "Room bookings", "page": "bookings", "icon": "CalendarDays", "badge": {"entity": "Booking", "states": ["REQUESTED"]}},
+          {"label": "Visitors", "page": "visitors", "icon": "UserCheck", "badge": {"entity": "Visitor", "states": ["ON_SITE"]}}
+        ]},
+        {"label": "Workspace", "items": [
+          {"label": "Spaces", "page": "spaces", "icon": "Building2"},
+          {"label": "Parking", "page": "parking", "icon": "Car"},
+          {"label": "All parking spots", "page": "parking-list", "icon": "SquareParking", "roles": "ADMIN"},
+          {"label": "Rooms", "page": "rooms", "icon": "Presentation"},
+          {"label": "Allocations", "page": "allocations", "icon": "History", "roles": "ADMIN"}
+        ]},
+        {"label": "Tenants", "items": [
+          {"label": "Companies", "page": "companies", "icon": "Briefcase", "roles": "ADMIN", "badge": {"entity": "Company", "states": ["APPLIED"]}},
+          {"label": "Statements", "page": "statements", "icon": "Receipt", "roles": "ADMIN"},
+          {"label": "Announcements", "page": "announcements", "icon": "Megaphone", "roles": "ADMIN"}
+        ]},
+        {"label": "Admin", "items": [
+          {"label": "Reports", "page": "reports", "icon": "ChartColumn", "roles": "ADMIN"},
+          {"label": "Team", "page": "team", "icon": "Users", "roles": "ADMIN"},
+          {"label": "Staff accounts", "page": "staff", "icon": "UserCog", "roles": "ADMIN"},
+          {"label": "How it works", "page": "flows", "icon": "Workflow", "roles": "ADMIN"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Company": {"name": "Company", "plural": "Companies", "icon": "Briefcase"}, "Space": {"name": "Space", "plural": "Spaces", "icon": "Building2"}, "ParkingSpot": {"name": "Parking spot", "plural": "Parking spots", "icon": "Car"}, "Allocation": {"name": "Allocation", "plural": "Allocations", "icon": "History"}, "StaffMember": {"name": "Team member", "plural": "Team", "icon": "Users"}, "FacilityRequest": {"name": "Facility request", "plural": "Facility requests", "icon": "Wrench"}, "RequestNote": {"name": "Note", "plural": "Notes", "icon": "MessageSquare"}, "Room": {"name": "Room", "plural": "Rooms", "icon": "Presentation"}, "Booking": {"name": "Booking", "plural": "Bookings", "icon": "CalendarDays"}, "Visitor": {"name": "Visitor", "plural": "Visitors", "icon": "UserCheck"}, "Charge": {"name": "Charge", "plural": "Statements", "icon": "Receipt"}, "Announcement": {"name": "Announcement", "plural": "Announcements", "icon": "Megaphone"}},
+      "states": {
+        "spaceFlow": {"AVAILABLE": {"text": "Available", "tone": "success", "icon": "DoorOpen"}, "ALLOCATED": {"text": "Allocated", "tone": "info", "icon": "Building2"}, "UNDER_MAINTENANCE": {"text": "Under maintenance", "tone": "warning", "icon": "Wrench"}},
+        "parkingFlow": {"AVAILABLE": {"text": "Available", "tone": "success", "icon": "CircleParking"}, "ALLOCATED": {"text": "Allocated", "tone": "info", "icon": "Car"}, "UNDER_MAINTENANCE": {"text": "Under maintenance", "tone": "warning", "icon": "Wrench"}},
+        "requestFlow": {"SUBMITTED": {"text": "Submitted", "tone": "warning", "icon": "Inbox", "customerText": "Received"}, "IN_PROGRESS": {"text": "In progress", "tone": "info", "icon": "Hammer", "customerText": "Being worked on"}, "DONE": {"text": "Done", "tone": "success", "icon": "CircleCheck"}, "REJECTED": {
+          "text": "Rejected",
+          "tone": "muted",
+          "icon": "CircleX",
+          "customerText": "Not accepted"
+        }},
+        "bookingFlow": {"REQUESTED": {"text": "Requested", "tone": "warning", "icon": "Clock", "customerText": "Awaiting approval"}, "APPROVED": {"text": "Approved", "tone": "success", "icon": "CalendarCheck", "customerText": "Confirmed"}, "DECLINED": {"text": "Declined", "tone": "danger", "icon": "CalendarX"}, "CANCELLED": {"text": "Cancelled", "tone": "muted", "icon": "Ban"}, "COMPLETED": {
+          "text": "Completed",
+          "tone": "neutral",
+          "icon": "CircleCheck",
+          "customerText": "Took place"
+        }},
+        "companyFlow": {"APPLIED": {"text": "Applied", "tone": "warning", "icon": "FileClock", "customerText": "Application under review"}, "ACTIVE": {"text": "Active tenant", "tone": "success", "icon": "BadgeCheck"}, "ON_NOTICE": {"text": "On notice", "tone": "warning", "icon": "CalendarClock"}, "MOVED_OUT": {"text": "Moved out", "tone": "muted", "icon": "LogOut"}, "DECLINED": {
+          "text": "Declined",
+          "tone": "muted",
+          "icon": "CircleX",
+          "customerText": "Application not accepted"
+        }},
+        "visitorFlow": {"EXPECTED": {"text": "Expected", "tone": "info", "icon": "Clock"}, "ON_SITE": {"text": "On site", "tone": "success", "icon": "MapPin"}, "LEFT": {"text": "Left", "tone": "muted", "icon": "LogOut"}, "CANCELLED": {"text": "Cancelled", "tone": "muted", "icon": "Ban"}, "NO_SHOW": {"text": "No-show", "tone": "warning", "icon": "UserX"}}
+      },
+      "enums": {
+        "Company.desiredTier": {"NORMAL": {"text": "Normal"}, "PREMIUM": {"text": "Premium", "icon": "Sparkles"}},
+        "Space.tier": {"NORMAL": {"text": "Normal"}, "PREMIUM": {"text": "Premium", "icon": "Sparkles"}},
+        "Space.kind": {"PRIVATE_OFFICE": {"text": "Private office", "icon": "DoorClosed"}, "TEAM_SUITE": {"text": "Team suite", "icon": "Users"}, "DEDICATED_DESK": {"text": "Dedicated desk", "icon": "Monitor"}},
+        "ParkingSpot.tier": {"NORMAL": {"text": "Normal"}, "PREMIUM": {"text": "Premium", "icon": "Sparkles"}},
+        "ParkingSpot.level": {"BASEMENT_1": {"text": "Basement 1"}, "BASEMENT_2": {"text": "Basement 2"}, "SURFACE": {"text": "Surface"}},
+        "ParkingSpot.kind": {"STANDARD": {"text": "Standard", "icon": "Car"}, "EV_CHARGING": {"text": "EV charging", "icon": "PlugZap"}, "ACCESSIBLE": {"text": "Accessible", "icon": "Accessibility"}, "MOTORBIKE": {"text": "Motorbike", "icon": "Bike"}},
+        "Allocation.kind": {"SPACE": {"text": "Space", "icon": "Building2"}, "PARKING": {"text": "Parking", "icon": "Car"}},
+        "Allocation.tier": {"NORMAL": {"text": "Normal"}, "PREMIUM": {"text": "Premium", "icon": "Sparkles"}},
+        "StaffMember.team": {"FACILITIES": {"text": "Facilities", "icon": "Wrench"}, "IT": {"text": "IT & network", "icon": "Wifi"}, "RECEPTION": {"text": "Reception", "icon": "ConciergeBell"}, "MANAGEMENT": {"text": "Management", "icon": "Briefcase"}},
+        "FacilityRequest.category": {"INTERNET": {"text": "Internet", "icon": "Wifi"}, "ELECTRICITY": {"text": "Electricity", "icon": "Zap"}, "FURNITURE": {"text": "Furniture", "icon": "Armchair"}, "OTHER": {"text": "Other", "icon": "CircleHelp"}},
+        "FacilityRequest.priority": {"LOW": {"text": "Low"}, "NORMAL": {"text": "Normal"}, "HIGH": {"text": "High", "icon": "ArrowUp"}, "URGENT": {"text": "Urgent", "icon": "Siren"}},
+        "Room.kind": {"BUSINESS_LOUNGE": {"text": "Business lounge", "icon": "Sofa"}, "MEETING_ROOM": {"text": "Meeting room", "icon": "Presentation"}},
+        "Charge.kind": {"RENT": {"text": "Rent", "icon": "Building2"}, "PARKING": {"text": "Parking", "icon": "Car"}, "SERVICES": {"text": "Services", "icon": "Wrench"}},
+        "Announcement.kind": {"NEWS": {"text": "News", "icon": "Newspaper"}, "EVENT": {"text": "Event", "icon": "PartyPopper"}, "MAINTENANCE": {"text": "Maintenance", "icon": "Wrench"}, "COMMUNITY": {"text": "Community", "icon": "HeartHandshake"}}
+      },
+      "fields": {"Company.name": "Company", "Company.contactFirstName": "Contact first name", "Company.contactLastName": "Contact last name", "Company.contactEmail": "Contact email", "Company.headcount": "Team size", "Company.desiredTier": "Package", "Company.spaceCount": "Spaces", "Company.parkingCount": "Parking bays", "Company.spaceRentCents": "Space rent / month", "Company.parkingRentCents": "Parking / month", "Company.moveOutOn": "Moving out on", "Company.approvedAt": "Tenant since", "Space.tier": "Package", "Space.monthlyRateCents": "Monthly rate", "Space.company": "Allocated to", "Space.areaSqm": "Area (m²)", "Space.allocatedAt": "Allocated on", "Space.naturalLight": "Natural light", "Space.phoneBooth": "Phone booth", "Space.meetingNook": "Meeting nook", "ParkingSpot.tier": "Package", "ParkingSpot.monthlyRateCents": "Monthly rate", "ParkingSpot.company": "Allocated to", "ParkingSpot.vehiclePlate": "Vehicle plate", "ParkingSpot.allocatedAt": "Allocated on", "Allocation.tier": "Package", "Allocation.monthlyRateCents": "Monthly rate", "Allocation.startedAt": "From", "Allocation.endedAt": "Until", "Allocation.active": "Current", "FacilityRequest.number": "Ref", "FacilityRequest.title": "Summary", "FacilityRequest.neededBy": "Needed by", "FacilityRequest.assignee": "Assigned to", "FacilityRequest.location": "Where", "Booking.number": "Ref", "Booking.startsAt": "Start", "Booking.endsAt": "End", "Booking.attendees": "People", "Room.videoCall": "Video calls", "Room.coffee": "Coffee service", "Room.screen": "Screen", "Room.whiteboard": "Whiteboard", "Visitor.visitorCompany": "From", "Visitor.expectedAt": "Expected", "Visitor.company": "Visiting", "Charge.number": "Invoice", "Charge.amountCents": "Amount", "Charge.dueOn": "Due", "Announcement.publishedOn": "Published"},
+      "icons": {"Space.naturalLight": "Sun", "Space.kitchenette": "CookingPot", "Space.phoneBooth": "Phone", "Space.meetingNook": "Users", "Room.screen": "Monitor", "Room.videoCall": "Video", "Room.whiteboard": "PenLine", "Room.coffee": "Coffee"},
+      "formats": {"Space.photo": {"image": {"size": "sm", "shape": "square"}}, "Room.photo": {"image": {"size": "sm", "shape": "square"}}, "Booking.company": {"avatar": true}, "FacilityRequest.company": {"avatar": true}, "Visitor.name": {"avatar": true}}
+    },
+    "text": {"auth.demo.title": "Explore Tenant Hub as…"},
+    "views": {
+      "noteItem": {"params": {"n": {}}, "children": [
+        {"el": "div", "class": "flex gap-3", "children": [
+          {"el": "avatar", "name": "{$n.authorName}", "size": "sm"},
+          {"el": "div", "class": "grid gap-0.5", "children": [
+            {"el": "p", "class": "text-xs", "children": [
+              {"el": "strong", "text": "{$n.authorName}"},
+              {"el": "span", "class": "text-muted-foreground", "text": " · {relative:$n.createdAt}"}
+            ]},
+            {"el": "p", "class": "@prose", "text": "{$n.body}"}
+          ]}
+        ]}
+      ]},
+      "boardColumn": {"params": {"state": {}, "title": {}, "empty": {}, "sort": {"default": "createdAt:asc"}}, "children": [
+        {"el": "section", "class": "@col", "children": [
+          {"el": "div", "class": "@colHead", "children": [
+            {"el": "span", "text": "{@title}"},
+            {"el": "span", "children": [
+              {"el": "stat", "source": {"entity": "FacilityRequest", "filter": {"state": ["{@state}"]}}}
+            ]}
+          ]},
+          {"el": "each", "source": {"entity": "FacilityRequest", "filter": {"state": ["{@state}"]}, "sort": "{@sort}", "limit": 30}, "as": "r", "class": "grid gap-2", "empty": [{"el": "p", "class": "@tiny px-1.5 py-4", "text": "{@empty}"}], "children": [
+            {"el": "div", "class": "@kcard", "children": [
+              {"el": "div", "class": "flex items-center justify-between gap-2", "children": [
+                {"el": "span", "class": "@ref", "text": "{$r.number}"},
+                {"el": "span", "class": "@chip", "text": "{$r.priority}"}
+              ]},
+              {"el": "a", "to": {"page": "request", "params": {"id": "$r.id"}}, "class": "text-sm font-medium leading-snug hover:underline", "text": "{$r.title}"},
+              {"el": "p", "class": "@tiny", "text": "{$r.company} · {$r.category}"},
+              {"el": "p", "class": "@tiny", "when": {"$r.neededBy": {"isNull": false}}, "text": "Needed by {date:$r.neededBy}"},
+              {"el": "div", "class": "flex flex-wrap gap-2", "children": [
+                {"el": "button", "action": {"transition": "requestFlow.start", "record": "$r"}, "class": "@btnPrimary", "text": "Start work", "pendingText": "Starting…"},
+                {"el": "button", "action": {"transition": "requestFlow.complete", "record": "$r"}, "class": "@btnPrimary", "text": "Mark done", "pendingText": "Saving…"},
+                {"el": "button", "action": {"transition": "requestFlow.reject", "record": "$r"}, "class": "@btn", "text": "Reject"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      "parkingLevel": {"params": {"level": {}, "title": {}}, "children": [
+        {"el": "section", "class": "@panel grid gap-4", "children": [
+          {"el": "div", "class": "@panelHead", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "{@title}"},
+            {"el": "span", "class": "@tiny", "children": [
+              {"el": "stat", "source": {"entity": "ParkingSpot", "filter": {"where": {"level": "{@level}"}}}},
+              " bays"
+            ]}
+          ]},
+          {"el": "each", "source": {"entity": "ParkingSpot", "filter": {"where": {"level": "{@level}"}}, "sort": "code:asc", "limit": 40}, "as": "b", "class": "grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6", "empty": [{"el": "p", "class": "@tiny", "text": "No bays on this level."}], "children": [
+            {
+              "el": "a",
+              "to": {"page": "parking-spot", "params": {"id": "$b.id"}},
+              "class": "@bay",
+              "classIf": [
+                {"when": {"$b.state": "ALLOCATED"}, "class": "border-primary/40 bg-primary/5"},
+                {"when": {"$b.state": "UNDER_MAINTENANCE"}, "class": "border-amber-300 bg-amber-50 dark:border-amber-900/60 dark:bg-amber-950/30"}
+              ],
+              "children": [
+                {"el": "span", "class": "flex items-center justify-between gap-2", "children": [
+                  {"el": "span", "class": "font-mono text-sm font-semibold", "text": "{$b.code}"},
+                  {"el": "span", "class": "@tiny", "text": "{$b.kind}"}
+                ]},
+                {"el": "span", "class": "truncate text-xs font-medium text-foreground", "when": {"$b.company": {"isNull": false}}, "text": "{$b.company}"},
+                {"el": "span", "class": "text-xs text-emerald-700 dark:text-emerald-400", "when": {"$b.state": "AVAILABLE"}, "text": "Free"},
+                {"el": "span", "class": "text-xs text-amber-700 dark:text-amber-300", "when": {"$b.state": "UNDER_MAINTENANCE"}, "text": "Out of use"}
+              ]
+            }
+          ]}
+        ]}
+      ]}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Harbourside Tech Centre", "layout": "full", "content": [
+        {"type": "hero", "variant": "overlay", "eyebrow": "Harbourside Tech Centre", "heading": "A calm place to build your company", "subheading": "Private offices, team suites and desks for tech companies, with parking, fast fibre and meeting rooms you book in a minute.", "imageUrl": "unsplash:1497366216548-37526070297c", "cta": {"label": "See available space", "page": "workspace"}, "secondaryCta": {"label": "Tenant sign in", "page": "login"}, "stats": [
+          {"value": "4 floors", "label": "of workspace"},
+          {"value": "8", "label": "lounges & meeting rooms"},
+          {"value": "24", "label": "parking bays"},
+          {"value": "1 Gbps", "label": "fibre to every suite"}
+        ]},
+        {"type": "features", "style": "bar", "items": [
+          {"icon": "Wifi", "title": "Fibre in every suite", "text": "Symmetric 1 Gbps, static IPs on request"},
+          {"icon": "Car", "title": "Secure parking", "text": "Basement bays with EV charging"},
+          {"icon": "CalendarDays", "title": "Rooms on demand", "text": "Lounges and meeting rooms, booked online"},
+          {"icon": "Wrench", "title": "On-site facilities team", "text": "Most requests handled within a day"}
+        ]},
+        {"type": "features", "eyebrow": "For tenants", "title": "Everything about your space, in one place", "style": "cards", "columns": 3, "items": [
+          {"icon": "Building2", "title": "Your space and parking", "text": "See what's allocated to your company, its package and monthly rate."},
+          {"icon": "Wrench", "title": "Facility requests", "text": "Ask for internet, power or furniture and follow it from received to done."},
+          {"icon": "CalendarCheck", "title": "Book lounges and rooms", "text": "Pick a room and a time; the centre manager confirms it."},
+          {"icon": "UserCheck", "title": "Visitors", "text": "Register guests so reception has their badge ready."},
+          {"icon": "Receipt", "title": "Statements", "text": "Rent and parking charges, with what's paid and what's due."},
+          {"icon": "Bell", "title": "Kept in the loop", "text": "A note in your inbox whenever a request or booking moves."}
+        ]},
+        {"type": "promo", "eyebrow": "Rooms", "heading": "Lounges and meeting rooms, booked in a minute", "text": "Two business lounges and six meeting rooms, from a four-person focus room to a sixteen-seat boardroom with video calling. Included for every tenant.", "image": "unsplash:1517502884422-41eaead166d4", "cta": {"label": "Browse rooms", "page": "meeting-rooms"}, "align": "right", "tone": "light"},
+        {"type": "promo", "eyebrow": "Packages", "heading": "Normal or Premium: pick what fits your team", "text": "Normal spaces are bright, well-equipped offices and desks. Premium suites sit on the top floor with harbour views, kitchenettes and covered EV parking.", "image": "unsplash:1524758631624-e2822e304c36", "cta": {"label": "Compare packages", "page": "workspace"}, "align": "left", "tone": "light"},
+        {"type": "cta", "heading": "Ready to move in?", "text": "Apply in five minutes. We reply within two working days.", "primary": {"label": "Apply for space", "page": "join"}, "secondary": {"label": "Read centre news", "page": "news"}, "tone": "primary"}
+      ]},
+      {"id": "workspace", "surface": "site", "path": "/workspace", "title": "Workspace", "layout": "wide", "class": "grid gap-10", "view": [
+        {"el": "pageHeader", "eyebrow": "Workspace", "title": "Space that grows with your team", "lead": "Private offices, team suites and dedicated desks across four floors. Every space comes with fibre, power, cleaning and access to the lounges and meeting rooms."},
+        {"el": "div", "class": "@grid2", "children": [
+          {"el": "section", "class": "@panel grid content-start gap-3", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Normal"},
+            {"el": "h2", "class": "text-xl font-semibold", "text": "Bright, ready-to-work offices"},
+            {"el": "facts", "items": [
+              {"label": "Spaces", "value": "Desks, 4–6 seat offices, team suites", "icon": "Building2"},
+              {"label": "Internet", "value": "1 Gbps shared fibre", "icon": "Wifi"},
+              {"label": "Parking", "value": "Standard basement bays", "icon": "Car"},
+              {"label": "Rooms", "value": "Meeting rooms and lounges, on request", "icon": "CalendarDays"}
+            ]}
+          ]},
+          {"el": "section", "class": "@panel grid content-start gap-3 border-primary/40", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Premium"},
+            {"el": "h2", "class": "text-xl font-semibold", "text": "Top-floor suites on the harbour"},
+            {"el": "facts", "items": [
+              {"label": "Spaces", "value": "10–16 seat suites with kitchenette", "icon": "Sparkles"},
+              {"label": "Internet", "value": "Dedicated fibre with static IPs", "icon": "Wifi"},
+              {"label": "Parking", "value": "Covered bays with EV charging", "icon": "PlugZap"},
+              {"label": "Rooms", "value": "Priority on the boardroom and lounges", "icon": "CalendarCheck"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "grid gap-5", "children": [
+          {"el": "div", "class": "grid gap-1", "children": [
+            {"el": "h2", "class": "text-xl font-semibold", "text": "Available now"},
+            {"el": "p", "class": "@muted", "text": "Spaces you could move into this month. Prices are per month, excluding parking."}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Space", "public": true, "sort": "monthlyRateCents:asc", "limit": 12},
+            "as": "p",
+            "class": "@grid3",
+            "empty": [
+              {"el": "emptyState", "icon": "Building2", "title": "Fully let right now", "text": "Every space is taken. Apply and we'll offer you the next one that opens.", "action": {"label": "Apply for space", "to": "join"}}
+            ],
+            "children": [
+              {"el": "card", "image": "$p.photo", "title": "{$p.name}", "subtitle": "{$p.code} · Floor {$p.floor} · {$p.kind}", "meta": "{plural:$p.seats|# seat|# seats} · {$p.areaSqm} m² · {$p.tier}", "price": "$p.monthlyRateCents", "priceNote": "month", "ratio": "landscape"}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "@panel flex flex-wrap items-center justify-between gap-4", "children": [
+          {"el": "div", "class": "grid gap-1", "children": [
+            {"el": "h2", "class": "text-lg font-semibold", "text": "Like what you see?"},
+            {"el": "p", "class": "@muted", "text": "Tell us about your team and we'll hold a space while we review."}
+          ]},
+          {"el": "a", "to": "join", "class": "@btnPrimary h-10 px-5 text-sm", "text": "Apply for space"}
+        ]}
+      ]},
+      {"id": "meeting-rooms", "surface": "site", "path": "/rooms", "title": "Meeting rooms", "layout": "wide", "class": "grid gap-8", "view": [
+        {"el": "pageHeader", "eyebrow": "Rooms", "title": "Lounges and meeting rooms", "lead": "Every tenant can book them from their company page. Video calling, screens and coffee service where you see the icons."},
+        {
+          "el": "each",
+          "source": {"entity": "Room", "public": true, "sort": "capacity:desc", "limit": 20},
+          "as": "rm",
+          "class": "@grid3",
+          "empty": [
+            {"el": "emptyState", "icon": "Presentation", "title": "Rooms are being refreshed", "text": "Check back soon to see the lounges and meeting rooms."}
+          ],
+          "children": [
+            {"el": "card", "image": "$rm.photo", "title": "{$rm.name}", "subtitle": "{$rm.kind} · Floor {$rm.floor}", "meta": "Up to {plural:$rm.capacity|# person|# people}", "ratio": "landscape", "children": [{"el": "p", "class": "@tiny line-clamp-2", "text": "{$rm.description}"}]}
+          ]
+        },
+        {"el": "section", "class": "@panel flex flex-wrap items-center justify-between gap-4", "children": [
+          {"el": "p", "class": "@muted", "text": "Already a tenant? Sign in to book a room."},
+          {"el": "a", "to": {"page": "login", "next": true}, "class": "@btnPrimary h-10 px-5 text-sm", "text": "Sign in to book"}
+        ]}
+      ]},
+      {"id": "news", "surface": "site", "path": "/news", "title": "Centre news", "layout": "wide", "class": "grid gap-8", "view": [
+        {"el": "pageHeader", "eyebrow": "News", "title": "What's happening at Harbourside", "lead": "Events, maintenance windows and news from the centre team."},
+        {
+          "el": "each",
+          "source": {"entity": "Announcement", "public": true, "sort": "publishedOn:desc", "limit": 24},
+          "as": "a",
+          "class": "grid gap-4",
+          "empty": [
+            {"el": "emptyState", "icon": "Newspaper", "title": "No news yet", "text": "Announcements from the centre team will appear here."}
+          ],
+          "children": [
+            {"el": "card", "variant": "horizontal", "image": "$a.image", "title": "{$a.title}", "subtitle": "{$a.summary}", "meta": "{date:$a.publishedOn} · {$a.kind}", "ratio": "landscape"}
+          ]
+        }
+      ]},
+      {
+        "id": "login",
+        "surface": "site",
+        "path": "/login",
+        "title": "Sign in",
+        "layout": "auth",
+        "aside": {"style": "panel", "side": "left", "image": "unsplash:1497366811353-6870744d04b2", "heading": "Your workspace, in one place.", "text": "Tenants book rooms and follow requests; the centre team allocates space and keeps everything running.", "highlights": [
+          {"icon": "CalendarDays", "title": "Rooms in a minute", "text": "Request a lounge or meeting room"},
+          {"icon": "Wrench", "title": "Requests you can follow", "text": "From received to done"}
+        ]},
+        "content": [
+          {"type": "authForm", "mode": "signIn", "heading": "Welcome back", "subheading": "Sign in to Tenant Hub"}
+        ]
+      },
+      {
+        "id": "join",
+        "surface": "site",
+        "path": "/join",
+        "title": "Apply for space",
+        "layout": "auth",
+        "aside": {"style": "panel", "side": "left", "image": "unsplash:1522071820081-009f0129c71c", "heading": "Tell us about your team.", "text": "We review every application within two working days, then offer you a space that fits.", "quote": {
+          "text": "We moved in on a Monday and had fibre, desks and our first client meeting booked by Wednesday.",
+          "author": "Sam Patel",
+          "role": "Nova Labs",
+          "rating": 5
+        }},
+        "content": [
+          {"type": "authForm", "mode": "register", "registration": "companySignup", "heading": "Apply for space", "subheading": "Create your company's account. You can sign in while we review."}
+        ]
+      },
+      {"id": "my-company", "surface": "company", "path": "/company", "title": "My company", "class": "grid gap-6", "load": {"me": {"principal": "Company"}}, "view": [
+        {
+          "el": "pageHeader",
+          "eyebrow": "{$page.me.name}",
+          "title": "Hello, *{$user.firstName}*",
+          "lead": "Your space, parking, requests and bookings at Harbourside.",
+          "actions": [
+            {"label": "Book a room", "to": "my-booking-new", "icon": "CalendarPlus"},
+            {"label": "New request", "to": "my-request-new", "icon": "Plus", "variant": "outline"}
+          ],
+          "children": [{"el": "status", "value": "$page.me.state", "audience": "customer"}]
+        },
+        {"el": "p", "class": "@notice", "when": {"$page.me.state": "APPLIED"}, "text": "Thanks for applying. The centre manager is reviewing your application; you'll get a note here as soon as it's decided. Rooms and requests open once you're an active tenant."},
+        {"el": "p", "class": "@notice", "when": {"$page.me.state": "ON_NOTICE"}, "text": "You're on notice to move out on {date:$page.me.moveOutOn}. Raise a request if you need help with the move."},
+        {"el": "div", "class": "@grid4", "children": [
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Spaces"},
+            {"el": "p", "class": "@kpiValue", "text": "{$page.me.spaceCount}"}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Parking bays"},
+            {"el": "p", "class": "@kpiValue", "text": "{$page.me.parkingCount}"}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Space rent / month"},
+            {"el": "p", "class": "@kpiValue", "text": "{money:$page.me.spaceRentCents}"}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Open requests"},
+            {"el": "p", "class": "@kpiValue", "children": [
+              {"el": "stat", "source": {"entity": "FacilityRequest", "filter": {"state": ["SUBMITTED", "IN_PROGRESS"]}}}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "@grid2", "children": [
+          {"el": "section", "class": "@panel grid content-start gap-3", "children": [
+            {"el": "div", "class": "@panelHead", "children": [
+              {"el": "h2", "class": "@panelTitle", "text": "Upcoming bookings"},
+              {"el": "a", "to": "my-bookings", "class": "@link", "text": "All bookings"}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "Booking", "filter": {"state": ["REQUESTED", "APPROVED"]}, "range": {"days": 30}, "sort": "startsAt:asc", "limit": 5},
+              "as": "b",
+              "class": "grid",
+              "empty": [
+                {"el": "emptyState", "icon": "CalendarDays", "title": "Nothing booked", "text": "Need a room for a client meeting or a team day?", "action": {"label": "Book a room", "to": "my-booking-new"}}
+              ],
+              "children": [
+                {"el": "div", "class": "@row", "children": [
+                  {"el": "a", "to": {"page": "my-booking", "params": {"id": "$b.id"}}, "class": "grid min-w-0 gap-0.5", "children": [
+                    {"el": "span", "class": "@rowLink", "text": "{$b.room} · {$b.purpose}"},
+                    {"el": "span", "class": "@tiny", "text": "{weekday:$b.startsAt} {date:$b.startsAt} · {time:$b.startsAt}–{time:$b.endsAt}"}
+                  ]},
+                  {"el": "div", "class": "shrink-0", "children": [{"el": "status", "value": "$b.state", "audience": "customer", "size": "sm"}]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "@panel grid content-start gap-3", "children": [
+            {"el": "div", "class": "@panelHead", "children": [
+              {"el": "h2", "class": "@panelTitle", "text": "Open requests"},
+              {"el": "a", "to": "my-requests", "class": "@link", "text": "All requests"}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "FacilityRequest", "filter": {"state": ["SUBMITTED", "IN_PROGRESS"]}, "sort": "createdAt:desc", "limit": 5},
+              "as": "r",
+              "class": "grid",
+              "empty": [
+                {"el": "emptyState", "icon": "Wrench", "title": "Nothing open", "text": "Need more power, a faster line or another desk?", "action": {"label": "New request", "to": "my-request-new"}}
+              ],
+              "children": [
+                {"el": "div", "class": "@row", "children": [
+                  {"el": "a", "to": {"page": "my-request", "params": {"id": "$r.id"}}, "class": "grid min-w-0 gap-0.5", "children": [
+                    {"el": "span", "class": "@rowLink", "text": "{$r.title}"},
+                    {"el": "span", "class": "@tiny", "text": "{$r.number} · {$r.category} · {relative:$r.createdAt}"}
+                  ]},
+                  {"el": "div", "class": "shrink-0", "children": [{"el": "status", "value": "$r.state", "audience": "customer", "size": "sm"}]}
+                ]}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "div", "class": "@grid2", "children": [
+          {"el": "section", "class": "@panel grid content-start gap-3", "children": [
+            {"el": "div", "class": "@panelHead", "children": [
+              {"el": "h2", "class": "@panelTitle", "text": "Your space and parking"},
+              {"el": "a", "to": "my-space", "class": "@link", "text": "Details"}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "Allocation", "filter": {"where": {"active": true}}, "sort": "startedAt:asc", "limit": 10},
+              "as": "al",
+              "class": "grid",
+              "empty": [
+                {"el": "p", "class": "@muted py-2", "text": "Nothing allocated yet. The centre manager will assign your space once you're approved."}
+              ],
+              "children": [
+                {"el": "div", "class": "@row", "children": [
+                  {"el": "div", "class": "grid min-w-0 gap-0.5", "children": [
+                    {"el": "span", "class": "text-sm font-medium", "text": "{$al.code}"},
+                    {"el": "span", "class": "@tiny", "text": "{$al.kind} · {$al.tier} · since {date:$al.startedAt}"}
+                  ]},
+                  {"el": "span", "class": "text-sm tabular-nums", "text": "{money:$al.monthlyRateCents} / mo"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "@panel grid content-start gap-3", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Centre news"},
+            {
+              "el": "each",
+              "source": {"entity": "Announcement", "filter": {"where": {"published": true}}, "sort": "publishedOn:desc", "limit": 4},
+              "as": "a",
+              "class": "grid",
+              "empty": [{"el": "p", "class": "@muted py-2", "text": "No news from the centre right now."}],
+              "children": [
+                {"el": "div", "class": "@row items-start", "children": [
+                  {"el": "div", "class": "grid min-w-0 gap-0.5", "children": [
+                    {"el": "span", "class": "text-sm font-medium", "text": "{$a.title}"},
+                    {"el": "span", "class": "@tiny line-clamp-2", "text": "{$a.summary}"}
+                  ]},
+                  {"el": "span", "class": "@tiny shrink-0", "text": "{date:$a.publishedOn}"}
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "my-requests", "surface": "company", "path": "/company/requests", "title": "Facility requests", "class": "grid gap-6", "view": [
+        {"el": "pageHeader", "eyebrow": "Facilities", "lead": "Internet, electricity, furniture and anything else your space needs. You'll get a note each time a request moves.", "actions": [{"label": "New request", "to": "my-request-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "FacilityRequest",
+          "columns": ["number", "title", "category", "priority", "neededBy", "state"],
+          "search": true,
+          "facets": ["category"],
+          "sort": "createdAt:desc",
+          "pageSize": 20,
+          "tabs": [
+            {"label": "Open", "state": ["SUBMITTED", "IN_PROGRESS"]},
+            {"label": "Done", "state": ["DONE"]},
+            {"label": "Not accepted", "state": ["REJECTED"]}
+          ],
+          "rowLink": {"page": "my-request"},
+          "empty": "No requests here. Use New request to ask the facilities team for anything your space needs."
+        }}
+      ]},
+      {"id": "my-request-new", "surface": "company", "path": "/company/requests/new", "title": "New facility request", "layout": "narrow", "class": "grid gap-6", "view": [
+        {"el": "pageHeader", "back": {"to": "my-requests", "label": "Facility requests"}, "eyebrow": "Facilities", "lead": "Tell the facilities team what you need. Urgent electrical or network problems: mark them Urgent and we'll call you back."},
+        {"el": "section", "class": "@panel", "children": [
+          {"el": "form", "action": {"procedure": "submitRequest"}, "columns": 2, "submit": "Send request", "onDone": {"to": "my-requests"}, "fields": [
+            "category",
+            "priority",
+            {"name": "title", "wide": true, "placeholder": "e.g. Two more floor sockets by the window desks"},
+            {"name": "details", "rows": 5, "wide": true, "hint": "What, where and anything we should know before we come in."},
+            "location",
+            "neededBy"
+          ]}
+        ]}
+      ]},
+      {"id": "my-request", "surface": "company", "path": "/company/requests/[id]", "title": "{$page.r.number} · {$page.r.title}", "class": "grid gap-6", "load": {"r": {"entity": "FacilityRequest", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "my-requests", "label": "All requests"}, "eyebrow": "{$page.r.number} · {$page.r.category}", "title": "{$page.r.title}", "children": [
+          {"el": "status", "value": "$page.r.state", "audience": "customer", "size": "lg"}
+        ]},
+        {"el": "p", "class": "@notice", "when": {"$page.r.rejectionReason": {"isNull": false}}, "text": "Not accepted: {$page.r.rejectionReason}"},
+        {"el": "div", "class": "@grid2", "children": [
+          {"el": "section", "class": "@panel grid content-start gap-3", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "What you asked for"},
+            {"el": "p", "class": "@prose", "text": "{$page.r.details}"}
+          ]},
+          {"el": "section", "class": "@panel grid content-start gap-3", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Details"},
+            {"el": "facts", "record": "$page.r", "fields": ["priority", "location", "neededBy", "startedAt", "completedAt", "resolution"]}
+          ]}
+        ]},
+        {"el": "section", "class": "@panel grid gap-4", "children": [
+          {"el": "h2", "class": "@panelTitle", "text": "Conversation"},
+          {
+            "el": "each",
+            "source": {"entity": "RequestNote", "filter": {"where": {"request": "$page.r"}}, "sort": "createdAt:asc", "limit": 100},
+            "as": "n",
+            "class": "grid gap-4",
+            "empty": [{"el": "p", "class": "@muted", "text": "No messages yet. Add anything the team should know."}],
+            "children": [{"el": "use", "view": "noteItem", "with": {"n": "$n"}}]
+          },
+          {"el": "form", "action": {"procedure": "replyToCentre", "record": "$page.r"}, "fields": [{"name": "body", "rows": 2, "placeholder": "Write to the facilities team…"}], "submit": "Send"}
+        ]},
+        {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "requestFlow", "audience": "customer"}}
+      ]},
+      {"id": "my-bookings", "surface": "company", "path": "/company/bookings", "title": "Room bookings", "class": "grid gap-6", "view": [
+        {"el": "pageHeader", "eyebrow": "Rooms", "lead": "Request a lounge or meeting room; the centre manager confirms it, usually the same day.", "actions": [{"label": "Book a room", "to": "my-booking-new", "icon": "CalendarPlus"}]},
+        {"el": "section", "class": "grid gap-3", "children": [
+          {"el": "h2", "class": "@panelTitle", "text": "Next 30 days"},
+          {
+            "el": "each",
+            "as": "day",
+            "groupBy": {"day": "startsAt"},
+            "source": {"entity": "Booking", "filter": {"state": ["REQUESTED", "APPROVED"]}, "range": {"days": 30}, "sort": "startsAt:asc", "limit": 60},
+            "class": "grid gap-3",
+            "empty": [
+              {"el": "emptyState", "icon": "CalendarDays", "title": "No bookings coming up", "text": "Book a room for your next client meeting, interview day or team retro.", "action": {"label": "Book a room", "to": "my-booking-new"}}
+            ],
+            "children": [
+              {"el": "div", "class": "@panel grid gap-1", "children": [
+                {"el": "h3", "class": "@panelTitle", "text": "{weekday:$day.date} · {date:$day.date}"},
+                {"el": "each", "source": "$day.items", "as": "b", "class": "grid", "children": [
+                  {"el": "div", "class": "@row", "children": [
+                    {"el": "div", "class": "flex min-w-0 items-center gap-3", "children": [
+                      {"el": "span", "class": "@time", "text": "{time:$b.startsAt}–{time:$b.endsAt}"},
+                      {"el": "a", "to": {"page": "my-booking", "params": {"id": "$b.id"}}, "class": "@rowLink", "text": "{$b.room} · {$b.purpose}"}
+                    ]},
+                    {"el": "div", "class": "shrink-0", "children": [{"el": "status", "value": "$b.state", "audience": "customer", "size": "sm"}]}
+                  ]}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Booking",
+          "title": "All bookings",
+          "columns": ["number", "room", "startsAt", "endsAt", "attendees", "state"],
+          "sort": "startsAt:desc",
+          "pageSize": 15,
+          "tabs": [
+            {"label": "Upcoming", "state": ["REQUESTED", "APPROVED"]},
+            {"label": "Past", "state": ["COMPLETED"]},
+            {"label": "Declined & cancelled", "state": ["DECLINED", "CANCELLED"]}
+          ],
+          "rowLink": {"page": "my-booking"},
+          "rowActions": {"transitions": ["cancel"]},
+          "empty": "No bookings in this list yet."
+        }}
+      ]},
+      {"id": "my-booking-new", "surface": "company", "path": "/company/bookings/new", "title": "Book a room", "layout": "narrow", "class": "grid gap-6", "view": [
+        {"el": "pageHeader", "back": {"to": "my-bookings", "label": "Room bookings"}, "eyebrow": "Rooms", "lead": "Pick a room and a time. If it's free, the centre manager confirms it and you'll get a note."},
+        {"el": "section", "class": "@panel", "children": [
+          {"el": "form", "action": {"procedure": "requestBooking"}, "onDone": {"to": "my-bookings"}, "class": "grid gap-5", "children": [
+            {"el": "choice", "name": "room", "as": "rm", "source": {"entity": "Room", "filter": {"where": {"active": true}}, "sort": "capacity:asc", "limit": 20}, "class": "grid gap-3 sm:grid-cols-2", "option": {
+              "class": "@option",
+              "children": [
+                {"el": "span", "class": "text-sm font-medium", "text": "{$rm.name}"},
+                {"el": "span", "class": "@tiny", "text": "{$rm.kind} · up to {$rm.capacity} · floor {$rm.floor}"}
+              ]
+            }},
+            {"el": "div", "class": "grid gap-4 sm:grid-cols-2", "children": [{"el": "field", "name": "startsAt"}, {"el": "field", "name": "endsAt"}]},
+            {"el": "field", "name": "purpose", "placeholder": "e.g. Investor update, interview day"},
+            {"el": "field", "name": "attendees"},
+            {"el": "field", "name": "notes", "rows": 3, "hint": "Catering, a screen set up, a layout — tell us here."},
+            {"el": "error"},
+            {"el": "button", "action": "submit", "class": "@btnPrimary h-10 px-5 text-sm", "text": "Request booking", "pendingText": "Sending…"}
+          ]}
+        ]}
+      ]},
+      {"id": "my-booking", "surface": "company", "path": "/company/bookings/[id]", "title": "Booking {$page.b.number}", "class": "grid gap-6", "load": {"b": {"entity": "Booking", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "my-bookings", "label": "Room bookings"}, "eyebrow": "{$page.b.number}", "title": "{$page.b.room} · {$page.b.purpose}", "lead": "{weekday:$page.b.startsAt} {date:$page.b.startsAt}, {time:$page.b.startsAt}–{time:$page.b.endsAt}", "children": [
+          {"el": "status", "value": "$page.b.state", "audience": "customer", "size": "lg"}
+        ]},
+        {"el": "p", "class": "@notice", "when": {"$page.b.declineReason": {"isNull": false}}, "text": "Declined: {$page.b.declineReason}"},
+        {"el": "div", "class": "@grid2", "children": [
+          {"el": "section", "class": "@panel grid content-start gap-3", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Booking"},
+            {"el": "facts", "record": "$page.b", "fields": ["room", "startsAt", "endsAt", "attendees", "notes", "approvedAt"]}
+          ]},
+          {"el": "block", "block": {
+            "type": "workflowActions",
+            "record": "b",
+            "workflow": "bookingFlow",
+            "audience": "customer",
+            "title": "Change of plan?"
+          }}
+        ]},
+        {"el": "block", "block": {"type": "timeline", "record": "b", "workflow": "bookingFlow", "audience": "customer"}}
+      ]},
+      {"id": "my-space", "surface": "company", "path": "/company/space", "title": "Space & parking", "class": "grid gap-6", "load": {"me": {"principal": "Company"}}, "view": [
+        {"el": "pageHeader", "eyebrow": "{$page.me.name}", "lead": "What the centre has allocated to your company, and what it costs each month."},
+        {"el": "facts", "variant": "tiles", "record": "$page.me", "fields": ["spaceCount", "spaceRentCents", "parkingCount", "parkingRentCents"]},
+        {"el": "section", "class": "grid gap-3", "children": [
+          {"el": "h2", "class": "@panelTitle", "text": "Allocated now"},
+          {
+            "el": "each",
+            "source": {"entity": "Allocation", "filter": {"where": {"active": true}}, "sort": "kind:asc", "limit": 20},
+            "as": "al",
+            "class": "@grid3",
+            "empty": [
+              {"el": "emptyState", "icon": "Building2", "title": "Nothing allocated yet", "text": "Once you're an active tenant the centre manager assigns your space and parking. You'll see them here."}
+            ],
+            "children": [
+              {"el": "div", "class": "@panel grid gap-2", "children": [
+                {"el": "div", "class": "@panelHead", "children": [
+                  {"el": "span", "class": "font-mono text-base font-semibold", "text": "{$al.code}"},
+                  {"el": "span", "class": "@chip", "text": "{$al.tier}"}
+                ]},
+                {"el": "p", "class": "@muted", "text": "{$al.kind} · since {date:$al.startedAt}"},
+                {"el": "p", "class": "text-lg font-semibold tabular-nums", "text": "{money:$al.monthlyRateCents} / month"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Allocation",
+          "title": "History",
+          "columns": ["code", "kind", "tier", "monthlyRateCents", "startedAt", "endedAt"],
+          "filter": {"where": {"active": false}},
+          "sort": "startedAt:desc",
+          "pageSize": 10,
+          "empty": "No past allocations."
+        }}
+      ]},
+      {"id": "my-statements", "surface": "company", "path": "/company/statements", "title": "Statements", "class": "grid gap-6", "view": [
+        {"el": "pageHeader", "eyebrow": "Billing", "lead": "Monthly rent and parking charges. Questions about a charge? Email the front desk."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Charge",
+          "columns": ["number", "period", "kind", "description", "amountCents", "dueOn", "paid"],
+          "sort": "period:desc",
+          "pageSize": 20,
+          "tabs": [{"label": "Due", "where": {"paid": false}}, {"label": "Paid", "where": {"paid": true}}],
+          "empty": "Nothing in this list."
+        }}
+      ]},
+      {"id": "my-visitors", "surface": "company", "path": "/company/visitors", "title": "Visitors", "class": "grid gap-6", "view": [
+        {"el": "pageHeader", "eyebrow": "Reception", "lead": "Register guests before they arrive so reception has their badge ready."},
+        {"el": "block", "block": {
+          "type": "crud",
+          "entity": "Visitor",
+          "columns": ["name", "visitorCompany", "expectedAt", "purpose", "state"],
+          "search": true,
+          "sort": "expectedAt:desc",
+          "tabs": [
+            {"label": "Expected", "state": ["EXPECTED", "ON_SITE"]},
+            {"label": "Past", "state": ["LEFT", "NO_SHOW", "CANCELLED"]}
+          ],
+          "create": true,
+          "edit": true,
+          "rowActions": {"transitions": ["cancel"]}
+        }}
+      ]},
+      {"id": "my-profile", "surface": "company", "path": "/company/profile", "title": "Company profile", "class": "grid gap-6", "load": {"me": {"principal": "Company"}}, "view": [
+        {"el": "pageHeader", "eyebrow": "{$page.me.name}", "lead": "How the centre team reaches you. Your contact email is your sign-in; ask the front desk to change it."},
+        {"el": "div", "class": "@grid2", "children": [
+          {"el": "section", "class": "@panel grid content-start gap-3", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "On file"},
+            {"el": "facts", "record": "$page.me", "fields": [
+              "name",
+              "contactFirstName",
+              "contactLastName",
+              "contactEmail",
+              "desiredTier",
+              "approvedAt"
+            ]}
+          ]},
+          {"el": "section", "class": "@panel grid content-start gap-3", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Edit details"},
+            {
+              "el": "form",
+              "action": {"procedure": "updateProfile"},
+              "initial": {"phone": "$page.me.phone", "industry": "$page.me.industry", "website": "$page.me.website", "headcount": "$page.me.headcount", "about": "$page.me.about"},
+              "fields": ["phone", "industry", "website", "headcount", {"name": "about", "rows": 4}],
+              "submit": "Save profile"
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "my-inbox", "surface": "company", "path": "/company/inbox", "title": "Inbox", "class": "grid gap-6", "view": [
+        {"el": "pageHeader", "eyebrow": "Notifications", "lead": "Updates on your requests, bookings, space and visitors."},
+        {"el": "block", "block": {"type": "notifications", "limit": 50}}
+      ]},
+      {"id": "dashboard", "surface": "console", "path": "/console", "title": "Dashboard", "layout": "wide", "class": "grid gap-6", "view": [
+        {"el": "emptyState", "roles": "FACILITIES", "variant": "card", "icon": "SquareKanban", "title": "Your work lives on the request board", "text": "Every facility request, by status, with the buttons to start and finish them.", "action": {"label": "Open the request board", "to": "request-board"}},
+        {"el": "pageHeader", "roles": "ADMIN", "eyebrow": "{weekday:$now} · Harbourside Tech Centre", "title": "Good to see you, *{$user.firstName}*", "lead": "Occupancy, what's waiting for a decision, and what the facilities team is working on.", "actions": [
+          {"label": "Allocate a space", "to": "spaces", "icon": "Building2"},
+          {"label": "Room calendar", "to": "bookings", "icon": "CalendarDays", "variant": "outline"}
+        ]},
+        {"el": "div", "roles": "ADMIN", "class": "@grid4", "children": [
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Spaces allocated"},
+            {"el": "p", "class": "@kpiValue", "children": [
+              {"el": "stat", "source": {"entity": "Space", "filter": {"state": ["ALLOCATED"]}}},
+              {"el": "span", "class": "text-base font-normal text-muted-foreground", "text": " of "},
+              {"el": "stat", "source": {"entity": "Space"}}
+            ]}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Parking bays allocated"},
+            {"el": "p", "class": "@kpiValue", "children": [
+              {"el": "stat", "source": {"entity": "ParkingSpot", "filter": {"state": ["ALLOCATED"]}}},
+              {"el": "span", "class": "text-base font-normal text-muted-foreground", "text": " of "},
+              {"el": "stat", "source": {"entity": "ParkingSpot"}}
+            ]}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Open facility requests"},
+            {"el": "p", "class": "@kpiValue", "children": [
+              {"el": "stat", "source": {"entity": "FacilityRequest", "filter": {"state": ["SUBMITTED", "IN_PROGRESS"]}}}
+            ]}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Bookings to approve"},
+            {"el": "p", "class": "@kpiValue text-amber-600 dark:text-amber-400", "children": [
+              {"el": "stat", "source": {"entity": "Booking", "filter": {"state": ["REQUESTED"]}}}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "roles": "ADMIN", "class": "@grid2", "children": [
+          {"el": "block", "block": {
+            "type": "chart",
+            "entity": "Space",
+            "metric": "by.state",
+            "kind": "donut",
+            "title": "Space occupancy"
+          }},
+          {"el": "block", "block": {
+            "type": "chart",
+            "entity": "ParkingSpot",
+            "metric": "by.state",
+            "kind": "donut",
+            "title": "Parking occupancy"
+          }}
+        ]},
+        {"el": "div", "roles": "ADMIN", "class": "@grid2", "children": [
+          {"el": "block", "block": {
+            "type": "queue",
+            "entity": "Booking",
+            "title": "Bookings waiting for you",
+            "filter": {"state": ["REQUESTED"]},
+            "titleField": "room",
+            "fields": ["company", "startsAt", "endsAt", "attendees"],
+            "actions": true,
+            "rowLink": {"page": "booking"},
+            "limit": 6,
+            "empty": "No bookings waiting. You're all caught up."
+          }},
+          {"el": "block", "block": {
+            "type": "queue",
+            "entity": "FacilityRequest",
+            "title": "New facility requests",
+            "filter": {"state": ["SUBMITTED"]},
+            "titleField": "title",
+            "fields": ["company", "category", "priority"],
+            "actions": true,
+            "rowLink": {"page": "request"},
+            "limit": 6,
+            "empty": "No new requests."
+          }}
+        ]},
+        {"el": "div", "roles": "ADMIN", "class": "@grid2", "children": [
+          {"el": "block", "block": {
+            "type": "queue",
+            "entity": "Company",
+            "title": "Applications to review",
+            "filter": {"state": ["APPLIED"]},
+            "titleField": "name",
+            "fields": ["industry", "headcount", "desiredTier"],
+            "actions": true,
+            "rowLink": {"page": "company"},
+            "limit": 5,
+            "empty": "No applications waiting."
+          }},
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "chart", "source": {"entity": "Booking", "limit": 100}, "field": "count", "date": "startsAt", "by": "week", "periods": 8, "title": "Room bookings per week", "variant": "column"}
+          ]}
+        ]}
+      ]},
+      {"id": "request-board", "surface": "console", "path": "/console/board", "title": "Request board", "layout": "wide", "class": "grid gap-6", "view": [
+        {"el": "pageHeader", "eyebrow": "Facilities", "lead": "Every facility request, by where it is. Start the oldest first; urgent ones are marked.", "actions": [{"label": "List view", "to": "requests", "icon": "List", "variant": "outline"}]},
+        {"el": "div", "class": "flex gap-4 overflow-x-auto pb-2", "children": [
+          {"el": "use", "view": "boardColumn", "with": {"state": "SUBMITTED", "title": "Submitted", "empty": "Nothing new. Nice."}},
+          {"el": "use", "view": "boardColumn", "with": {
+            "state": "IN_PROGRESS",
+            "title": "In progress",
+            "empty": "Nothing being worked on."
+          }},
+          {"el": "use", "view": "boardColumn", "with": {
+            "state": "DONE",
+            "title": "Done",
+            "empty": "Nothing finished yet.",
+            "sort": "completedAt:desc"
+          }},
+          {"el": "use", "view": "boardColumn", "with": {
+            "state": "REJECTED",
+            "title": "Rejected",
+            "empty": "Nothing rejected.",
+            "sort": "updatedAt:desc"
+          }}
+        ]}
+      ]},
+      {
+        "id": "requests",
+        "surface": "console",
+        "path": "/console/requests",
+        "title": "Facility requests",
+        "header": {"eyebrow": "Operations", "subtitle": "Search, filter and act on every request from every tenant.", "actions": [
+          {"label": "Board", "page": "request-board", "icon": "SquareKanban", "variant": "outline"}
+        ]},
+        "content": [
+          {
+            "type": "table",
+            "entity": "FacilityRequest",
+            "columns": ["number", "title", "company", "category", "priority", "assignee", "neededBy", "state"],
+            "search": true,
+            "facets": ["category", "priority", "assignee", "company"],
+            "sort": "createdAt:desc",
+            "pageSize": 25,
+            "tabs": [
+              {"label": "Open", "state": ["SUBMITTED", "IN_PROGRESS"]},
+              {"label": "Submitted", "state": ["SUBMITTED"]},
+              {"label": "In progress", "state": ["IN_PROGRESS"]},
+              {"label": "Closed", "state": ["DONE", "REJECTED"]}
+            ],
+            "rowLink": {"page": "request"},
+            "rowActions": {"transitions": true},
+            "empty": "No requests match. Try another tab or clear the filters."
+          }
+        ]
+      },
+      {"id": "request", "surface": "console", "path": "/console/requests/[id]", "title": "{$page.r.number} · {$page.r.title}", "layout": "wide", "class": "grid gap-6", "load": {"r": {"entity": "FacilityRequest", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "requests", "label": "Facility requests"}, "eyebrow": "{$page.r.number} · {$page.r.category} · {$page.r.company}", "title": "{$page.r.title}", "children": [{"el": "status", "value": "$page.r.state", "size": "lg"}]},
+        {"el": "p", "class": "@notice", "when": {"$page.r.rejectionReason": {"isNull": false}}, "text": "Rejected: {$page.r.rejectionReason}"},
+        {"el": "div", "class": "@grid2", "children": [
+          {"el": "block", "block": {
+            "type": "workflowActions",
+            "record": "r",
+            "workflow": "requestFlow",
+            "procedures": ["assign", "addNote"],
+            "title": "Actions"
+          }},
+          {"el": "section", "class": "@panel grid content-start gap-3", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Details"},
+            {"el": "facts", "record": "$page.r", "fields": [
+              "company",
+              "priority",
+              "assignee",
+              "location",
+              "neededBy",
+              "startedAt",
+              "completedAt",
+              "resolution"
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@panel grid gap-2", "children": [
+          {"el": "h2", "class": "@panelTitle", "text": "What the tenant asked for"},
+          {"el": "p", "class": "@prose", "text": "{$page.r.details}"}
+        ]},
+        {"el": "section", "class": "@panel grid gap-4", "children": [
+          {"el": "h2", "class": "@panelTitle", "text": "Conversation with the tenant"},
+          {
+            "el": "each",
+            "source": {"entity": "RequestNote", "filter": {"where": {"request": "$page.r"}}, "sort": "createdAt:asc", "limit": 100},
+            "as": "n",
+            "class": "grid gap-4",
+            "empty": [
+              {"el": "p", "class": "@muted", "text": "No messages yet. Notes you add here are sent to the tenant."}
+            ],
+            "children": [{"el": "use", "view": "noteItem", "with": {"n": "$n"}}]
+          },
+          {"el": "form", "action": {"procedure": "addNote", "record": "$page.r"}, "fields": [{"name": "body", "rows": 2, "placeholder": "Update the tenant…"}], "submit": "Send to tenant"}
+        ]},
+        {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "requestFlow", "showNotes": true}}
+      ]},
+      {"id": "bookings", "surface": "console", "path": "/console/bookings", "title": "Room bookings", "layout": "wide", "class": "grid gap-6", "view": [
+        {"el": "pageHeader", "eyebrow": "Operations", "lead": "The next two weeks across every lounge and meeting room. Approve requests here; overlaps with an approved booking are refused.", "actions": [
+          {"label": "Rooms", "to": "rooms", "icon": "Presentation", "variant": "outline"}
+        ]},
+        {
+          "el": "each",
+          "as": "day",
+          "groupBy": {"day": "startsAt"},
+          "source": {"entity": "Booking", "filter": {"state": ["REQUESTED", "APPROVED"]}, "range": {"days": 14}, "sort": "startsAt:asc", "limit": 100},
+          "class": "grid gap-3",
+          "empty": [
+            {"el": "emptyState", "icon": "CalendarDays", "title": "A quiet fortnight", "text": "No room bookings in the next 14 days."}
+          ],
+          "children": [
+            {"el": "section", "class": "@panel grid gap-1", "children": [
+              {"el": "h2", "class": "@panelTitle", "text": "{weekday:$day.date} · {date:$day.date}"},
+              {"el": "each", "source": "$day.items", "as": "b", "class": "grid", "children": [
+                {"el": "div", "class": "@row", "children": [
+                  {"el": "div", "class": "flex min-w-0 items-center gap-3", "children": [
+                    {"el": "span", "class": "@time", "text": "{time:$b.startsAt}–{time:$b.endsAt}"},
+                    {"el": "a", "to": {"page": "booking", "params": {"id": "$b.id"}}, "class": "@rowLink", "text": "{$b.room} · {$b.company}"},
+                    {"el": "span", "class": "@tiny hidden md:inline", "text": "{$b.purpose} · {plural:$b.attendees|# person|# people}"}
+                  ]},
+                  {"el": "div", "class": "flex shrink-0 items-center gap-2", "children": [
+                    {"el": "status", "value": "$b.state", "variant": "dot", "size": "sm"},
+                    {"el": "button", "roles": "ADMIN", "action": {"transition": "bookingFlow.approve", "record": "$b"}, "class": "@btnPrimary", "text": "Approve", "pendingText": "Approving…"},
+                    {"el": "button", "roles": "ADMIN", "action": {"transition": "bookingFlow.decline", "record": "$b"}, "class": "@btn", "text": "Decline"}
+                  ]}
+                ]}
+              ]}
+            ]}
+          ]
+        },
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Booking",
+          "title": "All bookings",
+          "columns": ["number", "room", "company", "startsAt", "endsAt", "attendees", "state"],
+          "search": true,
+          "facets": ["room", "company"],
+          "sort": "startsAt:desc",
+          "pageSize": 20,
+          "tabs": [
+            {"label": "Requested", "state": ["REQUESTED"]},
+            {"label": "Approved", "state": ["APPROVED"]},
+            {"label": "Completed", "state": ["COMPLETED"]},
+            {"label": "Declined & cancelled", "state": ["DECLINED", "CANCELLED"]}
+          ],
+          "rowLink": {"page": "booking"},
+          "rowActions": {"transitions": true},
+          "empty": "No bookings in this list."
+        }}
+      ]},
+      {"id": "booking", "surface": "console", "path": "/console/bookings/[id]", "title": "Booking {$page.b.number}", "layout": "wide", "class": "grid gap-6", "load": {"b": {"entity": "Booking", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "bookings", "label": "Room bookings"}, "eyebrow": "{$page.b.number} · {$page.b.company}", "title": "{$page.b.room} · {$page.b.purpose}", "lead": "{weekday:$page.b.startsAt} {date:$page.b.startsAt}, {time:$page.b.startsAt}–{time:$page.b.endsAt}", "children": [{"el": "status", "value": "$page.b.state", "size": "lg"}]},
+        {"el": "p", "class": "@notice", "when": {"$page.b.declineReason": {"isNull": false}}, "text": "Declined: {$page.b.declineReason}"},
+        {"el": "div", "class": "@grid2", "children": [
+          {"el": "section", "class": "@panel grid content-start gap-3", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Booking"},
+            {"el": "facts", "record": "$page.b", "fields": [
+              "company",
+              "room",
+              "startsAt",
+              "endsAt",
+              "attendees",
+              "notes",
+              "approvedAt",
+              "cancelledAt"
+            ]}
+          ]},
+          {"el": "block", "block": {
+            "type": "workflowActions",
+            "record": "b",
+            "workflow": "bookingFlow",
+            "title": "Decision"
+          }}
+        ]},
+        {"el": "block", "block": {"type": "timeline", "record": "b", "workflow": "bookingFlow", "showNotes": true}}
+      ]},
+      {
+        "id": "spaces",
+        "surface": "console",
+        "path": "/console/spaces",
+        "title": "Spaces",
+        "header": {"eyebrow": "Workspace", "subtitle": "Offices, suites and desks across four floors. Open one to allocate, release or send it for maintenance.", "actions": [{"label": "Parking", "page": "parking", "icon": "Car", "variant": "outline"}]},
+        "content": [
+          {"type": "kpi", "entity": "Space", "metric": "by.state.AVAILABLE", "title": "Available", "icon": "DoorOpen", "span": 4},
+          {"type": "kpi", "entity": "Space", "metric": "by.state.ALLOCATED", "title": "Allocated", "icon": "Building2", "span": 4},
+          {"type": "kpi", "entity": "Space", "metric": "by.state.UNDER_MAINTENANCE", "title": "Under maintenance", "icon": "Wrench", "span": 4},
+          {
+            "type": "crud",
+            "roles": "ADMIN",
+            "entity": "Space",
+            "columns": ["code", "name", "floor", "kind", "tier", "seats", "monthlyRateCents", "company", "state"],
+            "search": true,
+            "facets": ["tier", "kind"],
+            "sort": "code:asc",
+            "tabs": [
+              {"label": "All", "state": ["AVAILABLE", "ALLOCATED", "UNDER_MAINTENANCE"]},
+              {"label": "Available", "state": ["AVAILABLE"]},
+              {"label": "Allocated", "state": ["ALLOCATED"]},
+              {"label": "Maintenance", "state": ["UNDER_MAINTENANCE"]}
+            ],
+            "rowLink": {"page": "space"},
+            "create": true,
+            "edit": true,
+            "remove": true
+          },
+          {
+            "type": "table",
+            "roles": "FACILITIES",
+            "entity": "Space",
+            "columns": ["code", "name", "floor", "kind", "company", "state"],
+            "search": true,
+            "facets": ["kind"],
+            "sort": "code:asc",
+            "pageSize": 30,
+            "tabs": [
+              {"label": "All", "state": ["AVAILABLE", "ALLOCATED", "UNDER_MAINTENANCE"]},
+              {"label": "Maintenance", "state": ["UNDER_MAINTENANCE"]}
+            ],
+            "rowLink": {"page": "space"},
+            "rowActions": {"transitions": true},
+            "empty": "No spaces in this list."
+          }
+        ]
+      },
+      {"id": "space", "surface": "console", "path": "/console/spaces/[id]", "title": "{$page.s.code} · {$page.s.name}", "layout": "wide", "class": "grid gap-6", "load": {"s": {"entity": "Space", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "spaces", "label": "All spaces"}, "eyebrow": "Floor {$page.s.floor} · {$page.s.kind} · {$page.s.tier}", "title": "{$page.s.code} · {$page.s.name}", "children": [{"el": "status", "value": "$page.s.state", "size": "lg"}]},
+        {"el": "p", "class": "@notice", "when": {"$page.s.maintenanceNote": {"isNull": false}}, "text": "Maintenance: {$page.s.maintenanceNote}"},
+        {"el": "div", "class": "@grid2", "children": [
+          {"el": "section", "class": "@panel grid content-start gap-4", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Details"},
+            {"el": "facts", "record": "$page.s", "fields": ["company", "allocatedAt", "monthlyRateCents", "seats", "areaSqm"]},
+            {"el": "featureList", "record": "$page.s", "fields": ["naturalLight", "kitchenette", "phoneBooth", "meetingNook"]}
+          ]},
+          {"el": "div", "class": "grid content-start gap-4", "children": [
+            {"el": "block", "block": {
+              "type": "workflowActions",
+              "record": "s",
+              "workflow": "spaceFlow",
+              "title": "Allocation"
+            }},
+            {"el": "img", "when": {"$page.s.photo": {"isNull": false}}, "src": "{$page.s.photo}", "alt": "{$page.s.name}", "width": 640, "class": "aspect-[16/9] w-full rounded-xl object-cover"}
+          ]}
+        ]},
+        {"el": "block", "block": {
+          "type": "related",
+          "record": "s",
+          "entity": "Allocation",
+          "via": "space",
+          "title": "Allocation history",
+          "columns": ["company", "tier", "monthlyRateCents", "startedAt", "endedAt", "active"],
+          "empty": "Never allocated yet."
+        }},
+        {"el": "block", "block": {"type": "timeline", "record": "s", "workflow": "spaceFlow", "showNotes": true}}
+      ]},
+      {"id": "parking", "surface": "console", "path": "/console/parking", "title": "Parking", "layout": "wide", "class": "grid gap-6", "view": [
+        {"el": "pageHeader", "eyebrow": "Workspace", "lead": "Every bay on every level. Blue bays are allocated, amber ones are out of use. Open a bay to allocate or release it.", "actions": [
+          {"label": "All parking spots", "to": "parking-list", "icon": "List", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "@grid4", "children": [
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Free bays"},
+            {"el": "p", "class": "@kpiValue", "children": [
+              {"el": "stat", "source": {"entity": "ParkingSpot", "filter": {"state": ["AVAILABLE"]}}}
+            ]}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Allocated"},
+            {"el": "p", "class": "@kpiValue", "children": [
+              {"el": "stat", "source": {"entity": "ParkingSpot", "filter": {"state": ["ALLOCATED"]}}}
+            ]}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Out of use"},
+            {"el": "p", "class": "@kpiValue", "children": [
+              {"el": "stat", "source": {"entity": "ParkingSpot", "filter": {"state": ["UNDER_MAINTENANCE"]}}}
+            ]}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "EV charging bays"},
+            {"el": "p", "class": "@kpiValue", "children": [
+              {"el": "stat", "source": {"entity": "ParkingSpot", "filter": {"where": {"kind": "EV_CHARGING"}}}}
+            ]}
+          ]}
+        ]},
+        {"el": "use", "view": "parkingLevel", "with": {"level": "BASEMENT_1", "title": "Basement 1"}},
+        {"el": "use", "view": "parkingLevel", "with": {"level": "BASEMENT_2", "title": "Basement 2"}},
+        {"el": "use", "view": "parkingLevel", "with": {"level": "SURFACE", "title": "Surface"}}
+      ]},
+      {
+        "id": "parking-list",
+        "surface": "console",
+        "path": "/console/parking/all",
+        "title": "All parking spots",
+        "roles": "ADMIN",
+        "header": {"eyebrow": "Workspace", "subtitle": "Every bay and who it's allocated to.", "actions": [
+          {"label": "Parking map", "page": "parking", "icon": "Car", "variant": "outline"}
+        ]},
+        "content": [
+          {
+            "type": "crud",
+            "roles": "ADMIN",
+            "entity": "ParkingSpot",
+            "columns": ["code", "level", "kind", "tier", "monthlyRateCents", "company", "vehiclePlate", "state"],
+            "search": true,
+            "facets": ["level", "kind", "tier", "company"],
+            "sort": "code:asc",
+            "tabs": [
+              {"label": "All", "state": ["AVAILABLE", "ALLOCATED", "UNDER_MAINTENANCE"]},
+              {"label": "Available", "state": ["AVAILABLE"]},
+              {"label": "Allocated", "state": ["ALLOCATED"]},
+              {"label": "Maintenance", "state": ["UNDER_MAINTENANCE"]}
+            ],
+            "rowLink": {"page": "parking-spot"},
+            "create": true,
+            "edit": true,
+            "remove": true
+          }
+        ]
+      },
+      {"id": "parking-spot", "surface": "console", "path": "/console/parking/[id]", "title": "Parking bay {$page.p.code}", "layout": "wide", "class": "grid gap-6", "load": {"p": {"entity": "ParkingSpot", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "parking", "label": "Parking"}, "eyebrow": "{$page.p.level} · {$page.p.kind} · {$page.p.tier}", "title": "Bay {$page.p.code}", "children": [{"el": "status", "value": "$page.p.state", "size": "lg"}]},
+        {"el": "p", "class": "@notice", "when": {"$page.p.maintenanceNote": {"isNull": false}}, "text": "Out of use: {$page.p.maintenanceNote}"},
+        {"el": "div", "class": "@grid2", "children": [
+          {"el": "section", "class": "@panel grid content-start gap-3", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Details"},
+            {"el": "facts", "record": "$page.p", "fields": ["company", "vehiclePlate", "allocatedAt", "monthlyRateCents", "covered"]}
+          ]},
+          {"el": "block", "block": {
+            "type": "workflowActions",
+            "record": "p",
+            "workflow": "parkingFlow",
+            "title": "Allocation"
+          }}
+        ]},
+        {"el": "block", "block": {
+          "type": "related",
+          "record": "p",
+          "entity": "Allocation",
+          "via": "parkingSpot",
+          "title": "Allocation history",
+          "columns": ["company", "tier", "monthlyRateCents", "startedAt", "endedAt", "active"],
+          "empty": "Never allocated yet."
+        }},
+        {"el": "block", "block": {"type": "timeline", "record": "p", "workflow": "parkingFlow", "showNotes": true}}
+      ]},
+      {"id": "companies", "surface": "console", "path": "/console/companies", "title": "Companies", "roles": "ADMIN", "header": {"eyebrow": "Tenants", "subtitle": "Every company in the centre, plus applications waiting for a decision."}, "content": [
+        {
+          "type": "table",
+          "roles": "ADMIN",
+          "entity": "Company",
+          "columns": ["name", "industry", "contactEmail", "desiredTier", "spaceCount", "parkingCount", "state"],
+          "search": true,
+          "facets": ["desiredTier"],
+          "sort": "name:asc",
+          "pageSize": 25,
+          "tabs": [
+            {"label": "Active", "state": ["ACTIVE", "ON_NOTICE"]},
+            {"label": "Applications", "state": ["APPLIED"]},
+            {"label": "On notice", "state": ["ON_NOTICE"]},
+            {"label": "Past & declined", "state": ["MOVED_OUT", "DECLINED"]}
+          ],
+          "rowLink": {"page": "company"},
+          "rowActions": {"transitions": true},
+          "empty": "No companies in this list."
+        }
+      ]},
+      {"id": "company", "surface": "console", "path": "/console/companies/[id]", "title": "{$page.c.name}", "roles": "ADMIN", "layout": "wide", "class": "grid gap-6", "load": {"c": {"entity": "Company", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "roles": "ADMIN", "back": {"to": "companies", "label": "Companies"}, "eyebrow": "{$page.c.industry}", "title": "{$page.c.name}", "lead": "{$page.c.contactFirstName} {$page.c.contactLastName} · {$page.c.contactEmail}", "children": [{"el": "status", "value": "$page.c.state", "size": "lg"}]},
+        {"el": "facts", "roles": "ADMIN", "variant": "tiles", "record": "$page.c", "fields": ["spaceCount", "spaceRentCents", "parkingCount", "parkingRentCents"]},
+        {"el": "div", "roles": "ADMIN", "class": "@grid2", "children": [
+          {"el": "section", "class": "@panel grid content-start gap-3", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Company"},
+            {"el": "facts", "record": "$page.c", "fields": [
+              "phone",
+              "website",
+              "headcount",
+              "desiredTier",
+              "approvedAt",
+              "moveOutOn",
+              "declineReason"
+            ]},
+            {"el": "p", "class": "@prose", "when": {"$page.c.about": {"isNull": false}}, "text": "{$page.c.about}"}
+          ]},
+          {"el": "block", "block": {
+            "type": "workflowActions",
+            "record": "c",
+            "workflow": "companyFlow",
+            "title": "Tenancy"
+          }}
+        ]},
+        {"el": "div", "roles": "ADMIN", "class": "@grid2", "children": [
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "c",
+            "entity": "Space",
+            "via": "company",
+            "title": "Spaces",
+            "columns": ["code", "name", "tier", "monthlyRateCents"],
+            "rowLink": {"page": "space"},
+            "empty": "No space allocated. Allocate one from the Spaces page."
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "c",
+            "entity": "ParkingSpot",
+            "via": "company",
+            "title": "Parking",
+            "columns": ["code", "level", "vehiclePlate", "monthlyRateCents"],
+            "rowLink": {"page": "parking-spot"},
+            "empty": "No parking allocated."
+          }}
+        ]},
+        {"el": "div", "roles": "ADMIN", "class": "@grid2", "children": [
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "c",
+            "entity": "FacilityRequest",
+            "via": "company",
+            "title": "Facility requests",
+            "columns": ["number", "title", "category", "state"],
+            "rowLink": {"page": "request"},
+            "empty": "No requests yet."
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "c",
+            "entity": "Booking",
+            "via": "company",
+            "title": "Room bookings",
+            "columns": ["number", "room", "startsAt", "state"],
+            "rowLink": {"page": "booking"},
+            "empty": "No bookings yet."
+          }}
+        ]},
+        {"el": "div", "roles": "ADMIN", "class": "@grid2", "children": [
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "c",
+            "entity": "Charge",
+            "via": "company",
+            "title": "Statements",
+            "columns": ["number", "period", "kind", "amountCents", "paid"],
+            "empty": "No charges raised yet."
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "c",
+            "entity": "Allocation",
+            "via": "company",
+            "title": "Allocation history",
+            "columns": ["code", "kind", "startedAt", "endedAt", "active"],
+            "empty": "No allocations yet."
+          }}
+        ]},
+        {"el": "block", "roles": "ADMIN", "block": {
+          "type": "timeline",
+          "record": "c",
+          "workflow": "companyFlow",
+          "showNotes": true
+        }}
+      ]},
+      {
+        "id": "rooms",
+        "surface": "console",
+        "path": "/console/rooms",
+        "title": "Rooms",
+        "header": {"eyebrow": "Workspace", "subtitle": "Business lounges and meeting rooms tenants can book.", "actions": [
+          {"label": "Room calendar", "page": "bookings", "icon": "CalendarDays", "variant": "outline"}
+        ]},
+        "content": [
+          {"type": "crud", "roles": "ADMIN", "entity": "Room", "columns": ["photo", "name", "kind", "capacity", "floor", "active"], "search": true, "facets": ["kind"], "sort": "name:asc", "rowLink": {"page": "room"}, "create": true, "edit": true, "remove": true},
+          {"type": "table", "roles": "FACILITIES", "entity": "Room", "columns": ["photo", "name", "kind", "capacity", "floor", "active"], "search": true, "sort": "name:asc", "pageSize": 20, "rowLink": {"page": "room"}, "empty": "No rooms yet."}
+        ]
+      },
+      {"id": "room", "surface": "console", "path": "/console/rooms/[id]", "title": "{$page.r.name}", "load": {"r": {"entity": "Room", "by": {"id": "$param.id"}}}, "header": {"breadcrumbs": true}, "content": [
+        {"type": "record", "roles": "ADMIN", "record": "r", "header": {"title": "name", "subtitle": "kind", "facts": ["capacity", "floor", "active"]}, "edit": true, "sections": [
+          {"title": "About", "icon": "Info", "fields": ["description", "photo"]},
+          {"title": "Equipment", "icon": "Monitor", "fields": ["screen", "videoCall", "whiteboard", "coffee"]}
+        ]},
+        {"type": "record", "roles": "FACILITIES", "record": "r", "header": {"title": "name", "subtitle": "kind", "facts": ["capacity", "floor", "active"]}, "sections": [
+          {"title": "Equipment", "icon": "Monitor", "fields": ["screen", "videoCall", "whiteboard", "coffee"]}
+        ]},
+        {"type": "related", "record": "r", "entity": "Booking", "via": "room", "title": "Bookings", "columns": ["number", "company", "startsAt", "endsAt", "attendees", "state"], "rowLink": {"page": "booking"}, "empty": "No bookings for this room yet."}
+      ]},
+      {
+        "id": "allocations",
+        "surface": "console",
+        "path": "/console/allocations",
+        "title": "Allocations",
+        "roles": "ADMIN",
+        "header": {"eyebrow": "Workspace", "subtitle": "Who has had which space and bay, when, and at what rate. Written automatically on every allocation and release."},
+        "content": [
+          {
+            "type": "table",
+            "roles": "ADMIN",
+            "entity": "Allocation",
+            "columns": ["code", "kind", "company", "tier", "monthlyRateCents", "startedAt", "endedAt"],
+            "search": true,
+            "facets": ["kind", "tier", "company"],
+            "sort": "startedAt:desc",
+            "pageSize": 25,
+            "tabs": [{"label": "Current", "where": {"active": true}}, {"label": "Ended", "where": {"active": false}}],
+            "empty": "Nothing allocated yet."
+          }
+        ]
+      },
+      {
+        "id": "statements",
+        "surface": "console",
+        "path": "/console/statements",
+        "title": "Statements",
+        "roles": "ADMIN",
+        "header": {"eyebrow": "Tenants", "subtitle": "Monthly rent, parking and service charges. Mark a charge paid when the transfer lands."},
+        "content": [
+          {"type": "kpi", "roles": "ADMIN", "entity": "Charge", "metric": "sum.amountCents", "format": "money", "period": "30d", "title": "Billed in the last 30 days", "icon": "Receipt", "span": 6},
+          {"type": "kpi", "roles": "ADMIN", "entity": "Charge", "metric": "total", "period": "30d", "title": "Charges raised (30 days)", "icon": "FileText", "span": 6},
+          {
+            "type": "crud",
+            "roles": "ADMIN",
+            "entity": "Charge",
+            "columns": ["number", "company", "period", "kind", "amountCents", "dueOn", "paid"],
+            "search": true,
+            "facets": ["kind", "company"],
+            "sort": "period:desc",
+            "tabs": [{"label": "Unpaid", "where": {"paid": false}}, {"label": "Paid", "where": {"paid": true}}],
+            "rowActions": {"procedures": ["markPaid"]},
+            "create": true,
+            "edit": true,
+            "remove": true
+          }
+        ]
+      },
+      {
+        "id": "visitors",
+        "surface": "console",
+        "path": "/console/visitors",
+        "title": "Visitors",
+        "header": {"eyebrow": "Reception", "subtitle": "Guests tenants have registered. Check them in at the desk and out when they leave."},
+        "content": [
+          {"type": "kpi", "entity": "Visitor", "metric": "by.state.EXPECTED", "title": "Expected", "icon": "Clock", "span": 4},
+          {"type": "kpi", "entity": "Visitor", "metric": "by.state.ON_SITE", "title": "On site now", "icon": "MapPin", "span": 4},
+          {"type": "kpi", "entity": "Visitor", "metric": "total", "period": "7d", "title": "Visitors this week", "icon": "UserCheck", "span": 4},
+          {
+            "type": "table",
+            "entity": "Visitor",
+            "columns": ["name", "visitorCompany", "company", "expectedAt", "purpose", "state"],
+            "search": true,
+            "facets": ["company"],
+            "sort": "expectedAt:asc",
+            "pageSize": 25,
+            "tabs": [
+              {"label": "Expected", "state": ["EXPECTED"]},
+              {"label": "On site", "state": ["ON_SITE"]},
+              {"label": "Past", "state": ["LEFT", "NO_SHOW", "CANCELLED"]}
+            ],
+            "rowActions": {"transitions": true},
+            "empty": "No visitors in this list."
+          }
+        ]
+      },
+      {
+        "id": "announcements",
+        "surface": "console",
+        "path": "/console/announcements",
+        "title": "Announcements",
+        "roles": "ADMIN",
+        "header": {"eyebrow": "Tenants", "subtitle": "News, events and maintenance windows. Published items show on the website and every tenant's page."},
+        "content": [
+          {"type": "crud", "roles": "ADMIN", "entity": "Announcement", "columns": ["title", "kind", "publishedOn", "published", "pinned"], "search": true, "facets": ["kind"], "sort": "publishedOn:desc", "create": true, "edit": true, "remove": true}
+        ]
+      },
+      {
+        "id": "team",
+        "surface": "console",
+        "path": "/console/team",
+        "title": "Team",
+        "roles": "ADMIN",
+        "header": {"eyebrow": "Admin", "subtitle": "The people who look after the centre. Facility requests are assigned to them."},
+        "content": [
+          {"type": "crud", "roles": "ADMIN", "entity": "StaffMember", "columns": ["name", "team", "speciality", "email", "phone", "active"], "search": true, "facets": ["team"], "sort": "name:asc", "create": true, "edit": true, "remove": true}
+        ]
+      },
+      {"id": "reports", "surface": "console", "path": "/console/reports", "title": "Reports", "roles": "ADMIN", "layout": "wide", "class": "grid gap-6", "view": [
+        {"el": "pageHeader", "roles": "ADMIN", "eyebrow": "Insights", "lead": "Occupancy, demand for rooms, the facilities workload and what's been billed."},
+        {"el": "div", "roles": "ADMIN", "class": "@grid2", "children": [
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "chart", "source": {"entity": "Charge", "limit": 100}, "field": "amountCents", "date": "period", "by": "month", "periods": 6, "format": "money", "title": "Billed per month", "variant": "area", "compare": true}
+          ]},
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "chart", "source": {"entity": "FacilityRequest", "limit": 100}, "field": "count", "date": "submittedAt", "by": "week", "periods": 10, "title": "Facility requests per week", "variant": "column"}
+          ]}
+        ]},
+        {"el": "div", "roles": "ADMIN", "class": "@grid2", "children": [
+          {"el": "block", "block": {
+            "type": "chart",
+            "entity": "FacilityRequest",
+            "metric": "by.category",
+            "kind": "donut",
+            "title": "Requests by category"
+          }},
+          {"el": "block", "block": {
+            "type": "chart",
+            "entity": "Booking",
+            "metric": "by.state",
+            "kind": "bar",
+            "title": "Bookings by outcome"
+          }}
+        ]},
+        {"el": "div", "roles": "ADMIN", "class": "@grid2", "children": [
+          {"el": "block", "block": {
+            "type": "chart",
+            "entity": "Company",
+            "metric": "by.state",
+            "kind": "bar",
+            "title": "Companies by status"
+          }},
+          {"el": "block", "block": {
+            "type": "chart",
+            "entity": "Space",
+            "metric": "by.tier",
+            "kind": "donut",
+            "title": "Spaces by package"
+          }}
+        ]}
+      ]},
+      {"id": "inbox", "surface": "console", "path": "/console/inbox", "title": "Inbox", "header": {"eyebrow": "Notifications", "subtitle": "New requests, room bookings and applications as they come in."}, "content": [
+        {"type": "notifications", "limit": 50}
+      ]},
+      {
+        "id": "flows",
+        "surface": "console",
+        "path": "/console/how-it-works",
+        "title": "How it works",
+        "roles": "ADMIN",
+        "header": {"eyebrow": "Admin", "subtitle": "Each lifecycle in the centre, who can move it, and what happens when they do."},
+        "content": [
+          {"type": "diagram", "roles": "ADMIN", "workflows": [
+            "companyFlow",
+            "spaceFlow",
+            "parkingFlow",
+            "requestFlow",
+            "bookingFlow",
+            "visitorFlow"
+          ]}
+        ]
+      },
+      {"id": "staff", "surface": "console", "path": "/console/staff", "title": "Staff accounts", "roles": "ADMIN", "header": {"eyebrow": "Admin", "subtitle": "Everyone who can sign in to the console."}, "content": [
+        {"type": "staffUsers", "roles": "ADMIN", "columns": ["name", "email", "role", "status", "joined"], "search": true}
+      ]}
+    ]
+  }
+}

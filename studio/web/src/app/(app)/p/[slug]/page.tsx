@@ -5,15 +5,19 @@ import { use, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, ArrowUp, PanelRightOpen } from 'lucide-react';
 import { toast } from 'sonner';
-import { DIMENSIONS, applyPatch, coverage, isBlocked, lint, type Brief, type DimensionKey } from 'studio-shared';
+import { DIMENSIONS, STAGES, applyPatch, coverage, isBlocked, lint, stageOf, type Brief, type DimensionKey } from 'studio-shared';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { BriefOutline, dimensionOfPath } from '@/components/studio/interview/brief-outline';
-import { EmptyNote, Ghost, Kbd } from '@/components/studio/primitives';
+import { Dots, EmptyNote, Ghost, Kbd } from '@/components/studio/primitives';
+import { useDictation } from '@/components/studio/voice/use-dictation';
+import { Listening, VoiceButton, withSpoken } from '@/components/studio/voice/voice';
 import { keys, sendAnswer, useBrief, useMessages, useProject } from '@/lib/studio/api';
 import type { Message } from '@/lib/mock/studio/schemas';
 import { cn } from '@/lib/utils';
 
 const dimLabel = (d: string | null) => DIMENSIONS.find((x) => x.key === d)?.label ?? 'Opening';
+/** A question's heading: the agenda stage its topic belongs to ("The work itself"), not the raw dimension. */
+const stageLabel = (d: string | null) => STAGES.find((s) => (s.dims as readonly string[]).includes(d ?? ''))?.label ?? 'Opening';
 
 /** A finished exchange: the question in the serif, the answer in the sans, hairline between. */
 function Exchange({ m, latest }: { m: Message; latest: boolean }) {
@@ -22,7 +26,7 @@ function Exchange({ m, latest }: { m: Message; latest: boolean }) {
       <div className="grid grid-cols-[4.25rem_1fr] gap-x-4 sm:grid-cols-[5.5rem_1fr]">
         <div className="studio-eyebrow pt-1.5 text-primary">Studio</div>
         <div>
-          {m.dimension && <div className="studio-eyebrow mb-1.5">{dimLabel(m.dimension)}</div>}
+          {m.dimension && <div className="studio-eyebrow mb-1.5">{stageLabel(m.dimension)}</div>}
           <p className={cn('studio-display text-pretty', latest ? 'text-[1.5rem] leading-[1.3] sm:text-[1.75rem]' : 'text-[1.1875rem] leading-[1.4] text-foreground/80')}>{m.text}</p>
         </div>
       </div>
@@ -51,15 +55,37 @@ export default function InterviewPage({ params }: { params: Promise<{ slug: stri
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+  // answering out loud: the words join what was typed before the microphone opened
+  const typed = useRef('');
+  const voice = useDictation((spoken) => setDraft(withSpoken(typed.current, spoken)), () => setDraft(typed.current));
+  const dictate = { ...voice, start: () => { typed.current = draft; voice.start(); } };
+  useEffect(() => {
+    if (voice.error) toast.error(voice.error);
+  }, [voice.error]);
 
   const brief = liveBrief ?? briefView?.data ?? null;
   const cov = useMemo(() => (brief ? coverage(brief) : null), [brief]);
+  const stage = useMemo(() => (brief && cov ? stageOf(brief, cov) : null), [brief, cov]);
   const blocked = useMemo(() => (brief ? isBlocked(lint(brief)) : true), [brief]);
   const open = [...(messages ?? [])].reverse().find((m) => m.role === 'STUDIO');
   const readonly = project && !['DRAFTING', 'READY'].includes(project.status) && project.status !== 'FAILED';
   const approved = !!briefView?.approvedAt;
+  // Studio is still writing the opening question (POST /projects returns before it does).
+  const thinking = !!project?.thinking && !pending;
+  const busy = !!pending || thinking;
 
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [messages?.length, pending?.question, pending?.answer]);
+  // When the opening question lands, fetch it and the brief it may have filled in.
+  const wasThinking = useRef(false);
+  useEffect(() => {
+    if (wasThinking.current && !project?.thinking) {
+      void qc.invalidateQueries({ queryKey: keys.messages(slug) });
+      void qc.invalidateQueries({ queryKey: keys.brief(slug) });
+      requestAnimationFrame(() => inputRef.current?.focus());
+    }
+    wasThinking.current = !!project?.thinking;
+  }, [project?.thinking, qc, slug]);
+
+  useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [messages?.length, pending?.question, pending?.answer, thinking]);
   useEffect(() => () => abortRef.current?.abort(), []);
 
   const flash = (d: DimensionKey) => {
@@ -69,7 +95,8 @@ export default function InterviewPage({ params }: { params: Promise<{ slug: stri
 
   const send = async (text: string) => {
     const answer = text.trim();
-    if (!answer || pending || !brief) return;
+    if (!answer || busy || !brief) return;
+    if (voice.listening) voice.stop();
     setDraft('');
     if (inputRef.current) inputRef.current.style.height = 'auto';
     setPending({ answer, patched: [], question: '', done: false });
@@ -137,6 +164,22 @@ export default function InterviewPage({ params }: { params: Promise<{ slug: stri
                 <Exchange m={m} latest={!pending && i === lastIdx && m.role === 'STUDIO'} />
               </li>
             ))}
+            {thinking && (
+              <li className="studio-rise border-t border-border pt-9" aria-live="polite">
+                <div className="grid grid-cols-[4.25rem_1fr] gap-x-4 sm:grid-cols-[5.5rem_1fr]">
+                  <div className="studio-eyebrow pt-1.5 text-primary">Studio</div>
+                  <div className="space-y-4">
+                    <p className="flex items-center gap-2.5 text-meta text-muted-foreground" role="status">
+                      <Dots className="text-primary" /> Reading your idea and preparing the first question…
+                    </p>
+                    <div className="space-y-2.5" aria-hidden>
+                      <Ghost className="h-6 w-full max-w-lg" />
+                      <Ghost className="h-6 w-2/3 max-w-sm" />
+                    </div>
+                  </div>
+                </div>
+              </li>
+            )}
             {pending && (
               <>
                 <li><Exchange m={{ id: 'p', role: 'PERSON', text: pending.answer, dimension: null, suggestions: [], createdAt: '' }} latest={false} /></li>
@@ -158,17 +201,19 @@ export default function InterviewPage({ params }: { params: Promise<{ slug: stri
 
         {readonly ? (
           <div className="mt-12 border-t border-border pt-6 text-[0.9375rem] text-muted-foreground">
-            The brief behind this build is frozen. To change the app, use <Link href={`/p/${slug}/preview`} className="text-foreground underline underline-offset-4">Preview → Ask for a change</Link>, which starts a new brief version.
+            {project && ['SPECCING', 'SPEC_READY', 'SPEC_FAILED'].includes(project.status)
+              ? <>The brief is approved and its spec is being reviewed. To change the data or the workflows, ask on the <Link href={`/p/${slug}/spec`} className="text-foreground underline underline-offset-4">Spec</Link> page; to change the brief itself, edit it on the <Link href={`/p/${slug}/brief`} className="text-foreground underline underline-offset-4">Brief</Link> page.</>
+              : <>The brief behind this build is frozen. To change the app, use <Link href={`/p/${slug}/preview`} className="text-foreground underline underline-offset-4">Preview → Ask for a change</Link>, which starts a new brief version.</>}
           </div>
         ) : (
           <div className="mt-10 pb-5 lg:sticky lg:bottom-0 lg:bg-gradient-to-t lg:from-background lg:from-80% lg:to-transparent lg:pt-6">
-            {cov.total >= 85 && !blocked && !pending && (
+            {cov.total >= 85 && !blocked && !busy && (
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-success/30 bg-success-soft px-4 py-3">
                 <p className="text-sm"><span className="text-foreground">The brief is ready to review.</span> <span className="text-muted-foreground">Keep answering to sharpen it, or approve it now.</span></p>
                 <Link href={`/p/${slug}/brief`} className="inline-flex items-center gap-1.5 text-sm text-foreground underline underline-offset-4">{approved ? 'See the brief' : 'Review and approve'} <ArrowRight className="size-3.5" /></Link>
               </div>
             )}
-            {!pending && open?.suggestions?.length ? (
+            {!busy && open?.suggestions?.length ? (
               <div className="mb-3 flex flex-wrap gap-2" aria-label="Suggested answers">
                 {open.suggestions.map((s) => (
                   <button key={s} type="button" onClick={() => (s === 'Review the brief' ? (window.location.href = `/p/${slug}/brief`) : send(s))} className="rounded-md border border-border-strong bg-card px-3 py-1.5 text-left text-sm leading-snug text-foreground transition-colors hover:border-foreground/50 hover:bg-card-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -177,25 +222,41 @@ export default function InterviewPage({ params }: { params: Promise<{ slug: stri
                 ))}
               </div>
             ) : null}
-            <form onSubmit={(e) => { e.preventDefault(); send(draft); }} className="rounded-lg border border-border-strong bg-card shadow-[var(--shadow-sm)] transition-colors focus-within:border-foreground/50">
+            {stage && (
+              <div className="mb-3 flex items-center gap-3 text-meta text-muted-foreground" aria-label="Interview progress">
+                {brief?.context.depthLocked && <span className="studio-eyebrow rounded border border-border px-1.5 py-0.5">{brief.context.depth}</span>}
+                <span className="studio-num text-faint">Stage {stage.number} of {stage.of}</span>
+                <span className="text-foreground">{stage.label}</span>
+                <span className="hidden h-px flex-1 bg-border sm:block" aria-hidden />
+                <span className="hidden gap-1 sm:flex" aria-hidden>
+                  {STAGES.map((s, i) => <span key={s.key} className={cn('h-[3px] w-4 rounded-full', i + 1 < stage.number ? 'bg-foreground/60' : i + 1 === stage.number ? 'bg-primary' : 'bg-border')} />)}
+                </span>
+              </div>
+            )}
+            <form onSubmit={(e) => { e.preventDefault(); send(draft); }} className={cn('overflow-hidden rounded-lg border bg-card shadow-[var(--shadow-sm)] transition-colors focus-within:border-foreground/50', voice.listening ? 'border-danger/40' : 'border-border-strong')}>
+              {voice.listening && <Listening d={dictate} />}
               <label htmlFor="answer" className="sr-only">Your answer</label>
               <textarea
                 id="answer"
                 ref={inputRef}
                 rows={2}
                 value={draft}
-                disabled={!!pending}
+                disabled={busy}
                 onChange={(e) => { setDraft(e.target.value); e.target.style.height = 'auto'; e.target.style.height = `${Math.min(e.target.scrollHeight, 220)}px`; }}
                 onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(draft); } }}
-                placeholder={pending ? 'Studio is thinking…' : 'Answer in your own words…'}
+                placeholder={busy ? 'Studio is thinking…' : voice.listening ? 'Speak — your words appear here' : 'Answer in your own words…'}
+                data-gramm="false"
+                data-gramm_editor="false"
+                data-enable-grammarly="false"
                 className="block w-full resize-none bg-transparent px-4 pt-3.5 pb-1 text-[1rem] leading-relaxed placeholder:text-faint focus:outline-none disabled:opacity-60"
               />
               <div className="flex items-center justify-between gap-3 px-3 pt-1 pb-2.5">
                 <div className="flex items-center gap-3 text-meta text-muted-foreground">
-                  <button type="button" disabled={!!pending} onClick={() => send('Decide for me')} className="rounded px-1 py-0.5 hover:text-foreground disabled:opacity-40">Decide for me</button>
+                  <VoiceButton d={dictate} disabled={busy} className="-ml-1" />
+                  <button type="button" disabled={busy} onClick={() => send('Decide for me')} className="rounded px-1 py-0.5 hover:text-foreground disabled:opacity-40">Decide for me</button>
                   <span className="hidden items-center gap-1 sm:inline-flex"><Kbd>Shift</Kbd><Kbd>Enter</Kbd> new line</span>
                 </div>
-                <button type="submit" disabled={!draft.trim() || !!pending} aria-label="Send answer" className="grid size-8 place-items-center rounded-md bg-primary text-primary-foreground transition-[opacity,background-color] hover:bg-primary-bright disabled:opacity-25">
+                <button type="submit" disabled={!draft.trim() || busy} aria-label="Send answer" className="grid size-8 place-items-center rounded-md bg-primary text-primary-foreground transition-[opacity,background-color] hover:bg-primary-bright disabled:opacity-25">
                   <ArrowUp className="size-4" />
                 </button>
               </div>

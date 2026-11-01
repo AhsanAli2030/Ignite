@@ -1,0 +1,104 @@
+{
+  "kind": "stateMachine",
+  "name": "orderFlow",
+  "label": "Order fulfilment",
+  "subject": "Order",
+  "initial": "PLACED",
+  "states": ["PLACED", "PICKING", "PACKED", "SHIPPED", "DELIVERED", "CANCELLED"],
+  "final": ["DELIVERED", "CANCELLED"],
+  "transitions": [
+    {"action": "startPicking", "label": "Start picking", "from": "PLACED", "to": "PICKING", "roles": "FULFILMENT|OWNER"},
+    {"action": "markPacked", "label": "Mark packed", "from": "PICKING", "to": "PACKED", "roles": "FULFILMENT|OWNER"},
+    {
+      "action": "ship",
+      "label": "Ship with tracking",
+      "from": "PACKED",
+      "to": "SHIPPED",
+      "roles": "FULFILMENT|OWNER",
+      "input": {"carrier": {"type": "string", "required": true, "max": 80, "label": "Carrier"}, "trackingNumber": {"type": "string", "required": true, "max": 80, "label": "Tracking number"}},
+      "effects": [
+        {"set": {"carrier": "$input.carrier", "trackingNumber": "$input.trackingNumber", "shippedAt": "$now"}},
+        {"notify": {
+          "to": "$row.customer.user",
+          "title": "Order {number} shipped",
+          "body": "Carrier {$input.carrier}, tracking {$input.trackingNumber}"
+        }}
+      ]
+    },
+    {"action": "deliver", "label": "Mark delivered", "from": "SHIPPED", "to": "DELIVERED", "roles": "FULFILMENT|OWNER", "effects": [{"set": {"deliveredAt": "$now"}}]},
+    {
+      "action": "cancel",
+      "label": "Cancel and refund",
+      "from": ["PLACED", "PICKING"],
+      "to": "CANCELLED",
+      "roles": "OWNER",
+      "pre": {"requireNote": "Why is the order being cancelled?"},
+      "effects": [
+        {"set": {"cancelReason": "$note"}},
+        {"each": "$row.items", "as": "line", "do": [
+          {"adjust": "Variant", "id": "$line.variant", "field": "stock", "by": "$line.quantity", "min": 0}
+        ]},
+        {"notify": {"to": "$row.customer.user", "title": "Order {number} cancelled and refunded", "body": "{$note}"}}
+      ],
+      "ui": {"confirm": "Cancel this order and refund the customer?", "danger": true}
+    }
+  ],
+  "procedures": [
+    {
+      "name": "placeOrder",
+      "label": "Place an order",
+      "roles": "CUSTOMER",
+      "input": {"variant": {"type": "ref", "entity": "Variant", "required": true, "label": "Size and colour"}, "quantity": {"type": "int", "required": true, "min": 1, "max": 10, "label": "Quantity"}, "deliveryAddress": {
+        "type": "text",
+        "required": true,
+        "label": "Delivery address"
+      }},
+      "steps": [
+        {"find": "Customer", "where": {"user": "$actor.id"}, "as": "c", "require": true, "message": "No customer profile for this account."},
+        {"find": "Variant", "id": "$input.variant", "as": "v", "require": true},
+        {"find": "Product", "id": "$v.product", "as": "p", "require": true},
+        {"assert": {"$p.active": true}, "message": "This shoe is not available."},
+        {"adjust": "Variant", "id": "$input.variant", "field": "stock", "by": {"neg": "$input.quantity"}, "min": 0, "message": "That size is out of stock.", "as": "sv"},
+        {
+          "create": "Order",
+          "data": {"customer": "$c.id", "placedAt": "$now", "total": {"mul": ["$input.quantity", "$p.price"]}, "deliveryAddress": "$input.deliveryAddress"},
+          "as": "o"
+        },
+        {"create": "OrderItem", "data": {
+          "order": "$o.id",
+          "variant": "$input.variant",
+          "quantity": "$input.quantity",
+          "unitPrice": "$p.price"
+        }},
+        {"if": {"$sv.after": {"lte": 2}}, "then": [
+          {"notify": {"to": {"roles": ["OWNER"]}, "title": "Low stock: {$v.sku} down to {$sv.after}"}}
+        ]},
+        {"notify": {"to": "$c.user", "title": "Order {$o.number} placed"}}
+      ],
+      "returns": {"id": "$o.id", "message": "Order placed."}
+    },
+    {
+      "name": "requestReturn",
+      "label": "Request a return",
+      "subject": "Order",
+      "roles": "CUSTOMER",
+      "when": ["DELIVERED"],
+      "input": {"reason": {"type": "enumOf", "of": "ReturnRequest.reason", "required": true, "label": "Reason"}, "resolution": {"type": "enumOf", "of": "ReturnRequest.resolution", "required": true, "label": "Refund or exchange"}, "unworn": {
+        "type": "boolean",
+        "label": "The shoes are unworn"
+      }},
+      "pre": {"where": [{"test": {"$input.unworn": true}, "message": "Shoes must be unworn to be returned."}], "within": [
+        {"since": "$row.deliveredAt", "for": "P30D", "message": "The 30-day return window has closed"}
+      ]},
+      "steps": [
+        {
+          "create": "ReturnRequest",
+          "data": {"order": "$row.id", "customer": "$row.customer", "reason": "$input.reason", "resolution": "$input.resolution", "requestedAt": "$now", "unworn": "$input.unworn"},
+          "as": "r"
+        },
+        {"notify": {"to": {"roles": ["OWNER"]}, "title": "Return requested on order {number}"}}
+      ],
+      "returns": {"id": "$r.id", "message": "Return requested."}
+    }
+  ]
+}

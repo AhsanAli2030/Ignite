@@ -34,6 +34,10 @@ export function OverviewEdit({ d, set }: P) {
       <Field label="Name"><Input className={inp} value={d.app.name} onChange={(e) => set((x) => { x.app.name = e.target.value; })} /></Field>
       <Field label="Audience"><Input className={inp} value={d.app.audience} onChange={(e) => set((x) => { x.app.audience = e.target.value; })} /></Field>
       <Field label="One-liner" className="sm:col-span-2"><Textarea rows={2} className="bg-card" value={d.app.oneLiner} onChange={(e) => set((x) => { x.app.oneLiner = e.target.value; })} /></Field>
+      <Field label="Industry"><Input className={inp} value={d.context.industry} onChange={(e) => set((x) => { x.context.industry = e.target.value; })} /></Field>
+      <Field label="Scale"><Input className={inp} value={d.context.scale} onChange={(e) => set((x) => { x.context.scale = e.target.value; })} /></Field>
+      <Field label="How it works today" className="sm:col-span-2"><Textarea rows={2} className="bg-card" value={d.context.today} onChange={(e) => set((x) => { x.context.today = e.target.value; })} /></Field>
+      <Field label="Goals" className="sm:col-span-2"><Textarea rows={2} className="bg-card" value={d.context.goals} onChange={(e) => set((x) => { x.context.goals = e.target.value; })} /></Field>
       <div className="grid grid-cols-3 gap-3 sm:col-span-2">
         <Field label="Locale"><Input className={`${inp} studio-num`} value={d.app.locale} onChange={(e) => set((x) => { x.app.locale = e.target.value; })} /></Field>
         <Field label="Currency"><Input className={`${inp} studio-num`} value={d.app.currency} onChange={(e) => set((x) => { x.app.currency = e.target.value.toUpperCase(); })} /></Field>

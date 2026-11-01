@@ -1,12 +1,13 @@
 import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { PrismaService } from '../../prisma/prisma.service';
-import { BUILDER_ENTRY, REPO, SPECS, claudeChildEnv, claudeProblem, jobDir } from '../paths';
+import { BUILDER_ENTRY, REPO, SPECS, SPEC_ENTRY, claudeChildEnv, claudeProblem, jobDir } from '../paths';
 import { PreviewService } from '../preview.service';
-import { killGroup, spawnGroup, type Running } from '../proc';
+import { killGroup, listening, spawnGroup, type Running } from '../proc';
 import { SettingsService, type Limits } from '../settings.service';
-import { briefSchema, type Brief, type JobEvent, type PhaseKey } from '../shared';
+import { LOOK_REQUEST, briefSchema, type Brief, type JobEvent, type ModelSpend, type PhaseKey } from '../shared';
+import { UsageService } from '../usage.service';
 import { JobsService } from './jobs.service';
 
 /** One build in flight. */
@@ -22,7 +23,16 @@ class Run {
   turns = 0;
   fixRounds = 0;
   stderr: string[] = [];
-  constructor(readonly id: string, readonly slug: string, readonly brief: Brief, readonly webPort: number, readonly apiPort: number, readonly limits: Limits) {}
+  /** A change's answer to the person (its `reply` event). */
+  reply = '';
+  constructor(
+    readonly id: string, readonly slug: string, readonly brief: Brief, readonly webPort: number, readonly apiPort: number, readonly limits: Limits,
+    readonly kind: 'SPEC' | 'BUILD' | 'CHANGE' = 'BUILD', readonly prompt: string | null = null,
+    /** A build from an approved spec: the data model, workflows and seed stay as approved. */
+    readonly frozen = false,
+    /** A CHANGE that undoes another: that change's id. */
+    readonly ref: string | null = null,
+  ) {}
 }
 
 class BuildStop extends Error {
@@ -32,6 +42,11 @@ class BuildStop extends Error {
 }
 
 const ANSI = /\u001b\[[0-9;]*m/g;
+/** Builder and spec-runner events stored and relayed as they are (`usage`, `session`, `done` are handled apart). */
+const FORWARD = new Set([
+  'phase', 'note', 'file', 'gate', 'screenshot', 'error', 'activity', 'lane', 'build.plan', 'build.design', 'build.page', 'build.shot', 'reply',
+  'spec.base', 'spec.plan', 'spec.snapshot', 'spec.roles', 'spec.entity', 'spec.workflow', 'spec.seed', 'spec.issue', 'spec.check', 'spec.look',
+]);
 /** A Builder run that prints nothing (not even its streaming heartbeat) for this long has stalled. */
 const STALL_MS = 12 * 60_000;
 
@@ -53,6 +68,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     private readonly jobs: JobsService,
     private readonly preview: PreviewService,
     private readonly settings: SettingsService,
+    private readonly usage: UsageService,
   ) {}
 
   async onModuleInit() {
@@ -85,7 +101,8 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
         if (claimed.count !== 1) continue;
         const brief = await this.prisma.brief.findUnique({ where: { projectId_version: { projectId: next.projectId, version: next.briefVersion } } });
         const limits = await this.settings.limits();
-        const run = new Run(next.id, next.project.slug, briefSchema.parse(brief?.data ?? {}), next.webPort, next.apiPort, limits);
+        const frozen = next.kind !== 'SPEC' && !!(await this.prisma.buildJob.findFirst({ where: { projectId: next.projectId, kind: 'SPEC', approvedAt: { not: null } } }));
+        const run = new Run(next.id, next.project.slug, briefSchema.parse(brief?.data ?? {}), next.webPort, next.apiPort, limits, next.kind, next.prompt, frozen, next.ref);
         this.runs.set(next.id, run);
         void this.execute(run).finally(() => this.runs.delete(next.id));
       }
@@ -130,6 +147,8 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
   }
 
   private async execute(run: Run) {
+    if (run.kind === 'SPEC') return this.executeSpec(run);
+    if (run.kind === 'CHANGE') return this.executeChange(run);
     const deadline = setTimeout(() => this.stop(run, `Stopped at the ${run.limits.minutes}-minute limit`), run.limits.minutes * 60_000);
     try {
       const problem = claudeProblem();
@@ -157,13 +176,122 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     }
   }
 
+  /* ---------- a Spec job: schema + workflows agents in parallel, seeded and checked ---------- */
+
+  private async executeSpec(run: Run) {
+    const deadline = setTimeout(() => this.stop(run, `Stopped at the ${run.limits.minutes}-minute limit`), run.limits.minutes * 60_000);
+    try {
+      const problem = claudeProblem();
+      if (problem) throw new BuildStop(problem, 'Not started: Claude access isn’t set up.');
+      const dir = jobDir(run.id);
+      writeFileSync(path.join(dir, 'brief.json'), JSON.stringify(run.brief, null, 2));
+      const args = [
+        SPEC_ENTRY, '--job', run.id, '--slug', run.slug, '--brief', path.join(dir, 'brief.json'), '--dir', dir,
+        '--web-port', String(run.webPort), '--api-port', String(run.apiPort), '--max-cost', String(Math.max(1, run.limits.costUsd)),
+      ];
+      if (run.prompt === LOOK_REQUEST) args.push('--mode', 'look');
+      else if (run.prompt) {
+        writeFileSync(path.join(dir, 'change.md'), run.prompt);
+        args.push('--mode', 'edit', '--prompt', path.join(dir, 'change.md'));
+      }
+      run.stderr = [];
+      run.current = spawnGroup('bun', args, {
+        cwd: REPO,
+        log: path.join(dir, 'spec.log'),
+        env: claudeChildEnv(),
+        onLine: (line) => void this.builderLine(run, line),
+        onErrLine: (line) => { run.stderr.push(line); if (run.stderr.length > 60) run.stderr.shift(); },
+      });
+      await this.prisma.buildJob.update({ where: { id: run.id }, data: { pid: run.current.child.pid ?? null } });
+      const code = await run.current.done;
+      run.current = undefined;
+      if (run.cancelled) throw new BuildStop(run.reason);
+      if (code !== 0) {
+        const tail = run.stderr.map((l) => l.replace(ANSI, '')).filter(Boolean).slice(-3).join(' · ');
+        throw new BuildStop(code === 2 ? 'The spec still has problems after its fix rounds.' : `The spec run stopped unexpectedly (exit ${code})${tail ? `: ${tail}` : '.'}`,
+          code === 2 ? 'Stopped: the checker still finds problems. Ask for a change, or build the spec again.' : undefined);
+      }
+      await this.emit(run, { type: 'done', ok: true, summary: run.prompt ? 'The change is in the spec, checked and seeded.' : 'The data model and workflows are written, checked and seeded. Review them, then approve the spec to build the app.', gaps: [] });
+      await this.jobs.finish(run.id, 'PASSED');
+    } catch (e) {
+      const cancelled = run.cancelled && run.reason === 'Cancelled by you';
+      const message = run.cancelled ? run.reason : e instanceof BuildStop ? e.message : `Studio hit an unexpected error: ${(e as Error).message}`;
+      if (!(e instanceof BuildStop) && !run.cancelled) this.log.error((e as Error).stack ?? String(e));
+      await this.emit(run, { type: 'error', message, phase: run.phase });
+      await this.emit(run, { type: 'done', ok: false, summary: e instanceof BuildStop && e.summary ? e.summary : cancelled ? 'Cancelled before it finished.' : `Stopped during “${run.phase}”.`, gaps: [] });
+      await this.jobs.finish(run.id, cancelled ? 'CANCELLED' : 'FAILED', message);
+    } finally {
+      clearTimeout(deadline);
+    }
+  }
+
+  /* ---------- a CHANGE: the person's request, applied to the running app ---------- */
+
+  /** Regenerates the app from the spec on disk (no seed: the running app keeps its data and reloads). */
+  private async regenerate(run: Run): Promise<boolean> {
+    const proc = spawnGroup('bun', ['run', 'app:gen', run.slug], { cwd: REPO, log: path.join(jobDir(run.id), 'gen.log') });
+    run.current = proc;
+    const code = await proc.done;
+    run.current = undefined;
+    return code === 0;
+  }
+
+  /**
+   * Applies a change (or undoes one) without stopping the preview: the builder edits the spec and runs
+   * app:gen without --seed, and the app's dev servers reload by themselves. The manifest is saved first,
+   * so an undo can put it back, and a failed change leaves the spec as it was.
+   */
+  private async executeChange(run: Run) {
+    const deadline = setTimeout(() => this.stop(run, `Stopped at the ${run.limits.minutes}-minute limit`), run.limits.minutes * 60_000);
+    const dir = jobDir(run.id);
+    const manifest = path.join(SPECS, run.slug, `${run.slug}.manifest.json`);
+    const before = path.join(dir, 'manifest.before.json');
+    try {
+      if (!existsSync(manifest)) throw new BuildStop('This app has no spec to change.');
+      copyFileSync(manifest, before);
+      writeFileSync(path.join(dir, 'brief.json'), JSON.stringify(run.brief, null, 2));
+      if (run.ref) {
+        const saved = path.join(jobDir(run.ref), 'manifest.before.json');
+        if (!existsSync(saved)) throw new BuildStop('That change can’t be undone any more.');
+        await this.phase(run, 'seed', 'Putting it back');
+        await this.emit(run, { type: 'activity', text: 'Putting the app back as it was' });
+        copyFileSync(saved, manifest);
+        if (!(await this.regenerate(run))) throw new BuildStop('The app could not be put back.');
+        run.reply = 'Done — the app is back to how it was before that change.';
+        await this.emit(run, { type: 'reply', text: run.reply });
+      } else {
+        const problem = claudeProblem();
+        if (problem) throw new BuildStop(problem, 'Not started: Claude access isn’t set up.');
+        await this.builder(run, 'change', run.prompt ?? '');
+      }
+      // the preview should be answering with the change; start it if it isn't
+      if (!(await listening(run.webPort))) await this.preview.start(run.slug, run.webPort, run.apiPort);
+      void this.preview.snap(run.slug, run.webPort);
+      await this.phase(run, 'done', 'Done');
+      await this.emit(run, { type: 'done', ok: true, summary: run.reply || 'The change is live.', gaps: [] });
+      await this.jobs.finish(run.id, 'PASSED');
+    } catch (e) {
+      // a change that didn't make it leaves the spec as it was
+      if (existsSync(before)) copyFileSync(before, manifest);
+      const cancelled = run.cancelled && run.reason === 'Cancelled by you';
+      const message = run.cancelled ? run.reason : e instanceof BuildStop ? e.message : `Studio hit an unexpected error: ${(e as Error).message}`;
+      if (!(e instanceof BuildStop) && !run.cancelled) this.log.error((e as Error).stack ?? String(e));
+      await this.emit(run, { type: 'error', message, phase: run.phase });
+      await this.emit(run, { type: 'done', ok: false, summary: cancelled ? 'Stopped before it finished.' : 'The change didn’t make it — the app is as it was.', gaps: [] });
+      await this.jobs.finish(run.id, cancelled ? 'CANCELLED' : 'FAILED', message);
+    } finally {
+      clearTimeout(deadline);
+    }
+  }
+
   /* ---------- the builder (Claude Agent SDK session) ---------- */
 
-  private async builder(run: Run, mode: 'build' | 'fix' | 'review', feedback?: string) {
+  private async builder(run: Run, mode: 'build' | 'fix' | 'review' | 'change', feedback?: string) {
     if (run.cancelled) throw new BuildStop(run.reason);
     // app:create / app:gen --seed start their own API on the manifest's port to replay the demo
-    // scenarios, so the preview must not hold it during a builder run.
-    await this.preview.stop(run.slug);
+    // scenarios, so the preview must not hold it during a builder run. A change runs app:gen without
+    // --seed: the preview keeps running and reloads with it.
+    if (mode !== 'change') await this.preview.stop(run.slug);
     const dir = jobDir(run.id);
     const remaining = Math.max(0.5, run.limits.costUsd - run.cost);
     const args = [
@@ -171,11 +299,12 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       '--web-port', String(run.webPort), '--api-port', String(run.apiPort), '--mode', mode,
       '--max-turns', String(Math.max(10, run.limits.turns - run.turns)), '--max-cost', remaining.toFixed(2),
     ];
+    if (run.frozen) args.push('--frozen');
     if (mode !== 'build') {
       const file = path.join(dir, `${mode}-${Date.now()}.md`);
       writeFileSync(file, feedback ?? '');
       args.push('--feedback', file);
-      if (run.sessionId) args.push('--resume', run.sessionId);
+      if (run.sessionId && mode !== 'change') args.push('--resume', run.sessionId);
     }
     run.stderr = [];
     let lastOutput = Date.now();
@@ -220,7 +349,11 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       return;
     }
     if (e.type === 'done') return; // the worker decides when a build is done
+    if (e.type === 'reply') run.reply = String((e as { text?: string }).text ?? '');
     if (e.type === 'usage') {
+      // a call that finished: what it spent, into the project's usage
+      const u = e as { spend?: ModelSpend[]; session?: string; agent?: string; turns?: number };
+      if (u.spend?.length) await this.usage.fromJob(run.id, u).catch((err) => this.log.warn(`usage not recorded: ${(err as Error).message}`));
       // Each builder process reports its own session totals; add the runs already finished.
       run.turns = run.turnsDone + Number(e.turns ?? 0);
       run.cost = run.costDone + Number(e.costUsd ?? 0);
@@ -228,7 +361,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       if (run.cost > run.limits.costUsd) this.stop(run, `Stopped at the $${run.limits.costUsd} cost limit`);
       return;
     }
-    if (['phase', 'note', 'file', 'gate', 'screenshot', 'error', 'activity'].includes(e.type)) await this.emit(run, e as JobEvent);
+    if (FORWARD.has(e.type)) await this.emit(run, e as JobEvent);
   }
 
   /* ---------- start the app, with fix rounds ---------- */
@@ -248,6 +381,16 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
         // Running on its ports = done: it stays up as the project's preview.
         await this.emit(run, { type: 'gate', gate: 'run', ok: true, errors: 0, warnings: 0, detail: `Web on :${run.webPort} · API on :${run.apiPort}` });
         await this.emit(run, { type: 'note', text: `Running — web on :${run.webPort}, API on :${run.apiPort}` });
+        // a short tour of the running app: real pictures of its main pages for the Build page (never fails the build)
+        await this.phase(run, 'tour', 'Taking a tour of the app');
+        try {
+          const n = await this.preview.tour(run.slug, run.webPort, run.apiPort, async (s) => {
+            await this.emit(run, { type: 'build.shot', page: s.id, title: s.title, url: `/studio/projects/${run.slug}/shots/${s.id}?v=${Date.now()}` });
+          }, () => run.cancelled);
+          if (!n) await this.emit(run, { type: 'note', text: 'The tour took no pictures', internal: true });
+        } catch (e) {
+          this.log.warn(`tour of ${run.slug} failed: ${(e as Error).message}`);
+        }
       }
       if (!problems.length) return;
       if (run.fixRounds >= run.limits.gateRounds) {

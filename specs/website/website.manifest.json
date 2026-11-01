@@ -1,0 +1,1336 @@
+{
+  "version": 2,
+  "app": {"name": "website", "title": "Wanderbook", "description": "A travel booking website for our own packaged trips with fixed dates and limited seats, set against full-bleed scenic imagery", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5120, "apiPort": 5121}},
+  "backend": {
+    "roles": [
+      {"name": "TRAVELLER", "label": "Traveller", "staff": false, "description": "Browses trips, books seats, pays and manages own bookings"},
+      {"name": "BOOKINGS_AGENT", "label": "Bookings agent", "staff": true, "description": "Handles bookings, confirms payments, helps travellers and processes cancellations"},
+      {"name": "TRIP_MANAGER", "label": "Trip manager", "staff": true, "description": "Creates and publishes trips and departures, sets prices and seat limits"}
+    ],
+    "scopes": [
+      {"role": "TRAVELLER", "principal": "Traveller", "userField": "user", "entities": [{"entity": "Booking", "via": "traveller"}]}
+    ],
+    "entities": [
+      {
+        "model": "Traveller",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "fullName": "string", "email": "string!unique", "phone": "string?"},
+        "api": {"list": "BOOKINGS_AGENT|TRIP_MANAGER|ADMIN", "detail": "TRAVELLER|BOOKINGS_AGENT|TRIP_MANAGER|ADMIN"},
+        "ui": {"list": ["fullName", "email", "phone"], "search": ["fullName", "email", "phone"]}
+      },
+      {
+        "model": "Trip",
+        "label": ["title"],
+        "fields": {"slug": "string!unique", "title": "string", "destination": "string", "summary": "string", "description": "text", "durationDays": "int", "heroImage": "string", "publishedAt": "datetime?"},
+        "system": ["publishedAt"],
+        "api": {"list": "BOOKINGS_AGENT|TRIP_MANAGER|ADMIN", "detail": "BOOKINGS_AGENT|TRIP_MANAGER|ADMIN", "create": "TRIP_MANAGER|ADMIN", "update": "TRIP_MANAGER|ADMIN"},
+        "ui": {
+          "list": ["heroImage", "title", "destination", "durationDays", "state"],
+          "form": ["title", "slug", "destination", "summary", "description", "durationDays", "heroImage"],
+          "search": ["title", "destination", "slug"],
+          "public": ["slug", "title", "destination", "summary", "description", "durationDays", "heroImage", "publishedAt"],
+          "publicKey": "slug"
+        },
+        "publicWhere": {"state": ["PUBLISHED"]},
+        "detail": {"include": {
+          "photos": ["imageUrl", "caption", "sortOrder"],
+          "departures": ["startDate", "endDate", "pricePerSeat", "seatsTotal", "seatsBooked", "state"]
+        }}
+      },
+      {
+        "model": "TripPhoto",
+        "label": ["caption"],
+        "fields": {"trip": {"relation": "Trip", "onDelete": "Cascade", "inverse": "photos"}, "imageUrl": "string", "caption": "string?", "sortOrder": "int=0"},
+        "api": {"list": "BOOKINGS_AGENT|TRIP_MANAGER|ADMIN", "detail": "BOOKINGS_AGENT|TRIP_MANAGER|ADMIN", "create": "TRIP_MANAGER|ADMIN", "update": "TRIP_MANAGER|ADMIN", "delete": "TRIP_MANAGER|ADMIN"},
+        "ui": {"list": ["imageUrl", "trip", "caption", "sortOrder"], "form": ["trip", "imageUrl", "caption", "sortOrder"], "search": ["caption"], "public": ["trip", "imageUrl", "caption", "sortOrder"]},
+        "publicWhere": {"trip.state": ["PUBLISHED"]}
+      },
+      {
+        "model": "Departure",
+        "label": ["code"],
+        "fields": {"code": "string!unique", "trip": {"relation": "Trip", "onDelete": "Restrict", "inverse": "departures"}, "startDate": "date", "endDate": "date", "pricePerSeat": "money", "seatsTotal": "int", "seatsBooked": "int=0", "cancelReason": "text?", "cancelledAt": "datetime?"},
+        "system": ["seatsBooked", "cancelledAt"],
+        "numbering": {"field": "code", "prefix": "DEP-", "pad": 4, "start": 1},
+        "unique": [],
+        "api": {"list": "TRAVELLER|BOOKINGS_AGENT|TRIP_MANAGER|ADMIN", "detail": "TRAVELLER|BOOKINGS_AGENT|TRIP_MANAGER|ADMIN", "create": "TRIP_MANAGER|ADMIN", "update": "TRIP_MANAGER|ADMIN"},
+        "ui": {"list": ["code", "trip", "startDate", "endDate", "pricePerSeat", "seatsBooked", "seatsTotal", "state"], "form": ["trip", "startDate", "endDate", "pricePerSeat", "seatsTotal", "cancelReason"], "search": ["code"], "dateField": "startDate", "public": [
+          "code",
+          "trip",
+          "startDate",
+          "endDate",
+          "pricePerSeat",
+          "seatsTotal",
+          "seatsBooked"
+        ]},
+        "publicWhere": {"state": ["OPEN"], "trip.state": ["PUBLISHED"]},
+        "invariants": [
+          {"test": {"$row.seatsTotal": {"gte": 1}}, "message": "A departure needs at least one seat"},
+          {"test": {"$row.endDate": {"gte": "$row.startDate"}}, "message": "The end date can't be before the start"}
+        ]
+      },
+      {
+        "model": "Booking",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "traveller": {"relation": "Traveller", "onDelete": "Restrict", "inverse": "bookings"}, "departure": {"relation": "Departure", "onDelete": "Restrict", "inverse": "bookings"}, "leadName": "string", "email": "string", "phone": "string?", "seats": "int", "travellerNames": "text?", "totalPrice": "money", "depositAmount": "money", "balanceAmount": "money", "balanceDueDate": "date", "payInFull": "boolean=false", "bookedAt": "datetime=now", "depositPaidAt": "datetime?", "fullyPaidAt": "datetime?", "cancelledAt": "datetime?", "cancelReason": "text?", "refundAmount": "money=0", "balanceReminderSentAt": "datetime?"},
+        "system": ["reference", "totalPrice", "depositAmount", "balanceAmount", "balanceDueDate", "payInFull", "bookedAt", "depositPaidAt", "fullyPaidAt", "cancelledAt", "refundAmount", "balanceReminderSentAt"],
+        "numbering": {"field": "reference", "prefix": "WB-", "pad": 5, "start": 10001},
+        "api": {"list": "TRAVELLER|BOOKINGS_AGENT|TRIP_MANAGER|ADMIN", "detail": "TRAVELLER|BOOKINGS_AGENT|TRIP_MANAGER|ADMIN", "update": "BOOKINGS_AGENT|ADMIN"},
+        "ui": {
+          "list": ["reference", "leadName", "departure", "seats", "totalPrice", "balanceDueDate", "state"],
+          "form": ["leadName", "email", "phone", "travellerNames"],
+          "search": ["reference", "leadName", "email"],
+          "dateField": "bookedAt"
+        },
+        "detail": {"include": {"payments": ["kind", "amount", "paidAt", "method"]}},
+        "invariants": [{"test": {"$row.seats": {"gte": 1}}, "message": "A booking needs at least one seat"}]
+      },
+      {
+        "model": "Payment",
+        "label": ["kind", "amount"],
+        "fields": {"booking": {"relation": "Booking", "onDelete": "Restrict", "inverse": "payments"}, "kind": {"values": ["DEPOSIT", "BALANCE", "REFUND"]}, "amount": "money", "paidAt": "datetime=now", "method": {"values": ["CARD", "BANK_TRANSFER"], "optional": true}, "note": "text?"},
+        "api": {"list": "BOOKINGS_AGENT|TRIP_MANAGER|ADMIN", "detail": "BOOKINGS_AGENT|TRIP_MANAGER|ADMIN", "create": "BOOKINGS_AGENT|ADMIN"},
+        "ui": {"list": ["booking", "kind", "amount", "method", "paidAt"], "form": ["booking", "kind", "amount", "method", "paidAt", "note"], "dateField": "paidAt"},
+        "invariants": [{"test": {"$row.amount": {"gte": 0}}, "message": "Amount can't be negative"}]
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "graphite", "font": "karla", "mode": "dark", "radius": "md"},
+    "brand": {"name": "Wanderbook", "tagline": "Fixed dates. Limited seats. Unforgettable places.", "logoIcon": "Compass"},
+    "design": {
+      "colors": {"background": "#F6F0EA", "foreground": "#1E1428", "card": "#FFFBF7", "muted": "#ECE2D8", "mutedForeground": "#685A72", "primary": "#B4580E", "primaryForeground": "#FFF7EE", "accent": "#6A3DB5", "border": "#E0D3C6", "dark": {
+        "background": "#160F20",
+        "foreground": "#F4EEF9",
+        "card": "#20172C",
+        "muted": "#2A1F39",
+        "mutedForeground": "#AE9FC2",
+        "primary": "#F2A541",
+        "primaryForeground": "#2B1400",
+        "accent": "#BC95FF",
+        "border": "#3A2C50"
+      }},
+      "typography": {"heading": "bebas", "body": "karla", "headingWeight": 400, "headingTracking": "wide", "headingCase": "upper", "labels": "normal", "scale": "large"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "soft"},
+      "spacing": "comfortable",
+      "header": {"logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "topbar", "sidebar": "dark"},
+      "account": {"nav": "tabs"},
+      "page": {"wide": "mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8", "narrow": "mx-auto w-full max-w-2xl px-4 py-10"},
+      "styles": {"container": "mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8", "bleed": "relative isolate overflow-hidden", "bleedImg": "absolute inset-0 -z-10 h-full w-full object-cover", "scrim": "absolute inset-0 -z-10 bg-gradient-to-t from-black/85 via-black/40 to-black/25", "eyebrow": "text-xs font-semibold uppercase tracking-[0.24em] text-accent", "heroTitle": "ds-display text-5xl leading-[0.92] text-white sm:text-7xl lg:text-8xl", "lead": "max-w-2xl text-base leading-relaxed text-white/85 sm:text-lg", "sectionTitle": "ds-display text-3xl text-foreground sm:text-4xl", "h2": "ds-display text-xl text-foreground", "panel": "rounded-xl border border-border bg-card p-5 shadow-sm sm:p-6", "kpi": "rounded-xl border-l-4 border-l-accent border border-border bg-card p-5", "kpiLabel": "text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground", "kpiValue": "ds-display mt-2 text-4xl text-foreground", "grid4": "grid gap-4 sm:grid-cols-2 lg:grid-cols-4", "grid2": "grid gap-6 lg:grid-cols-2", "split": "grid gap-6 lg:grid-cols-[1fr_360px]", "cardGrid": "grid gap-6 sm:grid-cols-2 lg:grid-cols-3", "btn": "inline-flex h-11 items-center gap-2 rounded-lg bg-primary px-6 text-sm font-bold uppercase tracking-[0.12em] text-primary-foreground shadow-lg shadow-primary/25 transition hover:brightness-110", "btnGhost": "inline-flex h-11 items-center gap-2 rounded-lg border border-white/40 bg-white/5 px-6 text-sm font-semibold text-white backdrop-blur transition hover:bg-white/15", "link": "text-sm font-semibold text-primary underline-offset-4 hover:underline", "backLink": "inline-flex items-center gap-2 text-sm font-medium text-white/80 hover:text-white", "row": "flex items-center justify-between gap-3 border-b border-border py-3 last:border-0", "muted": "text-sm text-muted-foreground", "notice": "mt-4 flex items-start gap-3 rounded-lg border-l-4 border-l-primary bg-primary/10 p-4 text-sm text-foreground", "authCard": "w-full rounded-xl border-t-4 border-t-primary bg-card/90 p-6 shadow-2xl backdrop-blur-xl sm:p-8", "demoBtn": "flex w-full flex-col items-start gap-0.5 rounded-lg border border-border bg-background/60 px-4 py-3 text-start text-sm transition hover:border-accent hover:bg-accent/10", "column": "rounded-xl border border-border bg-card/70 p-4", "boardCard": "block rounded-lg border border-border bg-background p-3 text-sm transition hover:border-primary", "countPill": "rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-foreground", "badge": "shrink-0 rounded-full bg-accent/15 px-2.5 py-0.5 text-xs font-semibold text-accent"},
+      "elements": {"pageHeader": {"variant": "standard", "parts": {"eyebrow": "@eyebrow"}}, "card": {"parts": {"media": "rounded-xl", "title": "ds-display text-3xl tracking-wide"}}, "dataTable": {"variant": "striped"}, "emptyState": {"variant": "card"}, "field": {"variant": "stacked"}, "tabs": {"variant": "underline"}, "meter": {"size": "sm", "variant": "segmented"}, "status": {"variant": "dot"}, "siteFooter": {"parts": {"wordmark": "ds-display tracking-[0.3em]"}}},
+      "customCss": ["@keyframes wb-drift { from { transform: scale(1.03); } to { transform: scale(1.12); } }", ".wb-drift { animation: wb-drift 26s ease-in-out infinite alternate; }", "@media (prefers-reduced-motion: reduce) { .wb-drift { animation: none; } }"]
+    },
+    "auth": {"signInPage": "login", "registerPage": "join", "landing": {"TRAVELLER": "trips", "BOOKINGS_AGENT": "board", "TRIP_MANAGER": "dashboard", "*": "dashboard"}, "demoAccounts": [
+      {"label": "Traveller · Grace Turner", "email": "graceturner@website.dev", "password": "demo1234", "icon": "Backpack", "description": "Book seats, pay deposits, track your balance"},
+      {"label": "Bookings agent · Yusuf Ibrahim", "email": "yusufibrahim@website.dev", "password": "demo1234", "icon": "Headset", "description": "Chase deposits and balances, handle cancellations"},
+      {"label": "Trip manager · Jonas Moreau", "email": "jonasmoreau@website.dev", "password": "demo1234", "icon": "Map", "description": "Publish trips, open departures, watch seats fill"},
+      {"label": "Admin · Sana Hughes", "email": "sanahughes@website.dev", "password": "demo1234", "icon": "ShieldCheck", "description": "Everything, plus staff and how it all works"}
+    ]},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "class": "flex min-h-svh flex-col bg-background",
+        "main": "flex-1",
+        "header": [
+          {
+            "el": "siteHeader",
+            "variant": "transparent",
+            "links": [
+              {"label": "Trips", "to": "trips", "icon": "Mountain"},
+              {"label": "Dates & seats", "to": "dates", "icon": "CalendarDays"},
+              {"label": "How booking works", "to": "how-it-works", "icon": "Info"}
+            ],
+            "actions": [
+              {"label": "Sign in", "to": {"page": "login", "next": true}, "when": "signedOut"},
+              {"label": "Join", "to": "join", "variant": "primary", "when": "signedOut"},
+              {"label": "My bookings", "to": "my-bookings", "roles": "TRAVELLER", "variant": "primary"},
+              {"label": "Open the desk", "to": "board", "roles": "ADMIN|BOOKINGS_AGENT|TRIP_MANAGER", "variant": "outline"}
+            ],
+            "notes": [{"label": "Small groups · fixed dates · hold seats with 20%"}],
+            "account": "menu",
+            "theme": "menu",
+            "bell": true
+          }
+        ],
+        "footer": [{"el": "siteFooter", "variant": "bigBrand", "theme": true}]
+      }},
+      "me": {"layout": "account", "access": "TRAVELLER", "basePath": "/me", "home": "me-home", "menu": "me", "chrome": {
+        "class": "flex min-h-svh flex-col bg-background",
+        "main": "flex-1 pb-16",
+        "header": [
+          {
+            "el": "siteHeader",
+            "label": "My trips",
+            "links": [
+              {"label": "Trips", "to": "trips", "icon": "Mountain"},
+              {"label": "Dates & seats", "to": "dates", "icon": "CalendarDays"}
+            ],
+            "tabs": "me",
+            "account": "menu",
+            "theme": "menu",
+            "bell": true
+          }
+        ],
+        "footer": [{"el": "siteFooter", "variant": "minimal"}]
+      }},
+      "desk": {"layout": "console", "access": "ADMIN|BOOKINGS_AGENT|TRIP_MANAGER", "basePath": "/desk", "home": "dashboard", "menu": "desk"}
+    },
+    "navbar": {"notifications": {"roles": "TRAVELLER", "page": "me-inbox"}, "account": {
+      "signedOut": [
+        {"label": "Sign in", "page": "login", "icon": "LogIn"},
+        {"label": "Create an account", "page": "join", "icon": "UserPlus"}
+      ],
+      "byRole": {
+        "TRAVELLER": [
+          {"label": "My trips", "page": "me-home", "icon": "LayoutDashboard"},
+          {"label": "My bookings", "page": "my-bookings", "icon": "Ticket"},
+          {"label": "Inbox", "page": "me-inbox", "icon": "Bell"}
+        ],
+        "BOOKINGS_AGENT": [
+          {"label": "Bookings board", "page": "board", "icon": "SquareKanban"},
+          {"label": "Bookings", "page": "bookings", "icon": "Ticket"}
+        ],
+        "TRIP_MANAGER": [
+          {"label": "Dashboard", "page": "dashboard", "icon": "LayoutDashboard"},
+          {"label": "Trips", "page": "manage-trips", "icon": "Mountain"}
+        ],
+        "ADMIN": [
+          {"label": "Dashboard", "page": "dashboard", "icon": "LayoutDashboard"},
+          {"label": "Staff", "page": "staff", "icon": "UserCog"}
+        ]
+      }
+    }},
+    "footer": {
+      "note": "© Wanderbook. Fixed-date small-group journeys.",
+      "about": "Hand-built trips on set dates, with limited seats and a 20% deposit to hold yours.",
+      "columns": [
+        {"title": "Travel", "links": [
+          {"label": "All trips", "page": "trips"},
+          {"label": "Dates & seats", "page": "dates"},
+          {"label": "How booking works", "page": "how-it-works"}
+        ]},
+        {"title": "Your account", "links": [
+          {"label": "Sign in", "page": "login"},
+          {"label": "Create an account", "page": "join"},
+          {"label": "My bookings", "page": "my-bookings"}
+        ]}
+      ],
+      "social": [{"network": "instagram", "href": "https://instagram.com"}]
+    },
+    "menus": {
+      "me": [
+        {"label": "My trips", "items": [
+          {"label": "Overview", "page": "me-home", "icon": "LayoutDashboard"},
+          {"label": "Bookings", "page": "my-bookings", "icon": "Ticket"},
+          {"label": "Inbox", "page": "me-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "desk": [
+        {"label": "Today", "items": [
+          {"label": "Dashboard", "page": "dashboard", "icon": "LayoutDashboard", "roles": "TRIP_MANAGER|ADMIN"},
+          {"label": "Bookings board", "page": "board", "icon": "SquareKanban", "badge": {"entity": "Booking", "states": ["PENDING_DEPOSIT"]}},
+          {"label": "Inbox", "page": "desk-inbox", "icon": "Bell", "badge": "unread"}
+        ]},
+        {"label": "Sales", "items": [
+          {"label": "Bookings", "page": "bookings", "icon": "Ticket"},
+          {"label": "Payments", "page": "payments", "icon": "Banknote"},
+          {"label": "Travellers", "page": "travellers", "icon": "Users"}
+        ]},
+        {"label": "Catalogue", "items": [
+          {"label": "Trips", "page": "manage-trips", "icon": "Mountain"},
+          {"label": "Departures", "page": "departures", "icon": "CalendarDays", "badge": {"entity": "Departure", "states": ["FULL"]}},
+          {"label": "Photos", "page": "photos", "icon": "Images"}
+        ]},
+        {"label": "Insight", "items": [
+          {"label": "Weekly report", "page": "report", "icon": "ChartColumn", "roles": "TRIP_MANAGER|ADMIN"},
+          {"label": "How it works", "page": "flows", "icon": "Workflow", "roles": "ADMIN"},
+          {"label": "Staff", "page": "staff", "icon": "UserCog", "roles": "ADMIN"},
+          {"label": "Public site", "page": "home", "icon": "Globe"}
+        ]}
+      ]
+    },
+    "views": {
+      "bleedHeader": {"params": {"img": {}, "alt": {}, "eyebrow": {}, "title": {}, "lead": {}}, "children": [
+        {"el": "section", "class": "@bleed flex min-h-[54svh] items-end", "children": [
+          {"el": "img", "src": "{@img}", "alt": "{@alt}", "eager": true, "width": 2000, "class": "@bleedImg wb-drift"},
+          {"el": "div", "class": "@scrim"},
+          {"el": "div", "class": "@container pb-14 pt-36", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "{@eyebrow}"},
+            {"el": "h1", "class": "@heroTitle mt-3", "text": "{@title}"},
+            {"el": "p", "class": "@lead mt-5", "text": "{@lead}"}
+          ]}
+        ]}
+      ]},
+      "tripCard": {"params": {"t": {}}, "children": [
+        {"el": "card", "variant": "overlay", "ratio": "portrait", "image": "$t.heroImage", "title": "{$t.title}", "subtitle": "{$t.destination}", "meta": "{plural:$t.durationDays|# day|# days}", "to": {"page": "trip", "params": {"slug": "$t.slug"}}, "children": [
+          {
+            "el": "each",
+            "source": {"entity": "Departure", "public": true, "filter": {"where": {"trip": "$t.id"}}, "sort": "startDate:asc", "limit": 1},
+            "as": "n",
+            "children": [
+              {"el": "p", "class": "text-xs font-medium", "text": "Next: {date:$n.startDate} · from {money:$n.pricePerSeat}"},
+              {"el": "p", "class": "text-xs opacity-80", "text": "{$n.seatsBooked} of {$n.seatsTotal} seats taken"}
+            ],
+            "empty": [{"el": "p", "class": "text-xs opacity-80", "text": "New dates coming soon"}]
+          }
+        ]}
+      ]},
+      "departureRow": {"params": {"d": {}}, "children": [
+        {"el": "div", "class": "rounded-2xl border border-border bg-background/60 p-4", "children": [
+          {"el": "div", "class": "flex items-start justify-between gap-3", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "font-semibold", "text": "{date:$d.startDate} – {date:$d.endDate}"},
+              {"el": "p", "class": "text-xs text-muted-foreground", "text": "{$d.code}"}
+            ]},
+            {"el": "p", "class": "text-end", "children": [
+              {"el": "span", "class": "ds-display block text-2xl text-primary", "text": "{money:$d.pricePerSeat}"},
+              {"el": "span", "class": "text-xs text-muted-foreground", "text": "per seat"}
+            ]}
+          ]},
+          {"el": "meter", "class": "mt-3", "value": "$d.seatsBooked", "max": "$d.seatsTotal", "label": "Seats taken", "hint": "{$d.seatsBooked} of {$d.seatsTotal} booked", "format": "hidden"},
+          {"el": "a", "class": "@btn mt-4 w-full justify-center", "to": {"page": "book", "params": {"id": "$d.id"}}, "children": [{"el": "icon", "icon": "Ticket"}, "Book seats"]}
+        ]}
+      ]},
+      "step": {"params": {"icon": {}, "n": {}, "title": {}, "text": {}}, "children": [
+        {"el": "div", "class": "@panel", "children": [
+          {"el": "div", "class": "flex items-center gap-3", "children": [
+            {"el": "span", "class": "flex size-10 items-center justify-center rounded-full bg-primary/15 text-primary", "children": [{"el": "icon", "icon": "{@icon}"}]},
+            {"el": "span", "class": "@eyebrow", "text": "Step {@n}"}
+          ]},
+          {"el": "h3", "class": "@h2 mt-4", "text": "{@title}"},
+          {"el": "p", "class": "@muted mt-2", "text": "{@text}"}
+        ]}
+      ]},
+      "bookingRow": {"params": {"b": {}, "target": {"default": "booking"}, "audience": {"default": "staff"}}, "children": [
+        {"el": "div", "class": "@row", "children": [
+          {"el": "a", "class": "flex min-w-0 flex-1 flex-col", "to": {"page": "{@target}", "params": {"id": "$b.id"}}, "children": [
+            {"el": "span", "class": "font-semibold", "text": "{$b.reference} · {$b.leadName}"},
+            {"el": "span", "class": "text-xs text-muted-foreground", "text": "{$b.departure} · {plural:$b.seats|# seat|# seats} · balance due {date:$b.balanceDueDate}"}
+          ]},
+          {"el": "div", "class": "shrink-0", "children": [{"el": "status", "value": "$b.state", "size": "sm", "audience": "{@audience}"}]}
+        ]}
+      ]},
+      "boardColumn": {"params": {"state": {}, "label": {}, "hint": {}}, "children": [
+        {"el": "section", "class": "@column", "children": [
+          {"el": "div", "class": "flex items-center justify-between gap-2", "children": [
+            {"el": "h2", "class": "@kpiLabel", "text": "{@label}"},
+            {"el": "span", "class": "@countPill", "children": [
+              {"el": "stat", "source": {"entity": "Booking", "filter": {"state": ["{@state}"]}}}
+            ]}
+          ]},
+          {"el": "p", "class": "mt-1 text-xs text-muted-foreground", "text": "{@hint}"},
+          {
+            "el": "each",
+            "class": "mt-3 grid gap-2",
+            "source": {"entity": "Booking", "filter": {"state": ["{@state}"]}, "sort": "bookedAt:desc", "limit": 12},
+            "as": "b",
+            "children": [
+              {"el": "a", "class": "@boardCard", "to": {"page": "booking", "params": {"id": "$b.id"}}, "children": [
+                {"el": "span", "class": "flex items-center justify-between gap-2 text-xs text-muted-foreground", "children": [
+                  {"el": "span", "text": "{$b.reference}"},
+                  {"el": "span", "text": "{$b.departure}"}
+                ]},
+                {"el": "span", "class": "mt-1 block font-semibold", "text": "{$b.leadName}"},
+                {"el": "span", "class": "block text-xs text-muted-foreground", "text": "{plural:$b.seats|# seat|# seats} · {money:$b.totalPrice}"}
+              ]}
+            ],
+            "empty": [
+              {"el": "p", "class": "py-6 text-center text-xs text-muted-foreground", "text": "Nothing in this column."}
+            ]
+          }
+        ]}
+      ]}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Small-group trips on fixed dates", "view": [
+        {"el": "section", "class": "@bleed flex min-h-[92svh] items-end", "children": [
+          {"el": "img", "src": "unsplash:1469474968028-56623f02e42e", "alt": "Late sun over a mountain valley", "eager": true, "width": 2000, "class": "@bleedImg wb-drift"},
+          {"el": "div", "class": "@scrim"},
+          {"el": "div", "class": "@container pb-20 pt-40", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Wanderbook · small-group journeys"},
+            {"el": "h1", "class": "@heroTitle mt-4 max-w-5xl", "text": "Go further, together, on dates already set"},
+            {"el": "p", "class": "@lead mt-6", "text": "Hand-built trips with a fixed departure, a guide who knows the way and only a handful of seats. Hold yours with a 20% deposit."},
+            {"el": "div", "class": "mt-8 flex flex-wrap gap-3", "children": [
+              {"el": "a", "to": "trips", "class": "@btn", "children": [{"el": "icon", "icon": "Compass"}, "See the trips"]},
+              {"el": "a", "to": "dates", "class": "@btnGhost", "children": [{"el": "icon", "icon": "CalendarDays"}, "Dates & seats"]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@container py-16", "children": [
+          {"el": "div", "class": "flex flex-wrap items-end justify-between gap-4", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Now booking"},
+              {"el": "h2", "class": "@sectionTitle mt-2", "text": "Trips with seats left"}
+            ]},
+            {"el": "a", "to": "trips", "class": "@link", "text": "All trips"}
+          ]},
+          {"el": "each", "class": "@cardGrid mt-8", "source": {"entity": "Trip", "public": true, "sort": "publishedAt:desc", "limit": 6}, "as": "t", "children": [{"el": "use", "view": "tripCard", "with": {"t": "$t"}}], "empty": [
+            {"el": "emptyState", "icon": "Mountain", "title": "The next season is on its way", "text": "We're finalising new trips. Check back soon, or join to hear first.", "action": {"label": "Create an account", "to": "join"}}
+          ]}
+        ]},
+        {"el": "section", "class": "border-y border-border bg-card/40", "children": [
+          {"el": "div", "class": "@container py-14", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "How it works"},
+            {"el": "h2", "class": "@sectionTitle mt-2", "text": "Three steps to your seat"},
+            {"el": "div", "class": "mt-8 grid gap-6 md:grid-cols-3", "children": [
+              {"el": "use", "view": "step", "with": {
+                "icon": "MapPinned",
+                "n": "1",
+                "title": "Pick a departure",
+                "text": "Every trip runs on fixed dates with a set number of seats. Choose the one that suits you."
+              }},
+              {"el": "use", "view": "step", "with": {
+                "icon": "PiggyBank",
+                "n": "2",
+                "title": "Hold it with 20%",
+                "text": "Pay a 20% deposit to secure your seats. Booking inside eight weeks? Pay in full up front."
+              }},
+              {"el": "use", "view": "step", "with": {
+                "icon": "Luggage",
+                "n": "3",
+                "title": "Settle and go",
+                "text": "The balance is due eight weeks before you leave. We remind you ten days ahead."
+              }}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@container grid items-center gap-10 py-16 lg:grid-cols-2", "children": [
+          {"el": "img", "src": "unsplash:1503220317375-aaad61436b1b", "alt": "A traveller looking out over a misty ridge", "width": 900, "class": "aspect-[4/3] w-full rounded-xl object-cover shadow-xl"},
+          {"el": "div", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Why small groups"},
+            {"el": "h2", "class": "@sectionTitle mt-2", "text": "Fewer seats, better views"},
+            {"el": "p", "class": "@muted mt-4 text-base", "text": "We cap every departure so the group fits the guesthouse, the boat and the table at dinner. When a departure is full, it's full: no overbooking, no shuffling."},
+            {"el": "a", "to": "how-it-works", "class": "@link mt-6 inline-block", "text": "Read our booking terms"}
+          ]}
+        ]},
+        {"el": "section", "class": "@bleed", "children": [
+          {"el": "img", "src": "unsplash:1507525428034-b723cf961d3e", "alt": "Turquoise water on a quiet beach", "width": 2000, "class": "@bleedImg"},
+          {"el": "div", "class": "absolute inset-0 -z-10 bg-black/55"},
+          {"el": "div", "class": "@container py-24 text-center", "children": [
+            {"el": "h2", "class": "@heroTitle mx-auto max-w-3xl", "text": "Your seat is waiting"},
+            {"el": "p", "class": "@lead mx-auto mt-5", "text": "Seats go in the order they're booked. See what's left on each departure."},
+            {"el": "div", "class": "mt-8 flex justify-center gap-3", "children": [
+              {"el": "a", "to": "dates", "class": "@btn", "children": [{"el": "icon", "icon": "CalendarCheck"}, "See dates & seats"]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "trips", "surface": "site", "path": "/trips", "title": "Trips", "view": [
+        {"el": "use", "view": "bleedHeader", "with": {
+          "img": "unsplash:1501785888041-af3ef285b470",
+          "alt": "A still lake beneath forested mountains",
+          "eyebrow": "The collection",
+          "title": "Every trip we run",
+          "lead": "Each one on fixed dates, each with a limited number of seats. Open a trip to see its story and departures."
+        }},
+        {"el": "section", "class": "@container py-14", "children": [
+          {"el": "each", "class": "@cardGrid", "source": {"entity": "Trip", "public": true, "sort": "title:asc", "limit": 48}, "as": "t", "children": [{"el": "use", "view": "tripCard", "with": {"t": "$t"}}], "empty": [
+            {"el": "emptyState", "icon": "Mountain", "title": "No trips are published yet", "text": "The next season is being planned. Check back soon."}
+          ]}
+        ]}
+      ]},
+      {"id": "trip", "surface": "site", "path": "/trips/[slug]", "title": "{$page.trip.title}", "load": {"trip": {"entity": "Trip", "by": {"slug": "$param.slug"}, "source": "public"}}, "view": [
+        {"el": "section", "class": "@bleed flex min-h-[78svh] items-end", "children": [
+          {"el": "img", "src": "{$page.trip.heroImage}", "alt": "{$page.trip.title}", "eager": true, "width": 2000, "class": "@bleedImg wb-drift"},
+          {"el": "div", "class": "@scrim"},
+          {"el": "div", "class": "@container pb-16 pt-40", "children": [
+            {"el": "a", "to": "trips", "class": "@backLink", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All trips"]},
+            {"el": "p", "class": "@eyebrow mt-6", "text": "{$page.trip.destination} · {plural:$page.trip.durationDays|# day|# days}"},
+            {"el": "h1", "class": "@heroTitle mt-3", "text": "{$page.trip.title}"},
+            {"el": "p", "class": "@lead mt-5", "text": "{$page.trip.summary}"},
+            {"el": "div", "class": "mt-8", "children": [
+              {"el": "a", "href": "#dates", "class": "@btn", "children": [{"el": "icon", "icon": "CalendarCheck"}, "Choose your dates"]}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "@container grid gap-10 py-14 lg:grid-cols-[1fr_400px]", "children": [
+          {"el": "article", "class": "min-w-0", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "The journey"},
+            {"el": "h2", "class": "@sectionTitle mt-2", "text": "Story and itinerary"},
+            {"el": "p", "class": "mt-4 whitespace-pre-line text-base leading-relaxed text-foreground/85", "text": "{$page.trip.description}"},
+            {
+              "el": "each",
+              "class": "mt-10 grid grid-cols-2 gap-3 sm:grid-cols-3",
+              "source": {"entity": "TripPhoto", "public": true, "filter": {"where": {"trip": "$page.trip.id"}}, "sort": "sortOrder:asc", "limit": 12},
+              "as": "ph",
+              "children": [
+                {"el": "figure", "class": "overflow-hidden rounded-2xl", "children": [
+                  {"el": "img", "src": "{$ph.imageUrl}", "alt": "{$ph.caption}", "width": 600, "class": "aspect-[4/3] w-full rounded-2xl object-cover"},
+                  {"el": "figcaption", "class": "px-1 pt-2 text-xs text-muted-foreground", "text": "{$ph.caption}"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "id": "dates", "class": "h-fit lg:sticky lg:top-24", "children": [
+            {"el": "div", "class": "@panel", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Departures"},
+              {"el": "h2", "class": "@sectionTitle mt-2", "text": "Dates and seats"},
+              {
+                "el": "each",
+                "class": "mt-4 grid gap-3",
+                "source": {"entity": "Departure", "public": true, "filter": {"where": {"trip": "$page.trip.id"}}, "sort": "startDate:asc", "limit": 12},
+                "as": "d",
+                "children": [{"el": "use", "view": "departureRow", "with": {"d": "$d"}}],
+                "empty": [
+                  {"el": "emptyState", "icon": "CalendarX", "title": "No open dates right now", "text": "New departures are added each season.", "action": {"label": "Browse other trips", "to": "trips"}}
+                ]
+              },
+              {"el": "p", "class": "@muted mt-4", "text": "Hold your seats with a 20% deposit. Inside eight weeks of departure the full price is due when you book."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "dates", "surface": "site", "path": "/dates", "title": "Dates & seats", "view": [
+        {"el": "use", "view": "bleedHeader", "with": {
+          "img": "unsplash:1476514525535-07fb3b4ae5f1",
+          "alt": "A lakeside village below steep green mountains",
+          "eyebrow": "Calendar",
+          "title": "Dates & seats",
+          "lead": "Every departure open for booking, soonest first, with the seats already taken."
+        }},
+        {"el": "section", "class": "@container py-14", "children": [
+          {
+            "el": "each",
+            "class": "grid gap-5 md:grid-cols-2 lg:grid-cols-3",
+            "source": {"entity": "Departure", "public": true, "sort": "startDate:asc", "limit": 60},
+            "as": "d",
+            "children": [
+              {"el": "div", "class": "@panel", "children": [
+                {"el": "a", "class": "@h2 hover:text-primary", "to": {"page": "trip", "params": {"slug": "$d.trip.slug"}}, "text": "{$d.trip}"},
+                {"el": "div", "class": "mt-3", "children": [{"el": "use", "view": "departureRow", "with": {"d": "$d"}}]}
+              ]}
+            ],
+            "empty": [
+              {"el": "emptyState", "icon": "CalendarX", "title": "Nothing open for booking", "text": "Every departure is full or closed for now. New dates are added each season.", "action": {"label": "Browse trips", "to": "trips"}}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "how-it-works", "surface": "site", "path": "/how-booking-works", "title": "How booking works", "view": [
+        {"el": "use", "view": "bleedHeader", "with": {
+          "img": "unsplash:1488646953014-85cb44e25828",
+          "alt": "A map, camera and notebook laid out for planning",
+          "eyebrow": "Booking terms",
+          "title": "How booking works",
+          "lead": "Deposits, balances and cancellations, in plain words."
+        }},
+        {"el": "section", "class": "@container grid gap-10 py-14 lg:grid-cols-[1fr_1.3fr]", "children": [
+          {"el": "div", "class": "grid h-fit gap-4", "children": [
+            {"el": "facts", "variant": "tiles", "items": [
+              {"label": "Deposit", "value": "20% of the total", "icon": "PiggyBank", "hint": "Due when you book"},
+              {"label": "Balance", "value": "8 weeks before", "icon": "Wallet", "hint": "We remind you 10 days ahead"},
+              {"label": "Late booking", "value": "Paid in full", "icon": "Zap", "hint": "Inside 8 weeks of departure"},
+              {"label": "Seats", "value": "Strictly limited", "icon": "Users", "hint": "Never overbooked"}
+            ]}
+          ]},
+          {"el": "accordion", "variant": "separated", "defaultOpen": 0, "items": [
+            {"title": "What do I pay when I book?", "icon": "CreditCard", "children": [
+              {"el": "p", "class": "@muted", "text": "A deposit of 20% of the total (seats × price per seat). If the trip leaves within eight weeks, the full price is due straight away."}
+            ]},
+            {"title": "When is the balance due?", "icon": "CalendarClock", "children": [
+              {"el": "p", "class": "@muted", "text": "Eight weeks before the departure's start date. You'll find the exact date on your booking."}
+            ]},
+            {"title": "I changed my mind within 48 hours", "icon": "Undo2", "children": [
+              {"el": "p", "class": "@muted", "text": "Cancel within 48 hours of booking and we refund everything you've paid."}
+            ]},
+            {"title": "Cancelling later, more than four weeks out", "icon": "CalendarMinus", "children": [
+              {"el": "p", "class": "@muted", "text": "We keep the deposit and refund any balance you've paid."}
+            ]},
+            {"title": "Cancelling inside four weeks", "icon": "CircleX", "children": [
+              {"el": "p", "class": "@muted", "text": "By then your seats are committed with our partners, so there's no refund."}
+            ]},
+            {"title": "What happens to my seats?", "icon": "Armchair", "children": [
+              {"el": "p", "class": "@muted", "text": "A cancelled booking releases its seats back to the departure, so a full trip can open up again."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/login", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "@bleed flex min-h-svh items-center justify-center px-4 py-12", "children": [
+          {"el": "img", "src": "unsplash:1506905925346-21bda4d32df4", "alt": "Peaks rising above the clouds at dawn", "eager": true, "width": 2000, "class": "@bleedImg wb-drift"},
+          {"el": "div", "class": "absolute inset-0 -z-10 bg-gradient-to-br from-black/75 via-black/30 to-black/60"},
+          {"el": "div", "class": "grid w-full max-w-5xl items-center gap-10 lg:grid-cols-[1fr_440px]", "children": [
+            {"el": "div", "class": "hidden lg:block", "children": [
+              {"el": "a", "to": "home", "class": "ds-display text-2xl tracking-[0.3em] text-white", "text": "Wanderbook"},
+              {"el": "h1", "class": "@heroTitle mt-10", "text": "Your seat on the next horizon"},
+              {"el": "p", "class": "@lead mt-5", "text": "Sign in to pay a deposit, settle a balance or check who's coming along."}
+            ]},
+            {"el": "div", "class": "@authCard", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Welcome back"},
+              {"el": "h2", "class": "ds-display mt-2 text-4xl text-foreground", "text": "Sign in"},
+              {"el": "form", "class": "mt-6", "action": {"auth": "signIn"}, "submit": "Sign in"},
+              {"el": "p", "class": "@muted mt-4", "children": [
+                "New here? ",
+                {"el": "a", "to": "join", "class": "@link", "text": "Create an account"}
+              ]},
+              {"el": "div", "class": "mt-6 border-t border-border pt-5", "children": [
+                {"el": "p", "class": "@kpiLabel", "text": "Or explore as"},
+                {"el": "each", "class": "mt-3 grid gap-2", "source": "$auth.demoAccounts", "as": "a", "children": [
+                  {"el": "button", "action": {"signInAs": "$a"}, "class": "@demoBtn", "children": [
+                    {"el": "span", "class": "font-semibold text-foreground", "text": "{$a.label}"},
+                    {"el": "span", "class": "text-xs text-muted-foreground", "text": "{$a.description}"}
+                  ]}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "join", "surface": "site", "path": "/join", "title": "Create an account", "layout": "auth", "view": [
+        {"el": "div", "class": "@bleed flex min-h-svh items-center justify-center px-4 py-12", "children": [
+          {"el": "img", "src": "unsplash:1464822759023-fed622ff2c3b", "alt": "A snow-dusted summit under a clear sky", "eager": true, "width": 2000, "class": "@bleedImg wb-drift"},
+          {"el": "div", "class": "absolute inset-0 -z-10 bg-gradient-to-bl from-black/75 via-black/30 to-black/60"},
+          {"el": "div", "class": "grid w-full max-w-5xl items-center gap-10 lg:grid-cols-[440px_1fr]", "children": [
+            {"el": "div", "class": "@authCard", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Join Wanderbook"},
+              {"el": "h2", "class": "ds-display mt-2 text-4xl text-foreground", "text": "Create your account"},
+              {"el": "p", "class": "@muted mt-2", "text": "One account for every booking, deposit and reminder."},
+              {"el": "form", "class": "mt-6", "action": {"auth": "register"}, "submit": "Create account", "onDone": {"to": "trips", "toast": "Welcome aboard. Pick your first trip."}},
+              {"el": "p", "class": "@muted mt-4", "children": [
+                "Already travelling with us? ",
+                {"el": "a", "to": "login", "class": "@link", "text": "Sign in"}
+              ]}
+            ]},
+            {"el": "div", "class": "hidden text-end lg:block", "children": [
+              {"el": "h1", "class": "@heroTitle", "text": "Fixed dates. Few seats. Big views."},
+              {"el": "p", "class": "@lead ms-auto mt-5", "text": "Save your details once, then book any departure in a minute."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "me-home", "surface": "me", "path": "/me", "title": "My trips", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Hello {$user.firstName}", "title": "Your *journeys*", "lead": "Deposits, balances and everything you need before you go.", "actions": [
+          {"label": "Find a trip", "to": "trips", "icon": "Compass"},
+          {"label": "All bookings", "to": "my-bookings", "icon": "Ticket", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "@grid4", "children": [
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Awaiting deposit"},
+            {"el": "p", "class": "@kpiValue", "children": [
+              {"el": "stat", "source": {"entity": "Booking", "filter": {"state": ["PENDING_DEPOSIT"]}}}
+            ]}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Balance to pay"},
+            {"el": "p", "class": "@kpiValue", "children": [
+              {"el": "stat", "source": {"entity": "Booking", "filter": {"state": ["DEPOSIT_PAID"]}}, "metric": "sum.balanceAmount"}
+            ]}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Fully paid"},
+            {"el": "p", "class": "@kpiValue", "children": [
+              {"el": "stat", "source": {"entity": "Booking", "filter": {"state": ["FULLY_PAID"]}}}
+            ]}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Trips completed"},
+            {"el": "p", "class": "@kpiValue", "children": [
+              {"el": "stat", "source": {"entity": "Booking", "filter": {"state": ["COMPLETED"]}}}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "@grid2 mt-6", "children": [
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "h2", "class": "@h2", "text": "Needs your attention"},
+            {"el": "p", "class": "@muted mt-1", "text": "Deposits to pay and balances coming due, soonest first."},
+            {
+              "el": "each",
+              "class": "mt-3",
+              "source": {"entity": "Booking", "filter": {"state": ["PENDING_DEPOSIT", "DEPOSIT_PAID"]}, "sort": "balanceDueDate:asc", "limit": 6},
+              "as": "b",
+              "children": [
+                {"el": "use", "view": "bookingRow", "with": {"b": "$b", "target": "my-booking", "audience": "customer"}}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "PartyPopper", "title": "Nothing to pay right now", "text": "Every booking is settled. Time to plan the next one.", "action": {"label": "Browse trips", "to": "trips"}}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "h2", "class": "@h2", "text": "Where next?"},
+            {
+              "el": "each",
+              "class": "mt-4 grid gap-4 sm:grid-cols-2",
+              "source": {"entity": "Trip", "public": true, "sort": "publishedAt:desc", "limit": 4},
+              "as": "t",
+              "children": [
+                {"el": "card", "variant": "compact", "image": "$t.heroImage", "title": "{$t.title}", "subtitle": "{$t.destination}", "to": {"page": "trip", "params": {"slug": "$t.slug"}}}
+              ],
+              "empty": [{"el": "p", "class": "@muted", "text": "New trips are being planned."}]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "my-bookings", "surface": "me", "path": "/me/bookings", "title": "My bookings", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Bookings", "lead": "Every booking you've made, with its status and when the balance is due.", "actions": [{"label": "Book another trip", "to": "trips", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Booking",
+          "columns": ["reference", "departure", "seats", "totalPrice", "balanceDueDate", "state"],
+          "tabs": [
+            {"label": "Upcoming", "state": ["PENDING_DEPOSIT", "DEPOSIT_PAID", "FULLY_PAID"]},
+            {"label": "Completed", "state": ["COMPLETED"]},
+            {"label": "Cancelled", "state": ["CANCELLED"]}
+          ],
+          "sort": "bookedAt:desc",
+          "pageSize": 20,
+          "rowLink": {"page": "my-booking"},
+          "empty": "No bookings here yet. Pick a trip and book your seats."
+        }}
+      ]},
+      {"id": "my-booking", "surface": "me", "path": "/me/bookings/[id]", "title": "Booking {$page.b.reference}", "layout": "wide", "load": {"b": {"entity": "Booking", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "my-bookings", "label": "My bookings"}, "eyebrow": "Booking {$page.b.reference}", "title": "{$page.b.departure} · {plural:$page.b.seats|# seat|# seats}", "lead": "Booked {date:$page.b.bookedAt} for {$page.b.leadName}", "children": [
+          {"el": "status", "value": "$page.b.state", "audience": "customer", "size": "lg"}
+        ]},
+        {"el": "block", "block": {
+          "type": "progress",
+          "record": "b",
+          "workflow": "bookingFlow",
+          "path": ["PENDING_DEPOSIT", "DEPOSIT_PAID", "FULLY_PAID", "COMPLETED"]
+        }},
+        {"el": "div", "class": "@notice", "when": {"$page.b.state": "PENDING_DEPOSIT"}, "children": [
+          {"el": "icon", "icon": "PiggyBank"},
+          {"el": "p", "text": "Pay {money:$page.b.depositAmount} to secure your seats. Until then they're held for you, not confirmed."}
+        ]},
+        {"el": "div", "class": "@notice", "when": {"$page.b.state": "DEPOSIT_PAID"}, "children": [
+          {"el": "icon", "icon": "CalendarClock"},
+          {"el": "p", "text": "Your balance of {money:$page.b.balanceAmount} is due by {date:$page.b.balanceDueDate}."}
+        ]},
+        {"el": "div", "class": "@notice", "when": {"$page.b.state": "CANCELLED"}, "children": [
+          {"el": "icon", "icon": "Undo2"},
+          {"el": "p", "text": "Cancelled {date:$page.b.cancelledAt}. Refund due to you: {money:$page.b.refundAmount}. Our team records it within a few days."}
+        ]},
+        {"el": "div", "class": "@grid2 mt-6", "children": [
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "h2", "class": "@h2", "text": "Your booking"},
+            {"el": "facts", "class": "mt-3", "record": "$page.b", "fields": [
+              "departure",
+              "seats",
+              "totalPrice",
+              "depositAmount",
+              "balanceAmount",
+              "balanceDueDate",
+              "depositPaidAt",
+              "fullyPaidAt"
+            ]},
+            {"el": "div", "class": "mt-5", "children": [
+              {"el": "block", "block": {
+                "type": "workflowActions",
+                "record": "b",
+                "workflow": "bookingFlow",
+                "audience": "customer"
+              }}
+            ]}
+          ]},
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "h2", "class": "@h2", "text": "Who's travelling"},
+            {"el": "facts", "class": "mt-3", "record": "$page.b", "fields": ["leadName", "email", "phone", "travellerNames"]}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-6", "children": [
+          {"el": "block", "block": {
+            "type": "timeline",
+            "record": "b",
+            "workflow": "bookingFlow",
+            "audience": "customer"
+          }}
+        ]}
+      ]},
+      {"id": "book", "surface": "me", "path": "/me/book/[id]", "title": "Book your seats", "layout": "narrow", "load": {"dep": {"entity": "Departure", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "trips", "label": "All trips"}, "eyebrow": "{$page.dep.code} · {date:$page.dep.startDate} – {date:$page.dep.endDate}", "title": "Book *{$page.dep.trip}*", "lead": "{money:$page.dep.pricePerSeat} per seat · {$page.dep.seatsBooked} of {$page.dep.seatsTotal} seats already taken"},
+        {"el": "div", "class": "@notice", "when": {"not": {"$page.dep.state": "OPEN"}}, "children": [
+          {"el": "icon", "icon": "CalendarX"},
+          {"el": "p", "text": "This departure isn't taking bookings right now. Have a look at the other dates."}
+        ]},
+        {"el": "section", "class": "@panel", "when": {"$page.dep.state": "OPEN"}, "children": [
+          {
+            "el": "form",
+            "action": {"procedure": "bookTrip"},
+            "initial": {"departure": "$page.dep.id", "seats": 2},
+            "columns": 1,
+            "submit": "Reserve my seats",
+            "fields": [
+              {"name": "seats", "hint": "Up to 20 per booking, and never more than the seats left."},
+              {"name": "leadName", "label": "Lead traveller", "placeholder": "Full name as on your passport"},
+              {"name": "email", "hint": "Confirmations and balance reminders go here."},
+              "phone",
+              {"name": "travellerNames", "rows": 3, "hint": "Everyone else in your group, one name per line."}
+            ],
+            "onDone": {"to": {"page": "my-booking", "params": {"id": "$result.id"}}}
+          }
+        ]},
+        {"el": "section", "class": "@panel mt-6", "children": [
+          {"el": "h2", "class": "@h2", "text": "What you'll pay"},
+          {"el": "facts", "class": "mt-3", "items": [
+            {"label": "Now", "value": "A 20% deposit", "icon": "PiggyBank", "hint": "Or the full price if the trip leaves within 8 weeks"},
+            {"label": "Later", "value": "The balance, 8 weeks before departure", "icon": "CalendarClock"},
+            {"label": "Change of plan", "value": "Full refund within 48 hours of booking", "icon": "Undo2"}
+          ]},
+          {"el": "a", "to": "how-it-works", "class": "@link mt-4 inline-block", "text": "Read the full booking terms"}
+        ]}
+      ]},
+      {"id": "me-inbox", "surface": "me", "path": "/me/inbox", "title": "Inbox", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Updates", "lead": "Booking confirmations, payments and anything our team needs you to know."},
+        {"el": "block", "block": {"type": "notifications"}}
+      ]},
+      {"id": "dashboard", "surface": "desk", "path": "/desk", "title": "Dashboard", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "{weekday:$now}", "title": "Seats, dates and *takings*", "lead": "Upcoming departures, how full they are and what's been booked.", "actions": [
+          {"label": "Departures", "to": "departures", "icon": "CalendarPlus"},
+          {"label": "Weekly report", "to": "report", "icon": "ChartColumn", "variant": "outline"}
+        ]},
+        {"el": "div", "roles": "BOOKINGS_AGENT", "class": "@notice", "children": [
+          {"el": "icon", "icon": "SquareKanban"},
+          {"el": "p", "children": [
+            "Your day starts on the bookings board. ",
+            {"el": "a", "to": "board", "class": "@link", "text": "Open the board"}
+          ]}
+        ]},
+        {"el": "div", "roles": "TRIP_MANAGER|ADMIN", "children": [
+          {"el": "div", "class": "@grid4", "children": [
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Open departures"},
+              {"el": "p", "class": "@kpiValue", "children": [
+                {"el": "stat", "source": {"entity": "Departure", "filter": {"state": ["OPEN"]}}}
+              ]}
+            ]},
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Full departures"},
+              {"el": "p", "class": "@kpiValue", "children": [
+                {"el": "stat", "source": {"entity": "Departure", "filter": {"state": ["FULL"]}}}
+              ]}
+            ]},
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Live bookings"},
+              {"el": "p", "class": "@kpiValue", "children": [
+                {"el": "stat", "source": {
+                  "entity": "Booking",
+                  "filter": {"state": ["PENDING_DEPOSIT", "DEPOSIT_PAID", "FULLY_PAID"]}
+                }}
+              ]}
+            ]},
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Booked, last 30 days"},
+              {"el": "p", "class": "@kpiValue", "children": [
+                {"el": "stat", "source": {"entity": "Booking", "period": "30d"}, "metric": "sum.totalPrice"}
+              ]}
+            ]}
+          ]},
+          {"el": "div", "class": "@grid2 mt-6", "children": [
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "chart", "source": {"entity": "Booking", "limit": 100}, "field": "totalPrice", "date": "bookedAt", "by": "week", "periods": 12, "variant": "area", "format": "money", "title": "Value booked per week", "compare": true}
+            ]},
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "block", "block": {
+                "type": "chart",
+                "entity": "Booking",
+                "metric": "by.state",
+                "kind": "bar",
+                "title": "Bookings by status"
+              }}
+            ]}
+          ]},
+          {"el": "div", "class": "@split mt-6", "children": [
+            {"el": "section", "class": "@panel min-w-0", "children": [
+              {"el": "div", "class": "flex items-center justify-between gap-3", "children": [
+                {"el": "h2", "class": "@h2", "text": "Upcoming departures"},
+                {"el": "a", "to": "departures", "class": "@link", "text": "All departures"}
+              ]},
+              {
+                "el": "dataTable",
+                "class": "mt-3",
+                "source": {"entity": "Departure", "filter": {"state": ["OPEN", "FULL", "CLOSED"]}, "sort": "startDate:asc", "limit": 10},
+                "as": "d",
+                "columns": [
+                  {"label": "Departure", "value": "{$d.code}"},
+                  {"label": "Trip", "value": "{$d.trip}"},
+                  {"label": "Dates", "value": "{date:$d.startDate} – {date:$d.endDate}", "hide": "sm"},
+                  {"label": "Seats", "value": "{$d.seatsBooked} / {$d.seatsTotal}", "align": "end"},
+                  {"label": "Status", "status": "$d.state"}
+                ],
+                "to": {"page": "departure", "params": {"id": "$d.id"}},
+                "empty": "No departures coming up. Open one from a trip.",
+                "caption": "Upcoming departures"
+              }
+            ]},
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "h2", "class": "@h2", "text": "Filling up"},
+              {"el": "p", "class": "@muted mt-1", "text": "Open departures, soonest first."},
+              {
+                "el": "each",
+                "class": "mt-4 grid gap-4",
+                "source": {"entity": "Departure", "filter": {"state": ["OPEN"]}, "sort": "startDate:asc", "limit": 6},
+                "as": "d",
+                "children": [
+                  {"el": "div", "children": [
+                    {"el": "a", "class": "text-sm font-semibold hover:text-primary", "to": {"page": "departure", "params": {"id": "$d.id"}}, "text": "{$d.trip} · {date:$d.startDate}"},
+                    {"el": "meter", "class": "mt-2", "value": "$d.seatsBooked", "max": "$d.seatsTotal", "label": "{$d.seatsBooked} of {$d.seatsTotal} seats", "format": "percent", "tone": "auto", "target": 80}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "emptyState", "icon": "CalendarPlus", "title": "Nothing open", "text": "Open a draft departure to start taking bookings.", "action": {"label": "Departures", "to": "departures"}}
+                ]
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "board", "surface": "desk", "path": "/desk/board", "title": "Bookings board", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Bookings", "title": "The *board*", "lead": "Every live booking by where it stands. Chase deposits, then balances.", "actions": [
+          {"label": "All bookings", "to": "bookings", "icon": "List"},
+          {"label": "Payments", "to": "payments", "icon": "Banknote", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid gap-4 md:grid-cols-2 xl:grid-cols-4", "children": [
+          {"el": "use", "view": "boardColumn", "with": {
+            "state": "PENDING_DEPOSIT",
+            "label": "Awaiting deposit",
+            "hint": "Seats held, nothing paid yet"
+          }},
+          {"el": "use", "view": "boardColumn", "with": {
+            "state": "DEPOSIT_PAID",
+            "label": "Deposit paid",
+            "hint": "Balance due 8 weeks out"
+          }},
+          {"el": "use", "view": "boardColumn", "with": {"state": "FULLY_PAID", "label": "Fully paid", "hint": "Ready to travel"}},
+          {"el": "use", "view": "boardColumn", "with": {
+            "state": "CANCELLED",
+            "label": "Cancelled",
+            "hint": "Check any refund is recorded"
+          }}
+        ]},
+        {"el": "div", "class": "@grid2 mt-6", "children": [
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "h2", "class": "@h2", "text": "Balances to chase"},
+            {"el": "p", "class": "@muted mt-1", "text": "Deposit paid, balance outstanding, soonest due first."},
+            {
+              "el": "each",
+              "class": "mt-3",
+              "source": {"entity": "Booking", "filter": {"state": ["DEPOSIT_PAID"]}, "sort": "balanceDueDate:asc", "limit": 10},
+              "as": "b",
+              "children": [
+                {"el": "div", "class": "@row", "children": [
+                  {"el": "a", "class": "flex min-w-0 flex-1 flex-col", "to": {"page": "booking", "params": {"id": "$b.id"}}, "children": [
+                    {"el": "span", "class": "font-semibold", "text": "{$b.reference} · {$b.leadName}"},
+                    {"el": "span", "class": "text-xs text-muted-foreground", "text": "{money:$b.balanceAmount} due {date:$b.balanceDueDate}"}
+                  ]},
+                  {"el": "span", "class": "@badge", "when": {"$b.balanceDueDate": {"lt": "$now"}}, "text": "Overdue"}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "CircleCheckBig", "title": "No balances outstanding", "text": "Every deposit-paid booking is settled."}
+              ]
+            }
+          ]},
+          {"el": "block", "block": {
+            "type": "queue",
+            "entity": "Booking",
+            "title": "Deposits to record",
+            "filter": {"state": ["PENDING_DEPOSIT"]},
+            "titleField": "leadName",
+            "fields": ["reference", "departure", "depositAmount"],
+            "actions": true,
+            "limit": 8,
+            "rowLink": {"page": "booking"},
+            "empty": "No deposits waiting."
+          }}
+        ]}
+      ]},
+      {
+        "id": "bookings",
+        "surface": "desk",
+        "path": "/desk/bookings",
+        "title": "Bookings",
+        "header": {"eyebrow": "Sales", "subtitle": "Every booking, newest first. Search by reference, name or email.", "actions": [{"label": "Board", "page": "board", "icon": "SquareKanban"}]},
+        "content": [
+          {
+            "type": "table",
+            "entity": "Booking",
+            "roles": "ADMIN|BOOKINGS_AGENT|TRIP_MANAGER",
+            "columns": ["reference", "leadName", "departure", "seats", "totalPrice", "balanceDueDate", "state"],
+            "search": true,
+            "facets": ["departure"],
+            "sort": "bookedAt:desc",
+            "pageSize": 25,
+            "tabs": [
+              {"label": "Live", "state": ["PENDING_DEPOSIT", "DEPOSIT_PAID", "FULLY_PAID"]},
+              {"label": "Awaiting deposit", "state": ["PENDING_DEPOSIT"]},
+              {"label": "Balance due", "state": ["DEPOSIT_PAID"]},
+              {"label": "Completed", "state": ["COMPLETED"]},
+              {"label": "Cancelled", "state": ["CANCELLED"]}
+            ],
+            "rowLink": {"page": "booking"},
+            "rowActions": {"transitions": true},
+            "empty": "No bookings match. Clear the search or pick another tab."
+          }
+        ]
+      },
+      {"id": "booking", "surface": "desk", "path": "/desk/bookings/[id]", "title": "{$page.b.reference} · {$page.b.leadName}", "layout": "wide", "load": {"b": {"entity": "Booking", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "bookings", "label": "Bookings"}, "eyebrow": "Booking {$page.b.reference} · {$page.b.departure}", "title": "{$page.b.leadName}", "lead": "{plural:$page.b.seats|# seat|# seats} · booked {datetime:$page.b.bookedAt}", "children": [{"el": "status", "value": "$page.b.state", "size": "lg"}]},
+        {"el": "div", "class": "@notice", "when": {"$page.b.state": "CANCELLED", "$page.b.refundAmount": {"gt": 0}}, "children": [
+          {"el": "icon", "icon": "Undo2"},
+          {"el": "p", "text": "Refund due: {money:$page.b.refundAmount}. Record it as a Refund payment below once it's sent. Reason given: {$page.b.cancelReason}"}
+        ]},
+        {"el": "div", "class": "@notice", "when": {"$page.b.payInFull": true, "$page.b.state": "PENDING_DEPOSIT"}, "children": [
+          {"el": "icon", "icon": "Zap"},
+          {"el": "p", "text": "Booked inside 8 weeks of departure: the full {money:$page.b.totalPrice} is due now."}
+        ]},
+        {"el": "div", "class": "@split mt-4", "children": [
+          {"el": "div", "class": "grid min-w-0 gap-6", "children": [
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "h2", "class": "@h2", "text": "Money"},
+              {"el": "facts", "class": "mt-3", "variant": "tiles", "record": "$page.b", "fields": [
+                "totalPrice",
+                "depositAmount",
+                "balanceAmount",
+                "balanceDueDate",
+                "refundAmount",
+                "payInFull"
+              ]}
+            ]},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "b",
+              "entity": "Payment",
+              "via": "booking",
+              "title": "Payments",
+              "columns": ["kind", "amount", "method", "paidAt"],
+              "create": true,
+              "empty": "No payments yet. Deposits and balances appear here when recorded; add refunds by hand."
+            }},
+            {"el": "block", "block": {"type": "timeline", "record": "b", "workflow": "bookingFlow", "showNotes": true}}
+          ]},
+          {"el": "div", "class": "grid h-fit gap-6", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "b", "workflow": "bookingFlow"}},
+            {"el": "block", "block": {
+              "type": "record",
+              "record": "b",
+              "edit": true,
+              "sections": [
+                {"title": "Lead traveller", "icon": "User", "fields": ["leadName", "email", "phone", "traveller"]},
+                {"title": "Group", "icon": "Users", "fields": ["seats", "travellerNames"]}
+              ]
+            }}
+          ]}
+        ]}
+      ]},
+      {
+        "id": "departures",
+        "surface": "desk",
+        "path": "/desk/departures",
+        "title": "Departures",
+        "header": {"eyebrow": "Catalogue", "subtitle": "Dated departures with price and seats. Open a draft to start taking bookings."},
+        "content": [
+          {
+            "type": "crud",
+            "entity": "Departure",
+            "roles": "ADMIN|BOOKINGS_AGENT|TRIP_MANAGER",
+            "columns": ["code", "trip", "startDate", "endDate", "pricePerSeat", "seatsBooked", "seatsTotal", "state"],
+            "search": true,
+            "facets": ["trip"],
+            "sort": "startDate:asc",
+            "tabs": [
+              {"label": "Upcoming", "state": ["DRAFT", "OPEN", "FULL", "CLOSED"]},
+              {"label": "Open", "state": ["OPEN"]},
+              {"label": "Full", "state": ["FULL"]},
+              {"label": "Draft", "state": ["DRAFT"]},
+              {"label": "Departed", "state": ["DEPARTED"]},
+              {"label": "Cancelled", "state": ["CANCELLED"]}
+            ],
+            "create": true,
+            "rowLink": {"page": "departure"},
+            "rowActions": {"transitions": true}
+          }
+        ]
+      },
+      {"id": "departure", "surface": "desk", "path": "/desk/departures/[id]", "title": "{$page.d.code}", "layout": "wide", "load": {"d": {"entity": "Departure", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "departures", "label": "Departures"}, "eyebrow": "Departure {$page.d.code}", "title": "{$page.d.trip}", "lead": "{date:$page.d.startDate} – {date:$page.d.endDate} · {money:$page.d.pricePerSeat} per seat", "children": [{"el": "status", "value": "$page.d.state", "size": "lg"}]},
+        {"el": "div", "class": "@notice", "when": {"$page.d.state": "CANCELLED"}, "children": [
+          {"el": "icon", "icon": "CircleX"},
+          {"el": "p", "text": "This departure was cancelled. Check every booking on it has been cancelled and refunded."}
+        ]},
+        {"el": "div", "class": "@split mt-4", "children": [
+          {"el": "div", "class": "grid min-w-0 gap-6", "children": [
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "h2", "class": "@h2", "text": "Seats"},
+              {"el": "meter", "class": "mt-3", "value": "$page.d.seatsBooked", "max": "$page.d.seatsTotal", "label": "{$page.d.seatsBooked} of {$page.d.seatsTotal} seats booked", "format": "percent", "size": "md"},
+              {"el": "facts", "class": "mt-4", "variant": "tiles", "record": "$page.d", "fields": ["startDate", "endDate", "pricePerSeat", "seatsTotal"]}
+            ]},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "d",
+              "entity": "Booking",
+              "via": "departure",
+              "title": "Bookings on this departure",
+              "columns": ["reference", "leadName", "seats", "totalPrice", "state"],
+              "rowLink": {"page": "booking"},
+              "empty": "No bookings yet. They appear here as travellers book seats."
+            }},
+            {"el": "block", "block": {
+              "type": "timeline",
+              "record": "d",
+              "workflow": "departureFlow",
+              "showNotes": true
+            }}
+          ]},
+          {"el": "div", "class": "grid h-fit gap-6", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "d", "workflow": "departureFlow"}},
+            {"el": "block", "block": {
+              "type": "record",
+              "record": "d",
+              "edit": true,
+              "sections": [
+                {"title": "Schedule and price", "icon": "CalendarDays", "fields": ["trip", "startDate", "endDate", "pricePerSeat", "seatsTotal", "cancelReason"]}
+              ]
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "manage-trips", "surface": "desk", "path": "/desk/trips", "title": "Trips", "header": {"eyebrow": "Catalogue", "subtitle": "Create a trip as a draft, add photos and departures, then publish it."}, "content": [
+        {
+          "type": "crud",
+          "entity": "Trip",
+          "roles": "ADMIN|BOOKINGS_AGENT|TRIP_MANAGER",
+          "columns": ["heroImage", "title", "destination", "durationDays", "state"],
+          "search": true,
+          "sort": "title:asc",
+          "tabs": [
+            {"label": "Published", "state": ["PUBLISHED"]},
+            {"label": "Draft", "state": ["DRAFT"]},
+            {"label": "Archived", "state": ["ARCHIVED"]}
+          ],
+          "create": true,
+          "rowLink": {"page": "trip-admin"},
+          "rowActions": {"transitions": true}
+        }
+      ]},
+      {"id": "trip-admin", "surface": "desk", "path": "/desk/trips/[id]", "title": "{$page.t.title}", "layout": "wide", "load": {"t": {"entity": "Trip", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "manage-trips", "label": "Trips"}, "eyebrow": "{$page.t.destination} · {plural:$page.t.durationDays|# day|# days}", "title": "{$page.t.title}", "lead": "{$page.t.summary}", "children": [{"el": "status", "value": "$page.t.state", "size": "lg"}]},
+        {"el": "div", "class": "@bleed h-56 rounded-xl sm:h-72", "children": [
+          {"el": "img", "src": "{$page.t.heroImage}", "alt": "{$page.t.title}", "width": 1400, "class": "@bleedImg"},
+          {"el": "div", "class": "@scrim"},
+          {"el": "div", "class": "flex h-full items-end p-6", "children": [
+            {"el": "a", "when": {"$page.t.state": "PUBLISHED"}, "to": {"page": "trip", "params": {"slug": "$page.t.slug"}}, "class": "@btnGhost", "children": [{"el": "icon", "icon": "ExternalLink"}, "View the public page"]},
+            {"el": "p", "when": {"not": {"$page.t.state": "PUBLISHED"}}, "class": "text-sm text-white/85", "text": "Not public yet: publish the trip to show it on the site."}
+          ]}
+        ]},
+        {"el": "div", "class": "@split mt-6", "children": [
+          {"el": "div", "class": "grid min-w-0 gap-6", "children": [
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "t",
+              "entity": "Departure",
+              "via": "trip",
+              "title": "Departures",
+              "columns": ["code", "startDate", "endDate", "pricePerSeat", "seatsBooked", "seatsTotal", "state"],
+              "create": true,
+              "rowLink": {"page": "departure"},
+              "empty": "No departures yet. Add one with its dates, price and seats."
+            }},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "t",
+              "entity": "TripPhoto",
+              "via": "trip",
+              "title": "Photos",
+              "columns": ["imageUrl", "caption", "sortOrder"],
+              "create": true,
+              "empty": "No gallery photos yet. Add a few to tell the story."
+            }},
+            {"el": "block", "block": {"type": "timeline", "record": "t", "workflow": "tripFlow"}}
+          ]},
+          {"el": "div", "class": "grid h-fit gap-6", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "t", "workflow": "tripFlow"}},
+            {"el": "block", "block": {
+              "type": "record",
+              "record": "t",
+              "edit": true,
+              "sections": [
+                {"title": "Basics", "icon": "Mountain", "fields": ["title", "slug", "destination", "durationDays", "heroImage"]},
+                {"title": "Story", "icon": "BookOpen", "fields": ["summary", "description"]}
+              ]
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "payments", "surface": "desk", "path": "/desk/payments", "title": "Payments", "header": {"eyebrow": "Sales", "subtitle": "Deposits, balances and refunds. Record refunds here once they've been sent."}, "content": [
+        {
+          "type": "crud",
+          "entity": "Payment",
+          "roles": "ADMIN|BOOKINGS_AGENT|TRIP_MANAGER",
+          "columns": ["booking", "kind", "amount", "method", "paidAt"],
+          "facets": ["kind", "method"],
+          "sort": "paidAt:desc",
+          "tabs": [
+            {"label": "Deposits", "where": {"kind": "DEPOSIT"}},
+            {"label": "Balances", "where": {"kind": "BALANCE"}},
+            {"label": "Refunds", "where": {"kind": "REFUND"}}
+          ],
+          "create": true
+        }
+      ]},
+      {"id": "travellers", "surface": "desk", "path": "/desk/travellers", "title": "Travellers", "header": {"eyebrow": "Sales", "subtitle": "Everyone with an account. Open a traveller to see their bookings."}, "content": [
+        {"type": "table", "entity": "Traveller", "roles": "ADMIN|BOOKINGS_AGENT|TRIP_MANAGER", "columns": ["fullName", "email", "phone"], "search": true, "sort": "fullName:asc", "pageSize": 25, "rowLink": {"page": "traveller"}, "empty": "No travellers yet. They appear here when they create an account."}
+      ]},
+      {"id": "traveller", "surface": "desk", "path": "/desk/travellers/[id]", "title": "{$page.p.fullName}", "layout": "wide", "load": {"p": {"entity": "Traveller", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "travellers", "label": "Travellers"}, "eyebrow": "Traveller", "title": "{$page.p.fullName}", "lead": "{$page.p.email}"},
+        {"el": "div", "class": "@split", "children": [
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "p",
+              "entity": "Booking",
+              "via": "traveller",
+              "title": "Bookings",
+              "columns": ["reference", "departure", "seats", "totalPrice", "balanceDueDate", "state"],
+              "rowLink": {"page": "booking"},
+              "empty": "No bookings yet."
+            }}
+          ]},
+          {"el": "section", "class": "@panel h-fit", "children": [
+            {"el": "div", "class": "flex items-center gap-3", "children": [
+              {"el": "avatar", "name": "{$page.p.fullName}", "size": "lg"},
+              {"el": "h2", "class": "@h2", "text": "Contact"}
+            ]},
+            {"el": "facts", "class": "mt-4", "record": "$page.p", "fields": ["email", "phone"]}
+          ]}
+        ]}
+      ]},
+      {"id": "photos", "surface": "desk", "path": "/desk/photos", "title": "Trip photos", "header": {"eyebrow": "Catalogue", "subtitle": "Gallery photos shown on each trip's page, in sort order."}, "content": [
+        {"type": "crud", "entity": "TripPhoto", "roles": "ADMIN|BOOKINGS_AGENT|TRIP_MANAGER", "columns": ["imageUrl", "trip", "caption", "sortOrder"], "facets": ["trip"], "search": true, "sort": "sortOrder:asc", "create": true, "edit": true, "remove": true}
+      ]},
+      {"id": "report", "surface": "desk", "path": "/desk/report", "title": "Weekly report", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Last 7 days", "title": "Seats and *revenue*", "lead": "What came in, what went out and what's still owed."},
+        {"el": "div", "roles": "TRIP_MANAGER|ADMIN", "children": [
+          {"el": "div", "class": "@grid4", "children": [
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Deposits received"},
+              {"el": "p", "class": "@kpiValue", "children": [
+                {"el": "stat", "source": {"entity": "Payment", "filter": {"where": {"kind": "DEPOSIT"}}, "period": "7d"}, "metric": "sum.amount"}
+              ]}
+            ]},
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Balances received"},
+              {"el": "p", "class": "@kpiValue", "children": [
+                {"el": "stat", "source": {"entity": "Payment", "filter": {"where": {"kind": "BALANCE"}}, "period": "7d"}, "metric": "sum.amount"}
+              ]}
+            ]},
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Refunds paid"},
+              {"el": "p", "class": "@kpiValue", "children": [
+                {"el": "stat", "source": {"entity": "Payment", "filter": {"where": {"kind": "REFUND"}}, "period": "7d"}, "metric": "sum.amount"}
+              ]}
+            ]},
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Balances outstanding"},
+              {"el": "p", "class": "@kpiValue", "children": [
+                {"el": "stat", "source": {"entity": "Booking", "filter": {"state": ["DEPOSIT_PAID"]}}, "metric": "sum.balanceAmount"}
+              ]}
+            ]}
+          ]},
+          {"el": "div", "class": "@grid2 mt-6", "children": [
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "chart", "source": {"entity": "Payment", "filter": {"where": {"kind": "DEPOSIT"}}, "limit": 100}, "field": "amount", "date": "paidAt", "by": "week", "periods": 8, "format": "money", "title": "Deposits by week", "compare": true}
+            ]},
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "chart", "source": {"entity": "Payment", "filter": {"where": {"kind": "BALANCE"}}, "limit": 100}, "field": "amount", "date": "paidAt", "by": "week", "periods": 8, "format": "money", "title": "Balances by week", "variant": "line", "compare": true}
+            ]}
+          ]},
+          {"el": "section", "class": "@panel mt-6", "children": [
+            {"el": "h2", "class": "@h2", "text": "Seats per upcoming departure"},
+            {
+              "el": "each",
+              "class": "mt-4 grid gap-4 md:grid-cols-2",
+              "source": {"entity": "Departure", "filter": {"state": ["OPEN", "FULL", "CLOSED"]}, "sort": "startDate:asc", "limit": 20},
+              "as": "d",
+              "children": [
+                {"el": "div", "class": "rounded-2xl border border-border p-4", "children": [
+                  {"el": "div", "class": "flex items-center justify-between gap-2", "children": [
+                    {"el": "a", "class": "text-sm font-semibold hover:text-primary", "to": {"page": "departure", "params": {"id": "$d.id"}}, "text": "{$d.code} · {$d.trip}"},
+                    {"el": "status", "value": "$d.state", "size": "sm"}
+                  ]},
+                  {"el": "p", "class": "text-xs text-muted-foreground", "text": "{date:$d.startDate} · {money:$d.pricePerSeat} per seat"},
+                  {"el": "meter", "class": "mt-2", "value": "$d.seatsBooked", "max": "$d.seatsTotal", "label": "{$d.seatsBooked} of {$d.seatsTotal} seats", "format": "percent"}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "CalendarDays", "title": "No upcoming departures", "text": "Open departures appear here with their seats."}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "@panel mt-6", "children": [
+            {"el": "h2", "class": "@h2", "text": "Recent refunds"},
+            {
+              "el": "dataTable",
+              "class": "mt-3",
+              "source": {"entity": "Payment", "filter": {"where": {"kind": "REFUND"}}, "sort": "paidAt:desc", "limit": 10},
+              "as": "r",
+              "columns": [
+                {"label": "Booking", "value": "{$r.booking}"},
+                {"label": "Paid", "value": "{date:$r.paidAt}"},
+                {"label": "Method", "value": "{$r.method}", "hide": "sm"},
+                {"label": "Amount", "value": "{money:$r.amount}", "align": "end"}
+              ],
+              "empty": "No refunds recorded.",
+              "caption": "Recent refunds"
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "desk-inbox", "surface": "desk", "path": "/desk/inbox", "title": "Inbox", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Updates", "lead": "Deposits received, cancellations and departures that just filled."},
+        {"el": "block", "block": {"type": "notifications"}}
+      ]},
+      {
+        "id": "flows",
+        "surface": "desk",
+        "path": "/desk/how-it-works",
+        "title": "How it works",
+        "roles": "ADMIN",
+        "header": {"eyebrow": "Admin", "subtitle": "The live lifecycles of trips, departures and bookings, with who can move them."},
+        "content": [{"type": "diagram", "workflows": ["tripFlow", "departureFlow", "bookingFlow"], "roles": "ADMIN"}]
+      },
+      {"id": "staff", "surface": "desk", "path": "/desk/staff", "title": "Staff", "roles": "ADMIN", "header": {"eyebrow": "Admin", "subtitle": "Bookings agents and trip managers who can sign in to the desk."}, "content": [
+        {"type": "staffUsers", "roles": "ADMIN", "columns": ["name", "email", "role", "status", "joined"], "search": true}
+      ]}
+    ],
+    "notFound": [
+      {"el": "section", "class": "@bleed flex min-h-[80svh] items-center", "children": [
+        {"el": "img", "src": "unsplash:1500530855697-b586d89ba3ee", "alt": "An empty road winding through open country", "width": 2000, "class": "@bleedImg"},
+        {"el": "div", "class": "absolute inset-0 -z-10 bg-black/60"},
+        {"el": "div", "class": "@container py-24", "children": [
+          {"el": "p", "class": "@eyebrow", "text": "Off the map"},
+          {"el": "h1", "class": "@heroTitle mt-3", "text": "This road doesn't go anywhere"},
+          {"el": "p", "class": "@lead mt-5", "text": "The page may have moved, or the trip is no longer running."},
+          {"el": "div", "class": "mt-8 flex flex-wrap gap-3", "children": [
+            {"el": "a", "to": "trips", "class": "@btn", "children": [{"el": "icon", "icon": "Compass"}, "Browse trips"]},
+            {"el": "a", "to": "home", "class": "@btnGhost", "text": "Back home"}
+          ]}
+        ]}
+      ]}
+    ],
+    "labels": {
+      "entities": {"Trip": {"name": "Trip", "plural": "Trips", "icon": "Mountain"}, "TripPhoto": {"name": "Photo", "plural": "Photos", "icon": "Image"}, "Departure": {"name": "Departure", "plural": "Departures", "icon": "CalendarDays"}, "Booking": {"name": "Booking", "plural": "Bookings", "icon": "Ticket"}, "Payment": {"name": "Payment", "plural": "Payments", "icon": "Banknote"}, "Traveller": {"name": "Traveller", "plural": "Travellers", "icon": "Users"}},
+      "states": {
+        "tripFlow": {"DRAFT": {"text": "Draft", "tone": "muted", "icon": "PencilLine"}, "PUBLISHED": {"text": "Published", "tone": "success", "icon": "Globe"}, "ARCHIVED": {"text": "Archived", "tone": "neutral", "icon": "Archive"}},
+        "departureFlow": {"DRAFT": {"text": "Draft", "tone": "muted", "icon": "PencilLine"}, "OPEN": {"text": "Open for booking", "tone": "success", "icon": "DoorOpen", "customerText": "Seats available"}, "FULL": {"text": "Full", "tone": "warning", "icon": "Users", "customerText": "Sold out"}, "CLOSED": {"text": "Closed", "tone": "info", "icon": "Lock", "customerText": "Bookings closed"}, "DEPARTED": {"text": "Departed", "tone": "primary", "icon": "PlaneTakeoff", "customerText": "On the road"}, "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "CircleX",
+          "customerText": "Cancelled"
+        }},
+        "bookingFlow": {"PENDING_DEPOSIT": {"text": "Awaiting deposit", "tone": "warning", "icon": "Hourglass", "customerText": "Pay your deposit"}, "DEPOSIT_PAID": {"text": "Deposit paid", "tone": "info", "icon": "BadgeCheck", "customerText": "Seats secured"}, "FULLY_PAID": {"text": "Fully paid", "tone": "success", "icon": "CircleCheckBig", "customerText": "All paid, get packing"}, "COMPLETED": {"text": "Completed", "tone": "primary", "icon": "Flag", "customerText": "Trip completed"}, "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "CircleX",
+          "customerText": "Cancelled"
+        }}
+      },
+      "enums": {
+        "Payment.kind": {"DEPOSIT": {"text": "Deposit", "icon": "PiggyBank"}, "BALANCE": {"text": "Balance", "icon": "Wallet"}, "REFUND": {"text": "Refund", "icon": "Undo2"}},
+        "Payment.method": {"CARD": {"text": "Card", "icon": "CreditCard"}, "BANK_TRANSFER": {"text": "Bank transfer", "icon": "Landmark"}}
+      },
+      "fields": {"Trip.durationDays": "Days", "Trip.heroImage": "Hero photo", "Trip.slug": "Web address", "TripPhoto.imageUrl": "Photo", "TripPhoto.sortOrder": "Order", "Departure.code": "Departure", "Departure.startDate": "Starts", "Departure.endDate": "Ends", "Departure.pricePerSeat": "Price per seat", "Departure.seatsTotal": "Total seats", "Departure.seatsBooked": "Seats booked", "Departure.cancelReason": "Cancellation note", "Booking.leadName": "Lead traveller", "Booking.travellerNames": "Other travellers", "Booking.totalPrice": "Total", "Booking.depositAmount": "Deposit", "Booking.balanceAmount": "Balance", "Booking.balanceDueDate": "Balance due", "Booking.payInFull": "Pay in full up front", "Booking.refundAmount": "Refund due", "Booking.depositPaidAt": "Deposit paid", "Booking.fullyPaidAt": "Paid in full", "Payment.kind": "Payment kind", "Payment.method": "Payment method", "Payment.paidAt": "Paid", "Traveller.fullName": "Name"},
+      "formats": {"Trip.heroImage": {"image": {"size": "sm", "shape": "square"}}, "TripPhoto.imageUrl": {"image": {"size": "md", "shape": "square"}}}
+    }
+  }
+}

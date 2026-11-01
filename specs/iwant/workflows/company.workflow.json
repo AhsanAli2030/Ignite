@@ -1,0 +1,65 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "stateMachine",
+  "name": "companyFlow",
+  "label": "Tenancy",
+  "subject": "Company",
+  "initial": "APPLIED",
+  "states": ["APPLIED", "ACTIVE", "ON_NOTICE", "MOVED_OUT", "DECLINED"],
+  "final": ["MOVED_OUT", "DECLINED"],
+  "transitions": [
+    {"action": "approve", "label": "Approve tenant", "from": "APPLIED", "to": "ACTIVE", "roles": "ADMIN", "ui": {"successToast": "Tenant approved. Allocate their space next."}, "effects": [
+      {"set": {"approvedAt": "$now"}},
+      {"notify": {
+        "to": "$row.user",
+        "title": "Welcome to Harbourside, {name}",
+        "body": "Your application is approved. We'll allocate your space next.",
+        "link": "/company"
+      }}
+    ]},
+    {"action": "decline", "label": "Decline", "from": "APPLIED", "to": "DECLINED", "roles": "ADMIN", "pre": {"requireNote": "Why isn't this a fit?"}, "ui": {"danger": true, "noteLabel": "Reason the applicant will see", "successToast": "Application declined."}, "effects": [
+      {"set": {"declineReason": "$note"}},
+      {"notify": {"to": "$row.user", "title": "About your application, {name}", "body": "{$note}", "link": "/company"}}
+    ]},
+    {"action": "giveNotice", "label": "Record notice", "from": "ACTIVE", "to": "ON_NOTICE", "roles": "ADMIN", "input": {"moveOutOn": {"type": "date", "required": true, "label": "Moving out on"}}, "ui": {"successToast": "Notice recorded."}, "effects": [
+      {"set": {"moveOutOn": "$input.moveOutOn"}},
+      {"notify": {
+        "to": "$row.user",
+        "title": "Your notice is recorded",
+        "body": "Move-out date: {date:$input.moveOutOn}.",
+        "link": "/company"
+      }}
+    ]},
+    {"action": "withdrawNotice", "label": "Withdraw notice", "from": "ON_NOTICE", "to": "ACTIVE", "roles": "ADMIN", "ui": {"successToast": "Notice withdrawn."}, "effects": [
+      {"set": {"moveOutOn": null}},
+      {"notify": {"to": "$row.user", "title": "Great news: you're staying", "link": "/company"}}
+    ]},
+    {
+      "action": "moveOut",
+      "label": "Mark moved out",
+      "from": "ON_NOTICE",
+      "to": "MOVED_OUT",
+      "roles": "ADMIN",
+      "pre": {"notExists": [
+        {"entity": "Space", "where": {"company": "$row.id"}, "message": "Release this company's spaces first."},
+        {"entity": "ParkingSpot", "where": {"company": "$row.id"}, "message": "Release this company's parking bays first."}
+      ]},
+      "ui": {"confirm": "Mark {name} as moved out?", "successToast": "Tenancy closed."}
+    }
+  ],
+  "procedures": [
+    {
+      "name": "updateProfile",
+      "label": "Save profile",
+      "roles": "TENANT",
+      "input": {"phone": {"type": "string", "max": 40, "label": "Phone"}, "industry": {"type": "string", "max": 80, "label": "Industry"}, "website": {"type": "string", "max": 160, "label": "Website"}, "headcount": {"type": "int", "min": 1, "max": 5000, "label": "Team size"}, "about": {"type": "text", "max": 2000, "label": "About the company"}},
+      "steps": [
+        {
+          "set": {"phone": "$input.phone", "industry": "$input.industry", "website": "$input.website", "headcount": "$input.headcount", "about": "$input.about"},
+          "on": "$actor.company"
+        }
+      ],
+      "returns": {"message": "Profile saved."}
+    }
+  ]
+}

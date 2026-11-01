@@ -1,0 +1,22 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "registration",
+  "name": "studentSignup",
+  "role": "STUDENT",
+  "principal": "StudentProfile",
+  "userField": "user",
+  "email": "email",
+  "password": {"minLength": 8},
+  "fields": {"firstName": {"required": true, "max": 60, "user": "firstName"}, "lastName": {"required": true, "max": 60, "user": "lastName"}, "rollNumber": {"required": true, "max": 30}, "departmentCode": {"required": true, "max": 10}, "inviteCode": {"required": true, "max": 40}},
+  "after": [
+    {"assert": {"$principal.inviteCode": "PIEAS-FALL-2026"}, "message": "That invite code isn’t valid. Ask the registrar’s office for this semester’s code.", "status": 403},
+    {"find": "Department", "where": {"code": "$principal.departmentCode"}, "as": "dep", "require": true, "message": "We don’t know that department code. Use one of DEE, DME, DCIS, DNE, DPAM, DMME or DCHE."},
+    {"set": {"department": "$dep.id", "inviteCode": null}, "on": "$principal"},
+    {"notify": {
+      "to": "$user.id",
+      "title": "Welcome to the PIEAS student portal, {$principal.firstName}",
+      "body": "Your courses and teachers appear here once the registrar enrols you.",
+      "link": "my-courses"
+    }}
+  ]
+}

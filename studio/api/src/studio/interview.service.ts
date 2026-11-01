@@ -7,7 +7,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { INTERVIEWER_ENTRY, REPO, claudeChildEnv, claudeProblem } from './paths';
 import { killGroup, spawnGroup } from './proc';
 import { FIRST_QUESTION, ProjectsService } from './projects.service';
-import { DIMENSIONS, coverage, type BriefPatch, type DimensionKey, type InterviewEvent } from './shared';
+import { DIMENSIONS, coverage, stageOf, type BriefPatch, type DimensionKey, type InterviewEvent, type ModelSpend } from './shared';
+import { UsageService } from './usage.service';
 
 const TURN_LIMIT_MS = 240_000;
 const DIMENSION_KEYS = new Set<string>(DIMENSIONS.map((d) => d.key));
@@ -15,18 +16,18 @@ const DIMENSION_KEYS = new Set<string>(DIMENSIONS.map((d) => d.key));
 /** A failure the person can act on, phrased for the interview page. */
 export class InterviewError extends Error {}
 
-/** A question for a dimension, when the model wrote none. */
+/** A question for a dimension, when the model wrote none (a safety net: the model normally writes its own). */
 const FALLBACK: Record<DimensionKey, string> = {
-  purpose: 'In one sentence, who is this for and what does it save them?',
-  roles: FIRST_QUESTION.text,
-  records: 'What are the main things it keeps track of? Name three or four.',
-  lifecycles: 'Walk me through the most important record from start to finish: what states does it pass through, and who moves it along?',
-  rules: 'What must never happen? A rule, a limit, or who can’t see what.',
-  screens: 'When each kind of person opens the app in the morning, what should they see first?',
-  notifications: 'Who needs to hear about what, without having to look?',
-  reports: 'What would a manager want to measure at the end of the month?',
-  design: 'What should it feel like? A few words on the mood is enough; I’ll propose the rest.',
-  demo: 'Shall I invent a few believable people and a month of data for the demo?',
+  purpose: FIRST_QUESTION.text,
+  roles: 'Besides you, who else would work in it day to day, and is there anyone outside the team — customers, suppliers, partners — who should sign in too?',
+  records: 'If you kept all of this in a spreadsheet today, what would the tabs be called?',
+  lifecycles: 'Take the most important piece of work from the moment it arrives to the moment it’s finished: what are the steps, and who moves it along?',
+  rules: 'Where does it go wrong today — a double booking, a missed payment, someone seeing what they shouldn’t? I’ll build in a guard for it.',
+  screens: 'When each person opens the app first thing, what do they need to see before anything else?',
+  notifications: 'Which moments shouldn’t wait for someone to check — and who needs to hear about them?',
+  reports: 'At the end of the month, which two or three numbers tell you it’s going well?',
+  design: 'I’ll propose a look that suits the business — any colours or brands you’d like it to feel close to, or shall I choose?',
+  demo: 'For the demo, I’ll invent a few believable people and a month of activity — any names or situations you’d like to see in it?',
 };
 
 type Asked = { question: string; dimension: DimensionKey; suggestions: string[] };
@@ -40,7 +41,7 @@ type Asked = { question: string; dimension: DimensionKey; suggestions: string[] 
 export class InterviewService {
   private readonly log = new Logger('Interview');
 
-  constructor(private readonly prisma: PrismaService, private readonly projects: ProjectsService) {}
+  constructor(private readonly prisma: PrismaService, private readonly projects: ProjectsService, private readonly usage: UsageService) {}
 
   ready() {
     return claudeProblem() === null;
@@ -59,7 +60,7 @@ export class InterviewService {
 
     const dir = mkdtempSync(path.join(tmpdir(), 'studio-turn-'));
     const input = path.join(dir, 'input.json');
-    writeFileSync(input, JSON.stringify({ brief, version: cur.version, transcript: rows.slice(0, -1).map((m) => ({ role: m.role, text: m.text })), answer }));
+    writeFileSync(input, JSON.stringify({ brief, version: cur.version, transcript: rows.slice(0, -1).map((m) => ({ role: m.role, text: m.text, dimension: m.dimension })), answer }));
 
     const patches: BriefPatch[] = [];
     let asked: Asked | null = null;
@@ -84,6 +85,13 @@ export class InterviewService {
           failure = e.message;
         } else if (e.type === 'usage') {
           this.log.log(`turn for ${project.slug}: ${e.turns} model turns, ≈ $${Number(e.costUsd).toFixed(2)} API-equivalent`);
+          // each turn answers Studio's last question; the first turn asks the opening one
+          const asked = rows.filter((m) => m.role === 'STUDIO').length;
+          if (Array.isArray(e.spend)) {
+            void this.usage
+              .record({ projectId: project.id, stage: 'INTERVIEW', label: asked ? `Interview · answer ${asked}` : 'Interview · opening question', turns: Number(e.turns) || 0 }, e.spend as ModelSpend[])
+              .catch((err) => this.log.warn(`usage not recorded: ${(err as Error).message}`));
+          }
         }
       },
       onErrLine: (line) => { stderr.push(line); if (stderr.length > 30) stderr.shift(); },
@@ -117,7 +125,7 @@ export class InterviewService {
       if (failure) throw new InterviewError(failure);
       if (stderr.length) this.log.warn(`interviewer for ${project.slug} ended without a question: ${stderr.slice(-3).join(' | ')}`);
     }
-    const dimension = got?.dimension ?? coverage(latest).weakest ?? 'purpose';
+    const dimension = got?.dimension ?? stageOf(latest).focus ?? coverage(latest).weakest ?? 'purpose';
     const text = got?.question ?? FALLBACK[dimension];
     for (const chunk of text.match(/\S+\s*/g) ?? [text]) {
       emit({ type: 'question.delta', text: chunk });

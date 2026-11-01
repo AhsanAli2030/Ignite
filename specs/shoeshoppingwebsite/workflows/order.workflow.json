@@ -1,0 +1,169 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "stateMachine",
+  "name": "orderFlow",
+  "label": "Order",
+  "subject": "Order",
+  "initial": "PLACED",
+  "states": ["PLACED", "PAID", "SHIPPED", "DELIVERED", "CANCELLED"],
+  "final": ["DELIVERED", "CANCELLED"],
+  "transitions": [
+    {
+      "action": "pay",
+      "label": "Pay now",
+      "from": "PLACED",
+      "to": "PAID",
+      "roles": "CUSTOMER",
+      "pre": {"where": [
+        {"test": {"$row.size.stock": {"gte": "$row.quantity"}}, "message": "Sorry — that size has sold out since you ordered. Cancel this order and pick another size."}
+      ]},
+      "ui": {"confirm": "Pay for this order now? Your pair comes off the shelf for you straight away.", "successToast": "Paid — we're packing your pair."},
+      "effects": [
+        {"adjust": "ProductSize", "id": "$row.size", "field": "stock", "by": {"neg": "$row.quantity"}, "min": 0, "message": "Sorry — that size has just sold out.", "as": "adj"},
+        {"create": "StockMovement", "data": {
+          "size": "$row.size",
+          "product": "$row.product",
+          "change": {"neg": "$row.quantity"},
+          "reason": "SOLD",
+          "balanceAfter": "$adj.after",
+          "order": "$row.id",
+          "note": {"fmt": "Order {number}"}
+        }},
+        {"set": {"paidAt": "$now"}},
+        {"use": "sizeChanged", "with": {"size": "$row.size", "product": "$row.product"}},
+        {"use": "orderTotals", "with": {"customer": "$row.customer", "product": "$row.product"}},
+        {"notify": {
+          "to": {"roles": ["STORE_MANAGER", "ADMIN"]},
+          "title": "Order {number} is paid — ready to ship",
+          "body": "{plural:$row.quantity|# pair|# pairs} of {$row.product.name} ({$row.size.sku}), {money:totalCents}",
+          "link": "admin-order"
+        }}
+      ]
+    },
+    {
+      "action": "ship",
+      "label": "Ship",
+      "from": "PAID",
+      "to": "SHIPPED",
+      "roles": "@STAFF",
+      "input": {"carrier": {"type": "enumOf", "of": "Order.carrier", "required": true, "label": "Carrier"}, "trackingCode": {"type": "string", "required": true, "max": 40, "label": "Tracking code"}},
+      "ui": {"successToast": "Shipped — the customer has their tracking code."},
+      "effects": [
+        {"set": {"shippedAt": "$now", "carrier": "$input.carrier", "trackingCode": "$input.trackingCode"}},
+        {"notify": {
+          "to": "$row.customer.user",
+          "title": "Order {number} is on its way",
+          "body": "Tracking code {$input.trackingCode}. Most deliveries arrive within two working days.",
+          "link": "my-order"
+        }}
+      ]
+    },
+    {"action": "deliver", "label": "Mark delivered", "from": "SHIPPED", "to": "DELIVERED", "roles": "@STAFF", "ui": {"confirm": "Mark this order as delivered?", "successToast": "Marked delivered."}, "effects": [
+      {"set": {"deliveredAt": "$now"}},
+      {"notify": {
+        "to": "$row.customer.user",
+        "title": "Order {number} was delivered",
+        "body": "Enjoy them! Tell other shoppers how they fit — leave a review from your order page.",
+        "link": "my-order"
+      }}
+    ]},
+    {
+      "action": "cancel",
+      "label": "Cancel",
+      "from": ["PLACED", "PAID"],
+      "to": "CANCELLED",
+      "roles": "CUSTOMER|@STAFF",
+      "pre": {"requireNote": "Tell us why this order is being cancelled"},
+      "ui": {"danger": true, "confirm": "Cancel this order? If it's paid, the money goes back and the pair returns to the shelf.", "noteLabel": "Reason", "successToast": "Order cancelled."},
+      "effects": [
+        {"set": {"cancelledAt": "$now", "cancelReason": "$note"}},
+        {"if": {"$row.paidAt": {"isNull": false}}, "then": [
+          {"adjust": "ProductSize", "id": "$row.size", "field": "stock", "by": "$row.quantity", "min": 0, "message": "Couldn't return the stock.", "as": "back"},
+          {"create": "StockMovement", "data": {
+            "size": "$row.size",
+            "product": "$row.product",
+            "change": "$row.quantity",
+            "reason": "RETURNED",
+            "balanceAfter": "$back.after",
+            "order": "$row.id",
+            "note": {"fmt": "Order {number} cancelled"}
+          }},
+          {"use": "sizeChanged", "with": {"size": "$row.size", "product": "$row.product"}},
+          {"use": "orderTotals", "with": {"customer": "$row.customer", "product": "$row.product"}}
+        ]},
+        {"notify": {
+          "to": "$row.customer.user",
+          "title": "Order {number} was cancelled",
+          "body": "{$note}",
+          "link": "my-order"
+        }},
+        {"if": {"$actor.role": "CUSTOMER"}, "then": [
+          {"notify": {
+            "to": {"roles": ["STORE_MANAGER", "ADMIN"]},
+            "title": "Order {number} was cancelled by the customer",
+            "body": "{$note}",
+            "link": "admin-order"
+          }}
+        ]}
+      ]
+    },
+    {"action": "expire", "label": "Cancel unpaid order", "from": "PLACED", "to": "CANCELLED", "roles": "system", "timeout": {"after": "$settings.unpaidExpiry", "since": "placedAt"}, "effects": [
+      {"set": {"cancelledAt": "$now", "cancelReason": "Not paid within 48 hours, so the pair went back on the shelf."}},
+      {"notify": {
+        "to": "$row.customer.user",
+        "title": "Order {number} was cancelled",
+        "body": "It wasn't paid within 48 hours. The shoes are still in the shop if you'd like to order again.",
+        "link": "my-order"
+      }}
+    ]}
+  ],
+  "procedures": [
+    {
+      "name": "addNote",
+      "label": "Add a team note",
+      "subject": "Order",
+      "roles": "@STAFF",
+      "input": {"body": {"type": "text", "required": true, "max": 2000, "label": "Note"}},
+      "steps": [
+        {"create": "OrderNote", "as": "n", "data": {"order": "$row.id", "body": "$input.body", "authorName": "Store team"}}
+      ],
+      "returns": {"id": "$n.id", "message": "Note added."}
+    },
+    {
+      "name": "writeReview",
+      "label": "Review this pair",
+      "subject": "Order",
+      "roles": "CUSTOMER",
+      "when": ["DELIVERED"],
+      "input": {"rating": {"type": "int", "required": true, "min": 1, "max": 5, "label": "Stars (1–5)"}, "fit": {"type": "enumOf", "of": "Review.fit", "required": true, "label": "How do they fit?"}, "title": {"type": "string", "required": true, "max": 80, "label": "Headline"}, "body": {
+        "type": "text",
+        "required": true,
+        "max": 2000,
+        "label": "Your review"
+      }},
+      "pre": {"notExists": [
+        {"entity": "Review", "where": {"order": "$row.id"}, "message": "You've already reviewed this order."}
+      ]},
+      "steps": [
+        {"create": "Review", "as": "rv", "data": {
+          "product": "$row.product",
+          "customer": "$row.customer",
+          "order": "$row.id",
+          "rating": "$input.rating",
+          "fit": "$input.fit",
+          "title": "$input.title",
+          "body": "$input.body",
+          "authorName": {"fmt": "{$actor.customer.firstName} {$actor.customer.lastName}"},
+          "postedAt": "$now"
+        }},
+        {"notify": {
+          "to": {"roles": ["STORE_MANAGER", "ADMIN"]},
+          "title": "New review to check",
+          "body": "{$input.rating} stars for {$row.product.name}: {$input.title}",
+          "link": "reviews"
+        }}
+      ],
+      "returns": {"id": "$rv.id", "message": "Thanks — your review goes live once we've checked it."}
+    }
+  ]
+}

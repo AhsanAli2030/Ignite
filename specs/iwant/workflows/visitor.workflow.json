@@ -1,0 +1,14 @@
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "stateMachine", "name": "visitorFlow", "label": "Visitor", "subject": "Visitor", "initial": "EXPECTED", "states": ["EXPECTED", "ON_SITE", "LEFT", "CANCELLED", "NO_SHOW"], "final": ["LEFT", "CANCELLED", "NO_SHOW"], "transitions": [
+  {"action": "checkIn", "label": "Check in", "from": "EXPECTED", "to": "ON_SITE", "roles": "FACILITIES|ADMIN", "ui": {"successToast": "Checked in."}, "effects": [
+    {"set": {"arrivedAt": "$now"}},
+    {"notify": {
+      "to": "$row.company.user",
+      "title": "{name} has arrived",
+      "body": "Waiting for you at reception.",
+      "link": "/company/visitors"
+    }}
+  ]},
+  {"action": "checkOut", "label": "Check out", "from": "ON_SITE", "to": "LEFT", "roles": "FACILITIES|ADMIN", "ui": {"successToast": "Checked out."}, "effects": [{"set": {"leftAt": "$now"}}]},
+  {"action": "cancel", "label": "Cancel visit", "from": "EXPECTED", "to": "CANCELLED", "roles": "TENANT|ADMIN", "ui": {"confirm": "Cancel {name}'s visit?", "successToast": "Visit cancelled."}},
+  {"action": "noShow", "label": "No-show", "from": "EXPECTED", "to": "NO_SHOW", "roles": "system", "timeout": {"after": "$settings.visitorNoShowAfter", "since": "expectedAt"}}
+]}

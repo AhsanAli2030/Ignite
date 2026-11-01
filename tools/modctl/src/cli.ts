@@ -55,7 +55,7 @@ const USAGE =
   'usage: modctl <install|remove|list|doctor|gen|project|project:sync> [name] [--dry|--check] [--force] [--root=<dir>]\n' +
   '       modctl project <name> --modules=<a,b> [--web-port=3200] [--api-port=3201]\n' +
   '       modctl project:sync <name> [--dry] [--force]   (push chassis fixes into a project)\n' +
-  '       modctl app:check|app:create|app:gen|app:test <app> [--spec=<dir>] [--replace] [--reset-db] [--no-scenarios]\n' +
+  '       modctl app:check|app:create|app:data|app:gen|app:test <app> [--spec=<dir>] [--replace] [--reset-db] [--no-scenarios]\n' +
   '       modctl app:schemas   (write tools/modctl/schema/app/*.json)\n' +
   '       modctl app:fmt <app> [--check]   (spec files in the compact house format)';
 
@@ -111,6 +111,7 @@ async function main(): Promise<number> {
     }
     case 'app:check':
     case 'app:create':
+    case 'app:data':
     case 'app:gen':
     case 'app:test': {
       if (!args.name) throw new Error(`usage: modctl ${args.cmd} <app> [--spec=<dir>]`);
@@ -131,11 +132,24 @@ async function main(): Promise<number> {
         apiPort: args.kv.has('api-port') ? Number(args.kv.get('api-port')) : undefined,
         only: args.kv.get('only'),
         designFrom: args.kv.get('design-from'),
+        scope: args.kv.get('scope') === 'data' ? ('data' as const) : undefined,
       };
       if (args.cmd === 'app:check') return app.runAppCheck(args.name, opts);
       if (args.cmd === 'app:create') return app.runAppCreate(args.name, opts);
+      if (args.cmd === 'app:data') return app.runAppData(args.name, opts);
       if (args.cmd === 'app:gen') return app.runAppGen(args.name, opts);
       return app.runAppTest(args.name, opts);
+    }
+    case 'app:autoseed': {
+      if (!args.name) throw new Error('usage: modctl app:autoseed <app> [--volume=small|medium|large] [--people=<file.json>] [--spec=<dir>] [--json]');
+      const app = await import('./commands/app');
+      const volume = args.kv.get('volume');
+      return app.runAppAutoseed(args.name, {
+        spec: args.kv.get('spec'),
+        json: args.json,
+        volume: volume === 'small' || volume === 'large' ? volume : 'medium',
+        people: args.kv.get('people'),
+      });
     }
     case 'app:schemas': {
       const app = await import('./commands/app');

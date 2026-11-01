@@ -6,32 +6,31 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Brief, BriefPatch, Coverage, InterviewEvent, LintItem, StoredJobEvent } from 'studio-shared';
+import type { Brief, BriefPatch, Coverage, DesignTokens, InterviewEvent, LintItem, RawEntity, RawRole, RawWorkflow, StoredJobEvent } from 'studio-shared';
 import type { BriefVersion, Container, Job, Message, Project, Settings, SpecNode } from '@/lib/mock/studio/schemas';
+import { renewSession } from '@/lib/services/session';
 
 export const MOCK = process.env.NEXT_PUBLIC_STUDIO_MOCK === '1';
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3201';
 const BASE = MOCK ? '/api/mock/studio' : `${API}/apis/v1/studio`;
 
-/** One silent cookie refresh, shared by concurrent 401s (the chassis apiClient does the same). */
-let refreshing: Promise<boolean> | null = null;
-function refreshOnce(): Promise<boolean> {
-  refreshing ??= fetch(`${API}/apis/v1/auth/refresh`, { method: 'POST', credentials: 'include' })
-    .then((r) => r.ok)
-    .catch(() => false)
-    .finally(() => setTimeout(() => (refreshing = null), 0));
-  return refreshing;
-}
+/** An API path the browser loads directly (an <img src>, with the session cookie). */
+export const apiUrl = (p: string) => `${API}/apis/v1${p}`;
 
-/** fetch with the session cookie; on a 401 refresh once and retry, then send the person to sign in. */
+/**
+ * fetch with the session cookie. On a 401 the session is renewed (once, shared — see session.ts) and the
+ * request sent again; only when the server says there is no session does the person go to sign in.
+ */
 async function authed(url: string, init: RequestInit = {}): Promise<Response> {
   const go = () => fetch(url, { ...init, credentials: 'include', cache: 'no-store' });
-  let res = await go();
-  if (res.status === 401 && !MOCK && (await refreshOnce())) res = await go();
-  if (res.status === 401 && !MOCK && typeof window !== 'undefined') {
-    localStorage.removeItem('auth-storage');
-    window.location.href = '/login';
-  }
+  const sentAt = Date.now();
+  const res = await go();
+  if (res.status !== 401 || MOCK) return res;
+  const renewal = await renewSession(sentAt);
+  if (renewal === 'renewed') return go();
+  if (renewal === 'unreachable') throw new Error('Studio’s server isn’t answering — trying again in a moment.');
+  localStorage.removeItem('auth-storage');
+  window.location.href = '/login';
   return res;
 }
 
@@ -60,10 +59,12 @@ export const keys = {
   specFile: (slug: string, path: string) => ['studio', 'spec-file', slug, path] as const,
   settings: ['studio', 'settings'] as const,
   containers: ['studio', 'containers'] as const,
+  usage: (slug: string) => ['studio', 'usage', slug] as const,
 };
 
 export const useProjects = () => useQuery({ queryKey: keys.projects, queryFn: () => call<Project[]>('/projects'), refetchInterval: 5000 });
-export const useProject = (slug: string) => useQuery({ queryKey: keys.project(slug), queryFn: () => call<Project>(`/projects/${slug}`), refetchInterval: 4000 });
+export const useProject = (slug: string) =>
+  useQuery({ queryKey: keys.project(slug), queryFn: () => call<Project>(`/projects/${slug}`), refetchInterval: (q) => (q.state.data?.thinking ? 1500 : 4000) });
 export const useMessages = (slug: string) => useQuery({ queryKey: keys.messages(slug), queryFn: () => call<Message[]>(`/projects/${slug}/messages`) });
 export const useBrief = (slug: string, version?: number) =>
   useQuery({ queryKey: keys.brief(slug, version), queryFn: () => call<BriefView>(`/projects/${slug}/brief${version ? `?version=${version}` : ''}`) });
@@ -72,13 +73,55 @@ export const useJob = (id: string) => useQuery({ queryKey: keys.job(id), queryFn
 export const useSpec = (slug: string) => useQuery({ queryKey: keys.spec(slug), queryFn: () => call<SpecView>(`/projects/${slug}/spec`) });
 export const useSpecFile = (slug: string, path: string | null) =>
   useQuery({ queryKey: keys.specFile(slug, path ?? ''), queryFn: () => call<{ path: string; content: string }>(`/projects/${slug}/spec/file?path=${encodeURIComponent(path!)}`), enabled: !!path, staleTime: 60_000 });
+/** The data part of the spec on disk (roles, entities, workflows, demo data), or null before there is one. */
+export type SpecModelView = {
+  roles: RawRole[];
+  entities: RawEntity[];
+  workflows: RawWorkflow[];
+  hasFrontend: boolean;
+  /** The app's look (from its manifest): chosen in the Spec stage, or by an older build. */
+  look?: DesignTokens | null;
+  /** The direction the look was drawn from (specs/<slug>/look.json), when the Spec stage chose it. */
+  lookDirection?: string | null;
+  /** The app's pages (`param`: the route needs a record, e.g. /orders/[id]). */
+  pages?: { id: string; title: string; path: string; roles: string | null; surface: string | null; param: boolean }[];
+  seed: { counts: Record<string, number>; rows: number; users: number; demo: { email: string; password: string; role: string; firstName: string; lastName: string }[]; sample: Record<string, Record<string, unknown>[]> };
+} | null;
+export type UsageStage = 'INTERVIEW' | 'SPEC' | 'BUILD' | 'CHANGE';
+/** `known`: how many of the calls reported their tokens (older runs recorded their cost only). */
+export type UsageTotals = { costUsd: number; input: number; output: number; cacheRead: number; cacheWrite: number; calls: number; known: number };
+/** What the AI spent on a project: totals, by stage and by model, and every call (newest first). */
+export type UsageView = {
+  total: UsageTotals;
+  stages: (UsageTotals & { stage: UsageStage })[];
+  models: (UsageTotals & { model: string })[];
+  entries: {
+    id: string; at: string; stage: UsageStage; label: string; model: string; jobId: string | null; turns: number;
+    input: number; output: number; cacheRead: number; cacheWrite: number; costUsd: number;
+    /** False for a run that only recorded its cost. */
+    tokensKnown: boolean;
+  }[];
+};
+export const useUsage = (slug: string) =>
+  useQuery({ queryKey: keys.usage(slug), queryFn: () => call<UsageView>(`/projects/${slug}/usage`), refetchInterval: 10_000 });
+
+export const useSpecModel = (slug: string, enabled = true) =>
+  useQuery({
+    queryKey: [...keys.spec(slug), 'model'],
+    // before a spec exists the API answers null, which arrives as an empty body: that is "no spec", not a model
+    queryFn: async () => {
+      const m = await call<SpecModelView | Record<string, never>>(`/projects/${slug}/spec/model`);
+      return m && 'entities' in m ? (m as SpecModelView) : null;
+    },
+    enabled,
+  });
 export const useSettings = () => useQuery({ queryKey: keys.settings, queryFn: () => call<Settings>('/admin/settings') });
 export const useContainers = () => useQuery({ queryKey: keys.containers, queryFn: () => call<Container[]>('/admin/containers'), refetchInterval: 5000 });
 
 export function useCreateProject() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (line: string) => call<Project>('/projects', { method: 'POST', body: JSON.stringify({ line }) }),
+    mutationFn: ({ line, depth }: { line: string; depth: 'quick' | 'standard' | 'thorough' }) => call<Project>('/projects', { method: 'POST', body: JSON.stringify({ line, depth }) }),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.projects }),
   });
 }
@@ -104,6 +147,51 @@ export function useApproveBrief(slug: string) {
   return useMutation({
     mutationFn: () => call<{ brief: BriefVersion; job: Job }>(`/projects/${slug}/brief/approve`, { method: 'POST' }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['studio'] }); },
+  });
+}
+
+/** A change to the spec in the person's words (a Spec job). */
+export function useEditSpec(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (prompt: string) => call<Job>(`/projects/${slug}/spec/edit`, { method: 'POST', body: JSON.stringify({ prompt }) }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: keys.jobs(slug) }); qc.invalidateQueries({ queryKey: keys.project(slug) }); },
+  });
+}
+
+/** A change to the running app, in the person's words (the Preview's side panel). */
+export function useRequestChange(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (prompt: string) => call<Job>(`/projects/${slug}/changes`, { method: 'POST', body: JSON.stringify({ prompt }) }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: keys.jobs(slug) }); qc.invalidateQueries({ queryKey: keys.project(slug) }); },
+  });
+}
+
+/** Undoes a change: the app goes back to how it was before it. */
+export function useUndoChange(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => call<Job>(`/projects/${slug}/changes/${id}/undo`, { method: 'POST' }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: keys.jobs(slug) }); },
+  });
+}
+
+/** Approves the latest spec and queues the Build. */
+export function useApproveSpec(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => call<{ spec: Job; job: Job }>(`/projects/${slug}/spec/approve`, { method: 'POST' }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['studio'] }); },
+  });
+}
+
+/** "Try another look": a Spec job that designs a new look, the data model untouched. */
+export function useTryLook(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => call<Job>(`/projects/${slug}/spec/look`, { method: 'POST' }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: keys.jobs(slug) }); qc.invalidateQueries({ queryKey: keys.project(slug) }); },
   });
 }
 

@@ -54,6 +54,7 @@ export const ModelName = {
   User: 'User',
   RefreshToken: 'RefreshToken',
   Project: 'Project',
+  UsageEntry: 'UsageEntry',
   Message: 'Message',
   Brief: 'Brief',
   BuildJob: 'BuildJob',
@@ -120,6 +121,26 @@ export const ProjectScalarFieldEnum = {
 export type ProjectScalarFieldEnum = (typeof ProjectScalarFieldEnum)[keyof typeof ProjectScalarFieldEnum]
 
 
+export const UsageEntryScalarFieldEnum = {
+  id: 'id',
+  projectId: 'projectId',
+  stage: 'stage',
+  jobId: 'jobId',
+  label: 'label',
+  model: 'model',
+  turns: 'turns',
+  inputTokens: 'inputTokens',
+  outputTokens: 'outputTokens',
+  cacheReadTokens: 'cacheReadTokens',
+  cacheWriteTokens: 'cacheWriteTokens',
+  costUsd: 'costUsd',
+  tokensKnown: 'tokensKnown',
+  createdAt: 'createdAt'
+} as const
+
+export type UsageEntryScalarFieldEnum = (typeof UsageEntryScalarFieldEnum)[keyof typeof UsageEntryScalarFieldEnum]
+
+
 export const MessageScalarFieldEnum = {
   id: 'id',
   projectId: 'projectId',
@@ -151,6 +172,13 @@ export const BuildJobScalarFieldEnum = {
   number: 'number',
   projectId: 'projectId',
   briefVersion: 'briefVersion',
+  kind: 'kind',
+  prompt: 'prompt',
+  approvedAt: 'approvedAt',
+  ref: 'ref',
+  reply: 'reply',
+  needsSpec: 'needsSpec',
+  unchanged: 'unchanged',
   billing: 'billing',
   status: 'status',
   phase: 'phase',
@@ -271,6 +299,17 @@ export const ProjectOrderByRelevanceFieldEnum = {
 export type ProjectOrderByRelevanceFieldEnum = (typeof ProjectOrderByRelevanceFieldEnum)[keyof typeof ProjectOrderByRelevanceFieldEnum]
 
 
+export const UsageEntryOrderByRelevanceFieldEnum = {
+  id: 'id',
+  projectId: 'projectId',
+  jobId: 'jobId',
+  label: 'label',
+  model: 'model'
+} as const
+
+export type UsageEntryOrderByRelevanceFieldEnum = (typeof UsageEntryOrderByRelevanceFieldEnum)[keyof typeof UsageEntryOrderByRelevanceFieldEnum]
+
+
 export const JsonNullValueFilter = {
   DbNull: DbNull,
   JsonNull: JsonNull,
@@ -309,6 +348,10 @@ export type BriefOrderByRelevanceFieldEnum = (typeof BriefOrderByRelevanceFieldE
 export const BuildJobOrderByRelevanceFieldEnum = {
   id: 'id',
   projectId: 'projectId',
+  prompt: 'prompt',
+  ref: 'ref',
+  reply: 'reply',
+  needsSpec: 'needsSpec',
   billing: 'billing',
   phase: 'phase',
   sessionId: 'sessionId',

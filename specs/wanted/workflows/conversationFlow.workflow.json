@@ -1,0 +1,64 @@
+{"kind": "stateMachine", "name": "conversationFlow", "label": "Conversation", "subject": "Conversation", "initial": "REQUESTED", "states": ["REQUESTED", "ACTIVE", "CLOSED", "EXPIRED"], "final": ["CLOSED", "EXPIRED"], "transitions": [
+  {"action": "accept", "label": "Accept chat", "from": "REQUESTED", "to": "ACTIVE", "roles": "AGENT", "effects": [
+    {"set": {"respondedAt": "$now"}},
+    {"notify": {"to": "$row.client.user", "title": "Your chat request was accepted", "body": "{topic}", "link": "chat"}}
+  ]},
+  {
+    "action": "decline",
+    "label": "Decline",
+    "from": "REQUESTED",
+    "to": "CLOSED",
+    "roles": "AGENT|ADMIN",
+    "pre": {"requireNote": "Tell the student why you are declining"},
+    "effects": [
+      {"set": {"respondedAt": "$now", "declineReason": "$note"}},
+      {"notify": {
+        "to": "$row.client.user",
+        "title": "Your chat request was declined",
+        "body": "{$note}",
+        "link": "chat"
+      }}
+    ],
+    "ui": {"danger": true}
+  },
+  {"action": "close", "label": "Close chat", "from": "ACTIVE", "to": "CLOSED", "roles": "AGENT|ADMIN", "ui": {"confirm": "Close this chat?"}},
+  {
+    "action": "remind",
+    "label": "Remind agent",
+    "from": "REQUESTED",
+    "to": "REQUESTED",
+    "roles": "system",
+    "effects": [
+      {"set": {"reminderSentAt": "$now"}},
+      {"notify": {
+        "to": "$row.agent.user",
+        "title": "A chat request has waited 24 hours",
+        "body": "{topic}",
+        "link": "chat"
+      }}
+    ],
+    "timeout": {"after": "PT24H", "since": "startedAt", "where": {"reminderSentAt": {"isNull": true}}}
+  },
+  {
+    "action": "expire",
+    "label": "Expire request",
+    "from": "REQUESTED",
+    "to": "EXPIRED",
+    "roles": "system|ADMIN",
+    "effects": [
+      {"notify": {
+        "to": "$row.client.user",
+        "title": "Your chat request expired. You can request another agent.",
+        "body": "{topic}",
+        "link": "agentDirectory"
+      }},
+      {"notify": {
+        "to": {"roles": ["ADMIN"]},
+        "title": "A chat request expired",
+        "body": "{topic}",
+        "link": "conversationList"
+      }}
+    ],
+    "timeout": {"after": "PT48H", "since": "startedAt"}
+  }
+]}

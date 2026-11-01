@@ -1,9 +1,12 @@
+'use client';
+
 /**
  * Read views of each Brief section: prose, hairline tables and small diagrams, never form chrome.
  */
 import { ArrowRight, Check } from 'lucide-react';
-import { RULE_KINDS, type Brief, type BriefField, type BriefLifecycle } from 'studio-shared';
+import { RULE_KINDS, type Brief, type BriefField, type BriefLifecycle, type DesignTokens } from 'studio-shared';
 import { cn } from '@/lib/utils';
+import { Facts, LookView, Swatch } from '../look/look-view';
 import { Eyebrow } from '../primitives';
 import { Table } from './section';
 
@@ -27,6 +30,10 @@ export function OverviewView({ b }: { b: Brief }) {
       <dl className="border-y border-border">
         <Def term="Name">{b.app.name}</Def>
         <Def term="Audience">{b.app.audience}</Def>
+        <Def term="Industry">{b.context.industry}</Def>
+        <Def term="Scale">{b.context.scale}</Def>
+        <Def term="Today">{b.context.today}</Def>
+        <Def term="Goals">{b.context.goals}</Def>
         <Def term="Locale" mono>{b.app.locale}</Def>
         <Def term="Currency" mono>{b.app.currency}</Def>
         <Def term="Timezone" mono>{b.app.timezone}</Def>
@@ -196,21 +203,43 @@ export function ReportsView({ b }: { b: Brief }) {
   );
 }
 
-function Swatch({ name, hex }: { name: string; hex: string }) {
+/** Before the Spec stage: what Studio will design, never empty boxes. */
+function PendingLook() {
   return (
-    <div className="min-w-0 flex-1">
-      <div className="h-20 rounded-md border border-border" style={{ background: hex || 'transparent' }} aria-hidden />
-      <div className="mt-2 text-sm">{name}</div>
-      <div className="studio-num text-[0.6875rem] uppercase text-muted-foreground">{hex || '—'}</div>
+    <div className="space-y-6">
+      <div className="grid grid-cols-3 gap-3">
+        {['Canvas', 'Ink', 'Accent'].map((name, i) => (
+          <div key={name} className="min-w-0">
+            <div className="relative h-20 overflow-hidden rounded-md border border-dashed border-border-strong bg-muted/40" aria-hidden>
+              <div className="build-shimmer absolute inset-0" style={{ animationDelay: `${i * 400}ms` }} />
+            </div>
+            <div className="mt-2 text-sm">{name}</div>
+            <div className="text-[0.6875rem] text-muted-foreground">Chosen with the spec</div>
+          </div>
+        ))}
+      </div>
+      <div className="grid gap-6 border-y border-border py-6 sm:grid-cols-2">
+        <div>
+          <Eyebrow>Headings · chosen with the spec</Eyebrow>
+          <p className="studio-display mt-2 text-[2.25rem] leading-none text-muted-foreground">Aa Bb Qq</p>
+        </div>
+        <div>
+          <Eyebrow>Body · chosen with the spec</Eyebrow>
+          <p className="mt-2 text-[2.25rem] leading-none tracking-tight text-muted-foreground">Aa Bb Qq</p>
+        </div>
+      </div>
+      <p className="max-w-[60ch] text-[0.9375rem] leading-relaxed text-muted-foreground">
+        Studio designs an original look in the Spec stage, beside the data model — colours, type and shape, never a template — and you review it there before anything is built. Have something in mind? Use Edit.
+      </p>
     </div>
   );
 }
 
-export function DesignView({ b }: { b: Brief }) {
+/** The look the person described, before it is built. */
+function PersonLook({ b }: { b: Brief }) {
   const d = b.design;
   return (
     <div className="space-y-8">
-      {d.direction && <p className="studio-display max-w-[48ch] text-[1.25rem] leading-[1.4] text-pretty">{d.direction}</p>}
       <div className="flex gap-3">
         <Swatch name="Canvas" hex={d.palette.canvas} />
         <Swatch name="Ink" hex={d.palette.ink} />
@@ -218,22 +247,37 @@ export function DesignView({ b }: { b: Brief }) {
       </div>
       <div className="grid gap-6 border-y border-border py-6 sm:grid-cols-2">
         <div>
-          <Eyebrow>Headings · {d.typeface.heading || 'not chosen'}</Eyebrow>
+          <Eyebrow>Headings · {d.typeface.heading || 'Studio picks'}</Eyebrow>
           <p className="studio-display mt-2 text-[2.25rem] leading-none">Aa Bb Qq</p>
           <p className="studio-display mt-2 text-[1.125rem] text-muted-foreground">{b.app.name || 'The app'}, set in the heading face</p>
         </div>
         <div>
-          <Eyebrow>Body · {d.typeface.body || 'not chosen'}</Eyebrow>
+          <Eyebrow>Body · {d.typeface.body || 'Studio picks'}</Eyebrow>
           <p className="mt-2 text-[2.25rem] leading-none tracking-tight">Aa Bb Qq</p>
           <p className="mt-2 text-[0.9375rem] leading-relaxed text-muted-foreground">Tables, forms and long reading text use the body face.</p>
         </div>
       </div>
-      <dl className="flex flex-wrap gap-x-10 gap-y-3 text-sm">
-        {[['Density', d.density], ['Corners', d.corners], ['Dark mode', d.darkMode ? 'yes' : 'no']].map(([k, v]) => (
-          <div key={k} className="flex items-baseline gap-2"><dt className="studio-eyebrow">{k}</dt><dd>{v}</dd></div>
-        ))}
-      </dl>
+      <Facts items={[['Density', d.density], ['Corners', d.corners], ['Dark mode', d.darkMode ? 'yes' : 'no']]} />
       <p className="text-meta text-faint">Font names are what the generated app will use; here they’re shown in Studio’s own faces.</p>
+    </div>
+  );
+}
+
+/** `look`: the app's look as built now (from its manifest), once there is one. */
+export function DesignView({ b, look }: { b: Brief; look?: DesignTokens | null }) {
+  const d = b.design;
+  return (
+    <div className="space-y-8">
+      {d.direction && <p className="studio-display max-w-[48ch] text-[1.25rem] leading-[1.4] text-pretty">{d.direction}</p>}
+      {look ? (
+        <LookView
+          look={look}
+          appName={b.app.name}
+          caption={d.fromPerson ? 'Your look, as Studio designed it' : 'Designed by Studio in the Spec stage'}
+          note="Approved with the spec: every page of the app is built in it. Try another look on the Spec page, or describe the look you want with Edit."
+          fallback={{ density: d.density, corners: d.corners }}
+        />
+      ) : d.fromPerson ? <PersonLook b={b} /> : <PendingLook />}
     </div>
   );
 }

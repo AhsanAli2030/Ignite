@@ -1,0 +1,18 @@
+{"kind": "stateMachine", "name": "employeeFlow", "label": "Employee", "subject": "Employee", "initial": "ACTIVE", "states": ["ACTIVE", "LEFT"], "final": ["LEFT"], "transitions": [
+  {
+    "action": "markLeft",
+    "label": "Mark as left",
+    "from": ["ACTIVE"],
+    "to": "LEFT",
+    "roles": "HR|ADMIN",
+    "pre": {"requireNote": "Why is this person leaving?", "notExists": [
+      {
+        "entity": "Task",
+        "where": {"assignee": "$row.id", "state": ["TODO", "IN_PROGRESS", "BLOCKED", "IN_REVIEW"]},
+        "message": "This employee still has open tasks. A team lead must reassign them first."
+      }
+    ]},
+    "effects": [{"set": {"leftDate": "$now", "leftNote": "$note"}}],
+    "ui": {"confirm": "Mark this employee as left?", "danger": true}
+  }
+]}

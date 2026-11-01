@@ -3,12 +3,13 @@ import { EventEmitter } from 'node:events';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
-import { Prisma, type BuildJob } from '../../prisma/client';
+import { Prisma, type BuildJob, type JobKind } from '../../prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { GEN, SPECS, claudeAuth } from '../paths';
 import { listening } from '../proc';
 import { ProjectsService } from '../projects.service';
-import { APPROVE_AT, coverage, isBlocked, lint, type JobEvent, type StoredJobEvent } from '../shared';
+import { APPROVE_AT, LOOK_REQUEST, coverage, isBlocked, lint, type JobEvent, type StoredJobEvent } from '../shared';
+import { UsageService } from '../usage.service';
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
 const PORTS = { from: 5100, to: 5998 };
@@ -24,7 +25,7 @@ export class JobsService {
   private seqs = new Map<string, number>();
   private chains = new Map<string, Promise<unknown>>();
 
-  constructor(private readonly prisma: PrismaService, private readonly projects: ProjectsService) {
+  constructor(private readonly prisma: PrismaService, private readonly projects: ProjectsService, private readonly usage: UsageService) {
     this.bus.setMaxListeners(200);
   }
 
@@ -52,6 +53,7 @@ export class JobsService {
     if (event.type === 'phase') job.phase = event.phase;
     if (event.type === 'usage') { job.turns = event.turns; job.costUsd = event.costUsd; }
     if (event.type === 'error') job.error = event.message;
+    if (event.type === 'reply') { job.reply = event.text; job.needsSpec = event.needsSpec ?? null; job.unchanged = event.unchanged ?? false; }
     if (Object.keys(job).length) await this.prisma.buildJob.update({ where: { id: jobId }, data: job });
     const stored = { ...event, seq, at: at.toISOString() } as StoredJobEvent;
     this.bus.emit(jobId, stored);
@@ -69,6 +71,7 @@ export class JobsService {
     const passed = j.status === 'PASSED';
     return {
       id: j.id, number: j.number, projectSlug: slug, briefVersion: j.briefVersion, status: j.status, phase: j.phase,
+      kind: j.kind, prompt: j.prompt, approvedAt: iso(j.approvedAt), ref: j.ref, reply: j.reply, needsSpec: j.needsSpec, unchanged: j.unchanged,
       costUsd: Number(j.costUsd), turns: j.turns, billing: j.billing === 'subscription' ? 'subscription' : 'api-key',
       webPort: passed ? j.webPort : null, apiPort: passed ? j.apiPort : null,
       error: j.error, startedAt: iso(j.startedAt), endedAt: iso(j.endedAt), createdAt: j.createdAt.toISOString(),
@@ -108,10 +111,20 @@ export class JobsService {
     throw new BadRequestException('No free ports left for a preview (5100–5998)');
   }
 
-  private async queue(projectId: string, briefVersion: number) {
+  private async queue(projectId: string, briefVersion: number, kind: JobKind = 'BUILD', prompt?: string | null, ref?: string | null) {
     const ports = await this.ports(projectId);
     const last = await this.prisma.buildJob.findFirst({ where: { projectId }, orderBy: { number: 'desc' }, select: { number: true } });
-    return this.prisma.buildJob.create({ data: { billing: claudeAuth(), projectId, number: (last?.number ?? 0) + 1, briefVersion, ...ports } });
+    return this.prisma.buildJob.create({ data: { billing: claudeAuth(), projectId, number: (last?.number ?? 0) + 1, briefVersion, kind, prompt: prompt ?? null, ref: ref ?? null, ...ports } });
+  }
+
+  private async assertIdle(projectId: string) {
+    const busy = await this.prisma.buildJob.findFirst({ where: { projectId, status: { in: ['QUEUED', 'RUNNING'] } } });
+    if (busy) throw new BadRequestException(`${busy.kind === 'SPEC' ? 'The spec' : `Build #${busy.number}`} is still running`);
+  }
+
+  /** The latest Spec job, which the Spec page shows and the person approves. */
+  latestSpec(projectId: string) {
+    return this.prisma.buildJob.findFirst({ where: { projectId, kind: 'SPEC' }, orderBy: { number: 'desc' } });
   }
 
   async approve(user: AuthUser, slug: string) {
@@ -121,26 +134,90 @@ export class JobsService {
     const data = this.projects.briefData(cur);
     if (isBlocked(lint(data))) throw new BadRequestException('Resolve the blocking items in the brief first');
     if (coverage(data).total < APPROVE_AT) throw new BadRequestException(`The brief needs at least ${APPROVE_AT}% coverage before it can be built`);
-    const busy = await this.prisma.buildJob.findFirst({ where: { projectId: p.id, status: { in: ['QUEUED', 'RUNNING'] } } });
-    if (busy) throw new BadRequestException(`Build #${busy.number} is still running`);
+    await this.assertIdle(p.id);
     const first = !(await this.prisma.buildJob.count({ where: { projectId: p.id } }));
     if (first && (existsSync(path.join(SPECS, slug)) || existsSync(path.join(GEN, slug)))) {
       throw new BadRequestException(`An app called "${slug}" already exists in specs/ or gen-projects/. Rename the project to build it.`);
     }
     const brief = cur.approvedAt ? cur : await this.prisma.brief.update({ where: { id: cur.id }, data: { approvedAt: new Date() } });
-    const job = await this.queue(p.id, brief.version);
+    // An approved brief goes to the Spec stage first: the data model and workflows, for the person to approve.
+    const job = await this.queue(p.id, brief.version, 'SPEC');
     await this.projects.touch(p.id);
     return { brief: this.projects.briefVersionView(brief), job: this.view(job, p.slug) };
   }
 
-  /** A new build of the latest approved brief. */
+  /** A change to the spec in the person's words: a Spec job that edits the spec on disk. */
+  async editSpec(user: AuthUser, slug: string, prompt: string) {
+    const p = await this.projects.find(user, slug);
+    const text = prompt.trim();
+    if (text.length < 4) throw new BadRequestException('Describe the change you want');
+    const brief = await this.prisma.brief.findFirst({ where: { projectId: p.id, approvedAt: { not: null } }, orderBy: { version: 'desc' } });
+    if (!brief) throw new BadRequestException('Approve the brief first');
+    if (!existsSync(path.join(SPECS, p.slug, `${p.slug}.manifest.json`))) throw new BadRequestException('There is no spec to change yet');
+    await this.assertIdle(p.id);
+    const job = await this.queue(p.id, brief.version, 'SPEC', text.slice(0, 4000));
+    await this.projects.touch(p.id);
+    return this.view(job, p.slug);
+  }
+
+  /** "Try another look": a Spec job that designs a new look and leaves the data model as it is. */
+  async tryLook(user: AuthUser, slug: string) {
+    return this.editSpec(user, slug, LOOK_REQUEST);
+  }
+
+  /** Approves the latest spec (it must have passed its checks) and queues the Build from it. */
+  async approveSpec(user: AuthUser, slug: string) {
+    const p = await this.projects.find(user, slug);
+    await this.assertIdle(p.id);
+    const spec = await this.latestSpec(p.id);
+    if (!spec) throw new BadRequestException('There is no spec yet: approve the brief first');
+    if (spec.status !== 'PASSED') throw new BadRequestException('The spec has to pass its checks before it can be approved');
+    const approved = spec.approvedAt ? spec : await this.prisma.buildJob.update({ where: { id: spec.id }, data: { approvedAt: new Date() } });
+    const job = await this.queue(p.id, approved.briefVersion, 'BUILD');
+    await this.projects.touch(p.id);
+    return { spec: this.view(approved, p.slug), job: this.view(job, p.slug) };
+  }
+
+  /* ---------- changes from the Preview ---------- */
+
+  /** The latest passed build: changes apply to the app it made. */
+  private async liveBuild(projectId: string) {
+    const b = await this.prisma.buildJob.findFirst({ where: { projectId, kind: 'BUILD', status: 'PASSED' }, orderBy: { number: 'desc' } });
+    if (!b) throw new BadRequestException('Build the app before asking for changes');
+    return b;
+  }
+
+  /** A change in the person's words, applied to the running app (a CHANGE job). */
+  async requestChange(user: AuthUser, slug: string, prompt: string) {
+    const p = await this.projects.find(user, slug);
+    const text = prompt.trim();
+    if (text.length < 3) throw new BadRequestException('Describe the change you want');
+    const build = await this.liveBuild(p.id);
+    await this.assertIdle(p.id);
+    const job = await this.queue(p.id, build.briefVersion, 'CHANGE', text.slice(0, 4000));
+    await this.projects.touch(p.id);
+    return this.view(job, p.slug);
+  }
+
+  /** Puts the app back as it was before a change (a CHANGE job that restores, without AI). */
+  async undoChange(user: AuthUser, slug: string, id: string) {
+    const p = await this.projects.find(user, slug);
+    const change = await this.prisma.buildJob.findFirst({ where: { id, projectId: p.id, kind: 'CHANGE', status: 'PASSED' } });
+    if (!change) throw new NotFoundException('No such change');
+    const build = await this.liveBuild(p.id);
+    await this.assertIdle(p.id);
+    const job = await this.queue(p.id, build.briefVersion, 'CHANGE', `Undo: ${change.prompt ?? 'the change'}`.slice(0, 4000), change.id);
+    await this.projects.touch(p.id);
+    return this.view(job, p.slug);
+  }
+
+  /** Runs a job again: a Spec job as itself (the same change, if it was one), a Build from the latest approved brief. */
   async retry(user: AuthUser, id: string) {
     const j = await this.find(user, id);
-    const busy = await this.prisma.buildJob.findFirst({ where: { projectId: j.projectId, status: { in: ['QUEUED', 'RUNNING'] } } });
-    if (busy) throw new BadRequestException(`Build #${busy.number} is still running`);
+    await this.assertIdle(j.projectId);
     const brief = await this.prisma.brief.findFirst({ where: { projectId: j.projectId, approvedAt: { not: null } }, orderBy: { version: 'desc' } });
     if (!brief) throw new BadRequestException('Approve the brief before building');
-    const job = await this.queue(j.projectId, brief.version);
+    const job = await this.queue(j.projectId, brief.version, j.kind, j.prompt, j.ref);
     await this.projects.touch(j.projectId);
     return this.view(job, j.project.slug);
   }
@@ -148,5 +225,7 @@ export class JobsService {
   /** Ends a job that never started. Running jobs are cancelled through the worker. */
   async finish(jobId: string, status: 'PASSED' | 'FAILED' | 'CANCELLED', error?: string) {
     await this.prisma.buildJob.update({ where: { id: jobId }, data: { status, endedAt: new Date(), ...(error ? { error } : {}) } });
+    // a run stopped before it reported its tokens still counts, with the cost it recorded
+    await this.usage.settle(jobId);
   }
 }

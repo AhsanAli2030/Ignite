@@ -43,6 +43,9 @@ export interface WriteOutputsOptions {
   /** The caller vouches that an unstamped file at an emitted path may be replaced without
    *  `force` (app mode: an untouched copy of a base-project file the generator now emits). */
   adopt?: (path: string) => boolean;
+  /** Skip the removal pass: the emit set is only part of the whole (app:data writes the data part of an
+   *  app that may already have its pages). */
+  partial?: boolean;
 }
 
 /** One folder the removal scan covers. */
@@ -229,6 +232,7 @@ export function writeOutputs(files: EmitFile[], opts: WriteOutputsOptions): Writ
   // exist; anything [gen]-stamped for this owner that it no longer contains
   // is a corpse from an earlier def/JSON and gets deleted. [owned] files have
   // no banner and other owners' files a different one, so neither can ever match.
+  if (opts.partial) return result;
   const emitted = new Set(files.map((f) => f.path));
   const seen = new Set<string>();
   for (const r of owner.roots) for (const { rel, abs, nsRoot } of scanDir(opts.root, r)) {

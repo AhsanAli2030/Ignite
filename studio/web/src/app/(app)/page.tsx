@@ -3,11 +3,11 @@
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, CornerDownLeft } from 'lucide-react';
+import { ArrowRight, CornerDownLeft, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppThumb } from '@/components/studio/app-thumb';
-import { Display, EmptyNote, Eyebrow, Ghost, Kbd, Meter, StatusMark, ago } from '@/components/studio/primitives';
-import { useCreateProject, useProjects } from '@/lib/studio/api';
+import { Display, Dots, EmptyNote, Eyebrow, Ghost, Kbd, Meter, StatusMark, ago, money } from '@/components/studio/primitives';
+import { apiUrl, useCreateProject, useProjects } from '@/lib/studio/api';
 import { useAuthStore } from '@/lib/stores';
 import type { Project } from '@/lib/mock/studio/schemas';
 import { cn } from '@/lib/utils';
@@ -18,71 +18,153 @@ const STARTERS = [
   'Purchase requests and approvals for a 200-person company',
 ];
 
+/** How deep the interview goes; the person picks one, and the Interviewer keeps to it. */
+const DEPTHS = [
+  { key: 'quick', label: 'Quick', count: '~5 questions', blurb: 'The essentials. Studio decides the rest; you refine the brief after.' },
+  { key: 'standard', label: 'Standard', count: '~10 questions', blurb: 'The main workflows, rules and alerts. Right for most tools.' },
+  { key: 'thorough', label: 'Thorough', count: '15–20 questions', blurb: 'Edge cases, exceptions and money. For regulated or complex work.' },
+] as const;
+type Depth = (typeof DEPTHS)[number]['key'];
+
 const FILTERS = [
   { key: 'all', label: 'All', test: (p: Project) => p.status !== 'ARCHIVED' },
-  { key: 'progress', label: 'In progress', test: (p: Project) => ['DRAFTING', 'READY', 'BUILDING', 'FAILED'].includes(p.status) },
+  { key: 'progress', label: 'In progress', test: (p: Project) => ['DRAFTING', 'READY', 'SPECCING', 'SPEC_READY', 'SPEC_FAILED', 'BUILDING', 'FAILED'].includes(p.status) },
   { key: 'live', label: 'Live', test: (p: Project) => p.status === 'LIVE' },
+  { key: 'stopped', label: 'Stopped', test: (p: Project) => p.status === 'STOPPED' },
   { key: 'archived', label: 'Archived', test: (p: Project) => p.status === 'ARCHIVED' },
 ] as const;
+
+/** The textarea grows with its text up to this height, then scrolls (never before: its scrollbar would sit under Begin). */
+const COMPOSER_MAX = 192;
 
 function Composer() {
   const params = useSearchParams();
   const router = useRouter();
   const create = useCreateProject();
   const [line, setLine] = useState('');
+  const [depth, setDepth] = useState<Depth>('standard');
+  // Stays true from the click until the interview page replaces this one, so the wait never flickers.
+  const [starting, setStarting] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => { if (params.get('new')) ref.current?.focus(); }, [params]);
 
+  const fit = (el: HTMLTextAreaElement) => {
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, COMPOSER_MAX)}px`;
+    el.style.overflowY = el.scrollHeight > COMPOSER_MAX ? 'auto' : 'hidden';
+  };
+
   const start = async (text = line) => {
-    if (text.trim().length < 8 || create.isPending) return;
+    if (text.trim().length < 8 || starting) return;
+    setStarting(true);
     try {
-      const p = await create.mutateAsync(text.trim());
+      const p = await create.mutateAsync({ line: text.trim(), depth });
       router.push(`/p/${p.slug}`);
     } catch (e) {
+      setStarting(false);
       toast.error(e instanceof Error ? e.message : 'Could not start the project');
     }
   };
 
   return (
-    <div className="w-full">
+    <div className="w-full" aria-busy={starting}>
       <label htmlFor="new-line" className="sr-only">Describe the software you want to build</label>
-      <div className="group relative border-b border-border-strong pb-2 transition-colors focus-within:border-foreground">
+      <div className={cn('group relative border-b pb-2 transition-colors focus-within:border-foreground', starting ? 'border-border' : 'border-border-strong')}>
         <textarea
           id="new-line"
           ref={ref}
           rows={1}
           value={line}
-          onChange={(e) => { setLine(e.target.value); e.target.style.height = 'auto'; e.target.style.height = `${e.target.scrollHeight}px`; }}
+          readOnly={starting}
+          onChange={(e) => { setLine(e.target.value); fit(e.target); }}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); start(); } }}
-          placeholder="A booking tool for a chain of physio clinics, with deposits online…"
-          className="studio-display block max-h-48 w-full resize-none bg-transparent pr-28 text-[1.5rem] leading-snug placeholder:text-faint/80 focus:outline-none sm:text-[1.75rem]"
+          placeholder="A booking tool for a chain of physio clinics…"
+          className={cn('studio-display block w-full resize-none overflow-y-hidden bg-transparent pr-32 text-[1.5rem] leading-snug transition-opacity placeholder:text-faint/80 focus:outline-none sm:text-[1.75rem]', starting && 'opacity-60')}
         />
         <button
           type="button"
           onClick={() => start()}
-          disabled={line.trim().length < 8 || create.isPending}
-          className="absolute right-0 bottom-3 inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3.5 text-sm text-primary-foreground transition-[opacity,background-color] hover:bg-primary-bright disabled:pointer-events-none disabled:opacity-30"
+          disabled={line.trim().length < 8 || starting}
+          className={cn(
+            'absolute right-0 bottom-3 inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3.5 text-sm text-primary-foreground transition-[opacity,background-color] hover:bg-primary-bright disabled:pointer-events-none',
+            starting ? 'disabled:opacity-100' : 'disabled:opacity-30',
+          )}
         >
-          {create.isPending ? 'Starting…' : 'Begin'} <ArrowRight className="size-3.5" />
+          {starting ? <><Loader2 className="size-3.5 motion-safe:animate-spin" /> Starting</> : <>Begin <ArrowRight className="size-3.5" /></>}
         </button>
+        {starting && <div className="studio-sweep absolute inset-x-0 -bottom-px h-px" aria-hidden />}
       </div>
-      <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-meta text-muted-foreground">
-        <span className="inline-flex items-center gap-1.5"><Kbd>Enter</Kbd> to begin the interview</span>
-        <span className="hidden text-border-strong sm:inline">·</span>
-        <span>Or start from</span>
-        {STARTERS.map((s) => (
-          <button key={s} type="button" onClick={() => { setLine(s); start(s); }} className="text-foreground/80 underline decoration-border-strong underline-offset-4 transition-colors hover:text-foreground hover:decoration-foreground">
-            {s.replace(/^(An?|The) /, '').replace(/ for .*$/, '').toLowerCase()}
-          </button>
-        ))}
+      <div role="radiogroup" aria-label="Interview depth" className="mt-5 grid gap-2.5 sm:grid-cols-3">
+        {DEPTHS.map((d) => {
+          const on = depth === d.key;
+          return (
+            <button
+              key={d.key}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              disabled={starting}
+              onClick={() => setDepth(d.key)}
+              className={cn(
+                'group/depth rounded-lg border px-3.5 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none',
+                on ? 'border-foreground/70 bg-card-raised' : 'border-border bg-card hover:border-border-strong',
+                starting && !on && 'opacity-40',
+              )}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-2 text-[0.9375rem] text-foreground">
+                  <span className={cn('grid size-3.5 place-items-center rounded-full border', on ? 'border-primary' : 'border-border-strong')} aria-hidden>
+                    {on && <span className="size-1.5 rounded-full bg-primary" />}
+                  </span>
+                  {d.label}
+                </span>
+                <span className="studio-num text-[0.6875rem] text-faint">{d.count}</span>
+              </div>
+              <p className="mt-1.5 text-meta leading-snug text-muted-foreground">{d.blurb}</p>
+            </button>
+          );
+        })}
       </div>
+      {starting ? (
+        <p className="studio-rise mt-4 flex items-center gap-2.5 text-meta text-muted-foreground" role="status">
+          <Dots className="text-primary" /> Setting up the project and opening the interview…
+        </p>
+      ) : (
+        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-meta text-muted-foreground">
+          <span className="inline-flex items-center gap-1.5"><Kbd>Enter</Kbd> to begin the interview</span>
+          <span className="hidden text-border-strong sm:inline">·</span>
+          <span>Or start from</span>
+          {STARTERS.map((s) => (
+            <button key={s} type="button" onClick={() => { setLine(s); start(s); }} className="text-foreground/80 underline decoration-border-strong underline-offset-4 transition-colors hover:text-foreground hover:decoration-foreground">
+              {s.replace(/^(An?|The) /, '').replace(/ for .*$/, '').toLowerCase()}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
+/** The app's real first page when Studio has a screenshot; the drawn sketch until then (or if it won't load). */
+function ProjectThumb({ p, i }: { p: Project; i: number }) {
+  const [broken, setBroken] = useState(false);
+  if (p.thumb && !broken) {
+    return (
+      <div className="aspect-[16/10] overflow-hidden rounded-md border border-border bg-card-raised">
+        {/* eslint-disable-next-line @next/next/no-img-element -- a session-cookie image from the API, not a static asset */}
+        <img src={apiUrl(p.thumb)} alt={`The first page of ${p.name}`} loading="lazy" onError={() => setBroken(true)} className="size-full object-cover object-top" />
+      </div>
+    );
+  }
+  return <AppThumb accent={p.accent} page={['dashboard', 'list', 'board', 'calendar', 'record', 'form'][i % 6]} />;
+}
+
 function ProjectRow({ p, i }: { p: Project; i: number }) {
-  const href = p.status === 'LIVE' ? `/p/${p.slug}/preview` : p.status === 'BUILDING' || p.status === 'FAILED' ? `/p/${p.slug}/build` : `/p/${p.slug}`;
+  const href = p.status === 'LIVE' || p.status === 'STOPPED' ? `/p/${p.slug}/preview`
+    : p.status === 'BUILDING' || p.status === 'FAILED' ? `/p/${p.slug}/build`
+    : ['READY', 'SPECCING', 'SPEC_READY', 'SPEC_FAILED'].includes(p.status) ? `/p/${p.slug}/spec`
+    : `/p/${p.slug}`;
   return (
     <li className="studio-rise" style={{ animationDelay: `${Math.min(i, 8) * 40}ms` }}>
       <Link href={href} className="group grid grid-cols-[1fr_auto] items-center gap-x-6 gap-y-3 border-t border-border py-6 transition-colors focus-visible:outline-none sm:grid-cols-[minmax(0,1fr)_9rem_8rem_8.5rem]">
@@ -93,7 +175,10 @@ function ProjectRow({ p, i }: { p: Project; i: number }) {
           </div>
           {p.oneLiner && <p className="mt-1.5 line-clamp-2 pl-[1.375rem] text-[0.9375rem] leading-relaxed text-muted-foreground">{p.oneLiner}</p>}
         </div>
-        <div className="hidden sm:block"><StatusMark status={p.status} /></div>
+        <div className="hidden sm:block">
+          <StatusMark status={p.status} />
+          {p.status === 'STOPPED' && <div className="mt-1 pl-3.5 text-[0.75rem] text-faint">Open to start it</div>}
+        </div>
         <div className="hidden text-meta sm:block">
           {p.status === 'DRAFTING' ? (
             <div className="w-28"><div className="mb-1.5 flex justify-between text-muted-foreground"><span>Brief</span><span className="studio-num text-foreground">{p.coverage}%</span></div><Meter value={p.coverage} /></div>
@@ -102,10 +187,11 @@ function ProjectRow({ p, i }: { p: Project; i: number }) {
           ) : (
             <span className="text-muted-foreground">Not built yet</span>
           )}
+          {!!p.costUsd && <div className="mt-1 text-[0.75rem] text-faint"><span className="studio-num">{money(p.costUsd)}</span> spent</div>}
         </div>
         <div className="row-span-2 w-24 justify-self-end sm:row-span-1 sm:w-[8.5rem]">
-          <div className={cn('overflow-hidden rounded-md transition-[transform,opacity] duration-200 ease-quiet group-hover:-translate-y-0.5', p.status === 'LIVE' ? 'opacity-100' : 'opacity-45 grayscale-[0.4]')}>
-            <AppThumb accent={p.accent} page={['dashboard', 'list', 'board', 'calendar', 'record', 'form'][i % 6]} />
+          <div className={cn('overflow-hidden rounded-md transition-[transform,opacity,filter] duration-200 ease-quiet group-hover:-translate-y-0.5', p.status === 'LIVE' ? 'opacity-100' : p.status === 'STOPPED' ? 'opacity-70 grayscale group-hover:opacity-100 group-hover:grayscale-0' : 'opacity-45 grayscale-[0.4]')}>
+            <ProjectThumb p={p} i={i} />
           </div>
         </div>
         <div className="flex items-center gap-3 text-meta sm:hidden"><StatusMark status={p.status} /><span className="text-faint">{ago(p.updatedAt)}</span></div>
@@ -137,7 +223,7 @@ function ProjectIndex() {
       ) : error ? (
         <EmptyNote title="Projects couldn’t be loaded.">Check that the Studio API is running, then reload the page.</EmptyNote>
       ) : shown.length === 0 ? (
-        <EmptyNote title={filter === 'archived' ? 'Nothing archived.' : filter === 'live' ? 'Nothing is live yet.' : 'No projects yet.'}>
+        <EmptyNote title={filter === 'archived' ? 'Nothing archived.' : filter === 'live' ? 'Nothing is running right now.' : filter === 'stopped' ? 'Nothing is stopped.' : 'No projects yet.'}>
           {filter === 'all' ? 'Describe what you want to build above. Studio will interview you, write the brief and build the app.' : 'Projects appear here as they reach this stage.'}
         </EmptyNote>
       ) : (
@@ -173,7 +259,7 @@ export default function ProjectsPage() {
               </li>
             ))}
           </ol>
-          <p className="mt-6 flex items-center gap-1.5 text-meta text-faint"><CornerDownLeft className="size-3" /> Usually 10–15 questions, then about 20 minutes to build.</p>
+          <p className="mt-6 flex items-center gap-1.5 text-meta text-faint"><CornerDownLeft className="size-3" /> About 5, 10 or 20 questions depending on the depth you pick, then about 20 minutes to build.</p>
         </aside>
       </div>
       <ProjectIndex />

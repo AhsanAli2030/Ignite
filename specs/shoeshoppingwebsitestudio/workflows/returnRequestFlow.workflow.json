@@ -1,0 +1,44 @@
+{"kind": "stateMachine", "name": "returnRequestFlow", "label": "Returns", "subject": "ReturnRequest", "initial": "REQUESTED", "states": ["REQUESTED", "APPROVED", "RECEIVED", "REFUNDED", "REJECTED"], "final": ["REFUNDED", "REJECTED"], "transitions": [
+  {"action": "approveReturn", "label": "Approve return", "from": "REQUESTED", "to": "APPROVED", "roles": "OWNER", "effects": [
+    {"find": "Order", "id": "$row.order", "as": "o"},
+    {"notify": {
+      "to": "$o.customer.user",
+      "title": "Your return is approved",
+      "body": "Please post the parcel back to us."
+    }}
+  ]},
+  {"action": "rejectReturn", "label": "Reject return", "from": "REQUESTED", "to": "REJECTED", "roles": "OWNER", "pre": {"requireNote": "Why is the return rejected?"}, "effects": [
+    {"set": {"decisionNote": "$note", "completedAt": "$now"}},
+    {"find": "Order", "id": "$row.order", "as": "o"},
+    {"notify": {"to": "$o.customer.user", "title": "Your return was rejected", "body": "{$note}"}}
+  ]},
+  {"action": "receiveReturn", "label": "Mark parcel received", "from": "APPROVED", "to": "RECEIVED", "roles": "FULFILMENT|OWNER"},
+  {"action": "completeReturn", "label": "Refund or send exchange", "from": "RECEIVED", "to": "REFUNDED", "roles": "OWNER", "input": {"postage": {"type": "money", "min": 0, "label": "Return postage to deduct (for fit / changed mind)", "default": 0}}, "effects": [
+    {"find": "Order", "id": "$row.order", "as": "o"},
+    {"set": {
+      "completedAt": "$now",
+      "postageCents": {"if": {"$row.reason": ["DOESN_T_FIT", "CHANGED_MIND"]}, "then": "$input.postage", "else": 0},
+      "refundAmount": {
+        "if": {"$row.resolution": "REFUND"},
+        "then": {"max": [
+          0,
+          {"sub": [
+            "$o.total",
+            {"if": {"$row.reason": ["DOESN_T_FIT", "CHANGED_MIND"]}, "then": "$input.postage", "else": 0}
+          ]}
+        ]},
+        "else": 0
+      }
+    }},
+    {"if": {"all": [{"$row.unworn": true}, {"$row.reason": {"ne": "FAULTY"}}]}, "then": [
+      {"each": "$o.items", "as": "line", "do": [
+        {"adjust": "Variant", "id": "$line.variant", "field": "stock", "by": "$line.quantity", "min": 0}
+      ]}
+    ]},
+    {"notify": {
+      "to": "$o.customer.user",
+      "title": "Your return is complete",
+      "body": "Refund or exchange has been processed."
+    }}
+  ]}
+]}

@@ -4,18 +4,26 @@
  * 2026-10-30-studio-design.md §11 step 3, and studio/builder/README.md.
  *
  *   bun studio/builder/src/builder.ts --job <id> --slug <slug> --brief <file> --web-port <n> --api-port <n>
- *        [--mode build|fix|review] [--resume <sessionId> --feedback <file>] [--max-turns 120] [--max-cost 12] [--dry-run]
+ *        [--mode build|fix|review|change] [--resume <sessionId> --feedback <file>] [--max-turns 120] [--max-cost 12] [--dry-run]
+ *
+ * `change`: a change the person asked for in the Preview (the request in --feedback), applied to the
+ * running app — a fresh Sonnet session that edits the spec and runs app:gen without --seed.
  *
  * cwd must be the CodeCraftStarter root. stdout: NDJSON events (src/events.ts). Exit 0 = gates passed (app:check
  * clean and the last app:create/app:gen succeeded with no spec edit after it), 2 = gave up (limits or stopped
  * without passing), 1 = crash or bad invocation.
  */
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { query, type HookCallback, type Options, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import { briefSchema, type Brief, type GateKey, type PhaseKey } from 'studio-shared';
-import { emit, firstSentence, log, parseCheck, parseSeed, responseText } from './events.ts';
+import { briefSchema, dataFingerprint, spendOf, type Brief, type GateKey, type PhaseKey, type RawEntity, type RawWorkflow, type SpecModel } from 'studio-shared';
+import { drawDesignSeed, seedPrompt, seedSummary, type DesignSeed } from './design-seed.ts';
+import { PageAnnouncer, decodeContent, decodeKey } from './live-pages.ts';
+
+/** Tells the Build page which page is being built, and shows each one as it is finished. */
+let pages: PageAnnouncer | null = null;
+import { emit, firstSentence, log, parseCheck, parseSeed, responseText, type BuilderEvent } from './events.ts';
 import { checkTool, TOOLS, type GuardContext } from './guard.ts';
 import { authProblem, claudeAuth, claudeEnv } from './auth.ts';
 import { referencePack } from './pack.ts';
@@ -24,13 +32,16 @@ import { quality, type Quality } from './quality.ts';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PROMPTS = path.join(HERE, '..', 'prompt');
 const MODEL = 'claude-opus-5-5'; // the user chose Opus 5.5 (high effort) for complete, well-designed apps
+const CHANGE_MODEL = 'claude-sonnet-5-5'; // and Sonnet 5.5 for the Preview's live changes: speed matters there
 // Opus 5.5 list prices (USD per million tokens), for the running estimate before the final result arrives.
 const PRICE = { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 };
 
-type Mode = 'build' | 'fix' | 'review';
+type Mode = 'build' | 'fix' | 'review' | 'change';
 type Args = {
   job: string; slug: string; brief: string; webPort: number; apiPort: number;
   mode: Mode; resume?: string; feedback?: string; maxTurns: number; maxCost: number; dryRun: boolean;
+  /** The Spec stage's data model, workflows and seed were approved: build the rest around them. */
+  frozen: boolean;
 };
 
 function fail(msg: string, code = 1): never {
@@ -47,7 +58,7 @@ function parseArgs(argv: string[]): Args {
   const dryRun = argv.includes('--dry-run');
   const need = (k: string) => get(k) ?? fail(`missing --${k} (see studio/builder/README.md)`);
   const mode = (get('mode') ?? 'build') as Mode;
-  if (!['build', 'fix', 'review'].includes(mode)) fail(`--mode must be build, fix or review (got ${mode})`);
+  if (!['build', 'fix', 'review', 'change'].includes(mode)) fail(`--mode must be build, fix, review or change (got ${mode})`);
   const slug = need('slug');
   if (!/^[a-z][a-z0-9-]{1,40}$/.test(slug)) fail(`--slug must be lowercase letters, digits and dashes (got ${slug})`);
   const a: Args = {
@@ -55,9 +66,10 @@ function parseArgs(argv: string[]): Args {
     webPort: Number(need('web-port')), apiPort: Number(need('api-port')),
     mode, resume: get('resume'), feedback: get('feedback'),
     maxTurns: Number(get('max-turns') ?? 120), maxCost: Number(get('max-cost') ?? 12), dryRun,
+    frozen: argv.includes('--frozen'),
   };
   if (!Number.isInteger(a.webPort) || !Number.isInteger(a.apiPort)) fail('--web-port and --api-port must be integers');
-  if (a.mode !== 'build' && !a.resume && !dryRun) fail(`--mode ${a.mode} resumes a session: pass --resume <sessionId>`);
+  if ((a.mode === 'fix' || a.mode === 'review') && !a.resume && !dryRun) fail(`--mode ${a.mode} resumes a session: pass --resume <sessionId>`);
   if (a.mode !== 'build' && !a.feedback && !dryRun) fail(`--mode ${a.mode} needs --feedback <file>`);
   return a;
 }
@@ -79,6 +91,81 @@ function systemAppend(root: string): string {
   return [...['pipeline.md', 'gotchas.md', 'design.md'].map(prompt), pack.text].join('\n\n---\n\n');
 }
 
+/* ---------- the approved spec (frozen builds) ---------- */
+
+const DATA_KEYS = ['model', 'fields', 'system', 'numbering', 'unique', 'audit', 'expose'];
+const readJson = (p: string): any => {
+  try { return JSON.parse(readFileSync(p, 'utf8')); } catch { return null; }
+};
+
+/** The data part of the spec on disk: what the Spec stage approved, or what the manifest says now. */
+function dataOnDisk(root: string, slug: string): SpecModel {
+  const dir = path.join(root, 'specs', slug);
+  const m = readJson(path.join(dir, `${slug}.manifest.json`));
+  const wf = path.join(dir, 'workflows');
+  const workflows = existsSync(wf) ? readdirSync(wf).filter((f) => f.endsWith('.json')).sort().map((f) => readJson(path.join(wf, f)) as RawWorkflow).filter(Boolean) : [];
+  return { roles: m?.backend?.roles ?? [], entities: m?.backend?.entities ?? [], workflows };
+}
+
+/** The design keys the Spec stage approved with the look: a build writes pages in them, never changes them. */
+const LOOK_KEYS = ['colors', 'typography', 'shape', 'spacing'];
+let approved: { model: SpecModel; fp: string; look?: { theme: unknown; design: Record<string, unknown> } } | null = null;
+/** The look chosen in the Spec stage (and its direction, from specs/<slug>/look.json), when there is one. */
+let specLook: { seed: DesignSeed | null; summary: string } | null = null;
+
+/**
+ * Puts back what the Spec stage approved if the agent changed it: the data model (keeping every presentation
+ * key it added — ui, api, detail…) and the look's theme, colours, fonts, shape and spacing (keeping the named
+ * styles and presets it added). Returns what was restored, or null when nothing had changed.
+ */
+function restoreApproved(root: string, slug: string): string | null {
+  if (!approved) return null;
+  const file = path.join(root, 'specs', slug, `${slug}.manifest.json`);
+  const m = readJson(file);
+  if (!m?.backend) return null;
+  const notes: string[] = [];
+  if (dataFingerprint(dataOnDisk(root, slug)) !== approved.fp) {
+    const current = new Map<string, RawEntity>((m.backend.entities ?? []).map((e: RawEntity) => [e.model, e]));
+    const changed = approved.model.entities
+      .filter((e) => JSON.stringify(DATA_KEYS.map((k) => e[k])) !== JSON.stringify(DATA_KEYS.map((k) => current.get(e.model)?.[k])))
+      .map((e) => e.model);
+    const extra = [...current.keys()].filter((k) => !approved!.model.entities.some((e) => e.model === k));
+    m.backend.roles = approved.model.roles;
+    m.backend.entities = approved.model.entities.map((e) => {
+      const presentation = Object.fromEntries(Object.entries(current.get(e.model) ?? {}).filter(([k]) => !DATA_KEYS.includes(k)));
+      return { ...e, ...presentation };
+    });
+    notes.push([changed.length ? `restored ${changed.join(', ')}` : '', extra.length ? `removed ${extra.join(', ')}` : ''].filter(Boolean).join('; ') || 'restored the roles');
+  }
+  const look = approved.look;
+  if (look && m.frontend) {
+    const fe = m.frontend;
+    const moved = LOOK_KEYS.filter((k) => JSON.stringify(fe.design?.[k]) !== JSON.stringify(look.design[k]));
+    if (JSON.stringify(fe.theme) !== JSON.stringify(look.theme)) moved.push('theme');
+    if (moved.length) {
+      m.frontend = { ...fe, theme: look.theme, design: { ...(fe.design ?? {}), ...look.design } };
+      notes.push(`put back the approved look (${moved.join(', ')})`);
+    }
+  }
+  if (!notes.length) return null;
+  writeFileSync(file, `${JSON.stringify(m, null, 2)}\n`);
+  return notes.join('; ');
+}
+
+let design: DesignSeed | null = null;
+
+/** What a build starts from, for the Build page's first second: the approved data's size and the brief's screens. */
+function planOf(brief: Brief, model: SpecModel | null, people: number): BuilderEvent {
+  const label = (k: string) => brief.roles.find((r) => r.key === k)?.label ?? k;
+  return {
+    type: 'build.plan',
+    tables: model?.entities.length ?? 0,
+    workflows: model?.workflows.length ?? 0,
+    people,
+    screens: brief.screens.map((s) => ({ title: s.title, ...(s.roles.length ? { roles: s.roles.map(label).join(', ') } : {}) })),
+  };
+}
+
 function userPrompt(a: Args, brief: Brief | null): string {
   const rules = [
     `Your app's slug is \`${a.slug}\`. Write only inside \`specs/${a.slug}/\`; the manifest is \`specs/${a.slug}/${a.slug}.manifest.json\` with \`app.name\` = "${a.slug}".`,
@@ -86,6 +173,76 @@ function userPrompt(a: Args, brief: Brief | null): string {
     'Give `frontend.auth.demoAccounts` at least one account per role (label, email, password) that the seed actually creates — the crawl signs in with them.',
     `Run the generator only as \`bun run app:fmt|app:check|app:create|app:gen ${a.slug}\`.`,
   ].map((r) => `- ${r}`).join('\n');
+  if (a.mode === 'change') {
+    const request = readFileSync(a.feedback!, 'utf8').trim();
+    return `The person is looking at their running app (web on :${a.webPort}) and asked for a change:
+
+"${request}"
+
+## Rules
+${rules}
+- The data model is approved and fixed: roles, entities' fields/system/numbering/unique/audit/expose, the workflow files and the seed. Any change to them is put back.
+- **If the request needs a new field, table, workflow state or rule, change nothing.** Reply with exactly one line: \`NEEDS_SPEC: <the data change it needs, in plain words>\` and stop.
+
+## How to make it
+1. Read \`specs/${a.slug}/${a.slug}.manifest.json\` — only what you need for this request.
+2. Change only what they asked for, in \`frontend\` (pages, views, design, menus, text, labels) and, if needed, the entities' \`ui\`/\`api\`/\`detail\` keys. Keep everything else as it is.
+3. \`bun run app:check ${a.slug}\` until it is clean, then \`bun run app:gen ${a.slug}\` (no --seed: the running app keeps its data and reloads by itself).
+4. Finish with a reply to the person: one or two short sentences in plain words — what you changed and where to see it. The preview reloads by itself, so never mention servers, restarts, files, keys or commands, nor what you didn't check.`;
+  }
+  if (a.mode === 'build' && a.frozen) {
+    const dir = path.join(process.cwd(), 'specs', a.slug);
+    const users = (readJson(path.join(dir, 'seed', 'users.json'))?.users ?? []) as { email: string; password: string; role: string; firstName: string; lastName: string }[];
+    const demo = users.filter((u, i) => users.findIndex((x) => x.role === u.role) === i).map((u) => `- ${u.role}: ${u.firstName} ${u.lastName} — ${u.email} / ${u.password}`).join('\n');
+    // the approved workflows and demo data come with the prompt, so the build starts writing instead of reading
+    const { workflows } = dataOnDisk(process.cwd(), a.slug);
+    const catalog = (readJson(path.join(dir, 'seed', 'catalog.json')) ?? {}) as Record<string, unknown>;
+    const rows = Object.entries(catalog).filter(([k, v]) => k !== '$schema' && Array.isArray(v)).map(([k, v]) => `${k} ${(v as unknown[]).length}`).join(' · ');
+    // the Spec stage created the app and proved its demo data in the database (app:data): the build regenerates into it
+    const finish = existsSync(path.join(process.cwd(), 'gen-projects', a.slug))
+      ? `Then app:fmt and app:check (fix all errors per pass), then \`bun run app:gen ${a.slug} --seed\` until it succeeds. The app already exists and its demo data is already in the database (the Spec stage loaded and proved it), so this seeding can't fail on the data.`
+      : 'Then app:fmt, app:check (fix all errors per pass) and app:create until done.';
+    return `Build the app for this approved brief and its approved spec (build ${a.job}).
+
+## Rules for this build
+${rules}
+
+## Already done — approved by the person, and fixed
+The Spec stage designed and checked the data model, the workflows and the demo data, and the person approved them: \`specs/${a.slug}/${a.slug}.manifest.json\` holds \`app\` and \`backend\` (the roles and every entity), \`specs/${a.slug}/workflows/\` the workflows and \`specs/${a.slug}/seed/\` the demo data. Do not change the roles, the entities' fields/system/numbering/unique/audit/expose, the workflow files or the seed: any change is put back. If a screen seems to need a field that isn't there, design the screen without it.
+
+The workflows and the demo data are below, exactly as on disk: the only file to open is the manifest, which is small.
+
+### Workflows
+${workflows.map((w) => `\`\`\`json\n${JSON.stringify(w)}\n\`\`\``).join('\n')}
+
+### Demo data
+\`frontend.auth.demoAccounts\` are exactly these seeded people, one per role:
+${demo || '- (none in seed/users.json)'}
+Rows in seed/catalog.json: ${rows || 'none'}.
+
+${specLook ? `## The look is chosen and approved
+\`frontend\` already holds \`theme\`, \`brand\` and \`design\` — colours light and dark, fonts, shape, spacing, element presets and named styles — designed in the Spec stage and approved with it. Build every page in it: use its named styles as \`@name\` and its presets, and add a named style when a page needs one. Never change the theme, colours, fonts, shape or spacing: a change is put back.
+
+## Your part, in this order — the person watches the Build page fill in as you write
+1. **The first pages, at once.** Read the manifest, then in one Edit add \`auth\` with the demo accounts above and the public site and sign-in pages.
+2. **Then each role's pages** with its \`navbar\` and \`menus\`, in two or three more Edits. Plan each group when you reach it — don't plan every page before writing the first. Add the entities' presentation keys (\`ui\`, \`api\`, \`detail\`, \`publicWhere\`) where those screens need them.
+3. ${finish}
+
+This order replaces the reference's "one Write" for this build: the data part and the look are already written.
+${design ? `\n## Direction for the pages\n- Navigation: ${design.navigation}\n- Sign-in page: ${design.signIn}\n` : ''}` : `## Your part, in this order — the person watches the Build page fill in as you write
+1. **The look first.** Read the manifest, then add \`frontend\` to it with one Edit: \`theme\`, \`brand\`, \`design\` (light and dark colours, typography, \`elements\`, \`styles\`) and \`auth\` with the demo accounts above. Nothing else yet.
+2. **Then the pages, in three or four Edits by surface**: the public site and sign-in first, then each role's pages with its \`navbar\` and \`menus\`. Plan each group when you reach it — don't plan every page before writing the first. Add the entities' presentation keys (\`ui\`, \`api\`, \`detail\`, \`publicWhere\`) where those screens need them.
+3. ${finish}
+
+This order replaces the reference's "one Write" for this build: the data part of the manifest is already written.
+
+${design ? seedPrompt(design, !!brief?.design?.fromPerson, brief?.design?.direction ?? '') : ''}`}
+
+## The approved brief
+\`\`\`json
+${JSON.stringify(brief, null, 2)}
+\`\`\``;
+  }
   if (a.mode === 'build') {
     return `Build the app for this approved brief (build ${a.job}).\n\n## Rules for this build\n${rules}\n\n## The approved brief\n\`\`\`json\n${JSON.stringify(brief, null, 2)}\n\`\`\`\n\nEverything you need is in the reference pack: don't read docs or examples. Plan the complete product first (expand the brief as the pipeline's \"Complete, then fast\" section says, and meet its targets), then write \`specs/${a.slug}/${a.slug}.manifest.json\` (whole, or in two or three parts), the workflows and the three seed files; then app:fmt, app:check (fix all errors per pass) and app:create until done.`;
   }
@@ -133,10 +290,26 @@ function fileKind(rel: string): 'doc' | 'manifest' | 'workflow' | 'seed' {
 
 /* ---------- hooks ---------- */
 
+/** What a tool call means to the person watching, in their words (the Build page's live line). */
+function sayWhatItDoes(ctx: GuardContext, tool: string, input: Record<string, unknown>) {
+  if (!pages) return;
+  if (tool === 'Bash' && typeof input.command === 'string') {
+    const cmd = /bun run (app:(?:check|create|gen|fmt))\b/.exec(input.command)?.[1];
+    if (cmd === 'app:check') pages.say('Reviewing every page');
+    else if (cmd === 'app:create' || cmd === 'app:gen') pages.say('Assembling your app — database, API and screens');
+    else if (cmd === 'app:fmt') pages.say('Tidying up');
+    return;
+  }
+  if ((tool === 'Read' || tool === 'Grep' || tool === 'Glob') && String(input.file_path ?? input.path ?? '').includes(`specs/${ctx.slug}`)) {
+    pages.say(ctx.frozen ? 'Studying the approved data model and workflows' : 'Reading the spec');
+  }
+}
+
 function hooks(ctx: GuardContext, brief: Brief | null): Options['hooks'] {
   const pre: HookCallback = async (input) => {
     if (input.hook_event_name !== 'PreToolUse') return {};
     const v = checkTool(ctx, input.tool_name, (input.tool_input ?? {}) as Record<string, unknown>);
+    if (v.ok) sayWhatItDoes(ctx, input.tool_name, (input.tool_input ?? {}) as Record<string, unknown>);
     return {
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
@@ -156,6 +329,17 @@ function hooks(ctx: GuardContext, brief: Brief | null): Options['hooks'] {
       if (!rel.startsWith('..')) {
         state.lastWriteSeq = seq;
         const kind = fileKind(rel);
+        const restored = ctx.frozen && kind === 'manifest' ? restoreApproved(ctx.root, ctx.slug) : null;
+        if (kind === 'manifest') pages?.fromDisk(abs);
+        if (restored) {
+          emit({ type: 'note', text: `What the Spec stage approved is fixed: ${restored}` });
+          return {
+            hookSpecificOutput: {
+              hookEventName: 'PostToolUse',
+              additionalContext: `Your edit changed what the Spec stage approved, so it was put back (${restored}). The roles, the entities' data keys, the workflows, the seed and the look's theme, colours, fonts, shape and spacing are fixed; change only the rest of the frontend (pages, menus, named styles, presets) and the entities' ui/api/detail keys. Re-read the manifest before your next edit.`,
+            },
+          };
+        }
         if (kind !== 'doc') phase('manifest', 'Writing manifest, workflows and seed');
         emit({ type: 'file', path: rel, kind, bytes: existsSync(abs) ? statSync(abs).size : 0 });
       }
@@ -170,7 +354,7 @@ function hooks(ctx: GuardContext, brief: Brief | null): Options['hooks'] {
           state.lastCheck = { ok: r.ok, seq };
           gate('check', r);
           if (r.ok) {
-            const q = (state.lastQuality = quality(ctx.root, ctx.slug, brief));
+            const q = (state.lastQuality = quality(ctx.root, ctx.slug, brief, { frozen: ctx.frozen, look: !!specLook }));
             emit({ type: 'note', text: `Quality: ${q.summary}${q.ok ? ' — meets the bar' : ` — ${q.missing.length} thing${q.missing.length === 1 ? '' : 's'} still to expand`}` });
           }
         }
@@ -191,8 +375,15 @@ function hooks(ctx: GuardContext, brief: Brief | null): Options['hooks'] {
   // maxBudgetUsd and three nudges of each kind).
   const stop: HookCallback = async (input) => {
     if (input.hook_event_name !== 'Stop') return {};
+    if (ctx.mode === 'change') {
+      // a change that wrote nothing (it needs the Spec page) may stop; one that did must be generated
+      if (state.lastWriteSeq === -1 || passed() || state.stopBlocks >= 3) return {};
+      state.stopBlocks++;
+      const why = !state.lastCheck?.ok ? 'run `bun run app:check` until it is clean' : `run \`bun run app:gen ${ctx.slug}\` so the running app picks up your change`;
+      return { decision: 'block', reason: `Not done yet: ${why}, then reply to the person.` };
+    }
     if (passed()) {
-      const q = (state.lastQuality = quality(ctx.root, ctx.slug, brief));
+      const q = (state.lastQuality = quality(ctx.root, ctx.slug, brief, { frozen: ctx.frozen, look: !!specLook }));
       if (q.ok || state.qualityNudges >= 3) return {};
       state.qualityNudges++;
       emit({ type: 'note', text: `The app works but is thin (${q.summary}); expanding it` });
@@ -226,7 +417,7 @@ function hooks(ctx: GuardContext, brief: Brief | null): Options['hooks'] {
 // While Claude streams a turn, the SDK's partial messages show what it is writing. Each turn can run
 // for many minutes (a whole manifest), so this keeps the build page alive ("Writing the manifest —
 // 48 KB so far") and gives the API's stall watchdog a heartbeat on stderr.
-const live = { tool: '', input: '', lastEmit: 0, lastBeat: 0 };
+const live = { tool: '', input: '', lastEmit: 0, lastBeat: 0, lastScan: 0 };
 
 function onStream(ev: any) {
   const now = Date.now();
@@ -240,17 +431,24 @@ function onStream(ev: any) {
   } else if (ev?.type === 'content_block_delta' && ev.delta?.type === 'input_json_delta') {
     live.input += String(ev.delta.partial_json ?? '');
   }
+  // a manifest Write or Edit: show each page as soon as its JSON is complete, and which page is being written
+  if ((live.tool === 'Write' || live.tool === 'Edit') && pages && now - live.lastScan > 700) {
+    const file = /"file_path"\s*:\s*"([^"]+)"/.exec(live.input)?.[1];
+    if (file?.endsWith('.manifest.json')) {
+      live.lastScan = now;
+      if (live.tool === 'Write') pages.fromStream(decodeContent(live.input));
+      else pages.fromFragment(decodeKey(live.input, 'new_string'));
+      return;
+    }
+  }
   if (now - live.lastEmit < 8_000) return;
   let text = '';
-  if (live.tool === '(thinking)') text = 'Thinking through the next step';
-  else if (live.tool === 'Write' || live.tool === 'Edit') {
-    const file = /"file_path"\s*:\s*"([^"]+)"/.exec(live.input)?.[1];
-    const name = file ? path.basename(file) : 'a spec file';
-    text = `${live.tool === 'Write' ? 'Writing' : 'Editing'} ${name} — ${Math.round(live.input.length / 1024)} KB so far`;
-  }
+  // before the design exists Claude is planning the whole app; after, it works screen by screen
+  if (live.tool === '(thinking)') text = !pages?.hasDesign ? 'Choosing the look' : pages.pageCount ? 'Thinking about the next screen' : 'Planning the screens for each role';
+  else if (live.tool === 'Write' || live.tool === 'Edit') text = live.tool === 'Write' ? 'Writing the app' : 'Working on the pages';
   if (!text) return;
   live.lastEmit = now;
-  emit({ type: 'activity', text });
+  pages ? pages.say(text) : emit({ type: 'activity', text });
 }
 
 function onMessage(m: SDKMessage, sessionSeen: { id?: string }) {
@@ -272,18 +470,35 @@ function onMessage(m: SDKMessage, sessionSeen: { id?: string }) {
     const note = text && firstSentence(text);
     if (note && Date.now() - state.lastNoteAt > 6000) {
       state.lastNoteAt = Date.now();
-      emit({ type: 'note', text: note });
+      emit({ type: 'note', text: note, internal: true });
     }
   }
   if (m.type === 'result') {
-    const r = m as unknown as { subtype: string; num_turns?: number; total_cost_usd?: number; errors?: string[] };
+    const r = m as unknown as { subtype: string; num_turns?: number; total_cost_usd?: number; errors?: string[]; modelUsage?: Parameters<typeof spendOf>[0] };
     if (typeof r.total_cost_usd === 'number') state.cost = r.total_cost_usd;
     if (typeof r.num_turns === 'number') state.turns = r.num_turns;
-    emit({ type: 'usage', turns: state.turns, costUsd: Math.round(state.cost * 10000) / 10000 });
+    emit({ type: 'usage', turns: state.turns, costUsd: Math.round(state.cost * 10000) / 10000, spend: spendOf(r.modelUsage), session: sessionSeen.id, agent: runMode });
+    // a change answers the person: its last words, or what it needs from the Spec page
+    const said = (m as unknown as { result?: string }).result?.trim();
+    if (replying && said) {
+      const needs = /NEEDS_SPEC:\s*(.+)/.exec(said)?.[1]?.trim();
+      // an answer that left the manifest as it was ("customers already have a phone number") changed nothing
+      const unchanged = readOr(replying.manifest) === replying.before;
+      emit(needs
+        ? { type: 'reply', text: 'This needs a change to the data model, which is made on the Spec page.', needsSpec: needs, unchanged }
+        : { type: 'reply', text: said.replace(/[`*#]/g, '').slice(0, 600), ...(unchanged ? { unchanged } : {}) });
+    }
     return r.subtype;
   }
   return null;
 }
+
+/** This run's mode: its spend is labelled with it (a build, a fix round, a visual review, a change). */
+let runMode: Mode = 'build';
+
+/** In change mode the result text is the reply to the person; the manifest as it was says whether it changed anything. */
+let replying: { manifest: string; before: string } | null = null;
+const readOr = (file: string) => { try { return readFileSync(file, 'utf8'); } catch { return ''; } };
 
 /* ---------- dry run: prove the plumbing without a model ---------- */
 
@@ -361,7 +576,13 @@ async function main() {
   if (!existsSync(path.join(root, 'specs')) || !existsSync(path.join(root, 'tools', 'modctl'))) {
     fail(`run from the CodeCraftStarter root (cwd ${root} has no specs/ and tools/modctl/)`);
   }
-  const ctx: GuardContext = { root, slug: a.slug };
+  const ctx: GuardContext = { root, slug: a.slug, frozen: a.frozen, mode: a.mode };
+  const manifest = path.join(root, 'specs', a.slug, `${a.slug}.manifest.json`);
+  runMode = a.mode;
+  replying = a.mode === 'change' ? { manifest, before: readOr(manifest) } : null;
+  pages = new PageAnnouncer(root, { exact: a.mode === 'change' });
+  // a change reports only what it touches: what is on disk now has been seen
+  if (a.mode === 'change') pages.prime(manifest);
   if (a.dryRun) return dryRun(a, ctx), 0;
 
   const problem = authProblem();
@@ -369,14 +590,40 @@ async function main() {
   log(`Claude access: ${claudeAuth() === 'subscription' ? 'the Claude subscription logged in on this machine' : 'ANTHROPIC_API_KEY'}`);
   // The brief scales the quality targets in every mode; build mode needs it to exist.
   const brief = a.mode === 'build' ? loadBrief(a.brief) : existsSync(a.brief) ? loadBrief(a.brief) : null;
-  if (a.mode === 'build') phase('manifest', 'Writing manifest, workflows and seed');
+  if (a.frozen) {
+    const model = dataOnDisk(root, a.slug);
+    if (!model.entities.length) fail(`--frozen: specs/${a.slug} has no approved data model`);
+    approved = { model, fp: dataFingerprint(model) };
+    // a look chosen in the Spec stage is approved with the spec: the build writes pages in it
+    const fe = readJson(manifest)?.frontend;
+    if (fe?.design) {
+      const dir = readJson(path.join(root, 'specs', a.slug, 'look.json'));
+      specLook = { seed: dir?.seed ?? null, summary: dir?.summary ?? '' };
+      approved.look = { theme: fe.theme, design: Object.fromEntries(LOOK_KEYS.filter((k) => fe.design[k] !== undefined).map((k) => [k, fe.design[k]])) };
+    }
+  }
+  if (a.mode === 'build' && specLook) {
+    // the look is already chosen: on the Build page from the first second, and the pages start at once
+    design = specLook.seed;
+    emit({ type: 'note', text: `Design direction: ${specLook.summary || 'chosen in the Spec stage'}` });
+    pages.fromDisk(manifest);
+  } else if (a.mode === 'build') {
+    // a fresh direction for every build, unless the person described the look themselves
+    design = drawDesignSeed();
+    emit({ type: 'note', text: `Design direction: ${brief?.design?.fromPerson && brief.design.direction ? `the person's own — ${brief.design.direction.slice(0, 120)}` : seedSummary(design)}` });
+  }
+  if (a.mode === 'build') {
+    if (brief) emit(planOf(brief, approved?.model ?? null, (readJson(path.join(root, 'specs', a.slug, 'seed', 'users.json'))?.users ?? []).length));
+    phase('manifest', specLook ? 'Writing the screens' : a.frozen ? 'Writing the screens and design' : 'Writing manifest, workflows and seed');
+  }
   if (a.mode === 'review') phase('review', 'Visual review');
+  if (a.mode === 'change') phase('manifest', 'Making your change');
 
   const abort = new AbortController();
   for (const sig of ['SIGTERM', 'SIGINT'] as const) process.on(sig, () => { log(`received ${sig}, stopping`); abort.abort(); });
 
   const options: Options = {
-    model: MODEL,
+    model: a.mode === 'change' ? CHANGE_MODEL : MODEL,
     cwd: root,
     settingSources: [], // never load the repo's CLAUDE.md or settings: the Builder's rules are its own
     systemPrompt: { type: 'preset', preset: 'claude_code', append: systemAppend(root) },
@@ -389,7 +636,9 @@ async function main() {
     permissionMode: 'default',
     hooks: hooks(ctx, brief),
     thinking: { type: 'adaptive' },
-    effort: 'high',
+    // a change is quick; a build whose data model, workflows and look were approved in the Spec stage only writes
+    // pages, and high effort spends minutes planning them all before the first one appears
+    effort: a.mode === 'change' || specLook ? 'medium' : 'high',
     maxTurns: a.maxTurns,
     maxBudgetUsd: a.maxCost,
     abortController: abort,
@@ -415,8 +664,10 @@ async function main() {
     return 1;
   }
 
+  // a change that changed nothing (it needs the Spec page) is a finished change
+  if (a.mode === 'change' && state.lastWriteSeq === -1) return 0;
   if (passed()) {
-    const q = state.lastQuality ?? quality(root, a.slug, brief);
+    const q = state.lastQuality ?? quality(root, a.slug, brief, { frozen: a.frozen, look: !!specLook });
     if (!q.ok) emit({ type: 'note', text: `Built, but short of the quality bar: ${q.missing.slice(0, 3).join('; ')}` });
     return 0;
   }

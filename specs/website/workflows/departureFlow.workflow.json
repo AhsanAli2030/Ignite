@@ -1,0 +1,10 @@
+{"kind": "stateMachine", "name": "departureFlow", "label": "Departure", "subject": "Departure", "initial": "DRAFT", "states": ["DRAFT", "OPEN", "FULL", "CLOSED", "DEPARTED", "CANCELLED"], "final": ["DEPARTED", "CANCELLED"], "transitions": [
+  {"action": "open", "label": "Open for booking", "from": "DRAFT", "to": "OPEN", "roles": "TRIP_MANAGER"},
+  {"action": "markFull", "label": "Mark full", "from": "OPEN", "to": "FULL", "roles": "TRIP_MANAGER|BOOKINGS_AGENT|system", "effects": [
+    {"notify": {"to": {"roles": ["TRIP_MANAGER"]}, "title": "A departure on {date:startDate} is full"}}
+  ]},
+  {"action": "reopen", "label": "Reopen", "from": "FULL", "to": "OPEN", "roles": "system"},
+  {"action": "close", "label": "Close bookings", "from": ["OPEN", "FULL"], "to": "CLOSED", "roles": "TRIP_MANAGER"},
+  {"action": "depart", "label": "Mark departed", "from": ["CLOSED", "FULL"], "to": "DEPARTED", "roles": "TRIP_MANAGER"},
+  {"action": "cancelDeparture", "label": "Cancel departure", "from": ["DRAFT", "OPEN", "FULL", "CLOSED"], "to": "CANCELLED", "roles": "TRIP_MANAGER", "pre": {"requireNote": "Why is this departure cancelled?"}, "ui": {"confirm": "Cancel this departure?", "danger": true}}
+]}

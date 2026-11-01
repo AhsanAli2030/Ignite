@@ -1,0 +1,78 @@
+{"kind": "stateMachine", "name": "applicationFlow", "label": "Application", "subject": "Application", "initial": "DRAFT", "states": ["DRAFT", "IN_PROGRESS", "AWAITING_APPROVAL", "APPROVED", "SUBMITTED", "AWARDED", "REJECTED", "WITHDRAWN"], "final": ["AWARDED", "REJECTED", "WITHDRAWN"], "transitions": [
+  {"action": "start", "label": "Start working", "from": "DRAFT", "to": "IN_PROGRESS", "roles": "AGENT", "effects": [
+    {"notify": {"to": "$row.client.user", "title": "Your application is now in progress", "link": "applicationDetail"}}
+  ]},
+  {"action": "sendForApproval", "label": "Send for student approval", "from": "IN_PROGRESS", "to": "AWAITING_APPROVAL", "roles": "AGENT", "effects": [
+    {"set": {"approvedAt": null}},
+    {"notify": {
+      "to": "$row.client.user",
+      "title": "Your application is ready for your approval",
+      "link": "applicationDetail"
+    }}
+  ]},
+  {"action": "approve", "label": "Approve final version", "from": "AWAITING_APPROVAL", "to": "APPROVED", "roles": "CLIENT", "effects": [
+    {"set": {"approvedAt": "$now", "changeRequest": null}},
+    {"notify": {"to": "$row.agent.user", "title": "The student approved the application", "link": "applicationDetail"}}
+  ]},
+  {"action": "requestChanges", "label": "Request changes", "from": "AWAITING_APPROVAL", "to": "IN_PROGRESS", "roles": "CLIENT", "pre": {"requireNote": "What should change?"}, "effects": [
+    {"set": {"changeRequest": "$note"}},
+    {"notify": {
+      "to": "$row.agent.user",
+      "title": "The student requested changes",
+      "body": "{$note}",
+      "link": "applicationDetail"
+    }}
+  ]},
+  {
+    "action": "submit",
+    "label": "Mark submitted",
+    "from": "APPROVED",
+    "to": "SUBMITTED",
+    "roles": "AGENT",
+    "pre": {"requireFields": ["approvedAt"]},
+    "effects": [
+      {"set": {"submittedOn": "$now"}},
+      {"notify": {"to": "$row.client.user", "title": "Your application was submitted", "link": "applicationDetail"}}
+    ],
+    "ui": {"confirm": "Submit to the provider?"}
+  },
+  {"action": "award", "label": "Mark awarded", "from": "SUBMITTED", "to": "AWARDED", "roles": "AGENT", "effects": [
+    {"notify": {
+      "to": "$row.client.user",
+      "title": "Congratulations, your application was awarded",
+      "link": "applicationDetail"
+    }}
+  ]},
+  {
+    "action": "reject",
+    "label": "Mark rejected",
+    "from": "SUBMITTED",
+    "to": "REJECTED",
+    "roles": "AGENT",
+    "pre": {"requireNote": "Why was it rejected?"},
+    "effects": [
+      {"notify": {
+        "to": "$row.client.user",
+        "title": "Your application was rejected",
+        "body": "{$note}",
+        "link": "applicationDetail"
+      }}
+    ],
+    "ui": {"danger": true}
+  },
+  {
+    "action": "withdraw",
+    "label": "Withdraw",
+    "from": ["DRAFT", "IN_PROGRESS", "AWAITING_APPROVAL", "APPROVED", "SUBMITTED"],
+    "to": "WITHDRAWN",
+    "roles": "CLIENT|AGENT",
+    "effects": [
+      {"notify": {
+        "to": ["$row.agent.user", "$row.client.user"],
+        "title": "An application was withdrawn",
+        "link": "applicationDetail"
+      }}
+    ],
+    "ui": {"confirm": "Withdraw this application?", "danger": true}
+  }
+]}

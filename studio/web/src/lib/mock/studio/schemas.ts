@@ -6,7 +6,9 @@
 import { z } from 'zod';
 import { briefSchema } from 'studio-shared';
 
-export const projectStatus = z.enum(['DRAFTING', 'READY', 'BUILDING', 'LIVE', 'FAILED', 'ARCHIVED']);
+/** LIVE: the last build passed and the app answers on its port; STOPPED: it passed but isn't running. */
+/** SPECCING: the Spec stage is writing the data model and workflows; SPEC_READY: they passed and await approval. */
+export const projectStatus = z.enum(['DRAFTING', 'READY', 'SPECCING', 'SPEC_READY', 'SPEC_FAILED', 'BUILDING', 'LIVE', 'STOPPED', 'FAILED', 'ARCHIVED']);
 export const jobStatus = z.enum(['QUEUED', 'RUNNING', 'PASSED', 'FAILED', 'CANCELLED']);
 
 export const projectSchema = z.object({
@@ -24,6 +26,20 @@ export const projectSchema = z.object({
     /** The generated app's demo accounts (its manifest's frontend.auth.demoAccounts). */
     logins: z.array(z.object({ label: z.string(), email: z.string(), password: z.string() })).default([]),
   }).nullable(),
+  /** API path of the app's screenshot, or null before there is one (the list then draws a sketch). */
+  thumb: z.string().nullable().optional(),
+  /** True while Studio writes the interview's opening question. */
+  thinking: z.boolean().optional(),
+  /** What the AI has spent on the project (API-equivalent USD), from the interview on. */
+  costUsd: z.number().optional(),
+  /** A change from the Preview is being applied. */
+  changing: z.boolean().optional(),
+  /** The latest Spec job. */
+  spec: z.object({ jobId: z.string(), number: z.number(), status: jobStatus, approvedAt: z.string().nullable(), editing: z.boolean() }).nullable().optional(),
+  /** Tab gates (the API's own rules). */
+  briefReady: z.boolean().default(true),
+  briefApproved: z.boolean().default(false),
+  specApproved: z.boolean().default(false),
   accent: z.string(),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -53,6 +69,17 @@ export const jobSchema = z.object({
   briefVersion: z.number(),
   status: jobStatus,
   phase: z.string(),
+  /** SPEC: the data model and workflows (the Spec page); BUILD: the app (the Build page). */
+  kind: z.enum(['SPEC', 'BUILD', 'CHANGE']).default('BUILD'),
+  /** A Spec job that changed the spec, or a CHANGE: what the person asked for. */
+  prompt: z.string().nullable().optional(),
+  approvedAt: z.string().nullable().optional(),
+  /** A CHANGE that undoes another: that change's id. */
+  ref: z.string().nullable().optional(),
+  /** A CHANGE's answer to the person, and the data change it needs (made on the Spec page). */
+  reply: z.string().nullable().optional(),
+  needsSpec: z.string().nullable().optional(),
+  unchanged: z.boolean().optional(),
   costUsd: z.number(),
   turns: z.number(),
   /** How Claude was paid: the logged-in Claude plan (cost is an API-equivalent estimate) or an API key. */

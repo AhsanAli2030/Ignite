@@ -1,0 +1,867 @@
+{"$schema": "../../../tools/modctl/schema/app/seed.v2.schema.json", "scenarios": [
+  {"name": "Tech companies apply for space", "steps": [
+    {"at": "-130d@10:00", "do": "register", "with": {
+      "email": "sam@novalabs.io",
+      "password": "tenanthub123",
+      "name": "Nova Labs",
+      "contactFirstName": "Sam",
+      "contactLastName": "Patel",
+      "phone": "+44 7700 900101",
+      "industry": "AI developer tools",
+      "headcount": 14,
+      "desiredTier": "PREMIUM",
+      "about": "We build evaluation tooling for teams shipping machine-learning models."
+    }},
+    {"at": "-129d@11:00", "do": "update:Company", "on": "Company:contactEmail=sam@novalabs.io", "with": {}, "save": "nova"},
+    {"do": "companyFlow.approve", "on": "$nova"},
+    {"at": "-128d@11:30", "do": "register", "with": {
+      "email": "elena@brightwave.io",
+      "password": "tenanthub123",
+      "name": "Brightwave Systems",
+      "contactFirstName": "Elena",
+      "contactLastName": "Rossi",
+      "phone": "+44 7700 900102",
+      "industry": "IoT hardware",
+      "headcount": 6,
+      "desiredTier": "NORMAL",
+      "about": "Low-power sensors for cold-chain logistics."
+    }},
+    {"at": "-126d@09:15", "do": "register", "with": {
+      "email": "tomas@kestrel.ai",
+      "password": "tenanthub123",
+      "name": "Kestrel Analytics",
+      "contactFirstName": "Tomás",
+      "contactLastName": "Herrera",
+      "phone": "+44 7700 900103",
+      "industry": "Retail analytics",
+      "headcount": 7,
+      "desiredTier": "NORMAL",
+      "about": "Footfall and basket analytics for independent retailers."
+    }},
+    {"at": "-124d@14:00", "do": "register", "with": {
+      "email": "aisha@lumenhealth.co",
+      "password": "tenanthub123",
+      "name": "Lumen Health",
+      "contactFirstName": "Aisha",
+      "contactLastName": "Bello",
+      "phone": "+44 7700 900104",
+      "industry": "Digital health",
+      "headcount": 11,
+      "desiredTier": "PREMIUM",
+      "about": "Remote monitoring for patients recovering at home."
+    }},
+    {"at": "-122d@10:45", "do": "register", "with": {
+      "email": "jonas@fernhill.dev",
+      "password": "tenanthub123",
+      "name": "Fernhill Robotics",
+      "contactFirstName": "Jonas",
+      "contactLastName": "Weber",
+      "phone": "+44 7700 900105",
+      "industry": "Warehouse robotics",
+      "headcount": 10,
+      "desiredTier": "NORMAL",
+      "about": "Autonomous picking arms for small warehouses."
+    }},
+    {"at": "-120d@16:20", "do": "register", "with": {
+      "email": "mei@quarrypay.com",
+      "password": "tenanthub123",
+      "name": "Quarry Pay",
+      "contactFirstName": "Mei",
+      "contactLastName": "Tanaka",
+      "phone": "+44 7700 900106",
+      "industry": "Fintech",
+      "headcount": 12,
+      "desiredTier": "PREMIUM",
+      "about": "Instant payouts for construction subcontractors."
+    }},
+    {"at": "-118d@09:40", "do": "register", "with": {
+      "email": "daniel@oakline.studio",
+      "password": "tenanthub123",
+      "name": "Oakline Studio",
+      "contactFirstName": "Daniel",
+      "contactLastName": "Okafor",
+      "phone": "+44 7700 900107",
+      "industry": "Game studio",
+      "headcount": 6,
+      "desiredTier": "NORMAL",
+      "about": "A small studio making cosy strategy games."
+    }},
+    {"at": "-116d@13:10", "do": "register", "with": {
+      "email": "freya@tidalgrid.energy",
+      "password": "tenanthub123",
+      "name": "Tidal Grid",
+      "contactFirstName": "Freya",
+      "contactLastName": "Lindholm",
+      "phone": "+44 7700 900108",
+      "industry": "Energy software",
+      "headcount": 9,
+      "desiredTier": "NORMAL",
+      "about": "Forecasting software for community battery schemes."
+    }},
+    {"at": "-114d@11:00", "do": "register", "with": {
+      "email": "ravi@northstar.academy",
+      "password": "tenanthub123",
+      "name": "Northstar Learning",
+      "contactFirstName": "Ravi",
+      "contactLastName": "Iyer",
+      "phone": "+44 7700 900109",
+      "industry": "EdTech",
+      "headcount": 5,
+      "desiredTier": "NORMAL",
+      "about": "Short video courses for apprentices in the trades."
+    }},
+    {"at": "-112d@15:30", "do": "register", "with": {
+      "email": "hannah@pebblesec.io",
+      "password": "tenanthub123",
+      "name": "Pebble Security",
+      "contactFirstName": "Hannah",
+      "contactLastName": "Cole",
+      "phone": "+44 7700 900110",
+      "industry": "Cybersecurity",
+      "headcount": 8,
+      "desiredTier": "NORMAL",
+      "about": "Penetration testing and security reviews for startups."
+    }},
+    {"at": "-110d@10:05", "do": "register", "with": {
+      "email": "luca@cindercloud.dev",
+      "password": "tenanthub123",
+      "name": "Cinder Cloud",
+      "contactFirstName": "Luca",
+      "contactLastName": "Marino",
+      "phone": "+44 7700 900111",
+      "industry": "Cloud infrastructure",
+      "headcount": 4,
+      "desiredTier": "NORMAL",
+      "about": "Managed GPU clusters for research labs."
+    }},
+    {"at": "-108d@12:40", "do": "register", "with": {
+      "email": "grace@marrowbio.com",
+      "password": "tenanthub123",
+      "name": "Marrow Bio",
+      "contactFirstName": "Grace",
+      "contactLastName": "Kim",
+      "phone": "+44 7700 900112",
+      "industry": "Biotech software",
+      "headcount": 12,
+      "desiredTier": "NORMAL",
+      "about": "Lab-notebook software for cell-therapy teams."
+    }},
+    {"at": "-40d@09:20", "do": "register", "with": {
+      "email": "nadia@saffron.shop",
+      "password": "tenanthub123",
+      "name": "Saffron Commerce",
+      "contactFirstName": "Nadia",
+      "contactLastName": "Rahman",
+      "phone": "+44 7700 900113",
+      "industry": "E-commerce",
+      "headcount": 40,
+      "desiredTier": "PREMIUM",
+      "about": "A marketplace for regional food producers, growing fast."
+    }},
+    {"at": "-3d@16:45", "do": "register", "with": {
+      "email": "oliver@wrenfield.law",
+      "password": "tenanthub123",
+      "name": "Wrenfield Legal Tech",
+      "contactFirstName": "Oliver",
+      "contactLastName": "Grant",
+      "phone": "+44 7700 900114",
+      "industry": "Legal tech",
+      "headcount": 6,
+      "desiredTier": "NORMAL",
+      "about": "Contract review tools for in-house legal teams. Looking for a six-person office from next month."
+    }}
+  ]},
+  {"name": "The manager approves tenants and allocates spaces and parking", "steps": [
+    {"at": "-129d@09:00", "do": "update:Company", "on": "Company:contactEmail=sam@novalabs.io", "with": {}, "save": "nova"},
+    {"do": "update:Company", "on": "Company:contactEmail=elena@brightwave.io", "with": {}, "save": "bright"},
+    {"do": "update:Company", "on": "Company:contactEmail=tomas@kestrel.ai", "with": {}, "save": "kestrel"},
+    {"do": "update:Company", "on": "Company:contactEmail=aisha@lumenhealth.co", "with": {}, "save": "lumen"},
+    {"do": "update:Company", "on": "Company:contactEmail=jonas@fernhill.dev", "with": {}, "save": "fernhill"},
+    {"do": "update:Company", "on": "Company:contactEmail=mei@quarrypay.com", "with": {}, "save": "quarry"},
+    {"do": "update:Company", "on": "Company:contactEmail=daniel@oakline.studio", "with": {}, "save": "oakline"},
+    {"do": "update:Company", "on": "Company:contactEmail=freya@tidalgrid.energy", "with": {}, "save": "tidal"},
+    {"do": "update:Company", "on": "Company:contactEmail=ravi@northstar.academy", "with": {}, "save": "northstar"},
+    {"do": "update:Company", "on": "Company:contactEmail=hannah@pebblesec.io", "with": {}, "save": "pebble"},
+    {"do": "update:Company", "on": "Company:contactEmail=luca@cindercloud.dev", "with": {}, "save": "cinder"},
+    {"do": "update:Company", "on": "Company:contactEmail=grace@marrowbio.com", "with": {}, "save": "marrow"},
+    {"do": "update:Company", "on": "Company:contactEmail=nadia@saffron.shop", "with": {}, "save": "saffron"},
+    {"at": "-128d@10:00", "do": "spaceFlow.allocate", "on": "Space:code=S-301", "with": {"company": "$nova.id"}},
+    {"at": "-128d@10:05", "do": "parkingFlow.allocate", "on": "ParkingSpot:code=P-B1-01", "with": {"company": "$nova.id", "vehiclePlate": "LK21 NVA"}},
+    {"at": "-128d@10:06", "do": "parkingFlow.allocate", "on": "ParkingSpot:code=P-B1-02", "with": {"company": "$nova.id", "vehiclePlate": "LR70 SPT"}},
+    {"at": "-127d@10:00", "do": "companyFlow.approve", "on": "$bright"},
+    {"at": "-126d@11:00", "do": "spaceFlow.allocate", "on": "Space:code=S-104", "with": {"company": "$bright.id"}},
+    {"at": "-126d@11:05", "do": "parkingFlow.allocate", "on": "ParkingSpot:code=P-B2-03", "with": {"company": "$bright.id", "vehiclePlate": "EO19 BRW"}},
+    {"at": "-125d@10:00", "do": "companyFlow.approve", "on": "$kestrel"},
+    {"at": "-124d@10:30", "do": "spaceFlow.allocate", "on": "Space:code=S-105", "with": {"company": "$kestrel.id"}},
+    {"at": "-124d@10:35", "do": "parkingFlow.allocate", "on": "ParkingSpot:code=P-B2-01", "with": {"company": "$kestrel.id"}},
+    {"at": "-123d@10:00", "do": "companyFlow.approve", "on": "$lumen"},
+    {"at": "-122d@09:30", "do": "spaceFlow.allocate", "on": "Space:code=S-302", "with": {"company": "$lumen.id"}},
+    {"at": "-122d@09:35", "do": "parkingFlow.allocate", "on": "ParkingSpot:code=P-B1-03", "with": {"company": "$lumen.id", "vehiclePlate": "YH22 LMN"}},
+    {"at": "-121d@10:00", "do": "companyFlow.approve", "on": "$fernhill"},
+    {"at": "-120d@14:00", "do": "spaceFlow.allocate", "on": "Space:code=S-201", "with": {"company": "$fernhill.id"}},
+    {"at": "-120d@14:05", "do": "parkingFlow.allocate", "on": "ParkingSpot:code=P-B1-05", "with": {"company": "$fernhill.id", "vehiclePlate": "FR68 HLL"}},
+    {"at": "-120d@14:06", "do": "parkingFlow.allocate", "on": "ParkingSpot:code=P-B1-06", "with": {"company": "$fernhill.id"}},
+    {"at": "-119d@10:00", "do": "companyFlow.approve", "on": "$quarry"},
+    {"at": "-118d@10:30", "do": "spaceFlow.allocate", "on": "Space:code=S-303", "with": {"company": "$quarry.id"}},
+    {"at": "-118d@10:35", "do": "parkingFlow.allocate", "on": "ParkingSpot:code=P-B1-04", "with": {"company": "$quarry.id", "vehiclePlate": "QP23 PAY"}},
+    {"at": "-117d@10:00", "do": "companyFlow.approve", "on": "$oakline"},
+    {"at": "-116d@09:00", "do": "spaceFlow.allocate", "on": "Space:code=S-102", "with": {"company": "$oakline.id"}},
+    {"at": "-116d@09:05", "do": "spaceFlow.allocate", "on": "Space:code=D-01", "with": {"company": "$oakline.id"}},
+    {"at": "-116d@09:06", "do": "spaceFlow.allocate", "on": "Space:code=D-02", "with": {"company": "$oakline.id"}},
+    {"at": "-115d@10:00", "do": "companyFlow.approve", "on": "$tidal"},
+    {"at": "-114d@10:00", "do": "spaceFlow.allocate", "on": "Space:code=S-204", "with": {"company": "$tidal.id"}},
+    {"at": "-114d@10:05", "do": "parkingFlow.allocate", "on": "ParkingSpot:code=P-B2-02", "with": {"company": "$tidal.id", "vehiclePlate": "TG20 EVN"}},
+    {"at": "-113d@10:00", "do": "companyFlow.approve", "on": "$northstar"},
+    {"at": "-112d@11:00", "do": "spaceFlow.allocate", "on": "Space:code=S-106", "with": {"company": "$northstar.id"}},
+    {"at": "-112d@11:05", "do": "spaceFlow.allocate", "on": "Space:code=D-03", "with": {"company": "$northstar.id"}},
+    {"at": "-111d@10:00", "do": "companyFlow.approve", "on": "$pebble"},
+    {"at": "-110d@10:00", "do": "spaceFlow.allocate", "on": "Space:code=S-202", "with": {"company": "$pebble.id"}},
+    {"at": "-110d@10:05", "do": "parkingFlow.allocate", "on": "ParkingSpot:code=P-B2-04", "with": {"company": "$pebble.id"}},
+    {"at": "-109d@10:00", "do": "companyFlow.approve", "on": "$cinder"},
+    {"at": "-108d@15:00", "do": "spaceFlow.allocate", "on": "Space:code=S-107", "with": {"company": "$cinder.id"}},
+    {"at": "-108d@15:05", "do": "parkingFlow.allocate", "on": "ParkingSpot:code=P-B2-05", "with": {"company": "$cinder.id", "vehiclePlate": "CC71 GPU"}},
+    {"at": "-107d@10:00", "do": "companyFlow.approve", "on": "$marrow"},
+    {"at": "-106d@10:00", "do": "spaceFlow.allocate", "on": "Space:code=S-205", "with": {"company": "$marrow.id"}},
+    {"at": "-106d@10:05", "do": "parkingFlow.allocate", "on": "ParkingSpot:code=P-B1-07", "with": {"company": "$marrow.id", "vehiclePlate": "MB72 LAB"}},
+    {"at": "-45d@09:30", "do": "spaceFlow.release", "on": "Space:code=S-105"},
+    {"at": "-45d@15:00", "do": "spaceFlow.allocate", "on": "Space:code=S-203", "with": {"company": "$kestrel.id"}},
+    {"at": "-38d@11:00", "do": "companyFlow.decline", "on": "$saffron", "with": {
+      "note": "We'd love to have you, but a 40-person team needs a full floor and none is free this year. We'll get in touch if one opens up."
+    }},
+    {"at": "-10d@14:00", "do": "companyFlow.giveNotice", "on": "$cinder", "with": {"moveOutOn": "now+50d"}}
+  ]},
+  {"name": "Facilities take spaces and bays out for maintenance", "steps": [
+    {"at": "-30d@08:30", "as": "marcus@tenanthub.dev", "do": "spaceFlow.startMaintenance", "on": "Space:code=S-207", "with": {"note": "Repainting and new carpet tiles after the last tenant moved out."}},
+    {"at": "-26d@17:00", "as": "marcus@tenanthub.dev", "do": "spaceFlow.finishMaintenance", "on": "Space:code=S-207"},
+    {"at": "-12d@08:15", "as": "joy@tenanthub.dev", "do": "parkingFlow.startMaintenance", "on": "ParkingSpot:code=P-B2-08", "with": {"note": "Bay sensor faulty and the line markings need repainting."}},
+    {"at": "-6d@09:00", "as": "marcus@tenanthub.dev", "do": "spaceFlow.startMaintenance", "on": "Space:code=S-108", "with": {"note": "Air-con unit being replaced; ceiling tiles out until Friday."}},
+    {"at": "-2d@08:45", "as": "marcus@tenanthub.dev", "do": "spaceFlow.startMaintenance", "on": "Space:code=S-206", "with": {"note": "Water stain on the ceiling by the window. Owen is tracing the leak."}}
+  ]},
+  {"name": "Tenants raise facility requests and the team works through them", "steps": [
+    {"at": "-61d@08:00", "do": "update:StaffMember", "on": "StaffMember:email=marcus@tenanthub.dev", "with": {}, "save": "smMarcus"},
+    {"do": "update:StaffMember", "on": "StaffMember:email=joy@tenanthub.dev", "with": {}, "save": "smJoy"},
+    {"do": "update:StaffMember", "on": "StaffMember:email=owen@tenanthub.dev", "with": {}, "save": "smOwen"},
+    {"do": "update:StaffMember", "on": "StaffMember:email=tariq@tenanthub.dev", "with": {}, "save": "smTariq"},
+    {
+      "at": "-60d@09:10",
+      "as": "sam@novalabs.io",
+      "do": "submitRequest",
+      "with": {"category": "INTERNET", "priority": "HIGH", "title": "Second fibre drop for the lab bench", "details": "We're moving our evaluation rig to the lab corner and need a second wired drop there, ideally on its own VLAN.", "location": "S-301, lab corner", "neededBy": "now+5d"},
+      "save": "r1"
+    },
+    {"at": "-60d@10:30", "as": "marcus@tenanthub.dev", "do": "assign", "on": "$r1", "with": {"assignee": "$smTariq.id"}},
+    {"at": "-60d@10:31", "as": "marcus@tenanthub.dev", "do": "requestFlow.start", "on": "$r1"},
+    {"at": "-59d@11:00", "as": "marcus@tenanthub.dev", "do": "addNote", "on": "$r1", "with": {
+      "body": "Tariq will run the cable tomorrow morning. Could someone clear the bench before 9?"
+    }},
+    {"at": "-59d@12:15", "as": "sam@novalabs.io", "do": "replyToCentre", "on": "$r1", "with": {"body": "Will do, thanks. The bench will be clear tonight."}},
+    {"at": "-58d@16:00", "as": "marcus@tenanthub.dev", "do": "requestFlow.complete", "on": "$r1", "with": {
+      "note": "Second drop patched to the lab bench on its own VLAN; tested at 940 Mbps."
+    }},
+    {
+      "at": "-44d@09:00",
+      "as": "tomas@kestrel.ai",
+      "do": "submitRequest",
+      "with": {"category": "FURNITURE", "priority": "NORMAL", "title": "Move our desks to S-203", "details": "We're moving from S-105 to S-203 next week. Please move eight desks, chairs and the two storage units.", "location": "S-105 to S-203", "neededBy": "now+2d"},
+      "save": "r2"
+    },
+    {"at": "-44d@11:00", "as": "joy@tenanthub.dev", "do": "assign", "on": "$r2", "with": {"assignee": "$smJoy.id"}},
+    {"at": "-44d@11:01", "as": "joy@tenanthub.dev", "do": "requestFlow.start", "on": "$r2"},
+    {"at": "-43d@17:30", "as": "joy@tenanthub.dev", "do": "requestFlow.complete", "on": "$r2", "with": {"note": "All desks, chairs and storage moved and cabled."}},
+    {
+      "at": "-40d@10:20",
+      "as": "sam@novalabs.io",
+      "do": "submitRequest",
+      "with": {"category": "FURNITURE", "priority": "NORMAL", "title": "Six sit-stand desks for new hires", "details": "Four engineers and two researchers start next month. We'd like six sit-stand desks matching the current ones.", "location": "S-301"},
+      "save": "r3"
+    },
+    {"at": "-40d@14:00", "as": "joy@tenanthub.dev", "do": "assign", "on": "$r3", "with": {"assignee": "$smJoy.id"}},
+    {"at": "-39d@09:00", "as": "joy@tenanthub.dev", "do": "requestFlow.start", "on": "$r3"},
+    {"at": "-33d@15:00", "as": "joy@tenanthub.dev", "do": "requestFlow.complete", "on": "$r3", "with": {"note": "Six desks delivered and assembled by the window."}},
+    {
+      "at": "-35d@09:45",
+      "as": "elena@brightwave.io",
+      "do": "submitRequest",
+      "with": {"category": "INTERNET", "priority": "HIGH", "title": "Wi-Fi drops out by the window desks", "details": "Since Monday the Wi-Fi keeps dropping for the three desks by the window, about every twenty minutes.", "location": "S-104, window side"},
+      "save": "r4"
+    },
+    {"at": "-35d@10:30", "as": "marcus@tenanthub.dev", "do": "assign", "on": "$r4", "with": {"assignee": "$smTariq.id"}},
+    {"at": "-35d@10:31", "as": "marcus@tenanthub.dev", "do": "requestFlow.start", "on": "$r4"},
+    {"at": "-34d@15:20", "as": "marcus@tenanthub.dev", "do": "requestFlow.complete", "on": "$r4", "with": {
+      "note": "Access point on the window side replaced; signal is now strong across the office."
+    }},
+    {
+      "at": "-30d@11:00",
+      "as": "aisha@lumenhealth.co",
+      "do": "submitRequest",
+      "with": {"category": "ELECTRICITY", "priority": "NORMAL", "title": "Sockets for the device charging wall", "details": "We'd like a row of eight sockets on the back wall to charge patient devices before shipping.", "location": "S-302, back wall"},
+      "save": "r5"
+    },
+    {"at": "-29d@09:00", "as": "marcus@tenanthub.dev", "do": "assign", "on": "$r5", "with": {"assignee": "$smMarcus.id"}},
+    {"at": "-29d@09:01", "as": "marcus@tenanthub.dev", "do": "requestFlow.start", "on": "$r5"},
+    {"at": "-27d@16:40", "as": "marcus@tenanthub.dev", "do": "requestFlow.complete", "on": "$r5", "with": {"note": "Eight sockets fitted on a dedicated 20 A circuit."}},
+    {
+      "at": "-25d@08:50",
+      "as": "jonas@fernhill.dev",
+      "do": "submitRequest",
+      "with": {"category": "ELECTRICITY", "priority": "URGENT", "title": "3-phase supply for the robot charging dock", "details": "Our new picking arm ships with a 3-phase dock. The suite has the riser; we need it wired to the dock position.", "location": "S-201, east wall", "neededBy": "now+4d"},
+      "save": "r6"
+    },
+    {"at": "-25d@09:30", "as": "marcus@tenanthub.dev", "do": "assign", "on": "$r6", "with": {"assignee": "$smMarcus.id"}},
+    {"at": "-25d@09:31", "as": "marcus@tenanthub.dev", "do": "requestFlow.start", "on": "$r6"},
+    {"at": "-23d@18:00", "as": "marcus@tenanthub.dev", "do": "requestFlow.complete", "on": "$r6", "with": {
+      "note": "3-phase isolator installed and the dock commissioned with your engineer."
+    }},
+    {
+      "at": "-22d@10:10",
+      "as": "grace@marrowbio.com",
+      "do": "submitRequest",
+      "with": {"category": "ELECTRICITY", "priority": "HIGH", "title": "Dedicated circuit for the sample fridge", "details": "Our sample fridge must never share a circuit. Could it get its own, with an alarm if it trips?", "location": "S-205, kitchenette"},
+      "save": "r7"
+    },
+    {"at": "-22d@13:00", "as": "marcus@tenanthub.dev", "do": "requestFlow.start", "on": "$r7"},
+    {"at": "-20d@11:30", "as": "marcus@tenanthub.dev", "do": "requestFlow.complete", "on": "$r7", "with": {
+      "note": "Dedicated circuit fitted; the trip alarm texts reception and your office manager."
+    }},
+    {
+      "at": "-20d@14:00",
+      "as": "tomas@kestrel.ai",
+      "do": "submitRequest",
+      "with": {"category": "OTHER", "priority": "NORMAL", "title": "Install a server rack in the office", "details": "We'd like a 42U rack in the corner of S-203 for our on-prem data store.", "location": "S-203"},
+      "save": "r8"
+    },
+    {"at": "-19d@10:00", "do": "requestFlow.reject", "on": "$r8", "with": {
+      "note": "Racks have to live in the comms room for cooling and fire safety. We can offer you a half-rack there at the standard rate — reply here if you'd like it."
+    }},
+    {
+      "at": "-18d@09:30",
+      "as": "mei@quarrypay.com",
+      "do": "submitRequest",
+      "with": {"category": "INTERNET", "priority": "NORMAL", "title": "Static IP for our payment gateway allow-list", "details": "Our banking partner needs a fixed IP to allow-list. One address is enough.", "location": "S-303"},
+      "save": "r9"
+    },
+    {"at": "-18d@11:00", "as": "marcus@tenanthub.dev", "do": "assign", "on": "$r9", "with": {"assignee": "$smTariq.id"}},
+    {"at": "-18d@11:01", "as": "marcus@tenanthub.dev", "do": "requestFlow.start", "on": "$r9"},
+    {"at": "-17d@15:00", "as": "marcus@tenanthub.dev", "do": "requestFlow.complete", "on": "$r9", "with": {"note": "Static IP assigned; the details are in your welcome pack folder."}},
+    {
+      "at": "-15d@10:00",
+      "as": "daniel@oakline.studio",
+      "do": "submitRequest",
+      "with": {"category": "FURNITURE", "priority": "LOW", "title": "Acoustic panels for the recording corner", "details": "We record voice lines in the corner of S-102. Four acoustic panels would make a big difference.", "location": "S-102"},
+      "save": "r10"
+    },
+    {"at": "-14d@09:00", "as": "joy@tenanthub.dev", "do": "assign", "on": "$r10", "with": {"assignee": "$smJoy.id"}},
+    {"at": "-14d@09:01", "as": "joy@tenanthub.dev", "do": "requestFlow.start", "on": "$r10"},
+    {"at": "-12d@16:00", "as": "joy@tenanthub.dev", "do": "requestFlow.complete", "on": "$r10", "with": {"note": "Four panels mounted; spares are in your storage unit."}},
+    {
+      "at": "-12d@11:00",
+      "as": "mei@quarrypay.com",
+      "do": "submitRequest",
+      "with": {"category": "OTHER", "priority": "LOW", "title": "Repaint the office in our brand colours", "details": "Could we repaint the feature wall in Quarry orange?", "location": "S-303"},
+      "save": "r11"
+    },
+    {"at": "-11d@10:00", "do": "requestFlow.reject", "on": "$r11", "with": {
+      "note": "Walls stay in the centre's neutral palette, but we can mount a branded panel or a large print on the feature wall. Happy to arrange it."
+    }},
+    {
+      "at": "-9d@09:15",
+      "as": "hannah@pebblesec.io",
+      "do": "submitRequest",
+      "with": {"category": "OTHER", "priority": "NORMAL", "title": "Three more access fobs", "details": "Three new starters on Monday. Their names are in the onboarding email we sent the front desk.", "location": "S-202"},
+      "save": "r12"
+    },
+    {"at": "-9d@11:00", "as": "marcus@tenanthub.dev", "do": "requestFlow.start", "on": "$r12"},
+    {"at": "-8d@10:00", "as": "marcus@tenanthub.dev", "do": "requestFlow.complete", "on": "$r12", "with": {"note": "Three fobs programmed and waiting at reception."}},
+    {
+      "at": "-5d@10:40",
+      "as": "elena@brightwave.io",
+      "do": "submitRequest",
+      "with": {"category": "FURNITURE", "priority": "NORMAL", "title": "Lockable storage for test hardware", "details": "We keep about forty prototype sensors in the office. A lockable cabinet would keep them safe overnight.", "location": "S-104"},
+      "save": "r13"
+    },
+    {"at": "-4d@09:00", "as": "joy@tenanthub.dev", "do": "assign", "on": "$r13", "with": {"assignee": "$smJoy.id"}},
+    {"at": "-4d@09:01", "as": "joy@tenanthub.dev", "do": "requestFlow.start", "on": "$r13"},
+    {"at": "-4d@09:05", "as": "joy@tenanthub.dev", "do": "addNote", "on": "$r13", "with": {
+      "body": "A two-door steel cabinet is on order and arrives Thursday. We'll fit it that afternoon."
+    }},
+    {
+      "at": "-4d@14:30",
+      "as": "aisha@lumenhealth.co",
+      "do": "submitRequest",
+      "with": {"category": "OTHER", "priority": "NORMAL", "title": "Blinds stuck in the meeting corner", "details": "The motorised blind by our meeting table won't go up or down.", "location": "S-302, meeting corner"},
+      "save": "r14"
+    },
+    {"at": "-3d@10:00", "as": "marcus@tenanthub.dev", "do": "assign", "on": "$r14", "with": {"assignee": "$smOwen.id"}},
+    {"at": "-3d@10:01", "as": "marcus@tenanthub.dev", "do": "requestFlow.start", "on": "$r14"},
+    {
+      "at": "-3d@09:20",
+      "as": "sam@novalabs.io",
+      "do": "submitRequest",
+      "with": {"category": "ELECTRICITY", "priority": "HIGH", "title": "Extra floor sockets for the GPU rig", "details": "Our new training box draws about 2 kW. We'd like two floor sockets on their own circuit under the lab bench.", "location": "S-301, lab corner", "neededBy": "now+7d"},
+      "save": "r15"
+    },
+    {"at": "-3d@11:00", "as": "marcus@tenanthub.dev", "do": "assign", "on": "$r15", "with": {"assignee": "$smMarcus.id"}},
+    {"at": "-2d@08:30", "as": "marcus@tenanthub.dev", "do": "requestFlow.start", "on": "$r15"},
+    {"at": "-2d@08:35", "as": "marcus@tenanthub.dev", "do": "addNote", "on": "$r15", "with": {
+      "body": "Circuit capacity checked: fine for 2 kW. I'll fit the sockets on Thursday after 6pm so we don't cut your power during the day."
+    }},
+    {"at": "-2d@09:10", "as": "sam@novalabs.io", "do": "replyToCentre", "on": "$r15", "with": {"body": "Thursday evening is perfect. Thanks Marcus."}},
+    {
+      "at": "-2d@10:15",
+      "as": "freya@tidalgrid.energy",
+      "do": "submitRequest",
+      "with": {"category": "ELECTRICITY", "priority": "HIGH", "title": "Flickering lights over the dev desks", "details": "The ceiling panels over the six dev desks flicker every few minutes. It's giving people headaches.", "location": "S-204"},
+      "save": "r16"
+    },
+    {"at": "-2d@11:00", "as": "marcus@tenanthub.dev", "do": "requestFlow.start", "on": "$r16"},
+    {"at": "-2d@15:40", "as": "elena@brightwave.io", "do": "submitRequest", "with": {
+      "category": "ELECTRICITY",
+      "priority": "URGENT",
+      "title": "Bench power for the soldering station",
+      "details": "Our soldering station trips the socket by the bench. We need a properly rated socket before Friday's build.",
+      "location": "S-104, workbench",
+      "neededBy": "now+3d"
+    }},
+    {"at": "-1d@09:30", "as": "jonas@fernhill.dev", "do": "submitRequest", "with": {
+      "category": "FURNITURE",
+      "priority": "NORMAL",
+      "title": "Two more whiteboards on wheels",
+      "details": "Two mobile whiteboards for design reviews in the suite.",
+      "location": "S-201"
+    }},
+    {
+      "at": "-1d@11:20",
+      "as": "grace@marrowbio.com",
+      "do": "submitRequest",
+      "with": {"category": "FURNITURE", "priority": "NORMAL", "title": "Swap two chairs for ergonomic ones", "details": "Two team members need ergonomic chairs on medical advice. Happy to share the notes with the facilities lead.", "location": "S-205"},
+      "save": "r19"
+    },
+    {"at": "-1d@14:00", "as": "joy@tenanthub.dev", "do": "requestFlow.start", "on": "$r19"},
+    {"at": "-1d@16:10", "as": "luca@cindercloud.dev", "do": "submitRequest", "with": {
+      "category": "OTHER",
+      "priority": "NORMAL",
+      "title": "Move-out checklist and key return",
+      "details": "We leave at the end of next month. What do you need from us — keys, fobs, a final inspection?",
+      "location": "S-107"
+    }},
+    {"at": "-1d@17:00", "as": "sam@novalabs.io", "do": "submitRequest", "with": {
+      "category": "OTHER",
+      "priority": "LOW",
+      "title": "Whiteboard paint on the meeting wall",
+      "details": "Could the wall in our meeting nook get whiteboard paint?",
+      "location": "S-301, meeting nook"
+    }},
+    {"at": "-3h", "as": "ravi@northstar.academy", "do": "submitRequest", "with": {
+      "category": "INTERNET",
+      "priority": "NORMAL",
+      "title": "Ethernet for the recording booth",
+      "details": "Our new recording booth needs a wired connection for uploads; Wi-Fi isn't steady enough for 4K.",
+      "location": "S-106",
+      "neededBy": "now+6d"
+    }},
+    {"at": "-1h", "as": "sam@novalabs.io", "do": "submitRequest", "with": {
+      "category": "INTERNET",
+      "priority": "HIGH",
+      "title": "Static IP for the staging server",
+      "details": "We're opening our staging server to a pilot customer and need a static IP and port 443 forwarded.",
+      "location": "S-301"
+    }}
+  ]},
+  {"name": "Tenants book lounges and meeting rooms", "steps": [
+    {"at": "-29d@08:00", "do": "update:Room", "on": "Room:slug=atrium-lounge", "with": {}, "save": "atrium"},
+    {"do": "update:Room", "on": "Room:slug=skyline-lounge", "with": {}, "save": "skyline"},
+    {"do": "update:Room", "on": "Room:slug=lovelace", "with": {}, "save": "lovelace"},
+    {"do": "update:Room", "on": "Room:slug=turing", "with": {}, "save": "turing"},
+    {"do": "update:Room", "on": "Room:slug=ada", "with": {}, "save": "ada"},
+    {"do": "update:Room", "on": "Room:slug=hopper", "with": {}, "save": "hopper"},
+    {"do": "update:Room", "on": "Room:slug=shannon", "with": {}, "save": "shannon"},
+    {"do": "update:Room", "on": "Room:slug=babbage", "with": {}, "save": "babbage"},
+    {
+      "at": "-28d@09:00",
+      "as": "sam@novalabs.io",
+      "do": "requestBooking",
+      "with": {"room": "$turing.id", "startsAt": "now+1d@10:00", "endsAt": "now+1d@12:00", "purpose": "Investor update", "attendees": 8},
+      "save": "b1"
+    },
+    {"at": "-28d@11:00", "do": "bookingFlow.approve", "on": "$b1"},
+    {
+      "at": "-26d@09:00",
+      "as": "elena@brightwave.io",
+      "do": "requestBooking",
+      "with": {"room": "$hopper.id", "startsAt": "now+1d@14:00", "endsAt": "now+1d@15:00", "purpose": "Interview: firmware engineer", "attendees": 3},
+      "save": "b2"
+    },
+    {"at": "-26d@10:30", "do": "bookingFlow.approve", "on": "$b2"},
+    {
+      "at": "-24d@09:00",
+      "as": "tomas@kestrel.ai",
+      "do": "requestBooking",
+      "with": {"room": "$ada.id", "startsAt": "now+2d@09:30", "endsAt": "now+2d@11:00", "purpose": "Quarterly planning", "attendees": 7},
+      "save": "b3"
+    },
+    {"at": "-24d@12:00", "do": "bookingFlow.approve", "on": "$b3"},
+    {
+      "at": "-21d@10:00",
+      "as": "aisha@lumenhealth.co",
+      "do": "requestBooking",
+      "with": {"room": "$lovelace.id", "startsAt": "now+1d@13:00", "endsAt": "now+1d@16:00", "purpose": "Clinical advisory board", "attendees": 14, "notes": "Coffee and pastries for 14, please, and the conference camera on."},
+      "save": "b4"
+    },
+    {"at": "-21d@11:00", "do": "bookingFlow.approve", "on": "$b4"},
+    {
+      "at": "-19d@09:00",
+      "as": "jonas@fernhill.dev",
+      "do": "requestBooking",
+      "with": {"room": "$atrium.id", "startsAt": "now+3d@17:00", "endsAt": "now+3d@20:00", "purpose": "Robot demo evening for partners", "attendees": 28, "notes": "We'll bring the arm down in the goods lift at 4pm."},
+      "save": "b5"
+    },
+    {"at": "-19d@10:15", "do": "bookingFlow.approve", "on": "$b5"},
+    {
+      "at": "-17d@09:00",
+      "as": "mei@quarrypay.com",
+      "do": "requestBooking",
+      "with": {"room": "$shannon.id", "startsAt": "now+1d@11:00", "endsAt": "now+1d@12:00", "purpose": "Bank partner call", "attendees": 4},
+      "save": "b6"
+    },
+    {"at": "-17d@09:40", "do": "bookingFlow.approve", "on": "$b6"},
+    {
+      "at": "-14d@09:00",
+      "as": "sam@novalabs.io",
+      "do": "requestBooking",
+      "with": {"room": "$skyline.id", "startsAt": "now+2d@15:00", "endsAt": "now+2d@18:00", "purpose": "Team offsite afternoon", "attendees": 16},
+      "save": "b7"
+    },
+    {"at": "-14d@10:00", "do": "bookingFlow.approve", "on": "$b7"},
+    {
+      "at": "-12d@09:00",
+      "as": "daniel@oakline.studio",
+      "do": "requestBooking",
+      "with": {"room": "$babbage.id", "startsAt": "now+1d@10:00", "endsAt": "now+1d@11:30", "purpose": "Art review", "attendees": 3},
+      "save": "b8"
+    },
+    {"at": "-12d@09:30", "do": "bookingFlow.approve", "on": "$b8"},
+    {
+      "at": "-10d@09:00",
+      "as": "freya@tidalgrid.energy",
+      "do": "requestBooking",
+      "with": {"room": "$turing.id", "startsAt": "now+1d@09:00", "endsAt": "now+1d@10:30", "purpose": "Grid operator workshop", "attendees": 10},
+      "save": "b9"
+    },
+    {"at": "-10d@11:00", "do": "bookingFlow.approve", "on": "$b9"},
+    {
+      "at": "-9d@09:00",
+      "as": "daniel@oakline.studio",
+      "do": "requestBooking",
+      "with": {"room": "$lovelace.id", "startsAt": "now+4d@09:00", "endsAt": "now+4d@17:00", "purpose": "Playtest day", "attendees": 16},
+      "save": "b10"
+    },
+    {"at": "-9d@11:30", "do": "bookingFlow.decline", "on": "$b10", "with": {
+      "note": "The boardroom is held for a tenant board meeting that day. Skyline Lounge is free — happy to book it for you instead."
+    }},
+    {
+      "at": "-8d@09:00",
+      "as": "ravi@northstar.academy",
+      "do": "requestBooking",
+      "with": {"room": "$hopper.id", "startsAt": "now+1d@15:00", "endsAt": "now+1d@16:00", "purpose": "Course design review", "attendees": 5},
+      "save": "b11"
+    },
+    {"at": "-8d@10:00", "do": "bookingFlow.approve", "on": "$b11"},
+    {
+      "at": "-7d@09:00",
+      "as": "tomas@kestrel.ai",
+      "do": "requestBooking",
+      "with": {"room": "$hopper.id", "startsAt": "now+5d@10:00", "endsAt": "now+5d@11:00", "purpose": "Customer interview", "attendees": 4},
+      "save": "b12"
+    },
+    {"at": "-7d@10:00", "do": "bookingFlow.approve", "on": "$b12"},
+    {
+      "at": "-6d@09:00",
+      "as": "hannah@pebblesec.io",
+      "do": "requestBooking",
+      "with": {"room": "$ada.id", "startsAt": "now+1d@13:00", "endsAt": "now+1d@14:00", "purpose": "Pen-test readout", "attendees": 6},
+      "save": "b13"
+    },
+    {"at": "-6d@09:45", "do": "bookingFlow.approve", "on": "$b13"},
+    {
+      "at": "-5d@09:00",
+      "as": "grace@marrowbio.com",
+      "do": "requestBooking",
+      "with": {"room": "$lovelace.id", "startsAt": "now+2d@10:00", "endsAt": "now+2d@12:00", "purpose": "Board meeting", "attendees": 12},
+      "save": "b14"
+    },
+    {"at": "-5d@09:30", "do": "bookingFlow.approve", "on": "$b14"},
+    {
+      "at": "-4d@09:00",
+      "as": "freya@tidalgrid.energy",
+      "do": "requestBooking",
+      "with": {"room": "$atrium.id", "startsAt": "now+6d@18:00", "endsAt": "now+6d@22:00", "purpose": "Team party", "attendees": 30},
+      "save": "b15"
+    },
+    {"at": "-4d@10:00", "do": "bookingFlow.decline", "on": "$b15", "with": {
+      "note": "The Atrium closes at 9pm on weekdays. Could you start at 5pm instead? I'll hold the slot until Friday."
+    }},
+    {"at": "-3d@09:00", "as": "tomas@kestrel.ai", "do": "bookingFlow.cancel", "on": "$b12"},
+    {
+      "at": "-3d@09:30",
+      "as": "luca@cindercloud.dev",
+      "do": "requestBooking",
+      "with": {"room": "$ada.id", "startsAt": "now+8d@14:00", "endsAt": "now+8d@15:00", "purpose": "Handover meeting", "attendees": 6},
+      "save": "b16"
+    },
+    {
+      "at": "-3d@10:00",
+      "as": "sam@novalabs.io",
+      "do": "requestBooking",
+      "with": {"room": "$ada.id", "startsAt": "now+5d@10:00", "endsAt": "now+5d@11:30", "purpose": "Sprint review with Atlas Bank", "attendees": 7, "notes": "Two guests from Atlas Bank; we'll register them as visitors."},
+      "save": "b17"
+    },
+    {"at": "-3d@12:00", "do": "bookingFlow.approve", "on": "$b17"},
+    {
+      "at": "-2d@09:00",
+      "as": "aisha@lumenhealth.co",
+      "do": "requestBooking",
+      "with": {"room": "$turing.id", "startsAt": "now+4d@14:00", "endsAt": "now+4d@16:00", "purpose": "Hospital pilot kick-off", "attendees": 10},
+      "save": "b18"
+    },
+    {"at": "-2d@10:00", "as": "luca@cindercloud.dev", "do": "bookingFlow.cancel", "on": "$b16"},
+    {"at": "-2d@10:30", "do": "bookingFlow.approve", "on": "$b18"},
+    {
+      "at": "-2d@11:00",
+      "as": "hannah@pebblesec.io",
+      "do": "requestBooking",
+      "with": {"room": "$babbage.id", "startsAt": "now+3d@09:00", "endsAt": "now+3d@10:00", "purpose": "Quarterly one-to-ones", "attendees": 2},
+      "save": "b19"
+    },
+    {"at": "-2d@11:30", "do": "bookingFlow.approve", "on": "$b19"},
+    {
+      "at": "-1d@09:00",
+      "as": "grace@marrowbio.com",
+      "do": "requestBooking",
+      "with": {"room": "$skyline.id", "startsAt": "now+6d@12:00", "endsAt": "now+6d@14:00", "purpose": "Investor lunch", "attendees": 12, "notes": "Lunch for twelve from the café downstairs."},
+      "save": "b20"
+    },
+    {"at": "-1d@10:00", "do": "bookingFlow.approve", "on": "$b20"},
+    {"at": "-1d@11:00", "as": "elena@brightwave.io", "do": "requestBooking", "with": {
+      "room": "$atrium.id",
+      "startsAt": "now+4d@16:00",
+      "endsAt": "now+4d@19:00",
+      "purpose": "Brightwave product launch",
+      "attendees": 25,
+      "notes": "We'd like the big screen and a standing layout."
+    }},
+    {"at": "-1d@15:00", "as": "sam@novalabs.io", "do": "requestBooking", "with": {
+      "room": "$turing.id",
+      "startsAt": "now+9d@10:00",
+      "endsAt": "now+9d@12:00",
+      "purpose": "Hiring panel",
+      "attendees": 6
+    }},
+    {"at": "-5h", "as": "jonas@fernhill.dev", "do": "requestBooking", "with": {
+      "room": "$lovelace.id",
+      "startsAt": "now+3d@09:00",
+      "endsAt": "now+3d@12:00",
+      "purpose": "Supplier negotiation",
+      "attendees": 10
+    }},
+    {"at": "-3h", "as": "mei@quarrypay.com", "do": "requestBooking", "with": {
+      "room": "$hopper.id",
+      "startsAt": "now+2d@11:00",
+      "endsAt": "now+2d@12:00",
+      "purpose": "Compliance review",
+      "attendees": 4
+    }},
+    {"at": "-2h", "as": "ravi@northstar.academy", "do": "requestBooking", "with": {
+      "room": "$shannon.id",
+      "startsAt": "now+5d@10:00",
+      "endsAt": "now+5d@11:00",
+      "purpose": "Parent advisory call",
+      "attendees": 5
+    }}
+  ]},
+  {"name": "Visitors come and go at reception", "steps": [
+    {
+      "at": "-20d@09:00",
+      "as": "sam@novalabs.io",
+      "do": "create:Visitor",
+      "with": {"name": "Daniel Brooks", "visitorCompany": "Atlas Bank", "email": "d.brooks@atlasbank.example", "expectedAt": "now+5h", "purpose": "Pilot planning"},
+      "save": "v1"
+    },
+    {"at": "-20d@14:05", "as": "marcus@tenanthub.dev", "do": "visitorFlow.checkIn", "on": "$v1"},
+    {"at": "-20d@16:30", "as": "marcus@tenanthub.dev", "do": "visitorFlow.checkOut", "on": "$v1"},
+    {
+      "at": "-15d@09:00",
+      "as": "elena@brightwave.io",
+      "do": "create:Visitor",
+      "with": {"name": "Hiroshi Sato", "visitorCompany": "Kaito Components", "expectedAt": "now+2h", "purpose": "Supplier visit"},
+      "save": "v2"
+    },
+    {"at": "-15d@11:02", "as": "joy@tenanthub.dev", "do": "visitorFlow.checkIn", "on": "$v2"},
+    {"at": "-15d@12:40", "as": "joy@tenanthub.dev", "do": "visitorFlow.checkOut", "on": "$v2"},
+    {
+      "at": "-12d@09:00",
+      "as": "aisha@lumenhealth.co",
+      "do": "create:Visitor",
+      "with": {"name": "Dr Farah Siddiqui", "visitorCompany": "St Brendan's Hospital", "expectedAt": "now+4h", "purpose": "Clinical review"},
+      "save": "v3"
+    },
+    {"at": "-12d@13:10", "as": "marcus@tenanthub.dev", "do": "visitorFlow.checkIn", "on": "$v3"},
+    {"at": "-12d@15:45", "as": "marcus@tenanthub.dev", "do": "visitorFlow.checkOut", "on": "$v3"},
+    {
+      "at": "-11d@09:00",
+      "as": "freya@tidalgrid.energy",
+      "do": "create:Visitor",
+      "with": {"name": "Kwame Asante", "visitorCompany": "Harbour Energy Co-op", "expectedAt": "now+3h", "purpose": "Battery scheme review"},
+      "save": "v4"
+    },
+    {"at": "-11d@12:05", "as": "joy@tenanthub.dev", "do": "visitorFlow.checkIn", "on": "$v4"},
+    {"at": "-11d@14:00", "as": "joy@tenanthub.dev", "do": "visitorFlow.checkOut", "on": "$v4"},
+    {
+      "at": "-9d@09:00",
+      "as": "jonas@fernhill.dev",
+      "do": "create:Visitor",
+      "with": {"name": "Pieter de Vries", "visitorCompany": "Delft Motion", "expectedAt": "now+1h", "purpose": "Gripper trial"},
+      "save": "v5"
+    },
+    {"at": "-9d@10:02", "as": "marcus@tenanthub.dev", "do": "visitorFlow.checkIn", "on": "$v5"},
+    {"at": "-9d@17:10", "as": "marcus@tenanthub.dev", "do": "visitorFlow.checkOut", "on": "$v5"},
+    {"at": "-7d@09:00", "as": "mei@quarrypay.com", "do": "create:Visitor", "with": {
+      "name": "Clara Jensen",
+      "visitorCompany": "Northwind Bank",
+      "expectedAt": "now+6h",
+      "purpose": "Partnership review"
+    }},
+    {
+      "at": "-6d@09:00",
+      "as": "luca@cindercloud.dev",
+      "do": "create:Visitor",
+      "with": {"name": "Greta Holm", "visitorCompany": "Nimbus Partners", "expectedAt": "now+4h", "purpose": "Due diligence"},
+      "save": "v7"
+    },
+    {"at": "-6d@13:05", "as": "joy@tenanthub.dev", "do": "visitorFlow.checkIn", "on": "$v7"},
+    {"at": "-6d@15:20", "as": "joy@tenanthub.dev", "do": "visitorFlow.checkOut", "on": "$v7"},
+    {
+      "at": "-5d@09:00",
+      "as": "hannah@pebblesec.io",
+      "do": "create:Visitor",
+      "with": {"name": "Arun Kapoor", "visitorCompany": "Kapoor Audit", "expectedAt": "now+3h", "purpose": "ISO 27001 audit"},
+      "save": "v8"
+    },
+    {"at": "-5d@12:00", "as": "marcus@tenanthub.dev", "do": "visitorFlow.checkIn", "on": "$v8"},
+    {"at": "-5d@17:30", "as": "marcus@tenanthub.dev", "do": "visitorFlow.checkOut", "on": "$v8"},
+    {
+      "at": "-4d@09:00",
+      "as": "daniel@oakline.studio",
+      "do": "create:Visitor",
+      "with": {"name": "Inês Duarte", "visitorCompany": "Pixel Forge", "expectedAt": "now+2h", "purpose": "Art direction session"},
+      "save": "v9"
+    },
+    {"at": "-4d@11:01", "as": "joy@tenanthub.dev", "do": "visitorFlow.checkIn", "on": "$v9"},
+    {"at": "-4d@16:00", "as": "joy@tenanthub.dev", "do": "visitorFlow.checkOut", "on": "$v9"},
+    {
+      "at": "-3d@09:00",
+      "as": "tomas@kestrel.ai",
+      "do": "create:Visitor",
+      "with": {"name": "Sofia Almeida", "visitorCompany": "Corner Grocers", "expectedAt": "now+5h", "purpose": "Customer interview"},
+      "save": "v10"
+    },
+    {"at": "-3d@14:10", "as": "marcus@tenanthub.dev", "do": "visitorFlow.checkIn", "on": "$v10"},
+    {"at": "-3d@15:00", "as": "marcus@tenanthub.dev", "do": "visitorFlow.checkOut", "on": "$v10"},
+    {
+      "at": "-2d@09:00",
+      "as": "grace@marrowbio.com",
+      "do": "create:Visitor",
+      "with": {"name": "Ben Okoro", "visitorCompany": "Helix Ventures", "expectedAt": "now+4h", "purpose": "Investor visit"},
+      "save": "v11"
+    },
+    {"at": "-2d@10:00", "as": "grace@marrowbio.com", "do": "visitorFlow.cancel", "on": "$v11"},
+    {"at": "-1d@09:00", "as": "sam@novalabs.io", "do": "create:Visitor", "with": {
+      "name": "Leah Morgan",
+      "visitorCompany": "Atlas Bank",
+      "email": "l.morgan@atlasbank.example",
+      "expectedAt": "now+2d",
+      "purpose": "Sprint review"
+    }},
+    {"at": "-3h", "as": "aisha@lumenhealth.co", "do": "create:Visitor", "with": {
+      "name": "Mark Ellison",
+      "visitorCompany": "Medline Labs",
+      "expectedAt": "now+26h",
+      "purpose": "Device certification"
+    }},
+    {
+      "at": "-2h",
+      "as": "elena@brightwave.io",
+      "do": "create:Visitor",
+      "with": {"name": "Tom Fischer", "visitorCompany": "Kaito Components", "expectedAt": "now+1h", "purpose": "Launch rehearsal"},
+      "save": "v14"
+    },
+    {"at": "-50m", "as": "marcus@tenanthub.dev", "do": "visitorFlow.checkIn", "on": "$v14"},
+    {"at": "-1h", "as": "ravi@northstar.academy", "do": "create:Visitor", "with": {
+      "name": "Imogen Hale",
+      "visitorCompany": "Learnwell Trust",
+      "expectedAt": "now+3h",
+      "purpose": "Course filming"
+    }}
+  ]},
+  {"name": "Monthly statements are raised and paid", "steps": [
+    {"at": "-36d@09:00", "do": "update:Company", "on": "Company:contactEmail=sam@novalabs.io", "with": {}, "save": "nova"},
+    {"do": "update:Company", "on": "Company:contactEmail=elena@brightwave.io", "with": {}, "save": "bright"},
+    {"do": "update:Company", "on": "Company:contactEmail=tomas@kestrel.ai", "with": {}, "save": "kestrel"},
+    {"do": "update:Company", "on": "Company:contactEmail=aisha@lumenhealth.co", "with": {}, "save": "lumen"},
+    {"do": "update:Company", "on": "Company:contactEmail=jonas@fernhill.dev", "with": {}, "save": "fernhill"},
+    {"do": "update:Company", "on": "Company:contactEmail=mei@quarrypay.com", "with": {}, "save": "quarry"},
+    {"do": "update:Company", "on": "Company:contactEmail=daniel@oakline.studio", "with": {}, "save": "oakline"},
+    {"do": "update:Company", "on": "Company:contactEmail=freya@tidalgrid.energy", "with": {}, "save": "tidal"},
+    {"do": "update:Company", "on": "Company:contactEmail=ravi@northstar.academy", "with": {}, "save": "northstar"},
+    {"do": "update:Company", "on": "Company:contactEmail=hannah@pebblesec.io", "with": {}, "save": "pebble"},
+    {"do": "update:Company", "on": "Company:contactEmail=luca@cindercloud.dev", "with": {}, "save": "cinder"},
+    {"do": "update:Company", "on": "Company:contactEmail=grace@marrowbio.com", "with": {}, "save": "marrow"},
+    {"at": "-35d@09:00", "do": "create:Charge", "with": {"period": "now", "dueOn": "now+14d", "paid": true}, "each": [
+      {"companyId": "$nova.id", "kind": "RENT", "description": "Harbour suite S-301 · monthly rent", "amountCents": 740000},
+      {"companyId": "$nova.id", "kind": "PARKING", "description": "Bays P-B1-01, P-B1-02", "amountCents": 44000},
+      {"companyId": "$bright.id", "kind": "RENT", "description": "Garden office S-104 · monthly rent", "amountCents": 192000},
+      {"companyId": "$bright.id", "kind": "PARKING", "description": "Bay P-B2-03", "amountCents": 12000},
+      {"companyId": "$kestrel.id", "kind": "RENT", "description": "Harbour-side suite S-203 · monthly rent", "amountCents": 295000},
+      {"companyId": "$kestrel.id", "kind": "SERVICES", "description": "Office move S-105 to S-203", "amountCents": 18000},
+      {"companyId": "$lumen.id", "kind": "RENT", "description": "Lighthouse suite S-302 · monthly rent", "amountCents": 590000},
+      {"companyId": "$lumen.id", "kind": "PARKING", "description": "Bay P-B1-03", "amountCents": 22000},
+      {"companyId": "$fernhill.id", "kind": "RENT", "description": "Workshop suite S-201 · monthly rent", "amountCents": 360000},
+      {"companyId": "$fernhill.id", "kind": "PARKING", "description": "Bays P-B1-05, P-B1-06", "amountCents": 36000},
+      {"companyId": "$quarry.id", "kind": "RENT", "description": "Quayside suite S-303 · monthly rent", "amountCents": 575000},
+      {"companyId": "$quarry.id", "kind": "PARKING", "description": "Bay P-B1-04", "amountCents": 22000},
+      {"companyId": "$oakline.id", "kind": "RENT", "description": "S-102 and desks D-01, D-02 · monthly rent", "amountCents": 215000},
+      {"companyId": "$tidal.id", "kind": "RENT", "description": "Atrium suite S-204 · monthly rent", "amountCents": 330000},
+      {"companyId": "$tidal.id", "kind": "PARKING", "description": "Bay P-B2-02", "amountCents": 12000},
+      {"companyId": "$northstar.id", "kind": "RENT", "description": "S-106 and desk D-03 · monthly rent", "amountCents": 174000},
+      {"companyId": "$pebble.id", "kind": "RENT", "description": "Harbour-side suite S-202 · monthly rent", "amountCents": 295000},
+      {"companyId": "$pebble.id", "kind": "PARKING", "description": "Bay P-B2-04", "amountCents": 12000},
+      {"companyId": "$marrow.id", "kind": "RENT", "description": "Atrium suite S-205 · monthly rent", "amountCents": 380000},
+      {"companyId": "$marrow.id", "kind": "PARKING", "description": "Bay P-B1-07", "amountCents": 14000}
+    ]},
+    {"at": "-35d@09:30", "do": "create:Charge", "with": {"period": "now", "dueOn": "now+14d", "paid": false}, "each": [
+      {"companyId": "$cinder.id", "kind": "RENT", "description": "Studio office S-107 · monthly rent", "amountCents": 139000},
+      {"companyId": "$cinder.id", "kind": "PARKING", "description": "Bay P-B2-05", "amountCents": 12000}
+    ]},
+    {"at": "-5d@09:00", "do": "create:Charge", "with": {"period": "now", "dueOn": "now+14d", "paid": false}, "each": [
+      {"companyId": "$nova.id", "kind": "RENT", "description": "Harbour suite S-301 · monthly rent", "amountCents": 740000},
+      {"companyId": "$nova.id", "kind": "PARKING", "description": "Bays P-B1-01, P-B1-02", "amountCents": 44000},
+      {"companyId": "$bright.id", "kind": "RENT", "description": "Garden office S-104 · monthly rent", "amountCents": 192000},
+      {"companyId": "$bright.id", "kind": "PARKING", "description": "Bay P-B2-03", "amountCents": 12000},
+      {"companyId": "$kestrel.id", "kind": "RENT", "description": "Harbour-side suite S-203 · monthly rent", "amountCents": 295000},
+      {"companyId": "$lumen.id", "kind": "RENT", "description": "Lighthouse suite S-302 · monthly rent", "amountCents": 590000},
+      {"companyId": "$fernhill.id", "kind": "RENT", "description": "Workshop suite S-201 · monthly rent", "amountCents": 360000},
+      {"companyId": "$fernhill.id", "kind": "SERVICES", "description": "3-phase isolator for the charging dock", "amountCents": 46000},
+      {"companyId": "$oakline.id", "kind": "RENT", "description": "S-102 and desks D-01, D-02 · monthly rent", "amountCents": 215000},
+      {"companyId": "$tidal.id", "kind": "RENT", "description": "Atrium suite S-204 · monthly rent", "amountCents": 330000},
+      {"companyId": "$northstar.id", "kind": "RENT", "description": "S-106 and desk D-03 · monthly rent", "amountCents": 174000},
+      {"companyId": "$cinder.id", "kind": "RENT", "description": "Studio office S-107 · monthly rent", "amountCents": 139000}
+    ]},
+    {"at": "-5d@09:10", "do": "create:Charge", "with": {"period": "now", "dueOn": "now+14d", "paid": true}, "each": [
+      {"companyId": "$quarry.id", "kind": "RENT", "description": "Quayside suite S-303 · monthly rent", "amountCents": 575000},
+      {"companyId": "$quarry.id", "kind": "PARKING", "description": "Bay P-B1-04", "amountCents": 22000},
+      {"companyId": "$pebble.id", "kind": "RENT", "description": "Harbour-side suite S-202 · monthly rent", "amountCents": 295000},
+      {"companyId": "$marrow.id", "kind": "RENT", "description": "Atrium suite S-205 · monthly rent", "amountCents": 380000},
+      {"companyId": "$lumen.id", "kind": "PARKING", "description": "Bay P-B1-03", "amountCents": 22000}
+    ]}
+  ]},
+  {"name": "The clock catches up", "steps": [{"at": "now", "do": "timers"}]}
+]}

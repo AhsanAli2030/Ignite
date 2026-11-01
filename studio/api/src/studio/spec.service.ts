@@ -3,15 +3,23 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { PrismaService } from '../prisma/prisma.service';
-import { SPECS } from './paths';
+import { REPO, SPECS } from './paths';
 import { ProjectsService } from './projects.service';
+import { designTokens, fontFamilies } from './shared';
 
 export type SpecNode = { name: string; path: string; kind: 'dir' | 'md' | 'json'; children?: SpecNode[] };
 
 const ORDER = ['README.md', 'SPEC.md', 'modules', 'data-model.md', 'access.md', 'flows.md', 'redesign.md', 'design.md', 'elements.md'];
 const order = (n: string) => { const i = ORDER.indexOf(n); return i === -1 ? (n.endsWith('.json') ? 50 : 40) : i; };
 
-/** The spec folder a build wrote (specs/<slug>), read from disk once a build has passed. */
+let families: Record<string, string> | null = null;
+/** The generator's font list, read once: a look names fonts by key, the Brief shows them in their Google family. */
+const familiesOf = () => {
+  const f = path.join(REPO, 'tools', 'modctl', 'src', 'app', 'fonts.ts');
+  return (families ??= existsSync(f) ? fontFamilies(readFileSync(f, 'utf8')) : {});
+};
+
+/** The spec folder (specs/<slug>): written by the Spec stage, completed by the Build. */
 @Injectable()
 export class SpecService {
   constructor(private readonly prisma: PrismaService, private readonly projects: ProjectsService) {}
@@ -38,7 +46,7 @@ export class SpecService {
     const p = await this.projects.find(user, slug);
     const jobs = await this.passed(p.id);
     const root = path.join(SPECS, p.slug);
-    if (!jobs.length || !existsSync(root)) return { tree: null, builds: [] };
+    if (!existsSync(root)) return { tree: null, builds: [] };
     return {
       tree: this.walk(root),
       builds: jobs.map((j) => ({ jobId: j.id, number: j.number, briefVersion: j.briefVersion, endedAt: j.endedAt?.toISOString() ?? null })),
@@ -48,12 +56,50 @@ export class SpecService {
   async file(user: AuthUser, slug: string, rel: string | undefined) {
     if (!rel) throw new BadRequestException('Which file?');
     const p = await this.projects.find(user, slug);
-    if (!(await this.passed(p.id)).length) throw new NotFoundException('No spec yet');
     const root = path.join(SPECS, p.slug);
+    if (!existsSync(root)) throw new NotFoundException('No spec yet');
     const abs = path.resolve(root, rel);
     const inside = path.relative(root, abs);
     if (!inside || inside.startsWith('..') || path.isAbsolute(inside) || !/\.(md|json)$/.test(abs)) throw new BadRequestException('That file isn’t part of the spec');
     if (!existsSync(abs) || !statSync(abs).isFile()) throw new NotFoundException('No such file');
     return { path: rel, content: readFileSync(abs, 'utf8') };
+  }
+
+  /**
+   * The data part of the spec on disk — roles, entities, workflow files, and the demo data's size —
+   * for the Spec page when no run is streaming (a finished run, an older project). Null before any.
+   */
+  async model(user: AuthUser, slug: string) {
+    const p = await this.projects.find(user, slug);
+    const root = path.join(SPECS, p.slug);
+    const file = path.join(root, `${p.slug}.manifest.json`);
+    if (!existsSync(file)) return null;
+    const read = (f: string) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } };
+    const m = read(file);
+    const wfDir = path.join(root, 'workflows');
+    const workflows = existsSync(wfDir) ? readdirSync(wfDir).filter((f) => f.endsWith('.json')).sort().map((f) => read(path.join(wfDir, f))).filter(Boolean) : [];
+    const users = (read(path.join(root, 'seed', 'users.json'))?.users ?? []) as { email: string; password: string; role: string; firstName: string; lastName: string }[];
+    const catalog = (read(path.join(root, 'seed', 'catalog.json')) ?? {}) as Record<string, unknown[]>;
+    const counts = Object.fromEntries(Object.entries(catalog).filter(([k, v]) => k !== '$schema' && Array.isArray(v)).map(([k, v]) => [k, v.length]));
+    return {
+      roles: m?.backend?.roles ?? [],
+      entities: m?.backend?.entities ?? [],
+      workflows,
+      hasFrontend: !!m?.frontend,
+      // the app's look (chosen in the Spec stage, or by an older build) and the direction it was drawn from
+      look: m?.frontend?.design ? designTokens(m.frontend.design, m.frontend.theme, familiesOf()) : null,
+      lookDirection: (read(path.join(root, 'look.json'))?.summary as string | undefined) ?? null,
+      // the app's pages, for the Preview's page picker (routes with a [param] need a record to open)
+      pages: ((m?.frontend?.pages ?? []) as { id: string; title?: string; path?: string; roles?: string; surface?: string }[])
+        .filter((pg) => typeof pg.path === 'string')
+        .map((pg) => ({ id: pg.id, title: (pg.title ?? pg.id).replace(/\{[^}]*\}/g, '').trim() || pg.id, path: pg.path!, roles: pg.roles ?? null, surface: pg.surface ?? null, param: pg.path!.includes('[') })),
+      seed: {
+        counts,
+        rows: Object.values(counts).reduce((a, b) => a + b, 0),
+        users: users.length,
+        demo: users.filter((u, i) => users.findIndex((x) => x.role === u.role) === i),
+        sample: Object.fromEntries(Object.entries(catalog).filter(([, v]) => Array.isArray(v)).map(([k, v]) => [k, v.slice(0, 8)])),
+      },
+    };
   }
 }

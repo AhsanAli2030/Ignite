@@ -1,0 +1,1498 @@
+{
+  "$schema": "../../tools/modctl/schema/app/manifest.v2.schema.json",
+  "version": 2,
+  "app": {"name": "ihave", "title": "I Have", "description": "Team management for a 30-person company: see who is doing what and what is assigned to them", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5122, "apiPort": 5123}},
+  "backend": {
+    "roles": [
+      {"name": "TEAM_LEAD", "label": "Team lead", "staff": true, "description": "Assigns and tracks work for the people on their team"},
+      {"name": "HR", "label": "HR", "staff": true, "description": "Manages employee details and approves leave"},
+      {"name": "EMPLOYEE", "label": "Employee", "staff": true, "description": "Sees and updates only their own tasks"}
+    ],
+    "scopes": [
+      {"role": "EMPLOYEE", "principal": "Employee", "userField": "user", "entities": [
+        {"entity": "Task", "via": "assignee"},
+        {"entity": "LeaveRequest", "via": "employee"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "Employee",
+        "label": ["fullName"],
+        "fields": {
+          "user": {"relation": "User", "onDelete": "SetNull", "optional": true, "unique": true},
+          "code": "string!unique",
+          "fullName": "string",
+          "email": "string!unique",
+          "phone": "string?",
+          "jobTitle": "string",
+          "department": {"values": ["ENGINEERING", "HR", "OTHER"]},
+          "manager": {"relation": "Employee", "onDelete": "SetNull", "optional": true, "inverse": "reports"},
+          "startDate": "date?",
+          "weeklyCapacityHours": "int=40",
+          "leftDate": "date?",
+          "leftNote": "text?"
+        },
+        "system": ["code", "leftDate", "leftNote"],
+        "numbering": {"field": "code", "prefix": "EMP-", "pad": 3, "start": 1},
+        "api": {"list": "ADMIN|TEAM_LEAD|HR|EMPLOYEE", "detail": "ADMIN|TEAM_LEAD|HR|EMPLOYEE", "create": "ADMIN|HR", "update": "ADMIN|HR"},
+        "ui": {
+          "list": ["code", "fullName", "jobTitle", "department", "manager", "weeklyCapacityHours", "state"],
+          "form": ["fullName", "email", "phone", "jobTitle", "department", "manager", "startDate", "weeklyCapacityHours"],
+          "search": ["fullName", "email", "jobTitle"],
+          "dateField": "startDate"
+        },
+        "detail": {"include": {
+          "tasks": ["reference", "title", "priority", "dueDate", "estimateHours", "state"],
+          "leaveRequests": ["reference", "leaveType", "startDate", "endDate", "state"],
+          "reports": ["code", "fullName", "jobTitle", "state"]
+        }}
+      },
+      {
+        "model": "Task",
+        "label": ["reference", "title"],
+        "fields": {"reference": "string!unique", "title": "string", "description": "text?", "assignee": {"relation": "Employee", "onDelete": "Restrict", "inverse": "tasks"}, "assignedBy": {"relation": "Employee", "onDelete": "Restrict", "inverse": "assignedTasks"}, "priority": {"values": ["LOW", "MEDIUM", "HIGH", "URGENT"], "default": "MEDIUM"}, "dueDate": "date?", "estimateHours": "int?", "startedAt": "datetime?", "submittedAt": "datetime?", "completedAt": "datetime?", "blockedReason": "text?", "reviewNote": "text?", "cancelReason": "text?", "overdue": "boolean=false"},
+        "system": ["reference", "startedAt", "submittedAt", "completedAt", "blockedReason", "reviewNote", "cancelReason", "overdue"],
+        "numbering": {"field": "reference", "prefix": "TSK-", "pad": 4, "start": 1},
+        "api": {"list": "ADMIN|TEAM_LEAD|HR|EMPLOYEE", "detail": "ADMIN|TEAM_LEAD|HR|EMPLOYEE", "update": "ADMIN|TEAM_LEAD"},
+        "ui": {
+          "list": ["reference", "title", "assignee", "priority", "dueDate", "estimateHours", "state"],
+          "form": ["title", "description", "priority", "dueDate", "estimateHours"],
+          "search": ["reference", "title"],
+          "dateField": "dueDate"
+        }
+      },
+      {
+        "model": "LeaveRequest",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "employee": {"relation": "Employee", "onDelete": "Restrict", "inverse": "leaveRequests"}, "leaveType": {"values": ["ANNUAL", "SICK", "UNPAID", "OTHER"], "default": "ANNUAL"}, "startDate": "date", "endDate": "date", "reason": "text?", "decisionNote": "text?", "decidedAt": "datetime?", "decidedBy": {
+          "relation": "Employee",
+          "onDelete": "SetNull",
+          "optional": true,
+          "inverse": "leaveDecisions"
+        }},
+        "system": ["reference", "decidedAt", "decidedBy", "decisionNote"],
+        "numbering": {"field": "reference", "prefix": "LV-", "pad": 4, "start": 1},
+        "invariants": [
+          {"test": {"$row.endDate": {"gte": "$row.startDate"}}, "message": "The last day away can't be before the first day"}
+        ],
+        "api": {"list": "ADMIN|TEAM_LEAD|HR|EMPLOYEE", "detail": "ADMIN|TEAM_LEAD|HR|EMPLOYEE"},
+        "ui": {"list": ["reference", "employee", "leaveType", "startDate", "endDate", "state"], "search": ["reference"], "dateField": "startDate"}
+      },
+      {
+        "model": "TaskEvent",
+        "label": ["kind"],
+        "fields": {
+          "task": {"relation": "Task", "onDelete": "Cascade", "inverse": "events"},
+          "actor": {"relation": "Employee", "onDelete": "SetNull", "optional": true, "inverse": "taskEvents"},
+          "kind": {"values": ["ASSIGNED", "REASSIGNED", "MOVED", "COMMENT"], "default": "COMMENT"},
+          "fromState": "string?",
+          "toState": "string?",
+          "note": "text?",
+          "at": "datetime=now"
+        },
+        "system": ["at"],
+        "api": {"list": "ADMIN|TEAM_LEAD", "detail": "ADMIN|TEAM_LEAD", "create": "ADMIN|TEAM_LEAD"},
+        "ui": {"list": ["at", "task", "kind", "actor", "note"], "form": ["task", "kind", "note"], "search": ["note"], "dateField": "at"}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "graphite", "font": "onest", "mode": "dark", "radius": "sm"},
+    "brand": {"name": "I Have", "tagline": "Who is doing what, at a glance", "logoIcon": "Feather"},
+    "design": {
+      "colors": {"background": "#F3ECE1", "foreground": "#231B15", "card": "#FAF6EF", "muted": "#E8DFD1", "mutedForeground": "#6B5E51", "primary": "#17694F", "primaryForeground": "#F7F2E9", "accent": "#9C2F45", "border": "#D6C8B4", "dark": {
+        "background": "#14110E",
+        "foreground": "#EEE5D6",
+        "card": "#1D1814",
+        "muted": "#29221C",
+        "mutedForeground": "#A8998A",
+        "primary": "#3FBF97",
+        "primaryForeground": "#0C1712",
+        "accent": "#E3829A",
+        "border": "#362D25"
+      }},
+      "typography": {"heading": "gloock", "body": "onest", "headingWeight": 400, "headingTracking": "normal", "headingCase": "normal", "labels": "upper", "scale": "large"},
+      "shape": {"corners": "square", "buttons": "square", "shadows": "none"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "console": {"nav": "sidebar", "sidebar": "dark"},
+      "styles": {"eyebrow": "ds-eyebrow text-[11px] tracking-[0.2em] text-accent", "panel": "border border-border bg-card p-6", "panelHead": "mb-4 flex items-baseline justify-between gap-4 border-b border-border pb-3", "h2": "ds-display text-2xl text-foreground", "h3": "ds-display text-lg text-foreground", "lead": "text-base leading-relaxed text-muted-foreground", "meta": "text-xs text-muted-foreground", "link": "text-sm text-primary underline-offset-4 hover:underline", "kpiRow": "grid grid-cols-2 gap-4 lg:grid-cols-4", "grid2": "grid gap-6 lg:grid-cols-2", "grid3": "grid gap-6 lg:grid-cols-3", "main": "grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]", "stack": "flex flex-col gap-6", "row": "flex items-center justify-between gap-3 border-b border-border py-3 last:border-0", "rowTitle": "truncate text-sm font-medium text-foreground hover:text-primary", "ref": "font-mono text-[11px] tracking-wide text-muted-foreground", "chip": "ds-pill border border-border px-2 py-0.5 text-[10px] uppercase tracking-[0.14em] text-muted-foreground", "overdue": "ds-pill border border-accent/60 px-2 py-0.5 text-[10px] uppercase tracking-[0.14em] text-accent", "notice": "border-l-2 border-accent bg-card px-4 py-3 text-sm text-foreground", "column": "flex min-w-0 flex-col gap-3 border border-border bg-card/60 p-4", "taskCard": "flex flex-col gap-2 border border-border bg-background p-4 transition-colors hover:border-primary/60", "cardTitle": "text-sm font-medium leading-snug text-foreground hover:text-primary", "btn": "inline-flex h-9 items-center border border-border px-3 text-xs font-medium text-foreground hover:border-primary hover:text-primary", "btnPrimary": "inline-flex h-10 items-center gap-2 bg-primary px-5 text-sm font-medium text-primary-foreground hover:opacity-90", "btnGhost": "inline-flex h-10 items-center gap-2 border border-foreground/30 px-5 text-sm font-medium text-foreground hover:border-primary hover:text-primary", "personCard": "flex flex-col gap-4 border border-border bg-card p-5", "figure": "flex flex-col gap-1 border-l border-border pl-3", "figureValue": "ds-display text-2xl text-foreground", "section": "mx-auto w-full max-w-6xl px-6 py-20", "tile": "flex flex-col gap-3 border border-border bg-card p-6", "tileIcon": "h-6 w-6 text-primary", "authStage": "relative min-h-svh overflow-hidden bg-background", "authCard": "w-full max-w-md border border-border bg-card/95 p-8 backdrop-blur", "demoBtn": "flex w-full flex-col items-start gap-0.5 border border-border bg-background px-4 py-3 text-start hover:border-primary"},
+      "elements": {
+        "pageHeader": {"variant": "split", "parts": {
+          "eyebrow": "tracking-[0.2em] text-accent",
+          "title": "ds-display",
+          "emphasis": "italic text-primary"
+        }},
+        "dataTable": {"variant": "lined", "parts": {"head": "text-[11px] uppercase tracking-[0.14em]"}},
+        "emptyState": {"variant": "dashed"},
+        "tabs": {"variant": "underline"},
+        "status": {"variant": "pill"},
+        "field": {"variant": "stacked"},
+        "facts": {"variant": "list"},
+        "card": {"variant": "stacked", "parts": {"media": "aspect-[4/3]"}}
+      },
+      "customCss": ["[data-el=\"facts\"] [data-part=\"label\"] { letter-spacing: 0.08em; }", ".ds-display em { font-style: italic; }"]
+    },
+    "auth": {"signInPage": "login", "landing": {"ADMIN": "overview", "TEAM_LEAD": "board", "HR": "people", "EMPLOYEE": "my-tasks", "*": "inbox"}, "demoAccounts": [
+      {"label": "Ayesha Chen · Owner", "email": "ayeshachen@ihave.dev", "password": "demo1234", "icon": "Crown", "description": "The whole company: workload, overdue and blocked work"},
+      {"label": "Daniel Okafor · Team lead", "email": "danielokafor@ihave.dev", "password": "demo1234", "icon": "SquareKanban", "description": "Assigns work, reviews submissions, checks who is away"},
+      {"label": "Priya Romero · HR", "email": "priyaromero@ihave.dev", "password": "demo1234", "icon": "Users", "description": "People records and leave decisions"},
+      {"label": "Sam Adeyemi · Employee", "email": "samadeyemi@ihave.dev", "password": "demo1234", "icon": "SquareCheckBig", "description": "Own tasks, reviews and leave"}
+    ]},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "class": "flex min-h-svh flex-col",
+        "main": "flex-1",
+        "header": [
+          {
+            "el": "siteHeader",
+            "links": [
+              {"label": "Overview", "to": "home", "exact": true},
+              {"label": "How it works", "to": "how"},
+              {"label": "Who it's for", "to": "who"}
+            ],
+            "actions": [
+              {"label": "Sign in", "to": {"page": "login"}, "variant": "primary", "when": "signedOut"},
+              {"label": "Open the app", "to": "inbox", "variant": "primary", "when": "signedIn"}
+            ],
+            "tabs": "site",
+            "account": "menu",
+            "theme": "bar"
+          }
+        ],
+        "footer": [{"el": "siteFooter", "theme": true}]
+      }},
+      "app": {"layout": "console", "access": "ADMIN|TEAM_LEAD|HR|EMPLOYEE", "basePath": "/app", "home": "inbox", "menu": "app"}
+    },
+    "navbar": {"notifications": {"roles": "ADMIN|TEAM_LEAD|HR|EMPLOYEE", "page": "inbox"}, "account": {
+      "signedOut": [{"label": "Sign in", "page": "login", "icon": "LogIn"}],
+      "byRole": {
+        "ADMIN": [
+          {"label": "Company overview", "page": "overview", "icon": "LayoutDashboard"},
+          {"label": "Inbox", "page": "inbox", "icon": "Bell"},
+          {"label": "Account", "page": "account", "icon": "UserRound"}
+        ],
+        "TEAM_LEAD": [
+          {"label": "Team board", "page": "board", "icon": "SquareKanban"},
+          {"label": "Inbox", "page": "inbox", "icon": "Bell"},
+          {"label": "Account", "page": "account", "icon": "UserRound"}
+        ],
+        "HR": [
+          {"label": "People", "page": "people", "icon": "Users"},
+          {"label": "Inbox", "page": "inbox", "icon": "Bell"},
+          {"label": "Account", "page": "account", "icon": "UserRound"}
+        ],
+        "EMPLOYEE": [
+          {"label": "My tasks", "page": "my-tasks", "icon": "SquareCheckBig"},
+          {"label": "Inbox", "page": "inbox", "icon": "Bell"},
+          {"label": "Account", "page": "account", "icon": "UserRound"}
+        ]
+      }
+    }},
+    "footer": {"note": "© I Have — a team ledger for small companies.", "about": "One place to see who is doing what, what is waiting on review, and who is away.", "columns": [
+      {"title": "Product", "links": [
+        {"label": "Overview", "page": "home"},
+        {"label": "How it works", "page": "how"},
+        {"label": "Who it's for", "page": "who"}
+      ]},
+      {"title": "Account", "links": [{"label": "Sign in", "page": "login"}]}
+    ]},
+    "menus": {
+      "site": [
+        {"label": "Explore", "items": [
+          {"label": "Overview", "page": "home", "icon": "House"},
+          {"label": "How it works", "page": "how", "icon": "Workflow"},
+          {"label": "Who it's for", "page": "who", "icon": "Users"},
+          {"label": "Sign in", "page": "login", "icon": "LogIn"}
+        ]}
+      ],
+      "app": [
+        {"label": "Today", "items": [
+          {"label": "Company overview", "page": "overview", "icon": "LayoutDashboard", "roles": "ADMIN"},
+          {"label": "HR desk", "page": "hr-desk", "icon": "ClipboardList", "roles": "HR"},
+          {"label": "My tasks", "page": "my-tasks", "icon": "SquareCheckBig", "roles": "EMPLOYEE"},
+          {"label": "My leave", "page": "my-leave", "icon": "Plane", "roles": "EMPLOYEE"},
+          {"label": "Inbox", "page": "inbox", "icon": "Bell", "badge": "unread"}
+        ]},
+        {"label": "Work", "items": [
+          {"label": "Team board", "page": "board", "icon": "SquareKanban", "roles": "ADMIN|TEAM_LEAD"},
+          {"label": "All tasks", "page": "tasks", "icon": "ListTodo", "roles": "ADMIN|TEAM_LEAD"},
+          {"label": "Review queue", "page": "review", "icon": "Eye", "roles": "ADMIN|TEAM_LEAD", "badge": {"entity": "Task", "states": ["IN_REVIEW"]}},
+          {"label": "Overdue & blocked", "page": "attention", "icon": "OctagonAlert", "roles": "ADMIN|TEAM_LEAD", "badge": {"entity": "Task", "states": ["BLOCKED"]}},
+          {"label": "New task", "page": "task-new", "icon": "Plus", "roles": "ADMIN|TEAM_LEAD"}
+        ]},
+        {"label": "People", "items": [
+          {"label": "People", "page": "people", "icon": "Users", "roles": "ADMIN|HR|TEAM_LEAD"},
+          {"label": "Teams", "page": "teams", "icon": "Network", "roles": "ADMIN|HR|TEAM_LEAD"},
+          {"label": "Leave requests", "page": "leave", "icon": "CalendarClock", "roles": "ADMIN|HR|TEAM_LEAD", "badge": {"entity": "LeaveRequest", "states": ["REQUESTED"]}},
+          {"label": "Leave calendar", "page": "leave-calendar", "icon": "CalendarDays", "roles": "ADMIN|HR|TEAM_LEAD"}
+        ]},
+        {"label": "Insights", "items": [
+          {"label": "Workload", "page": "workload", "icon": "Gauge", "roles": "ADMIN|TEAM_LEAD"},
+          {"label": "Reports", "page": "reports", "icon": "ChartColumn", "roles": "ADMIN|TEAM_LEAD|HR"},
+          {"label": "Activity", "page": "activity", "icon": "History", "roles": "ADMIN|TEAM_LEAD"}
+        ]},
+        {"label": "Settings", "items": [
+          {"label": "Account", "page": "account", "icon": "UserRound"},
+          {"label": "How it works", "page": "flows", "icon": "Workflow", "roles": "ADMIN"},
+          {"label": "Staff accounts", "page": "staff", "icon": "UserCog", "roles": "ADMIN"}
+        ]}
+      ]
+    },
+    "views": {
+      "taskRow": {"params": {"t": {}}, "children": [
+        {"el": "div", "class": "@row", "children": [
+          {"el": "div", "class": "flex min-w-0 flex-col gap-0.5", "children": [
+            {"el": "a", "to": {"page": "task", "params": {"id": "$t.id"}}, "class": "@rowTitle", "text": "{$t.title}"},
+            {"el": "span", "class": "@meta", "text": "{$t.reference} · {$t.assignee} · {$t.priority}"}
+          ]},
+          {"el": "div", "class": "flex shrink-0 items-center gap-2", "children": [
+            {
+              "el": "span",
+              "class": "@overdue",
+              "when": {"all": [
+                {"$t.dueDate": {"lt": "$now"}},
+                {"$t.state": ["TODO", "IN_PROGRESS", "BLOCKED", "IN_REVIEW"]}
+              ]},
+              "text": "Overdue"
+            },
+            {"el": "span", "class": "@meta", "when": {"$t.dueDate": {"isNull": false}}, "text": "{date:$t.dueDate}"},
+            {"el": "status", "value": "$t.state", "size": "sm"}
+          ]}
+        ]}
+      ]},
+      "taskCard": {"params": {"t": {}}, "children": [
+        {"el": "article", "class": "@taskCard", "children": [
+          {"el": "div", "class": "flex items-center justify-between gap-2", "children": [
+            {"el": "span", "class": "@ref", "text": "{$t.reference}"},
+            {"el": "span", "class": "@chip", "text": "{$t.priority}"}
+          ]},
+          {"el": "a", "to": {"page": "task", "params": {"id": "$t.id"}}, "class": "@cardTitle", "text": "{$t.title}"},
+          {"el": "div", "class": "flex items-center gap-2", "children": [
+            {"el": "avatar", "name": "{$t.assignee}", "size": "xs"},
+            {"el": "span", "class": "@meta", "text": "{$t.assignee}"}
+          ]},
+          {"el": "div", "class": "flex items-center gap-2", "when": {"$t.dueDate": {"isNull": false}}, "children": [
+            {"el": "span", "class": "@meta", "text": "Due {date:$t.dueDate}"},
+            {"el": "span", "class": "@overdue", "when": {"$t.dueDate": {"lt": "$now"}}, "text": "Overdue"}
+          ]},
+          {"el": "div", "class": "flex flex-wrap gap-2 pt-1", "children": [
+            {"el": "button", "action": {"transition": "taskFlow.start", "record": "$t"}, "class": "@btn", "text": "Start"},
+            {"el": "button", "action": {"transition": "taskFlow.block", "record": "$t"}, "class": "@btn", "text": "Blocked"},
+            {"el": "button", "action": {"transition": "taskFlow.approve", "record": "$t"}, "class": "@btn", "text": "Approve"},
+            {"el": "button", "action": {"transition": "taskFlow.sendBack", "record": "$t"}, "class": "@btn", "text": "Send back"}
+          ]}
+        ]}
+      ]},
+      "boardColumn": {"params": {"state": {}, "title": {}, "hint": {}, "empty": {}}, "children": [
+        {"el": "section", "class": "@column", "children": [
+          {"el": "header", "class": "flex items-baseline justify-between gap-2 border-b border-border pb-2", "children": [
+            {"el": "h2", "class": "@h3", "text": "{@title}"},
+            {"el": "span", "class": "@ref", "children": [
+              {"el": "stat", "source": {"entity": "Task", "filter": {"state": ["{@state}"]}}}
+            ]}
+          ]},
+          {"el": "p", "class": "@meta", "text": "{@hint}"},
+          {"el": "each", "source": {"entity": "Task", "filter": {"state": ["{@state}"]}, "sort": "dueDate:asc", "limit": 40}, "as": "t", "class": "flex flex-col gap-3", "empty": [{"el": "emptyState", "icon": "Inbox", "title": "{@empty}"}], "children": [
+            {"el": "use", "view": "taskCard", "with": {"t": "$t"}}
+          ]}
+        ]}
+      ]},
+      "personLoad": {"params": {"e": {}}, "children": [
+        {"el": "article", "class": "@personCard", "children": [
+          {"el": "div", "class": "flex items-center gap-3", "children": [
+            {"el": "avatar", "name": "{$e.fullName}", "size": "md"},
+            {"el": "div", "class": "flex min-w-0 flex-col", "children": [
+              {"el": "a", "to": {"page": "person", "params": {"id": "$e.id"}}, "class": "@rowTitle", "text": "{$e.fullName}"},
+              {"el": "span", "class": "@meta", "text": "{$e.jobTitle} · {$e.department}"}
+            ]}
+          ]},
+          {"el": "div", "class": "grid grid-cols-2 gap-3 sm:grid-cols-4", "children": [
+            {"el": "div", "class": "@figure", "children": [
+              {"el": "span", "class": "@meta", "text": "Open tasks"},
+              {"el": "span", "class": "@figureValue", "children": [
+                {"el": "stat", "source": {
+                  "entity": "Task",
+                  "filter": {"state": ["TODO", "IN_PROGRESS", "BLOCKED", "IN_REVIEW"], "where": {"assignee": "$e"}}
+                }}
+              ]}
+            ]},
+            {"el": "div", "class": "@figure", "children": [
+              {"el": "span", "class": "@meta", "text": "Hours assigned"},
+              {"el": "span", "class": "@figureValue", "children": [
+                {"el": "stat", "metric": "sum.estimateHours", "source": {
+                  "entity": "Task",
+                  "filter": {"state": ["TODO", "IN_PROGRESS", "BLOCKED", "IN_REVIEW"], "where": {"assignee": "$e"}}
+                }}
+              ]}
+            ]},
+            {"el": "div", "class": "@figure", "children": [
+              {"el": "span", "class": "@meta", "text": "Capacity / week"},
+              {"el": "span", "class": "@figureValue", "text": "{$e.weeklyCapacityHours} h"}
+            ]},
+            {"el": "div", "class": "@figure", "children": [
+              {"el": "span", "class": "@meta", "text": "Blocked"},
+              {"el": "span", "class": "@figureValue", "children": [
+                {"el": "stat", "source": {
+                  "entity": "Task",
+                  "filter": {"state": ["BLOCKED"], "where": {"assignee": "$e"}}
+                }}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      "leaveRow": {"params": {"l": {}}, "children": [
+        {"el": "div", "class": "@row", "children": [
+          {"el": "div", "class": "flex min-w-0 items-center gap-3", "children": [
+            {"el": "avatar", "name": "{$l.employee}", "size": "sm"},
+            {"el": "div", "class": "flex min-w-0 flex-col", "children": [
+              {"el": "a", "to": {"page": "leave-request", "params": {"id": "$l.id"}}, "class": "@rowTitle", "text": "{$l.employee}"},
+              {"el": "span", "class": "@meta", "text": "{$l.leaveType} · {date:$l.startDate} – {date:$l.endDate}"}
+            ]}
+          ]},
+          {"el": "status", "value": "$l.state", "size": "sm"}
+        ]}
+      ]},
+      "awaySoon": {"params": {}, "children": [
+        {"el": "section", "class": "@panel", "children": [
+          {"el": "div", "class": "@panelHead", "children": [
+            {"el": "h2", "class": "@h3", "text": "Away in the next 30 days"},
+            {"el": "a", "to": "leave-calendar", "class": "@link", "text": "Leave calendar"}
+          ]},
+          {"el": "p", "class": "@meta mb-2", "text": "Check this before you set a due date. You'll get a warning if the assignee is away on the day."},
+          {
+            "el": "each",
+            "source": {"entity": "LeaveRequest", "filter": {"state": ["APPROVED"]}, "range": {"days": 30}, "sort": "startDate:asc", "limit": 12},
+            "as": "l",
+            "empty": [
+              {"el": "emptyState", "icon": "CalendarCheck", "title": "Everyone is in", "text": "No approved leave starts in the next 30 days."}
+            ],
+            "children": [{"el": "use", "view": "leaveRow", "with": {"l": "$l"}}]
+          }
+        ]}
+      ]},
+      "feature": {"params": {"icon": {}, "title": {}, "text": {}}, "children": [
+        {"el": "div", "class": "@tile", "children": [
+          {"el": "icon", "icon": "{@icon}", "class": "@tileIcon"},
+          {"el": "h3", "class": "@h3", "text": "{@title}"},
+          {"el": "p", "class": "text-sm leading-relaxed text-muted-foreground", "text": "{@text}"}
+        ]}
+      ]}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Who is doing what", "view": [
+        {"el": "section", "class": "relative isolate overflow-hidden border-b border-border", "children": [
+          {"el": "img", "src": "unsplash:1504384308090-c894fdcc538d", "alt": "A small team working together at a long wooden table", "eager": true, "width": 1920, "class": "absolute inset-0 -z-10 h-full w-full object-cover opacity-40"},
+          {"el": "div", "class": "absolute inset-0 -z-10 bg-gradient-to-r from-background via-background/85 to-background/30"},
+          {"el": "div", "class": "mx-auto flex min-h-[78svh] w-full max-w-6xl flex-col justify-center gap-6 px-6 py-24", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Team management for a company of thirty"},
+            {"el": "h1", "class": "ds-display max-w-3xl text-5xl leading-[1.05] text-foreground sm:text-7xl", "children": [
+              "Who is doing what — ",
+              {"el": "em", "class": "text-primary", "text": "at a glance."}
+            ]},
+            {"el": "p", "class": "@lead max-w-xl", "text": "Every assignment, every review and every day of leave in one quiet ledger. Owners see the whole company, leads see their team, and everyone sees their own work."},
+            {"el": "div", "class": "flex flex-wrap gap-3 pt-2", "children": [
+              {"el": "a", "to": "login", "class": "@btnPrimary", "text": "Sign in"},
+              {"el": "a", "to": "how", "class": "@btnGhost", "text": "See how it works"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@section", "children": [
+          {"el": "p", "class": "@eyebrow", "text": "What you get"},
+          {"el": "h2", "class": "ds-display mb-10 mt-3 max-w-2xl text-4xl", "text": "Built for the morning check-in, not the quarterly audit."},
+          {"el": "div", "class": "@grid3", "children": [
+            {"el": "use", "view": "feature", "with": {
+              "icon": "LayoutDashboard",
+              "title": "One overview",
+              "text": "Open tasks, hours assigned against capacity, and what is blocked or overdue — for every person, on one page."
+            }},
+            {"el": "use", "view": "feature", "with": {
+              "icon": "Eye",
+              "title": "Review before done",
+              "text": "Work goes to review and a team lead closes it. Nobody marks their own task finished."
+            }},
+            {"el": "use", "view": "feature", "with": {
+              "icon": "CalendarDays",
+              "title": "Leave in plain sight",
+              "text": "HR approves leave in a click, and leads are warned when a due date lands on someone's day off."
+            }},
+            {"el": "use", "view": "feature", "with": {
+              "icon": "OctagonAlert",
+              "title": "Blocked means a reason",
+              "text": "Marking work blocked or sending it back asks for a note, so the next person knows why."
+            }},
+            {"el": "use", "view": "feature", "with": {
+              "icon": "Repeat",
+              "title": "Reassign in a step",
+              "text": "Only leads and the owner hand work over, and the new assignee is told straight away."
+            }},
+            {"el": "use", "view": "feature", "with": {
+              "icon": "UserMinus",
+              "title": "History that stays",
+              "text": "People who leave are marked left, never deleted. Their record and their work stay on file."
+            }}
+          ]}
+        ]},
+        {"el": "section", "class": "border-y border-border bg-card", "children": [
+          {"el": "div", "class": "mx-auto grid w-full max-w-6xl gap-10 px-6 py-20 lg:grid-cols-2", "children": [
+            {"el": "div", "class": "flex flex-col gap-4", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "How a task moves"},
+              {"el": "h2", "class": "ds-display text-4xl", "text": "Four steps, one owner at each."},
+              {"el": "p", "class": "@lead", "text": "A lead assigns the task. The assignee starts it, flags it if it's stuck, and submits it for review. The lead approves it or sends it back with a note."}
+            ]},
+            {
+              "el": "steps",
+              "variant": "vertical",
+              "items": [
+                {"label": "To do — assigned by a team lead"},
+                {"label": "In progress — the assignee is on it"},
+                {"label": "In review — waiting on the lead"},
+                {"label": "Done — approved and closed"}
+              ],
+              "current": 3
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "@section text-center", "children": [
+          {"el": "h2", "class": "ds-display mx-auto max-w-2xl text-4xl", "text": "See your team the way it really is this week."},
+          {"el": "div", "class": "mt-8 flex justify-center gap-3", "children": [
+            {"el": "a", "to": "login", "class": "@btnPrimary", "text": "Try the demo"},
+            {"el": "a", "to": "who", "class": "@btnGhost", "text": "Who it's for"}
+          ]}
+        ]}
+      ]},
+      {"id": "how", "surface": "site", "path": "/how-it-works", "title": "How it works", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "How it works", "title": "Simple rules, *kept every time*", "lead": "I Have runs on three short lifecycles: tasks, leave and people. Here is what each one allows."},
+        {"el": "accordion", "type": "multiple", "variant": "separated", "defaultOpen": 0, "items": [
+          {"title": "Who can assign work?", "icon": "UserPlus", "children": [
+            "Team leads and the owner create and reassign tasks. Employees work their own tasks but can't hand them to someone else. The new assignee gets a notification as soon as the task lands."
+          ]},
+          {"title": "Can I close my own task?", "icon": "Eye", "children": [
+            "No. When you're finished you submit the task for review. Your team lead approves and closes it, or sends it back with a note saying what needs to change."
+          ]},
+          {"title": "What happens when a task is blocked?", "icon": "OctagonAlert", "children": [
+            "You mark it blocked and write why. Your team lead is told straight away, and the reason shows on the task until it is started again."
+          ]},
+          {"title": "When is a task overdue?", "icon": "Clock", "children": [
+            "When its due date has passed and it isn't done or cancelled. Overdue work is flagged on the board, the overview and the overdue list."
+          ]},
+          {"title": "How does leave work?", "icon": "Plane", "children": [
+            "Employees request leave for themselves. HR is told, then approves or rejects it — a rejection always comes with a reason. You can withdraw a request until it is decided."
+          ]},
+          {"title": "What if someone leaves the company?", "icon": "UserMinus", "children": [
+            "HR marks them as left. Their record and history stay. They can't be marked left while they still hold open tasks, so a lead reassigns those first, and nobody can assign new work to them afterwards."
+          ]}
+        ]},
+        {"el": "div", "class": "mt-10 flex gap-3", "children": [
+          {"el": "a", "to": "login", "class": "@btnPrimary", "text": "Sign in to try it"}
+        ]}
+      ]},
+      {"id": "who", "surface": "site", "path": "/who-its-for", "title": "Who it's for", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Four ways in", "title": "Everyone sees *what they need*", "lead": "Each role opens on the page that answers its first question of the day."},
+        {"el": "div", "class": "grid gap-6 md:grid-cols-2", "children": [
+          {"el": "use", "view": "feature", "with": {
+            "icon": "Crown",
+            "title": "The owner",
+            "text": "Opens on the company overview: who is overloaded, what is overdue, what is blocked, and every person's hours against their capacity."
+          }},
+          {"el": "use", "view": "feature", "with": {
+            "icon": "SquareKanban",
+            "title": "Team leads",
+            "text": "Open on the team board: tasks by status, a review queue to clear, and who is away before they set a due date."
+          }},
+          {"el": "use", "view": "feature", "with": {
+            "icon": "Users",
+            "title": "HR",
+            "text": "Opens on the people directory: records, start dates, team leads, and the leave requests waiting for a decision."
+          }},
+          {"el": "use", "view": "feature", "with": {
+            "icon": "SquareCheckBig",
+            "title": "Employees",
+            "text": "Open on their own tasks: start, flag a blocker, submit for review, and request leave — nothing else to wade through."
+          }}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/login", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "@authStage", "children": [
+          {"el": "img", "src": "unsplash:1522071820081-009f0129c71c", "alt": "Colleagues planning the week around a wooden table", "eager": true, "width": 2000, "class": "absolute inset-0 h-full w-full object-cover"},
+          {"el": "div", "class": "absolute inset-0 bg-gradient-to-t from-background via-background/70 to-background/20 lg:bg-gradient-to-r"},
+          {"el": "div", "class": "relative z-10 mx-auto flex min-h-svh w-full max-w-6xl flex-col justify-end gap-10 px-6 py-12 lg:flex-row lg:items-center lg:justify-between", "children": [
+            {"el": "div", "class": "flex max-w-md flex-col gap-4", "children": [
+              {"el": "a", "to": "home", "class": "ds-display text-2xl text-foreground", "text": "I Have"},
+              {"el": "h1", "class": "ds-display text-5xl leading-tight text-foreground", "children": [
+                "Good morning. ",
+                {"el": "em", "class": "text-primary", "text": "Here's the week."}
+              ]},
+              {"el": "p", "class": "@lead", "text": "Sign in to see what's assigned to you, what's waiting on review and who's away."}
+            ]},
+            {"el": "div", "class": "@authCard", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Sign in"},
+              {"el": "h2", "class": "ds-display mb-6 mt-2 text-3xl", "text": "Welcome back"},
+              {
+                "el": "form",
+                "action": {"auth": "signIn"},
+                "fields": [{"name": "email", "label": "Work email"}, {"name": "password", "label": "Password"}],
+                "submit": "Sign in"
+              },
+              {"el": "div", "class": "my-6 border-t border-border"},
+              {"el": "p", "class": "@eyebrow mb-3", "text": "Or look around as"},
+              {"el": "each", "source": "$auth.demoAccounts", "as": "a", "class": "grid gap-2", "children": [
+                {"el": "button", "action": {"signInAs": "$a"}, "class": "@demoBtn", "children": [
+                  {"el": "span", "class": "text-sm font-medium text-foreground", "text": "{$a.label}"},
+                  {"el": "span", "class": "@meta", "text": "{$a.description}"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "overview", "surface": "app", "path": "/app/overview", "title": "Company overview", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "{weekday:$now} · Company overview", "title": "Good to see you, *{$user.firstName}*", "lead": "Who is carrying what, what is stuck, and what is waiting on a decision.", "actions": [
+          {"label": "Team board", "to": "board", "icon": "SquareKanban"},
+          {"label": "Workload", "to": "workload", "icon": "Gauge", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "@kpiRow", "roles": "ADMIN", "children": [
+          {"el": "block", "block": {
+            "type": "kpi",
+            "title": "Open tasks",
+            "entity": "Task",
+            "metric": "total",
+            "filter": {"state": ["TODO", "IN_PROGRESS", "BLOCKED", "IN_REVIEW"]},
+            "icon": "Layers",
+            "link": "tasks"
+          }},
+          {"el": "block", "block": {
+            "type": "kpi",
+            "title": "Blocked",
+            "entity": "Task",
+            "metric": "total",
+            "filter": {"state": ["BLOCKED"]},
+            "icon": "OctagonAlert",
+            "tone": "danger",
+            "link": "attention"
+          }},
+          {"el": "block", "block": {
+            "type": "kpi",
+            "title": "Waiting on review",
+            "entity": "Task",
+            "metric": "total",
+            "filter": {"state": ["IN_REVIEW"]},
+            "icon": "Eye",
+            "tone": "warning",
+            "link": "review"
+          }},
+          {"el": "block", "block": {
+            "type": "kpi",
+            "title": "Leave to decide",
+            "entity": "LeaveRequest",
+            "metric": "total",
+            "filter": {"state": ["REQUESTED"]},
+            "icon": "CalendarClock",
+            "link": "leave"
+          }}
+        ]},
+        {"el": "div", "class": "@grid2 mt-6", "roles": "ADMIN", "children": [
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "div", "class": "@panelHead", "children": [
+              {"el": "h2", "class": "@h3", "text": "Blocked work"},
+              {"el": "a", "to": "attention", "class": "@link", "text": "Overdue & blocked"}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "Task", "filter": {"state": ["BLOCKED"]}, "sort": "dueDate:asc", "limit": 8},
+              "as": "t",
+              "empty": [
+                {"el": "emptyState", "icon": "CircleCheck", "title": "Nothing is blocked", "text": "Every open task is moving."}
+              ],
+              "children": [{"el": "use", "view": "taskRow", "with": {"t": "$t"}}]
+            }
+          ]},
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "div", "class": "@panelHead", "children": [
+              {"el": "h2", "class": "@h3", "text": "Due soonest"},
+              {"el": "a", "to": "tasks", "class": "@link", "text": "All tasks"}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "Task", "filter": {"state": ["TODO", "IN_PROGRESS", "IN_REVIEW"]}, "sort": "dueDate:asc", "limit": 8},
+              "as": "t",
+              "empty": [
+                {"el": "emptyState", "icon": "Coffee", "title": "No open work", "text": "Create a task from the team board to get started."}
+              ],
+              "children": [{"el": "use", "view": "taskRow", "with": {"t": "$t"}}]
+            }
+          ]}
+        ]},
+        {"el": "div", "class": "@grid2 mt-6", "roles": "ADMIN", "children": [
+          {"el": "block", "block": {
+            "type": "chart",
+            "title": "Tasks by status",
+            "entity": "Task",
+            "metric": "by.state",
+            "kind": "bar"
+          }},
+          {"el": "block", "block": {
+            "type": "chart",
+            "title": "Tasks by priority",
+            "entity": "Task",
+            "metric": "by.priority",
+            "kind": "donut"
+          }}
+        ]},
+        {"el": "section", "class": "mt-10", "roles": "ADMIN", "children": [
+          {"el": "div", "class": "@panelHead", "children": [
+            {"el": "h2", "class": "@h2", "text": "Everyone's load"},
+            {"el": "a", "to": "workload", "class": "@link", "text": "Full workload report"}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Employee", "filter": {"state": ["ACTIVE"]}, "sort": "fullName:asc", "limit": 40},
+            "as": "e",
+            "class": "@grid2",
+            "empty": [
+              {"el": "emptyState", "icon": "Users", "title": "No active people", "text": "Add people from the directory.", "action": {"label": "Open People", "to": "people"}}
+            ],
+            "children": [{"el": "use", "view": "personLoad", "with": {"e": "$e"}}]
+          }
+        ]}
+      ]},
+      {"id": "hr-desk", "surface": "app", "path": "/app/hr", "title": "HR desk", "roles": "ADMIN|HR", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "{weekday:$now} · HR desk", "title": "People and *time away*", "lead": "Leave waiting on you, who's away soon, and the shape of the company.", "actions": [
+          {"label": "People", "to": "people", "icon": "Users"},
+          {"label": "Leave calendar", "to": "leave-calendar", "icon": "CalendarDays", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "@kpiRow", "roles": "ADMIN|HR", "children": [
+          {"el": "block", "block": {
+            "type": "kpi",
+            "title": "Active people",
+            "entity": "Employee",
+            "metric": "total",
+            "filter": {"state": ["ACTIVE"]},
+            "icon": "UserCheck",
+            "link": "people"
+          }},
+          {"el": "block", "block": {
+            "type": "kpi",
+            "title": "Leave to decide",
+            "entity": "LeaveRequest",
+            "metric": "total",
+            "filter": {"state": ["REQUESTED"]},
+            "icon": "Hourglass",
+            "tone": "warning",
+            "link": "leave"
+          }},
+          {"el": "block", "block": {
+            "type": "kpi",
+            "title": "Approved leave",
+            "entity": "LeaveRequest",
+            "metric": "total",
+            "filter": {"state": ["APPROVED"]},
+            "icon": "CalendarCheck",
+            "tone": "success"
+          }},
+          {"el": "block", "block": {
+            "type": "kpi",
+            "title": "People who left",
+            "entity": "Employee",
+            "metric": "total",
+            "filter": {"state": ["LEFT"]},
+            "icon": "UserMinus"
+          }}
+        ]},
+        {"el": "div", "class": "@main mt-6", "roles": "ADMIN|HR", "children": [
+          {"el": "block", "block": {
+            "type": "queue",
+            "title": "Waiting for a decision",
+            "entity": "LeaveRequest",
+            "filter": {"state": ["REQUESTED"]},
+            "titleField": "employee",
+            "fields": ["leaveType", "startDate", "endDate", "reason"],
+            "actions": true,
+            "rowLink": {"page": "leave-request"},
+            "limit": 20,
+            "empty": "No leave is waiting. New requests show up here and in your inbox."
+          }},
+          {"el": "use", "view": "awaySoon"}
+        ]},
+        {"el": "div", "class": "@grid2 mt-6", "roles": "ADMIN|HR", "children": [
+          {"el": "block", "block": {
+            "type": "chart",
+            "title": "People by department",
+            "entity": "Employee",
+            "metric": "by.department",
+            "kind": "donut"
+          }},
+          {"el": "block", "block": {
+            "type": "chart",
+            "title": "Leave by type",
+            "entity": "LeaveRequest",
+            "metric": "by.leaveType",
+            "kind": "donut"
+          }}
+        ]}
+      ]},
+      {"id": "my-tasks", "surface": "app", "path": "/app/my-tasks", "title": "My tasks", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "{weekday:$now}", "title": "Your work, *{$user.firstName}*", "lead": "Start a task, flag a blocker with a note, and submit it for review when it's finished.", "actions": [
+          {"label": "Request leave", "to": "leave-new", "icon": "Plane", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "@kpiRow", "children": [
+          {"el": "block", "block": {
+            "type": "kpi",
+            "title": "To do",
+            "entity": "Task",
+            "metric": "total",
+            "filter": {"state": ["TODO"]},
+            "icon": "CircleDashed"
+          }},
+          {"el": "block", "block": {
+            "type": "kpi",
+            "title": "In progress",
+            "entity": "Task",
+            "metric": "total",
+            "filter": {"state": ["IN_PROGRESS"]},
+            "icon": "Timer",
+            "tone": "info"
+          }},
+          {"el": "block", "block": {
+            "type": "kpi",
+            "title": "Blocked",
+            "entity": "Task",
+            "metric": "total",
+            "filter": {"state": ["BLOCKED"]},
+            "icon": "OctagonAlert",
+            "tone": "danger"
+          }},
+          {"el": "block", "block": {
+            "type": "kpi",
+            "title": "In review",
+            "entity": "Task",
+            "metric": "total",
+            "filter": {"state": ["IN_REVIEW"]},
+            "icon": "Eye",
+            "tone": "warning"
+          }}
+        ]},
+        {"el": "div", "class": "mt-6", "children": [
+          {"el": "block", "block": {
+            "type": "table",
+            "entity": "Task",
+            "columns": ["reference", "title", "priority", "dueDate", "estimateHours", "state"],
+            "tabs": [
+              {"label": "Open", "state": ["TODO", "IN_PROGRESS", "BLOCKED"]},
+              {"label": "In review", "state": ["IN_REVIEW"]},
+              {"label": "Done", "state": ["DONE"]},
+              {"label": "Cancelled", "state": ["CANCELLED"]}
+            ],
+            "search": true,
+            "facets": ["priority"],
+            "sort": "dueDate:asc",
+            "pageSize": 20,
+            "rowLink": {"page": "task"},
+            "rowActions": {"transitions": true},
+            "empty": "Nothing here. When a lead assigns you a task it shows up in Open."
+          }}
+        ]}
+      ]},
+      {"id": "my-leave", "surface": "app", "path": "/app/my-leave", "title": "My leave", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Time away", "lead": "Request days off and follow each request until HR decides. You can withdraw a request while it's waiting.", "actions": [{"label": "Request leave", "to": "leave-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "LeaveRequest",
+          "columns": ["reference", "leaveType", "startDate", "endDate", "state"],
+          "tabs": [
+            {"label": "Waiting", "state": ["REQUESTED"]},
+            {"label": "Approved", "state": ["APPROVED"]},
+            {"label": "Not taken", "state": ["REJECTED", "WITHDRAWN"]}
+          ],
+          "sort": "startDate:desc",
+          "pageSize": 20,
+          "rowLink": {"page": "leave-request"},
+          "rowActions": {"transitions": true},
+          "empty": "No requests here. Use Request leave to ask for time off."
+        }}
+      ]},
+      {"id": "leave-new", "surface": "app", "path": "/app/my-leave/new", "title": "Request leave", "roles": "EMPLOYEE", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "my-leave", "label": "My leave"}, "eyebrow": "Time away", "lead": "HR is told as soon as you send it. The last day can't be before the first."},
+        {"el": "section", "class": "@panel", "roles": "EMPLOYEE", "children": [
+          {"el": "block", "block": {
+            "type": "procedureForm",
+            "procedure": "requestLeave",
+            "submitLabel": "Send request",
+            "onSuccess": {"page": "my-leave", "toast": "Leave requested. HR has been told."}
+          }}
+        ]}
+      ]},
+      {"id": "inbox", "surface": "app", "path": "/app/inbox", "title": "Inbox", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Notifications", "lead": "Assignments, reviews, blockers and leave decisions that involve you."},
+        {"el": "block", "block": {"type": "notifications", "limit": 50}}
+      ]},
+      {"id": "board", "surface": "app", "path": "/app/board", "title": "Team board", "roles": "ADMIN|TEAM_LEAD", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Team board", "title": "Tasks by *status*", "lead": "Move work along, clear the review column, and check who's away before you assign.", "actions": [
+          {"label": "New task", "to": "task-new", "icon": "Plus"},
+          {"label": "Review queue", "to": "review", "icon": "Eye", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid gap-4 md:grid-cols-2 xl:grid-cols-4", "roles": "ADMIN|TEAM_LEAD", "children": [
+          {"el": "use", "view": "boardColumn", "with": {
+            "state": "TODO",
+            "title": "To do",
+            "hint": "Assigned, not started.",
+            "empty": "Nothing waiting to start"
+          }},
+          {"el": "use", "view": "boardColumn", "with": {
+            "state": "IN_PROGRESS",
+            "title": "In progress",
+            "hint": "Being worked on now.",
+            "empty": "Nobody is mid-task"
+          }},
+          {"el": "use", "view": "boardColumn", "with": {
+            "state": "BLOCKED",
+            "title": "Blocked",
+            "hint": "Stuck — read the note.",
+            "empty": "Nothing is blocked"
+          }},
+          {"el": "use", "view": "boardColumn", "with": {
+            "state": "IN_REVIEW",
+            "title": "In review",
+            "hint": "Waiting on a lead.",
+            "empty": "No reviews waiting"
+          }}
+        ]},
+        {"el": "div", "class": "mt-6", "roles": "ADMIN|TEAM_LEAD", "children": [{"el": "use", "view": "awaySoon"}]}
+      ]},
+      {"id": "tasks", "surface": "app", "path": "/app/tasks", "title": "All tasks", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Work", "lead": "Every task in the company. Search by title or reference, filter by person and priority.", "actions": [{"label": "New task", "to": "task-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Task",
+          "columns": ["reference", "title", "assignee", "priority", "dueDate", "estimateHours", "state"],
+          "tabs": [
+            {"label": "Open", "state": ["TODO", "IN_PROGRESS", "BLOCKED", "IN_REVIEW"]},
+            {"label": "Blocked", "state": ["BLOCKED"]},
+            {"label": "In review", "state": ["IN_REVIEW"]},
+            {"label": "Done", "state": ["DONE"]},
+            {"label": "Cancelled", "state": ["CANCELLED"]}
+          ],
+          "search": true,
+          "facets": ["assignee", "priority"],
+          "sort": "dueDate:asc",
+          "pageSize": 25,
+          "rowLink": {"page": "task"},
+          "rowActions": {"transitions": true, "procedures": ["assignTask"]},
+          "empty": "No tasks match. Clear the filters or create a task."
+        }}
+      ]},
+      {"id": "task", "surface": "app", "path": "/app/tasks/[id]", "title": "{$page.t.reference} · {$page.t.title}", "layout": "wide", "load": {"t": {"entity": "Task", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "tasks", "label": "All tasks"}, "eyebrow": "{$page.t.reference} · {$page.t.priority} priority", "title": "{$page.t.title}", "lead": "Assigned to {$page.t.assignee} by {$page.t.assignedBy}", "children": [
+          {"el": "div", "class": "flex items-center gap-2", "children": [
+            {
+              "el": "span",
+              "class": "@overdue",
+              "when": {"all": [
+                {"$page.t.dueDate": {"lt": "$now"}},
+                {"$page.t.state": ["TODO", "IN_PROGRESS", "BLOCKED", "IN_REVIEW"]}
+              ]},
+              "text": "Overdue"
+            },
+            {"el": "status", "value": "$page.t.state", "size": "lg"}
+          ]}
+        ]},
+        {"el": "p", "class": "@notice mb-6", "when": {"$page.t.blockedReason": {"isNull": false}}, "text": "Latest note: {$page.t.blockedReason}"},
+        {"el": "div", "class": "@main", "children": [
+          {"el": "div", "class": "@stack", "children": [
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "h2", "class": "@h3 mb-3", "text": "What needs doing"},
+              {"el": "p", "class": "whitespace-pre-line text-sm leading-relaxed text-foreground", "when": {"$page.t.description": {"isNull": false}}, "text": "{$page.t.description}"},
+              {"el": "p", "class": "@meta", "when": {"$page.t.description": {"isNull": true}}, "text": "No description yet. A lead can add one with Edit."}
+            ]},
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "h2", "class": "@h3 mb-3", "text": "Details"},
+              {"el": "facts", "record": "$page.t", "fields": [
+                "assignee",
+                "assignedBy",
+                "priority",
+                "dueDate",
+                "estimateHours",
+                "startedAt",
+                "submittedAt",
+                "completedAt"
+              ]}
+            ]}
+          ]},
+          {"el": "div", "class": "@stack", "children": [
+            {"el": "block", "block": {
+              "type": "workflowActions",
+              "title": "Next step",
+              "record": "t",
+              "workflow": "taskFlow",
+              "procedures": ["assignTask"]
+            }},
+            {"el": "block", "roles": "ADMIN|TEAM_LEAD", "block": {
+              "type": "record",
+              "title": "Edit task",
+              "record": "t",
+              "sections": [
+                {"title": "Plan", "icon": "PencilLine", "fields": ["title", "priority", "dueDate", "estimateHours"]}
+              ],
+              "edit": true,
+              "roles": "ADMIN|TEAM_LEAD"
+            }},
+            {"el": "use", "view": "awaySoon", "roles": "ADMIN|TEAM_LEAD"}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-6", "roles": "ADMIN|TEAM_LEAD", "children": [
+          {"el": "block", "block": {
+            "type": "related",
+            "title": "Notes & activity",
+            "record": "t",
+            "entity": "TaskEvent",
+            "via": "task",
+            "columns": ["at", "kind", "actor", "note"],
+            "create": true,
+            "empty": "No notes yet. Add one to leave context for the assignee.",
+            "roles": "ADMIN|TEAM_LEAD"
+          }}
+        ]},
+        {"el": "div", "class": "mt-6", "children": [
+          {"el": "block", "block": {
+            "type": "timeline",
+            "title": "History",
+            "record": "t",
+            "workflow": "taskFlow",
+            "showNotes": true
+          }}
+        ]}
+      ]},
+      {"id": "task-new", "surface": "app", "path": "/app/tasks/new", "title": "New task", "roles": "ADMIN|TEAM_LEAD", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "board", "label": "Team board"}, "eyebrow": "Assign work", "lead": "Pick the person, set a priority and a due date. They're told as soon as you create it."},
+        {"el": "div", "class": "@main", "roles": "ADMIN|TEAM_LEAD", "children": [
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "block", "block": {
+              "type": "procedureForm",
+              "procedure": "createTask",
+              "submitLabel": "Create and assign",
+              "onSuccess": {"page": "board", "toast": "Task created and assigned."}
+            }}
+          ]},
+          {"el": "use", "view": "awaySoon"}
+        ]}
+      ]},
+      {"id": "review", "surface": "app", "path": "/app/review", "title": "Review queue", "roles": "ADMIN|TEAM_LEAD", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Work", "lead": "Submitted work waiting for you. Approve it to close it, or send it back with a note saying what to change."},
+        {"el": "block", "roles": "ADMIN|TEAM_LEAD", "block": {
+          "type": "queue",
+          "entity": "Task",
+          "filter": {"state": ["IN_REVIEW"]},
+          "titleField": "title",
+          "fields": ["assignee", "priority", "dueDate", "submittedAt"],
+          "actions": true,
+          "rowLink": {"page": "task"},
+          "limit": 50,
+          "empty": "The queue is clear. Submitted tasks land here."
+        }}
+      ]},
+      {"id": "attention", "surface": "app", "path": "/app/attention", "title": "Overdue & blocked", "roles": "ADMIN|TEAM_LEAD", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Report", "lead": "Work that is stuck or past its due date, with the person and priority. Clear these first."},
+        {"el": "div", "class": "@grid2", "roles": "ADMIN|TEAM_LEAD", "children": [
+          {"el": "block", "block": {
+            "type": "queue",
+            "title": "Blocked",
+            "entity": "Task",
+            "filter": {"state": ["BLOCKED"]},
+            "titleField": "title",
+            "fields": ["assignee", "priority", "blockedReason"],
+            "actions": true,
+            "rowLink": {"page": "task"},
+            "limit": 30,
+            "empty": "Nothing is blocked right now."
+          }},
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "div", "class": "@panelHead", "children": [
+              {"el": "h2", "class": "@h3", "text": "Open work by due date"},
+              {"el": "span", "class": "@meta", "text": "Overdue first"}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "Task", "filter": {"state": ["TODO", "IN_PROGRESS", "IN_REVIEW"]}, "sort": "dueDate:asc", "limit": 30},
+              "as": "t",
+              "empty": [
+                {"el": "emptyState", "icon": "CircleCheck", "title": "No open work", "text": "Everything is done or cancelled."}
+              ],
+              "children": [{"el": "use", "view": "taskRow", "with": {"t": "$t"}}]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "people", "surface": "app", "path": "/app/people", "title": "People", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Directory", "lead": "Everyone at the company: role, department, team lead and weekly capacity. People who leave stay on file."},
+        {"el": "block", "roles": "ADMIN|HR", "block": {
+          "type": "crud",
+          "entity": "Employee",
+          "columns": ["code", "fullName", "jobTitle", "department", "manager", "weeklyCapacityHours", "state"],
+          "tabs": [{"label": "Active", "state": ["ACTIVE"]}, {"label": "Left", "state": ["LEFT"]}],
+          "search": true,
+          "facets": ["department", "manager"],
+          "sort": "fullName:asc",
+          "rowLink": {"page": "person"},
+          "create": true,
+          "edit": true
+        }},
+        {"el": "block", "roles": "TEAM_LEAD", "block": {
+          "type": "table",
+          "entity": "Employee",
+          "columns": ["code", "fullName", "jobTitle", "department", "manager", "weeklyCapacityHours", "state"],
+          "tabs": [{"label": "Active", "state": ["ACTIVE"]}, {"label": "Left", "state": ["LEFT"]}],
+          "search": true,
+          "facets": ["department"],
+          "sort": "fullName:asc",
+          "pageSize": 25,
+          "rowLink": {"page": "person"},
+          "empty": "No one matches that search."
+        }}
+      ]},
+      {"id": "person", "surface": "app", "path": "/app/people/[id]", "title": "{$page.p.fullName}", "layout": "wide", "load": {"p": {"entity": "Employee", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "people", "label": "People"}, "eyebrow": "{$page.p.code} · {$page.p.department}", "title": "{$page.p.fullName}", "lead": "{$page.p.jobTitle}", "children": [
+          {"el": "div", "class": "flex items-center gap-3", "children": [
+            {"el": "avatar", "name": "{$page.p.fullName}", "size": "lg"},
+            {"el": "status", "value": "$page.p.state", "size": "lg"}
+          ]}
+        ]},
+        {"el": "p", "class": "@notice mb-6", "when": {"$page.p.leftNote": {"isNull": false}}, "text": "Left on {date:$page.p.leftDate}: {$page.p.leftNote}"},
+        {"el": "div", "class": "@main", "children": [
+          {"el": "div", "class": "@stack", "children": [
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "h2", "class": "@h3 mb-3", "text": "Details"},
+              {"el": "facts", "record": "$page.p", "fields": ["email", "phone", "manager", "startDate", "weeklyCapacityHours", "leftDate"]}
+            ]},
+            {"el": "block", "block": {
+              "type": "related",
+              "title": "Assigned tasks",
+              "record": "p",
+              "include": "tasks",
+              "columns": ["reference", "title", "priority", "dueDate", "estimateHours", "state"],
+              "rowLink": {"page": "task"},
+              "empty": "No tasks assigned to this person."
+            }}
+          ]},
+          {"el": "div", "class": "@stack", "children": [
+            {"el": "block", "roles": "ADMIN|HR", "block": {
+              "type": "workflowActions",
+              "title": "Employment",
+              "record": "p",
+              "workflow": "employeeFlow",
+              "roles": "ADMIN|HR"
+            }},
+            {"el": "block", "roles": "ADMIN|HR", "block": {
+              "type": "record",
+              "title": "Edit details",
+              "record": "p",
+              "sections": [
+                {"title": "Record", "icon": "IdCard", "fields": ["jobTitle", "department", "manager", "phone", "weeklyCapacityHours"]}
+              ],
+              "edit": true,
+              "roles": "ADMIN|HR"
+            }},
+            {"el": "block", "block": {
+              "type": "related",
+              "title": "Reports to them",
+              "record": "p",
+              "include": "reports",
+              "columns": ["fullName", "jobTitle", "state"],
+              "rowLink": {"page": "person"},
+              "empty": "Nobody reports to this person."
+            }}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-6", "children": [
+          {"el": "block", "block": {
+            "type": "related",
+            "title": "Leave",
+            "record": "p",
+            "include": "leaveRequests",
+            "columns": ["reference", "leaveType", "startDate", "endDate", "state"],
+            "rowLink": {"page": "leave-request"},
+            "empty": "No leave requested."
+          }}
+        ]},
+        {"el": "div", "class": "mt-6", "children": [
+          {"el": "block", "block": {
+            "type": "timeline",
+            "title": "Employment history",
+            "record": "p",
+            "workflow": "employeeFlow",
+            "showNotes": true
+          }}
+        ]}
+      ]},
+      {"id": "teams", "surface": "app", "path": "/app/teams", "title": "Teams", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Directory", "title": "Teams by *department*", "lead": "Who sits where, with each person's team lead."},
+        {"el": "div", "class": "@grid3", "roles": "ADMIN|HR|TEAM_LEAD", "children": [
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "div", "class": "@panelHead", "children": [
+              {"el": "h2", "class": "@h3", "text": "Engineering"},
+              {"el": "span", "class": "@ref", "children": [
+                {"el": "stat", "source": {
+                  "entity": "Employee",
+                  "filter": {"state": ["ACTIVE"], "where": {"department": "ENGINEERING"}}
+                }}
+              ]}
+            ]},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Employee", "filter": {"state": ["ACTIVE"], "where": {"department": "ENGINEERING"}}, "sort": "fullName:asc", "limit": 40},
+              "as": "e",
+              "columns": [
+                {"label": "Name", "value": "{$e.fullName}"},
+                {"label": "Lead", "value": "{$e.manager}", "hide": "sm"}
+              ],
+              "to": {"page": "person", "params": {"id": "$e.id"}},
+              "empty": "No engineers yet",
+              "caption": "Engineering"
+            }
+          ]},
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "div", "class": "@panelHead", "children": [
+              {"el": "h2", "class": "@h3", "text": "People & HR"},
+              {"el": "span", "class": "@ref", "children": [
+                {"el": "stat", "source": {
+                  "entity": "Employee",
+                  "filter": {"state": ["ACTIVE"], "where": {"department": "HR"}}
+                }}
+              ]}
+            ]},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Employee", "filter": {"state": ["ACTIVE"], "where": {"department": "HR"}}, "sort": "fullName:asc", "limit": 40},
+              "as": "e",
+              "columns": [
+                {"label": "Name", "value": "{$e.fullName}"},
+                {"label": "Lead", "value": "{$e.manager}", "hide": "sm"}
+              ],
+              "to": {"page": "person", "params": {"id": "$e.id"}},
+              "empty": "No one in HR yet",
+              "caption": "People & HR"
+            }
+          ]},
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "div", "class": "@panelHead", "children": [
+              {"el": "h2", "class": "@h3", "text": "Everyone else"},
+              {"el": "span", "class": "@ref", "children": [
+                {"el": "stat", "source": {
+                  "entity": "Employee",
+                  "filter": {"state": ["ACTIVE"], "where": {"department": "OTHER"}}
+                }}
+              ]}
+            ]},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Employee", "filter": {"state": ["ACTIVE"], "where": {"department": "OTHER"}}, "sort": "fullName:asc", "limit": 40},
+              "as": "e",
+              "columns": [
+                {"label": "Name", "value": "{$e.fullName}"},
+                {"label": "Lead", "value": "{$e.manager}", "hide": "sm"}
+              ],
+              "to": {"page": "person", "params": {"id": "$e.id"}},
+              "empty": "No one here yet",
+              "caption": "Other departments"
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "leave", "surface": "app", "path": "/app/leave", "title": "Leave requests", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Time away", "lead": "Approve or reject waiting requests — a rejection needs a reason. Leads can see who is away before assigning work.", "actions": [
+          {"label": "Leave calendar", "to": "leave-calendar", "icon": "CalendarDays", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "mb-6", "roles": "ADMIN|HR", "children": [
+          {"el": "block", "block": {
+            "type": "queue",
+            "title": "Waiting for a decision",
+            "entity": "LeaveRequest",
+            "filter": {"state": ["REQUESTED"]},
+            "titleField": "employee",
+            "fields": ["leaveType", "startDate", "endDate", "reason"],
+            "actions": true,
+            "rowLink": {"page": "leave-request"},
+            "limit": 20,
+            "empty": "Nothing is waiting on you."
+          }}
+        ]},
+        {"el": "block", "roles": "ADMIN|HR|TEAM_LEAD", "block": {
+          "type": "table",
+          "entity": "LeaveRequest",
+          "columns": ["reference", "employee", "leaveType", "startDate", "endDate", "state"],
+          "tabs": [
+            {"label": "Waiting", "state": ["REQUESTED"]},
+            {"label": "Approved", "state": ["APPROVED"]},
+            {"label": "Rejected", "state": ["REJECTED"]},
+            {"label": "Withdrawn", "state": ["WITHDRAWN"]}
+          ],
+          "search": true,
+          "facets": ["employee", "leaveType"],
+          "sort": "startDate:desc",
+          "pageSize": 25,
+          "rowLink": {"page": "leave-request"},
+          "empty": "No requests match these filters."
+        }}
+      ]},
+      {"id": "leave-request", "surface": "app", "path": "/app/leave/[id]", "title": "Leave {$page.l.reference}", "layout": "wide", "load": {"l": {"entity": "LeaveRequest", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "leave", "label": "Leave requests"}, "eyebrow": "{$page.l.reference} · {$page.l.leaveType}", "title": "{$page.l.employee}", "lead": "{date:$page.l.startDate} – {date:$page.l.endDate}", "children": [{"el": "status", "value": "$page.l.state", "size": "lg"}]},
+        {"el": "div", "class": "@main", "children": [
+          {"el": "div", "class": "@stack", "children": [
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "h2", "class": "@h3 mb-3", "text": "Request"},
+              {"el": "facts", "record": "$page.l", "fields": ["employee", "leaveType", "startDate", "endDate", "decidedBy", "decidedAt"]},
+              {"el": "p", "class": "mt-4 whitespace-pre-line text-sm text-foreground", "when": {"$page.l.reason": {"isNull": false}}, "text": "“{$page.l.reason}”"}
+            ]},
+            {"el": "p", "class": "@notice", "when": {"$page.l.decisionNote": {"isNull": false}}, "text": "Decision note: {$page.l.decisionNote}"}
+          ]},
+          {"el": "block", "block": {
+            "type": "workflowActions",
+            "title": "Decision",
+            "record": "l",
+            "workflow": "leaveRequestFlow"
+          }}
+        ]},
+        {"el": "div", "class": "mt-6", "children": [
+          {"el": "block", "block": {
+            "type": "timeline",
+            "title": "History",
+            "record": "l",
+            "workflow": "leaveRequestFlow",
+            "showNotes": true
+          }}
+        ]}
+      ]},
+      {"id": "leave-calendar", "surface": "app", "path": "/app/leave-calendar", "title": "Leave calendar", "roles": "ADMIN|HR|TEAM_LEAD", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Report", "title": "Who is *away*", "lead": "Leave starting in the next 60 days, day by day, plus the most recent approved leave."},
+        {"el": "div", "class": "@main", "roles": "ADMIN|HR|TEAM_LEAD", "children": [
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "div", "class": "@panelHead", "children": [
+              {"el": "h2", "class": "@h3", "text": "Coming up"},
+              {"el": "span", "class": "@meta", "text": "Approved and waiting"}
+            ]},
+            {
+              "el": "each",
+              "as": "day",
+              "groupBy": {"day": "startDate"},
+              "source": {"entity": "LeaveRequest", "filter": {"state": ["APPROVED", "REQUESTED"]}, "range": {"days": 60}, "sort": "startDate:asc", "limit": 100},
+              "class": "flex flex-col gap-5",
+              "empty": [
+                {"el": "emptyState", "icon": "CalendarCheck", "title": "No leave in the next 60 days", "text": "Approved and waiting requests will appear here by their first day."}
+              ],
+              "children": [
+                {"el": "div", "class": "flex flex-col", "children": [
+                  {"el": "h3", "class": "@eyebrow", "text": "{weekday:$day.date} · {date:$day.date}"},
+                  {"el": "each", "source": "$day.items", "as": "l", "children": [{"el": "use", "view": "leaveRow", "with": {"l": "$l"}}]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "block", "block": {
+            "type": "chart",
+            "title": "Requests by status",
+            "entity": "LeaveRequest",
+            "metric": "by.state",
+            "kind": "donut"
+          }}
+        ]},
+        {"el": "section", "class": "@panel mt-6", "roles": "ADMIN|HR|TEAM_LEAD", "children": [
+          {"el": "h2", "class": "@h3 mb-3", "text": "Approved leave"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "LeaveRequest", "filter": {"state": ["APPROVED"]}, "sort": "startDate:desc", "limit": 40},
+            "as": "l",
+            "columns": [
+              {"label": "Person", "value": "{$l.employee}"},
+              {"label": "Type", "value": "{$l.leaveType}", "hide": "sm"},
+              {"label": "First day", "value": "{date:$l.startDate}"},
+              {"label": "Last day", "value": "{date:$l.endDate}"},
+              {"label": "Status", "status": "$l.state"}
+            ],
+            "to": {"page": "leave-request", "params": {"id": "$l.id"}},
+            "empty": "No approved leave yet",
+            "caption": "Approved leave"
+          }
+        ]}
+      ]},
+      {"id": "workload", "surface": "app", "path": "/app/workload", "title": "Workload", "roles": "ADMIN|TEAM_LEAD", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Report", "title": "Weekly workload *per person*", "lead": "Open tasks and the hours estimated on them, set against each person's weekly capacity."},
+        {"el": "div", "class": "@grid2", "roles": "ADMIN|TEAM_LEAD", "children": [
+          {
+            "el": "chart",
+            "source": {"entity": "Task", "filter": {"state": ["TODO", "IN_PROGRESS", "BLOCKED", "IN_REVIEW"]}, "limit": 100},
+            "field": "estimateHours",
+            "date": "dueDate",
+            "by": "week",
+            "periods": 8,
+            "format": "number",
+            "title": "Open hours by due week",
+            "variant": "column",
+            "class": "@panel"
+          },
+          {"el": "chart", "source": {"entity": "Task", "filter": {"state": ["DONE"]}, "limit": 100}, "field": "count", "date": "dueDate", "by": "week", "periods": 8, "format": "number", "title": "Tasks closed by due week", "variant": "area", "compare": true, "class": "@panel"}
+        ]},
+        {
+          "el": "each",
+          "source": {"entity": "Employee", "filter": {"state": ["ACTIVE"]}, "sort": "fullName:asc", "limit": 40},
+          "as": "e",
+          "class": "@grid2 mt-6",
+          "roles": "ADMIN|TEAM_LEAD",
+          "empty": [
+            {"el": "emptyState", "icon": "Users", "title": "No active people", "text": "Workload appears once people are added."}
+          ],
+          "children": [{"el": "use", "view": "personLoad", "with": {"e": "$e"}}]
+        }
+      ]},
+      {"id": "reports", "surface": "app", "path": "/app/reports", "title": "Reports", "roles": "ADMIN|TEAM_LEAD|HR", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Insights", "title": "The company *in numbers*", "lead": "Where work sits, how it's prioritised, and how leave is used.", "actions": [
+          {"label": "Workload", "to": "workload", "icon": "Gauge", "variant": "outline"},
+          {"label": "Leave calendar", "to": "leave-calendar", "icon": "CalendarDays", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "@kpiRow", "roles": "ADMIN|TEAM_LEAD", "children": [
+          {"el": "block", "block": {
+            "type": "kpi",
+            "title": "Tasks created, 30 days",
+            "entity": "Task",
+            "metric": "total",
+            "period": "30d",
+            "compare": true,
+            "icon": "Plus"
+          }},
+          {"el": "block", "block": {
+            "type": "kpi",
+            "title": "Done",
+            "entity": "Task",
+            "metric": "total",
+            "filter": {"state": ["DONE"]},
+            "icon": "CircleCheck",
+            "tone": "success"
+          }},
+          {"el": "block", "block": {
+            "type": "kpi",
+            "title": "Hours estimated",
+            "entity": "Task",
+            "metric": "sum.estimateHours",
+            "icon": "Hourglass"
+          }},
+          {"el": "block", "block": {
+            "type": "kpi",
+            "title": "Cancelled",
+            "entity": "Task",
+            "metric": "total",
+            "filter": {"state": ["CANCELLED"]},
+            "icon": "Ban"
+          }}
+        ]},
+        {"el": "div", "class": "@grid2 mt-6", "roles": "ADMIN|TEAM_LEAD", "children": [
+          {"el": "block", "block": {
+            "type": "chart",
+            "title": "Tasks by status",
+            "entity": "Task",
+            "metric": "by.state",
+            "kind": "bar"
+          }},
+          {"el": "block", "block": {
+            "type": "chart",
+            "title": "Tasks by priority",
+            "entity": "Task",
+            "metric": "by.priority",
+            "kind": "donut"
+          }}
+        ]},
+        {"el": "div", "class": "@grid2 mt-6", "roles": "ADMIN|TEAM_LEAD|HR", "children": [
+          {"el": "block", "block": {
+            "type": "chart",
+            "title": "Leave by type",
+            "entity": "LeaveRequest",
+            "metric": "by.leaveType",
+            "kind": "donut"
+          }},
+          {"el": "block", "block": {
+            "type": "chart",
+            "title": "People by department",
+            "entity": "Employee",
+            "metric": "by.department",
+            "kind": "donut"
+          }}
+        ]}
+      ]},
+      {"id": "activity", "surface": "app", "path": "/app/activity", "title": "Activity", "roles": "ADMIN|TEAM_LEAD", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Insights", "lead": "Assignments, moves and notes on tasks, newest first."},
+        {"el": "block", "roles": "ADMIN|TEAM_LEAD", "block": {
+          "type": "table",
+          "entity": "TaskEvent",
+          "columns": ["at", "task", "kind", "actor", "note"],
+          "search": true,
+          "facets": ["kind"],
+          "sort": "at:desc",
+          "pageSize": 30,
+          "empty": "No activity yet. Notes added on a task show up here."
+        }}
+      ]},
+      {"id": "account", "surface": "app", "path": "/app/account", "title": "Account", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Settings", "title": "{$user.fullName}", "lead": "Your sign-in and how the app looks."},
+        {"el": "section", "class": "@panel", "children": [
+          {"el": "div", "class": "mb-6 flex items-center gap-4", "children": [
+            {"el": "avatar", "name": "{$user.fullName}", "size": "lg"},
+            {"el": "div", "class": "flex flex-col", "children": [
+              {"el": "span", "class": "@h3", "text": "{$user.fullName}"},
+              {"el": "span", "class": "@meta", "text": "{$user.email}"}
+            ]}
+          ]},
+          {"el": "facts", "items": [
+            {"label": "Work email", "value": "{$user.email}", "icon": "Mail"},
+            {"label": "First name", "value": "{$user.firstName}", "icon": "UserRound"},
+            {"label": "Last name", "value": "{$user.lastName}", "icon": "UserRound"}
+          ]},
+          {"el": "div", "class": "mt-6 flex flex-wrap gap-3", "children": [
+            {"el": "button", "action": "toggleTheme", "class": "@btnGhost", "text": "Switch light / dark"},
+            {"el": "button", "action": "signOut", "class": "@btnPrimary", "text": "Sign out"}
+          ]}
+        ]}
+      ]},
+      {"id": "flows", "surface": "app", "path": "/app/how-it-works", "title": "How it works", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Settings", "lead": "The rules behind every button: who can move a task, a leave request or a person, and what happens when they do."},
+        {"el": "block", "roles": "ADMIN", "block": {
+          "type": "diagram",
+          "workflows": ["taskFlow", "leaveRequestFlow", "employeeFlow"],
+          "roles": "ADMIN"
+        }},
+        {"el": "div", "class": "mt-6", "roles": "ADMIN", "children": [
+          {"el": "block", "block": {"type": "erd", "title": "The data", "roles": "ADMIN"}}
+        ]}
+      ]},
+      {"id": "staff", "surface": "app", "path": "/app/staff", "title": "Staff accounts", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Settings", "lead": "Everyone who can sign in, with their role."},
+        {"el": "block", "roles": "ADMIN", "block": {
+          "type": "staffUsers",
+          "columns": ["name", "email", "role", "status", "joined"],
+          "search": true,
+          "roles": "ADMIN",
+          "empty": "No accounts yet."
+        }}
+      ]}
+    ],
+    "notFound": [
+      {"el": "section", "class": "@section", "children": [
+        {"el": "emptyState", "icon": "Compass", "title": "This page wandered off", "text": "The link may be old, or the page has moved.", "action": {"label": "Back to the start", "to": "home"}, "variant": "card"}
+      ]}
+    ],
+    "labels": {
+      "entities": {"Employee": {"name": "Person", "plural": "People", "icon": "UserRound"}, "Task": {"name": "Task", "plural": "Tasks", "icon": "SquareCheckBig"}, "LeaveRequest": {"name": "Leave request", "plural": "Leave requests", "icon": "Plane"}, "TaskEvent": {"name": "Note", "plural": "Activity", "icon": "History"}},
+      "states": {
+        "taskFlow": {"TODO": {"text": "To do", "tone": "neutral", "icon": "CircleDashed"}, "IN_PROGRESS": {"text": "In progress", "tone": "info", "icon": "Timer"}, "BLOCKED": {"text": "Blocked", "tone": "danger", "icon": "OctagonAlert"}, "IN_REVIEW": {"text": "In review", "tone": "warning", "icon": "Eye"}, "DONE": {"text": "Done", "tone": "success", "icon": "CircleCheck"}, "CANCELLED": {"text": "Cancelled", "tone": "muted", "icon": "Ban"}},
+        "leaveRequestFlow": {"REQUESTED": {"text": "Waiting", "tone": "warning", "icon": "Hourglass"}, "APPROVED": {"text": "Approved", "tone": "success", "icon": "CalendarCheck"}, "REJECTED": {"text": "Rejected", "tone": "danger", "icon": "CalendarX"}, "WITHDRAWN": {"text": "Withdrawn", "tone": "muted", "icon": "Undo2"}},
+        "employeeFlow": {"ACTIVE": {"text": "Active", "tone": "success", "icon": "UserCheck"}, "LEFT": {"text": "Left", "tone": "muted", "icon": "UserMinus"}}
+      },
+      "enums": {
+        "Employee.department": {"ENGINEERING": {"text": "Engineering", "icon": "CodeXml"}, "HR": {"text": "People & HR", "icon": "Users"}, "OTHER": {"text": "Other", "icon": "Briefcase"}},
+        "Task.priority": {"LOW": {"text": "Low", "icon": "ArrowDown"}, "MEDIUM": {"text": "Medium", "icon": "Minus"}, "HIGH": {"text": "High", "icon": "ArrowUp"}, "URGENT": {"text": "Urgent", "icon": "Flame"}},
+        "LeaveRequest.leaveType": {"ANNUAL": {"text": "Annual", "icon": "TreePalm"}, "SICK": {"text": "Sick", "icon": "Thermometer"}, "UNPAID": {"text": "Unpaid", "icon": "Wallet"}, "OTHER": {"text": "Other", "icon": "CalendarDays"}},
+        "TaskEvent.kind": {"ASSIGNED": {"text": "Assigned", "icon": "UserPlus"}, "REASSIGNED": {"text": "Reassigned", "icon": "Repeat"}, "MOVED": {"text": "Moved", "icon": "ArrowRightLeft"}, "COMMENT": {"text": "Note", "icon": "MessageSquare"}}
+      },
+      "fields": {"Employee.code": "ID", "Employee.fullName": "Name", "Employee.email": "Work email", "Employee.jobTitle": "Job title", "Employee.department": "Department", "Employee.manager": "Team lead", "Employee.startDate": "Start date", "Employee.weeklyCapacityHours": "Capacity (h/week)", "Employee.leftDate": "Last working day", "Task.reference": "Ref", "Task.assignee": "Assignee", "Task.assignedBy": "Assigned by", "Task.priority": "Priority level", "Task.dueDate": "Due", "Task.estimateHours": "Estimate (h)", "Task.startedAt": "Started", "Task.submittedAt": "Submitted", "Task.completedAt": "Closed", "LeaveRequest.reference": "Ref", "LeaveRequest.employee": "Employee", "LeaveRequest.leaveType": "Leave type", "LeaveRequest.startDate": "First day away", "LeaveRequest.endDate": "Last day away", "LeaveRequest.decidedBy": "Decided by", "LeaveRequest.decidedAt": "Decided", "TaskEvent.kind": "Event type", "TaskEvent.at": "When", "TaskEvent.actor": "By"},
+      "formats": {"Task.assignee": {"avatar": true}, "LeaveRequest.employee": {"avatar": true}}
+    }
+  }
+}

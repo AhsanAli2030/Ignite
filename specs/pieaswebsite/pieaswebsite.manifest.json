@@ -1,0 +1,1837 @@
+{
+  "$schema": "../../tools/modctl/schema/app/manifest.v2.schema.json",
+  "version": 2,
+  "app": {"name": "pieaswebsite", "title": "PIEAS Website", "description": "Public website for PIEAS showing the campus, departments, staff and facilities, with online PIEAS Test applications and a student portal", "currency": "PKR", "locale": "en-GB", "timezone": "Asia/Karachi", "dev": {"webPort": 5110, "apiPort": 5111}},
+  "backend": {
+    "roles": [
+      {"name": "APPLICANT", "label": "Applicant", "staff": false, "description": "Applies for the PIEAS Test and tracks the application"},
+      {"name": "STUDENT", "label": "Student", "staff": false, "description": "Current student who views their courses and teachers"},
+      {"name": "ADMISSIONS", "label": "Admissions officer", "staff": true, "description": "Reviews applications and manages the PIEAS Test"}
+    ],
+    "groups": {"STAFF": "ADMIN|ADMISSIONS"},
+    "scopes": [
+      {"role": "APPLICANT", "principal": "Applicant", "userField": "user", "entities": [{"entity": "Application", "via": "applicant"}]},
+      {"role": "STUDENT", "principal": "StudentProfile", "userField": "user", "entities": [{"entity": "Enrolment", "via": "student"}]}
+    ],
+    "settings": {"minimumMarksPct": {
+      "type": "int",
+      "value": 60,
+      "public": true,
+      "label": "Lowest previous marks (%) that can be submitted"
+    }},
+    "entities": [
+      {
+        "model": "Department",
+        "label": ["name"],
+        "fields": {"slug": "string!unique", "code": "string!unique", "name": "string", "shortName": "string?", "faculty": {"values": ["ENGINEERING", "SCIENCES", "COMPUTING"], "default": "ENGINEERING"}, "description": "text", "image": "string?", "headName": "string?", "establishedYear": "int?", "email": "string?", "phone": "string?", "sortOrder": "int=0"},
+        "api": {"list": "@STAFF", "detail": "@STAFF", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {
+          "list": ["image", "code", "name", "faculty", "headName", "establishedYear"],
+          "form": ["name", "slug", "code", "shortName", "faculty", "description", "image", "headName", "establishedYear", "email", "phone", "sortOrder"],
+          "search": ["name", "code"],
+          "public": ["slug", "code", "name", "shortName", "faculty", "description", "image", "headName", "establishedYear", "email", "phone", "sortOrder"]
+        }
+      },
+      {
+        "model": "Program",
+        "label": ["name"],
+        "fields": {
+          "slug": "string!unique",
+          "name": "string",
+          "level": {"values": ["UNDERGRADUATE", "GRADUATE", "DOCTORAL"], "default": "UNDERGRADUATE"},
+          "track": {"values": ["BS_ENGINEERING", "BS_COMPUTER_SCIENCE", "MS", "PHD"], "default": "BS_ENGINEERING"},
+          "department": {"relation": "Department", "onDelete": "Restrict", "inverse": "programs"},
+          "durationYears": "int=4",
+          "seats": "int=0",
+          "description": "text",
+          "eligibility": "text?",
+          "sortOrder": "int=0"
+        },
+        "api": {"list": "@STAFF", "detail": "@STAFF", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {
+          "list": ["name", "level", "track", "department", "durationYears", "seats"],
+          "form": ["name", "slug", "level", "track", "department", "durationYears", "seats", "description", "eligibility", "sortOrder"],
+          "search": ["name"],
+          "public": ["slug", "name", "level", "track", "department", "durationYears", "seats", "description", "eligibility", "sortOrder"]
+        }
+      },
+      {
+        "model": "StaffMember",
+        "label": ["name"],
+        "fields": {"slug": "string!unique", "name": "string", "designation": "string", "department": {"relation": "Department", "onDelete": "Restrict", "inverse": "staff"}, "kind": {"values": ["FACULTY", "STAFF"], "default": "FACULTY"}, "email": "string?", "phone": "string?", "photo": "string?", "qualification": "string?", "office": "string?", "researchInterests": "text?", "bio": "text?", "sortOrder": "int=0"},
+        "api": {"list": "@STAFF", "detail": "@STAFF", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {
+          "list": ["photo", "name", "designation", "department", "kind", "email"],
+          "form": ["name", "slug", "designation", "department", "kind", "qualification", "email", "phone", "office", "photo", "researchInterests", "bio", "sortOrder"],
+          "search": ["name", "designation"],
+          "public": ["slug", "name", "designation", "department", "kind", "email", "phone", "photo", "qualification", "office", "researchInterests", "bio", "sortOrder"]
+        }
+      },
+      {
+        "model": "Facility",
+        "label": ["name"],
+        "fields": {
+          "slug": "string!unique",
+          "name": "string",
+          "category": {"values": ["LIBRARY", "HOSTEL", "LABORATORY", "SPORTS", "DINING", "OTHER"], "default": "OTHER"},
+          "description": "text",
+          "image": "string?",
+          "location": "string?",
+          "openingHours": "string?",
+          "capacity": "int?",
+          "contact": "string?",
+          "sortOrder": "int=0"
+        },
+        "api": {"list": "@STAFF", "detail": "@STAFF", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {
+          "list": ["image", "name", "category", "location", "capacity"],
+          "form": ["name", "slug", "category", "description", "image", "location", "openingHours", "capacity", "contact", "sortOrder"],
+          "search": ["name", "location"],
+          "public": ["slug", "name", "category", "description", "image", "location", "openingHours", "capacity", "contact", "sortOrder"]
+        }
+      },
+      {
+        "model": "NewsItem",
+        "label": ["title"],
+        "fields": {"slug": "string!unique", "title": "string", "summary": "string?", "body": "text", "publishedOn": "date?", "category": {"values": ["NEWS", "ANNOUNCEMENT", "EVENT", "ADMISSIONS"], "default": "NEWS"}, "image": "string?", "featured": "boolean=false"},
+        "system": ["publishedOn"],
+        "api": {"list": "ADMIN", "detail": "ADMIN", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"},
+        "publicWhere": {"state": ["PUBLISHED"]},
+        "ui": {"list": ["image", "title", "category", "publishedOn", "featured", "state"], "form": ["title", "slug", "category", "summary", "body", "image", "featured"], "search": ["title", "summary"], "dateField": "publishedOn", "public": [
+          "slug",
+          "title",
+          "summary",
+          "body",
+          "publishedOn",
+          "category",
+          "image",
+          "featured"
+        ]}
+      },
+      {
+        "model": "Course",
+        "label": ["code", "title"],
+        "fields": {"code": "string!unique", "title": "string", "creditHours": "int=3", "teacher": {"relation": "StaffMember", "onDelete": "Restrict", "inverse": "courses"}, "department": {"relation": "Department", "onDelete": "Restrict", "inverse": "courses"}, "level": {"values": ["UNDERGRADUATE", "GRADUATE"], "default": "UNDERGRADUATE"}, "description": "text?"},
+        "api": {"list": "STUDENT|@STAFF", "detail": "STUDENT|@STAFF", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["code", "title", "creditHours", "teacher", "department", "level"], "form": ["code", "title", "creditHours", "teacher", "department", "level", "description"], "search": ["code", "title"], "public": [
+          "code",
+          "title",
+          "creditHours",
+          "teacher",
+          "department",
+          "level",
+          "description"
+        ]},
+        "invariants": [
+          {"test": {"$row.creditHours": {"gte": 1, "lte": 6}}, "message": "Credit hours must be between 1 and 6."}
+        ],
+        "hooks": {"afterWrite": [
+          {"find": "StaffMember", "id": "$row.teacher", "as": "t"},
+          {"update": "Enrolment", "where": {"course": "$row.id"}, "set": {
+            "courseCode": "$row.code",
+            "courseTitle": "$row.title",
+            "creditHours": "$row.creditHours",
+            "teacherName": "$t.name",
+            "teacherSlug": "$t.slug",
+            "teacherEmail": "$t.email"
+          }}
+        ]}
+      },
+      {
+        "model": "StudentProfile",
+        "label": ["firstName", "lastName"],
+        "fields": {
+          "user": {"relation": "User", "onDelete": "Cascade", "unique": true},
+          "firstName": "string",
+          "lastName": "string",
+          "email": "string!unique",
+          "rollNumber": "string!unique",
+          "department": {"relation": "Department", "onDelete": "SetNull", "inverse": "students", "optional": true},
+          "departmentCode": "string?",
+          "program": {"values": ["BS_ENGINEERING", "BS_COMPUTER_SCIENCE", "MS", "PHD"], "default": "BS_ENGINEERING"},
+          "batch": "string?",
+          "currentSemester": "int?",
+          "inviteCode": "string?"
+        },
+        "api": {"list": "ADMIN", "detail": "ADMIN", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["rollNumber", "firstName", "lastName", "department", "program", "currentSemester", "email"], "form": ["firstName", "lastName", "rollNumber", "email", "department", "program", "batch", "currentSemester"], "search": [
+          "rollNumber",
+          "email",
+          "lastName"
+        ]}
+      },
+      {
+        "model": "Enrolment",
+        "label": ["courseCode", "semester"],
+        "fields": {"student": {"relation": "StudentProfile", "onDelete": "Cascade", "inverse": "enrolments"}, "course": {"relation": "Course", "onDelete": "Restrict", "inverse": "enrolments"}, "semester": "string", "section": "string?", "grade": "string?", "courseCode": "string?", "courseTitle": "string?", "creditHours": "int=0", "teacherName": "string?", "teacherSlug": "string?", "teacherEmail": "string?"},
+        "system": ["courseCode", "courseTitle", "creditHours", "teacherName", "teacherSlug", "teacherEmail"],
+        "unique": [["student", "course", "semester"]],
+        "api": {"list": "STUDENT|ADMIN", "detail": "STUDENT|ADMIN", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["student", "courseCode", "courseTitle", "teacherName", "creditHours", "semester", "grade"], "form": ["student", "course", "semester", "section", "grade"], "search": [
+          "courseCode",
+          "courseTitle",
+          "semester"
+        ]},
+        "hooks": {"afterWrite": [
+          {"find": "Course", "id": "$row.course", "as": "c"},
+          {"find": "StaffMember", "id": "$c.teacher", "as": "t"},
+          {"set": {
+            "courseCode": "$c.code",
+            "courseTitle": "$c.title",
+            "creditHours": "$c.creditHours",
+            "teacherName": "$t.name",
+            "teacherSlug": "$t.slug",
+            "teacherEmail": "$t.email"
+          }}
+        ]}
+      },
+      {
+        "model": "Applicant",
+        "label": ["firstName", "lastName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "firstName": "string", "lastName": "string", "email": "string!unique", "phone": "string?", "city": "string?"},
+        "api": {"list": "@STAFF", "detail": "@STAFF"},
+        "ui": {"list": ["firstName", "lastName", "email", "phone", "city", "createdAt"], "search": ["firstName", "lastName", "email"]}
+      },
+      {
+        "model": "Application",
+        "label": ["number", "fullName"],
+        "audit": true,
+        "fields": {
+          "number": "string!unique",
+          "applicant": {"relation": "Applicant", "onDelete": "Cascade", "inverse": "applications"},
+          "testSession": {"relation": "TestSession", "onDelete": "Restrict", "inverse": "applications"},
+          "testCentre": {"relation": "TestCentre", "onDelete": "Restrict", "inverse": "applications"},
+          "fullName": "string",
+          "fatherName": "string?",
+          "cnic": "string?",
+          "dateOfBirth": "date?",
+          "email": "string",
+          "phone": "string",
+          "city": "string?",
+          "program": {"values": ["BS_ENGINEERING", "BS_COMPUTER_SCIENCE", "MS", "PHD"], "default": "BS_ENGINEERING"},
+          "qualification": {
+            "values": ["FSC_PRE_ENGINEERING", "FSC_PRE_MEDICAL", "ICS", "A_LEVELS", "DAE", "BS_BE", "MS_MPHIL"],
+            "default": "FSC_PRE_ENGINEERING"
+          },
+          "previousMarks": "int",
+          "statement": "text?",
+          "submittedOn": "datetime?",
+          "decidedAt": "datetime?",
+          "decisionNote": "text?",
+          "testRollNumber": "string?"
+        },
+        "system": ["number", "submittedOn", "decidedAt", "decisionNote", "testRollNumber"],
+        "numbering": {"field": "number", "prefix": "PT27-", "pad": 5, "start": 10001},
+        "unique": [["applicant", "testSession"]],
+        "api": {"list": "APPLICANT|@STAFF", "detail": "APPLICANT|@STAFF", "create": "APPLICANT", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {
+          "list": ["number", "fullName", "program", "testCentre", "previousMarks", "submittedOn", "state"],
+          "form": ["applicant", "testSession", "testCentre", "program", "fullName", "fatherName", "cnic", "dateOfBirth", "email", "phone", "city", "qualification", "previousMarks", "statement"],
+          "search": ["number", "fullName", "email", "cnic"],
+          "dateField": "submittedOn"
+        },
+        "invariants": [
+          {"test": {"$row.previousMarks": {"gte": 0, "lte": 100}}, "message": "Previous marks must be between 0 and 100.", "status": 400}
+        ]
+      },
+      {
+        "model": "TestSession",
+        "label": ["name"],
+        "fields": {"code": "string!unique", "name": "string", "programmes": "string?", "testDate": "datetime", "applyBy": "date", "resultsOn": "date?", "active": "boolean=true", "notes": "text?"},
+        "api": {"list": "APPLICANT|@STAFF", "detail": "APPLICANT|@STAFF", "create": "@STAFF", "update": "@STAFF", "delete": "ADMIN"},
+        "ui": {"list": ["code", "name", "programmes", "applyBy", "testDate", "resultsOn", "active"], "form": ["code", "name", "programmes", "testDate", "applyBy", "resultsOn", "active", "notes"], "search": ["code", "name"], "dateField": "testDate", "public": [
+          "code",
+          "name",
+          "programmes",
+          "testDate",
+          "applyBy",
+          "resultsOn",
+          "active",
+          "notes"
+        ]}
+      },
+      {
+        "model": "TestCentre",
+        "label": ["city", "venue"],
+        "fields": {"code": "string!unique", "city": "string", "venue": "string", "address": "string?", "active": "boolean=true"},
+        "api": {"list": "APPLICANT|@STAFF", "detail": "APPLICANT|@STAFF", "create": "@STAFF", "update": "@STAFF", "delete": "ADMIN"},
+        "ui": {"list": ["code", "city", "venue", "address", "active"], "form": ["code", "city", "venue", "address", "active"], "search": ["code", "city", "venue"], "public": ["code", "city", "venue", "address", "active"]}
+      },
+      {
+        "model": "ImportantDate",
+        "label": ["title"],
+        "fields": {
+          "key": "string!unique",
+          "title": "string",
+          "date": "date",
+          "kind": {"values": ["APPLICATIONS", "TEST", "RESULTS", "CLASSES", "HOLIDAY"], "default": "APPLICATIONS"},
+          "note": "string?"
+        },
+        "api": {"list": "@STAFF", "detail": "@STAFF", "create": "@STAFF", "update": "@STAFF", "delete": "@STAFF"},
+        "ui": {"list": ["title", "date", "kind", "note"], "form": ["key", "title", "date", "kind", "note"], "dateField": "date", "public": ["key", "title", "date", "kind", "note"]}
+      },
+      {
+        "model": "Faq",
+        "label": ["question"],
+        "fields": {
+          "key": "string!unique",
+          "question": "string",
+          "answer": "text",
+          "topic": {"values": ["ADMISSIONS", "TEST", "FEES", "HOSTEL", "GENERAL"], "default": "GENERAL"},
+          "sortOrder": "int=0"
+        },
+        "api": {"list": "@STAFF", "detail": "@STAFF", "create": "@STAFF", "update": "@STAFF", "delete": "@STAFF"},
+        "ui": {"list": ["question", "topic", "sortOrder"], "form": ["key", "question", "answer", "topic", "sortOrder"], "search": ["question"], "public": ["key", "question", "answer", "topic", "sortOrder"]}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "nature", "font": "inter", "mode": "light", "radius": "lg"},
+    "brand": {"name": "PIEAS", "tagline": "Pakistan Institute of Engineering and Applied Sciences", "logoIcon": "Atom"},
+    "design": {
+      "colors": {"background": "#F8F9F5", "foreground": "#12261C", "card": "#FFFFFF", "muted": "#EDF1EA", "mutedForeground": "#55675B", "primary": "#17472F", "primaryForeground": "#FFFFFF", "accent": "#A8841C", "border": "#DCE3D7", "dark": {
+        "background": "#0B1510",
+        "foreground": "#E7EEE9",
+        "card": "#111F18",
+        "muted": "#172A20",
+        "mutedForeground": "#9AAEA1",
+        "primary": "#6FC79A",
+        "primaryForeground": "#0B1510",
+        "accent": "#D9B64A",
+        "border": "#233A2D"
+      }},
+      "typography": {"heading": "fraunces", "body": "inter", "headingWeight": 600, "headingTracking": "tight", "headingCase": "normal", "labels": "normal", "scale": "large"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "soft"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "console": {"nav": "sidebar", "sidebar": "dark"},
+      "page": {"wide": "mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 py-10", "narrow": "mx-auto w-full max-w-3xl px-4 sm:px-6 py-10"},
+      "styles": {"wrap": "mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8", "section": "mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20", "sectionHead": "mb-10 flex flex-wrap items-end justify-between gap-4", "band": "bg-muted/60", "eyebrow": "text-xs font-semibold uppercase tracking-[0.18em] text-accent", "heroEyebrow": "text-xs font-semibold uppercase tracking-[0.22em] text-[#E3C567]", "h2": "ds-display text-3xl text-foreground sm:text-4xl", "lead": "max-w-2xl text-base leading-7 text-muted-foreground", "heroStat": "ds-display text-3xl font-semibold tabular-nums text-primary-foreground", "heroStatLabel": "text-xs uppercase tracking-wider text-primary-foreground/70", "btnGold": "inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-[#C9A227] px-6 text-sm font-semibold text-[#12261C] transition hover:bg-[#D9B64A]", "btnOutline": "inline-flex h-12 items-center justify-center gap-2 rounded-lg border border-primary-foreground/40 px-6 text-sm font-semibold text-primary-foreground transition hover:bg-primary-foreground/10", "btn": "inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-medium text-foreground transition hover:bg-muted", "btnPrimary": "inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition hover:opacity-90", "panel": "rounded-2xl border border-border bg-card p-6 shadow-sm", "panelTitle": "ds-display text-lg font-semibold text-foreground", "stack": "grid content-start gap-4", "muted": "text-sm text-muted-foreground", "tiny": "text-xs text-muted-foreground", "grid2": "grid gap-6 lg:grid-cols-2", "grid3": "grid gap-6 sm:grid-cols-2 lg:grid-cols-3", "grid4": "grid gap-4 sm:grid-cols-2 lg:grid-cols-4", "split": "grid gap-6 lg:grid-cols-[1.6fr_1fr]", "kpi": "grid gap-1 rounded-2xl border border-border bg-card p-5 shadow-sm", "kpiValue": "ds-display text-3xl font-semibold tabular-nums text-foreground", "kpiLabel": "text-xs font-medium uppercase tracking-wide text-muted-foreground", "prose": "whitespace-pre-line text-base leading-8 text-foreground/90", "link": "text-sm font-medium text-primary hover:underline", "row": "flex items-center justify-between gap-3 border-b border-border py-3 last:border-0", "notice": "rounded-xl border border-accent/40 bg-accent/10 px-4 py-3 text-sm leading-6 text-foreground", "faq": "group rounded-xl border border-border bg-card px-5 py-4", "person": "flex items-start gap-4 rounded-2xl border border-border bg-card p-4 transition hover:border-primary/40", "step": "grid content-start gap-2 rounded-2xl border border-border bg-card p-5"},
+      "elements": {"pageHeader": {"parts": {"eyebrow": "text-accent tracking-[0.16em]", "title": "ds-display"}}, "card": {"parts": {"media": "aspect-[4/3] rounded-xl", "title": "ds-display"}}, "dataTable": {"variant": "lined", "parts": {"table": "text-sm"}}, "emptyState": {"variant": "dashed"}, "field": {"parts": {"control": "rounded-lg"}}, "tabs": {"variant": "pills"}, "facts": {"variant": "list"}, "siteHeader": {"variant": "bar"}, "accordion": {"variant": "separated"}}
+    },
+    "auth": {
+      "signInPage": "login",
+      "registerPage": "apply",
+      "landing": {"APPLICANT": "my-application", "STUDENT": "my-courses", "ADMISSIONS": "applications", "ADMIN": "admin-dashboard", "*": "home"},
+      "demoAccounts": [
+        {"label": "Applicant · Hira Malik", "email": "hira.malik@example.com", "password": "pieas123", "icon": "FilePen", "description": "FSc student applying for BS Engineering; admissions asked for a correction"},
+        {"label": "Student · Usman Tariq", "email": "usman.tariq@pieas.edu.pk", "password": "pieas123", "icon": "BookOpen", "description": "Third-semester BS Computer Science student"},
+        {"label": "Admissions · Dr Sana Rauf", "email": "sana.rauf@pieas.edu.pk", "password": "pieas123", "icon": "ClipboardCheck", "description": "Reviews and decides PIEAS Test applications"},
+        {"label": "Content admin · Bilal Ahmed", "email": "bilal.ahmed@pieas.edu.pk", "password": "pieas123", "icon": "ShieldCheck", "description": "Keeps news, staff, courses and enrolments up to date"}
+      ]
+    },
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "class": "flex min-h-svh flex-col",
+        "main": "flex-1",
+        "header": [
+          {
+            "el": "siteHeader",
+            "links": [
+              {"label": "About", "to": "about"},
+              {"label": "Departments", "to": "departments"},
+              {"label": "Programmes", "to": "programmes"},
+              {"label": "Faculty & staff", "to": "staff-directory"},
+              {"label": "Facilities", "to": "facilities"},
+              {"label": "News", "to": "news"},
+              {"label": "Admissions", "to": "admissions"}
+            ],
+            "actions": [{"label": "Apply now", "to": "apply", "variant": "primary", "when": "signedOut"}],
+            "account": "menu",
+            "notes": [{"label": "PIEAS, P.O. Nilore, Islamabad 45650"}, {"label": "051-9248600 · info@pieas.edu.pk"}]
+          }
+        ],
+        "footer": [{"el": "siteFooter", "theme": true}]
+      }},
+      "portal": {"layout": "account", "access": "APPLICANT|STUDENT", "basePath": "/portal", "home": "portal-home", "menu": "portal", "chrome": {
+        "class": "flex min-h-svh flex-col bg-muted/40",
+        "main": "flex-1",
+        "header": [
+          {
+            "el": "siteHeader",
+            "label": "Portal",
+            "links": [
+              {"label": "PIEAS website", "to": "home", "icon": "Globe"},
+              {"label": "Admissions", "to": "admissions"}
+            ],
+            "tabs": "portal",
+            "account": "name",
+            "bell": true
+          }
+        ],
+        "footer": [{"el": "siteFooter", "variant": "minimal"}]
+      }},
+      "admin": {"layout": "console", "access": "@STAFF", "basePath": "/admin", "home": "admin-dashboard", "menu": "admin"}
+    },
+    "navbar": {"notifications": {"roles": "APPLICANT|STUDENT", "page": "portal-inbox"}, "account": {
+      "signedOut": [
+        {"label": "Sign in", "page": "login", "icon": "LogIn"},
+        {"label": "Apply for the PIEAS Test", "page": "apply", "icon": "FilePen"},
+        {"label": "Student sign-up", "page": "student-join", "icon": "GraduationCap"}
+      ],
+      "byRole": {
+        "APPLICANT": [
+          {"label": "My application", "page": "my-application", "icon": "FileText"},
+          {"label": "Inbox", "page": "portal-inbox", "icon": "Bell"},
+          {"label": "Profile", "page": "applicant-profile", "icon": "UserRound"}
+        ],
+        "STUDENT": [
+          {"label": "My courses", "page": "my-courses", "icon": "BookOpen"},
+          {"label": "My teachers", "page": "my-teachers", "icon": "Users"},
+          {"label": "Inbox", "page": "portal-inbox", "icon": "Bell"},
+          {"label": "Profile", "page": "student-profile", "icon": "UserRound"}
+        ],
+        "ADMISSIONS": [
+          {"label": "Applications", "page": "applications", "icon": "FileText"},
+          {"label": "Overview", "page": "applications-report", "icon": "ChartPie"}
+        ],
+        "ADMIN": [
+          {"label": "Dashboard", "page": "admin-dashboard", "icon": "LayoutDashboard"},
+          {"label": "News", "page": "news-admin", "icon": "Newspaper"},
+          {"label": "Applications", "page": "applications", "icon": "FileText"}
+        ]
+      }
+    }},
+    "footer": {
+      "note": "© Pakistan Institute of Engineering and Applied Sciences, Nilore, Islamabad",
+      "about": "A public-sector university for engineering and applied sciences, founded in 1967 as the Reactor School and chartered as a university in 2000.",
+      "columns": [
+        {"title": "Study", "links": [
+          {"label": "Departments", "page": "departments"},
+          {"label": "Programmes", "page": "programmes"},
+          {"label": "Admissions", "page": "admissions"}
+        ]},
+        {"title": "Campus", "links": [
+          {"label": "Facilities", "page": "facilities"},
+          {"label": "Faculty & staff", "page": "staff-directory"},
+          {"label": "News", "page": "news"},
+          {"label": "About PIEAS", "page": "about"}
+        ]},
+        {"title": "Portal", "links": [
+          {"label": "Sign in", "page": "login"},
+          {"label": "Apply for the PIEAS Test", "page": "apply"},
+          {"label": "Student sign-up", "page": "student-join"}
+        ]}
+      ],
+      "social": [
+        {"network": "facebook", "href": "https://facebook.com"},
+        {"network": "linkedin", "href": "https://linkedin.com"},
+        {"network": "youtube", "href": "https://youtube.com"}
+      ]
+    },
+    "menus": {
+      "portal": [
+        {"label": "Portal", "items": [
+          {"label": "Overview", "page": "portal-home", "icon": "House"},
+          {"label": "My application", "page": "my-application", "icon": "FileText", "roles": "APPLICANT"},
+          {"label": "My courses", "page": "my-courses", "icon": "BookOpen", "roles": "STUDENT"},
+          {"label": "My teachers", "page": "my-teachers", "icon": "Users", "roles": "STUDENT"},
+          {"label": "Profile", "page": "applicant-profile", "icon": "UserRound", "roles": "APPLICANT"},
+          {"label": "Profile", "page": "student-profile", "icon": "UserRound", "roles": "STUDENT"},
+          {"label": "Inbox", "page": "portal-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "admin": [
+        {"label": "Admissions", "items": [
+          {"label": "Applications", "page": "applications", "icon": "FileText", "roles": "@STAFF", "badge": {"entity": "Application", "states": ["SUBMITTED"]}},
+          {"label": "Review queue", "page": "review-queue", "icon": "ListChecks", "roles": "@STAFF", "badge": {"entity": "Application", "states": ["UNDER_REVIEW"]}},
+          {"label": "Overview", "page": "applications-report", "icon": "ChartPie", "roles": "@STAFF"},
+          {"label": "Applicants", "page": "applicants", "icon": "UserPlus", "roles": "@STAFF"},
+          {"label": "Test sessions", "page": "test-sessions", "icon": "CalendarClock", "roles": "@STAFF"},
+          {"label": "Test centres", "page": "test-centres", "icon": "MapPin", "roles": "@STAFF"},
+          {"label": "Key dates", "page": "key-dates", "icon": "CalendarDays", "roles": "@STAFF"},
+          {"label": "FAQs", "page": "faqs", "icon": "CircleHelp", "roles": "@STAFF"}
+        ]},
+        {"label": "Website", "items": [
+          {"label": "Dashboard", "page": "admin-dashboard", "icon": "LayoutDashboard", "roles": "ADMIN"},
+          {"label": "News", "page": "news-admin", "icon": "Newspaper", "roles": "ADMIN", "badge": {"entity": "NewsItem", "states": ["DRAFT"]}},
+          {"label": "Facilities and news", "page": "manage-content", "icon": "Landmark", "roles": "ADMIN"},
+          {"label": "Departments", "page": "manage-departments", "icon": "Building2", "roles": "ADMIN"},
+          {"label": "Programmes", "page": "manage-programmes", "icon": "GraduationCap", "roles": "ADMIN"},
+          {"label": "Staff", "page": "manage-staff", "icon": "Users", "roles": "ADMIN"}
+        ]},
+        {"label": "Academics", "items": [
+          {"label": "Courses", "page": "manage-courses", "icon": "BookOpen", "roles": "ADMIN"},
+          {"label": "Students and enrolments", "page": "manage-enrolments", "icon": "ClipboardList", "roles": "ADMIN"}
+        ]},
+        {"label": "System", "items": [
+          {"label": "Inbox", "page": "admin-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "How it works", "page": "flows", "icon": "Workflow", "roles": "ADMIN"},
+          {"label": "Staff accounts", "page": "accounts", "icon": "UserCog", "roles": "ADMIN"},
+          {"label": "View the website", "page": "home", "icon": "Globe"}
+        ]}
+      ]
+    },
+    "views": {
+      "person": {"params": {"s": {}}, "children": [
+        {"el": "div", "class": "@person", "children": [
+          {"el": "avatar", "name": "{$s.name}", "src": "$s.photo", "size": "lg"},
+          {"el": "div", "class": "grid min-w-0 gap-0.5", "children": [
+            {"el": "a", "to": {"page": "staff-profile", "params": {"slug": "$s.slug"}}, "class": "font-semibold text-foreground hover:text-primary", "text": "{$s.name}"},
+            {"el": "p", "class": "@muted", "text": "{$s.designation}"},
+            {"el": "p", "class": "@tiny", "text": "{$s.department}"}
+          ]}
+        ]}
+      ]},
+      "staffGrid": {"params": {"kind": {}}, "children": [
+        {
+          "el": "each",
+          "source": {"entity": "StaffMember", "public": true, "filter": {"where": {"kind": "{@kind}"}}, "sort": "name:asc", "limit": 100},
+          "as": "m",
+          "class": "grid gap-4 sm:grid-cols-2 lg:grid-cols-3",
+          "children": [{"el": "use", "view": "person", "with": {"s": "$m"}}],
+          "empty": [
+            {"el": "emptyState", "icon": "Users", "title": "No one listed here yet", "text": "Profiles are added by the content team as people join."}
+          ]
+        }
+      ]},
+      "programmeGrid": {"params": {"level": {}}, "children": [
+        {
+          "el": "each",
+          "source": {"entity": "Program", "public": true, "filter": {"where": {"level": "{@level}"}}, "sort": "sortOrder:asc", "limit": 30},
+          "as": "p",
+          "class": "@grid3",
+          "children": [
+            {"el": "card", "variant": "compact", "title": "{$p.name}", "subtitle": "{$p.department}", "meta": "{plural:$p.durationYears|# year|# years} · {$p.seats} seats", "to": {"page": "programme", "params": {"slug": "$p.slug"}}}
+          ],
+          "empty": [
+            {"el": "emptyState", "icon": "GraduationCap", "title": "No programmes at this level yet", "text": "Admissions publishes new programmes before each intake."}
+          ]
+        }
+      ]},
+      "kpi": {"params": {"label": {}, "entity": {}}, "children": [
+        {"el": "div", "class": "@kpi", "children": [
+          {"el": "p", "class": "@kpiLabel", "text": "{@label}"},
+          {"el": "p", "class": "@kpiValue", "children": [{"el": "stat", "source": {"entity": "{@entity}"}}]}
+        ]}
+      ]}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Home", "view": [
+        {"el": "section", "class": "relative isolate overflow-hidden bg-primary text-primary-foreground", "children": [
+          {"el": "img", "src": "unsplash:1562774053-701939374585", "alt": "Students crossing the PIEAS campus at Nilore", "eager": true, "width": 1920, "class": "absolute inset-0 -z-10 size-full object-cover opacity-25"},
+          {"el": "div", "class": "@wrap grid gap-8 py-24 lg:py-32", "children": [
+            {"el": "p", "class": "@heroEyebrow", "text": "Pakistan Institute of Engineering and Applied Sciences"},
+            {"el": "h1", "class": "ds-display max-w-3xl text-4xl leading-tight sm:text-6xl", "text": "Where Pakistan’s engineers and scientists are made"},
+            {"el": "p", "class": "max-w-2xl text-lg leading-8 text-primary-foreground/80", "text": "Seven departments, national laboratories next door and five decades of graduates who build the country’s power, health and computing systems. Applications for the PIEAS Test 2027 are open."},
+            {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+              {"el": "a", "to": "apply", "class": "@btnGold", "text": "Apply for the PIEAS Test"},
+              {"el": "a", "to": "programmes", "class": "@btnOutline", "text": "Explore programmes"}
+            ]},
+            {"el": "dl", "class": "mt-6 grid max-w-3xl grid-cols-2 gap-6 border-t border-primary-foreground/20 pt-8 sm:grid-cols-4", "children": [
+              {"el": "div", "children": [
+                {"el": "dt", "class": "@heroStatLabel", "text": "Departments"},
+                {"el": "dd", "class": "@heroStat", "children": [{"el": "stat", "source": {"entity": "Department", "public": true}}]}
+              ]},
+              {"el": "div", "children": [
+                {"el": "dt", "class": "@heroStatLabel", "text": "Programmes"},
+                {"el": "dd", "class": "@heroStat", "children": [{"el": "stat", "source": {"entity": "Program", "public": true}}]}
+              ]},
+              {"el": "div", "children": [
+                {"el": "dt", "class": "@heroStatLabel", "text": "Faculty"},
+                {"el": "dd", "class": "@heroStat", "children": [
+                  {"el": "stat", "source": {
+                    "entity": "StaffMember",
+                    "public": true,
+                    "filter": {"where": {"kind": "FACULTY"}}
+                  }}
+                ]}
+              ]},
+              {"el": "div", "children": [
+                {"el": "dt", "class": "@heroStatLabel", "text": "Teaching since"},
+                {"el": "dd", "class": "@heroStat", "text": "1967"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@section", "children": [
+          {"el": "div", "class": "@sectionHead", "children": [
+            {"el": "div", "class": "grid gap-3", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Academics"},
+              {"el": "h2", "class": "@h2", "text": "Seven departments, one campus"},
+              {"el": "p", "class": "@lead", "text": "From reactor physics to machine learning, every department teaches and researches alongside national laboratories."}
+            ]},
+            {"el": "a", "to": "departments", "class": "@link", "text": "All departments →"}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Department", "public": true, "sort": "sortOrder:asc", "limit": 6},
+            "as": "d",
+            "class": "@grid3",
+            "children": [
+              {"el": "card", "image": "$d.image", "title": "{$d.name}", "subtitle": "{$d.shortName}", "meta": "{$d.faculty}", "to": {"page": "department", "params": {"slug": "$d.slug"}}}
+            ],
+            "empty": [
+              {"el": "emptyState", "icon": "Building2", "title": "Departments are being added", "text": "Check back soon to explore our academic departments."}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "@band", "children": [
+          {"el": "div", "class": "@section grid gap-10 lg:grid-cols-[1.2fr_1fr] lg:items-center", "children": [
+            {"el": "div", "class": "grid gap-5", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Admissions 2027"},
+              {"el": "h2", "class": "@h2", "text": "One test, every programme"},
+              {"el": "p", "class": "@lead", "text": "BS, MS and PhD admissions all start with the PIEAS Test. Create an account, fill in your details, choose a test centre near you and submit before the deadline."},
+              {"el": "ul", "class": "grid gap-3 text-sm", "children": [
+                {"el": "li", "class": "flex items-center gap-3", "children": [
+                  {"el": "icon", "icon": "CircleCheck", "class": "size-5 text-primary"},
+                  "Apply online in about fifteen minutes"
+                ]},
+                {"el": "li", "class": "flex items-center gap-3", "children": [
+                  {"el": "icon", "icon": "CircleCheck", "class": "size-5 text-primary"},
+                  "Save a draft and come back to it"
+                ]},
+                {"el": "li", "class": "flex items-center gap-3", "children": [
+                  {"el": "icon", "icon": "CircleCheck", "class": "size-5 text-primary"},
+                  "Follow every step of the review in your portal"
+                ]}
+              ]},
+              {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+                {"el": "a", "to": "apply", "class": "@btnPrimary", "text": "Start your application"},
+                {"el": "a", "to": "admissions", "class": "@btn", "text": "How admissions work"}
+              ]}
+            ]},
+            {"el": "div", "class": "@panel grid gap-2", "children": [
+              {"el": "h3", "class": "@panelTitle", "text": "Key dates"},
+              {
+                "el": "each",
+                "source": {"entity": "ImportantDate", "public": true, "sort": "date:asc", "range": {"days": 365}, "limit": 6},
+                "as": "k",
+                "class": "grid",
+                "children": [
+                  {"el": "div", "class": "@row", "children": [
+                    {"el": "span", "class": "text-sm font-medium", "text": "{$k.title}"},
+                    {"el": "time", "class": "@tiny tabular-nums", "text": "{date:$k.date}"}
+                  ]}
+                ],
+                "empty": [{"el": "p", "class": "@muted", "text": "Dates for the next intake will be announced soon."}]
+              }
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@section", "children": [
+          {"el": "div", "class": "@sectionHead", "children": [
+            {"el": "div", "class": "grid gap-3", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Newsroom"},
+              {"el": "h2", "class": "@h2", "text": "Latest from campus"}
+            ]},
+            {"el": "a", "to": "news", "class": "@link", "text": "All news →"}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "NewsItem", "public": true, "sort": "publishedOn:desc", "limit": 3},
+            "as": "n",
+            "class": "@grid3",
+            "children": [
+              {"el": "card", "image": "$n.image", "title": "{$n.title}", "subtitle": "{$n.summary}", "meta": "{date:$n.publishedOn}", "badge": "{$n.category}", "to": {"page": "news-article", "params": {"slug": "$n.slug"}}}
+            ],
+            "empty": [
+              {"el": "emptyState", "icon": "Newspaper", "title": "No news yet", "text": "Announcements will appear here as soon as they are published."}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "@band", "children": [
+          {"el": "div", "class": "@section", "children": [
+            {"el": "div", "class": "@sectionHead", "children": [
+              {"el": "div", "class": "grid gap-3", "children": [
+                {"el": "p", "class": "@eyebrow", "text": "Campus life"},
+                {"el": "h2", "class": "@h2", "text": "Built for study, research and living"}
+              ]},
+              {"el": "a", "to": "facilities", "class": "@link", "text": "All facilities →"}
+            ]},
+            {"el": "rail", "label": "Campus facilities", "children": [
+              {"el": "each", "source": {"entity": "Facility", "public": true, "sort": "sortOrder:asc", "limit": 10}, "as": "f", "children": [
+                {"el": "card", "image": "$f.image", "title": "{$f.name}", "subtitle": "{$f.location}", "badge": "{$f.category}", "to": {"page": "facility", "params": {"slug": "$f.slug"}}, "class": "w-72 shrink-0"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "bg-primary text-primary-foreground", "children": [
+          {"el": "div", "class": "@section grid justify-items-center gap-6 text-center", "children": [
+            {"el": "p", "class": "@heroEyebrow", "text": "PIEAS Test 2027"},
+            {"el": "h2", "class": "ds-display max-w-2xl text-3xl sm:text-5xl", "text": "Your seat at Nilore starts with one application"},
+            {"el": "p", "class": "max-w-xl text-primary-foreground/80", "text": "Create your account today. You can save a draft, check it with your family and submit when you are ready."},
+            {"el": "div", "class": "flex flex-wrap justify-center gap-3", "children": [
+              {"el": "a", "to": "apply", "class": "@btnGold", "text": "Create your account"},
+              {"el": "a", "to": "login", "class": "@btnOutline", "text": "I already applied"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "about", "surface": "site", "path": "/about", "title": "About PIEAS", "layout": "wide", "class": "grid gap-10", "view": [
+        {"el": "pageHeader", "eyebrow": "About PIEAS", "title": "Five decades of *engineering and science*", "lead": "PIEAS began in 1967 as the Reactor School at Nilore and became a degree-awarding university in 2000. Today it teaches BS, MS and PhD students across seven departments."},
+        {"el": "img", "src": "unsplash:1541339907198-e08756dedf3f", "alt": "The main academic block", "width": 1400, "class": "aspect-[21/8] w-full rounded-2xl object-cover"},
+        {"el": "facts", "variant": "tiles", "items": [
+          {"label": "Founded", "value": "1967", "icon": "Landmark", "hint": "as the Reactor School"},
+          {"label": "University charter", "value": "2000", "icon": "ScrollText"},
+          {"label": "Campus", "value": "Nilore, Islamabad", "icon": "MapPin"},
+          {"label": "Degrees", "value": "BS, MS and PhD", "icon": "GraduationCap"}
+        ]},
+        {"el": "div", "class": "@grid2", "children": [
+          {"el": "section", "class": "@panel @stack", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Our mission"},
+            {"el": "p", "class": "@prose", "text": "To educate engineers and scientists of the highest calibre for Pakistan’s strategic, energy, health and technology sectors, and to carry out research that matters to the country.\n\nTeaching is small-group and laboratory-heavy. Most graduate students work on projects with national research organisations from their first semester."}
+          ]},
+          {"el": "section", "class": "@panel @stack", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Life on campus"},
+            {"el": "p", "class": "@prose", "text": "The residential campus sits at the foot of the Margalla foothills, twenty-five kilometres from Islamabad. Students live in on-campus hostels, eat in the central cafeteria and share a library, sports complex and medical centre.\n\nEvery department runs its own teaching and research laboratories, and the computing centre is open around the clock."}
+          ]}
+        ]},
+        {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+          {"el": "a", "to": "departments", "class": "@btnPrimary", "text": "Meet the departments"},
+          {"el": "a", "to": "facilities", "class": "@btn", "text": "See the facilities"}
+        ]}
+      ]},
+      {"id": "departments", "surface": "site", "path": "/departments", "title": "Departments", "layout": "wide", "class": "grid gap-10", "view": [
+        {"el": "pageHeader", "eyebrow": "Academics", "title": "Our *departments*", "lead": "Each department teaches its own degrees and runs its own laboratories, with shared mathematics and sciences across all programmes."},
+        {
+          "el": "each",
+          "source": {"entity": "Department", "public": true, "sort": "sortOrder:asc", "limit": 30},
+          "as": "d",
+          "class": "@grid3",
+          "children": [
+            {"el": "card", "image": "$d.image", "title": "{$d.name}", "subtitle": "{$d.shortName}", "meta": "{$d.faculty} · Head: {$d.headName}", "to": {"page": "department", "params": {"slug": "$d.slug"}}}
+          ],
+          "empty": [
+            {"el": "emptyState", "icon": "Building2", "title": "No departments listed yet", "text": "The content team is adding department pages."}
+          ]
+        }
+      ]},
+      {"id": "department", "surface": "site", "path": "/departments/[slug]", "title": "{$page.d.name}", "layout": "wide", "class": "grid gap-10", "load": {"d": {"entity": "Department", "by": {"slug": "$param.slug"}, "source": "public"}}, "view": [
+        {"el": "pageHeader", "back": {"to": "departments", "label": "All departments"}, "eyebrow": "{$page.d.faculty} · {$page.d.code}", "title": "{$page.d.name}", "lead": "{$page.d.shortName}"},
+        {"el": "img", "when": {"$page.d.image": {"isNull": false}}, "src": "{$page.d.image}", "alt": "{$page.d.name}", "width": 1400, "class": "aspect-[21/8] w-full rounded-2xl object-cover"},
+        {"el": "div", "class": "@split", "children": [
+          {"el": "section", "class": "@panel @stack", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "About the department"},
+            {"el": "p", "class": "@prose", "text": "{$page.d.description}"}
+          ]},
+          {"el": "section", "class": "@panel @stack", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "At a glance"},
+            {"el": "facts", "record": "$page.d", "fields": ["headName", "establishedYear", "email", "phone"]}
+          ]}
+        ]},
+        {"el": "section", "class": "@stack", "children": [
+          {"el": "h2", "class": "@h2", "text": "Programmes"},
+          {
+            "el": "each",
+            "source": {"entity": "Program", "public": true, "filter": {"where": {"department": "$page.d"}}, "sort": "sortOrder:asc", "limit": 20},
+            "as": "p",
+            "class": "@grid3",
+            "children": [
+              {"el": "card", "variant": "compact", "title": "{$p.name}", "subtitle": "{$p.level}", "meta": "{plural:$p.durationYears|# year|# years} · {$p.seats} seats", "to": {"page": "programme", "params": {"slug": "$p.slug"}}}
+            ],
+            "empty": [
+              {"el": "emptyState", "icon": "GraduationCap", "title": "No programmes listed yet", "text": "This department’s programmes appear here once admissions publishes them."}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "@stack", "children": [
+          {"el": "h2", "class": "@h2", "text": "Faculty and staff"},
+          {
+            "el": "each",
+            "source": {"entity": "StaffMember", "public": true, "filter": {"where": {"department": "$page.d"}}, "sort": "sortOrder:asc", "limit": 60},
+            "as": "m",
+            "class": "grid gap-4 sm:grid-cols-2 lg:grid-cols-3",
+            "children": [{"el": "use", "view": "person", "with": {"s": "$m"}}],
+            "empty": [
+              {"el": "emptyState", "icon": "Users", "title": "No profiles yet", "text": "Faculty profiles for this department are on their way."}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "@panel @stack", "children": [
+          {"el": "h2", "class": "@panelTitle", "text": "Courses taught"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Course", "public": true, "filter": {"where": {"department": "$page.d"}}, "sort": "code:asc", "limit": 50},
+            "as": "c",
+            "columns": [
+              {"label": "Code", "value": "{$c.code}"},
+              {"label": "Course", "value": "{$c.title}"},
+              {"label": "Credit hours", "value": "{$c.creditHours}", "align": "end"},
+              {"label": "Teacher", "value": "{$c.teacher}", "hide": "sm"}
+            ],
+            "empty": "No courses are listed for this department yet.",
+            "caption": "Courses"
+          }
+        ]}
+      ]},
+      {"id": "programmes", "surface": "site", "path": "/programmes", "title": "Programmes", "layout": "wide", "class": "grid gap-10", "view": [
+        {"el": "pageHeader", "eyebrow": "Study at PIEAS", "title": "Degree *programmes*", "lead": "Four-year BS degrees, two-year MS degrees and research PhDs — all admitted through the PIEAS Test.", "actions": [{"label": "How to apply", "to": "admissions", "icon": "FileText"}]},
+        {"el": "tabs", "param": "level", "tabs": [
+          {"id": "undergraduate", "label": "Undergraduate", "icon": "School", "children": [{"el": "use", "view": "programmeGrid", "with": {"level": "UNDERGRADUATE"}}]},
+          {"id": "graduate", "label": "MS", "icon": "GraduationCap", "children": [{"el": "use", "view": "programmeGrid", "with": {"level": "GRADUATE"}}]},
+          {"id": "doctoral", "label": "PhD", "icon": "Microscope", "children": [{"el": "use", "view": "programmeGrid", "with": {"level": "DOCTORAL"}}]}
+        ]}
+      ]},
+      {"id": "programme", "surface": "site", "path": "/programmes/[slug]", "title": "{$page.p.name}", "layout": "wide", "class": "grid gap-8", "load": {"p": {"entity": "Program", "by": {"slug": "$param.slug"}, "source": "public"}}, "view": [
+        {"el": "pageHeader", "back": {"to": "programmes", "label": "All programmes"}, "eyebrow": "{$page.p.level}", "title": "{$page.p.name}", "lead": "Offered by the {$page.p.department}", "actions": [{"label": "Apply for the PIEAS Test", "to": "apply", "icon": "FilePen"}]},
+        {"el": "div", "class": "@split", "children": [
+          {"el": "div", "class": "grid content-start gap-6", "children": [
+            {"el": "section", "class": "@panel @stack", "children": [
+              {"el": "h2", "class": "@panelTitle", "text": "About the programme"},
+              {"el": "p", "class": "@prose", "text": "{$page.p.description}"}
+            ]},
+            {"el": "section", "class": "@panel @stack", "when": {"$page.p.eligibility": {"isNull": false}}, "children": [
+              {"el": "h2", "class": "@panelTitle", "text": "Who can apply"},
+              {"el": "p", "class": "@prose", "text": "{$page.p.eligibility}"}
+            ]}
+          ]},
+          {"el": "section", "class": "@panel @stack", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Key facts"},
+            {"el": "facts", "record": "$page.p", "fields": ["level", "track", "durationYears", "seats", "department"]},
+            {"el": "a", "to": "admissions", "class": "@btnPrimary", "text": "Test dates and centres"}
+          ]}
+        ]},
+        {"el": "section", "class": "@panel @stack", "children": [
+          {"el": "h2", "class": "@panelTitle", "text": "Courses in this department"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Course", "public": true, "filter": {"where": {"department": "$page.p.department"}}, "sort": "code:asc", "limit": 50},
+            "as": "c",
+            "columns": [
+              {"label": "Code", "value": "{$c.code}"},
+              {"label": "Course", "value": "{$c.title}"},
+              {"label": "Credit hours", "value": "{$c.creditHours}", "align": "end"},
+              {"label": "Teacher", "value": "{$c.teacher}", "hide": "sm"}
+            ],
+            "empty": "The course list for this programme will be published soon.",
+            "caption": "Courses"
+          }
+        ]}
+      ]},
+      {"id": "staff-directory", "surface": "site", "path": "/staff", "title": "Faculty & staff", "layout": "wide", "class": "grid gap-10", "view": [
+        {"el": "pageHeader", "eyebrow": "People", "title": "Faculty & *staff*", "lead": "Our teachers, researchers and the engineers who keep the laboratories running."},
+        {"el": "tabs", "param": "tab", "tabs": [
+          {"id": "faculty", "label": "Faculty", "icon": "GraduationCap", "count": {"entity": "StaffMember", "public": true, "filter": {"where": {"kind": "FACULTY"}}}, "children": [
+            {"el": "use", "view": "staffGrid", "with": {"kind": "FACULTY"}}
+          ]},
+          {"id": "staff", "label": "Laboratory and support staff", "icon": "Wrench", "count": {"entity": "StaffMember", "public": true, "filter": {"where": {"kind": "STAFF"}}}, "children": [
+            {"el": "use", "view": "staffGrid", "with": {"kind": "STAFF"}}
+          ]}
+        ]}
+      ]},
+      {"id": "staff-profile", "surface": "site", "path": "/staff/[slug]", "title": "{$page.s.name}", "layout": "wide", "class": "grid gap-8", "load": {"s": {"entity": "StaffMember", "by": {"slug": "$param.slug"}, "source": "public"}}, "view": [
+        {"el": "pageHeader", "back": {"to": "staff-directory", "label": "All faculty and staff"}, "eyebrow": "{$page.s.department}", "title": "{$page.s.name}", "lead": "{$page.s.designation}"},
+        {"el": "div", "class": "grid gap-6 lg:grid-cols-[320px_1fr]", "children": [
+          {"el": "aside", "class": "@panel @stack justify-items-start", "children": [
+            {"el": "avatar", "name": "{$page.s.name}", "src": "$page.s.photo", "size": "xl"},
+            {"el": "facts", "record": "$page.s", "fields": ["kind", "qualification", "office", "email", "phone"]}
+          ]},
+          {"el": "div", "class": "grid content-start gap-6", "children": [
+            {"el": "section", "class": "@panel @stack", "when": {"$page.s.bio": {"isNull": false}}, "children": [
+              {"el": "h2", "class": "@panelTitle", "text": "Biography"},
+              {"el": "p", "class": "@prose", "text": "{$page.s.bio}"}
+            ]},
+            {"el": "section", "class": "@panel @stack", "when": {"$page.s.researchInterests": {"isNull": false}}, "children": [
+              {"el": "h2", "class": "@panelTitle", "text": "Research interests"},
+              {"el": "p", "class": "@prose", "text": "{$page.s.researchInterests}"}
+            ]},
+            {"el": "section", "class": "@panel @stack", "children": [
+              {"el": "h2", "class": "@panelTitle", "text": "Courses taught"},
+              {
+                "el": "dataTable",
+                "source": {"entity": "Course", "public": true, "filter": {"where": {"teacher": "$page.s"}}, "sort": "code:asc", "limit": 20},
+                "as": "c",
+                "columns": [
+                  {"label": "Code", "value": "{$c.code}"},
+                  {"label": "Course", "value": "{$c.title}"},
+                  {"label": "Credit hours", "value": "{$c.creditHours}", "align": "end"}
+                ],
+                "empty": "Not teaching a listed course this semester.",
+                "caption": "Courses taught"
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "facilities", "surface": "site", "path": "/facilities", "title": "Facilities", "layout": "wide", "class": "grid gap-10", "view": [
+        {"el": "pageHeader", "eyebrow": "Campus", "title": "Campus *facilities*", "lead": "Libraries, hostels, research laboratories, sports grounds and more — all within walking distance on the Nilore campus."},
+        {
+          "el": "each",
+          "source": {"entity": "Facility", "public": true, "sort": "sortOrder:asc", "limit": 50},
+          "as": "f",
+          "class": "@grid3",
+          "children": [
+            {"el": "card", "image": "$f.image", "title": "{$f.name}", "subtitle": "{$f.location}", "meta": "{$f.openingHours}", "badge": "{$f.category}", "to": {"page": "facility", "params": {"slug": "$f.slug"}}}
+          ],
+          "empty": [
+            {"el": "emptyState", "icon": "Landmark", "title": "No facilities listed yet", "text": "Facility pages are being added by the content team."}
+          ]
+        }
+      ]},
+      {"id": "facility", "surface": "site", "path": "/facilities/[slug]", "title": "{$page.f.name}", "layout": "wide", "class": "grid gap-8", "load": {"f": {"entity": "Facility", "by": {"slug": "$param.slug"}, "source": "public"}}, "view": [
+        {"el": "pageHeader", "back": {"to": "facilities", "label": "All facilities"}, "eyebrow": "{$page.f.category}", "title": "{$page.f.name}", "lead": "{$page.f.location}"},
+        {"el": "img", "when": {"$page.f.image": {"isNull": false}}, "src": "{$page.f.image}", "alt": "{$page.f.name}", "width": 1400, "class": "aspect-[21/9] w-full rounded-2xl object-cover"},
+        {"el": "div", "class": "@split", "children": [
+          {"el": "section", "class": "@panel @stack", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "About"},
+            {"el": "p", "class": "@prose", "text": "{$page.f.description}"}
+          ]},
+          {"el": "section", "class": "@panel @stack", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Visiting"},
+            {"el": "facts", "record": "$page.f", "fields": ["category", "location", "openingHours", "capacity", "contact"]}
+          ]}
+        ]},
+        {"el": "rail", "title": "More on campus", "action": {"label": "All facilities", "to": "facilities"}, "children": [
+          {"el": "each", "source": {"entity": "Facility", "public": true, "sort": "sortOrder:asc", "limit": 10}, "as": "o", "children": [
+            {"el": "card", "image": "$o.image", "title": "{$o.name}", "subtitle": "{$o.location}", "to": {"page": "facility", "params": {"slug": "$o.slug"}}, "class": "w-64 shrink-0"}
+          ]}
+        ]}
+      ]},
+      {"id": "news", "surface": "site", "path": "/news", "title": "News", "layout": "wide", "class": "grid gap-10", "view": [
+        {"el": "pageHeader", "eyebrow": "Newsroom", "title": "News and *announcements*", "lead": "Admissions notices, campus events and research from across PIEAS."},
+        {
+          "el": "each",
+          "source": {"entity": "NewsItem", "public": true, "sort": "publishedOn:desc", "limit": 30},
+          "as": "n",
+          "class": "@grid3",
+          "children": [
+            {"el": "card", "image": "$n.image", "title": "{$n.title}", "subtitle": "{$n.summary}", "meta": "{date:$n.publishedOn}", "badge": "{$n.category}", "to": {"page": "news-article", "params": {"slug": "$n.slug"}}}
+          ],
+          "empty": [
+            {"el": "emptyState", "icon": "Newspaper", "title": "No news published yet", "text": "Announcements will appear here as soon as they go live."}
+          ]
+        }
+      ]},
+      {"id": "news-article", "surface": "site", "path": "/news/[slug]", "title": "{$page.n.title}", "layout": "narrow", "class": "grid gap-8", "load": {"n": {"entity": "NewsItem", "by": {"slug": "$param.slug"}, "source": "public"}}, "view": [
+        {"el": "pageHeader", "back": {"to": "news", "label": "All news"}, "eyebrow": "{$page.n.category} · {date:$page.n.publishedOn}", "title": "{$page.n.title}", "lead": "{$page.n.summary}"},
+        {"el": "img", "when": {"$page.n.image": {"isNull": false}}, "src": "{$page.n.image}", "alt": "{$page.n.title}", "width": 960, "class": "aspect-[16/9] w-full rounded-2xl object-cover"},
+        {"el": "article", "class": "@prose", "text": "{$page.n.body}"},
+        {"el": "section", "class": "@stack border-t border-border pt-8", "children": [
+          {"el": "h2", "class": "@panelTitle", "text": "More news"},
+          {"el": "each", "source": {"entity": "NewsItem", "public": true, "sort": "publishedOn:desc", "limit": 4}, "as": "m", "class": "grid", "children": [
+            {"el": "div", "class": "@row", "children": [
+              {"el": "a", "to": {"page": "news-article", "params": {"slug": "$m.slug"}}, "class": "text-sm font-medium hover:text-primary", "text": "{$m.title}"},
+              {"el": "time", "class": "@tiny shrink-0", "text": "{date:$m.publishedOn}"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "admissions", "surface": "site", "path": "/admissions", "title": "Admissions", "layout": "wide", "class": "grid gap-12", "view": [
+        {"el": "pageHeader", "eyebrow": "Admissions 2027", "title": "Apply for the *PIEAS Test*", "lead": "One online application for BS, MS and PhD programmes. Pick your session and test centre, submit before the deadline and follow the review in your portal.", "actions": [
+          {"label": "Create your account", "to": "apply", "icon": "UserPlus"},
+          {"label": "Sign in", "to": "login", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "@grid4", "children": [
+          {"el": "div", "class": "@step", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Step 1"},
+            {"el": "h3", "class": "@panelTitle", "text": "Create an account"},
+            {"el": "p", "class": "@muted", "text": "Use an email you check — every update about your application arrives in your portal."}
+          ]},
+          {"el": "div", "class": "@step", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Step 2"},
+            {"el": "h3", "class": "@panelTitle", "text": "Fill in your details"},
+            {"el": "p", "class": "@muted", "text": "Choose a programme, a test session and the centre nearest you. Save a draft any time."}
+          ]},
+          {"el": "div", "class": "@step", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Step 3"},
+            {"el": "h3", "class": "@panelTitle", "text": "Submit before the deadline"},
+            {"el": "p", "class": "@muted", "text": "Once submitted, your application is locked while admissions reviews it."}
+          ]},
+          {"el": "div", "class": "@step", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Step 4"},
+            {"el": "h3", "class": "@panelTitle", "text": "Sit the test"},
+            {"el": "p", "class": "@muted", "text": "Accepted applicants get a test roll number and sit the PIEAS Test at their centre."}
+          ]}
+        ]},
+        {"el": "section", "class": "@panel @stack", "children": [
+          {"el": "h2", "class": "@panelTitle", "text": "Test sessions"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "TestSession", "public": true, "sort": "testDate:asc", "limit": 20},
+            "as": "t",
+            "columns": [
+              {"label": "Session", "value": "{$t.name}"},
+              {"label": "Programmes", "value": "{$t.programmes}", "hide": "md"},
+              {"label": "Apply by", "value": "{date:$t.applyBy}"},
+              {"label": "Test day", "value": "{datetime:$t.testDate}"},
+              {"label": "Results", "value": "{date:$t.resultsOn}", "hide": "sm"}
+            ],
+            "empty": "Test sessions for the next intake will be announced soon.",
+            "caption": "Test sessions"
+          }
+        ]},
+        {"el": "div", "class": "@grid2", "children": [
+          {"el": "section", "class": "@panel @stack", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Test centres"},
+            {
+              "el": "each",
+              "source": {"entity": "TestCentre", "public": true, "sort": "city:asc", "limit": 30},
+              "as": "c",
+              "class": "grid",
+              "children": [
+                {"el": "div", "class": "@row", "children": [
+                  {"el": "strong", "class": "text-sm", "text": "{$c.city}"},
+                  {"el": "span", "class": "@tiny text-end", "text": "{$c.venue}"}
+                ]}
+              ],
+              "empty": [{"el": "p", "class": "@muted", "text": "Centres will be listed once the session opens."}]
+            }
+          ]},
+          {"el": "section", "class": "@panel @stack", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Key dates"},
+            {
+              "el": "each",
+              "source": {"entity": "ImportantDate", "public": true, "sort": "date:asc", "limit": 20},
+              "as": "k",
+              "class": "grid",
+              "children": [
+                {"el": "div", "class": "@row", "children": [
+                  {"el": "span", "class": "text-sm", "text": "{$k.title}"},
+                  {"el": "time", "class": "@tiny shrink-0 tabular-nums", "text": "{date:$k.date}"}
+                ]}
+              ],
+              "empty": [{"el": "p", "class": "@muted", "text": "Dates for the next intake will be announced soon."}]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "@stack", "children": [
+          {"el": "h2", "class": "@h2", "text": "Questions applicants ask"},
+          {
+            "el": "each",
+            "source": {"entity": "Faq", "public": true, "sort": "sortOrder:asc", "limit": 40},
+            "as": "q",
+            "class": "grid gap-3",
+            "children": [
+              {"el": "details", "class": "@faq", "children": [
+                {"el": "summary", "class": "cursor-pointer list-none font-medium text-foreground", "text": "{$q.question}"},
+                {"el": "p", "class": "mt-3 whitespace-pre-line text-sm leading-7 text-muted-foreground", "text": "{$q.answer}"}
+              ]}
+            ],
+            "empty": [{"el": "p", "class": "@muted", "text": "Have a question? Email admissions@pieas.edu.pk."}]
+          }
+        ]}
+      ]},
+      {
+        "id": "login",
+        "surface": "site",
+        "path": "/login",
+        "title": "Sign in",
+        "layout": "auth",
+        "aside": {"style": "panel", "side": "left", "image": "unsplash:1523050854058-8df90110c9f1", "heading": "Welcome back to PIEAS", "text": "Track your PIEAS Test application, or see your courses and teachers for this semester.", "highlights": [
+          {"icon": "FileText", "title": "Applicants", "text": "Follow your application from submission to test roll number"},
+          {"icon": "BookOpen", "title": "Students", "text": "Your courses, credit hours and teachers in one place"}
+        ]},
+        "content": [
+          {"type": "authForm", "mode": "signIn", "heading": "Sign in", "subheading": "Use the email you registered with."}
+        ]
+      },
+      {
+        "id": "apply",
+        "surface": "site",
+        "path": "/apply",
+        "title": "Apply for the PIEAS Test",
+        "layout": "auth",
+        "aside": {
+          "style": "panel",
+          "side": "left",
+          "image": "unsplash:1427504494785-3a9ca7044f45",
+          "heading": "Start your PIEAS Test application",
+          "text": "Create an account, then fill in your application at your own pace. Nothing is sent to admissions until you press Submit.",
+          "highlights": [
+            {"icon": "Save", "title": "Save as you go", "text": "Your draft waits for you"},
+            {"icon": "Bell", "title": "Know where you stand", "text": "Every decision arrives in your inbox"}
+          ],
+          "quote": {"text": "The application took me twenty minutes and I could see the moment it went under review.", "author": "Fatima Zahra", "role": "BS Computer Science applicant"}
+        },
+        "content": [
+          {"type": "authForm", "mode": "register", "registration": "applicantSignup", "heading": "Create your applicant account", "subheading": "Already have one? Sign in from the top of the page."}
+        ]
+      },
+      {
+        "id": "student-join",
+        "surface": "site",
+        "path": "/students/join",
+        "title": "Student sign-up",
+        "layout": "auth",
+        "aside": {"style": "panel", "side": "left", "image": "unsplash:1524178232363-1fb2b075b655", "heading": "Your courses, your teachers", "text": "Current students sign up with their roll number, department code and the invite code from the registrar’s office."},
+        "content": [
+          {"type": "authForm", "mode": "register", "registration": "studentSignup", "heading": "Student portal sign-up", "subheading": "Department codes: DEE, DME, DCIS, DNE, DPAM, DMME, DCHE."}
+        ]
+      },
+      {"id": "portal-home", "surface": "portal", "path": "/portal", "title": "Overview", "layout": "wide", "class": "grid gap-8", "view": [
+        {"el": "pageHeader", "eyebrow": "Your PIEAS portal", "title": "Welcome, *{$user.firstName}*", "lead": "Everything you need from PIEAS, in one place."},
+        {"el": "section", "roles": "APPLICANT", "class": "@panel @stack", "children": [
+          {"el": "div", "class": "flex items-center justify-between", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Your applications"},
+            {"el": "a", "to": "my-application", "class": "@link", "text": "Open"}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Application", "sort": "createdAt:desc", "limit": 5},
+            "as": "a",
+            "class": "grid",
+            "children": [
+              {"el": "div", "class": "@row", "children": [
+                {"el": "a", "to": {"page": "my-application-record", "params": {"id": "$a.id"}}, "class": "text-sm font-medium hover:text-primary", "text": "{$a.number} · {$a.program}"},
+                {"el": "status", "value": "$a.state", "audience": "customer", "size": "sm"}
+              ]}
+            ],
+            "empty": [
+              {"el": "emptyState", "icon": "FilePen", "title": "You haven’t started an application", "text": "It takes about fifteen minutes and you can save a draft.", "action": {"label": "Start an application", "to": "application-new"}}
+            ]
+          }
+        ]},
+        {"el": "section", "roles": "STUDENT", "class": "@panel @stack", "children": [
+          {"el": "div", "class": "flex items-center justify-between", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Your courses"},
+            {"el": "a", "to": "my-courses", "class": "@link", "text": "Open"}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Enrolment", "sort": "courseCode:asc", "limit": 8},
+            "as": "e",
+            "class": "grid",
+            "children": [
+              {"el": "div", "class": "@row", "children": [
+                {"el": "span", "class": "text-sm font-medium", "text": "{$e.courseCode} · {$e.courseTitle}"},
+                {"el": "span", "class": "@tiny", "text": "{$e.teacherName}"}
+              ]}
+            ],
+            "empty": [
+              {"el": "emptyState", "icon": "BookOpen", "title": "No courses yet", "text": "The registrar adds your courses at the start of each semester."}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "@panel @stack", "children": [
+          {"el": "h2", "class": "@panelTitle", "text": "Latest messages"},
+          {"el": "block", "block": {"type": "notifications", "limit": 5}}
+        ]}
+      ]},
+      {"id": "my-application", "surface": "portal", "path": "/portal/application", "title": "My application", "roles": "APPLICANT", "layout": "wide", "class": "grid gap-8", "view": [
+        {"el": "div", "roles": "APPLICANT", "class": "grid gap-8", "children": [
+          {"el": "pageHeader", "eyebrow": "PIEAS Test 2027", "title": "My application", "lead": "Start, submit and follow your application. We message you here when anything changes.", "actions": [{"label": "Start an application", "to": "application-new", "icon": "Plus"}]},
+          {
+            "el": "each",
+            "source": {"entity": "Application", "sort": "createdAt:desc", "limit": 10},
+            "as": "a",
+            "class": "grid gap-4",
+            "children": [
+              {"el": "article", "class": "@panel grid gap-4 sm:grid-cols-[1fr_auto] sm:items-center", "children": [
+                {"el": "div", "class": "grid gap-1", "children": [
+                  {"el": "p", "class": "@eyebrow", "text": "{$a.number} · {$a.testSession}"},
+                  {"el": "h2", "class": "ds-display text-xl", "text": "{$a.program}"},
+                  {"el": "p", "class": "@muted", "text": "Test centre: {$a.testCentre} · Previous marks {$a.previousMarks}%"},
+                  {"el": "p", "class": "@notice mt-2", "when": {"$a.state": "CHANGES_REQUESTED"}, "text": "Admissions asked for corrections: {$a.decisionNote}"},
+                  {"el": "p", "class": "@notice mt-2", "when": {"$a.state": "ACCEPTED"}, "text": "Accepted for the test. Your test roll number is {$a.testRollNumber}."}
+                ]},
+                {"el": "div", "class": "flex items-center gap-3", "children": [
+                  {"el": "status", "value": "$a.state", "audience": "customer"},
+                  {"el": "a", "to": {"page": "my-application-record", "params": {"id": "$a.id"}}, "class": "@btnPrimary", "text": "Open"}
+                ]}
+              ]}
+            ],
+            "empty": [
+              {"el": "emptyState", "variant": "card", "icon": "FilePen", "title": "You haven’t started an application", "text": "Pick a programme, a test session and a centre near you. You can save it as a draft and submit later.", "action": {"label": "Start an application", "to": "application-new"}}
+            ]
+          },
+          {"el": "div", "class": "@grid2", "children": [
+            {"el": "section", "class": "@panel @stack", "children": [
+              {"el": "h2", "class": "@panelTitle", "text": "What happens next"},
+              {
+                "el": "steps",
+                "variant": "vertical",
+                "items": [
+                  {"label": "Save your draft"},
+                  {"label": "Submit before the deadline"},
+                  {"label": "Admissions reviews it"},
+                  {"label": "Get your test roll number"}
+                ],
+                "current": 1
+              }
+            ]},
+            {"el": "section", "class": "@panel @stack", "children": [
+              {"el": "h2", "class": "@panelTitle", "text": "Key dates"},
+              {
+                "el": "each",
+                "source": {"entity": "ImportantDate", "public": true, "sort": "date:asc", "range": {"days": 365}, "limit": 6},
+                "as": "k",
+                "class": "grid",
+                "children": [
+                  {"el": "div", "class": "@row", "children": [
+                    {"el": "span", "class": "text-sm", "text": "{$k.title}"},
+                    {"el": "time", "class": "@tiny shrink-0", "text": "{date:$k.date}"}
+                  ]}
+                ],
+                "empty": [{"el": "p", "class": "@muted", "text": "No upcoming dates."}]
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {
+        "id": "application-new",
+        "surface": "portal",
+        "path": "/portal/application/new",
+        "title": "Start your application",
+        "roles": "APPLICANT",
+        "layout": "narrow",
+        "header": {"eyebrow": "PIEAS Test 2027", "subtitle": "This saves a draft. You can check it and submit it from your application page."},
+        "content": [
+          {
+            "type": "form",
+            "entity": "Application",
+            "mode": "create",
+            "roles": "APPLICANT",
+            "fields": ["testSession", "testCentre", "program", "fullName", "fatherName", "cnic", "dateOfBirth", "email", "phone", "city", "qualification", "previousMarks", "statement"],
+            "onSuccess": {"page": "my-application", "toast": "Draft saved. Open it to review and submit."}
+          }
+        ]
+      },
+      {"id": "my-application-record", "surface": "portal", "path": "/portal/application/[id]", "title": "Application {$page.a.number}", "roles": "APPLICANT", "layout": "wide", "class": "grid gap-6", "load": {"a": {"entity": "Application", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "div", "roles": "APPLICANT", "class": "grid gap-6", "children": [
+          {"el": "pageHeader", "back": {"to": "my-application", "label": "My application"}, "eyebrow": "{$page.a.number} · {$page.a.testSession}", "title": "{$page.a.program}", "lead": "Test centre: {$page.a.testCentre}", "children": [
+            {"el": "div", "children": [
+              {"el": "status", "value": "$page.a.state", "audience": "customer", "size": "lg"}
+            ]}
+          ]},
+          {"el": "p", "class": "@notice", "when": {"$page.a.state": "CHANGES_REQUESTED"}, "text": "Admissions asked for corrections: {$page.a.decisionNote} — edit your details, then press Resubmit."},
+          {"el": "p", "class": "@notice", "when": {"$page.a.state": "REJECTED"}, "text": "Reason from admissions: {$page.a.decisionNote}"},
+          {"el": "p", "class": "@notice", "when": {"$page.a.state": "ACCEPTED"}, "text": "You are accepted for the PIEAS Test. Your test roll number is {$page.a.testRollNumber}. Bring your CNIC or B-Form to the centre."},
+          {"el": "block", "block": {
+            "type": "progress",
+            "record": "a",
+            "workflow": "applicationFlow",
+            "path": ["DRAFT", "SUBMITTED", "UNDER_REVIEW", "ACCEPTED"]
+          }},
+          {"el": "div", "class": "@split", "children": [
+            {"el": "section", "class": "@panel @stack", "children": [
+              {"el": "h2", "class": "@panelTitle", "text": "Your details"},
+              {"el": "facts", "record": "$page.a", "fields": [
+                "fullName",
+                "fatherName",
+                "cnic",
+                "dateOfBirth",
+                "email",
+                "phone",
+                "city",
+                "qualification",
+                "previousMarks",
+                "testSession",
+                "testCentre",
+                "submittedOn"
+              ]}
+            ]},
+            {"el": "div", "class": "grid content-start gap-6", "children": [
+              {"el": "block", "block": {
+                "type": "workflowActions",
+                "record": "a",
+                "workflow": "applicationFlow",
+                "procedures": ["updateDetails"],
+                "audience": "customer",
+                "title": "What you can do"
+              }},
+              {"el": "section", "class": "@panel @stack", "when": {"$page.a.statement": {"isNull": false}}, "children": [
+                {"el": "h2", "class": "@panelTitle", "text": "Why PIEAS?"},
+                {"el": "p", "class": "@prose", "text": "{$page.a.statement}"}
+              ]}
+            ]}
+          ]},
+          {"el": "block", "block": {
+            "type": "timeline",
+            "record": "a",
+            "workflow": "applicationFlow",
+            "audience": "customer",
+            "title": "History"
+          }}
+        ]}
+      ]},
+      {"id": "applicant-profile", "surface": "portal", "path": "/portal/me", "title": "Profile", "roles": "APPLICANT", "layout": "narrow", "class": "grid gap-6", "load": {"me": {"principal": "Applicant"}}, "view": [
+        {"el": "div", "roles": "APPLICANT", "class": "grid gap-6", "children": [
+          {"el": "pageHeader", "eyebrow": "Applicant", "title": "{$page.me.firstName} {$page.me.lastName}", "lead": "The details you signed up with. Your application holds its own copy, which you can edit while it is a draft."},
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "facts", "record": "$page.me", "fields": ["firstName", "lastName", "email", "phone", "city"]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-courses", "surface": "portal", "path": "/portal/courses", "title": "My courses", "roles": "STUDENT", "layout": "wide", "class": "grid gap-8", "load": {"me": {"principal": "StudentProfile"}}, "view": [
+        {"el": "div", "roles": "STUDENT", "class": "grid gap-8", "children": [
+          {"el": "pageHeader", "eyebrow": "{$page.me.rollNumber}", "title": "My courses", "lead": "{$page.me.department} · {$page.me.program}", "actions": [
+            {"label": "My teachers", "to": "my-teachers", "icon": "Users", "variant": "outline"}
+          ]},
+          {"el": "div", "class": "@grid3", "children": [
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Courses"},
+              {"el": "p", "class": "@kpiValue", "children": [{"el": "stat", "source": {"entity": "Enrolment"}}]}
+            ]},
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Credit hours"},
+              {"el": "p", "class": "@kpiValue", "children": [{"el": "stat", "source": {"entity": "Enrolment"}, "metric": "sum.creditHours"}]}
+            ]},
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Semester"},
+              {"el": "p", "class": "@kpiValue", "text": "{$page.me.currentSemester}"}
+            ]}
+          ]},
+          {"el": "section", "class": "@panel @stack", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Courses and teachers"},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Enrolment", "sort": "courseCode:asc", "limit": 50},
+              "as": "e",
+              "columns": [
+                {"label": "Code", "value": "{$e.courseCode}"},
+                {"label": "Course", "value": "{$e.courseTitle}"},
+                {"label": "Credit hours", "value": "{$e.creditHours}", "align": "end"},
+                {"label": "Teacher", "value": "{$e.teacherName}", "hide": "sm"},
+                {"label": "Semester", "value": "{$e.semester}", "hide": "md"},
+                {"label": "Grade", "value": "{$e.grade}", "hide": "md"}
+              ],
+              "to": {"page": "staff-profile", "params": {"slug": "$e.teacherSlug"}},
+              "empty": "You are not enrolled in any courses yet. The registrar’s office adds your courses at the start of each semester.",
+              "caption": "My courses"
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "my-teachers", "surface": "portal", "path": "/portal/teachers", "title": "My teachers", "roles": "STUDENT", "layout": "wide", "class": "grid gap-8", "view": [
+        {"el": "div", "roles": "STUDENT", "class": "grid gap-8", "children": [
+          {"el": "pageHeader", "eyebrow": "This semester", "title": "My teachers", "lead": "Who teaches each of your courses. Open a profile for office hours and contact details."},
+          {
+            "el": "each",
+            "source": {"entity": "Enrolment", "sort": "teacherName:asc", "limit": 50},
+            "as": "e",
+            "class": "grid gap-4 sm:grid-cols-2 lg:grid-cols-3",
+            "children": [
+              {"el": "div", "class": "@person", "children": [
+                {"el": "avatar", "name": "{$e.teacherName}", "size": "lg"},
+                {"el": "div", "class": "grid min-w-0 gap-0.5", "children": [
+                  {"el": "a", "to": {"page": "staff-profile", "params": {"slug": "$e.teacherSlug"}}, "class": "font-semibold text-foreground hover:text-primary", "text": "{$e.teacherName}"},
+                  {"el": "p", "class": "@muted", "text": "{$e.courseCode} · {$e.courseTitle}"},
+                  {"el": "p", "class": "@tiny", "text": "{$e.teacherEmail}"}
+                ]}
+              ]}
+            ],
+            "empty": [
+              {"el": "emptyState", "icon": "Users", "title": "No teachers yet", "text": "Your teachers appear once the registrar enrols you in this semester’s courses."}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "student-profile", "surface": "portal", "path": "/portal/student", "title": "Profile", "roles": "STUDENT", "layout": "narrow", "class": "grid gap-6", "load": {"me": {"principal": "StudentProfile"}}, "view": [
+        {"el": "div", "roles": "STUDENT", "class": "grid gap-6", "children": [
+          {"el": "pageHeader", "eyebrow": "Student", "title": "{$page.me.firstName} {$page.me.lastName}", "lead": "Your record as the registrar holds it. Ask the registrar’s office to correct anything that looks wrong."},
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "facts", "record": "$page.me", "fields": ["rollNumber", "email", "department", "program", "batch", "currentSemester"]}
+          ]}
+        ]}
+      ]},
+      {"id": "portal-inbox", "surface": "portal", "path": "/portal/inbox", "title": "Inbox", "layout": "narrow", "class": "grid gap-6", "view": [
+        {"el": "pageHeader", "eyebrow": "Messages", "lead": "Updates from admissions and the registrar."},
+        {"el": "block", "block": {"type": "notifications", "limit": 50}}
+      ]},
+      {"id": "admin-dashboard", "surface": "admin", "path": "/admin", "title": "Content dashboard", "layout": "wide", "class": "grid gap-6", "view": [
+        {"el": "div", "roles": "ADMIN", "class": "grid gap-6", "children": [
+          {"el": "pageHeader", "eyebrow": "Website and academics", "title": "Good to see you, *{$user.firstName}*", "lead": "What is waiting to publish, who joined, and how the site’s content is spread.", "actions": [
+            {"label": "Write news", "to": "news-admin", "icon": "PenLine"},
+            {"label": "Add staff", "to": "manage-staff", "icon": "UserPlus", "variant": "outline"}
+          ]},
+          {"el": "div", "class": "@grid4", "children": [
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Published news"},
+              {"el": "p", "class": "@kpiValue", "children": [
+                {"el": "stat", "source": {"entity": "NewsItem", "filter": {"state": ["PUBLISHED"]}}}
+              ]}
+            ]},
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Drafts waiting"},
+              {"el": "p", "class": "@kpiValue text-accent", "children": [
+                {"el": "stat", "source": {"entity": "NewsItem", "filter": {"state": ["DRAFT"]}}}
+              ]}
+            ]},
+            {"el": "use", "view": "kpi", "with": {"label": "Staff profiles", "entity": "StaffMember"}},
+            {"el": "use", "view": "kpi", "with": {"label": "Students", "entity": "StudentProfile"}}
+          ]},
+          {"el": "div", "class": "grid gap-6 lg:grid-cols-[1.4fr_1fr]", "children": [
+            {"el": "section", "class": "@panel @stack", "children": [
+              {"el": "div", "class": "flex items-center justify-between", "children": [
+                {"el": "h2", "class": "@panelTitle", "text": "Drafts waiting to publish"},
+                {"el": "a", "to": "news-admin", "class": "@link", "text": "All news"}
+              ]},
+              {"el": "block", "block": {
+                "type": "queue",
+                "entity": "NewsItem",
+                "filter": {"state": ["DRAFT"]},
+                "titleField": "title",
+                "fields": ["category", "summary"],
+                "actions": true,
+                "rowLink": {"page": "news-record"},
+                "limit": 6,
+                "empty": "No drafts — everything written is live."
+              }}
+            ]},
+            {"el": "section", "class": "@panel @stack", "children": [
+              {"el": "h2", "class": "@panelTitle", "text": "Facilities by category"},
+              {"el": "block", "block": {"type": "chart", "entity": "Facility", "metric": "by.category", "kind": "bar"}}
+            ]}
+          ]},
+          {"el": "div", "class": "@grid2", "children": [
+            {"el": "section", "class": "@panel @stack", "children": [
+              {"el": "div", "class": "flex items-center justify-between", "children": [
+                {"el": "h2", "class": "@panelTitle", "text": "Recent enrolments"},
+                {"el": "a", "to": "manage-enrolments", "class": "@link", "text": "Students and enrolments"}
+              ]},
+              {
+                "el": "dataTable",
+                "source": {"entity": "Enrolment", "sort": "createdAt:desc", "limit": 8},
+                "as": "e",
+                "columns": [
+                  {"label": "Student", "value": "{$e.student}"},
+                  {"label": "Course", "value": "{$e.courseCode} · {$e.courseTitle}"},
+                  {"label": "Semester", "value": "{$e.semester}", "hide": "sm"}
+                ],
+                "empty": "No enrolments yet. Add students to their courses from Students and enrolments.",
+                "caption": "Recent enrolments"
+              }
+            ]},
+            {"el": "section", "class": "@panel @stack", "children": [
+              {"el": "div", "class": "flex items-center justify-between", "children": [
+                {"el": "h2", "class": "@panelTitle", "text": "Applications at a glance"},
+                {"el": "a", "to": "applications-report", "class": "@link", "text": "Overview"}
+              ]},
+              {"el": "block", "block": {"type": "chart", "entity": "Application", "metric": "by.state", "kind": "bar"}}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "roles": "ADMISSIONS", "class": "grid gap-6", "children": [
+          {"el": "pageHeader", "eyebrow": "Admissions", "title": "Welcome, *{$user.firstName}*", "lead": "Your work lives in Applications and the review queue."},
+          {"el": "emptyState", "variant": "card", "icon": "FileText", "title": "Applications are waiting for you", "text": "New submissions land in the review queue. Start a review, then accept, reject or return them for corrections.", "action": {"label": "Open the review queue", "to": "review-queue"}}
+        ]}
+      ]},
+      {
+        "id": "applications",
+        "surface": "admin",
+        "path": "/admin/applications",
+        "title": "Applications",
+        "roles": "@STAFF",
+        "header": {"eyebrow": "Admissions", "subtitle": "Every PIEAS Test application, from first draft to decision.", "actions": [
+          {"label": "Review queue", "page": "review-queue", "icon": "ListChecks"},
+          {"label": "Overview", "page": "applications-report", "icon": "ChartPie", "variant": "outline"}
+        ]},
+        "content": [
+          {"type": "kpi", "title": "Waiting for review", "entity": "Application", "metric": "by.state.SUBMITTED", "icon": "Inbox", "span": 3, "roles": "@STAFF", "link": "review-queue"},
+          {"type": "kpi", "title": "Under review", "entity": "Application", "metric": "by.state.UNDER_REVIEW", "icon": "SearchCheck", "span": 3, "roles": "@STAFF"},
+          {"type": "kpi", "title": "Back with applicants", "entity": "Application", "metric": "by.state.CHANGES_REQUESTED", "icon": "FileWarning", "span": 3, "roles": "@STAFF"},
+          {"type": "kpi", "title": "Accepted for test", "entity": "Application", "metric": "by.state.ACCEPTED", "icon": "BadgeCheck", "tone": "success", "span": 3, "roles": "@STAFF"},
+          {
+            "type": "table",
+            "entity": "Application",
+            "roles": "@STAFF",
+            "columns": ["number", "fullName", "program", "testCentre", "previousMarks", "submittedOn", "state"],
+            "search": true,
+            "facets": ["program", "testSession", "testCentre"],
+            "sort": "submittedOn:desc",
+            "pageSize": 25,
+            "tabs": [
+              {"label": "Needs review", "state": ["SUBMITTED", "UNDER_REVIEW"]},
+              {"label": "With applicant", "state": ["DRAFT", "CHANGES_REQUESTED"]},
+              {"label": "Decided", "state": ["ACCEPTED", "REJECTED"]},
+              {"label": "Withdrawn", "state": ["WITHDRAWN"]}
+            ],
+            "rowLink": {"page": "application"},
+            "rowActions": {"transitions": true},
+            "empty": "No applications match these filters."
+          }
+        ]
+      },
+      {
+        "id": "review-queue",
+        "surface": "admin",
+        "path": "/admin/applications/queue",
+        "title": "Review queue",
+        "roles": "@STAFF",
+        "header": {"eyebrow": "Admissions", "subtitle": "Oldest first. Start a review to lock in who is looking at it, then decide."},
+        "content": [
+          {"type": "queue", "title": "Submitted", "description": "Waiting for someone to pick them up", "entity": "Application", "filter": {"state": ["SUBMITTED"]}, "titleField": "fullName", "fields": ["number", "program", "previousMarks", "submittedOn"], "actions": true, "rowLink": {"page": "application"}, "limit": 25, "empty": "Nothing new — every submission is being reviewed.", "span": 6, "roles": "@STAFF"},
+          {"type": "queue", "title": "Under review", "description": "Accept, reject or return for corrections", "entity": "Application", "filter": {"state": ["UNDER_REVIEW"]}, "titleField": "fullName", "fields": ["number", "program", "previousMarks", "testCentre"], "actions": true, "rowLink": {"page": "application"}, "limit": 25, "empty": "No reviews in progress.", "span": 6, "roles": "@STAFF"}
+        ]
+      },
+      {"id": "application", "surface": "admin", "path": "/admin/applications/[id]", "title": "{$page.a.number} · {$page.a.fullName}", "roles": "@STAFF", "layout": "wide", "class": "grid gap-6", "load": {"a": {"entity": "Application", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "div", "roles": "@STAFF", "class": "grid gap-6", "children": [
+          {"el": "pageHeader", "back": {"to": "applications", "label": "All applications"}, "eyebrow": "{$page.a.number} · {$page.a.testSession}", "title": "{$page.a.fullName}", "lead": "{$page.a.program} · {$page.a.city} · {$page.a.qualification}", "children": [
+            {"el": "div", "children": [{"el": "status", "value": "$page.a.state", "size": "lg"}]}
+          ]},
+          {"el": "p", "class": "@notice", "when": {"$page.a.decisionNote": {"isNull": false}}, "text": "Note sent to the applicant: {$page.a.decisionNote}"},
+          {"el": "div", "class": "@split", "children": [
+            {"el": "section", "class": "@panel @stack", "children": [
+              {"el": "h2", "class": "@panelTitle", "text": "Application details"},
+              {"el": "facts", "record": "$page.a", "fields": [
+                "fullName",
+                "fatherName",
+                "cnic",
+                "dateOfBirth",
+                "email",
+                "phone",
+                "city",
+                "program",
+                "qualification",
+                "testSession",
+                "testCentre",
+                "submittedOn",
+                "decidedAt",
+                "testRollNumber"
+              ]}
+            ]},
+            {"el": "div", "class": "grid content-start gap-6", "children": [
+              {"el": "block", "block": {
+                "type": "workflowActions",
+                "record": "a",
+                "workflow": "applicationFlow",
+                "title": "Decision"
+              }},
+              {"el": "section", "class": "@panel @stack", "children": [
+                {"el": "meter", "value": "$page.a.previousMarks", "max": 100, "label": "Previous marks", "format": "percent", "target": 60, "tone": "auto"}
+              ]},
+              {"el": "section", "class": "@panel @stack", "when": {"$page.a.statement": {"isNull": false}}, "children": [
+                {"el": "h2", "class": "@panelTitle", "text": "Why PIEAS?"},
+                {"el": "p", "class": "@prose", "text": "{$page.a.statement}"}
+              ]}
+            ]}
+          ]},
+          {"el": "block", "block": {
+            "type": "timeline",
+            "record": "a",
+            "workflow": "applicationFlow",
+            "showNotes": true,
+            "title": "History"
+          }}
+        ]}
+      ]},
+      {"id": "applications-report", "surface": "admin", "path": "/admin/applications/overview", "title": "Applications overview", "roles": "@STAFF", "layout": "wide", "class": "grid gap-6", "view": [
+        {"el": "div", "roles": "@STAFF", "class": "grid gap-6", "children": [
+          {"el": "pageHeader", "eyebrow": "Admissions report", "title": "Applications *overview*", "lead": "Where every application stands, which programmes are in demand, and how many were accepted each month.", "actions": [
+            {"label": "Applications", "to": "applications", "icon": "FileText", "variant": "outline"}
+          ]},
+          {"el": "div", "class": "@grid4", "children": [
+            {"el": "use", "view": "kpi", "with": {"label": "All applications", "entity": "Application"}},
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Waiting on admissions"},
+              {"el": "p", "class": "@kpiValue", "children": [
+                {"el": "stat", "source": {"entity": "Application", "filter": {"state": ["SUBMITTED", "UNDER_REVIEW"]}}}
+              ]}
+            ]},
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Accepted for test"},
+              {"el": "p", "class": "@kpiValue text-primary", "children": [
+                {"el": "stat", "source": {"entity": "Application", "filter": {"state": ["ACCEPTED"]}}}
+              ]}
+            ]},
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Rejected"},
+              {"el": "p", "class": "@kpiValue", "children": [
+                {"el": "stat", "source": {"entity": "Application", "filter": {"state": ["REJECTED"]}}}
+              ]}
+            ]}
+          ]},
+          {"el": "div", "class": "@grid2", "children": [
+            {"el": "section", "class": "@panel @stack", "children": [
+              {"el": "h2", "class": "@panelTitle", "text": "By status"},
+              {"el": "block", "block": {"type": "chart", "entity": "Application", "metric": "by.state", "kind": "bar"}}
+            ]},
+            {"el": "section", "class": "@panel @stack", "children": [
+              {"el": "h2", "class": "@panelTitle", "text": "By programme"},
+              {"el": "block", "block": {
+                "type": "chart",
+                "entity": "Application",
+                "metric": "by.program",
+                "kind": "donut"
+              }}
+            ]}
+          ]},
+          {"el": "div", "class": "@grid2", "children": [
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "chart", "source": {"entity": "Application", "filter": {"state": ["ACCEPTED"]}, "limit": 100}, "field": "count", "date": "decidedAt", "by": "month", "periods": 6, "variant": "column", "title": "Accepted per month", "compare": true}
+            ]},
+            {"el": "section", "class": "@panel @stack", "children": [
+              {"el": "h2", "class": "@panelTitle", "text": "By qualification"},
+              {"el": "block", "block": {
+                "type": "chart",
+                "entity": "Application",
+                "metric": "by.qualification",
+                "kind": "bar"
+              }}
+            ]}
+          ]},
+          {"el": "section", "class": "@panel @stack", "children": [
+            {"el": "h2", "class": "@panelTitle", "text": "Latest decisions"},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Application", "filter": {"state": ["ACCEPTED", "REJECTED"]}, "sort": "decidedAt:desc", "limit": 10},
+              "as": "a",
+              "columns": [
+                {"label": "Application", "value": "{$a.number}"},
+                {"label": "Applicant", "value": "{$a.fullName}"},
+                {"label": "Programme", "value": "{$a.program}", "hide": "sm"},
+                {"label": "Decided", "value": "{date:$a.decidedAt}", "hide": "md"},
+                {"label": "Status", "status": "$a.state"}
+              ],
+              "to": {"page": "application", "params": {"id": "$a.id"}},
+              "empty": "No decisions yet this season.",
+              "caption": "Latest decisions"
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "applicants", "surface": "admin", "path": "/admin/applicants", "title": "Applicants", "roles": "@STAFF", "header": {"eyebrow": "Admissions", "subtitle": "Everyone who has created an applicant account."}, "content": [
+        {"type": "table", "entity": "Applicant", "roles": "@STAFF", "columns": ["firstName", "lastName", "email", "phone", "city", "createdAt"], "search": true, "sort": "createdAt:desc", "pageSize": 25, "rowLink": {"page": "applicant"}, "empty": "No one has signed up to apply yet."}
+      ]},
+      {"id": "applicant", "surface": "admin", "path": "/admin/applicants/[id]", "title": "{$page.p.firstName} {$page.p.lastName}", "roles": "@STAFF", "load": {"p": {"entity": "Applicant", "by": {"id": "$param.id"}}}, "header": {"eyebrow": "Applicant", "breadcrumbs": true}, "content": [
+        {
+          "type": "record",
+          "record": "p",
+          "roles": "@STAFF",
+          "header": {"title": "firstName", "subtitle": "email"},
+          "sections": [
+            {"title": "Contact", "icon": "UserRound", "fields": ["firstName", "lastName", "email", "phone", "city"]}
+          ],
+          "span": 5
+        },
+        {"type": "related", "record": "p", "entity": "Application", "via": "applicant", "roles": "@STAFF", "title": "Applications", "columns": ["number", "program", "testSession", "state"], "rowLink": {"page": "application"}, "empty": "This applicant hasn’t started an application.", "span": 7}
+      ]},
+      {
+        "id": "test-sessions",
+        "surface": "admin",
+        "path": "/admin/test-sessions",
+        "title": "Test sessions",
+        "roles": "@STAFF",
+        "header": {"eyebrow": "Admissions", "subtitle": "Sessions applicants can choose. Switch one off to stop new submissions for it."},
+        "content": [
+          {"type": "crud", "entity": "TestSession", "roles": "@STAFF", "columns": ["code", "name", "programmes", "applyBy", "testDate", "resultsOn", "active"], "sort": "testDate:desc", "create": true, "edit": true, "remove": true}
+        ]
+      },
+      {"id": "test-centres", "surface": "admin", "path": "/admin/test-centres", "title": "Test centres", "roles": "@STAFF", "header": {"eyebrow": "Admissions", "subtitle": "Cities and venues where the PIEAS Test is held."}, "content": [
+        {"type": "crud", "entity": "TestCentre", "roles": "@STAFF", "columns": ["code", "city", "venue", "address", "active"], "sort": "city:asc", "search": false, "create": true, "edit": true, "remove": true}
+      ]},
+      {
+        "id": "key-dates",
+        "surface": "admin",
+        "path": "/admin/key-dates",
+        "title": "Key dates",
+        "roles": "@STAFF",
+        "header": {"eyebrow": "Admissions", "subtitle": "Shown on the home page, the admissions page and every applicant’s portal."},
+        "content": [
+          {"type": "crud", "entity": "ImportantDate", "roles": "@STAFF", "columns": ["title", "date", "kind", "note"], "facets": ["kind"], "sort": "date:asc", "create": true, "edit": true, "remove": true}
+        ]
+      },
+      {"id": "faqs", "surface": "admin", "path": "/admin/faqs", "title": "FAQs", "roles": "@STAFF", "header": {"eyebrow": "Admissions", "subtitle": "Questions answered on the public admissions page, in sort order."}, "content": [
+        {"type": "crud", "entity": "Faq", "roles": "@STAFF", "columns": ["question", "topic", "sortOrder"], "facets": ["topic"], "search": true, "sort": "sortOrder:asc", "create": true, "edit": true, "remove": true}
+      ]},
+      {
+        "id": "news-admin",
+        "surface": "admin",
+        "path": "/admin/news",
+        "title": "News",
+        "roles": "ADMIN",
+        "header": {"eyebrow": "Website", "subtitle": "Only published items appear on the public site. Publishing dates the item today."},
+        "content": [
+          {
+            "type": "crud",
+            "entity": "NewsItem",
+            "roles": "ADMIN",
+            "columns": ["image", "title", "category", "publishedOn", "featured", "state"],
+            "search": true,
+            "facets": ["category"],
+            "sort": "publishedOn:desc",
+            "tabs": [
+              {"label": "Drafts", "state": ["DRAFT"]},
+              {"label": "Published", "state": ["PUBLISHED"]},
+              {"label": "Archived", "state": ["ARCHIVED"]}
+            ],
+            "rowLink": {"page": "news-record"},
+            "rowActions": {"transitions": true},
+            "create": true,
+            "edit": true,
+            "remove": true
+          }
+        ]
+      },
+      {"id": "news-record", "surface": "admin", "path": "/admin/news/[id]", "title": "{$page.n.title}", "roles": "ADMIN", "layout": "wide", "class": "grid gap-6", "load": {"n": {"entity": "NewsItem", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "div", "roles": "ADMIN", "class": "grid gap-6", "children": [
+          {"el": "pageHeader", "back": {"to": "news-admin", "label": "All news"}, "eyebrow": "{$page.n.category} · {date:$page.n.publishedOn}", "title": "{$page.n.title}", "lead": "{$page.n.summary}", "children": [
+            {"el": "div", "children": [{"el": "status", "value": "$page.n.state", "size": "lg"}]}
+          ]},
+          {"el": "div", "class": "@split", "children": [
+            {"el": "block", "block": {
+              "type": "record",
+              "record": "n",
+              "edit": true,
+              "sections": [
+                {"title": "Article", "icon": "Newspaper", "fields": ["title", "slug", "category", "summary", "body", "image", "featured"]}
+              ]
+            }},
+            {"el": "div", "class": "grid content-start gap-6", "children": [
+              {"el": "block", "block": {
+                "type": "workflowActions",
+                "record": "n",
+                "workflow": "newsFlow",
+                "title": "Publishing"
+              }},
+              {"el": "section", "class": "@panel @stack", "when": {"$page.n.state": "PUBLISHED"}, "children": [
+                {"el": "p", "class": "@muted", "text": "This item is live on the website."},
+                {"el": "a", "to": {"page": "news-article", "params": {"slug": "$page.n.slug"}}, "class": "@btn", "text": "View on the site"}
+              ]}
+            ]}
+          ]},
+          {"el": "block", "block": {"type": "timeline", "record": "n", "workflow": "newsFlow", "title": "History"}}
+        ]}
+      ]},
+      {
+        "id": "manage-content",
+        "surface": "admin",
+        "path": "/admin/facilities",
+        "title": "Facilities and news",
+        "roles": "ADMIN",
+        "header": {"eyebrow": "Website", "subtitle": "Campus facilities shown on the public site, and the news drafts still to publish.", "actions": [
+          {"label": "All news", "page": "news-admin", "icon": "Newspaper", "variant": "outline"}
+        ]},
+        "content": [
+          {"type": "crud", "entity": "Facility", "roles": "ADMIN", "title": "Facilities", "columns": ["image", "name", "category", "location", "capacity"], "search": true, "facets": ["category"], "sort": "sortOrder:asc", "rowLink": {"page": "facility", "param": {"slug": "slug"}}, "create": true, "edit": true, "remove": true},
+          {"type": "table", "entity": "NewsItem", "roles": "ADMIN", "title": "News drafts", "filter": {"state": ["DRAFT"]}, "columns": ["title", "category", "featured"], "sort": "updatedAt:desc", "rowLink": {"page": "news-record"}, "rowActions": {"transitions": true}, "empty": "No drafts — every news item is published or archived."}
+        ]
+      },
+      {
+        "id": "manage-departments",
+        "surface": "admin",
+        "path": "/admin/departments",
+        "title": "Departments",
+        "roles": "ADMIN",
+        "header": {"eyebrow": "Website", "subtitle": "Each department gets a public page with its programmes, people and courses."},
+        "content": [
+          {"type": "crud", "entity": "Department", "roles": "ADMIN", "columns": ["image", "code", "name", "faculty", "headName", "establishedYear"], "search": true, "facets": ["faculty"], "sort": "sortOrder:asc", "rowLink": {"page": "department", "param": {"slug": "slug"}}, "create": true, "edit": true, "remove": true}
+        ]
+      },
+      {"id": "manage-programmes", "surface": "admin", "path": "/admin/programmes", "title": "Programmes", "roles": "ADMIN", "header": {"eyebrow": "Website", "subtitle": "Degrees listed on the programmes page."}, "content": [
+        {"type": "crud", "entity": "Program", "roles": "ADMIN", "columns": ["name", "level", "track", "department", "durationYears", "seats"], "search": true, "facets": ["level", "department"], "sort": "sortOrder:asc", "rowLink": {"page": "programme", "param": {"slug": "slug"}}, "create": true, "edit": true, "remove": true}
+      ]},
+      {
+        "id": "manage-staff",
+        "surface": "admin",
+        "path": "/admin/staff",
+        "title": "Manage staff",
+        "roles": "ADMIN",
+        "header": {"eyebrow": "Website", "subtitle": "Faculty and staff profiles for the public directory. Open a row to see the public page."},
+        "content": [
+          {"type": "crud", "entity": "StaffMember", "roles": "ADMIN", "columns": ["photo", "name", "designation", "department", "kind", "email"], "search": true, "facets": ["department", "kind"], "sort": "name:asc", "rowLink": {"page": "staff-profile", "param": {"slug": "slug"}}, "create": true, "edit": true, "remove": true}
+        ]
+      },
+      {"id": "manage-courses", "surface": "admin", "path": "/admin/courses", "title": "Courses", "roles": "ADMIN", "header": {"eyebrow": "Academics", "subtitle": "Changing a course’s teacher updates every student’s course list."}, "content": [
+        {"type": "crud", "entity": "Course", "roles": "ADMIN", "columns": ["code", "title", "creditHours", "teacher", "department", "level"], "search": true, "facets": ["department", "level"], "sort": "code:asc", "create": true, "edit": true, "remove": true}
+      ]},
+      {
+        "id": "manage-enrolments",
+        "surface": "admin",
+        "path": "/admin/students",
+        "title": "Students and enrolments",
+        "roles": "ADMIN",
+        "header": {"eyebrow": "Academics", "subtitle": "Students sign up with their roll number; enrol them in this semester’s courses here."},
+        "content": [
+          {
+            "type": "table",
+            "entity": "StudentProfile",
+            "roles": "ADMIN",
+            "title": "Students",
+            "columns": ["rollNumber", "firstName", "lastName", "department", "program", "currentSemester"],
+            "search": true,
+            "facets": ["department", "program"],
+            "sort": "rollNumber:asc",
+            "pageSize": 20,
+            "rowLink": {"page": "student-record"},
+            "empty": "No students have signed up yet. Share the student sign-up link and invite code."
+          },
+          {"type": "crud", "entity": "Enrolment", "roles": "ADMIN", "title": "Enrolments", "columns": ["student", "courseCode", "courseTitle", "teacherName", "semester", "grade"], "search": true, "facets": ["course"], "sort": "createdAt:desc", "create": true, "edit": true, "remove": true}
+        ]
+      },
+      {"id": "student-record", "surface": "admin", "path": "/admin/students/[id]", "title": "{$page.s.firstName} {$page.s.lastName}", "roles": "ADMIN", "layout": "wide", "class": "grid gap-6", "load": {"s": {"entity": "StudentProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "div", "roles": "ADMIN", "class": "grid gap-6", "children": [
+          {"el": "pageHeader", "back": {"to": "manage-enrolments", "label": "Students and enrolments"}, "eyebrow": "{$page.s.rollNumber} · {$page.s.department}", "title": "{$page.s.firstName} {$page.s.lastName}", "lead": "{$page.s.program} · Semester {$page.s.currentSemester} · {$page.s.email}"},
+          {"el": "div", "class": "grid gap-6 lg:grid-cols-[1fr_1.6fr]", "children": [
+            {"el": "block", "block": {
+              "type": "record",
+              "record": "s",
+              "edit": true,
+              "sections": [
+                {"title": "Student record", "icon": "UserRound", "fields": [
+                  "rollNumber",
+                  "firstName",
+                  "lastName",
+                  "email",
+                  "department",
+                  "program",
+                  "batch",
+                  "currentSemester"
+                ]}
+              ]
+            }},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "s",
+              "entity": "Enrolment",
+              "via": "student",
+              "title": "Enrolments",
+              "columns": ["courseCode", "courseTitle", "teacherName", "creditHours", "semester", "grade"],
+              "create": true,
+              "empty": "Not enrolled in any course yet. Add this semester’s courses."
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "admin-inbox", "surface": "admin", "path": "/admin/inbox", "title": "Inbox", "layout": "narrow", "class": "grid gap-6", "view": [
+        {"el": "pageHeader", "eyebrow": "Messages", "lead": "New submissions and updates addressed to you."},
+        {"el": "block", "block": {"type": "notifications", "limit": 50}}
+      ]},
+      {
+        "id": "flows",
+        "surface": "admin",
+        "path": "/admin/how-it-works",
+        "title": "How it works",
+        "roles": "ADMIN",
+        "header": {"eyebrow": "System", "subtitle": "The application and news lifecycles, who can move them, and the data behind the site."},
+        "content": [
+          {"type": "diagram", "workflows": ["applicationFlow", "newsFlow"], "roles": "ADMIN"},
+          {"type": "erd", "roles": "ADMIN"}
+        ]
+      },
+      {"id": "accounts", "surface": "admin", "path": "/admin/accounts", "title": "Staff accounts", "roles": "ADMIN", "header": {"eyebrow": "System", "subtitle": "People who can sign in to this console."}, "content": [
+        {"type": "staffUsers", "roles": "ADMIN", "columns": ["name", "email", "role", "status", "joined"], "search": true}
+      ]}
+    ],
+    "labels": {
+      "entities": {"Department": {"name": "Department", "plural": "Departments", "icon": "Building2"}, "Program": {"name": "Programme", "plural": "Programmes", "icon": "GraduationCap"}, "StaffMember": {"name": "Staff member", "plural": "Staff", "icon": "Users"}, "Facility": {"name": "Facility", "plural": "Facilities", "icon": "Landmark"}, "NewsItem": {"name": "News item", "plural": "News", "icon": "Newspaper"}, "Course": {"name": "Course", "plural": "Courses", "icon": "BookOpen"}, "StudentProfile": {"name": "Student", "plural": "Students", "icon": "UserRound"}, "Enrolment": {"name": "Enrolment", "plural": "Enrolments", "icon": "ClipboardList"}, "Applicant": {"name": "Applicant", "plural": "Applicants", "icon": "UserPlus"}, "Application": {"name": "Application", "plural": "Applications", "icon": "FileText"}, "TestSession": {"name": "Test session", "plural": "Test sessions", "icon": "CalendarClock"}, "TestCentre": {"name": "Test centre", "plural": "Test centres", "icon": "MapPin"}, "ImportantDate": {"name": "Key date", "plural": "Key dates", "icon": "CalendarDays"}, "Faq": {"name": "FAQ", "plural": "FAQs", "icon": "CircleHelp"}},
+      "states": {
+        "applicationFlow": {
+          "DRAFT": {"text": "Draft", "tone": "muted", "customerText": "Draft — not sent yet", "icon": "FilePen"},
+          "SUBMITTED": {"text": "Submitted", "tone": "info", "customerText": "Submitted — waiting for review", "icon": "Send"},
+          "UNDER_REVIEW": {"text": "Under review", "tone": "primary", "customerText": "Being reviewed by admissions", "icon": "SearchCheck"},
+          "CHANGES_REQUESTED": {"text": "Changes requested", "tone": "warning", "customerText": "Needs your corrections", "icon": "FileWarning"},
+          "ACCEPTED": {"text": "Accepted for test", "tone": "success", "customerText": "Accepted for the PIEAS Test", "icon": "BadgeCheck"},
+          "REJECTED": {"text": "Rejected", "tone": "danger", "customerText": "Not accepted", "icon": "CircleX"},
+          "WITHDRAWN": {"text": "Withdrawn", "tone": "neutral", "customerText": "Withdrawn by you", "icon": "Undo2"}
+        },
+        "newsFlow": {"DRAFT": {"text": "Draft", "tone": "muted", "icon": "PenLine"}, "PUBLISHED": {"text": "Published", "tone": "success", "icon": "Globe"}, "ARCHIVED": {"text": "Archived", "tone": "neutral", "icon": "Archive"}}
+      },
+      "enums": {
+        "Department.faculty": {"ENGINEERING": {"text": "Engineering"}, "SCIENCES": {"text": "Applied sciences"}, "COMPUTING": {"text": "Computing"}},
+        "Program.level": {"UNDERGRADUATE": {"text": "Undergraduate"}, "GRADUATE": {"text": "MS"}, "DOCTORAL": {"text": "PhD"}},
+        "Program.track": {"BS_ENGINEERING": {"text": "BS Engineering"}, "BS_COMPUTER_SCIENCE": {"text": "BS Computer Science"}, "MS": {"text": "MS"}, "PHD": {"text": "PhD"}},
+        "StaffMember.kind": {"FACULTY": {"text": "Faculty", "icon": "GraduationCap"}, "STAFF": {"text": "Laboratory and support staff", "icon": "Wrench"}},
+        "Facility.category": {"LIBRARY": {"text": "Library", "icon": "Library"}, "HOSTEL": {"text": "Hostel", "icon": "BedDouble"}, "LABORATORY": {"text": "Laboratory", "icon": "FlaskConical"}, "SPORTS": {"text": "Sports", "icon": "Trophy"}, "DINING": {"text": "Dining", "icon": "UtensilsCrossed"}, "OTHER": {"text": "Other", "icon": "Building"}},
+        "NewsItem.category": {"NEWS": {"text": "News"}, "ANNOUNCEMENT": {"text": "Announcement", "icon": "Megaphone"}, "EVENT": {"text": "Event", "icon": "CalendarDays"}, "ADMISSIONS": {"text": "Admissions", "icon": "FileText"}},
+        "Course.level": {"UNDERGRADUATE": {"text": "Undergraduate"}, "GRADUATE": {"text": "Graduate"}},
+        "StudentProfile.program": {"BS_ENGINEERING": {"text": "BS Engineering"}, "BS_COMPUTER_SCIENCE": {"text": "BS Computer Science"}, "MS": {"text": "MS"}, "PHD": {"text": "PhD"}},
+        "Application.program": {"BS_ENGINEERING": {"text": "BS Engineering"}, "BS_COMPUTER_SCIENCE": {"text": "BS Computer Science"}, "MS": {"text": "MS"}, "PHD": {"text": "PhD"}},
+        "Application.qualification": {"FSC_PRE_ENGINEERING": {"text": "FSc Pre-Engineering"}, "FSC_PRE_MEDICAL": {"text": "FSc Pre-Medical"}, "ICS": {"text": "ICS"}, "A_LEVELS": {"text": "A Levels"}, "DAE": {"text": "DAE"}, "BS_BE": {"text": "BS / BE"}, "MS_MPHIL": {"text": "MS / MPhil"}},
+        "ImportantDate.kind": {"APPLICATIONS": {"text": "Applications", "icon": "FileText"}, "TEST": {"text": "Test", "icon": "PencilLine"}, "RESULTS": {"text": "Results", "icon": "BadgeCheck"}, "CLASSES": {"text": "Classes", "icon": "School"}, "HOLIDAY": {"text": "Holiday", "icon": "Sun"}},
+        "Faq.topic": {"ADMISSIONS": {"text": "Admissions"}, "TEST": {"text": "PIEAS Test"}, "FEES": {"text": "Fees and scholarships"}, "HOSTEL": {"text": "Hostels"}, "GENERAL": {"text": "General"}}
+      },
+      "bands": {"Application.previousMarks": [
+        {"lt": 60, "text": "Below minimum", "tone": "danger"},
+        {"lt": 80, "text": "Eligible", "tone": "neutral"},
+        {"text": "Strong", "tone": "success"}
+      ]},
+      "fields": {"Department.headName": "Head of department", "Department.establishedYear": "Established", "Department.shortName": "Focus", "Department.faculty": "Faculty", "Program.durationYears": "Duration (years)", "Program.track": "PIEAS Test track", "Program.level": "Level", "StaffMember.researchInterests": "Research interests", "StaffMember.kind": "Role type", "Facility.openingHours": "Opening hours", "Facility.category": "Category", "NewsItem.publishedOn": "Published on", "NewsItem.category": "Category", "Course.creditHours": "Credit hours", "StudentProfile.rollNumber": "Roll number", "StudentProfile.currentSemester": "Semester", "StudentProfile.program": "Programme", "Enrolment.courseCode": "Code", "Enrolment.courseTitle": "Course", "Enrolment.teacherName": "Teacher", "Enrolment.creditHours": "Credit hours", "Application.number": "Application no.", "Application.program": "Programme", "Application.previousMarks": "Previous marks (%)", "Application.submittedOn": "Submitted on", "Application.testSession": "Test session", "Application.testCentre": "Test centre", "Application.cnic": "CNIC / B-Form", "Application.fatherName": "Father’s name", "Application.dateOfBirth": "Date of birth", "Application.statement": "Why PIEAS?", "Application.decisionNote": "Note from admissions", "Application.testRollNumber": "Test roll number", "Application.decidedAt": "Decided on", "Application.qualification": "Qualification", "TestSession.applyBy": "Apply by", "TestSession.testDate": "Test day", "TestSession.resultsOn": "Results on", "ImportantDate.kind": "Type", "Faq.topic": "Topic"},
+      "formats": {"StaffMember.photo": {"image": {"size": "sm", "shape": "circle"}}, "Department.image": {"image": {"size": "sm", "shape": "square"}}, "Facility.image": {"image": {"size": "sm", "shape": "square"}}, "NewsItem.image": {"image": {"size": "sm", "shape": "square"}}, "Enrolment.student": {"avatar": true}}
+    },
+    "text": {"auth.demo.title": "Explore as one of our demo people"}
+  }
+}

@@ -1,0 +1,158 @@
+/**
+ * The Spec page's state: a Spec job's events folded into one picture (the sign-in tables, the brief's
+ * ghosts, every entity and workflow the agents committed, the four lanes, the demo data, the checker),
+ * or the same picture read from the spec on disk when no run is streaming.
+ */
+import { baseTables, workflowKey, type DesignTokens, type ErdDoc, type LaneKey, type LaneState, type RawEntity, type RawRole, type RawWorkflow, type StoredJobEvent } from 'studio-shared';
+import type { SpecModelView } from './api';
+
+export type Lane = { state: LaneState; text?: string };
+export type SpecIssue = { level: 'error' | 'warning'; where: string; message: string };
+export type DemoUser = { email: string; password: string; role: string; firstName: string; lastName: string };
+
+export type SpecState = {
+  base: ErdDoc;
+  roles: RawRole[];
+  /** The brief's skeleton: drawn as ghosts until an agent commits the real thing. */
+  plan: { entities: RawEntity[]; machines: RawWorkflow[] };
+  entities: Record<string, RawEntity>;
+  /** Model names in the order they were first committed (the manifest's order). */
+  order: string[];
+  workflows: Record<string, RawWorkflow>;
+  wfOrder: string[];
+  lanes: Record<LaneKey, Lane>;
+  /** The look the look agent set (or the spec on disk has), and the direction it was drawn from. */
+  look: { design: DesignTokens; direction: string } | null;
+  seed: { counts: Record<string, number>; rows: number; users: number; demo: DemoUser[]; skipped: Record<string, string>; final: boolean } | null;
+  issues: SpecIssue[];
+  check: { ok: boolean; errors: number; warnings: number; round: number } | null;
+  /** What changed last, and when (ms), so the viewers can pulse it. */
+  touched: Record<string, number>;
+  usage: { turns: number; costUsd: number } | null;
+  done: { ok: boolean; summary: string } | null;
+  error: string | null;
+  /** True while events are still arriving. */
+  live: boolean;
+};
+
+const LANES: LaneKey[] = ['schema', 'workflows', 'look', 'seed', 'check'];
+
+export function emptySpec(): SpecState {
+  return {
+    base: baseTables(),
+    roles: [],
+    plan: { entities: [], machines: [] },
+    entities: {},
+    order: [],
+    workflows: {},
+    wfOrder: [],
+    lanes: Object.fromEntries(LANES.map((l) => [l, { state: 'waiting' as LaneState }])) as Record<LaneKey, Lane>,
+    look: null,
+    seed: null,
+    issues: [],
+    check: null,
+    touched: {},
+    usage: null,
+    done: null,
+    error: null,
+    live: false,
+  };
+}
+
+/** The spec on disk, as a finished picture. */
+export function fromModel(m: NonNullable<SpecModelView>): SpecState {
+  const s = emptySpec();
+  s.base = baseTables(m.roles.map((r) => r.name));
+  s.roles = m.roles;
+  for (const e of m.entities) { s.entities[e.model] = e; s.order.push(e.model); }
+  for (const w of m.workflows) { const k = workflowKey(w); s.workflows[k] = w; s.wfOrder.push(k); }
+  s.seed = { counts: m.seed.counts, rows: m.seed.rows, users: m.seed.users, demo: m.seed.demo, skipped: {}, final: true };
+  for (const l of LANES) s.lanes[l] = { state: 'done' };
+  s.lanes.schema.text = `${m.entities.length} tables`;
+  s.lanes.workflows.text = `${m.workflows.length} workflows`;
+  s.lanes.seed.text = `${m.seed.rows} rows · ${m.seed.users} people`;
+  s.lanes.check.text = 'Clean';
+  // a spec from before the look moved here has none: the build chooses it
+  s.look = m.look ? { design: m.look, direction: m.lookDirection ?? '' } : null;
+  s.lanes.look = m.look
+    ? { state: 'done', text: [m.look.fonts.headingFamily ?? m.look.fonts.heading, m.look.fonts.bodyFamily ?? m.look.fonts.body].filter(Boolean).join(' & ') || 'Set' }
+    : { state: 'waiting', text: 'Chosen when it builds' };
+  return s;
+}
+
+/** Folds a job's events (in seq order) into the picture. */
+export function foldSpec(events: StoredJobEvent[]): SpecState {
+  const s = emptySpec();
+  s.live = true;
+  let sealed = false; // a spec.check closes a round: the next issue starts a fresh list
+  for (const e of events) {
+    const at = Date.parse(e.at) || 0;
+    switch (e.type) {
+      case 'spec.base': s.base = e.erd; break;
+      case 'spec.plan':
+        s.plan = { entities: e.entities, machines: e.machines };
+        s.roles = e.roles;
+        break;
+      case 'spec.snapshot':
+        s.roles = e.roles;
+        for (const x of e.entities) { s.entities[x.model] = x; if (!s.order.includes(x.model)) s.order.push(x.model); }
+        for (const w of e.workflows) { const k = workflowKey(w); s.workflows[k] = w; if (!s.wfOrder.includes(k)) s.wfOrder.push(k); }
+        break;
+      case 'spec.roles': s.roles = e.roles; break;
+      case 'spec.entity':
+        if (e.op === 'put' && e.entity) {
+          s.entities[e.model] = e.entity;
+          if (!s.order.includes(e.model)) s.order.push(e.model);
+        } else if (e.op === 'remove') {
+          delete s.entities[e.model];
+          s.order = s.order.filter((x) => x !== e.model);
+        }
+        s.touched[`entity:${e.model}`] = at;
+        break;
+      case 'spec.workflow':
+        if (e.op === 'put' && e.workflow) {
+          s.workflows[e.key] = e.workflow;
+          if (!s.wfOrder.includes(e.key)) s.wfOrder.push(e.key);
+        } else if (e.op === 'remove') {
+          delete s.workflows[e.key];
+          s.wfOrder = s.wfOrder.filter((x) => x !== e.key);
+        }
+        s.touched[`workflow:${e.key}`] = at;
+        break;
+      case 'spec.look':
+        s.look = { design: e.design, direction: e.direction };
+        s.touched.look = Date.parse(e.at) || 0;
+        break;
+      case 'spec.seed': s.seed = { counts: e.counts, rows: e.rows, users: e.users, demo: e.demo, skipped: e.skipped, final: e.final }; break;
+      case 'spec.issue':
+        if (sealed) { s.issues = []; sealed = false; }
+        s.issues.push({ level: e.level, where: e.where, message: e.message });
+        break;
+      case 'spec.check':
+        s.check = { ok: e.ok, errors: e.errors, warnings: e.warnings, round: e.round };
+        if (!e.errors && !e.warnings) s.issues = [];
+        sealed = true;
+        break;
+      case 'lane': s.lanes[e.lane] = { state: e.state, text: e.text }; break;
+      case 'usage': s.usage = { turns: e.turns, costUsd: e.costUsd }; break;
+      case 'error': s.error = e.message; break;
+      case 'done':
+        s.done = { ok: e.ok, summary: e.summary };
+        s.live = false;
+        break;
+    }
+  }
+  return s;
+}
+
+/** The model an issue points at (`<app>.manifest.json#/backend/entities/3/…` → the 4th entity). */
+export function issueModel(s: SpecState, where: string): string | null {
+  const m = /#\/backend\/entities\/(\d+)/.exec(where);
+  return m ? s.order[Number(m[1])] ?? null : null;
+}
+
+/** The workflow an issue points at (`workflows/orderFlow.workflow.json#…` → orderFlow). */
+export function issueWorkflow(where: string): string | null {
+  const m = /^workflows\/(.+?)\.(?:workflow\.)?json/.exec(where);
+  return m ? m[1] : null;
+}
