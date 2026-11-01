@@ -1,15 +1,18 @@
 'use client';
 
 /**
- * The Build page people watch: the look being chosen, each page appearing as the AI builds it (drawn in
- * the app's own colours and type), then the app assembled, started and toured — in plain words. The
- * generator's phases, gates and costs are for admins, in "Behind the scenes".
+ * The Build page people watch: the approved look, every planned page filling in as the page writers write it
+ * (drawn in the app's own colours and type, several at once), each one checked and — when the checker finds
+ * something — fixed, then the app generated and started, in plain words. The agents at work and what the build
+ * has spent show to everyone; the generator's phases and gates are for admins, in "Behind the scenes".
  */
 import Link from 'next/link';
 import { useMemo, useState, type ReactNode } from 'react';
 import { ArrowUpRight, Check, ChevronDown, Loader2, RotateCcw } from 'lucide-react';
 import type { DesignTokens, Sketch } from 'studio-shared';
+import { AgentLanes } from '@/components/studio/agent-lanes';
 import { Dots, Eyebrow, Meter, ago, duration } from '@/components/studio/primitives';
+import { tokens, usd } from '@/components/studio/usage/usage-view';
 import { CopyButton } from '@/components/studio/preview/copy';
 import { apiUrl } from '@/lib/studio/api';
 import type { Job, Project } from '@/lib/mock/studio/schemas';
@@ -64,6 +67,22 @@ function PagePicture({ page, design, building }: { page: BuildPage; design: Desi
     return <img src={apiUrl(page.shot)} alt={`The ${page.title} page`} className="aspect-[16/10] w-full object-cover object-top" />;
   }
   return <PageSketch sketch={page.sketch} design={design} building={building} />;
+}
+
+/** Where a planned page is, as a badge on its card. */
+function PageBadge({ page, writer }: { page: BuildPage; writer?: string }) {
+  // on a solid card, so the badge reads over any sketch beneath it
+  const tag = (cls: string, text: ReactNode) => <span className="absolute top-1.5 right-1.5 rounded-full bg-card shadow-[var(--shadow-sm)]"><span className={cn('flex items-center gap-1 rounded-full px-1.5 py-px text-[0.625rem]', cls)}>{text}</span></span>;
+  if (page.shot) return tag('bg-success-soft text-success', 'Live');
+  switch (page.state) {
+    case 'planned': return writer ? tag('bg-primary/10 text-primary', <><Dots className="text-primary" /> Writing</>) : tag('bg-muted text-faint', 'Planned');
+    case 'writing': return tag('bg-primary/10 text-primary', <><Dots className="text-primary" /> Writing</>);
+    case 'checking': return tag('bg-muted text-muted-foreground', 'Checking');
+    case 'fixing': return tag('bg-warning-soft text-warning', <>Fixing{page.errors ? ` ${page.errors}` : ''} · {page.by === 'Opus' ? 'Opus' : 'Sonnet'}</>);
+    case 'failed': return tag('bg-danger/10 text-danger', 'Needs work');
+    case 'ready': return tag('bg-success-soft text-success', <><Check className="size-2.5" /> Ready</>);
+    default: return null;
+  }
 }
 
 /* ---------- the look ---------- */
@@ -161,14 +180,27 @@ const styleTile = (name: string): Sketch[] => [
 
 /* ---------- the stage ---------- */
 
+/** What a page writer is writing right now (live-only): the page's sketch so far, by page id. */
+export type PageDrafts = Record<string, { sketch: Sketch[]; writer: string }>;
+
 export function BuildStage({
-  s, job, project, slug, admin, behind, onRetry, retrying, cancel,
+  s, job, project, slug, admin, behind, onRetry, retrying, cancel, drafts = {},
 }: {
   s: BuildState; job: Job; project?: Project; slug: string; admin: boolean; behind: ReactNode;
-  onRetry: () => void; retrying: boolean; cancel?: ReactNode;
+  onRetry: () => void; retrying: boolean; cancel?: ReactNode; drafts?: PageDrafts;
 }) {
   const [picked, setPicked] = useState<string | null>(null);
-  const shown = s.pages.find((p) => p.id === picked) ?? s.pages.find((p) => p.id === s.current) ?? s.pages[s.pages.length - 1] ?? null;
+  // a page still being written shows what its writer has so far
+  const draftOf = (p: BuildPage) => (!s.done && drafts[p.id]?.sketch.length && (p.state === 'planned' || p.state === 'writing') ? drafts[p.id] : undefined);
+  const withDraft = (p: BuildPage): BuildPage => { const d = draftOf(p); return d ? { ...p, sketch: d.sketch } : p; };
+  const writing = s.pages.filter((p) => !!draftOf(p) || p.state === 'writing');
+  const shownPage = s.pages.find((p) => p.id === picked) ?? writing[writing.length - 1] ?? s.pages.find((p) => p.id === s.current) ?? s.pages[s.pages.length - 1] ?? null;
+  const shown = shownPage ? withDraft(shownPage) : null;
+  const shownWriting = !!shown && !s.done && (shown.state === 'writing' || !!draftOf(shown) || (!shown.state && shown.id === s.current && s.stage === 'pages'));
+  const totalTokens = s.usage?.tokens ? s.usage.tokens.input + s.usage.tokens.output + s.usage.tokens.cacheRead + s.usage.tokens.cacheWrite : 0;
+  // the home page's picture, once it is this build's (an older one is still there on a rebuild)
+  const thumbAt = Number(/[?&]v=(\d+)/.exec(project?.thumb ?? '')?.[1] ?? 0);
+  const fresh = !!project?.thumb && !!job.startedAt && thumbAt > Date.parse(job.startedAt);
   const live = !s.done;
   const webUrl = project?.preview?.webUrl ?? (job.webPort ? `http://localhost:${job.webPort}` : null);
   const host = (webUrl ?? 'your-app').replace(/^https?:\/\//, '');
@@ -179,6 +211,7 @@ export function BuildStage({
     return [...out];
   }, [s.pages]);
   const home = s.pages.find((p) => p.shot && (p.path === '/' || p.path === '')) ?? s.pages.find((p) => p.shot);
+  const homePage = s.pages.find((p) => p.path === '/') ?? s.pages[0];
   const [open, setOpen] = useState(false);
 
   return (
@@ -196,12 +229,25 @@ export function BuildStage({
             </p>
           </div>
           <div className="flex items-center gap-3">
+            {s.usage && (
+              <span className="studio-num text-meta text-muted-foreground" title={`API-equivalent cost of this build${totalTokens ? ` · ${totalTokens.toLocaleString('en')} tokens` : ''}`}>
+                {usd(s.usage.costUsd)}{totalTokens ? <span className="text-faint"> · {tokens(totalTokens)} tokens</span> : null}
+              </span>
+            )}
             <span className="studio-num text-meta text-muted-foreground">{duration(job.startedAt, s.done ? job.endedAt : null)}</span>
             {cancel}
           </div>
         </div>
         <Meter value={progressOf(s)} tone={s.stage === 'stopped' ? 'bad' : s.stage === 'ready' ? 'ok' : 'accent'} label="Build progress" />
         <StageRail s={s} />
+        {!!s.agents.length && (
+          <AgentLanes
+            lanes={s.agents.map((a) => ({ key: a.id, label: a.label, who: a.model, state: s.done && a.state === 'working' ? 'done' : a.state, text: a.text }))}
+            live={!s.done}
+            label="The agents building the app"
+            className="xl:grid-cols-4"
+          />
+        )}
       </header>
 
       {s.stage === 'ready' && (
@@ -211,6 +257,13 @@ export function BuildStage({
               {/* eslint-disable-next-line @next/next/no-img-element -- a session-cookie picture from the API */}
               <img src={apiUrl(home.shot)} alt={`${project?.name ?? 'The app'}'s home page`} className="aspect-[16/10] w-full object-cover object-top" />
             </BrowserFrame>
+          ) : fresh && project?.thumb ? (
+            <BrowserFrame url={`${host}/`} live>
+              {/* eslint-disable-next-line @next/next/no-img-element -- a session-cookie picture from the API */}
+              <img src={apiUrl(project.thumb)} alt={`${project.name}'s home page`} className="aspect-[16/10] w-full object-cover object-top" />
+            </BrowserFrame>
+          ) : homePage ? (
+            <BrowserFrame url={`${host}${homePage.path ?? '/'}`}><PageSketch sketch={homePage.sketch} design={s.design} /></BrowserFrame>
           ) : shown ? (
             <BrowserFrame url={`${host}${shown.path ?? '/'}`}><PageSketch sketch={shown.sketch} design={s.design} /></BrowserFrame>
           ) : null}
@@ -252,10 +305,10 @@ export function BuildStage({
               {shown ? (
                 <>
                   <BrowserFrame url={`${host}${shown.path ?? ''}`} live={!!shown.shot}>
-                    <PagePicture page={shown} design={s.design} building={live && shown.id === s.current && s.stage === 'pages'} />
+                    <PagePicture page={shown} design={s.design} building={shownWriting} />
                   </BrowserFrame>
                   <p className="text-meta text-muted-foreground">
-                    {live && shown.id === s.current && s.stage === 'pages'
+                    {shownWriting
                       ? <>AI is designing the <span className="text-foreground">{shown.title}</span> page{shown.roles ? <> · for {roleWords(shown.roles)}</> : null}</>
                       : <><span className="text-foreground">{shown.title}</span>{shown.path ? <> · <span className="studio-num">{shown.path}</span></> : null}{shown.roles ? <> · {roleWords(shown.roles)}</> : null}</>}
                   </p>
@@ -304,7 +357,11 @@ export function BuildStage({
             <section aria-labelledby="pages-h" className="space-y-5">
               <div className="flex items-baseline justify-between">
                 <h3 id="pages-h" className="studio-display text-[1.25rem]">Pages</h3>
-                <span className="studio-num text-meta text-muted-foreground">{s.pages.length} built{s.pages.some((p) => p.shot) ? ` · ${s.pages.filter((p) => p.shot).length} photographed live` : ''}</span>
+                <span className="studio-num text-meta text-muted-foreground">
+                  {s.pages.some((p) => p.state)
+                    ? `${s.pages.filter((p) => p.state === 'ready').length} of ${s.pages.length} ready${writing.length ? ` · ${writing.length} being written` : ''}${s.pages.some((p) => p.state === 'fixing') ? ` · ${s.pages.filter((p) => p.state === 'fixing').length} being fixed` : ''}`
+                    : `${s.pages.length} built${s.pages.some((p) => p.shot) ? ` · ${s.pages.filter((p) => p.shot).length} photographed live` : ''}`}
+                </span>
               </div>
               {groups.map(([surface, pages]) => (
                 <div key={surface} className="space-y-2.5">
@@ -316,14 +373,15 @@ export function BuildStage({
                           type="button"
                           onClick={() => setPicked(p.id)}
                           className={cn(
-                            'spec-node-in group w-full overflow-hidden rounded-lg border bg-card text-left transition-[border-color,box-shadow] hover:border-foreground/40',
-                            shown?.id === p.id ? 'border-primary ring-2 ring-primary/25' : 'border-border',
+                            'spec-node-in group w-full overflow-hidden rounded-lg border bg-card text-left transition-[border-color,box-shadow,opacity] hover:border-foreground/40',
+                            shown?.id === p.id ? 'border-primary ring-2 ring-primary/25' : p.state === 'fixing' ? 'border-warning/50' : 'border-border',
+                            p.state === 'planned' && !draftOf(p) && 'border-dashed opacity-70',
                             live && latest - p.changed < 2500 && 'spec-pulse',
                           )}
                         >
                           <div className="relative border-b border-border">
-                            <PagePicture page={p} design={s.design} building={false} />
-                            {p.shot && <span className="absolute top-1.5 right-1.5 rounded-full bg-success-soft px-1.5 py-px text-[0.625rem] text-success">Live</span>}
+                            <PagePicture page={withDraft(p)} design={s.design} building={live && (p.state === 'planned' || p.state === 'writing' || p.state === 'fixing')} />
+                            <PageBadge page={p} writer={drafts[p.id]?.writer} />
                           </div>
                           <div className="space-y-0.5 px-2.5 py-2">
                             <div className="truncate text-[0.8125rem] text-foreground">{p.title}</div>

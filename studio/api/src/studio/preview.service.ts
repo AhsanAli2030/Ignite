@@ -1,8 +1,8 @@
 import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { PrismaService } from '../prisma/prisma.service';
-import { GEN, REPO, SNAP_ENTRY, SPECS, previewDir, shotsDir, thumbsDir } from './paths';
+import { GEN, REPO, SNAP_ENTRY, previewDir, shotsDir, thumbsDir } from './paths';
 import { alive, killGroup, listening, spawnGroup, waitHttp } from './proc';
 
 type Preview = { slug: string; pid: number; webPort: number; apiPort: number; startedAt: number; lastSeen: number };
@@ -143,83 +143,9 @@ export class PreviewService implements OnModuleInit, OnApplicationShutdown {
     return path.join(thumbsDir(), `${slug}.png`);
   }
 
-  /** Where a build's tour keeps its pictures: one PNG per page. */
+  /** Where an earlier build's tour kept its pictures (one PNG per page): old builds still show them. */
   shotFile(slug: string, page: string) {
     return path.join(thumbsDir(), slug, `${page}.png`);
-  }
-
-  /**
-   * The pages a tour photographs (at most 8, none with a [param]): each surface's home, each role's
-   * landing page, the sign-in page, then others in manifest order — each with the demo account of the
-   * person who would open it (none for public pages).
-   */
-  tourPlan(slug: string): { id: string; title: string; path: string; login?: { email: string; password: string } }[] {
-    const read = (f: string) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } };
-    const m = read(path.join(SPECS, slug, `${slug}.manifest.json`));
-    const fe = m?.frontend;
-    if (!fe?.pages) return [];
-    const users = (read(path.join(SPECS, slug, 'seed', 'users.json'))?.users ?? []) as { email: string; password: string; role: string }[];
-    const groups = (m.backend?.groups ?? {}) as Record<string, string>;
-    const surfaces = (fe.surfaces ?? {}) as Record<string, { access?: string; home?: string }>;
-    type P = { id: string; title?: string; path: string; surface?: string; roles?: string };
-    const pages = (fe.pages as P[]).filter((p) => typeof p.path === 'string' && !p.path.includes('['));
-    const byId = new Map(pages.map((p) => [p.id, p]));
-    const chosen = new Map<string, string | null>(); // page → the role to see it as
-    const add = (id: unknown, role: string | null = null) => {
-      if (typeof id === 'string' && byId.has(id) && !chosen.has(id) && chosen.size < 8) chosen.set(id, role);
-    };
-    for (const s of Object.values(surfaces)) add(s.home);
-    for (const [role, id] of Object.entries((fe.auth?.landing ?? {}) as Record<string, string>)) if (role !== '*' && !role.startsWith('@')) add(id, role);
-    add(fe.auth?.signInPage);
-    for (const p of pages) add(p.id);
-    const userOf = (role: string) => users.find((u) => u.role === role);
-    const expand = (expr: string): string[] => expr.split('|').map((t) => t.trim()).flatMap((t) => (t.startsWith('@') ? expand(groups[t.slice(1)] ?? '') : [t]));
-    return [...chosen].map(([id, role]) => {
-      const p = byId.get(id)!;
-      const access = p.roles ?? surfaces[p.surface ?? '']?.access ?? 'public';
-      const who = access === 'public' ? null : (role && userOf(role)) || expand(access).map(userOf).find(Boolean) || userOf('ADMIN');
-      return { id, title: p.title?.replace(/\{[^}]*\}/g, '').trim() || id, path: p.path, ...(who ? { login: { email: who.email, password: who.password } } : {}) };
-    });
-  }
-
-  /**
-   * Photographs the running app's main pages (tourPlan) and reports each picture as it lands. The home
-   * page's picture becomes the project's list thumbnail too. Never throws; stops after 2 minutes.
-   */
-  async tour(slug: string, webPort: number, apiPort: number, onShot: (s: { id: string; title: string; file: string }) => Promise<void>, stop?: () => boolean) {
-    const plan = this.tourPlan(slug);
-    if (!plan.length) return 0;
-    const dir = path.join(thumbsDir(), slug);
-    mkdirSync(dir, { recursive: true });
-    const file = path.join(dir, 'tour.json');
-    writeFileSync(file, JSON.stringify({ web: `http://localhost:${webPort}`, api: `http://localhost:${apiPort}`, outDir: dir, pages: plan.map(({ title: _t, ...p }) => p) }));
-    let count = 0;
-    const pending: Promise<void>[] = [];
-    const run = spawnGroup('bun', [SNAP_ENTRY, '--tour', file], {
-      cwd: REPO,
-      env: process.env.STUDIO_CHROME ? { STUDIO_CHROME: process.env.STUDIO_CHROME } : {},
-      onLine: (line) => {
-        try {
-          const shot = JSON.parse(line) as { id: string; file: string };
-          const title = plan.find((p) => p.id === shot.id)?.title ?? shot.id;
-          count++;
-          pending.push(onShot({ id: shot.id, title, file: shot.file }).catch(() => undefined));
-        } catch { /* not a picture line */ }
-      },
-      onErrLine: (l) => this.log.warn(`tour ${slug}: ${l.slice(0, 200)}`),
-    });
-    const timer = setInterval(() => { if (stop?.()) void killGroup(run.child.pid, 1000); }, 1000);
-    const limit = setTimeout(() => void killGroup(run.child.pid, 1000), 120_000);
-    try {
-      await run.done;
-      await Promise.all(pending);
-    } finally {
-      clearInterval(timer);
-      clearTimeout(limit);
-    }
-    const home = plan[0] && this.shotFile(slug, plan[0].id);
-    if (home && existsSync(home)) copyFileSync(home, this.snapFile(slug));
-    return count;
   }
 
   /** True when Studio has its own screenshot of the app (not just the crawl's). */

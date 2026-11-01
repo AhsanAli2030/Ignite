@@ -21,12 +21,13 @@ const add = (t: Totals, r: UsageEntry): Totals => ({
 const sum = (rows: UsageEntry[]) => rows.reduce(add, ZERO);
 const round = (t: Totals): Totals => ({ ...t, costUsd: Math.round(t.costUsd * 10000) / 10000 });
 
-/** A job's runs, as the Usage tab names them. */
+/** A job's runs, as the Usage tab names them ("Build #4 · writer 2", "Spec run #1 · look agent"). */
 function labelOf(job: { kind: UsageStage; number: number; prompt: string | null }, agent?: string): string {
   const quote = (t: string) => `“${t.length > 60 ? `${t.slice(0, 57).trim()}…` : t}”`;
   if (job.kind === 'CHANGE') return job.prompt ? `Change ${quote(job.prompt)}` : 'Change';
   if (job.kind === 'SPEC') return `${job.prompt ? 'Spec change' : 'Spec run'} #${job.number}${agent ? ` · ${agent}` : ''}`;
-  return `Build #${job.number}${agent === 'fix' ? ' · fix round' : agent === 'review' ? ' · visual review' : ''}`;
+  const part = agent === 'fix' ? 'fix round' : agent === 'review' ? 'visual review' : agent && agent !== 'build' ? agent : '';
+  return `Build #${job.number}${part ? ` · ${part}` : ''}`;
 }
 
 /**
@@ -39,6 +40,11 @@ export class UsageService implements OnModuleInit {
   private readonly log = new Logger('Usage');
   /** The last totals each session reported: a resumed session reports its earlier turns again. */
   private readonly last = new Map<string, ModelSpend[]>();
+  /**
+   * What the calls still running are estimated to have spent, by job: not in the ledger yet. A call moves from
+   * here to the ledger in the same `usage` event, so the project's figure neither counts it twice nor drops it.
+   */
+  private readonly pending = new Map<string, { projectId: string; usd: number }>();
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -48,6 +54,22 @@ export class UsageService implements OnModuleInit {
     let added = 0;
     for (const j of jobs) added += await this.settle(j.id);
     if (added) this.log.log(`rebuilt ${added} usage row${added === 1 ? '' : 's'} from earlier runs`);
+  }
+
+  setPending(jobId: string, projectId: string, usd: number) {
+    if (usd > 0) this.pending.set(jobId, { projectId, usd });
+    else this.pending.delete(jobId);
+  }
+
+  clearPending(jobId: string) {
+    this.pending.delete(jobId);
+  }
+
+  /** The in-flight estimate of a project's running jobs. */
+  private pendingOf(projectId: string): number {
+    let usd = 0;
+    for (const p of this.pending.values()) if (p.projectId === projectId) usd += p.usd;
+    return usd;
   }
 
   /** Records what a finished call spent: per model, only what is new since its session last reported. */
@@ -88,27 +110,37 @@ export class UsageService implements OnModuleInit {
   }
 
   /**
-   * A finished job whose calls never reported their tokens (stopped before the end, or run before the
-   * ledger) still counts: one row with the cost it recorded. Returns how many rows it added.
+   * A finished job whose calls never reported their tokens (stopped before the end, or run before the ledger)
+   * still counts: one row with the cost it recorded. `leftover` (a job ending now): calls that were stopped
+   * mid-way — several agents work at once — count too, as one row for what the job spent beyond its rows.
+   * Returns how many rows it added.
    */
-  async settle(jobId: string): Promise<number> {
+  async settle(jobId: string, opts: { leftover?: boolean } = {}): Promise<number> {
+    this.pending.delete(jobId);
     const job = await this.prisma.buildJob.findUnique({ where: { id: jobId }, select: { projectId: true, kind: true, number: true, prompt: true, costUsd: true, turns: true, endedAt: true, createdAt: true } });
     if (!job || Number(job.costUsd) <= 0) return 0;
-    if (await this.prisma.usageEntry.count({ where: { jobId } })) return 0;
+    const rows = await this.prisma.usageEntry.aggregate({ where: { jobId }, _count: true, _sum: { costUsd: true } });
+    const missing = Number(job.costUsd) - Number(rows._sum.costUsd ?? 0);
+    if (rows._count && !(opts.leftover && missing >= 0.005)) return 0;
     await this.prisma.usageEntry.create({
       data: {
-        projectId: job.projectId, stage: job.kind, jobId, label: labelOf(job), model: '', turns: job.turns,
-        costUsd: job.costUsd, tokensKnown: false, createdAt: job.endedAt ?? job.createdAt,
+        projectId: job.projectId, stage: job.kind, jobId, label: rows._count ? `${labelOf(job)} · stopped mid-call` : labelOf(job), model: '', turns: rows._count ? 0 : job.turns,
+        costUsd: rows._count ? Math.round(missing * 10000) / 10000 : job.costUsd, tokensKnown: false, createdAt: job.endedAt ?? job.createdAt,
       },
     });
     return 1;
   }
 
-  /** The Usage tab: totals, by stage and by model, and every call, newest first. */
+  /** The Usage tab: totals, by stage and by model, and every call, newest first; `live`: what is running now. */
   async forProject(projectId: string) {
     const rows = await this.prisma.usageEntry.findMany({ where: { projectId }, orderBy: { createdAt: 'asc' } });
     const models = [...new Set(rows.map((r) => r.model))];
+    const runningJobs = [...this.pending.entries()].filter(([, p]) => p.projectId === projectId);
+    const jobs = runningJobs.length ? await this.prisma.buildJob.findMany({ where: { id: { in: runningJobs.map(([id]) => id) } }, select: { id: true, kind: true, number: true, prompt: true } }) : [];
     return {
+      live: runningJobs.length
+        ? { costUsd: Math.round(this.pendingOf(projectId) * 10000) / 10000, label: jobs.map((j) => labelOf(j)).join(' · ') || 'Running now' }
+        : null,
       total: round(sum(rows)),
       stages: USAGE_STAGES.map((stage) => ({ stage, ...round(sum(rows.filter((r) => r.stage === stage))) })),
       models: models.map((model) => ({ model, ...round(sum(rows.filter((r) => r.model === model))) })).sort((a, b) => b.costUsd - a.costUsd),
@@ -120,10 +152,11 @@ export class UsageService implements OnModuleInit {
     };
   }
 
-  /** Each project's API-equivalent total, for the project list. */
+  /** Each project's API-equivalent total, for the project list and its header: the ledger and what is running now. */
   async totals(projectIds: string[]): Promise<Map<string, number>> {
     if (!projectIds.length) return new Map();
     const g = await this.prisma.usageEntry.groupBy({ by: ['projectId'], where: { projectId: { in: projectIds } }, _sum: { costUsd: true } });
-    return new Map(g.map((r) => [r.projectId, Math.round(Number(r._sum.costUsd ?? 0) * 100) / 100]));
+    const ledger = new Map(g.map((r) => [r.projectId, Number(r._sum.costUsd ?? 0)]));
+    return new Map(projectIds.map((id) => [id, Math.round(((ledger.get(id) ?? 0) + this.pendingOf(id)) * 100) / 100]));
   }
 }

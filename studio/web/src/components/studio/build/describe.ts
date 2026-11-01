@@ -10,7 +10,7 @@ export type PhaseView = { key: PhaseKey; label: string; state: PhaseState; event
 
 export const GATES: { key: GateKey; label: string }[] = [
   { key: 'check', label: 'Check' },
-  { key: 'seed', label: 'Seed' },
+  { key: 'seed', label: 'Generate' },
   { key: 'run', label: 'Running' },
 ];
 

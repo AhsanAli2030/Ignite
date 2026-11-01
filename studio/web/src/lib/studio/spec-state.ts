@@ -3,7 +3,7 @@
  * ghosts, every entity and workflow the agents committed, the four lanes, the demo data, the checker),
  * or the same picture read from the spec on disk when no run is streaming.
  */
-import { baseTables, workflowKey, type DesignTokens, type ErdDoc, type LaneKey, type LaneState, type RawEntity, type RawRole, type RawWorkflow, type StoredJobEvent } from 'studio-shared';
+import { baseTables, workflowKey, type DesignTokens, type ErdDoc, type LaneKey, type LaneState, type RawEntity, type RawRole, type RawWorkflow, type ScreensPlan, type StoredJobEvent } from 'studio-shared';
 import type { SpecModelView } from './api';
 
 export type Lane = { state: LaneState; text?: string };
@@ -23,19 +23,25 @@ export type SpecState = {
   lanes: Record<LaneKey, Lane>;
   /** The look the look agent set (or the spec on disk has), and the direction it was drawn from. */
   look: { design: DesignTokens; direction: string } | null;
+  /** "Try another look": the look the spec had before, shown until the new one is set. */
+  previousLook: DesignTokens | null;
+  /** The direction the look is drawn from, facet by facet (the person's own words first). */
+  direction: { summary: string; fromPerson: boolean; facets: { key: string; text: string }[] } | null;
+  /** Every page and the way around them, as the screens agent planned them. */
+  screens: ScreensPlan | null;
   seed: { counts: Record<string, number>; rows: number; users: number; demo: DemoUser[]; skipped: Record<string, string>; final: boolean } | null;
   issues: SpecIssue[];
   check: { ok: boolean; errors: number; warnings: number; round: number } | null;
   /** What changed last, and when (ms), so the viewers can pulse it. */
   touched: Record<string, number>;
-  usage: { turns: number; costUsd: number } | null;
+  usage: { turns: number; costUsd: number; pending?: number } | null;
   done: { ok: boolean; summary: string } | null;
   error: string | null;
   /** True while events are still arriving. */
   live: boolean;
 };
 
-const LANES: LaneKey[] = ['schema', 'workflows', 'look', 'seed', 'check'];
+const LANES: LaneKey[] = ['schema', 'workflows', 'screens', 'look', 'seed', 'check'];
 
 export function emptySpec(): SpecState {
   return {
@@ -48,6 +54,9 @@ export function emptySpec(): SpecState {
     wfOrder: [],
     lanes: Object.fromEntries(LANES.map((l) => [l, { state: 'waiting' as LaneState }])) as Record<LaneKey, Lane>,
     look: null,
+    previousLook: null,
+    direction: null,
+    screens: null,
     seed: null,
     issues: [],
     check: null,
@@ -74,6 +83,11 @@ export function fromModel(m: NonNullable<SpecModelView>): SpecState {
   s.lanes.check.text = 'Clean';
   // a spec from before the look moved here has none: the build chooses it
   s.look = m.look ? { design: m.look, direction: m.lookDirection ?? '' } : null;
+  s.direction = m.direction ?? null;
+  s.screens = m.screens ?? null;
+  s.lanes.screens = m.screens
+    ? { state: 'done', text: `${m.screens.pages.length} pages · ${Object.keys(m.screens.surfaces).length} areas` }
+    : { state: 'waiting', text: 'Planned when it builds' };
   s.lanes.look = m.look
     ? { state: 'done', text: [m.look.fonts.headingFamily ?? m.look.fonts.heading, m.look.fonts.bodyFamily ?? m.look.fonts.body].filter(Boolean).join(' & ') || 'Set' }
     : { state: 'waiting', text: 'Chosen when it builds' };
@@ -95,6 +109,9 @@ export function foldSpec(events: StoredJobEvent[]): SpecState {
         break;
       case 'spec.snapshot':
         s.roles = e.roles;
+        if (e.look) s.previousLook = e.look;
+        if (e.look && !s.look) s.look = { design: e.look, direction: e.direction ?? '' };
+        if (e.screens) s.screens = e.screens;
         for (const x of e.entities) { s.entities[x.model] = x; if (!s.order.includes(x.model)) s.order.push(x.model); }
         for (const w of e.workflows) { const k = workflowKey(w); s.workflows[k] = w; if (!s.wfOrder.includes(k)) s.wfOrder.push(k); }
         break;
@@ -121,6 +138,7 @@ export function foldSpec(events: StoredJobEvent[]): SpecState {
         break;
       case 'spec.look':
         s.look = { design: e.design, direction: e.direction };
+        s.previousLook = null;
         s.touched.look = Date.parse(e.at) || 0;
         break;
       case 'spec.seed': s.seed = { counts: e.counts, rows: e.rows, users: e.users, demo: e.demo, skipped: e.skipped, final: e.final }; break;
@@ -133,8 +151,13 @@ export function foldSpec(events: StoredJobEvent[]): SpecState {
         if (!e.errors && !e.warnings) s.issues = [];
         sealed = true;
         break;
+      case 'spec.screens':
+        s.screens = e.plan;
+        s.touched.screens = at;
+        break;
+      case 'spec.direction': s.direction = { summary: e.summary, fromPerson: e.fromPerson, facets: e.facets }; break;
       case 'lane': s.lanes[e.lane] = { state: e.state, text: e.text }; break;
-      case 'usage': s.usage = { turns: e.turns, costUsd: e.costUsd }; break;
+      case 'usage': s.usage = { turns: e.turns, costUsd: e.costUsd, pending: e.pending }; break;
       case 'error': s.error = e.message; break;
       case 'done':
         s.done = { ok: e.ok, summary: e.summary };

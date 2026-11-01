@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
 import { ArrowUpRight, Lock } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { Project } from '@/lib/mock/studio/schemas';
-import { useJobs, useProject } from '@/lib/studio/api';
+import { isWorking, useJobs, useProject } from '@/lib/studio/api';
 import { cn } from '@/lib/utils';
 import { Display, EmptyNote, Eyebrow, Ghost, Meter, StatusMark, ago, money } from '../primitives';
 
@@ -131,7 +131,17 @@ export function ProjectFrame({ slug, children }: { slug: string; children: React
                     )}
                   >
                     {t.label}
-                    {usage && !!p?.costUsd && <span className="studio-num text-[0.75rem] text-faint">{money(p.costUsd)}</span>}
+                    {usage && !!p?.costUsd && (
+                      <span className="studio-num flex items-center gap-1.5 text-[0.75rem] text-faint" title={isWorking(p) ? 'Spending now: the figure moves as the agents work' : undefined}>
+                        {isWorking(p) && (
+                          <span className="relative flex size-1.5" aria-hidden>
+                            <span className="absolute inset-0 rounded-full bg-primary opacity-60 motion-safe:animate-ping" />
+                            <span className="relative size-1.5 rounded-full bg-primary" />
+                          </span>
+                        )}
+                        {money(p.costUsd)}
+                      </span>
+                    )}
                   </Link>
                 </li>
               );

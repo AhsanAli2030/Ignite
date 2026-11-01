@@ -31,7 +31,7 @@ export function Facts({ items }: { items: [string, string][] }) {
 }
 
 /** The look's colours as Studio names them (the design's keys, in reading order). */
-const LOOK: [string, string][] = [['background', 'Canvas'], ['card', 'Surface'], ['foreground', 'Ink'], ['primary', 'Accent'], ['accent', 'Highlight'], ['border', 'Lines']];
+export const LOOK: [string, string][] = [['background', 'Canvas'], ['card', 'Surface'], ['foreground', 'Ink'], ['primary', 'Accent'], ['accent', 'Highlight'], ['border', 'Lines']];
 const face = (family?: string) => (family ? `"${family}"` : undefined);
 
 /**

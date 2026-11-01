@@ -138,6 +138,76 @@ function formatSection(root: string, n: string): string {
   return text.slice(start, end < 0 ? undefined : start + 4 + end).trim();
 }
 
+/** FORMAT.md's table of entity keys (§3.3): access per operation and the presentation keys. */
+function entityKeys(root: string): string {
+  const text = read(root, 'docs/app-spec/FORMAT.md');
+  const at = text.indexOf('#### Entity keys');
+  return at < 0 ? '' : text.slice(at, text.indexOf('\n---', at)).trim();
+}
+
+/** HAVEN, the kit-elements reference app, with every class and look taken out: structure only. */
+function haven(root: string, ids: string[]): string {
+  const m = json(root, 'specs/haven/haven.manifest.json');
+  if (!m) return '';
+  const pages = (m.frontend?.pages ?? []) as { id: string }[];
+  return ids
+    .map((id) => pages.find((p) => p.id === id))
+    .filter(Boolean)
+    .map((p) => block(`haven → frontend.pages[${(p as { id: string }).id}] (structure only)`, pretty(structural(p)), 'json'))
+    .join('\n\n');
+}
+
+/**
+ * The Spec stage's screens agent: how an app's areas, navigation, menus, pages and labels are written, and the
+ * entities' access and presentation keys — so it plans every page and the way around them, never their markup.
+ */
+export function screensPack(root: string): string {
+  const m = json(root, 'specs/haven/haven.manifest.json');
+  const fe = m?.frontend ?? {};
+  const surfaces = Object.fromEntries(Object.entries((fe.surfaces ?? {}) as Record<string, Record<string, unknown>>).map(([k, s]) => [k, { ...s, chrome: undefined }]));
+  return [
+    '# Reference: the frontend\'s shell (FORMAT.md §4) — everything you need is here',
+    maskDesign(formatPart(root, 4, 5).split(/^### 4\.1 /m)[0].trim()),
+    ...['4.1', '4.2', '4.3', '4.6'].map((n) => maskDesign(formatSection(root, n))),
+    entityKeys(root),
+    '## Example: HAVEN\'s shell (structure only; each area\'s header and footer is designed in the build)',
+    block('haven → frontend.auth / surfaces / navbar / menus', pretty(structural({ auth: { ...fe.auth, demoAccounts: undefined }, surfaces, navbar: fe.navbar, menus: fe.menus })), 'json'),
+    block('haven → frontend.labels', pretty(fe.labels ?? {}), 'json'),
+    block('haven → frontend.pages (id · surface · path)', (fe.pages ?? []).map((p: { id: string; surface: string; path: string }) => `${p.id} · ${p.surface} · ${p.path}`).join('\n')),
+  ].join('\n\n');
+}
+
+/**
+ * The page writers and their fixers: the frontend part of the format (pages, views, chrome, blocks), the
+ * expressions and templates views use, every kit element, and HAVEN's pages as examples of structure. Example
+ * looks are masked and classes removed: the app's own look comes with its context.
+ */
+export function pagesPack(root: string): string {
+  const elements = read(root, 'docs/app-spec/ELEMENTS.md')
+    // the developer sections (why the kit exists, where it is used, how to add an element) don't write pages
+    .split(/(?=^## )/m)
+    .filter((s) => !/^## (Why elements exist|Where the elements are used|Adding an element)\b/.test(s))
+    .join('');
+  const m = json(root, 'specs/haven/haven.manifest.json');
+  const fe = m?.frontend ?? {};
+  return [
+    '# Reference pack for writing pages — everything you need is here. Do not ask for files.',
+    '## docs/app-spec/FORMAT.md §1 (conventions)',
+    formatPart(root, 1, 2),
+    '## docs/app-spec/FORMAT.md §4 (the frontend — example colours and fonts are masked: the app has its own look)',
+    maskDesign(formatPart(root, 4, 5)),
+    entityKeys(root),
+    '## docs/app-spec/FORMAT.md §7 (expressions, predicates and templates)',
+    formatPart(root, 7, 8),
+    '## docs/app-spec/ELEMENTS.md (the kit elements and their props)',
+    elements,
+    '## Examples: HAVEN, built from kit elements (structure only — classes and looks removed)',
+    block('haven → frontend.surfaces (each area\'s chrome)', pretty(structural(fe.surfaces)), 'json'),
+    block('haven → frontend.views.listingCard (a fragment with params)', pretty(structural(fe.views?.listingCard)), 'json'),
+    haven(root, ['home', 'login', 'host-reservations', 'host-reservation', 'ops-dashboard']),
+  ].join('\n\n');
+}
+
 /**
  * The Spec stage's look agent: the frontend's shape, the design part of the format (example looks masked:
  * never borrow one), how kit elements take the look, every element's variants and parts, and the fonts.

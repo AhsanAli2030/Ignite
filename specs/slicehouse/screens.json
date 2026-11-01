@@ -1,0 +1,1121 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "SliceHouse",
+      "kind": "home",
+      "about": "Landing page: hero with order-now button, open/closed notice for the 5pm–11pm window, featured pizzas, how delivery and collection work"
+    },
+    {
+      "id": "menu",
+      "surface": "site",
+      "path": "/menu",
+      "title": "Menu",
+      "kind": "list",
+      "entity": "MenuItem",
+      "about": "Public menu grouped by category with photos and prices; filter by category, search by name, add available items to the basket; checkout shows closed outside 5–11pm"
+    },
+    {
+      "id": "menu-item",
+      "surface": "site",
+      "path": "/menu/[id]",
+      "title": "Menu item",
+      "kind": "record",
+      "entity": "MenuItem",
+      "about": "One dish with large photo, description, price, availability and an add-to-basket control"
+    },
+    {
+      "id": "basket",
+      "surface": "site",
+      "path": "/basket",
+      "title": "Your basket",
+      "kind": "content",
+      "about": "Basket lines with quantity steppers, running total, $15 delivery-minimum notice and a continue-to-checkout button"
+    },
+    {
+      "id": "tonight",
+      "surface": "site",
+      "path": "/tonight",
+      "title": "Tonight at SliceHouse",
+      "kind": "dashboard",
+      "about": "Open-to-everyone overview: whether ordering is open, trading hours, current kitchen busyness, popular items and links into each person's own area"
+    },
+    {
+      "id": "about",
+      "surface": "site",
+      "path": "/about",
+      "title": "Our story",
+      "kind": "content",
+      "about": "The restaurant, its ovens and ingredients, address and opening hours"
+    },
+    {
+      "id": "delivery-info",
+      "surface": "site",
+      "path": "/delivery-info",
+      "title": "Delivery & collection",
+      "kind": "content",
+      "about": "How delivery and collection work, minimum order, ordering hours, refunds and failed deliveries"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in with email and password, with demo account cards for each role"
+    },
+    {
+      "id": "register",
+      "surface": "site",
+      "path": "/join",
+      "title": "Create account",
+      "kind": "auth",
+      "about": "Customer sign-up with name, email, phone and password"
+    },
+    {
+      "id": "account-dashboard",
+      "surface": "account",
+      "path": "/account",
+      "title": "My SliceHouse",
+      "roles": "CUSTOMER",
+      "kind": "dashboard",
+      "about": "Customer's active order tracker, recent orders, quick reorder of favourites and saved address"
+    },
+    {
+      "id": "checkout",
+      "surface": "account",
+      "path": "/account/checkout",
+      "title": "Checkout",
+      "roles": "CUSTOMER",
+      "kind": "form",
+      "entity": "Order",
+      "about": "Choose delivery or collection, enter name, phone, address (delivery only), requested time and notes, review lines and total, pay online"
+    },
+    {
+      "id": "order-confirmation",
+      "surface": "account",
+      "path": "/account/orders/[id]/confirmed",
+      "title": "Order placed",
+      "roles": "CUSTOMER",
+      "kind": "content",
+      "about": "Thank-you page with order number, payment reference, summary and link to track the order"
+    },
+    {
+      "id": "my-orders",
+      "surface": "account",
+      "path": "/account/orders",
+      "title": "My orders",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "Order",
+      "about": "Current and past orders with state badge, fulfilment, total and date; filter by state"
+    },
+    {
+      "id": "my-order",
+      "surface": "account",
+      "path": "/account/orders/[id]",
+      "title": "Order",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One order with progress tracker, lines, totals, delivery details, payment status and timeline"
+    },
+    {
+      "id": "my-profile",
+      "surface": "account",
+      "path": "/account/profile",
+      "title": "Profile",
+      "roles": "CUSTOMER",
+      "kind": "settings",
+      "entity": "Customer",
+      "about": "Edit name, phone, email and default delivery address"
+    },
+    {
+      "id": "customer-inbox",
+      "surface": "account",
+      "path": "/account/notifications",
+      "title": "Notifications",
+      "roles": "CUSTOMER",
+      "kind": "inbox",
+      "about": "Updates when an order is accepted, goes out for delivery or is cancelled"
+    },
+    {
+      "id": "kitchen-dashboard",
+      "surface": "kitchen",
+      "path": "/kitchen",
+      "title": "Kitchen today",
+      "roles": "KITCHEN",
+      "kind": "dashboard",
+      "about": "KPIs for new, preparing and ready orders, average prep time and orders by hour chart"
+    },
+    {
+      "id": "kitchen-board",
+      "surface": "kitchen",
+      "path": "/kitchen/board",
+      "title": "Kitchen board",
+      "roles": "KITCHEN",
+      "kind": "list",
+      "entity": "Order",
+      "about": "Orders in columns by stage (Placed, Accepted, Preparing, Ready) with one-tap accept, start, ready and collect actions"
+    },
+    {
+      "id": "kitchen-orders",
+      "surface": "kitchen",
+      "path": "/kitchen/orders",
+      "title": "All orders",
+      "roles": "KITCHEN",
+      "kind": "list",
+      "entity": "Order",
+      "about": "Searchable list of all orders with state and fulfilment filters"
+    },
+    {
+      "id": "kitchen-order",
+      "surface": "kitchen",
+      "path": "/kitchen/orders/[id]",
+      "title": "Order",
+      "roles": "KITCHEN",
+      "kind": "record",
+      "entity": "Order",
+      "about": "Ticket view: lines, notes for kitchen, requested time and workflow actions including cancel with a reason before preparing"
+    },
+    {
+      "id": "kitchen-lines",
+      "surface": "kitchen",
+      "path": "/kitchen/lines",
+      "title": "Items to make",
+      "roles": "KITCHEN",
+      "kind": "list",
+      "entity": "OrderLine",
+      "about": "Order lines across open orders with item and quantity, to batch-prepare"
+    },
+    {
+      "id": "kitchen-menu",
+      "surface": "kitchen",
+      "path": "/kitchen/menu",
+      "title": "Menu availability",
+      "roles": "KITCHEN",
+      "kind": "list",
+      "entity": "MenuItem",
+      "about": "Read-only menu with availability so the kitchen knows what is on offer"
+    },
+    {
+      "id": "kitchen-inbox",
+      "surface": "kitchen",
+      "path": "/kitchen/notifications",
+      "title": "Notifications",
+      "roles": "KITCHEN",
+      "kind": "inbox",
+      "about": "Alerts for each new paid order"
+    },
+    {
+      "id": "driver-dashboard",
+      "surface": "driver",
+      "path": "/driver",
+      "title": "Driver today",
+      "roles": "DRIVER",
+      "kind": "dashboard",
+      "about": "Ready orders waiting, my current run, deliveries completed today and failed deliveries"
+    },
+    {
+      "id": "driver-runs",
+      "surface": "driver",
+      "path": "/driver/runs",
+      "title": "Deliveries",
+      "roles": "DRIVER",
+      "kind": "list",
+      "entity": "Order",
+      "about": "Ready delivery orders to claim and my out-for-delivery orders, with addresses and phone numbers"
+    },
+    {
+      "id": "driver-run",
+      "surface": "driver",
+      "path": "/driver/runs/[id]",
+      "title": "Delivery",
+      "roles": "DRIVER",
+      "kind": "record",
+      "entity": "Order",
+      "about": "Address, customer phone, lines and actions to claim, mark delivered or mark failed with a note"
+    },
+    {
+      "id": "driver-history",
+      "surface": "driver",
+      "path": "/driver/history",
+      "title": "Past deliveries",
+      "roles": "DRIVER",
+      "kind": "list",
+      "entity": "Order",
+      "about": "Orders I delivered or that failed, newest first"
+    },
+    {
+      "id": "driver-inbox",
+      "surface": "driver",
+      "path": "/driver/notifications",
+      "title": "Notifications",
+      "roles": "DRIVER",
+      "kind": "inbox",
+      "about": "Alerts when a delivery order becomes ready"
+    },
+    {
+      "id": "owner-dashboard",
+      "surface": "admin",
+      "path": "/admin",
+      "title": "Today",
+      "roles": "OWNER|ADMIN",
+      "kind": "dashboard",
+      "about": "Live orders by state, sales today, late orders, failed deliveries awaiting decision, sales by hour chart"
+    },
+    {
+      "id": "admin-orders",
+      "surface": "admin",
+      "path": "/admin/orders",
+      "title": "Orders",
+      "roles": "OWNER|ADMIN",
+      "kind": "list",
+      "entity": "Order",
+      "about": "Every order newest first; filter by state, fulfilment and payment; search by number, name or phone"
+    },
+    {
+      "id": "admin-order",
+      "surface": "admin",
+      "path": "/admin/orders/[id]",
+      "title": "Order",
+      "roles": "OWNER|ADMIN",
+      "kind": "record",
+      "entity": "Order",
+      "about": "Full order with lines, customer, driver, payment, timeline and actions: cancel, close failed delivery, set refund due, mark refunded"
+    },
+    {
+      "id": "admin-refunds",
+      "surface": "admin",
+      "path": "/admin/refunds",
+      "title": "Refunds",
+      "roles": "OWNER|ADMIN",
+      "kind": "list",
+      "entity": "Order",
+      "about": "Orders with payment Refund due or Refunded, and failed deliveries awaiting an owner decision"
+    },
+    {
+      "id": "admin-order-lines",
+      "surface": "admin",
+      "path": "/admin/order-lines",
+      "title": "Order lines",
+      "roles": "OWNER|ADMIN",
+      "kind": "list",
+      "entity": "OrderLine",
+      "about": "All order lines with item, quantity, unit price"
+    },
+    {
+      "id": "admin-order-line",
+      "surface": "admin",
+      "path": "/admin/order-lines/[id]",
+      "title": "Order line",
+      "roles": "OWNER|ADMIN",
+      "kind": "record",
+      "entity": "OrderLine",
+      "about": "One line with its order, item, quantity and the unit price captured at ordering"
+    },
+    {
+      "id": "admin-menu",
+      "surface": "admin",
+      "path": "/admin/menu",
+      "title": "Menu manager",
+      "roles": "OWNER|ADMIN",
+      "kind": "list",
+      "entity": "MenuItem",
+      "about": "All items by category with price and availability; search, filter, quickly toggle availability"
+    },
+    {
+      "id": "admin-menu-new",
+      "surface": "admin",
+      "path": "/admin/menu/new",
+      "title": "New menu item",
+      "roles": "OWNER|ADMIN",
+      "kind": "form",
+      "entity": "MenuItem",
+      "about": "Create an item with name, description, category, price, photo and availability"
+    },
+    {
+      "id": "admin-menu-item",
+      "surface": "admin",
+      "path": "/admin/menu/[id]",
+      "title": "Menu item",
+      "roles": "OWNER|ADMIN",
+      "kind": "record",
+      "entity": "MenuItem",
+      "about": "One item with price, photo, availability and the orders it appears in"
+    },
+    {
+      "id": "admin-menu-edit",
+      "surface": "admin",
+      "path": "/admin/menu/[id]/edit",
+      "title": "Edit",
+      "roles": "OWNER|ADMIN",
+      "kind": "form",
+      "entity": "MenuItem",
+      "about": "Edit name, description, category, price, photo and availability"
+    },
+    {
+      "id": "admin-customers",
+      "surface": "admin",
+      "path": "/admin/customers",
+      "title": "Customers",
+      "roles": "OWNER|ADMIN",
+      "kind": "list",
+      "entity": "Customer",
+      "about": "Customers with contact details; search by name, email or phone"
+    },
+    {
+      "id": "admin-customer",
+      "surface": "admin",
+      "path": "/admin/customers/[id]",
+      "title": "Customer",
+      "roles": "OWNER|ADMIN",
+      "kind": "record",
+      "entity": "Customer",
+      "about": "One customer with contact details, default address and order history"
+    },
+    {
+      "id": "admin-activity",
+      "surface": "admin",
+      "path": "/admin/activity",
+      "title": "Order activity",
+      "roles": "OWNER|ADMIN",
+      "kind": "list",
+      "entity": "OrderEvent",
+      "about": "Audit trail of state changes, payments, driver claims and notes across orders"
+    },
+    {
+      "id": "admin-reports",
+      "surface": "admin",
+      "path": "/admin/reports",
+      "title": "Weekly summary",
+      "roles": "OWNER|ADMIN",
+      "kind": "dashboard",
+      "about": "Sales total, delivery vs collection split, best-selling pizzas and failed deliveries for the week"
+    },
+    {
+      "id": "admin-inbox",
+      "surface": "admin",
+      "path": "/admin/notifications",
+      "title": "Notifications",
+      "roles": "OWNER|ADMIN",
+      "kind": "inbox",
+      "about": "Alerts for failed deliveries and cancellations"
+    },
+    {
+      "id": "admin-settings",
+      "surface": "admin",
+      "path": "/admin/settings",
+      "title": "Settings",
+      "roles": "OWNER|ADMIN",
+      "kind": "settings",
+      "about": "Trading hours, delivery minimum and the owner's own profile"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "account": {
+      "layout": "account",
+      "access": "CUSTOMER",
+      "basePath": "/account",
+      "home": "account-dashboard",
+      "menu": "account"
+    },
+    "kitchen": {
+      "layout": "console",
+      "access": "KITCHEN",
+      "basePath": "/kitchen",
+      "home": "kitchen-dashboard",
+      "menu": "kitchen"
+    },
+    "driver": {
+      "layout": "console",
+      "access": "DRIVER",
+      "basePath": "/driver",
+      "home": "driver-dashboard",
+      "menu": "driver"
+    },
+    "admin": {
+      "layout": "console",
+      "access": "OWNER|ADMIN",
+      "basePath": "/admin",
+      "home": "owner-dashboard",
+      "menu": "admin"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Menu",
+        "page": "menu"
+      },
+      {
+        "label": "Delivery & collection",
+        "page": "delivery-info"
+      },
+      {
+        "label": "Our story",
+        "page": "about"
+      },
+      {
+        "label": "Tonight",
+        "page": "tonight"
+      }
+    ],
+    "search": {
+      "page": "menu",
+      "param": "q",
+      "placeholder": "Search the menu"
+    },
+    "cart": {
+      "page": "basket"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "LogIn"
+        },
+        {
+          "label": "Create account",
+          "page": "register",
+          "icon": "UserPlus"
+        }
+      ],
+      "byRole": {
+        "CUSTOMER": [
+          {
+            "label": "My orders",
+            "page": "my-orders",
+            "icon": "Package"
+          },
+          {
+            "label": "Profile",
+            "page": "my-profile",
+            "icon": "UserRound"
+          },
+          {
+            "label": "Notifications",
+            "page": "customer-inbox",
+            "icon": "Bell"
+          }
+        ],
+        "OWNER": [
+          {
+            "label": "Today",
+            "page": "owner-dashboard",
+            "icon": "LayoutDashboard"
+          },
+          {
+            "label": "Menu manager",
+            "page": "admin-menu",
+            "icon": "UtensilsCrossed"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Today",
+            "page": "owner-dashboard",
+            "icon": "LayoutDashboard"
+          },
+          {
+            "label": "Orders",
+            "page": "admin-orders",
+            "icon": "ShoppingBag"
+          }
+        ],
+        "KITCHEN": [
+          {
+            "label": "Kitchen board",
+            "page": "kitchen-board",
+            "icon": "ChefHat"
+          },
+          {
+            "label": "Kitchen today",
+            "page": "kitchen-dashboard",
+            "icon": "LayoutDashboard"
+          }
+        ],
+        "DRIVER": [
+          {
+            "label": "Deliveries",
+            "page": "driver-runs",
+            "icon": "Bike"
+          },
+          {
+            "label": "Driver today",
+            "page": "driver-dashboard",
+            "icon": "LayoutDashboard"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© SliceHouse",
+    "about": "Wood-fired pizza, delivered hot or ready to collect.",
+    "columns": [
+      {
+        "title": "Order",
+        "links": [
+          {
+            "label": "Menu",
+            "page": "menu"
+          },
+          {
+            "label": "Basket",
+            "page": "basket"
+          },
+          {
+            "label": "Delivery & collection",
+            "page": "delivery-info"
+          }
+        ]
+      },
+      {
+        "title": "SliceHouse",
+        "links": [
+          {
+            "label": "Our story",
+            "page": "about"
+          },
+          {
+            "label": "Tonight",
+            "page": "tonight"
+          },
+          {
+            "label": "Sign in",
+            "page": "login"
+          }
+        ]
+      }
+    ],
+    "trust": [
+      {
+        "icon": "Clock",
+        "title": "Open 5pm–11pm",
+        "text": "Online orders taken every evening"
+      },
+      {
+        "icon": "Bike",
+        "title": "Delivery or collection",
+        "text": "Delivery from $15"
+      }
+    ]
+  },
+  "menus": {
+    "account": [
+      {
+        "label": "My SliceHouse",
+        "items": [
+          {
+            "label": "Overview",
+            "page": "account-dashboard",
+            "icon": "LayoutDashboard"
+          },
+          {
+            "label": "My orders",
+            "page": "my-orders",
+            "icon": "Package"
+          },
+          {
+            "label": "Order now",
+            "page": "menu",
+            "icon": "Pizza"
+          },
+          {
+            "label": "Profile",
+            "page": "my-profile",
+            "icon": "UserRound"
+          },
+          {
+            "label": "Notifications",
+            "page": "customer-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "kitchen": [
+      {
+        "label": "Kitchen",
+        "items": [
+          {
+            "label": "Today",
+            "page": "kitchen-dashboard",
+            "icon": "LayoutDashboard"
+          },
+          {
+            "label": "Board",
+            "page": "kitchen-board",
+            "icon": "Columns3",
+            "badge": {
+              "entity": "Order",
+              "states": [
+                "PLACED"
+              ]
+            }
+          },
+          {
+            "label": "All orders",
+            "page": "kitchen-orders",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Items to make",
+            "page": "kitchen-lines",
+            "icon": "Pizza"
+          },
+          {
+            "label": "Menu",
+            "page": "kitchen-menu",
+            "icon": "UtensilsCrossed"
+          },
+          {
+            "label": "Notifications",
+            "page": "kitchen-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "driver": [
+      {
+        "label": "Deliveries",
+        "items": [
+          {
+            "label": "Today",
+            "page": "driver-dashboard",
+            "icon": "LayoutDashboard"
+          },
+          {
+            "label": "Deliveries",
+            "page": "driver-runs",
+            "icon": "Bike",
+            "badge": {
+              "entity": "Order",
+              "states": [
+                "READY"
+              ]
+            }
+          },
+          {
+            "label": "Past deliveries",
+            "page": "driver-history",
+            "icon": "History"
+          },
+          {
+            "label": "Notifications",
+            "page": "driver-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "admin": [
+      {
+        "label": "Overview",
+        "items": [
+          {
+            "label": "Today",
+            "page": "owner-dashboard",
+            "icon": "LayoutDashboard"
+          },
+          {
+            "label": "Weekly summary",
+            "page": "admin-reports",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "Notifications",
+            "page": "admin-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Orders",
+        "items": [
+          {
+            "label": "Orders",
+            "page": "admin-orders",
+            "icon": "ShoppingBag",
+            "badge": {
+              "entity": "Order",
+              "states": [
+                "PLACED"
+              ]
+            }
+          },
+          {
+            "label": "Refunds",
+            "page": "admin-refunds",
+            "icon": "Undo2",
+            "badge": {
+              "entity": "Order",
+              "states": [
+                "DELIVERY_FAILED"
+              ]
+            }
+          },
+          {
+            "label": "Order lines",
+            "page": "admin-order-lines",
+            "icon": "ListOrdered"
+          },
+          {
+            "label": "Activity",
+            "page": "admin-activity",
+            "icon": "History"
+          }
+        ]
+      },
+      {
+        "label": "Restaurant",
+        "items": [
+          {
+            "label": "Menu manager",
+            "page": "admin-menu",
+            "icon": "UtensilsCrossed"
+          },
+          {
+            "label": "Customers",
+            "page": "admin-customers",
+            "icon": "Users"
+          },
+          {
+            "label": "Settings",
+            "page": "admin-settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "MenuItem": {
+        "name": "Menu item",
+        "plural": "Menu items",
+        "icon": "Pizza"
+      },
+      "Order": {
+        "name": "Order",
+        "plural": "Orders",
+        "icon": "ShoppingBag"
+      },
+      "OrderLine": {
+        "name": "Order line",
+        "plural": "Order lines",
+        "icon": "ListOrdered"
+      },
+      "OrderEvent": {
+        "name": "Activity",
+        "plural": "Activity",
+        "icon": "History"
+      },
+      "Customer": {
+        "name": "Customer",
+        "plural": "Customers",
+        "icon": "UserRound"
+      }
+    },
+    "states": {
+      "orderFlow": {
+        "PLACED": {
+          "text": "Placed",
+          "tone": "info",
+          "customerText": "Order received",
+          "icon": "ReceiptText"
+        },
+        "ACCEPTED": {
+          "text": "Accepted",
+          "tone": "primary",
+          "customerText": "Accepted by the kitchen",
+          "icon": "Check"
+        },
+        "PREPARING": {
+          "text": "Preparing",
+          "tone": "warning",
+          "customerText": "Being prepared",
+          "icon": "ChefHat"
+        },
+        "READY": {
+          "text": "Ready",
+          "tone": "success",
+          "customerText": "Ready",
+          "icon": "BellRing"
+        },
+        "OUT_FOR_DELIVERY": {
+          "text": "Out for delivery",
+          "tone": "primary",
+          "customerText": "On its way",
+          "icon": "Bike"
+        },
+        "DELIVERED": {
+          "text": "Delivered",
+          "tone": "success",
+          "icon": "PackageCheck"
+        },
+        "COLLECTED": {
+          "text": "Collected",
+          "tone": "success",
+          "icon": "ShoppingBag"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "Ban"
+        },
+        "DELIVERY_FAILED": {
+          "text": "Delivery failed",
+          "tone": "danger",
+          "customerText": "Delivery problem",
+          "icon": "TriangleAlert"
+        }
+      }
+    },
+    "enums": {
+      "MenuItem.category": {
+        "PIZZA": {
+          "text": "Pizza",
+          "icon": "Pizza"
+        },
+        "SIDES": {
+          "text": "Sides",
+          "icon": "Salad"
+        },
+        "DESSERTS": {
+          "text": "Desserts",
+          "icon": "IceCreamCone"
+        },
+        "DRINKS": {
+          "text": "Drinks",
+          "icon": "CupSoda"
+        }
+      },
+      "Order.fulfilment": {
+        "DELIVERY": {
+          "text": "Delivery",
+          "icon": "Bike"
+        },
+        "COLLECTION": {
+          "text": "Collection",
+          "icon": "Store"
+        }
+      },
+      "Order.paymentStatus": {
+        "PAID": {
+          "text": "Paid",
+          "tone": "success"
+        },
+        "REFUND_DUE": {
+          "text": "Refund due",
+          "tone": "warning"
+        },
+        "REFUNDED": {
+          "text": "Refunded",
+          "tone": "muted"
+        }
+      }
+    },
+    "fields": {
+      "Order.requestedTime": "Requested time",
+      "Order.notes": "Notes for kitchen",
+      "Order.assignedDriver": "Driver",
+      "MenuItem.price": "Price",
+      "Order.total": "Total"
+    },
+    "formats": {
+      "MenuItem.photo": {
+        "image": {
+          "size": "sm",
+          "shape": "square"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "register",
+    "landing": {
+      "CUSTOMER": "menu",
+      "OWNER": "owner-dashboard",
+      "ADMIN": "owner-dashboard",
+      "KITCHEN": "kitchen-board",
+      "DRIVER": "driver-runs",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Customer": {
+      "api": {
+        "list": "OWNER|ADMIN",
+        "detail": "OWNER|ADMIN|CUSTOMER",
+        "update": "OWNER|ADMIN|CUSTOMER"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "fullName",
+          "phone",
+          "defaultAddress"
+        ],
+        "search": [
+          "fullName",
+          "email",
+          "phone"
+        ]
+      },
+      "detail": {
+        "include": {
+          "orders": [
+            "orderNumber",
+            "fulfilment",
+            "total",
+            "placedAt"
+          ]
+        }
+      }
+    },
+    "MenuItem": {
+      "api": {
+        "list": "OWNER|ADMIN|KITCHEN|DRIVER|CUSTOMER",
+        "detail": "OWNER|ADMIN|KITCHEN|DRIVER|CUSTOMER",
+        "create": "OWNER|ADMIN",
+        "update": "OWNER|ADMIN",
+        "delete": "OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "name",
+          "category",
+          "price",
+          "available"
+        ],
+        "form": [
+          "name",
+          "description",
+          "category",
+          "price",
+          "photo",
+          "available"
+        ],
+        "search": [
+          "name",
+          "description"
+        ],
+        "public": [
+          "name",
+          "description",
+          "category",
+          "price",
+          "photo",
+          "available"
+        ]
+      }
+    },
+    "Order": {
+      "api": {
+        "list": "CUSTOMER|OWNER|ADMIN|KITCHEN|DRIVER",
+        "detail": "CUSTOMER|OWNER|ADMIN|KITCHEN|DRIVER",
+        "create": "CUSTOMER|OWNER"
+      },
+      "ui": {
+        "list": [
+          "orderNumber",
+          "customerName",
+          "fulfilment",
+          "total",
+          "paymentStatus",
+          "placedAt"
+        ],
+        "form": [
+          "customer",
+          "customerName",
+          "phone",
+          "fulfilment",
+          "deliveryAddress",
+          "requestedTime",
+          "notes"
+        ],
+        "search": [
+          "orderNumber",
+          "customerName",
+          "phone"
+        ],
+        "dateField": "placedAt"
+      },
+      "detail": {
+        "include": {
+          "lines": [
+            "menuItem",
+            "quantity",
+            "unitPrice"
+          ],
+          "events": [
+            "kind",
+            "fromState",
+            "toState",
+            "note",
+            "occurredAt"
+          ]
+        }
+      }
+    },
+    "OrderLine": {
+      "api": {
+        "list": "OWNER|ADMIN|KITCHEN",
+        "detail": "OWNER|ADMIN|KITCHEN",
+        "create": "CUSTOMER|OWNER"
+      },
+      "ui": {
+        "list": [
+          "order",
+          "menuItem",
+          "quantity",
+          "unitPrice"
+        ],
+        "form": [
+          "order",
+          "menuItem",
+          "quantity"
+        ]
+      }
+    },
+    "OrderEvent": {
+      "api": {
+        "list": "OWNER|ADMIN|KITCHEN|DRIVER",
+        "detail": "OWNER|ADMIN|KITCHEN|DRIVER"
+      },
+      "ui": {
+        "list": [
+          "order",
+          "kind",
+          "fromState",
+          "toState",
+          "note",
+          "occurredAt"
+        ],
+        "dateField": "occurredAt"
+      }
+    }
+  }
+}

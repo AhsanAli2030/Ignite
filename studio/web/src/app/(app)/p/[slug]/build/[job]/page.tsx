@@ -11,7 +11,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
-import { BuildStage } from '@/components/studio/build/build-stage';
+import { BuildStage, type PageDrafts } from '@/components/studio/build/build-stage';
 import { foldBuild } from '@/components/studio/build/build-state';
 import { describe } from '@/components/studio/build/describe';
 import { GateList } from '@/components/studio/build/gates';
@@ -19,6 +19,8 @@ import { PhaseTimeline } from '@/components/studio/build/phase-timeline';
 import { EmptyNote, Eyebrow, Ghost, StatusMark, duration, money } from '@/components/studio/primitives';
 import { keys, subscribeJob, useJob, useJobAction, useProject } from '@/lib/studio/api';
 import { useAuthStore } from '@/lib/stores';
+
+const NO_DRAFTS: PageDrafts = {};
 
 /** Re-renders every second while `on`, so elapsed time ticks. */
 function useTick(on: boolean) {
@@ -41,6 +43,9 @@ export default function JobPage({ params }: { params: Promise<{ slug: string; jo
   // without resetting state inside the effect.
   const [stream, setStream] = useState<{ jobId: string; events: StoredJobEvent[] }>({ jobId, events: [] });
   const events = useMemo(() => (stream.jobId === jobId ? stream.events : []), [stream, jobId]);
+  // what each page writer is writing right now (live-only), by page
+  const [live, setLive] = useState<{ jobId: string; drafts: PageDrafts }>({ jobId, drafts: {} });
+  const drafts = live.jobId === jobId ? live.drafts : NO_DRAFTS;
 
   useEffect(() => {
     return subscribeJob(jobId, (e) => {
@@ -53,6 +58,9 @@ export default function JobPage({ params }: { params: Promise<{ slug: string; jo
         qc.invalidateQueries({ queryKey: keys.project(slug) });
         qc.invalidateQueries({ queryKey: keys.jobs(slug) });
       }
+    }, (e) => {
+      if (e.type !== 'build.draft') return;
+      setLive((cur) => ({ jobId, drafts: { ...(cur.jobId === jobId ? cur.drafts : {}), [e.page]: { sketch: e.sketch, writer: e.writer } } }));
     });
   }, [jobId, slug, qc]);
 
@@ -156,7 +164,7 @@ export default function JobPage({ params }: { params: Promise<{ slug: string; jo
           <p className="max-w-2xl text-[1rem] leading-relaxed text-muted-foreground">This prototype replays what a build looks like; no app was generated.</p>
         </section>
       ) : (
-        <BuildStage s={build} job={job} project={project} slug={slug} admin={admin} behind={behind} onRetry={retry} retrying={action.isPending} cancel={cancelDialog} />
+        <BuildStage s={build} job={job} project={project} slug={slug} admin={admin} behind={behind} onRetry={retry} retrying={action.isPending} cancel={cancelDialog} drafts={drafts} />
       )}
     </div>
   );

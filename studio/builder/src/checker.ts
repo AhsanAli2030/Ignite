@@ -1,0 +1,115 @@
+/**
+ * The generator's own check, in-process, on an app still being written: a scratch spec (the manifest and the
+ * workflow files, no seed, so stale demo data can't fail it) assembled from what is accepted so far, with a
+ * stub for every page not written yet, run through modctl's planApp in about 20 ms. Each error goes back to
+ * the piece it is about: a page, a view fragment, an area's chrome, a named style, the 404 page, an entity's
+ * keys or the plan's shell. Errors in the seed, the workflows or generated files are left unattributed.
+ *
+ * One zod error anywhere stops every other check (tools/modctl/src/app/model.ts), so pieces are screened
+ * with zod one by one before they are assembled; a run that produced no model is not a clean one (`ran`).
+ */
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { ScreenPage } from 'studio-shared';
+
+type Diagnostic = { where: string; message: string };
+type PlanApp = (app: string, opts: { specDir?: string }) => { model?: unknown; diagnostics: { errors: Diagnostic[]; warnings: Diagnostic[] } };
+// loaded by path: the whole generator stays out of this package's typecheck (modctl has no tsconfig of its own)
+const PIPELINE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'tools', 'modctl', 'src', 'app', 'pipeline.ts');
+const { planApp } = (await import(PIPELINE)) as { planApp: PlanApp };
+
+export type Owner =
+  | { kind: 'page'; id: string }
+  | { kind: 'view'; name: string }
+  | { kind: 'chrome'; surface: string }
+  | { kind: 'style'; name: string }
+  | { kind: 'notFound' }
+  | { kind: 'entity'; model: string; key: string }
+  | { kind: 'shell'; key: string }
+  | { kind: 'other' };
+export type Problem = { where: string; message: string; owner: Owner };
+/** `ran`: the generator built its model (any zod error, or a crash, stops it before the real checks). */
+export type Verdict = { ran: boolean; errors: Problem[]; warnings: Problem[] };
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- manifest JSON
+export type Manifest = any;
+
+/** The text of a page that isn't written yet; Assemble refuses a manifest that still has one. */
+export const STUB = 'This page is being written.';
+
+/**
+ * A page not written yet, as the generator accepts it: links, menus and landings that point at it resolve.
+ * Plain words only — a title template (`Order {$page.o.number}`) would need the page's `load`.
+ */
+export function stubPage(p: Pick<ScreenPage, 'id' | 'surface' | 'path' | 'title' | 'roles'>) {
+  const title = p.title.replace(/\{[^}]*\}/g, '').replace(/\s+/g, ' ').trim() || p.id;
+  return { id: p.id, surface: p.surface, path: p.path, title, ...(p.roles ? { roles: p.roles } : {}), view: [{ el: 'p', text: STUB }] };
+}
+
+/** The piece an error is about, from its pointer (pages by index for zod errors, by id for the generator's). */
+export function ownerOf(m: Manifest, where: string, message: string): Owner {
+  const hash = where.indexOf('#');
+  if (hash < 0 || !where.slice(0, hash).endsWith('.manifest.json')) return { kind: 'other' };
+  const [top, key, sub, next] = where.slice(hash + 1).replace(/^\//, '').split('/');
+  const byIndex = (list: unknown[] | undefined, at: string | undefined, field: string) =>
+    at === undefined ? undefined : /^\d+$/.test(at) ? (list?.[Number(at)] as Record<string, string> | undefined)?.[field] : at;
+  if (top === 'backend') {
+    const model = key === 'entities' ? byIndex(m?.backend?.entities, sub, 'model') : undefined;
+    return model ? { kind: 'entity', model, key: next ?? '' } : { kind: 'other' };
+  }
+  if (top !== 'frontend') return { kind: 'other' };
+  switch (key) {
+    case 'pages': {
+      const id = sub === undefined ? /duplicate page id "([^"]+)"/.exec(message)?.[1] : byIndex(m?.frontend?.pages, sub, 'id');
+      return id ? { kind: 'page', id } : { kind: 'shell', key: 'pages' };
+    }
+    case 'views':
+      return sub ? { kind: 'view', name: sub } : { kind: 'other' };
+    case 'surfaces':
+      return sub && next === 'chrome' ? { kind: 'chrome', surface: sub } : { kind: 'shell', key: 'surfaces' };
+    case 'design':
+      // the look's colours, fonts and presets were approved with the spec: only what a build adds is owned
+      return sub === 'styles' && next ? { kind: 'style', name: next } : sub === 'page' ? { kind: 'style', name: 'page' } : { kind: 'other' };
+    case 'notFound':
+      return { kind: 'notFound' };
+    default:
+      return { kind: 'shell', key: key ?? '' };
+  }
+}
+
+export class Checker {
+  readonly dir: string;
+
+  /** A scratch spec under `scratch`, with the app's workflow files copied once. */
+  constructor(root: string, private readonly slug: string, scratch: string) {
+    this.dir = path.join(scratch, 'check', slug);
+    rmSync(this.dir, { recursive: true, force: true });
+    mkdirSync(path.join(this.dir, 'workflows'), { recursive: true });
+    const wf = path.join(root, 'specs', slug, 'workflows');
+    if (existsSync(wf)) for (const f of readdirSync(wf).filter((n) => n.endsWith('.json'))) writeFileSync(path.join(this.dir, 'workflows', f), readFileSync(path.join(wf, f)));
+  }
+
+  /** Replaces the workflow files (the Spec stage holds them in memory while its agents work). */
+  workflows(files: Record<string, unknown>) {
+    const dir = path.join(this.dir, 'workflows');
+    rmSync(dir, { recursive: true, force: true });
+    mkdirSync(dir, { recursive: true });
+    for (const [name, w] of Object.entries(files)) writeFileSync(path.join(dir, name), JSON.stringify(w));
+  }
+
+  check(manifest: Manifest): Verdict {
+    writeFileSync(path.join(this.dir, `${this.slug}.manifest.json`), JSON.stringify(manifest));
+    let plan: ReturnType<typeof planApp>;
+    try {
+      plan = planApp(this.slug, { specDir: this.dir });
+    } catch (e) {
+      return { ran: false, errors: [{ where: '', message: `the generator stopped: ${(e as Error).message.slice(0, 200)}`, owner: { kind: 'other' } }], warnings: [] };
+    }
+    const route = (i: Diagnostic): Problem => ({ where: i.where, message: i.message, owner: ownerOf(manifest, i.where, i.message) });
+    return { ran: 'model' in plan, errors: plan.diagnostics.errors.map(route), warnings: plan.diagnostics.warnings.map(route) };
+  }
+}
+
+/** "booknook.manifest.json#/frontend/pages/shop/view/1" → "pages/shop/view/1": a place in the manifest, for prompts. */
+export const pointer = (where: string) => where.slice(where.indexOf('#') + 1).replace(/^\/(frontend|backend)\//, '');

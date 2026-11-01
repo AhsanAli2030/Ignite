@@ -698,7 +698,7 @@ sections produce two different websites from the same blocks.
 
 | Key | Values | Effect |
 |---|---|---|
-| `colors` | `background`, `foreground`, `primary` required; the rest optional | The palette. It replaces the theme preset. `accent` colours eyebrows, stars, focus rings and the first chart series. `dark` is the dark-mode palette; without it, dark mode uses the default dark colours (a warning). |
+| `colors` | `background`, `foreground`, `primary` required; the rest optional | The palette. It replaces the theme preset. `accent` colours eyebrows, stars, focus rings and the first chart series. `dark` is the dark-mode palette; without it, dark mode uses the default dark colours (a warning). **In a view's classes, a named style or an element preset, `accent` is this colour**: `bg-accent`, `text-accent/80` and `hover:border-accent` compile to it (`var(--ds-accent)`). The kit's own components use their `accent` as a quiet hover surface; for that surface in your classes, write `muted`. |
 | `typography.heading` / `body` | a font from §4 | Headlines (hero, section and page titles, the wordmark) and body text, each loaded with `next/font`. `body` overrides `theme.font`. |
 | `typography.headingWeight` | `300`–`700` | Headline weight. |
 | `typography.headingTracking` / `headingCase` | `tight`, `normal`, `wide` / `normal`, `upper` | Headline letter-spacing and case. |

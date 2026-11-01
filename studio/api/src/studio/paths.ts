@@ -20,6 +20,8 @@ export const SPECS = path.join(REPO, 'specs');
 export const GEN = path.join(REPO, 'gen-projects');
 export const BUILDER_DIR = path.join(REPO, 'studio', 'builder');
 export const BUILDER_ENTRY = path.join(BUILDER_DIR, 'src', 'builder.ts');
+/** A build of an approved spec with its look: the page writers, the checker and the fixers. */
+export const PAGES_ENTRY = path.join(BUILDER_DIR, 'src', 'pages-run.ts');
 export const INTERVIEWER_ENTRY = path.join(BUILDER_DIR, 'src', 'interviewer.ts');
 export const SNAP_ENTRY = path.join(BUILDER_DIR, 'src', 'snap.ts');
 export const SPEC_ENTRY = path.join(BUILDER_DIR, 'src', 'spec-run.ts');

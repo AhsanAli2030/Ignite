@@ -110,6 +110,24 @@ const PAGE_SHELL = {
   narrow: 'mx-auto w-full max-w-3xl px-4 py-10 sm:px-6',
 };
 
+/**
+ * `accent` in an app's own classes is its brand accent (design.colors.accent). The kit's `accent` utility is
+ * its hover surface — the same colour as `muted` — so `bg-accent`, `text-accent/80` or `hover:border-accent` in a
+ * view, a named style or an element preset compile to the brand accent, `--ds-accent`, instead of turning pale.
+ */
+const ACCENT_TOKEN = /^((?:[a-z0-9-]+:)*)(bg|text|border|ring|outline|fill|stroke|from|via|to|decoration|divide|caret|placeholder|shadow)-accent(\/\d+)?$/;
+const ACCENT_COLOR = new Set(['bg', 'fill', 'stroke', 'from', 'via', 'to']); // utilities whose value is only ever a colour
+function brandAccent(classes: string): string {
+  if (!classes.includes('accent')) return classes;
+  return classes
+    .split(/(\s+)/)
+    .map((tok) => {
+      const m = ACCENT_TOKEN.exec(tok);
+      return m ? `${m[1]}${m[2]}-[${ACCENT_COLOR.has(m[2]) ? '' : 'color:'}var(--ds-accent)]${m[3] ?? ''}` : tok;
+    })
+    .join('');
+}
+
 /** Path roots a view may not rebind (each `as`, fragment params). */
 const RESERVED_ROOTS = ['page', 'params', 'query', 'user', 'form', 'wizard', 'auth', 'now', 'result'];
 const PHRASING = new Set(['span', 'strong', 'em', 'small', 's', 'time', 'code', 'br', 'label']);
@@ -193,6 +211,7 @@ class Compiler {
    * may use other styles. Tailwind's own `@container` and `@sm:` style variants are left alone.
    */
   styleClass(value: string, where: string, stack: string[] = []): string {
+    value = brandAccent(value);
     if (!value.includes('@')) return value;
     const styles = this.model.frontend.design?.styles ?? {};
     // each style's classes, in place; then later classes win where they clash with earlier ones (tailwind-merge)

@@ -29,7 +29,8 @@ function hexLab(hex: unknown): [number, number, number] | null {
 }
 const deltaE = (a: [number, number, number], b: [number, number, number]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
-type Look = { app: string; fonts: string; accent: [number, number, number] | null; canvas: number; corners: string; signIn: string };
+type Look = { app: string; fonts: string; accent: [number, number, number] | null; accentHex: string; canvas: number; corners: string; signIn: string };
+const CANVAS = ['dark', 'mid-tone', 'light'];
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- manifest JSON
 function lookOf(app: string, m: any): Look | null {
@@ -42,6 +43,7 @@ function lookOf(app: string, m: any): Look | null {
     app,
     fonts: `${d.typography?.heading ?? fe.theme?.font ?? ''}/${d.typography?.body ?? fe.theme?.font ?? ''}`,
     accent: hexLab(d.colors?.primary),
+    accentHex: String(d.colors?.primary ?? ''),
     canvas: canvas < 0 ? -1 : canvas < 35 ? 0 : canvas < 80 ? 1 : 2, // dark / mid / light
     corners: String(d.shape?.corners ?? fe.theme?.radius ?? ''),
     signIn: sign?.view ? 'view' : sign?.aside?.style ? `aside:${sign.aside.style}` : 'kit',
@@ -53,22 +55,36 @@ export function lookalikes(root: string, slug: string): string[] {
   return lookalikesOf(root, slug, json(path.join(root, 'specs', slug, `${slug}.manifest.json`)));
 }
 
-/** The same, for a look not yet on disk (the Spec stage's look agent): `m` is a manifest, or just `{ frontend }`. */
+/** Every other app's look, for comparing (`slug` left out). */
+function otherLooks(root: string, slug: string): Look[] {
+  return readdirSync(path.join(root, 'specs'))
+    .filter((app) => app !== slug)
+    .map((app) => lookOf(app, json(path.join(root, 'specs', app, `${app}.manifest.json`))))
+    .filter((l): l is Look => !!l);
+}
+
+/**
+ * The same, for a look not yet on disk (the Spec stage's look agent): `m` is a manifest, or just `{ frontend }`.
+ * `fontsOnly`: the person chose the colours themselves (two apps may both be cream and green), so only the same
+ * font pair counts. Each match says what is shared, with the other app's values, so the next try can move away.
+ */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- manifest JSON
-export function lookalikesOf(root: string, slug: string, m: any): string[] {
+export function lookalikesOf(root: string, slug: string, m: any, opts: { fontsOnly?: boolean } = {}): string[] {
   const own = lookOf(slug, m);
   if (!own) return [];
   const out: string[] = [];
-  for (const app of readdirSync(path.join(root, 'specs'))) {
-    if (app === slug) continue;
-    const other = lookOf(app, json(path.join(root, 'specs', app, `${app}.manifest.json`)));
-    if (!other) continue;
-    if (own.fonts !== '/' && own.fonts === other.fonts) out.push(`${app} (the same fonts: ${own.fonts})`);
-    else if (own.accent && other.accent && deltaE(own.accent, other.accent) < 12 && own.canvas === other.canvas && own.corners === other.corners) {
-      out.push(`${app} (nearly the same accent colour on the same kind of canvas, with the same corners)`);
+  for (const other of otherLooks(root, slug)) {
+    if (own.fonts !== '/' && own.fonts === other.fonts) out.push(`${other.app} (the same fonts: ${own.fonts})`);
+    else if (!opts.fontsOnly && own.accent && other.accent && deltaE(own.accent, other.accent) < 12 && own.canvas === other.canvas && own.corners === other.corners) {
+      out.push(`${other.app} (accent ${other.accentHex} on a ${CANVAS[other.canvas] ?? ''} canvas with ${other.corners} corners: move the accent well away from it, or change the corners)`);
     }
   }
   return out;
+}
+
+/** The looks other apps already have, one line each, so a new look can be distinct on its first try. */
+export function takenLooks(root: string, slug: string): string[] {
+  return otherLooks(root, slug).map((l) => `${l.app}: fonts ${l.fonts} · accent ${l.accentHex || '—'} · ${CANVAS[l.canvas] ?? '?'} canvas · ${l.corners || '?'} corners`);
 }
 
 /** `look`: the look was approved in the Spec stage — its colours and fonts are fixed, so they aren't judged again here. */

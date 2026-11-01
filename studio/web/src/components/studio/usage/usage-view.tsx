@@ -129,6 +129,16 @@ export function UsageBoard({ u }: { u: UsageView }) {
           <p className="mt-2.5 text-[0.9375rem] text-muted-foreground">
             {t.calls} model call{t.calls === 1 ? '' : 's'}{first ? <> since {new Date(first).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' })}</> : null}
           </p>
+          {u.live && (
+            <p className="mt-2 flex items-center gap-2 text-[0.875rem] text-foreground" role="status">
+              <span className="relative flex size-2" aria-hidden>
+                <span className="absolute inset-0 rounded-full bg-primary opacity-60 motion-safe:animate-ping" />
+                <span className="relative size-2 rounded-full bg-primary" />
+              </span>
+              <span className="studio-num">+{usd(u.live.costUsd)}</span>
+              <span className="text-muted-foreground">running now — {u.live.label}; it joins the ledger as each call finishes</span>
+            </p>
+          )}
         </div>
         <p className="max-w-sm text-[0.8125rem] leading-relaxed text-muted-foreground">
           What these calls would cost on the Anthropic API, as Claude’s own tools estimate it. On a Claude plan nothing is billed per token: this is how much of the work each stage took.

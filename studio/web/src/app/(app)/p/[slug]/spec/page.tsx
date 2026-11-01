@@ -2,22 +2,25 @@
 
 /**
  * The Spec stage. Approving the brief starts a Spec job: a schema agent, a workflows agent and a look agent
- * write the data model, the workflows and the app's look in parallel; the generator seeds demo data, checks
- * it all and loads it into the app's database. This page shows that live — the ERD filling in, the workflows
- * appearing, the look, the five lanes — and then lets the person ask for changes or approve the spec, which
+ * write the data model, the workflows and the app's look in parallel, then a screens agent plans every page;
+ * the generator seeds demo data, checks it all and loads it into the app's database. This page shows that live,
+ * following whichever agent is at work — the ERD filling in, each workflow drawn as it is written, the pages
+ * appearing, the look being decided — and then lets the person ask for changes or approve the spec, which
  * starts the Build.
  */
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, use, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, ArrowRight, ArrowUp, Database, Loader2, Palette, RotateCcw, ShieldCheck, Sprout, Table2, Workflow } from 'lucide-react';
+import { AlertTriangle, ArrowRight, ArrowUp, Crosshair, Database, LayoutGrid, Loader2, Palette, RotateCcw, ShieldCheck, Sprout, Table2, Workflow } from 'lucide-react';
 import { toast } from 'sonner';
-import { LOOK_REQUEST, type LaneKey, type StoredJobEvent } from 'studio-shared';
-import { Dots, EmptyNote, Ghost, Kbd, ago, duration } from '@/components/studio/primitives';
+import { LOOK_REQUEST, type DesignTokens, type LaneKey, type LiveEvent, type RawWorkflow, type ScreenPage, type StoredJobEvent } from 'studio-shared';
+import { AgentLanes } from '@/components/studio/agent-lanes';
+import { Dots, EmptyNote, Ghost, Kbd, ago, duration, money } from '@/components/studio/primitives';
 import { ErdLive } from '@/components/studio/spec/erd-live';
 import { SeedView } from '@/components/studio/spec/seed-view';
 import { SpecFiles } from '@/components/studio/spec/spec-files';
+import { ScreensView } from '@/components/studio/spec/screens-view';
 import { SpecLook } from '@/components/studio/spec/spec-look';
 import { WorkflowLive } from '@/components/studio/spec/workflow-live';
 import { keys, subscribeJob, useApproveSpec, useEditSpec, useJobAction, useJobs, useProject, useSpecModel, useTryLook } from '@/lib/studio/api';
@@ -28,6 +31,7 @@ import { cn } from '@/lib/utils';
 const VIEWS = [
   { key: 'schema', label: 'Schema', icon: Table2 },
   { key: 'workflows', label: 'Workflows', icon: Workflow },
+  { key: 'screens', label: 'Screens', icon: LayoutGrid },
   { key: 'look', label: 'Look', icon: Palette },
   { key: 'data', label: 'Demo data', icon: Sprout },
   { key: 'files', label: 'Files', icon: Database },
@@ -38,38 +42,24 @@ const NO_EVENTS: StoredJobEvent[] = [];
 const LANES: { key: LaneKey; label: string; who: string; icon: typeof Table2 }[] = [
   { key: 'schema', label: 'Data model', who: 'Schema agent', icon: Table2 },
   { key: 'workflows', label: 'Workflows', who: 'Workflows agent', icon: Workflow },
+  { key: 'screens', label: 'Screens', who: 'Screens agent', icon: LayoutGrid },
   { key: 'look', label: 'Look', who: 'Look agent', icon: Palette },
   { key: 'seed', label: 'Demo data', who: 'No AI', icon: Sprout },
   { key: 'check', label: 'Checker', who: 'app:check', icon: ShieldCheck },
 ];
 
-/** The five things a Spec job does at once, side by side. */
-function Lanes({ state }: { state: SpecState }) {
-  return (
-    <ol className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5" aria-label="What Studio is doing">
-      {LANES.map(({ key, label, who, icon: Icon }) => {
-        const l = state.lanes[key];
-        const working = l.state === 'working' && state.live;
-        return (
-          <li key={key} className={cn('rounded-lg border px-3.5 py-3 transition-colors duration-500', working ? 'border-primary/40 bg-primary/[0.04]' : l.state === 'failed' ? 'border-danger/40' : 'border-border bg-card')}>
-            <div className="flex items-center gap-2">
-              <span className="relative flex size-1.5">
-                {working && <span className="absolute inset-0 rounded-full bg-primary opacity-60 motion-safe:animate-ping" />}
-                <span className={cn('relative size-1.5 rounded-full', working ? 'bg-primary' : l.state === 'done' ? 'bg-success' : l.state === 'failed' ? 'bg-danger' : 'bg-faint')} />
-              </span>
-              <Icon className="size-3.5 text-muted-foreground" aria-hidden />
-              <span className="text-sm text-foreground">{label}</span>
-              <span className="ml-auto text-[0.6875rem] text-faint">{who}</span>
-            </div>
-            <p className={cn('mt-1.5 truncate text-meta', l.state === 'failed' ? 'text-danger' : 'text-muted-foreground')} title={l.text}>
-              {l.text?.replace(/ · \d+ notes?$/, '') ?? (l.state === 'waiting' ? 'Waiting' : l.state === 'done' ? 'Done' : '…')}
-            </p>
-          </li>
-        );
-      })}
-    </ol>
-  );
+/** The tab of the lane at work now, in the order the agents hand over: data model, workflows, screens, look. */
+const FOLLOW: [LaneKey, View][] = [['schema', 'schema'], ['workflows', 'workflows'], ['screens', 'screens'], ['look', 'look'], ['seed', 'data']];
+const following = (state: SpecState): View | null => FOLLOW.find(([l]) => state.lanes[l].state === 'working')?.[1] ?? null;
+/** The tab of what changed last in this run (none touched: the schema). */
+function lastTouched(state: SpecState): View {
+  const [key] = Object.entries(state.touched).reduce<[string, number]>((a, b) => (b[1] > a[1] ? b : a), ['', 0]);
+  return key === 'look' ? 'look' : key === 'screens' ? 'screens' : key.startsWith('workflow:') ? 'workflows' : 'schema';
 }
+
+/** What each agent is writing right now (live-only events): a workflow, the plan's pages, the look, its reasoning. */
+type Drafts = { workflow: RawWorkflow | null; screens: ScreenPage[] | null; look: DesignTokens | null; thinking: string | null };
+const NO_DRAFTS: Drafts = { workflow: null, screens: null, look: null, thinking: null };
 
 /** Where an issue is, in words: "Booking · totalPrice" or "Order fulfilment", never a JSON pointer. */
 function place(state: SpecState, i: SpecState['issues'][number]): string {
@@ -178,7 +168,9 @@ function SpecStage({ slug }: { slug: string }) {
   const approve = useApproveSpec(slug);
   const action = useJobAction(slug);
   const tryLook = useTryLook(slug);
-  const [view, setView] = useState<View>('schema');
+  // the tab the person picked during this run (none: follow the agent at work)
+  const [pick, setPick] = useState<{ id?: string; view: View | null }>({ view: null });
+  const [drafts, setDrafts] = useState<{ id: string; d: Drafts }>({ id: '', d: NO_DRAFTS });
   const ask = useSearchParams().get('ask');
   const admin = useAuthStore((st) => st.user?.roles?.includes('ADMIN') ?? false);
   // events belong to one job: a new run starts a new list rather than clearing the old one
@@ -200,6 +192,15 @@ function SpecStage({ slug }: { slug: string }) {
       buffer.current = [];
       setStream((prev) => ({ id, events: prev.id === id ? [...prev.events, ...next] : next }));
     };
+    // what the agents are writing right now: kept apart from the stored events, newest wins
+    const onLive = (e: LiveEvent) => setDrafts((prev) => {
+      const d = prev.id === id ? prev.d : NO_DRAFTS;
+      if (e.type === 'spec.thinking') return { id, d: { ...d, thinking: e.text } };
+      if (e.type !== 'spec.draft') return prev;
+      if (e.kind === 'workflow') return { id, d: { ...d, workflow: e.value as RawWorkflow } };
+      if (e.kind === 'screens') return { id, d: { ...d, screens: e.value as ScreenPage[] } };
+      return { id, d: { ...d, look: e.value as DesignTokens } };
+    });
     const stop = subscribeJob(id, (e) => {
       if (seen.has(e.seq)) return;
       seen.add(e.seq);
@@ -210,7 +211,7 @@ function SpecStage({ slug }: { slug: string }) {
         void qc.invalidateQueries({ queryKey: keys.project(slug) });
         void qc.invalidateQueries({ queryKey: keys.jobs(slug) });
       }
-    });
+    }, onLive);
     return () => { stop(); if (frame) cancelAnimationFrame(frame); };
   }, [specId, slug, qc]);
 
@@ -219,6 +220,10 @@ function SpecStage({ slug }: { slug: string }) {
     if (running) return { ...emptySpec(), live: true };
     return model.data ? fromModel(model.data) : null;
   }, [events, running, model.data]);
+  const live = drafts.id === specId ? drafts.d : NO_DRAFTS;
+  const picked = pick.id === specId ? pick.view : null;
+  // the tab follows the agent at work; when none is, it stays on what changed last
+  const view: View = picked ?? (state ? (state.live ? following(state) : null) ?? lastTouched(state) : 'schema');
 
   if (isLoading || (!state && model.isLoading)) {
     return <div className="space-y-4"><div className="grid gap-2.5 xl:grid-cols-4">{[0, 1, 2, 3].map((i) => <Ghost key={i} className="h-16" />)}</div><Ghost className="h-[620px] w-full" /></div>;
@@ -245,13 +250,13 @@ function SpecStage({ slug }: { slug: string }) {
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0 space-y-1">
           <h2 className="studio-display text-[1.5rem] leading-tight">
-            {running ? (specJob?.prompt === LOOK_REQUEST ? 'Designing another look' : specJob?.prompt ? 'Making your change' : 'Designing the data model, workflows and look') : state.error && !passed ? 'The spec needs attention' : 'The data model, workflows and look'}
+            {running ? (specJob?.prompt === LOOK_REQUEST ? 'Designing another look' : specJob?.prompt ? 'Making your change' : 'Designing the data model, workflows, screens and look') : state.error && !passed ? 'The spec needs attention' : 'The data model, workflows, screens and look'}
           </h2>
           <p className="text-meta text-muted-foreground">
             {running
-              ? <>{specJob?.prompt === LOOK_REQUEST ? 'The data model stays as it is; only the look changes.' : 'Three agents work in parallel; the demo data is checked and loaded into the database.'} {specJob?.startedAt && <span className="studio-num">{duration(specJob.startedAt, null)}</span>}</>
+              ? <>{specJob?.prompt === LOOK_REQUEST ? 'The data model stays as it is; only the look changes.' : 'Four agents at work; the demo data is checked and loaded into the database.'} {specJob?.startedAt && <span className="studio-num">{duration(specJob.startedAt, null)}</span>}{state.usage ? <> · <span className="studio-num">{money(state.usage.costUsd)}</span> so far</> : null}</>
               : specJob?.prompt ? <>Last change: “{specJob.prompt.slice(0, 90)}{specJob.prompt.length > 90 ? '…' : ''}” · {ago(specJob.endedAt)}</>
-              : specJob ? <>Written {ago(specJob.endedAt)}{state.usage ? <> · <span className="studio-num">{state.usage.turns}</span> turns</> : null}</>
+              : specJob ? <>Written {ago(specJob.endedAt)}{state.usage ? <> · <span className="studio-num">{state.usage.turns}</span> turns · <span className="studio-num">{money(state.usage.costUsd)}</span></> : null}</>
               : 'Written by an earlier build.'}
           </p>
         </div>
@@ -276,25 +281,34 @@ function SpecStage({ slug }: { slug: string }) {
         </div>
       </div>
 
-      <Lanes state={state} />
+      <AgentLanes
+        lanes={LANES.map((l) => ({ ...l, state: state.lanes[l.key].state, text: state.lanes[l.key].text }))}
+        live={state.live}
+        label="What Studio is doing"
+        className="2xl:grid-cols-6"
+      />
       {state.error && !running && !passed && <p className="rounded-lg border border-danger/30 bg-danger/[0.04] px-4 py-3 text-sm text-foreground">{state.error}</p>}
       <Issues state={state} admin={admin} />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div role="tablist" aria-label="Spec view" className="inline-flex rounded-md border border-border-strong p-0.5">
           {VIEWS.map(({ key, label, icon: Icon }) => (
-            <button key={key} role="tab" type="button" aria-selected={view === key} onClick={() => setView(key)} className={cn('inline-flex h-8 items-center gap-1.5 rounded-[4px] px-3 text-sm transition-colors', view === key ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground')}>
+            <button key={key} role="tab" type="button" aria-selected={view === key} onClick={() => setPick({ id: specId, view: key })} className={cn('inline-flex h-8 items-center gap-1.5 rounded-[4px] px-3 text-sm transition-colors', view === key ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground')}>
               <Icon className="size-3.5" /> {label}
               {key === 'schema' && <span className="studio-num text-[0.6875rem] opacity-70">{tables}</span>}
               {key === 'workflows' && <span className="studio-num text-[0.6875rem] opacity-70">{flows}</span>}
+              {key === 'screens' && !!state.screens && <span className="studio-num text-[0.6875rem] opacity-70">{state.screens.pages.length}</span>}
             </button>
           ))}
         </div>
-        {p?.status === 'SPECCING' && <span className="text-meta text-muted-foreground">Live — tables and workflows appear as the agents commit them</span>}
+        {state.live && (picked
+          ? <button type="button" onClick={() => setPick({ id: specId, view: null })} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-primary/50 bg-primary/10 px-2.5 text-sm text-foreground"><Crosshair className="size-3.5" /> Follow live</button>
+          : <span className="flex items-center gap-2 text-meta text-muted-foreground"><Dots className="text-primary" /> Following the agent at work</span>)}
       </div>
 
       {view === 'schema' && <ErdLive state={state} admin={admin} />}
-      {view === 'workflows' && <WorkflowLive state={state} />}
+      {view === 'workflows' && <WorkflowLive state={state} draft={live.workflow} />}
+      {view === 'screens' && <ScreensView screens={state.screens} draft={live.screens} live={state.live} working={state.live && state.lanes.screens.state === 'working'} />}
       {view === 'look' && (
         <SpecLook
           state={state}
@@ -302,6 +316,9 @@ function SpecStage({ slug }: { slug: string }) {
           busy={running || !state.order.length}
           asking={tryLook.isPending}
           onAnother={() => tryLook.mutate(undefined, { onError: (e) => toast.error(e instanceof Error ? e.message : 'Another look couldn’t start') })}
+          draft={live.look}
+          thinking={live.thinking}
+          onDisk={model.data?.look ?? null}
         />
       )}
       {view === 'data' && <SeedView state={state} sample={running ? undefined : model.data?.seed.sample} />}

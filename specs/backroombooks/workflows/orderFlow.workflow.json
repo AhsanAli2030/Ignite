@@ -1,0 +1,79 @@
+{
+  "kind": "stateMachine",
+  "name": "orderFlow",
+  "label": "Order fulfilment",
+  "subject": "Order",
+  "initial": "PLACED",
+  "states": ["PLACED", "PACKED", "SHIPPED", "DELIVERED", "CANCELLED"],
+  "final": ["DELIVERED", "CANCELLED"],
+  "transitions": [
+    {"action": "pack", "label": "Mark packed", "from": "PLACED", "to": "PACKED", "roles": "BOOKSELLER|MANAGER", "ui": {"successToast": "Marked packed."}},
+    {
+      "action": "ship",
+      "label": "Mark shipped",
+      "from": "PACKED",
+      "to": "SHIPPED",
+      "roles": "BOOKSELLER|MANAGER",
+      "input": {"trackingNumber": {"type": "string", "required": true, "max": 80, "label": "Tracking number"}},
+      "effects": [
+        {"set": {"trackingNumber": "$input.trackingNumber"}},
+        {"notify": {
+          "to": "$row.customer.user",
+          "title": "Your order has shipped",
+          "body": "Tracking number: {$input.trackingNumber}"
+        }}
+      ],
+      "ui": {"successToast": "Marked shipped."}
+    },
+    {"action": "deliver", "label": "Mark delivered", "from": "SHIPPED", "to": "DELIVERED", "roles": "BOOKSELLER|MANAGER", "effects": [{"notify": {"to": "$row.customer.user", "title": "Your order was delivered"}}]},
+    {"action": "customerCancel", "label": "Cancel my order", "from": "PLACED", "to": "CANCELLED", "roles": "CUSTOMER", "effects": [{"use": "restockAndRefund"}], "ui": {"confirm": "Cancel this order?", "danger": true}},
+    {"action": "managerCancel", "label": "Cancel order", "from": ["PLACED", "PACKED", "SHIPPED"], "to": "CANCELLED", "roles": "MANAGER", "pre": {"requireNote": "Why is this order being cancelled?"}, "effects": [{"use": "restockAndRefund"}], "ui": {
+      "confirm": "Cancel and refund this order?",
+      "danger": true,
+      "noteLabel": "Reason"
+    }}
+  ],
+  "procedures": [
+    {
+      "name": "adjustStock",
+      "label": "Adjust stock",
+      "subject": "Book",
+      "roles": "BOOKSELLER|MANAGER",
+      "input": {"quantityChange": {"type": "int", "required": true, "min": -100000, "max": 100000, "label": "Quantity change"}, "reason": {"type": "enumOf", "of": "StockAdjustment.reason", "required": true, "label": "Reason"}, "note": {
+        "type": "text",
+        "max": 1000,
+        "label": "Note"
+      }},
+      "pre": {"where": [{"test": {"$input.quantityChange": {"ne": 0}}, "message": "Enter a non-zero change."}]},
+      "steps": [
+        {"adjust": "Book", "id": "$row.id", "field": "stockOnHand", "by": "$input.quantityChange", "min": 0, "message": "Stock can't go below zero.", "as": "b"},
+        {
+          "create": "StockAdjustment",
+          "data": {"book": "$row.id", "quantityChange": "$input.quantityChange", "reason": "$input.reason", "note": "$input.note", "adjustedBy": "$actor.id", "adjustedAt": "$now"},
+          "as": "adj"
+        },
+        {"if": {"$row.reorderLevel": {"isNull": false}, "$b.after": {"lte": "$row.reorderLevel"}}, "then": [
+          {"notify": {
+            "to": {"roles": ["MANAGER"]},
+            "title": "Low stock: {title}",
+            "body": "Stock is at or below the reorder level."
+          }}
+        ]}
+      ],
+      "returns": {"id": "$adj.id", "message": "Stock adjusted."}
+    }
+  ],
+  "fragments": {"restockAndRefund": [
+    {"set": {"paymentStatus": "REFUNDED"}},
+    {"if": {"$row.trackingNumber": {"isNull": true}}, "then": [
+      {"each": "$row.items", "as": "line", "do": [
+        {"adjust": "Book", "id": "$line.book", "field": "stockOnHand", "by": "$line.quantity", "min": 0}
+      ]}
+    ]},
+    {"notify": {
+      "to": "$row.customer.user",
+      "title": "Your order was cancelled and refunded",
+      "body": "Total refunded: {money:total}"
+    }}
+  ]}
+}

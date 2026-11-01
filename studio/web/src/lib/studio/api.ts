@@ -6,7 +6,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Brief, BriefPatch, Coverage, DesignTokens, InterviewEvent, LintItem, RawEntity, RawRole, RawWorkflow, StoredJobEvent } from 'studio-shared';
+import type { Brief, BriefPatch, Coverage, DesignTokens, InterviewEvent, LintItem, LiveEvent, RawEntity, RawRole, RawWorkflow, ScreensPlan, StoredJobEvent } from 'studio-shared';
 import type { BriefVersion, Container, Job, Message, Project, Settings, SpecNode } from '@/lib/mock/studio/schemas';
 import { renewSession } from '@/lib/services/session';
 
@@ -63,8 +63,14 @@ export const keys = {
 };
 
 export const useProjects = () => useQuery({ queryKey: keys.projects, queryFn: () => call<Project[]>('/projects'), refetchInterval: 5000 });
+/** A project with a job running: its spend moves every few seconds (the header's Usage figure follows it). */
+export const isWorking = (p?: Project) => !!p && (p.status === 'SPECCING' || p.status === 'BUILDING' || !!p.changing);
 export const useProject = (slug: string) =>
-  useQuery({ queryKey: keys.project(slug), queryFn: () => call<Project>(`/projects/${slug}`), refetchInterval: (q) => (q.state.data?.thinking ? 1500 : 4000) });
+  useQuery({
+    queryKey: keys.project(slug),
+    queryFn: () => call<Project>(`/projects/${slug}`),
+    refetchInterval: (q) => (q.state.data?.thinking ? 1500 : isWorking(q.state.data) ? 2000 : 4000),
+  });
 export const useMessages = (slug: string) => useQuery({ queryKey: keys.messages(slug), queryFn: () => call<Message[]>(`/projects/${slug}/messages`) });
 export const useBrief = (slug: string, version?: number) =>
   useQuery({ queryKey: keys.brief(slug, version), queryFn: () => call<BriefView>(`/projects/${slug}/brief${version ? `?version=${version}` : ''}`) });
@@ -83,6 +89,10 @@ export type SpecModelView = {
   look?: DesignTokens | null;
   /** The direction the look was drawn from (specs/<slug>/look.json), when the Spec stage chose it. */
   lookDirection?: string | null;
+  /** The same, facet by facet (the person's own words first, when they described the look). */
+  direction?: { summary: string; fromPerson: boolean; facets: { key: string; text: string }[] } | null;
+  /** Every page and the way around them, as the screens agent planned them (specs/<slug>/screens.json). */
+  screens?: ScreensPlan | null;
   /** The app's pages (`param`: the route needs a record, e.g. /orders/[id]). */
   pages?: { id: string; title: string; path: string; roles: string | null; surface: string | null; param: boolean }[];
   seed: { counts: Record<string, number>; rows: number; users: number; demo: { email: string; password: string; role: string; firstName: string; lastName: string }[]; sample: Record<string, Record<string, unknown>[]> };
@@ -92,6 +102,8 @@ export type UsageStage = 'INTERVIEW' | 'SPEC' | 'BUILD' | 'CHANGE';
 export type UsageTotals = { costUsd: number; input: number; output: number; cacheRead: number; cacheWrite: number; calls: number; known: number };
 /** What the AI spent on a project: totals, by stage and by model, and every call (newest first). */
 export type UsageView = {
+  /** What the job running now has spent so far (not in the ledger until its calls finish). */
+  live: { costUsd: number; label: string } | null;
   total: UsageTotals;
   stages: (UsageTotals & { stage: UsageStage })[];
   models: (UsageTotals & { model: string })[];
@@ -103,7 +115,7 @@ export type UsageView = {
   }[];
 };
 export const useUsage = (slug: string) =>
-  useQuery({ queryKey: keys.usage(slug), queryFn: () => call<UsageView>(`/projects/${slug}/usage`), refetchInterval: 10_000 });
+  useQuery({ queryKey: keys.usage(slug), queryFn: () => call<UsageView>(`/projects/${slug}/usage`), refetchInterval: (q) => (q.state.data?.live ? 3000 : 10_000) });
 
 export const useSpecModel = (slug: string, enabled = true) =>
   useQuery({
@@ -253,11 +265,16 @@ export async function* sendAnswer(slug: string, text: string, signal?: AbortSign
 /**
  * Subscribes to a job's events. EventSource reconnects with Last-Event-ID by itself after a drop;
  * once the job's `done` event arrives the stream is closed so it doesn't reconnect forever.
+ * `onLive`: what an agent is writing right now (no `seq`: relayed, never stored, never replayed).
  */
-export function subscribeJob(id: string, onEvent: (e: StoredJobEvent) => void): () => void {
+export function subscribeJob(id: string, onEvent: (e: StoredJobEvent) => void, onLive?: (e: LiveEvent) => void): () => void {
   const es = new EventSource(`${BASE}/jobs/${id}/events`, { withCredentials: !MOCK });
   es.onmessage = (m) => {
-    const e = JSON.parse(m.data) as StoredJobEvent;
+    const e = JSON.parse(m.data) as StoredJobEvent | LiveEvent;
+    if (!('seq' in e) || typeof e.seq !== 'number') {
+      onLive?.(e as LiveEvent);
+      return;
+    }
     onEvent(e);
     if (e.type === 'done') es.close();
   };

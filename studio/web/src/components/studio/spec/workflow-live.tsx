@@ -17,6 +17,7 @@ import ELK from 'elkjs/lib/elk.bundled.js';
 import { Bell, Clock, Pause, PenLine, Play, Plus, ShieldCheck, UserPlus, X, Zap } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { machineOf, workflowKey, workflowSummary, type Machine, type MachineTransition, type RawWorkflow } from 'studio-shared';
+import { Dots } from '@/components/studio/primitives';
 import { cn } from '@/lib/utils';
 import { issueWorkflow, type SpecState } from '@/lib/studio/spec-state';
 
@@ -192,8 +193,12 @@ function MachineCanvas({ m, ghost, issues }: { m: Machine; ghost: boolean; issue
   const [step, setStep] = useState<number | null>(null);
   const path = useMemo(() => happyPath(m), [m]);
   const roles = useMemo(() => [...new Set(m.transitions.flatMap((t) => t.roles))], [m]);
-  // one edge per (from, to); a move that starts from several states is labelled once, on its first edge
-  const moves = useMemo(() => m.transitions.flatMap((t) => t.from.filter((f) => f !== t.to).map((f, i) => ({ t, from: f, labelled: i === 0 }))), [m]);
+  // one edge per (from, to); a move that starts from several states is labelled once, on its first edge (a
+  // machine still being written may name a state it hasn't listed yet: that move waits for it)
+  const moves = useMemo(
+    () => m.transitions.flatMap((t) => t.from.filter((f) => f !== t.to && m.states.includes(f) && m.states.includes(t.to)).map((f, i) => ({ t, from: f, labelled: i === 0 }))),
+    [m],
+  );
   // moves that stay in their state are shown on it ("↻ Edit details")
   const loops = useMemo(() => {
     const out: Record<string, string[]> = {};
@@ -419,19 +424,29 @@ function OtherFlow({ w }: { w: RawWorkflow }) {
 
 /* ---------- the view ---------- */
 
-export function WorkflowLive({ state }: { state: SpecState }) {
+/**
+ * `draft`: the workflow the agent is writing right now, as far as it is complete — selected and drawn as it
+ * grows (until the person picks another), then replaced by the file the agent puts.
+ */
+export function WorkflowLive({ state, draft }: { state: SpecState; draft?: RawWorkflow | null }) {
+  const writing = state.live && draft?.kind && !state.workflows[workflowKey(draft)] ? draft : null;
+  const writingKey = writing ? workflowKey(writing) : null;
   const items = useMemo(() => {
-    const done = state.wfOrder.map((k) => ({ key: k, w: state.workflows[k], ghost: false }));
-    const planned = state.plan.machines.filter((m) => !state.workflows[workflowKey(m)]).map((m) => ({ key: workflowKey(m), w: m, ghost: true }));
-    return [...done, ...planned];
-  }, [state]);
+    const done = state.wfOrder.map((k) => ({ key: k, w: state.workflows[k], ghost: false, writing: false }));
+    const now = writing ? [{ key: 'draft', w: writing, ghost: false, writing: true }] : [];
+    const planned = state.plan.machines
+      .filter((m) => !state.workflows[workflowKey(m)] && workflowKey(m) !== writingKey)
+      .map((m) => ({ key: workflowKey(m), w: m, ghost: true, writing: false }));
+    return [...done, ...now, ...planned];
+  }, [state, writing, writingKey]);
   const [sel, setSel] = useState<string | null>(null);
   // the workflow the agent touched last pulses while the run is live
   const latest = useMemo(() => {
     const touched = Object.entries(state.touched).filter(([k]) => k.startsWith('workflow:'));
     return state.live && touched.length ? touched.reduce((a, b) => (b[1] > a[1] ? b : a))[0].slice('workflow:'.length) : null;
   }, [state.touched, state.live]);
-  const current = items.find((i) => i.key === sel) ?? items.find((i) => i.w.kind === 'stateMachine') ?? items[0];
+  // follow the one being written, unless the person picked one
+  const current = items.find((i) => i.key === sel) ?? (writing ? items.find((i) => i.writing) : undefined) ?? items.find((i) => i.w.kind === 'stateMachine') ?? items[0];
   const machine = current ? machineOf(current.w) : null;
   const issuesFor = (key: string) => state.issues.filter((i) => i.level === 'error' && issueWorkflow(i.where) === key).map((i) => i.message);
 
@@ -459,8 +474,9 @@ export function WorkflowLive({ state }: { state: SpecState }) {
                 )}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="truncate text-[0.9375rem] text-foreground">{i.w.label ?? (m ? `${m.subject} flow` : i.key)}</span>
-                  {i.ghost ? <span className="text-[0.6875rem] text-faint">planned</span> : n ? <span className="text-[0.6875rem] text-danger">{n} problem{n === 1 ? '' : 's'}</span> : null}
+                  <span className="truncate text-[0.9375rem] text-foreground">{i.w.label ?? (m ? `${m.subject} flow` : i.writing ? workflowKey(i.w) : i.key)}</span>
+                  {i.writing ? <span className="flex shrink-0 items-center gap-1.5 text-[0.6875rem] text-primary"><Dots className="text-primary" /> Writing</span>
+                    : i.ghost ? <span className="text-[0.6875rem] text-faint">planned</span> : n ? <span className="text-[0.6875rem] text-danger">{n} problem{n === 1 ? '' : 's'}</span> : null}
                 </div>
                 <div className="studio-num mt-0.5 text-[0.75rem] text-muted-foreground">{workflowSummary(i.w)}</div>
               </button>
@@ -473,6 +489,10 @@ export function WorkflowLive({ state }: { state: SpecState }) {
           <ReactFlowProvider key={current.key}>
             <MachineCanvas m={machine} ghost={current.ghost} issues={issuesFor(current.key)} />
           </ReactFlowProvider>
+        ) : current?.writing && current.w.kind === 'stateMachine' ? (
+          <div className="grid h-[480px] place-items-center rounded-lg border border-dashed border-border text-sm text-muted-foreground">
+            <span className="flex items-center gap-2.5"><Dots className="text-primary" /> Writing its states…</span>
+          </div>
         ) : current ? (
           <OtherFlow w={current.w} />
         ) : null}

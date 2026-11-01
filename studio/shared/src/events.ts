@@ -4,6 +4,7 @@
  */
 import type { DimensionKey } from './coverage';
 import type { Sketch } from './page-sketch';
+import type { PageState, ScreensPlan } from './screens';
 import type { ErdDoc, RawEntity, RawRole, RawWorkflow } from './spec-graph';
 
 /** A build's phases, in the words people read on the Build page (never the generator's commands). */
@@ -30,8 +31,8 @@ export const SPEC_PHASES = [
 export type PhaseKey = (typeof PHASES)[number]['key'] | (typeof SPEC_PHASES)[number]['key'];
 export type JobKind = 'SPEC' | 'BUILD' | 'CHANGE';
 
-/** The four things a Spec job does at once, each shown as a lane on the Spec page. */
-export type LaneKey = 'schema' | 'workflows' | 'look' | 'seed' | 'check';
+/** What a Spec job does at once, each shown as a lane on the Spec page. */
+export type LaneKey = 'schema' | 'workflows' | 'screens' | 'look' | 'seed' | 'check';
 export type LaneState = 'waiting' | 'working' | 'done' | 'failed';
 /** `run`: the generated app answers on its web and API ports — the last gate; the build is then done. */
 export type GateKey = 'check' | 'seed' | 'run';
@@ -46,9 +47,10 @@ export type JobEvent =
   /**
    * The running totals of a run. `spend`: what a model call that just finished spent, per model, as the
    * SDK reports it for that call (a resumed session may report its earlier turns again: see UsageService);
-   * `session` and `agent` say which call it was.
+   * `session` and `agent` say which call it was. `pending`: the estimated cost of the calls still running
+   * (in `costUsd`, not yet in the project's ledger); `tokens`: the run's tokens so far.
    */
-  | { type: 'usage'; turns: number; costUsd: number; spend?: ModelSpend[]; session?: string; agent?: string }
+  | { type: 'usage'; turns: number; costUsd: number; spend?: ModelSpend[]; session?: string; agent?: string; pending?: number; tokens?: TokenTotals }
   /** What the Builder is doing right now ("Writing the manifest — 48 KB so far"); the page shows only the latest. */
   | { type: 'activity'; text: string }
   /** `simulated`: a rehearsal run (the prototype's mock Builder); it generates no app and serves no preview. */
@@ -59,8 +61,12 @@ export type JobEvent =
   | { type: 'spec.base'; erd: ErdDoc }
   /** The skeleton read from the brief: ghosts the agents then make real. */
   | { type: 'spec.plan'; roles: RawRole[]; entities: RawEntity[]; machines: RawWorkflow[] }
-  /** The spec an edit starts from. */
-  | { type: 'spec.snapshot'; roles: RawRole[]; entities: RawEntity[]; workflows: RawWorkflow[] }
+  /** The spec an edit starts from: its data, and the look and screens it already has. */
+  | { type: 'spec.snapshot'; roles: RawRole[]; entities: RawEntity[]; workflows: RawWorkflow[]; look?: DesignTokens | null; direction?: string; screens?: ScreensPlan | null }
+  /** Every page and how people get around them: the screens agent's plan, as checked. */
+  | { type: 'spec.screens'; plan: ScreensPlan }
+  /** The direction the look is drawn from: the person's own words, or a fresh one, facet by facet. */
+  | { type: 'spec.direction'; summary: string; fromPerson: boolean; facets: { key: string; text: string }[] }
   | { type: 'spec.roles'; roles: RawRole[] }
   | { type: 'spec.entity'; op: 'put' | 'remove'; model: string; entity?: RawEntity; by: 'schema' | 'workflows' | 'editor' | 'merge' }
   | { type: 'spec.workflow'; op: 'put' | 'remove'; key: string; workflow?: RawWorkflow; by: 'workflows' | 'editor' }
@@ -75,7 +81,13 @@ export type JobEvent =
   /** What a build starts from, in its first second: the approved data model's size and the brief's screens. */
   | { type: 'build.plan'; tables: number; workflows: number; people: number; screens: { title: string; roles?: string }[] }
   | { type: 'build.design'; design: DesignTokens }
-  | { type: 'build.page'; op: 'put' | 'remove'; id: string; title?: string; path?: string; surface?: string; roles?: string; kind?: 'view' | 'blocks'; sketch?: Sketch[] }
+  /**
+   * A page as it is made. `state`: planned (a ghost), checking (written, the generator is looking), fixing (a
+   * fixer is on it; `errors` says how many problems), ready; `by`: the agent that wrote it or is fixing it.
+   */
+  | { type: 'build.page'; op: 'put' | 'remove'; id: string; title?: string; path?: string; surface?: string; roles?: string; kind?: 'view' | 'blocks'; sketch?: Sketch[]; state?: PageState; by?: string; errors?: number }
+  /** One of the agents building the app (a page writer, the checker, the fixers), as a lane on the Build page. */
+  | { type: 'build.agent'; id: string; label: string; model: string; state: LaneState; text?: string }
   /** A real screenshot of a page of the running app (`url`: the API path that serves it). */
   | { type: 'build.shot'; page: string; title?: string; url: string }
   /**
@@ -84,11 +96,38 @@ export type JobEvent =
    */
   | { type: 'reply'; text: string; needsSpec?: string; unchanged?: boolean };
 
+/**
+ * What is being written right now, streamed and never stored (a page that reconnects sees the next one):
+ * a workflow, the screens plan or the look as far as it is complete; the look agent's reasoning; a page.
+ */
+export type LiveJobEvent =
+  | { type: 'spec.draft'; kind: 'workflow' | 'screens' | 'look'; key: string; value: unknown }
+  | { type: 'spec.thinking'; agent: string; text: string }
+  | { type: 'build.draft'; page: string; title?: string; writer: string; sketch: Sketch[] };
+export type LiveEvent = LiveJobEvent & { at: string };
+
 /** A Spec job with this prompt designs a new look only; the data model, workflows and demo data stay. */
 export const LOOK_REQUEST = 'Try another look';
 
 /** What one model spent in one call: its tokens and the API-equivalent cost (the SDK's estimate). */
 export type ModelSpend = { model: string; input: number; output: number; cacheRead: number; cacheWrite: number; costUsd: number };
+export type TokenTotals = { input: number; output: number; cacheRead: number; cacheWrite: number };
+
+/**
+ * USD per million tokens, as the Agent SDK prices its calls (its cache writes live an hour, at twice the input
+ * price), so a running estimate lands on the figure the SDK reports when the call ends.
+ */
+export const PRICES: Record<string, { input: number; output: number; cacheRead: number; cacheWrite: number }> = {
+  'claude-opus-5-5': { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 8 },
+  'claude-sonnet-5-5': { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 4 },
+  'claude-haiku-5-5': { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.2 },
+};
+
+/** The API-equivalent cost of one call's usage (the Messages API's `usage` object), with its model's prices. */
+export function estimateCost(model: string, u: { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number }): number {
+  const p = PRICES[model] ?? PRICES['claude-opus-5-5'];
+  return ((u.input_tokens ?? 0) * p.input + (u.output_tokens ?? 0) * p.output + (u.cache_read_input_tokens ?? 0) * p.cacheRead + (u.cache_creation_input_tokens ?? 0) * p.cacheWrite) / 1e6;
+}
 
 /** A query's `modelUsage` (from the Agent SDK's result message) as spends, one per model. */
 export function spendOf(modelUsage: Record<string, { inputTokens?: number; outputTokens?: number; cacheReadInputTokens?: number; cacheCreationInputTokens?: number; costUSD?: number }> | undefined): ModelSpend[] {

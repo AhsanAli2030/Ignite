@@ -1,0 +1,202 @@
+/**
+ * Agent sessions for Studio's runners (the Spec stage, the page writers and their fixers): a Claude Agent SDK
+ * query with only Studio's own MCP tools (no files, no shell). Its usage is counted as it streams, priced with
+ * the model that is running, and its tool input and reasoning are reported while still being written, so the
+ * Spec and Build pages can show each agent at work.
+ */
+import { createSdkMcpServer, query, tool, type Options, type SdkMcpToolDefinition } from '@anthropic-ai/claude-agent-sdk';
+import { z } from 'zod';
+import { estimateCost, spendOf, type ModelSpend, type TokenTotals } from 'studio-shared';
+import { claudeEnv } from './auth.ts';
+import { emit, log } from './events.ts';
+
+/* ---------- tools ---------- */
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- tools of different shapes in one list
+export type AnyTool = SdkMcpToolDefinition<any>;
+/** `tool()` with its input shape erased, so tools of different shapes share one list. */
+export const def = (t: unknown) => t as AnyTool;
+export const reply = (v: unknown, isError = false) => ({ content: [{ type: 'text' as const, text: typeof v === 'string' ? v : JSON.stringify(v) }], isError });
+export const zodWhy = (e: z.ZodError) => e.issues.slice(0, 4).map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`).join('; ');
+
+export function parseJson(text: string): { ok: true; value: unknown } | { ok: false; why: string } {
+  try {
+    return { ok: true, value: JSON.parse(text) };
+  } catch (e) {
+    return { ok: false, why: `not valid JSON: ${(e as Error).message.slice(0, 120)}` };
+  }
+}
+
+export const doneTool = (onDone: (summary: string) => void): AnyTool =>
+  def(tool('done', 'Finish: a one-line summary of what you did.', { summary: z.string() }, async ({ summary }) => {
+    onDone(summary);
+    return reply('ok — finished; stop here.');
+  }));
+
+/* ---------- usage: every query of this process ---------- */
+
+export const abort = new AbortController();
+for (const sig of ['SIGTERM', 'SIGINT'] as const) process.on(sig, () => abort.abort());
+
+const round4 = (n: number) => Math.round(n * 10000) / 10000;
+const totals = {
+  /** What finished queries cost, as the SDK reported it. */
+  finished: 0,
+  /** The running queries' estimates, by run. */
+  live: new Map<string, number>(),
+  /** Each session's last reported total: a resumed session reports its earlier turns again. */
+  sessions: new Map<string, number>(),
+  turns: 0,
+  tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } as TokenTotals,
+  maxCost: 8,
+  stopped: false,
+};
+
+export const setMaxCost = (usd: number) => { totals.maxCost = usd; };
+export const costStopped = () => totals.stopped;
+
+/**
+ * The running totals as a `usage` event: `pending` is what the queries still running are estimated to have
+ * spent; `call` is what a query that just finished spent, for the project's usage.
+ */
+export function reportUsage(call?: { spend: ModelSpend[]; session?: string; agent: string }) {
+  const pending = [...totals.live.values()].reduce((a, b) => a + b, 0);
+  const total = totals.finished + pending;
+  emit({ type: 'usage', turns: totals.turns, costUsd: round4(total), pending: round4(pending), tokens: { ...totals.tokens }, ...call });
+  if (total > totals.maxCost && !totals.stopped) {
+    totals.stopped = true;
+    log(`cost limit $${totals.maxCost} reached`);
+    abort.abort();
+  }
+}
+
+/* ---------- one agent ---------- */
+
+export type Agent = {
+  name: string;
+  system: string;
+  tools: AnyTool[];
+  session?: string;
+  maxTurns: number;
+  model: string;
+  effort?: Options['effort'];
+  /** Stream a summary of the reasoning (the Look tab shows the look agent deciding). */
+  summarize?: boolean;
+  /** A tool call still being written: its name (without the MCP prefix) and its input so far. */
+  onDraft?: (tool: string, input: string) => void;
+  /** The reasoning summary of the current turn so far. */
+  onThinking?: (text: string) => void;
+  /** The first streamed event: the request was read (its prompt is cached for the next session to reuse). */
+  onStart?: () => void;
+};
+
+/** One query of an agent; resumes its session when it has one. Throws a readable error when stopped. */
+export async function run(a: Agent, text: string, runId: string) {
+  const options: Options = {
+    model: a.model,
+    cwd: process.cwd(),
+    settingSources: [],
+    systemPrompt: a.system,
+    tools: [],
+    mcpServers: { studio: createSdkMcpServer({ name: 'studio', version: '1.0.0', tools: a.tools }) },
+    allowedTools: a.tools.map((t) => `mcp__studio__${(t as { name: string }).name}`),
+    strictMcpConfig: true,
+    permissionMode: 'default',
+    thinking: a.summarize ? { type: 'adaptive', display: 'summarized' } : { type: 'adaptive' },
+    effort: a.effort ?? 'medium',
+    maxTurns: a.maxTurns,
+    abortController: abort,
+    includePartialMessages: true, // live drafts, and a heartbeat for Studio's stall watchdog
+    env: claudeEnv(),
+    ...(a.session ? { resume: a.session } : {}),
+  };
+  // a message's usage arrives in pieces — its input and cache figures first, its output as it is written (the
+  // stream's last event has the final count), the assistant message once or more per content block — so each
+  // message counts once, at the largest figures seen for it
+  const priced = new Map<string, { cost: number } & TokenTotals>();
+  let estimate = 0;
+  let streaming = '';
+  const account = (id: string, u: Record<string, number | undefined>) => {
+    const before = priced.get(id);
+    if (!before) totals.turns++;
+    const tokens = {
+      input: Math.max(before?.input ?? 0, u.input_tokens ?? 0),
+      output: Math.max(before?.output ?? 0, u.output_tokens ?? 0),
+      cacheRead: Math.max(before?.cacheRead ?? 0, u.cache_read_input_tokens ?? 0),
+      cacheWrite: Math.max(before?.cacheWrite ?? 0, u.cache_creation_input_tokens ?? 0),
+    };
+    const now = { ...tokens, cost: estimateCost(a.model, { input_tokens: tokens.input, output_tokens: tokens.output, cache_read_input_tokens: tokens.cacheRead, cache_creation_input_tokens: tokens.cacheWrite }) };
+    priced.set(id, now);
+    estimate += now.cost - (before?.cost ?? 0);
+    for (const k of ['input', 'output', 'cacheRead', 'cacheWrite'] as const) totals.tokens[k] += now[k] - (before?.[k] ?? 0);
+    totals.live.set(runId, estimate);
+    reportUsage();
+  };
+  const stream = { kind: '', name: '', input: '', thinking: '', draftAt: 0, thinkAt: 0, beatAt: Date.now() };
+  try {
+    for await (const m of query({ prompt: text, options })) {
+      const sid = (m as { session_id?: string }).session_id;
+      if (sid) a.session = sid;
+      if (m.type === 'stream_event') {
+        if (a.onStart) {
+          a.onStart();
+          a.onStart = undefined;
+        }
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the SDK's raw stream events
+        const ev = (m as { event?: any }).event;
+        if (ev?.type === 'message_start' && ev.message?.id) streaming = ev.message.id;
+        else if (ev?.type === 'message_delta' && ev.usage && streaming && !m.parent_tool_use_id) account(streaming, ev.usage);
+        onStream(a, stream, ev);
+        continue;
+      }
+      if (m.type === 'assistant' && !m.parent_tool_use_id) {
+        account((m.message as { id?: string }).id ?? `${runId}:${priced.size}`, (m.message.usage ?? {}) as unknown as Record<string, number | undefined>);
+      }
+      if (m.type === 'result') {
+        const r = m as unknown as { subtype: string; total_cost_usd?: number; modelUsage?: Parameters<typeof spendOf>[0] };
+        totals.live.delete(runId);
+        // a resumed session's total includes its earlier queries: only what is new counts
+        const reported = typeof r.total_cost_usd === 'number' ? r.total_cost_usd : null;
+        const seen = a.session ? totals.sessions.get(a.session) ?? 0 : 0;
+        totals.finished += reported === null ? estimate : Math.max(0, reported - seen);
+        if (a.session && reported !== null) totals.sessions.set(a.session, Math.max(seen, reported));
+        reportUsage({ spend: spendOf(r.modelUsage), session: a.session, agent: a.name });
+        if (r.subtype !== 'success') log(`${a.name}: ended with ${r.subtype}`);
+      }
+    }
+  } catch (e) {
+    totals.live.delete(runId);
+    if (abort.signal.aborted) throw new Error(totals.stopped ? `Stopped at the $${totals.maxCost} cost limit` : 'Stopped');
+    const msg = (e as Error).message ?? String(e);
+    throw new Error(/login|auth|credential|401|403/i.test(msg) ? 'Claude Code isn’t signed in on this machine. Run `claude` and /login, then build again.' : `The ${a.name} stopped: ${msg.slice(0, 200)}`);
+  }
+}
+
+/** The raw stream: which block is being written, its tool input or reasoning so far; a heartbeat on stderr. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the SDK's raw stream events
+function onStream(a: Agent, s: { kind: string; name: string; input: string; thinking: string; draftAt: number; thinkAt: number; beatAt: number }, ev: any) {
+  const now = Date.now();
+  if (now - s.beatAt > 20_000) {
+    s.beatAt = now;
+    log(`· ${a.name} streaming`);
+  }
+  if (ev?.type === 'content_block_start') {
+    s.kind = String(ev.content_block?.type ?? '');
+    s.name = String(ev.content_block?.name ?? '').replace(/^mcp__studio__/, '');
+    s.input = '';
+    s.thinking = '';
+    return;
+  }
+  if (ev?.type === 'content_block_delta') {
+    if (ev.delta?.type === 'input_json_delta') s.input += String(ev.delta.partial_json ?? '');
+    else if (ev.delta?.type === 'thinking_delta') s.thinking += String(ev.delta.thinking ?? '');
+  }
+  if (s.kind === 'tool_use' && a.onDraft && (now - s.draftAt > 600 || ev?.type === 'content_block_stop')) {
+    s.draftAt = now;
+    a.onDraft(s.name, s.input);
+  }
+  if (s.kind === 'thinking' && a.onThinking && s.thinking && now - s.thinkAt > 900) {
+    s.thinkAt = now;
+    a.onThinking(s.thinking);
+  }
+}

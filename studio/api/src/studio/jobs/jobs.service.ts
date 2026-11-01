@@ -8,7 +8,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { GEN, SPECS, claudeAuth } from '../paths';
 import { listening } from '../proc';
 import { ProjectsService } from '../projects.service';
-import { APPROVE_AT, LOOK_REQUEST, coverage, isBlocked, lint, type JobEvent, type StoredJobEvent } from '../shared';
+import { APPROVE_AT, LOOK_REQUEST, coverage, isBlocked, lint, type JobEvent, type LiveEvent, type LiveJobEvent, type StoredJobEvent } from '../shared';
 import { UsageService } from '../usage.service';
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
@@ -58,6 +58,14 @@ export class JobsService {
     const stored = { ...event, seq, at: at.toISOString() } as StoredJobEvent;
     this.bus.emit(jobId, stored);
     return stored;
+  }
+
+  /**
+   * What an agent is writing right now (a workflow, a page, the look's colours, its reasoning): relayed to whoever
+   * watches, on the job's live channel, never stored — a page that connects later sees the next one.
+   */
+  broadcast(jobId: string, event: LiveJobEvent) {
+    this.bus.emit(`${jobId}:live`, { ...event, at: new Date().toISOString() } satisfies LiveEvent);
   }
 
   async eventsAfter(jobId: string, after: number): Promise<StoredJobEvent[]> {
@@ -226,6 +234,6 @@ export class JobsService {
   async finish(jobId: string, status: 'PASSED' | 'FAILED' | 'CANCELLED', error?: string) {
     await this.prisma.buildJob.update({ where: { id: jobId }, data: { status, endedAt: new Date(), ...(error ? { error } : {}) } });
     // a run stopped before it reported its tokens still counts, with the cost it recorded
-    await this.usage.settle(jobId);
+    await this.usage.settle(jobId, { leftover: true });
   }
 }

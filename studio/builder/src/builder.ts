@@ -17,7 +17,7 @@ import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from '
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { query, type HookCallback, type Options, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import { briefSchema, dataFingerprint, spendOf, type Brief, type GateKey, type PhaseKey, type RawEntity, type RawWorkflow, type SpecModel } from 'studio-shared';
+import { briefSchema, dataFingerprint, estimateCost, spendOf, type Brief, type GateKey, type PhaseKey, type RawEntity, type RawWorkflow, type SpecModel, type TokenTotals } from 'studio-shared';
 import { drawDesignSeed, seedPrompt, seedSummary, type DesignSeed } from './design-seed.ts';
 import { PageAnnouncer, decodeContent, decodeKey } from './live-pages.ts';
 
@@ -28,13 +28,12 @@ import { checkTool, TOOLS, type GuardContext } from './guard.ts';
 import { authProblem, claudeAuth, claudeEnv } from './auth.ts';
 import { referencePack } from './pack.ts';
 import { quality, type Quality } from './quality.ts';
+import { readScreens, screensFromManifest, writeScreens } from './screens-file.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PROMPTS = path.join(HERE, '..', 'prompt');
 const MODEL = 'claude-opus-5-5'; // the user chose Opus 5.5 (high effort) for complete, well-designed apps
 const CHANGE_MODEL = 'claude-sonnet-5-5'; // and Sonnet 5.5 for the Preview's live changes: speed matters there
-// Opus 5.5 list prices (USD per million tokens), for the running estimate before the final result arrives.
-const PRICE = { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 };
 
 type Mode = 'build' | 'fix' | 'review' | 'change';
 type Args = {
@@ -69,7 +68,8 @@ function parseArgs(argv: string[]): Args {
     frozen: argv.includes('--frozen'),
   };
   if (!Number.isInteger(a.webPort) || !Number.isInteger(a.apiPort)) fail('--web-port and --api-port must be integers');
-  if ((a.mode === 'fix' || a.mode === 'review') && !a.resume && !dryRun) fail(`--mode ${a.mode} resumes a session: pass --resume <sessionId>`);
+  // a fix after the page writers (pages-run) has no session to resume: it starts fresh with the start log
+  if (a.mode === 'review' && !a.resume && !dryRun) fail('--mode review resumes a session: pass --resume <sessionId>');
   if (a.mode !== 'build' && !a.feedback && !dryRun) fail(`--mode ${a.mode} needs --feedback <file>`);
   return a;
 }
@@ -247,8 +247,26 @@ ${JSON.stringify(brief, null, 2)}
     return `Build the app for this approved brief (build ${a.job}).\n\n## Rules for this build\n${rules}\n\n## The approved brief\n\`\`\`json\n${JSON.stringify(brief, null, 2)}\n\`\`\`\n\nEverything you need is in the reference pack: don't read docs or examples. Plan the complete product first (expand the brief as the pipeline's \"Complete, then fast\" section says, and meet its targets), then write \`specs/${a.slug}/${a.slug}.manifest.json\` (whole, or in two or three parts), the workflows and the three seed files; then app:fmt, app:check (fix all errors per pass) and app:create until done.`;
   }
   const feedback = readFileSync(a.feedback!, 'utf8');
+  if (a.mode === 'fix' && !a.resume) {
+    // after the page writers: a fresh session, the approved spec fixed, the demo data already in the database
+    return `The app \`${a.slug}\` was built from its approved spec, but it did not start. Find the cause in the spec and fix it (never the generated code).
+
+## Rules
+${rules}
+- The data model, the workflows, the demo data and the look are approved and fixed: change only the frontend's pages, views, menus and labels, and the entities' ui/api/detail keys.
+
+## How to fix it
+1. Read \`specs/${a.slug}/${a.slug}.manifest.json\` — only the parts the log points at.
+2. Fix them, then \`bun run app:check ${a.slug}\` until it is clean, then \`bun run app:gen ${a.slug}\` (no --seed: the demo data is in the database already).
+3. Stop with one sentence on what you changed.
+
+## What failed
+\`\`\`
+${feedback.slice(0, 20000)}
+\`\`\``;
+  }
   if (a.mode === 'fix') {
-    return `STUDIO started your app and crawled it. Some checks failed. Fix the spec (not the generated code), then run \`bun run app:gen ${a.slug} --seed\`, and repeat \`app:check\` until it is clean and the generator succeeds. Then stop with a short summary of what you changed.\n\n## Rules\n${rules}\n\n## What failed\n\`\`\`\n${feedback.slice(0, 20000)}\n\`\`\``;
+    return `STUDIO started your app and it did not answer. Fix the spec (not the generated code), then run \`bun run app:gen ${a.slug} --seed\`, and repeat \`app:check\` until it is clean and the generator succeeds. Then stop with a short summary of what you changed.\n\n## Rules\n${rules}\n\n## What failed\n\`\`\`\n${feedback.slice(0, 20000)}\n\`\`\``;
   }
   return `STUDIO crawled your app and took screenshots. Review them against the design rubric (Read each PNG), then polish the spec: hierarchy, density, colour, type, phone layout, empty states, dark mode. Change only what makes it clearly better. Then run \`bun run app:gen ${a.slug} --seed\` until it succeeds, and stop with a short summary of the improvements.\n\n## Rules\n${rules}\n\n## Screenshots\n${feedback.slice(0, 8000)}`;
 }
@@ -263,6 +281,9 @@ const state = {
   phases: new Set<PhaseKey>(),
   turns: 0,
   cost: 0,
+  /** The running query's estimate: in `cost`, not yet in the project's ledger. */
+  pending: 0,
+  tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } as TokenTotals,
   lastNoteAt: 0,
   stopBlocks: 0,
   qualityNudges: 0,
@@ -459,13 +480,17 @@ function onMessage(m: SDKMessage, sessionSeen: { id?: string }) {
     emit({ type: 'session', id: sid });
   }
   if (m.type === 'assistant' && !m.parent_tool_use_id) {
-    state.turns++;
-    const u = m.message.usage as unknown as Record<string, number | undefined> | undefined;
-    if (u) {
-      state.cost += ((u.input_tokens ?? 0) * PRICE.input + (u.output_tokens ?? 0) * PRICE.output
-        + (u.cache_read_input_tokens ?? 0) * PRICE.cacheRead + (u.cache_creation_input_tokens ?? 0) * PRICE.cacheWrite) / 1e6;
-    }
-    emit({ type: 'usage', turns: state.turns, costUsd: Math.round(state.cost * 10000) / 10000 });
+    // an assistant message can arrive more than once (per content block): each counts once, at its latest usage
+    const id = (m.message as { id?: string }).id ?? `turn-${state.turns}`;
+    const u = (m.message.usage ?? {}) as unknown as Record<string, number | undefined>;
+    const before = priced.get(id);
+    if (!before) state.turns++;
+    const now = { cost: estimateCost(model, u), input: u.input_tokens ?? 0, output: u.output_tokens ?? 0, cacheRead: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0 };
+    priced.set(id, now);
+    state.cost += now.cost - (before?.cost ?? 0);
+    state.pending += now.cost - (before?.cost ?? 0);
+    for (const k of ['input', 'output', 'cacheRead', 'cacheWrite'] as const) state.tokens[k] += now[k] - (before?.[k] ?? 0);
+    emit({ type: 'usage', turns: state.turns, costUsd: Math.round(state.cost * 10000) / 10000, pending: Math.round(state.pending * 10000) / 10000, tokens: { ...state.tokens } });
     const text = m.message.content.filter((b) => b.type === 'text').map((b) => (b as { text: string }).text).join(' ');
     const note = text && firstSentence(text);
     if (note && Date.now() - state.lastNoteAt > 6000) {
@@ -475,9 +500,10 @@ function onMessage(m: SDKMessage, sessionSeen: { id?: string }) {
   }
   if (m.type === 'result') {
     const r = m as unknown as { subtype: string; num_turns?: number; total_cost_usd?: number; errors?: string[]; modelUsage?: Parameters<typeof spendOf>[0] };
-    if (typeof r.total_cost_usd === 'number') state.cost = r.total_cost_usd;
-    if (typeof r.num_turns === 'number') state.turns = r.num_turns;
-    emit({ type: 'usage', turns: state.turns, costUsd: Math.round(state.cost * 10000) / 10000, spend: spendOf(r.modelUsage), session: sessionSeen.id, agent: runMode });
+    // a resumed session's total includes the earlier runs the worker has already counted: only this run's part
+    if (typeof r.total_cost_usd === 'number') state.cost = resumed ? state.cost : r.total_cost_usd;
+    state.pending = 0;
+    emit({ type: 'usage', turns: state.turns, costUsd: Math.round(state.cost * 10000) / 10000, pending: 0, tokens: { ...state.tokens }, spend: spendOf(r.modelUsage), session: sessionSeen.id, agent: runMode });
     // a change answers the person: its last words, or what it needs from the Spec page
     const said = (m as unknown as { result?: string }).result?.trim();
     if (replying && said) {
@@ -495,6 +521,11 @@ function onMessage(m: SDKMessage, sessionSeen: { id?: string }) {
 
 /** This run's mode: its spend is labelled with it (a build, a fix round, a visual review, a change). */
 let runMode: Mode = 'build';
+/** The model running, for pricing its usage as it streams. */
+let model = MODEL;
+/** A resumed session reports the cost of its earlier runs again in its result. */
+let resumed = false;
+const priced = new Map<string, { cost: number } & TokenTotals>();
 
 /** In change mode the result text is the reply to the person; the manifest as it was says whether it changed anything. */
 let replying: { manifest: string; before: string } | null = null;
@@ -579,6 +610,8 @@ async function main() {
   const ctx: GuardContext = { root, slug: a.slug, frozen: a.frozen, mode: a.mode };
   const manifest = path.join(root, 'specs', a.slug, `${a.slug}.manifest.json`);
   runMode = a.mode;
+  model = a.mode === 'change' ? CHANGE_MODEL : MODEL;
+  resumed = !!a.resume;
   replying = a.mode === 'change' ? { manifest, before: readOr(manifest) } : null;
   pages = new PageAnnouncer(root, { exact: a.mode === 'change' });
   // a change reports only what it touches: what is on disk now has been seen
@@ -623,7 +656,7 @@ async function main() {
   for (const sig of ['SIGTERM', 'SIGINT'] as const) process.on(sig, () => { log(`received ${sig}, stopping`); abort.abort(); });
 
   const options: Options = {
-    model: a.mode === 'change' ? CHANGE_MODEL : MODEL,
+    model,
     cwd: root,
     settingSources: [], // never load the repo's CLAUDE.md or settings: the Builder's rules are its own
     systemPrompt: { type: 'preset', preset: 'claude_code', append: systemAppend(root) },
@@ -667,6 +700,9 @@ async function main() {
   // a change that changed nothing (it needs the Spec page) is a finished change
   if (a.mode === 'change' && state.lastWriteSeq === -1) return 0;
   if (passed()) {
+    // the screens plan follows the app: a page a change added is in the next build's plan
+    const now = screensFromManifest(readJson(manifest), readScreens(root, a.slug));
+    if (now && a.mode !== 'review') writeScreens(root, a.slug, now);
     const q = state.lastQuality ?? quality(root, a.slug, brief, { frozen: a.frozen, look: !!specLook });
     if (!q.ok) emit({ type: 'note', text: `Built, but short of the quality bar: ${q.missing.slice(0, 3).join('; ')}` });
     return 0;

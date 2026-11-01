@@ -1,0 +1,890 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "TeamPulse",
+      "kind": "home",
+      "about": "Welcome page: what TeamPulse does for a 30-person team, with a sign-in button and the four roles explained"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Work email and password sign-in with one-click demo accounts for Ayesha, Daniel, Priya and Sam"
+    },
+    {
+      "id": "company-dashboard",
+      "surface": "team",
+      "path": "/team/overview",
+      "title": "Company overview",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "Owner's morning view: KPIs for open, overdue and blocked tasks, people on leave today, and a table of every employee with open tasks, hours assigned vs capacity, overdue count"
+    },
+    {
+      "id": "lead-dashboard",
+      "surface": "team",
+      "path": "/team/lead",
+      "title": "Team overview",
+      "roles": "TEAM_LEAD",
+      "kind": "dashboard",
+      "about": "Lead's view: tasks waiting for review, blocked work, overdue tasks, workload per team member and who is away this week"
+    },
+    {
+      "id": "hr-dashboard",
+      "surface": "team",
+      "path": "/team/hr",
+      "title": "People overview",
+      "roles": "HR",
+      "kind": "dashboard",
+      "about": "HR view: pending leave requests, headcount by department, upcoming starters and leavers, who is away today"
+    },
+    {
+      "id": "my-dashboard",
+      "surface": "team",
+      "path": "/team/me",
+      "title": "My day",
+      "roles": "EMPLOYEE",
+      "kind": "dashboard",
+      "about": "Employee's own view: tasks due soon, in progress, blocked and in review, hours assigned vs capacity, leave balance and pending requests"
+    },
+    {
+      "id": "team-board",
+      "surface": "team",
+      "path": "/team/board",
+      "title": "Team board",
+      "roles": "ADMIN|TEAM_LEAD",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Tasks grouped by status columns (To do, In progress, Blocked, In review, Done) with filter by person, assign and reassign actions, and approve or send back on review cards"
+    },
+    {
+      "id": "all-tasks",
+      "surface": "team",
+      "path": "/team/tasks",
+      "title": "All tasks",
+      "roles": "ADMIN|TEAM_LEAD",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Searchable list of every task with filters by person, status, priority and due date; open one"
+    },
+    {
+      "id": "my-tasks",
+      "surface": "team",
+      "path": "/team/my-tasks",
+      "title": "My tasks",
+      "roles": "EMPLOYEE|TEAM_LEAD",
+      "kind": "list",
+      "entity": "Task",
+      "about": "The signed-in person's own assigned tasks with start, block and submit-for-review actions, grouped by status"
+    },
+    {
+      "id": "overdue-blocked",
+      "surface": "team",
+      "path": "/team/attention",
+      "title": "Overdue and blocked",
+      "roles": "ADMIN|TEAM_LEAD",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Tasks past due date or blocked, by person and priority, with the blocking reason"
+    },
+    {
+      "id": "task",
+      "surface": "team",
+      "path": "/team/tasks/[id]",
+      "title": "Task",
+      "roles": "ADMIN|TEAM_LEAD|EMPLOYEE",
+      "kind": "record",
+      "entity": "Task",
+      "about": "One task: details, status tracker, workflow move buttons with notes, comments thread, assignment history"
+    },
+    {
+      "id": "task-new",
+      "surface": "team",
+      "path": "/team/tasks/new",
+      "title": "Assign a task",
+      "roles": "ADMIN|TEAM_LEAD",
+      "kind": "form",
+      "entity": "Task",
+      "about": "Create and assign a task: title, description, assignee (active only, with away warning on the due date), priority, due date, estimate"
+    },
+    {
+      "id": "task-reassign",
+      "surface": "team",
+      "path": "/team/tasks/[id]/reassign",
+      "title": "Reassign task",
+      "roles": "ADMIN|TEAM_LEAD",
+      "kind": "form",
+      "entity": "Task",
+      "about": "Pick a new assignee for a task, seeing their workload and approved leave, and add a note"
+    },
+    {
+      "id": "task-activity",
+      "surface": "team",
+      "path": "/team/assignments",
+      "title": "Assignment history",
+      "roles": "ADMIN|TEAM_LEAD",
+      "kind": "list",
+      "entity": "TaskAssignment",
+      "about": "Log of every assignment and reassignment: task, who, by whom, when, note"
+    },
+    {
+      "id": "directory",
+      "surface": "team",
+      "path": "/team/people",
+      "title": "People",
+      "roles": "ADMIN|HR|TEAM_LEAD",
+      "kind": "list",
+      "entity": "Employee",
+      "about": "All employees: search by name, email or title, filter by department, status and team lead; open one"
+    },
+    {
+      "id": "my-team",
+      "surface": "team",
+      "path": "/team/my-team",
+      "title": "My team",
+      "roles": "TEAM_LEAD",
+      "kind": "list",
+      "entity": "Employee",
+      "about": "The lead's direct reports with open task counts, workload against capacity and leave status"
+    },
+    {
+      "id": "employee",
+      "surface": "team",
+      "path": "/team/people/[id]",
+      "title": "{$page.employee.fullName}",
+      "roles": "ADMIN|HR|TEAM_LEAD",
+      "kind": "record",
+      "entity": "Employee",
+      "about": "One employee: contact and job details, assigned tasks, leave requests, direct reports, mark as left"
+    },
+    {
+      "id": "employee-new",
+      "surface": "team",
+      "path": "/team/people/new",
+      "title": "Add employee",
+      "roles": "ADMIN|HR",
+      "kind": "form",
+      "entity": "Employee",
+      "about": "Create an employee record: name, email, phone, title, department, team lead, start date, weekly capacity"
+    },
+    {
+      "id": "employee-edit",
+      "surface": "team",
+      "path": "/team/people/[id]/edit",
+      "title": "Edit employee",
+      "roles": "ADMIN|HR",
+      "kind": "form",
+      "entity": "Employee",
+      "about": "Edit an employee's details"
+    },
+    {
+      "id": "employee-leaving",
+      "surface": "team",
+      "path": "/team/people/[id]/leaving",
+      "title": "Mark as left",
+      "roles": "ADMIN|HR",
+      "kind": "form",
+      "entity": "Employee",
+      "about": "Offboard an employee with a required note; blocked and explained while open tasks remain"
+    },
+    {
+      "id": "leave",
+      "surface": "team",
+      "path": "/team/leave",
+      "title": "Leave",
+      "roles": "ADMIN|HR|TEAM_LEAD|EMPLOYEE",
+      "kind": "list",
+      "entity": "LeaveRequest",
+      "about": "Leave requests: employees see their own and track status, leads see their team, HR and owner see all; filter by state and type"
+    },
+    {
+      "id": "leave-queue",
+      "surface": "team",
+      "path": "/team/leave/review",
+      "title": "Leave to review",
+      "roles": "ADMIN|HR",
+      "kind": "list",
+      "entity": "LeaveRequest",
+      "about": "Requested leave awaiting a decision, with approve and reject (note required) actions"
+    },
+    {
+      "id": "leave-request",
+      "surface": "team",
+      "path": "/team/leave/[id]",
+      "title": "Leave",
+      "roles": "ADMIN|HR|TEAM_LEAD|EMPLOYEE",
+      "kind": "record",
+      "entity": "LeaveRequest",
+      "about": "One leave request: dates, type, reason, status, decision note, approve, reject or withdraw"
+    },
+    {
+      "id": "leave-new",
+      "surface": "team",
+      "path": "/team/leave/new",
+      "title": "Request leave",
+      "roles": "EMPLOYEE",
+      "kind": "form",
+      "entity": "LeaveRequest",
+      "about": "Request time off: type, first and last day, reason; end cannot precede start"
+    },
+    {
+      "id": "leave-calendar",
+      "surface": "team",
+      "path": "/team/leave/calendar",
+      "title": "Leave calendar",
+      "roles": "ADMIN|HR|TEAM_LEAD",
+      "kind": "dashboard",
+      "about": "Approved leave by person and dates on a calendar, plus days taken per employee"
+    },
+    {
+      "id": "workload-report",
+      "surface": "team",
+      "path": "/team/reports/workload",
+      "title": "Weekly workload",
+      "roles": "ADMIN|TEAM_LEAD",
+      "kind": "dashboard",
+      "about": "Per person: open tasks, hours assigned vs weekly capacity, overdue tasks, with charts"
+    },
+    {
+      "id": "inbox",
+      "surface": "team",
+      "path": "/team/inbox",
+      "title": "Notifications",
+      "roles": "ADMIN|TEAM_LEAD|HR|EMPLOYEE",
+      "kind": "inbox",
+      "about": "Notifications for assignments, blocked, overdue, review and leave decisions, mark as read"
+    },
+    {
+      "id": "profile",
+      "surface": "team",
+      "path": "/team/profile",
+      "title": "My profile",
+      "roles": "ADMIN|TEAM_LEAD|HR|EMPLOYEE",
+      "kind": "settings",
+      "about": "Own details, team lead, capacity, password and notification preferences"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "team": {
+      "layout": "console",
+      "access": "ADMIN|TEAM_LEAD|HR|EMPLOYEE",
+      "basePath": "/team",
+      "home": "my-dashboard",
+      "menu": "team"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "LogIn"
+        }
+      ],
+      "byRole": {
+        "ADMIN": [
+          {
+            "label": "Overview",
+            "page": "company-dashboard",
+            "icon": "LayoutDashboard"
+          },
+          {
+            "label": "Notifications",
+            "page": "inbox",
+            "icon": "Bell"
+          },
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "UserRound"
+          }
+        ],
+        "TEAM_LEAD": [
+          {
+            "label": "Overview",
+            "page": "lead-dashboard",
+            "icon": "LayoutDashboard"
+          },
+          {
+            "label": "Team board",
+            "page": "team-board",
+            "icon": "Kanban"
+          },
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "UserRound"
+          }
+        ],
+        "HR": [
+          {
+            "label": "Overview",
+            "page": "hr-dashboard",
+            "icon": "LayoutDashboard"
+          },
+          {
+            "label": "People",
+            "page": "directory",
+            "icon": "Users"
+          },
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "UserRound"
+          }
+        ],
+        "EMPLOYEE": [
+          {
+            "label": "My day",
+            "page": "my-dashboard",
+            "icon": "LayoutDashboard"
+          },
+          {
+            "label": "My tasks",
+            "page": "my-tasks",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "UserRound"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© TeamPulse",
+    "about": "See who is doing what, and what is assigned to whom."
+  },
+  "menus": {
+    "team": [
+      {
+        "label": "Overview",
+        "items": [
+          {
+            "label": "Company overview",
+            "page": "company-dashboard",
+            "icon": "LayoutDashboard",
+            "roles": "ADMIN"
+          },
+          {
+            "label": "Team overview",
+            "page": "lead-dashboard",
+            "icon": "LayoutDashboard",
+            "roles": "TEAM_LEAD"
+          },
+          {
+            "label": "People overview",
+            "page": "hr-dashboard",
+            "icon": "LayoutDashboard",
+            "roles": "HR"
+          },
+          {
+            "label": "My day",
+            "page": "my-dashboard",
+            "icon": "Sun",
+            "roles": "EMPLOYEE"
+          }
+        ]
+      },
+      {
+        "label": "Work",
+        "items": [
+          {
+            "label": "Team board",
+            "page": "team-board",
+            "icon": "Kanban",
+            "roles": "ADMIN|TEAM_LEAD",
+            "badge": {
+              "entity": "Task",
+              "states": [
+                "IN_REVIEW"
+              ]
+            }
+          },
+          {
+            "label": "My tasks",
+            "page": "my-tasks",
+            "icon": "ListChecks",
+            "roles": "EMPLOYEE|TEAM_LEAD"
+          },
+          {
+            "label": "All tasks",
+            "page": "all-tasks",
+            "icon": "ClipboardList",
+            "roles": "ADMIN|TEAM_LEAD"
+          },
+          {
+            "label": "Overdue and blocked",
+            "page": "overdue-blocked",
+            "icon": "AlertTriangle",
+            "roles": "ADMIN|TEAM_LEAD",
+            "badge": {
+              "entity": "Task",
+              "states": [
+                "BLOCKED"
+              ]
+            }
+          },
+          {
+            "label": "Assign a task",
+            "page": "task-new",
+            "icon": "Plus",
+            "roles": "ADMIN|TEAM_LEAD"
+          },
+          {
+            "label": "Assignment history",
+            "page": "task-activity",
+            "icon": "History",
+            "roles": "ADMIN|TEAM_LEAD"
+          }
+        ]
+      },
+      {
+        "label": "People",
+        "items": [
+          {
+            "label": "People",
+            "page": "directory",
+            "icon": "Users",
+            "roles": "ADMIN|HR|TEAM_LEAD"
+          },
+          {
+            "label": "My team",
+            "page": "my-team",
+            "icon": "UsersRound",
+            "roles": "TEAM_LEAD"
+          },
+          {
+            "label": "Add employee",
+            "page": "employee-new",
+            "icon": "UserPlus",
+            "roles": "ADMIN|HR"
+          }
+        ]
+      },
+      {
+        "label": "Leave",
+        "items": [
+          {
+            "label": "Leave",
+            "page": "leave",
+            "icon": "Plane"
+          },
+          {
+            "label": "To review",
+            "page": "leave-queue",
+            "icon": "CalendarCheck",
+            "roles": "ADMIN|HR",
+            "badge": {
+              "entity": "LeaveRequest",
+              "states": [
+                "REQUESTED"
+              ]
+            }
+          },
+          {
+            "label": "Request leave",
+            "page": "leave-new",
+            "icon": "CalendarPlus",
+            "roles": "EMPLOYEE"
+          },
+          {
+            "label": "Leave calendar",
+            "page": "leave-calendar",
+            "icon": "CalendarDays",
+            "roles": "ADMIN|HR|TEAM_LEAD"
+          }
+        ]
+      },
+      {
+        "label": "Reports",
+        "items": [
+          {
+            "label": "Weekly workload",
+            "page": "workload-report",
+            "icon": "ChartBar",
+            "roles": "ADMIN|TEAM_LEAD"
+          }
+        ]
+      },
+      {
+        "label": "Account",
+        "items": [
+          {
+            "label": "Notifications",
+            "page": "inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "UserRound"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Employee": {
+        "name": "Employee",
+        "plural": "People",
+        "icon": "User"
+      },
+      "Task": {
+        "name": "Task",
+        "plural": "Tasks",
+        "icon": "ListChecks"
+      },
+      "LeaveRequest": {
+        "name": "Leave request",
+        "plural": "Leave",
+        "icon": "Plane"
+      },
+      "TaskComment": {
+        "name": "Comment",
+        "plural": "Comments",
+        "icon": "MessageSquare"
+      },
+      "TaskAssignment": {
+        "name": "Assignment",
+        "plural": "Assignments",
+        "icon": "UserCheck"
+      }
+    },
+    "states": {
+      "taskFlow": {
+        "TODO": {
+          "text": "To do",
+          "tone": "muted",
+          "icon": "Circle"
+        },
+        "IN_PROGRESS": {
+          "text": "In progress",
+          "tone": "info",
+          "icon": "Play"
+        },
+        "BLOCKED": {
+          "text": "Blocked",
+          "tone": "danger",
+          "icon": "OctagonAlert"
+        },
+        "IN_REVIEW": {
+          "text": "In review",
+          "tone": "warning",
+          "icon": "Eye"
+        },
+        "DONE": {
+          "text": "Done",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "Ban"
+        }
+      },
+      "leaveRequestFlow": {
+        "REQUESTED": {
+          "text": "Requested",
+          "tone": "warning",
+          "icon": "Hourglass"
+        },
+        "APPROVED": {
+          "text": "Approved",
+          "tone": "success",
+          "icon": "Check"
+        },
+        "REJECTED": {
+          "text": "Rejected",
+          "tone": "danger",
+          "icon": "X"
+        },
+        "WITHDRAWN": {
+          "text": "Withdrawn",
+          "tone": "muted",
+          "icon": "Undo2"
+        }
+      },
+      "employeeFlow": {
+        "ACTIVE": {
+          "text": "Active",
+          "tone": "success",
+          "icon": "UserCheck"
+        },
+        "LEFT": {
+          "text": "Left",
+          "tone": "muted",
+          "icon": "UserMinus"
+        }
+      }
+    },
+    "enums": {
+      "Task.priority": {
+        "LOW": {
+          "text": "Low",
+          "tone": "muted"
+        },
+        "MEDIUM": {
+          "text": "Medium",
+          "tone": "info"
+        },
+        "HIGH": {
+          "text": "High",
+          "tone": "warning"
+        },
+        "URGENT": {
+          "text": "Urgent",
+          "tone": "danger"
+        }
+      },
+      "Employee.department": {
+        "ENGINEERING": {
+          "text": "Engineering"
+        },
+        "HR": {
+          "text": "HR"
+        },
+        "OTHER": {
+          "text": "Other"
+        }
+      },
+      "LeaveRequest.leaveType": {
+        "ANNUAL": {
+          "text": "Annual"
+        },
+        "SICK": {
+          "text": "Sick"
+        },
+        "UNPAID": {
+          "text": "Unpaid"
+        },
+        "OTHER": {
+          "text": "Other"
+        }
+      }
+    },
+    "fields": {
+      "Employee.weeklyCapacityHours": "Weekly capacity (hours)",
+      "Employee.manager": "Team lead",
+      "Task.estimateHours": "Estimate (hours)",
+      "LeaveRequest.startDate": "First day away",
+      "LeaveRequest.endDate": "Last day away"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "landing": {
+      "ADMIN": "company-dashboard",
+      "TEAM_LEAD": "team-board",
+      "HR": "directory",
+      "EMPLOYEE": "my-tasks",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Employee": {
+      "api": {
+        "list": "ADMIN|HR|TEAM_LEAD",
+        "detail": "ADMIN|HR|TEAM_LEAD",
+        "create": "ADMIN|HR",
+        "update": "ADMIN|HR"
+      },
+      "ui": {
+        "list": [
+          "code",
+          "fullName",
+          "jobTitle",
+          "department",
+          "manager",
+          "weeklyCapacityHours",
+          "state"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "phone",
+          "jobTitle",
+          "department",
+          "manager",
+          "startDate",
+          "weeklyCapacityHours"
+        ],
+        "search": [
+          "fullName",
+          "email",
+          "jobTitle"
+        ],
+        "dateField": "startDate"
+      },
+      "detail": {
+        "include": {
+          "assignedTasks": [
+            "reference",
+            "title",
+            "priority",
+            "dueDate",
+            "estimateHours",
+            "state"
+          ],
+          "leaveRequests": [
+            "reference",
+            "leaveType",
+            "startDate",
+            "endDate",
+            "state"
+          ],
+          "reports": [
+            "code",
+            "fullName",
+            "jobTitle",
+            "state"
+          ]
+        }
+      }
+    },
+    "Task": {
+      "api": {
+        "list": "ADMIN|TEAM_LEAD|EMPLOYEE",
+        "detail": "ADMIN|TEAM_LEAD|EMPLOYEE",
+        "update": "ADMIN|TEAM_LEAD"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "title",
+          "assignee",
+          "priority",
+          "dueDate",
+          "estimateHours",
+          "state"
+        ],
+        "form": [
+          "title",
+          "description",
+          "priority",
+          "dueDate",
+          "estimateHours"
+        ],
+        "search": [
+          "reference",
+          "title"
+        ],
+        "dateField": "dueDate"
+      },
+      "detail": {
+        "include": {
+          "comments": [
+            "author",
+            "kind",
+            "body",
+            "createdAt"
+          ],
+          "assignments": [
+            "assignee",
+            "assignedBy",
+            "assignedAt",
+            "note"
+          ]
+        }
+      }
+    },
+    "LeaveRequest": {
+      "api": {
+        "list": "ADMIN|HR|TEAM_LEAD|EMPLOYEE",
+        "detail": "ADMIN|HR|TEAM_LEAD|EMPLOYEE",
+        "update": "ADMIN|HR"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "employee",
+          "leaveType",
+          "startDate",
+          "endDate",
+          "state"
+        ],
+        "form": [
+          "leaveType",
+          "startDate",
+          "endDate",
+          "reason"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "startDate",
+        "filters": {
+          "type": {
+            "field": "leaveType",
+            "op": "in"
+          }
+        }
+      }
+    },
+    "TaskComment": {
+      "api": {
+        "list": "ADMIN|TEAM_LEAD|EMPLOYEE",
+        "detail": "ADMIN|TEAM_LEAD|EMPLOYEE",
+        "create": "ADMIN|TEAM_LEAD|EMPLOYEE",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "task",
+          "author",
+          "kind",
+          "body",
+          "createdAt"
+        ],
+        "form": [
+          "task",
+          "author",
+          "body"
+        ],
+        "search": [
+          "body"
+        ]
+      }
+    },
+    "TaskAssignment": {
+      "api": {
+        "list": "ADMIN|TEAM_LEAD",
+        "detail": "ADMIN|TEAM_LEAD",
+        "create": "ADMIN|TEAM_LEAD"
+      },
+      "ui": {
+        "list": [
+          "task",
+          "assignee",
+          "assignedBy",
+          "assignedAt",
+          "note"
+        ],
+        "form": [
+          "task",
+          "assignee",
+          "assignedBy",
+          "note"
+        ],
+        "dateField": "assignedAt"
+      }
+    }
+  }
+}

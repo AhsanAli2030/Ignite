@@ -1,0 +1,88 @@
+{
+  "kind": "stateMachine",
+  "name": "orderFlow",
+  "label": "Order",
+  "subject": "Order",
+  "initial": "PLACED",
+  "states": ["PLACED", "ACCEPTED", "PREPARING", "READY", "OUT_FOR_DELIVERY", "DELIVERED", "COLLECTED", "CANCELLED", "DELIVERY_FAILED"],
+  "final": ["DELIVERED", "COLLECTED", "CANCELLED"],
+  "transitions": [
+    {"action": "accept", "label": "Accept", "from": "PLACED", "to": "ACCEPTED", "roles": "KITCHEN|OWNER", "effects": [
+      {"notify": {"to": "$row.customerUser", "title": "Order {orderNumber} was accepted"}}
+    ]},
+    {"action": "startPreparing", "label": "Start preparing", "from": "ACCEPTED", "to": "PREPARING", "roles": "KITCHEN"},
+    {"action": "markReady", "label": "Mark ready", "from": "PREPARING", "to": "READY", "roles": "KITCHEN", "effects": [
+      {"if": {"$row.fulfilment": "DELIVERY"}, "then": [
+        {"notify": {
+          "to": {"roles": ["DRIVER"]},
+          "title": "Order {orderNumber} is ready for delivery",
+          "body": "{deliveryAddress}"
+        }}
+      ]}
+    ]},
+    {
+      "action": "dispatch",
+      "label": "Claim and go out for delivery",
+      "from": "READY",
+      "to": "OUT_FOR_DELIVERY",
+      "roles": "DRIVER",
+      "pre": {"where": [
+        {"test": {"$row.fulfilment": "DELIVERY"}, "message": "Only delivery orders can be sent out."},
+        {"test": {"$row.assignedDriver": {"isNull": true}}, "message": "Another driver has already claimed this order."}
+      ]},
+      "effects": [
+        {"set": {"assignedDriver": "$actor.id"}},
+        {"notify": {"to": "$row.customerUser", "title": "Order {orderNumber} is out for delivery"}}
+      ]
+    },
+    {"action": "deliver", "label": "Mark delivered", "from": "OUT_FOR_DELIVERY", "to": "DELIVERED", "roles": "DRIVER"},
+    {"action": "collect", "label": "Mark collected", "from": "READY", "to": "COLLECTED", "roles": "KITCHEN|OWNER", "pre": {
+      "where": [
+        {"test": {"$row.fulfilment": "COLLECTION"}, "message": "Only collection orders can be marked collected."}
+      ]
+    }},
+    {"action": "cancel", "label": "Cancel", "from": ["PLACED", "ACCEPTED"], "to": "CANCELLED", "roles": "OWNER|KITCHEN", "pre": {"requireNote": "Why is the order being cancelled?"}, "effects": [{"use": "cancelEffects"}], "ui": {"confirm": "Cancel this order?", "danger": true}},
+    {"action": "cancelInProgress", "label": "Cancel (owner only)", "from": ["PREPARING", "READY"], "to": "CANCELLED", "roles": "OWNER", "pre": {"requireNote": "Why is the order being cancelled?"}, "effects": [{"use": "cancelEffects"}], "ui": {"confirm": "Cancel this order?", "danger": true}},
+    {
+      "action": "markDeliveryFailed",
+      "label": "Mark delivery failed",
+      "from": "OUT_FOR_DELIVERY",
+      "to": "DELIVERY_FAILED",
+      "roles": "DRIVER",
+      "pre": {"requireNote": "What happened? (e.g. no answer at door or phone)"},
+      "effects": [
+        {"set": {"cancelReason": "$note"}},
+        {"notify": {"to": {"roles": ["OWNER"]}, "title": "Delivery failed for order {orderNumber}", "body": "{$note}"}}
+      ],
+      "ui": {"danger": true}
+    },
+    {"action": "closeFailedDelivery", "label": "Close failed delivery", "from": "DELIVERY_FAILED", "to": "CANCELLED", "roles": "OWNER", "pre": {"requireNote": "Closing note (refund decision)"}, "effects": [
+      {"set": {"cancelledAt": "$now", "cancelReason": "$note"}},
+      {"notify": {"to": "$row.customerUser", "title": "Order {orderNumber} was cancelled", "body": "{$note}"}}
+    ]}
+  ],
+  "procedures": [
+    {
+      "name": "issueRefund",
+      "label": "Mark refunded",
+      "subject": "Order",
+      "roles": "OWNER",
+      "when": ["CANCELLED"],
+      "pre": {"where": [{"test": {"$row.paymentStatus": "REFUND_DUE"}, "message": "No refund is due on this order."}]},
+      "steps": [
+        {"set": {"paymentStatus": "REFUNDED"}},
+        {"notify": {"to": "$row.customerUser", "title": "Your refund for order {orderNumber} has been issued"}}
+      ],
+      "ui": {"successToast": "Marked refunded."}
+    },
+    {"name": "setRefundDue", "label": "Set refund due", "subject": "Order", "roles": "OWNER", "when": ["CANCELLED"], "pre": {"where": [{"test": {"$row.paymentStatus": "PAID"}, "message": "Payment is not in the Paid state."}]}, "steps": [{"set": {"paymentStatus": "REFUND_DUE"}}], "ui": {
+      "successToast": "Refund set as due."
+    }}
+  ],
+  "fragments": {"cancelEffects": [
+    {"set": {"cancelledAt": "$now", "cancelReason": "$note"}},
+    {"if": {"$row.paymentStatus": "PAID"}, "then": [{"set": {"paymentStatus": "REFUND_DUE"}}]},
+    {"notify": {"to": "$row.customerUser", "title": "Order {orderNumber} was cancelled", "body": "{$note}"}},
+    {"notify": {"to": {"roles": ["OWNER"]}, "title": "Order {orderNumber} was cancelled", "body": "{$note}"}}
+  ]}
+}

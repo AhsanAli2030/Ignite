@@ -5,7 +5,7 @@ import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 import { REPO, SPECS } from './paths';
 import { ProjectsService } from './projects.service';
-import { designTokens, fontFamilies } from './shared';
+import { designTokens, fontFamilies, type ScreensPlan } from './shared';
 
 export type SpecNode = { name: string; path: string; kind: 'dir' | 'md' | 'json'; children?: SpecNode[] };
 
@@ -81,6 +81,7 @@ export class SpecService {
     const users = (read(path.join(root, 'seed', 'users.json'))?.users ?? []) as { email: string; password: string; role: string; firstName: string; lastName: string }[];
     const catalog = (read(path.join(root, 'seed', 'catalog.json')) ?? {}) as Record<string, unknown[]>;
     const counts = Object.fromEntries(Object.entries(catalog).filter(([k, v]) => k !== '$schema' && Array.isArray(v)).map(([k, v]) => [k, v.length]));
+    const look = read(path.join(root, 'look.json')) as { seed?: Record<string, string>; summary?: string; fromPerson?: boolean; facets?: { key: string; text: string }[] } | null;
     return {
       roles: m?.backend?.roles ?? [],
       entities: m?.backend?.entities ?? [],
@@ -88,7 +89,11 @@ export class SpecService {
       hasFrontend: !!m?.frontend,
       // the app's look (chosen in the Spec stage, or by an older build) and the direction it was drawn from
       look: m?.frontend?.design ? designTokens(m.frontend.design, m.frontend.theme, familiesOf()) : null,
-      lookDirection: (read(path.join(root, 'look.json'))?.summary as string | undefined) ?? null,
+      lookDirection: look?.summary ?? null,
+      // the direction facet by facet (the person's own words first, when they described the look)
+      direction: look?.seed ? { summary: look.summary ?? '', fromPerson: !!look.fromPerson, facets: look.facets ?? Object.entries(look.seed).map(([key, text]) => ({ key, text })) } : null,
+      // every page and the way around them, as the screens agent planned them (and the app has them now)
+      screens: (read(path.join(root, 'screens.json')) as ScreensPlan | null) ?? null,
       // the app's pages, for the Preview's page picker (routes with a [param] need a record to open)
       pages: ((m?.frontend?.pages ?? []) as { id: string; title?: string; path?: string; roles?: string; surface?: string }[])
         .filter((pg) => typeof pg.path === 'string')

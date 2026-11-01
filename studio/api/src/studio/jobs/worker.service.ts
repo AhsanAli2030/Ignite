@@ -2,11 +2,11 @@ import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { PrismaService } from '../../prisma/prisma.service';
-import { BUILDER_ENTRY, REPO, SPECS, SPEC_ENTRY, claudeChildEnv, claudeProblem, jobDir } from '../paths';
+import { BUILDER_ENTRY, PAGES_ENTRY, REPO, SPECS, SPEC_ENTRY, claudeChildEnv, claudeProblem, jobDir } from '../paths';
 import { PreviewService } from '../preview.service';
 import { killGroup, listening, spawnGroup, type Running } from '../proc';
 import { SettingsService, type Limits } from '../settings.service';
-import { LOOK_REQUEST, briefSchema, type Brief, type JobEvent, type ModelSpend, type PhaseKey } from '../shared';
+import { LOOK_REQUEST, briefSchema, type Brief, type JobEvent, type LiveJobEvent, type ModelSpend, type PhaseKey, type TokenTotals } from '../shared';
 import { UsageService } from '../usage.service';
 import { JobsService } from './jobs.service';
 
@@ -21,12 +21,14 @@ class Run {
   cost = 0;
   turnsDone = 0;
   turns = 0;
+  tokensDone: TokenTotals = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+  tokens: TokenTotals = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
   fixRounds = 0;
   stderr: string[] = [];
   /** A change's answer to the person (its `reply` event). */
   reply = '';
   constructor(
-    readonly id: string, readonly slug: string, readonly brief: Brief, readonly webPort: number, readonly apiPort: number, readonly limits: Limits,
+    readonly id: string, readonly projectId: string, readonly slug: string, readonly brief: Brief, readonly webPort: number, readonly apiPort: number, readonly limits: Limits,
     readonly kind: 'SPEC' | 'BUILD' | 'CHANGE' = 'BUILD', readonly prompt: string | null = null,
     /** A build from an approved spec: the data model, workflows and seed stay as approved. */
     readonly frozen = false,
@@ -34,6 +36,10 @@ class Run {
     readonly ref: string | null = null,
   ) {}
 }
+
+const addTokens = (a: TokenTotals, b: Partial<TokenTotals> | undefined): TokenTotals => ({
+  input: a.input + (b?.input ?? 0), output: a.output + (b?.output ?? 0), cacheRead: a.cacheRead + (b?.cacheRead ?? 0), cacheWrite: a.cacheWrite + (b?.cacheWrite ?? 0),
+});
 
 class BuildStop extends Error {
   constructor(message: string, readonly summary?: string) {
@@ -44,9 +50,12 @@ class BuildStop extends Error {
 const ANSI = /\u001b\[[0-9;]*m/g;
 /** Builder and spec-runner events stored and relayed as they are (`usage`, `session`, `done` are handled apart). */
 const FORWARD = new Set([
-  'phase', 'note', 'file', 'gate', 'screenshot', 'error', 'activity', 'lane', 'build.plan', 'build.design', 'build.page', 'build.shot', 'reply',
+  'phase', 'note', 'file', 'gate', 'screenshot', 'error', 'activity', 'lane', 'build.plan', 'build.design', 'build.page', 'build.shot', 'build.agent', 'reply',
   'spec.base', 'spec.plan', 'spec.snapshot', 'spec.roles', 'spec.entity', 'spec.workflow', 'spec.seed', 'spec.issue', 'spec.check', 'spec.look',
+  'spec.screens', 'spec.direction',
 ]);
+/** What an agent is writing right now: relayed to the open pages, never stored. */
+const LIVE = new Set(['spec.draft', 'spec.thinking', 'build.draft']);
 /** A Builder run that prints nothing (not even its streaming heartbeat) for this long has stalled. */
 const STALL_MS = 12 * 60_000;
 
@@ -102,7 +111,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
         const brief = await this.prisma.brief.findUnique({ where: { projectId_version: { projectId: next.projectId, version: next.briefVersion } } });
         const limits = await this.settings.limits();
         const frozen = next.kind !== 'SPEC' && !!(await this.prisma.buildJob.findFirst({ where: { projectId: next.projectId, kind: 'SPEC', approvedAt: { not: null } } }));
-        const run = new Run(next.id, next.project.slug, briefSchema.parse(brief?.data ?? {}), next.webPort, next.apiPort, limits, next.kind, next.prompt, frozen, next.ref);
+        const run = new Run(next.id, next.projectId, next.project.slug, briefSchema.parse(brief?.data ?? {}), next.webPort, next.apiPort, limits, next.kind, next.prompt, frozen, next.ref);
         this.runs.set(next.id, run);
         void this.execute(run).finally(() => this.runs.delete(next.id));
       }
@@ -156,7 +165,8 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       if (!existsSync(BUILDER_ENTRY)) throw new BuildStop('The builder (studio/builder/src/builder.ts) is not installed.');
       writeFileSync(path.join(jobDir(run.id), 'brief.json'), JSON.stringify(run.brief, null, 2));
 
-      await this.builder(run, 'build');
+      // an approved spec with its look: the page writers, several at once, each page checked as it lands
+      await this.builder(run, 'build', undefined, this.writesPages(run) ? PAGES_ENTRY : BUILDER_ENTRY);
       await this.verify(run);
 
       await this.phase(run, 'done', 'Done');
@@ -173,6 +183,17 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       await this.preview.stop(run.slug);
     } finally {
       clearTimeout(deadline);
+      this.usage.clearPending(run.id);
+    }
+  }
+
+  /** A build of an approved spec that has its look: written by the page writers (pages-run), not one session. */
+  private writesPages(run: Run): boolean {
+    if (!run.frozen) return false;
+    try {
+      return !!JSON.parse(readFileSync(path.join(SPECS, run.slug, `${run.slug}.manifest.json`), 'utf8'))?.frontend?.design;
+    } catch {
+      return false;
     }
   }
 
@@ -222,6 +243,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       await this.jobs.finish(run.id, cancelled ? 'CANCELLED' : 'FAILED', message);
     } finally {
       clearTimeout(deadline);
+      this.usage.clearPending(run.id);
     }
   }
 
@@ -281,12 +303,17 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       await this.jobs.finish(run.id, cancelled ? 'CANCELLED' : 'FAILED', message);
     } finally {
       clearTimeout(deadline);
+      this.usage.clearPending(run.id);
     }
   }
 
   /* ---------- the builder (Claude Agent SDK session) ---------- */
 
-  private async builder(run: Run, mode: 'build' | 'fix' | 'review' | 'change', feedback?: string) {
+  /**
+   * One builder process: the Builder (one Agent SDK session; also every fix round and change) or, for an
+   * approved spec with its look, the page writers (`entry` PAGES_ENTRY). Either way its usage adds to the job's.
+   */
+  private async builder(run: Run, mode: 'build' | 'fix' | 'review' | 'change', feedback?: string, entry = BUILDER_ENTRY) {
     if (run.cancelled) throw new BuildStop(run.reason);
     // app:create / app:gen --seed start their own API on the manifest's port to replay the demo
     // scenarios, so the preview must not hold it during a builder run. A change runs app:gen without
@@ -294,16 +321,20 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     if (mode !== 'change') await this.preview.stop(run.slug);
     const dir = jobDir(run.id);
     const remaining = Math.max(0.5, run.limits.costUsd - run.cost);
-    const args = [
-      BUILDER_ENTRY, '--job', run.id, '--slug', run.slug, '--brief', path.join(dir, 'brief.json'),
-      '--web-port', String(run.webPort), '--api-port', String(run.apiPort), '--mode', mode,
-      '--max-turns', String(Math.max(10, run.limits.turns - run.turns)), '--max-cost', remaining.toFixed(2),
-    ];
-    if (run.frozen) args.push('--frozen');
+    const args = entry === PAGES_ENTRY
+      ? [PAGES_ENTRY, '--job', run.id, '--slug', run.slug, '--brief', path.join(dir, 'brief.json'), '--dir', dir,
+        '--web-port', String(run.webPort), '--api-port', String(run.apiPort), '--max-cost', remaining.toFixed(2)]
+      : [
+        BUILDER_ENTRY, '--job', run.id, '--slug', run.slug, '--brief', path.join(dir, 'brief.json'),
+        '--web-port', String(run.webPort), '--api-port', String(run.apiPort), '--mode', mode,
+        '--max-turns', String(Math.max(10, run.limits.turns - run.turns)), '--max-cost', remaining.toFixed(2),
+      ];
+    if (run.frozen && entry !== PAGES_ENTRY) args.push('--frozen');
     if (mode !== 'build') {
       const file = path.join(dir, `${mode}-${Date.now()}.md`);
       writeFileSync(file, feedback ?? '');
       args.push('--feedback', file);
+      // a session to resume only when one Builder session made the app (the page writers' are never resumed)
       if (run.sessionId && mode !== 'change') args.push('--resume', run.sessionId);
     }
     run.stderr = [];
@@ -328,6 +359,8 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     run.current = undefined;
     run.costDone = run.cost;
     run.turnsDone = run.turns;
+    run.tokensDone = run.tokens;
+    this.usage.clearPending(run.id);
     if (run.cancelled) throw new BuildStop(run.reason);
     if (code === 0) return;
     const tail = run.stderr.map((l) => l.replace(ANSI, '')).filter(Boolean).slice(-4).join(' · ');
@@ -336,7 +369,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
   }
 
   private async builderLine(run: Run, line: string) {
-    let e: (JobEvent & Record<string, unknown>) | { type: 'session'; id: string };
+    let e: ((JobEvent | LiveJobEvent) & Record<string, unknown>) | { type: 'session'; id: string };
     try {
       e = JSON.parse(line);
     } catch {
@@ -352,15 +385,19 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     if (e.type === 'reply') run.reply = String((e as { text?: string }).text ?? '');
     if (e.type === 'usage') {
       // a call that finished: what it spent, into the project's usage
-      const u = e as { spend?: ModelSpend[]; session?: string; agent?: string; turns?: number };
+      const u = e as { spend?: ModelSpend[]; session?: string; agent?: string; turns?: number; pending?: number; tokens?: TokenTotals };
       if (u.spend?.length) await this.usage.fromJob(run.id, u).catch((err) => this.log.warn(`usage not recorded: ${(err as Error).message}`));
-      // Each builder process reports its own session totals; add the runs already finished.
+      // what the calls still running have spent, so the project's figure moves while they run
+      this.usage.setPending(run.id, run.projectId, Number(u.pending ?? 0));
+      // Each builder process reports its own totals; add the runs already finished.
       run.turns = run.turnsDone + Number(e.turns ?? 0);
       run.cost = run.costDone + Number(e.costUsd ?? 0);
-      await this.emit(run, { type: 'usage', turns: run.turns, costUsd: Math.round(run.cost * 100) / 100 });
+      run.tokens = addTokens(run.tokensDone, u.tokens);
+      await this.emit(run, { type: 'usage', turns: run.turns, costUsd: Math.round(run.cost * 100) / 100, pending: Math.round(Number(u.pending ?? 0) * 100) / 100, tokens: run.tokens });
       if (run.cost > run.limits.costUsd) this.stop(run, `Stopped at the $${run.limits.costUsd} cost limit`);
       return;
     }
+    if (LIVE.has(e.type)) return this.jobs.broadcast(run.id, e as LiveJobEvent);
     if (FORWARD.has(e.type)) await this.emit(run, e as JobEvent);
   }
 
@@ -378,19 +415,10 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
         await this.emit(run, { type: 'note', text: 'The app didn’t start; sending its log back to the builder' });
         problems = ['The generated app did not start (web and API must answer). The end of its dev log:', started.logTail];
       } else {
-        // Running on its ports = done: it stays up as the project's preview.
+        // Running on its ports = done: it stays up as the project's preview (its home page is photographed
+        // in the background for the Build page's ready card and the project list)
         await this.emit(run, { type: 'gate', gate: 'run', ok: true, errors: 0, warnings: 0, detail: `Web on :${run.webPort} · API on :${run.apiPort}` });
         await this.emit(run, { type: 'note', text: `Running — web on :${run.webPort}, API on :${run.apiPort}` });
-        // a short tour of the running app: real pictures of its main pages for the Build page (never fails the build)
-        await this.phase(run, 'tour', 'Taking a tour of the app');
-        try {
-          const n = await this.preview.tour(run.slug, run.webPort, run.apiPort, async (s) => {
-            await this.emit(run, { type: 'build.shot', page: s.id, title: s.title, url: `/studio/projects/${run.slug}/shots/${s.id}?v=${Date.now()}` });
-          }, () => run.cancelled);
-          if (!n) await this.emit(run, { type: 'note', text: 'The tour took no pictures', internal: true });
-        } catch (e) {
-          this.log.warn(`tour of ${run.slug} failed: ${(e as Error).message}`);
-        }
       }
       if (!problems.length) return;
       if (run.fixRounds >= run.limits.gateRounds) {
@@ -400,7 +428,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       await this.prisma.buildJob.update({ where: { id: run.id }, data: { fixRounds: run.fixRounds } });
       await this.emit(run, { type: 'note', text: `Round ${run.fixRounds} of ${run.limits.gateRounds}: sending ${problems.length} line${problems.length === 1 ? '' : 's'} of findings back to the builder` });
       await this.preview.stop(run.slug);
-      await this.builder(run, 'fix', ['The generated app failed to start. Fix the spec (never the generated code), regenerate with `bun run app:gen ' + run.slug + ' --seed`, and make sure `bun run app:check ' + run.slug + '` is clean.', '', ...problems].join('\n'));
+      await this.builder(run, 'fix', problems.join('\n'));
     }
   }
 

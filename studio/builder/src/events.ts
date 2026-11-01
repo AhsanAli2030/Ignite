@@ -1,10 +1,11 @@
 /**
  * The Builder's stdout protocol: one JSON object per line. Everything else goes to stderr.
- * Lines are studio-shared JobEvents, plus { type: 'session', id } once the agent session is known.
+ * Lines are studio-shared JobEvents (stored), LiveJobEvents (relayed, never stored), plus
+ * { type: 'session', id } once the agent session is known.
  */
-import type { JobEvent } from 'studio-shared';
+import type { JobEvent, LiveJobEvent } from 'studio-shared';
 
-export type BuilderEvent = JobEvent | { type: 'session'; id: string };
+export type BuilderEvent = JobEvent | LiveJobEvent | { type: 'session'; id: string };
 
 export function emit(e: BuilderEvent) {
   process.stdout.write(`${JSON.stringify(e)}\n`);

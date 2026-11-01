@@ -5,6 +5,39 @@ session (`claude-opus-5-5`) inside the repo under strict guards. The STUDIO API'
 the app or the crawl itself (the worker does, then resumes it with feedback). Contract:
 `docs/superpowers/specs/2026-10-30-studio-design.md` §11.
 
+## The Spec stage and the page writers
+
+Most apps now take two runners instead of one Builder session:
+
+- **`src/spec-run.ts` — the Spec stage.**
+  - **Its agents:** a schema agent and a workflows agent (Sonnet 5.5) and a look agent (Opus 5.5) work in parallel.
+    A **screens agent** (Sonnet 5.5, `src/screens.ts`) then plans every page and the way around them, into
+    `specs/<slug>/screens.json`. It checks that plan with the generator, with a stub for each page.
+  - **What it finishes with:** the demo data is seeded and loaded into the app's database (`app:data`).
+  - **Live drafts:** every agent's work streams to the Spec page as it is written. The drafts are live-only events
+    (`spec.draft`, `spec.thinking`).
+- **`src/pages-run.ts` — the build of an approved spec with its look.**
+  - **Writers:** up to four Opus writers write the plan's pages at once, one `put_page` per page. They share one
+    cached system prompt (`prompt/build-pages.md` + `pagesPack()` + the app's context).
+  - **Checker:** the generator checks every piece in-process the moment it lands (`src/checker.ts`, modctl's
+    `planApp` on a scratch spec, about 20 ms).
+  - **Fixers:** short Sonnet sessions repair what fails, in parallel (`prompt/build-fix.md`), while the writers go on.
+  - **The end:** the manifest is assembled, checked and generated with `app:gen` (no seed: the data is in the
+    database already).
+  - **It never emits `session`:** if the app then won't start, the fix round is a fresh `builder.ts --mode fix`.
+
+```bash
+bun studio/builder/src/spec-run.ts --job <id> --slug <slug> --brief <file> --dir <jobDir> --web-port <n> --api-port <n> [--mode build|edit|look --prompt <file>]
+bun studio/builder/src/pages-run.ts --job <id> --slug <slug> --brief <file> --dir <jobDir> --web-port <n> --api-port <n> [--max-cost 12]
+```
+
+Shared pieces:
+- `src/agent.ts`: an agent session with MCP tools only, and usage priced per model as it streams.
+- `src/partial-json.ts`: reads a tool input while it is still being written.
+- `src/context.ts`: the approved spec, compact, for prompts.
+- `src/screens-file.ts`: the plan on disk, and the plan read back from a finished app.
+- `src/generator.ts`: the modctl commands, run by Studio.
+
 ## Run
 
 ```bash

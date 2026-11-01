@@ -1,40 +1,48 @@
 /**
- * STUDIO Spec runner — the Spec stage: the data model and the workflows of an approved Brief, written
- * by two Claude Agent SDK sessions **in parallel** (a schema agent and a workflows agent, Sonnet 5.5),
- * then checked by the generator and seeded with demo data (no AI: app:autoseed).
+ * STUDIO Spec runner — the Spec stage: the data model, the workflows, the look and the screens of an approved
+ * Brief, written by Claude Agent SDK sessions **in parallel** (a schema agent and a workflows agent, then a
+ * screens agent, on Sonnet 5.5; a look agent on Opus 5.5), then checked by the generator, seeded with demo data
+ * (no AI: app:autoseed) and loaded into the app's database (app:data).
  *
  *   bun studio/builder/src/spec-run.ts --job <id> --slug <slug> --brief <file> --dir <jobDir>
- *        --web-port <n> --api-port <n> [--mode build|edit --prompt <file>] [--max-cost 8]
+ *        --web-port <n> --api-port <n> [--mode build|edit|look --prompt <file>] [--max-cost 8]
  *
- * The agents have no file tools: they put entities and workflow files through MCP tools that validate
- * each one with the generator's own schemas at once (so the person watches tables and machines appear
- * live, and mistakes are fixed on the spot). Both start from the same contract read from the Brief
- * (studio-shared deriveContract), so their names agree while they work apart; the workflows agent asks
- * the schema agent for fields through `need_field`, and leftover requests are added at the merge.
+ * The agents have no file tools: they put entities, workflow files, the look and the screens plan through MCP
+ * tools that validate each one with the generator's own schemas at once, so mistakes are fixed on the spot and
+ * the person watches tables, machines, pages and colours appear live — even while each is still being written
+ * (live-only drafts, agent.ts). Schema and workflows start from the same contract read from the Brief
+ * (studio-shared deriveContract), so their names agree while they work apart; the workflows agent asks the
+ * schema agent for fields through `need_field`, and leftover requests are added at the merge. The screens agent
+ * starts once both are done, beside the check and the look.
  *
- * Then: write specs/<slug>/ (manifest app + backend, workflows/*), seed it, and run
+ * Then: write specs/<slug>/ (manifest app + backend + the look, workflows/*, screens.json), seed it, and run
  * `app:check --scope=data`; problems go back to the session that owns them (at most 3 fix rounds).
  *
  * cwd: the CodeCraftStarter root. stdout: NDJSON JobEvents (studio-shared). Exit 0 = the spec checks
  * clean; 2 = still failing after the fix rounds, or stopped at the cost limit; 1 = crash or bad input.
  */
-import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createSdkMcpServer, query, tool, type Options, type SdkMcpToolDefinition } from '@anthropic-ai/claude-agent-sdk';
+import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import {
-  baseTables, briefSchema, deriveContract, roleName, spendOf, workflowKey,
-  type Brief, type Contract, type LaneKey, type LaneState, type ModelSpend, type RawEntity, type RawField, type RawRole, type RawWorkflow,
+  baseTables, briefSchema, deriveContract, roleName, workflowKey,
+  type Brief, type Contract, type DesignTokens, type LaneKey, type LaneState, type RawEntity, type RawField, type RawRole, type RawWorkflow, type ScreensPlan,
 } from 'studio-shared';
 import { DesignSchema, EntitySchema, FrontendSchema, WorkflowFileSchema } from '../../../tools/modctl/src/app/schema.ts';
-import { authProblem, claudeEnv } from './auth.ts';
+import { costStopped, def, doneTool, parseJson, reply, run, setMaxCost, zodWhy, type Agent, type AnyTool } from './agent.ts';
+import { authProblem } from './auth.ts';
+import { Checker } from './checker.ts';
+import { readJson } from './context.ts';
 import { drawDesignSeed, seedPrompt, seedSummary, type DesignSeed } from './design-seed.ts';
 import { emit, log } from './events.ts';
-import { designTokens } from './live-pages.ts';
+import { cli, lastJson } from './generator.ts';
+import { decodeKey, designTokens } from './live-pages.ts';
 import { dataPack, designPack, workflowPack } from './pack.ts';
-import { lookalikesOf } from './quality.ts';
+import { partialJson } from './partial-json.ts';
+import { lookalikesOf, takenLooks } from './quality.ts';
+import { checkScreens, readScreens, screensAgent, screensTask, writeScreens, type ScreensCtx } from './screens.ts';
 
 const MODEL = 'claude-sonnet-5-5'; // the user chose Sonnet 5.5 for the Spec stage: fast, structured work
 // the look is the most visible part of an app: Opus 5.5 designed it in the build, and still does, here —
@@ -43,16 +51,15 @@ const LOOK_MODEL = 'claude-opus-5-5';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = process.cwd();
 const prompt = (name: string) => readFileSync(path.join(HERE, '..', 'prompt', name), 'utf8').replace(/^<!--.*?-->\n/, '');
-// Sonnet list prices (USD per million tokens), for the running estimate until each session reports its cost.
-const PRICE = { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 };
 const FIX_ROUNDS = 3;
+const SCREENS_ROUNDS = 2;
 
 const RESERVED_MODELS = new Set(['User', 'RefreshToken', 'Notification', 'AppSequence', 'WorkflowEvent', 'Role', 'Option']);
 const RESERVED_FIELDS = new Set(['id', 'state', 'createdAt', 'updatedAt', 'createdById', 'updatedById']);
 
 /* ---------- arguments ---------- */
 
-/** `look`: only a new look ("Try another look"); the data model, workflows and demo data stay as they are. */
+/** `look`: only a new look ("Try another look"); the data model, workflows, screens and demo data stay as they are. */
 type Args = { job: string; slug: string; brief: string; dir: string; webPort: number; apiPort: number; mode: 'build' | 'edit' | 'look'; prompt?: string; maxCost: number };
 
 function fail(msg: string, code = 1): never {
@@ -91,33 +98,24 @@ const spec = {
   contract: null as Contract | null,
   /** The app's look (frontend theme, brand and design), once the look agent has set one. */
   look: null as Look | null,
+  /** Every page and the way around them, once the screens agent has set a plan that checks. */
+  screens: null as ScreensPlan | null,
 };
 
 type Look = { theme: unknown; brand: unknown; design: Record<string, unknown> };
 
 const lane = (l: LaneKey, state: LaneState, text?: string) => emit({ type: 'lane', lane: l, state, ...(text ? { text } : {}) });
-const zodWhy = (e: z.ZodError) => e.issues.slice(0, 4).map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`).join('; ');
 const knownRoles = () => new Set(['ADMIN', 'USER', ...spec.roles.map((r) => r.name)]);
 const plannedModels = () => new Set([...spec.entities.keys(), ...(spec.contract?.entities ?? []).map((e) => e.model)]);
 const openNeeds = () => spec.needs.filter((n) => !spec.entities.get(n.model)?.fields?.[n.field]);
-
-function parseJson(text: string): { ok: true; value: unknown } | { ok: false; why: string } {
-  try {
-    return { ok: true, value: JSON.parse(text) };
-  } catch (e) {
-    return { ok: false, why: `not valid JSON: ${(e as Error).message.slice(0, 120)}` };
-  }
-}
-
-const reply = (v: unknown, isError = false) => ({ content: [{ type: 'text' as const, text: typeof v === 'string' ? v : JSON.stringify(v) }], isError });
 
 /** An entity the generator would accept, checked now rather than at the end. */
 function checkEntity(raw: unknown): { ok: true; entity: RawEntity; warnings: string[] } | { ok: false; why: string } {
   const r = EntitySchema.safeParse(raw);
   if (!r.success) return { ok: false, why: zodWhy(r.error) };
   const e = r.data as unknown as RawEntity;
-  // screens are the Build's: a ui block written now would only constrain them (an edit keeps an existing one)
-  if (e.ui !== undefined && !spec.entities.get(e.model)?.ui) return { ok: false, why: 'leave out "ui": the screens are designed in the Build stage' };
+  // screens are the screens agent's: a ui block written by the data side would only constrain them (an edit keeps an existing one)
+  if (e.ui !== undefined && !spec.entities.get(e.model)?.ui) return { ok: false, why: 'leave out "ui": the screens agent decides lists, forms and what is public' };
   if (RESERVED_MODELS.has(e.model)) return { ok: false, why: `${e.model} is a model the app already has; pick another name` };
   const reserved = Object.keys(e.fields).filter((f) => RESERVED_FIELDS.has(f));
   if (reserved.length) return { ok: false, why: `${reserved.join(', ')} ${reserved.length === 1 ? 'is' : 'are'} added by the generator; remove ${reserved.length === 1 ? 'it' : 'them'}` };
@@ -157,11 +155,6 @@ function checkWorkflow(raw: unknown): { ok: true; workflow: RawWorkflow } | { ok
 }
 
 /* ---------- tools ---------- */
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- tools of different shapes in one list
-type AnyTool = SdkMcpToolDefinition<any>;
-/** `tool()` with its input shape erased, so tools of different shapes share one list. */
-const def = (t: unknown) => t as AnyTool;
 
 let schemaDone = false;
 let workflowsDone = false;
@@ -267,6 +260,11 @@ function workflowTools(by: 'workflows' | 'editor'): AnyTool[] {
 
 const LookSchema = z.strictObject({ theme: FrontendSchema.shape.theme, brand: FrontendSchema.shape.brand, design: DesignSchema });
 let lookDone = false;
+/** The colours the person chose themselves (their own look): two apps may both be cream and green. */
+let lookFromPerson = false;
+/** How many times the look came back too close to another app: after two, it is the person's and passes. */
+let lookalikeRounds = 0;
+const LOOKALIKE_ROUNDS = 2;
 
 /** What the build needs from the look on top of the generator's own schema, and how it differs from every other app. */
 function lookProblems(slug: string, look: z.infer<typeof LookSchema>): string[] {
@@ -276,8 +274,13 @@ function lookProblems(slug: string, look: z.infer<typeof LookSchema>): string[] 
   if (!d.typography?.heading || !d.typography?.body) out.push('design.typography: both a heading and a body font');
   if (Object.keys(d.elements ?? {}).length < 5) out.push(`design.elements: presets for at least 5 elements (has ${Object.keys(d.elements ?? {}).length})`);
   if (Object.keys(d.styles ?? {}).length < 10) out.push(`design.styles: at least 10 named styles (has ${Object.keys(d.styles ?? {}).length})`);
-  const like = lookalikesOf(ROOT, slug, { frontend: { ...look, pages: [] } });
-  if (like.length) out.push(`too close to ${like.slice(0, 2).join(' and ')}: change the fonts and the colour story so this app looks like itself`);
+  if (out.length || lookalikeRounds >= LOOKALIKE_ROUNDS) return out;
+  const like = lookalikesOf(ROOT, slug, { frontend: { ...look, pages: [] } }, { fontsOnly: lookFromPerson });
+  if (like.length) {
+    lookalikeRounds++;
+    log(`look: too close to ${like.join('; ')}`);
+    out.push(`too close to ${like.slice(0, 2).join(' and ')} — make this app look like itself`);
+  }
   return out;
 }
 
@@ -304,88 +307,96 @@ function lookTools(slug: string, direction: string): AnyTool[] {
   ];
 }
 
-/** The look's direction, kept beside the spec: the build reads its sign-in and navigation concept. */
-function writeDirection(a: Args, seed: DesignSeed, fromPerson: boolean) {
+/**
+ * The look's direction, kept beside the spec: the build reads its sign-in and navigation concept, the Spec page
+ * its summary and facets (the person's own words, when they described the look).
+ */
+function writeDirection(a: Args, seed: DesignSeed, dir: ReturnType<typeof direction>) {
   mkdirSync(specDir(a), { recursive: true });
-  writeFileSync(path.join(specDir(a), 'look.json'), `${JSON.stringify({ seed, summary: seedSummary(seed), fromPerson }, null, 2)}\n`);
+  writeFileSync(path.join(specDir(a), 'look.json'), `${JSON.stringify({ seed, summary: dir.summary, fromPerson: dir.fromPerson, facets: dir.facets }, null, 2)}\n`);
 }
 
-const doneTool = (onDone: () => void): AnyTool =>
-  def(tool('done', 'Finish: a one-line summary of what you designed.', { summary: z.string() }, async () => {
-    onDone();
-    return reply('ok — finished; stop here.');
-  }));
+/** The direction as the Spec page shows it: the person's own words first, or a fresh one, facet by facet. */
+function direction(brief: Brief, seed: DesignSeed, fromPerson: boolean) {
+  const words = brief.design.direction?.trim() ?? '';
+  const summary = fromPerson ? `the person's own — ${words.slice(0, 120)}` : seedSummary(seed);
+  const facets = fromPerson
+    ? [{ key: 'yours', text: words }, { key: 'navigation', text: seed.navigation }, { key: 'signIn', text: seed.signIn }]
+    : Object.entries(seed).map(([key, text]) => ({ key, text }));
+  return { summary, fromPerson, facets };
+}
 
-/* ---------- agents ---------- */
+/* ---------- live drafts: what each agent is writing, as far as it is complete ---------- */
 
-const abort = new AbortController();
-for (const sig of ['SIGTERM', 'SIGINT'] as const) process.on(sig, () => abort.abort());
+const drafted = new Map<string, string>(); // what was last sent, by draft key
 
-const costs = new Map<string, number>(); // finished queries' reported cost
-const live = new Map<string, number>(); // running queries' estimate
-let turns = 0;
-let maxCost = 8;
-let costStopped = false;
+function sendDraft(kind: 'workflow' | 'screens' | 'look', key: string, value: unknown, sig: string) {
+  if (drafted.get(`${kind}:${key}`) === sig) return;
+  drafted.set(`${kind}:${key}`, sig);
+  emit({ type: 'spec.draft', kind, key, value });
+}
 
-/** The running totals; `call`: what an agent's query that just finished spent (for the project's usage). */
-function reportUsage(call?: { spend: ModelSpend[]; session?: string; agent: string }) {
-  const total = [...costs.values(), ...live.values()].reduce((a, b) => a + b, 0);
-  emit({ type: 'usage', turns, costUsd: Math.round(total * 10000) / 10000, ...call });
-  if (total > maxCost && !costStopped) {
-    costStopped = true;
-    log(`cost limit $${maxCost} reached`);
-    abort.abort();
+/** A tool call still being written, as a draft for the Spec page: only what is complete, and only when it grew. */
+function onDraft(tool: string, input: string) {
+  if (tool === 'put_workflow') {
+    const w = partialJson(decodeKey(input, 'workflow_json')) as RawWorkflow | undefined;
+    if (!w?.kind) return;
+    const n = (w.states?.length ?? 0) + (w.transitions?.length ?? 0) + (w.procedures?.length ?? 0);
+    sendDraft('workflow', 'draft', w, `${workflowKey(w)}:${n}`);
+  } else if (tool === 'set_look') {
+    const l = partialJson(decodeKey(input, 'look_json')) as { theme?: { font?: string }; design?: Record<string, unknown> } | undefined;
+    if (!l?.design) return;
+    const tokens: DesignTokens = designTokens(ROOT, l.design, l.theme);
+    sendDraft('look', 'draft', tokens, JSON.stringify(tokens));
+  } else if (tool === 'set_screens') {
+    const s = partialJson(decodeKey(input, 'screens_json')) as { pages?: unknown[] } | undefined;
+    if (!Array.isArray(s?.pages)) return;
+    sendDraft('screens', 'draft', s.pages, String(s.pages.length));
   }
 }
 
-type Agent = { name: string; system: string; tools: AnyTool[]; session?: string; maxTurns: number; model?: string; effort?: Options['effort'] };
+/** The latest of the look agent's reasoning (its summary), a few lines for the Look tab's ticker. */
+function onThinking(text: string) {
+  const lines = text.replace(/\*\*/g, '').split(/\n+/).map((l) => l.trim()).filter(Boolean);
+  const tail = lines.slice(-3).join(' ').slice(-320);
+  if (tail) emit({ type: 'spec.thinking', agent: 'look', text: tail });
+}
 
-async function run(a: Agent, text: string, runId: string) {
-  const options: Options = {
-    model: a.model ?? MODEL,
-    cwd: ROOT,
-    settingSources: [],
-    systemPrompt: a.system,
-    tools: [],
-    mcpServers: { studio: createSdkMcpServer({ name: 'studio', version: '1.0.0', tools: a.tools }) },
-    allowedTools: a.tools.map((t) => `mcp__studio__${(t as { name: string }).name}`),
-    strictMcpConfig: true,
-    permissionMode: 'default',
-    thinking: { type: 'adaptive' },
-    effort: a.effort ?? 'medium',
-    maxTurns: a.maxTurns,
-    abortController: abort,
-    env: claudeEnv(),
-    ...(a.session ? { resume: a.session } : {}),
+/* ---------- the screens ---------- */
+
+let screensDone = false;
+let checker: Checker | null = null;
+
+/** The workflow files as the generator reads them, from memory. */
+const workflowFiles = () => Object.fromEntries([...spec.workflows].map(([k, w]) => [spec.files.get(k) ?? `${k}.workflow.json`, w]));
+
+/** The manifest's app, backend and look as they are now in memory (what writeSpec would write, minus the rest of a frontend). */
+function lookOnly(a: Args, brief: Brief) {
+  const m = manifestOf(a, brief);
+  const fe = (m.frontend ?? {}) as Record<string, unknown>;
+  return { ...m, frontend: { ...(fe.theme ? { theme: fe.theme } : {}), ...(fe.brand ? { brand: fe.brand } : {}), ...(fe.design ? { design: fe.design } : {}) } };
+}
+
+function screensCtx(a: Args, brief: Brief): ScreensCtx {
+  checker ??= new Checker(ROOT, a.slug, a.dir);
+  return {
+    brief,
+    checker,
+    base: () => lookOnly(a, brief),
+    workflowFiles,
+    users: () => (readJson(path.join(specDir(a), 'seed', 'users.json'))?.users ?? []),
   };
-  let estimate = 0;
-  try {
-    for await (const m of query({ prompt: text, options })) {
-      const sid = (m as { session_id?: string }).session_id;
-      if (sid) a.session = sid;
-      if (m.type === 'assistant' && !m.parent_tool_use_id) {
-        turns++;
-        const u = m.message.usage as unknown as Record<string, number | undefined> | undefined;
-        if (u) {
-          estimate += ((u.input_tokens ?? 0) * PRICE.input + (u.output_tokens ?? 0) * PRICE.output
-            + (u.cache_read_input_tokens ?? 0) * PRICE.cacheRead + (u.cache_creation_input_tokens ?? 0) * PRICE.cacheWrite) / 1e6;
-          live.set(runId, estimate);
-          reportUsage();
-        }
-      }
-      if (m.type === 'result') {
-        const r = m as unknown as { subtype: string; total_cost_usd?: number; modelUsage?: Parameters<typeof spendOf>[0] };
-        live.delete(runId);
-        costs.set(runId, typeof r.total_cost_usd === 'number' ? r.total_cost_usd : estimate);
-        reportUsage({ spend: spendOf(r.modelUsage), session: a.session, agent: a.name });
-        if (r.subtype !== 'success') log(`${a.name}: ended with ${r.subtype}`);
-      }
-    }
-  } catch (e) {
-    if (abort.signal.aborted) throw new Error(costStopped ? `Stopped at the $${maxCost} cost limit` : 'Stopped');
-    const msg = (e as Error).message ?? String(e);
-    throw new Error(/login|auth|credential|401|403/i.test(msg) ? 'Claude Code isn’t signed in on this machine. Run `claude` and /login, then build again.' : `The ${a.name} stopped: ${msg.slice(0, 200)}`);
-  }
+}
+
+/** The editor's way to change the plan ("add a wishlist page"): the screens agent's own `set_screens`. */
+function screensTools(a: Args, brief: Brief): AnyTool[] {
+  return screensAgent(ROOT, screensCtx(a, brief), { onPlan: setScreens }).tools.filter((t) => (t as { name: string }).name === 'set_screens');
+}
+
+function setScreens(plan: ScreensPlan) {
+  spec.screens = plan;
+  emit({ type: 'spec.screens', plan });
+  lane('screens', 'working', `${plan.pages.length} pages · ${Object.keys(plan.surfaces).length} area${Object.keys(plan.surfaces).length === 1 ? '' : 's'}`);
 }
 
 /* ---------- files ---------- */
@@ -394,13 +405,14 @@ function specDir(a: Args) {
   return path.join(ROOT, 'specs', a.slug);
 }
 
-/** Reads what is on disk (edit mode and older projects): roles, entities, workflow files. */
+/** Reads what is on disk (edit mode and older projects): roles, entities, workflow files, the look, the screens. */
 function readSpec(a: Args) {
   const dir = specDir(a);
   const m = JSON.parse(readFileSync(path.join(dir, `${a.slug}.manifest.json`), 'utf8'));
   spec.roles = m.backend?.roles ?? [];
   for (const e of m.backend?.entities ?? []) spec.entities.set(e.model, e);
   if (m.frontend?.design) spec.look = { theme: m.frontend.theme, brand: m.frontend.brand, design: m.frontend.design };
+  spec.screens = readScreens(ROOT, a.slug);
   const wf = path.join(dir, 'workflows');
   if (existsSync(wf)) {
     for (const f of readdirSync(wf).filter((n) => n.endsWith('.json')).sort()) {
@@ -412,19 +424,14 @@ function readSpec(a: Args) {
   }
 }
 
-/**
- * Writes the manifest's app + backend (keeping a frontend and every other key a later build added)
- * and, unless `withWorkflows` is false, the workflow files.
- */
-function writeSpec(a: Args, brief: Brief, withWorkflows: boolean) {
-  const dir = specDir(a);
-  mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, `${a.slug}.manifest.json`);
+/** The manifest as it would be written now: app + backend from memory, the look, every other key a build added. */
+function manifestOf(a: Args, brief: Brief) {
+  const file = path.join(specDir(a), `${a.slug}.manifest.json`);
   const prev = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
   // entities are whole in memory: an edit starts from the ones on disk, presentation keys and all
   const entities = [...spec.entities.values()];
   const currency = /^[A-Z]{3}$/.test(brief.app.currency) ? brief.app.currency : 'USD';
-  const manifest = {
+  return {
     ...(prev ?? {}),
     version: 2,
     app: {
@@ -441,7 +448,17 @@ function writeSpec(a: Args, brief: Brief, withWorkflows: boolean) {
     // the look, chosen here so the build only writes pages (a frontend a build already wrote keeps its pages)
     ...(spec.look ? { frontend: { ...(prev?.frontend ?? {}), ...spec.look } } : {}),
   };
-  writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`);
+}
+
+/**
+ * Writes the manifest's app + backend (keeping a frontend and every other key a later build added), the screens
+ * plan when there is one and, unless `withWorkflows` is false, the workflow files.
+ */
+function writeSpec(a: Args, brief: Brief, withWorkflows: boolean) {
+  const dir = specDir(a);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path.join(dir, `${a.slug}.manifest.json`), `${JSON.stringify(manifestOf(a, brief), null, 2)}\n`);
+  if (spec.screens) writeScreens(ROOT, a.slug, spec.screens);
   if (!withWorkflows) return;
   const wfDir = path.join(dir, 'workflows');
   mkdirSync(wfDir, { recursive: true });
@@ -469,28 +486,6 @@ function mergeNeeds() {
     emit({ type: 'spec.entity', op: 'put', model: n.model, entity: c.entity, by: 'merge' });
   }
 }
-
-/** Runs a generator command; resolves with its stdout. */
-function cli(args: string[]): Promise<{ code: number; out: string; err: string }> {
-  return new Promise((resolve) => {
-    const child = spawn('bun', ['tools/modctl/src/cli.ts', ...args], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
-    let out = '';
-    let err = '';
-    child.stdout.on('data', (b) => (out += b));
-    child.stderr.on('data', (b) => (err += b));
-    child.on('close', (code) => resolve({ code: code ?? 1, out, err }));
-    child.on('error', () => resolve({ code: 127, out, err }));
-  });
-}
-
-const lastJson = (text: string) => {
-  const i = text.indexOf('{');
-  try {
-    return i < 0 ? null : JSON.parse(text.slice(i));
-  } catch {
-    return null;
-  }
-};
 
 async function seed(a: Args, brief: Brief, final: boolean) {
   lane('seed', 'working', final ? 'Seeding the final model' : 'Seeding a first draft');
@@ -591,11 +586,37 @@ async function loadData(a: Args): Promise<Issue[]> {
 const ownerOf = (i: Issue) => (/^workflows\//.test(i.where) || /workflow|transition|effect|step|\$row/i.test(i.message) ? 'workflows' : 'schema');
 const issueList = (xs: Issue[]) => xs.slice(0, 30).map((i) => `- ${i.where}: ${i.message}`).join('\n');
 
+/**
+ * The screens plan against the final data model: checked again, and sent back to the agent that wrote it while
+ * it has problems (at most SCREENS_ROUNDS). With no plan that checks, the build plans the screens first.
+ */
+async function finishScreens(a: Args, brief: Brief, agent: Agent | null) {
+  if (!spec.screens) {
+    lane('screens', 'failed', 'Planned when it builds');
+    return;
+  }
+  for (let round = 0; ; round++) {
+    const { problems } = checkScreens(spec.screens, screensCtx(a, brief));
+    if (!problems.length) break;
+    if (!agent || round >= SCREENS_ROUNDS) {
+      log(`screens: ${problems.length} problem(s) left: ${problems.slice(0, 3).join(' · ')}`);
+      spec.screens = null;
+      rmSync(path.join(specDir(a), 'screens.json'), { force: true });
+      lane('screens', 'failed', 'Planned when it builds');
+      return;
+    }
+    lane('screens', 'working', `Fixing ${problems.length} problem${problems.length === 1 ? '' : 's'} with the final data model`);
+    await run(agent, `The data model changed after your plan. set_screens now finds:\n${problems.slice(0, 25).map((x) => `- ${x}`).join('\n')}\nSet the whole plan again, fixed, then call done.`, `screens-fix-${round}`);
+  }
+  writeScreens(ROOT, a.slug, spec.screens);
+  lane('screens', 'done', `${spec.screens.pages.length} pages · ${Object.keys(spec.screens.surfaces).length} area${Object.keys(spec.screens.surfaces).length === 1 ? '' : 's'}`);
+}
+
 /* ---------- main ---------- */
 
 async function main() {
   const a = parseArgs(process.argv.slice(2));
-  maxCost = a.maxCost;
+  setMaxCost(a.maxCost);
   const problem = authProblem();
   if (problem) fail(problem);
   let brief: Brief;
@@ -607,34 +628,52 @@ async function main() {
   mkdirSync(a.dir, { recursive: true });
   emit({ type: 'phase', phase: 'plan', label: 'Reading the brief' });
 
-  const schemaAgent: Agent = { name: 'schema agent', system: `${prompt('spec-schema.md')}\n\n---\n\n${dataPack(ROOT)}`, tools: [], maxTurns: 60 };
-  const workflowsAgent: Agent = { name: 'workflows agent', system: `${prompt('spec-workflows.md')}\n\n---\n\n${workflowPack(ROOT)}`, tools: [], maxTurns: 60 };
-  const editor: Agent = { name: 'editor', system: `${prompt('spec-edit.md')}\n\n---\n\n${dataPack(ROOT)}\n\n---\n\n${workflowPack(ROOT)}\n\n---\n\n${designPack(ROOT)}`, tools: [], maxTurns: 40 };
+  const schemaAgent: Agent = { name: 'schema agent', model: MODEL, system: `${prompt('spec-schema.md')}\n\n---\n\n${dataPack(ROOT)}`, tools: [], maxTurns: 60 };
+  const workflowsAgent: Agent = { name: 'workflows agent', model: MODEL, system: `${prompt('spec-workflows.md')}\n\n---\n\n${workflowPack(ROOT)}`, tools: [], maxTurns: 60, onDraft };
+  const editor: Agent = { name: 'editor', model: MODEL, system: `${prompt('spec-edit.md')}\n\n---\n\n${dataPack(ROOT)}\n\n---\n\n${workflowPack(ROOT)}\n\n---\n\n${designPack(ROOT)}`, tools: [], maxTurns: 40, onDraft };
   const briefText = `<brief>\n${JSON.stringify(brief)}\n</brief>`;
 
   // the look: a direction drawn for this app (the person's own description comes first), designed by its agent
   const fromPerson = !!brief.design.fromPerson && !!brief.design.direction.trim();
+  lookFromPerson = fromPerson;
   const designSeed = drawDesignSeed();
-  const direction = fromPerson ? `the person's own — ${brief.design.direction.slice(0, 120)}` : seedSummary(designSeed);
-  const lookAgent: Agent = { name: 'look agent', system: `${prompt('spec-look.md')}\n\n---\n\n${designPack(ROOT)}`, tools: lookTools(a.slug, direction), maxTurns: 12, model: LOOK_MODEL, effort: 'medium' };
+  const dir = direction(brief, designSeed, fromPerson);
+  const lookAgent: Agent = {
+    name: 'look agent', model: LOOK_MODEL, effort: 'medium', maxTurns: 12, summarize: true, onDraft, onThinking,
+    system: `${prompt('spec-look.md')}\n\n---\n\n${designPack(ROOT)}`, tools: lookTools(a.slug, dir.summary),
+  };
   lookAgent.tools.push(doneTool(() => (lookDone = true)));
   const designLook = () => {
-    writeDirection(a, designSeed, fromPerson);
-    lane('look', 'working', `Choosing the look — ${direction.split(' · ')[0]}`);
-    return run(lookAgent, `${briefText}\n\n${seedPrompt(designSeed, fromPerson, brief.design.direction ?? '')}\n\nDesign the look now with set_look, then call done.`, 'look')
-      .then(() => lane('look', spec.look ? 'done' : 'failed', spec.look ? `${direction.split(' · ')[0]} · set${lookDone ? '' : ' (stopped early)'}` : 'No look yet: the build will choose one'))
+    writeDirection(a, designSeed, dir);
+    emit({ type: 'spec.direction', ...dir });
+    lane('look', 'working', `Choosing the look — ${dir.summary.split(' · ')[0]}`);
+    // the looks other apps already have: a new look avoids them on its first try instead of being sent back
+    const taken = takenLooks(ROOT, a.slug);
+    const avoid = taken.length
+      ? `\n\n## Looks other Studio apps already have\nNever the same font pair as one of these${fromPerson ? '' : ', and not an accent close to one of these on the same kind of canvas with the same corners'}:\n${taken.map((t) => `- ${t}`).join('\n')}`
+      : '';
+    return run(lookAgent, `${briefText}\n\n${seedPrompt(designSeed, fromPerson, brief.design.direction ?? '')}${avoid}\n\nDesign the look now with set_look, then call done.`, 'look')
+      .then(() => lane('look', spec.look ? 'done' : 'failed', spec.look ? `${dir.summary.split(' · ')[0]} · set${lookDone ? '' : ' (stopped early)'}` : 'No look yet: the build will choose one'))
       .catch((e) => { log(`look agent: ${(e as Error).message}`); lane('look', 'failed', 'No look yet: the build will choose one'); });
   };
+  // what an edit or a new look starts from, so the Spec page shows the spec as it is
+  const snapshot = () => {
+    const look = spec.look ? designTokens(ROOT, spec.look.design, spec.look.theme as { font?: string }) : null;
+    const was = readJson(path.join(specDir(a), 'look.json')) as { summary?: string } | null;
+    emit({ type: 'spec.snapshot', roles: spec.roles, entities: [...spec.entities.values()], workflows: [...spec.workflows.values()], look, direction: was?.summary ?? '', screens: spec.screens });
+  };
 
-  // the look may still be coming when the data is checked and loaded: neither needs it, the manifest does
+  // the look and the screens may still be coming when the data is checked and loaded: neither needs them
   let lookRun: Promise<void> = Promise.resolve();
+  let screensRun: Promise<void> = Promise.resolve();
+  let screens: Agent | null = null;
 
   if (a.mode === 'look') {
-    // "Try another look": the data model, workflows and demo data stay as they are — and the Spec page,
+    // "Try another look": the data model, workflows, screens and demo data stay as they are — and the Spec page,
     // which shows this run, shows them as they are
     readSpec(a);
     emit({ type: 'spec.base', erd: baseTables(spec.roles.map((r) => r.name)) });
-    emit({ type: 'spec.snapshot', roles: spec.roles, entities: [...spec.entities.values()], workflows: [...spec.workflows.values()] });
+    snapshot();
     const users = (JSON.parse(readFileSync(path.join(specDir(a), 'seed', 'users.json'), 'utf8')).users ?? []) as { email: string; password: string; role: string; firstName: string; lastName: string }[];
     const catalog = JSON.parse(readFileSync(path.join(specDir(a), 'seed', 'catalog.json'), 'utf8')) as Record<string, unknown>;
     const counts = Object.fromEntries(Object.entries(catalog).filter(([k, v]) => k !== '$schema' && Array.isArray(v)).map(([k, v]) => [k, (v as unknown[]).length]));
@@ -642,7 +681,9 @@ async function main() {
     emit({ type: 'spec.seed', counts, rows: Object.values(counts).reduce((x, y) => x + y, 0), users: users.length, demo, skipped: {}, final: true });
     emit({ type: 'spec.check', ok: true, errors: 0, warnings: 0, round: 0 });
     emit({ type: 'phase', phase: 'design', label: 'Choosing another look' });
-    for (const l of ['schema', 'workflows', 'seed', 'check'] as const) lane(l, 'done', l === 'schema' ? `${spec.entities.size} tables` : l === 'workflows' ? `${spec.workflows.size} workflows` : 'As before');
+    for (const l of ['schema', 'workflows', 'screens', 'seed', 'check'] as const) {
+      lane(l, 'done', l === 'schema' ? `${spec.entities.size} tables` : l === 'workflows' ? `${spec.workflows.size} workflows` : l === 'screens' ? (spec.screens ? `${spec.screens.pages.length} pages` : 'Planned when it builds') : 'As before');
+    }
     spec.look = null;
     await designLook();
     if (!spec.look) {
@@ -665,9 +706,10 @@ async function main() {
     schemaAgent.tools = [...schemaTools('schema'), doneTool(() => (schemaDone = true))];
     workflowsAgent.tools = [...workflowTools('workflows'), doneTool(() => (workflowsDone = true))];
 
-    emit({ type: 'phase', phase: 'design', label: 'Designing the data and workflows' });
+    emit({ type: 'phase', phase: 'design', label: 'Designing the data, workflows, screens and look' });
     lane('schema', 'working', 'Starting from the brief’s records');
     lane('workflows', 'working', 'Starting from the brief’s lifecycles');
+    lane('screens', 'waiting', 'Starts when the data model and workflows are written');
     lane('seed', 'waiting', 'Waits for the data model');
     lane('check', 'waiting', 'Runs when both are done');
 
@@ -683,19 +725,33 @@ async function main() {
     const workflowsRun = run(workflowsAgent, `${briefText}\n\n${contractText}\n\nWrite the workflow files now, then call done.`, 'workflows')
       .then(() => lane('workflows', 'done', `${spec.workflows.size} workflow${spec.workflows.size === 1 ? '' : 's'}${workflowsDone ? '' : ' (stopped early)'}`));
     await Promise.all([schemaRun, workflowsRun]);
+
+    // the screens: planned from the data model and the workflows, beside the check, the demo data and the look
+    mergeNeeds();
+    const agent = screensAgent(ROOT, screensCtx(a, brief), {
+      onPlan: setScreens,
+      onDraft: (pages) => sendDraft('screens', 'draft', pages, String(pages.length)),
+      onDone: () => { screensDone = true; },
+    });
+    screens = agent;
+    lane('screens', 'working', 'Planning every page and the way around them');
+    screensRun = run(agent, screensTask(brief, spec.roles, [...spec.entities.values()], [...spec.workflows.values()], designSeed.navigation, lookOnly(a, brief).backend?.groups), 'screens')
+      .then(() => { if (!spec.screens) lane('screens', 'failed', `No plan yet${screensDone ? '' : ' (stopped early)'}`); })
+      .catch((e) => { log(`screens agent: ${(e as Error).message}`); });
     await preview;
   } else {
     readSpec(a);
     emit({ type: 'spec.base', erd: baseTables(spec.roles.map((r) => r.name)) });
-    emit({ type: 'spec.snapshot', roles: spec.roles, entities: [...spec.entities.values()], workflows: [...spec.workflows.values()] });
-    editor.tools = [...schemaTools('editor'), ...workflowTools('editor'), ...lookTools(a.slug, 'as approved'), doneTool(() => {})];
+    snapshot();
+    editor.tools = [...schemaTools('editor'), ...workflowTools('editor'), ...lookTools(a.slug, 'as approved'), ...screensTools(a, brief), doneTool(() => {})];
     emit({ type: 'phase', phase: 'design', label: 'Making the change' });
     lane('schema', 'working', 'Reading your change');
     lane('workflows', 'working', 'Reading your change');
+    lane('screens', spec.screens ? 'done' : 'waiting', spec.screens ? `${spec.screens.pages.length} pages` : 'Planned when it builds');
     lane('seed', 'waiting', 'Waits for the change');
     lane('check', 'waiting', 'Runs after the change');
     const ask = readFileSync(a.prompt!, 'utf8').trim();
-    const current = `<spec>\n${JSON.stringify({ roles: spec.roles, entities: [...spec.entities.values()], workflows: [...spec.workflows.values()], look: spec.look })}\n</spec>`;
+    const current = `<spec>\n${JSON.stringify({ roles: spec.roles, entities: [...spec.entities.values()], workflows: [...spec.workflows.values()], look: spec.look, screens: spec.screens })}\n</spec>`;
     await run(editor, `${briefText}\n\n${current}\n\n<change>\n${ask}\n</change>\n\nMake this change now, then call done.`, 'editor');
     lane('schema', 'done', `${spec.entities.size} tables`);
     lane('workflows', 'done', `${spec.workflows.size} workflows`);
@@ -733,15 +789,17 @@ async function main() {
       ]);
     }
   }
-  await lookRun;
-  if (spec.look) writeSpec(a, brief, true);
+  await Promise.all([lookRun, screensRun]);
+  // the plan, against the data model as it ended up (an edit's plan is checked the same way)
+  if (a.mode === 'build' || spec.screens) await finishScreens(a, brief, a.mode === 'edit' ? editor : screens);
+  writeSpec(a, brief, true);
   emit({ type: 'phase', phase: 'done', label: 'Done' });
-  process.exit(0);
+  process.exit(costStopped() ? 2 : 0);
 }
 
 main().catch((e) => {
   const msg = (e as Error).message ?? String(e);
   log((e as Error).stack ?? msg);
   emit({ type: 'error', message: msg.slice(0, 400), phase: 'design' });
-  process.exit(costStopped ? 2 : 1);
+  process.exit(costStopped() ? 2 : 1);
 });

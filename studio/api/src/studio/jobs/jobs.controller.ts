@@ -1,7 +1,7 @@
 import { Controller, Get, HttpCode, Param, Post, Query, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
-import type { StoredJobEvent } from '../shared';
+import type { LiveEvent, StoredJobEvent } from '../shared';
 import { openSse } from '../sse';
 import { JobsService } from './jobs.service';
 import { WorkerService } from './worker.service';
@@ -34,8 +34,12 @@ export class JobsController {
       if (e.type === 'done') { this.jobs.bus.off(id, onEvent); sse.end(); }
     };
     const onEvent = (e: StoredJobEvent) => (replaying ? pending.push(e) : deliver(e));
+    // what is being written right now: sent as it comes, with no id (it never moves the replay cursor),
+    // and dropped while the stored events replay
+    const onLive = (e: LiveEvent) => { if (!replaying) sse.send(e); };
     this.jobs.bus.on(id, onEvent);
-    sse.onClose(() => this.jobs.bus.off(id, onEvent));
+    this.jobs.bus.on(`${id}:live`, onLive);
+    sse.onClose(() => { this.jobs.bus.off(id, onEvent); this.jobs.bus.off(`${id}:live`, onLive); });
     for (const e of await this.jobs.eventsAfter(id, sent)) deliver(e);
     replaying = false;
     for (const e of pending.sort((a, b) => a.seq - b.seq)) deliver(e);
