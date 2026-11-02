@@ -177,35 +177,72 @@ export function screensPack(root: string): string {
   ].join('\n\n');
 }
 
+/** Every ```json block of a text on one line where it parses: the same facts in about 40% fewer characters. */
+function minifyJson(text: string): string {
+  return text.replace(/```json\n([\s\S]*?)\n```/g, (all, body: string) => {
+    try {
+      return `\`\`\`json\n${JSON.stringify(JSON.parse(body))}\n\`\`\``;
+    } catch {
+      return all;
+    }
+  });
+}
+
 /**
- * The page writers and their fixers: the frontend part of the format (pages, views, chrome, blocks), the
- * expressions and templates views use, every kit element, and HAVEN's pages as examples of structure. Example
- * looks are masked and classes removed: the app's own look comes with its context.
+ * ELEMENTS.md as page writers use it: what each element is and is best in, its props, its parts and one example
+ * (the professional one, which holds the simple one). Not how it is drawn, its accessibility, keyboard map and
+ * words (every element guarantees those), nor the developer sections: why the kit exists, where it is used, how to
+ * add an element, what every element guarantees.
+ */
+function elementsForPages(root: string): string {
+  const text = read(root, 'docs/app-spec/ELEMENTS.md')
+    .split(/(?=^## )/m)
+    .filter((s) => !/^## (Why elements exist|Where the elements are used|Adding an element|What every element guarantees)\b/.test(s))
+    .join('');
+  const paras = minifyJson(text).split(/\n{2,}/);
+  const out: string[] = [];
+  for (let i = 0; i < paras.length; i++) {
+    const p = paras[i];
+    if (/^\*\*Simple\*\*/.test(p)) {
+      if (paras[i + 1]?.startsWith('```')) i++;
+      continue;
+    }
+    if (/^\*\*(Keyboard:|Words)\*\*/.test(p)) {
+      if (/^- /.test(paras[i + 1] ?? '')) i++;
+      continue;
+    }
+    if (/^\*\*Accessibility:\*\*/.test(p)) continue;
+    // "Drawn by `runtime/web/el-field.tsx` (`ElField`); it sits inside a form…" keeps what follows the file
+    out.push(p.replace(/^Drawn by `[^`]+` \(`[^`]+`\)(?:; |\. )?/, '').replace(/^[a-z]/, (c) => c.toUpperCase()));
+  }
+  return out.join('\n\n');
+}
+
+/**
+ * The page writers and their fixers: the frontend part of the format (pages, views, chrome, blocks — not §4.5
+ * flows: pages are views), the expressions and templates views use, every kit element, and HAVEN's pages as
+ * examples of structure, every JSON example on one line. Example looks are masked and classes removed: the app's
+ * own look comes with its context.
  */
 export function pagesPack(root: string): string {
-  const elements = read(root, 'docs/app-spec/ELEMENTS.md')
-    // the developer sections (why the kit exists, where it is used, how to add an element) don't write pages
-    .split(/(?=^## )/m)
-    .filter((s) => !/^## (Why elements exist|Where the elements are used|Adding an element)\b/.test(s))
-    .join('');
   const m = json(root, 'specs/haven/haven.manifest.json');
   const fe = m?.frontend ?? {};
-  return [
+  return minifyJson([
     '# Reference pack for writing pages — everything you need is here. Do not ask for files.',
     '## docs/app-spec/FORMAT.md §1 (conventions)',
     formatPart(root, 1, 2),
     '## docs/app-spec/FORMAT.md §4 (the frontend — example colours and fonts are masked: the app has its own look)',
-    maskDesign(formatPart(root, 4, 5)),
+    maskDesign(formatPart(root, 4, 5)).replace(/^### 4\.5 [\s\S]*?(?=^### 4\.6 )/m, ''),
     entityKeys(root),
     '## docs/app-spec/FORMAT.md §7 (expressions, predicates and templates)',
     formatPart(root, 7, 8),
     '## docs/app-spec/ELEMENTS.md (the kit elements and their props)',
-    elements,
+    elementsForPages(root),
     '## Examples: HAVEN, built from kit elements (structure only — classes and looks removed)',
     block('haven → frontend.surfaces (each area\'s chrome)', pretty(structural(fe.surfaces)), 'json'),
     block('haven → frontend.views.listingCard (a fragment with params)', pretty(structural(fe.views?.listingCard)), 'json'),
     haven(root, ['home', 'login', 'host-reservations', 'host-reservation', 'ops-dashboard']),
-  ].join('\n\n');
+  ].join('\n\n'));
 }
 
 /**

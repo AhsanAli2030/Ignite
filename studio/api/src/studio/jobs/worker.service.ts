@@ -2,7 +2,7 @@ import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { PrismaService } from '../../prisma/prisma.service';
-import { BUILDER_ENTRY, PAGES_ENTRY, REPO, SPECS, SPEC_ENTRY, claudeChildEnv, claudeProblem, jobDir } from '../paths';
+import { BUILDER_ENTRY, CRAWL, PAGES_ENTRY, REPO, SPECS, SPEC_ENTRY, claudeChildEnv, claudeProblem, jobDir, playwrightEntry } from '../paths';
 import { PreviewService } from '../preview.service';
 import { killGroup, listening, spawnGroup, type Running } from '../proc';
 import { SettingsService, type Limits } from '../settings.service';
@@ -58,6 +58,8 @@ const FORWARD = new Set([
 const LIVE = new Set(['spec.draft', 'spec.thinking', 'build.draft']);
 /** A Builder run that prints nothing (not even its streaming heartbeat) for this long has stalled. */
 const STALL_MS = 12 * 60_000;
+/** The page writers' exit code for a change that isn't theirs (a new page, the menus, the look): the Builder makes it. */
+const NOT_MINE = 3;
 
 /**
  * Runs queued builds (spec §11): the builder (a Claude Agent SDK session) writes the manifest,
@@ -173,6 +175,8 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       await this.emit(run, { type: 'done', ok: true, summary: this.summary(run), webPort: run.webPort, apiPort: run.apiPort, gaps: this.gaps(run.slug) });
       await this.jobs.finish(run.id, 'PASSED');
       this.preview.touch(run.slug);
+      // ready now; every page is opened as every role in the background, for the Build page to show
+      if (this.writesPages(run)) void this.qa(run);
     } catch (e) {
       const cancelled = run.cancelled && run.reason === 'Cancelled by you';
       const message = run.cancelled ? run.reason : e instanceof BuildStop ? e.message : `Studio hit an unexpected error: ${(e as Error).message}`;
@@ -284,7 +288,10 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       } else {
         const problem = claudeProblem();
         if (problem) throw new BuildStop(problem, 'Not started: Claude access isn’t set up.');
-        await this.builder(run, 'change', run.prompt ?? '');
+        // an app the page writers built: they answer questions and make page changes from the build's own (cached)
+        // prompt; what isn't theirs (a new page, the menus, the look) goes on to the Builder
+        const routed = this.pagesBuilt(run.slug) ? await this.builder(run, 'change', run.prompt ?? '', PAGES_ENTRY) : NOT_MINE;
+        if (routed === NOT_MINE) await this.builder(run, 'change', run.prompt ?? '');
       }
       // the preview should be answering with the change; start it if it isn't
       if (!(await listening(run.webPort))) await this.preview.start(run.slug, run.webPort, run.apiPort);
@@ -310,10 +317,53 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
   /* ---------- the builder (Claude Agent SDK session) ---------- */
 
   /**
-   * One builder process: the Builder (one Agent SDK session; also every fix round and change) or, for an
-   * approved spec with its look, the page writers (`entry` PAGES_ENTRY). Either way its usage adds to the job's.
+   * After a build is ready: every page opened as anonymous and as every demo account (tools/modctl/test/app/crawl.ts)
+   * for what a person would trip over — a server error, a console error, a page that never loads, NaN or undefined
+   * on screen, a role shown what it may not see. The result is the job's qa.json (GET /studio/jobs/:id/qa); nothing
+   * is changed unless the person asks.
    */
-  private async builder(run: Run, mode: 'build' | 'fix' | 'review' | 'change', feedback?: string, entry = BUILDER_ENTRY) {
+  private async qa(run: Run) {
+    const file = path.join(jobDir(run.id), 'qa.json');
+    const started = Date.now();
+    writeFileSync(file, JSON.stringify({ status: 'running', startedAt: new Date(started).toISOString() }));
+    const lines: string[] = [];
+    try {
+      const pw = playwrightEntry();
+      const crawl = spawnGroup('bun', [CRAWL, run.slug, `--web=http://localhost:${run.webPort}`, `--api=http://localhost:${run.apiPort}`], {
+        cwd: path.join(REPO, 'tools', 'modctl'),
+        env: { ...process.env, ...(pw ? { EDGE_PLAYWRIGHT: pw } : {}) },
+        log: path.join(jobDir(run.id), 'qa.log'),
+        onLine: (l) => lines.push(l.replace(ANSI, '')),
+      });
+      const code = await crawl.done;
+      // "  ✗ <who> <page> <what>" (! for a warning), then "✓|✗ crawl <app>: N page visits, …"
+      const issues = lines
+        .map((l) => /^\s+([✗!])\s+(\S+)\s+(\S+)\s+(.+)$/.exec(l))
+        .filter((m): m is RegExpExecArray => !!m)
+        .map((m) => ({ level: m[1] === '✗' ? 'error' : 'warn', who: m[2], page: m[3], what: m[4].trim() }));
+      const visits = Number(/(\d+) page visits/.exec(lines.find((l) => / page visits, /.test(l)) ?? '')?.[1] ?? 0);
+      writeFileSync(file, JSON.stringify({ status: visits || !code ? 'done' : 'failed', visits, issues, seconds: Math.round((Date.now() - started) / 1000) }));
+    } catch (e) {
+      writeFileSync(file, JSON.stringify({ status: 'failed', error: (e as Error).message.slice(0, 300) }));
+    }
+  }
+
+  /** An app the page writers built (pages-run): its spec has a look and a screens plan, and its pages exist. */
+  private pagesBuilt(slug: string): boolean {
+    try {
+      const m = JSON.parse(readFileSync(path.join(SPECS, slug, `${slug}.manifest.json`), 'utf8'));
+      return !!m?.frontend?.design && !!m.frontend.pages?.length && existsSync(path.join(SPECS, slug, 'screens.json'));
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * One builder process: the Builder (one Agent SDK session; also every fix round and change) or, for an
+   * approved spec with its look, the page writers (`entry` PAGES_ENTRY), who also make page changes. Either way its
+   * usage adds to the job's. Resolves 0, or NOT_MINE: a change the page writers leave to the Builder.
+   */
+  private async builder(run: Run, mode: 'build' | 'fix' | 'review' | 'change', feedback?: string, entry = BUILDER_ENTRY): Promise<number> {
     if (run.cancelled) throw new BuildStop(run.reason);
     // app:create / app:gen --seed start their own API on the manifest's port to replay the demo
     // scenarios, so the preview must not hold it during a builder run. A change runs app:gen without
@@ -323,7 +373,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     const remaining = Math.max(0.5, run.limits.costUsd - run.cost);
     const args = entry === PAGES_ENTRY
       ? [PAGES_ENTRY, '--job', run.id, '--slug', run.slug, '--brief', path.join(dir, 'brief.json'), '--dir', dir,
-        '--web-port', String(run.webPort), '--api-port', String(run.apiPort), '--max-cost', remaining.toFixed(2)]
+        '--web-port', String(run.webPort), '--api-port', String(run.apiPort), '--max-cost', remaining.toFixed(2), ...(mode === 'change' ? ['--mode', 'change'] : [])]
       : [
         BUILDER_ENTRY, '--job', run.id, '--slug', run.slug, '--brief', path.join(dir, 'brief.json'),
         '--web-port', String(run.webPort), '--api-port', String(run.apiPort), '--mode', mode,
@@ -362,7 +412,8 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     run.tokensDone = run.tokens;
     this.usage.clearPending(run.id);
     if (run.cancelled) throw new BuildStop(run.reason);
-    if (code === 0) return;
+    if (code === 0) return 0;
+    if (code === NOT_MINE && entry === PAGES_ENTRY && mode === 'change') return NOT_MINE;
     const tail = run.stderr.map((l) => l.replace(ANSI, '')).filter(Boolean).slice(-4).join(' · ');
     if (code === 2) throw new BuildStop(`The builder stopped at its limits before the checks passed${tail ? `: ${tail}` : '.'}`, 'Stopped: the builder ran out of turns, budget or rounds.');
     throw new BuildStop(`The builder stopped unexpectedly (exit ${code})${tail ? `: ${tail}` : '.'}`);

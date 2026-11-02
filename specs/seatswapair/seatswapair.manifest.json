@@ -1,0 +1,1999 @@
+{
+  "version": 2,
+  "app": {"name": "seatswapair", "title": "SeatSwap Air", "description": "I wanted a website where i wanted to book airline tickets, and diffrent airline companies can also share thier free tickets schedule and passengers can book them ,", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5142, "apiPort": 5143}},
+  "backend": {
+    "roles": [
+      {"name": "PASSENGER", "label": "Passenger", "staff": false, "description": "Searches flights and books seats"},
+      {"name": "AIRLINE", "label": "Airline partner", "staff": true, "description": "Publishes flights and free seat allocations, manages bookings on them"}
+    ],
+    "entities": [
+      {
+        "model": "AirlineProfile",
+        "label": ["name"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "optional": true, "unique": true}, "name": "string", "iataCode": "string!unique", "contactEmail": "string!unique", "country": "string?", "approvedAt": "datetime?", "suspendedAt": "datetime?", "suspendReason": "text?"},
+        "system": ["approvedAt", "suspendedAt", "suspendReason"],
+        "api": {"list": "ADMIN|AIRLINE", "detail": "ADMIN|AIRLINE", "create": "ADMIN", "update": "ADMIN"},
+        "detail": {"include": {"flights": ["flightNumber", "origin", "destination", "departureAt", "state"]}},
+        "ui": {"list": ["name", "iataCode", "country", "contactEmail"], "form": ["name", "iataCode", "contactEmail", "country", "user"], "search": ["name", "iataCode"], "public": ["name", "iataCode", "country"]},
+        "publicWhere": {"state": ["APPROVED"]}
+      },
+      {
+        "model": "Passenger",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "fullName": "string", "email": "string!unique", "phone": "string?", "nationality": "string?"},
+        "api": {"list": "ADMIN", "detail": "ADMIN|PASSENGER", "update": "ADMIN|PASSENGER"},
+        "ui": {"list": ["fullName", "email", "phone", "nationality"], "form": ["fullName", "phone", "nationality"], "search": ["fullName", "email"]},
+        "detail": {"include": {"bookings": ["reference", "seatCount", "totalPaid", "state"]}}
+      },
+      {
+        "model": "Flight",
+        "label": ["flightNumber", "origin", "destination"],
+        "fields": {"flightNumber": "string", "airline": {"relation": "AirlineProfile", "onDelete": "Restrict", "inverse": "flights"}, "origin": "string", "destination": "string", "departureAt": "datetime", "arrivalAt": "datetime", "seatsOffered": "int", "seatsRemaining": "int=0", "pricePerSeat": "money=0", "publishedAt": "datetime?", "cancelledAt": "datetime?", "cancelReason": "text?"},
+        "system": ["seatsRemaining", "publishedAt", "cancelledAt", "cancelReason"],
+        "unique": [["airline", "flightNumber", "departureAt"]],
+        "api": {"list": "PASSENGER|AIRLINE|ADMIN", "detail": "PASSENGER|AIRLINE|ADMIN", "create": "AIRLINE|ADMIN", "update": "AIRLINE|ADMIN", "delete": "ADMIN"},
+        "detail": {"include": {"bookings": ["reference", "passengerName", "seatCount", "state"]}},
+        "invariants": [
+          {"test": {"$row.pricePerSeat": {"gte": 0}}, "message": "Price can't be negative"},
+          {"test": {"$row.seatsRemaining": {"gte": 0}}, "message": "Not enough seats remaining"},
+          {"test": {"$row.arrivalAt": {"gte": "$row.departureAt"}}, "message": "Arrival can't be before departure"}
+        ],
+        "ui": {
+          "list": ["flightNumber", "airline", "origin", "destination", "departureAt", "seatsRemaining", "pricePerSeat"],
+          "form": ["flightNumber", "airline", "origin", "destination", "departureAt", "arrivalAt", "seatsOffered", "pricePerSeat"],
+          "search": ["flightNumber", "origin", "destination"],
+          "dateField": "departureAt",
+          "public": ["flightNumber", "airline", "origin", "destination", "departureAt", "arrivalAt", "seatsRemaining", "pricePerSeat"],
+          "filters": {"minPrice": {"field": "pricePerSeat", "op": "gte"}, "maxPrice": {"field": "pricePerSeat", "op": "lte"}, "origin": {"field": "origin", "op": "eq"}, "destination": {"field": "destination", "op": "eq"}, "departFrom": {"field": "departureAt", "op": "gte"}, "departTo": {"field": "departureAt", "op": "lte"}}
+        },
+        "publicWhere": {"state": ["PUBLISHED"]}
+      },
+      {
+        "model": "Booking",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "flight": {"relation": "Flight", "onDelete": "Restrict", "inverse": "bookings"}, "passenger": {"relation": "Passenger", "onDelete": "Restrict", "inverse": "bookings"}, "user": {"relation": "User", "onDelete": "Restrict"}, "passengerName": "string", "passengerEmail": "string", "seatCount": "int=1", "totalPaid": "money=0", "bookedAt": "datetime=now", "refundAmount": "money?", "cancelledAt": "datetime?", "cancelReason": "text?", "completedAt": "datetime?"},
+        "system": ["reference", "totalPaid", "bookedAt", "refundAmount", "cancelledAt", "cancelReason", "completedAt"],
+        "numbering": {"field": "reference", "prefix": "BK-", "pad": 6, "start": 1},
+        "api": {"list": "PASSENGER|AIRLINE|ADMIN", "detail": "PASSENGER|AIRLINE|ADMIN", "create": "PASSENGER|ADMIN"},
+        "invariants": [{"test": {"$row.seatCount": {"gte": 1}}, "message": "Book at least one seat"}],
+        "ui": {"list": ["reference", "flight", "passengerName", "seatCount", "totalPaid", "bookedAt"], "form": ["flight", "passenger", "user", "passengerName", "passengerEmail", "seatCount"], "search": ["reference", "passengerName", "passengerEmail"], "dateField": "bookedAt"},
+        "detail": {"include": {"payments": ["reference", "kind", "outcome", "amount", "method"]}}
+      },
+      {
+        "model": "Payment",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "booking": {"relation": "Booking", "onDelete": "Restrict", "inverse": "payments"}, "kind": {"values": ["CHARGE", "REFUND"], "default": "CHARGE"}, "outcome": {"values": ["SUCCEEDED", "FAILED"], "default": "SUCCEEDED"}, "amount": "money", "method": {"values": ["CARD", "WALLET"], "default": "CARD"}, "processedAt": "datetime=now"},
+        "system": ["reference", "processedAt"],
+        "numbering": {"field": "reference", "prefix": "PAY-", "pad": 6, "start": 1},
+        "api": {"list": "PASSENGER|AIRLINE|ADMIN", "detail": "PASSENGER|AIRLINE|ADMIN"},
+        "ui": {"list": ["reference", "booking", "kind", "outcome", "amount", "method", "processedAt"], "search": ["reference"], "dateField": "processedAt"}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "modern-minimal", "font": "inter-tight", "mode": "light", "radius": "sm"},
+    "brand": {"name": "SeatSwap Air", "tagline": "Spare seats, every airline, one board", "logoIcon": "PlaneTakeoff"},
+    "design": {
+      "colors": {"background": "#FFFFFF", "foreground": "#0A0A0A", "primary": "#3A26FF", "primaryForeground": "#FFFFFF", "card": "#FFFFFF", "muted": "#F3F3F1", "mutedForeground": "#5C5C58", "accent": "#3A26FF", "border": "#D9D9D5", "dark": {
+        "background": "#0B0B0C",
+        "foreground": "#F4F4F2",
+        "primary": "#8F85FF",
+        "primaryForeground": "#0B0B0C",
+        "card": "#121214",
+        "muted": "#1B1B1E",
+        "mutedForeground": "#A3A3A8",
+        "accent": "#8F85FF",
+        "border": "#2A2A2F"
+      }},
+      "typography": {"heading": "familjen-grotesk", "body": "inter-tight", "headingWeight": 600, "headingCase": "normal", "headingTracking": "tight", "labels": "upper", "scale": "large"},
+      "shape": {"corners": "square", "buttons": "square", "shadows": "none"},
+      "spacing": "airy",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "topbar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"eyebrow": "font-mono text-[11px] font-medium uppercase tracking-[0.22em] text-accent", "panel": "border border-border bg-card p-8", "panelRule": "border-t-2 border-foreground pt-6", "grid12": "grid grid-cols-4 gap-6 md:grid-cols-12 md:gap-8", "section": "py-20 md:py-28 border-t border-border", "hero": "grid gap-10 py-24 md:grid-cols-12 md:py-32", "heroTitle": "col-span-full text-5xl font-semibold tracking-tight md:col-span-9 md:text-7xl lg:text-8xl leading-[0.95]", "mono": "font-mono tabular-nums tracking-tight", "kpi": "border-t border-foreground pt-4 flex flex-col gap-2", "kpiLabel": "font-mono text-[11px] uppercase tracking-[0.18em] text-mutedForeground", "kpiValue": "font-mono text-4xl tabular-nums tracking-tight", "signal": "bg-accent text-white px-2 py-0.5 font-mono text-[11px] uppercase tracking-[0.16em]", "flightCode": "font-mono text-sm font-medium tracking-[0.12em] uppercase", "route": "flex items-center gap-4 text-3xl font-semibold tracking-tight", "badge": "inline-flex items-center gap-1.5 border border-border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.16em]", "badgeOk": "@badge border-emerald-600/40 text-emerald-700 dark:text-emerald-400", "badgeWarn": "@badge border-amber-500/50 text-amber-700 dark:text-amber-400", "badgeStop": "@badge border-red-600/40 text-red-700 dark:text-red-400", "badgeFree": "@badge border-accent bg-accent text-white", "hairline": "border-t border-border", "authSplit": "grid min-h-screen md:grid-cols-2", "authBrand": "relative flex flex-col justify-between overflow-hidden bg-foreground p-10 text-background md:p-16", "authBrandType": "text-7xl font-semibold leading-[0.9] tracking-tight md:text-9xl", "navLink": "font-mono text-[11px] uppercase tracking-[0.18em] text-mutedForeground hover:text-foreground"},
+      "elements": {
+        "pageHeader": {"variant": "split", "parts": {
+          "root": "border-b border-border pb-8 mb-10",
+          "eyebrow": "font-mono text-[11px] tracking-[0.22em] text-accent",
+          "title": "text-4xl md:text-5xl tracking-tight",
+          "lead": "text-mutedForeground max-w-xl"
+        }},
+        "siteHeader": {"variant": "bar", "parts": {
+          "root": "border-b border-foreground bg-background",
+          "wordmark": "tracking-[0.04em]",
+          "link": "font-mono text-[11px] tracking-[0.18em] hover:text-accent"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "font-mono text-[11px] uppercase tracking-[0.18em] text-mutedForeground",
+          "control": "border-0 border-b border-foreground/40 bg-transparent px-0 focus:border-accent",
+          "error": "font-mono text-xs"
+        }},
+        "card": {"variant": "stacked", "parts": {
+          "root": "border border-border bg-card hover:border-foreground transition-colors",
+          "body": "p-6",
+          "title": "text-lg font-semibold tracking-tight",
+          "meta": "font-mono text-xs uppercase tracking-[0.14em] text-mutedForeground",
+          "price": "font-mono text-xl tabular-nums"
+        }},
+        "facts": {"variant": "tiles", "parts": {
+          "item": "border border-border p-5",
+          "label": "font-mono text-[11px] uppercase tracking-[0.18em] text-mutedForeground",
+          "value": "font-mono text-2xl tabular-nums"
+        }},
+        "status": {"variant": "dot", "parts": {"text": "font-mono text-[11px] uppercase tracking-[0.16em]"}},
+        "emptyState": {"variant": "dashed", "parts": {
+          "root": "border border-dashed border-border py-16",
+          "icon": "text-accent",
+          "title": "tracking-tight",
+          "text": "text-mutedForeground"
+        }},
+        "dataTable": {"variant": "lined", "parts": {
+          "root": "border-t border-foreground",
+          "head": "font-mono text-[11px] uppercase tracking-[0.18em] text-mutedForeground",
+          "row": "border-b border-border hover:bg-muted",
+          "cell": "py-4 tabular-nums"
+        }},
+        "tabs": {"variant": "underline", "parts": {
+          "list": "border-b border-border gap-8",
+          "tab": "font-mono text-[11px] tracking-[0.18em] data-[state=active]:text-foreground",
+          "count": "font-mono text-accent"
+        }}
+      },
+      "page": {"wide": "mx-auto w-full max-w-7xl px-6 sm:px-10 lg:px-16 py-14", "narrow": "mx-auto w-full max-w-3xl px-6 sm:px-10 py-14"},
+      "customCss": ["[data-el=\"dataTable\"] td{font-variant-numeric:tabular-nums}", ".ds-boardgrid{background-image:linear-gradient(to right,currentColor 1px,transparent 1px),linear-gradient(to bottom,currentColor 1px,transparent 1px);background-size:48px 48px;opacity:.08}"]
+    },
+    "auth": {"signInPage": "login", "registerPage": "register", "landing": {"PASSENGER": "passenger-dashboard", "AIRLINE": "airline-dashboard", "ADMIN": "admin-dashboard", "*": "home"}, "demoAccounts": [
+      {"label": "Platform Admin · Admin", "email": "platformadmin@seatswapair.dev", "password": "demo1234"},
+      {"label": "Maya Eriksen · Passenger", "email": "mayaeriksen@seatswapair.dev", "password": "demo1234"},
+      {"label": "Gulf Wings · Airline partner", "email": "gulfwings@seatswapair.dev", "password": "demo1234"}
+    ]},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "class": "flex min-h-svh flex-col",
+        "main": "flex-1",
+        "header": [
+          {
+            "el": "siteHeader",
+            "links": [
+              {"label": "Find a flight", "to": "search", "icon": "Search"},
+              {"label": "Airlines", "to": "airlines-public", "icon": "Building2"},
+              {"label": "How it works", "to": "how-it-works", "icon": "Route"},
+              {"label": "For airlines", "to": "airline-join", "icon": "PlaneTakeoff"}
+            ],
+            "actions": [
+              {"label": "Sign in", "to": {"page": "login", "next": true}, "when": "signedOut"},
+              {"label": "Book a seat", "to": "search", "variant": "primary", "when": "signedOut"}
+            ],
+            "account": "menu",
+            "theme": "bar",
+            "parts": {"link": "@navLink"}
+          }
+        ],
+        "footer": [
+          {
+            "el": "siteFooter",
+            "about": "Spare seats from every partner airline, on one board. Book in minutes, cancel free up to 48 hours before departure.",
+            "columns": [
+              {"title": "Fly", "lines": [
+                {"label": "Find a flight", "to": "search"},
+                {"label": "Airline partners", "to": "airlines-public"},
+                {"label": "How it works", "to": "how-it-works"},
+                {"label": "Help and FAQ", "to": "help"}
+              ]},
+              {"title": "Airlines", "lines": [
+                {"label": "List your spare seats", "to": "airline-join"},
+                {"label": "Partner sign in", "to": "login", "when": "signedOut"},
+                {"label": "Airline dashboard", "to": "airline-dashboard", "roles": "AIRLINE"}
+              ]},
+              {"title": "Your account", "lines": [
+                {"label": "Sign in", "to": "login", "when": "signedOut"},
+                {"label": "Create account", "to": "register", "when": "signedOut"},
+                {"label": "My trips", "to": "passenger-dashboard", "roles": "PASSENGER"},
+                {"label": "My bookings", "to": "my-bookings", "roles": "PASSENGER"},
+                {"label": "support@seatswapair.dev", "href": "mailto:support@seatswapair.dev"}
+              ]}
+            ],
+            "note": "Prices in USD. Fares are set by each airline.",
+            "theme": true
+          }
+        ]
+      }},
+      "hub": {"layout": "account", "access": "PASSENGER|AIRLINE|ADMIN", "basePath": "/hub", "home": "home-dashboard", "chrome": {
+        "class": "flex min-h-svh flex-col",
+        "main": "flex-1",
+        "header": [
+          {
+            "el": "siteHeader",
+            "label": "Overview",
+            "links": [
+              {"label": "Find a flight", "to": "search", "icon": "Search"},
+              {"label": "My trips", "to": "passenger-dashboard", "icon": "Plane", "roles": "PASSENGER"},
+              {"label": "My bookings", "to": "my-bookings", "icon": "Ticket", "roles": "PASSENGER"},
+              {"label": "Airline dashboard", "to": "airline-dashboard", "icon": "LayoutDashboard", "roles": "AIRLINE"},
+              {"label": "My flights", "to": "my-flights", "icon": "PlaneTakeoff", "roles": "AIRLINE"},
+              {"label": "Platform overview", "to": "admin-dashboard", "icon": "LayoutDashboard", "roles": "ADMIN"},
+              {"label": "Airlines", "to": "airlines", "icon": "Building2", "roles": "ADMIN"}
+            ],
+            "account": "menu",
+            "theme": "bar",
+            "parts": {"link": "@navLink"}
+          }
+        ],
+        "footer": [{"el": "siteFooter", "variant": "minimal", "note": "Spare seats, every airline, one board."}]
+      }},
+      "passenger": {"layout": "account", "access": "PASSENGER", "basePath": "/account", "home": "passenger-dashboard", "menu": "passenger", "chrome": {
+        "class": "flex min-h-svh flex-col",
+        "main": "flex-1",
+        "header": [
+          {
+            "el": "siteHeader",
+            "label": "My trips",
+            "links": [
+              {"label": "Find a flight", "to": "search", "icon": "Search"},
+              {"label": "Airlines", "to": "airlines-public"},
+              {"label": "How it works", "to": "how-it-works"},
+              {"label": "Help", "to": "help"}
+            ],
+            "tabs": "passenger",
+            "account": "menu",
+            "theme": "menu",
+            "parts": {"link": "@navLink"}
+          }
+        ],
+        "footer": [
+          {
+            "el": "siteFooter",
+            "variant": "minimal",
+            "columns": [
+              {"title": "Travel", "lines": [
+                {"label": "Find a flight", "to": "search"},
+                {"label": "My bookings", "to": "my-bookings"}
+              ]},
+              {"title": "Help", "lines": [
+                {"label": "How it works", "to": "how-it-works"},
+                {"label": "Help and FAQ", "to": "help"}
+              ]}
+            ],
+            "note": "Cancel free of charge up to 48 hours before departure."
+          }
+        ]
+      }},
+      "airline": {"layout": "console", "access": "AIRLINE", "basePath": "/airline", "home": "airline-dashboard", "menu": "airline", "chrome": {
+        "class": "flex min-h-svh flex-col bg-background",
+        "main": "flex-1",
+        "header": [
+          {
+            "el": "siteHeader",
+            "label": "Airline partner",
+            "home": "airline-dashboard",
+            "links": [
+              {"label": "Dashboard", "to": "airline-dashboard", "icon": "LayoutDashboard", "exact": true},
+              {"label": "My flights", "to": "my-flights", "icon": "PlaneTakeoff"},
+              {"label": "Bookings", "to": "flight-bookings", "icon": "Ticket"},
+              {"label": "Profile", "to": "airline-profile", "icon": "Building2"}
+            ],
+            "actions": [
+              {"label": "New flight", "to": "flight-new", "icon": "Plus", "variant": "primary"},
+              {"label": "View the board", "to": "search"}
+            ],
+            "tabs": "airline",
+            "account": "menu",
+            "theme": "bar"
+          }
+        ],
+        "footer": [
+          {"el": "siteFooter", "variant": "minimal", "note": "SeatSwap Air · partner console. Questions about a listing? partners@seatswapair.dev"}
+        ]
+      }},
+      "admin": {"layout": "console", "access": "ADMIN", "basePath": "/admin", "home": "admin-dashboard", "menu": "admin", "chrome": {
+        "class": "flex min-h-svh flex-col",
+        "main": "flex-1",
+        "header": [
+          {
+            "el": "siteHeader",
+            "label": "Platform admin",
+            "links": [
+              {"label": "Overview", "to": "admin-dashboard", "exact": true},
+              {"label": "Airlines", "to": "airlines"},
+              {"label": "Flights", "to": "all-flights"},
+              {"label": "Bookings", "to": "all-bookings"},
+              {"label": "Passengers", "to": "passengers"},
+              {"label": "Payments", "to": "admin-payments"}
+            ],
+            "actions": [{"label": "View the site", "to": "home"}],
+            "account": "menu",
+            "theme": "bar"
+          }
+        ],
+        "footer": [
+          {"el": "footer", "class": "@hairline", "children": [
+            {"el": "div", "class": "mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-4 px-6 py-6 sm:px-10 lg:px-16", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "SeatSwap Air · Platform admin"},
+              {"el": "nav", "class": "flex gap-6", "children": [
+                {"el": "a", "to": "admin-inbox", "class": "@navLink", "text": "Notifications"},
+                {"el": "a", "to": "help", "class": "@navLink", "text": "Help"},
+                {"el": "a", "to": "home", "class": "@navLink", "text": "Public site"}
+              ]}
+            ]}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {
+      "links": [
+        {"label": "Find a flight", "page": "search"},
+        {"label": "Airlines", "page": "airlines-public"},
+        {"label": "How it works", "page": "how-it-works"},
+        {"label": "For airlines", "page": "airline-join"}
+      ],
+      "account": {
+        "signedOut": [
+          {"label": "Sign in", "page": "login", "icon": "LogIn"},
+          {"label": "Create account", "page": "register", "icon": "UserPlus"}
+        ],
+        "byRole": {
+          "PASSENGER": [
+            {"label": "My trips", "page": "passenger-dashboard", "icon": "Plane"},
+            {"label": "My bookings", "page": "my-bookings", "icon": "Ticket"},
+            {"label": "Profile", "page": "profile", "icon": "UserRound"}
+          ],
+          "AIRLINE": [
+            {"label": "Dashboard", "page": "airline-dashboard", "icon": "LayoutDashboard"},
+            {"label": "My flights", "page": "my-flights", "icon": "PlaneTakeoff"},
+            {"label": "Bookings", "page": "flight-bookings", "icon": "Ticket"}
+          ],
+          "ADMIN": [
+            {"label": "Overview", "page": "admin-dashboard", "icon": "LayoutDashboard"},
+            {"label": "Airlines", "page": "airlines", "icon": "Building2"},
+            {"label": "Bookings", "page": "all-bookings", "icon": "Ticket"}
+          ]
+        }
+      }
+    },
+    "footer": {"note": "© SeatSwap Air", "about": "A marketplace where airlines share surplus seats and passengers book them.", "columns": [
+      {"title": "Travel", "links": [
+        {"label": "Find a flight", "page": "search"},
+        {"label": "Airline partners", "page": "airlines-public"},
+        {"label": "Help", "page": "help"}
+      ]},
+      {"title": "Airlines", "links": [
+        {"label": "Partner with us", "page": "airline-join"},
+        {"label": "How it works", "page": "how-it-works"}
+      ]}
+    ]},
+    "menus": {
+      "passenger": [
+        {"label": "Travel", "items": [
+          {"label": "My trips", "page": "passenger-dashboard", "icon": "LayoutDashboard"},
+          {"label": "My bookings", "page": "my-bookings", "icon": "Ticket"},
+          {"label": "Payments", "page": "my-payments", "icon": "CreditCard"},
+          {"label": "Find a flight", "page": "search", "icon": "Search"}
+        ]},
+        {"label": "Account", "items": [
+          {"label": "Notifications", "page": "passenger-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "Profile", "page": "profile", "icon": "UserRound"}
+        ]}
+      ],
+      "airline": [
+        {"label": "Operations", "items": [
+          {"label": "Dashboard", "page": "airline-dashboard", "icon": "LayoutDashboard"},
+          {"label": "My flights", "page": "my-flights", "icon": "PlaneTakeoff", "badge": {"entity": "Flight", "states": ["DRAFT"]}},
+          {"label": "New flight", "page": "flight-new", "icon": "Plus"},
+          {"label": "Bookings", "page": "flight-bookings", "icon": "Ticket"}
+        ]},
+        {"label": "Account", "items": [
+          {"label": "Airline profile", "page": "airline-profile", "icon": "Building2"},
+          {"label": "Notifications", "page": "airline-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "admin": [
+        {"label": "Marketplace", "items": [
+          {"label": "Overview", "page": "admin-dashboard", "icon": "LayoutDashboard"},
+          {"label": "Airlines", "page": "airlines", "icon": "Building2", "badge": {"entity": "AirlineProfile", "states": ["PENDING"]}},
+          {"label": "Flights", "page": "all-flights", "icon": "PlaneTakeoff"},
+          {"label": "Bookings", "page": "all-bookings", "icon": "Ticket"}
+        ]},
+        {"label": "People and money", "items": [
+          {"label": "Passengers", "page": "passengers", "icon": "Users"},
+          {"label": "Payments", "page": "admin-payments", "icon": "CreditCard"},
+          {"label": "Notifications", "page": "admin-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"AirlineProfile": {"name": "Airline", "plural": "Airlines", "icon": "Building2"}, "Passenger": {"name": "Passenger", "plural": "Passengers", "icon": "UserRound"}, "Flight": {"name": "Flight", "plural": "Flights", "icon": "Plane"}, "Booking": {"name": "Booking", "plural": "Bookings", "icon": "Ticket"}, "Payment": {"name": "Payment", "plural": "Payments", "icon": "CreditCard"}},
+      "states": {
+        "bookingFlow": {"CONFIRMED": {"text": "Confirmed", "tone": "success", "icon": "CircleCheck"}, "CANCELLED": {"text": "Cancelled", "tone": "muted", "icon": "CircleSlash"}, "COMPLETED": {"text": "Completed", "tone": "info", "icon": "CheckCheck"}},
+        "flightFlow": {"DRAFT": {"text": "Draft", "tone": "muted", "icon": "PencilLine"}, "PUBLISHED": {"text": "Published", "tone": "success", "icon": "Plane"}, "CLOSED": {"text": "Sales closed", "tone": "warning", "icon": "Lock"}, "CANCELLED": {"text": "Cancelled", "tone": "danger", "icon": "Ban"}},
+        "airlineProfileFlow": {"PENDING": {"text": "Pending", "tone": "warning", "icon": "Hourglass"}, "APPROVED": {"text": "Approved", "tone": "success", "icon": "BadgeCheck"}, "SUSPENDED": {"text": "Suspended", "tone": "danger", "icon": "Ban"}}
+      },
+      "enums": {"Payment.kind": {"CHARGE": {"text": "Charge"}, "REFUND": {"text": "Refund", "tone": "success"}}, "Payment.outcome": {"SUCCEEDED": {"text": "Succeeded", "tone": "success"}, "FAILED": {"text": "Failed", "tone": "danger"}}, "Payment.method": {
+        "CARD": {"text": "Card", "icon": "CreditCard"},
+        "WALLET": {"text": "Wallet", "icon": "Wallet"}
+      }},
+      "bands": {"Flight.seatsRemaining": [
+        {"lt": 1, "text": "Sold out", "tone": "danger"},
+        {"lt": 10, "text": "Few seats left", "tone": "warning"},
+        {"text": "Available", "tone": "success"}
+      ]},
+      "fields": {"Flight.pricePerSeat": "Price per seat", "Flight.origin": "From (airport)", "Flight.destination": "To (airport)", "AirlineProfile.iataCode": "IATA code"}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "SeatSwap Air", "view": [
+        {"el": "section", "class": "mx-auto w-full max-w-7xl px-6 sm:px-10 lg:px-16 @hero", "children": [
+          {"el": "p", "class": "@eyebrow col-span-full", "text": "Spare seats · every airline · one board"},
+          {"el": "h1", "class": "@heroTitle", "children": [
+            "The empty seat on tomorrow's flight is ",
+            {"el": "em", "class": "not-italic text-accent", "text": "yours."}
+          ]},
+          {"el": "p", "class": "col-span-full max-w-2xl text-lg text-muted-foreground md:col-span-7", "text": "Airlines share their surplus seats here, at prices they set themselves — some at zero. Search one board, pay once, cancel free up to 48 hours before you fly."},
+          {"el": "form", "action": {"query": "search"}, "class": "col-span-full @panel grid gap-4 md:grid-cols-4 md:items-end", "children": [
+            {"el": "input", "name": "origin", "label": "From (airport)", "placeholder": "DXB"},
+            {"el": "input", "name": "destination", "label": "To (airport)", "placeholder": "LHR"},
+            {"el": "input", "name": "departFrom", "type": "date", "label": "Departing on or after"},
+            {"el": "button", "action": "submit", "class": "bg-primary px-5 py-3 text-sm font-medium text-primary-foreground", "text": "Search seats", "pendingText": "Searching…"}
+          ]}
+        ]},
+        {"el": "section", "class": "mx-auto w-full max-w-7xl px-6 sm:px-10 lg:px-16 @section", "children": [
+          {"el": "div", "class": "mb-10 flex flex-wrap items-end justify-between gap-6", "children": [
+            {"el": "div", "class": "flex flex-col gap-3", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Zero fare"},
+              {"el": "h2", "class": "text-4xl font-semibold tracking-tight", "text": "Free seats on the board"}
+            ]},
+            {"el": "a", "to": {"page": "search", "query": {"maxPrice": "0"}}, "class": "@navLink", "text": "All free seats →"}
+          ]},
+          {"el": "each", "source": {"entity": "Flight", "public": true, "query": {"maxPrice": 0}, "sort": "departureAt:asc", "limit": 3}, "as": "f", "class": "grid gap-6 md:grid-cols-3", "children": [{"el": "use", "view": "siteFlightCard", "with": {"f": "$f"}}], "empty": [
+            {"el": "emptyState", "icon": "Ticket", "title": "No free seats right now", "text": "Zero-fare seats go quickly. Browse every spare seat on the board instead.", "action": {"label": "See all flights", "to": "search"}}
+          ]}
+        ]},
+        {"el": "section", "class": "mx-auto w-full max-w-7xl px-6 sm:px-10 lg:px-16 @section", "children": [
+          {"el": "div", "class": "mb-10 flex flex-wrap items-end justify-between gap-6", "children": [
+            {"el": "div", "class": "flex flex-col gap-3", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Departing soon"},
+              {"el": "h2", "class": "text-4xl font-semibold tracking-tight", "text": "Surplus seats, next out"}
+            ]},
+            {"el": "a", "to": "search", "class": "@navLink", "text": "Full departures board →"}
+          ]},
+          {"el": "each", "source": {"entity": "Flight", "public": true, "sort": "departureAt:asc", "limit": 6}, "as": "f", "class": "grid gap-6 sm:grid-cols-2 lg:grid-cols-3", "children": [{"el": "use", "view": "siteFlightCard", "with": {"f": "$f"}}], "empty": [
+            {"el": "emptyState", "icon": "PlaneTakeoff", "title": "The board is quiet", "text": "Airlines publish spare seats through the day. Check back soon.", "action": {"label": "How it works", "to": "how-it-works"}}
+          ]}
+        ]},
+        {"el": "section", "class": "mx-auto w-full max-w-7xl px-6 sm:px-10 lg:px-16 @section", "children": [
+          {"el": "div", "class": "@grid12", "children": [
+            {"el": "div", "class": "col-span-full flex flex-col gap-3 md:col-span-4", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "How it works"},
+              {"el": "h2", "class": "text-4xl font-semibold tracking-tight", "text": "Two sides, one board."},
+              {"el": "a", "to": "how-it-works", "class": "@navLink mt-4", "text": "Read the details →"}
+            ]},
+            {"el": "div", "class": "col-span-full grid gap-10 md:col-span-8 md:grid-cols-2", "children": [
+              {"el": "div", "class": "@panelRule flex flex-col gap-4", "children": [
+                {"el": "p", "class": "@kpiLabel", "text": "For passengers"},
+                {"el": "ol", "class": "flex flex-col gap-3 text-sm", "children": [
+                  {"el": "li", "text": "01 — Search by route, date and price."},
+                  {"el": "li", "text": "02 — Pick your seats and pay by card. Your booking is confirmed the moment payment clears."},
+                  {"el": "li", "text": "03 — Plans change? Cancel 48 hours or more before departure for a full refund."}
+                ]}
+              ]},
+              {"el": "div", "class": "@panelRule flex flex-col gap-4", "children": [
+                {"el": "p", "class": "@kpiLabel", "text": "For airlines"},
+                {"el": "ol", "class": "flex flex-col gap-3 text-sm", "children": [
+                  {"el": "li", "text": "01 — Apply and get approved by the platform."},
+                  {"el": "li", "text": "02 — Publish a flight with the seats you can spare, at any price — zero included."},
+                  {"el": "li", "text": "03 — Watch bookings arrive and close sales when you're full."}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "bg-foreground text-background", "children": [
+          {"el": "div", "class": "mx-auto w-full max-w-7xl px-6 sm:px-10 lg:px-16 @hero", "children": [
+            {"el": "div", "class": "col-span-full flex flex-col gap-6 md:col-span-8", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "For airlines"},
+              {"el": "h2", "class": "text-5xl font-semibold leading-[0.95] tracking-tight md:text-6xl", "text": "An empty seat earns nothing. Put it on the board."},
+              {"el": "p", "class": "max-w-xl text-lg opacity-70", "text": "Share your surplus seats with travellers already searching. You set the fare, you choose when sales close."}
+            ]},
+            {"el": "div", "class": "col-span-full flex flex-wrap items-end gap-3 md:col-span-4 md:justify-end", "children": [
+              {"el": "a", "to": "airline-join", "class": "bg-accent px-5 py-3 text-sm font-medium text-white", "text": "Become a partner"},
+              {"el": "a", "to": "airlines-public", "class": "border border-background/30 px-5 py-3 text-sm font-medium", "text": "Meet our airlines"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "search", "surface": "site", "path": "/flights", "title": "Find a flight", "layout": "wide", "query": {"origin": "string", "destination": "string", "departFrom": "date", "maxPrice": "money", "airline": "string"}, "view": [
+        {"el": "pageHeader", "eyebrow": "Departures board", "title": "Find a *spare seat*", "lead": "Every published flight from our partner airlines. Fares are set by each airline — some seats are free."},
+        {
+          "el": "form",
+          "action": {"query": "search"},
+          "initial": {"origin": "$query.origin", "destination": "$query.destination", "departFrom": "$query.departFrom", "maxPrice": "$query.maxPrice"},
+          "class": "@panel mb-10 grid gap-4 md:grid-cols-5 md:items-end",
+          "children": [
+            {"el": "input", "name": "origin", "label": "From (airport)", "placeholder": "DXB"},
+            {"el": "input", "name": "destination", "label": "To (airport)", "placeholder": "LHR"},
+            {"el": "input", "name": "departFrom", "type": "date", "label": "Departing on or after"},
+            {"el": "input", "name": "maxPrice", "label": "Max price per seat", "placeholder": "250"},
+            {"el": "button", "action": "submit", "class": "bg-primary px-5 py-3 text-sm font-medium text-primary-foreground", "text": "Search flights", "pendingText": "Searching…"}
+          ]
+        },
+        {"el": "div", "class": "mb-6 flex flex-wrap items-center gap-3", "children": [
+          {"el": "span", "class": "@kpiLabel", "text": "Quick picks"},
+          {"el": "a", "to": {"page": "search", "query": {"maxPrice": "0"}}, "class": "@badgeFree", "text": "Free seats only"},
+          {"el": "a", "to": {"page": "search", "query": {"maxPrice": "10000"}}, "class": "@badge", "text": "Under $100"},
+          {"el": "a", "to": "search", "exact": true, "class": "@badge", "text": "Clear search"}
+        ]},
+        {"el": "div", "when": {"$query.airline": {"isNull": false}}, "children": [
+          {"el": "p", "class": "@eyebrow mb-4", "text": "Flights from one airline"},
+          {
+            "el": "each",
+            "source": {"entity": "Flight", "public": true, "filter": {"where": {"airline": "$query.airline"}}, "sort": "departureAt:asc", "limit": 60},
+            "as": "f",
+            "class": "grid gap-6 sm:grid-cols-2 lg:grid-cols-3",
+            "children": [{"el": "use", "view": "siteFlightCard", "with": {"f": "$f"}}],
+            "empty": [
+              {"el": "emptyState", "icon": "PlaneTakeoff", "title": "This airline has no seats on the board right now", "text": "Partners publish spare seats as they free up. Browse every airline in the meantime.", "action": {"label": "See all flights", "to": "search"}}
+            ]
+          }
+        ]},
+        {"el": "div", "when": {"$query.airline": {"isNull": true}}, "children": [
+          {
+            "el": "each",
+            "source": {
+              "entity": "Flight",
+              "public": true,
+              "query": {"origin": "$query.origin", "destination": "$query.destination", "departFrom": "$query.departFrom", "maxPrice": "$query.maxPrice"},
+              "sort": "departureAt:asc",
+              "limit": 24
+            },
+            "as": "f",
+            "class": "grid gap-6 sm:grid-cols-2 lg:grid-cols-3",
+            "children": [{"el": "use", "view": "siteFlightCard", "with": {"f": "$f"}}],
+            "empty": [
+              {"el": "emptyState", "icon": "SearchX", "title": "No flights match that search", "text": "Try another date, widen your price, or leave the destination open to see everything leaving that airport.", "action": {"label": "Clear the search", "to": "search"}}
+            ]
+          },
+          {
+            "el": "pagination",
+            "class": "mt-10",
+            "source": {"entity": "Flight", "public": true, "query": {
+              "origin": "$query.origin",
+              "destination": "$query.destination",
+              "departFrom": "$query.departFrom",
+              "maxPrice": "$query.maxPrice"
+            }},
+            "pageSize": 24
+          }
+        ]}
+      ]},
+      {"id": "flight", "surface": "site", "path": "/flights/[id]", "title": "{$page.f.origin} → {$page.f.destination} · {$page.f.flightNumber}", "layout": "wide", "load": {"f": {"entity": "Flight", "by": {"id": "$param.id"}, "source": "public"}}, "view": [
+        {"el": "pageHeader", "back": {"to": "search", "label": "All flights"}, "eyebrow": "{$page.f.airline} · {$page.f.flightNumber}", "title": "{$page.f.origin} → {$page.f.destination}", "lead": "Departs {datetime:$page.f.departureAt}, arrives {datetime:$page.f.arrivalAt}"},
+        {"el": "div", "class": "@grid12", "children": [
+          {"el": "div", "class": "col-span-full flex flex-col gap-10 md:col-span-8", "children": [
+            {"el": "div", "class": "@panelRule grid gap-8 sm:grid-cols-3", "children": [
+              {"el": "div", "class": "flex flex-col gap-2", "children": [
+                {"el": "span", "class": "@kpiLabel", "text": "Departs"},
+                {"el": "span", "class": "@kpiValue", "text": "{time:$page.f.departureAt}"},
+                {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$page.f.origin} · {date:$page.f.departureAt}"}
+              ]},
+              {"el": "div", "class": "flex flex-col items-start gap-2 sm:items-center", "children": [
+                {"el": "icon", "icon": "Plane", "class": "size-6 text-accent"},
+                {"el": "span", "class": "@flightCode", "text": "{$page.f.flightNumber}"}
+              ]},
+              {"el": "div", "class": "flex flex-col gap-2 sm:items-end", "children": [
+                {"el": "span", "class": "@kpiLabel", "text": "Arrives"},
+                {"el": "span", "class": "@kpiValue", "text": "{time:$page.f.arrivalAt}"},
+                {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$page.f.destination} · {date:$page.f.arrivalAt}"}
+              ]}
+            ]},
+            {"el": "facts", "record": "$page.f", "fields": ["airline", "flightNumber", "origin", "destination", "departureAt", "arrivalAt"]},
+            {"el": "div", "class": "@panelRule flex flex-col gap-3", "children": [
+              {"el": "h2", "class": "text-xl font-semibold tracking-tight", "text": "Before you book"},
+              {"el": "ul", "class": "flex flex-col gap-2 text-sm text-muted-foreground", "children": [
+                {"el": "li", "text": "Payment is taken when you book; your seats are confirmed once it clears."},
+                {"el": "li", "text": "Cancel 48 hours or more before departure for a full refund. Inside 48 hours the booking can't be cancelled online."},
+                {"el": "li", "text": "If the airline cancels this flight, you're refunded in full automatically."}
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "class": "col-span-full md:col-span-4", "children": [
+            {"el": "div", "class": "@panel flex flex-col gap-6 md:sticky md:top-24", "children": [
+              {"el": "div", "class": "flex flex-col gap-2", "children": [
+                {"el": "span", "class": "@kpiLabel", "text": "Price per seat"},
+                {"el": "span", "class": "@kpiValue", "text": "{money:$page.f.pricePerSeat}"},
+                {"el": "span", "class": "@badgeFree self-start", "when": {"$page.f.pricePerSeat": 0}, "text": "Free seat · taxes may apply"}
+              ]},
+              {"el": "div", "class": "flex flex-col gap-2", "children": [
+                {"el": "meter", "value": "$page.f.seatsRemaining", "max": 50, "label": "Seats remaining", "format": "hidden", "tone": "primary", "size": "sm"},
+                {"el": "p", "class": "@mono text-sm", "text": "{plural:$page.f.seatsRemaining|# seat left|# seats left}"}
+              ]},
+              {"el": "div", "when": {"$page.f.seatsRemaining": {"gt": 0}}, "class": "flex flex-col gap-3", "children": [
+                {"el": "a", "roles": "PASSENGER", "to": {"page": "book-flight", "params": {"id": "$page.f.id"}}, "class": "inline-flex items-center justify-center gap-2 bg-primary px-5 py-3 text-sm font-medium text-primary-foreground", "children": [{"el": "icon", "icon": "Ticket"}, "Book seats"]},
+                {"el": "a", "when": "signedOut", "to": {"page": "login", "next": true}, "class": "inline-flex items-center justify-center gap-2 bg-primary px-5 py-3 text-sm font-medium text-primary-foreground", "children": [{"el": "icon", "icon": "LogIn"}, "Sign in to book seats"]},
+                {"el": "p", "when": "signedOut", "class": "text-xs text-muted-foreground", "children": [
+                  "New here? ",
+                  {"el": "a", "to": "register", "class": "underline", "text": "Create a passenger account"},
+                  " — it takes a minute."
+                ]}
+              ]},
+              {"el": "p", "when": {"$page.f.seatsRemaining": {"lt": 1}}, "class": "@badgeStop self-start", "text": "Sold out"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "airlines-public", "surface": "site", "path": "/airlines", "title": "Airline partners", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Partners", "title": "The airlines on the *board*", "lead": "Every partner is approved by the platform before it can publish a seat.", "actions": [
+          {"label": "Become a partner", "to": "airline-join", "icon": "PlaneTakeoff", "variant": "outline"}
+        ]},
+        {
+          "el": "each",
+          "source": {"entity": "AirlineProfile", "public": true, "sort": "name:asc", "limit": 100},
+          "as": "a",
+          "class": "grid border-t border-border sm:grid-cols-2 lg:grid-cols-3",
+          "children": [
+            {"el": "a", "to": {"page": "search", "query": {"airline": "{$a.id}"}}, "class": "group flex flex-col gap-6 border-b border-border p-8 hover:bg-muted sm:border-r", "children": [
+              {"el": "span", "class": "@kpiValue text-accent", "text": "{$a.iataCode}"},
+              {"el": "span", "class": "flex flex-col gap-1", "children": [
+                {"el": "strong", "class": "text-xl font-semibold tracking-tight", "text": "{$a.name}"},
+                {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$a.country}"}
+              ]},
+              {"el": "span", "class": "@navLink", "text": "See their flights →"}
+            ]}
+          ],
+          "empty": [
+            {"el": "emptyState", "icon": "Building2", "title": "No airline partners yet", "text": "We're approving the first airlines now. If you run one, you could be first on the board.", "action": {"label": "Apply as an airline", "to": "airline-join"}}
+          ]
+        }
+      ]},
+      {"id": "how-it-works", "surface": "site", "path": "/how-it-works", "title": "How it works", "view": [
+        {"el": "section", "class": "mx-auto w-full max-w-7xl px-6 sm:px-10 lg:px-16 @hero", "children": [
+          {"el": "p", "class": "@eyebrow col-span-full", "text": "How it works"},
+          {"el": "h1", "class": "@heroTitle", "text": "Spare seats, sold plainly."},
+          {"el": "p", "class": "col-span-full max-w-2xl text-lg text-muted-foreground md:col-span-7", "text": "Planes rarely leave full. SeatSwap Air gives airlines one place to share the seats they won't fill, and gives you one place to find them."}
+        ]},
+        {"el": "section", "class": "mx-auto w-full max-w-7xl px-6 sm:px-10 lg:px-16 @section", "children": [
+          {"el": "div", "class": "@grid12", "children": [
+            {"el": "div", "class": "col-span-full flex flex-col gap-3 md:col-span-4", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "01 · Surplus seats"},
+              {"el": "h2", "class": "text-3xl font-semibold tracking-tight", "text": "What's on the board"}
+            ]},
+            {"el": "div", "class": "col-span-full flex flex-col gap-4 text-muted-foreground md:col-span-7", "children": [
+              {"el": "p", "text": "Each flight on the board is a real scheduled flight. The airline decides how many seats to offer and what each costs — sometimes nothing at all, with only taxes to pay."},
+              {"el": "p", "text": "The seat count you see is live. When it reaches zero the flight is sold out; when the airline closes sales, it leaves the board."}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mx-auto w-full max-w-7xl px-6 sm:px-10 lg:px-16 @section", "children": [
+          {"el": "div", "class": "@grid12", "children": [
+            {"el": "div", "class": "col-span-full flex flex-col gap-3 md:col-span-4", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "02 · Booking"},
+              {"el": "h2", "class": "text-3xl font-semibold tracking-tight", "text": "Pay once, confirmed at once"}
+            ]},
+            {"el": "div", "class": "col-span-full grid gap-8 sm:grid-cols-3 md:col-span-8", "children": [
+              {"el": "div", "class": "@kpi", "children": [
+                {"el": "span", "class": "@kpiLabel", "text": "Search"},
+                {"el": "p", "class": "text-sm", "text": "Filter by airport, date and the most you'll pay per seat."}
+              ]},
+              {"el": "div", "class": "@kpi", "children": [
+                {"el": "span", "class": "@kpiLabel", "text": "Pay"},
+                {"el": "p", "class": "text-sm", "text": "Choose your seats and pay by card. Payment is taken at booking."}
+              ]},
+              {"el": "div", "class": "@kpi", "children": [
+                {"el": "span", "class": "@kpiLabel", "text": "Fly"},
+                {"el": "p", "class": "text-sm", "text": "Your booking is confirmed the moment payment succeeds, with an email to match."}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mx-auto w-full max-w-7xl px-6 sm:px-10 lg:px-16 @section", "children": [
+          {"el": "div", "class": "@grid12", "children": [
+            {"el": "div", "class": "col-span-full flex flex-col gap-3 md:col-span-4", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "03 · Cancelling"},
+              {"el": "h2", "class": "text-3xl font-semibold tracking-tight", "text": "The 48-hour rule"}
+            ]},
+            {"el": "div", "class": "col-span-full grid gap-6 md:col-span-8 md:grid-cols-2", "children": [
+              {"el": "div", "class": "@panel flex flex-col gap-3", "children": [
+                {"el": "span", "class": "@badgeOk self-start", "text": "48 h or more before departure"},
+                {"el": "p", "class": "text-sm", "text": "Cancel from My bookings and get a full refund. Your seats go back on the board for someone else."}
+              ]},
+              {"el": "div", "class": "@panel flex flex-col gap-3", "children": [
+                {"el": "span", "class": "@badgeWarn self-start", "text": "Inside 48 hours"},
+                {"el": "p", "class": "text-sm", "text": "The booking can't be cancelled online any more. Contact the airline if something has gone wrong."}
+              ]},
+              {"el": "div", "class": "@panel flex flex-col gap-3 md:col-span-2", "children": [
+                {"el": "span", "class": "@badgeStop self-start", "text": "Airline cancels the flight"},
+                {"el": "p", "class": "text-sm", "text": "Every confirmed booking on it is cancelled and refunded in full, automatically. We email you as soon as it happens."}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mx-auto w-full max-w-7xl px-6 sm:px-10 lg:px-16 @section", "children": [
+          {"el": "div", "class": "@grid12", "children": [
+            {"el": "div", "class": "col-span-full flex flex-col gap-3 md:col-span-4", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "04 · For airlines"},
+              {"el": "h2", "class": "text-3xl font-semibold tracking-tight", "text": "Publishing a flight"}
+            ]},
+            {"el": "ol", "class": "col-span-full flex flex-col gap-4 text-sm md:col-span-7", "children": [
+              {"el": "li", "class": "@hairline pt-4", "text": "Apply as a partner. The platform checks your details and approves you — only approved airlines can publish."},
+              {"el": "li", "class": "@hairline pt-4", "text": "Create a draft flight: number, route, departure and arrival, seats offered and your price per seat. Zero is allowed."},
+              {"el": "li", "class": "@hairline pt-4", "text": "Publish it to put it on the board. Close sales whenever you like, or cancel and every passenger is refunded."}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mx-auto w-full max-w-7xl px-6 sm:px-10 lg:px-16 @section", "children": [
+          {"el": "div", "class": "flex flex-wrap items-center justify-between gap-6", "children": [
+            {"el": "h2", "class": "text-4xl font-semibold tracking-tight", "text": "Ready when you are."},
+            {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+              {"el": "a", "to": "search", "class": "bg-primary px-5 py-3 text-sm font-medium text-primary-foreground", "text": "Find a flight"},
+              {"el": "a", "to": "airline-join", "class": "border border-border px-5 py-3 text-sm font-medium", "text": "List your seats"},
+              {"el": "a", "to": "help", "class": "px-5 py-3 text-sm font-medium underline", "text": "Read the FAQ"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "airline-join", "surface": "site", "path": "/for-airlines", "title": "For airlines", "view": [
+        {"el": "section", "class": "mx-auto max-w-7xl px-6 sm:px-10 lg:px-16", "children": [
+          {"el": "div", "class": "@hero", "children": [
+            {"el": "p", "class": "@eyebrow col-span-full", "text": "For airline partners"},
+            {"el": "h1", "class": "@heroTitle", "text": "Empty seats are a route nobody sold."},
+            {"el": "p", "class": "col-span-full md:col-span-6 text-lg text-muted-foreground", "text": "Publish your spare and surplus seats on one shared board. Set your own price per seat — zero is allowed — and passengers book and pay on the spot."},
+            {"el": "div", "class": "col-span-full flex flex-wrap gap-4", "children": [
+              {"el": "a", "to": "register", "class": "bg-foreground px-6 py-3 text-background font-medium", "text": "Apply to join"},
+              {"el": "a", "to": "how-it-works", "class": "border border-border px-6 py-3 font-medium", "text": "How booking works"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@section mx-auto max-w-7xl px-6 sm:px-10 lg:px-16", "children": [
+          {"el": "div", "class": "@grid12", "children": [
+            {"el": "div", "class": "col-span-4 @panelRule", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "01 · Apply"},
+              {"el": "h3", "class": "mt-3 text-xl font-semibold", "text": "Get approved"},
+              {"el": "p", "class": "mt-2 text-muted-foreground", "text": "Send your company name, IATA code and contact email. Our team checks every airline before it can publish."}
+            ]},
+            {"el": "div", "class": "col-span-4 @panelRule", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "02 · Publish"},
+              {"el": "h3", "class": "mt-3 text-xl font-semibold", "text": "List your flights"},
+              {"el": "p", "class": "mt-2 text-muted-foreground", "text": "Add the flight number, route, times, seats offered and your price. Save as a draft, publish when ready."}
+            ]},
+            {"el": "div", "class": "col-span-4 @panelRule", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "03 · Sell"},
+              {"el": "h3", "class": "mt-3 text-xl font-semibold", "text": "Watch seats fill"},
+              {"el": "p", "class": "mt-2 text-muted-foreground", "text": "Seats remaining update on every booking. Close sales or cancel any time — passengers are refunded automatically."}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@section mx-auto max-w-7xl px-6 sm:px-10 lg:px-16", "children": [
+          {"el": "div", "class": "@grid12", "children": [
+            {"el": "div", "class": "col-span-full md:col-span-5", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Your terms"},
+              {"el": "h2", "class": "mt-4 text-4xl font-semibold tracking-tight", "text": "You set the price. Even zero."}
+            ]},
+            {"el": "div", "class": "col-span-full md:col-span-7", "children": [
+              {"el": "facts", "items": [
+                {"label": "Pricing", "value": "Your own price per seat, free seats allowed", "icon": "Tag"},
+                {"label": "Payment", "value": "Taken at booking, confirmed on success", "icon": "CreditCard"},
+                {"label": "Cancellations", "value": "Full refund if 48+ hours before departure", "icon": "RotateCcw"},
+                {"label": "Alerts", "value": "Notified on every booking and cancellation", "icon": "Bell"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@section mx-auto max-w-7xl px-6 sm:px-10 lg:px-16", "children": [
+          {"el": "div", "class": "@panel flex flex-col gap-6 md:flex-row md:items-center md:justify-between", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-3xl font-semibold tracking-tight", "text": "Ready to fill your next departure?"},
+              {"el": "p", "class": "mt-2 text-muted-foreground", "text": "Create an account and we'll review your airline within one working day."}
+            ]},
+            {"el": "a", "to": "register", "class": "bg-accent px-6 py-3 text-white font-medium", "text": "Sign up"}
+          ]}
+        ]}
+      ]},
+      {"id": "help", "surface": "site", "path": "/help", "title": "Help and FAQ", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Help", "title": "Questions, answered", "lead": "Booking, refunds, cancelled flights and how to reach us."},
+        {"el": "accordion", "type": "multiple", "variant": "separated", "items": [
+          {"title": "How do I book a seat?", "icon": "Ticket", "children": [
+            {"el": "p", "text": "Find a flight, open it and choose Book seats. Enter the passenger's name and email, pick how many seats and pay by card. Your booking is confirmed once payment succeeds."}
+          ]},
+          {"title": "Why are some seats free?", "icon": "Tag", "children": [
+            {"el": "p", "text": "Airlines set their own price for spare seats, and some choose zero. Taxes may still apply at the airport."}
+          ]},
+          {"title": "Can I cancel and get a refund?", "icon": "RotateCcw", "children": [
+            {"el": "p", "text": "Yes, up to 48 hours before departure you get a full refund. Within 48 hours of departure a booking can no longer be cancelled online."}
+          ]},
+          {"title": "What if the airline cancels my flight?", "icon": "PlaneLanding", "children": [
+            {"el": "p", "text": "Every confirmed booking on a cancelled flight is cancelled and refunded in full automatically. We email you straight away."}
+          ]},
+          {"title": "Where do I see my bookings?", "icon": "User", "children": [
+            {"el": "p", "text": "Sign in and open My bookings for upcoming and past trips, payments and refunds."}
+          ]},
+          {"title": "How do I contact support?", "icon": "Mail", "children": [
+            {"el": "p", "text": "Email support@seatswapair.dev with your booking reference and we reply within one working day."}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-12 @panel flex flex-wrap items-center justify-between gap-4", "children": [
+          {"el": "p", "class": "font-medium", "text": "Still looking for a seat?"},
+          {"el": "a", "to": "search", "class": "bg-foreground px-5 py-2.5 text-background", "text": "Find a flight"}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "@authSplit", "children": [
+          {"el": "div", "class": "@authBrand", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "SeatSwap Air"},
+            {"el": "p", "class": "@authBrandType", "text": "Spare seats. Every airline."},
+            {"el": "p", "class": "font-mono text-sm opacity-70", "text": "LHR → DXB · DXB → BOM · JFK → LIS"}
+          ]},
+          {"el": "div", "class": "flex flex-col justify-center gap-8 p-10 md:p-16", "children": [
+            {"el": "div", "children": [
+              {"el": "h1", "class": "text-4xl font-semibold tracking-tight", "text": "Welcome back"},
+              {"el": "p", "class": "mt-2 text-muted-foreground", "text": "Sign in to manage your trips, flights or the board."}
+            ]},
+            {"el": "form", "action": {"auth": "signIn"}},
+            {"el": "div", "class": "@hairline pt-6 flex flex-col gap-3", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Try a demo account"},
+              {"el": "each", "source": "$auth.demoAccounts", "as": "d", "children": [
+                {"el": "button", "action": {"signInAs": "$d"}, "class": "flex w-full flex-col items-start border border-border p-4 text-left hover:border-foreground", "children": [
+                  {"el": "span", "class": "font-medium", "text": "{$d.label}"},
+                  {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$d.description}"}
+                ]}
+              ]}
+            ]},
+            {"el": "p", "class": "text-sm", "children": [
+              "New here? ",
+              {"el": "a", "to": "register", "class": "underline", "text": "Create an account"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "register", "surface": "site", "path": "/join", "title": "Create account", "layout": "auth", "view": [
+        {"el": "div", "class": "@authSplit", "children": [
+          {"el": "div", "class": "@authBrand", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "SeatSwap Air"},
+            {"el": "p", "class": "@authBrandType", "text": "Your seat is waiting."},
+            {"el": "p", "class": "font-mono text-sm opacity-70", "text": "Full refund up to 48 hours before departure"}
+          ]},
+          {"el": "div", "class": "flex flex-col justify-center gap-8 p-10 md:p-16", "children": [
+            {"el": "div", "children": [
+              {"el": "h1", "class": "text-4xl font-semibold tracking-tight", "text": "Create your account"},
+              {"el": "p", "class": "mt-2 text-muted-foreground", "text": "Book spare seats from every airline on one board."}
+            ]},
+            {"el": "form", "action": {"auth": "register"}},
+            {"el": "p", "class": "text-sm", "children": [
+              "Already have an account? ",
+              {"el": "a", "to": "login", "class": "underline", "text": "Sign in"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "home-dashboard", "surface": "hub", "path": "/hub", "title": "Overview", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "SeatSwap Air", "title": "Hello, {$user.firstName}", "lead": "What needs you today, and where to go next."},
+        {"el": "section", "roles": "PASSENGER", "class": "flex flex-col gap-10", "children": [
+          {"el": "p", "class": "@eyebrow", "text": "Your travel"},
+          {"el": "div", "class": "grid gap-8 sm:grid-cols-3", "children": [
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Upcoming trips"},
+              {"el": "stat", "class": "@kpiValue", "source": {"entity": "Booking", "filter": {"state": ["CONFIRMED"]}}}
+            ]},
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Completed trips"},
+              {"el": "stat", "class": "@kpiValue", "source": {"entity": "Booking", "filter": {"state": ["COMPLETED"]}}}
+            ]},
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Spent on confirmed seats"},
+              {"el": "stat", "class": "@kpiValue", "source": {"entity": "Booking", "filter": {"state": ["CONFIRMED", "COMPLETED"]}}, "metric": "sum.totalPaid"}
+            ]}
+          ]},
+          {
+            "el": "dataTable",
+            "caption": "Upcoming trips",
+            "source": {"entity": "Booking", "filter": {"state": ["CONFIRMED"]}, "sort": "bookedAt:desc", "limit": 5},
+            "as": "b",
+            "columns": [
+              {"label": "Reference", "value": "{$b.reference}"},
+              {"label": "Flight", "value": "{$b.flight}"},
+              {"label": "Seats", "value": "{$b.seatCount}", "align": "end"},
+              {"label": "Total", "value": "{money:$b.totalPaid}", "align": "end"},
+              {"label": "Status", "status": "$b.state"}
+            ],
+            "to": {"page": "my-booking", "params": {"id": "$b.id"}},
+            "empty": "No upcoming trips yet. Find a flight with spare seats to book your next one."
+          },
+          {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+            {"el": "a", "to": "search", "class": "inline-flex items-center gap-2 bg-foreground px-4 py-2 text-sm font-medium text-background", "children": [{"el": "icon", "icon": "Search"}, "Find a flight"]},
+            {"el": "a", "to": "my-bookings", "class": "inline-flex items-center gap-2 border border-border px-4 py-2 text-sm font-medium", "children": [{"el": "icon", "icon": "Ticket"}, "All my bookings"]}
+          ]}
+        ]},
+        {"el": "section", "roles": "AIRLINE", "class": "flex flex-col gap-10", "children": [
+          {"el": "p", "class": "@eyebrow", "text": "Your airline"},
+          {"el": "div", "class": "grid gap-8 sm:grid-cols-3", "children": [
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Seats sold"},
+              {"el": "stat", "class": "@kpiValue", "source": {"entity": "Booking", "filter": {"state": ["CONFIRMED", "COMPLETED"]}}, "metric": "sum.seatCount"}
+            ]},
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Revenue"},
+              {"el": "stat", "class": "@kpiValue", "source": {"entity": "Booking", "filter": {"state": ["CONFIRMED", "COMPLETED"]}}, "metric": "sum.totalPaid"}
+            ]},
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Flights on sale"},
+              {"el": "stat", "class": "@kpiValue", "source": {"entity": "Flight", "filter": {"state": ["PUBLISHED"]}}}
+            ]}
+          ]},
+          {
+            "el": "dataTable",
+            "caption": "Upcoming flights",
+            "source": {"entity": "Flight", "filter": {"state": ["PUBLISHED", "CLOSED"]}, "sort": "departureAt:asc", "limit": 5},
+            "as": "f",
+            "columns": [
+              {"label": "Flight", "value": "{$f.flightNumber}"},
+              {"label": "Route", "value": "{$f.origin} → {$f.destination}"},
+              {"label": "Departs", "value": "{datetime:$f.departureAt}", "hide": "sm"},
+              {"label": "Seats left", "value": "{$f.seatsRemaining}", "align": "end"},
+              {"label": "Status", "status": "$f.state"}
+            ],
+            "to": {"page": "my-flight", "params": {"id": "$f.id"}},
+            "empty": "No flights on sale. Create a flight and publish it to start selling spare seats."
+          },
+          {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+            {"el": "a", "to": "flight-new", "class": "inline-flex items-center gap-2 bg-foreground px-4 py-2 text-sm font-medium text-background", "children": [{"el": "icon", "icon": "Plus"}, "New flight"]},
+            {"el": "a", "to": "flight-bookings", "class": "inline-flex items-center gap-2 border border-border px-4 py-2 text-sm font-medium", "children": [{"el": "icon", "icon": "Ticket"}, "Bookings on my flights"]}
+          ]}
+        ]},
+        {"el": "section", "roles": "ADMIN", "class": "flex flex-col gap-10", "children": [
+          {"el": "p", "class": "@eyebrow", "text": "The marketplace"},
+          {"el": "div", "class": "grid gap-8 sm:grid-cols-3", "children": [
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Airlines awaiting approval"},
+              {"el": "stat", "class": "@kpiValue", "source": {"entity": "AirlineProfile", "filter": {"state": ["PENDING"]}}}
+            ]},
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Flights on sale"},
+              {"el": "stat", "class": "@kpiValue", "source": {"entity": "Flight", "filter": {"state": ["PUBLISHED"]}}}
+            ]},
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Bookings, last 30 days"},
+              {"el": "stat", "class": "@kpiValue", "source": {"entity": "Booking", "period": "30d"}}
+            ]}
+          ]},
+          {
+            "el": "dataTable",
+            "caption": "Airlines awaiting approval",
+            "source": {"entity": "AirlineProfile", "filter": {"state": ["PENDING"]}, "limit": 5},
+            "as": "a",
+            "columns": [
+              {"label": "Airline", "value": "{$a.name}"},
+              {"label": "IATA", "value": "{$a.iataCode}"},
+              {"label": "Country", "value": "{$a.country}", "hide": "sm"},
+              {"label": "Status", "status": "$a.state"}
+            ],
+            "to": {"page": "airline-detail", "params": {"id": "$a.id"}},
+            "empty": "No airlines are waiting. New partner sign-ups will appear here for approval."
+          },
+          {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+            {"el": "a", "to": "airlines", "class": "inline-flex items-center gap-2 bg-foreground px-4 py-2 text-sm font-medium text-background", "children": [{"el": "icon", "icon": "Building2"}, "Review airlines"]},
+            {"el": "a", "to": "admin-dashboard", "class": "inline-flex items-center gap-2 border border-border px-4 py-2 text-sm font-medium", "children": [{"el": "icon", "icon": "LayoutDashboard"}, "Platform overview"]}
+          ]}
+        ]}
+      ]},
+      {"id": "passenger-dashboard", "surface": "passenger", "path": "/account", "title": "My trips", "roles": "PASSENGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Your travel", "title": "Hello, {$user.firstName}", "lead": "Your next flight, what you have booked and what you have spent.", "actions": [
+          {"label": "Find a flight", "to": "search", "icon": "Search"},
+          {"label": "All bookings", "to": "my-bookings", "variant": "outline"}
+        ]},
+        {"el": "section", "class": "@grid12 mt-10", "children": [
+          {"el": "div", "class": "@kpi col-span-2 md:col-span-3", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Upcoming trips"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Booking", "filter": {"state": ["CONFIRMED"]}}}
+          ]},
+          {"el": "div", "class": "@kpi col-span-2 md:col-span-3", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Past trips"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Booking", "filter": {"state": ["COMPLETED"]}}}
+          ]},
+          {"el": "div", "class": "@kpi col-span-2 md:col-span-3", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Total spent"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Booking"}, "metric": "sum.totalPaid"}
+          ]},
+          {"el": "div", "class": "@kpi col-span-2 md:col-span-3", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Refunded to you"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Booking", "filter": {"state": ["CANCELLED"]}}, "metric": "sum.refundAmount"}
+          ]}
+        ]},
+        {"el": "section", "class": "@grid12 mt-16", "children": [
+          {"el": "div", "class": "col-span-full md:col-span-5 flex flex-col gap-4", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Next confirmed trip"},
+            {
+              "el": "each",
+              "source": {"entity": "Booking", "filter": {"state": ["CONFIRMED"]}, "sort": "bookedAt:desc", "limit": 1},
+              "as": "b",
+              "children": [
+                {"el": "div", "class": "@panel flex flex-col gap-6", "children": [
+                  {"el": "div", "class": "flex items-center justify-between", "children": [
+                    {"el": "span", "class": "@flightCode", "text": "{$b.reference}"},
+                    {"el": "status", "value": "$b.state", "audience": "customer"}
+                  ]},
+                  {"el": "p", "class": "@route", "children": [{"el": "icon", "icon": "Plane"}, {"el": "span", "text": "{$b.flight}"}]},
+                  {"el": "facts", "variant": "inline", "items": [
+                    {"label": "Passenger", "value": "{$b.passengerName}"},
+                    {"label": "Seats", "value": "{plural:$b.seatCount|# seat|# seats}"},
+                    {"label": "Paid", "value": "{money:$b.totalPaid}"}
+                  ]},
+                  {"el": "a", "class": "@navLink", "to": {"page": "my-booking", "params": {"id": "$b.id"}}, "text": "Open booking →"}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "PlaneTakeoff", "title": "No trips booked yet", "text": "Airlines post spare seats every day, some at no cost. Find one that suits you.", "action": {"label": "Find a flight", "to": "search"}}
+              ]
+            }
+          ]},
+          {"el": "div", "class": "col-span-full md:col-span-7 flex flex-col gap-4", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Recent bookings"},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Booking", "sort": "bookedAt:desc", "limit": 6},
+              "as": "r",
+              "caption": "Recent bookings",
+              "columns": [
+                {"label": "Reference", "value": "{$r.reference}"},
+                {"label": "Flight", "value": "{$r.flight}"},
+                {"label": "Seats", "value": "{$r.seatCount}", "align": "end", "hide": "sm"},
+                {"label": "Total", "value": "{money:$r.totalPaid}", "align": "end"},
+                {"label": "Status", "status": "$r.state"}
+              ],
+              "to": {"page": "my-booking", "params": {"id": "$r.id"}},
+              "empty": "You have no bookings yet. Search flights to book your first seat."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "my-bookings", "surface": "passenger", "path": "/account/bookings", "title": "My bookings", "roles": "PASSENGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Bookings", "title": "My bookings", "lead": "Every seat you have booked. Open one to see payments or cancel up to 48 hours before departure.", "actions": [{"label": "Find a flight", "to": "search", "icon": "Search"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Booking",
+          "scope": "own",
+          "columns": ["reference", "flight", "passengerName", "seatCount", "totalPaid", "bookedAt"],
+          "tabs": [
+            {"label": "Upcoming", "state": ["CONFIRMED"]},
+            {"label": "Completed", "state": ["COMPLETED"]},
+            {"label": "Cancelled", "state": ["CANCELLED"]}
+          ],
+          "search": true,
+          "sort": "bookedAt:desc",
+          "pageSize": 20,
+          "rowLink": {"page": "my-booking"},
+          "rowActions": {"transitions": ["cancelBooking"]},
+          "empty": "No bookings here. Search flights to find a spare seat and book it in a minute."
+        }}
+      ]},
+      {"id": "my-booking", "surface": "passenger", "path": "/account/bookings/[id]", "title": "Booking {$page.b.reference}", "roles": "PASSENGER", "layout": "wide", "load": {"b": {"entity": "Booking", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "my-bookings", "label": "My bookings"}, "eyebrow": "Booking {$page.b.reference}", "title": "{$page.b.flight}", "lead": "Booked {datetime:$page.b.bookedAt} for {$page.b.passengerName}", "children": [
+          {"el": "status", "value": "$page.b.state", "audience": "customer", "size": "md"}
+        ]},
+        {"el": "section", "class": "@grid12 mt-10", "children": [
+          {"el": "div", "class": "col-span-full md:col-span-8 flex flex-col gap-10", "children": [
+            {"el": "facts", "variant": "tiles", "items": [
+              {"label": "Seats", "value": "{plural:$page.b.seatCount|# seat|# seats}", "icon": "Armchair"},
+              {"label": "Total paid", "value": "{money:$page.b.totalPaid}", "icon": "CreditCard"},
+              {"label": "Passenger", "value": "{$page.b.passengerName}", "icon": "UserRound", "hint": "{$page.b.passengerEmail}"},
+              {"label": "Flight", "value": "{$page.b.flight}", "icon": "Plane"}
+            ]},
+            {"el": "div", "class": "@panel flex flex-col gap-2", "when": {"$page.b.state": "CANCELLED"}, "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Cancelled"},
+              {"el": "p", "text": "Cancelled {datetime:$page.b.cancelledAt}. Refunded {money:$page.b.refundAmount} to your original payment method."},
+              {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.b.cancelReason": {"isNull": false}}, "text": "Reason: {$page.b.cancelReason}"}
+            ]},
+            {"el": "div", "class": "flex flex-col gap-4", "children": [
+              {"el": "h2", "class": "@panelRule text-xl font-semibold", "text": "Payments and refunds"},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "b",
+                "include": "payments",
+                "columns": ["reference", "kind", "outcome", "amount", "method"],
+                "empty": "No payments recorded on this booking yet."
+              }}
+            ]},
+            {"el": "div", "class": "flex flex-col gap-4", "children": [
+              {"el": "h2", "class": "@panelRule text-xl font-semibold", "text": "History"},
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "b",
+                "workflow": "bookingFlow",
+                "audience": "customer"
+              }}
+            ]}
+          ]},
+          {"el": "aside", "class": "col-span-full md:col-span-4 flex flex-col gap-4", "children": [
+            {"el": "div", "class": "@panel flex flex-col gap-4", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Change of plans?"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "You can cancel for a full refund up to 48 hours before departure. Inside 48 hours, the seat can no longer be cancelled online."},
+              {"el": "button", "action": {"transition": "bookingFlow.cancelBooking", "record": "$page.b"}, "unavailable": "disable", "text": "Cancel booking", "pendingText": "Cancelling…"}
+            ]},
+            {"el": "a", "class": "@navLink", "to": "help", "text": "Questions about this trip? Read the help pages →"}
+          ]}
+        ]}
+      ]},
+      {"id": "book-flight", "surface": "passenger", "path": "/account/book/[id]", "title": "Book seats on {$page.f.flightNumber}", "roles": "PASSENGER", "layout": "narrow", "load": {"f": {"entity": "Flight", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "flight", "params": {"id": "$page.f.id"}}, "label": "Flight details"},
+          "eyebrow": "Book seats",
+          "title": "{$page.f.origin} → {$page.f.destination}",
+          "lead": "{$page.f.flightNumber} · {$page.f.airline} · departs {datetime:$page.f.departureAt}"
+        },
+        {"el": "facts", "class": "mt-8", "variant": "tiles", "items": [
+          {"label": "Price per seat", "value": "{money:$page.f.pricePerSeat}", "icon": "Tag"},
+          {"label": "Seats left", "value": "{$page.f.seatsRemaining}", "icon": "Armchair"},
+          {"label": "Arrives", "value": "{datetime:$page.f.arrivalAt}", "icon": "PlaneLanding"}
+        ]},
+        {"el": "div", "class": "@panel mt-10", "children": [
+          {"el": "form", "action": {"procedure": "bookSeats"}, "initial": {"flight": "$page.f.id", "passengerName": "$user.fullName", "passengerEmail": "$user.email", "seatCount": 1}, "onDone": {"to": "my-bookings"}, "children": [
+            {"el": "div", "class": "flex flex-col gap-5", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Who is flying"},
+              {"el": "field", "name": "passengerName", "label": "Passenger name", "hint": "As written on the passport or ID.", "autoComplete": "name"},
+              {"el": "field", "name": "passengerEmail", "label": "Email for the e-ticket", "autoComplete": "email"},
+              {"el": "field", "name": "seatCount", "label": "Seats", "hint": "You pay {money:$page.f.pricePerSeat} per seat. No more than the seats left."},
+              {"el": "div", "class": "@hairline flex items-baseline justify-between pt-4", "children": [
+                {"el": "span", "class": "@kpiLabel", "text": "Total"},
+                {"el": "span", "class": "@kpiValue text-2xl", "text": "{money:$page.f.pricePerSeat} × {$form.seatCount}"}
+              ]},
+              {"el": "p", "class": "@eyebrow mt-4", "text": "Pay by card"},
+              {"el": "input", "name": "card", "part": "number", "label": "Card number"},
+              {"el": "div", "class": "grid grid-cols-2 gap-4", "children": [
+                {"el": "input", "name": "card", "part": "expiry", "label": "Expiry"},
+                {"el": "input", "name": "card", "part": "cvc", "label": "CVC"}
+              ]},
+              {"el": "input", "name": "card", "part": "name", "label": "Name on card"},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "mt-2", "text": "Pay and confirm booking", "pendingText": "Taking payment…"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Your booking is confirmed only once payment succeeds. Free cancellation with a full refund up to 48 hours before departure."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-payments", "surface": "passenger", "path": "/account/payments", "title": "Payments", "roles": "PASSENGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Money", "title": "Payments", "lead": "Every charge for a booking and every refund back to you."},
+        {"el": "section", "class": "@grid12 mt-10", "children": [
+          {"el": "div", "class": "@kpi col-span-2 md:col-span-4", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Charged"},
+            {
+              "el": "stat",
+              "class": "@kpiValue",
+              "source": {"entity": "Payment", "filter": {"where": {"kind": "CHARGE", "outcome": "SUCCEEDED"}}},
+              "metric": "sum.amount"
+            }
+          ]},
+          {"el": "div", "class": "@kpi col-span-2 md:col-span-4", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Refunded"},
+            {
+              "el": "stat",
+              "class": "@kpiValue",
+              "source": {"entity": "Payment", "filter": {"where": {"kind": "REFUND", "outcome": "SUCCEEDED"}}},
+              "metric": "sum.amount"
+            }
+          ]},
+          {"el": "div", "class": "@kpi col-span-2 md:col-span-4", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Failed attempts"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Payment", "filter": {"where": {"outcome": "FAILED"}}}}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-12", "children": [
+          {"el": "block", "block": {
+            "type": "table",
+            "entity": "Payment",
+            "columns": ["reference", "booking", "kind", "outcome", "amount", "method", "processedAt"],
+            "search": true,
+            "sort": "processedAt:desc",
+            "pageSize": 20,
+            "empty": "No payments yet. Charges appear here as soon as you book a seat."
+          }}
+        ]}
+      ]},
+      {"id": "profile", "surface": "passenger", "path": "/account/profile", "title": "Profile and settings", "roles": "PASSENGER", "layout": "narrow", "load": {"me": {"principal": "Passenger"}}, "view": [
+        {"el": "pageHeader", "eyebrow": "Account", "title": "Profile and settings", "lead": "The details airlines see when you book. Keep your name as it appears on your passport."},
+        {"el": "div", "class": "mt-10 flex items-center gap-5", "children": [
+          {"el": "avatar", "name": "{$page.me.fullName}", "size": "lg"},
+          {"el": "div", "children": [
+            {"el": "p", "class": "text-xl font-semibold", "text": "{$page.me.fullName}"},
+            {"el": "p", "class": "@mono text-sm text-muted-foreground", "text": "{$page.me.email}"}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-8", "children": [
+          {"el": "block", "block": {
+            "type": "record",
+            "record": "me",
+            "sections": [
+              {"title": "Your details", "icon": "UserRound", "fields": ["fullName", "email", "phone", "nationality"]}
+            ],
+            "edit": true
+          }}
+        ]},
+        {"el": "div", "class": "@panel mt-10 flex flex-col gap-3", "children": [
+          {"el": "p", "class": "@eyebrow", "text": "Notifications"},
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "We email you when a booking is confirmed, when an airline cancels a flight and when a refund is on its way. These alerts also land in your notifications."},
+          {"el": "a", "class": "@navLink", "to": "passenger-inbox", "text": "Open notifications →"}
+        ]}
+      ]},
+      {"id": "passenger-inbox", "surface": "passenger", "path": "/account/notifications", "title": "Notifications", "roles": "PASSENGER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Inbox", "title": "Notifications", "lead": "Booking confirmations, flight cancellations and refunds, newest first."},
+        {"el": "div", "class": "mt-10", "children": [{"el": "block", "block": {"type": "notifications", "limit": 50}}]}
+      ]},
+      {"id": "airline-dashboard", "surface": "airline", "path": "/airline", "title": "Airline dashboard", "roles": "AIRLINE", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Operations", "title": "Your seats on the board", "lead": "What has sold, what is about to depart and which flights are running out of seats.", "actions": [
+          {"label": "New flight", "to": "flight-new", "icon": "Plus"},
+          {"label": "All bookings", "to": "flight-bookings", "icon": "Ticket", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "@grid12 mt-10", "children": [
+          {"el": "div", "class": "@kpi col-span-2 md:col-span-3", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Revenue · 30 days"},
+            {
+              "el": "stat",
+              "class": "@kpiValue",
+              "source": {"entity": "Booking", "filter": {"state": ["CONFIRMED", "COMPLETED"]}, "period": "30d"},
+              "metric": "sum.totalPaid"
+            }
+          ]},
+          {"el": "div", "class": "@kpi col-span-2 md:col-span-3", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Seats sold · 30 days"},
+            {
+              "el": "stat",
+              "class": "@kpiValue",
+              "source": {"entity": "Booking", "filter": {"state": ["CONFIRMED", "COMPLETED"]}, "period": "30d"},
+              "metric": "sum.seatCount"
+            }
+          ]},
+          {"el": "div", "class": "@kpi col-span-2 md:col-span-3", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Flights on sale"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Flight", "filter": {"state": ["PUBLISHED"]}}}
+          ]},
+          {"el": "div", "class": "@kpi col-span-2 md:col-span-3", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Drafts to publish"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Flight", "filter": {"state": ["DRAFT"]}}}
+          ]}
+        ]},
+        {"el": "div", "class": "@grid12 mt-14", "children": [
+          {"el": "div", "class": "col-span-full md:col-span-8 @panel", "children": [
+            {
+              "el": "chart",
+              "source": {"entity": "Booking", "filter": {"state": ["CONFIRMED", "COMPLETED"]}, "limit": 100},
+              "field": "totalPaid",
+              "date": "bookedAt",
+              "by": "week",
+              "periods": 8,
+              "format": "money",
+              "variant": "column",
+              "title": "Weekly sales",
+              "compare": true
+            }
+          ]},
+          {"el": "div", "class": "col-span-full md:col-span-4 @panel", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Needs attention"},
+            {"el": "h2", "class": "mt-2 text-xl font-semibold tracking-tight", "text": "Fewest seats left"},
+            {
+              "el": "each",
+              "tag": "ul",
+              "class": "mt-4 divide-y divide-border",
+              "source": {"entity": "Flight", "filter": {"state": ["PUBLISHED"]}, "sort": "seatsRemaining:asc", "limit": 5},
+              "as": "f",
+              "empty": [
+                {"el": "emptyState", "icon": "PlaneTakeoff", "title": "Nothing on sale", "text": "Publish a draft flight to start selling seats.", "action": {"label": "My flights", "to": "my-flights"}}
+              ],
+              "children": [
+                {"el": "li", "class": "py-3", "children": [
+                  {"el": "a", "class": "flex items-center justify-between gap-3", "to": {"page": "my-flight", "params": {"id": "$f.id"}}, "children": [
+                    {"el": "span", "class": "flex flex-col", "children": [
+                      {"el": "span", "class": "@flightCode", "text": "{$f.flightNumber}"},
+                      {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$f.origin} → {$f.destination} · {date:$f.departureAt}"}
+                    ]},
+                    {"el": "span", "class": "@mono text-sm", "text": "{plural:$f.seatsRemaining|# seat|# seats} left"}
+                  ]}
+                ]}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "mt-14", "children": [
+          {"el": "div", "class": "@panelRule flex items-baseline justify-between", "children": [
+            {"el": "h2", "class": "text-xl font-semibold tracking-tight", "text": "Departing in the next 30 days"},
+            {"el": "a", "class": "@navLink", "to": "my-flights", "text": "All flights"}
+          ]},
+          {
+            "el": "dataTable",
+            "class": "mt-4",
+            "source": {"entity": "Flight", "filter": {"state": ["PUBLISHED", "CLOSED"]}, "range": {"days": 30}, "sort": "departureAt:asc", "limit": 20},
+            "as": "f",
+            "caption": "Upcoming flights",
+            "columns": [
+              {"label": "Flight", "value": "{$f.flightNumber}"},
+              {"label": "Route", "value": "{$f.origin} → {$f.destination}"},
+              {"label": "Departs", "value": "{datetime:$f.departureAt}", "hide": "sm"},
+              {"label": "Seats left", "value": "{$f.seatsRemaining} of {$f.seatsOffered}", "align": "end"},
+              {"label": "Price", "value": "{money:$f.pricePerSeat}", "align": "end", "hide": "md"},
+              {"label": "Status", "status": "$f.state"}
+            ],
+            "to": {"page": "my-flight", "params": {"id": "$f.id"}},
+            "empty": "No departures in the next 30 days. Publish a flight to put seats on the board."
+          }
+        ]}
+      ]},
+      {"id": "my-flights", "surface": "airline", "path": "/airline/flights", "title": "My flights", "roles": "AIRLINE", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Schedule", "title": "My flights", "lead": "Every flight you have put on the board. Publish drafts, close sales when you are full, or cancel and refund.", "actions": [{"label": "New flight", "to": "flight-new", "icon": "Plus"}]},
+        {"el": "div", "class": "mt-8", "children": [
+          {"el": "block", "block": {
+            "type": "table",
+            "entity": "Flight",
+            "columns": ["flightNumber", "origin", "destination", "departureAt", "seatsRemaining", "pricePerSeat", "state"],
+            "tabs": [
+              {"label": "All"},
+              {"label": "Drafts", "state": ["DRAFT"]},
+              {"label": "On sale", "state": ["PUBLISHED"]},
+              {"label": "Sales closed", "state": ["CLOSED"]},
+              {"label": "Cancelled", "state": ["CANCELLED"]}
+            ],
+            "search": true,
+            "sort": "departureAt:asc",
+            "pageSize": 20,
+            "rowLink": {"page": "my-flight"},
+            "rowActions": {"transitions": ["publish", "close", "cancelFlight"]},
+            "empty": "No flights here. Create a draft flight, then publish it to start selling seats."
+          }}
+        ]}
+      ]},
+      {"id": "flight-new", "surface": "airline", "path": "/airline/flights/new", "title": "New flight", "roles": "AIRLINE", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Schedule", "lead": "Saved as a draft. Publish it from the flight page when you're ready for passengers to book. A price of zero is allowed.", "back": {"to": "my-flights", "label": "My flights"}},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Flight",
+          "mode": "create",
+          "fields": ["flightNumber", "airline", "origin", "destination", "departureAt", "arrivalAt", "seatsOffered", "pricePerSeat"],
+          "onSuccess": {"page": "my-flight", "toast": "Draft flight saved"}
+        }}
+      ]},
+      {"id": "flight-edit", "surface": "airline", "path": "/airline/flights/[id]/edit", "title": "Edit flight", "roles": "AIRLINE", "layout": "narrow", "load": {"f": {"entity": "Flight", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "eyebrow": "Flight {$page.f.flightNumber}", "title": "Edit {$page.f.origin} → {$page.f.destination}", "lead": "Change the schedule, seats or price while the flight is still a draft.", "back": {
+          "to": {"page": "my-flight", "params": {"id": "$page.f.id"}},
+          "label": "Back to flight"
+        }},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Flight",
+          "mode": "edit",
+          "record": "f",
+          "fields": ["flightNumber", "origin", "destination", "departureAt", "arrivalAt", "seatsOffered", "pricePerSeat"],
+          "onSuccess": {"page": "my-flight", "toast": "Flight updated"}
+        }}
+      ]},
+      {"id": "my-flight", "surface": "airline", "path": "/airline/flights/[id]", "title": "Flight {$page.f.flightNumber}", "roles": "AIRLINE", "layout": "wide", "load": {"f": {"entity": "Flight", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "my-flights", "label": "My flights"}, "eyebrow": "Flight {$page.f.flightNumber}", "title": "{$page.f.origin} → {$page.f.destination}", "lead": "Departs {datetime:$page.f.departureAt} · arrives {datetime:$page.f.arrivalAt}", "children": [
+          {"el": "div", "children": [{"el": "status", "value": "$page.f.state", "size": "md"}]}
+        ]},
+        {"el": "div", "class": "mt-6 flex flex-wrap gap-3", "children": [
+          {"el": "button", "action": {"transition": "flightFlow.publish", "record": "$page.f"}, "text": "Publish", "pendingText": "Publishing…"},
+          {"el": "a", "when": {"$page.f.state": "DRAFT"}, "class": "inline-flex items-center gap-2 border border-border px-4 py-2 text-sm", "to": {"page": "flight-edit", "params": {"id": "$page.f.id"}}, "children": [{"el": "icon", "icon": "PencilLine"}, "Edit draft"]},
+          {"el": "button", "action": {"transition": "flightFlow.close", "record": "$page.f"}, "text": "Close sales", "pendingText": "Closing…"},
+          {"el": "button", "action": {"transition": "flightFlow.cancelFlight", "record": "$page.f"}, "text": "Cancel flight", "pendingText": "Cancelling…"}
+        ]},
+        {"el": "div", "when": {"$page.f.state": "CANCELLED"}, "class": "mt-6 @panel", "children": [
+          {"el": "p", "class": "@eyebrow", "text": "Cancelled"},
+          {"el": "p", "class": "mt-2", "text": "Every confirmed booking was cancelled and refunded in full. Reason: {$page.f.cancelReason}"}
+        ]},
+        {"el": "div", "class": "@grid12 mt-10", "children": [
+          {"el": "div", "class": "col-span-full md:col-span-8", "children": [
+            {"el": "facts", "items": [
+              {"label": "Departure", "value": "{datetime:$page.f.departureAt}", "icon": "PlaneTakeoff"},
+              {"label": "Arrival", "value": "{datetime:$page.f.arrivalAt}", "icon": "PlaneLanding"},
+              {"label": "Price per seat", "value": "{money:$page.f.pricePerSeat}", "icon": "Tag", "hint": "Zero means free seats; taxes may still apply"},
+              {"label": "Seats offered", "value": "{$page.f.seatsOffered}", "icon": "Armchair"}
+            ]}
+          ]},
+          {"el": "div", "class": "col-span-full md:col-span-4 @panel", "children": [
+            {"el": "meter", "value": "$page.f.seatsRemaining", "max": "$page.f.seatsOffered", "label": "Seats remaining", "hint": "{$page.f.seatsRemaining} of {$page.f.seatsOffered} still for sale", "variant": "ring", "size": "lg"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-14", "children": [
+          {"el": "div", "class": "@panelRule", "children": [
+            {"el": "h2", "class": "text-xl font-semibold tracking-tight", "text": "Booked passengers"}
+          ]},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "f",
+            "include": "bookings",
+            "columns": ["reference", "passengerName", "seatCount", "state"],
+            "rowLink": {"page": "airline-booking"},
+            "empty": "No one has booked this flight yet. Once it is published, bookings appear here."
+          }}
+        ]},
+        {"el": "section", "class": "mt-14", "children": [
+          {"el": "div", "class": "@panelRule", "children": [
+            {"el": "h2", "class": "text-xl font-semibold tracking-tight", "text": "History"}
+          ]},
+          {"el": "block", "block": {"type": "timeline", "record": "f", "workflow": "flightFlow", "showNotes": true}}
+        ]}
+      ]},
+      {"id": "flight-bookings", "surface": "airline", "path": "/airline/bookings", "title": "Bookings on my flights", "roles": "AIRLINE", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Passengers", "lead": "Everyone booked on your flights. Mark trips completed after landing, or cancel with a reason."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Booking",
+          "columns": ["reference", "flight", "passengerName", "seatCount", "totalPaid", "bookedAt"],
+          "tabs": [
+            {"label": "Confirmed", "state": ["CONFIRMED"]},
+            {"label": "Completed", "state": ["COMPLETED"]},
+            {"label": "Cancelled", "state": ["CANCELLED"]}
+          ],
+          "search": true,
+          "sort": "bookedAt:desc",
+          "rowLink": {"page": "airline-booking"},
+          "rowActions": {"transitions": true},
+          "empty": "No bookings here yet. Publish a flight so passengers can find it."
+        }}
+      ]},
+      {"id": "airline-booking", "surface": "airline", "path": "/airline/bookings/[id]", "title": "Booking {$page.b.reference}", "roles": "AIRLINE", "layout": "wide", "load": {"b": {"entity": "Booking", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "flight-bookings", "label": "Bookings on my flights"}, "eyebrow": "Booking {$page.b.reference}", "title": "{$page.b.passengerName}", "lead": "{plural:$page.b.seatCount|# seat|# seats} on {$page.b.flight} · booked {datetime:$page.b.bookedAt}", "children": [
+          {"el": "div", "children": [{"el": "status", "value": "$page.b.state", "size": "md"}]}
+        ]},
+        {"el": "div", "class": "mt-6 flex flex-wrap gap-3", "children": [
+          {"el": "button", "action": {"transition": "bookingFlow.complete", "record": "$page.b"}, "text": "Mark completed", "pendingText": "Saving…"},
+          {"el": "button", "action": {"transition": "bookingFlow.cancelBooking", "record": "$page.b"}, "text": "Cancel and refund", "pendingText": "Cancelling…"},
+          {"el": "a", "class": "inline-flex items-center gap-2 border border-border px-4 py-2 text-sm", "to": {"page": "my-flight", "params": {"id": "$page.b.flight.id"}}, "children": [{"el": "icon", "icon": "Plane"}, "Open the flight"]}
+        ]},
+        {"el": "div", "class": "@grid12 mt-10", "children": [
+          {"el": "div", "class": "col-span-full md:col-span-8", "children": [
+            {"el": "facts", "items": [
+              {"label": "Passenger", "value": "{$page.b.passengerName}", "icon": "UserRound"},
+              {"label": "Email", "value": "{$page.b.passengerEmail}", "icon": "Mail"},
+              {"label": "Flight", "value": "{$page.b.flight}", "icon": "Plane"},
+              {"label": "Seats", "value": "{$page.b.seatCount}", "icon": "Armchair"}
+            ]}
+          ]},
+          {"el": "div", "class": "col-span-full md:col-span-4 @panel flex flex-col gap-4", "children": [
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Total paid"},
+              {"el": "p", "class": "@kpiValue", "text": "{money:$page.b.totalPaid}"}
+            ]},
+            {"el": "div", "class": "@kpi", "when": {"$page.b.refundAmount": {"isNull": false}}, "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Refunded"},
+              {"el": "p", "class": "@kpiValue", "text": "{money:$page.b.refundAmount}"}
+            ]},
+            {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.b.state": "CANCELLED"}, "text": "Cancelled {datetime:$page.b.cancelledAt}. Reason: {$page.b.cancelReason}"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-14", "children": [
+          {"el": "div", "class": "@panelRule", "children": [
+            {"el": "h2", "class": "text-xl font-semibold tracking-tight", "text": "Payments and refunds"}
+          ]},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "b",
+            "include": "payments",
+            "columns": ["reference", "kind", "outcome", "amount", "method"],
+            "empty": "No payments recorded on this booking."
+          }}
+        ]},
+        {"el": "section", "class": "mt-14", "children": [
+          {"el": "div", "class": "@panelRule", "children": [
+            {"el": "h2", "class": "text-xl font-semibold tracking-tight", "text": "History"}
+          ]},
+          {"el": "block", "block": {"type": "timeline", "record": "b", "workflow": "bookingFlow", "showNotes": true}}
+        ]}
+      ]},
+      {"id": "airline-profile", "surface": "airline", "path": "/airline/profile", "title": "Airline profile", "roles": "AIRLINE", "layout": "wide", "view": [
+        {
+          "el": "each",
+          "source": {"entity": "AirlineProfile", "limit": 1},
+          "as": "a",
+          "empty": [
+            {"el": "emptyState", "icon": "Building2", "title": "No airline profile linked to this account", "text": "Ask the SeatSwap Air team to connect your sign-in to your airline.", "action": {"label": "Back to the dashboard", "to": "airline-dashboard"}}
+          ],
+          "children": [
+            {"el": "pageHeader", "eyebrow": "Airline · {$a.iataCode}", "title": "{$a.name}", "lead": "{$a.country} · {$a.contactEmail}", "children": [
+              {"el": "div", "children": [{"el": "status", "value": "$a.state", "size": "md"}]}
+            ]},
+            {"el": "div", "when": {"$a.state": "PENDING"}, "class": "mt-6 @panel", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Awaiting approval"},
+              {"el": "p", "class": "mt-2", "text": "The platform team reviews new partners before their flights can be published. You can prepare drafts in the meantime."}
+            ]},
+            {"el": "div", "when": {"$a.state": "SUSPENDED"}, "class": "mt-6 @panel", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Suspended"},
+              {"el": "p", "class": "mt-2", "text": "Publishing is paused for your airline. Reason: {$a.suspendReason}"}
+            ]},
+            {"el": "div", "class": "mt-10", "children": [
+              {"el": "facts", "record": "$a", "fields": ["name", "iataCode", "contactEmail", "country"]}
+            ]},
+            {"el": "p", "class": "mt-4 text-sm text-muted-foreground", "text": "To change your company details, write to partners@seatswapair.dev."}
+          ]
+        },
+        {"el": "section", "class": "mt-14", "children": [
+          {"el": "div", "class": "@panelRule flex items-baseline justify-between", "children": [
+            {"el": "h2", "class": "text-xl font-semibold tracking-tight", "text": "Your flights"},
+            {"el": "a", "class": "@navLink", "to": "flight-new", "text": "New flight"}
+          ]},
+          {
+            "el": "dataTable",
+            "class": "mt-4",
+            "source": {"entity": "Flight", "sort": "departureAt:desc", "limit": 20},
+            "as": "f",
+            "caption": "Flights",
+            "columns": [
+              {"label": "Flight", "value": "{$f.flightNumber}"},
+              {"label": "Route", "value": "{$f.origin} → {$f.destination}"},
+              {"label": "Departs", "value": "{datetime:$f.departureAt}", "hide": "sm"},
+              {"label": "Seats left", "value": "{$f.seatsRemaining}", "align": "end"},
+              {"label": "Status", "status": "$f.state"}
+            ],
+            "to": {"page": "my-flight", "params": {"id": "$f.id"}},
+            "empty": "No flights yet. Create a draft to put spare seats on the board."
+          }
+        ]}
+      ]},
+      {"id": "airline-inbox", "surface": "airline", "path": "/airline/notifications", "title": "Notifications", "roles": "AIRLINE", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Inbox", "lead": "New seat bookings and cancellations on your flights."},
+        {"el": "block", "block": {"type": "notifications"}}
+      ]},
+      {"id": "admin-dashboard", "surface": "admin", "path": "/admin", "title": "Platform overview", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Marketplace", "title": "Platform overview", "lead": "Airlines waiting on you, seats moving and money in and out.", "actions": [
+          {"label": "Review airlines", "to": "airlines", "icon": "Building2"},
+          {"label": "Add airline", "to": "airline-new", "icon": "Plus", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid grid-cols-2 gap-8 py-10 md:grid-cols-4", "children": [
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Airlines pending"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "AirlineProfile", "filter": {"state": ["PENDING"]}}}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Flights on sale"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Flight", "filter": {"state": ["PUBLISHED"]}}}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Bookings · 30 days"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Booking", "period": "30d"}}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Refunded · 30 days"},
+            {
+              "el": "stat",
+              "class": "@kpiValue",
+              "source": {"entity": "Payment", "filter": {"where": {"kind": "REFUND", "outcome": "SUCCEEDED"}}, "period": "30d"},
+              "metric": "sum.amount"
+            }
+          ]}
+        ]},
+        {"el": "div", "class": "grid gap-10 md:grid-cols-12", "children": [
+          {"el": "section", "class": "md:col-span-7 @panelRule", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Weekly summary"},
+            {"el": "chart", "source": {"entity": "Booking", "limit": 100}, "field": "count", "date": "bookedAt", "by": "week", "periods": 8, "title": "Bookings per week", "compare": true},
+            {
+              "el": "chart",
+              "class": "mt-10",
+              "source": {"entity": "Payment", "filter": {"where": {"kind": "CHARGE", "outcome": "SUCCEEDED"}}, "limit": 100},
+              "field": "amount",
+              "date": "processedAt",
+              "by": "week",
+              "periods": 8,
+              "format": "money",
+              "variant": "area",
+              "title": "Sales per week",
+              "compare": true
+            }
+          ]},
+          {"el": "section", "class": "md:col-span-5 @panelRule", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Needs you now"},
+            {"el": "h2", "class": "mt-2 text-xl font-semibold tracking-tight", "text": "Airlines waiting for approval"},
+            {
+              "el": "each",
+              "tag": "ul",
+              "class": "mt-4 divide-y divide-border",
+              "source": {"entity": "AirlineProfile", "filter": {"state": ["PENDING"]}, "limit": 8},
+              "as": "a",
+              "empty": [
+                {"el": "emptyState", "icon": "BadgeCheck", "title": "No airlines waiting", "text": "Every sign-up has been reviewed. New ones appear here first."}
+              ],
+              "children": [
+                {"el": "li", "children": [
+                  {"el": "a", "class": "flex items-center justify-between gap-4 py-3 hover:text-accent", "to": {"page": "airline-detail", "params": {"id": "$a.id"}}, "children": [
+                    {"el": "span", "class": "flex flex-col", "children": [
+                      {"el": "strong", "class": "font-medium", "text": "{$a.name}"},
+                      {"el": "small", "class": "@flightCode text-muted-foreground", "text": "{$a.iataCode} · {$a.country}"}
+                    ]},
+                    {"el": "span", "class": "@badgeWarn", "text": "Review"}
+                  ]}
+                ]}
+              ]
+            },
+            {"el": "h2", "class": "mt-10 text-xl font-semibold tracking-tight", "text": "Flights in draft"},
+            {"el": "each", "tag": "ul", "class": "mt-4 divide-y divide-border", "source": {"entity": "Flight", "filter": {"state": ["DRAFT"]}, "sort": "departureAt:asc", "limit": 5}, "as": "f", "empty": [{"el": "p", "class": "text-sm text-muted-foreground", "text": "No flights sitting in draft."}], "children": [
+              {"el": "li", "children": [
+                {"el": "a", "class": "flex items-center justify-between gap-4 py-3 hover:text-accent", "to": {"page": "admin-flight", "params": {"id": "$f.id"}}, "children": [
+                  {"el": "span", "class": "@flightCode", "text": "{$f.flightNumber}"},
+                  {"el": "span", "class": "text-sm", "text": "{$f.origin} → {$f.destination}"},
+                  {"el": "small", "class": "@mono text-muted-foreground", "text": "{date:$f.departureAt}"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-14 @panelRule", "children": [
+          {"el": "div", "class": "flex items-end justify-between gap-4 pb-4", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Latest bookings"},
+              {"el": "h2", "class": "mt-2 text-xl font-semibold tracking-tight", "text": "Seats sold across every airline"}
+            ]},
+            {"el": "a", "class": "@navLink", "to": "all-bookings", "text": "All bookings →"}
+          ]},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Booking", "sort": "bookedAt:desc", "limit": 10},
+            "as": "b",
+            "columns": [
+              {"label": "Reference", "value": "{$b.reference}"},
+              {"label": "Passenger", "value": "{$b.passengerName}"},
+              {"label": "Flight", "value": "{$b.flight}", "hide": "sm"},
+              {"label": "Seats", "value": "{$b.seatCount}", "align": "end", "hide": "sm"},
+              {"label": "Total", "value": "{money:$b.totalPaid}", "align": "end"},
+              {"label": "Booked", "value": "{relative:$b.bookedAt}", "hide": "md"},
+              {"label": "Status", "status": "$b.state"}
+            ],
+            "to": {"page": "admin-booking", "params": {"id": "$b.id"}},
+            "empty": "No bookings yet — they appear here as soon as a passenger pays.",
+            "caption": "Latest bookings"
+          }
+        ]}
+      ]},
+      {"id": "airlines", "surface": "admin", "path": "/admin/airlines", "title": "Airlines", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Marketplace", "title": "Airline partners", "lead": "Approve new airlines before they can publish flights, and suspend any that break the rules.", "actions": [{"label": "Add airline", "to": "airline-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "AirlineProfile",
+          "columns": ["name", "iataCode", "country", "contactEmail", "state"],
+          "tabs": [
+            {"label": "Pending approval", "state": ["PENDING"]},
+            {"label": "Approved", "state": ["APPROVED"]},
+            {"label": "Suspended", "state": ["SUSPENDED"]},
+            {"label": "All"}
+          ],
+          "search": true,
+          "sort": "name:asc",
+          "rowLink": {"page": "airline-detail"},
+          "rowActions": {"transitions": true},
+          "empty": "No airlines here. Add a partner airline to get started."
+        }}
+      ]},
+      {"id": "airline-detail", "surface": "admin", "path": "/admin/airlines/[id]", "title": "{$page.a.name}", "roles": "ADMIN", "layout": "wide", "load": {"a": {"entity": "AirlineProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "airlines", "label": "All airlines"}, "eyebrow": "Airline · {$page.a.iataCode}", "title": "{$page.a.name}", "lead": "{$page.a.contactEmail}", "children": [
+          {"el": "div", "children": [{"el": "status", "value": "$page.a.state", "size": "md"}]}
+        ]},
+        {"el": "div", "class": "@panel mt-6 flex flex-wrap items-center justify-between gap-4", "when": {"$page.a.state": "PENDING"}, "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Waiting for approval"},
+            {"el": "p", "class": "mt-1 text-sm text-muted-foreground", "text": "Approve {$page.a.name} so it can publish flights and spare seats."}
+          ]},
+          {"el": "button", "action": {"transition": "airlineProfileFlow.approve", "record": "$page.a"}, "text": "Approve airline", "pendingText": "Approving…"}
+        ]},
+        {"el": "div", "class": "mt-10 grid gap-10 md:grid-cols-12", "children": [
+          {"el": "div", "class": "flex flex-col gap-10 md:col-span-8", "children": [
+            {"el": "section", "class": "@panelRule", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Profile"},
+              {"el": "facts", "class": "mt-4", "record": "$page.a", "fields": ["name", "iataCode", "contactEmail", "country", "approvedAt"]},
+              {"el": "div", "class": "@panel mt-6", "when": {"$page.a.state": "SUSPENDED"}, "children": [
+                {"el": "p", "class": "@badgeStop", "text": "Suspended {date:$page.a.suspendedAt}"},
+                {"el": "p", "class": "mt-3 text-sm", "text": "{$page.a.suspendReason}"}
+              ]}
+            ]},
+            {"el": "section", "class": "@panelRule", "children": [
+              {"el": "div", "class": "flex items-end justify-between gap-4", "children": [
+                {"el": "p", "class": "@eyebrow", "text": "Flights"},
+                {"el": "stat", "class": "@mono text-sm text-muted-foreground", "source": {"entity": "Flight", "filter": {"where": {"airline": "$page.a.id"}}}}
+              ]},
+              {
+                "el": "dataTable",
+                "class": "mt-4",
+                "source": {"entity": "Flight", "filter": {"where": {"airline": "$page.a.id"}}, "sort": "departureAt:desc", "limit": 50},
+                "as": "f",
+                "columns": [
+                  {"label": "Flight", "value": "{$f.flightNumber}"},
+                  {"label": "Route", "value": "{$f.origin} → {$f.destination}"},
+                  {"label": "Departure", "value": "{datetime:$f.departureAt}", "hide": "sm"},
+                  {"label": "Seats left", "value": "{$f.seatsRemaining}", "align": "end", "hide": "md"},
+                  {"label": "Price", "value": "{money:$f.pricePerSeat}", "align": "end"},
+                  {"label": "Status", "status": "$f.state"}
+                ],
+                "to": {"page": "admin-flight", "params": {"id": "$f.id"}},
+                "empty": "This airline hasn't listed a flight yet.",
+                "caption": "Flights by {$page.a.name}"
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-10 md:col-span-4", "children": [
+            {"el": "section", "class": "@panelRule", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Actions"},
+              {"el": "div", "class": "mt-4 flex flex-wrap gap-3", "children": [
+                {"el": "button", "action": {"transition": "airlineProfileFlow.approve", "record": "$page.a"}, "text": "Approve", "pendingText": "Approving…"},
+                {"el": "button", "action": {"transition": "airlineProfileFlow.suspend", "record": "$page.a"}, "text": "Suspend with reason", "pendingText": "Suspending…"}
+              ]},
+              {"el": "p", "class": "mt-3 text-xs text-muted-foreground", "text": "Suspending stops new flights from this airline; the reason is kept on its history."}
+            ]},
+            {"el": "section", "class": "@panelRule", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Status history"},
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "a",
+                "workflow": "airlineProfileFlow",
+                "showNotes": true
+              }}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "airline-new", "surface": "admin", "path": "/admin/airlines/new", "title": "Add airline", "roles": "ADMIN", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "airlines", "label": "All airlines"}, "eyebrow": "New partner", "title": "Add an airline", "lead": "The airline starts as pending. Approve it from its page once you've checked its details, and it can publish flights."},
+        {"el": "section", "class": "@panel", "children": [
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "AirlineProfile",
+            "mode": "create",
+            "fields": ["name", "iataCode", "contactEmail", "country", "user"],
+            "onSuccess": {"page": "airlines", "toast": "Airline added — it's waiting for your approval"}
+          }}
+        ]}
+      ]},
+      {"id": "all-flights", "surface": "admin", "path": "/admin/flights", "title": "All flights", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Marketplace", "title": "Every flight on the board", "lead": "Search by flight number or airport, and filter by state to see what is selling, closed or cancelled."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Flight",
+          "columns": ["flightNumber", "airline", "origin", "destination", "departureAt", "seatsRemaining", "pricePerSeat", "state"],
+          "tabs": [
+            {"label": "On sale", "state": ["PUBLISHED"]},
+            {"label": "Drafts", "state": ["DRAFT"]},
+            {"label": "Sales closed", "state": ["CLOSED"]},
+            {"label": "Cancelled", "state": ["CANCELLED"]},
+            {"label": "All"}
+          ],
+          "search": true,
+          "sort": "departureAt:asc",
+          "rowLink": {"page": "admin-flight"},
+          "empty": "No flights in this view. Airlines add flights from their console."
+        }}
+      ]},
+      {"id": "admin-flight", "surface": "admin", "path": "/admin/flights/[id]", "title": "Flight {$page.f.flightNumber}", "roles": "ADMIN", "layout": "wide", "load": {"f": {"entity": "Flight", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "all-flights", "label": "All flights"}, "eyebrow": "Flight {$page.f.flightNumber} · {$page.f.airline}", "title": "{$page.f.origin} → {$page.f.destination}", "lead": "Departs {datetime:$page.f.departureAt} · arrives {datetime:$page.f.arrivalAt}", "children": [
+          {"el": "div", "children": [{"el": "status", "value": "$page.f.state", "size": "md"}]}
+        ]},
+        {"el": "div", "class": "grid grid-cols-2 gap-8 py-10 md:grid-cols-4", "children": [
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Seats offered"},
+            {"el": "p", "class": "@kpiValue", "text": "{$page.f.seatsOffered}"}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Seats remaining"},
+            {"el": "p", "class": "@kpiValue", "text": "{$page.f.seatsRemaining}"}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Price per seat"},
+            {"el": "p", "class": "@kpiValue", "text": "{money:$page.f.pricePerSeat}"}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Sold"},
+            {"el": "meter", "value": "$page.f.seatsRemaining", "max": "$page.f.seatsOffered", "label": "Seats still open", "format": "number"}
+          ]}
+        ]},
+        {"el": "div", "class": "@panel flex flex-col gap-2", "when": {"$page.f.state": "CANCELLED"}, "children": [
+          {"el": "p", "class": "@badgeStop", "text": "Cancelled {date:$page.f.cancelledAt}"},
+          {"el": "p", "class": "text-sm", "text": "{$page.f.cancelReason}"},
+          {"el": "p", "class": "text-xs text-muted-foreground", "text": "Every confirmed booking on this flight was cancelled and refunded in full."}
+        ]},
+        {"el": "div", "class": "mt-10 grid gap-10 md:grid-cols-12", "children": [
+          {"el": "section", "class": "@panelRule md:col-span-8", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Passengers booked"},
+            {
+              "el": "dataTable",
+              "class": "mt-4",
+              "source": {"entity": "Booking", "filter": {"where": {"flight": "$page.f.id"}}, "sort": "bookedAt:desc", "limit": 100},
+              "as": "b",
+              "columns": [
+                {"label": "Reference", "value": "{$b.reference}"},
+                {"label": "Passenger", "value": "{$b.passengerName}"},
+                {"label": "Email", "value": "{$b.passengerEmail}", "hide": "md"},
+                {"label": "Seats", "value": "{$b.seatCount}", "align": "end"},
+                {"label": "Total", "value": "{money:$b.totalPaid}", "align": "end", "hide": "sm"},
+                {"label": "Status", "status": "$b.state"}
+              ],
+              "to": {"page": "admin-booking", "params": {"id": "$b.id"}},
+              "empty": "No one has booked this flight yet.",
+              "caption": "Bookings on {$page.f.flightNumber}"
+            }
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-10 md:col-span-4", "children": [
+            {"el": "section", "class": "@panelRule", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Actions"},
+              {"el": "div", "class": "mt-4 flex flex-wrap gap-3", "children": [
+                {"el": "button", "action": {"transition": "flightFlow.publish", "record": "$page.f"}, "text": "Publish", "pendingText": "Publishing…"},
+                {"el": "button", "action": {"transition": "flightFlow.close", "record": "$page.f"}, "text": "Close sales", "pendingText": "Closing…"},
+                {"el": "button", "action": {"transition": "flightFlow.cancelFlight", "record": "$page.f"}, "text": "Cancel flight", "pendingText": "Cancelling…"}
+              ]},
+              {"el": "p", "class": "mt-3 text-xs text-muted-foreground", "text": "Cancelling refunds every confirmed passenger automatically."}
+            ]},
+            {"el": "section", "class": "@panelRule", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "History"},
+              {"el": "block", "block": {"type": "timeline", "record": "f", "workflow": "flightFlow", "showNotes": true}}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "all-bookings", "surface": "admin", "path": "/admin/bookings", "title": "All bookings", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Marketplace", "lead": "Every seat booked on SeatSwap Air, across all airlines."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Booking",
+          "columns": ["reference", "passengerName", "flight", "seatCount", "totalPaid", "bookedAt", "state"],
+          "tabs": [
+            {"label": "All"},
+            {"label": "Confirmed", "state": ["CONFIRMED"]},
+            {"label": "Completed", "state": ["COMPLETED"]},
+            {"label": "Cancelled", "state": ["CANCELLED"]}
+          ],
+          "search": true,
+          "sort": "bookedAt:desc",
+          "rowLink": {"page": "admin-booking"},
+          "empty": "No bookings yet. They appear here as soon as a passenger pays for seats."
+        }}
+      ]},
+      {"id": "admin-booking", "surface": "admin", "path": "/admin/bookings/[id]", "title": "Booking {$page.b.reference}", "roles": "ADMIN", "layout": "wide", "load": {"b": {"entity": "Booking", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "all-bookings", "label": "All bookings"}, "eyebrow": "Booking {$page.b.reference}", "title": "{$page.b.passengerName}", "lead": "{plural:$page.b.seatCount|# seat|# seats} on {$page.b.flight} · booked {datetime:$page.b.bookedAt}", "children": [
+          {"el": "div", "children": [{"el": "status", "value": "$page.b.state", "size": "md"}]}
+        ]},
+        {"el": "div", "class": "grid grid-cols-2 gap-8 py-10 md:grid-cols-4", "children": [
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Total paid"},
+            {"el": "p", "class": "@kpiValue", "text": "{money:$page.b.totalPaid}"}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Seats"},
+            {"el": "p", "class": "@kpiValue", "text": "{$page.b.seatCount}"}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Refunded"},
+            {"el": "p", "class": "@kpiValue", "text": "{money:$page.b.refundAmount}"}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Passenger"},
+            {"el": "a", "class": "text-sm hover:text-accent", "to": {"page": "admin-passenger", "params": {"id": "$page.b.passenger"}}, "text": "{$page.b.passenger}"}
+          ]}
+        ]},
+        {"el": "div", "class": "@panel flex flex-col gap-2", "when": {"$page.b.state": "CANCELLED"}, "children": [
+          {"el": "p", "class": "@badgeStop", "text": "Cancelled {datetime:$page.b.cancelledAt}"},
+          {"el": "p", "class": "text-sm", "text": "{$page.b.cancelReason}"}
+        ]},
+        {"el": "div", "class": "mt-10 grid gap-10 md:grid-cols-12", "children": [
+          {"el": "div", "class": "flex flex-col gap-10 md:col-span-8", "children": [
+            {"el": "section", "class": "@panelRule", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Details"},
+              {"el": "facts", "class": "mt-4", "record": "$page.b", "fields": [
+                "reference",
+                "flight",
+                "passengerName",
+                "passengerEmail",
+                "seatCount",
+                "bookedAt",
+                "completedAt"
+              ]},
+              {"el": "a", "class": "@navLink mt-4 inline-block", "to": {"page": "admin-flight", "params": {"id": "$page.b.flight"}}, "text": "Open the flight →"}
+            ]},
+            {"el": "section", "class": "@panelRule", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Payments and refunds"},
+              {
+                "el": "dataTable",
+                "class": "mt-4",
+                "source": {"entity": "Payment", "filter": {"where": {"booking": "$page.b.id"}}, "sort": "processedAt:desc", "limit": 20},
+                "as": "p",
+                "columns": [
+                  {"label": "Reference", "value": "{$p.reference}"},
+                  {"label": "Kind", "value": "{$p.kind}"},
+                  {"label": "Method", "value": "{$p.method}", "hide": "sm"},
+                  {"label": "Outcome", "value": "{$p.outcome}"},
+                  {"label": "Amount", "value": "{money:$p.amount}", "align": "end"},
+                  {"label": "When", "value": "{datetime:$p.processedAt}", "hide": "md"}
+                ],
+                "empty": "No payments recorded on this booking.",
+                "caption": "Payments on {$page.b.reference}"
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-10 md:col-span-4", "children": [
+            {"el": "section", "class": "@panelRule", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Actions"},
+              {"el": "div", "class": "mt-4 flex flex-wrap gap-3", "children": [
+                {"el": "button", "action": {"transition": "bookingFlow.complete", "record": "$page.b"}, "text": "Mark completed", "pendingText": "Saving…"},
+                {"el": "button", "action": {"transition": "bookingFlow.cancelBooking", "record": "$page.b"}, "text": "Cancel and refund", "pendingText": "Cancelling…"}
+              ]},
+              {"el": "p", "class": "mt-3 text-xs text-muted-foreground", "text": "Cancelling refunds the passenger in full and puts the seats back on sale."}
+            ]},
+            {"el": "section", "class": "@panelRule", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "History"},
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "b",
+                "workflow": "bookingFlow",
+                "showNotes": true
+              }}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "passengers", "surface": "admin", "path": "/admin/passengers", "title": "Passengers", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "People", "lead": "Everyone who has signed up to book flights."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Passenger",
+          "columns": ["fullName", "email", "phone", "nationality"],
+          "search": true,
+          "rowLink": {"page": "admin-passenger"},
+          "empty": "No passengers have signed up yet. Share the search page to get the first bookings."
+        }}
+      ]},
+      {"id": "admin-passenger", "surface": "admin", "path": "/admin/passengers/[id]", "title": "{$page.p.fullName}", "roles": "ADMIN", "layout": "wide", "load": {"p": {"entity": "Passenger", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "passengers", "label": "All passengers"}, "eyebrow": "Passenger", "title": "{$page.p.fullName}", "lead": "{$page.p.email}"},
+        {"el": "section", "class": "@panelRule mb-12", "children": [
+          {"el": "facts", "record": "$page.p", "fields": ["fullName", "email", "phone", "nationality"]}
+        ]},
+        {"el": "section", "class": "@panelRule", "children": [
+          {"el": "p", "class": "@eyebrow mb-2", "text": "Bookings"},
+          {"el": "h2", "class": "mb-6 text-2xl font-semibold tracking-tight", "text": "Seats booked by {$page.p.fullName}"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Booking", "filter": {"where": {"passenger": "$page.p"}}, "sort": "bookedAt:desc", "limit": 50},
+            "as": "b",
+            "columns": [
+              {"label": "Reference", "value": "{$b.reference}"},
+              {"label": "Flight", "value": "{$b.flight}"},
+              {"label": "Seats", "value": "{$b.seatCount}", "align": "end"},
+              {"label": "Total paid", "value": "{money:$b.totalPaid}", "align": "end"},
+              {"label": "Booked", "value": "{date:$b.bookedAt}", "hide": "md"},
+              {"label": "Status", "status": "$b.state"}
+            ],
+            "to": {"page": "admin-booking", "params": {"id": "$b.id"}},
+            "empty": "This passenger hasn't booked any seats yet.",
+            "caption": "Bookings"
+          }
+        ]}
+      ]},
+      {"id": "admin-payments", "surface": "admin", "path": "/admin/payments", "title": "Payments", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Money", "lead": "Charges taken at booking and refunds paid back on cancellations."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Payment",
+          "columns": ["reference", "booking", "kind", "outcome", "amount", "method", "processedAt"],
+          "search": true,
+          "sort": "processedAt:desc",
+          "empty": "No payments yet. Charges show here once a passenger books seats."
+        }}
+      ]},
+      {"id": "admin-inbox", "surface": "admin", "path": "/admin/notifications", "title": "Notifications", "roles": "ADMIN", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Inbox", "lead": "New airline sign-ups and cancelled flights that may need you."},
+        {"el": "block", "block": {"type": "notifications"}}
+      ]}
+    ],
+    "views": {"siteFlightCard": {
+      "params": {"f": {}},
+      "children": [
+        {"el": "card", "variant": "compact", "title": "{$f.origin} → {$f.destination}", "subtitle": "{$f.airline} · {$f.flightNumber}", "meta": "{datetime:$f.departureAt} – {time:$f.arrivalAt}", "price": "$f.pricePerSeat", "priceNote": "per seat", "to": {"page": "flight", "params": {"id": "$f.id"}}, "children": [
+          {"el": "div", "class": "flex items-center justify-between gap-3 pt-2", "children": [
+            {"el": "span", "class": "@badgeFree", "when": {"$f.pricePerSeat": 0}, "text": "Free seat"},
+            {"el": "span", "class": "@kpiLabel", "text": "{plural:$f.seatsRemaining|# seat left|# seats left}"}
+          ]}
+        ]}
+      ]
+    }},
+    "notFound": [
+      {"el": "section", "class": "mx-auto w-full max-w-7xl px-6 sm:px-10 lg:px-16 @hero", "children": [
+        {"el": "div", "class": "col-span-full flex flex-col gap-6 md:col-span-8", "children": [
+          {"el": "p", "class": "@eyebrow", "text": "Error 404 · Gate not found"},
+          {"el": "h1", "class": "@heroTitle", "text": "This flight has left the board."},
+          {"el": "p", "class": "max-w-xl text-lg text-muted-foreground", "text": "The page you were looking for has moved or never existed. Search today's spare seats instead."},
+          {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+            {"el": "a", "to": "search", "class": "inline-flex items-center gap-2 bg-primary px-5 py-3 text-sm font-medium text-primary-foreground", "children": [{"el": "icon", "icon": "Search"}, "Find a flight"]},
+            {"el": "a", "to": "home", "class": "inline-flex items-center gap-2 border border-border px-5 py-3 text-sm font-medium", "children": ["Back to the home page"]}
+          ]}
+        ]}
+      ]}
+    ]
+  }
+}

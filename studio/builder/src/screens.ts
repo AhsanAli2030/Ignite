@@ -10,11 +10,10 @@ import { fileURLToPath } from 'node:url';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import type { Brief, RawEntity, RawRole, RawWorkflow, ScreensPlan } from 'studio-shared';
-import { def, doneTool, parseJson, reply, zodWhy, type Agent } from './agent.ts';
+import { def, doneTool, reply, zodWhy, type Agent } from './agent.ts';
 import { log } from './events.ts';
 import { Checker, pointer, stubPage, type Manifest, type Problem } from './checker.ts';
 import { compactEntities, compactWorkflows, demoAccounts, roleWords, type SeedUser } from './context.ts';
-import { decodeKey } from './live-pages.ts';
 import { screensPack } from './pack.ts';
 import { partialJson } from './partial-json.ts';
 import { PLAN_ENTITY_KEYS, ScreensSchema } from './screens-file.ts';
@@ -106,6 +105,13 @@ function shapeProblems(plan: ScreensPlan, entities: RawEntity[]): string[] {
   }
   for (const [k, s] of Object.entries(plan.surfaces)) if ((s as Record<string, unknown>).chrome) out.push(`surfaces/${k}: leave out "chrome" — the build designs each area's header and footer`);
   for (const m of Object.keys(plan.entities ?? {})) if (!models.has(m)) out.push(`entities: there is no record "${m}"`);
+  // the stub pages list nothing, so the generator can't see this: a list or record page whose record nobody may read
+  for (const p of plan.pages) {
+    if (!p.entity || !['list', 'record'].includes(p.kind)) continue;
+    const base = entities.find((e) => e.model === p.entity) as { api?: { list?: unknown }; ui?: { public?: unknown[] } } | undefined;
+    const keys = { ...(base ?? {}), ...((plan.entities?.[p.entity] ?? {}) as object) } as { api?: { list?: unknown }; ui?: { public?: unknown[] } };
+    if (!keys.api?.list && !keys.ui?.public?.length) out.push(`entities/${p.entity}: the page "${p.id}" shows ${p.entity}, but nobody may list it — give it "api" (who may list, read, create, update, delete) or "ui.public"`);
+  }
   return out;
 }
 
@@ -148,16 +154,101 @@ function normalizeRoles(v: unknown, key = '', parent = ''): unknown {
   return out;
 }
 
+/**
+ * ADMIN, who opens every staff page, may do with a record whatever a staff role may (the generator refuses a page
+ * that shows ADMIN rows ADMIN may not list): added to each `api` operation that names a staff role and not ADMIN.
+ */
+export function adminAccess<P extends ScreensPlan>(plan: P, roles: RawRole[]): P {
+  const staff = new Set(roles.filter((r) => r.staff).map((r) => r.name));
+  if (!staff.size || !plan.entities) return plan;
+  const entities = Object.fromEntries(Object.entries(plan.entities).map(([model, keys]) => {
+    const api = (keys as { api?: Record<string, unknown> }).api;
+    if (!api) return [model, keys];
+    const next = Object.fromEntries(Object.entries(api).map(([op, expr]) => {
+      if (typeof expr !== 'string') return [op, expr];
+      const names = expr.split('|').map((s) => s.trim()).filter(Boolean);
+      return [op, names.some((n) => staff.has(n)) && !names.includes('ADMIN') ? [...names, 'ADMIN'].join('|') : expr];
+    }));
+    return [model, { ...(keys as object), api: next }];
+  }));
+  return { ...plan, entities };
+}
+
 /* ---------- the agent ---------- */
 
 const prompt = (name: string) => readFileSync(path.join(HERE, '..', 'prompt', name), 'utf8').replace(/^<!--.*?-->\n/, '');
 
+const plain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/** A change merged in: objects key by key at every depth, `null` removes a key, anything else replaces. */
+function mergeDeep(base: unknown, change: unknown): unknown {
+  if (change === null) return undefined;
+  if (!plain(change) || !plain(base)) return plain(change) ? mergeDeep({}, change) : change;
+  const out: Record<string, unknown> = { ...base };
+  for (const [k, v] of Object.entries(change)) {
+    const m = mergeDeep(out[k], v);
+    if (m === undefined) delete out[k];
+    else out[k] = m;
+  }
+  return out;
+}
+
+/**
+ * A plan with a patch applied, at every depth — only the keys sent change: pages by id (a new id is added at the
+ * end; `null` removes a page), every other part merged into what it has (`{ "entities": { "Order": { "ui": { "form":
+ * […] } } } }` changes Order's form and nothing else; `null` removes a key).
+ */
+export function patchPlan(plan: Record<string, unknown>, patch: Record<string, unknown>): Record<string, unknown> {
+  const out = structuredClone(plan);
+  for (const [k, v] of Object.entries(patch)) {
+    if (v === undefined) continue;
+    if (k === 'pages' && plain(v)) {
+      const pages = (Array.isArray(out.pages) ? [...out.pages] : []) as Record<string, unknown>[];
+      for (const [id, page] of Object.entries(v)) {
+        const i = pages.findIndex((p) => p.id === id);
+        if (page === null) {
+          if (i >= 0) pages.splice(i, 1);
+          continue;
+        }
+        const next = { ...(mergeDeep(i >= 0 ? pages[i] : {}, page) as Record<string, unknown>), id };
+        if (i >= 0) pages[i] = next;
+        else pages.push(next);
+      }
+      out.pages = pages;
+    } else {
+      const m = mergeDeep(out[k], v);
+      if (m === undefined) delete out[k];
+      else out[k] = m;
+    }
+  }
+  return out;
+}
+
+const OBJECT = z.record(z.string(), z.unknown());
+
 /**
  * The screens agent. `onPlan`: a plan it set that passed the checks; `onDraft`: its plan while still being
- * written (the pages finished so far); `onDone`: it called `done`.
+ * written (the pages finished so far); `onDone`: it called `done`. `start`: the plan as it is (an edit patches it).
  */
-export function screensAgent(root: string, ctx: ScreensCtx, on: { onPlan: (plan: ScreensPlan) => void; onDraft?: (pages: unknown[]) => void; onDone?: () => void }): Agent {
+export function screensAgent(root: string, ctx: ScreensCtx, on: { onPlan: (plan: ScreensPlan) => void; onDraft?: (pages: unknown[]) => void; onDone?: () => void; start?: ScreensPlan | null }): Agent {
   const { onPlan, onDraft } = on;
+  // the plan as the agent last set or patched it, passed or not: a fix patches it instead of writing it again
+  let last: Record<string, unknown> | null = on.start ? structuredClone(on.start) as unknown as Record<string, unknown> : null;
+  const accept = (value: Record<string, unknown>) => {
+    const r = ScreensSchema.safeParse(normalizeRoles(value));
+    if (!r.success) {
+      log(`screens: rejected — ${zodWhy(r.error)}`);
+      return reply(`Rejected: ${zodWhy(r.error)}. Fix exactly that with patch_screens (only what changes).`, true);
+    }
+    const plan = adminAccess(r.data as unknown as ScreensPlan, (ctx.base()?.backend?.roles ?? []) as RawRole[]);
+    const { problems, elsewhere } = checkScreens(plan, ctx);
+    if (problems.length) {
+      log(`screens: ${problems.length} problem(s) — ${problems.slice(0, 4).join(' · ')}`);
+      return reply(`Not yet:\n${problems.slice(0, 25).map((x) => `- ${x}`).join('\n')}\nFix exactly these with patch_screens (only what changes).`, true);
+    }
+    onPlan(plan);
+    return reply({ ok: true, pages: plan.pages.length, ...(elsewhere.length ? { note: 'the data model still has problems of its own; the plan is checked again once they are fixed' } : {}) });
+  };
   const agent: Agent = {
     name: 'screens agent',
     model: MODEL,
@@ -167,24 +258,21 @@ export function screensAgent(root: string, ctx: ScreensCtx, on: { onPlan: (plan:
     tools: [
       def(tool(
         'set_screens',
-        'Set the whole screens plan: { pages, surfaces, navbar, footer, menus, labels, auth, entities } as JSON. Returns what to fix, or ok.',
-        { screens_json: z.string() },
-        async ({ screens_json }) => {
-          const p = parseJson(screens_json);
-          if (!p.ok) return reply(p.why, true);
-          const r = ScreensSchema.safeParse(normalizeRoles(p.value));
-          if (!r.success) {
-            log(`screens: rejected — ${zodWhy(r.error)}`);
-            return reply(`Rejected: ${zodWhy(r.error)}. Fix it and set the whole plan again.`, true);
-          }
-          const plan = r.data as unknown as ScreensPlan;
-          const { problems, elsewhere } = checkScreens(plan, ctx);
-          if (problems.length) {
-            log(`screens: ${problems.length} problem(s) — ${problems.slice(0, 4).join(' · ')}`);
-            return reply(`Not yet:\n${problems.slice(0, 25).map((x) => `- ${x}`).join('\n')}\nSet the whole plan again.`, true);
-          }
-          onPlan(plan);
-          return reply({ ok: true, pages: plan.pages.length, ...(elsewhere.length ? { note: 'the data model still has problems of its own; the plan is checked again once they are fixed' } : {}) });
+        'Set the whole screens plan: the object { pages, surfaces, navbar, footer, menus, labels, auth, entities } itself. Returns what to fix, or ok.',
+        { plan: OBJECT },
+        async ({ plan }) => {
+          last = structuredClone(plan);
+          return accept(last);
+        },
+      )),
+      def(tool(
+        'patch_screens',
+        'Change part of the plan as it was last set, sending only the keys that change — they are merged in at every depth: "pages" by id ({ "<id>": { "roles": "…" } } changes that key of that page, a new id adds a page, { "<id>": null } removes one); surfaces, navbar, footer, menus, labels, auth and entities the same way ({ "entities": { "Order": { "ui": { "form": […] } } } } changes Order\'s form and nothing else). null removes a key. Returns what to fix, or ok.',
+        { pages: z.record(z.string(), OBJECT.nullable()).optional(), surfaces: OBJECT.optional(), navbar: OBJECT.optional(), footer: OBJECT.optional(), menus: OBJECT.optional(), labels: OBJECT.optional(), auth: OBJECT.optional(), entities: OBJECT.optional() },
+        async (patch) => {
+          if (!last) return reply('There is no plan yet: set the whole plan with set_screens first.', true);
+          last = patchPlan(last, patch as Record<string, unknown>);
+          return accept(last);
         },
       )),
       doneTool(() => on.onDone?.()),
@@ -200,7 +288,7 @@ export function screensAgent(root: string, ctx: ScreensCtx, on: { onPlan: (plan:
 
 /** The pages of a plan still being written, as far as each one is whole. */
 function draftPages(input: string): unknown[] {
-  const v = partialJson(decodeKey(input, 'screens_json')) as { pages?: unknown[] } | undefined;
+  const v = (partialJson(input) as { plan?: { pages?: unknown[] } } | undefined)?.plan;
   return Array.isArray(v?.pages) ? v.pages : [];
 }
 

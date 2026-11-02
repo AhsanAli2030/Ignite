@@ -1,0 +1,1053 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "SeatSwap Air",
+      "kind": "home",
+      "about": "Landing page: route search box (from, to, date), featured surplus and zero-price flights, how it works for passengers and airlines, and a call to action for airlines to join"
+    },
+    {
+      "id": "search",
+      "surface": "site",
+      "path": "/flights",
+      "title": "Find a flight",
+      "kind": "list",
+      "entity": "Flight",
+      "about": "Search published flights by origin, destination, departure date and max price; cards show airline, times, price per seat and seats remaining; open one to book"
+    },
+    {
+      "id": "flight",
+      "surface": "site",
+      "path": "/flights/[id]",
+      "title": "→ ·",
+      "kind": "record",
+      "entity": "Flight",
+      "about": "One published flight: route, times, airline, price per seat, seats remaining and a Book seats button that sends signed-out visitors to sign in"
+    },
+    {
+      "id": "airlines-public",
+      "surface": "site",
+      "path": "/airlines",
+      "title": "Airline partners",
+      "kind": "list",
+      "entity": "AirlineProfile",
+      "about": "Approved airline partners with country and IATA code, each linking to a search of its flights"
+    },
+    {
+      "id": "how-it-works",
+      "surface": "site",
+      "path": "/how-it-works",
+      "title": "How it works",
+      "kind": "content",
+      "about": "Explains surplus seats, booking with payment, the 48 hour cancellation and refund rule, and how airlines publish flights"
+    },
+    {
+      "id": "airline-join",
+      "surface": "site",
+      "path": "/for-airlines",
+      "title": "For airlines",
+      "kind": "content",
+      "about": "Pitch for airline partners: share spare seats, set your own price (zero allowed), approval by the platform, with a sign up button"
+    },
+    {
+      "id": "help",
+      "surface": "site",
+      "path": "/help",
+      "title": "Help and FAQ",
+      "kind": "content",
+      "about": "Frequently asked questions on booking, refunds, cancelled flights and contacting support"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Email and password sign in with one-click demo accounts for passenger, airline and admin"
+    },
+    {
+      "id": "register",
+      "surface": "site",
+      "path": "/join",
+      "title": "Create account",
+      "kind": "auth",
+      "about": "Passenger sign up with name, email and password"
+    },
+    {
+      "id": "home-dashboard",
+      "surface": "hub",
+      "path": "/hub",
+      "title": "Overview",
+      "kind": "dashboard",
+      "about": "Role-aware overview for any signed-in person: upcoming trips for passengers, seats sold for airlines, pending approvals for admins, with shortcuts to their main pages"
+    },
+    {
+      "id": "passenger-dashboard",
+      "surface": "passenger",
+      "path": "/account",
+      "title": "My trips",
+      "roles": "PASSENGER",
+      "kind": "dashboard",
+      "about": "Next confirmed trip, upcoming and past booking counts, total spent and refunds, and shortcuts to search flights"
+    },
+    {
+      "id": "my-bookings",
+      "surface": "passenger",
+      "path": "/account/bookings",
+      "title": "My bookings",
+      "roles": "PASSENGER",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "Upcoming and past bookings with reference, flight, seats, total and state; filter by state; open one or cancel"
+    },
+    {
+      "id": "my-booking",
+      "surface": "passenger",
+      "path": "/account/bookings/[id]",
+      "title": "Booking",
+      "roles": "PASSENGER",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "Booking detail with flight, passenger, payments and refunds, timeline, and a cancel action allowed only more than 48 hours before departure"
+    },
+    {
+      "id": "book-flight",
+      "surface": "passenger",
+      "path": "/account/book/[id]",
+      "title": "Book seats on",
+      "roles": "PASSENGER",
+      "kind": "form",
+      "entity": "Booking",
+      "about": "Choose passenger name, email, seat count and pay by card; shows price summary and total, confirms after successful payment"
+    },
+    {
+      "id": "my-payments",
+      "surface": "passenger",
+      "path": "/account/payments",
+      "title": "Payments",
+      "roles": "PASSENGER",
+      "kind": "list",
+      "entity": "Payment",
+      "about": "Charges and refunds on the passenger's bookings with amount, method and outcome"
+    },
+    {
+      "id": "profile",
+      "surface": "passenger",
+      "path": "/account/profile",
+      "title": "Profile and settings",
+      "roles": "PASSENGER",
+      "kind": "settings",
+      "entity": "Passenger",
+      "about": "Edit full name, phone, nationality and notification preferences"
+    },
+    {
+      "id": "passenger-inbox",
+      "surface": "passenger",
+      "path": "/account/notifications",
+      "title": "Notifications",
+      "roles": "PASSENGER",
+      "kind": "inbox",
+      "about": "Booking confirmations, flight cancellations and refund alerts"
+    },
+    {
+      "id": "airline-dashboard",
+      "surface": "airline",
+      "path": "/airline",
+      "title": "Airline dashboard",
+      "roles": "AIRLINE",
+      "kind": "dashboard",
+      "about": "Seats sold, revenue, upcoming flights, flights nearly sold out and weekly sales chart per flight"
+    },
+    {
+      "id": "my-flights",
+      "surface": "airline",
+      "path": "/airline/flights",
+      "title": "My flights",
+      "roles": "AIRLINE",
+      "kind": "list",
+      "entity": "Flight",
+      "about": "The airline's flights with route, departure, seats remaining, price and state; filter by state; publish, close or cancel"
+    },
+    {
+      "id": "flight-new",
+      "surface": "airline",
+      "path": "/airline/flights/new",
+      "title": "New flight",
+      "roles": "AIRLINE",
+      "kind": "form",
+      "entity": "Flight",
+      "about": "Create a draft flight: number, route, departure and arrival, seats offered and price per seat (zero allowed)"
+    },
+    {
+      "id": "flight-edit",
+      "surface": "airline",
+      "path": "/airline/flights/[id]/edit",
+      "title": "Edit flight",
+      "roles": "AIRLINE",
+      "kind": "form",
+      "entity": "Flight",
+      "about": "Edit a draft flight's schedule, seats and price"
+    },
+    {
+      "id": "my-flight",
+      "surface": "airline",
+      "path": "/airline/flights/[id]",
+      "title": "Flight",
+      "roles": "AIRLINE",
+      "kind": "record",
+      "entity": "Flight",
+      "about": "Flight detail with seats sold, publish, close and cancel actions, booked passengers and timeline"
+    },
+    {
+      "id": "flight-bookings",
+      "surface": "airline",
+      "path": "/airline/bookings",
+      "title": "Bookings on my flights",
+      "roles": "AIRLINE",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "Passengers booked across the airline's flights; filter by flight and state; mark completed or cancel"
+    },
+    {
+      "id": "airline-booking",
+      "surface": "airline",
+      "path": "/airline/bookings/[id]",
+      "title": "Booking",
+      "roles": "AIRLINE",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "Booking detail with passenger, flight, payments, and complete or cancel actions"
+    },
+    {
+      "id": "airline-profile",
+      "surface": "airline",
+      "path": "/airline/profile",
+      "title": "Airline profile",
+      "roles": "AIRLINE",
+      "kind": "record",
+      "entity": "AirlineProfile",
+      "about": "The airline's company profile, IATA code, approval status and its flights"
+    },
+    {
+      "id": "airline-inbox",
+      "surface": "airline",
+      "path": "/airline/notifications",
+      "title": "Notifications",
+      "roles": "AIRLINE",
+      "kind": "inbox",
+      "about": "Alerts when seats are booked or bookings are cancelled on the airline's flights"
+    },
+    {
+      "id": "admin-dashboard",
+      "surface": "admin",
+      "path": "/admin",
+      "title": "Platform overview",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "Airlines pending approval, flights and bookings KPIs, refunds, top routes chart and weekly summary"
+    },
+    {
+      "id": "airlines",
+      "surface": "admin",
+      "path": "/admin/airlines",
+      "title": "Airlines",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "AirlineProfile",
+      "about": "All airline partners with status; filter by state, approve or suspend"
+    },
+    {
+      "id": "airline-detail",
+      "surface": "admin",
+      "path": "/admin/airlines/[id]",
+      "title": "Airline detail",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "AirlineProfile",
+      "about": "Airline profile, status timeline, its flights, with approve and suspend (with reason) actions"
+    },
+    {
+      "id": "airline-new",
+      "surface": "admin",
+      "path": "/admin/airlines/new",
+      "title": "Add airline",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "AirlineProfile",
+      "about": "Create an airline partner profile with name, IATA code, contact email and country"
+    },
+    {
+      "id": "all-flights",
+      "surface": "admin",
+      "path": "/admin/flights",
+      "title": "All flights",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Flight",
+      "about": "Every flight on the platform; filter by airline, state and date; open one"
+    },
+    {
+      "id": "admin-flight",
+      "surface": "admin",
+      "path": "/admin/flights/[id]",
+      "title": "Flight",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "Flight",
+      "about": "Flight detail with bookings, and publish, close and cancel actions"
+    },
+    {
+      "id": "all-bookings",
+      "surface": "admin",
+      "path": "/admin/bookings",
+      "title": "All bookings",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "Every booking with reference, passenger, flight, total and state; filter and search"
+    },
+    {
+      "id": "admin-booking",
+      "surface": "admin",
+      "path": "/admin/bookings/[id]",
+      "title": "Booking",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "Booking detail with payments, refund and cancel or complete actions"
+    },
+    {
+      "id": "passengers",
+      "surface": "admin",
+      "path": "/admin/passengers",
+      "title": "Passengers",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Passenger",
+      "about": "Registered passengers with contact details; open one"
+    },
+    {
+      "id": "admin-passenger",
+      "surface": "admin",
+      "path": "/admin/passengers/[id]",
+      "title": "Passenger",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "Passenger",
+      "about": "Passenger profile with their bookings"
+    },
+    {
+      "id": "admin-payments",
+      "surface": "admin",
+      "path": "/admin/payments",
+      "title": "Payments",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Payment",
+      "about": "All charges and refunds with outcome and method"
+    },
+    {
+      "id": "admin-inbox",
+      "surface": "admin",
+      "path": "/admin/notifications",
+      "title": "Notifications",
+      "roles": "ADMIN",
+      "kind": "inbox",
+      "about": "Alerts for new airline sign-ups and cancelled flights"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "hub": {
+      "layout": "account",
+      "access": "PASSENGER|AIRLINE|ADMIN",
+      "basePath": "/hub",
+      "home": "home-dashboard"
+    },
+    "passenger": {
+      "layout": "account",
+      "access": "PASSENGER",
+      "basePath": "/account",
+      "home": "passenger-dashboard",
+      "menu": "passenger"
+    },
+    "airline": {
+      "layout": "console",
+      "access": "AIRLINE",
+      "basePath": "/airline",
+      "home": "airline-dashboard",
+      "menu": "airline"
+    },
+    "admin": {
+      "layout": "console",
+      "access": "ADMIN",
+      "basePath": "/admin",
+      "home": "admin-dashboard",
+      "menu": "admin"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Find a flight",
+        "page": "search"
+      },
+      {
+        "label": "Airlines",
+        "page": "airlines-public"
+      },
+      {
+        "label": "How it works",
+        "page": "how-it-works"
+      },
+      {
+        "label": "For airlines",
+        "page": "airline-join"
+      }
+    ],
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "LogIn"
+        },
+        {
+          "label": "Create account",
+          "page": "register",
+          "icon": "UserPlus"
+        }
+      ],
+      "byRole": {
+        "PASSENGER": [
+          {
+            "label": "My trips",
+            "page": "passenger-dashboard",
+            "icon": "Plane"
+          },
+          {
+            "label": "My bookings",
+            "page": "my-bookings",
+            "icon": "Ticket"
+          },
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "UserRound"
+          }
+        ],
+        "AIRLINE": [
+          {
+            "label": "Dashboard",
+            "page": "airline-dashboard",
+            "icon": "LayoutDashboard"
+          },
+          {
+            "label": "My flights",
+            "page": "my-flights",
+            "icon": "PlaneTakeoff"
+          },
+          {
+            "label": "Bookings",
+            "page": "flight-bookings",
+            "icon": "Ticket"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Overview",
+            "page": "admin-dashboard",
+            "icon": "LayoutDashboard"
+          },
+          {
+            "label": "Airlines",
+            "page": "airlines",
+            "icon": "Building2"
+          },
+          {
+            "label": "Bookings",
+            "page": "all-bookings",
+            "icon": "Ticket"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© SeatSwap Air",
+    "about": "A marketplace where airlines share surplus seats and passengers book them.",
+    "columns": [
+      {
+        "title": "Travel",
+        "links": [
+          {
+            "label": "Find a flight",
+            "page": "search"
+          },
+          {
+            "label": "Airline partners",
+            "page": "airlines-public"
+          },
+          {
+            "label": "Help",
+            "page": "help"
+          }
+        ]
+      },
+      {
+        "title": "Airlines",
+        "links": [
+          {
+            "label": "Partner with us",
+            "page": "airline-join"
+          },
+          {
+            "label": "How it works",
+            "page": "how-it-works"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "passenger": [
+      {
+        "label": "Travel",
+        "items": [
+          {
+            "label": "My trips",
+            "page": "passenger-dashboard",
+            "icon": "LayoutDashboard"
+          },
+          {
+            "label": "My bookings",
+            "page": "my-bookings",
+            "icon": "Ticket"
+          },
+          {
+            "label": "Payments",
+            "page": "my-payments",
+            "icon": "CreditCard"
+          },
+          {
+            "label": "Find a flight",
+            "page": "search",
+            "icon": "Search"
+          }
+        ]
+      },
+      {
+        "label": "Account",
+        "items": [
+          {
+            "label": "Notifications",
+            "page": "passenger-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "UserRound"
+          }
+        ]
+      }
+    ],
+    "airline": [
+      {
+        "label": "Operations",
+        "items": [
+          {
+            "label": "Dashboard",
+            "page": "airline-dashboard",
+            "icon": "LayoutDashboard"
+          },
+          {
+            "label": "My flights",
+            "page": "my-flights",
+            "icon": "PlaneTakeoff",
+            "badge": {
+              "entity": "Flight",
+              "states": [
+                "DRAFT"
+              ]
+            }
+          },
+          {
+            "label": "New flight",
+            "page": "flight-new",
+            "icon": "Plus"
+          },
+          {
+            "label": "Bookings",
+            "page": "flight-bookings",
+            "icon": "Ticket"
+          }
+        ]
+      },
+      {
+        "label": "Account",
+        "items": [
+          {
+            "label": "Airline profile",
+            "page": "airline-profile",
+            "icon": "Building2"
+          },
+          {
+            "label": "Notifications",
+            "page": "airline-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "admin": [
+      {
+        "label": "Marketplace",
+        "items": [
+          {
+            "label": "Overview",
+            "page": "admin-dashboard",
+            "icon": "LayoutDashboard"
+          },
+          {
+            "label": "Airlines",
+            "page": "airlines",
+            "icon": "Building2",
+            "badge": {
+              "entity": "AirlineProfile",
+              "states": [
+                "PENDING"
+              ]
+            }
+          },
+          {
+            "label": "Flights",
+            "page": "all-flights",
+            "icon": "PlaneTakeoff"
+          },
+          {
+            "label": "Bookings",
+            "page": "all-bookings",
+            "icon": "Ticket"
+          }
+        ]
+      },
+      {
+        "label": "People and money",
+        "items": [
+          {
+            "label": "Passengers",
+            "page": "passengers",
+            "icon": "Users"
+          },
+          {
+            "label": "Payments",
+            "page": "admin-payments",
+            "icon": "CreditCard"
+          },
+          {
+            "label": "Notifications",
+            "page": "admin-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "AirlineProfile": {
+        "name": "Airline",
+        "plural": "Airlines",
+        "icon": "Building2"
+      },
+      "Passenger": {
+        "name": "Passenger",
+        "plural": "Passengers",
+        "icon": "UserRound"
+      },
+      "Flight": {
+        "name": "Flight",
+        "plural": "Flights",
+        "icon": "Plane"
+      },
+      "Booking": {
+        "name": "Booking",
+        "plural": "Bookings",
+        "icon": "Ticket"
+      },
+      "Payment": {
+        "name": "Payment",
+        "plural": "Payments",
+        "icon": "CreditCard"
+      }
+    },
+    "states": {
+      "bookingFlow": {
+        "CONFIRMED": {
+          "text": "Confirmed",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "CircleSlash"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "info",
+          "icon": "CheckCheck"
+        }
+      },
+      "flightFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "PencilLine"
+        },
+        "PUBLISHED": {
+          "text": "Published",
+          "tone": "success",
+          "icon": "Plane"
+        },
+        "CLOSED": {
+          "text": "Sales closed",
+          "tone": "warning",
+          "icon": "Lock"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      },
+      "airlineProfileFlow": {
+        "PENDING": {
+          "text": "Pending",
+          "tone": "warning",
+          "icon": "Hourglass"
+        },
+        "APPROVED": {
+          "text": "Approved",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "SUSPENDED": {
+          "text": "Suspended",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      }
+    },
+    "enums": {
+      "Payment.kind": {
+        "CHARGE": {
+          "text": "Charge"
+        },
+        "REFUND": {
+          "text": "Refund",
+          "tone": "success"
+        }
+      },
+      "Payment.outcome": {
+        "SUCCEEDED": {
+          "text": "Succeeded",
+          "tone": "success"
+        },
+        "FAILED": {
+          "text": "Failed",
+          "tone": "danger"
+        }
+      },
+      "Payment.method": {
+        "CARD": {
+          "text": "Card",
+          "icon": "CreditCard"
+        },
+        "WALLET": {
+          "text": "Wallet",
+          "icon": "Wallet"
+        }
+      }
+    },
+    "bands": {
+      "Flight.seatsRemaining": [
+        {
+          "lt": 1,
+          "text": "Sold out",
+          "tone": "danger"
+        },
+        {
+          "lt": 10,
+          "text": "Few seats left",
+          "tone": "warning"
+        },
+        {
+          "text": "Available",
+          "tone": "success"
+        }
+      ]
+    },
+    "fields": {
+      "Flight.pricePerSeat": "Price per seat",
+      "Flight.origin": "From (airport)",
+      "Flight.destination": "To (airport)",
+      "AirlineProfile.iataCode": "IATA code"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "register",
+    "landing": {
+      "PASSENGER": "passenger-dashboard",
+      "AIRLINE": "airline-dashboard",
+      "ADMIN": "admin-dashboard",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "AirlineProfile": {
+      "api": {
+        "list": "ADMIN|AIRLINE",
+        "detail": "ADMIN|AIRLINE",
+        "create": "ADMIN",
+        "update": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "iataCode",
+          "country",
+          "contactEmail"
+        ],
+        "form": [
+          "name",
+          "iataCode",
+          "contactEmail",
+          "country",
+          "user"
+        ],
+        "search": [
+          "name",
+          "iataCode"
+        ],
+        "public": [
+          "name",
+          "iataCode",
+          "country"
+        ]
+      },
+      "publicWhere": {
+        "state": [
+          "APPROVED"
+        ]
+      },
+      "detail": {
+        "include": {
+          "flights": [
+            "flightNumber",
+            "origin",
+            "destination",
+            "departureAt",
+            "state"
+          ]
+        }
+      }
+    },
+    "Passenger": {
+      "api": {
+        "list": "ADMIN",
+        "detail": "ADMIN|PASSENGER",
+        "update": "ADMIN|PASSENGER"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone",
+          "nationality"
+        ],
+        "form": [
+          "fullName",
+          "phone",
+          "nationality"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "bookings": [
+            "reference",
+            "seatCount",
+            "totalPaid",
+            "state"
+          ]
+        }
+      }
+    },
+    "Flight": {
+      "api": {
+        "list": "PASSENGER|AIRLINE|ADMIN",
+        "detail": "PASSENGER|AIRLINE|ADMIN",
+        "create": "AIRLINE|ADMIN",
+        "update": "AIRLINE|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "flightNumber",
+          "airline",
+          "origin",
+          "destination",
+          "departureAt",
+          "seatsRemaining",
+          "pricePerSeat"
+        ],
+        "form": [
+          "flightNumber",
+          "airline",
+          "origin",
+          "destination",
+          "departureAt",
+          "arrivalAt",
+          "seatsOffered",
+          "pricePerSeat"
+        ],
+        "search": [
+          "flightNumber",
+          "origin",
+          "destination"
+        ],
+        "dateField": "departureAt",
+        "public": [
+          "flightNumber",
+          "airline",
+          "origin",
+          "destination",
+          "departureAt",
+          "arrivalAt",
+          "seatsRemaining",
+          "pricePerSeat"
+        ],
+        "filters": {
+          "minPrice": {
+            "field": "pricePerSeat",
+            "op": "gte"
+          },
+          "maxPrice": {
+            "field": "pricePerSeat",
+            "op": "lte"
+          },
+          "origin": {
+            "field": "origin",
+            "op": "eq"
+          },
+          "destination": {
+            "field": "destination",
+            "op": "eq"
+          },
+          "departFrom": {
+            "field": "departureAt",
+            "op": "gte"
+          },
+          "departTo": {
+            "field": "departureAt",
+            "op": "lte"
+          }
+        }
+      },
+      "publicWhere": {
+        "state": [
+          "PUBLISHED"
+        ]
+      },
+      "detail": {
+        "include": {
+          "bookings": [
+            "reference",
+            "passengerName",
+            "seatCount",
+            "state"
+          ]
+        }
+      }
+    },
+    "Booking": {
+      "api": {
+        "list": "PASSENGER|AIRLINE|ADMIN",
+        "detail": "PASSENGER|AIRLINE|ADMIN",
+        "create": "PASSENGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "flight",
+          "passengerName",
+          "seatCount",
+          "totalPaid",
+          "bookedAt"
+        ],
+        "form": [
+          "flight",
+          "passenger",
+          "user",
+          "passengerName",
+          "passengerEmail",
+          "seatCount"
+        ],
+        "search": [
+          "reference",
+          "passengerName",
+          "passengerEmail"
+        ],
+        "dateField": "bookedAt"
+      },
+      "detail": {
+        "include": {
+          "payments": [
+            "reference",
+            "kind",
+            "outcome",
+            "amount",
+            "method"
+          ]
+        }
+      }
+    },
+    "Payment": {
+      "api": {
+        "list": "PASSENGER|AIRLINE|ADMIN",
+        "detail": "PASSENGER|AIRLINE|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "booking",
+          "kind",
+          "outcome",
+          "amount",
+          "method",
+          "processedAt"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "processedAt"
+      }
+    }
+  }
+}

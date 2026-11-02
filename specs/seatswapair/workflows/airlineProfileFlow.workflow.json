@@ -1,0 +1,8 @@
+{"kind": "stateMachine", "name": "airlineProfileFlow", "label": "Airline", "subject": "AirlineProfile", "initial": "PENDING", "states": ["PENDING", "APPROVED", "SUSPENDED"], "final": [], "transitions": [
+  {"action": "approve", "label": "Approve", "from": ["PENDING", "SUSPENDED"], "to": "APPROVED", "roles": "ADMIN", "effects": [
+    {"notify": {"to": "$row.user", "title": "{name} is approved to publish flights"}}
+  ]},
+  {"action": "suspend", "label": "Suspend", "from": ["APPROVED"], "to": "SUSPENDED", "roles": "ADMIN", "pre": {"requireNote": "Why is this airline suspended?"}, "effects": [{"notify": {"to": "$row.user", "title": "{name} was suspended", "body": "{$note}"}}], "ui": {
+    "danger": true
+  }}
+]}

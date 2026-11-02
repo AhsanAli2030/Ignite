@@ -1,0 +1,647 @@
+{
+  "app": {
+    "name": "TeamPulse",
+    "slug": "teampulse",
+    "oneLiner": "Team management for a 30-person company: see who is doing what and what is assigned to them",
+    "audience": "The company owner, team leads, HR and employees",
+    "locale": "en-GB",
+    "currency": "USD",
+    "timezone": "UTC"
+  },
+  "context": {
+    "persona": "owner",
+    "industry": "Software company with engineering and HR staff",
+    "scale": "30 employees across roles such as software engineers and HR",
+    "today": "No clear visibility of who is doing what or what is assigned to whom",
+    "goals": "See at a glance each employee's assignments and workload, and manage the whole team in one place",
+    "depth": "standard",
+    "depthLocked": true
+  },
+  "roles": [
+    {
+      "key": "admin",
+      "label": "Owner / Admin",
+      "description": "Sees the whole company: everyone's workload and assignments, manages all users",
+      "staff": true,
+      "landsOn": "companyDashboard"
+    },
+    {
+      "key": "teamLead",
+      "label": "Team lead",
+      "description": "Assigns and tracks work for the people on their team",
+      "staff": true,
+      "landsOn": "teamBoard"
+    },
+    {
+      "key": "hr",
+      "label": "HR",
+      "description": "Manages employee details and approves leave",
+      "staff": true,
+      "landsOn": "employeeDirectory"
+    },
+    {
+      "key": "employee",
+      "label": "Employee",
+      "description": "Sees and updates only their own tasks",
+      "staff": true,
+      "landsOn": "myTasks"
+    }
+  ],
+  "records": [
+    {
+      "key": "employee",
+      "label": "Employee",
+      "description": "A person who works at the company",
+      "fields": [
+        {
+          "key": "fullName",
+          "label": "Full name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "email",
+          "label": "Work email",
+          "type": "email",
+          "required": true
+        },
+        {
+          "key": "phone",
+          "label": "Phone",
+          "type": "phone",
+          "required": false
+        },
+        {
+          "key": "jobTitle",
+          "label": "Job title",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "department",
+          "label": "Department",
+          "type": "enum",
+          "required": true,
+          "options": [
+            "Engineering",
+            "HR",
+            "Other"
+          ]
+        },
+        {
+          "key": "manager",
+          "label": "Team lead",
+          "type": "relation",
+          "required": false,
+          "relation": {
+            "to": "employee",
+            "many": false
+          }
+        },
+        {
+          "key": "startDate",
+          "label": "Start date",
+          "type": "date",
+          "required": false
+        },
+        {
+          "key": "weeklyCapacityHours",
+          "label": "Weekly capacity (hours)",
+          "type": "number",
+          "required": false
+        },
+        {
+          "key": "status",
+          "label": "Status",
+          "type": "enum",
+          "required": true,
+          "options": [
+            "Active",
+            "Left"
+          ]
+        },
+        {
+          "key": "leftDate",
+          "label": "Last working day",
+          "type": "date",
+          "required": false
+        }
+      ]
+    },
+    {
+      "key": "task",
+      "label": "Task",
+      "description": "A piece of work assigned to an employee",
+      "fields": [
+        {
+          "key": "title",
+          "label": "Title",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "description",
+          "label": "Description",
+          "type": "longText",
+          "required": false
+        },
+        {
+          "key": "assignee",
+          "label": "Assigned to",
+          "type": "relation",
+          "required": true,
+          "relation": {
+            "to": "employee",
+            "many": false
+          }
+        },
+        {
+          "key": "assignedBy",
+          "label": "Assigned by",
+          "type": "relation",
+          "required": true,
+          "relation": {
+            "to": "employee",
+            "many": false
+          }
+        },
+        {
+          "key": "priority",
+          "label": "Priority",
+          "type": "enum",
+          "required": true,
+          "options": [
+            "Low",
+            "Medium",
+            "High",
+            "Urgent"
+          ]
+        },
+        {
+          "key": "dueDate",
+          "label": "Due date",
+          "type": "date",
+          "required": false
+        },
+        {
+          "key": "estimateHours",
+          "label": "Estimate (hours)",
+          "type": "number",
+          "required": false
+        }
+      ]
+    },
+    {
+      "key": "leaveRequest",
+      "label": "Leave request",
+      "description": "A request by an employee for time off, approved by HR",
+      "fields": [
+        {
+          "key": "employee",
+          "label": "Employee",
+          "type": "relation",
+          "required": true,
+          "relation": {
+            "to": "employee",
+            "many": false
+          }
+        },
+        {
+          "key": "leaveType",
+          "label": "Leave type",
+          "type": "enum",
+          "required": true,
+          "options": [
+            "Annual",
+            "Sick",
+            "Unpaid",
+            "Other"
+          ]
+        },
+        {
+          "key": "startDate",
+          "label": "First day away",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "endDate",
+          "label": "Last day away",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "reason",
+          "label": "Reason",
+          "type": "longText",
+          "required": false
+        },
+        {
+          "key": "decisionNote",
+          "label": "Decision note",
+          "type": "longText",
+          "required": false
+        }
+      ]
+    }
+  ],
+  "lifecycles": [
+    {
+      "record": "task",
+      "states": [
+        {
+          "key": "TODO",
+          "label": "To do"
+        },
+        {
+          "key": "IN_PROGRESS",
+          "label": "In progress"
+        },
+        {
+          "key": "BLOCKED",
+          "label": "Blocked"
+        },
+        {
+          "key": "IN_REVIEW",
+          "label": "In review"
+        },
+        {
+          "key": "DONE",
+          "label": "Done",
+          "final": true
+        },
+        {
+          "key": "CANCELLED",
+          "label": "Cancelled",
+          "final": true
+        }
+      ],
+      "moves": [
+        {
+          "key": "start",
+          "label": "Start",
+          "from": [
+            "TODO",
+            "BLOCKED"
+          ],
+          "to": "IN_PROGRESS",
+          "roles": [
+            "employee",
+            "teamLead",
+            "admin"
+          ]
+        },
+        {
+          "key": "block",
+          "label": "Mark blocked",
+          "from": [
+            "IN_PROGRESS"
+          ],
+          "to": "BLOCKED",
+          "roles": [
+            "employee",
+            "teamLead",
+            "admin"
+          ],
+          "needsNote": true
+        },
+        {
+          "key": "submit",
+          "label": "Submit for review",
+          "from": [
+            "IN_PROGRESS"
+          ],
+          "to": "IN_REVIEW",
+          "roles": [
+            "employee"
+          ]
+        },
+        {
+          "key": "approve",
+          "label": "Approve and close",
+          "from": [
+            "IN_REVIEW"
+          ],
+          "to": "DONE",
+          "roles": [
+            "teamLead",
+            "admin"
+          ]
+        },
+        {
+          "key": "sendBack",
+          "label": "Send back",
+          "from": [
+            "IN_REVIEW"
+          ],
+          "to": "IN_PROGRESS",
+          "roles": [
+            "teamLead",
+            "admin"
+          ],
+          "needsNote": true
+        },
+        {
+          "key": "cancel",
+          "label": "Cancel task",
+          "from": [
+            "TODO",
+            "IN_PROGRESS",
+            "BLOCKED"
+          ],
+          "to": "CANCELLED",
+          "roles": [
+            "teamLead",
+            "admin"
+          ],
+          "needsNote": true
+        }
+      ]
+    },
+    {
+      "record": "leaveRequest",
+      "states": [
+        {
+          "key": "REQUESTED",
+          "label": "Requested"
+        },
+        {
+          "key": "APPROVED",
+          "label": "Approved",
+          "final": true
+        },
+        {
+          "key": "REJECTED",
+          "label": "Rejected",
+          "final": true
+        },
+        {
+          "key": "WITHDRAWN",
+          "label": "Withdrawn",
+          "final": true
+        }
+      ],
+      "moves": [
+        {
+          "key": "approveLeave",
+          "label": "Approve",
+          "from": [
+            "REQUESTED"
+          ],
+          "to": "APPROVED",
+          "roles": [
+            "hr",
+            "admin"
+          ]
+        },
+        {
+          "key": "rejectLeave",
+          "label": "Reject",
+          "from": [
+            "REQUESTED"
+          ],
+          "to": "REJECTED",
+          "roles": [
+            "hr",
+            "admin"
+          ],
+          "needsNote": true
+        },
+        {
+          "key": "withdrawLeave",
+          "label": "Withdraw",
+          "from": [
+            "REQUESTED"
+          ],
+          "to": "WITHDRAWN",
+          "roles": [
+            "employee"
+          ]
+        }
+      ]
+    },
+    {
+      "record": "employee",
+      "states": [
+        {
+          "key": "ACTIVE",
+          "label": "Active"
+        },
+        {
+          "key": "LEFT",
+          "label": "Left",
+          "final": true
+        }
+      ],
+      "moves": [
+        {
+          "key": "markLeft",
+          "label": "Mark as left",
+          "from": [
+            "ACTIVE"
+          ],
+          "to": "LEFT",
+          "roles": [
+            "hr",
+            "admin"
+          ],
+          "needsNote": true,
+          "guard": "Employee has no open tasks (To do, In progress, Blocked, In review); a lead must reassign them first"
+        }
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "text": "Only team leads (and the owner/admin) can assign or reassign a task; employees cannot reassign their own tasks.",
+      "kind": "permission"
+    },
+    {
+      "text": "An employee cannot close their own task: work goes to In review and a team lead must approve it before it is Done.",
+      "kind": "permission"
+    },
+    {
+      "text": "Marking a task blocked or sending it back requires a note explaining why.",
+      "kind": "validation"
+    },
+    {
+      "text": "Leave end date cannot be before the start date; employees can only request leave for themselves.",
+      "kind": "validation"
+    },
+    {
+      "text": "Team leads see who is on approved leave when assigning work, and are warned if the assignee is away on the due date.",
+      "kind": "computation"
+    },
+    {
+      "text": "A task becomes overdue when its due date has passed and it is not Done or Cancelled.",
+      "kind": "automation"
+    },
+    {
+      "text": "An employee who leaves is marked Left, never deleted, and their history stays. They cannot be marked Left while they still have open tasks; a team lead must reassign those first. Left employees cannot sign in or be assigned new work.",
+      "kind": "validation"
+    }
+  ],
+  "screens": [
+    {
+      "key": "companyDashboard",
+      "title": "Company overview",
+      "roles": [
+        "admin"
+      ],
+      "purpose": "Every employee with open task count, hours assigned vs capacity, overdue and blocked work",
+      "kind": "dashboard"
+    },
+    {
+      "key": "teamBoard",
+      "title": "Team board",
+      "roles": [
+        "teamLead",
+        "admin"
+      ],
+      "purpose": "Tasks by status for the team, with assign and reassign",
+      "kind": "board"
+    },
+    {
+      "key": "employeeDirectory",
+      "title": "People",
+      "roles": [
+        "hr",
+        "admin",
+        "teamLead"
+      ],
+      "purpose": "List and detail of all employees",
+      "kind": "list"
+    },
+    {
+      "key": "myTasks",
+      "title": "My tasks",
+      "roles": [
+        "employee",
+        "teamLead"
+      ],
+      "purpose": "The person's own assigned tasks with moves",
+      "kind": "list"
+    },
+    {
+      "key": "allTasks",
+      "title": "All tasks",
+      "roles": [
+        "admin",
+        "teamLead"
+      ],
+      "purpose": "Searchable list of every task with filters by person, status and priority",
+      "kind": "list"
+    },
+    {
+      "key": "leaveRequests",
+      "title": "Leave",
+      "roles": [
+        "employee",
+        "hr",
+        "admin",
+        "teamLead"
+      ],
+      "purpose": "Employees request and track their leave; HR approves or rejects; leads see who is away",
+      "kind": "list"
+    }
+  ],
+  "notifications": [
+    {
+      "when": "A leave request is submitted",
+      "to": "HR"
+    },
+    {
+      "when": "A leave request is approved or rejected",
+      "to": "The requesting employee"
+    },
+    {
+      "when": "A task is marked blocked",
+      "to": "The team lead of the assignee"
+    },
+    {
+      "when": "A task goes overdue",
+      "to": "The team lead of the assignee and the assignee"
+    },
+    {
+      "when": "A task is assigned or reassigned",
+      "to": "The assignee"
+    },
+    {
+      "when": "A task is sent back from review",
+      "to": "The assignee"
+    },
+    {
+      "when": "A task is submitted for review",
+      "to": "The team lead of the assignee"
+    }
+  ],
+  "reports": [
+    {
+      "title": "Weekly workload per person",
+      "measures": "Open tasks, hours assigned vs weekly capacity, and overdue tasks per employee",
+      "roles": [
+        "admin",
+        "teamLead"
+      ]
+    },
+    {
+      "title": "Overdue and blocked work",
+      "measures": "Tasks past due date or blocked, by person and priority",
+      "roles": [
+        "admin",
+        "teamLead"
+      ]
+    },
+    {
+      "title": "Leave calendar",
+      "measures": "Approved leave by person and dates, days taken per employee",
+      "roles": [
+        "admin",
+        "hr",
+        "teamLead"
+      ]
+    }
+  ],
+  "design": {
+    "direction": "Studio designs an original look",
+    "palette": {
+      "canvas": "",
+      "ink": "",
+      "accent": ""
+    },
+    "typeface": {
+      "heading": "",
+      "body": ""
+    },
+    "density": "comfortable",
+    "corners": "rounded",
+    "darkMode": true,
+    "fromPerson": false
+  },
+  "demo": {
+    "personas": [
+      {
+        "name": "Ayesha",
+        "role": "admin",
+        "story": "Company owner who checks the overview each morning to see who is overloaded, overdue or blocked."
+      },
+      {
+        "name": "Daniel",
+        "role": "teamLead",
+        "story": "Leads the engineering team, assigns tasks, reviews submitted work and checks who is on leave before assigning."
+      },
+      {
+        "name": "Priya",
+        "role": "hr",
+        "story": "Manages employee details and has pending leave requests to approve or reject."
+      },
+      {
+        "name": "Sam",
+        "role": "employee",
+        "story": "Software engineer with a mix of tasks in progress, one blocked, one in review, and a leave request pending."
+      }
+    ],
+    "volume": "medium"
+  },
+  "openQuestions": []
+}

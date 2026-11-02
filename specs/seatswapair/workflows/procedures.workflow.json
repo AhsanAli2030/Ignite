@@ -1,0 +1,42 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "bookSeats",
+    "label": "Book seats",
+    "roles": "PASSENGER",
+    "input": {"flight": {"type": "ref", "entity": "Flight", "where": {"state": ["PUBLISHED"]}, "required": true, "label": "Flight"}, "passengerName": {"type": "string", "required": true, "max": 120, "label": "Passenger name"}, "passengerEmail": {"type": "string", "required": true, "max": 160, "label": "Email"}, "seatCount": {"type": "int", "required": true, "min": 1, "max": 9, "label": "Seats"}, "card": {
+      "type": "card",
+      "label": "Card"
+    }},
+    "steps": [
+      {"find": "Flight", "id": "$input.flight", "as": "f", "require": true},
+      {"assert": {"$f.state": "PUBLISHED"}, "message": "This flight is not open for booking."},
+      {"assert": {"$f.departureAt": {"gt": "$now"}}, "message": "This flight has already departed."},
+      {"assert": {"$f.seatsRemaining": {"gte": "$input.seatCount"}}, "message": "Not enough seats remaining."},
+      {"find": "AirlineProfile", "id": "$f.airline", "as": "al"},
+      {"find": "Passenger", "where": {"user": "$actor.id"}, "as": "pax", "require": true, "message": "Passenger profile not found."},
+      {"charge": {
+        "amount": {"mul": ["$input.seatCount", "$f.pricePerSeat"]},
+        "card": "$input.card",
+        "onSuccess": [
+          {"adjust": "Flight", "id": "$f.id", "field": "seatsRemaining", "by": {"neg": "$input.seatCount"}, "min": 0, "message": "Not enough seats remaining."},
+          {
+            "create": "Booking",
+            "data": {"flight": "$f.id", "user": "$actor.id", "passenger": "$pax.id", "passengerName": "$input.passengerName", "passengerEmail": "$input.passengerEmail", "seatCount": "$input.seatCount", "totalPaid": {"mul": ["$input.seatCount", "$f.pricePerSeat"]}, "bookedAt": "$now"},
+            "as": "b"
+          },
+          {"create": "Payment", "data": {
+            "booking": "$b.id",
+            "kind": "CHARGE",
+            "outcome": "SUCCEEDED",
+            "amount": {"mul": ["$input.seatCount", "$f.pricePerSeat"]},
+            "method": "CARD"
+          }},
+          {"notify": {"to": "$actor.id", "title": "Booking {$b.reference} confirmed"}},
+          {"notify": {"to": "$al.user", "title": "{$input.seatCount} seat(s) booked on {$f.flightNumber}"}}
+        ],
+        "onFailure": []
+      }}
+    ],
+    "ui": {"successToast": "Booking confirmed."}
+  }
+]}

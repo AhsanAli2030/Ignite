@@ -60,7 +60,28 @@ export const keys = {
   settings: ['studio', 'settings'] as const,
   containers: ['studio', 'containers'] as const,
   usage: (slug: string) => ['studio', 'usage', slug] as const,
+  qa: (id: string) => ['studio', 'qa', id] as const,
 };
+
+/** The check of every page as every role that runs after a build is ready: what a person would trip over. */
+export type JobQa = {
+  status: 'none' | 'running' | 'done' | 'failed';
+  visits?: number;
+  seconds?: number;
+  issues?: { level: 'error' | 'warn'; who: string; page: string; what: string }[];
+  error?: string;
+};
+/** `endedAt`: when the build ended — a check not started yet a moment after is still coming. */
+export const useJobQa = (id: string, enabled: boolean, endedAt: string | null) =>
+  useQuery({
+    queryKey: keys.qa(id),
+    queryFn: () => call<JobQa>(`/jobs/${id}/qa`),
+    enabled,
+    refetchInterval: (q) => {
+      const coming = !!endedAt && Date.now() - Date.parse(endedAt) < 90_000 && (!q.state.data || q.state.data.status === 'none');
+      return q.state.data?.status === 'running' || coming ? 3000 : false;
+    },
+  });
 
 export const useProjects = () => useQuery({ queryKey: keys.projects, queryFn: () => call<Project[]>('/projects'), refetchInterval: 5000 });
 /** A project with a job running: its spend moves every few seconds (the header's Usage figure follows it). */

@@ -1,0 +1,1765 @@
+{
+  "version": 2,
+  "app": {"name": "tajweedtutor", "title": "Tajweed Tutor", "description": "A website that helps Quran teachers and students practise and track tajweed (recitation rules)", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5140, "apiPort": 5141}},
+  "backend": {
+    "roles": [
+      {"name": "STUDENT", "label": "Student", "staff": false, "description": "Practises assigned lessons, submits recitation recordings, reads teacher feedback"},
+      {"name": "TEACHER", "label": "Teacher", "staff": true, "description": "Reviews recordings, gives feedback and marks them for redo or approved"}
+    ],
+    "entities": [
+      {
+        "model": "Lesson",
+        "label": ["title"],
+        "fields": {
+          "slug": "string!unique",
+          "title": "string",
+          "rule": {"values": ["IDGHAM", "IKHFA", "IQLAB", "IZHAR", "QALQALAH", "MADD", "GHUNNAH", "MAKHRAJ", "OTHER"]},
+          "level": {"values": ["BEGINNER", "INTERMEDIATE", "ADVANCED"]},
+          "explanation": "text",
+          "exampleVerse": "string?",
+          "referenceAudio": "string?",
+          "published": "boolean=false"
+        },
+        "api": {"list": "ADMIN|TEACHER|STUDENT", "detail": "ADMIN|TEACHER|STUDENT", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["title", "rule", "level", "published"], "form": ["title", "slug", "rule", "level", "explanation", "exampleVerse", "referenceAudio", "published"], "search": [
+          "title",
+          "exampleVerse"
+        ]}
+      },
+      {
+        "model": "Person",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "SetNull", "optional": true, "unique": true}, "fullName": "string", "email": "string!unique", "kind": {"values": ["STUDENT", "TEACHER", "ADMIN"]}, "level": {"values": ["BEGINNER", "INTERMEDIATE", "ADVANCED"], "optional": true}, "assignedTeacher": {
+          "relation": "Person",
+          "onDelete": "SetNull",
+          "optional": true,
+          "inverse": "students"
+        }},
+        "api": {"list": "ADMIN|TEACHER", "detail": "ADMIN|TEACHER|STUDENT", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["fullName", "email", "kind", "level", "assignedTeacher"], "form": ["fullName", "email", "kind", "level", "assignedTeacher"], "search": ["fullName", "email"]}
+      },
+      {
+        "model": "Submission",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "lesson": {"relation": "Lesson", "onDelete": "Restrict", "inverse": "submissions"},
+          "student": {"relation": "Person", "onDelete": "Restrict", "inverse": "submissions"},
+          "teacher": {"relation": "Person", "onDelete": "SetNull", "optional": true, "inverse": "reviews"},
+          "recordingUrl": "string",
+          "studentNote": "text?",
+          "submittedAt": "datetime=now",
+          "feedback": "text?",
+          "reviewStartedAt": "datetime?",
+          "reviewedAt": "datetime?",
+          "withdrawnAt": "datetime?",
+          "attemptNumber": "int=1",
+          "previousAttempt": {"relation": "Submission", "onDelete": "SetNull", "optional": true, "inverse": "retries"},
+          "overdueFlaggedAt": "datetime?"
+        },
+        "system": ["reference", "teacher", "submittedAt", "reviewStartedAt", "reviewedAt", "withdrawnAt", "attemptNumber", "overdueFlaggedAt"],
+        "numbering": {"field": "reference", "prefix": "SUB-", "pad": 5, "start": 1},
+        "api": {"list": "STUDENT|TEACHER|ADMIN", "detail": "STUDENT|TEACHER|ADMIN", "create": "STUDENT|ADMIN", "update": "ADMIN"},
+        "detail": {"include": {"retries": ["reference", "attemptNumber", "state", "submittedAt"]}},
+        "invariants": [{"test": {"$row.attemptNumber": {"gte": 1}}, "message": "Attempt number must be at least 1"}],
+        "ui": {"list": ["reference", "lesson", "student", "attemptNumber", "submittedAt", "state"], "form": ["lesson", "student", "recordingUrl", "studentNote", "previousAttempt"], "search": ["reference", "studentNote"], "dateField": "submittedAt"}
+      },
+      {
+        "model": "Reassignment",
+        "audit": true,
+        "label": ["student", "createdAt"],
+        "fields": {
+          "student": {"relation": "Person", "onDelete": "Cascade", "inverse": "reassignments"},
+          "fromTeacher": {"relation": "Person", "onDelete": "SetNull", "optional": true, "inverse": "reassignedFrom"},
+          "toTeacher": {"relation": "Person", "onDelete": "Restrict", "inverse": "reassignedTo"},
+          "reason": "text?"
+        },
+        "api": {"list": "ADMIN", "detail": "ADMIN", "create": "ADMIN"},
+        "ui": {"list": ["student", "fromTeacher", "toTeacher", "reason", "createdAt"], "form": ["student", "toTeacher", "reason"], "search": ["reason"]}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "modern-minimal", "font": "hanken-grotesk", "mode": "system", "radius": "lg"},
+    "brand": {"name": "Tajweed Tutor", "tagline": "Recite, review, refine", "logoIcon": "AudioLines"},
+    "design": {
+      "colors": {"background": "#FAF7F2", "foreground": "#1C1A17", "primary": "#0D5C73", "primaryForeground": "#FFFFFF", "card": "#FFFFFF", "muted": "#F1ECE3", "mutedForeground": "#655E54", "accent": "#0D5C73", "border": "#E4DDD1", "dark": {
+        "background": "#161412",
+        "foreground": "#F2EEE7",
+        "primary": "#62BAD2",
+        "primaryForeground": "#0A1A20",
+        "card": "#1F1C19",
+        "muted": "#2A2622",
+        "mutedForeground": "#A89F92",
+        "accent": "#62BAD2",
+        "border": "#36312B"
+      }},
+      "typography": {"heading": "schibsted-grotesk", "body": "hanken-grotesk", "headingWeight": 600, "headingCase": "normal", "headingTracking": "tight", "labels": "normal", "scale": "standard"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "soft"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "light"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"eyebrow": "font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-accent", "panel": "rounded-xl border border-border bg-card p-6 shadow-sm", "panelMuted": "rounded-xl bg-muted p-6", "section": "flex flex-col gap-6", "stack": "flex flex-col gap-3", "grid2": "grid gap-6 md:grid-cols-2", "grid3": "grid gap-5 sm:grid-cols-2 lg:grid-cols-3", "kpiRow": "grid gap-4 sm:grid-cols-2 lg:grid-cols-4", "kpi": "rounded-xl border border-border bg-card p-5 flex flex-col gap-1", "kpiValue": "text-3xl font-semibold tabular-nums tracking-tight", "kpiLabel": "font-mono text-[11px] uppercase tracking-wider text-muted-foreground", "mono": "font-mono text-xs tabular-nums text-muted-foreground", "badge": "inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 font-mono text-[11px] uppercase tracking-wider text-foreground", "ruleTag": "inline-flex items-center rounded-md bg-accent/10 px-2 py-0.5 text-xs font-medium text-accent", "verse": "rounded-xl border border-border bg-muted/50 p-6 text-center text-2xl leading-loose", "feedback": "rounded-xl border-l-4 border-accent bg-accent/5 p-5", "hero": "rounded-2xl bg-card border border-border p-8 sm:p-10 flex flex-col gap-4", "overdue": "inline-flex items-center gap-1 rounded-md bg-amber-100 px-2 py-0.5 font-mono text-[11px] uppercase text-amber-900 dark:bg-amber-400/15 dark:text-amber-300", "authBg": "tt-pattern min-h-screen flex items-center justify-center p-4", "authCard": "w-full max-w-md rounded-2xl border border-border bg-card p-8 shadow-lg"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "eyebrow": "@eyebrow",
+          "title": "text-2xl sm:text-3xl",
+          "lead": "text-muted-foreground max-w-2xl"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "text-sm font-medium",
+          "control": "rounded-lg bg-card",
+          "hint": "text-xs text-muted-foreground"
+        }},
+        "card": {"variant": "stacked", "parts": {
+          "root": "rounded-xl border border-border bg-card transition-shadow hover:shadow-md",
+          "title": "font-semibold",
+          "meta": "font-mono text-xs text-muted-foreground"
+        }},
+        "facts": {"variant": "tiles", "parts": {
+          "item": "rounded-xl border border-border bg-card p-4",
+          "label": "font-mono text-[11px] uppercase tracking-wider text-muted-foreground",
+          "value": "text-2xl font-semibold tabular-nums"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "font-mono text-[11px] uppercase tracking-wider"}},
+        "emptyState": {"variant": "dashed", "parts": {
+          "root": "rounded-xl border-border bg-card/60",
+          "icon": "text-accent",
+          "title": "font-semibold"
+        }},
+        "dataTable": {"variant": "lined", "parts": {
+          "root": "rounded-xl border border-border bg-card overflow-hidden",
+          "head": "bg-muted/60 text-xs font-mono uppercase tracking-wider text-muted-foreground",
+          "row": "hover:bg-muted/40 transition-colors",
+          "cell": "py-3"
+        }},
+        "tabs": {"variant": "segmented", "parts": {"list": "rounded-lg bg-muted p-1", "count": "font-mono text-[11px]"}},
+        "steps": {"variant": "vertical", "parts": {"marker": "font-mono"}},
+        "chart": {"variant": "column", "parts": {
+          "root": "rounded-xl border border-border bg-card p-5",
+          "total": "font-mono tabular-nums"
+        }}
+      },
+      "page": {"wide": "mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8 py-8", "narrow": "mx-auto w-full max-w-3xl px-4 sm:px-6 py-8"},
+      "customCss": [".tt-pattern{background-color:var(--ds-background,#FAF7F2);background-image:radial-gradient(circle at 1px 1px, color-mix(in oklab, var(--ds-accent) 18%, transparent) 1px, transparent 0),radial-gradient(ellipse at top, color-mix(in oklab, var(--ds-accent) 10%, transparent), transparent 60%);background-size:22px 22px,100% 100%;}"]
+    },
+    "auth": {"signInPage": "login", "registerPage": "register", "landing": {"STUDENT": "student-home", "TEACHER": "review-queue", "ADMIN": "admin-home", "*": "home"}, "demoAccounts": [
+      {"label": "Sara Rossi · Admin", "email": "sararossi@tajweedtutor.dev", "password": "demo1234"},
+      {"label": "Amina Baker · Student", "email": "aminabaker@tajweedtutor.dev", "password": "demo1234"},
+      {"label": "Yusuf Reyes · Teacher", "email": "yusufreyes@tajweedtutor.dev", "password": "demo1234"}
+    ]},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "class": "flex min-h-svh flex-col",
+        "main": "flex-1",
+        "header": [
+          {
+            "el": "siteHeader",
+            "links": [{"label": "How it works", "to": "about", "icon": "Route"}],
+            "actions": [
+              {"label": "Sign in", "to": {"page": "login", "next": true}, "when": "signedOut"},
+              {"label": "Start practising", "to": "register", "variant": "primary", "when": "signedOut"},
+              {"label": "My practice", "to": "student-home", "variant": "primary", "roles": "STUDENT"},
+              {"label": "Review queue", "to": "review-queue", "variant": "primary", "roles": "TEACHER"},
+              {"label": "Admin overview", "to": "admin-home", "variant": "primary", "roles": "ADMIN"}
+            ],
+            "account": "menu",
+            "theme": "bar"
+          }
+        ],
+        "footer": [
+          {
+            "el": "siteFooter",
+            "about": "Recite, review, refine. Tajweed practice with a real teacher listening to every recording.",
+            "columns": [
+              {"title": "Learn", "lines": [
+                {"label": "How it works", "to": "about"},
+                {"label": "Create an account", "to": "register", "when": "signedOut"},
+                {"label": "Sign in", "to": "login", "when": "signedOut"},
+                {"label": "My practice", "to": "student-home", "roles": "STUDENT"}
+              ]},
+              {"title": "Teaching", "lines": [
+                {"label": "Review queue", "to": "review-queue", "roles": "TEACHER"},
+                {"label": "Admin overview", "to": "admin-home", "roles": "ADMIN"},
+                {"label": "Write to the academy", "href": "mailto:hello@tajweedtutor.dev"}
+              ]}
+            ],
+            "note": "Lessons, recordings and feedback in one place.",
+            "theme": true
+          }
+        ]
+      }},
+      "student": {"layout": "storefront", "access": "STUDENT", "basePath": "/learn", "home": "student-home", "menu": "student", "chrome": {
+        "class": "flex min-h-svh flex-col",
+        "main": "flex-1",
+        "header": [
+          {
+            "el": "siteHeader",
+            "label": "Practice",
+            "home": "student-home",
+            "links": [
+              {"label": "My practice", "to": "student-home", "icon": "LayoutDashboard", "exact": true},
+              {"label": "Lessons", "to": "lessons", "icon": "BookOpen"},
+              {"label": "My recordings", "to": "my-submissions", "icon": "Mic"}
+            ],
+            "drawerLinks": [
+              {"label": "My practice", "to": "student-home", "icon": "LayoutDashboard", "exact": true},
+              {"label": "Lessons", "to": "lessons", "icon": "BookOpen"},
+              {"label": "My recordings", "to": "my-submissions", "icon": "Mic"},
+              {"label": "Notifications", "to": "student-inbox", "icon": "Bell"},
+              {"label": "Profile", "to": "student-profile", "icon": "UserRound"}
+            ],
+            "account": "menu",
+            "bell": true,
+            "theme": "menu"
+          }
+        ],
+        "footer": [
+          {"el": "siteFooter", "variant": "minimal", "about": "Recite, review, refine — one lesson at a time.", "columns": [
+            {"title": "Practice", "lines": [
+              {"label": "Lessons", "to": "lessons"},
+              {"label": "My recordings", "to": "my-submissions"},
+              {"label": "How it works", "to": "about"}
+            ]}
+          ]}
+        ]
+      }},
+      "teacher": {"layout": "console", "access": "TEACHER", "basePath": "/teach", "home": "review-queue", "menu": "teacher", "chrome": {
+        "class": "flex min-h-svh flex-col bg-muted/30",
+        "main": "flex-1",
+        "header": [
+          {"el": "siteHeader", "label": "Teaching", "home": "review-queue", "actions": [{"label": "View the site", "to": "home"}], "tabs": "teacher", "account": "menu", "theme": "bar", "bell": true, "notes": [{"label": "Reviews are due within 2 days of submission"}]}
+        ],
+        "footer": [
+          {
+            "el": "siteFooter",
+            "variant": "minimal",
+            "about": "Recite, review, refine — the teacher's desk.",
+            "columns": [
+              {"title": "Reviews", "lines": [
+                {"label": "Review queue", "to": "review-queue"},
+                {"label": "All recordings", "to": "teacher-submissions"},
+                {"label": "Weekly summary", "to": "teacher-report"}
+              ]},
+              {"title": "Teaching", "lines": [
+                {"label": "My students", "to": "teacher-students"},
+                {"label": "Lesson library", "to": "teacher-lessons"}
+              ]}
+            ],
+            "theme": true
+          }
+        ]
+      }},
+      "admin": {"layout": "console", "access": "ADMIN", "basePath": "/admin", "home": "admin-home", "menu": "admin", "chrome": {
+        "class": "flex min-h-svh flex-col bg-muted/30",
+        "main": "flex-1",
+        "header": [
+          {"el": "siteHeader", "label": "Admin", "home": "admin-home", "actions": [{"label": "Reassign a student", "to": "reassign-new", "icon": "ArrowLeftRight", "variant": "outline"}], "tabs": "admin", "account": "menu", "theme": "bar", "bell": true, "parts": {
+            "bar": "h-16 gap-4",
+            "tabList": "gap-1 pb-3"
+          }}
+        ],
+        "footer": [{"el": "siteFooter", "variant": "minimal", "note": "Tajweed Tutor · academy administration"}]
+      }}
+    },
+    "navbar": {"links": [{"label": "How it works", "page": "about"}], "notifications": {"roles": "STUDENT|TEACHER|ADMIN", "page": "student-inbox"}, "account": {
+      "signedOut": [
+        {"label": "Sign in", "page": "login", "icon": "LogIn"},
+        {"label": "Create account", "page": "register", "icon": "UserPlus"}
+      ],
+      "byRole": {
+        "STUDENT": [
+          {"label": "My practice", "page": "student-home", "icon": "LayoutDashboard"},
+          {"label": "Lessons", "page": "lessons", "icon": "BookOpen"},
+          {"label": "My recordings", "page": "my-submissions", "icon": "Mic"},
+          {"label": "Profile", "page": "student-profile", "icon": "UserRound"}
+        ],
+        "TEACHER": [
+          {"label": "Review queue", "page": "review-queue", "icon": "ListChecks"},
+          {"label": "My students", "page": "teacher-students", "icon": "Users"},
+          {"label": "Weekly summary", "page": "teacher-report", "icon": "ChartBar"}
+        ],
+        "ADMIN": [
+          {"label": "Admin overview", "page": "admin-home", "icon": "LayoutDashboard"},
+          {"label": "People", "page": "people", "icon": "Users"},
+          {"label": "Manage lessons", "page": "manage-lessons", "icon": "BookOpen"}
+        ]
+      }
+    }},
+    "footer": {"note": "© Tajweed Tutor", "about": "Practise tajweed with guidance from your teacher.", "columns": [
+      {"title": "Academy", "links": [
+        {"label": "How it works", "page": "about"},
+        {"label": "Sign in", "page": "login"},
+        {"label": "Create account", "page": "register"}
+      ]}
+    ]},
+    "menus": {
+      "student": [
+        {"label": "Practice", "items": [
+          {"label": "My practice", "page": "student-home", "icon": "LayoutDashboard"},
+          {"label": "Lessons", "page": "lessons", "icon": "BookOpen"},
+          {"label": "My recordings", "page": "my-submissions", "icon": "Mic", "badge": {"entity": "Submission", "states": ["TRY_AGAIN"]}},
+          {"label": "Notifications", "page": "student-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "Profile", "page": "student-profile", "icon": "UserRound"}
+        ]}
+      ],
+      "teacher": [
+        {"label": "Reviews", "items": [
+          {"label": "Review queue", "page": "review-queue", "icon": "ListChecks", "badge": {"entity": "Submission", "states": ["SUBMITTED"]}},
+          {"label": "All recordings", "page": "teacher-submissions", "icon": "Mic"},
+          {"label": "Weekly summary", "page": "teacher-report", "icon": "ChartBar"}
+        ]},
+        {"label": "Teaching", "items": [
+          {"label": "My students", "page": "teacher-students", "icon": "Users"},
+          {"label": "Lesson library", "page": "teacher-lessons", "icon": "BookOpen"},
+          {"label": "Notifications", "page": "teacher-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "admin": [
+        {"label": "Overview", "items": [
+          {"label": "Admin overview", "page": "admin-home", "icon": "LayoutDashboard"},
+          {"label": "Review performance", "page": "admin-reports", "icon": "ChartBar"},
+          {"label": "Notifications", "page": "admin-inbox", "icon": "Bell", "badge": "unread"}
+        ]},
+        {"label": "Academy", "items": [
+          {"label": "People", "page": "people", "icon": "Users"},
+          {"label": "Reassignments", "page": "reassignments", "icon": "ArrowLeftRight"},
+          {"label": "Submissions", "page": "admin-submissions", "icon": "Mic", "badge": {"entity": "Submission", "states": ["SUBMITTED", "IN_REVIEW"]}}
+        ]},
+        {"label": "Library", "items": [
+          {"label": "Manage lessons", "page": "manage-lessons", "icon": "BookOpen"},
+          {"label": "Settings", "page": "admin-settings", "icon": "Settings"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Lesson": {"name": "Lesson", "plural": "Lessons", "icon": "BookOpen"}, "Person": {"name": "Person", "plural": "People", "icon": "UserRound"}, "Submission": {"name": "Recording", "plural": "Recordings", "icon": "Mic"}, "Reassignment": {"name": "Reassignment", "plural": "Reassignments", "icon": "ArrowLeftRight"}},
+      "states": {"submissionFlow": {
+        "SUBMITTED": {"text": "Submitted", "tone": "info", "customerText": "Waiting for your teacher", "icon": "Send"},
+        "IN_REVIEW": {"text": "In review", "tone": "warning", "customerText": "Being reviewed", "icon": "Hourglass"},
+        "TRY_AGAIN": {"text": "Try again", "tone": "danger", "customerText": "Try again", "icon": "RotateCcw"},
+        "APPROVED": {"text": "Approved", "tone": "success", "customerText": "Approved", "icon": "BadgeCheck"},
+        "WITHDRAWN": {"text": "Withdrawn", "tone": "muted", "customerText": "Withdrawn", "icon": "Undo2"}
+      }},
+      "enums": {
+        "Lesson.rule": {"IDGHAM": {"text": "Idgham"}, "IKHFA": {"text": "Ikhfa"}, "IQLAB": {"text": "Iqlab"}, "IZHAR": {"text": "Izhar"}, "QALQALAH": {"text": "Qalqalah"}, "MADD": {"text": "Madd"}, "GHUNNAH": {"text": "Ghunnah"}, "MAKHRAJ": {"text": "Makhraj"}, "OTHER": {"text": "Other"}},
+        "Lesson.level": {"BEGINNER": {"text": "Beginner", "tone": "success"}, "INTERMEDIATE": {"text": "Intermediate", "tone": "info"}, "ADVANCED": {"text": "Advanced", "tone": "primary"}},
+        "Person.level": {"BEGINNER": {"text": "Beginner", "tone": "success"}, "INTERMEDIATE": {"text": "Intermediate", "tone": "info"}, "ADVANCED": {"text": "Advanced", "tone": "primary"}},
+        "Person.kind": {"STUDENT": {"text": "Student"}, "TEACHER": {"text": "Teacher"}, "ADMIN": {"text": "Admin"}}
+      },
+      "fields": {"Submission.recordingUrl": "Recording", "Lesson.referenceAudio": "Reference audio URL", "Person.assignedTeacher": "Assigned teacher", "Submission.previousAttempt": "Previous attempt"}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Tajweed Tutor", "layout": "wide", "view": [
+        {"el": "section", "class": "grid items-center gap-10 py-6 lg:grid-cols-2", "children": [
+          {"el": "div", "class": "@stack gap-5", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Online tajweed academy"},
+            {"el": "h1", "class": "ds-display text-4xl sm:text-5xl leading-tight", "text": "Recite with confidence. A teacher hears every recording."},
+            {"el": "p", "class": "text-lg text-muted-foreground", "text": "Study one tajweed rule at a time, record yourself reciting the example, and get written feedback from your own teacher — approved, or a clear note on what to try again."},
+            {"el": "div", "class": "flex flex-wrap gap-3 pt-2", "when": "signedOut", "children": [
+              {"el": "a", "to": "register", "class": "inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-3 text-sm font-medium text-primary-foreground", "children": [{"el": "icon", "icon": "Mic"}, "Start practising"]},
+              {"el": "a", "to": {"page": "login", "next": true}, "class": "inline-flex items-center gap-2 rounded-lg border border-border px-5 py-3 text-sm font-medium", "children": ["Sign in"]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-3 pt-2", "when": "signedIn", "children": [
+              {"el": "a", "to": "student-home", "roles": "STUDENT", "class": "inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-3 text-sm font-medium text-primary-foreground", "children": [{"el": "icon", "icon": "LayoutDashboard"}, "Go to my practice"]},
+              {"el": "a", "to": "review-queue", "roles": "TEACHER", "class": "inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-3 text-sm font-medium text-primary-foreground", "children": [{"el": "icon", "icon": "ListChecks"}, "Open the review queue"]},
+              {"el": "a", "to": "admin-home", "roles": "ADMIN", "class": "inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-3 text-sm font-medium text-primary-foreground", "children": [{"el": "icon", "icon": "LayoutDashboard"}, "Admin overview"]}
+            ]}
+          ]},
+          {"el": "figure", "class": "overflow-hidden rounded-2xl border border-border", "children": [
+            {"el": "img", "src": "unsplash:1609599006353-e629aaabfeae", "alt": "An open Quran resting on a wooden stand", "eager": true, "width": 640, "class": "aspect-[4/3] w-full object-cover"}
+          ]}
+        ]},
+        {"el": "section", "class": "@section py-12", "children": [
+          {"el": "div", "class": "@stack max-w-2xl", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "What you get"},
+            {"el": "h2", "class": "ds-display text-3xl", "text": "Structured practice instead of voice notes in a chat"}
+          ]},
+          {"el": "div", "class": "@grid3", "children": [
+            {"el": "div", "class": "@panel @stack", "children": [
+              {"el": "icon", "icon": "BookOpen", "class": "size-6 text-accent"},
+              {"el": "h3", "class": "text-lg font-semibold", "text": "A lesson library by rule"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Idgham, Ikhfa, Iqlab, Izhar, Qalqalah, Madd and more — each with an explanation, an example verse and a reference recitation."}
+            ]},
+            {"el": "div", "class": "@panel @stack", "children": [
+              {"el": "icon", "icon": "UserRoundCheck", "class": "size-6 text-accent"},
+              {"el": "h3", "class": "text-lg font-semibold", "text": "Your own teacher"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Every student is assigned a teacher. Your recordings go straight to them — no shared queue, no waiting for whoever is free."}
+            ]},
+            {"el": "div", "class": "@panel @stack", "children": [
+              {"el": "icon", "icon": "History", "class": "size-6 text-accent"},
+              {"el": "h3", "class": "text-lg font-semibold", "text": "Every attempt kept"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Retries never overwrite earlier ones, so you and your teacher can hear how far you have come on each rule."}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@section py-12", "children": [
+          {"el": "div", "class": "@stack max-w-2xl", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "How a review works"},
+            {"el": "h2", "class": "ds-display text-3xl", "text": "Four steps, from first recitation to approved"}
+          ]},
+          {"el": "ol", "class": "grid gap-4 sm:grid-cols-2 lg:grid-cols-4", "children": [
+            {"el": "li", "class": "@panelMuted @stack", "children": [
+              {"el": "span", "class": "@mono", "text": "01"},
+              {"el": "strong", "text": "Pick a lesson"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Any published lesson, in any order. Levels are a guide, not a lock."}
+            ]},
+            {"el": "li", "class": "@panelMuted @stack", "children": [
+              {"el": "span", "class": "@mono", "text": "02"},
+              {"el": "strong", "text": "Record and submit"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Listen to the reference, record your recitation and send the link with a note."}
+            ]},
+            {"el": "li", "class": "@panelMuted @stack", "children": [
+              {"el": "span", "class": "@mono", "text": "03"},
+              {"el": "strong", "text": "Your teacher listens"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "They start the review and write feedback on what they heard."}
+            ]},
+            {"el": "li", "class": "@panelMuted @stack", "children": [
+              {"el": "span", "class": "@mono", "text": "04"},
+              {"el": "strong", "text": "Approved, or try again"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "An approval closes the lesson. A retry comes with a note on exactly what to fix."}
+            ]}
+          ]},
+          {"el": "a", "to": "about", "class": "inline-flex items-center gap-2 text-sm font-medium text-primary", "children": [
+            "Read the full rules on retries and withdrawing",
+            {"el": "icon", "icon": "ArrowRight"}
+          ]}
+        ]},
+        {"el": "section", "class": "py-12", "children": [
+          {"el": "div", "class": "@hero md:flex-row md:items-center md:justify-between", "children": [
+            {"el": "div", "class": "@stack max-w-xl", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "For teachers"},
+              {"el": "h2", "class": "ds-display text-2xl", "text": "Review twenty recordings a week without losing track"},
+              {"el": "p", "class": "text-muted-foreground", "text": "Your queue shows your students' recordings oldest first, flags anything close to two days old, and sends you a weekly summary of who is stuck."}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-3", "when": "signedOut", "children": [
+              {"el": "a", "to": "register", "class": "inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-3 text-sm font-medium text-primary-foreground", "children": ["Create a student account"]},
+              {"el": "a", "to": {"page": "login", "next": true}, "class": "inline-flex items-center gap-2 rounded-lg border border-border px-5 py-3 text-sm font-medium", "children": ["Teacher sign in"]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "about", "surface": "site", "path": "/how-it-works", "title": "How it works", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "The practice loop", "title": "How Tajweed Tutor *works*", "lead": "Pick a lesson, record your recitation, and your teacher reviews it. Here is everything that happens along the way."},
+        {"el": "img", "src": "unsplash:1584286595398-a59f21d313f5", "alt": "A student reading the Quran by a window", "width": 768, "class": "my-8 aspect-[16/7] w-full rounded-2xl object-cover"},
+        {"el": "section", "class": "@section", "children": [
+          {"el": "div", "class": "@panel @stack", "children": [
+            {"el": "div", "class": "flex items-center gap-3", "children": [
+              {"el": "icon", "icon": "BookOpen", "class": "size-5 text-accent"},
+              {"el": "h2", "class": "text-xl font-semibold", "text": "1. Pick a lesson"}
+            ]},
+            {"el": "p", "class": "text-muted-foreground", "text": "The library holds one lesson per tajweed rule, marked Beginner, Intermediate or Advanced. You can open and practise any published lesson in any order — the level is a guide, not a lock. Each lesson has an explanation, an example verse and a reference recitation to listen to first."}
+          ]},
+          {"el": "div", "class": "@panel @stack", "children": [
+            {"el": "div", "class": "flex items-center gap-3", "children": [
+              {"el": "icon", "icon": "Mic", "class": "size-5 text-accent"},
+              {"el": "h2", "class": "text-xl font-semibold", "text": "2. Record and submit"}
+            ]},
+            {"el": "p", "class": "text-muted-foreground", "text": "Record yourself reciting the example, upload it wherever you keep audio, and submit the link with an optional note for your teacher. It goes straight to your assigned teacher."},
+            {"el": "p", "class": "@feedback text-sm", "text": "You need an assigned teacher before you can submit. When you create an account, an admin assigns one to you — usually within a day."}
+          ]},
+          {"el": "div", "class": "@panel @stack", "children": [
+            {"el": "div", "class": "flex items-center gap-3", "children": [
+              {"el": "icon", "icon": "Headphones", "class": "size-5 text-accent"},
+              {"el": "h2", "class": "text-xl font-semibold", "text": "3. Your teacher reviews it"}
+            ]},
+            {"el": "p", "class": "text-muted-foreground", "text": "Your teacher starts the review, listens, and writes feedback. Every decision comes with a written note — whether it is an approval or a request to try again."},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "If a recording waits more than two days, the academy admin is alerted and can move you to another teacher. Your pending recordings move with you."}
+          ]},
+          {"el": "div", "class": "@panel @stack", "children": [
+            {"el": "div", "class": "flex items-center gap-3", "children": [
+              {"el": "icon", "icon": "BadgeCheck", "class": "size-5 text-accent"},
+              {"el": "h2", "class": "text-xl font-semibold", "text": "4. Approved, or try again"}
+            ]},
+            {"el": "p", "class": "text-muted-foreground", "text": "Approved means the lesson is done — no more attempts are needed. Try again means your teacher has told you what to work on; read the note, practise, and record a new attempt."}
+          ]}
+        ]},
+        {"el": "section", "class": "@section mt-12", "children": [
+          {"el": "h2", "class": "ds-display text-2xl", "text": "The rules on retries and withdrawing"},
+          {"el": "accordion", "type": "multiple", "variant": "separated", "items": [
+            {"title": "When can I record a new attempt?", "icon": "RotateCcw", "children": [
+              {"el": "p", "class": "text-muted-foreground", "text": "Only when your latest attempt on that lesson is marked Try again or Withdrawn. While one is waiting or being reviewed, wait for your teacher's answer first."}
+            ]},
+            {"title": "What happens to my earlier attempts?", "icon": "History", "children": [
+              {"el": "p", "class": "text-muted-foreground", "text": "Nothing — they are kept. Each retry is a new recording with the next attempt number, linked to the one before it. Earlier recordings and their feedback are never overwritten or deleted."}
+            ]},
+            {"title": "Can I take a recording back?", "icon": "Undo2", "children": [
+              {"el": "p", "class": "text-muted-foreground", "text": "Yes, while it is still Submitted — before your teacher starts the review. A withdrawn recording does not count as a reviewed attempt, and you can submit a fresh one straight away."}
+            ]},
+            {"title": "Who can hear my recordings?", "icon": "Lock", "children": [
+              {"el": "p", "class": "text-muted-foreground", "text": "Only you, your assigned teacher and the academy admins. Teachers see recordings from their own students only."}
+            ]},
+            {"title": "Will I be told when there is feedback?", "icon": "Bell", "children": [
+              {"el": "p", "class": "text-muted-foreground", "text": "Yes. You get a notification when your teacher approves a recording or asks you to try again, and when you are moved to a different teacher."}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "@hero mt-12 items-start", "when": "signedOut", "children": [
+          {"el": "h2", "class": "ds-display text-2xl", "text": "Ready for your first recitation?"},
+          {"el": "p", "class": "text-muted-foreground", "text": "Create a free student account. Once a teacher is assigned, you can submit your first recording."},
+          {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+            {"el": "a", "to": "register", "class": "inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-3 text-sm font-medium text-primary-foreground", "children": ["Create an account"]},
+            {"el": "a", "to": {"page": "login", "next": true}, "class": "inline-flex items-center gap-2 rounded-lg border border-border px-5 py-3 text-sm font-medium", "children": ["Sign in"]}
+          ]}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "@authBg", "children": [
+          {"el": "div", "class": "@authCard @stack gap-6", "children": [
+            {"el": "a", "to": "home", "class": "inline-flex items-center gap-2 text-sm font-semibold", "children": [
+              {"el": "icon", "icon": "AudioLines", "class": "size-5 text-accent"},
+              "Tajweed Tutor"
+            ]},
+            {"el": "div", "class": "@stack gap-1", "children": [
+              {"el": "h1", "class": "ds-display text-2xl", "text": "Welcome back"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Sign in to practise your lessons, hear your teacher's feedback or review your students' recordings."}
+            ]},
+            {"el": "form", "action": {"auth": "signIn"}, "class": "@stack gap-4", "children": [
+              {"el": "field", "name": "email", "label": "Email", "autoComplete": "email"},
+              {"el": "field", "name": "password", "label": "Password", "autoComplete": "current-password"},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "text": "Sign in", "pendingText": "Signing in…", "class": "w-full rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground"}
+            ]},
+            {"el": "div", "class": "@stack border-t border-border pt-5", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Try a demo account"},
+              {"el": "each", "source": "$auth.demoAccounts", "as": "d", "tag": "div", "class": "grid gap-2", "children": [
+                {"el": "button", "action": {"signInAs": "$d"}, "class": "flex w-full items-center gap-3 rounded-lg border border-border px-4 py-3 text-left hover:border-accent hover:bg-muted", "children": [
+                  {"el": "span", "class": "flex flex-col", "children": [
+                    {"el": "strong", "class": "text-sm", "text": "{$d.label}"},
+                    {"el": "small", "class": "text-xs text-muted-foreground", "text": "{$d.description}"}
+                  ]}
+                ]}
+              ]}
+            ]},
+            {"el": "p", "class": "text-center text-sm text-muted-foreground", "children": [
+              "New to Tajweed Tutor? ",
+              {"el": "a", "to": "register", "class": "font-medium text-primary", "text": "Create a student account"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "register", "surface": "site", "path": "/join", "title": "Create account", "layout": "auth", "view": [
+        {"el": "div", "class": "@authBg", "children": [
+          {"el": "div", "class": "@authCard @stack gap-6", "children": [
+            {"el": "a", "to": "home", "class": "inline-flex items-center gap-2 text-sm font-semibold", "children": [
+              {"el": "icon", "icon": "AudioLines", "class": "size-5 text-accent"},
+              "Tajweed Tutor"
+            ]},
+            {"el": "div", "class": "@stack gap-1", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Student account"},
+              {"el": "h1", "class": "ds-display text-2xl", "text": "Start practising tajweed"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Student accounts are set up by an academy admin, who also assigns you a teacher so you can submit recordings. Once you have your details, sign in and browse every lesson straight away."}
+            ]},
+            {"el": "a", "to": "login", "class": "inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground", "text": "Go to sign in"},
+            {"el": "ul", "class": "@panelMuted @stack gap-2 p-4 text-sm text-muted-foreground", "children": [
+              {"el": "li", "class": "flex items-center gap-2", "children": [
+                {"el": "icon", "icon": "BookOpen", "class": "size-4 text-accent"},
+                "Every published lesson, in any order"
+              ]},
+              {"el": "li", "class": "flex items-center gap-2", "children": [
+                {"el": "icon", "icon": "UserRoundCheck", "class": "size-4 text-accent"},
+                "Your own teacher reviews every recording"
+              ]},
+              {"el": "li", "class": "flex items-center gap-2", "children": [
+                {"el": "icon", "icon": "History", "class": "size-4 text-accent"},
+                "All your attempts and feedback kept"
+              ]}
+            ]},
+            {"el": "p", "class": "text-center text-sm text-muted-foreground", "children": [
+              "Already have an account? ",
+              {"el": "a", "to": "login", "class": "font-medium text-primary", "text": "Sign in"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "student-home", "surface": "student", "path": "/learn", "title": "My practice", "roles": "STUDENT", "layout": "wide", "class": "@section", "view": [
+        {"el": "pageHeader", "eyebrow": "Assalamu alaykum, {$user.firstName}", "title": "My practice", "lead": "Pick a lesson, record your recitation and your teacher will listen and reply.", "actions": [
+          {"label": "Browse lessons", "to": "lessons", "icon": "BookOpen"},
+          {"label": "My recordings", "to": "my-submissions", "icon": "Mic", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "@kpiRow", "children": [
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Waiting for teacher"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Submission", "filter": {"state": ["SUBMITTED", "IN_REVIEW"]}}}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "To try again"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Submission", "filter": {"state": ["TRY_AGAIN"]}}}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Approved"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Submission", "filter": {"state": ["APPROVED"]}}}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Sent this month"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Submission", "period": "30d"}}
+          ]}
+        ]},
+        {"el": "div", "class": "@grid2", "children": [
+          {"el": "section", "class": "@panel @stack", "children": [
+            {"el": "div", "class": "flex items-center justify-between", "children": [
+              {"el": "h2", "class": "text-lg font-semibold", "text": "Needs a retry"},
+              {"el": "icon", "icon": "RotateCcw", "class": "size-5 text-muted-foreground"}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "Submission", "filter": {"state": ["TRY_AGAIN"]}, "sort": "reviewedAt:desc", "limit": 5},
+              "as": "r",
+              "tag": "ul",
+              "class": "flex flex-col divide-y divide-border",
+              "empty": [
+                {"el": "emptyState", "icon": "BadgeCheck", "title": "Nothing to redo", "text": "When your teacher asks for another attempt, it will show up here."}
+              ],
+              "children": [
+                {"el": "li", "class": "py-3", "children": [
+                  {"el": "a", "to": {"page": "my-submission", "params": {"id": "$r.id"}}, "class": "flex flex-col gap-1 hover:text-primary", "children": [
+                    {"el": "strong", "class": "font-medium", "text": "{$r.lesson}"},
+                    {"el": "span", "class": "@mono", "text": "Attempt {$r.attemptNumber} · reviewed {relative:$r.reviewedAt}"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "@panel @stack", "children": [
+            {"el": "div", "class": "flex items-center justify-between", "children": [
+              {"el": "h2", "class": "text-lg font-semibold", "text": "Waiting for review"},
+              {"el": "icon", "icon": "Hourglass", "class": "size-5 text-muted-foreground"}
+            ]},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Submission", "filter": {"state": ["SUBMITTED", "IN_REVIEW"]}, "sort": "submittedAt:asc", "limit": 5},
+              "as": "w",
+              "columns": [
+                {"label": "Lesson", "value": "{$w.lesson}"},
+                {"label": "Sent", "value": "{relative:$w.submittedAt}", "hide": "sm"},
+                {"label": "Status", "status": "$w.state"}
+              ],
+              "to": {"page": "my-submission", "params": {"id": "$w.id"}},
+              "empty": "Nothing waiting — send a recording from any lesson.",
+              "caption": "Recordings waiting for review"
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "@stack", "children": [
+          {"el": "h2", "class": "text-lg font-semibold", "text": "Latest feedback"},
+          {
+            "el": "each",
+            "source": {"entity": "Submission", "filter": {"state": ["APPROVED", "TRY_AGAIN"]}, "sort": "reviewedAt:desc", "limit": 3},
+            "as": "f",
+            "class": "@grid3",
+            "empty": [
+              {"el": "emptyState", "icon": "MessageSquareText", "title": "No feedback yet", "text": "Your teacher's notes will appear here once a recording is reviewed.", "action": {"label": "Find a lesson", "to": "lessons"}}
+            ],
+            "children": [
+              {"el": "a", "to": {"page": "my-submission", "params": {"id": "$f.id"}}, "class": "@feedback flex flex-col gap-2 hover:bg-accent/10", "children": [
+                {"el": "span", "class": "flex items-center justify-between gap-2", "children": [
+                  {"el": "strong", "class": "font-medium", "text": "{$f.lesson}"},
+                  {"el": "span", "class": "@mono", "text": "{date:$f.reviewedAt}"}
+                ]},
+                {"el": "span", "children": [{"el": "span", "class": "@badge", "text": "{$f.state}"}]},
+                {"el": "span", "class": "line-clamp-3 text-sm text-muted-foreground", "text": "{$f.feedback}"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "@stack", "children": [
+          {"el": "div", "class": "flex items-end justify-between", "children": [
+            {"el": "h2", "class": "text-lg font-semibold", "text": "Lessons to practise"},
+            {"el": "a", "to": "lessons", "class": "text-sm font-medium text-primary hover:underline", "text": "See all lessons"}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Lesson", "filter": {"where": {"published": true}}, "sort": "title:asc", "limit": 6},
+            "as": "l",
+            "class": "@grid3",
+            "empty": [
+              {"el": "emptyState", "icon": "BookOpen", "title": "No lessons published yet", "text": "Your academy is preparing the library — check back soon."}
+            ],
+            "children": [
+              {"el": "card", "variant": "compact", "title": "{$l.title}", "subtitle": "{$l.rule}", "meta": "{$l.level}", "to": {"page": "lesson", "params": {"id": "$l.id"}}}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "lessons", "surface": "student", "path": "/learn/lessons", "title": "Lessons", "roles": "STUDENT", "layout": "wide", "class": "@section", "view": [
+        {"el": "pageHeader", "eyebrow": "Lesson library", "title": "Lessons", "lead": "Practise any published lesson in any order — levels are a guide, not a lock.", "actions": [
+          {"label": "My recordings", "to": "my-submissions", "icon": "Mic", "variant": "outline"}
+        ]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Lesson",
+          "columns": ["title", "rule", "level"],
+          "filter": {"where": {"published": true}},
+          "search": true,
+          "facets": ["rule", "level"],
+          "sort": "title:asc",
+          "pageSize": 20,
+          "rowLink": {"page": "lesson"},
+          "empty": "No lessons match. Clear the filters or try another rule."
+        }}
+      ]},
+      {"id": "lesson", "surface": "student", "path": "/learn/lessons/[id]", "title": "{$page.l.title}", "roles": "STUDENT", "layout": "wide", "load": {"l": {"entity": "Lesson", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "lessons", "label": "All lessons"}, "eyebrow": "{$page.l.rule} · {$page.l.level}", "title": "{$page.l.title}", "actions": [
+          {"label": "Record and submit", "to": {"page": "submit-recording", "params": {"id": "$page.l.id"}}, "icon": "Mic"}
+        ]},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "@section lg:col-span-2", "children": [
+            {"el": "div", "when": {"$page.l.exampleVerse": {"isNull": false}}, "class": "@stack", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Example verse"},
+              {"el": "p", "class": "@verse", "text": "{$page.l.exampleVerse}"}
+            ]},
+            {"el": "section", "class": "@panel @stack", "children": [
+              {"el": "h2", "class": "text-lg font-semibold", "text": "How the rule works"},
+              {"el": "p", "class": "whitespace-pre-line leading-relaxed text-foreground/90", "text": "{$page.l.explanation}"}
+            ]},
+            {"el": "section", "class": "@stack", "children": [
+              {"el": "h2", "class": "text-lg font-semibold", "text": "My attempts on this lesson"},
+              {
+                "el": "dataTable",
+                "source": {"entity": "Submission", "filter": {"where": {"lesson": "$page.l"}}, "sort": "attemptNumber:desc", "limit": 20},
+                "as": "a",
+                "columns": [
+                  {"label": "Attempt", "value": "#{$a.attemptNumber}"},
+                  {"label": "Sent", "value": "{date:$a.submittedAt}"},
+                  {"label": "Reviewed", "value": "{date:$a.reviewedAt}", "hide": "sm"},
+                  {"label": "Status", "status": "$a.state"}
+                ],
+                "to": {"page": "my-submission", "params": {"id": "$a.id"}},
+                "empty": "You haven't recorded this lesson yet. Listen to the reference, then send your first attempt.",
+                "caption": "My attempts"
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "@section", "children": [
+            {"el": "div", "class": "@panel @stack", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Your turn"},
+              {"el": "h2", "class": "text-lg font-semibold", "text": "Ready to recite?"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Record yourself, upload it anywhere you like and paste the link. Your teacher will listen and either approve it or ask you to try again."},
+              {"el": "a", "to": {"page": "submit-recording", "params": {"id": "$page.l.id"}}, "class": "inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90", "children": [{"el": "icon", "icon": "Mic", "class": "size-4"}, "Record and submit"]},
+              {"el": "p", "class": "@mono", "text": "A new attempt opens once your last one is marked Try again or withdrawn."}
+            ]},
+            {"el": "facts", "variant": "list", "record": "$page.l", "fields": ["rule", "level", "referenceAudio"]}
+          ]}
+        ]}
+      ]},
+      {"id": "submit-recording", "surface": "student", "path": "/learn/lessons/[id]/record", "title": "Submit a recording", "roles": "STUDENT", "layout": "narrow", "load": {"lesson": {"entity": "Lesson", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "lesson", "params": {"id": "$params.id"}}, "label": "Back to the lesson"},
+          "eyebrow": "{$page.lesson.title}",
+          "title": "Submit a recording",
+          "lead": "Record yourself reciting, upload it anywhere you can share a link, and paste the link here. Your teacher will review it."
+        },
+        {"el": "div", "class": "@panel", "children": [
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Submission",
+            "mode": "create",
+            "fields": ["lesson", "recordingUrl", "studentNote", "previousAttempt"],
+            "onSuccess": {"page": "my-submissions", "toast": "Recording sent to your teacher"}
+          }}
+        ]},
+        {"el": "p", "class": "@mono", "text": "You can submit a new attempt only when your latest one was marked Try again or was withdrawn."}
+      ]},
+      {"id": "my-submissions", "surface": "student", "path": "/learn/recordings", "title": "My recordings", "roles": "STUDENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Practice", "lead": "Every attempt you have sent, with your teacher's verdict.", "actions": [{"label": "Find a lesson", "to": "lessons", "icon": "BookOpen"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Submission",
+          "scope": "own",
+          "columns": ["reference", "lesson", "attemptNumber", "submittedAt", "state"],
+          "tabs": [
+            {"label": "All"},
+            {"label": "Waiting", "state": ["SUBMITTED", "IN_REVIEW"]},
+            {"label": "Try again", "state": ["TRY_AGAIN"]},
+            {"label": "Approved", "state": ["APPROVED"]},
+            {"label": "Withdrawn", "state": ["WITHDRAWN"]}
+          ],
+          "sort": "submittedAt:desc",
+          "rowLink": {"page": "my-submission"},
+          "rowActions": {"transitions": ["withdraw"]},
+          "empty": "No recordings yet. Open a lesson and submit your first recitation."
+        }}
+      ]},
+      {"id": "my-submission", "surface": "student", "path": "/learn/recordings/[id]", "title": "Recording {$page.s.reference}", "roles": "STUDENT", "layout": "wide", "load": {"s": {"entity": "Submission", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "my-submissions", "label": "My recordings"}, "eyebrow": "{$page.s.reference} · Attempt {$page.s.attemptNumber}", "title": "{$page.s.lesson}", "lead": "Sent {datetime:$page.s.submittedAt}", "children": [
+          {"el": "status", "value": "$page.s.state", "audience": "customer", "size": "lg"}
+        ]},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "@section lg:col-span-2", "children": [
+            {"el": "div", "when": {"$page.s.state": "TRY_AGAIN"}, "class": "@panelMuted flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "font-medium", "text": "Your teacher asked for another attempt."},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Read the feedback below, practise the rule once more and send a fresh recording."}
+              ]},
+              {"el": "a", "to": {"page": "submit-recording", "params": {"id": "$page.s.lesson.id"}}, "class": "inline-flex shrink-0 items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90", "children": [{"el": "icon", "icon": "RotateCcw", "class": "size-4"}, "Try again"]}
+            ]},
+            {"el": "section", "when": {"$page.s.feedback": {"isNull": false}}, "class": "@feedback @stack", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Teacher feedback"},
+              {"el": "p", "class": "whitespace-pre-line leading-relaxed", "text": "{$page.s.feedback}"},
+              {"el": "p", "class": "@mono", "text": "{$page.s.teacher} · {datetime:$page.s.reviewedAt}"}
+            ]},
+            {"el": "div", "when": {"$page.s.feedback": {"isNull": true}}, "children": [
+              {"el": "emptyState", "icon": "Hourglass", "title": "No feedback yet", "text": "Your teacher will listen and reply here. You'll get a notification when they do."}
+            ]},
+            {"el": "section", "class": "@panel @stack", "children": [
+              {"el": "h2", "class": "text-lg font-semibold", "text": "My recording"},
+              {"el": "facts", "variant": "list", "record": "$page.s", "fields": ["recordingUrl", "lesson", "attemptNumber", "teacher"]},
+              {"el": "div", "when": {"$page.s.studentNote": {"isNull": false}}, "class": "@stack", "children": [
+                {"el": "p", "class": "@eyebrow", "text": "My note"},
+                {"el": "p", "class": "whitespace-pre-line text-sm text-foreground/90", "text": "{$page.s.studentNote}"}
+              ]},
+              {"el": "div", "class": "flex flex-wrap gap-3 pt-2", "children": [
+                {"el": "button", "action": {"transition": "submissionFlow.withdraw", "record": "$page.s"}, "class": "inline-flex items-center gap-2 rounded-lg border border-border px-4 py-2 text-sm font-medium hover:bg-muted", "text": "Withdraw recording", "pendingText": "Withdrawing…"},
+                {"el": "a", "to": {"page": "lesson", "params": {"id": "$page.s.lesson.id"}}, "class": "inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium text-primary hover:underline", "children": [{"el": "icon", "icon": "BookOpen", "class": "size-4"}, "Open the lesson"]}
+              ]}
+            ]},
+            {"el": "section", "class": "@stack", "children": [
+              {"el": "h2", "class": "text-lg font-semibold", "text": "All attempts on this lesson"},
+              {
+                "el": "dataTable",
+                "source": {"entity": "Submission", "filter": {"where": {"lesson": "$page.s.lesson"}}, "sort": "attemptNumber:desc", "limit": 20},
+                "as": "a",
+                "columns": [
+                  {"label": "Attempt", "value": "#{$a.attemptNumber}"},
+                  {"label": "Reference", "value": "{$a.reference}", "hide": "sm"},
+                  {"label": "Sent", "value": "{date:$a.submittedAt}"},
+                  {"label": "Status", "status": "$a.state"}
+                ],
+                "to": {"page": "my-submission", "params": {"id": "$a.id"}},
+                "empty": "This is your only attempt so far.",
+                "caption": "Attempt history"
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "@panel @stack h-fit", "children": [
+            {"el": "h2", "class": "text-lg font-semibold", "text": "What happened"},
+            {"el": "block", "block": {
+              "type": "timeline",
+              "record": "s",
+              "workflow": "submissionFlow",
+              "audience": "customer"
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "student-inbox", "surface": "student", "path": "/learn/notifications", "title": "Notifications", "roles": "STUDENT", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Inbox", "lead": "Feedback from your teacher, approvals, retry requests and teacher changes."},
+        {"el": "block", "block": {"type": "notifications"}}
+      ]},
+      {"id": "student-profile", "surface": "student", "path": "/learn/profile", "title": "Profile", "roles": "STUDENT", "layout": "narrow", "load": {"me": {"principal": "Person"}}, "view": [
+        {"el": "pageHeader", "eyebrow": "Account", "lead": "Your details and who reviews your recordings."},
+        {"el": "div", "class": "@panel @stack", "children": [
+          {"el": "div", "class": "flex items-center gap-4", "children": [
+            {"el": "avatar", "name": "{$page.me.fullName}", "size": "lg"},
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-lg font-semibold", "text": "{$page.me.fullName}"},
+              {"el": "p", "class": "@mono", "text": "{$page.me.email}"}
+            ]}
+          ]},
+          {"el": "facts", "record": "$page.me", "fields": ["level", "assignedTeacher"]},
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Need a different teacher or level? Ask the academy admin."}
+        ]},
+        {"el": "div", "class": "@panel flex items-center justify-between", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "font-semibold", "text": "Appearance"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Switch between light and dark."}
+          ]},
+          {"el": "button", "action": "toggleTheme", "text": "Toggle theme"}
+        ]}
+      ]},
+      {"id": "review-queue", "surface": "teacher", "path": "/teach", "title": "Review queue", "roles": "TEACHER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Reviews", "title": "Review queue", "lead": "Recordings from your students, oldest first. Start a review so the student knows you are listening.", "actions": [
+          {"label": "All recordings", "to": "teacher-submissions", "icon": "Mic", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "@kpiRow mt-6", "children": [
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Waiting for you"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Submission", "filter": {"state": ["SUBMITTED"]}}}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "In review"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Submission", "filter": {"state": ["IN_REVIEW"]}}}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Approved · 7 days"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Submission", "filter": {"state": ["APPROVED"]}, "period": "7d"}}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Asked to retry · 7 days"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Submission", "filter": {"state": ["TRY_AGAIN"]}, "period": "7d"}}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-6 grid gap-6 lg:grid-cols-3", "children": [
+          {"el": "section", "class": "@panel lg:col-span-2", "children": [
+            {"el": "div", "class": "flex items-center justify-between", "children": [
+              {"el": "h2", "class": "text-lg font-semibold", "text": "Waiting for review"},
+              {"el": "span", "class": "@mono", "text": "Oldest first"}
+            ]},
+            {
+              "el": "each",
+              "tag": "ul",
+              "class": "mt-2 divide-y divide-border",
+              "as": "s",
+              "source": {"entity": "Submission", "filter": {"state": ["SUBMITTED", "IN_REVIEW"]}, "sort": "submittedAt:asc", "limit": 50},
+              "empty": [
+                {"el": "emptyState", "icon": "CheckCheck", "title": "Your queue is clear", "text": "New recordings from your students will appear here as soon as they are sent.", "action": {"label": "See your weekly summary", "to": "teacher-report"}}
+              ],
+              "children": [
+                {"el": "li", "class": "flex flex-wrap items-center gap-4 py-4", "children": [
+                  {"el": "avatar", "name": "{$s.student}", "size": "md"},
+                  {"el": "div", "class": "min-w-0 flex-1", "children": [
+                    {"el": "a", "class": "font-medium hover:underline", "to": {"page": "teacher-submission", "params": {"id": "$s.id"}}, "text": "{$s.lesson}"},
+                    {"el": "p", "class": "@mono mt-0.5", "text": "{$s.student} · Attempt {$s.attemptNumber} · sent {relative:$s.submittedAt}"}
+                  ]},
+                  {"el": "span", "class": "@overdue", "when": {"$s.overdueFlaggedAt": {"isNull": false}}, "children": [{"el": "icon", "icon": "Clock"}, "Over 2 days"]},
+                  {"el": "div", "children": [{"el": "status", "value": "$s.state", "size": "sm"}]},
+                  {"el": "button", "class": "rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground", "action": {"transition": "submissionFlow.startReview", "record": "$s"}, "text": "Start review", "pendingText": "Starting…", "onDone": {"to": {"page": "teacher-submission", "params": {"id": "$s.id"}}}},
+                  {"el": "a", "class": "text-sm text-muted-foreground hover:text-foreground", "when": {"$s.state": "IN_REVIEW"}, "to": {"page": "teacher-submission", "params": {"id": "$s.id"}}, "text": "Continue review"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "@section", "children": [
+            {"el": "div", "class": "@panel", "children": [
+              {"el": "h2", "class": "text-lg font-semibold", "text": "Latest from your students"},
+              {"el": "block", "block": {"type": "notifications", "limit": 6}}
+            ]},
+            {"el": "div", "class": "@panelMuted @stack", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Reminder"},
+              {"el": "p", "class": "text-sm", "text": "Recordings left unreviewed for 2 days are flagged to the admin, who may move the student to another teacher. Approving or asking for a retry always needs a note."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "teacher-report", "surface": "teacher", "path": "/teach/summary", "title": "My weekly summary", "roles": "TEACHER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "This week", "title": "My weekly summary", "lead": "How your reviews went over the last seven days, and which students are working through a retry.", "actions": [{"label": "Review queue", "to": "review-queue", "icon": "ListChecks"}]},
+        {"el": "div", "class": "@kpiRow mt-6", "children": [
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Reviews done"},
+            {"el": "stat", "class": "@kpiValue", "source": {
+              "entity": "Submission",
+              "filter": {"state": ["APPROVED", "TRY_AGAIN"]},
+              "period": "7d"
+            }}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Approved"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Submission", "filter": {"state": ["APPROVED"]}, "period": "7d"}}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Asked to try again"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Submission", "filter": {"state": ["TRY_AGAIN"]}, "period": "7d"}}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Still waiting"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Submission", "filter": {"state": ["SUBMITTED", "IN_REVIEW"]}}}
+          ]}
+        ]},
+        {"el": "div", "class": "@grid2 mt-6", "children": [
+          {"el": "div", "class": "@panel", "children": [
+            {
+              "el": "chart",
+              "source": {"entity": "Submission", "filter": {"state": ["APPROVED", "TRY_AGAIN"]}, "limit": 100},
+              "field": "count",
+              "date": "reviewedAt",
+              "by": "week",
+              "periods": 8,
+              "title": "Reviews by week",
+              "compare": true
+            }
+          ]},
+          {"el": "div", "class": "@panel", "children": [
+            {"el": "h2", "class": "text-lg font-semibold", "text": "Outcomes this week"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Approved against asked to try again — your approval rate at a glance."},
+            {"el": "block", "block": {
+              "type": "chart",
+              "entity": "Submission",
+              "metric": "by.state",
+              "kind": "donut",
+              "period": "7d",
+              "filter": {"state": ["APPROVED", "TRY_AGAIN"]}
+            }}
+          ]}
+        ]},
+        {"el": "section", "class": "@panel mt-6", "children": [
+          {"el": "h2", "class": "text-lg font-semibold", "text": "Students stuck on a lesson"},
+          {"el": "p", "class": "mb-4 text-sm text-muted-foreground", "text": "Recordings you asked to try again, highest attempt first. A student on their third or fourth attempt may need a word of encouragement."},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Submission", "filter": {"state": ["TRY_AGAIN"]}, "sort": "attemptNumber:desc", "limit": 20},
+            "as": "r",
+            "caption": "Retries in progress",
+            "columns": [
+              {"label": "Student", "value": "{$r.student}"},
+              {"label": "Lesson", "value": "{$r.lesson}"},
+              {"label": "Attempt", "value": "{$r.attemptNumber}", "align": "end"},
+              {"label": "Reviewed", "value": "{date:$r.reviewedAt}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state"}
+            ],
+            "to": {"page": "teacher-submission", "params": {"id": "$r.id"}},
+            "empty": "Nobody is stuck — every retry has been picked up again."
+          }
+        ]}
+      ]},
+      {"id": "teacher-submissions", "surface": "teacher", "path": "/teach/submissions", "title": "All recordings", "roles": "TEACHER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Reviews", "lead": "Every recording your students have sent, newest first. Open one to listen and give feedback.", "actions": [{"label": "Review queue", "to": "review-queue", "icon": "ListChecks"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Submission",
+          "columns": ["reference", "lesson", "student", "attemptNumber", "submittedAt", "state"],
+          "tabs": [
+            {"label": "All"},
+            {"label": "Waiting", "state": ["SUBMITTED"]},
+            {"label": "In review", "state": ["IN_REVIEW"]},
+            {"label": "Try again", "state": ["TRY_AGAIN"]},
+            {"label": "Approved", "state": ["APPROVED"]},
+            {"label": "Withdrawn", "state": ["WITHDRAWN"]}
+          ],
+          "search": true,
+          "sort": "submittedAt:desc",
+          "rowLink": {"page": "teacher-submission"},
+          "empty": "No recordings here yet. When your students send one, it appears in this list and in your review queue."
+        }}
+      ]},
+      {"id": "teacher-submission", "surface": "teacher", "path": "/teach/submissions/[id]", "title": "Recording {$page.s.reference}", "roles": "TEACHER", "layout": "wide", "load": {"s": {"entity": "Submission", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "teacher-submissions", "label": "All recordings"}, "eyebrow": "Recording {$page.s.reference}", "title": "{$page.s.lesson} · {$page.s.student}", "lead": "Attempt {$page.s.attemptNumber} · sent {datetime:$page.s.submittedAt}", "children": [
+          {"el": "div", "children": [{"el": "status", "value": "$page.s.state", "size": "md"}]}
+        ]},
+        {"el": "div", "class": "mt-6 grid gap-6 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "@section lg:col-span-2", "children": [
+            {"el": "section", "class": "@panel @stack", "children": [
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "icon", "icon": "AudioLines"},
+                {"el": "h2", "class": "text-lg font-semibold", "text": "The recording"},
+                {"el": "span", "class": "@overdue ml-auto", "when": {"$page.s.overdueFlaggedAt": {"isNull": false}}, "text": "Overdue"}
+              ]},
+              {"el": "facts", "record": "$page.s", "fields": ["recordingUrl", "attemptNumber", "submittedAt", "reviewStartedAt"]},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Open the recording and listen to it through once before you write your feedback."}
+            ]},
+            {"el": "section", "class": "@panelMuted @stack", "when": {"$page.s.studentNote": {"isNull": false}}, "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Note from {$page.s.student}"},
+              {"el": "p", "class": "whitespace-pre-line", "text": "{$page.s.studentNote}"}
+            ]},
+            {"el": "section", "class": "@feedback", "when": {"$page.s.feedback": {"isNull": false}}, "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Your feedback · {date:$page.s.reviewedAt}"},
+              {"el": "p", "class": "mt-2 whitespace-pre-line", "text": "{$page.s.feedback}"}
+            ]},
+            {"el": "section", "class": "@panel @stack", "when": {"$page.s.state": ["SUBMITTED", "IN_REVIEW"]}, "children": [
+              {"el": "h2", "class": "text-lg font-semibold", "text": "Your decision"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Start the review, then approve the recitation or ask the student to try again. Either way, write a note they can practise from."},
+              {"el": "block", "block": {"type": "workflowActions", "record": "s", "workflow": "submissionFlow"}}
+            ]},
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "h2", "class": "mb-3 text-lg font-semibold", "text": "History"},
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "s",
+                "workflow": "submissionFlow",
+                "showNotes": true
+              }}
+            ]}
+          ]},
+          {"el": "aside", "class": "@section", "children": [
+            {"el": "div", "class": "@panel @stack", "children": [
+              {"el": "h2", "class": "text-lg font-semibold", "text": "All attempts on this lesson"},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "divide-y divide-border",
+                "as": "a",
+                "source": {"entity": "Submission", "filter": {"where": {"student": "$page.s.student", "lesson": "$page.s.lesson"}}, "sort": "attemptNumber:desc", "limit": 20},
+                "empty": [{"el": "p", "class": "text-sm text-muted-foreground", "text": "This is the first attempt."}],
+                "children": [
+                  {"el": "li", "class": "flex items-center justify-between gap-3 py-3", "children": [
+                    {"el": "div", "children": [
+                      {"el": "a", "class": "font-medium hover:underline", "to": {"page": "teacher-submission", "params": {"id": "$a.id"}}, "text": "Attempt {$a.attemptNumber}"},
+                      {"el": "p", "class": "@mono", "text": "{date:$a.submittedAt}"}
+                    ]},
+                    {"el": "div", "children": [{"el": "status", "value": "$a.state", "size": "sm"}]}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "div", "class": "@panelMuted @stack", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Context"},
+              {"el": "a", "class": "flex items-center gap-2 text-sm font-medium hover:underline", "to": {"page": "teacher-student", "params": {"id": "$page.s.student.id"}}, "children": [{"el": "icon", "icon": "UserRound"}, "{$page.s.student}'s profile"]},
+              {"el": "a", "class": "flex items-center gap-2 text-sm font-medium hover:underline", "to": {"page": "teacher-lesson", "params": {"id": "$page.s.lesson.id"}}, "children": [{"el": "icon", "icon": "BookOpen"}, "Read the lesson"]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "teacher-students", "surface": "teacher", "path": "/teach/students", "title": "My students", "roles": "TEACHER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Teaching", "lead": "Students assigned to you, with their current level."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Person",
+          "columns": ["fullName", "email", "level"],
+          "filter": {"where": {"kind": "STUDENT"}},
+          "search": true,
+          "sort": "fullName:asc",
+          "rowLink": {"page": "teacher-student"},
+          "empty": "No students are assigned to you yet. An admin assigns students to teachers."
+        }}
+      ]},
+      {"id": "teacher-student", "surface": "teacher", "path": "/teach/students/[id]", "title": "{$page.p.fullName}", "roles": "TEACHER", "layout": "wide", "load": {"p": {"entity": "Person", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "teacher-students", "label": "My students"}, "eyebrow": "Student", "title": "{$page.p.fullName}", "lead": "{$page.p.email}", "children": [{"el": "avatar", "name": "{$page.p.fullName}", "size": "lg"}]},
+        {"el": "facts", "class": "mt-6", "record": "$page.p", "fields": ["level", "assignedTeacher", "kind", "email"]},
+        {"el": "div", "class": "@kpiRow mt-6", "children": [
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Approved"},
+            {"el": "stat", "class": "@kpiValue", "source": {
+              "entity": "Submission",
+              "filter": {"state": ["APPROVED"], "where": {"student": "$page.p"}}
+            }}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Waiting for you"},
+            {"el": "stat", "class": "@kpiValue", "source": {
+              "entity": "Submission",
+              "filter": {"state": ["SUBMITTED", "IN_REVIEW"], "where": {"student": "$page.p"}}
+            }}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Trying again"},
+            {"el": "stat", "class": "@kpiValue", "source": {
+              "entity": "Submission",
+              "filter": {"state": ["TRY_AGAIN"], "where": {"student": "$page.p"}}
+            }}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "All recordings"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Submission", "filter": {"where": {"student": "$page.p"}}}}
+          ]}
+        ]},
+        {"el": "section", "class": "@panel mt-6", "children": [
+          {"el": "h2", "class": "mb-4 text-lg font-semibold", "text": "Recording history"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Submission", "filter": {"where": {"student": "$page.p"}}, "sort": "submittedAt:desc", "limit": 50},
+            "as": "r",
+            "caption": "Recordings by {$page.p.fullName}",
+            "columns": [
+              {"label": "Lesson", "value": "{$r.lesson}"},
+              {"label": "Attempt", "value": "{$r.attemptNumber}", "align": "end"},
+              {"label": "Reference", "value": "{$r.reference}", "hide": "md"},
+              {"label": "Sent", "value": "{date:$r.submittedAt}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state"}
+            ],
+            "to": {"page": "teacher-submission", "params": {"id": "$r.id"}},
+            "empty": "No recordings yet. Once this student sends one, it will land in your review queue."
+          }
+        ]}
+      ]},
+      {"id": "teacher-lessons", "surface": "teacher", "path": "/teach/lessons", "title": "Lesson library", "roles": "TEACHER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Teaching", "lead": "Every tajweed lesson, for reference while you review. Search by title or verse."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Lesson",
+          "columns": ["title", "rule", "level", "published"],
+          "search": true,
+          "sort": "title:asc",
+          "rowLink": {"page": "teacher-lesson"},
+          "empty": "The library is empty. An admin adds lessons from the lesson manager."
+        }}
+      ]},
+      {"id": "teacher-lesson", "surface": "teacher", "path": "/teach/lessons/[id]", "title": "{$page.l.title}", "roles": "TEACHER", "layout": "wide", "load": {"l": {"entity": "Lesson", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "teacher-lessons", "label": "Lesson library"}, "eyebrow": "{$page.l.rule} · {$page.l.level}", "title": "{$page.l.title}", "lead": "Use this as your reference while you review recordings on this rule."},
+        {"el": "div", "class": "mt-6 grid gap-6 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "@section lg:col-span-2", "children": [
+            {"el": "section", "class": "@verse", "when": {"$page.l.exampleVerse": {"isNull": false}}, "children": [
+              {"el": "p", "class": "@eyebrow mb-3", "text": "Example verse"},
+              {"el": "p", "text": "{$page.l.exampleVerse}"}
+            ]},
+            {"el": "section", "class": "@panel @stack", "children": [
+              {"el": "h2", "class": "text-lg font-semibold", "text": "Explanation"},
+              {"el": "p", "class": "whitespace-pre-line leading-relaxed", "text": "{$page.l.explanation}"}
+            ]},
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "h2", "class": "mb-4 text-lg font-semibold", "text": "Recent recordings on this lesson"},
+              {
+                "el": "dataTable",
+                "source": {"entity": "Submission", "filter": {"where": {"lesson": "$page.l"}}, "sort": "submittedAt:desc", "limit": 10},
+                "as": "r",
+                "caption": "Recent recordings",
+                "columns": [
+                  {"label": "Student", "value": "{$r.student}"},
+                  {"label": "Attempt", "value": "{$r.attemptNumber}", "align": "end"},
+                  {"label": "Sent", "value": "{date:$r.submittedAt}", "hide": "sm"},
+                  {"label": "Status", "status": "$r.state"}
+                ],
+                "to": {"page": "teacher-submission", "params": {"id": "$r.id"}},
+                "empty": "None of your students has recorded this lesson yet."
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "@section", "children": [
+            {"el": "div", "class": "@panel @stack", "children": [
+              {"el": "h2", "class": "text-lg font-semibold", "text": "At a glance"},
+              {"el": "facts", "variant": "list", "record": "$page.l", "fields": ["rule", "level", "referenceAudio", "published"]}
+            ]},
+            {"el": "div", "class": "@panelMuted @stack", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Listening for"},
+              {"el": "p", "class": "text-sm", "text": "Compare each recording with the reference audio. Point to the exact word where the rule slipped, so the student knows what to practise."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "teacher-inbox", "surface": "teacher", "path": "/teach/notifications", "title": "Notifications", "roles": "TEACHER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Teaching", "lead": "New recordings, withdrawals, reassigned students and your weekly summary."},
+        {"el": "block", "block": {"type": "notifications", "limit": 50}}
+      ]},
+      {"id": "admin-home", "surface": "admin", "path": "/admin", "title": "Admin overview", "roles": "ADMIN", "layout": "wide", "class": "flex flex-col gap-8", "view": [
+        {"el": "pageHeader", "eyebrow": "Academy", "title": "What needs you today", "lead": "Recordings waiting too long, students without a teacher, and how reviews are moving this week.", "actions": [
+          {"label": "Reassign a student", "to": "reassign-new", "icon": "ArrowLeftRight"},
+          {"label": "Add person", "to": "person-new", "icon": "UserPlus", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "@kpiRow", "children": [
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Waiting for review"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Submission", "filter": {"state": ["SUBMITTED"]}}}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "In review"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Submission", "filter": {"state": ["IN_REVIEW"]}}}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Approved · 7 days"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Submission", "filter": {"state": ["APPROVED"]}, "period": "7d"}}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Asked to try again · 7 days"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Submission", "filter": {"state": ["TRY_AGAIN"]}, "period": "7d"}}
+          ]}
+        ]},
+        {"el": "div", "class": "grid gap-6 lg:grid-cols-3", "children": [
+          {"el": "section", "class": "@panel @stack lg:col-span-2", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-3", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "@eyebrow", "text": "Oldest first"},
+                {"el": "h2", "class": "text-lg font-semibold", "text": "Unreviewed recordings"}
+              ]},
+              {"el": "a", "to": "admin-submissions", "class": "text-sm font-medium text-primary hover:underline", "text": "All submissions"}
+            ]},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Anything still waiting two days after it was sent is overdue. Open it to see the teacher, or move the student to another teacher."},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Submission", "filter": {"state": ["SUBMITTED", "IN_REVIEW"]}, "sort": "submittedAt:asc", "limit": 8},
+              "as": "s",
+              "columns": [
+                {"label": "Reference", "value": "{$s.reference}"},
+                {"label": "Student", "value": "{$s.student}"},
+                {"label": "Teacher", "value": "{$s.teacher}", "hide": "md"},
+                {"label": "Sent", "value": "{relative:$s.submittedAt}"},
+                {"label": "Status", "status": "$s.state"}
+              ],
+              "to": {"page": "admin-submission", "params": {"id": "$s.id"}},
+              "empty": "Every recording has been reviewed. Nothing is waiting.",
+              "caption": "Unreviewed recordings"
+            }
+          ]},
+          {"el": "section", "class": "@panel @stack", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Can't submit yet"},
+              {"el": "h2", "class": "text-lg font-semibold", "text": "Students without a teacher"}
+            ]},
+            {
+              "el": "each",
+              "tag": "ul",
+              "class": "flex flex-col divide-y divide-border",
+              "source": {"entity": "Person", "filter": {"where": {"kind": "STUDENT", "assignedTeacher": null}}, "sort": "fullName:asc", "limit": 10},
+              "as": "p",
+              "empty": [
+                {"el": "emptyState", "icon": "UserCheck", "title": "Everyone has a teacher", "text": "New students will appear here until you assign them one."}
+              ],
+              "children": [
+                {"el": "li", "class": "flex items-center justify-between gap-3 py-3", "children": [
+                  {"el": "a", "to": {"page": "person", "params": {"id": "$p.id"}}, "class": "flex items-center gap-3 hover:underline", "children": [
+                    {"el": "avatar", "name": "{$p.fullName}", "size": "sm"},
+                    {"el": "span", "class": "text-sm font-medium", "text": "{$p.fullName}"}
+                  ]},
+                  {"el": "a", "to": "reassign-new", "class": "text-xs font-medium text-primary hover:underline", "text": "Assign"}
+                ]}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "@panel", "children": [
+          {"el": "chart", "source": {"entity": "Submission", "limit": 100}, "field": "count", "date": "submittedAt", "by": "week", "periods": 12, "title": "Recordings sent per week", "compare": true}
+        ]}
+      ]},
+      {"id": "admin-reports", "surface": "admin", "path": "/admin/performance", "title": "Review performance", "roles": "ADMIN", "layout": "wide", "class": "flex flex-col gap-8", "view": [
+        {"el": "pageHeader", "eyebrow": "Reports", "title": "Review performance", "lead": "How much each teacher reviews, what is still waiting longest, and who can't submit yet.", "actions": [
+          {"label": "Reassign a student", "to": "reassign-new", "icon": "ArrowLeftRight"}
+        ]},
+        {"el": "div", "class": "@kpiRow", "children": [
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Reviewed · 30 days"},
+            {"el": "stat", "class": "@kpiValue", "source": {
+              "entity": "Submission",
+              "filter": {"state": ["APPROVED", "TRY_AGAIN"]},
+              "period": "30d"
+            }}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Approved · 30 days"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Submission", "filter": {"state": ["APPROVED"]}, "period": "30d"}}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Still waiting"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Submission", "filter": {"state": ["SUBMITTED", "IN_REVIEW"]}}}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Students without a teacher"},
+            {"el": "stat", "class": "@kpiValue", "source": {
+              "entity": "Person",
+              "filter": {"where": {"kind": "STUDENT", "assignedTeacher": null}}
+            }}
+          ]}
+        ]},
+        {"el": "section", "class": "@panel @stack", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "By teacher"},
+            {"el": "h2", "class": "text-lg font-semibold", "text": "Reviews per teacher"}
+          ]},
+          {"el": "div", "class": "overflow-x-auto", "children": [
+            {"el": "table", "class": "w-full text-sm", "children": [
+              {"el": "thead", "children": [
+                {"el": "tr", "class": "border-b border-border text-left", "children": [
+                  {"el": "th", "class": "@kpiLabel py-2 pr-4", "text": "Teacher"},
+                  {"el": "th", "class": "@kpiLabel py-2 pr-4 text-right", "text": "Reviewed"},
+                  {"el": "th", "class": "@kpiLabel py-2 pr-4 text-right", "text": "Approved"},
+                  {"el": "th", "class": "@kpiLabel py-2 pr-4 text-right", "text": "Try again"},
+                  {"el": "th", "class": "@kpiLabel py-2 text-right", "text": "Waiting"}
+                ]}
+              ]},
+              {
+                "el": "each",
+                "tag": "tbody",
+                "source": {"entity": "Person", "filter": {"where": {"kind": "TEACHER"}}, "sort": "fullName:asc", "limit": 50},
+                "as": "t",
+                "empty": [
+                  {"el": "tr", "children": [
+                    {"el": "td", "class": "py-4 text-muted-foreground", "text": "No teachers yet. Add one from People."}
+                  ]}
+                ],
+                "children": [
+                  {"el": "tr", "class": "border-b border-border last:border-0", "children": [
+                    {"el": "td", "class": "py-3 pr-4", "children": [
+                      {"el": "a", "to": {"page": "person", "params": {"id": "$t.id"}}, "class": "font-medium hover:underline", "text": "{$t.fullName}"}
+                    ]},
+                    {"el": "td", "class": "py-3 pr-4 text-right tabular-nums", "children": [
+                      {"el": "stat", "source": {
+                        "entity": "Submission",
+                        "filter": {"state": ["APPROVED", "TRY_AGAIN"], "where": {"teacher": "$t"}}
+                      }}
+                    ]},
+                    {"el": "td", "class": "py-3 pr-4 text-right tabular-nums", "children": [
+                      {"el": "stat", "source": {
+                        "entity": "Submission",
+                        "filter": {"state": ["APPROVED"], "where": {"teacher": "$t"}}
+                      }}
+                    ]},
+                    {"el": "td", "class": "py-3 pr-4 text-right tabular-nums", "children": [
+                      {"el": "stat", "source": {
+                        "entity": "Submission",
+                        "filter": {"state": ["TRY_AGAIN"], "where": {"teacher": "$t"}}
+                      }}
+                    ]},
+                    {"el": "td", "class": "py-3 text-right tabular-nums", "children": [
+                      {"el": "stat", "source": {
+                        "entity": "Submission",
+                        "filter": {"state": ["SUBMITTED", "IN_REVIEW"], "where": {"teacher": "$t"}}
+                      }}
+                    ]}
+                  ]}
+                ]
+              }
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "@grid2", "children": [
+          {"el": "section", "class": "@panel @stack", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Slowest turnaround"},
+              {"el": "h2", "class": "text-lg font-semibold", "text": "Waiting longest"}
+            ]},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Submission", "filter": {"state": ["SUBMITTED", "IN_REVIEW"]}, "sort": "submittedAt:asc", "limit": 8},
+              "as": "s",
+              "columns": [
+                {"label": "Student", "value": "{$s.student}"},
+                {"label": "Teacher", "value": "{$s.teacher}"},
+                {"label": "Sent", "value": "{relative:$s.submittedAt}"},
+                {"label": "Status", "status": "$s.state"}
+              ],
+              "to": {"page": "admin-submission", "params": {"id": "$s.id"}},
+              "empty": "Nothing is waiting. Every recording has been reviewed."
+            }
+          ]},
+          {"el": "section", "class": "@panel @stack", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Recently reviewed"},
+              {"el": "h2", "class": "text-lg font-semibold", "text": "Sent and reviewed"}
+            ]},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Submission", "filter": {"state": ["APPROVED", "TRY_AGAIN"]}, "sort": "submittedAt:desc", "limit": 8},
+              "as": "s",
+              "columns": [
+                {"label": "Teacher", "value": "{$s.teacher}"},
+                {"label": "Sent", "value": "{date:$s.submittedAt}"},
+                {"label": "Reviewed", "value": "{date:$s.reviewedAt}"},
+                {"label": "Result", "status": "$s.state"}
+              ],
+              "to": {"page": "admin-submission", "params": {"id": "$s.id"}},
+              "empty": "No reviews yet."
+            }
+          ]}
+        ]},
+        {"el": "div", "class": "@grid2", "children": [
+          {"el": "section", "class": "@panel", "children": [
+            {
+              "el": "chart",
+              "source": {"entity": "Submission", "filter": {"state": ["APPROVED", "TRY_AGAIN"]}, "limit": 100},
+              "field": "count",
+              "date": "reviewedAt",
+              "by": "week",
+              "periods": 12,
+              "title": "Reviews per week",
+              "compare": true
+            }
+          ]},
+          {"el": "section", "class": "@panel @stack", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Needs assigning"},
+              {"el": "h2", "class": "text-lg font-semibold", "text": "Students without a teacher"}
+            ]},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Person", "filter": {"where": {"kind": "STUDENT", "assignedTeacher": null}}, "sort": "fullName:asc", "limit": 20},
+              "as": "p",
+              "columns": [
+                {"label": "Name", "value": "{$p.fullName}"},
+                {"label": "Email", "value": "{$p.email}", "hide": "sm"},
+                {"label": "Level", "value": "{$p.level}"}
+              ],
+              "to": {"page": "person", "params": {"id": "$p.id"}},
+              "empty": "Every student has a teacher."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "people", "surface": "admin", "path": "/admin/people", "title": "People", "roles": "ADMIN", "layout": "wide", "class": "flex flex-col gap-6", "view": [
+        {"el": "pageHeader", "eyebrow": "Academy", "title": "People", "lead": "Students, teachers and admins. Students need a teacher before they can send a recording.", "actions": [
+          {"label": "Add person", "to": "person-new", "icon": "UserPlus"},
+          {"label": "Reassign a student", "to": "reassign-new", "icon": "ArrowLeftRight", "variant": "outline"}
+        ]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Person",
+          "columns": ["fullName", "email", "kind", "level", "assignedTeacher"],
+          "tabs": [
+            {"label": "Everyone"},
+            {"label": "Students", "where": {"kind": "STUDENT"}},
+            {"label": "Teachers", "where": {"kind": "TEACHER"}},
+            {"label": "Admins", "where": {"kind": "ADMIN"}},
+            {"label": "No teacher", "where": {"kind": "STUDENT", "assignedTeacher": null}}
+          ],
+          "search": true,
+          "facets": ["kind", "level"],
+          "sort": "fullName:asc",
+          "pageSize": 25,
+          "rowLink": {"page": "person"},
+          "empty": "No one matches. Clear the search or add a person to the academy."
+        }}
+      ]},
+      {"id": "person", "surface": "admin", "path": "/admin/people/[id]", "title": "{$page.p.fullName}", "roles": "ADMIN", "layout": "wide", "class": "flex flex-col gap-8", "load": {"p": {"entity": "Person", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": "people", "label": "All people"},
+          "eyebrow": "{$page.p.kind}",
+          "title": "{$page.p.fullName}",
+          "lead": "{$page.p.email}",
+          "actions": [
+            {"label": "Edit", "to": {"page": "person-edit", "params": {"id": "$page.p.id"}}, "icon": "Pencil", "variant": "outline"},
+            {"label": "Reassign teacher", "to": "reassign-new", "icon": "ArrowLeftRight"}
+          ],
+          "children": [{"el": "avatar", "name": "{$page.p.fullName}", "size": "lg"}]
+        },
+        {"el": "div", "when": {"all": [{"$page.p.kind": "STUDENT"}, {"$page.p.assignedTeacher": {"isNull": true}}]}, "class": "@feedback flex items-center justify-between gap-4", "children": [
+          {"el": "p", "class": "text-sm", "text": "This student has no teacher yet, so they can't send recordings. Assign one to get them started."},
+          {"el": "a", "to": "reassign-new", "class": "text-sm font-medium text-primary hover:underline", "text": "Assign a teacher"}
+        ]},
+        {"el": "facts", "record": "$page.p", "fields": ["kind", "level", "assignedTeacher", "email"]},
+        {"el": "section", "when": {"$page.p.kind": "STUDENT"}, "class": "@panel @stack", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Every attempt"},
+            {"el": "h2", "class": "text-lg font-semibold", "text": "Recordings"}
+          ]},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Submission", "filter": {"where": {"student": "$page.p"}}, "sort": "submittedAt:desc", "limit": 50},
+            "as": "s",
+            "columns": [
+              {"label": "Reference", "value": "{$s.reference}"},
+              {"label": "Lesson", "value": "{$s.lesson}"},
+              {"label": "Attempt", "value": "#{$s.attemptNumber}", "align": "end"},
+              {"label": "Sent", "value": "{date:$s.submittedAt}", "hide": "sm"},
+              {"label": "Status", "status": "$s.state"}
+            ],
+            "to": {"page": "admin-submission", "params": {"id": "$s.id"}},
+            "empty": "No recordings yet."
+          }
+        ]},
+        {"el": "div", "when": {"$page.p.kind": "TEACHER"}, "class": "@grid2", "children": [
+          {"el": "section", "class": "@panel @stack", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Assigned"},
+              {"el": "h2", "class": "text-lg font-semibold", "text": "Students"}
+            ]},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Person", "filter": {"where": {"assignedTeacher": "$page.p"}}, "sort": "fullName:asc", "limit": 50},
+              "as": "st",
+              "columns": [{"label": "Name", "value": "{$st.fullName}"}, {"label": "Level", "value": "{$st.level}"}],
+              "to": {"page": "person", "params": {"id": "$st.id"}},
+              "empty": "No students assigned to this teacher yet."
+            }
+          ]},
+          {"el": "section", "class": "@panel @stack", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Reviews"},
+              {"el": "h2", "class": "text-lg font-semibold", "text": "Recordings to review"}
+            ]},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Submission", "filter": {"where": {"teacher": "$page.p"}}, "sort": "submittedAt:desc", "limit": 50},
+              "as": "s",
+              "columns": [
+                {"label": "Student", "value": "{$s.student}"},
+                {"label": "Lesson", "value": "{$s.lesson}"},
+                {"label": "Status", "status": "$s.state"}
+              ],
+              "to": {"page": "admin-submission", "params": {"id": "$s.id"}},
+              "empty": "No recordings sent to this teacher yet."
+            }
+          ]}
+        ]},
+        {"el": "section", "when": {"$page.p.kind": "STUDENT"}, "class": "@panel @stack", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "History"},
+            {"el": "h2", "class": "text-lg font-semibold", "text": "Teacher changes"}
+          ]},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Reassignment", "filter": {"where": {"student": "$page.p"}}, "sort": "createdAt:desc", "limit": 20},
+            "as": "r",
+            "columns": [
+              {"label": "Date", "value": "{date:$r.createdAt}"},
+              {"label": "From", "value": "{$r.fromTeacher}"},
+              {"label": "To", "value": "{$r.toTeacher}"},
+              {"label": "Reason", "value": "{$r.reason}", "hide": "md"}
+            ],
+            "empty": "This student has never been moved between teachers."
+          }
+        ]}
+      ]},
+      {
+        "id": "person-new",
+        "surface": "admin",
+        "path": "/admin/people/new",
+        "title": "Add person",
+        "roles": "ADMIN",
+        "layout": "narrow",
+        "header": {"eyebrow": "People", "subtitle": "Add a student, teacher or admin. Give students a teacher so they can start submitting recordings.", "breadcrumbs": true},
+        "content": [
+          {"type": "form", "entity": "Person", "mode": "create", "fields": ["fullName", "email", "kind", "level", "assignedTeacher"], "onSuccess": {"page": "people", "toast": "Person added"}}
+        ]
+      },
+      {"id": "person-edit", "surface": "admin", "path": "/admin/people/[id]/edit", "title": "Edit {$page.p.fullName}", "roles": "ADMIN", "layout": "narrow", "load": {"p": {"entity": "Person", "by": {"id": "$param.id"}}}, "header": {"eyebrow": "People", "subtitle": "Update their name, level, kind or assigned teacher.", "breadcrumbs": true}, "content": [
+        {"type": "form", "entity": "Person", "mode": "edit", "record": "p", "fields": ["fullName", "email", "kind", "level", "assignedTeacher"], "onSuccess": {"page": "person", "toast": "Changes saved"}}
+      ]},
+      {
+        "id": "manage-lessons",
+        "surface": "admin",
+        "path": "/admin/lessons",
+        "title": "Manage lessons",
+        "roles": "ADMIN",
+        "header": {"eyebrow": "Library", "subtitle": "Every lesson, drafts included. Publish a lesson to show it to students.", "actions": [{"label": "New lesson", "page": "lesson-new", "icon": "Plus"}]},
+        "content": [
+          {"type": "table", "entity": "Lesson", "columns": ["title", "rule", "level", "published"], "search": true, "facets": ["rule", "level", "published"], "sort": "title:asc", "rowLink": {"page": "lesson-edit"}, "empty": "No lessons yet. Create the first one, such as Qalqalah for beginners."}
+        ]
+      },
+      {
+        "id": "lesson-new",
+        "surface": "admin",
+        "path": "/admin/lessons/new",
+        "title": "New lesson",
+        "roles": "ADMIN",
+        "layout": "narrow",
+        "header": {"eyebrow": "Library", "subtitle": "Leave Published off to keep it as a draft until it is ready.", "breadcrumbs": true},
+        "content": [
+          {"type": "form", "entity": "Lesson", "mode": "create", "fields": ["title", "slug", "rule", "level", "explanation", "exampleVerse", "referenceAudio", "published"], "onSuccess": {
+            "page": "manage-lessons",
+            "toast": "Lesson created"
+          }}
+        ]
+      },
+      {
+        "id": "lesson-edit",
+        "surface": "admin",
+        "path": "/admin/lessons/[id]",
+        "title": "Edit {$page.l.title}",
+        "roles": "ADMIN",
+        "layout": "narrow",
+        "load": {"l": {"entity": "Lesson", "by": {"id": "$param.id"}}},
+        "header": {"eyebrow": "Library", "subtitle": "Turn Published on or off to show or hide this lesson from students.", "breadcrumbs": true},
+        "content": [
+          {"type": "form", "entity": "Lesson", "mode": "edit", "record": "l", "fields": ["title", "slug", "rule", "level", "explanation", "exampleVerse", "referenceAudio", "published"], "onSuccess": {
+            "page": "manage-lessons",
+            "toast": "Lesson saved"
+          }}
+        ]
+      },
+      {"id": "admin-submissions", "surface": "admin", "path": "/admin/submissions", "title": "All submissions", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Academy", "lead": "Every recording sent in by students. Open one to see its feedback and attempt history."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Submission",
+          "columns": ["reference", "lesson", "student", "teacher", "attemptNumber", "submittedAt", "state"],
+          "tabs": [
+            {"label": "Waiting", "state": ["SUBMITTED", "IN_REVIEW"]},
+            {"label": "Try again", "state": ["TRY_AGAIN"]},
+            {"label": "Approved", "state": ["APPROVED"]},
+            {"label": "Withdrawn", "state": ["WITHDRAWN"]},
+            {"label": "All"}
+          ],
+          "search": true,
+          "sort": "submittedAt:asc",
+          "rowLink": {"page": "admin-submission"},
+          "empty": "No recordings here yet. They appear as soon as a student submits one."
+        }}
+      ]},
+      {"id": "admin-submission", "surface": "admin", "path": "/admin/submissions/[id]", "title": "Submission {$page.s.reference}", "roles": "ADMIN", "layout": "wide", "load": {"s": {"entity": "Submission", "by": {"id": "$param.id"}}}, "class": "grid gap-8 lg:grid-cols-3", "view": [
+        {"el": "div", "class": "lg:col-span-3", "children": [
+          {"el": "pageHeader", "back": {"to": "admin-submissions", "label": "All submissions"}, "eyebrow": "Submission {$page.s.reference}", "title": "{$page.s.lesson} · attempt {$page.s.attemptNumber}", "lead": "{$page.s.student} · sent {datetime:$page.s.submittedAt}", "actions": [{"label": "Reassign student", "to": "reassign-new", "icon": "ArrowLeftRight", "variant": "outline"}], "children": [
+            {"el": "div", "children": [{"el": "status", "value": "$page.s.state", "size": "md"}]}
+          ]}
+        ]},
+        {"el": "div", "class": "flex flex-col gap-6 lg:col-span-2", "children": [
+          {"el": "section", "class": "@panel @stack", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Recording"},
+            {"el": "div", "class": "flex items-center gap-3", "children": [
+              {"el": "icon", "icon": "AudioLines", "class": "size-5 text-accent"},
+              {"el": "code", "class": "@mono break-all", "text": "{$page.s.recordingUrl}"}
+            ]}
+          ]},
+          {"el": "section", "class": "@panel @stack", "when": {"$page.s.studentNote": {"isNull": false}}, "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Student's note"},
+            {"el": "p", "class": "text-sm leading-relaxed whitespace-pre-line", "text": "{$page.s.studentNote}"}
+          ]},
+          {"el": "section", "class": "@feedback flex flex-col gap-2", "when": {"$page.s.feedback": {"isNull": false}}, "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Teacher feedback"},
+            {"el": "p", "class": "text-sm leading-relaxed whitespace-pre-line", "text": "{$page.s.feedback}"}
+          ]},
+          {"el": "div", "class": "@panelMuted text-sm text-muted-foreground", "when": {"$page.s.state": ["SUBMITTED", "IN_REVIEW"]}, "text": "No feedback yet. If this has waited more than two days, you can move the student to another teacher and the recording goes with them."},
+          {"el": "section", "class": "@panel @stack", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Attempt history"},
+            {"el": "a", "when": {"$page.s.previousAttempt": {"isNull": false}}, "to": {"page": "admin-submission", "params": {"id": "$page.s.previousAttempt"}}, "class": "inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline", "children": [{"el": "icon", "icon": "History"}, "Open the previous attempt"]},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "s",
+              "include": "retries",
+              "columns": ["reference", "attemptNumber", "state", "submittedAt"],
+              "rowLink": {"page": "admin-submission"},
+              "empty": "No later attempts follow this one."
+            }}
+          ]}
+        ]},
+        {"el": "aside", "class": "flex flex-col gap-6", "children": [
+          {"el": "section", "class": "@panel @stack", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Details"},
+            {"el": "facts", "variant": "list", "record": "$page.s", "fields": [
+              "student",
+              "teacher",
+              "lesson",
+              "attemptNumber",
+              "submittedAt",
+              "reviewStartedAt",
+              "reviewedAt",
+              "withdrawnAt"
+            ]}
+          ]},
+          {"el": "section", "class": "@panel @stack", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Timeline"},
+            {"el": "block", "block": {"type": "timeline", "record": "s", "workflow": "submissionFlow"}}
+          ]}
+        ]}
+      ]},
+      {"id": "reassignments", "surface": "admin", "path": "/admin/reassignments", "title": "Reassignments", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Academy", "lead": "Students moved between teachers, and why.", "actions": [
+          {"label": "Reassign a student", "to": "reassign-new", "icon": "ArrowLeftRight"}
+        ]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Reassignment",
+          "columns": ["student", "fromTeacher", "toTeacher", "reason", "createdAt"],
+          "search": true,
+          "sort": "createdAt:desc",
+          "empty": "No students have been reassigned yet. Use Reassign a student when a review is overdue."
+        }}
+      ]},
+      {"id": "reassign-new", "surface": "admin", "path": "/admin/reassignments/new", "title": "Reassign student", "roles": "ADMIN", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "reassignments", "label": "All reassignments"}, "lead": "Pick a student and their new teacher. Any recordings still waiting for review move to the new teacher."},
+        {"el": "div", "class": "@panel", "children": [
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Reassignment",
+            "mode": "create",
+            "fields": ["student", "toTeacher", "reason"],
+            "onSuccess": {"page": "reassignments", "toast": "Student reassigned"}
+          }}
+        ]}
+      ]},
+      {"id": "admin-inbox", "surface": "admin", "path": "/admin/notifications", "title": "Notifications", "roles": "ADMIN", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Overview", "lead": "Overdue review alerts and notices from across the academy."},
+        {"el": "block", "block": {"type": "notifications"}}
+      ]},
+      {"id": "admin-settings", "surface": "admin", "path": "/admin/settings", "title": "Settings", "roles": "ADMIN", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Library", "lead": "Your account and how the academy runs."},
+        {"el": "div", "class": "@section", "children": [
+          {"el": "section", "class": "@panel @stack", "children": [
+            {"el": "h2", "class": "text-lg font-semibold", "text": "Your account"},
+            {"el": "facts", "items": [
+              {"label": "Name", "value": "{$user.fullName}", "icon": "UserRound"},
+              {"label": "Email", "value": "{$user.email}", "icon": "Mail"}
+            ]}
+          ]},
+          {"el": "section", "class": "@panel @stack", "children": [
+            {"el": "h2", "class": "text-lg font-semibold", "text": "Academy preferences"},
+            {"el": "facts", "items": [
+              {"label": "Overdue after", "value": "2 days unreviewed", "icon": "Clock", "hint": "Recordings still Submitted or In review after this are flagged to you."},
+              {"label": "Review routing", "value": "Assigned teacher only", "icon": "Route", "hint": "There is no shared queue; reassign a student to move their pending recordings."}
+            ]}
+          ]},
+          {"el": "section", "class": "@panel flex items-center justify-between gap-4", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-lg font-semibold", "text": "Appearance"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Switch between light and dark."}
+            ]},
+            {"el": "button", "action": "toggleTheme", "class": "rounded-lg border border-border px-4 py-2 text-sm", "text": "Toggle theme"}
+          ]}
+        ]}
+      ]}
+    ],
+    "notFound": [
+      {"el": "section", "class": "mx-auto w-full max-w-3xl px-4 py-24", "children": [
+        {"el": "emptyState", "icon": "BookX", "title": "This page isn't in our library", "text": "The link may be old, or the page has moved. Head back to the start and pick up where you left off.", "action": {"label": "Back to Tajweed Tutor", "to": "home"}}
+      ]}
+    ]
+  }
+}

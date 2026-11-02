@@ -1,0 +1,38 @@
+{"kind": "stateMachine", "name": "bookingFlow", "label": "Booking", "subject": "Booking", "initial": "CONFIRMED", "states": ["CONFIRMED", "CANCELLED", "COMPLETED"], "final": ["CANCELLED", "COMPLETED"], "transitions": [
+  {
+    "action": "cancelBooking",
+    "label": "Cancel booking",
+    "from": ["CONFIRMED"],
+    "to": "CANCELLED",
+    "roles": "PASSENGER|AIRLINE|ADMIN|system",
+    "pre": {"requireNote": "Why is this booking being cancelled?", "where": [
+      {
+        "test": {"any": [
+          {"$actor.role": {"ne": "PASSENGER"}},
+          {"$row.flight.departureAt": {"gt": {"shift": ["$now", "PT48H"]}}}
+        ]},
+        "message": "Bookings can't be cancelled by the passenger within 48 hours of departure."
+      }
+    ]},
+    "effects": [
+      {"set": {"cancelledAt": "$now", "refundAmount": "$row.totalPaid"}},
+      {"adjust": "Flight", "id": "$row.flight", "field": "seatsRemaining", "by": "$row.seatCount", "message": "Could not restore seats."},
+      {"create": "Payment", "data": {
+        "booking": "$row.id",
+        "kind": "REFUND",
+        "outcome": "SUCCEEDED",
+        "amount": "$row.totalPaid",
+        "method": "CARD"
+      }},
+      {"notify": {
+        "to": "$row.user",
+        "title": "Booking {reference} cancelled and refunded",
+        "body": "{money:totalPaid} is being refunded in full."
+      }},
+      {"find": "Flight", "id": "$row.flight", "as": "fl"},
+      {"find": "AirlineProfile", "id": "$fl.airline", "as": "al"},
+      {"notify": {"to": "$al.user", "title": "Booking {reference} was cancelled"}}
+    ]
+  },
+  {"action": "complete", "label": "Mark completed", "from": ["CONFIRMED"], "to": "COMPLETED", "roles": "AIRLINE|ADMIN"}
+]}

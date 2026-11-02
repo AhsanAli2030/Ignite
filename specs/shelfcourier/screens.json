@@ -1,0 +1,949 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Backroom Books",
+      "kind": "home",
+      "about": "Cosy bookish landing: hero, featured new titles, browse by category tiles, delivery promise ($4 flat, free over $40) and sign-up call to action"
+    },
+    {
+      "id": "shop",
+      "surface": "site",
+      "path": "/books",
+      "title": "Shop books",
+      "kind": "list",
+      "entity": "Book",
+      "about": "Browse and search the catalogue by title, author or ISBN; filter by category and price; cover cards with price and stock badge"
+    },
+    {
+      "id": "book",
+      "surface": "site",
+      "path": "/books/[id]",
+      "title": "Book",
+      "kind": "record",
+      "entity": "Book",
+      "about": "Cover, author, description, price, in-stock or copies remaining, quantity picker and add to basket"
+    },
+    {
+      "id": "delivery-info",
+      "surface": "site",
+      "path": "/delivery",
+      "title": "Delivery and returns",
+      "kind": "content",
+      "about": "Delivery fee rules, how long parcels take, cancelling an order, lost parcels and refunds"
+    },
+    {
+      "id": "about",
+      "surface": "site",
+      "path": "/about",
+      "title": "About the shop",
+      "kind": "content",
+      "about": "The story of Backroom Books, opening hours and how to get in touch"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Email and password sign in with demo account cards for customer, bookseller and manager"
+    },
+    {
+      "id": "register",
+      "surface": "site",
+      "path": "/join",
+      "title": "Create an account",
+      "kind": "auth",
+      "about": "Customer sign-up with name, email, phone and delivery address"
+    },
+    {
+      "id": "account-home",
+      "surface": "account",
+      "path": "/account",
+      "title": "My account",
+      "roles": "CUSTOMER",
+      "kind": "dashboard",
+      "about": "Customer overview: latest order with status tracker, basket summary, order count and spend, recommended books"
+    },
+    {
+      "id": "basket",
+      "surface": "account",
+      "path": "/account/basket",
+      "title": "Basket",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "CartItem",
+      "about": "Books in the basket with quantity editing, remove, subtotal, delivery fee and stock warnings showing copies remaining"
+    },
+    {
+      "id": "checkout",
+      "surface": "account",
+      "path": "/account/checkout",
+      "title": "Checkout",
+      "roles": "CUSTOMER",
+      "kind": "form",
+      "entity": "Order",
+      "about": "Confirm delivery address, review lines and totals, pay by card; blocks lines exceeding stock with a clear message"
+    },
+    {
+      "id": "my-orders",
+      "surface": "account",
+      "path": "/account/orders",
+      "title": "My orders",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "Order",
+      "about": "The customer's own orders with status, date and total; filter by status"
+    },
+    {
+      "id": "my-order",
+      "surface": "account",
+      "path": "/account/orders/[id]",
+      "title": "Order",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "Order",
+      "about": "Order lines, address, totals, tracking number, status timeline, and Cancel my order while Placed"
+    },
+    {
+      "id": "profile",
+      "surface": "account",
+      "path": "/account/profile",
+      "title": "Profile",
+      "roles": "CUSTOMER",
+      "kind": "settings",
+      "entity": "Customer",
+      "about": "Edit name, phone and delivery address; theme preference"
+    },
+    {
+      "id": "account-inbox",
+      "surface": "account",
+      "path": "/account/notifications",
+      "title": "Notifications",
+      "roles": "CUSTOMER",
+      "kind": "inbox",
+      "about": "Order confirmations, shipping notices with tracking and refund messages"
+    },
+    {
+      "id": "dashboard",
+      "surface": "console",
+      "path": "/back-room",
+      "title": "Dashboard",
+      "kind": "dashboard",
+      "about": "Sales KPIs, open orders by status, low-stock count, sales over time chart, best sellers and orders to pack"
+    },
+    {
+      "id": "weekly-report",
+      "surface": "console",
+      "path": "/back-room/weekly-summary",
+      "title": "Weekly sales summary",
+      "roles": "MANAGER|ADMIN",
+      "kind": "dashboard",
+      "about": "Sales total, orders by status and best-selling books for the week with charts"
+    },
+    {
+      "id": "orders",
+      "surface": "console",
+      "path": "/back-room/orders",
+      "title": "Orders",
+      "roles": "BOOKSELLER|MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Order",
+      "about": "Queue of orders to pack and ship, oldest placed first; filter by status, search by number or customer"
+    },
+    {
+      "id": "order",
+      "surface": "console",
+      "path": "/back-room/orders/[id]",
+      "title": "Order",
+      "roles": "BOOKSELLER|MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "Order",
+      "about": "Order lines, address, payment, tracking and buttons to pack, ship (tracking number), deliver or cancel with a reason"
+    },
+    {
+      "id": "stock",
+      "surface": "console",
+      "path": "/back-room/stock",
+      "title": "Stock",
+      "roles": "BOOKSELLER|MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Book",
+      "about": "All books with stock on hand, reorder level and low-stock flags; search and filter by category"
+    },
+    {
+      "id": "stock-book",
+      "surface": "console",
+      "path": "/back-room/stock/[id]",
+      "title": "Book",
+      "roles": "BOOKSELLER|MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "Book",
+      "about": "Book details, price, stock and its adjustment history; staff adjust stock, manager edits"
+    },
+    {
+      "id": "book-new",
+      "surface": "console",
+      "path": "/back-room/stock/new",
+      "title": "New book",
+      "roles": "MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "Book",
+      "about": "Add a title to the catalogue with price, reorder level, description and cover"
+    },
+    {
+      "id": "book-edit",
+      "surface": "console",
+      "path": "/back-room/stock/[id]/edit",
+      "title": "Edit book",
+      "roles": "MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "Book",
+      "about": "Change a book's details, price, reorder level or whether it is listed online"
+    },
+    {
+      "id": "low-stock",
+      "surface": "console",
+      "path": "/back-room/low-stock",
+      "title": "Low stock",
+      "roles": "BOOKSELLER|MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Book",
+      "about": "Books at or below reorder level, to reorder from suppliers, lowest first"
+    },
+    {
+      "id": "adjust-stock",
+      "surface": "console",
+      "path": "/back-room/adjust-stock",
+      "title": "Adjust stock",
+      "roles": "BOOKSELLER|MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "StockAdjustment",
+      "about": "Add or remove copies of a book with a reason and note; cannot take stock below zero"
+    },
+    {
+      "id": "stock-log",
+      "surface": "console",
+      "path": "/back-room/stock-log",
+      "title": "Stock log",
+      "roles": "BOOKSELLER|MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "StockAdjustment",
+      "about": "Every stock adjustment with book, change, reason, person and time; filter by reason"
+    },
+    {
+      "id": "stock-adjustment",
+      "surface": "console",
+      "path": "/back-room/stock-log/[id]",
+      "title": "Stock adjustment",
+      "roles": "BOOKSELLER|MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "StockAdjustment",
+      "about": "One adjustment with book, change, reason, note, person and time"
+    },
+    {
+      "id": "customers",
+      "surface": "console",
+      "path": "/back-room/customers",
+      "title": "Customers",
+      "roles": "MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Customer",
+      "about": "Customer list with contact details; search by name or email"
+    },
+    {
+      "id": "customer",
+      "surface": "console",
+      "path": "/back-room/customers/[id]",
+      "title": "Customer",
+      "roles": "MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "Customer",
+      "about": "Contact details, delivery address and order history"
+    },
+    {
+      "id": "order-lines",
+      "surface": "console",
+      "path": "/back-room/order-lines",
+      "title": "Order lines",
+      "roles": "MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "OrderItem",
+      "about": "Every order line with book, quantity and unit price for best-seller analysis"
+    },
+    {
+      "id": "order-line",
+      "surface": "console",
+      "path": "/back-room/order-lines/[id]",
+      "title": "Order line",
+      "roles": "BOOKSELLER|MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "OrderItem",
+      "about": "One line: book, quantity, unit price at time of order, and its order"
+    },
+    {
+      "id": "console-inbox",
+      "surface": "console",
+      "path": "/back-room/notifications",
+      "title": "Notifications",
+      "roles": "BOOKSELLER|MANAGER|ADMIN",
+      "kind": "inbox",
+      "about": "New orders to pack and low-stock alerts"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "account": {
+      "layout": "account",
+      "access": "CUSTOMER",
+      "basePath": "/account",
+      "home": "account-home",
+      "menu": "account"
+    },
+    "console": {
+      "layout": "console",
+      "access": "BOOKSELLER|MANAGER|ADMIN",
+      "basePath": "/back-room",
+      "home": "dashboard",
+      "menu": "console"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Shop",
+        "page": "shop"
+      },
+      {
+        "label": "Delivery",
+        "page": "delivery-info"
+      },
+      {
+        "label": "About",
+        "page": "about"
+      }
+    ],
+    "search": {
+      "page": "shop",
+      "param": "q",
+      "placeholder": "Search title, author or ISBN"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "LogIn"
+        },
+        {
+          "label": "Create account",
+          "page": "register",
+          "icon": "UserPlus"
+        }
+      ],
+      "byRole": {
+        "CUSTOMER": [
+          {
+            "label": "My account",
+            "page": "account-home",
+            "icon": "User"
+          },
+          {
+            "label": "My orders",
+            "page": "my-orders",
+            "icon": "Package"
+          },
+          {
+            "label": "Basket",
+            "page": "basket",
+            "icon": "ShoppingBasket"
+          },
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "UserRound"
+          }
+        ],
+        "BOOKSELLER": [
+          {
+            "label": "Orders",
+            "page": "orders",
+            "icon": "Package"
+          },
+          {
+            "label": "Stock",
+            "page": "stock",
+            "icon": "Library"
+          },
+          {
+            "label": "Adjust stock",
+            "page": "adjust-stock",
+            "icon": "PackagePlus"
+          }
+        ],
+        "MANAGER": [
+          {
+            "label": "Dashboard",
+            "page": "dashboard",
+            "icon": "LayoutDashboard"
+          },
+          {
+            "label": "Orders",
+            "page": "orders",
+            "icon": "Package"
+          },
+          {
+            "label": "Stock",
+            "page": "stock",
+            "icon": "Library"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Dashboard",
+            "page": "dashboard",
+            "icon": "LayoutDashboard"
+          },
+          {
+            "label": "Orders",
+            "page": "orders",
+            "icon": "Package"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Backroom Books",
+    "about": "An independent bookshop with home delivery.",
+    "columns": [
+      {
+        "title": "Shop",
+        "links": [
+          {
+            "label": "All books",
+            "page": "shop"
+          },
+          {
+            "label": "Delivery and returns",
+            "page": "delivery-info"
+          }
+        ]
+      },
+      {
+        "title": "Backroom Books",
+        "links": [
+          {
+            "label": "About us",
+            "page": "about"
+          },
+          {
+            "label": "Sign in",
+            "page": "login"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "account": [
+      {
+        "label": "My account",
+        "items": [
+          {
+            "label": "Overview",
+            "page": "account-home",
+            "icon": "LayoutDashboard"
+          },
+          {
+            "label": "Orders",
+            "page": "my-orders",
+            "icon": "Package"
+          },
+          {
+            "label": "Basket",
+            "page": "basket",
+            "icon": "ShoppingBasket"
+          },
+          {
+            "label": "Notifications",
+            "page": "account-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "UserRound"
+          }
+        ]
+      }
+    ],
+    "console": [
+      {
+        "label": "Overview",
+        "items": [
+          {
+            "label": "Dashboard",
+            "page": "dashboard",
+            "icon": "LayoutDashboard"
+          },
+          {
+            "label": "Weekly summary",
+            "page": "weekly-report",
+            "icon": "ChartColumn",
+            "roles": "MANAGER|ADMIN"
+          },
+          {
+            "label": "Notifications",
+            "page": "console-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Sales",
+        "items": [
+          {
+            "label": "Orders",
+            "page": "orders",
+            "icon": "Package",
+            "badge": {
+              "entity": "Order",
+              "states": [
+                "PLACED"
+              ]
+            }
+          },
+          {
+            "label": "Customers",
+            "page": "customers",
+            "icon": "Users",
+            "roles": "MANAGER|ADMIN"
+          },
+          {
+            "label": "Order lines",
+            "page": "order-lines",
+            "icon": "ListOrdered",
+            "roles": "MANAGER|ADMIN"
+          }
+        ]
+      },
+      {
+        "label": "Stock",
+        "items": [
+          {
+            "label": "Books",
+            "page": "stock",
+            "icon": "Library"
+          },
+          {
+            "label": "Low stock",
+            "page": "low-stock",
+            "icon": "TriangleAlert"
+          },
+          {
+            "label": "Adjust stock",
+            "page": "adjust-stock",
+            "icon": "PackagePlus"
+          },
+          {
+            "label": "Stock log",
+            "page": "stock-log",
+            "icon": "History"
+          },
+          {
+            "label": "New book",
+            "page": "book-new",
+            "icon": "BookPlus",
+            "roles": "MANAGER|ADMIN"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Book": {
+        "name": "Book",
+        "plural": "Books",
+        "icon": "BookOpen"
+      },
+      "Customer": {
+        "name": "Customer",
+        "plural": "Customers",
+        "icon": "User"
+      },
+      "Order": {
+        "name": "Order",
+        "plural": "Orders",
+        "icon": "Package"
+      },
+      "OrderItem": {
+        "name": "Order line",
+        "plural": "Order lines",
+        "icon": "ListOrdered"
+      },
+      "StockAdjustment": {
+        "name": "Stock adjustment",
+        "plural": "Stock adjustments",
+        "icon": "History"
+      },
+      "CartItem": {
+        "name": "Basket item",
+        "plural": "Basket",
+        "icon": "ShoppingBasket"
+      }
+    },
+    "states": {
+      "orderFlow": {
+        "PLACED": {
+          "text": "Placed",
+          "tone": "info",
+          "customerText": "Order received",
+          "icon": "ReceiptText"
+        },
+        "PACKED": {
+          "text": "Packed",
+          "tone": "primary",
+          "customerText": "Being prepared",
+          "icon": "PackageCheck"
+        },
+        "SHIPPED": {
+          "text": "Shipped",
+          "tone": "warning",
+          "customerText": "On its way",
+          "icon": "Truck"
+        },
+        "DELIVERED": {
+          "text": "Delivered",
+          "tone": "success",
+          "customerText": "Delivered",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "customerText": "Cancelled",
+          "icon": "CircleSlash"
+        }
+      }
+    },
+    "enums": {
+      "Book.category": {
+        "FICTION": {
+          "text": "Fiction"
+        },
+        "NON_FICTION": {
+          "text": "Non-fiction"
+        },
+        "CHILDREN": {
+          "text": "Children"
+        },
+        "CRIME": {
+          "text": "Crime"
+        },
+        "SCIENCE_FICTION": {
+          "text": "Science fiction"
+        },
+        "BIOGRAPHY": {
+          "text": "Biography"
+        },
+        "OTHER": {
+          "text": "Other"
+        }
+      },
+      "Order.paymentStatus": {
+        "PAID": {
+          "text": "Paid",
+          "tone": "success"
+        },
+        "REFUNDED": {
+          "text": "Refunded",
+          "tone": "warning"
+        }
+      },
+      "StockAdjustment.reason": {
+        "SOLD_IN_SHOP": {
+          "text": "Sold in shop"
+        },
+        "DELIVERY_RECEIVED": {
+          "text": "Delivery received",
+          "tone": "success"
+        },
+        "DAMAGED": {
+          "text": "Damaged",
+          "tone": "danger"
+        },
+        "LOST_OR_STOLEN": {
+          "text": "Lost or stolen",
+          "tone": "danger"
+        },
+        "RETURNED_PARCEL": {
+          "text": "Returned parcel"
+        },
+        "STOCK_COUNT_CORRECTION": {
+          "text": "Stock count correction"
+        }
+      }
+    },
+    "bands": {
+      "Book.stockOnHand": [
+        {
+          "lt": 1,
+          "text": "Out of stock",
+          "tone": "danger"
+        },
+        {
+          "lt": 4,
+          "text": "Low stock",
+          "tone": "warning"
+        },
+        {
+          "text": "In stock",
+          "tone": "success"
+        }
+      ]
+    },
+    "fields": {
+      "Book.stockOnHand": "Stock on hand",
+      "Book.coverImage": "Cover image",
+      "Order.deliveryFee": "Delivery fee",
+      "OrderItem.unitPrice": "Unit price"
+    },
+    "formats": {
+      "Book.coverImage": {
+        "image": {
+          "size": "sm",
+          "shape": "square"
+        }
+      },
+      "Order.customer": {
+        "avatar": true
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "register",
+    "landing": {
+      "CUSTOMER": "account-home",
+      "BOOKSELLER": "orders",
+      "MANAGER": "dashboard",
+      "ADMIN": "dashboard",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Book": {
+      "api": {
+        "list": "CUSTOMER|BOOKSELLER|MANAGER|ADMIN",
+        "detail": "CUSTOMER|BOOKSELLER|MANAGER|ADMIN",
+        "create": "MANAGER|ADMIN",
+        "update": "MANAGER|ADMIN",
+        "delete": "MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "coverImage",
+          "title",
+          "author",
+          "category",
+          "price",
+          "stockOnHand",
+          "reorderLevel"
+        ],
+        "form": [
+          "title",
+          "author",
+          "isbn",
+          "category",
+          "price",
+          "reorderLevel",
+          "description",
+          "coverImage",
+          "active"
+        ],
+        "search": [
+          "title",
+          "author",
+          "isbn"
+        ],
+        "public": [
+          "title",
+          "author",
+          "isbn",
+          "category",
+          "price",
+          "stockOnHand",
+          "description",
+          "coverImage"
+        ],
+        "filters": {
+          "minPrice": {
+            "field": "price",
+            "op": "gte"
+          },
+          "maxPrice": {
+            "field": "price",
+            "op": "lte"
+          },
+          "categoryIn": {
+            "field": "category",
+            "op": "in"
+          }
+        }
+      }
+    },
+    "Customer": {
+      "api": {
+        "list": "MANAGER|ADMIN",
+        "detail": "CUSTOMER|BOOKSELLER|MANAGER|ADMIN",
+        "update": "CUSTOMER|MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "name",
+          "phone",
+          "address"
+        ],
+        "search": [
+          "name",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "orders": [
+            "orderNumber",
+            "placedAt",
+            "total",
+            "paymentStatus"
+          ]
+        }
+      }
+    },
+    "Order": {
+      "api": {
+        "list": "CUSTOMER|BOOKSELLER|MANAGER|ADMIN",
+        "detail": "CUSTOMER|BOOKSELLER|MANAGER|ADMIN",
+        "create": "CUSTOMER",
+        "update": "BOOKSELLER|MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "orderNumber",
+          "customer",
+          "placedAt",
+          "total",
+          "paymentStatus"
+        ],
+        "form": [
+          "customer",
+          "deliveryAddress"
+        ],
+        "search": [
+          "orderNumber"
+        ],
+        "dateField": "placedAt"
+      },
+      "detail": {
+        "include": {
+          "items": [
+            "book",
+            "quantity",
+            "unitPrice"
+          ]
+        }
+      }
+    },
+    "OrderItem": {
+      "api": {
+        "list": "BOOKSELLER|MANAGER|ADMIN",
+        "detail": "CUSTOMER|BOOKSELLER|MANAGER|ADMIN",
+        "create": "CUSTOMER"
+      },
+      "ui": {
+        "list": [
+          "order",
+          "book",
+          "quantity",
+          "unitPrice"
+        ],
+        "form": [
+          "order",
+          "book",
+          "quantity"
+        ],
+        "search": []
+      }
+    },
+    "StockAdjustment": {
+      "api": {
+        "list": "BOOKSELLER|MANAGER|ADMIN",
+        "detail": "BOOKSELLER|MANAGER|ADMIN",
+        "create": "BOOKSELLER|MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "adjustedAt",
+          "book",
+          "quantityChange",
+          "reason",
+          "adjustedBy"
+        ],
+        "form": [
+          "book",
+          "quantityChange",
+          "reason",
+          "note",
+          "adjustedBy"
+        ],
+        "search": [
+          "adjustedBy",
+          "note"
+        ],
+        "dateField": "adjustedAt",
+        "filters": {
+          "reasonIn": {
+            "field": "reason",
+            "op": "in"
+          }
+        }
+      }
+    },
+    "CartItem": {
+      "api": {
+        "list": "CUSTOMER",
+        "detail": "CUSTOMER",
+        "create": "CUSTOMER",
+        "update": "CUSTOMER",
+        "delete": "CUSTOMER"
+      },
+      "ui": {
+        "list": [
+          "book",
+          "quantity"
+        ],
+        "form": [
+          "customer",
+          "book",
+          "quantity"
+        ]
+      }
+    }
+  }
+}

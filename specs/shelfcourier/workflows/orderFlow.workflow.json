@@ -1,0 +1,68 @@
+{
+  "kind": "stateMachine",
+  "name": "orderFlow",
+  "label": "Order fulfilment",
+  "subject": "Order",
+  "initial": "PLACED",
+  "states": ["PLACED", "PACKED", "SHIPPED", "DELIVERED", "CANCELLED"],
+  "final": ["DELIVERED", "CANCELLED"],
+  "transitions": [
+    {"action": "pack", "label": "Mark packed", "from": "PLACED", "to": "PACKED", "roles": "BOOKSELLER|MANAGER", "ui": {"successToast": "Order packed."}},
+    {
+      "action": "ship",
+      "label": "Mark shipped",
+      "from": "PACKED",
+      "to": "SHIPPED",
+      "roles": "BOOKSELLER|MANAGER",
+      "input": {"trackingNumber": {"type": "string", "required": true, "max": 80, "label": "Tracking number"}},
+      "effects": [
+        {"set": {"trackingNumber": "$input.trackingNumber"}},
+        {"notify": {
+          "to": "$row.customer.user",
+          "title": "Your order has shipped",
+          "body": "Tracking number: {$input.trackingNumber}"
+        }}
+      ],
+      "ui": {"successToast": "Order shipped."}
+    },
+    {"action": "deliver", "label": "Mark delivered", "from": "SHIPPED", "to": "DELIVERED", "roles": "BOOKSELLER|MANAGER", "ui": {"successToast": "Order delivered."}},
+    {"action": "customerCancel", "label": "Cancel my order", "from": "PLACED", "to": "CANCELLED", "roles": "CUSTOMER", "effects": [{"use": "restockAndRefund"}], "ui": {
+      "confirm": "Cancel this order?",
+      "successToast": "Order cancelled and refunded.",
+      "danger": true
+    }},
+    {"action": "managerCancel", "label": "Cancel order", "from": ["PLACED", "PACKED"], "to": "CANCELLED", "roles": "MANAGER", "pre": {"requireNote": "Why is this order being cancelled?"}, "effects": [{"use": "restockAndRefund"}], "ui": {
+      "successToast": "Order cancelled and refunded.",
+      "danger": true,
+      "noteLabel": "Reason"
+    }},
+    {
+      "action": "cancelShipped",
+      "label": "Cancel shipped order",
+      "from": "SHIPPED",
+      "to": "CANCELLED",
+      "roles": "MANAGER",
+      "pre": {"requireNote": "Why is this order being cancelled (e.g. lost parcel)?"},
+      "effects": [
+        {"set": {"paymentStatus": "REFUNDED"}},
+        {"notify": {
+          "to": "$row.customer.user",
+          "title": "Order cancelled and refunded",
+          "body": "Your payment of {money:total} has been refunded."
+        }}
+      ],
+      "ui": {"confirm": "Cancel and refund? Stock is not restocked automatically.", "successToast": "Order cancelled and refunded.", "danger": true, "noteLabel": "Reason"}
+    }
+  ],
+  "fragments": {"restockAndRefund": [
+    {"each": "$row.items", "as": "line", "do": [
+      {"adjust": "Book", "id": "$line.book", "field": "stockOnHand", "by": "$line.quantity", "min": 0, "message": "Could not restock"}
+    ]},
+    {"set": {"paymentStatus": "REFUNDED"}},
+    {"notify": {
+      "to": "$row.customer.user",
+      "title": "Order cancelled and refunded",
+      "body": "Your payment of {money:total} has been refunded."
+    }}
+  ]}
+}

@@ -1,10 +1,10 @@
 /** The app generator's commands, run by Studio itself (never by a model), with their whole output. */
 import { spawn } from 'node:child_process';
 
-/** Runs `tools/modctl` with these arguments from the repo root; resolves with its exit code and output. */
-export function cli(args: string[]): Promise<{ code: number; out: string; err: string }> {
+/** Runs `tools/modctl` with these arguments from the repo root (`env`: added to its environment); resolves with its exit code and output. */
+export function cli(args: string[], env?: Record<string, string>): Promise<{ code: number; out: string; err: string }> {
   return new Promise((resolve) => {
-    const child = spawn('bun', ['tools/modctl/src/cli.ts', ...args], { cwd: process.cwd(), stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn('bun', ['tools/modctl/src/cli.ts', ...args], { cwd: process.cwd(), stdio: ['ignore', 'pipe', 'pipe'], ...(env ? { env: { ...process.env, ...env } } : {}) });
     let out = '';
     let err = '';
     child.stdout.on('data', (b) => (out += b));

@@ -8,13 +8,13 @@
  */
 import Link from 'next/link';
 import { useMemo, useState, type ReactNode } from 'react';
-import { ArrowUpRight, Check, ChevronDown, Loader2, RotateCcw } from 'lucide-react';
+import { AlertTriangle, ArrowUpRight, Check, ChevronDown, Loader2, RotateCcw } from 'lucide-react';
 import type { DesignTokens, Sketch } from 'studio-shared';
 import { AgentLanes } from '@/components/studio/agent-lanes';
 import { Dots, Eyebrow, Meter, ago, duration } from '@/components/studio/primitives';
 import { tokens, usd } from '@/components/studio/usage/usage-view';
 import { CopyButton } from '@/components/studio/preview/copy';
-import { apiUrl } from '@/lib/studio/api';
+import { apiUrl, useJobQa, useRequestChange } from '@/lib/studio/api';
 import type { Job, Project } from '@/lib/mock/studio/schemas';
 import { cn } from '@/lib/utils';
 import { STAGES, progressOf, stageLine, type BuildPage, type BuildState } from './build-state';
@@ -22,6 +22,54 @@ import { PageSketch, useGoogleFonts } from './page-sketch';
 
 const human = (s?: string) => (s ?? '').replace(/[-_]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
 const roleWords = (r?: string) => (r ? r.split('|').map((x) => human(x.replace(/^@/, '').toLowerCase())).join(', ') : '');
+
+/* ---------- the check of every page, after Ready ---------- */
+
+/**
+ * Once the app is ready, Studio opens every page as each demo account and as a visitor, in the background, for
+ * what a person would trip over. Problems are listed with one button that asks for them to be fixed (a change,
+ * shown in the Preview); nothing is changed unless the person asks.
+ */
+function PageCheck({ job, slug, titles }: { job: Job; slug: string; titles: Map<string, string> }) {
+  const qa = useJobQa(job.id, job.status === 'PASSED', job.endedAt).data;
+  const fix = useRequestChange(slug);
+  if (!qa || qa.status === 'none') return null;
+  if (qa.status === 'running') {
+    return <p className="flex items-center gap-2 text-[0.8125rem] text-muted-foreground"><Dots className="text-primary" /> Opening every page as each person who uses it…</p>;
+  }
+  if (qa.status === 'failed') return <p className="text-[0.8125rem] text-faint">The check of every page couldn’t run this time.</p>;
+  const errors = (qa.issues ?? []).filter((i) => i.level === 'error');
+  const who = (w: string) => (w === 'anonymous' ? 'a visitor' : w);
+  if (!errors.length) {
+    return (
+      <p className="flex items-center gap-2 text-[0.8125rem] text-muted-foreground">
+        <Check className="size-3.5 text-success" /> Every page opened cleanly for everyone who uses it{qa.visits ? <span className="studio-num text-faint"> · {qa.visits} visits in {qa.seconds}s</span> : null}
+      </p>
+    );
+  }
+  const pages = [...new Set(errors.map((e) => e.page))];
+  const ask = `Studio opened every page as each person who uses the app and found ${errors.length === 1 ? 'a problem' : 'these problems'}. Fix ${errors.length === 1 ? 'it' : 'them'}:\n${errors.slice(0, 12).map((e) => `- ${titles.get(e.page) ?? e.page} (as ${who(e.who)}): ${e.what}`).join('\n')}`;
+  return (
+    <div className="space-y-2.5 rounded-lg border border-warning/30 bg-warning-soft/40 p-3">
+      <p className="flex items-center gap-2 text-[0.8125rem] font-medium text-foreground">
+        <AlertTriangle className="size-3.5 text-warning" /> {errors.length} problem{errors.length === 1 ? '' : 's'} on {pages.length} page{pages.length === 1 ? '' : 's'}
+      </p>
+      <ul className="space-y-1 text-[0.8125rem] text-muted-foreground">
+        {errors.slice(0, 5).map((e, i) => (
+          <li key={i} className="min-w-0 truncate"><span className="text-foreground/85">{titles.get(e.page) ?? e.page}</span> · as {who(e.who)} · {e.what}</li>
+        ))}
+        {errors.length > 5 && <li className="text-faint">and {errors.length - 5} more</li>}
+      </ul>
+      {fix.isSuccess ? (
+        <p className="text-[0.8125rem] text-muted-foreground">Fixing — follow it in the <Link href={`/p/${slug}/preview`} className="underline underline-offset-2">Preview</Link>.</p>
+      ) : (
+        <button type="button" onClick={() => fix.mutate(ask)} disabled={fix.isPending} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border-strong px-3 text-[0.8125rem] hover:bg-muted disabled:opacity-50">
+          {fix.isPending ? <Loader2 className="size-3.5 animate-spin" /> : null} Fix {errors.length === 1 ? 'it' : 'them'}
+        </button>
+      )}
+    </div>
+  );
+}
 
 /* ---------- the stage rail ---------- */
 
@@ -283,6 +331,7 @@ export function BuildStage({
                 ))}
               </ul>
             )}
+            <PageCheck job={job} slug={slug} titles={new Map(s.pages.map((p) => [p.id, p.title]))} />
           </div>
         </section>
       )}

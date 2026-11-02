@@ -1,0 +1,191 @@
+{
+  "kind": "stateMachine",
+  "name": "orderFlow",
+  "label": "Order fulfilment",
+  "subject": "Order",
+  "initial": "PLACED",
+  "states": [
+    "PLACED",
+    "PACKED",
+    "SHIPPED",
+    "DELIVERED",
+    "CANCELLED"
+  ],
+  "final": [
+    "DELIVERED",
+    "CANCELLED"
+  ],
+  "transitions": [
+    {
+      "action": "pack",
+      "label": "Mark packed",
+      "from": [
+        "PLACED"
+      ],
+      "to": "PACKED",
+      "roles": "BOOKSELLER|MANAGER",
+      "ui": {
+        "successToast": "Order packed."
+      }
+    },
+    {
+      "action": "ship",
+      "label": "Mark shipped",
+      "from": [
+        "PACKED"
+      ],
+      "to": "SHIPPED",
+      "roles": "BOOKSELLER|MANAGER",
+      "input": {
+        "trackingNumber": {
+          "type": "string",
+          "required": true,
+          "max": 80,
+          "label": "Tracking number"
+        }
+      },
+      "effects": [
+        {
+          "set": {
+            "trackingNumber": "$input.trackingNumber"
+          }
+        },
+        {
+          "notify": {
+            "to": "$row.customer.user",
+            "title": "Your order has shipped",
+            "body": "Tracking number: {trackingNumber}"
+          }
+        }
+      ],
+      "ui": {
+        "successToast": "Order shipped."
+      }
+    },
+    {
+      "action": "deliver",
+      "label": "Mark delivered",
+      "from": [
+        "SHIPPED"
+      ],
+      "to": "DELIVERED",
+      "roles": "BOOKSELLER|MANAGER",
+      "ui": {
+        "successToast": "Order delivered."
+      }
+    },
+    {
+      "action": "customerCancel",
+      "label": "Cancel my order",
+      "from": [
+        "PLACED"
+      ],
+      "to": "CANCELLED",
+      "roles": "CUSTOMER",
+      "effects": [
+        {
+          "use": "restockAndRefund"
+        },
+        {
+          "notify": {
+            "to": "$row.customer.user",
+            "title": "Your order was cancelled and refunded"
+          }
+        }
+      ],
+      "ui": {
+        "confirm": "Cancel this order?",
+        "successToast": "Order cancelled.",
+        "danger": true
+      }
+    },
+    {
+      "action": "managerCancel",
+      "label": "Cancel order",
+      "from": [
+        "PLACED",
+        "PACKED"
+      ],
+      "to": "CANCELLED",
+      "roles": "MANAGER",
+      "pre": {
+        "requireNote": "Why is this order being cancelled?"
+      },
+      "effects": [
+        {
+          "use": "restockAndRefund"
+        },
+        {
+          "notify": {
+            "to": "$row.customer.user",
+            "title": "Your order was cancelled and refunded",
+            "body": "{$note}"
+          }
+        }
+      ],
+      "ui": {
+        "confirm": "Cancel this order and refund it?",
+        "successToast": "Order cancelled.",
+        "danger": true
+      }
+    },
+    {
+      "action": "cancelShipped",
+      "label": "Cancel shipped order (lost parcel)",
+      "from": [
+        "SHIPPED"
+      ],
+      "to": "CANCELLED",
+      "roles": "MANAGER",
+      "pre": {
+        "requireNote": "Why is this order being cancelled?"
+      },
+      "effects": [
+        {
+          "use": "refundOnly"
+        },
+        {
+          "notify": {
+            "to": "$row.customer.user",
+            "title": "Your order was cancelled and refunded",
+            "body": "{$note}"
+          }
+        }
+      ],
+      "ui": {
+        "confirm": "Cancel this shipped order and refund it? Stock is not restored.",
+        "successToast": "Order cancelled.",
+        "danger": true
+      }
+    }
+  ],
+  "fragments": {
+    "restockAndRefund": [
+      {
+        "set": {
+          "paymentStatus": "REFUNDED"
+        }
+      },
+      {
+        "each": "$row.items",
+        "as": "line",
+        "do": [
+          {
+            "adjust": "Book",
+            "id": "$line.book",
+            "field": "stockOnHand",
+            "by": "$line.quantity",
+            "as": "bk"
+          }
+        ]
+      }
+    ],
+    "refundOnly": [
+      {
+        "set": {
+          "paymentStatus": "REFUNDED"
+        }
+      }
+    ]
+  }
+}

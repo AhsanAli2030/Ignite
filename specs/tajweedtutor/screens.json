@@ -1,0 +1,907 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Tajweed Tutor",
+      "kind": "home",
+      "about": "Welcome page: what the academy offers, how recording and teacher review work, sign-in and sign-up calls to action"
+    },
+    {
+      "id": "about",
+      "surface": "site",
+      "path": "/how-it-works",
+      "title": "How it works",
+      "kind": "content",
+      "about": "Explains the loop: pick a lesson, record, teacher reviews, approve or try again, with the rules on retries and withdrawing"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in for students, teachers and admins with demo account cards"
+    },
+    {
+      "id": "register",
+      "surface": "site",
+      "path": "/join",
+      "title": "Create account",
+      "kind": "auth",
+      "about": "Students create an account; an admin then assigns them a teacher"
+    },
+    {
+      "id": "student-home",
+      "surface": "student",
+      "path": "/learn",
+      "title": "My practice",
+      "roles": "STUDENT",
+      "kind": "dashboard",
+      "about": "Next lessons to practise, latest teacher feedback, submissions waiting for review and ones needing a retry"
+    },
+    {
+      "id": "lessons",
+      "surface": "student",
+      "path": "/learn/lessons",
+      "title": "Lessons",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "Lesson",
+      "about": "Browse published tajweed lessons, filter by rule and level, search by title"
+    },
+    {
+      "id": "lesson",
+      "surface": "student",
+      "path": "/learn/lessons/[id]",
+      "title": "Lesson",
+      "roles": "STUDENT",
+      "kind": "record",
+      "entity": "Lesson",
+      "about": "Explanation, example verse, reference audio, my attempts on this lesson and a button to record and submit"
+    },
+    {
+      "id": "submit-recording",
+      "surface": "student",
+      "path": "/learn/lessons/[id]/record",
+      "title": "Submit a recording",
+      "roles": "STUDENT",
+      "kind": "form",
+      "entity": "Submission",
+      "about": "Add a recording link and a note for the lesson; creates a new attempt, only allowed after a Try again or Withdrawn latest attempt"
+    },
+    {
+      "id": "my-submissions",
+      "surface": "student",
+      "path": "/learn/recordings",
+      "title": "My recordings",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "Submission",
+      "about": "All my attempts with lesson, status and attempt number, filter by state, withdraw while still Submitted"
+    },
+    {
+      "id": "my-submission",
+      "surface": "student",
+      "path": "/learn/recordings/[id]",
+      "title": "Recording",
+      "roles": "STUDENT",
+      "kind": "record",
+      "entity": "Submission",
+      "about": "Recording, my note, teacher feedback, status timeline, attempt history, withdraw and try-again buttons"
+    },
+    {
+      "id": "student-inbox",
+      "surface": "student",
+      "path": "/learn/notifications",
+      "title": "Notifications",
+      "roles": "STUDENT",
+      "kind": "inbox",
+      "about": "Feedback, approvals, retry requests and teacher reassignment notices"
+    },
+    {
+      "id": "student-profile",
+      "surface": "student",
+      "path": "/learn/profile",
+      "title": "Profile",
+      "roles": "STUDENT",
+      "kind": "settings",
+      "about": "My name, email, level and assigned teacher, plus display preferences"
+    },
+    {
+      "id": "review-queue",
+      "surface": "teacher",
+      "path": "/teach",
+      "title": "Review queue",
+      "roles": "TEACHER",
+      "kind": "dashboard",
+      "about": "Recordings from my assigned students waiting for review, oldest first, with age warnings and a start review action"
+    },
+    {
+      "id": "teacher-report",
+      "surface": "teacher",
+      "path": "/teach/summary",
+      "title": "My weekly summary",
+      "roles": "TEACHER",
+      "kind": "dashboard",
+      "about": "Reviews done this week, approval rate chart and students stuck on a lesson with several attempts"
+    },
+    {
+      "id": "teacher-submissions",
+      "surface": "teacher",
+      "path": "/teach/submissions",
+      "title": "All recordings",
+      "roles": "TEACHER",
+      "kind": "list",
+      "entity": "Submission",
+      "about": "Every recording from my students, filter by state, student and lesson"
+    },
+    {
+      "id": "teacher-submission",
+      "surface": "teacher",
+      "path": "/teach/submissions/[id]",
+      "title": "Recording",
+      "roles": "TEACHER",
+      "kind": "record",
+      "entity": "Submission",
+      "about": "Play the recording, read the student note, attempt history, start review, approve or ask to try again with a required note"
+    },
+    {
+      "id": "teacher-students",
+      "surface": "teacher",
+      "path": "/teach/students",
+      "title": "My students",
+      "roles": "TEACHER",
+      "kind": "list",
+      "entity": "Person",
+      "about": "Students assigned to me with level and search"
+    },
+    {
+      "id": "teacher-student",
+      "surface": "teacher",
+      "path": "/teach/students/[id]",
+      "title": "Student",
+      "roles": "TEACHER",
+      "kind": "record",
+      "entity": "Person",
+      "about": "Student profile, level and their submission history"
+    },
+    {
+      "id": "teacher-lessons",
+      "surface": "teacher",
+      "path": "/teach/lessons",
+      "title": "Lesson library",
+      "roles": "TEACHER",
+      "kind": "list",
+      "entity": "Lesson",
+      "about": "Browse lessons by rule and level for reference while reviewing"
+    },
+    {
+      "id": "teacher-lesson",
+      "surface": "teacher",
+      "path": "/teach/lessons/[id]",
+      "title": "Lesson",
+      "roles": "TEACHER",
+      "kind": "record",
+      "entity": "Lesson",
+      "about": "Lesson explanation, example verse and reference audio"
+    },
+    {
+      "id": "teacher-inbox",
+      "surface": "teacher",
+      "path": "/teach/notifications",
+      "title": "Notifications",
+      "roles": "TEACHER",
+      "kind": "inbox",
+      "about": "New submissions, withdrawals, reassignments and weekly summaries"
+    },
+    {
+      "id": "admin-home",
+      "surface": "admin",
+      "path": "/admin",
+      "title": "Admin overview",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "Overdue reviews, students without a teacher, KPIs for open submissions, and a reassign action"
+    },
+    {
+      "id": "admin-reports",
+      "surface": "admin",
+      "path": "/admin/performance",
+      "title": "Review performance",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "Reviews per teacher chart, slowest turnaround from submitted to reviewed, students without a teacher"
+    },
+    {
+      "id": "people",
+      "surface": "admin",
+      "path": "/admin/people",
+      "title": "People",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Person",
+      "about": "All students, teachers and admins, filter by kind and level, search, see who has no teacher"
+    },
+    {
+      "id": "person",
+      "surface": "admin",
+      "path": "/admin/people/[id]",
+      "title": "Person",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "Person",
+      "about": "Profile with assigned teacher, level, submission history and a reassign action"
+    },
+    {
+      "id": "person-new",
+      "surface": "admin",
+      "path": "/admin/people/new",
+      "title": "Add person",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "Person",
+      "about": "Create a student, teacher or admin and assign a teacher"
+    },
+    {
+      "id": "person-edit",
+      "surface": "admin",
+      "path": "/admin/people/[id]/edit",
+      "title": "Edit",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "Person",
+      "about": "Edit name, level, kind and assigned teacher"
+    },
+    {
+      "id": "manage-lessons",
+      "surface": "admin",
+      "path": "/admin/lessons",
+      "title": "Manage lessons",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Lesson",
+      "about": "All lessons including drafts, filter by rule, level and published, open or edit"
+    },
+    {
+      "id": "lesson-new",
+      "surface": "admin",
+      "path": "/admin/lessons/new",
+      "title": "New lesson",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "Lesson",
+      "about": "Create a lesson with rule, level, explanation, example verse, audio and publish toggle"
+    },
+    {
+      "id": "lesson-edit",
+      "surface": "admin",
+      "path": "/admin/lessons/[id]",
+      "title": "Edit",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "Lesson",
+      "about": "Edit a lesson and publish or unpublish it"
+    },
+    {
+      "id": "admin-submissions",
+      "surface": "admin",
+      "path": "/admin/submissions",
+      "title": "All submissions",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Submission",
+      "about": "Every submission, filter by state, search by reference, highlight overdue ones"
+    },
+    {
+      "id": "admin-submission",
+      "surface": "admin",
+      "path": "/admin/submissions/[id]",
+      "title": "Submission",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "Submission",
+      "about": "Recording, feedback, attempt history and timeline for any submission"
+    },
+    {
+      "id": "reassignments",
+      "surface": "admin",
+      "path": "/admin/reassignments",
+      "title": "Reassignments",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Reassignment",
+      "about": "History of students moved between teachers with reasons"
+    },
+    {
+      "id": "reassign-new",
+      "surface": "admin",
+      "path": "/admin/reassignments/new",
+      "title": "Reassign student",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "Reassignment",
+      "about": "Pick a student, new teacher and reason; pending submissions move to the new teacher"
+    },
+    {
+      "id": "admin-inbox",
+      "surface": "admin",
+      "path": "/admin/notifications",
+      "title": "Notifications",
+      "roles": "ADMIN",
+      "kind": "inbox",
+      "about": "Overdue review alerts and system notices"
+    },
+    {
+      "id": "admin-settings",
+      "surface": "admin",
+      "path": "/admin/settings",
+      "title": "Settings",
+      "roles": "ADMIN",
+      "kind": "settings",
+      "about": "Account details and academy preferences such as the overdue threshold"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "student": {
+      "layout": "storefront",
+      "access": "STUDENT",
+      "basePath": "/learn",
+      "home": "student-home",
+      "menu": "student"
+    },
+    "teacher": {
+      "layout": "console",
+      "access": "TEACHER",
+      "basePath": "/teach",
+      "home": "review-queue",
+      "menu": "teacher"
+    },
+    "admin": {
+      "layout": "console",
+      "access": "ADMIN",
+      "basePath": "/admin",
+      "home": "admin-home",
+      "menu": "admin"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "How it works",
+        "page": "about"
+      }
+    ],
+    "notifications": {
+      "roles": "STUDENT|TEACHER|ADMIN",
+      "page": "student-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "LogIn"
+        },
+        {
+          "label": "Create account",
+          "page": "register",
+          "icon": "UserPlus"
+        }
+      ],
+      "byRole": {
+        "STUDENT": [
+          {
+            "label": "My practice",
+            "page": "student-home",
+            "icon": "LayoutDashboard"
+          },
+          {
+            "label": "Lessons",
+            "page": "lessons",
+            "icon": "BookOpen"
+          },
+          {
+            "label": "My recordings",
+            "page": "my-submissions",
+            "icon": "Mic"
+          },
+          {
+            "label": "Profile",
+            "page": "student-profile",
+            "icon": "UserRound"
+          }
+        ],
+        "TEACHER": [
+          {
+            "label": "Review queue",
+            "page": "review-queue",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "My students",
+            "page": "teacher-students",
+            "icon": "Users"
+          },
+          {
+            "label": "Weekly summary",
+            "page": "teacher-report",
+            "icon": "ChartBar"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Admin overview",
+            "page": "admin-home",
+            "icon": "LayoutDashboard"
+          },
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "Users"
+          },
+          {
+            "label": "Manage lessons",
+            "page": "manage-lessons",
+            "icon": "BookOpen"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Tajweed Tutor",
+    "about": "Practise tajweed with guidance from your teacher.",
+    "columns": [
+      {
+        "title": "Academy",
+        "links": [
+          {
+            "label": "How it works",
+            "page": "about"
+          },
+          {
+            "label": "Sign in",
+            "page": "login"
+          },
+          {
+            "label": "Create account",
+            "page": "register"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "student": [
+      {
+        "label": "Practice",
+        "items": [
+          {
+            "label": "My practice",
+            "page": "student-home",
+            "icon": "LayoutDashboard"
+          },
+          {
+            "label": "Lessons",
+            "page": "lessons",
+            "icon": "BookOpen"
+          },
+          {
+            "label": "My recordings",
+            "page": "my-submissions",
+            "icon": "Mic",
+            "badge": {
+              "entity": "Submission",
+              "states": [
+                "TRY_AGAIN"
+              ]
+            }
+          },
+          {
+            "label": "Notifications",
+            "page": "student-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Profile",
+            "page": "student-profile",
+            "icon": "UserRound"
+          }
+        ]
+      }
+    ],
+    "teacher": [
+      {
+        "label": "Reviews",
+        "items": [
+          {
+            "label": "Review queue",
+            "page": "review-queue",
+            "icon": "ListChecks",
+            "badge": {
+              "entity": "Submission",
+              "states": [
+                "SUBMITTED"
+              ]
+            }
+          },
+          {
+            "label": "All recordings",
+            "page": "teacher-submissions",
+            "icon": "Mic"
+          },
+          {
+            "label": "Weekly summary",
+            "page": "teacher-report",
+            "icon": "ChartBar"
+          }
+        ]
+      },
+      {
+        "label": "Teaching",
+        "items": [
+          {
+            "label": "My students",
+            "page": "teacher-students",
+            "icon": "Users"
+          },
+          {
+            "label": "Lesson library",
+            "page": "teacher-lessons",
+            "icon": "BookOpen"
+          },
+          {
+            "label": "Notifications",
+            "page": "teacher-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "admin": [
+      {
+        "label": "Overview",
+        "items": [
+          {
+            "label": "Admin overview",
+            "page": "admin-home",
+            "icon": "LayoutDashboard"
+          },
+          {
+            "label": "Review performance",
+            "page": "admin-reports",
+            "icon": "ChartBar"
+          },
+          {
+            "label": "Notifications",
+            "page": "admin-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Academy",
+        "items": [
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "Users"
+          },
+          {
+            "label": "Reassignments",
+            "page": "reassignments",
+            "icon": "ArrowLeftRight"
+          },
+          {
+            "label": "Submissions",
+            "page": "admin-submissions",
+            "icon": "Mic",
+            "badge": {
+              "entity": "Submission",
+              "states": [
+                "SUBMITTED",
+                "IN_REVIEW"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "label": "Library",
+        "items": [
+          {
+            "label": "Manage lessons",
+            "page": "manage-lessons",
+            "icon": "BookOpen"
+          },
+          {
+            "label": "Settings",
+            "page": "admin-settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Lesson": {
+        "name": "Lesson",
+        "plural": "Lessons",
+        "icon": "BookOpen"
+      },
+      "Person": {
+        "name": "Person",
+        "plural": "People",
+        "icon": "UserRound"
+      },
+      "Submission": {
+        "name": "Recording",
+        "plural": "Recordings",
+        "icon": "Mic"
+      },
+      "Reassignment": {
+        "name": "Reassignment",
+        "plural": "Reassignments",
+        "icon": "ArrowLeftRight"
+      }
+    },
+    "states": {
+      "submissionFlow": {
+        "SUBMITTED": {
+          "text": "Submitted",
+          "tone": "info",
+          "customerText": "Waiting for your teacher",
+          "icon": "Send"
+        },
+        "IN_REVIEW": {
+          "text": "In review",
+          "tone": "warning",
+          "customerText": "Being reviewed",
+          "icon": "Hourglass"
+        },
+        "TRY_AGAIN": {
+          "text": "Try again",
+          "tone": "danger",
+          "customerText": "Try again",
+          "icon": "RotateCcw"
+        },
+        "APPROVED": {
+          "text": "Approved",
+          "tone": "success",
+          "customerText": "Approved",
+          "icon": "BadgeCheck"
+        },
+        "WITHDRAWN": {
+          "text": "Withdrawn",
+          "tone": "muted",
+          "customerText": "Withdrawn",
+          "icon": "Undo2"
+        }
+      }
+    },
+    "enums": {
+      "Lesson.rule": {
+        "IDGHAM": {
+          "text": "Idgham"
+        },
+        "IKHFA": {
+          "text": "Ikhfa"
+        },
+        "IQLAB": {
+          "text": "Iqlab"
+        },
+        "IZHAR": {
+          "text": "Izhar"
+        },
+        "QALQALAH": {
+          "text": "Qalqalah"
+        },
+        "MADD": {
+          "text": "Madd"
+        },
+        "GHUNNAH": {
+          "text": "Ghunnah"
+        },
+        "MAKHRAJ": {
+          "text": "Makhraj"
+        },
+        "OTHER": {
+          "text": "Other"
+        }
+      },
+      "Lesson.level": {
+        "BEGINNER": {
+          "text": "Beginner",
+          "tone": "success"
+        },
+        "INTERMEDIATE": {
+          "text": "Intermediate",
+          "tone": "info"
+        },
+        "ADVANCED": {
+          "text": "Advanced",
+          "tone": "primary"
+        }
+      },
+      "Person.level": {
+        "BEGINNER": {
+          "text": "Beginner",
+          "tone": "success"
+        },
+        "INTERMEDIATE": {
+          "text": "Intermediate",
+          "tone": "info"
+        },
+        "ADVANCED": {
+          "text": "Advanced",
+          "tone": "primary"
+        }
+      },
+      "Person.kind": {
+        "STUDENT": {
+          "text": "Student"
+        },
+        "TEACHER": {
+          "text": "Teacher"
+        },
+        "ADMIN": {
+          "text": "Admin"
+        }
+      }
+    },
+    "fields": {
+      "Submission.recordingUrl": "Recording",
+      "Lesson.referenceAudio": "Reference audio URL",
+      "Person.assignedTeacher": "Assigned teacher",
+      "Submission.previousAttempt": "Previous attempt"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "register",
+    "landing": {
+      "STUDENT": "student-home",
+      "TEACHER": "review-queue",
+      "ADMIN": "admin-home",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Lesson": {
+      "api": {
+        "list": "ADMIN|TEACHER|STUDENT",
+        "detail": "ADMIN|TEACHER|STUDENT",
+        "create": "ADMIN",
+        "update": "ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "rule",
+          "level",
+          "published"
+        ],
+        "form": [
+          "title",
+          "slug",
+          "rule",
+          "level",
+          "explanation",
+          "exampleVerse",
+          "referenceAudio",
+          "published"
+        ],
+        "search": [
+          "title",
+          "exampleVerse"
+        ]
+      }
+    },
+    "Person": {
+      "api": {
+        "list": "ADMIN|TEACHER",
+        "detail": "ADMIN|TEACHER|STUDENT",
+        "create": "ADMIN",
+        "update": "ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "kind",
+          "level",
+          "assignedTeacher"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "kind",
+          "level",
+          "assignedTeacher"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      }
+    },
+    "Submission": {
+      "api": {
+        "list": "STUDENT|TEACHER|ADMIN",
+        "detail": "STUDENT|TEACHER|ADMIN",
+        "create": "STUDENT|ADMIN",
+        "update": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "lesson",
+          "student",
+          "attemptNumber",
+          "submittedAt",
+          "state"
+        ],
+        "form": [
+          "lesson",
+          "student",
+          "recordingUrl",
+          "studentNote",
+          "previousAttempt"
+        ],
+        "search": [
+          "reference",
+          "studentNote"
+        ],
+        "dateField": "submittedAt"
+      },
+      "detail": {
+        "include": {
+          "retries": [
+            "reference",
+            "attemptNumber",
+            "state",
+            "submittedAt"
+          ]
+        }
+      }
+    },
+    "Reassignment": {
+      "api": {
+        "list": "ADMIN",
+        "detail": "ADMIN",
+        "create": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "student",
+          "fromTeacher",
+          "toTeacher",
+          "reason",
+          "createdAt"
+        ],
+        "form": [
+          "student",
+          "toTeacher",
+          "reason"
+        ],
+        "search": [
+          "reason"
+        ]
+      }
+    }
+  }
+}

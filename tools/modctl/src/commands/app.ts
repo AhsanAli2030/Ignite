@@ -215,7 +215,8 @@ export async function runAppData(app: string, opts: AppOpts = {}): Promise<numbe
   const pins = applyPins(plan.pins, { apps: root });
   for (const c of pins.changes) console.log(`  pin:    ${c}`);
   if (!ownPrismaClient(root, false)) return 1;
-  await dbPushAndSeed(root, { reset: false, seed: true });
+  // --reset-db: a data model the rows already loaded can't take (Studio's Spec stage, as its user approved)
+  await dbPushAndSeed(root, { reset: !!opts.resetDb, seed: true });
   const rows = Object.values(model.seed.catalog ?? {}).reduce((n, r) => n + (Array.isArray(r) ? r.length : 0), 0);
   console.log(`\n✓ ${model.title}: the data model is in its database, with ${model.seed.users?.users.length ?? 0} people and ${rows} rows of demo data`);
   return 0;

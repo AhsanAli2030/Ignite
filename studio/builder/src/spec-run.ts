@@ -31,14 +31,14 @@ import {
   type Brief, type Contract, type DesignTokens, type LaneKey, type LaneState, type RawEntity, type RawField, type RawRole, type RawWorkflow, type ScreensPlan,
 } from 'studio-shared';
 import { DesignSchema, EntitySchema, FrontendSchema, WorkflowFileSchema } from '../../../tools/modctl/src/app/schema.ts';
-import { costStopped, def, doneTool, parseJson, reply, run, setMaxCost, zodWhy, type Agent, type AnyTool } from './agent.ts';
+import { costStopped, def, doneTool, reply, run, setMaxCost, zodWhy, type Agent, type AnyTool } from './agent.ts';
 import { authProblem } from './auth.ts';
 import { Checker } from './checker.ts';
 import { readJson } from './context.ts';
 import { drawDesignSeed, seedPrompt, seedSummary, type DesignSeed } from './design-seed.ts';
 import { emit, log } from './events.ts';
 import { cli, lastJson } from './generator.ts';
-import { decodeKey, designTokens } from './live-pages.ts';
+import { designTokens } from './live-pages.ts';
 import { dataPack, designPack, workflowPack } from './pack.ts';
 import { partialJson } from './partial-json.ts';
 import { lookalikesOf, takenLooks } from './quality.ts';
@@ -165,16 +165,17 @@ const compactEntities = () =>
     fields: Object.fromEntries(Object.entries(e.fields).map(([k, f]) => [k, typeof f === 'string' ? f : 'values' in f ? `enum(${f.values.join('|')})` : `→ ${f.relation}`])),
   }));
 
+/** A tool input that is a JSON object (never JSON in a string: no escaped quotes to write). */
+const OBJECT = z.record(z.string(), z.unknown());
+
 function schemaTools(by: 'schema' | 'editor'): AnyTool[] {
   return [
     def(tool(
       'put_entity',
-      'Add or replace one entity: the whole entity as JSON (model, fields, and optionally label, system, numbering, unique, audit). Returns what to fix, or ok plus any field requests from the workflows designer.',
-      { entity_json: z.string() },
-      async ({ entity_json }) => {
-        const p = parseJson(entity_json);
-        if (!p.ok) return reply(p.why, true);
-        const c = checkEntity(p.value);
+      'Add or replace one entity: the whole entity object (model, fields, and optionally label, system, numbering, unique, audit). Returns what to fix, or ok plus any field requests from the workflows designer.',
+      { entity: OBJECT },
+      async ({ entity }) => {
+        const c = checkEntity(entity);
         if (!c.ok) return reply(`Rejected: ${c.why}. Fix it and put it again.`, true);
         const isNew = !spec.entities.has(c.entity.model);
         spec.entities.set(c.entity.model, c.entity);
@@ -190,12 +191,10 @@ function schemaTools(by: 'schema' | 'editor'): AnyTool[] {
     })),
     def(tool(
       'set_roles',
-      'Replace the app roles (besides ADMIN, which always exists): JSON array of { name (SCREAMING_SNAKE), label, staff, description? }.',
-      { roles_json: z.string() },
-      async ({ roles_json }) => {
-        const p = parseJson(roles_json);
-        if (!p.ok) return reply(p.why, true);
-        const r = z.array(z.object({ name: z.string().regex(/^[A-Z][A-Z0-9_]*$/), label: z.string().min(1), staff: z.boolean(), description: z.string().optional() })).safeParse(p.value);
+      'Replace the app roles (besides ADMIN, which always exists): a list of { name (SCREAMING_SNAKE), label, staff, description? }.',
+      { roles: z.array(OBJECT) },
+      async ({ roles }) => {
+        const r = z.array(z.object({ name: z.string().regex(/^[A-Z][A-Z0-9_]*$/), label: z.string().min(1), staff: z.boolean(), description: z.string().optional() })).safeParse(roles);
         if (!r.success) return reply(`Rejected: ${zodWhy(r.error)}`, true);
         const bad = r.data.filter((x) => x.name === 'ADMIN' || x.name === 'USER' || x.name === 'SYSTEM');
         if (bad.length) return reply(`Rejected: ${bad.map((x) => x.name).join(', ')} already exist(s) or are reserved; leave them out.`, true);
@@ -211,12 +210,10 @@ function workflowTools(by: 'workflows' | 'editor'): AnyTool[] {
   return [
     def(tool(
       'put_workflow',
-      'Add or replace one workflow file: the whole file as JSON (kind stateMachine | procedures | registration | …). Returns what to fix, or ok.',
-      { workflow_json: z.string() },
-      async ({ workflow_json }) => {
-        const p = parseJson(workflow_json);
-        if (!p.ok) return reply(p.why, true);
-        const c = checkWorkflow(p.value);
+      'Add or replace one workflow file: the whole file object (kind stateMachine | procedures | registration | …). Returns what to fix, or ok.',
+      { workflow: OBJECT },
+      async ({ workflow }) => {
+        const c = checkWorkflow(workflow);
         if (!c.ok) return reply(`Rejected: ${c.why}. Fix it and put it again.`, true);
         const key = workflowKey(c.workflow);
         spec.workflows.set(key, c.workflow);
@@ -238,11 +235,10 @@ function workflowTools(by: 'workflows' | 'editor'): AnyTool[] {
     )),
     def(tool(
       'need_field',
-      'Ask for a field your workflow uses that the entity doesn\'t have yet. field_json is the manifest field definition as JSON ("datetime?", {"values":["A","B"]}, {"relation":"Order","onDelete":"Cascade"}).',
-      { model: z.string(), field: z.string(), field_json: z.string(), why: z.string() },
-      async ({ model, field, field_json, why }) => {
-        const p = parseJson(field_json);
-        if (!p.ok) return reply(p.why, true);
+      'Ask for a field your workflow uses that the entity doesn\'t have yet. definition is the manifest field definition: a type string ("datetime?") or an object ({"values":["A","B"]}, {"relation":"Order","onDelete":"Cascade"}).',
+      { model: z.string(), field: z.string(), definition: z.union([z.string(), OBJECT]), why: z.string() },
+      async ({ model, field, definition, why }) => {
+        const p = { value: definition };
         const probe = EntitySchema.safeParse({ model: 'Probe', fields: { [field]: p.value } });
         if (!probe.success) return reply(`Rejected: ${zodWhy(probe.error)}`, true);
         if (!plannedModels().has(model)) return reply(`There is no entity ${model}.`, true);
@@ -284,24 +280,52 @@ function lookProblems(slug: string, look: z.infer<typeof LookSchema>): string[] 
   return out;
 }
 
+/** A change merged into a look: objects key by key at every depth, `null` removes a key, anything else replaces. */
+function deepMerge(base: unknown, change: unknown): unknown {
+  if (change === null) return undefined;
+  const plain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+  if (!plain(change) || !plain(base)) return change;
+  const out: Record<string, unknown> = { ...base };
+  for (const [k, v] of Object.entries(change)) {
+    const m = deepMerge(out[k], v);
+    if (m === undefined) delete out[k];
+    else out[k] = m;
+  }
+  return out;
+}
+
 function lookTools(slug: string, direction: string): AnyTool[] {
+  // the look as it was last set or adjusted, passed or not: a fix adjusts it instead of writing it all again
+  let last: unknown = spec.look ? structuredClone(spec.look) : null;
+  const accept = (value: unknown) => {
+    const r = LookSchema.safeParse(value);
+    if (!r.success) return reply(`Rejected: ${zodWhy(r.error)}. Fix exactly that with adjust_look (only what changes).`, true);
+    const problems = lookProblems(slug, r.data);
+    if (problems.length) return reply(`Not yet:\n${problems.map((x) => `- ${x}`).join('\n')}\nFix exactly these with adjust_look (only what changes).`, true);
+    spec.look = r.data as Look;
+    const tokens = designTokens(ROOT, r.data.design, r.data.theme);
+    emit({ type: 'spec.look', design: tokens, direction });
+    lane('look', 'working', `${tokens.fonts.headingFamily ?? tokens.fonts.heading ?? 'Fonts'} & ${tokens.fonts.bodyFamily ?? tokens.fonts.body ?? '…'}${tokens.corners ? ` · ${tokens.corners} corners` : ''}`);
+    return reply({ ok: true });
+  };
   return [
     def(tool(
       'set_look',
-      'Set the whole look: { theme, brand, design } as JSON (FORMAT §4 and §4.7). Returns what to fix, or ok.',
-      { look_json: z.string() },
-      async ({ look_json }) => {
-        const p = parseJson(look_json);
-        if (!p.ok) return reply(p.why, true);
-        const r = LookSchema.safeParse(p.value);
-        if (!r.success) return reply(`Rejected: ${zodWhy(r.error)}. Fix it and set the whole look again.`, true);
-        const problems = lookProblems(slug, r.data);
-        if (problems.length) return reply(`Not yet:\n${problems.map((x) => `- ${x}`).join('\n')}\nSet the whole look again.`, true);
-        spec.look = r.data as Look;
-        const tokens = designTokens(ROOT, r.data.design, r.data.theme);
-        emit({ type: 'spec.look', design: tokens, direction });
-        lane('look', 'working', `${tokens.fonts.headingFamily ?? tokens.fonts.heading ?? 'Fonts'} & ${tokens.fonts.bodyFamily ?? tokens.fonts.body ?? '…'}${tokens.corners ? ` · ${tokens.corners} corners` : ''}`);
-        return reply({ ok: true });
+      'Set the whole look: the object { theme, brand, design } itself (FORMAT §4 and §4.7). Returns what to fix, or ok.',
+      { look: OBJECT },
+      async ({ look }) => {
+        last = structuredClone(look);
+        return accept(last);
+      },
+    )),
+    def(tool(
+      'adjust_look',
+      'Change part of the look as it was last set: { theme?, brand?, design? } with only the keys that change, merged at every depth (null removes a key). Returns what to fix, or ok.',
+      { theme: OBJECT.optional(), brand: OBJECT.optional(), design: OBJECT.optional() },
+      async (change) => {
+        if (!last) return reply('There is no look yet: set the whole look with set_look first.', true);
+        last = deepMerge(last, Object.fromEntries(Object.entries(change).filter(([, v]) => v !== undefined)));
+        return accept(last);
       },
     )),
   ];
@@ -338,20 +362,21 @@ function sendDraft(kind: 'workflow' | 'screens' | 'look', key: string, value: un
 
 /** A tool call still being written, as a draft for the Spec page: only what is complete, and only when it grew. */
 function onDraft(tool: string, input: string) {
+  const v = partialJson(input) as { workflow?: RawWorkflow; look?: { theme?: { font?: string }; design?: Record<string, unknown> }; plan?: { pages?: unknown[] } } | undefined;
   if (tool === 'put_workflow') {
-    const w = partialJson(decodeKey(input, 'workflow_json')) as RawWorkflow | undefined;
+    const w = v?.workflow;
     if (!w?.kind) return;
     const n = (w.states?.length ?? 0) + (w.transitions?.length ?? 0) + (w.procedures?.length ?? 0);
     sendDraft('workflow', 'draft', w, `${workflowKey(w)}:${n}`);
   } else if (tool === 'set_look') {
-    const l = partialJson(decodeKey(input, 'look_json')) as { theme?: { font?: string }; design?: Record<string, unknown> } | undefined;
+    const l = v?.look;
     if (!l?.design) return;
     const tokens: DesignTokens = designTokens(ROOT, l.design, l.theme);
     sendDraft('look', 'draft', tokens, JSON.stringify(tokens));
   } else if (tool === 'set_screens') {
-    const s = partialJson(decodeKey(input, 'screens_json')) as { pages?: unknown[] } | undefined;
-    if (!Array.isArray(s?.pages)) return;
-    sendDraft('screens', 'draft', s.pages, String(s.pages.length));
+    const pages = v?.plan?.pages;
+    if (!Array.isArray(pages)) return;
+    sendDraft('screens', 'draft', pages, String(pages.length));
   }
 }
 
@@ -388,9 +413,9 @@ function screensCtx(a: Args, brief: Brief): ScreensCtx {
   };
 }
 
-/** The editor's way to change the plan ("add a wishlist page"): the screens agent's own `set_screens`. */
+/** The editor's way to change the plan ("add a wishlist page"): the screens agent's own tools, from the plan as it is. */
 function screensTools(a: Args, brief: Brief): AnyTool[] {
-  return screensAgent(ROOT, screensCtx(a, brief), { onPlan: setScreens }).tools.filter((t) => (t as { name: string }).name === 'set_screens');
+  return screensAgent(ROOT, screensCtx(a, brief), { onPlan: setScreens, start: spec.screens }).tools.filter((t) => ['set_screens', 'patch_screens'].includes((t as { name: string }).name));
 }
 
 function setScreens(plan: ScreensPlan) {
@@ -559,13 +584,46 @@ async function check(a: Args, round: number, rewrite: () => void): Promise<Issue
   return errors;
 }
 
+/** Prisma refusing `db push` because the change would lose rows already in the database. */
+const DATA_LOSS = /--accept-data-loss|There might be data loss/;
+
+/**
+ * Studio's user approved this as a standing rule on 2026-11-02, after being told it clears the app's database (its
+ * demo data, reloaded at once, and anything entered in its Preview): when the Spec stage's data model change is
+ * refused for data loss, the app's local development database is rebuilt (`prisma db push --force-reset`, via
+ * `app:data --reset-db`). Prisma takes its consent as the text of that answer.
+ */
+const RESET_CONSENT = 'Rebuild it (Recommended)';
+
+/** The app's database is a development one on this machine (gen-projects/<slug>/api/.env): only that may be rebuilt. */
+function localDb(slug: string): boolean {
+  try {
+    const env = readFileSync(path.join(ROOT, 'gen-projects', slug, 'api', '.env'), 'utf8');
+    const url = /^DATABASE_URL\s*=\s*"?([^"\n]+)"?/m.exec(env)?.[1];
+    return !!url && ['localhost', '127.0.0.1', '[::1]'].includes(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The data model and the demo data into the app's own database (app:data): proven here, while the spec can
  * still change, never left for the end of a build where the seed is locked.
  */
 async function loadData(a: Args): Promise<Issue[]> {
   lane('seed', 'working', 'Loading the demo data into the database');
-  const r = await cli(['app:data', a.slug]);
+  let r = await cli(['app:data', a.slug]);
+  if (r.code !== 0 && DATA_LOSS.test(`${r.out}\n${r.err}`)) {
+    // the data model changed under rows an earlier load left (a half-loaded seed, or the spec's last version): not
+    // the model's fault, so never an agent's to fix — the app's own development database is rebuilt instead
+    if (!localDb(a.slug)) {
+      emit({ type: 'error', message: `The app's database refused the new data model, and it isn't a local development database, so Studio won't clear it.`, phase: 'check' });
+      process.exit(2);
+    }
+    log('app:data: the database refused the model change (data loss): rebuilding the app\'s development database');
+    lane('seed', 'working', 'The data model changed under the demo data: rebuilding the app\'s database');
+    r = await cli(['app:data', a.slug, '--reset-db'], { PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION: RESET_CONSENT });
+  }
   if (r.code === 0) {
     const n = /with (\d+) people and (\d+) rows/.exec(r.out);
     lane('seed', 'done', n ? `${n[2]} rows in the database` : 'In the database');
@@ -606,7 +664,7 @@ async function finishScreens(a: Args, brief: Brief, agent: Agent | null) {
       return;
     }
     lane('screens', 'working', `Fixing ${problems.length} problem${problems.length === 1 ? '' : 's'} with the final data model`);
-    await run(agent, `The data model changed after your plan. set_screens now finds:\n${problems.slice(0, 25).map((x) => `- ${x}`).join('\n')}\nSet the whole plan again, fixed, then call done.`, `screens-fix-${round}`);
+    await run(agent, `The data model changed after your plan. The check now finds:\n${problems.slice(0, 25).map((x) => `- ${x}`).join('\n')}\nFix exactly these with patch_screens (only what changes), then call done.`, `screens-fix-${round}`);
   }
   writeScreens(ROOT, a.slug, spec.screens);
   lane('screens', 'done', `${spec.screens.pages.length} pages · ${Object.keys(spec.screens.surfaces).length} area${Object.keys(spec.screens.surfaces).length === 1 ? '' : 's'}`);
@@ -630,7 +688,8 @@ async function main() {
 
   const schemaAgent: Agent = { name: 'schema agent', model: MODEL, system: `${prompt('spec-schema.md')}\n\n---\n\n${dataPack(ROOT)}`, tools: [], maxTurns: 60 };
   const workflowsAgent: Agent = { name: 'workflows agent', model: MODEL, system: `${prompt('spec-workflows.md')}\n\n---\n\n${workflowPack(ROOT)}`, tools: [], maxTurns: 60, onDraft };
-  const editor: Agent = { name: 'editor', model: MODEL, system: `${prompt('spec-edit.md')}\n\n---\n\n${dataPack(ROOT)}\n\n---\n\n${workflowPack(ROOT)}\n\n---\n\n${designPack(ROOT)}`, tools: [], maxTurns: 40, onDraft };
+  // the editor's prompt is the same for every edit of every app, minutes apart: cached for an hour
+  const editor: Agent = { name: 'editor', model: MODEL, cache: '1h', system: `${prompt('spec-edit.md')}\n\n---\n\n${dataPack(ROOT)}\n\n---\n\n${workflowPack(ROOT)}\n\n---\n\n${designPack(ROOT)}`, tools: [], maxTurns: 40, onDraft };
   const briefText = `<brief>\n${JSON.stringify(brief)}\n</brief>`;
 
   // the look: a direction drawn for this app (the person's own description comes first), designed by its agent

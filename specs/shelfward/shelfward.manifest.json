@@ -1,0 +1,426 @@
+{
+  "version": 2,
+  "app": {
+    "name": "shelfward",
+    "title": "Backroom Books",
+    "description": "Online bookshop with home delivery, plus in-shop stock management",
+    "currency": "USD",
+    "locale": "en-GB",
+    "timezone": "UTC",
+    "dev": {
+      "webPort": 5136,
+      "apiPort": 5137
+    }
+  },
+  "backend": {
+    "roles": [
+      {
+        "name": "CUSTOMER",
+        "label": "Customer",
+        "staff": false,
+        "description": "Browses books, orders online for delivery, tracks own orders"
+      },
+      {
+        "name": "BOOKSELLER",
+        "label": "Bookseller",
+        "staff": true,
+        "description": "Packs and ships orders, receives deliveries, adjusts stock"
+      },
+      {
+        "name": "MANAGER",
+        "label": "Shop manager",
+        "staff": true,
+        "description": "Owns catalogue and pricing, oversees orders, stock and sales"
+      }
+    ],
+    "entities": [
+      {
+        "model": "Book",
+        "label": [
+          "title"
+        ],
+        "fields": {
+          "title": "string",
+          "author": "string",
+          "isbn": "string!unique",
+          "slug": "string!unique",
+          "category": {
+            "values": [
+              "FICTION",
+              "NON_FICTION",
+              "CHILDREN",
+              "CRIME",
+              "SCIENCE_FICTION",
+              "BIOGRAPHY",
+              "OTHER"
+            ],
+            "default": "FICTION"
+          },
+          "price": "money",
+          "stockOnHand": "int=0",
+          "reorderLevel": "int?",
+          "description": "text?",
+          "coverImage": "string?"
+        },
+        "invariants": [
+          {
+            "test": {
+              "$row.stockOnHand": {
+                "gte": 0
+              }
+            },
+            "message": "Stock on hand can't go below zero"
+          }
+        ]
+      },
+      {
+        "model": "Customer",
+        "label": [
+          "name"
+        ],
+        "fields": {
+          "user": {
+            "relation": "User",
+            "onDelete": "Cascade",
+            "unique": true
+          },
+          "name": "string",
+          "email": "string!unique",
+          "phone": "string?",
+          "address": "text"
+        }
+      },
+      {
+        "model": "Order",
+        "label": [
+          "orderNumber"
+        ],
+        "fields": {
+          "orderNumber": "string!unique",
+          "customer": {
+            "relation": "Customer",
+            "onDelete": "Restrict",
+            "inverse": "orders"
+          },
+          "placedAt": "datetime=now",
+          "deliveryAddress": "text",
+          "subtotal": "money=0",
+          "deliveryFee": "money=0",
+          "total": "money=0",
+          "trackingNumber": "string?",
+          "paymentStatus": {
+            "values": [
+              "PAID",
+              "REFUNDED"
+            ],
+            "default": "PAID"
+          },
+          "packedAt": "datetime?",
+          "shippedAt": "datetime?",
+          "deliveredAt": "datetime?",
+          "cancelledAt": "datetime?",
+          "cancelReason": "text?",
+          "refundedAt": "datetime?"
+        },
+        "system": [
+          "orderNumber",
+          "placedAt",
+          "subtotal",
+          "deliveryFee",
+          "total",
+          "paymentStatus",
+          "packedAt",
+          "shippedAt",
+          "deliveredAt",
+          "cancelledAt",
+          "refundedAt"
+        ],
+        "numbering": {
+          "field": "orderNumber",
+          "prefix": "BB-",
+          "pad": 5,
+          "start": 1001
+        }
+      },
+      {
+        "model": "StockAdjustment",
+        "label": [
+          "book",
+          "reason"
+        ],
+        "fields": {
+          "book": {
+            "relation": "Book",
+            "onDelete": "Restrict",
+            "inverse": "adjustments"
+          },
+          "quantityChange": "int",
+          "reason": {
+            "values": [
+              "SOLD_IN_SHOP",
+              "DELIVERY_RECEIVED",
+              "DAMAGED",
+              "LOST_OR_STOLEN",
+              "RETURNED_PARCEL",
+              "STOCK_COUNT_CORRECTION"
+            ]
+          },
+          "note": "text?",
+          "adjustedBy": "string",
+          "adjustedAt": "datetime=now"
+        },
+        "system": [
+          "adjustedBy",
+          "adjustedAt"
+        ]
+      },
+      {
+        "model": "OrderItem",
+        "label": [
+          "book",
+          "quantity"
+        ],
+        "fields": {
+          "order": {
+            "relation": "Order",
+            "onDelete": "Restrict",
+            "inverse": "items"
+          },
+          "book": {
+            "relation": "Book",
+            "onDelete": "Restrict",
+            "inverse": "orderItems"
+          },
+          "quantity": "int=1",
+          "unitPrice": "money"
+        },
+        "system": [
+          "unitPrice"
+        ],
+        "invariants": [
+          {
+            "test": {
+              "$row.quantity": {
+                "gte": 1
+              }
+            },
+            "message": "Quantity must be at least 1"
+          }
+        ]
+      },
+      {
+        "model": "Payment",
+        "label": [
+          "reference"
+        ],
+        "fields": {
+          "reference": "string!unique",
+          "order": {
+            "relation": "Order",
+            "onDelete": "Restrict",
+            "inverse": "payments"
+          },
+          "amount": "money",
+          "kind": {
+            "values": [
+              "CHARGE",
+              "REFUND"
+            ],
+            "default": "CHARGE"
+          },
+          "processedAt": "datetime=now"
+        },
+        "system": [
+          "processedAt"
+        ],
+        "numbering": {
+          "field": "reference",
+          "prefix": "PAY-",
+          "pad": 5,
+          "start": 1
+        }
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {
+      "preset": "nature",
+      "font": "lora",
+      "mode": "light",
+      "radius": "md"
+    },
+    "brand": {
+      "name": "Backroom Books",
+      "tagline": "Good books, wrapped and sent from the back room",
+      "logoIcon": "BookOpen"
+    },
+    "design": {
+      "colors": {
+        "background": "#F5EDDC",
+        "foreground": "#2A2219",
+        "primary": "#1F4D3A",
+        "primaryForeground": "#F7F0E1",
+        "card": "#FBF6EA",
+        "muted": "#EDE3CD",
+        "mutedForeground": "#6B5F4C",
+        "accent": "#1F4D3A",
+        "border": "#DDD0B5",
+        "dark": {
+          "background": "#151A16",
+          "foreground": "#EDE4D0",
+          "primary": "#8CC4A4",
+          "primaryForeground": "#10201A",
+          "card": "#1C231E",
+          "muted": "#232B25",
+          "mutedForeground": "#ABA48F",
+          "accent": "#8CC4A4",
+          "border": "#2F3A32"
+        }
+      },
+      "typography": {
+        "heading": "fraunces",
+        "body": "lora",
+        "headingWeight": 600,
+        "headingCase": "normal",
+        "headingTracking": "tight",
+        "labels": "normal",
+        "scale": "large"
+      },
+      "shape": {
+        "corners": "rounded",
+        "buttons": "rounded",
+        "shadows": "soft"
+      },
+      "spacing": "comfortable",
+      "header": {
+        "layout": "classic",
+        "logo": "wordmark"
+      },
+      "footer": {
+        "tone": "dark"
+      },
+      "productCard": {
+        "style": "minimal",
+        "image": "portrait"
+      },
+      "sections": {
+        "align": "left"
+      },
+      "console": {
+        "nav": "topbar",
+        "sidebar": "dark"
+      },
+      "account": {
+        "nav": "tabs"
+      },
+      "styles": {
+        "eyebrow": "text-xs font-semibold uppercase tracking-[0.16em] text-accent",
+        "panel": "rounded-lg border border-border bg-card p-6",
+        "panelTight": "@panel p-4",
+        "section": "py-12 sm:py-16",
+        "sectionHead": "mb-6 flex items-end justify-between gap-4 border-b border-border pb-3",
+        "hero": "relative overflow-hidden rounded-xl bg-primary px-6 py-14 text-primary-foreground sm:px-12 sm:py-20",
+        "heroTitle": "font-[family-name:var(--font-heading)] text-4xl sm:text-6xl font-semibold leading-[1.05] tracking-tight",
+        "kpiGrid": "grid gap-4 sm:grid-cols-2 lg:grid-cols-4",
+        "kpi": "@panel flex flex-col gap-1",
+        "kpiValue": "text-3xl font-semibold tabular-nums text-foreground",
+        "kpiLabel": "text-sm text-muted-foreground",
+        "bookGrid": "grid grid-cols-2 gap-6 sm:grid-cols-3 lg:grid-cols-5",
+        "twoCol": "grid gap-6 lg:grid-cols-[2fr_1fr]",
+        "badge": "ds-shape inline-flex items-center rounded-full border border-border bg-muted px-2.5 py-0.5 text-xs font-medium",
+        "badgeLow": "@badge border-[#B5562B]/40 bg-[#B5562B]/10 text-[#9A4520] dark:text-[#E89A72]",
+        "badgeOk": "@badge border-primary/30 bg-primary/10 text-primary",
+        "price": "font-semibold tabular-nums text-primary",
+        "isbn": "font-mono text-xs text-muted-foreground",
+        "rule": "h-px w-full bg-border",
+        "authCanvas": "min-h-screen grid place-items-center px-4 py-16 bookshelf-bg",
+        "authCard": "@panel w-full max-w-md p-8 shadow-lg",
+        "quote": "border-l-2 border-accent pl-4 italic text-muted-foreground"
+      },
+      "elements": {
+        "pageHeader": {
+          "variant": "standard",
+          "parts": {
+            "eyebrow": "@eyebrow",
+            "title": "text-3xl sm:text-4xl",
+            "emphasis": "italic text-primary",
+            "lead": "max-w-2xl text-muted-foreground"
+          }
+        },
+        "siteHeader": {
+          "variant": "stacked",
+          "parts": {
+            "root": "border-b border-border bg-background/95 backdrop-blur",
+            "wordmark": "font-semibold tracking-tight",
+            "tab": "text-sm text-muted-foreground data-[state=selected]:text-primary data-[state=selected]:border-b-2 data-[state=selected]:border-primary"
+          }
+        },
+        "field": {
+          "variant": "stacked",
+          "parts": {
+            "label": "text-sm font-medium",
+            "control": "bg-card border-border",
+            "hint": "text-xs text-muted-foreground"
+          }
+        },
+        "card": {
+          "variant": "stacked",
+          "parts": {
+            "root": "border border-border bg-card",
+            "media": "aspect-[2/3] rounded-md shadow-sm",
+            "title": "font-semibold leading-snug",
+            "subtitle": "italic text-muted-foreground",
+            "price": "text-primary font-semibold"
+          }
+        },
+        "facts": {
+          "variant": "tiles",
+          "parts": {
+            "item": "border border-border bg-card",
+            "value": "font-semibold"
+          }
+        },
+        "status": {
+          "variant": "pill"
+        },
+        "emptyState": {
+          "variant": "dashed",
+          "parts": {
+            "root": "border-border bg-card/60",
+            "icon": "text-primary",
+            "title": "font-semibold"
+          }
+        },
+        "dataTable": {
+          "variant": "lined",
+          "parts": {
+            "root": "rounded-lg border border-border bg-card",
+            "head": "bg-muted/60 text-xs font-semibold text-muted-foreground",
+            "row": "hover:bg-muted/40",
+            "cell": "py-3"
+          }
+        },
+        "siteFooter": {
+          "variant": "columns"
+        },
+        "tabs": {
+          "variant": "underline",
+          "parts": {
+            "tab": "data-[state=selected]:text-primary"
+          }
+        },
+        "chart": {
+          "variant": "column"
+        }
+      },
+      "page": {
+        "wide": "mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-10 py-10",
+        "narrow": "mx-auto w-full max-w-3xl px-4 sm:px-6 py-10"
+      },
+      "customCss": [
+        ".bookshelf-bg{background-color:var(--ds-background,#F5EDDC);background-image:repeating-linear-gradient(90deg,rgba(31,77,58,.06) 0 14px,transparent 14px 22px,rgba(31,77,58,.035) 22px 30px,transparent 30px 44px),radial-gradient(ellipse at top,rgba(31,77,58,.12),transparent 60%);}",
+        ".dark .bookshelf-bg{background-image:repeating-linear-gradient(90deg,rgba(140,196,164,.06) 0 14px,transparent 14px 22px,rgba(140,196,164,.035) 22px 30px,transparent 30px 44px),radial-gradient(ellipse at top,rgba(140,196,164,.10),transparent 60%);}"
+      ]
+    }
+  }
+}

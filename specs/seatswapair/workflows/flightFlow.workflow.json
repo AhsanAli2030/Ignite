@@ -1,0 +1,27 @@
+{"kind": "stateMachine", "name": "flightFlow", "label": "Flight", "subject": "Flight", "initial": "DRAFT", "states": ["DRAFT", "PUBLISHED", "CLOSED", "CANCELLED"], "final": ["CANCELLED"], "transitions": [
+  {"action": "publish", "label": "Publish", "from": ["DRAFT"], "to": "PUBLISHED", "roles": "AIRLINE|ADMIN", "pre": {
+    "where": [
+      {"test": {"$row.airline.state": "APPROVED"}, "message": "Only approved airlines can publish flights."},
+      {"test": {"$row.seatsRemaining": {"gt": 0}}, "message": "Offer at least one seat."}
+    ]
+  }},
+  {"action": "close", "label": "Close sales", "from": ["PUBLISHED"], "to": "CLOSED", "roles": "AIRLINE|ADMIN"},
+  {
+    "action": "cancelFlight",
+    "label": "Cancel flight",
+    "from": ["DRAFT", "PUBLISHED", "CLOSED"],
+    "to": "CANCELLED",
+    "roles": "AIRLINE|ADMIN",
+    "pre": {"requireNote": "Why is the flight cancelled?"},
+    "effects": [
+      {"transition": {
+        "workflow": "bookingFlow",
+        "action": "cancelBooking",
+        "targets": "$row.bookings",
+        "when": ["CONFIRMED"],
+        "note": "Flight cancelled"
+      }}
+    ],
+    "ui": {"confirm": "Cancel this flight? Every confirmed booking will be cancelled and refunded.", "danger": true}
+  }
+]}

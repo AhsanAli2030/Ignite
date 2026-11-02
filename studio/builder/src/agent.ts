@@ -6,7 +6,7 @@
  */
 import { createSdkMcpServer, query, tool, type Options, type SdkMcpToolDefinition } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { estimateCost, spendOf, type ModelSpend, type TokenTotals } from 'studio-shared';
+import { estimateCost, PRICES, spendOf, type ModelSpend, type TokenTotals } from 'studio-shared';
 import { claudeEnv } from './auth.ts';
 import { emit, log } from './events.ts';
 
@@ -80,6 +80,12 @@ export type Agent = {
   maxTurns: number;
   model: string;
   effort?: Options['effort'];
+  /**
+   * How long its prompt (tools and system) stays cached: '1h' when a run minutes later reads the same prompt
+   * (the writers' is the Preview changes'), '5m' (the default) when only this run does — a 5-minute write costs
+   * 1.25× input, an hour's 2×. The conversation is cached for 5 minutes either way: nothing after the run reads it.
+   */
+  cache?: '5m' | '1h';
   /** Stream a summary of the reasoning (the Look tab shows the look agent deciding). */
   summarize?: boolean;
   /** A tool call still being written: its name (without the MCP prefix) and its input so far. */
@@ -90,6 +96,23 @@ export type Agent = {
   onStart?: () => void;
 };
 
+/**
+ * The agent's tools, each refusal logged (`refused <agent>/<tool>: …`): the benchmark counts an agent's refused
+ * attempts from these lines.
+ */
+function logged(a: Agent): AnyTool[] {
+  return a.tools.map((t) => ({
+    ...t,
+    handler: async (args: unknown, extra: unknown) => {
+      const r = await t.handler(args as never, extra);
+      if (r.isError) log(`refused ${a.name}/${t.name}: ${(r.content?.[0] as { text?: string } | undefined)?.text?.replace(/\s+/g, ' ').slice(0, 200) ?? ''}`);
+      return r;
+    },
+  }));
+}
+
+type Usage = Record<string, number | undefined> & { cache_creation?: { ephemeral_5m_input_tokens?: number; ephemeral_1h_input_tokens?: number } };
+
 /** One query of an agent; resumes its session when it has one. Throws a readable error when stopped. */
 export async function run(a: Agent, text: string, runId: string) {
   const options: Options = {
@@ -98,7 +121,7 @@ export async function run(a: Agent, text: string, runId: string) {
     settingSources: [],
     systemPrompt: a.system,
     tools: [],
-    mcpServers: { studio: createSdkMcpServer({ name: 'studio', version: '1.0.0', tools: a.tools }) },
+    mcpServers: { studio: createSdkMcpServer({ name: 'studio', version: '1.0.0', tools: logged(a) }) },
     allowedTools: a.tools.map((t) => `mcp__studio__${(t as { name: string }).name}`),
     strictMcpConfig: true,
     permissionMode: 'default',
@@ -107,16 +130,18 @@ export async function run(a: Agent, text: string, runId: string) {
     maxTurns: a.maxTurns,
     abortController: abort,
     includePartialMessages: true, // live drafts, and a heartbeat for Studio's stall watchdog
-    env: claudeEnv(),
+    // the prompt for as long as another run may read it; the conversation for 5 minutes (probed: the API then
+    // writes the tools and system as ephemeral_1h and the messages as ephemeral_5m)
+    env: { ...claudeEnv(), CLAUDE_CODE_PROMPT_CACHE_TTL: a.cache ?? '5m', CLAUDE_CODE_MESSAGES_PROMPT_CACHE_TTL: '5m' },
     ...(a.session ? { resume: a.session } : {}),
   };
   // a message's usage arrives in pieces — its input and cache figures first, its output as it is written (the
   // stream's last event has the final count), the assistant message once or more per content block — so each
   // message counts once, at the largest figures seen for it
-  const priced = new Map<string, { cost: number } & TokenTotals>();
+  const priced = new Map<string, { cost: number; w5m: number; w1h: number } & TokenTotals>();
   let estimate = 0;
   let streaming = '';
-  const account = (id: string, u: Record<string, number | undefined>) => {
+  const account = (id: string, u: Usage) => {
     const before = priced.get(id);
     if (!before) totals.turns++;
     const tokens = {
@@ -125,7 +150,16 @@ export async function run(a: Agent, text: string, runId: string) {
       cacheRead: Math.max(before?.cacheRead ?? 0, u.cache_read_input_tokens ?? 0),
       cacheWrite: Math.max(before?.cacheWrite ?? 0, u.cache_creation_input_tokens ?? 0),
     };
-    const now = { ...tokens, cost: estimateCost(a.model, { input_tokens: tokens.input, output_tokens: tokens.output, cache_read_input_tokens: tokens.cacheRead, cache_creation_input_tokens: tokens.cacheWrite }) };
+    const ttl = {
+      w5m: Math.max(before?.w5m ?? 0, u.cache_creation?.ephemeral_5m_input_tokens ?? 0),
+      w1h: Math.max(before?.w1h ?? 0, u.cache_creation?.ephemeral_1h_input_tokens ?? 0),
+    };
+    // PRICES has the hour's write rate (2× input); a 5-minute write costs 1.25× input
+    const price = PRICES[a.model] ?? PRICES['claude-opus-5-5'];
+    const now = {
+      ...tokens, ...ttl,
+      cost: estimateCost(a.model, { input_tokens: tokens.input, output_tokens: tokens.output, cache_read_input_tokens: tokens.cacheRead, cache_creation_input_tokens: tokens.cacheWrite }) - (ttl.w5m * (price.cacheWrite - 1.25 * price.input)) / 1e6,
+    };
     priced.set(id, now);
     estimate += now.cost - (before?.cost ?? 0);
     for (const k of ['input', 'output', 'cacheRead', 'cacheWrite'] as const) totals.tokens[k] += now[k] - (before?.[k] ?? 0);
@@ -144,17 +178,22 @@ export async function run(a: Agent, text: string, runId: string) {
         }
         // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the SDK's raw stream events
         const ev = (m as { event?: any }).event;
-        if (ev?.type === 'message_start' && ev.message?.id) streaming = ev.message.id;
-        else if (ev?.type === 'message_delta' && ev.usage && streaming && !m.parent_tool_use_id) account(streaming, ev.usage);
+        if (ev?.type === 'message_start' && ev.message?.id) {
+          streaming = ev.message.id;
+          if (ev.message.usage && !m.parent_tool_use_id) account(streaming, ev.message.usage);
+        } else if (ev?.type === 'message_delta' && ev.usage && streaming && !m.parent_tool_use_id) account(streaming, ev.usage);
         onStream(a, stream, ev);
         continue;
       }
       if (m.type === 'assistant' && !m.parent_tool_use_id) {
-        account((m.message as { id?: string }).id ?? `${runId}:${priced.size}`, (m.message.usage ?? {}) as unknown as Record<string, number | undefined>);
+        account((m.message as { id?: string }).id ?? `${runId}:${priced.size}`, (m.message.usage ?? {}) as unknown as Usage);
       }
       if (m.type === 'result') {
         const r = m as unknown as { subtype: string; total_cost_usd?: number; modelUsage?: Parameters<typeof spendOf>[0] };
         totals.live.delete(runId);
+        // the cache writes by how long they live, for the benchmark
+        const w = [...priced.values()].reduce((s, p) => ({ w5m: s.w5m + p.w5m, w1h: s.w1h + p.w1h }), { w5m: 0, w1h: 0 });
+        log(`cache ${a.name} 5m=${w.w5m} 1h=${w.w1h}`);
         // a resumed session's total includes its earlier queries: only what is new counts
         const reported = typeof r.total_cost_usd === 'number' ? r.total_cost_usd : null;
         const seen = a.session ? totals.sessions.get(a.session) ?? 0 : 0;

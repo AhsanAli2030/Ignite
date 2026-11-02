@@ -1,0 +1,1572 @@
+{
+  "version": 2,
+  "app": {"name": "shelfcourier", "title": "Backroom Books", "description": "Online bookshop with home delivery, plus in-shop stock management", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5138, "apiPort": 5139}},
+  "backend": {
+    "roles": [
+      {"name": "CUSTOMER", "label": "Customer", "staff": false, "description": "Browses books, orders online for delivery, tracks own orders"},
+      {"name": "BOOKSELLER", "label": "Bookseller", "staff": true, "description": "Packs and ships orders, receives deliveries, adjusts stock"},
+      {"name": "MANAGER", "label": "Shop manager", "staff": true, "description": "Owns catalogue and pricing, oversees orders, stock and sales"}
+    ],
+    "entities": [
+      {
+        "model": "Book",
+        "label": ["title"],
+        "fields": {
+          "title": "string",
+          "author": "string",
+          "isbn": "string!unique",
+          "category": {
+            "values": ["FICTION", "NON_FICTION", "CHILDREN", "CRIME", "SCIENCE_FICTION", "BIOGRAPHY", "OTHER"],
+            "default": "OTHER"
+          },
+          "price": "money",
+          "stockOnHand": "int=0",
+          "reorderLevel": "int?",
+          "description": "text?",
+          "coverImage": "string?",
+          "active": "boolean=true"
+        },
+        "system": ["stockOnHand"],
+        "api": {"list": "CUSTOMER|BOOKSELLER|MANAGER|ADMIN", "detail": "CUSTOMER|BOOKSELLER|MANAGER|ADMIN", "create": "MANAGER|ADMIN", "update": "MANAGER|ADMIN", "delete": "MANAGER|ADMIN"},
+        "invariants": [{"test": {"$row.stockOnHand": {"gte": 0}}, "message": "Stock on hand can't go below zero"}],
+        "ui": {"list": ["coverImage", "title", "author", "category", "price", "stockOnHand", "reorderLevel"], "form": ["title", "author", "isbn", "category", "price", "reorderLevel", "description", "coverImage", "active"], "search": ["title", "author", "isbn"], "public": ["title", "author", "isbn", "category", "price", "stockOnHand", "description", "coverImage"], "filters": {
+          "minPrice": {"field": "price", "op": "gte"},
+          "maxPrice": {"field": "price", "op": "lte"},
+          "categoryIn": {"field": "category", "op": "in"}
+        }}
+      },
+      {
+        "model": "Customer",
+        "label": ["name"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "name": "string", "email": "string!unique", "phone": "string?", "address": "text"},
+        "api": {"list": "MANAGER|ADMIN", "detail": "CUSTOMER|BOOKSELLER|MANAGER|ADMIN", "update": "CUSTOMER|MANAGER|ADMIN"},
+        "ui": {"list": ["name", "email", "phone"], "form": ["name", "phone", "address"], "search": ["name", "email"]},
+        "detail": {"include": {"orders": ["orderNumber", "placedAt", "total", "paymentStatus"]}}
+      },
+      {
+        "model": "Order",
+        "label": ["orderNumber"],
+        "fields": {"orderNumber": "string!unique", "customer": {"relation": "Customer", "onDelete": "Restrict", "inverse": "orders"}, "placedAt": "datetime=now", "deliveryAddress": "text", "subtotal": "money=0", "deliveryFee": "money=0", "total": "money=0", "paymentStatus": {"values": ["PAID", "REFUNDED"], "default": "PAID"}, "trackingNumber": "string?", "packedAt": "datetime?", "shippedAt": "datetime?", "deliveredAt": "datetime?", "cancelledAt": "datetime?", "cancelReason": "text?"},
+        "system": ["orderNumber", "placedAt", "subtotal", "deliveryFee", "total", "paymentStatus", "packedAt", "shippedAt", "deliveredAt", "cancelledAt"],
+        "numbering": {"field": "orderNumber", "prefix": "BB-", "pad": 5, "start": 1001},
+        "api": {"list": "CUSTOMER|BOOKSELLER|MANAGER|ADMIN", "detail": "CUSTOMER|BOOKSELLER|MANAGER|ADMIN", "create": "CUSTOMER", "update": "BOOKSELLER|MANAGER|ADMIN"},
+        "detail": {"include": {"items": ["book", "quantity", "unitPrice"]}},
+        "ui": {"list": ["orderNumber", "customer", "placedAt", "total", "paymentStatus"], "form": ["customer", "deliveryAddress"], "search": ["orderNumber"], "dateField": "placedAt"}
+      },
+      {
+        "model": "OrderItem",
+        "fields": {"order": {"relation": "Order", "onDelete": "Restrict", "inverse": "items"}, "book": {"relation": "Book", "onDelete": "Restrict", "inverse": "orderItems"}, "quantity": "int=1", "unitPrice": "money=0"},
+        "system": ["unitPrice"],
+        "api": {"list": "BOOKSELLER|MANAGER|ADMIN", "detail": "CUSTOMER|BOOKSELLER|MANAGER|ADMIN", "create": "CUSTOMER"},
+        "invariants": [{"test": {"$row.quantity": {"gte": 1}}, "message": "Quantity must be at least 1"}],
+        "ui": {"list": ["order", "book", "quantity", "unitPrice"], "form": ["order", "book", "quantity"], "search": []}
+      },
+      {
+        "model": "StockAdjustment",
+        "label": ["book", "reason"],
+        "fields": {
+          "book": {"relation": "Book", "onDelete": "Restrict", "inverse": "adjustments"},
+          "quantityChange": "int",
+          "reason": {"values": [
+            "SOLD_IN_SHOP",
+            "DELIVERY_RECEIVED",
+            "DAMAGED",
+            "LOST_OR_STOLEN",
+            "RETURNED_PARCEL",
+            "STOCK_COUNT_CORRECTION"
+          ]},
+          "note": "text?",
+          "adjustedBy": "string",
+          "adjustedAt": "datetime=now"
+        },
+        "system": ["adjustedAt"],
+        "api": {"list": "BOOKSELLER|MANAGER|ADMIN", "detail": "BOOKSELLER|MANAGER|ADMIN", "create": "BOOKSELLER|MANAGER|ADMIN"},
+        "invariants": [
+          {
+            "test": {"any": [{"$row.quantityChange": {"gte": 1}}, {"$row.quantityChange": {"lte": -1}}]},
+            "message": "Quantity change can't be zero"
+          }
+        ],
+        "ui": {"list": ["adjustedAt", "book", "quantityChange", "reason", "adjustedBy"], "form": ["book", "quantityChange", "reason", "note", "adjustedBy"], "search": ["adjustedBy", "note"], "dateField": "adjustedAt", "filters": {"reasonIn": {"field": "reason", "op": "in"}}}
+      },
+      {
+        "model": "CartItem",
+        "fields": {"customer": {"relation": "Customer", "onDelete": "Cascade", "inverse": "cartItems"}, "book": {"relation": "Book", "onDelete": "Cascade", "inverse": "cartItems"}, "quantity": "int=1"},
+        "unique": [["customer", "book"]],
+        "api": {"list": "CUSTOMER", "detail": "CUSTOMER", "create": "CUSTOMER", "update": "CUSTOMER", "delete": "CUSTOMER"},
+        "ui": {"list": ["book", "quantity"], "form": ["customer", "book", "quantity"]}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "nature", "font": "newsreader", "mode": "light", "radius": "md"},
+    "brand": {"name": "Backroom Books", "tagline": "Good books, wrapped and sent from our back room", "logoIcon": "BookOpen"},
+    "design": {
+      "colors": {"background": "#F5EDDC", "foreground": "#2B2419", "primary": "#1F4D3A", "primaryForeground": "#F7F0E1", "card": "#FBF6EA", "muted": "#EBE0C9", "mutedForeground": "#6B5E4A", "accent": "#9C4A2A", "border": "#DCCDAE", "dark": {
+        "background": "#16130E",
+        "foreground": "#EFE6D2",
+        "primary": "#7DB394",
+        "primaryForeground": "#0F1712",
+        "card": "#1F1B14",
+        "muted": "#2A251C",
+        "mutedForeground": "#A99B80",
+        "accent": "#DE8F66",
+        "border": "#3A3327"
+      }},
+      "typography": {"heading": "fraunces", "body": "newsreader", "headingWeight": 600, "headingCase": "normal", "headingTracking": "tight", "labels": "normal", "scale": "standard"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "soft"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "productCard": {"style": "minimal", "image": "portrait"},
+      "sections": {"align": "left"},
+      "console": {"nav": "topbar", "sidebar": "dark"},
+      "account": {"nav": "tabs"},
+      "styles": {"eyebrow": "font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-accent", "panel": "rounded-md border border-border bg-card p-5", "panelHead": "flex items-center justify-between gap-3 border-b border-border pb-3 mb-4", "grid2": "grid gap-5 md:grid-cols-2", "grid3": "grid gap-5 sm:grid-cols-2 lg:grid-cols-3", "bookGrid": "grid gap-6 grid-cols-2 sm:grid-cols-3 lg:grid-cols-5", "kpiGrid": "grid gap-4 sm:grid-cols-2 lg:grid-cols-4", "kpi": "@panel flex flex-col gap-1", "kpiLabel": "font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground", "kpiValue": "font-mono text-3xl tabular-nums text-foreground", "section": "py-10 md:py-14", "sectionTitle": "text-2xl md:text-3xl font-semibold tracking-tight", "hero": "relative overflow-hidden rounded-md border border-border bg-muted px-6 py-14 md:px-12 md:py-20", "heroTitle": "text-4xl md:text-6xl font-semibold tracking-tight leading-[1.05] max-w-3xl", "lead": "text-lg text-muted-foreground max-w-2xl leading-relaxed", "badge": "ds-shape inline-flex items-center gap-1 rounded-sm border border-border bg-card px-2 py-0.5 font-mono text-[11px] uppercase tracking-[0.08em]", "badgeLow": "@badge border-accent/40 bg-accent/10 text-accent", "badgeOk": "@badge border-primary/30 bg-primary/10 text-primary", "money": "font-mono tabular-nums", "mono": "font-mono text-xs text-muted-foreground", "rule": "border-t border-dashed border-border my-6", "signin": "mx-auto flex min-h-[80vh] w-full max-w-sm flex-col justify-center gap-6 px-4"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "eyebrow": "@eyebrow",
+          "title": "font-semibold tracking-tight",
+          "lead": "text-muted-foreground max-w-2xl"
+        }},
+        "siteHeader": {"variant": "bar", "parts": {
+          "root": "border-b border-border bg-background/95 backdrop-blur",
+          "wordmark": "tracking-tight"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground",
+          "control": "bg-card border-border",
+          "hint": "text-xs italic text-muted-foreground"
+        }},
+        "card": {"variant": "stacked", "parts": {
+          "root": "rounded-md border border-border bg-card",
+          "media": "aspect-[2/3] rounded-sm shadow-sm",
+          "title": "font-semibold leading-snug",
+          "subtitle": "italic text-muted-foreground",
+          "price": "font-mono text-sm text-primary"
+        }},
+        "facts": {"variant": "tiles", "parts": {
+          "item": "rounded-md border border-border bg-card",
+          "label": "font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground",
+          "value": "font-mono tabular-nums text-xl"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "font-mono text-[11px] uppercase tracking-[0.08em]"}},
+        "emptyState": {"variant": "dashed", "parts": {
+          "root": "rounded-md border-border bg-card/60",
+          "icon": "text-accent",
+          "title": "font-semibold"
+        }},
+        "dataTable": {"variant": "lined", "parts": {
+          "root": "rounded-md border border-border bg-card",
+          "head": "font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground bg-muted/60",
+          "row": "hover:bg-muted/40",
+          "cell": "py-2.5 tabular-nums"
+        }},
+        "tabs": {"variant": "underline", "parts": {"tab": "font-mono text-xs uppercase tracking-[0.1em]", "count": "font-mono"}},
+        "chart": {"variant": "column", "parts": {
+          "root": "rounded-md border border-border bg-card p-5",
+          "title": "@eyebrow",
+          "total": "font-mono tabular-nums"
+        }}
+      },
+      "page": {"wide": "mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 py-8", "narrow": "mx-auto w-full max-w-3xl px-4 sm:px-6 py-10"},
+      "customCss": ["body{font-feature-settings:'onum' 1,'kern' 1;}", ".font-mono,[class*='tabular-nums']{font-feature-settings:'tnum' 1;}", "[data-el='card'] [data-part='media']{box-shadow:2px 3px 0 rgba(43,36,25,.12);}"]
+    },
+    "auth": {"signInPage": "login", "registerPage": "register", "landing": {"CUSTOMER": "account-home", "BOOKSELLER": "orders", "MANAGER": "dashboard", "ADMIN": "dashboard", "*": "home"}, "demoAccounts": [
+      {"label": "Yasmin Rossi · Admin", "email": "yasminrossi@shelfcourier.dev", "password": "demo1234"},
+      {"label": "Maya Grant · Customer", "email": "mayagrant@shelfcourier.dev", "password": "demo1234"},
+      {"label": "Tom Park · Bookseller", "email": "tompark@shelfcourier.dev", "password": "demo1234"},
+      {"label": "Priya Owens · Shop manager", "email": "priyaowens@shelfcourier.dev", "password": "demo1234"}
+    ]},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "class": "flex min-h-svh flex-col",
+        "main": "flex-1",
+        "header": [
+          {
+            "el": "siteHeader",
+            "links": [
+              {"label": "Shop", "to": "shop", "icon": "Library"},
+              {"label": "Delivery", "to": "delivery-info", "icon": "Truck"},
+              {"label": "About", "to": "about", "icon": "Store"}
+            ],
+            "actions": [
+              {"label": "Sign in", "to": {"page": "login", "next": true}, "when": "signedOut"},
+              {"label": "Basket", "to": "basket", "icon": "ShoppingBasket", "roles": "CUSTOMER", "variant": "outline"}
+            ],
+            "account": "menu",
+            "theme": "bar"
+          }
+        ],
+        "footer": [
+          {
+            "el": "siteFooter",
+            "about": "Good books, wrapped and sent from our back room. Delivery is a flat $4, free over $40.",
+            "columns": [
+              {"title": "Opening hours", "lines": [
+                {"label": "Monday – Friday · 9:30 – 18:00"},
+                {"label": "Saturday · 10:00 – 18:00"},
+                {"label": "Sunday · 11:00 – 16:00"}
+              ]},
+              {"title": "Visit or call", "lines": [
+                {"label": "14 Lantern Lane, behind the old corn exchange"},
+                {"label": "(555) 014-2233", "href": "tel:+15550142233"},
+                {"label": "hello@backroombooks.example", "href": "mailto:hello@backroombooks.example"}
+              ]},
+              {"title": "The shop", "lines": [
+                {"label": "Browse books", "to": "shop"},
+                {"label": "Delivery and returns", "to": "delivery-info"},
+                {"label": "About the shop", "to": "about"},
+                {"label": "Create an account", "to": "register", "when": "signedOut"},
+                {"label": "My orders", "to": "my-orders", "roles": "CUSTOMER"}
+              ]}
+            ],
+            "theme": true
+          }
+        ]
+      }},
+      "account": {"layout": "account", "access": "CUSTOMER", "basePath": "/account", "home": "account-home", "menu": "account", "chrome": {
+        "class": "flex min-h-svh flex-col",
+        "main": "flex-1",
+        "header": [
+          {
+            "el": "siteHeader",
+            "label": "My account",
+            "links": [
+              {"label": "Shop", "to": "shop"},
+              {"label": "Delivery", "to": "delivery-info"},
+              {"label": "About", "to": "about"}
+            ],
+            "actions": [
+              {"label": "Notifications", "to": "account-inbox", "icon": "Bell", "variant": "outline"},
+              {"label": "Basket", "to": "basket", "icon": "ShoppingBasket", "variant": "outline"}
+            ],
+            "tabs": "account",
+            "account": "menu",
+            "theme": "bar"
+          }
+        ],
+        "footer": [
+          {"el": "siteFooter", "variant": "minimal", "about": "Good books, wrapped and sent from our back room.", "columns": [
+            {"title": "Your account", "lines": [
+              {"label": "Orders", "to": "my-orders"},
+              {"label": "Basket", "to": "basket"},
+              {"label": "Profile", "to": "profile"}
+            ]},
+            {"title": "Help", "lines": [
+              {"label": "Delivery and returns", "to": "delivery-info"},
+              {"label": "About the shop", "to": "about"}
+            ]}
+          ]}
+        ]
+      }},
+      "console": {"layout": "console", "access": "BOOKSELLER|MANAGER|ADMIN", "basePath": "/back-room", "home": "dashboard", "menu": "console", "chrome": {
+        "class": "flex min-h-svh flex-col bg-background",
+        "main": "flex-1",
+        "header": [
+          {"el": "siteHeader", "label": "Back room", "home": "dashboard", "actions": [{"label": "View the shop", "to": "home", "icon": "Store"}], "tabs": "console", "account": "menu", "theme": "bar"}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border", "children": [
+            {"el": "div", "class": "mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-5 sm:px-6 lg:px-8", "children": [
+              {"el": "p", "class": "@mono", "text": "Backroom Books · back room"},
+              {"el": "nav", "class": "flex gap-5 text-sm text-muted-foreground", "children": [
+                {"el": "a", "to": "orders", "text": "Orders"},
+                {"el": "a", "to": "low-stock", "text": "Low stock"},
+                {"el": "a", "to": "adjust-stock", "text": "Adjust stock"},
+                {"el": "a", "to": "stock-log", "text": "Stock log"}
+              ]}
+            ]}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {
+      "links": [
+        {"label": "Shop", "page": "shop"},
+        {"label": "Delivery", "page": "delivery-info"},
+        {"label": "About", "page": "about"}
+      ],
+      "search": {"page": "shop", "param": "q", "placeholder": "Search title, author or ISBN"},
+      "account": {
+        "signedOut": [
+          {"label": "Sign in", "page": "login", "icon": "LogIn"},
+          {"label": "Create account", "page": "register", "icon": "UserPlus"}
+        ],
+        "byRole": {
+          "CUSTOMER": [
+            {"label": "My account", "page": "account-home", "icon": "User"},
+            {"label": "My orders", "page": "my-orders", "icon": "Package"},
+            {"label": "Basket", "page": "basket", "icon": "ShoppingBasket"},
+            {"label": "Profile", "page": "profile", "icon": "UserRound"}
+          ],
+          "BOOKSELLER": [
+            {"label": "Orders", "page": "orders", "icon": "Package"},
+            {"label": "Stock", "page": "stock", "icon": "Library"},
+            {"label": "Adjust stock", "page": "adjust-stock", "icon": "PackagePlus"}
+          ],
+          "MANAGER": [
+            {"label": "Dashboard", "page": "dashboard", "icon": "LayoutDashboard"},
+            {"label": "Orders", "page": "orders", "icon": "Package"},
+            {"label": "Stock", "page": "stock", "icon": "Library"}
+          ],
+          "ADMIN": [
+            {"label": "Dashboard", "page": "dashboard", "icon": "LayoutDashboard"},
+            {"label": "Orders", "page": "orders", "icon": "Package"}
+          ]
+        }
+      }
+    },
+    "footer": {"note": "© Backroom Books", "about": "An independent bookshop with home delivery.", "columns": [
+      {"title": "Shop", "links": [
+        {"label": "All books", "page": "shop"},
+        {"label": "Delivery and returns", "page": "delivery-info"}
+      ]},
+      {"title": "Backroom Books", "links": [{"label": "About us", "page": "about"}, {"label": "Sign in", "page": "login"}]}
+    ]},
+    "menus": {
+      "account": [
+        {"label": "My account", "items": [
+          {"label": "Overview", "page": "account-home", "icon": "LayoutDashboard"},
+          {"label": "Orders", "page": "my-orders", "icon": "Package"},
+          {"label": "Basket", "page": "basket", "icon": "ShoppingBasket"},
+          {"label": "Notifications", "page": "account-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "Profile", "page": "profile", "icon": "UserRound"}
+        ]}
+      ],
+      "console": [
+        {"label": "Overview", "items": [
+          {"label": "Dashboard", "page": "dashboard", "icon": "LayoutDashboard"},
+          {"label": "Weekly summary", "page": "weekly-report", "icon": "ChartColumn", "roles": "MANAGER|ADMIN"},
+          {"label": "Notifications", "page": "console-inbox", "icon": "Bell", "badge": "unread"}
+        ]},
+        {"label": "Sales", "items": [
+          {"label": "Orders", "page": "orders", "icon": "Package", "badge": {"entity": "Order", "states": ["PLACED"]}},
+          {"label": "Customers", "page": "customers", "icon": "Users", "roles": "MANAGER|ADMIN"},
+          {"label": "Order lines", "page": "order-lines", "icon": "ListOrdered", "roles": "MANAGER|ADMIN"}
+        ]},
+        {"label": "Stock", "items": [
+          {"label": "Books", "page": "stock", "icon": "Library"},
+          {"label": "Low stock", "page": "low-stock", "icon": "TriangleAlert"},
+          {"label": "Adjust stock", "page": "adjust-stock", "icon": "PackagePlus"},
+          {"label": "Stock log", "page": "stock-log", "icon": "History"},
+          {"label": "New book", "page": "book-new", "icon": "BookPlus", "roles": "MANAGER|ADMIN"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Book": {"name": "Book", "plural": "Books", "icon": "BookOpen"}, "Customer": {"name": "Customer", "plural": "Customers", "icon": "User"}, "Order": {"name": "Order", "plural": "Orders", "icon": "Package"}, "OrderItem": {"name": "Order line", "plural": "Order lines", "icon": "ListOrdered"}, "StockAdjustment": {"name": "Stock adjustment", "plural": "Stock adjustments", "icon": "History"}, "CartItem": {"name": "Basket item", "plural": "Basket", "icon": "ShoppingBasket"}},
+      "states": {"orderFlow": {
+        "PLACED": {"text": "Placed", "tone": "info", "customerText": "Order received", "icon": "ReceiptText"},
+        "PACKED": {"text": "Packed", "tone": "primary", "customerText": "Being prepared", "icon": "PackageCheck"},
+        "SHIPPED": {"text": "Shipped", "tone": "warning", "customerText": "On its way", "icon": "Truck"},
+        "DELIVERED": {"text": "Delivered", "tone": "success", "customerText": "Delivered", "icon": "CircleCheck"},
+        "CANCELLED": {"text": "Cancelled", "tone": "danger", "customerText": "Cancelled", "icon": "CircleSlash"}
+      }},
+      "enums": {
+        "Book.category": {"FICTION": {"text": "Fiction"}, "NON_FICTION": {"text": "Non-fiction"}, "CHILDREN": {"text": "Children"}, "CRIME": {"text": "Crime"}, "SCIENCE_FICTION": {"text": "Science fiction"}, "BIOGRAPHY": {"text": "Biography"}, "OTHER": {"text": "Other"}},
+        "Order.paymentStatus": {"PAID": {"text": "Paid", "tone": "success"}, "REFUNDED": {"text": "Refunded", "tone": "warning"}},
+        "StockAdjustment.reason": {"SOLD_IN_SHOP": {"text": "Sold in shop"}, "DELIVERY_RECEIVED": {"text": "Delivery received", "tone": "success"}, "DAMAGED": {"text": "Damaged", "tone": "danger"}, "LOST_OR_STOLEN": {"text": "Lost or stolen", "tone": "danger"}, "RETURNED_PARCEL": {"text": "Returned parcel"}, "STOCK_COUNT_CORRECTION": {"text": "Stock count correction"}}
+      },
+      "bands": {"Book.stockOnHand": [
+        {"lt": 1, "text": "Out of stock", "tone": "danger"},
+        {"lt": 4, "text": "Low stock", "tone": "warning"},
+        {"text": "In stock", "tone": "success"}
+      ]},
+      "fields": {"Book.stockOnHand": "Stock on hand", "Book.coverImage": "Cover image", "Order.deliveryFee": "Delivery fee", "OrderItem.unitPrice": "Unit price"},
+      "formats": {"Book.coverImage": {"image": {"size": "sm", "shape": "square"}}, "Order.customer": {"avatar": true}}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Backroom Books", "layout": "wide", "view": [
+        {"el": "section", "class": "@hero", "children": [
+          {"el": "div", "class": "grid items-center gap-10 md:grid-cols-[1.2fr_1fr]", "children": [
+            {"el": "div", "class": "flex flex-col gap-5", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "An independent bookshop · since the back room"},
+              {"el": "h1", "class": "@heroTitle ds-display", "children": ["Good books, wrapped by hand and ", {"el": "em", "text": "sent to your door."}]},
+              {"el": "p", "class": "@lead", "text": "Two thousand titles chosen by people who read them. Order tonight, and we pack it in the morning between the shelves."},
+              {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+                {"el": "a", "to": "shop", "class": "ds-shape inline-flex items-center gap-2 rounded-md bg-primary px-5 py-3 text-primary-foreground", "children": [{"el": "icon", "icon": "Library"}, "Browse the shelves"]},
+                {"el": "a", "to": "delivery-info", "class": "ds-shape inline-flex items-center gap-2 rounded-md border border-border bg-card px-5 py-3", "children": [{"el": "icon", "icon": "Truck"}, "How delivery works"]}
+              ]}
+            ]},
+            {"el": "img", "src": "unsplash:1481627834876-b7833e8f5570", "alt": "Tall wooden shelves full of books in a quiet shop", "width": 640, "eager": true, "class": "aspect-[4/5] w-full rounded-md object-cover"}
+          ]}
+        ]},
+        {"el": "section", "class": "@section", "children": [
+          {"el": "p", "class": "@eyebrow mb-2", "text": "Just on the shelf"},
+          {"el": "rail", "title": "Newest books", "label": "Newest books", "action": {"label": "See the whole catalogue", "to": "shop"}, "dots": true, "children": [
+            {
+              "el": "each",
+              "source": {"entity": "Book", "public": true, "sort": "createdAt:desc", "limit": 12},
+              "as": "x",
+              "empty": [
+                {"el": "emptyState", "icon": "BookOpen", "title": "The new arrivals are still in their boxes", "text": "Have a look through the whole shop while we unpack.", "action": {"label": "Browse all books", "to": "shop"}}
+              ],
+              "children": [
+                {"el": "div", "class": "w-40 shrink-0 sm:w-48", "children": [{"el": "use", "view": "siteBookCard", "with": {"b": "$x"}}]}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "@section", "children": [
+          {"el": "p", "class": "@eyebrow", "text": "Browse by shelf"},
+          {"el": "h2", "class": "@sectionTitle ds-display mb-6", "text": "Find your next read"},
+          {"el": "div", "class": "@grid3", "children": [
+            {"el": "a", "to": {"page": "shop", "query": {"categoryIn": "FICTION"}}, "class": "@panel flex items-center gap-4 hover:border-primary", "children": [
+              {"el": "icon", "icon": "Feather"},
+              {"el": "span", "children": [
+                {"el": "strong", "class": "block text-lg", "text": "Fiction"},
+                {"el": "small", "class": "text-muted-foreground", "text": "Novels and stories to get lost in"}
+              ]}
+            ]},
+            {"el": "a", "to": {"page": "shop", "query": {"categoryIn": "CRIME"}}, "class": "@panel flex items-center gap-4 hover:border-primary", "children": [
+              {"el": "icon", "icon": "Search"},
+              {"el": "span", "children": [
+                {"el": "strong", "class": "block text-lg", "text": "Crime"},
+                {"el": "small", "class": "text-muted-foreground", "text": "Detectives, thrillers and cold cases"}
+              ]}
+            ]},
+            {"el": "a", "to": {"page": "shop", "query": {"categoryIn": "SCIENCE_FICTION"}}, "class": "@panel flex items-center gap-4 hover:border-primary", "children": [
+              {"el": "icon", "icon": "Rocket"},
+              {"el": "span", "children": [
+                {"el": "strong", "class": "block text-lg", "text": "Science fiction"},
+                {"el": "small", "class": "text-muted-foreground", "text": "Other worlds and possible futures"}
+              ]}
+            ]},
+            {"el": "a", "to": {"page": "shop", "query": {"categoryIn": "NON_FICTION"}}, "class": "@panel flex items-center gap-4 hover:border-primary", "children": [
+              {"el": "icon", "icon": "Lightbulb"},
+              {"el": "span", "children": [
+                {"el": "strong", "class": "block text-lg", "text": "Non-fiction"},
+                {"el": "small", "class": "text-muted-foreground", "text": "History, nature, ideas and how-tos"}
+              ]}
+            ]},
+            {"el": "a", "to": {"page": "shop", "query": {"categoryIn": "BIOGRAPHY"}}, "class": "@panel flex items-center gap-4 hover:border-primary", "children": [
+              {"el": "icon", "icon": "UserRound"},
+              {"el": "span", "children": [
+                {"el": "strong", "class": "block text-lg", "text": "Biography"},
+                {"el": "small", "class": "text-muted-foreground", "text": "Lives, memoirs and letters"}
+              ]}
+            ]},
+            {"el": "a", "to": {"page": "shop", "query": {"categoryIn": "CHILDREN"}}, "class": "@panel flex items-center gap-4 hover:border-primary", "children": [
+              {"el": "icon", "icon": "Baby"},
+              {"el": "span", "children": [
+                {"el": "strong", "class": "block text-lg", "text": "Children"},
+                {"el": "small", "class": "text-muted-foreground", "text": "Picture books to first chapter books"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@section", "children": [
+          {"el": "div", "class": "@panel grid gap-6 md:grid-cols-3", "children": [
+            {"el": "div", "class": "flex gap-3", "children": [
+              {"el": "icon", "icon": "Truck", "class": "text-primary"},
+              {"el": "div", "children": [
+                {"el": "h3", "class": "font-semibold", "text": "$4 flat delivery"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "One price however many books you order."}
+              ]}
+            ]},
+            {"el": "div", "class": "flex gap-3", "children": [
+              {"el": "icon", "icon": "Gift", "class": "text-primary"},
+              {"el": "div", "children": [
+                {"el": "h3", "class": "font-semibold", "text": "Free over $40"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Spend more than $40 on books and delivery is on us."}
+              ]}
+            ]},
+            {"el": "div", "class": "flex gap-3", "children": [
+              {"el": "icon", "icon": "PackageCheck", "class": "text-primary"},
+              {"el": "div", "children": [
+                {"el": "h3", "class": "font-semibold", "text": "Packed by a bookseller"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Wrapped by hand and tracked from our door to yours."}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@section", "when": "signedOut", "children": [
+          {"el": "div", "class": "grid items-center gap-8 rounded-md bg-primary p-8 text-primary-foreground md:grid-cols-[2fr_1fr] md:p-12", "children": [
+            {"el": "div", "class": "flex flex-col gap-3", "children": [
+              {"el": "h2", "class": "@sectionTitle ds-display", "text": "Open an account and keep a basket going"},
+              {"el": "p", "class": "opacity-90", "text": "Save your delivery address once, follow every parcel, and cancel in a click while it is still on our shelves."}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-3 md:justify-end", "children": [
+              {"el": "a", "to": "register", "class": "ds-shape rounded-md bg-background px-5 py-3 text-foreground", "text": "Create an account"},
+              {"el": "a", "to": {"page": "login", "next": true}, "class": "ds-shape rounded-md border border-current px-5 py-3", "text": "Sign in"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {
+        "id": "shop",
+        "surface": "site",
+        "path": "/books",
+        "title": "Shop books",
+        "layout": "wide",
+        "query": {"q": "string", "categoryIn": {"of": "Book.category", "multiple": true}, "minPrice": "money", "maxPrice": "money"},
+        "view": [
+          {"el": "pageHeader", "eyebrow": "The shelves", "title": "Shop books", "lead": "Search by title, author or ISBN, or narrow it down by shelf and price."},
+          {"el": "div", "class": "mb-6 flex flex-col gap-4 md:flex-row md:items-center", "children": [
+            {"el": "form", "class": "flex flex-1 gap-2", "action": {"query": "shop"}, "initial": {"q": "$query.q"}, "children": [
+              {"el": "input", "name": "q", "placeholder": "Search title, author or ISBN", "label": "Search books"},
+              {"el": "button", "action": "submit", "text": "Search"}
+            ]},
+            {"el": "filters", "page": "shop", "variant": "sheet", "count": {"entity": "Book", "public": true}, "sections": [
+              {"kind": "choice", "title": "Shelf", "param": "categoryIn", "of": "Book.category", "multiple": true},
+              {"kind": "range", "title": "Price", "min": "minPrice", "max": "maxPrice", "bounds": [0, 6000], "step": 100, "histogram": {"entity": "Book", "public": true, "limit": 100}, "field": "price"}
+            ]}
+          ]},
+          {
+            "el": "each",
+            "class": "@bookGrid",
+            "source": {
+              "entity": "Book",
+              "public": true,
+              "query": {"q": "$query.q", "categoryIn": "$query.categoryIn", "minPrice": "$query.minPrice", "maxPrice": "$query.maxPrice"},
+              "sort": "title:asc",
+              "limit": 20
+            },
+            "as": "x",
+            "empty": [
+              {"el": "emptyState", "icon": "SearchX", "title": "No books match that search", "text": "Try a shorter title, just the author's surname, or clear the filters.", "action": {"label": "Show every book", "to": "shop"}}
+            ],
+            "children": [{"el": "use", "view": "siteBookCard", "with": {"b": "$x"}}]
+          },
+          {
+            "el": "pagination",
+            "class": "mt-8",
+            "source": {"entity": "Book", "public": true, "query": {
+              "q": "$query.q",
+              "categoryIn": "$query.categoryIn",
+              "minPrice": "$query.minPrice",
+              "maxPrice": "$query.maxPrice"
+            }},
+            "pageSize": 20
+          }
+        ]
+      },
+      {"id": "book", "surface": "site", "path": "/books/[id]", "title": "{$page.b.title}", "layout": "wide", "load": {"b": {"entity": "Book", "by": {"id": "$param.id"}, "source": "public"}}, "view": [
+        {"el": "a", "to": "shop", "class": "mb-6 inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All books"]},
+        {"el": "div", "class": "grid gap-10 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]", "children": [
+          {"el": "gallery", "cover": "$page.b.coverImage", "alt": "Cover of {$page.b.title}", "variant": "single"},
+          {"el": "div", "class": "flex flex-col gap-5", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "{$page.b.category}"},
+            {"el": "h1", "class": "ds-display text-4xl md:text-5xl font-semibold tracking-tight", "text": "{$page.b.title}"},
+            {"el": "p", "class": "text-xl text-muted-foreground", "text": "by {$page.b.author}"},
+            {"el": "p", "class": "@money text-3xl", "text": "{money:$page.b.price}"},
+            {"el": "div", "children": [
+              {"el": "span", "class": "@badgeOk", "text": "In stock · ready to post", "when": {"$page.b.stockOnHand": {"gte": 4}}},
+              {"el": "span", "class": "@badgeLow", "text": "{plural:$page.b.stockOnHand|Only # copy left|Only # copies left}", "when": {
+                "all": [{"$page.b.stockOnHand": {"gt": 0}}, {"$page.b.stockOnHand": {"lt": 4}}]
+              }},
+              {"el": "span", "class": "@badge text-muted-foreground", "text": "Out of stock for now", "when": {"$page.b.stockOnHand": {"lt": 1}}}
+            ]},
+            {"el": "div", "class": "flex flex-wrap items-center gap-3", "when": {"$page.b.stockOnHand": {"gt": 0}}, "children": [
+              {"el": "toggle", "roles": "CUSTOMER", "entity": "CartItem", "field": "book", "target": "$page.b", "variant": "pill", "label": "Add to basket", "labelOn": "In your basket", "undo": true},
+              {"el": "a", "roles": "CUSTOMER", "to": "basket", "class": "text-sm underline underline-offset-4", "text": "Change quantity in your basket"},
+              {"el": "a", "when": "signedOut", "to": {"page": "login", "next": true}, "class": "ds-shape inline-flex items-center gap-2 rounded-md bg-primary px-5 py-3 text-primary-foreground", "children": [{"el": "icon", "icon": "ShoppingBasket"}, "Sign in to add to basket"]}
+            ]},
+            {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.b.stockOnHand": {"lt": 1}}, "text": "Every copy has gone for now. We restock most titles within a fortnight, so check back soon."},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "$4 delivery, free when your books come to over $40."},
+            {"el": "hr", "class": "@rule"},
+            {"el": "div", "class": "prose max-w-none leading-relaxed", "when": {"$page.b.description": {"isNull": false}}, "text": "{$page.b.description}"},
+            {"el": "facts", "variant": "inline", "items": [
+              {"label": "Author", "value": "{$page.b.author}", "icon": "PenLine"},
+              {"label": "Shelf", "value": "{$page.b.category}", "icon": "Library"},
+              {"label": "ISBN", "value": "{$page.b.isbn}", "icon": "Barcode"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@section", "children": [
+          {"el": "h2", "class": "@sectionTitle ds-display mb-6", "text": "More from the same shelf"},
+          {
+            "el": "each",
+            "class": "@bookGrid",
+            "source": {"entity": "Book", "public": true, "filter": {"where": {"category": "$page.b.category"}}, "sort": "title:asc", "limit": 5},
+            "as": "x",
+            "empty": [
+              {"el": "p", "class": "text-muted-foreground", "text": "Nothing else on this shelf yet — try the whole shop."}
+            ],
+            "children": [{"el": "use", "view": "siteBookCard", "with": {"b": "$x"}}]
+          }
+        ]}
+      ]},
+      {"id": "delivery-info", "surface": "site", "path": "/delivery", "title": "Delivery and returns", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Help", "title": "Delivery and returns", "lead": "What delivery costs, how long a parcel takes, and what happens if something goes wrong."},
+        {"el": "facts", "variant": "tiles", "class": "mb-10", "items": [
+          {"label": "Delivery", "value": "$4 flat", "icon": "Truck", "hint": "However many books you order"},
+          {"label": "Free delivery", "value": "Over $40", "icon": "Gift", "hint": "On the books subtotal"},
+          {"label": "Packed", "value": "Next working day", "icon": "PackageCheck", "hint": "Tuesday to Saturday"}
+        ]},
+        {"el": "img", "src": "unsplash:1512820790803-83ca734da794", "alt": "A stack of books tied with string, ready to be wrapped", "width": 768, "class": "mb-10 aspect-[16/7] w-full rounded-md object-cover"},
+        {"el": "accordion", "type": "multiple", "variant": "separated", "defaultOpen": 0, "items": [
+          {"title": "What does delivery cost?", "icon": "Receipt", "children": [
+            {"el": "p", "text": "Delivery is a flat $4 per order. When the books in your basket come to more than $40, delivery is free. Your total at checkout is always the books subtotal plus the delivery fee, so there are no surprises."}
+          ]},
+          {"title": "How long will my parcel take?", "icon": "Clock", "children": [
+            {"el": "p", "text": "We pack orders the next working day, Tuesday to Saturday. Once your parcel is shipped we email you its tracking number, and most parcels arrive two to four working days later. You can follow every step under My orders."}
+          ]},
+          {"title": "Can I cancel my order?", "icon": "CircleSlash", "children": [
+            {"el": "p", "text": "Yes, while your order still shows as Order received you can cancel it yourself from My orders, and we refund your card in full. Once a bookseller has packed it, write to us and the shop manager will look after it."}
+          ]},
+          {"title": "My parcel has gone missing", "icon": "PackageX", "children": [
+            {"el": "p", "text": "If your parcel has not arrived and the tracking has stopped, get in touch. The shop manager will cancel the order and refund you in full. We don't send a replacement automatically, so you are free to order again whenever you like."}
+          ]},
+          {"title": "How do refunds work?", "icon": "Banknote", "children": [
+            {"el": "p", "text": "Refunds go back to the card you paid with as soon as an order is cancelled. Your order will show as Refunded, and we send you an email to confirm."}
+          ]},
+          {"title": "A book I want is out of stock", "icon": "BookX", "children": [
+            {"el": "p", "text": "We only sell the copies we actually have on the shelf, so checkout will tell you how many remain. Most titles are restocked within a fortnight."}
+          ]}
+        ]},
+        {"el": "div", "class": "@panel mt-10 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "font-semibold", "text": "Still have a question?"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Write to us and a bookseller will reply within a working day."}
+          ]},
+          {"el": "a", "href": "mailto:hello@backroombooks.shop", "class": "ds-shape inline-flex items-center gap-2 rounded-md bg-primary px-5 py-2.5 text-primary-foreground", "children": [{"el": "icon", "icon": "Mail"}, "Email the shop"]}
+        ]}
+      ]},
+      {"id": "about", "surface": "site", "path": "/about", "title": "About the shop", "layout": "wide", "view": [
+        {"el": "section", "class": "@hero", "children": [
+          {"el": "p", "class": "@eyebrow", "text": "Since 2009 · Our story"},
+          {"el": "h1", "class": "@heroTitle ds-display", "text": "A small shop with a big back room"},
+          {"el": "p", "class": "@lead mt-4", "text": "Backroom Books began as a single shelf behind a café counter. Today it is around two thousand titles, chosen by people who read them, and a back room where every online order is wrapped by hand."}
+        ]},
+        {"el": "section", "class": "@section @grid2 items-center", "children": [
+          {"el": "img", "src": "unsplash:1521587760476-6c12a4b040da", "alt": "Shelves of books in a warm, lamp-lit shop", "width": 700, "class": "rounded-md w-full"},
+          {"el": "div", "class": "flex flex-col gap-4", "children": [
+            {"el": "h2", "class": "@sectionTitle ds-display", "text": "Booksellers, not algorithms"},
+            {"el": "p", "class": "text-muted-foreground leading-relaxed", "text": "Tom packs the parcels, Priya picks the stock, and everyone has an opinion on what you should read next. Our shelves and website share one stock count, so if a book shows in stock online, it is on our shelf."},
+            {"el": "p", "class": "text-muted-foreground leading-relaxed", "text": "Orders go out in recycled paper with a handwritten slip. Delivery is a flat $4, and free when your books come to more than $40."},
+            {"el": "div", "children": [
+              {"el": "a", "to": "shop", "class": "inline-flex rounded-md bg-primary px-4 py-2 text-primary-foreground", "text": "Browse the shelves"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@section @grid3", "children": [
+          {"el": "div", "class": "@panel", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Opening hours"},
+            {"el": "facts", "variant": "list", "items": [
+              {"label": "Monday – Friday", "value": "9:30 – 18:00"},
+              {"label": "Saturday", "value": "10:00 – 18:00"},
+              {"label": "Sunday", "value": "11:00 – 16:00"}
+            ]}
+          ]},
+          {"el": "div", "class": "@panel flex flex-col gap-2", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Find us"},
+            {"el": "p", "text": "14 Lantern Lane, behind the old corn exchange"},
+            {"el": "p", "class": "text-muted-foreground text-sm", "text": "Ring the bell by the green door if the front is busy."}
+          ]},
+          {"el": "div", "class": "@panel flex flex-col gap-2", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Get in touch"},
+            {"el": "a", "href": "mailto:hello@backroombooks.example", "class": "underline text-primary", "text": "hello@backroombooks.example"},
+            {"el": "a", "href": "tel:+15550142233", "class": "underline text-primary", "text": "(555) 014-2233"},
+            {"el": "p", "class": "text-muted-foreground text-sm", "text": "Questions about a parcel? Read our delivery notes first."},
+            {"el": "a", "to": "delivery-info", "class": "text-sm underline", "text": "Delivery and returns"}
+          ]}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "@signin", "children": [
+          {"el": "div", "class": "flex flex-col items-center gap-2 text-center", "children": [
+            {"el": "icon", "icon": "BookOpen", "class": "size-8 text-primary"},
+            {"el": "h1", "class": "ds-display text-3xl font-semibold", "text": "Backroom Books"},
+            {"el": "p", "class": "text-muted-foreground", "text": "Good books, wrapped and sent from our back room."}
+          ]},
+          {"el": "form", "action": {"auth": "signIn"}, "submit": "Sign in"},
+          {"el": "div", "class": "flex flex-col gap-2", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Try a demo account"},
+            {"el": "each", "source": "$auth.demoAccounts", "as": "d", "children": [
+              {"el": "button", "action": {"signInAs": "$d"}, "class": "@panel flex flex-col items-start gap-0.5 p-3 text-left hover:border-primary", "children": [
+                {"el": "strong", "text": "{$d.label}"},
+                {"el": "small", "class": "text-muted-foreground", "text": "{$d.description}"}
+              ]}
+            ]}
+          ]},
+          {"el": "p", "class": "text-center text-sm text-muted-foreground", "children": [
+            "New here? ",
+            {"el": "a", "to": "register", "class": "underline text-primary", "text": "Create an account"}
+          ]}
+        ]}
+      ]},
+      {"id": "register", "surface": "site", "path": "/join", "title": "Create an account", "layout": "auth", "view": [
+        {"el": "div", "class": "@signin max-w-md", "children": [
+          {"el": "div", "class": "flex flex-col items-center gap-2 text-center", "children": [
+            {"el": "icon", "icon": "BookOpen", "class": "size-8 text-primary"},
+            {"el": "h1", "class": "ds-display text-3xl font-semibold", "text": "Join Backroom Books"},
+            {"el": "p", "class": "text-muted-foreground", "text": "Save your delivery address once, then order in a few taps and track every parcel."}
+          ]},
+          {"el": "form", "action": {"auth": "register"}, "submit": "Create my account", "onDone": {"to": "account-home", "toast": "Welcome to Backroom Books."}},
+          {"el": "p", "class": "text-center text-sm text-muted-foreground", "children": [
+            "Already have an account? ",
+            {"el": "a", "to": "login", "class": "underline text-primary", "text": "Sign in"}
+          ]}
+        ]}
+      ]},
+      {"id": "account-home", "surface": "account", "path": "/account", "title": "My account", "roles": "CUSTOMER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Backroom Books", "title": "Hello, {$user.firstName}", "lead": "Your orders, your basket and a few books we think you'll like.", "actions": [
+          {"label": "Browse books", "to": "shop", "icon": "BookOpen"},
+          {"label": "View basket", "to": "basket", "icon": "ShoppingBasket", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "@kpiGrid", "children": [
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Orders placed"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Order"}}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Spent with us"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Order", "filter": {"where": {"paymentStatus": "PAID"}}}, "metric": "sum.total"}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "On the way"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Order", "filter": {"state": ["PLACED", "PACKED", "SHIPPED"]}}}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Books in basket"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "CartItem"}, "metric": "sum.quantity"}
+          ]}
+        ]},
+        {"el": "div", "class": "@grid2 mt-6", "children": [
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "div", "class": "@panelHead", "children": [
+              {"el": "h2", "class": "text-lg font-semibold", "text": "Latest order"},
+              {"el": "a", "class": "text-sm text-primary underline-offset-4 hover:underline", "to": "my-orders", "text": "All orders"}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "Order", "sort": "placedAt:desc", "limit": 1},
+              "as": "o",
+              "empty": [
+                {"el": "emptyState", "icon": "Package", "title": "No orders yet", "text": "Find something good to read and we'll wrap it and send it from the back room.", "action": {"label": "Browse books", "to": "shop"}}
+              ],
+              "children": [
+                {"el": "div", "class": "flex flex-col gap-4", "children": [
+                  {"el": "div", "class": "flex items-center justify-between gap-3", "children": [
+                    {"el": "div", "children": [
+                      {"el": "p", "class": "@mono", "text": "Order {$o.orderNumber}"},
+                      {"el": "p", "class": "text-sm text-muted-foreground", "text": "Placed {date:$o.placedAt}"}
+                    ]},
+                    {"el": "status", "value": "$o.state", "audience": "customer"}
+                  ]},
+                  {"el": "facts", "variant": "inline", "items": [
+                    {"label": "Total", "value": "{money:$o.total}"},
+                    {"label": "Tracking", "value": "{$o.trackingNumber}"}
+                  ]},
+                  {"el": "a", "class": "text-sm font-medium text-primary underline-offset-4 hover:underline", "to": {"page": "my-order", "params": {"id": "$o.id"}}, "text": "Track this order"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "div", "class": "@panelHead", "children": [
+              {"el": "h2", "class": "text-lg font-semibold", "text": "Your basket"},
+              {"el": "a", "class": "text-sm text-primary underline-offset-4 hover:underline", "to": "basket", "text": "Open basket"}
+            ]},
+            {
+              "el": "each",
+              "tag": "ul",
+              "class": "divide-y divide-border",
+              "source": {"entity": "CartItem", "limit": 5},
+              "as": "c",
+              "empty": [
+                {"el": "emptyState", "icon": "ShoppingBasket", "title": "Your basket is empty", "text": "Add a book from the shop and it will wait here for you.", "action": {"label": "Go to the shop", "to": "shop"}}
+              ],
+              "children": [
+                {"el": "li", "class": "flex items-center justify-between py-2 text-sm", "children": [
+                  {"el": "span", "text": "{$c.book}"},
+                  {"el": "span", "class": "@mono", "text": "× {$c.quantity}"}
+                ]}
+              ]
+            },
+            {"el": "p", "class": "mt-4 text-sm text-muted-foreground", "text": "Delivery is a flat $4, free when your books come to over $40."}
+          ]}
+        ]},
+        {"el": "section", "class": "@section", "children": [
+          {"el": "div", "class": "mb-5 flex items-end justify-between gap-3", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "From the shelves"},
+              {"el": "h2", "class": "@sectionTitle", "text": "Books you might like"}
+            ]},
+            {"el": "a", "class": "text-sm text-primary underline-offset-4 hover:underline", "to": "shop", "text": "See all books"}
+          ]},
+          {
+            "el": "each",
+            "class": "@bookGrid",
+            "source": {"entity": "Book", "public": true, "limit": 5},
+            "as": "b",
+            "empty": [
+              {"el": "p", "class": "text-muted-foreground", "text": "New titles are on their way to the shelves. Check back soon."}
+            ],
+            "children": [
+              {"el": "card", "image": "$b.coverImage", "title": "{$b.title}", "subtitle": "{$b.author}", "price": "$b.price", "ratio": "portrait", "to": {"page": "book", "params": {"id": "$b.id"}}}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "basket", "surface": "account", "path": "/account/basket", "title": "Basket", "roles": "CUSTOMER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Your basket", "title": "Books waiting to be sent", "lead": "Change quantities or remove a book before you check out. We only send copies we have on the shelf.", "actions": [
+          {"label": "Check out", "to": "checkout", "icon": "CreditCard"},
+          {"label": "Keep browsing", "to": "shop", "icon": "BookOpen", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid gap-6 lg:grid-cols-3", "children": [
+          {"el": "section", "class": "@panel lg:col-span-2", "children": [
+            {"el": "block", "block": {
+              "type": "crud",
+              "entity": "CartItem",
+              "scope": "own",
+              "columns": ["book", "quantity"],
+              "edit": true,
+              "remove": true
+            }}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-6", "children": [
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "div", "class": "@panelHead", "children": [{"el": "h2", "class": "text-lg font-semibold", "text": "Summary"}]},
+              {"el": "div", "class": "flex items-center justify-between text-sm", "children": [
+                {"el": "span", "text": "Books in basket"},
+                {"el": "stat", "class": "@money", "source": {"entity": "CartItem"}, "metric": "sum.quantity"}
+              ]},
+              {"el": "div", "class": "@rule"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Delivery is a flat $4, and free when your books come to over $40. Your subtotal, delivery and total are shown at checkout before you pay."},
+              {"el": "a", "class": "mt-4 inline-flex w-full items-center justify-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90", "to": "checkout", "children": [{"el": "icon", "icon": "CreditCard"}, "Go to checkout"]}
+            ]},
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "div", "class": "flex items-start gap-3", "children": [
+                {"el": "icon", "icon": "TriangleAlert", "class": "mt-0.5 size-4 text-accent"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "If you ask for more copies than we have, checkout will tell you how many remain so you can lower the quantity."}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "checkout", "surface": "account", "path": "/account/checkout", "title": "Checkout", "roles": "CUSTOMER", "layout": "narrow", "load": {"me": {"principal": "Customer"}}, "view": [
+        {"el": "pageHeader", "back": {"to": "basket", "label": "Back to basket"}, "eyebrow": "Checkout", "title": "Confirm and pay", "lead": "Check where we're sending your books, review your basket, then pay by card."},
+        {"el": "section", "class": "@panel", "children": [
+          {"el": "div", "class": "@panelHead", "children": [
+            {"el": "h2", "class": "text-lg font-semibold", "text": "Your books"},
+            {"el": "a", "class": "text-sm text-primary underline-offset-4 hover:underline", "to": "basket", "text": "Edit basket"}
+          ]},
+          {
+            "el": "each",
+            "tag": "ul",
+            "class": "divide-y divide-border",
+            "source": {"entity": "CartItem", "limit": 50},
+            "as": "c",
+            "empty": [
+              {"el": "emptyState", "icon": "ShoppingBasket", "title": "Nothing to check out yet", "text": "Your basket is empty. Add a book from the shop first.", "action": {"label": "Go to the shop", "to": "shop"}}
+            ],
+            "children": [
+              {"el": "li", "class": "flex items-center justify-between py-2 text-sm", "children": [
+                {"el": "span", "text": "{$c.book}"},
+                {"el": "span", "class": "@mono", "text": "× {$c.quantity}"}
+              ]}
+            ]
+          },
+          {"el": "div", "class": "@rule"},
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Delivery is $4, free when your books come to over $40. If a book has fewer copies than you asked for, we'll stop here and tell you how many remain."}
+        ]},
+        {"el": "section", "class": "@panel mt-6", "children": [
+          {"el": "div", "class": "@panelHead", "children": [{"el": "h2", "class": "text-lg font-semibold", "text": "Delivery address"}]},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Order",
+            "mode": "create",
+            "fields": ["deliveryAddress"],
+            "onSuccess": {"page": "my-orders", "toast": "Thank you. Your order is placed and paid, and we'll email you when it ships."}
+          }}
+        ]}
+      ]},
+      {"id": "my-orders", "surface": "account", "path": "/account/orders", "title": "My orders", "roles": "CUSTOMER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Your account", "lead": "Every order you've placed with us, newest first. Open one to see its lines and tracking.", "actions": [{"label": "Browse books", "to": "shop", "icon": "BookOpen"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Order",
+          "scope": "own",
+          "columns": ["orderNumber", "placedAt", "total", "paymentStatus", "trackingNumber"],
+          "tabs": [
+            {"label": "All"},
+            {"label": "In progress", "state": ["PLACED", "PACKED", "SHIPPED"]},
+            {"label": "Delivered", "state": ["DELIVERED"]},
+            {"label": "Cancelled", "state": ["CANCELLED"]}
+          ],
+          "sort": "placedAt:desc",
+          "rowLink": {"page": "my-order"},
+          "empty": "You haven't ordered anything yet. Find your next read in the shop and we'll wrap it and send it."
+        }}
+      ]},
+      {"id": "my-order", "surface": "account", "path": "/account/orders/[id]", "title": "Order {$page.o.orderNumber}", "roles": "CUSTOMER", "layout": "wide", "load": {"o": {"entity": "Order", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "my-orders", "label": "All orders"}, "eyebrow": "Placed {date:$page.o.placedAt}", "title": "Order {$page.o.orderNumber}", "children": [
+          {"el": "status", "value": "$page.o.state", "audience": "customer", "size": "lg"}
+        ]},
+        {"el": "div", "class": "@panel", "children": [
+          {"el": "block", "block": {
+            "type": "progress",
+            "record": "o",
+            "workflow": "orderFlow",
+            "path": ["PLACED", "PACKED", "SHIPPED", "DELIVERED"]
+          }}
+        ]},
+        {"el": "div", "class": "mt-6 grid gap-6 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "flex flex-col gap-6 lg:col-span-2", "children": [
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "div", "class": "@panelHead", "children": [{"el": "h2", "class": "text-lg font-semibold", "text": "Books in this order"}]},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "o",
+                "include": "items",
+                "columns": ["book", "quantity", "unitPrice"],
+                "empty": "No books on this order."
+              }}
+            ]},
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "div", "class": "@panelHead", "children": [{"el": "h2", "class": "text-lg font-semibold", "text": "History"}]},
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "o",
+                "workflow": "orderFlow",
+                "audience": "customer"
+              }}
+            ]}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-6", "children": [
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "div", "class": "@panelHead", "children": [{"el": "h2", "class": "text-lg font-semibold", "text": "Totals"}]},
+              {"el": "facts", "variant": "list", "record": "$page.o", "fields": ["subtotal", "deliveryFee", "total", "paymentStatus"]}
+            ]},
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "div", "class": "@panelHead", "children": [{"el": "h2", "class": "text-lg font-semibold", "text": "Delivery"}]},
+              {"el": "facts", "variant": "list", "record": "$page.o", "fields": ["deliveryAddress"]},
+              {"el": "div", "class": "mt-4", "when": {"$page.o.trackingNumber": {"isNull": false}}, "children": [
+                {"el": "p", "class": "@kpiLabel", "text": "Tracking number"},
+                {"el": "p", "class": "font-mono text-base", "text": "{$page.o.trackingNumber}"}
+              ]}
+            ]},
+            {"el": "section", "class": "@panel", "when": {"$page.o.state": "PLACED"}, "children": [
+              {"el": "h2", "class": "text-lg font-semibold", "text": "Changed your mind?"},
+              {"el": "p", "class": "mt-1 mb-4 text-sm text-muted-foreground", "text": "You can cancel until we pack your parcel. We'll refund your card in full."},
+              {"el": "button", "action": {"transition": "orderFlow.customerCancel", "record": "$page.o"}, "text": "Cancel my order", "pendingText": "Cancelling…"}
+            ]},
+            {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.o.state": "CANCELLED"}, "text": "This order was cancelled and refunded. {$page.o.cancelReason}"}
+          ]}
+        ]}
+      ]},
+      {"id": "profile", "surface": "account", "path": "/account/profile", "title": "Profile", "roles": "CUSTOMER", "layout": "narrow", "load": {"me": {"principal": "Customer"}}, "view": [
+        {"el": "pageHeader", "eyebrow": "Your account", "lead": "Where we send your parcels and how we reach you about them."},
+        {"el": "block", "block": {
+          "type": "record",
+          "record": "me",
+          "header": {"title": "name", "subtitle": "email"},
+          "sections": [
+            {"title": "Contact and delivery", "icon": "MapPin", "fields": ["name", "email", "phone", "address"]}
+          ],
+          "edit": true
+        }},
+        {"el": "div", "class": "@panel mt-6 flex items-center justify-between gap-4", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "font-semibold", "text": "Appearance"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Switch between the cream page and a darker one for evening reading."}
+          ]},
+          {"el": "button", "action": "toggleTheme", "class": "rounded-md border border-border px-4 py-2 text-sm", "children": [{"el": "icon", "icon": "Moon"}, " Light / dark"]}
+        ]}
+      ]},
+      {"id": "account-inbox", "surface": "account", "path": "/account/notifications", "title": "Notifications", "roles": "CUSTOMER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Your account", "lead": "Order confirmations, shipping notices with tracking numbers, and refund updates."},
+        {"el": "block", "block": {"type": "notifications", "limit": 50}}
+      ]},
+      {"id": "dashboard", "surface": "console", "path": "/back-room", "title": "Dashboard", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Back room", "title": "What needs doing today", "lead": "Parcels to pack and ship, sales this month and the books running thin on the shelf.", "actions": [
+          {"label": "Packing queue", "to": "orders", "icon": "Package"},
+          {"label": "Adjust stock", "to": "adjust-stock", "icon": "PackagePlus", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "@kpiGrid mt-6", "children": [
+          {"el": "div", "class": "@kpi", "roles": "MANAGER|ADMIN", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Sales · last 30 days"},
+            {
+              "el": "stat",
+              "class": "@kpiValue",
+              "source": {"entity": "Order", "filter": {"where": {"paymentStatus": "PAID"}}, "period": "30d"},
+              "metric": "sum.total"
+            }
+          ]},
+          {"el": "a", "to": "orders", "class": "@kpi hover:border-primary", "children": [
+            {"el": "span", "class": "@kpiLabel", "text": "To pack"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Order", "filter": {"state": ["PLACED"]}}}
+          ]},
+          {"el": "a", "to": "orders", "class": "@kpi hover:border-primary", "children": [
+            {"el": "span", "class": "@kpiLabel", "text": "Packed, to ship"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Order", "filter": {"state": ["PACKED"]}}}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "On their way"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Order", "filter": {"state": ["SHIPPED"]}}}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-6 grid gap-5 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "@panel lg:col-span-2", "roles": "MANAGER|ADMIN", "children": [
+            {
+              "el": "chart",
+              "source": {"entity": "Order", "filter": {"where": {"paymentStatus": "PAID"}}, "limit": 100},
+              "field": "total",
+              "date": "placedAt",
+              "by": "week",
+              "periods": 12,
+              "format": "money",
+              "title": "Sales by week",
+              "compare": true
+            }
+          ]},
+          {"el": "div", "class": "@panel", "children": [
+            {"el": "div", "class": "@panelHead", "children": [{"el": "h2", "class": "font-semibold", "text": "Open orders by status"}]},
+            {"el": "block", "block": {"type": "stats", "workflow": "orderFlow"}}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-6 @grid2", "children": [
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "div", "class": "@panelHead", "children": [
+              {"el": "h2", "class": "font-semibold", "text": "Orders to pack"},
+              {"el": "a", "to": "orders", "class": "text-sm text-primary hover:underline", "text": "All orders"}
+            ]},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Order", "filter": {"state": ["PLACED", "PACKED"]}, "sort": "placedAt:asc", "limit": 8},
+              "as": "o",
+              "columns": [
+                {"label": "Order", "value": "{$o.orderNumber}"},
+                {"label": "Customer", "value": "{$o.customer}", "hide": "sm"},
+                {"label": "Placed", "value": "{relative:$o.placedAt}"},
+                {"label": "Status", "status": "$o.state"}
+              ],
+              "to": {"page": "order", "params": {"id": "$o.id"}},
+              "empty": "Nothing waiting — every order is packed and on its way.",
+              "caption": "Orders to pack"
+            }
+          ]},
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "div", "class": "@panelHead", "children": [
+              {"el": "h2", "class": "font-semibold", "text": "Thinnest shelves"},
+              {"el": "a", "to": "low-stock", "class": "text-sm text-primary hover:underline", "text": "Low stock list"}
+            ]},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Book", "sort": "stockOnHand:asc", "limit": 8},
+              "as": "b",
+              "columns": [
+                {"label": "Title", "value": "{$b.title}"},
+                {"label": "Author", "value": "{$b.author}", "hide": "sm"},
+                {"label": "In stock", "value": "{$b.stockOnHand}", "align": "end"},
+                {"label": "Reorder at", "value": "{$b.reorderLevel}", "align": "end", "hide": "md"}
+              ],
+              "to": {"page": "stock-book", "params": {"id": "$b.id"}},
+              "empty": "No books in the catalogue yet.",
+              "caption": "Books with the fewest copies"
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "@panel mt-6", "roles": "MANAGER|ADMIN", "children": [
+          {"el": "div", "class": "@panelHead", "children": [
+            {"el": "h2", "class": "font-semibold", "text": "Biggest recent lines"},
+            {"el": "a", "to": "weekly-report", "class": "text-sm text-primary hover:underline", "text": "Weekly summary"}
+          ]},
+          {
+            "el": "dataTable",
+            "source": {"entity": "OrderItem", "sort": "quantity:desc", "limit": 6},
+            "as": "l",
+            "columns": [
+              {"label": "Book", "value": "{$l.book}"},
+              {"label": "Order", "value": "{$l.order}", "hide": "sm"},
+              {"label": "Copies", "value": "{$l.quantity}", "align": "end"},
+              {"label": "Unit price", "value": "{money:$l.unitPrice}", "align": "end"}
+            ],
+            "to": {"page": "order-line", "params": {"id": "$l.id"}},
+            "empty": "No books sold yet — the first order will show here.",
+            "caption": "Best-selling lines"
+          }
+        ]}
+      ]},
+      {"id": "weekly-report", "surface": "console", "path": "/back-room/weekly-summary", "title": "Weekly sales summary", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Last 7 days", "title": "Weekly sales summary", "lead": "How the shop sold online this week: takings, where orders stand and which books went out.", "actions": [
+          {"label": "Order lines", "to": "order-lines", "icon": "ListOrdered", "variant": "outline"}
+        ]},
+        {"el": "div", "roles": "MANAGER|ADMIN", "class": "mt-6 flex flex-col gap-6", "children": [
+          {"el": "div", "class": "@kpiGrid", "children": [
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Sales this week"},
+              {
+                "el": "stat",
+                "class": "@kpiValue",
+                "source": {"entity": "Order", "filter": {"where": {"paymentStatus": "PAID"}}, "period": "7d"},
+                "metric": "sum.total"
+              }
+            ]},
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Orders this week"},
+              {"el": "stat", "class": "@kpiValue", "source": {"entity": "Order", "period": "7d"}}
+            ]},
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Average order"},
+              {
+                "el": "stat",
+                "class": "@kpiValue",
+                "source": {"entity": "Order", "filter": {"where": {"paymentStatus": "PAID"}}, "period": "7d"},
+                "metric": "avg.total"
+              }
+            ]},
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Refunded this week"},
+              {
+                "el": "stat",
+                "class": "@kpiValue",
+                "source": {"entity": "Order", "filter": {"where": {"paymentStatus": "REFUNDED"}}, "period": "7d"},
+                "metric": "sum.total"
+              }
+            ]}
+          ]},
+          {"el": "div", "class": "grid gap-5 lg:grid-cols-3", "children": [
+            {"el": "div", "class": "@panel lg:col-span-2", "children": [
+              {
+                "el": "chart",
+                "source": {"entity": "Order", "filter": {"where": {"paymentStatus": "PAID"}}, "limit": 100},
+                "field": "total",
+                "date": "placedAt",
+                "by": "day",
+                "periods": 7,
+                "format": "money",
+                "title": "Sales by day",
+                "compare": true
+              }
+            ]},
+            {"el": "div", "class": "@panel", "children": [
+              {"el": "div", "class": "@panelHead", "children": [{"el": "h2", "class": "font-semibold", "text": "Orders by status"}]},
+              {"el": "block", "block": {
+                "type": "chart",
+                "entity": "Order",
+                "metric": "by.state",
+                "kind": "bar",
+                "period": "7d"
+              }}
+            ]}
+          ]},
+          {"el": "div", "class": "@grid2", "children": [
+            {"el": "div", "class": "@panel", "children": [
+              {"el": "chart", "source": {"entity": "Order", "limit": 100}, "field": "count", "date": "placedAt", "by": "day", "periods": 7, "title": "Orders by day", "variant": "line"}
+            ]},
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "div", "class": "@panelHead", "children": [
+                {"el": "h2", "class": "font-semibold", "text": "Best-selling lines"},
+                {"el": "span", "class": "@mono", "text": "by copies"}
+              ]},
+              {
+                "el": "dataTable",
+                "source": {"entity": "OrderItem", "sort": "quantity:desc", "limit": 10},
+                "as": "l",
+                "columns": [
+                  {"label": "Book", "value": "{$l.book}"},
+                  {"label": "Copies", "value": "{$l.quantity}", "align": "end"},
+                  {"label": "Unit price", "value": "{money:$l.unitPrice}", "align": "end", "hide": "sm"}
+                ],
+                "to": {"page": "order-line", "params": {"id": "$l.id"}},
+                "empty": "No books sold yet this week.",
+                "caption": "Best-selling lines"
+              }
+            ]}
+          ]},
+          {"el": "section", "class": "@panel", "children": [
+            {"el": "div", "class": "@panelHead", "children": [
+              {"el": "h2", "class": "font-semibold", "text": "This week's orders"},
+              {"el": "a", "to": "orders", "class": "text-sm text-primary hover:underline", "text": "All orders"}
+            ]},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Order", "sort": "placedAt:desc", "limit": 30, "range": {"days": 7, "from": "$now"}},
+              "as": "o",
+              "columns": [
+                {"label": "Order", "value": "{$o.orderNumber}"},
+                {"label": "Customer", "value": "{$o.customer}", "hide": "sm"},
+                {"label": "Placed", "value": "{date:$o.placedAt}", "hide": "md"},
+                {"label": "Total", "value": "{money:$o.total}", "align": "end"},
+                {"label": "Status", "status": "$o.state"}
+              ],
+              "to": {"page": "order", "params": {"id": "$o.id"}},
+              "empty": "No orders placed in the last seven days.",
+              "caption": "Orders this week"
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "orders", "surface": "console", "path": "/back-room/orders", "title": "Orders", "roles": "BOOKSELLER|MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Sales", "title": "Orders", "lead": "Oldest placed orders first — pack them, ship them, and keep the queue short."},
+        {"el": "div", "class": "@kpiGrid mb-6", "children": [
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "To pack"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Order", "filter": {"state": ["PLACED"]}}}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Packed, to ship"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Order", "filter": {"state": ["PACKED"]}}}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "On their way"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Order", "filter": {"state": ["SHIPPED"]}}}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Delivered this week"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Order", "filter": {"state": ["DELIVERED"]}, "period": "7d"}}
+          ]}
+        ]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Order",
+          "columns": ["orderNumber", "customer", "placedAt", "total", "paymentStatus", "state"],
+          "tabs": [
+            {"label": "To pack", "state": ["PLACED"]},
+            {"label": "To ship", "state": ["PACKED"]},
+            {"label": "Shipped", "state": ["SHIPPED"]},
+            {"label": "Delivered", "state": ["DELIVERED"]},
+            {"label": "Cancelled", "state": ["CANCELLED"]},
+            {"label": "All"}
+          ],
+          "search": true,
+          "facets": ["state", "paymentStatus"],
+          "sort": "placedAt:asc",
+          "pageSize": 25,
+          "rowLink": {"page": "order"},
+          "rowActions": {"transitions": ["pack", "deliver"]},
+          "empty": "No orders match. Clear the status filter, or check “All” — new online orders land in “To pack” the moment they're paid."
+        }}
+      ]},
+      {"id": "order", "surface": "console", "path": "/back-room/orders/[id]", "title": "Order {$page.o.orderNumber}", "roles": "BOOKSELLER|MANAGER|ADMIN", "layout": "wide", "load": {"o": {"entity": "Order", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "orders", "label": "All orders"}, "eyebrow": "Order {$page.o.orderNumber}", "title": "{$page.o.customer}", "lead": "Placed {datetime:$page.o.placedAt} · {money:$page.o.total}", "children": [
+          {"el": "div", "class": "flex items-center gap-2", "children": [{"el": "status", "value": "$page.o.state", "size": "lg"}]}
+        ]},
+        {"el": "div", "class": "mt-6 grid gap-6 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "flex flex-col gap-6 lg:col-span-2", "children": [
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "div", "class": "@panelHead", "children": [
+                {"el": "h2", "class": "font-semibold", "text": "Next step"},
+                {"el": "span", "class": "@mono", "text": "Pack → ship with tracking → delivered"}
+              ]},
+              {"el": "block", "block": {"type": "workflowActions", "record": "o", "workflow": "orderFlow"}}
+            ]},
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "div", "class": "@panelHead", "children": [{"el": "h2", "class": "font-semibold", "text": "Books in this parcel"}]},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "o",
+                "include": "items",
+                "columns": ["book", "quantity", "unitPrice"],
+                "rowLink": {"page": "order-line"},
+                "empty": "This order has no lines."
+              }},
+              {"el": "hr", "class": "@rule"},
+              {"el": "facts", "variant": "inline", "items": [
+                {"label": "Books subtotal", "value": "{money:$page.o.subtotal}"},
+                {"label": "Delivery fee", "value": "{money:$page.o.deliveryFee}"},
+                {"label": "Total", "value": "{money:$page.o.total}"}
+              ]}
+            ]},
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "div", "class": "@panelHead", "children": [{"el": "h2", "class": "font-semibold", "text": "History"}]},
+              {"el": "block", "block": {"type": "timeline", "record": "o", "workflow": "orderFlow", "showNotes": true}}
+            ]}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-6", "children": [
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "div", "class": "@panelHead", "children": [
+                {"el": "h2", "class": "font-semibold", "text": "Deliver to"},
+                {"el": "icon", "icon": "MapPin", "class": "size-4 text-muted-foreground"}
+              ]},
+              {"el": "p", "class": "font-medium", "text": "{$page.o.customer}"},
+              {"el": "p", "class": "mt-1 whitespace-pre-line text-sm text-muted-foreground", "text": "{$page.o.deliveryAddress}"},
+              {"el": "a", "roles": "MANAGER|ADMIN", "to": {"page": "customer", "params": {"id": "$page.o.customer.id"}}, "class": "mt-3 inline-block text-sm text-primary hover:underline", "text": "Customer record"}
+            ]},
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "div", "class": "@panelHead", "children": [{"el": "h2", "class": "font-semibold", "text": "Payment and tracking"}]},
+              {"el": "facts", "variant": "list", "record": "$page.o", "fields": ["paymentStatus", "trackingNumber", "packedAt", "shippedAt", "deliveredAt"]},
+              {"el": "div", "when": {"$page.o.state": "CANCELLED"}, "class": "mt-4 rounded-md border border-border bg-muted p-3", "children": [
+                {"el": "p", "class": "@eyebrow", "text": "Cancelled {date:$page.o.cancelledAt}"},
+                {"el": "p", "class": "mt-1 text-sm", "text": "{$page.o.cancelReason}"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "stock", "surface": "console", "path": "/back-room/stock", "title": "Stock", "roles": "BOOKSELLER|MANAGER|ADMIN", "layout": "wide", "view": [
+        {
+          "el": "pageHeader",
+          "eyebrow": "Stock",
+          "title": "Books on the shelves",
+          "lead": "Every title with copies on hand and its reorder level. Low and empty shelves are flagged.",
+          "actions": [
+            {"label": "Adjust stock", "to": "adjust-stock", "icon": "PackagePlus"},
+            {"label": "Low stock", "to": "low-stock", "icon": "TriangleAlert", "variant": "outline"}
+          ],
+          "children": [
+            {"el": "a", "roles": "MANAGER|ADMIN", "class": "@badge px-3 py-2", "to": "book-new", "children": [{"el": "icon", "icon": "BookPlus"}, "New book"]}
+          ]
+        },
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Book",
+          "columns": ["coverImage", "title", "author", "category", "price", "stockOnHand", "reorderLevel"],
+          "search": true,
+          "facets": ["category"],
+          "sort": "title:asc",
+          "pageSize": 25,
+          "rowLink": {"page": "stock-book"},
+          "empty": "No books match. Clear the search or pick another category."
+        }}
+      ]},
+      {"id": "stock-book", "surface": "console", "path": "/back-room/stock/[id]", "title": "{$page.b.title}", "roles": "BOOKSELLER|MANAGER|ADMIN", "layout": "wide", "load": {"b": {"entity": "Book", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "stock", "label": "All books"}, "eyebrow": "{$page.b.category} · ISBN {$page.b.isbn}", "title": "{$page.b.title}", "lead": "by {$page.b.author}", "children": [
+          {"el": "div", "class": "flex items-center gap-2", "children": [
+            {"el": "span", "class": "@badgeLow", "when": {"$page.b.stockOnHand": {"lte": "$page.b.reorderLevel"}}, "text": "Low stock"},
+            {"el": "span", "class": "@badge", "when": {"$page.b.active": false}, "text": "Not listed online"},
+            {"el": "a", "roles": "MANAGER|ADMIN", "to": {"page": "book-edit", "params": {"id": "$page.b.id"}}, "class": "inline-flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted", "children": [{"el": "icon", "icon": "Pencil", "class": "size-4"}, "Edit book"]}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-6 grid gap-6 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "flex flex-col gap-6 lg:col-span-2", "children": [
+            {"el": "section", "class": "@panel flex flex-col gap-5 sm:flex-row", "children": [
+              {"el": "img", "when": {"$page.b.coverImage": {"isNull": false}}, "src": "{$page.b.coverImage}", "alt": "Cover of {$page.b.title}", "width": 160, "class": "w-32 shrink-0 self-start rounded-sm border border-border object-cover"},
+              {"el": "div", "class": "flex-1", "children": [
+                {"el": "facts", "record": "$page.b", "fields": ["price", "stockOnHand", "reorderLevel", "category"]},
+                {"el": "p", "class": "mt-4 text-sm leading-relaxed text-muted-foreground", "when": {"$page.b.description": {"isNull": false}}, "text": "{$page.b.description}"}
+              ]}
+            ]},
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "div", "class": "@panelHead", "children": [
+                {"el": "h2", "class": "font-semibold", "text": "Stock history"},
+                {"el": "a", "to": "stock-log", "class": "text-sm text-primary hover:underline", "text": "Full stock log"}
+              ]},
+              {
+                "el": "dataTable",
+                "source": {"entity": "StockAdjustment", "filter": {"where": {"book": "$page.b.id"}}, "sort": "adjustedAt:desc", "limit": 30},
+                "as": "a",
+                "columns": [
+                  {"label": "When", "value": "{datetime:$a.adjustedAt}"},
+                  {"label": "Change", "value": "{$a.quantityChange}", "align": "end"},
+                  {"label": "Reason", "value": "{$a.reason}"},
+                  {"label": "By", "value": "{$a.adjustedBy}", "hide": "sm"}
+                ],
+                "to": {"page": "stock-adjustment", "params": {"id": "$a.id"}},
+                "empty": "No adjustments yet — shop sales and deliveries for this book will be logged here.",
+                "caption": "Stock adjustments"
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-6", "children": [
+            {"el": "section", "class": "@panel", "children": [
+              {"el": "div", "class": "@panelHead", "children": [
+                {"el": "h2", "class": "font-semibold", "text": "Adjust stock"},
+                {"el": "icon", "icon": "PackagePlus", "class": "size-4 text-muted-foreground"}
+              ]},
+              {"el": "p", "class": "mb-4 text-sm text-muted-foreground", "text": "Add copies for a delivery, or take them off for a shop sale or damage. Stock can't go below zero."},
+              {
+                "el": "form",
+                "action": {"procedure": "adjustStock", "record": "$page.b"},
+                "fields": [
+                  {"name": "quantityChange", "label": "Change in copies", "hint": "Positive to add, negative to remove"},
+                  "reason",
+                  {"name": "note", "rows": 2}
+                ],
+                "submit": "Record adjustment"
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "book-new", "surface": "console", "path": "/back-room/stock/new", "title": "New book", "roles": "MANAGER|ADMIN", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "stock", "label": "Stock"}, "eyebrow": "Catalogue", "title": "Add a book", "lead": "New titles start with no copies on hand — record the supplier delivery with Adjust stock once it arrives."},
+        {"el": "div", "class": "@panel", "children": [
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Book",
+            "mode": "create",
+            "fields": ["title", "author", "isbn", "category", "price", "reorderLevel", "description", "coverImage", "active"],
+            "onSuccess": {"page": "stock", "toast": "Book added to the catalogue"}
+          }}
+        ]}
+      ]},
+      {"id": "book-edit", "surface": "console", "path": "/back-room/stock/[id]/edit", "title": "Edit book", "roles": "MANAGER|ADMIN", "layout": "narrow", "load": {"b": {"entity": "Book", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "eyebrow": "Catalogue", "title": "Edit {$page.b.title}", "lead": "Change details, price or reorder level. Untick Active to take it off the online shop.", "back": {
+          "to": {"page": "stock-book", "params": {"id": "$page.b.id"}},
+          "label": "Back to the book"
+        }},
+        {"el": "div", "class": "@panel", "children": [
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Book",
+            "mode": "edit",
+            "record": "b",
+            "onSuccess": {"page": "stock", "toast": "Book saved"}
+          }}
+        ]}
+      ]},
+      {"id": "low-stock", "surface": "console", "path": "/back-room/low-stock", "title": "Low stock", "roles": "BOOKSELLER|MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Stock", "lead": "Lowest first. Reorder from suppliers, then log the delivery when it arrives.", "actions": [{"label": "Log a delivery", "to": "adjust-stock", "icon": "PackagePlus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Book",
+          "columns": ["coverImage", "title", "author", "category", "stockOnHand", "reorderLevel"],
+          "sort": "stockOnHand:asc",
+          "search": true,
+          "pageSize": 25,
+          "rowLink": {"page": "stock-book"},
+          "empty": "Every book is above its reorder level. Nothing to reorder today."
+        }}
+      ]},
+      {"id": "adjust-stock", "surface": "console", "path": "/back-room/adjust-stock", "title": "Adjust stock", "roles": "BOOKSELLER|MANAGER|ADMIN", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Stock", "lead": "Record shop sales, supplier deliveries and damaged copies. Stock can never go below zero."},
+        {"el": "form", "class": "@panel grid gap-4", "action": {"procedure": "adjustStock", "record": "$form.book"}, "onDone": {"to": "stock-log"}, "children": [
+          {"el": "label", "text": "Book"},
+          {"el": "choice", "name": "book", "as": "bk", "source": {"entity": "Book", "sort": "title:asc", "limit": 100}, "option": {
+            "class": "rounded-md border border-border p-3 aria-checked:border-primary",
+            "children": ["{$bk.title} · {$bk.author} · {$bk.stockOnHand} in stock"]
+          }},
+          {"el": "field", "name": "quantityChange", "hint": "Positive to add copies, negative to remove them."},
+          {"el": "field", "name": "reason"},
+          {"el": "field", "name": "note", "hint": "Optional: supplier invoice, what was damaged…"},
+          {"el": "error"},
+          {"el": "button", "action": "submit", "text": "Save adjustment", "pendingText": "Saving…"}
+        ]}
+      ]},
+      {"id": "stock-log", "surface": "console", "path": "/back-room/stock-log", "title": "Stock log", "roles": "BOOKSELLER|MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Stock", "lead": "Every change to shop stock, with who made it and why.", "actions": [{"label": "Adjust stock", "to": "adjust-stock", "icon": "PackagePlus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "StockAdjustment",
+          "columns": ["adjustedAt", "book", "quantityChange", "reason", "adjustedBy"],
+          "sort": "adjustedAt:desc",
+          "search": true,
+          "facets": ["reason"],
+          "pageSize": 25,
+          "rowLink": {"page": "stock-adjustment"},
+          "empty": "No adjustments yet. Log a shop sale or a delivery from Adjust stock."
+        }}
+      ]},
+      {"id": "stock-adjustment", "surface": "console", "path": "/back-room/stock-log/[id]", "title": "Stock adjustment", "roles": "BOOKSELLER|MANAGER|ADMIN", "layout": "narrow", "load": {"a": {"entity": "StockAdjustment", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "stock-log", "label": "Stock log"}, "eyebrow": "Stock adjustment", "title": "{$page.a.book}", "lead": "{$page.a.reason} · recorded by {$page.a.adjustedBy}, {datetime:$page.a.adjustedAt}"},
+        {"el": "section", "class": "@panel mt-6", "children": [
+          {"el": "div", "class": "@panelHead", "children": [
+            {"el": "h2", "class": "font-semibold", "text": "What changed"},
+            {"el": "span", "class": "@badgeOk", "when": {"$page.a.quantityChange": {"gt": 0}}, "text": "Copies added"},
+            {"el": "span", "class": "@badgeLow", "when": {"$page.a.quantityChange": {"lt": 0}}, "text": "Copies removed"}
+          ]},
+          {"el": "facts", "record": "$page.a", "fields": ["book", "quantityChange", "reason", "adjustedBy", "adjustedAt"]},
+          {"el": "div", "when": {"$page.a.note": {"isNull": false}}, "class": "mt-5", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Note"},
+            {"el": "p", "class": "mt-1 whitespace-pre-line text-sm leading-relaxed", "text": "{$page.a.note}"}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-6 flex flex-wrap gap-3", "children": [
+          {"el": "a", "to": {"page": "stock-book", "params": {"id": "$page.a.book.id"}}, "class": "inline-flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted", "children": [{"el": "icon", "icon": "BookOpen", "class": "size-4"}, "Open the book"]},
+          {"el": "a", "to": "adjust-stock", "class": "inline-flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted", "children": [
+            {"el": "icon", "icon": "PackagePlus", "class": "size-4"},
+            "Record another adjustment"
+          ]}
+        ]}
+      ]},
+      {"id": "customers", "surface": "console", "path": "/back-room/customers", "title": "Customers", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Sales", "lead": "Everyone who orders online. Search by name or email."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Customer",
+          "columns": ["name", "email", "phone"],
+          "sort": "name:asc",
+          "search": true,
+          "pageSize": 25,
+          "rowLink": {"page": "customer"},
+          "empty": "No customers yet. They appear here once someone creates an account."
+        }}
+      ]},
+      {"id": "customer", "surface": "console", "path": "/back-room/customers/[id]", "title": "{$page.c.name}", "roles": "MANAGER|ADMIN", "layout": "wide", "load": {"c": {"entity": "Customer", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "customers", "label": "All customers"}, "eyebrow": "Customer", "title": "{$page.c.name}", "lead": "{$page.c.email}", "icon": "User"},
+        {"el": "div", "class": "grid gap-6 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "@panel lg:col-span-1", "children": [
+            {"el": "div", "class": "@panelHead", "children": [{"el": "h2", "class": "text-lg font-semibold", "text": "Contact"}]},
+            {"el": "facts", "variant": "list", "items": [
+              {"label": "Email", "value": "{$page.c.email}", "icon": "Mail"},
+              {"label": "Phone", "value": "{$page.c.phone}", "icon": "Phone"},
+              {"label": "Delivery address", "value": "{$page.c.address}", "icon": "MapPin"}
+            ]}
+          ]},
+          {"el": "div", "class": "@panel lg:col-span-2", "children": [
+            {"el": "div", "class": "@panelHead", "children": [
+              {"el": "h2", "class": "text-lg font-semibold", "text": "Order history"},
+              {"el": "span", "class": "@mono", "text": "Newest first"}
+            ]},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Order", "filter": {"where": {"customer": "$page.c"}}, "sort": "placedAt:desc", "limit": 50},
+              "as": "o",
+              "columns": [
+                {"label": "Order", "value": "{$o.orderNumber}"},
+                {"label": "Placed", "value": "{date:$o.placedAt}", "hide": "sm"},
+                {"label": "Total", "value": "{money:$o.total}", "align": "end"},
+                {"label": "Payment", "value": "{$o.paymentStatus}", "hide": "md"},
+                {"label": "Status", "status": "$o.state"}
+              ],
+              "to": {"page": "order", "params": {"id": "$o.id"}},
+              "empty": "This customer hasn't ordered yet.",
+              "caption": "Orders"
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "order-lines", "surface": "console", "path": "/back-room/order-lines", "title": "Order lines", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Sales", "lead": "Every book sold online, line by line, at the price it was sold for. Use it to spot best sellers."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "OrderItem",
+          "columns": ["order", "book", "quantity", "unitPrice"],
+          "pageSize": 25,
+          "rowLink": {"page": "order-line"},
+          "empty": "No order lines yet. They appear here as soon as a customer places an order."
+        }}
+      ]},
+      {"id": "order-line", "surface": "console", "path": "/back-room/order-lines/[id]", "title": "Order line", "roles": "BOOKSELLER|MANAGER|ADMIN", "layout": "narrow", "load": {"l": {"entity": "OrderItem", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "orders", "label": "Orders"}, "eyebrow": "Order {$page.l.order}", "title": "{$page.l.book}", "lead": "{plural:$page.l.quantity|# copy|# copies} at {money:$page.l.unitPrice} each", "icon": "ListOrdered"},
+        {"el": "div", "class": "@panel", "children": [
+          {"el": "facts", "items": [
+            {"label": "Book", "value": "{$page.l.book}", "icon": "BookOpen"},
+            {"label": "Quantity", "value": "{$page.l.quantity}", "icon": "Hash"},
+            {"label": "Unit price", "value": "{money:$page.l.unitPrice}", "icon": "Tag", "hint": "Price when the order was placed"},
+            {"label": "Order", "value": "{$page.l.order}", "icon": "Package"}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-6 flex flex-wrap gap-3", "children": [
+          {"el": "a", "class": "@badge px-3 py-2", "to": {"page": "order", "params": {"id": "$page.l.order.id"}}, "children": [{"el": "icon", "icon": "Package"}, "Open the order"]},
+          {"el": "a", "class": "@badge px-3 py-2", "to": {"page": "stock-book", "params": {"id": "$page.l.book.id"}}, "children": [{"el": "icon", "icon": "BookOpen"}, "Open the book"]}
+        ]}
+      ]},
+      {"id": "console-inbox", "surface": "console", "path": "/back-room/notifications", "title": "Notifications", "roles": "BOOKSELLER|MANAGER|ADMIN", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Overview", "lead": "New orders waiting to be packed and books that have hit their reorder level.", "actions": [
+          {"label": "Orders to pack", "to": "orders", "icon": "Package"},
+          {"label": "Low stock", "to": "low-stock", "icon": "TriangleAlert", "variant": "outline"}
+        ]},
+        {"el": "block", "block": {"type": "notifications", "limit": 50}}
+      ]}
+    ],
+    "views": {"siteBookCard": {
+      "params": {"b": {}},
+      "children": [
+        {"el": "card", "image": "$b.coverImage", "title": "{$b.title}", "subtitle": "{$b.author}", "meta": "{$b.category}", "price": "$b.price", "ratio": "portrait", "to": {"page": "book", "params": {"id": "$b.id"}}, "children": [
+          {"el": "div", "children": [
+            {"el": "span", "class": "@badgeOk", "text": "In stock", "when": {"$b.stockOnHand": {"gte": 4}}},
+            {"el": "span", "class": "@badgeLow", "text": "{plural:$b.stockOnHand|Only # copy left|Only # copies left}", "when": {"all": [{"$b.stockOnHand": {"gt": 0}}, {"$b.stockOnHand": {"lt": 4}}]}},
+            {"el": "span", "class": "@badge text-muted-foreground", "text": "Out of stock", "when": {"$b.stockOnHand": {"lt": 1}}}
+          ]}
+        ]}
+      ]
+    }},
+    "notFound": [
+      {"el": "section", "class": "mx-auto flex max-w-xl flex-col items-center gap-5 px-4 py-24 text-center", "children": [
+        {"el": "p", "class": "@eyebrow", "text": "Page not found"},
+        {"el": "h1", "class": "ds-display text-4xl md:text-5xl", "text": "This shelf is empty"},
+        {"el": "p", "class": "@lead", "text": "The page you were after has been moved or never existed. The books are still where we left them."},
+        {"el": "div", "class": "flex flex-wrap justify-center gap-3", "children": [
+          {"el": "a", "to": "shop", "class": "ds-shape inline-flex items-center gap-2 rounded-md bg-primary px-5 py-2.5 text-primary-foreground", "children": [{"el": "icon", "icon": "Library"}, "Browse the books"]},
+          {"el": "a", "to": "home", "class": "ds-shape inline-flex items-center gap-2 rounded-md border border-border px-5 py-2.5", "text": "Back to the front of the shop"}
+        ]}
+      ]}
+    ]
+  }
+}

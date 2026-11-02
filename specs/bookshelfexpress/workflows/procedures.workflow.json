@@ -1,0 +1,26 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "adjustStock",
+    "label": "Adjust stock",
+    "roles": "BOOKSELLER|MANAGER",
+    "input": {"book": {"type": "ref", "entity": "Book", "required": true, "label": "Book"}, "quantityChange": {"type": "int", "required": true, "min": -10000, "max": 10000, "label": "Quantity change"}, "reason": {"type": "enumOf", "of": "StockAdjustment.reason", "required": true, "label": "Reason"}, "note": {
+      "type": "text",
+      "max": 1000,
+      "label": "Note"
+    }},
+    "pre": {"where": [{"test": {"$input.quantityChange": {"ne": 0}}, "message": "Enter a change other than zero."}]},
+    "steps": [
+      {"adjust": "Book", "id": "$input.book", "field": "stockOnHand", "by": "$input.quantityChange", "min": 0, "message": "That would take stock below zero.", "as": "bk"},
+      {
+        "create": "StockAdjustment",
+        "data": {"book": "$input.book", "quantityChange": "$input.quantityChange", "reason": "$input.reason", "note": "$input.note", "adjustedBy": {"coalesce": ["$actor.id", "system"]}, "adjustedAt": "$now"},
+        "as": "adj"
+      },
+      {"find": "Book", "id": "$input.book", "as": "b"},
+      {"if": {"$b.reorderLevel": {"isNull": false}, "$b.stockOnHand": {"lte": "$b.reorderLevel"}}, "then": [
+        {"notify": {"to": {"roles": ["MANAGER"]}, "title": "Low stock: {$b.title}", "body": "{$b.stockOnHand} left"}}
+      ]}
+    ],
+    "returns": {"id": "$adj.id", "message": "Stock adjusted."}
+  }
+]}

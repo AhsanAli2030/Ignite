@@ -1,6 +1,9 @@
 import { Controller, Get, HttpCode, Param, Post, Query, Req, Res } from '@nestjs/common';
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import type { Request, Response } from 'express';
 import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
+import { jobDir } from '../paths';
 import type { LiveEvent, StoredJobEvent } from '../shared';
 import { openSse } from '../sse';
 import { JobsService } from './jobs.service';
@@ -50,6 +53,14 @@ export class JobsController {
       sse.end();
     }
     void job;
+  }
+
+  /** The check of every page as every role after a build was ready (WorkerService.qa): running, done with what it found, or none. */
+  @Get(':id/qa')
+  async qa(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    await this.jobs.find(user, id);
+    const file = path.join(jobDir(id), 'qa.json');
+    return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { status: 'none' };
   }
 
   @Post(':id/cancel')

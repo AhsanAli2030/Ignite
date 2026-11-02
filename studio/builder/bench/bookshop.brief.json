@@ -1,0 +1,657 @@
+{
+  "app": {
+    "name": "Backroom Books",
+    "slug": "booknook",
+    "oneLiner": "Online bookshop with home delivery, plus in-shop stock management",
+    "audience": "Book store customers and the staff who run the shop",
+    "locale": "en-GB",
+    "currency": "USD",
+    "timezone": "UTC"
+  },
+  "context": {
+    "persona": "owner",
+    "industry": "independent book retail",
+    "scale": "About 10 online orders on a busy day, around 2,000 titles",
+    "today": "Not yet described; replacing ad-hoc stock tracking with one system for online orders and shop stock",
+    "goals": "Sell books online with delivery and keep shop stock accurate across both channels",
+    "depth": "standard",
+    "depthLocked": true
+  },
+  "roles": [
+    {
+      "key": "customer",
+      "label": "Customer",
+      "description": "Browses books, orders online for delivery, tracks own orders",
+      "staff": false,
+      "landsOn": "storefront"
+    },
+    {
+      "key": "bookseller",
+      "label": "Bookseller",
+      "description": "Packs and ships orders, receives deliveries, adjusts stock",
+      "staff": true,
+      "landsOn": "orders"
+    },
+    {
+      "key": "manager",
+      "label": "Shop manager",
+      "description": "Owns catalogue and pricing, oversees orders, stock and sales",
+      "staff": true,
+      "landsOn": "dashboard"
+    }
+  ],
+  "records": [
+    {
+      "key": "book",
+      "label": "Book",
+      "description": "A title in the catalogue with price and stock",
+      "fields": [
+        {
+          "key": "title",
+          "label": "Title",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "author",
+          "label": "Author",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "isbn",
+          "label": "ISBN",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "category",
+          "label": "Category",
+          "type": "enum",
+          "required": true,
+          "options": [
+            "Fiction",
+            "Non-fiction",
+            "Children",
+            "Crime",
+            "Science fiction",
+            "Biography",
+            "Other"
+          ]
+        },
+        {
+          "key": "price",
+          "label": "Price",
+          "type": "money",
+          "required": true
+        },
+        {
+          "key": "stockOnHand",
+          "label": "Stock on hand",
+          "type": "number",
+          "required": true
+        },
+        {
+          "key": "reorderLevel",
+          "label": "Reorder level",
+          "type": "number",
+          "required": false
+        },
+        {
+          "key": "description",
+          "label": "Description",
+          "type": "longText",
+          "required": false
+        },
+        {
+          "key": "coverImage",
+          "label": "Cover image",
+          "type": "image",
+          "required": false
+        }
+      ]
+    },
+    {
+      "key": "customer",
+      "label": "Customer",
+      "description": "Person who orders online",
+      "fields": [
+        {
+          "key": "name",
+          "label": "Name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "email",
+          "label": "Email",
+          "type": "email",
+          "required": true
+        },
+        {
+          "key": "phone",
+          "label": "Phone",
+          "type": "phone",
+          "required": false
+        },
+        {
+          "key": "address",
+          "label": "Delivery address",
+          "type": "longText",
+          "required": true
+        }
+      ]
+    },
+    {
+      "key": "order",
+      "label": "Order",
+      "description": "An online order for delivery",
+      "fields": [
+        {
+          "key": "customer",
+          "label": "Customer",
+          "type": "relation",
+          "required": true,
+          "relation": {
+            "to": "customer",
+            "many": false
+          }
+        },
+        {
+          "key": "placedAt",
+          "label": "Placed at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "key": "status",
+          "label": "Status",
+          "type": "enum",
+          "required": true,
+          "options": [
+            "PLACED",
+            "PACKED",
+            "SHIPPED",
+            "DELIVERED",
+            "CANCELLED"
+          ]
+        },
+        {
+          "key": "deliveryAddress",
+          "label": "Delivery address",
+          "type": "longText",
+          "required": true
+        },
+        {
+          "key": "total",
+          "label": "Total",
+          "type": "money",
+          "required": true
+        },
+        {
+          "key": "trackingNumber",
+          "label": "Tracking number",
+          "type": "text",
+          "required": false
+        },
+        {
+          "key": "subtotal",
+          "label": "Books subtotal",
+          "type": "money",
+          "required": true
+        },
+        {
+          "key": "deliveryFee",
+          "label": "Delivery fee",
+          "type": "money",
+          "required": true,
+          "notes": "$4 flat, $0 when subtotal is over $40"
+        },
+        {
+          "key": "paymentStatus",
+          "label": "Payment status",
+          "type": "enum",
+          "required": true,
+          "options": [
+            "PAID",
+            "REFUNDED"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "orderItem",
+      "label": "Order line",
+      "description": "A book and quantity within an order",
+      "fields": [
+        {
+          "key": "order",
+          "label": "Order",
+          "type": "relation",
+          "required": true,
+          "relation": {
+            "to": "order",
+            "many": false
+          }
+        },
+        {
+          "key": "book",
+          "label": "Book",
+          "type": "relation",
+          "required": true,
+          "relation": {
+            "to": "book",
+            "many": false
+          }
+        },
+        {
+          "key": "quantity",
+          "label": "Quantity",
+          "type": "number",
+          "required": true
+        },
+        {
+          "key": "unitPrice",
+          "label": "Unit price",
+          "type": "money",
+          "required": true
+        }
+      ]
+    },
+    {
+      "key": "stockAdjustment",
+      "label": "Stock adjustment",
+      "description": "A manual change to a book's stock count, with the reason",
+      "fields": [
+        {
+          "key": "book",
+          "label": "Book",
+          "type": "relation",
+          "required": true,
+          "relation": {
+            "to": "book",
+            "many": false
+          }
+        },
+        {
+          "key": "quantityChange",
+          "label": "Quantity change",
+          "type": "number",
+          "required": true,
+          "notes": "Positive to add copies, negative to remove"
+        },
+        {
+          "key": "reason",
+          "label": "Reason",
+          "type": "enum",
+          "required": true,
+          "options": [
+            "Sold in shop",
+            "Delivery received",
+            "Damaged",
+            "Lost or stolen",
+            "Returned parcel",
+            "Stock count correction"
+          ]
+        },
+        {
+          "key": "note",
+          "label": "Note",
+          "type": "longText",
+          "required": false
+        },
+        {
+          "key": "adjustedBy",
+          "label": "Adjusted by",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "adjustedAt",
+          "label": "Adjusted at",
+          "type": "datetime",
+          "required": true
+        }
+      ]
+    }
+  ],
+  "lifecycles": [
+    {
+      "record": "order",
+      "states": [
+        {
+          "key": "PLACED",
+          "label": "Placed"
+        },
+        {
+          "key": "PACKED",
+          "label": "Packed"
+        },
+        {
+          "key": "SHIPPED",
+          "label": "Shipped"
+        },
+        {
+          "key": "DELIVERED",
+          "label": "Delivered",
+          "final": true
+        },
+        {
+          "key": "CANCELLED",
+          "label": "Cancelled",
+          "final": true
+        }
+      ],
+      "moves": [
+        {
+          "key": "pack",
+          "label": "Mark packed",
+          "from": [
+            "PLACED"
+          ],
+          "to": "PACKED",
+          "roles": [
+            "bookseller",
+            "manager"
+          ]
+        },
+        {
+          "key": "ship",
+          "label": "Mark shipped",
+          "from": [
+            "PACKED"
+          ],
+          "to": "SHIPPED",
+          "roles": [
+            "bookseller",
+            "manager"
+          ]
+        },
+        {
+          "key": "deliver",
+          "label": "Mark delivered",
+          "from": [
+            "SHIPPED"
+          ],
+          "to": "DELIVERED",
+          "roles": [
+            "bookseller",
+            "manager"
+          ]
+        },
+        {
+          "key": "customerCancel",
+          "label": "Cancel my order",
+          "from": [
+            "PLACED"
+          ],
+          "to": "CANCELLED",
+          "roles": [
+            "customer"
+          ]
+        },
+        {
+          "key": "managerCancel",
+          "label": "Cancel order",
+          "from": [
+            "PLACED",
+            "PACKED",
+            "SHIPPED"
+          ],
+          "to": "CANCELLED",
+          "roles": [
+            "manager"
+          ],
+          "needsNote": true
+        }
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "text": "Customers can only order books that are in stock: checkout blocks any line whose quantity exceeds stock on hand, with a clear message showing how many copies remain.",
+      "kind": "validation"
+    },
+    {
+      "text": "Stock on hand is reduced for each order line when the order is placed, and returned to stock if the order is cancelled before it ships. A cancellation after shipping (e.g. lost parcel) does not restock automatically; the manager adjusts stock if the parcel comes back.",
+      "kind": "automation"
+    },
+    {
+      "text": "Stock on hand can never go below zero.",
+      "kind": "validation"
+    },
+    {
+      "text": "Order line unit price is copied from the book price at the time of ordering, so later price changes do not alter existing orders.",
+      "kind": "computation"
+    },
+    {
+      "text": "Customers can cancel their own order only while it is Placed; once packed or shipped, only the manager can cancel it (for refunds or lost parcels) and must give a reason.",
+      "kind": "permission"
+    },
+    {
+      "text": "Payment is taken by card at checkout; an order is only created once payment succeeds, and it is marked Paid.",
+      "kind": "validation"
+    },
+    {
+      "text": "Delivery fee is a flat $4, free when the books subtotal is over $40. Order total = subtotal + delivery fee.",
+      "kind": "computation"
+    },
+    {
+      "text": "When an order is cancelled, its payment status becomes Refunded.",
+      "kind": "automation"
+    },
+    {
+      "text": "A parcel reported lost after shipping is handled by the manager cancelling the order with a reason and refunding it; no replacement is sent, and the customer can reorder.",
+      "kind": "permission"
+    },
+    {
+      "text": "A book is flagged low stock when stock on hand is at or below its reorder level.",
+      "kind": "computation"
+    },
+    {
+      "text": "Shop sales and supplier deliveries are recorded by booksellers as manual stock adjustments; every adjustment needs a reason and is logged with who made it and when. No till screen.",
+      "kind": "validation"
+    },
+    {
+      "text": "An adjustment cannot take a book's stock below zero.",
+      "kind": "validation"
+    }
+  ],
+  "screens": [
+    {
+      "key": "storefront",
+      "title": "Shop",
+      "roles": [
+        "customer"
+      ],
+      "purpose": "Browse and search books, add to basket, check out",
+      "kind": "public"
+    },
+    {
+      "key": "myOrders",
+      "title": "My orders",
+      "roles": [
+        "customer"
+      ],
+      "purpose": "Track own orders and delivery status",
+      "kind": "list"
+    },
+    {
+      "key": "orders",
+      "title": "Orders",
+      "roles": [
+        "bookseller",
+        "manager"
+      ],
+      "purpose": "Queue of orders to pack and ship",
+      "kind": "list"
+    },
+    {
+      "key": "stock",
+      "title": "Stock",
+      "roles": [
+        "bookseller",
+        "manager"
+      ],
+      "purpose": "Books with stock levels and low-stock flags",
+      "kind": "list"
+    },
+    {
+      "key": "dashboard",
+      "title": "Dashboard",
+      "roles": [
+        "manager"
+      ],
+      "purpose": "Sales, open orders and low stock at a glance",
+      "kind": "dashboard"
+    },
+    {
+      "key": "bookDetail",
+      "title": "Book",
+      "roles": [
+        "customer",
+        "bookseller",
+        "manager"
+      ],
+      "purpose": "Book details, price and stock; staff can edit and adjust stock",
+      "kind": "record"
+    },
+    {
+      "key": "orderDetail",
+      "title": "Order",
+      "roles": [
+        "bookseller",
+        "manager",
+        "customer"
+      ],
+      "purpose": "Order lines, address, status and the buttons to move it along",
+      "kind": "record"
+    },
+    {
+      "key": "customers",
+      "title": "Customers",
+      "roles": [
+        "manager"
+      ],
+      "purpose": "Customer list with contact details and order history",
+      "kind": "list"
+    },
+    {
+      "key": "lowStock",
+      "title": "Low stock",
+      "roles": [
+        "bookseller",
+        "manager"
+      ],
+      "purpose": "Books at or below reorder level, to reorder from suppliers",
+      "kind": "list"
+    },
+    {
+      "key": "adjustStock",
+      "title": "Adjust stock",
+      "roles": [
+        "bookseller",
+        "manager"
+      ],
+      "purpose": "Add or remove copies of a book with a reason (sold in shop, delivery received, damaged)",
+      "kind": "form"
+    },
+    {
+      "key": "stockLog",
+      "title": "Stock log",
+      "roles": [
+        "bookseller",
+        "manager"
+      ],
+      "purpose": "History of every stock adjustment with reason, person and time; order lines are shown inside the order",
+      "kind": "list"
+    },
+    {
+      "key": "stockAdjustmentDetail",
+      "title": "Stock adjustment",
+      "roles": [
+        "bookseller",
+        "manager"
+      ],
+      "purpose": "Single stock adjustment with book, change, reason, person and time",
+      "kind": "record"
+    },
+    {
+      "key": "orderLines",
+      "title": "Order lines",
+      "roles": [
+        "manager"
+      ],
+      "purpose": "Every order line with book, quantity and unit price, for best-seller analysis",
+      "kind": "list"
+    }
+  ],
+  "notifications": [
+    {
+      "when": "Order is placed",
+      "to": "Customer (email confirmation)"
+    },
+    {
+      "when": "Order is shipped",
+      "to": "Customer (email with tracking number)"
+    },
+    {
+      "when": "Order is cancelled and refunded",
+      "to": "Customer (email)"
+    },
+    {
+      "when": "A book's stock reaches its reorder level",
+      "to": "Manager"
+    },
+    {
+      "when": "New order is placed",
+      "to": "Booksellers (packing queue)"
+    }
+  ],
+  "reports": [
+    {
+      "title": "Weekly sales summary",
+      "measures": "Sales total, orders by status, best-selling books",
+      "roles": [
+        "manager"
+      ]
+    }
+  ],
+  "design": {
+    "direction": "Cosy and bookish: warm cream, deep green and a serif feel",
+    "palette": {
+      "canvas": "#F5EDDC",
+      "ink": "",
+      "accent": "#1F4D3A"
+    },
+    "typeface": {
+      "heading": "fraunces",
+      "body": "literata"
+    },
+    "density": "comfortable",
+    "corners": "rounded",
+    "darkMode": true,
+    "fromPerson": true
+  },
+  "demo": {
+    "personas": [
+      {
+        "name": "Maya",
+        "role": "customer",
+        "story": "Regular online reader with two orders: one delivered, one shipped with a tracking number."
+      },
+      {
+        "name": "Tom",
+        "role": "bookseller",
+        "story": "Packs the daily order queue, ships parcels and logs supplier deliveries and shop sales."
+      },
+      {
+        "name": "Priya",
+        "role": "manager",
+        "story": "Owns the catalogue and pricing, watches low stock and the weekly sales summary, and handles refunds."
+      }
+    ],
+    "volume": "medium"
+  },
+  "openQuestions": []
+}

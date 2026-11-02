@@ -251,7 +251,7 @@ export function autoseed(model: AppModel, opts: AutoseedOpts = {}): AutoseedResu
         }
       }
       // a row that repeats a composite unique takes other parents; when none are left, it isn't seeded
-      const clash = () => groups.findIndex((g, gi) => { const k = groupKey(g, row); return k !== null && taken[gi].has(k); });
+      const clash = () => groups.findIndex((g, gi) => { const k = groupKey(g, row, e); return k !== null && taken[gi].has(k); });
       for (let attempt = 1, gi = clash(); gi >= 0 && attempt <= 40; attempt++, gi = clash()) {
         for (const n of groups[gi]) {
           const f = e.field.get(n);
@@ -266,7 +266,7 @@ export function autoseed(model: AppModel, opts: AutoseedOpts = {}): AutoseedResu
         }
       }
       if (clash() >= 0) continue;
-      groups.forEach((g, gi) => { const k = groupKey(g, row); if (k !== null) taken[gi].add(k); });
+      groups.forEach((g, gi) => { const k = groupKey(g, row, e); if (k !== null) taken[gi].add(k); });
       if (states.length) row.state = states[rows.length % states.length];
       if (!key) row.id = `seed-${slugify(words(e.name))}-${rows.length + 1}`;
       else if (row[key] === undefined) row[key] = unique(e.field.get(key)!, `${slugify(Label)}-${rows.length + 1}`, i);
@@ -279,9 +279,16 @@ export function autoseed(model: AppModel, opts: AutoseedOpts = {}): AutoseedResu
   return { users, catalog, counts, skipped };
 }
 
-/** A row's values for a unique group, as the database compares them (case aside); null when one is empty (never a clash). */
-function groupKey(g: string[], row: Row): string | null {
-  const vals = g.map((n) => row[n]);
+/**
+ * A row's values for a unique group, as the database compares them (case aside); null when one is empty (never a
+ * clash). A field left out takes its default in the database (`attemptNumber: "int=1"`), so it is compared as that.
+ */
+function groupKey(g: string[], row: Row, e: EntityModel): string | null {
+  const vals = g.map((n) => {
+    if (row[n] !== undefined) return row[n];
+    const d = e.field.get(n)?.default;
+    return d === 'now' ? undefined : d;
+  });
   if (vals.some((v) => v === undefined || v === null)) return null;
   return JSON.stringify(vals.map((v) => (typeof v === 'string' ? v.toLowerCase() : v)));
 }

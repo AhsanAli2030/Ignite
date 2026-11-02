@@ -1,0 +1,33 @@
+{"kind": "stateMachine", "name": "submissionFlow", "label": "Recording submission", "subject": "Submission", "initial": "SUBMITTED", "states": ["SUBMITTED", "IN_REVIEW", "TRY_AGAIN", "APPROVED", "WITHDRAWN"], "final": ["TRY_AGAIN", "APPROVED", "WITHDRAWN"], "transitions": [
+  {"action": "startReview", "label": "Start review", "from": ["SUBMITTED"], "to": "IN_REVIEW", "roles": "TEACHER"},
+  {
+    "action": "approve",
+    "label": "Approve",
+    "from": ["IN_REVIEW"],
+    "to": "APPROVED",
+    "roles": "TEACHER",
+    "pre": {"requireNote": "Write feedback for the student"},
+    "effects": [
+      {"set": {"feedback": "$note", "reviewedAt": "$now"}},
+      {"notify": {"to": "$row.student.user", "title": "Your recording was approved", "body": "{$note}"}}
+    ],
+    "ui": {"successToast": "Approved."}
+  },
+  {
+    "action": "requestRedo",
+    "label": "Ask to try again",
+    "from": ["IN_REVIEW"],
+    "to": "TRY_AGAIN",
+    "roles": "TEACHER",
+    "pre": {"requireNote": "Tell the student what to improve"},
+    "effects": [
+      {"set": {"feedback": "$note", "reviewedAt": "$now"}},
+      {"notify": {"to": "$row.student.user", "title": "Please try your recording again", "body": "{$note}"}}
+    ],
+    "ui": {"successToast": "Student asked to try again."}
+  },
+  {"action": "withdraw", "label": "Withdraw", "from": ["SUBMITTED"], "to": "WITHDRAWN", "roles": "STUDENT", "effects": [{"notify": {"to": "$row.teacher.user", "title": "A student withdrew a recording"}}], "ui": {
+    "confirm": "Withdraw this recording?",
+    "danger": true
+  }}
+]}

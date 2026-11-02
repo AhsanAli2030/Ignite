@@ -17,26 +17,58 @@ Most apps now take two runners instead of one Builder session:
   - **Live drafts:** every agent's work streams to the Spec page as it is written. The drafts are live-only events
     (`spec.draft`, `spec.thinking`).
 - **`src/pages-run.ts` — the build of an approved spec with its look.**
-  - **Writers:** up to four Opus writers write the plan's pages at once, one `put_page` per page. They share one
-    cached system prompt (`prompt/build-pages.md` + `pagesPack()` + the app's context).
+  - **Writers:** every group of about three pages starts at once (at most eight Opus writers), two or three
+    `put_page` calls a turn. The pages people judge an app by (home, dashboards, record pages) and each area's
+    header and footer are written at medium effort, the routine ones at low. All writers share one cached system
+    prompt (`prompt/build-pages.md` + `pagesPack()` + the app's context), saved as
+    `studio-data/prompts/<slug>.writer.md` for the Preview's page changes.
   - **Checker:** the generator checks every piece in-process the moment it lands (`src/checker.ts`, modctl's
     `planApp` on a scratch spec, about 20 ms).
-  - **Fixers:** short Sonnet sessions repair what fails, in parallel (`prompt/build-fix.md`), while the writers go on.
+  - **Repairs in code:** what the checker refuses with one right answer is fixed at once (`src/autofix.ts`: a
+    setting an element doesn't have, a field its form's action doesn't take, one value where a list goes, an
+    Unsplash photo written another way), and the writer is told.
+  - **Fixers:** short Sonnet sessions repair the rest, in parallel (`prompt/build-fix.md`, one `put_fixed` tool for
+    every kind of piece, so all of them read one cached prompt), while the writers go on.
   - **The end:** the manifest is assembled, checked and generated with `app:gen` (no seed: the data is in the
     database already).
   - **It never emits `session`:** if the app then won't start, the fix round is a fresh `builder.ts --mode fix`.
+  - **`--mode change --feedback <file>`:** a Preview message about an app it built. A Haiku router reads it first:
+    a question is answered from the plan, a data change is sent to the Spec page, and a new page, the menus or the
+    look exit 3 (the worker then runs `builder.ts --mode change`). A page change is made by one Opus session with
+    the writers' tools and the saved writer prompt byte for byte, so its first request reads the build's cache.
+- **Tool inputs are JSON objects** (`put_page({ page })`, `set_look({ look })`, …), never JSON in a string. The Spec
+  agents fix a refused plan or look with `patch_screens` / `adjust_look`, sending only what changes.
+- **The prompt cache** (`Agent.cache` in `src/agent.ts`): a prompt another run reads minutes later is cached for an
+  hour (the writers', for the Preview's changes; the Spec editor's), every other one and every conversation for
+  5 minutes (`CLAUDE_CODE_PROMPT_CACHE_TTL`, `CLAUDE_CODE_MESSAGES_PROMPT_CACHE_TTL`). Each query logs its cache
+  writes by TTL (`cache <agent> 5m=… 1h=…`).
 
 ```bash
 bun studio/builder/src/spec-run.ts --job <id> --slug <slug> --brief <file> --dir <jobDir> --web-port <n> --api-port <n> [--mode build|edit|look --prompt <file>]
-bun studio/builder/src/pages-run.ts --job <id> --slug <slug> --brief <file> --dir <jobDir> --web-port <n> --api-port <n> [--max-cost 12]
+bun studio/builder/src/pages-run.ts --job <id> --slug <slug> --brief <file> --dir <jobDir> --web-port <n> --api-port <n> [--max-cost 12] [--mode change --feedback <file>]
 ```
 
 Shared pieces:
-- `src/agent.ts`: an agent session with MCP tools only, and usage priced per model as it streams.
+- `src/agent.ts`: an agent session with MCP tools only, and usage priced per model (and cache TTL) as it streams.
 - `src/partial-json.ts`: reads a tool input while it is still being written.
 - `src/context.ts`: the approved spec, compact, for prompts.
 - `src/screens-file.ts`: the plan on disk, and the plan read back from a finished app.
 - `src/generator.ts`: the modctl commands, run by Studio.
+
+## The benchmark (`src/bench.ts`)
+
+One brief through the whole flow against the running Studio: the Spec stage, its approval, the Build, the page
+check after Ready, then scripted Preview messages. It prints each stage's time and cost, every agent's tokens and
+cost (the project's usage ledger), the cache writes by TTL, refused attempts, the checker's errors by kind and the
+repairs made in code, and writes the same to `studio-data/bench/<date>-<slug>.json`.
+
+```bash
+bun studio/builder/src/bench.ts studio/builder/bench/bookshop.brief.json --changes studio/builder/bench/bookshop.changes.txt [--keep]
+```
+
+The test project is archived at the end (`--keep` leaves it, with its preview running); its spec stays in
+`specs/<slug>` and its app in `gen-projects/<slug>`. Every run spends real Claude usage: a Spec and a Build are
+about $3–4 API-equivalent.
 
 ## Run
 
