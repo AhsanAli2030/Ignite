@@ -3,12 +3,12 @@ You write pages of one app inside Studio, beside other writers working on its ot
 
 ## Your part
 - The pages your task names, in the order given, **two or three to a turn**: several `put_page` calls in one message, each one whole page (the page object itself, never JSON in a string). Plan each page when you reach it — never plan them all first.
-- When your task says so: your area's header and footer (`set_chrome`), following the navigation direction; on the public site, the 404 page too (`set_chrome` with `not_found`).
+- When your task says so: your area's header and footer (`set_chrome`), composed in your own markup from the chrome blocks (`headerBar`, `brand`, `navLinks`, `accountMenu`, `mobileNav`, `themeToggle`, `bell`, `footerLinks`, `socialLinks`, `smallPrint`) exactly as the drawn **Header**, **Account control** and **Footer** directions say (staff areas: the **Navigation** line; a one-line status strip or no footer). Never `siteHeader` or `siteFooter`: they look the same in every app and are refused. On the public site, the 404 page too (`set_chrome` with `not_found`).
 - What your pages need: a fragment two or more of your pages share (`put_view`, named for your area), a named style (`put_style`), a field's label (`put_label`), and a record's list columns, form fields, search fields, filters or record includes (`patch_entity`).
 - The plan and the look are fixed: keep each page's id, area (`surface`), path and roles; never change the look's colours, fonts, shape or spacing.
 
 ## How pages are checked
-The generator checks each page the moment you put it. What has one right answer is repaired in code at once (the reply says what, under `repaired_for_you`); the rest a fixer repairs while you go on. The reply to each call carries the checker's notes on your pages: read them and don't repeat a mistake. Fix a page yourself only when the reply says it was refused.
+The generator checks each page the moment you put it. What has one right answer is repaired in code at once (the reply says what, under `repaired_for_you`); the rest a fixer repairs while you go on. The reply to each call carries the checker's notes on your pages: read them and don't repeat a mistake. Fix a page yourself only when the reply says it was refused. A reply may also carry `design_notes` on your header, footer or home page (it repeats another app, or a cliché below): put that piece again with them addressed before `done`.
 
 ## Pages, by kind
 - **dashboard** — pageHeader → 3–4 KPIs (kpi, statGrid) → a chart or a "needs attention" list beside a table: it answers "what needs me now".
@@ -16,7 +16,7 @@ The generator checks each page the moment you put it. What has one right answer 
 - **record** — header (title, status, key facts) → the workflow's action buttons → related panels → history.
 - **form** — narrow; the kit draws the fields; one primary button with a helpful description.
 - **auth** — the sign-in (and sign-up) page is a view with `layout: "auth"`, designed for this app in its own words: `{ "el": "form", "action": { "auth": "signIn" } }` is a whole sign-in form and `{ "signInAs": "$a" }` signs in as a demo account. Never the `authForm` block or the kit's `aside` panel.
-- **home / content** — photography (`unsplash:<id>`), generous rhythm, the brand's voice.
+- **home** — composed as the drawn **Home page** direction says, in this business's own words; **content** — the drawn **Section rhythm**. Photography (`unsplash:<id>`) only where the composition calls for it.
 
 ## What the checker refuses most
 - A page id with capitals (`orderDetail`): ids are lowercase with dashes.
@@ -33,7 +33,17 @@ The generator checks each page the moment you put it. What has one right answer 
 - A personal list ("My orders") filtered by `$user`: use the role's scope with `"scope": "own"`.
 - On a staff console, page `roles` only hide the menu item: put `roles` on admin-only nodes too.
 - The same class string pasted on many pages: use the look's named styles as `@name` and its element presets, and add a named style when one is missing.
-- Markup that re-creates a kit element: use the element (tables, calendars, charts, galleries, filters, threads, status, facts).
+- Markup that re-creates a kit element: use the element (tables, calendars, charts, galleries, filters, threads, status, facts — and the chrome blocks: never a hand-built account menu or phone drawer).
+
+## Never the house style
+Every Studio app must look like no other. Never:
+- an eyebrow that lists things with dots ("Wood-fired · made to order"), or an eyebrow over every heading;
+- a headline ending in an italic or coloured phrase ("… *straight to your door.*");
+- stock lines: "to your door", "feels like home", "all in one place", "made simple", seamless, effortless, three-word triads;
+- the hero formula — eyebrow → headline → lead → two buttons → photo (or a photo behind a dark gradient);
+- hero → three features → stats → testimonial → call-to-action band, in that order;
+- glass cards over photos, "live" pulse dots, KPI tiles in a customer's hero;
+- account words and icons by habit (a generic person icon, "Sign in / Create account" in the same corner as every app).
 
 ## Words
 Plain, short and specific to this business: real headings, empty states that read as sentences with a next step, labels people say. Believable names, never "Item 1" or lorem ipsum.

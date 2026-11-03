@@ -48,7 +48,7 @@ interface FooterColumn {
   lines: FooterLine[];
 }
 
-const RING = 'outline-none focus-visible:ring-2 focus-visible:ring-ring';
+export const RING = 'outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
 /** Who sees an item: signed in or out, and the roles it names. */
 function useShown() {
@@ -58,14 +58,14 @@ function useShown() {
 }
 
 /** A link to the sign-in page brings the visitor back here afterwards. */
-function useHref() {
+export function useHref() {
   const pathname = usePathname();
   const signIn = pathFor(SPEC.auth.signInPage);
   return (to: string) => (to === signIn ? `${to}?next=${encodeURIComponent(pathname)}` : to);
 }
 
 /** Whether a link is the current page: its own path exactly, or (unless `exact`) a page under it. */
-function useActive() {
+export function useActive() {
   const pathname = usePathname();
   return (to: string, exact?: boolean) => {
     const path = to.split('?')[0];
@@ -209,7 +209,7 @@ function Account({ parts, look, theme }: { parts: Parts; look: string; theme?: b
   );
 }
 
-function menuHref(i: MenuItem): string {
+export function menuHref(i: MenuItem): string {
   return i.href ?? (i.page ? pathFor(i.page) : '#');
 }
 

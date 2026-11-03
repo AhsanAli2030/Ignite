@@ -595,8 +595,10 @@ The result:
 3. **Design the screens — say what, not how.** Every byte you write is a token a model pays for, so
    - `design`: palette, fonts and shape; the page containers (`page`); each element's look for the whole
      app (`elements`); and any class string you'd use twice as a named style (`styles`, used as `"@name"`);
-   - one `chrome` per surface, drawn from data: `{"el": "siteHeader", …}` and `{"el": "siteFooter"}`, with the
-     account menu in `navbar.account` and tab rows in `menus`;
+   - one `chrome` per surface, composed in the app's own markup from the chrome blocks (`headerBar`, `brand`,
+     `navLinks`, `accountMenu`, `mobileNav`, `themeToggle`, `footerLinks`, `socialLinks`, `smallPrint`), which read
+     `navbar.account`, `menus` and `footer`; `siteHeader` / `siteFooter` are the one-node default that looks the
+     same in every app;
    - one `view` per page: `layout: "wide"` or `"narrow"`, a `pageHeader` first, then elements; a `form` with no
      children draws its own fields;
    - copy patterns from HAVEN or EMBER: lists with `each` and `card`, actions with `button`, details with `facts`

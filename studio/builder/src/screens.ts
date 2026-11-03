@@ -296,7 +296,7 @@ function draftPages(input: string): unknown[] {
  * What the screens agent is told: the brief, the data model and workflows, the direction, and the bar it is held
  * to, named exactly (the roles that need a dashboard, the records that need pages) so its first plan can pass.
  */
-export function screensTask(brief: Brief, roles: RawRole[], entities: RawEntity[], workflows: RawWorkflow[], navigation: string, groups?: Record<string, string>): string {
+export function screensTask(brief: Brief, roles: RawRole[], entities: RawEntity[], workflows: RawWorkflow[], navigation: string, groups?: Record<string, string>, account?: string): string {
   const want = Math.max(24, Math.ceil(3 * brief.roles.length + 1.5 * entities.length));
   const names = roleWords(roles).map((r) => r.name);
   const records = brief.records
@@ -309,6 +309,7 @@ export function screensTask(brief: Brief, roles: RawRole[], entities: RawEntity[
     `<data_model>\n${JSON.stringify(compactEntities(entities))}\n</data_model>`,
     `<workflows>\n${JSON.stringify(compactWorkflows(workflows))}\n</workflows>`,
     `Navigation direction for this app: ${navigation}`,
+    account ? `Account control direction for this app: ${account} — navbar.account.signedOut takes the form it gives, and its words and icons are this business's own.` : '',
     [
       '## The bar your plan is checked against',
       `- At least ${want} pages.`,
@@ -317,5 +318,5 @@ export function screensTask(brief: Brief, roles: RawRole[], entities: RawEntity[
       `- Role expressions are role names joined with | ("${names.slice(-2).join('|')}"): never a list, never commas, never "*". ${groupNames.length ? `The groups you may use: ${groupNames.map((g) => `@${g}`).join(', ')}.` : 'This app has no role groups (no @NAME): write the roles out.'} What outsiders may read is "ui.public", not "api".`,
     ].filter(Boolean).join('\n'),
     'Plan the screens now with set_screens, then call done.',
-  ].join('\n\n');
+  ].filter(Boolean).join('\n\n');
 }

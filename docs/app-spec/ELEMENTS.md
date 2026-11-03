@@ -44,10 +44,11 @@ before/after screenshots of every page at desktop, phone and dark to show the lo
 
 ## The catalog
 
-34 elements. The simple tier is what a small site writes; the professional tier is what HAVEN (an Airbnb-class stays
+44 elements. The simple tier is what a small site writes; the professional tier is what HAVEN (an Airbnb-class stays
 marketplace, `specs/haven`) uses. Both are complete; nothing in the simple tier is a stub. Rows 25–34 are the page's
 own structure — its heading, the site's header and footer, form fields, cards, facts, status pills, empty states and
-tables — which every app used to rebuild in markup.
+tables — which every app used to rebuild in markup. Rows 35–44 are the **chrome blocks**: the pieces an app composes
+its own header and footer from, in its own markup (FORMAT.md §4.9, "Chrome"), so no two apps' headers need look alike.
 
 | # | Element | Simple tier | Professional tier | Also fits |
 |---|---|---|---|---|
@@ -76,8 +77,8 @@ tables — which every app used to rebuild in markup.
 | 23 | `avatar` / `avatars` | initials | photo with fallback, sizes, a status badge; a stack with "+N" | profiles, reviews, teams |
 | 24 | `chart` | columns | an area or a line; tooltips by pointer and keys; the period's total and change; an accessible table | every dashboard |
 | 25 | `pageHeader` | an eyebrow, the page's title, a lead | a way back, an icon, actions (links drawn as buttons) and anything beside them; *emphasis* in the title; standard, centered, split or banner | every page |
-| 26 | `siteHeader` | the brand and links | the account menu (`navbar.account`), a tabs row from `menus` with live badges, actions by role and sign-in state, a phone drawer with its own links and notes, the theme switch in the bar, the drawer or the account menu; bar, centered, stacked, floating, transparent | every surface: a storefront, an account area, a console |
-| 27 | `siteFooter` | the brand and `frontend.footer` | columns of links, plain lines and `tel:` / `mailto:` lines by role and sign-in state, the small print, the theme switch in words; columns, minimal, bigBrand | every public surface |
+| 26 | `siteHeader` | the quick default (the same header in every app that uses it): the brand and links | the account menu (`navbar.account`), a tabs row from `menus` with live badges, actions by role and sign-in state, a phone drawer with its own links and notes, the theme switch in the bar, the drawer or the account menu; bar, centered, stacked, floating, transparent | every surface: a storefront, an account area, a console |
+| 27 | `siteFooter` | the quick default footer: the brand and `frontend.footer` | columns of links, plain lines and `tel:` / `mailto:` lines by role and sign-in state, the small print, the theme switch in words; columns, minimal, bigBrand | every public surface |
 | 28 | `field` | one input with its label | the right control for the input's type (text, long text, a number with its bounds, money, a date, an enum as a select or pills, a switch, a card), a hint, "optional"; a form with no children draws one per input with its error and button | every form |
 | 29 | `card` | a photo, a title, a link | a subtitle, a meta line, a badge or a workflow status, a rating, a price, an overlay control (save), a footer slot; stacked, horizontal, overlay, compact | homes, products, events, classes, people |
 | 30 | `facts` | a record's fields as label and value | facts written out with icons and hints; a list, tiles or one dotted line | detail pages |
@@ -85,6 +86,16 @@ tables — which every app used to rebuild in markup.
 | 32 | `status` | a workflow state in words | its tone and icon (`labels.states`), staff's or the customer's words; pill, dot or text | every row with a workflow |
 | 33 | `emptyState` | a heading | an icon, a line and a way forward; plain, dashed or card | every list's empty slot |
 | 34 | `dataTable` | rows and columns | status columns, a link per row, columns hidden by width, an empty line; on phones each row is a card; lined, striped or cards | every staff list |
+| 35 | `headerBar` | a sticky header landmark | static, over the first section (clear until scrolled), or hiding while scrolling down; `data-state` top / scrolled / hidden | every composed header |
+| 36 | `brand` | the mark and the name, linked home | the mark alone, the name alone in the display face, stacked; the tagline; an area's name beside it | every header and footer |
+| 37 | `navLinks` | a row of links | a `menus` key by role with live badges; underline, pill or a list; hidden, scrolling or shown on phones | headers, sidebars, footer rows |
+| 38 | `accountMenu` | a face opening `navbar.account` | six triggers (face, pill, name, words, an icon chosen for the business, a button), circle / rounded / square faces, a dropdown or a side sheet, the theme inside; signed out a menu, links, a button or nothing | every app people sign in to |
+| 39 | `mobileNav` | a menu button with the header's links | the whole screen, from any side, on phones / tablets / always; actions, the account, notes, the theme | every composed header |
+| 40 | `themeToggle` | a sun / moon button | a switch, words, or Light \| Dark | headers, footers, menus |
+| 41 | `bell` | the unread count | the latest few in a popover | apps with notifications |
+| 42 | `footerLinks` | `footer.columns` | titled columns, one row, or a list; `tel:` / `mailto:` lines by role | every footer |
+| 43 | `socialLinks` | `footer.social` as icons | icons with names, or names | public footers |
+| 44 | `smallPrint` | © year and brand | the note and the payment marks, inline or stacked | every footer |
 
 ## Using an element
 
@@ -181,7 +192,9 @@ fragment; a literal is written into its strings as `{@name}` and checked at each
   account area with an unread badge, a host stand with a service sheet — with `siteHeader` and `siteFooter`, and its
   console pages open with a `pageHeader` (with its italic *emphasis*).
 - **The gallery** (`specs/elements`, web :4400) shows each element's simple tier beside its professional tier,
-  every state, at phone width and in dark mode. It is the living style guide for new elements.
+  every state, at phone width and in dark mode. It is the living style guide for new elements. Its `/chrome` page
+  arranges the chrome blocks four ways as headers and three ways as footers, and its member and studio areas each
+  compose their own chrome from them.
 
 ## Adding an element
 
@@ -203,7 +216,7 @@ fragment; a literal is written into its strings as `{@name}` and checked at each
 | Element | What it is | Variants | Simple / pro JSON |
 |---|---|---|---|
 | [`pageHeader`](#pageheader) | A page's heading: a way back, an eyebrow, the title, a lead line and actions, in the app's own look. | `standard` `centered` `split` `banner` | 96 B / 390 B |
-| [`siteHeader`](#siteheader) | A surface's top bar from data: the brand, links, actions, the account menu (frontend.navbar.account), a row of tabs (frontend.menus), the theme switch and a phone drawer. | `bar` `centered` `stacked` `floating` `transparent` | 78 B / 433 B |
+| [`siteHeader`](#siteheader) | The quick default top bar, from data: the brand, links, actions, the account menu (frontend.navbar.account), a row of tabs (frontend.menus), the theme switch and a phone drawer. Every app that uses it gets the same header; an app with its own look composes its header from the chrome blocks (headerBar, brand, navLinks, accountMenu, mobileNav, themeToggle, bell). | `bar` `centered` `stacked` `floating` `transparent` | 83 B / 472 B |
 | [`field`](#field) | One input of the form, with its label, hint and the right control for its kind (text, long text, number, money, date, a choice, a switch, a card). A form with no markup draws a field for every input of its action, its error and its submit button. | `stacked` `inline` | 29 B / 149 B |
 | [`card`](#card) | A thing to open — a photo, a title, a line or two, a badge, a rating and a price — linked as one: stacked, side by side, over its photo or compact. | `stacked` `horizontal` `overlay` `compact` | 131 B / 492 B |
 | [`facts`](#facts) | Key facts as label and value: a record's fields (labels and formats from the model) or facts written out; a list, tiles or one dotted line. | `list` `tiles` `inline` | 76 B / 216 B |
@@ -211,7 +224,7 @@ fragment; a literal is written into its strings as `{@name}` and checked at each
 | [`status`](#status) | A workflow state as a pill: the app's words for it (staff's, or the customer's), its tone and icon (frontend.labels.states). | `pill` `dot` `text` | 34 B / 84 B |
 | [`emptyState`](#emptystate) | Nothing here yet: an icon, a heading, a line and a way forward. | `plain` `dashed` `card` | 90 B / 174 B |
 | [`dataTable`](#datatable) | Rows as a table: columns of templates and status pills, a link per row and an empty state; on phones each row stacks into a card. | `lined` `striped` `cards` | 207 B / 465 B |
-| [`siteFooter`](#sitefooter) | A surface's footer from data: the brand and a line about it, columns of links and lines, the small print and the theme switch. | `columns` `minimal` `bigBrand` | 19 B / 431 B |
+| [`siteFooter`](#sitefooter) | The quick default footer, from data: the brand and a line about it, columns of links and lines, the small print and the theme switch. Every app that uses it gets the same footer; an app with its own look composes its footer from the chrome blocks (brand, footerLinks, socialLinks, smallPrint, themeToggle). | `columns` `minimal` `bigBrand` | 19 B / 351 B |
 | [`avatar`](#avatar) | A person or a place: their photo, or initials on a tinted disc, with an optional status badge. | `circle` `rounded` `square` | 49 B / 179 B |
 | [`avatars`](#avatars) | A stack of avatars with "+N" for the rest. | `overlap` `spaced` | 63 B / 119 B |
 | [`meter`](#meter) | A value against its maximum: a bar, segments or a ring, with a label and tone. | `bar` `segmented` `ring` | 86 B / 147 B |
@@ -236,6 +249,16 @@ fragment; a literal is written into its strings as `{@name}` and checked at each
 | [`reviewSummary`](#reviewsummary) | A rating at a glance: the score, the count, category meters with icons, and a "guest favourite" laurel. | `full` `compact` `hero` | 106 B / 326 B |
 | [`thread`](#thread) | A conversation: day separators, grouped bubbles, system events, quick replies, optimistic send with retry, live updates. | `bubbles` `flat` | 144 B / 350 B |
 | [`chart`](#chart) | A number over time: columns, an area or a line by month, week or day, with tooltips and the previous period to compare. | `column` `area` `line` | 96 B / 190 B |
+| [`brand`](#brand) | The app's brand (frontend.brand): its mark and name as a link home — a mark and the name, the mark alone, the name alone in the display face, or stacked. | `inline` `mark` `name` `stacked` | 14 B / 93 B |
+| [`navLinks`](#navlinks) | A row or list of links — written here, or a frontend.menus key (by role, with live badges) — marking the current page. Hidden on phones unless it scrolls or shows: a mobileNav holds them there. | `plain` `underline` `pill` `list` | 64 B / 105 B |
+| [`accountMenu`](#accountmenu) | The account control (frontend.navbar.account): signed in, your role's links and sign out behind a trigger the app chooses — a face, a pill, a name, words, an icon or a button — in a dropdown or a side sheet; signed out, a menu, inline links, one button or nothing. | `face` `pill` `name` `text` `icon` `button` | 20 B / 147 B |
+| [`themeToggle`](#themetoggle) | The light / dark switch: an icon, a switch, words, or a Light | Dark pair. | `icon` `switch` `text` `segmented` | 20 B / 42 B |
+| [`mobileNav`](#mobilenav) | A menu button opening a sheet (or the whole screen) with the brand, the header's links, actions, the account's links and sign out, notes and the theme — on phones, up to tablets, or always. | `sheet` `full` | 18 B / 153 B |
+| [`bell`](#bell) | The notifications bell (frontend.navbar.notifications): the unread count and the latest few, for people signed in. | `icon` | 13 B / 45 B |
+| [`headerBar`](#headerbar) | The header landmark that knows the scroll: sticky, static, over the first section (clear until scrolled), or hiding while scrolling down. Its data-state is top, scrolled or hidden. | `sticky` `static` `overlay` `autoHide` | 46 B / 237 B |
+| [`footerLinks`](#footerlinks) | Columns of links and lines (default frontend.footer.columns): titled columns, one row, or a stacked list. | `columns` `inline` `list` | 20 B / 166 B |
+| [`socialLinks`](#sociallinks) | The social links (frontend.footer.social): icons, icons with names, or names. | `icons` `plain` `text` | 20 B / 37 B |
+| [`smallPrint`](#smallprint) | The small print: © year and brand, the note (frontend.footer.note) and the payment marks (frontend.footer.payments). | `inline` `stacked` | 19 B / 75 B |
 
 ### `pageHeader`
 
@@ -301,69 +324,69 @@ Drawn by `runtime/web/el-header.tsx` (`ElPageHeader`). Best in: every page of ev
 | `parts` | map |  | classes per part, e.g. `{ "back": "…" }` |
 | `class` | classes |  | on the root |
 
-**Parts** (`data-el="header"`, each with `data-part`): `root`, `back`, `icon`, `eyebrow`, `title`, `emphasis`, `lead`, `actions`, `action`.
+**Parts** (`data-el="pageHeader"`, each with `data-part`): `root`, `back`, `row`, `icon`, `eyebrow`, `title`, `emphasis`, `lead`, `actions`, `action`.
 
 **Accessibility:** a header with the page's one h1; the back link says where it goes.
 
 ### `siteHeader`
 
-A surface's top bar from data: the brand, links, actions, the account menu (frontend.navbar.account), a row of tabs (frontend.menus), the theme switch and a phone drawer.
+The quick default top bar, from data: the brand, links, actions, the account menu (frontend.navbar.account), a row of tabs (frontend.menus), the theme switch and a phone drawer. Every app that uses it gets the same header; an app with its own look composes its header from the chrome blocks (headerBar, brand, navLinks, accountMenu, mobileNav, themeToggle, bell).
 
 Drawn by `runtime/web/el-nav.tsx` (`ElSiteHeader`). Best in: every app: a storefront bar, a host stand, an operations console.
 
-**Simple** (78 bytes of manifest):
+**Simple** (83 bytes of manifest):
 
 ```json
 {
   "el": "siteHeader",
   "links": [
     {
-      "label": "Stays",
-      "to": "search"
+      "label": "<words>",
+      "to": "<page id>"
     }
   ],
   "account": "menu"
 }
 ```
 
-**Professional** (433 bytes):
+**Professional** (472 bytes):
 
 ```json
 {
   "el": "siteHeader",
   "variant": "centered",
-  "label": "Hosting",
+  "label": "<an area name>",
   "links": [
     {
-      "label": "Today",
-      "to": "hosting-today",
-      "icon": "Sun"
+      "label": "<words>",
+      "to": "<page id>",
+      "icon": "<lucide icon>"
     },
     {
-      "label": "Calendar",
-      "to": "host-calendars",
-      "icon": "CalendarDays"
+      "label": "<words>",
+      "to": "<page id>",
+      "icon": "<lucide icon>"
     }
   ],
   "actions": [
     {
-      "label": "Sign in",
+      "label": "<words>",
       "to": {
-        "page": "login",
+        "page": "<sign-in page id>",
         "next": true
       },
       "when": "signedOut"
     },
     {
-      "label": "Reserve",
-      "to": "reserve",
+      "label": "<words>",
+      "to": "<page id>",
       "variant": "primary"
     }
   ],
-  "tabs": "hosting",
+  "tabs": "<menus key>",
   "notes": [
     {
-      "label": "14 Kiln Yard, London SE1"
+      "label": "<a line: an address, opening hours>"
     }
   ],
   "account": "name",
@@ -412,7 +435,7 @@ Drawn by `runtime/web/el-nav.tsx` (`ElSiteHeader`). Best in: every app: a storef
 | `parts` | map |  | classes per part, e.g. `{ "top": "…" }` |
 | `class` | classes |  | on the root |
 
-**Parts** (`data-el="nav"`, each with `data-part`): `root`, `top`, `bar`, `bottom`, `brand`, `mark`, `wordmark`, `label`, `links`, `link`, `actions`, `action`, `tabs`, `tabList`, `tab`, `account`, `accountFace`, `theme`, `drawerButton`, `drawer`, `drawerLink`, `drawerAction`, `note`.
+**Parts** (`data-el="siteHeader"`, each with `data-part`): `root`, `top`, `bar`, `bottom`, `brand`, `mark`, `wordmark`, `label`, `links`, `link`, `actions`, `action`, `tabs`, `tabList`, `tab`, `account`, `accountFace`, `theme`, `drawerButton`, `drawer`, `drawerLink`, `drawerAction`, `note`.
 
 **Accessibility:** a banner with labelled navigation; the active link has aria-current="page"; the drawer is a dialog that gives focus back.
 
@@ -470,7 +493,7 @@ Drawn by `runtime/web/el-field.tsx` (`ElField`); it sits inside a `form` or `wiz
 | `parts` | map |  | classes per part, e.g. `{ "label": "…" }` |
 | `class` | classes |  | on the root |
 
-**Parts** (`data-el="field"`, each with `data-part`): `root`, `label`, `control`, `hint`, `option`, `grid`, `error`, `submit`.
+**Parts** (`data-el="field"`, each with `data-part`): `root`, `label`, `optional`, `control`, `hint`, `option`, `grid`, `error`, `submit`.
 
 **Accessibility:** a label for every control; hints are its description; a required input is aria-required; pills are a radiogroup.
 
@@ -801,7 +824,7 @@ Drawn by `runtime/web/el-status.tsx` (`ElEmptyState`). Best in: every list's emp
 | `parts` | map |  | classes per part, e.g. `{ "icon": "…" }` |
 | `class` | classes |  | on the root |
 
-**Parts** (`data-el="status"`, each with `data-part`): `root`, `icon`, `title`, `text`, `action`.
+**Parts** (`data-el="emptyState"`, each with `data-part`): `root`, `icon`, `title`, `text`, `action`.
 
 **Accessibility:** a status message: a heading and text.
 
@@ -894,7 +917,7 @@ Drawn by `runtime/web/el-table.tsx` (`ElTable`). Best in: every staff list: rese
 | `parts` | map |  | classes per part, e.g. `{ "table": "…" }` |
 | `class` | classes |  | on the root |
 
-**Parts** (`data-el="table"`, each with `data-part`): `root`, `table`, `head`, `row`, `cell`, `empty`, `card`.
+**Parts** (`data-el="dataTable"`, each with `data-part`): `root`, `table`, `head`, `row`, `cell`, `empty`, `card`.
 
 **Accessibility:** a table with a caption and column headers; a row link is the first cell's link, stretched over the row.
 
@@ -908,7 +931,7 @@ Drawn by `runtime/web/el-table.tsx` (`ElTable`). Best in: every staff list: rese
 
 ### `siteFooter`
 
-A surface's footer from data: the brand and a line about it, columns of links and lines, the small print and the theme switch.
+The quick default footer, from data: the brand and a line about it, columns of links and lines, the small print and the theme switch. Every app that uses it gets the same footer; an app with its own look composes its footer from the chrome blocks (brand, footerLinks, socialLinks, smallPrint, themeToggle).
 
 Drawn by `runtime/web/el-nav.tsx` (`ElSiteFooter`). Best in: every public surface.
 
@@ -920,42 +943,42 @@ Drawn by `runtime/web/el-nav.tsx` (`ElSiteFooter`). Best in: every public surfac
 }
 ```
 
-**Professional** (431 bytes):
+**Professional** (351 bytes):
 
 ```json
 {
   "el": "siteFooter",
   "variant": "bigBrand",
-  "about": "Sixty covers around a two-tonne wood-fired oven.",
+  "about": "<one line about the business>",
   "columns": [
     {
-      "title": "Find us",
+      "title": "<heading>",
       "lines": [
         {
-          "label": "14 Kiln Yard, London SE1"
+          "label": "<a line of text>"
         },
         {
-          "label": "020 7946 0321",
-          "href": "tel:+442079460321"
+          "label": "<words>",
+          "href": "tel:<number>"
         }
       ]
     },
     {
-      "title": "The house",
+      "title": "<heading>",
       "lines": [
         {
-          "label": "The menu",
-          "to": "menu"
+          "label": "<words>",
+          "to": "<page id>"
         },
         {
-          "label": "Your table",
-          "to": "my-table",
-          "roles": "GUEST"
+          "label": "<words>",
+          "to": "<page id>",
+          "roles": "<ROLE>"
         }
       ]
     }
   ],
-  "note": "A demo app: reservations are real, the restaurant is not.",
+  "note": "<one line>",
   "theme": true
 }
 ```
@@ -978,7 +1001,7 @@ Drawn by `runtime/web/el-nav.tsx` (`ElSiteFooter`). Best in: every public surfac
 | `parts` | map |  | classes per part, e.g. `{ "body": "…" }` |
 | `class` | classes |  | on the root |
 
-**Parts** (`data-el="nav"`, each with `data-part`): `root`, `body`, `brand`, `mark`, `wordmark`, `about`, `columns`, `column`, `title`, `line`, `bottom`, `note`, `theme`.
+**Parts** (`data-el="siteFooter"`, each with `data-part`): `root`, `body`, `brand`, `mark`, `wordmark`, `about`, `columns`, `column`, `title`, `line`, `bottom`, `note`, `theme`.
 
 **Accessibility:** a contentinfo landmark; each column is a labelled list.
 
@@ -1081,7 +1104,7 @@ Drawn by `runtime/web/el-avatar.tsx` (`ElAvatarGroup`). Best in: attendees (AFTE
 | `parts` | map |  | classes per part, e.g. `{ "item": "…" }` |
 | `class` | classes |  | on the root |
 
-**Parts** (`data-el="avatar"`, each with `data-part`): `root`, `item`, `more`.
+**Parts** (`data-el="avatars"`, each with `data-part`): `root`, `item`, `more`.
 
 **Accessibility:** group labelled with the count.
 
@@ -2712,5 +2735,586 @@ Drawn by `runtime/web/el-chart.tsx` (`ElChart`). Best in: every dashboard: earni
 
 - `el.chart.label`: "Chart"
 - `el.chart.delta`: "{pct} vs the period before"
+
+### `brand`
+
+The app's brand (frontend.brand): its mark and name as a link home — a mark and the name, the mark alone, the name alone in the display face, or stacked.
+
+Drawn by `runtime/web/el-chrome.tsx` (`ElBrand`). Best in: every header and footer.
+
+**Simple** (14 bytes of manifest):
+
+```json
+{
+  "el": "brand"
+}
+```
+
+**Professional** (93 bytes):
+
+```json
+{
+  "el": "brand",
+  "variant": "stacked",
+  "tagline": true,
+  "label": "<an area name>",
+  "home": "<page id>"
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `home` | page link |  | where it links (default: the home page) |
+| `label` | template text |  | a word beside it: the area's name |
+| `tagline` | boolean |  | frontend.brand.tagline under the name |
+| `variant` | `inline` · `mark` · `name` · `stacked` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "link": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="brand"`, each with `data-part`): `root`, `link`, `mark`, `wordmark`, `tagline`, `label`.
+
+**Accessibility:** a link home named by the brand (the mark alone is labelled "<brand>, home").
+
+**Words** (override any in `frontend.text`; see TEXT.md):
+
+- `el.chrome.account`: "Account"
+- `el.chrome.signIn`: "Sign in"
+- `el.chrome.social`: "Follow us"
+- `el.chrome.darkMode`: "Dark mode"
+- `el.chrome.light`: "Light"
+- `el.chrome.dark`: "Dark"
+
+### `navLinks`
+
+A row or list of links — written here, or a frontend.menus key (by role, with live badges) — marking the current page. Hidden on phones unless it scrolls or shows: a mobileNav holds them there.
+
+Drawn by `runtime/web/el-chrome.tsx` (`ElNavLinks`). Best in: every header, a sidebar, a footer row.
+
+**Simple** (64 bytes of manifest):
+
+```json
+{
+  "el": "navLinks",
+  "links": [
+    {
+      "label": "<words>",
+      "to": "<page id>"
+    }
+  ]
+}
+```
+
+**Professional** (105 bytes):
+
+```json
+{
+  "el": "navLinks",
+  "variant": "pill",
+  "menu": "<menus key>",
+  "phone": "scroll",
+  "label": "<what these links are>"
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `links` | list of objects |  | the links (or `menu`) |
+| `links[].label` | template text | yes | the words |
+| `links[].to` | page link | yes | the page |
+| `links[].icon` | icon name |  | a lucide icon name, e.g. "Wifi" |
+| `links[].roles` | role expression |  | only for these roles, e.g. "HOST" or "@STAFF" |
+| `links[].when` | `signedIn` · `signedOut` |  | only when signed in, or only when signed out |
+| `links[].exact` | boolean |  | current only on this exact path |
+| `menu` | string |  | a frontend.menus key: its entries for the viewer's roles, with their badges (or `links`) |
+| `label` | template text |  | the navigation's name, read out (default "Main", or "Section" for a menu) |
+| `phone` | `hide` · `scroll` · `show` |  | below md: hidden (a mobileNav holds them — the default for rows), a scrolling row, or shown (the default for list) |
+| `variant` | `plain` · `underline` · `pill` · `list` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "list": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="navLinks"`, each with `data-part`): `root`, `list`, `link`, `icon`, `badge`.
+
+**Accessibility:** a labelled navigation landmark; the current page's link has aria-current="page".
+
+**Keyboard:**
+
+- Tab moves through the links
+
+**Words** (override any in `frontend.text`; see TEXT.md):
+
+- `el.chrome.account`: "Account"
+- `el.chrome.signIn`: "Sign in"
+- `el.chrome.social`: "Follow us"
+- `el.chrome.darkMode`: "Dark mode"
+- `el.chrome.light`: "Light"
+- `el.chrome.dark`: "Dark"
+
+### `accountMenu`
+
+The account control (frontend.navbar.account): signed in, your role's links and sign out behind a trigger the app chooses — a face, a pill, a name, words, an icon or a button — in a dropdown or a side sheet; signed out, a menu, inline links, one button or nothing.
+
+Drawn by `runtime/web/el-chrome.tsx` (`ElAccountMenu`). Best in: every app people sign in to.
+
+**Simple** (20 bytes of manifest):
+
+```json
+{
+  "el": "accountMenu"
+}
+```
+
+**Professional** (147 bytes):
+
+```json
+{
+  "el": "accountMenu",
+  "variant": "text",
+  "label": "<words in this business's language>",
+  "panel": "sheet",
+  "side": "right",
+  "signedOut": "links",
+  "theme": true
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `face` | `circle` · `rounded` · `square` · `none` |  | the initials face's shape (none: no face) |
+| `icon` | icon name |  | the glyph of an `icon` trigger, or of a `pill` (a lucide name chosen for this business) |
+| `label` | template text |  | the words of a `text` or `button` trigger (default: the first name; signed out "Account") |
+| `panel` | `dropdown` · `sheet` |  | what opens: a dropdown (default) or a side sheet |
+| `side` | `right` · `left` · `bottom` |  | where the sheet comes from (panel: sheet) |
+| `align` | `start` · `end` |  | where the dropdown lines up (default end) |
+| `signedOut` | `menu` · `links` · `button` · `none` |  | for visitors: the same trigger opening the signed-out links (default), those links inline (the first quiet, the next a button), one button, or nothing |
+| `theme` | boolean |  | a light / dark item in the panel |
+| `variant` | `face` · `pill` · `name` · `text` · `icon` · `button` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "trigger": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="accountMenu"`, each with `data-part`): `root`, `trigger`, `face`, `label`, `icon`, `chevron`, `panel`, `who`, `item`, `separator`, `signOut`, `links`, `link`.
+
+**Accessibility:** a button (named by its words, or "Account menu") opening a menu or a dialog that gives focus back; holds its place while the session loads.
+
+**Keyboard:**
+
+- Enter / Space opens it
+- Arrow keys move through a dropdown
+- Escape closes it
+
+**Words** (override any in `frontend.text`; see TEXT.md):
+
+- `el.chrome.account`: "Account"
+- `el.chrome.signIn`: "Sign in"
+- `el.chrome.social`: "Follow us"
+- `el.chrome.darkMode`: "Dark mode"
+- `el.chrome.light`: "Light"
+- `el.chrome.dark`: "Dark"
+
+### `themeToggle`
+
+The light / dark switch: an icon, a switch, words, or a Light | Dark pair.
+
+Drawn by `runtime/web/el-chrome.tsx` (`ElThemeToggle`). Best in: a header, a footer, a menu.
+
+**Simple** (20 bytes of manifest):
+
+```json
+{
+  "el": "themeToggle"
+}
+```
+
+**Professional** (42 bytes):
+
+```json
+{
+  "el": "themeToggle",
+  "variant": "segmented"
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `label` | template text |  | its name (read out; the words of `text`) |
+| `variant` | `icon` · `switch` · `text` · `segmented` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "icon": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="themeToggle"`, each with `data-part`): `root`, `icon`, `thumb`, `label`, `option`.
+
+**Accessibility:** a button, a switch (aria-checked) or a group of two pressed buttons.
+
+**Keyboard:**
+
+- Enter / Space switches
+
+**Words** (override any in `frontend.text`; see TEXT.md):
+
+- `el.chrome.account`: "Account"
+- `el.chrome.signIn`: "Sign in"
+- `el.chrome.social`: "Follow us"
+- `el.chrome.darkMode`: "Dark mode"
+- `el.chrome.light`: "Light"
+- `el.chrome.dark`: "Dark"
+
+### `mobileNav`
+
+A menu button opening a sheet (or the whole screen) with the brand, the header's links, actions, the account's links and sign out, notes and the theme — on phones, up to tablets, or always.
+
+Drawn by `runtime/web/el-chrome.tsx` (`ElMobileNav`). Best in: every header with links: on phones, or as the only menu of a minimal header.
+
+**Simple** (18 bytes of manifest):
+
+```json
+{
+  "el": "mobileNav"
+}
+```
+
+**Professional** (153 bytes):
+
+```json
+{
+  "el": "mobileNav",
+  "variant": "full",
+  "show": "always",
+  "side": "top",
+  "label": "<words>",
+  "theme": true,
+  "notes": [
+    {
+      "label": "<a line: an address, opening hours>"
+    }
+  ]
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `links` | list of objects |  | its links (default: the navLinks of the same header) |
+| `links[].label` | template text | yes | the words |
+| `links[].to` | page link | yes | the page |
+| `links[].icon` | icon name |  | a lucide icon name, e.g. "Wifi" |
+| `links[].roles` | role expression |  | only for these roles, e.g. "HOST" or "@STAFF" |
+| `links[].when` | `signedIn` · `signedOut` |  | only when signed in, or only when signed out |
+| `links[].exact` | boolean |  | current only on this exact path |
+| `menu` | string |  | a frontend.menus key instead of links |
+| `actions` | list of objects |  | big buttons under the links |
+| `actions[].label` | template text | yes | the words |
+| `actions[].to` | page link | yes | the page |
+| `actions[].icon` | icon name |  | a lucide icon name, e.g. "Wifi" |
+| `actions[].roles` | role expression |  | only for these roles, e.g. "HOST" or "@STAFF" |
+| `actions[].when` | `signedIn` · `signedOut` |  | only when signed in, or only when signed out |
+| `actions[].variant` | `primary` · `outline` |  | primary or outline (default) |
+| `account` | boolean |  | the account's links and sign out at the foot (default true) |
+| `theme` | boolean |  | the light / dark switch, in words |
+| `notes` | list of objects |  | lines at the foot |
+| `notes[].label` | template text | yes | the line |
+| `brand` | boolean |  | the brand at the top (default true) |
+| `icon` | icon name |  | the button's glyph (default Menu) |
+| `label` | template text |  | words beside the glyph (and the panel's name) |
+| `side` | `left` · `right` · `top` · `bottom` |  | where the sheet comes from (default left) |
+| `show` | `phone` · `tablet` · `always` |  | when the button shows: phones (default), up to tablets, or always |
+| `children` | child nodes |  | more at the foot |
+| `variant` | `sheet` · `full` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "icon": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="mobileNav"`, each with `data-part`): `trigger`, `icon`, `label`, `panel`, `brand`, `links`, `link`, `badge`, `actions`, `action`, `account`, `foot`, `note`, `theme`, `signOut`.
+
+**Accessibility:** a button opening a dialog with labelled navigation; it closes on navigation and gives focus back.
+
+**Keyboard:**
+
+- Enter / Space opens it
+- Tab moves through it
+- Escape closes it
+
+**Words** (override any in `frontend.text`; see TEXT.md):
+
+- `el.chrome.account`: "Account"
+- `el.chrome.signIn`: "Sign in"
+- `el.chrome.social`: "Follow us"
+- `el.chrome.darkMode`: "Dark mode"
+- `el.chrome.light`: "Light"
+- `el.chrome.dark`: "Dark"
+
+### `bell`
+
+The notifications bell (frontend.navbar.notifications): the unread count and the latest few, for people signed in.
+
+Drawn by `runtime/web/el-chrome.tsx` (`ElBell`). Best in: apps with notifications.
+
+**Simple** (13 bytes of manifest):
+
+```json
+{
+  "el": "bell"
+}
+```
+
+**Professional** (45 bytes):
+
+```json
+{
+  "el": "bell",
+  "parts": {
+    "trigger": "<classes>"
+  }
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `variant` | `icon` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "trigger": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="bell"`, each with `data-part`): `root`, `trigger`.
+
+**Accessibility:** a button named by its unread count, opening a popover.
+
+**Keyboard:**
+
+- Enter / Space opens it
+- Escape closes it
+
+**Words** (override any in `frontend.text`; see TEXT.md):
+
+- `el.chrome.account`: "Account"
+- `el.chrome.signIn`: "Sign in"
+- `el.chrome.social`: "Follow us"
+- `el.chrome.darkMode`: "Dark mode"
+- `el.chrome.light`: "Light"
+- `el.chrome.dark`: "Dark"
+
+### `headerBar`
+
+The header landmark that knows the scroll: sticky, static, over the first section (clear until scrolled), or hiding while scrolling down. Its data-state is top, scrolled or hidden.
+
+Drawn by `runtime/web/el-chrome.tsx` (`ElHeaderBar`). Best in: every composed header.
+
+**Simple** (46 bytes of manifest):
+
+```json
+{
+  "el": "headerBar",
+  "children": [
+    {
+      "el": "brand"
+    }
+  ]
+}
+```
+
+**Professional** (237 bytes):
+
+```json
+{
+  "el": "headerBar",
+  "variant": "overlay",
+  "class": "<classes>",
+  "children": [
+    {
+      "el": "div",
+      "class": "<classes>",
+      "children": [
+        {
+          "el": "brand"
+        },
+        {
+          "el": "navLinks",
+          "links": [
+            {
+              "label": "<words>",
+              "to": "<page id>"
+            }
+          ]
+        },
+        {
+          "el": "mobileNav"
+        },
+        {
+          "el": "accountMenu"
+        }
+      ]
+    }
+  ]
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `children` | child nodes | yes | the header's own markup |
+| `variant` | `sticky` · `static` · `overlay` · `autoHide` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "root": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="headerBar"`, each with `data-part`): `root`.
+
+**Accessibility:** the banner landmark; autoHide never hides when reduced motion is asked for.
+
+**Words** (override any in `frontend.text`; see TEXT.md):
+
+- `el.chrome.account`: "Account"
+- `el.chrome.signIn`: "Sign in"
+- `el.chrome.social`: "Follow us"
+- `el.chrome.darkMode`: "Dark mode"
+- `el.chrome.light`: "Light"
+- `el.chrome.dark`: "Dark"
+
+### `footerLinks`
+
+Columns of links and lines (default frontend.footer.columns): titled columns, one row, or a stacked list.
+
+Drawn by `runtime/web/el-chrome.tsx` (`ElFooterLinks`). Best in: every footer.
+
+**Simple** (20 bytes of manifest):
+
+```json
+{
+  "el": "footerLinks"
+}
+```
+
+**Professional** (166 bytes):
+
+```json
+{
+  "el": "footerLinks",
+  "variant": "inline",
+  "columns": [
+    {
+      "title": "<heading>",
+      "lines": [
+        {
+          "label": "<words>",
+          "to": "<page id>"
+        },
+        {
+          "label": "<words>",
+          "href": "mailto:<address>"
+        }
+      ]
+    }
+  ]
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `columns` | list of objects |  | columns of links and lines (default: frontend.footer.columns) |
+| `columns[].title` | template text | yes | the column heading |
+| `columns[].lines` | list of objects | yes | its lines: a link (to or href) or plain text |
+| `columns[].lines[].label` | template text | yes | the words |
+| `columns[].lines[].to` | page link |  | a page |
+| `columns[].lines[].href` | string |  | outside the app: https://, mailto: or tel: |
+| `columns[].lines[].roles` | role expression |  | only for these roles, e.g. "HOST" or "@STAFF" |
+| `columns[].lines[].when` | `signedIn` · `signedOut` |  | only when signed in, or only when signed out |
+| `variant` | `columns` · `inline` · `list` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "column": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="footerLinks"`, each with `data-part`): `root`, `column`, `title`, `list`, `line`.
+
+**Accessibility:** each column is a list named by its heading.
+
+**Words** (override any in `frontend.text`; see TEXT.md):
+
+- `el.chrome.account`: "Account"
+- `el.chrome.signIn`: "Sign in"
+- `el.chrome.social`: "Follow us"
+- `el.chrome.darkMode`: "Dark mode"
+- `el.chrome.light`: "Light"
+- `el.chrome.dark`: "Dark"
+
+### `socialLinks`
+
+The social links (frontend.footer.social): icons, icons with names, or names.
+
+Drawn by `runtime/web/el-chrome.tsx` (`ElSocialLinks`). Best in: public footers.
+
+**Simple** (20 bytes of manifest):
+
+```json
+{
+  "el": "socialLinks"
+}
+```
+
+**Professional** (37 bytes):
+
+```json
+{
+  "el": "socialLinks",
+  "variant": "text"
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `label` | template text |  | the list's name, read out (default "Follow us") |
+| `variant` | `icons` · `plain` · `text` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "link": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="socialLinks"`, each with `data-part`): `root`, `link`, `icon`.
+
+**Accessibility:** a labelled list; an icon alone is named by its network.
+
+**Words** (override any in `frontend.text`; see TEXT.md):
+
+- `el.chrome.account`: "Account"
+- `el.chrome.signIn`: "Sign in"
+- `el.chrome.social`: "Follow us"
+- `el.chrome.darkMode`: "Dark mode"
+- `el.chrome.light`: "Light"
+- `el.chrome.dark`: "Dark"
+
+### `smallPrint`
+
+The small print: © year and brand, the note (frontend.footer.note) and the payment marks (frontend.footer.payments).
+
+Drawn by `runtime/web/el-chrome.tsx` (`ElSmallPrint`). Best in: every footer.
+
+**Simple** (19 bytes of manifest):
+
+```json
+{
+  "el": "smallPrint"
+}
+```
+
+**Professional** (75 bytes):
+
+```json
+{
+  "el": "smallPrint",
+  "variant": "stacked",
+  "payments": true,
+  "note": "<one line>"
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `note` | template text |  | the line beside the copyright (default: frontend.footer.note) |
+| `payments` | boolean |  | the payment marks (frontend.footer.payments) |
+| `variant` | `inline` · `stacked` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "copyright": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="smallPrint"`, each with `data-part`): `root`, `copyright`, `note`, `payments`.
+
+**Accessibility:** plain text; the payment marks are a labelled list.
+
+**Words** (override any in `frontend.text`; see TEXT.md):
+
+- `el.chrome.account`: "Account"
+- `el.chrome.signIn`: "Sign in"
+- `el.chrome.social`: "Follow us"
+- `el.chrome.darkMode`: "Dark mode"
+- `el.chrome.light`: "Light"
+- `el.chrome.dark`: "Dark"
 
 <!-- elements:reference:end -->

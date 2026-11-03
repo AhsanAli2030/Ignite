@@ -70,6 +70,9 @@ const WIDGET: Record<string, (n: Node) => Sketch> = {
   pageHeader: (n) => ({ k: 'header', t: short(n.title), n: kids(n.actions).length }),
   siteHeader: () => ({ k: 'nav' }),
   siteFooter: () => ({ k: 'footer' }),
+  headerBar: () => ({ k: 'nav' }),
+  navLinks: () => ({ k: 'nav' }),
+  footerLinks: () => ({ k: 'footer' }),
   facts: (n) => ({ k: 'facts', n: Math.min(6, kids(n.items ?? n.facts).length || 4) }),
   featureList: (n) => ({ k: 'features', n: Math.min(6, kids(n.items).length || 3) }),
   emptyState: (n) => ({ k: 'empty', t: short(n.title) }),
@@ -95,7 +98,7 @@ const WIDGET: Record<string, (n: Node) => Sketch> = {
   field: () => ({ k: 'form', n: 1 }),
 };
 
-const SKIP = new Set(['icon', 'avatar', 'avatars', 'status', 'rating', 'countdown', 'pagination', 'dialog', 'counter', 'toggle', 'br', 'hr', 'svg']);
+const SKIP = new Set(['brand', 'accountMenu', 'themeToggle', 'mobileNav', 'bell', 'socialLinks', 'smallPrint', 'icon', 'avatar', 'avatars', 'status', 'rating', 'countdown', 'pagination', 'dialog', 'counter', 'toggle', 'br', 'hr', 'svg']);
 
 function textOf(node: Node): string {
   if (typeof node.text === 'string') return node.text;

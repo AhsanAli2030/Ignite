@@ -1,87 +1,560 @@
 /**
- * The design seed: a direction drawn at random for each build, so no two Studio apps start from the
- * same place. It is not a template — no colours, fonts or layouts are given — only the axes a designer
- * would choose along. The Builder interprets it for this business; a look the person described in the
- * interview (brief.design, fromPerson) wins over it.
+ * The design seed: a direction drawn for each build, so no two Studio apps start from the same place. It is
+ * not a template: it gives no colours, fonts or layouts, only the axes a designer chooses along (character,
+ * colour, a hue family, type, the header, the account control, the footer, how the home page opens, the
+ * rhythm of sections …). The Builder interprets it for this business. A look the person described in the
+ * interview (brief.design, fromPerson) wins over it on every point their words cover.
+ *
+ * v2: every option has an id, and a draw avoids what the most recent apps drew (`seedHistory` reads their
+ * specs/<slug>/look.json). The v1 option texts are kept word for word, so a v1 look.json maps back to ids.
+ *
+ *   bun studio/builder/src/design-seed.ts --simulate 40 [--seed 7]    # draws 40 seeds in a row, checks the rules
  */
 import { randomInt } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { WIDGETS, type WidgetSpec } from '../../../tools/modctl/src/app/views/widgets.ts';
 
-const AXES = {
+export type Axis = 'character' | 'navigation' | 'colour' | 'hue' | 'type' | 'shape' | 'density' | 'signIn' | 'header' | 'footer' | 'account' | 'home' | 'rhythm';
+type V1Axis = 'character' | 'navigation' | 'colour' | 'type' | 'shape' | 'density' | 'signIn';
+
+/** A kit element (and, optionally, its variant and literal props) an option can only be drawn with. */
+export type Need = { el: string; variant?: string; props?: Record<string, string> };
+export type Option = { id: string; label: string; text: string; props?: Record<string, string>; needs?: readonly Need[] };
+
+/** The seed as the prompts and look.json carry it: each axis's text (the v1 axes are always there). */
+export type DesignSeed = Partial<Record<Axis, string>> & Record<V1Axis, string>;
+export type SeedIds = Partial<Record<Axis, string>>;
+export type DrawnSeed = { seed: DesignSeed; ids: SeedIds };
+export type SeedHistory = { slug: string; drawnAt: number; ids: SeedIds }[];
+
+const KIT = WIDGETS as unknown as Record<string, WidgetSpec | undefined>;
+/** The generator has the chrome building blocks (accountMenu, navLinks, mobileNav …): the seed may name their settings. */
+export const PARTS = 'accountMenu' in KIT;
+
+/* ---------- the options ---------- */
+
+const o = (id: string, label: string, text: string, extra: Pick<Option, 'props' | 'needs'> = {}): Option => ({ id, label, text, ...extra });
+
+/** The accountMenu settings an account option maps to; `placement` is where the control sits, not a prop. */
+const account = (id: string, label: string, text: string, props: Record<string, string>): Option => {
+  const { placement, variant, ...rest } = props;
+  const needs: Need[] = [{ el: 'accountMenu', variant, props: rest }];
+  if (placement === 'mobileNav') needs.push({ el: 'mobileNav' });
+  return { id, label, text, props, needs };
+};
+
+const ALL: Record<Axis, readonly Option[]> = {
   character: [
-    'editorial — generous type, a magazine rhythm, strong headings and quiet chrome',
-    'operations console — dense and data-first, compact rows, precise alignment',
-    'soft consumer — friendly, airy cards, rounded forms, gentle depth',
-    'bold blocks — big type, confident colour fields, high-contrast panels',
-    'swiss minimal — a strict grid, lots of white space, colour used sparingly',
-    'warm craft — organic tones, serif accents, a handmade warmth',
-    'dark technical — dark-first surfaces, luminous accents, monospace details',
-    'playful — saturated colour and lively shapes, still tidy and readable',
-    'quiet luxury — fine lines, refined serif type, restraint everywhere',
-    'civic and trustworthy — clear, sturdy, accessible, plain-spoken',
+    o('editorial', 'editorial', 'editorial — generous type, a magazine rhythm, strong headings and quiet chrome'),
+    o('console', 'operations console', 'operations console — dense and data-first, compact rows, precise alignment'),
+    o('soft', 'soft consumer', 'soft consumer — friendly, airy cards, rounded forms, gentle depth'),
+    o('bold', 'bold blocks', 'bold blocks — big type, confident colour fields, high-contrast panels'),
+    o('swiss', 'swiss minimal', 'swiss minimal — a strict grid, lots of white space, colour used sparingly'),
+    o('craft', 'warm craft', 'warm craft — organic tones, serif accents, a handmade warmth'),
+    o('dark-tech', 'dark technical', 'dark technical — dark-first surfaces, luminous accents, monospace details'),
+    o('playful', 'playful', 'playful — saturated colour and lively shapes, still tidy and readable'),
+    o('luxury', 'quiet luxury', 'quiet luxury — fine lines, refined serif type, restraint everywhere'),
+    o('civic', 'civic', 'civic and trustworthy — clear, sturdy, accessible, plain-spoken'),
   ],
   navigation: [
-    'a console with a grouped side menu for staff, and a top header for everyone else',
-    'a top header written as your own chrome view (FORMAT §4.1 "Chrome"), with section links in it',
-    'a storefront-style header with a category bar for public pages, a console for staff',
-    'a top header with a second row of section tabs (your own chrome view)',
+    o('side-console', 'grouped side menu', 'a console with a grouped side menu for staff, and a top header for everyone else'),
+    o('own-header', 'own top header', 'a top header written as your own chrome view (FORMAT §4.1 "Chrome"), with section links in it'),
+    o('storefront', 'storefront category bar', 'a storefront-style header with a category bar for public pages, a console for staff'),
+    o('section-tabs', 'header + section tabs', 'a top header with a second row of section tabs (your own chrome view)'),
+    o('icon-rail', 'icon rail', 'staff areas as a narrow icon rail down the left (labels on hover) with a page-title strip on top; everyone else a top header'),
   ],
   colour: [
-    'monochrome with one vivid accent',
-    'duotone — two strong hues that carry the brand',
-    'earthy naturals — clay, moss, sand, stone',
-    'high-contrast black and white with a single neon signal colour',
-    'soft pastels on a light canvas',
-    'jewel tones on a dark canvas',
-    'warm neutrals with one deep, saturated accent',
-    'cool slate with a bright signal colour',
+    o('mono-accent', 'monochrome + one accent', 'monochrome with one vivid accent'),
+    o('duotone', 'duotone', 'duotone — two strong hues that carry the brand'),
+    o('earthy', 'earthy naturals', 'earthy naturals — clay, moss, sand, stone'),
+    o('bw-neon', 'black and white + neon', 'high-contrast black and white with a single neon signal colour'),
+    o('pastels', 'soft pastels', 'soft pastels on a light canvas'),
+    o('jewel-dark', 'jewel tones on dark', 'jewel tones on a dark canvas'),
+    o('warm-neutral', 'warm neutrals + deep accent', 'warm neutrals with one deep, saturated accent'),
+    o('cool-slate', 'cool slate + signal', 'cool slate with a bright signal colour'),
+    o('tinted-canvas', 'tinted canvas', 'a tinted canvas — the page itself a pale wash of the signal hue, ink in a deep shade of the same hue'),
+    o('deep-canvas', 'deep coloured canvas', 'a deep coloured canvas — the signal hue at very low lightness as the background, light ink, one bright counter-colour'),
+  ],
+  hue: [
+    o('red', 'red', 'signal red / vermilion'),
+    o('orange', 'orange', 'tangerine / burnt orange'),
+    o('amber', 'amber', 'amber / saffron / mustard'),
+    o('olive', 'olive', 'olive / chartreuse / lime'),
+    o('green', 'green', 'leaf / forest / emerald'),
+    o('teal', 'teal', 'teal / sea green / jade'),
+    o('cyan', 'cyan', 'petrol / cyan / lagoon'),
+    o('blue', 'blue', 'cobalt / ultramarine — never the default UI blue'),
+    o('violet', 'violet', 'indigo / violet / iris'),
+    o('magenta', 'magenta', 'plum / magenta / raspberry'),
   ],
   type: [
-    'a display serif for headings with a clean sans for text',
-    'one geometric sans throughout, with confident weight contrast',
-    'a grotesk for text with monospace details for numbers and labels',
-    'a condensed display face for headings with a neutral text face',
-    'a humanist sans throughout, warm and very readable',
-    'a rounded sans throughout',
-    'a slab serif for headings with a plain sans for text',
+    o('serif-sans', 'display serif + sans', 'a display serif for headings with a clean sans for text'),
+    o('geometric', 'geometric sans', 'one geometric sans throughout, with confident weight contrast'),
+    o('grotesk-mono', 'grotesk + mono', 'a grotesk for text with monospace details for numbers and labels'),
+    o('condensed', 'condensed display', 'a condensed display face for headings with a neutral text face'),
+    o('humanist', 'humanist sans', 'a humanist sans throughout, warm and very readable'),
+    o('rounded', 'rounded sans', 'a rounded sans throughout'),
+    o('slab', 'slab serif + sans', 'a slab serif for headings with a plain sans for text'),
   ],
-  shape: ['square corners and hairline borders', 'softly rounded corners', 'pill-shaped controls with rounded cards'],
-  density: ['compact', 'comfortable', 'spacious'],
+  shape: [
+    o('square', 'square corners', 'square corners and hairline borders'),
+    o('soft', 'soft corners', 'softly rounded corners'),
+    o('pill', 'pill controls', 'pill-shaped controls with rounded cards'),
+  ],
+  density: [o('compact', 'compact', 'compact'), o('comfortable', 'comfortable', 'comfortable'), o('spacious', 'spacious', 'spacious')],
   signIn: [
-    'split screen: a bold brand panel (colour, pattern or very large type — no stock photo) beside the form',
-    'a full-bleed photograph of the business with the form on a floating card',
-    'a centred card on a background pattern or gradient drawn with CSS',
-    'typographic: one large statement headline, the form beneath it, no image',
-    'a collage of the business’s own icons and shapes on one side, the form on the other',
-    'minimal single column: the logo, one line about the business, the form — nothing else',
+    o('split-panel', 'split screen', 'split screen: a bold brand panel (colour, pattern or very large type — no stock photo) beside the form'),
+    o('photo-card', 'photo + floating card', 'a full-bleed photograph of the business with the form on a floating card'),
+    o('pattern-card', 'card on a pattern', 'a centred card on a background pattern or gradient drawn with CSS'),
+    o('typographic', 'typographic', 'typographic: one large statement headline, the form beneath it, no image'),
+    o('collage', 'icon collage', 'a collage of the business’s own icons and shapes on one side, the form on the other'),
+    o('minimal', 'minimal column', 'minimal single column: the logo, one line about the business, the form — nothing else'),
   ],
-} as const;
+  header: [
+    o('hairline', 'hairline', 'Hairline bar: the brand left, the links centred in small type, the account control far right, one fine rule beneath; no fill, no shadow'),
+    o('masthead', 'masthead', 'Masthead: the brand set large and centred on a row of its own, the links in a thin centred row beneath; account control and theme switch tucked at the right end of that row'),
+    o('split', 'split', 'Split: links on the left, the brand dead centre, the account control and one call to action on the right'),
+    o('dock', 'floating dock', 'Floating dock: a compact bar inset from the top and sides with its own surface and border or shadow, holding brand, links and account; the page scrolls beneath it'),
+    o('overlay', 'menu overlay', 'Minimal + overlay: only the brand and one menu button in the bar on every screen size; the button opens a full-screen overlay with the links set very large and the account control at its foot', {
+      needs: [{ el: 'mobileNav', variant: 'full', props: { show: 'always' } }],
+    }),
+    o('rail', 'side rail', 'Side rail: on desktop a narrow fixed column on the left — brand at the top, links stacked, account control at the bottom; on phones a slim top bar with a menu button'),
+    o('utility', 'utility strip', 'Utility strip + main bar: a thin strip above (a line about the business, hours or contact, theme switch, sign-in links) and a taller main bar with brand, links and the account control'),
+    o('transparent', 'transparent', 'Over the first section: the bar sits transparent on each page’s opening band in light ink, turning solid once scrolled; pages without an opening band get the solid bar', {
+      needs: [{ el: 'headerBar', variant: 'overlay' }],
+    }),
+    o('tabbar', 'tab bar', 'Slim top + phone tab bar: a slim bar with only the brand and account control; the main links are icon tabs fixed to the bottom on phones and sit in the slim bar on desktop'),
+    o('ledger', 'ledger', 'Ledger: the bar drawn as a row of bordered cells — a brand cell, one cell per link, an account cell — like a timetable'),
+  ],
+  footer: [
+    o('colophon', 'colophon', 'one quiet line: brand, © line, three small links; nothing else'),
+    o('columns', 'link columns', 'brand and one line about the business, three or four short link columns, small print beneath'),
+    o('bigbrand', 'big brand', 'the brand set enormous across the full width at the very bottom, a short row of links above'),
+    o('visit', 'visit us', 'address, hours and contact as large type or a card, with a directions link (no premises: how to reach a person)'),
+    o('ctaband', 'call-to-action band', 'one last headline and one button in a full-width colour field, then a slim line of small print'),
+    o('index', 'index', 'every public page as a dense small-type list grouped by purpose, like a printed catalogue’s index'),
+    o('slab', 'slab', 'an inverted slab in the dark palette or brand colour, tall, two columns: what the business is | the links'),
+    o('signed', 'signed note', 'a short first-person line from the people behind the business, signed with a name, then the small print'),
+  ],
+  account: [
+    account('initials-circle', 'initials circle', 'initials in a circle in the signal colour, dropdown; signed out: one ‘Sign in’ link', { variant: 'face', face: 'circle', panel: 'dropdown', signedOut: 'links' }),
+    account('name-chevron', 'name + chevron', 'first name and a chevron, no face, dropdown; signed out: a link and one primary join button', { variant: 'name', face: 'none', panel: 'dropdown', signedOut: 'button' }),
+    account('monogram-square', 'square monogram', 'a square two-letter monogram in the heading font, opening a side sheet with the links set large; signed out: an outlined button', { variant: 'face', face: 'square', panel: 'sheet', signedOut: 'button' }),
+    account('business-icon', 'business icon', 'one line icon chosen for this business (a ticket, a key, a cup — never a generic person icon), dropdown; signed out: the same icon opening a small menu', { variant: 'icon', panel: 'dropdown', signedOut: 'menu' }),
+    account('word', 'a word', 'a plain word in this business’s language (‘My table’, ‘Your shelf’), underline on hover, dropdown; signed out: two text links', { variant: 'text', panel: 'dropdown', signedOut: 'links' }),
+    account('pill', 'pill', 'a pill button holding a small face and the first name, opening a sheet; signed out: one primary button', { variant: 'button', face: 'circle', panel: 'sheet', signedOut: 'button' }),
+    account('rounded-sheet', 'rounded face + role', 'a rounded-square face with initials and the role beside it on desktop, side sheet; signed out: text links', { variant: 'face', face: 'rounded', panel: 'sheet', signedOut: 'links' }),
+    account('in-menu', 'inside the menu', 'no account control in the bar: the account links lead the phone/overlay menu, and the bar shows only a sign-in link when signed out', { variant: 'text', panel: 'sheet', signedOut: 'links', placement: 'mobileNav' }),
+  ],
+  home: [
+    o('statement', 'statement', 'one very large sentence in the business’s own voice, no photograph, the main action as a single link; real content from the first scroll'),
+    o('split', 'unequal split', 'words on one side, one strong photograph or a live record card on the other, at unequal widths (about 5:7), aligned to the bottom edge, not centred'),
+    o('story-grid', 'story grid', 'an asymmetric grid of 3–5 tiles of real records or stories, one large lead tile carrying the headline'),
+    o('search-first', 'search first', 'the search or booking control itself is the centrepiece, one short line above it, live results straight below (no search to offer: the main action’s first step instead)'),
+    o('full-bleed', 'full-bleed photo', 'one photograph edge to edge with a short caption block anchored in a corner, never centred'),
+    o('rail', 'record rail', 'a short heading, then a horizontally scrolling rail of real records at once; no hero block'),
+    o('stats', 'live figures', 'three or four live figures from the app’s own data set large across the top with one line of context'),
+    o('collage', 'collage', '3–5 images and type blocks overlapping on a loose grid, slightly offset'),
+    o('index', 'index', 'a dense, beautifully typeset list of the main records (a timetable, menu board or price list) with filters on top'),
+    o('steps', 'steps', 'a numbered sequence of 3–4 full-width bands, each a step of how the business works, the first opening the page'),
+  ],
+  rhythm: [
+    o('rules', 'hairline rules', 'hairline rules between sections; no cards or boxes'),
+    o('bands', 'tinted bands', 'alternating full-width bands of canvas and a tint'),
+    o('numbered', 'numbered sections', 'numbered sections (‘01’) with headings in a narrow left column'),
+    o('cards', 'cards', 'cards on a tinted canvas, generous gaps'),
+    o('columns', 'column grid', 'a strict column grid with captions in the margin column'),
+    o('air', 'air', 'whitespace only, very large gaps'),
+  ],
+};
 
-export type DesignSeed = { [K in keyof typeof AXES]: string };
+/** The order a seed is drawn in: an axis is checked for clashes against the ones drawn before it. */
+export const DRAW_ORDER: readonly Axis[] = ['character', 'colour', 'hue', 'type', 'shape', 'density', 'navigation', 'signIn', 'header', 'account', 'footer', 'home', 'rhythm'];
 
+/** How each axis is named in prompts and on the Spec page. */
+export const AXIS_LABEL: Record<Axis, string> = {
+  character: 'Character', navigation: 'Navigation', colour: 'Colour', hue: 'Hue', type: 'Type', shape: 'Shape', density: 'Density',
+  signIn: 'Sign-in', header: 'Header', footer: 'Footer', account: 'Account control', home: 'Home page', rhythm: 'Section rhythm',
+};
+
+/** Does the generator have what this option asks for? Literal props are checked against their listed values. */
+function needMet(n: Need): boolean {
+  const spec = KIT[n.el];
+  if (!spec) return false;
+  if (n.variant && !spec.variants.includes(n.variant)) return false;
+  for (const [k, v] of Object.entries(n.props ?? {})) {
+    const p = spec.props[k];
+    if (!p) return false;
+    if (p.kind.k === 'lit' && p.kind.values && !p.kind.values.includes(v)) return false;
+    if (p.kind.k === 'lit' && p.kind.type === 'boolean' && v !== 'true' && v !== 'false') return false;
+  }
+  return true;
+}
+
+/**
+ * The options a draw chooses from: with the chrome blocks in the generator, only those whose element settings
+ * exist, so a seed never asks for something the generator lacks. Without them, all (nothing names a prop then).
+ */
+export const AXES: Readonly<Record<Axis, readonly Option[]>> = Object.freeze(
+  Object.fromEntries(
+    (Object.entries(ALL) as [Axis, readonly Option[]][]).map(([axis, xs]) => [axis, Object.freeze(PARTS ? xs.filter((x) => (x.needs ?? []).every(needMet)) : [...xs])]),
+  ) as Record<Axis, readonly Option[]>,
+);
+
+/** An option by its id — from every option ever defined, so an id in an old look.json still resolves. */
+export function optionOf(axis: Axis, id: string | undefined): Option | undefined {
+  return id ? ALL[axis]?.find((x) => x.id === id) : undefined;
+}
+
+/** The accountMenu settings (variant, face, panel, signedOut; and placement) an account option maps to. */
+export function accountProps(id: string): Record<string, string> | undefined {
+  const p = optionOf('account', id)?.props;
+  return p ? { ...p } : undefined;
+}
+
+/** Ids for a seed's texts (a v1 look.json carries texts only); an id passed instead of a text is kept. */
+export function seedIdsOf(seed: Partial<Record<string, string>> | null | undefined): SeedIds {
+  const out: SeedIds = {};
+  for (const axis of Object.keys(ALL) as Axis[]) {
+    const v = seed?.[axis];
+    if (typeof v !== 'string') continue;
+    const hit = ALL[axis].find((x) => x.text === v) ?? ALL[axis].find((x) => x.id === v);
+    if (hit) out[axis] = hit.id;
+  }
+  return out;
+}
+
+/* ---------- colour: the LCh hue bands ---------- */
+
+export type Lab = [number, number, number];
+
+/** sRGB hex → CIELAB (D65); null when it isn't a 6-digit hex. */
+export function hexLab(hex: unknown): Lab | null {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex ?? '').trim());
+  if (!m) return null;
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16) / 255).map((c) => (c > 0.04045 ? ((c + 0.055) / 1.055) ** 2.4 : c / 12.92));
+  const [x, y, z] = [(r * 0.4124 + g * 0.3576 + b * 0.1805) / 0.95047, r * 0.2126 + g * 0.7152 + b * 0.0722, (r * 0.0193 + g * 0.1192 + b * 0.9505) / 1.08883];
+  const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  return [116 * f(y) - 16, 500 * (f(x) - f(y)), 200 * (f(y) - f(z))];
+}
+
+/** Lab → LCh: lightness, chroma and hue angle in degrees (0–360). */
+export function lchOf(lab: Lab): { l: number; c: number; h: number } {
+  return { l: lab[0], c: Math.hypot(lab[1], lab[2]), h: ((Math.atan2(lab[2], lab[1]) * 180) / Math.PI + 360) % 360 };
+}
+
+/** The hue families the `hue` axis names, as CIELAB LCh hue angles (`from` inclusive; magenta wraps through 0°). */
+export const HUE_BANDS: readonly { id: string; from: number; to: number }[] = [
+  { id: 'red', from: 20, to: 50 },
+  { id: 'orange', from: 50, to: 75 },
+  { id: 'amber', from: 75, to: 100 },
+  { id: 'olive', from: 100, to: 130 },
+  { id: 'green', from: 130, to: 165 },
+  { id: 'teal', from: 165, to: 200 },
+  { id: 'cyan', from: 200, to: 245 },
+  { id: 'blue', from: 245, to: 295 },
+  { id: 'violet', from: 295, to: 320 },
+  { id: 'magenta', from: 320, to: 20 },
+];
+/** Below this LCh chroma a colour has no hue to speak of. */
+export const NEUTRAL_CHROMA = 18;
+
+const inBand = (h: number, b: { from: number; to: number }) => (b.from <= b.to ? h >= b.from && h < b.to : h >= b.from || h < b.to);
+
+/** The band a hue angle falls in. */
+export function bandOfHue(h: number): string {
+  return HUE_BANDS.find((b) => inBand(h, b))!.id;
+}
+
+/** The hue band of a colour, 'neutral' below chroma 18, '' when it isn't a 6-digit hex. */
+export function hueBand(hex: string): string | 'neutral' {
+  const lab = hexLab(hex);
+  if (!lab) return '';
+  const { c, h } = lchOf(lab);
+  return c < NEUTRAL_CHROMA ? 'neutral' : bandOfHue(h);
+}
+
+/** How many degrees a hue angle lies outside a band (0 inside it). */
+export function degreesOutside(h: number, bandId: string): number {
+  const b = HUE_BANDS.find((x) => x.id === bandId);
+  if (!b || inBand(h, b)) return 0;
+  const gap = (x: number, y: number) => Math.min(Math.abs(x - y), 360 - Math.abs(x - y));
+  return Math.min(gap(h, b.from), gap(h, b.to));
+}
+
+/* ---------- history and the no-repeat draw ---------- */
+
+/**
+ * Every Studio app's drawn seed, newest first: specs/<slug>/look.json, dated by its `drawnAt` (ISO), else the
+ * file's mtime (ties: by slug). Ids come from `seedIds`, else from the v1 seed's texts.
+ * `exclude`: leave this app out (its own last draw). `includeSelf`: this app's last draw counts as the newest,
+ * whatever its date (another look for the same app moves away from the one it had).
+ */
+export function seedHistory(root: string, opts: { includeSelf?: string; exclude?: string } = {}): SeedHistory {
+  const dir = path.join(root, 'specs');
+  if (!existsSync(dir)) return [];
+  const out: SeedHistory = [];
+  for (const slug of readdirSync(dir)) {
+    if (slug === opts.exclude && slug !== opts.includeSelf) continue;
+    const file = path.join(dir, slug, 'look.json');
+    if (!existsSync(file)) continue;
+    let look: { drawnAt?: string; seedIds?: SeedIds; seed?: Record<string, string> } | null = null;
+    try { look = JSON.parse(readFileSync(file, 'utf8')); } catch { continue; }
+    const ids = look?.seedIds && typeof look.seedIds === 'object' ? { ...seedIdsOf(look.seed), ...look.seedIds } : seedIdsOf(look?.seed);
+    if (!Object.keys(ids).length) continue;
+    const at = Date.parse(look?.drawnAt ?? '');
+    out.push({ slug, drawnAt: Number.isFinite(at) ? at : statSync(file).mtimeMs, ids });
+  }
+  out.sort((a, b) => b.drawnAt - a.drawnAt || a.slug.localeCompare(b.slug));
+  if (opts.includeSelf) {
+    const i = out.findIndex((h) => h.slug === opts.includeSelf);
+    if (i > 0) out.unshift(...out.splice(i, 1));
+  }
+  return out;
+}
+
+/** Pairs that make a muddle together: drawing one excludes the others. */
+const CLASHES: readonly [Axis, string, Axis, readonly string[]][] = [
+  ['character', 'dark-tech', 'colour', ['pastels', 'earthy', 'warm-neutral']],
+  ['character', 'luxury', 'colour', ['bw-neon']],
+  ['colour', 'pastels', 'character', ['bold', 'dark-tech']],
+  ['colour', 'earthy', 'hue', ['blue', 'violet', 'cyan', 'magenta']],
+  ['header', 'transparent', 'home', ['index', 'rail']],
+];
+
+/** Does `axis` = `id` clash with anything already chosen? */
+function clashes(chosen: SeedIds, axis: Axis, id: string): boolean {
+  return CLASHES.some(([a, x, b, ys]) => (a === axis && x === id && ys.includes(chosen[b] ?? '')) || (b === axis && ys.includes(id) && chosen[a] === x));
+}
+
+/** The draws that may not repeat an option: the last min(6, options − 2) apps (shape and density: the last one). */
+export function windowOf(axis: Axis): number {
+  if (axis === 'shape' || axis === 'density') return 1;
+  return Math.max(1, Math.min(6, AXES[axis].length - 2));
+}
+
+/** The ids the newest `windowOf(axis)` draws that had this axis used. */
+function recentIds(history: SeedHistory, axis: Axis): Set<string> {
+  return new Set(history.filter((h) => h.ids[axis]).slice(0, windowOf(axis)).map((h) => h.ids[axis]!));
+}
+
+type Draw = DrawnSeed & { fallback: Axis[] };
+
+function drawCore(history: SeedHistory, taken: { hueBands?: string[] }, keep: Partial<Record<Axis, string>>, rand: (n: number) => number): Draw {
+  const ids: SeedIds = {};
+  const texts: Partial<Record<Axis, string>> = {};
+  const fallback: Axis[] = [];
+  // pinned axes first, so every drawn axis is checked against them
+  for (const [axis, v] of Object.entries(keep) as [Axis, string | undefined][]) {
+    if (!v || !ALL[axis]) continue;
+    const hit = optionOf(axis, v) ?? ALL[axis].find((x) => x.text === v);
+    if (hit) { ids[axis] = hit.id; texts[axis] = hit.text; } else texts[axis] = v; // a text no option has: kept as it is
+  }
+  for (const axis of DRAW_ORDER) {
+    if (texts[axis] !== undefined) continue;
+    const options = AXES[axis];
+    const recent = recentIds(history, axis);
+    if (axis === 'hue') for (const b of taken.hueBands ?? []) recent.add(b);
+    const fits = options.filter((x) => !clashes(ids, axis, x.id));
+    const pool = fits.filter((x) => !recent.has(x.id));
+    let pick: Option;
+    if (pool.length) pick = pool[rand(pool.length)];
+    else {
+      // nothing fresh: the clash-free option drawn least recently (never beats any)
+      fallback.push(axis);
+      const from = fits.length ? fits : options;
+      const age = (x: Option) => { const i = history.findIndex((h) => h.ids[axis] === x.id); return i < 0 ? Infinity : i; };
+      const oldest = Math.max(...from.map(age));
+      const ties = from.filter((x) => age(x) === oldest);
+      pick = ties[rand(ties.length)];
+    }
+    ids[axis] = pick.id;
+    texts[axis] = pick.text;
+  }
+  return { seed: texts as DesignSeed, ids, fallback };
+}
+
+const cryptoRand = (n: number) => randomInt(n);
+
+/**
+ * A fresh seed: each axis avoids the options the most recent apps drew (`history`, newest first — see
+ * `seedHistory`), the hue also the bands in `taken.hueBands` (recent apps' measured signal colours), and no
+ * option clashes with one drawn before it. `keep` pins axes (ids, or texts from an old seed). `rand(n)` → 0…n−1.
+ */
+export function drawSeed(history: SeedHistory = [], taken: { hueBands?: string[] } = {}, keep: Partial<Record<Axis, string>> = {}, rand: (n: number) => number = cryptoRand): DrawnSeed {
+  const { seed, ids } = drawCore(history, taken, keep, rand);
+  return { seed, ids };
+}
+
+/** A fresh seed with no history (v1 callers). */
 export function drawDesignSeed(): DesignSeed {
-  return Object.fromEntries(Object.entries(AXES).map(([k, xs]) => [k, xs[randomInt(xs.length)]])) as DesignSeed;
+  return drawSeed().seed;
 }
 
-/** One line for the Build page ("Editorial · duotone · display serif …"). */
-export function seedSummary(s: DesignSeed): string {
-  const short = (x: string) => x.split(/ — |: |, /)[0];
-  return [short(s.character), short(s.colour), short(s.type), short(s.shape), `${short(s.signIn)} sign-in`].join(' · ');
+/** An old (v1) look.json seed with the axes it lacks drawn now; its own texts are kept exactly. */
+export function completeSeed(seed: Partial<Record<string, string>>, history: SeedHistory = [], taken: { hueBands?: string[] } = {}): DrawnSeed {
+  const keep: Partial<Record<Axis, string>> = {};
+  for (const axis of Object.keys(ALL) as Axis[]) if (typeof seed[axis] === 'string') keep[axis] = seed[axis];
+  return drawSeed(history, taken, keep);
 }
 
-/** The direction as the Builder reads it, inside the build prompt. */
-export function seedPrompt(s: DesignSeed, fromPerson: boolean, direction: string): string {
+/* ---------- the seed in words ---------- */
+
+/** The option a seed's text is (by text, or by id), when it is one. */
+function optionFor(axis: Axis, text: string | undefined): Option | undefined {
+  return text ? ALL[axis].find((x) => x.text === text) ?? optionOf(axis, text) : undefined;
+}
+const short = (x: string) => x.split(/ — |: |, /)[0];
+
+/** One line for the Build page ("editorial · duotone/teal · display serif + sans · hairline header · statement home · split screen sign-in"). */
+export function seedSummary(s: Partial<Record<string, string>>): string {
+  const label = (axis: Axis) => { const t = s[axis]; return t ? optionFor(axis, t)?.label ?? short(t) : ''; };
+  const colour = [label('colour'), label('hue')].filter(Boolean).join('/');
+  return [
+    label('character'),
+    colour,
+    label('type'),
+    label('header') && `${label('header')} header`,
+    label('home') && `${label('home')} home`,
+    label('signIn') && `${label('signIn')} sign-in`,
+  ].filter(Boolean).join(' · ');
+}
+
+/** The element settings an option maps to, for the prompt (only when the generator has the blocks). */
+function settings(axis: Axis, text: string): string {
+  if (!PARTS) return '';
+  const opt = optionFor(axis, text);
+  if (!opt) return '';
+  if (axis === 'account' && opt.props) {
+    const p = opt.props;
+    const bits = [p.variant && `variant ${p.variant}`, p.face && `face ${p.face}`, p.panel && `panel ${p.panel}`, p.signedOut && `signed out ${p.signedOut}`].filter(Boolean);
+    return ` — accountMenu: ${bits.join(' · ')}${p.placement === 'mobileNav' ? ' (placed inside the mobileNav, not in the bar)' : ''}`;
+  }
+  if (opt.needs?.length) {
+    return ` — ${opt.needs.map((n) => `${n.el}: ${[n.variant && `variant ${n.variant}`, ...Object.entries(n.props ?? {}).map(([k, v]) => `${k} ${v}`)].filter(Boolean).join(' · ')}`).join('; ')}`;
+  }
+  return '';
+}
+
+/** The direction as the Builder reads it, inside the build prompt (a seed without the v2 axes prints what it has). */
+export function seedPrompt(s: Partial<Record<string, string>>, fromPerson: boolean, direction: string): string {
   const lead = fromPerson && direction.trim()
-    ? `The person described the look they want: "${direction.trim()}". That comes first. Use the seed below only where they left things open.`
-    : 'Nobody described a look: design one yourself, from this business and the seed below.';
+    ? `The person described the look they want: "${direction.trim()}". Their words win on every point they cover — colours, fonts, the header, the footer, the account control or the home page if they mention them; use the seed below only where they left things open.`
+    : 'Nobody described a look: design one yourself, from this business and the seed below. The brief\'s design.density/corners/darkMode are defaults, not wishes.';
+  const line = (axis: Axis, title: string, extra = '') => (s[axis] ? `- ${title}: ${s[axis]}${extra}${settings(axis, s[axis]!)}` : '');
+  const shape = [s.shape, s.density && `density: ${s.density}`].filter(Boolean).join('; ');
   return [
     '## Design direction (drawn for this build)',
     lead,
-    `- Character: ${s.character}`,
-    `- Navigation: ${s.navigation}`,
-    `- Colour strategy: ${s.colour}`,
-    `- Type: ${s.type}`,
-    `- Shape: ${s.shape}; density: ${s.density}`,
-    `- Sign-in page: ${s.signIn}`,
-    'Interpret it for this business: choose the actual colours, fonts, spacing and imagery yourself. Do not reuse a palette, font pair or layout from any example in the reference — this app must not look like any other app Studio has made.',
-  ].join('\n');
+    line('character', 'Character'),
+    line('navigation', 'Navigation (staff areas)'),
+    line('colour', 'Colour strategy'),
+    line('hue', 'Signal hue family', ' (the brand’s signal colour — primary or accent — sits in this family)'),
+    line('type', 'Type'),
+    shape && `- Shape: ${shape}`,
+    line('header', 'Header (public and customer areas)'),
+    line('account', 'Account control'),
+    line('footer', 'Footer', s.footer ? ' (staff areas: a one-line status strip or no footer)' : ''),
+    line('home', 'Home page opening'),
+    line('rhythm', 'Section rhythm'),
+    line('signIn', 'Sign-in page'),
+    'Interpret it for this business: choose the actual colours, fonts, spacing, arrangement and imagery yourself. Never reuse a palette, font pair, header, footer, account control or home composition from another app — this app must not look like any other app Studio has made.',
+  ].filter(Boolean).join('\n');
+}
+
+/* ---------- the self-check ---------- */
+
+/** A small seeded PRNG (mulberry32), for repeatable simulations. */
+function prng(seed: number): (n: number) => number {
+  let a = seed >>> 0;
+  return (n: number) => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return Math.floor((((t ^ (t >>> 14)) >>> 0) / 4294967296) * n);
+  };
+}
+
+function simulate(count: number, seed: number): { draws: Draw[]; failures: string[] } {
+  const rand = prng(seed);
+  const history: SeedHistory = [];
+  const draws: Draw[] = [];
+  const failures: string[] = [];
+  for (let i = 0; i < count; i++) {
+    const d = drawCore(history, {}, {}, rand);
+    for (const axis of DRAW_ORDER) {
+      const id = d.ids[axis];
+      if (!id) { failures.push(`#${i} ${axis}: nothing drawn`); continue; }
+      if (!AXES[axis].some((x) => x.id === id)) failures.push(`#${i} ${axis}: ${id} is not an active option`);
+      if (d.seed[axis] !== optionOf(axis, id)?.text) failures.push(`#${i} ${axis}: the text is not ${id}'s`);
+      if (recentIds(history, axis).has(id) && !d.fallback.includes(axis)) failures.push(`#${i} ${axis}: ${id} repeats inside its window of ${windowOf(axis)}`);
+    }
+    for (const [a, x, b, ys] of CLASHES) if (d.ids[a] === x && ys.includes(d.ids[b] ?? '')) failures.push(`#${i} clash: ${a} ${x} with ${b} ${d.ids[b]}`);
+    draws.push(d);
+    history.unshift({ slug: `sim${i}`, drawnAt: i, ids: d.ids });
+  }
+  return { draws, failures };
+}
+
+if (import.meta.main) {
+  const argv = process.argv.slice(2);
+  const at = argv.indexOf('--simulate');
+  const count = at > -1 ? Number(argv[at + 1]) || 40 : 0;
+  const si = argv.indexOf('--seed');
+  const seed = si > -1 ? Number(argv[si + 1]) || 1 : 20261103;
+  if (!count) {
+    const d = drawSeed(seedHistory(process.cwd()));
+    console.log(seedSummary(d.seed));
+    console.log(JSON.stringify(d.ids));
+    console.log(`\n${seedPrompt(d.seed, false, '')}`);
+    process.exit(0);
+  }
+
+  const { draws, failures } = simulate(count, seed);
+  const cut = (x = '', n = 11) => (x.length > n ? `${x.slice(0, n - 1)}…` : x).padEnd(n);
+  console.log(`PARTS ${PARTS ? 'on' : 'off'} · ${DRAW_ORDER.map((a) => `${a} ${AXES[a].length}/w${windowOf(a)}`).join(' · ')}\n`);
+  console.log(`  # ${DRAW_ORDER.map((a) => cut(a)).join(' ')}`);
+  draws.forEach((d, i) => console.log(`${String(i).padStart(3)} ${DRAW_ORDER.map((a) => cut(`${d.ids[a]}${d.fallback.includes(a) ? '*' : ''}`)).join(' ')}`));
+  const fallbacks = draws.reduce((n, d) => n + d.fallback.length, 0);
+
+  // deterministic: the same PRNG seed draws the same sequence
+  const again = simulate(count, seed).draws;
+  if (JSON.stringify(again.map((d) => d.ids)) !== JSON.stringify(draws.map((d) => d.ids))) failures.push('not deterministic: the same --seed drew a different sequence');
+
+  // keep: pinned axes come back exactly (an id, and a v1 text), the rest still drawn
+  const history: SeedHistory = draws.map((d, i) => ({ slug: `sim${i}`, drawnAt: i, ids: d.ids })).reverse();
+  const navText = optionOf('navigation', 'section-tabs')!.text;
+  const pin = { navigation: navText, header: AXES.header[0].id, account: AXES.account[AXES.account.length - 1].id };
+  const kept = drawSeed(history, {}, pin, prng(seed + 1));
+  if (kept.ids.navigation !== 'section-tabs' || kept.seed.navigation !== navText) failures.push(`keep: navigation came back as ${kept.ids.navigation}`);
+  if (kept.ids.header !== pin.header) failures.push(`keep: header came back as ${kept.ids.header}`);
+  if (kept.ids.account !== pin.account) failures.push(`keep: account came back as ${kept.ids.account}`);
+  if (DRAW_ORDER.some((a) => !kept.ids[a])) failures.push('keep: some axes were not drawn');
+
+  // v1: every v1 text maps back to its id, and an old seed is completed with its texts kept
+  for (const axis of ['character', 'navigation', 'colour', 'type', 'shape', 'density', 'signIn'] as const) {
+    for (const x of ALL[axis]) if (seedIdsOf({ [axis]: x.text })[axis] !== x.id) failures.push(`v1: ${axis} "${x.text}" does not map back to ${x.id}`);
+  }
+  const v1 = Object.fromEntries((['character', 'navigation', 'colour', 'type', 'shape', 'density', 'signIn'] as const).map((a) => [a, ALL[a][0].text]));
+  const done = completeSeed(v1, history);
+  if (Object.entries(v1).some(([a, t]) => done.seed[a as Axis] !== t)) failures.push('completeSeed: an old text changed');
+  if (DRAW_ORDER.some((a) => !done.seed[a])) failures.push('completeSeed: an axis is missing');
+
+  // the repo's own look.json files: every v1 seed maps back to ids
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+  const real = seedHistory(root);
+  const unmapped = real.filter((h) => Object.keys(h.ids).length < 7).map((h) => h.slug);
+  if (unmapped.length) failures.push(`look.json seeds with unmapped texts: ${unmapped.join(', ')}`);
+
+  console.log(`\n${count} draws (--seed ${seed}) · ${fallbacks} fallback picks (*: the pool was empty) · keep ${failures.some((f) => f.startsWith('keep')) ? '✗' : '✓'} · ${real.length} look.json seeds mapped`);
+  console.log(`kept draw: ${seedSummary(kept.seed)}`);
+  if (failures.length) {
+    console.log(`\n✗ ${failures.length} failure(s):`);
+    for (const f of failures.slice(0, 40)) console.log(`  - ${f}`);
+    process.exit(1);
+  }
+  console.log('✓ no axis repeats inside its window, no clash pair, keep honoured, deterministic');
 }

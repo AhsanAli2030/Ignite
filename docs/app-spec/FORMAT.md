@@ -437,9 +437,9 @@ as a view (§4.9).
 - `announcement` is a slim bar above the storefront header.
 - `categories.image` turns the category menu into a mega-menu with thumbnails.
 - A link in `navbar.account` may take an `icon`.
-- The same data draws a view app's chrome: the `siteHeader` element's account menu is `navbar.account`, its `tabs`
-  row is one of `menus` (badges included), and `siteFooter` shows `footer` unless it is given its own columns
-  (§4.9, ELEMENTS.md).
+- The same data draws a view app's chrome (§4.9): `accountMenu` (and `siteHeader`'s account menu) is
+  `navbar.account`, `navLinks` / `mobileNav` take a `menus` key (badges included), `bell` is
+  `navbar.notifications`, and `footerLinks`, `socialLinks` and `smallPrint` (and `siteFooter`) show `footer`.
 
 **Icons.** Every `icon` (and `logoIcon`) anywhere in the frontend takes a
 [lucide](https://lucide.dev/icons) icon name. `app:check` verifies each name against lucide-react
@@ -669,29 +669,25 @@ passes the layout choices (header, footer, cards, admin, account) to the compone
 optional. Anything left out keeps the default look, so two manifests with different `design`
 sections produce two different websites from the same blocks.
 
+The shape of the section — every value below is a choice, written as its alternatives; an app's own
+`design` fills each one for its business:
+
 ```jsonc
 "design": {
   "colors": {                                    // hex; unset tones are mixed from foreground/background
-    "background": "#F5F1EA", "foreground": "#161513", "primary": "#161513", "primaryForeground": "#F5F1EA",
-    "card": "#FAF7F2", "muted": "#ECE6DB", "mutedForeground": "#6E675C", "accent": "#8A6A45", "border": "#DCD4C6",
-    "dark": { "background": "#11100E", "foreground": "#ECE6DB", "primary": "#ECE6DB", "accent": "#C6A47C" }
+    "background": "<hex>", "foreground": "<hex>", "primary": "<hex>", "primaryForeground": "<hex>",
+    "card": "<hex>", "muted": "<hex>", "mutedForeground": "<hex>", "accent": "<hex>", "border": "<hex>",
+    "dark": { "background": "<hex>", "foreground": "<hex>", "primary": "<hex>", "accent": "<hex>" }
   },
-  "typography": { "heading": "cormorant", "body": "jost", "headingWeight": 500, "headingTracking": "tight",
-                  "headingCase": "normal", "labels": "upper", "scale": "large" },
-  "shape":   { "corners": "square", "buttons": "square", "shadows": "none" },
-  "spacing": "airy",
-  "header":  { "layout": "centered", "logo": "wordmark" },
-  "footer":  { "tone": "dark" },
-  "productCard": { "style": "minimal", "image": "portrait" },
-  "sections": { "align": "center" },
-  "console": { "nav": "topbar", "sidebar": "dark" },
-  "account": { "nav": "tabs" },
-  "page":    { "wide": "mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-10 py-10", "narrow": "mx-auto w-full max-w-3xl px-4 py-10" },
-  "styles":  { "eyebrow": "text-xs font-semibold uppercase tracking-[0.18em] text-primary", "panel": "rounded-3xl border border-border bg-card p-6" },
+  "typography": { "heading": "<font key>", "body": "<font key>", "headingWeight": <300–700>, "headingTracking": "tight | normal | wide",
+                  "headingCase": "normal | upper", "labels": "normal | upper", "scale": "standard | large" },
+  "shape":   { "corners": "square | rounded", "buttons": "square | rounded | pill", "shadows": "none | soft" },
+  "spacing": "compact | comfortable | airy",
+  "page":    { "wide": "<classes>", "narrow": "<classes>" },
+  "styles":  { "<a name from this business>": "<classes>", "…": "…" },
   "elements": {
-    "pageHeader": { "variant": "split", "parts": { "eyebrow": "tracking-[0.18em]" } },
-    "card":       { "parts": { "media": "aspect-[20/19] rounded-2xl" } },
-    "meter":      { "size": "sm" }
+    "<element>":   { "variant": "<one of its variants>", "parts": { "<part>": "<classes>" } },
+    "accountMenu": { "variant": "<trigger>", "face": "<shape>", "panel": "dropdown | sheet" }
   }
 }
 ```
@@ -708,14 +704,14 @@ sections produce two different websites from the same blocks.
 | `shape.buttons` | `square`, `rounded`, `pill` | Every button's corners. |
 | `shape.shadows` | `none`, `soft` | `none` removes card and panel shadows; menus and dialogs keep a faint one. Focus rings are unaffected. |
 | `spacing` | `compact`, `comfortable`, `airy` | The gap between sections on `full` pages and above the footer. |
-| `header.layout` | `classic`, `centered` | `classic`: brand, links and search on one row. `centered`: search, brand and account on one row, with the navigation centred below and the categories menu first. |
-| `header.logo` | `mark`, `wordmark` | `wordmark`: the brand name set in the heading font, letter-spaced. |
-| `footer.tone` | `light`, `dark` | `dark` renders the footer with the dark palette. |
+| `header.layout` | `classic`, `centered` | Kit chrome only (a surface without `chrome`). `classic`: brand, links and search on one row. `centered`: search, brand and account on one row, with the navigation centred below and the categories menu first. |
+| `header.logo` | `mark`, `wordmark` | Kit chrome only. `wordmark`: the brand name set in the heading font, letter-spaced. |
+| `footer.tone` | `light`, `dark` | Kit chrome only. `dark` renders the footer with the dark palette. |
 | `productCard.style` / `image` | `standard`, `minimal` / `square`, `portrait` | `minimal`: an unframed photo with one quiet tag, and the name and price set small underneath. |
 | `sections.align` | `left`, `center` | Section headings, and minimal product cards, are centred. |
-| `console.nav` | `sidebar`, `topbar` | The back office's menu: down the side, or across the top with each menu section as a dropdown (its badges summed on the section). Phones get a sheet either way. |
-| `console.sidebar` | `light`, `dark` | The colour of the back office's menu bar, side or top. |
-| `account.nav` | `sidebar`, `tabs` | The account area's menu: a side card, or underlined tabs across the top. |
+| `console.nav` | `sidebar`, `topbar` | Kit chrome only. The back office's menu: down the side, or across the top with each menu section as a dropdown (its badges summed on the section). Phones get a sheet either way. |
+| `console.sidebar` | `light`, `dark` | Kit chrome only. The colour of the back office's menu bar, side or top. |
+| `account.nav` | `sidebar`, `tabs` | Kit chrome only. The account area's menu: a side card, or underlined tabs across the top. |
 | `page` | `wide`, `narrow`: classes | The container of a view page with `layout: "wide"` or `"narrow"` (§4.9): its width, gutters and padding. Defaults: `max-w-7xl` and `max-w-3xl`. |
 | `styles` | name → classes | **Named styles.** Any view class may use one as `@name` (`"class": "@panel grid gap-3"`), and a style may use others. The classes after a style win where they clash (the compiler merges with tailwind-merge). A page then says *what* a thing is and the design says how it looks, once. An unknown name is an error with a suggestion. |
 | `elements` | element → `variant`, its literal props, `parts`, `class` | **The app's look for each kit element** (ELEMENTS.md), under every use: a use's own `variant` and props win; part and root classes add up, the use's last. One line here restyles every page header, card or table in the app. |
@@ -836,7 +832,7 @@ name). HTML's content rules are checked:
 | `menu` | `label`, `trigger`, `panel`, `kind`, `side` | A `dropdown` (the default) or a `drawer` that slides in from `side`. `trigger` holds the elements of the button that opens it; `panel` (`class`, `children`) is its content. |
 | `block` | `block` | Embeds a kit block (§4.4): written in place, or the id of one in `frontend.blocks`. Use it for a `crud` table, a `record` with edit, `notifications` or a `diagram`. |
 | `use` | `view`, `with` | Includes a fragment from `frontend.views` (below). It takes only `when` and `roles`. |
-| `pageHeader`, `card`, `calendar`, … | see ELEMENTS.md | One of the 34 **kit elements**: professional UI the kit draws from design tokens — a page's heading, the site header and footer, form fields, cards, tables, facts, status pills, calendars, a search bar, filters, a map, a message thread, charts … Each binds to the page with props checked at compile time; `variant`, `parts` and `class` restyle it per use, and `design.elements` for the whole app. The catalog, with simple and professional JSON for each, is [ELEMENTS.md](ELEMENTS.md). **Use an element before writing markup.** |
+| `pageHeader`, `card`, `calendar`, … | see ELEMENTS.md | One of the 44 **kit elements**: professional UI the kit draws from design tokens — a page's heading, the chrome blocks a header and footer are composed from, form fields, cards, tables, facts, status pills, calendars, a search bar, filters, a map, a message thread, charts … Each binds to the page with props checked at compile time; `variant`, `parts` and `class` restyle it per use, and `design.elements` for the whole app. The catalog, with simple and professional JSON for each, is [ELEMENTS.md](ELEMENTS.md). **Use an element before writing markup.** |
 
 **Data sources:** `{ "entity", "public"?, "filter"?, "sort"?, "limit"?, "range"?, "period"? }`.
 - **`public: true`** reads through the anonymous API and may show only `ui.public` fields. Without it,
@@ -962,18 +958,46 @@ heading is the `pageHeader` element, whose title is the page's `title` unless it
 ]}
 ```
 
-**Chrome.** A surface's `chrome` replaces the kit's frame for every page of the surface. Draw it from data with
-the `siteHeader` and `siteFooter` elements (links, actions, the account menu from `navbar.account`, a tabs row
-from `menus`, footer columns), restyled by `design.elements`; markup is for what they don't cover:
+**Chrome.** A surface's `chrome` replaces the kit's frame for every page of the surface: its header and footer,
+written as the app's own markup with the **chrome blocks** placed in it. Each block draws one piece and owns its
+behaviour (who is signed in, roles, the current page, closing on navigation, focus, the theme, the words) and has
+no layout of its own, so the arrangement — rows, columns, where the account sits, what shows on a phone — is the
+app's, and no two apps need share it:
+
+| Block | Draws | Reads |
+|---|---|---|
+| `headerBar` | the header landmark: sticky, static, over the first section, or hiding while scrolling down | — |
+| `brand` | the mark and the name as a link home: inline, mark, name or stacked | `brand` |
+| `navLinks` | a row or list of links, the current page marked; hidden, scrolling or shown on phones | its `links`, or a `menus` key (badges) |
+| `mobileNav` | a menu button opening a sheet or the whole screen: the links, actions, the account, notes, the theme | the header's `navLinks` (when it has none of its own), `navbar.account` |
+| `accountMenu` | the account control: a face, a pill, a name, words, an icon or a button, opening a dropdown or a sheet; signed out a menu, links, a button or nothing | `navbar.account` |
+| `themeToggle` | the light / dark switch: an icon, a switch, words, or Light \| Dark | — |
+| `bell` | the notifications bell | `navbar.notifications` |
+| `footerLinks` | titled columns, one row, or a list of links and lines | `footer.columns` (or its own) |
+| `socialLinks` | the social links: icons, icons and names, names | `footer.social` |
+| `smallPrint` | © year and brand, the note, the payment marks | `footer.note`, `footer.payments` |
 
 ```jsonc
-"site": { "layout": "storefront", "access": "public", "basePath": "/", "home": "home",
-          "chrome": { "class": "flex min-h-svh flex-col", "main": "flex-1",
-                      "header": [ {"el": "siteHeader", "links": [{"label": "Stays", "to": "search"}], "account": "menu", "theme": "bar"} ],
-                      "footer": [ {"el": "siteFooter"} ] } }
+"<surface>": { "layout": "<layout>", "access": "<access>", "basePath": "<path>", "home": "<page id>",
+  "chrome": { "class": "<classes>", "main": "<classes>",
+    "header": [ { "el": "headerBar", "variant": "<sticky | static | overlay | autoHide>", "children": [
+      { "el": "div", "class": "<classes>", "children": [
+        { "el": "mobileNav" }, { "el": "brand" },
+        { "el": "navLinks", "links": [ { "label": "<words>", "to": "<page id>" } ] },
+        { "el": "accountMenu", "variant": "<trigger>" } ] } ] } ],
+    "footer": [ { "el": "footer", "class": "<classes>", "children": [
+      { "el": "brand", "variant": "name" }, { "el": "footerLinks" }, { "el": "socialLinks" }, { "el": "smallPrint" } ] } ] } }
 ```
 
 - `class` styles the wrapper, and `main` the element that holds the page.
+- Arrange the blocks with any markup; style them with `parts`, `class` and `design.elements.<block>`.
+- A `navLinks` row is hidden on phones unless it scrolls or shows (`phone`); a header whose links are hidden needs a
+  `mobileNav` (an error otherwise), and a `mobileNav` without links of its own takes the header's.
+- Every signed-in area needs an account control (`accountMenu`, or a `mobileNav` with the account), and a public
+  area offers sign-in (warnings otherwise). Never hand-build an account menu or a phone drawer: they are blocks.
+- `siteHeader` and `siteFooter` are the one-node quick default: every app that uses them gets the same header and
+  footer.
+- A block's dropdown or sheet opens over the page, in the page's light or dark mode, not its header's.
 - The surface's `access` still guards it; its `layout` and `canvas` no longer frame it.
 - A page with `layout: "auth"` is drawn without the chrome (sign-in, join).
 - Kit blocks don't belong in a chrome.

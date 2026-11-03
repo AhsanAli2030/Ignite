@@ -8,6 +8,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import type { Brief } from 'studio-shared';
+import { lookalikes } from './distinct.ts';
 
 export type Quality = { ok: boolean; summary: string; missing: string[] };
 
@@ -17,75 +18,9 @@ const json = (p: string): any => {
 };
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 
-/* ---------- distinctness: no two apps may look alike ---------- */
+/* ---------- distinctness: no two apps may look alike (./distinct.ts) ---------- */
 
-function hexLab(hex: unknown): [number, number, number] | null {
-  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex ?? '').trim());
-  if (!m) return null;
-  const [r, g, b] = [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16) / 255).map((c) => (c > 0.04045 ? ((c + 0.055) / 1.055) ** 2.4 : c / 12.92));
-  const [x, y, z] = [(r * 0.4124 + g * 0.3576 + b * 0.1805) / 0.95047, r * 0.2126 + g * 0.7152 + b * 0.0722, (r * 0.0193 + g * 0.1192 + b * 0.9505) / 1.08883];
-  const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
-  return [116 * f(y) - 16, 500 * (f(x) - f(y)), 200 * (f(y) - f(z))];
-}
-const deltaE = (a: [number, number, number], b: [number, number, number]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-
-type Look = { app: string; fonts: string; accent: [number, number, number] | null; accentHex: string; canvas: number; corners: string; signIn: string };
-const CANVAS = ['dark', 'mid-tone', 'light'];
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- manifest JSON
-function lookOf(app: string, m: any): Look | null {
-  const d = m?.frontend?.design;
-  if (!d) return null;
-  const fe = m.frontend;
-  const sign = (fe.pages ?? []).find((p: { id?: string }) => p.id === fe.auth?.signInPage);
-  const canvas = hexLab(d.colors?.background)?.[0] ?? -1;
-  return {
-    app,
-    fonts: `${d.typography?.heading ?? fe.theme?.font ?? ''}/${d.typography?.body ?? fe.theme?.font ?? ''}`,
-    accent: hexLab(d.colors?.primary),
-    accentHex: String(d.colors?.primary ?? ''),
-    canvas: canvas < 0 ? -1 : canvas < 35 ? 0 : canvas < 80 ? 1 : 2, // dark / mid / light
-    corners: String(d.shape?.corners ?? fe.theme?.radius ?? ''),
-    signIn: sign?.view ? 'view' : sign?.aside?.style ? `aside:${sign.aside.style}` : 'kit',
-  };
-}
-
-/** The other apps this one resembles too closely, with what they share. */
-export function lookalikes(root: string, slug: string): string[] {
-  return lookalikesOf(root, slug, json(path.join(root, 'specs', slug, `${slug}.manifest.json`)));
-}
-
-/** Every other app's look, for comparing (`slug` left out). */
-function otherLooks(root: string, slug: string): Look[] {
-  return readdirSync(path.join(root, 'specs'))
-    .filter((app) => app !== slug)
-    .map((app) => lookOf(app, json(path.join(root, 'specs', app, `${app}.manifest.json`))))
-    .filter((l): l is Look => !!l);
-}
-
-/**
- * The same, for a look not yet on disk (the Spec stage's look agent): `m` is a manifest, or just `{ frontend }`.
- * `fontsOnly`: the person chose the colours themselves (two apps may both be cream and green), so only the same
- * font pair counts. Each match says what is shared, with the other app's values, so the next try can move away.
- */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- manifest JSON
-export function lookalikesOf(root: string, slug: string, m: any, opts: { fontsOnly?: boolean } = {}): string[] {
-  const own = lookOf(slug, m);
-  if (!own) return [];
-  const out: string[] = [];
-  for (const other of otherLooks(root, slug)) {
-    if (own.fonts !== '/' && own.fonts === other.fonts) out.push(`${other.app} (the same fonts: ${own.fonts})`);
-    else if (!opts.fontsOnly && own.accent && other.accent && deltaE(own.accent, other.accent) < 12 && own.canvas === other.canvas && own.corners === other.corners) {
-      out.push(`${other.app} (accent ${other.accentHex} on a ${CANVAS[other.canvas] ?? ''} canvas with ${other.corners} corners: move the accent well away from it, or change the corners)`);
-    }
-  }
-  return out;
-}
-
-/** The looks other apps already have, one line each, so a new look can be distinct on its first try. */
-export function takenLooks(root: string, slug: string): string[] {
-  return otherLooks(root, slug).map((l) => `${l.app}: fonts ${l.fonts} · accent ${l.accentHex || '—'} · ${CANVAS[l.canvas] ?? '?'} canvas · ${l.corners || '?'} corners`);
-}
+export { lookalikes, lookalikesOf, takenLooks } from './distinct.ts';
 
 /** `look`: the look was approved in the Spec stage — its colours and fonts are fixed, so they aren't judged again here. */
 export function quality(root: string, slug: string, brief?: Brief | null, opts: { frozen?: boolean; look?: boolean } = {}): Quality {

@@ -3,9 +3,10 @@
 Every app you build must look like a product a design team shipped for this business, not a template — and not
 like any other app Studio has made. When the person described a look (`design.fromPerson`), it comes first.
 Otherwise design the look yourself from the business and the **design direction drawn for this build** (in the
-prompt): pick the actual colours, fonts, shapes and imagery. There are no reference designs to copy: the examples
-in the reference pack show structure only, and their colours and fonts are masked on purpose. A checker compares
-your design with every other app and sends it back if the font pair or the colour story repeats one.
+prompt): pick the actual colours, fonts, shapes, arrangement and imagery. There are no reference designs to copy:
+the examples in the reference pack show structure only — words, colours, fonts and classes masked, and no home page,
+sign-in layout or header and footer at all. A checker compares your design with every other app and sends it back
+if its fonts, palette, header, footer, account control or home page repeats one.
 
 ## The sign-in and sign-up pages are designed, not stock
 Write the sign-in page (and the sign-up page, if roles register themselves) as a **view** with `layout: "auth"`
@@ -20,8 +21,9 @@ own headline and words. Never use the `authForm` block or the kit's `aside` pane
   that suit the domain; heading weight/tracking; label case.
 - **shape** (corners, buttons, shadows), **spacing** (compact for data-heavy staff tools, comfortable for
   customer-facing), **console** (sidebar or topbar; dark or light sidebar), **page** widths.
-- **design.elements** presets for the elements you use most (pageHeader, dataTable, card, emptyState, field, tabs).
-- **design.styles**: named classes (`@panel`, `@grid2`, `@kpi` …) for anything used more than twice.
+- **design.elements** presets for the elements you use most (pageHeader, dataTable, card, emptyState, field, tabs), and `accountMenu` as the direction draws it.
+- **design.styles**: named classes for anything used more than twice, named for what they are in this business.
+- **chrome**: each area's header and footer composed from the chrome blocks (FORMAT §4.9) in the drawn arrangement — never `siteHeader` / `siteFooter`.
 
 ## Layout patterns
 - **Dashboard**: pageHeader → a row of 3–4 KPIs → two-column panels (a chart or list beside a table). The first
@@ -37,6 +39,7 @@ own headline and words. Never use the `authForm` block or the kit's `aside` pane
 ## Never
 - The same class string pasted across pages; hand-written markup for something an element does.
 - Default-blue everything; rainbow status colours; more than one accent.
+- The house style: a dot-separated eyebrow, a headline ending in an italic phrase, "to your door" and other stock lines, the eyebrow → headline → lead → two buttons → photo hero.
 - Empty screens without guidance; tables without sensible sort; lists of 100 rows on a phone.
 - Placeholder copy, lorem ipsum, "Item 1", fake-looking names.
 

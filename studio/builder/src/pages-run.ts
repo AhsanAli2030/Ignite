@@ -28,6 +28,9 @@ import { z } from 'zod';
 import { briefSchema, PAGE_KINDS, sketchOf, type Brief, type LaneState, type PageState, type RawEntity, type RawRole, type ScreenPage, type ScreensPlan, type StepPage, type StepVerb } from 'studio-shared';
 import { DesignSchema, EntitySchema, FrontendSchema, PageSchema } from '../../../tools/modctl/src/app/schema.ts';
 import { abort, costStopped, def, doneTool, parseJson, reply, run, setMaxCost, zodWhy, type Agent, type AnyTool } from './agent.ts';
+import { DesignNotes, recordStructure, type LookFile } from './design-notes.ts';
+import { accountProps, completeSeed, optionOf, seedHistory, type SeedIds } from './design-seed.ts';
+import { otherStructures } from './distinct.ts';
 import { authProblem } from './auth.ts';
 import { normalizePhotos, repair } from './autofix.ts';
 import { ChangeShots, type ShotPage } from './change-shots.ts';
@@ -120,6 +123,29 @@ const pieceKey = (kind: Kind, name: string) => `${kind}:${name}`;
 /** The 404 page (frontend.notFound): one per app, set with the public site's header and footer, fixed on its own. */
 const NF = pieceKey('notFound', '404');
 const pageOf = (id: string) => plan.pages.find((p) => p.id === id);
+
+/** Notes on a header, footer or home page that repeats another app or a house cliché (off for apps built before seed v2). */
+let designNotes = new DesignNotes(ROOT, '', null);
+
+/** The page that opens the app to outsiders: the public site's home (no public site: the first customer area's). */
+function openingPage(): string | undefined {
+  const areas = Object.entries(plan.surfaces);
+  const pick = areas.find(([, s]) => s.access === 'public') ?? areas.find(([, s]) => s.layout !== 'console');
+  return pick?.[1].home;
+}
+
+/** Design notes on a piece the checker passed: the reply's `design_notes`, empty when there are none. */
+function designNotesOf(w: Writer, kind: 'page' | 'chrome', name: string): string[] {
+  const piece = pieces.get(pieceKey(kind, name));
+  if (!piece || piece.errors.length || piece.zod.length) return [];
+  const fe = assemble().frontend ?? {};
+  if (kind === 'chrome') return designNotes.chrome(w.id, name, piece.json, plan.surfaces[name] ?? { access: 'public' }, fe.design, fe.views);
+  const p = pageOf(name);
+  const area = p ? plan.surfaces[p.surface] : undefined;
+  const isHome = name === openingPage();
+  if (!isHome && !(p?.kind === 'content' && area?.access === 'public')) return [];
+  return designNotes.page(w.id, piece.json, isHome, fe.views);
+}
 
 /** A piece in words, for the lanes, the writers' notes and the stop message. */
 function labelOf(p: Piece): string {
@@ -482,9 +508,11 @@ function writerTools(w: Writer): AnyTool[] {
       announce(a.piece);
       checkAll();
       const now = pieces.get(a.piece.key)!;
+      const design = designNotesOf(w, 'page', a.piece.name);
       return status({
         this_page: now.errors.length ? `the checker found ${now.errors.length} problem(s), e.g. ${now.errors[0].slice(0, 200)} — a fixer is on it` : 'passes the checker',
         ...(a.fixed.length ? { repaired_for_you: a.fixed } : {}),
+        ...(design.length ? { design_notes: design } : {}),
       });
     })),
     def(tool('get_page', 'The JSON of a page as it is now: one another writer put (to match its patterns), or one to change. A page not written yet says so.', { id: z.string() }, async ({ id }) => {
@@ -507,6 +535,8 @@ function writerTools(w: Writer): AnyTool[] {
       if (!w.chrome || (w.surface !== '*' && w.surface !== surface)) return reply(`Refused: the header and footer of "${surface}" are another writer's.`, true);
       const s = screen('chrome', surface, chrome);
       if (s.zod.length) return reply(`Refused: ${s.zod.slice(0, 4).join('; ')}. Fix it and set it again.`, true);
+      const kitChrome = designNotes.refuseChrome(s.json);
+      if (kitChrome) return reply(`Refused: ${kitChrome}.`, true);
       const nf = not_found === undefined ? null : screen('notFound', '404', not_found);
       if (nf?.zod.length) return reply(`Refused: the 404 page — ${nf.zod.slice(0, 4).join('; ')}.`, true);
       const key = pieceKey('chrome', surface);
@@ -518,7 +548,8 @@ function writerTools(w: Writer): AnyTool[] {
       }
       checkAll();
       const fixed = [...s.fixed, ...(nf?.fixed ?? [])];
-      return status(fixed.length ? { repaired_for_you: fixed } : {});
+      const design = designNotesOf(w, 'chrome', surface);
+      return status({ ...(fixed.length ? { repaired_for_you: fixed } : {}), ...(design.length ? { design_notes: design } : {}) });
     })),
     def(tool('put_style', changing
       ? 'Add or replace a named style of the look (design.styles, used as "@name"): a camelCase name and its whole classes — replacing one changes every place that uses it. Page widths (design.page): name "page" with { "wide": "…", "narrow": "…" } JSON.'
@@ -594,7 +625,13 @@ function writerTools(w: Writer): AnyTool[] {
       }
       return status();
     })),
-    doneTool((summary) => { w.done = true; w.summary = summary; }),
+    def(tool('done', 'Finish: a one-line summary of what you did.', { summary: z.string() }, async ({ summary }) => {
+      const hold = designNotes.holdDone(w.id);
+      if (hold) return reply(`Not yet: ${hold}.`, true);
+      w.done = true;
+      w.summary = summary;
+      return reply('ok — finished; stop here.');
+    })),
   ];
 }
 
@@ -759,10 +796,15 @@ function areaName(s: string): string {
 
 function writerTask(w: Writer): string {
   const lines = w.pages.map((p, i) => `${i + 1}. \`${p.id}\` — ${p.title} · ${p.path}${p.roles ? ` · roles ${p.roles}` : ''} · ${p.kind}${p.entity ? ` of ${p.entity}` : ''} — ${p.about}`);
+  const area = plan.surfaces[w.surface];
+  const staff = area?.layout === 'console';
   const chrome = w.chrome
-    ? `\nYou also design the header and footer of the "${w.surface}" area: set them first with set_chrome (surface "${w.surface}"), following the navigation direction.${plan.surfaces[w.surface]?.access === 'public' ? ' Add the 404 page there too (not_found).' : ''}`
+    ? `\nYou also design the header and footer of the "${w.surface}" area: set them first with set_chrome (surface "${w.surface}"), composed from the chrome blocks in your own markup — ${staff ? 'as the direction for staff areas says (the Navigation line)' : 'exactly as the drawn Header, Account control and Footer directions say'}.${area?.access === 'public' ? ' Add the 404 page there too (not_found).' : ''}`
     : '';
-  return `Your pages, in this order (area "${w.surface}"):\n${lines.join('\n')}\n${chrome}\nPut them now, two or three to a turn (several put_page calls in one message), then call done.`;
+  const home = w.pages.some((p) => p.id === openingPage())
+    ? `\n\`${openingPage()}\` opens the app: compose it as the drawn Home page direction says, with the drawn Section rhythm — never the hero formula.`
+    : '';
+  return `Your pages, in this order (area "${w.surface}"):\n${lines.join('\n')}\n${chrome}${home}\nPut them now, two or three to a turn (several put_page calls in one message), then call done.`;
 }
 
 /** Each writer's page in hand, from its streamed put_page: the Build page shows it filling in. */
@@ -814,7 +856,39 @@ async function write(w: Writer, system: string, onStart?: () => void) {
 
 /* ---------- the app's context, for every writer and fixer ---------- */
 
-function appContext(spec: ReturnType<typeof specOnDisk>, look: { seed?: Record<string, string> | null; fromPerson?: boolean } | null): string {
+/** The drawn direction as the writers read it: every axis, and the person's own words first when they described the look. */
+function directionText(look: (LookFile & { seed?: Record<string, string> | null }) | null): string {
+  const seed = look?.seed;
+  if (!seed) return '';
+  const ids = (look?.seedIds ?? {}) as SeedIds;
+  const props = ids.account ? accountProps(ids.account) : undefined;
+  const line = (label: string, text?: string) => (text ? `- ${label}: ${text}` : '');
+  const words = look?.fromPerson && brief.design.direction?.trim();
+  return [
+    '## Direction for the pages',
+    words ? `The person described the look they want: "${brief.design.direction.trim()}". Their words win on every point they cover (the header, footer, account control or home page included); the lines below fill only what they left open.` : 'Drawn for this app so it looks like no other Studio app: follow it.',
+    line('Header (public and customer areas)', seed.header),
+    line('Account control', seed.account && `${seed.account}${props ? ` — accountMenu: ${Object.entries(props).map(([k, v]) => `${k} ${v}`).join(' · ')}` : ''}`),
+    line('Footer', seed.footer),
+    line('Navigation (staff areas)', seed.navigation),
+    line('Home page', seed.home),
+    line('Section rhythm', seed.rhythm),
+    line('Sign-in page', seed.signIn),
+    words ? '' : line('Character', seed.character),
+  ].filter(Boolean).join('\n');
+}
+
+/** Other Studio apps' headers, footers and home pages, one line each: a new app never repeats an arrangement. */
+function takenStructures(): string {
+  const others = otherStructures(ROOT, brief.app?.slug ?? '', 12);
+  if (!others.length) return '';
+  return [
+    '## Chrome and home pages other Studio apps already have — never the same arrangement',
+    ...others.map((o) => `- ${o.slug}: header ${o.labels.header ?? o.structure.header} · account ${o.labels.account ?? o.structure.account} · footer ${o.labels.footer ?? o.structure.footer} · home ${o.labels.home ?? o.structure.home.join(' / ')}`),
+  ].join('\n');
+}
+
+function appContext(spec: ReturnType<typeof specOnDisk>, look: (LookFile & { seed?: Record<string, string> | null }) | null): string {
   const d = (manifest.frontend?.design ?? {}) as Record<string, unknown>;
   const entities = (planManifest(manifest, plan, users()).backend.entities as RawEntity[]);
   const roles = (manifest.backend?.roles ?? []) as RawRole[];
@@ -830,7 +904,8 @@ function appContext(spec: ReturnType<typeof specOnDisk>, look: { seed?: Record<s
     `## Workflows: states, moves (who may make each, and the inputs it takes), procedures\n${JSON.stringify(compactWorkflows(Object.values(spec.files)))}`,
     `## The look (approved: use it, never change it)\nTheme: ${JSON.stringify(manifest.frontend?.theme)} · brand: ${JSON.stringify(manifest.frontend?.brand)}\nNamed styles (use as "@name" in any class): ${JSON.stringify(d.styles ?? {})}\nElement presets (design.elements, by element → variant): ${JSON.stringify(presets)}${d.page ? `\nPage widths (design.page): ${JSON.stringify(d.page)}` : ''}`,
     `## Demo data (in the database already)\nSign-ins, one per role: ${spec.users.filter((u, i) => spec.users.findIndex((x) => x.role === u.role) === i).map((u) => `${u.role}: ${u.firstName} ${u.lastName} ${u.email}`).join(' · ')}\nRows: ${catalogCounts(spec.catalog)}`,
-    seed ? `## Direction for the pages\n- Navigation: ${seed.navigation}\n- Sign-in page: ${seed.signIn}${look?.fromPerson ? '' : `\n- Character: ${seed.character}`}` : '',
+    seed ? directionText(look) : '',
+    takenStructures(),
   ].filter(Boolean).join('\n\n');
 }
 
@@ -1487,6 +1562,7 @@ async function change(a: Args) {
   log(`change: ${history.length} earlier exchange(s)${lookingAt ? ` · looking at ${lookingAt.id}` : at ? ` · at ${at}` : ''}`);
   shots = new ChangeShots({ job: a.job, dir: a.dir, webPort: a.webPort, apiPort: a.apiPort, users: seeded, rolesFor: rolesFor(original) });
 
+  designNotes = new DesignNotes(ROOT, a.slug, readJson(path.join(spec.dir, 'look.json')) as LookFile, log);
   const w: Writer = { id: 'change', label: 'Change', surface: '*', pages: plan.pages, chrome: true, done: false, effort: 'medium' };
   const tools = [...writerTools(w).filter((t) => t.name !== 'done'), ...changeTools(w)].map(stepped);
   await run({
@@ -1576,7 +1652,15 @@ async function main() {
   seeded = spec.users;
   if (!manifest?.backend?.entities?.length) fail(`specs/${a.slug} has no approved data model`);
   if (!manifest.frontend?.design) fail(`specs/${a.slug} has no approved look`);
-  const look = readJson(path.join(spec.dir, 'look.json')) as { seed?: Record<string, string>; summary?: string; fromPerson?: boolean } | null;
+  let look = readJson(path.join(spec.dir, 'look.json')) as (LookFile & { summary?: string }) | null;
+  // a look approved before the header, footer, account and home directions existed gets them now, drawn away from
+  // what other apps have; from here on the build composes its own chrome
+  if (look?.seed && (look.v ?? 1) < 2) {
+    const done = completeSeed(look.seed, seedHistory(ROOT, { exclude: a.slug }));
+    look = { ...look, v: 2, seed: done.seed, seedIds: done.ids };
+    writeFileSync(path.join(spec.dir, 'look.json'), `${JSON.stringify(look, null, 2)}\n`);
+  }
+  designNotes = new DesignNotes(ROOT, a.slug, look, log);
   checker = new Checker(ROOT, a.slug, a.dir);
 
   emit({ type: 'phase', phase: 'manifest', label: 'Writing the pages' });
@@ -1593,7 +1677,7 @@ async function main() {
     lane('screens', { label: 'Screens agent', model: 'Sonnet 5.5', state: 'working', text: 'Planning every page and menu' });
     const got: { plan?: ScreensPlan } = {};
     const agent = screensAgent(ROOT, { brief, checker, base: () => manifest, users }, { onPlan: (p) => { got.plan = p; } });
-    await run(agent, screensTask(brief, manifest.backend.roles ?? [], manifest.backend.entities, Object.values(spec.files), look?.seed?.navigation ?? 'a console with a grouped side menu for staff, and a top header for everyone else', manifest.backend.groups), 'screens');
+    await run(agent, screensTask(brief, manifest.backend.roles ?? [], manifest.backend.entities, Object.values(spec.files), look?.seed?.navigation ?? 'a console with a grouped side menu for staff, and a top header for everyone else', manifest.backend.groups, look?.seed?.account), 'screens');
     if (!got.plan) fail('The screens agent stopped before planning the pages', 2);
     plan = got.plan;
     writeScreens(ROOT, a.slug, plan);
@@ -1662,6 +1746,7 @@ async function assembleAndGenerate(a: Args) {
   if (JSON.stringify(m.frontend.pages).includes(STUB)) fail('A page is still a placeholder', 2);
   const file = path.join(ROOT, 'specs', a.slug, `${a.slug}.manifest.json`);
   writeFileSync(file, `${JSON.stringify(m, null, 2)}\n`);
+  recordStructure(path.join(ROOT, 'specs', a.slug), m, designNotes.given);
   emit({ type: 'file', path: `${a.slug}.manifest.json`, kind: 'manifest', bytes: Buffer.byteLength(JSON.stringify(m)) });
   await cli(['app:fmt', a.slug]);
 

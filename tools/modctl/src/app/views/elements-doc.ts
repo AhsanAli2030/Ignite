@@ -94,7 +94,7 @@ export function elementsReference(): string {
       '| `parts` | map |  | classes per part, e.g. `{ "' + (w.parts[1] ?? w.parts[0]) + '": "…" }` |',
       '| `class` | classes |  | on the root |',
       '',
-      `**Parts** (\`data-el="${w.module}"\`, each with \`data-part\`): ${w.parts.map((p) => `\`${p}\``).join(', ')}.`,
+      `**Parts** (\`data-el="${w.dataEl ?? el}"\`, each with \`data-part\`): ${w.parts.map((p) => `\`${p}\``).join(', ')}.`,
       '',
       `**Accessibility:** ${w.aria}.`,
       ...(w.keyboard.length ? ['', '**Keyboard:**', '', ...w.keyboard.map((k) => `- ${k}`)] : []),

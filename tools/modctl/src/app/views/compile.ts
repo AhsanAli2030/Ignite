@@ -256,6 +256,123 @@ class Compiler {
     return walk(tree, where) as T;
   }
 
+  // ── chrome blocks seen together ────────────────────────────────────────────
+
+  /**
+   * A header's (or footer's) chrome blocks as one group: a `mobileNav` with no links of its own takes the group's
+   * `navLinks` (so they are written once), and links hidden on phones need a way in there. Mutates the styled tree.
+   */
+  headerGroup(tree: unknown, where: string): void {
+    const navs: { node: Json; at: string }[] = [];
+    const mobiles: Json[] = [];
+    let drawer = false;
+    const walk = (n: unknown, at: string, inMobile: boolean): void => {
+      if (Array.isArray(n)) return n.forEach((x, i) => walk(x, `${at}/${i}`, inMobile));
+      if (!n || typeof n !== 'object') return;
+      const o = n as Json;
+      if (o.el === 'navLinks' && !inMobile) navs.push({ node: o, at });
+      if (o.el === 'mobileNav') mobiles.push(o);
+      if (o.el === 'siteHeader' || (o.el === 'menu' && o.kind === 'drawer')) drawer = true;
+      for (const [k, v] of Object.entries(o)) if (v && typeof v === 'object') walk(v, `${at}/${k}`, inMobile || o.el === 'mobileNav');
+    };
+    walk(tree, where, false);
+    const eff = navs.map((x) => ({ ...x, e: this.withPreset(x.node) }));
+    const seen = new Set<string>();
+    const links = eff
+      .flatMap((x) => (Array.isArray(x.e.links) ? (x.e.links as Json[]) : []))
+      .filter((l) => {
+        const k = `${JSON.stringify(l?.to)}|${l?.label}`;
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      });
+    const menu = eff.find((x) => typeof x.e.menu === 'string')?.e.menu;
+    for (const m of mobiles) {
+      const me = this.withPreset(m);
+      if (me.links !== undefined || me.menu !== undefined) continue;
+      if (links.length) m.links = links;
+      else if (menu) m.menu = menu;
+    }
+    const labels = new Map<string, string>();
+    for (const x of eff) {
+      const phone = x.e.phone ?? (x.e.variant === 'list' ? 'show' : 'hide');
+      if (phone === 'hide' && !mobiles.length && !drawer) {
+        this.d.error(x.at, 'on phones these links are hidden (phone: "hide", the default for a row): put a `mobileNav` in this header (it takes these links), or set phone: "scroll" | "show"');
+      }
+      const label = typeof x.e.label === 'string' ? x.e.label : x.e.menu ? '#section' : '#main';
+      if (labels.has(label)) this.d.warn(x.at, `two navLinks here have the same name (also ${labels.get(label)!.split('#')[1]}): give each its own \`label\``);
+      else labels.set(label, x.at);
+    }
+  }
+
+  /** Each outermost `header` / `headerBar` of a page's view is a header group (a gallery of headers, a page's own bar). */
+  pageHeaders(tree: unknown, where: string): void {
+    const walk = (n: unknown, at: string): void => {
+      if (Array.isArray(n)) return n.forEach((x, i) => walk(x, `${at}/${i}`));
+      if (!n || typeof n !== 'object') return;
+      const o = n as Json;
+      if (o.el === 'header' || o.el === 'headerBar') return this.headerGroup(o, at);
+      for (const [k, v] of Object.entries(o)) if (v && typeof v === 'object') walk(v, `${at}/${k}`);
+    };
+    walk(tree, where);
+  }
+
+  /**
+   * What a surface's chrome must still give people, whatever it looks like: a way to their account and to sign
+   * out where they are signed in, a way to sign in on the public site, and the footer data the manifest sets.
+   */
+  chromeChecks(): void {
+    const fe = this.model.frontend;
+    const views = (fe.views ?? {}) as Record<string, Json>;
+    const collect = (n: unknown, out: Json[], seen: Set<string>): Json[] => {
+      if (Array.isArray(n)) n.forEach((x) => collect(x, out, seen));
+      else if (n && typeof n === 'object') {
+        const o = n as Json;
+        if (typeof o.el === 'string') out.push(o);
+        if (o.el === 'use' && typeof o.view === 'string' && !seen.has(o.view)) {
+          seen.add(o.view);
+          const frag = views[o.view];
+          collect(Array.isArray(frag) ? frag : frag?.children, out, seen);
+        }
+        for (const v of Object.values(o)) if (v && typeof v === 'object') collect(v, out, seen);
+      }
+      return out;
+    };
+    const signIn = fe.auth?.signInPage;
+    const gated = Object.values(fe.surfaces).some((s) => s.access !== 'public');
+    const chromes = Object.entries(fe.surfaces).filter(([, s]) => s.chrome);
+    let anyFooter = false;
+    let siteFooter = false;
+    const used = new Set<string>();
+    for (const [id, s] of chromes) {
+      const at = `${this.W}#/frontend/surfaces/${id}/chrome`;
+      const header = collect(s.chrome!.header ?? [], [], new Set());
+      const footer = collect(s.chrome!.footer ?? [], [], new Set());
+      const all = [...header, ...footer];
+      for (const n of all) used.add(n.el);
+      if (s.chrome!.footer?.length) anyFooter = true;
+      if (all.some((n) => n.el === 'siteFooter')) siteFooter = true;
+      const account = all.some(
+        (n) =>
+          n.el === 'accountMenu' ||
+          (n.el === 'siteHeader' && n.account) ||
+          (n.el === 'mobileNav' && n.account !== false) ||
+          (n.el === 'button' && n.action === 'signOut'),
+      );
+      if (s.access !== 'public' && !account) this.d.warn(at, "people signed in here can't reach their account or sign out: add an `accountMenu` (navbar.account) or a `mobileNav`");
+      if (s.access === 'public' && gated && signIn && !account) {
+        const toSignIn = (to: unknown) => to === signIn || (to && typeof to === 'object' && (to as Json).page === signIn);
+        const link = all.some((n) => (n.el === 'a' && toSignIn(n.to)) || (n.el === 'siteHeader' && JSON.stringify(n.actions ?? []).includes(`"${signIn}"`)));
+        if (!link) this.d.warn(at, "visitors can't find sign-in here: add an `accountMenu`, or a link to the sign-in page");
+      }
+    }
+    if (anyFooter && !siteFooter) {
+      const at = `${this.W}#/frontend/footer`;
+      if (fe.footer?.social?.length && !used.has('socialLinks')) this.d.warn(`${at}/social`, 'footer.social is set but no footer draws it: add a `socialLinks`');
+      if (fe.footer?.columns?.length && !used.has('footerLinks')) this.d.warn(`${at}/columns`, 'footer.columns is set but no footer draws them: add a `footerLinks`');
+    }
+  }
+
   // ── keeping specs small ────────────────────────────────────────────────────
 
   /**
@@ -277,7 +394,9 @@ class Compiler {
       if (n.el === 'details' && kids.some((k) => k.el === 'summary')) hit('accordion', at);
       if (n.el === 'label' && kids.some((k) => k.el === 'input')) hit('field', at);
       if (n.el === 'table') hit('dataTable', at);
-      if (chrome && n.el === 'menu' && JSON.stringify(n).includes('"signOut"')) hit('siteHeader', at);
+      if (chrome && n.el === 'menu' && JSON.stringify(n).includes('"signOut"')) hit('accountMenu', at);
+      else if (chrome && n.el === 'menu' && n.kind === 'drawer') hit('mobileNav', at);
+      if (chrome && kids.filter((k) => k.el === 'a' && k.to !== undefined).length >= 3) hit('navLinks', at);
       for (const [k, v] of Object.entries(n)) if (v && typeof v === 'object') walk(v, `${at}/${k}`, chrome);
     };
     for (const p of fe.pages) {
@@ -296,7 +415,9 @@ class Compiler {
       accordion: 'a `details`/`summary` FAQ is the `accordion` element (items: [{ title, children }])',
       field: 'a `label` around an `input` is a `field` (or a form with no children, which draws them all)',
       dataTable: 'a hand-built `table` is the `dataTable` element (source, columns, to)',
-      siteHeader: 'a hand-built account menu is the `siteHeader` element (account: "menu" | "name", from navbar.account)',
+      accountMenu: 'a hand-built account menu is the `accountMenu` element (navbar.account\'s links by role, sign out and the theme, behind a trigger you choose: a face, a name, words, an icon or a button; a dropdown or a sheet)',
+      mobileNav: 'a hand-built phone drawer is the `mobileNav` element (the header\'s links, the account and the theme, in a sheet that closes on navigation)',
+      navLinks: 'a row of hand-built links is the `navLinks` element (the current page marked, hidden or scrolling on phones, a menus key with its badges)',
       layout: 'a page wrapped in its own container takes `layout: "wide" | "narrow"` (design.page) and `class`',
       pageHeader: 'an eyebrow, title and lead at the top of a page is the `pageHeader` element (its title is the page\'s)',
     };
@@ -350,7 +471,9 @@ class Compiler {
       page: p,
       using: [],
     };
-    let body = this.children(f, this.styled(p.view ?? [], `${where}/view`), scope, `${where}/view`);
+    const view = this.styled(p.view ?? [], `${where}/view`);
+    this.pageHeaders(view, `${where}/view`);
+    let body = this.children(f, view, scope, `${where}/view`);
     // `layout: wide | narrow`: the design's page container (design.page), with the page's own `class`
     const shell = p.layout === 'wide' || p.layout === 'narrow' ? this.styleClass(fe.design?.page?.[p.layout] ?? PAGE_SHELL[p.layout], `${this.W}#/frontend/design/page/${p.layout}`) : undefined;
     const box = twJoin(shell, p.class !== undefined ? this.styleClass(p.class, `${where}/class`) : undefined);
@@ -393,6 +516,8 @@ class Compiler {
   chrome(surfaceId: string, spec: ChromeSpec): { file: string; layout: string; name: string } {
     const where = `${this.W}#/frontend/surfaces/${surfaceId}/chrome`;
     const ch = this.styled(spec, where);
+    if (ch.header?.length) this.headerGroup(ch.header, `${where}/header`);
+    if (ch.footer?.length) this.headerGroup(ch.footer, `${where}/footer`);
     const surface = this.model.frontend.surfaces[surfaceId];
     const access = surface.access !== 'public' ? this.deps.roles(surface.access, `${this.W}#/frontend/surfaces/${surfaceId}/access`) : undefined;
     const f = new ViewFile(this, where);
@@ -946,7 +1071,7 @@ class Compiler {
         }),
       };
     }
-    const inlineOk = ['avatar', 'avatars', 'rating', 'countdown'].includes(n.el);
+    const inlineOk = ['avatar', 'avatars', 'rating', 'countdown', 'brand', 'themeToggle', 'bell', 'accountMenu'].includes(n.el);
     if (scope.inline && !inlineOk) this.d.error(where, `a ${n.el} can't sit inside text`);
     if (scope.interactive && !['avatar', 'avatars', 'rating', 'countdown', 'meter'].includes(n.el)) this.d.error(where, `a ${n.el} inside a link or a button`);
     if (spec.form === 'required' && !scope.form) this.d.error(where, `a ${n.el} sits in a form or wizard (its values are the form's inputs)`);
@@ -1183,6 +1308,44 @@ class Compiler {
         }
         break;
       }
+      case 'navLinks':
+      case 'mobileNav': {
+        const menus = this.model.frontend.menus ?? {};
+        if (typeof node.menu === 'string' && !(node.menu in menus)) this.d.error(`${where}/menu`, `unknown menu "${node.menu}"${suggest(node.menu, Object.keys(menus))} (frontend.menus)`);
+        if (node.links !== undefined && node.menu !== undefined) this.d.error(where, `a ${ctx.el} shows \`links\` or a \`menu\`, not both`);
+        if (ctx.el === 'navLinks' && node.links === undefined && node.menu === undefined) this.d.error(where, 'a navLinks lists `links` or names a frontend.menus key (`menu`)');
+        if (ctx.el === 'mobileNav' && node.links === undefined && node.menu === undefined && node.account === false && !node.actions && !node.notes && !node.children && !node.theme) {
+          this.d.error(where, 'this mobileNav has nothing in it: put a navLinks in its header, or give it links, a menu or actions');
+        }
+        break;
+      }
+      case 'accountMenu': {
+        if (node.side !== undefined && node.panel !== 'sheet') this.d.error(`${where}/side`, '`side` is where a sheet comes from: set panel: "sheet"');
+        if (node.icon !== undefined && !['icon', 'pill'].includes(String(node.variant ?? 'face'))) this.d.warn(`${where}/icon`, 'the icon shows on an `icon` or `pill` trigger only');
+        const acct = this.model.frontend.navbar.account;
+        if (!acct.signedOut.length && !Object.keys(acct.byRole).length) this.d.warn(where, 'frontend.navbar.account has no links: the menu only signs out');
+        break;
+      }
+      case 'bell':
+        if (!this.model.frontend.navbar.notifications) this.d.error(where, 'the bell opens frontend.navbar.notifications.page; set navbar.notifications');
+        break;
+      case 'footerLinks': {
+        if (node.columns === undefined && !this.model.frontend.footer?.columns?.length) this.d.error(where, 'footerLinks draws frontend.footer.columns: set them, or give it `columns`');
+        for (const [ci, c] of ((node.columns as { lines?: Record<string, unknown>[] }[] | undefined) ?? []).entries()) {
+          for (const [li, l] of (c.lines ?? []).entries()) {
+            const w = `${where}/columns/${ci}/lines/${li}`;
+            if (l.to !== undefined && l.href !== undefined) this.d.error(w, 'a line links to a page (`to`) or outside the app (`href`), not both');
+            if (typeof l.href === 'string' && !/^(https:\/\/|mailto:|tel:)/.test(l.href)) this.d.error(`${w}/href`, 'href is for https://, mailto: or tel: links — use `to` for the app\'s own pages');
+          }
+        }
+        break;
+      }
+      case 'socialLinks':
+        if (!this.model.frontend.footer?.social?.length) this.d.error(where, 'socialLinks draws frontend.footer.social: set it');
+        break;
+      case 'smallPrint':
+        if (node.payments && !this.model.frontend.footer?.payments?.length) this.d.error(`${where}/payments`, 'payments draws frontend.footer.payments: set them');
+        break;
       case 'toggle': {
         const e = entityOf(node.entity, `${where}/entity`);
         const fm = fieldOf(e, node.field, `${where}/field`, ['relation']);
@@ -2638,6 +2801,7 @@ function defaultType(info: InputInfo): string {
 export function compileViews(model: AppModel, d: Diagnostics, deps: ViewDeps): ViewOutput {
   const c = new Compiler(model, d, deps);
   c.lintMarkup();
+  c.chromeChecks();
   const fe = model.frontend;
   const files: { path: string; contents: string }[] = [];
   const blocks = new Map<string, Json[]>();

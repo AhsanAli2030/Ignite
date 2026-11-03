@@ -784,6 +784,8 @@ try {
       { path: '/' },
       { path: '/display' },
       { path: '/navigation' },
+      { path: '/chrome' },
+      { path: '/chrome', as: MEMBER },
       { path: '/structure' },
       { path: '/sign-in' },
       { path: '/inputs' },

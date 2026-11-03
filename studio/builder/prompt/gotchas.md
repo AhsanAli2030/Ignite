@@ -1,6 +1,6 @@
 # Generator gotchas (learned the hard way — check these before you run app:check)
 
-These come from building TIDEMARK, MERIDIAN, HAVEN, VOLT and others with this compiler. Where FORMAT.md and this
+These come from building many apps with this compiler. Where FORMAT.md and this
 list disagree, the compiler source (`tools/modctl/src/**`) is the truth — read it.
 
 ## Workflows and steps

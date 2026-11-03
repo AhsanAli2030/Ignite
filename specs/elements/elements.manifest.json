@@ -174,6 +174,7 @@
               {"label": "Navigation", "to": "navigation"},
               {"label": "Structure", "to": "structure"},
               {"label": "Inputs", "to": "inputs"},
+              {"label": "Chrome", "to": "chrome"},
               {"label": "Search & map", "to": "places"},
               {"label": "Member", "to": "trips"},
               {"label": "Studio", "to": "studio"}
@@ -183,61 +184,78 @@
             "theme": "bar"
           }
         ],
-        "footer": [{"el": "siteFooter", "variant": "minimal", "about": "Every element restyles with the app's design."}]
+        "footer": [
+          {"el": "siteFooter", "variant": "minimal", "about": "Every element restyles with the app's design.", "columns": []}
+        ]
       }},
       "member": {"layout": "account", "access": "MEMBER", "basePath": "/me", "home": "trips", "chrome": {
         "class": "flex min-h-svh flex-col bg-background text-foreground",
         "main": "flex-1",
         "header": [
-          {
-            "el": "siteHeader",
-            "links": [
-              {"label": "Display", "to": "display"},
-              {"label": "Navigation", "to": "navigation"},
-              {"label": "Structure", "to": "structure"},
-              {"label": "Inputs", "to": "inputs"},
-              {"label": "Search & map", "to": "places"},
-              {"label": "Member", "to": "trips"},
-              {"label": "Studio", "to": "studio"}
-            ],
-            "actions": [{"label": "Sign in", "to": "login", "when": "signedOut"}],
-            "account": "menu",
-            "theme": "bar"
-          }
+          {"el": "headerBar", "class": "border-b border-border", "children": [
+            {"el": "div", "class": "mx-auto flex h-16 w-full max-w-6xl items-center gap-3 px-4 sm:px-6", "children": [
+              {"el": "mobileNav", "side": "left", "theme": true},
+              {"el": "brand", "label": "Member"},
+              {"el": "navLinks", "variant": "underline", "class": "ms-4", "links": [
+                {"label": "Your stays", "to": "trips"},
+                {"label": "Places", "to": "places"},
+                {"label": "Elements", "to": "home", "exact": true}
+              ]},
+              {"el": "div", "class": "ms-auto flex items-center gap-1", "children": [
+                {"el": "bell"},
+                {"el": "themeToggle"},
+                {"el": "accountMenu", "variant": "name", "face": "rounded"}
+              ]}
+            ]}
+          ]}
         ],
-        "footer": [{"el": "siteFooter", "variant": "minimal", "about": "Every element restyles with the app's design."}]
+        "footer": [
+          {"el": "footer", "class": "mt-24 border-t border-border", "children": [
+            {"el": "div", "class": "mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-8 sm:px-6", "children": [
+              {"el": "brand", "variant": "name"},
+              {"el": "footerLinks", "variant": "inline"},
+              {"el": "socialLinks"},
+              {"el": "smallPrint", "class": "w-full"}
+            ]}
+          ]}
+        ]
       }},
       "studio": {"layout": "console", "access": "ADMIN", "basePath": "/studio", "home": "studio", "chrome": {
         "class": "flex min-h-svh flex-col bg-background text-foreground",
         "main": "flex-1",
         "header": [
-          {
-            "el": "siteHeader",
-            "links": [
-              {"label": "Display", "to": "display"},
-              {"label": "Navigation", "to": "navigation"},
-              {"label": "Structure", "to": "structure"},
-              {"label": "Inputs", "to": "inputs"},
-              {"label": "Search & map", "to": "places"},
-              {"label": "Member", "to": "trips"},
-              {"label": "Studio", "to": "studio"}
-            ],
-            "actions": [{"label": "Sign in", "to": "login", "when": "signedOut"}],
-            "account": "menu",
-            "theme": "bar"
-          }
+          {"el": "headerBar", "class": "border-b border-border bg-card", "children": [
+            {"el": "div", "class": "mx-auto flex h-16 w-full max-w-6xl items-center gap-3 px-4 sm:px-6", "children": [
+              {"el": "brand", "variant": "mark", "label": "Studio"},
+              {"el": "navLinks", "variant": "pill", "menu": "gallery", "phone": "scroll", "class": "ms-2 min-w-0 flex-1"},
+              {"el": "themeToggle", "variant": "switch"},
+              {"el": "accountMenu", "variant": "icon", "icon": "KeyRound", "panel": "sheet", "side": "right", "theme": true}
+            ]}
+          ]}
         ],
-        "footer": [{"el": "siteFooter", "variant": "minimal", "about": "Every element restyles with the app's design."}]
+        "footer": [
+          {"el": "footer", "class": "border-t border-border", "children": [{"el": "smallPrint", "class": "mx-auto w-full max-w-6xl px-4 py-4 sm:px-6"}]}
+        ]
       }}
     },
-    "navbar": {"account": {
-      "signedOut": [],
-      "byRole": {"MEMBER": [{"label": "Your stays", "page": "trips", "icon": "Luggage"}], "ADMIN": [
-        {"label": "Host calendar", "page": "studio", "icon": "CalendarDays"},
-        {"label": "Charts", "page": "charts", "icon": "ChartColumn"}
+    "navbar": {
+      "account": {"signedOut": [], "byRole": {
+        "MEMBER": [{"label": "Your stays", "page": "trips", "icon": "Luggage"}],
+        "ADMIN": [
+          {"label": "Host calendar", "page": "studio", "icon": "CalendarDays"},
+          {"label": "Charts", "page": "charts", "icon": "ChartColumn"}
+        ]
+      }},
+      "notifications": {"roles": "MEMBER", "page": "trips"}
+    },
+    "menus": {"gallery": [
+      {"label": "Elements", "items": [
+        {"label": "Display", "page": "display", "icon": "LayoutGrid"},
+        {"label": "Navigation", "page": "navigation", "icon": "Compass"},
+        {"label": "Chrome", "page": "chrome", "icon": "PanelTop"},
+        {"label": "Your stays", "page": "trips", "icon": "Luggage", "roles": "MEMBER", "badge": "unread"}
       ]}
-    }},
-    "menus": {},
+    ]},
     "views": {"placeCard": {
       "params": {"p": {}},
       "children": [
@@ -1240,6 +1258,205 @@
           ]}
         ]}
       ]},
+      {"id": "chrome", "surface": "site", "path": "/chrome", "title": "Chrome", "view": [
+        {"el": "header", "class": "mx-auto w-full max-w-6xl px-4 sm:px-6 grid gap-3 pb-4 pt-12", "children": [
+          {"el": "p", "text": "Chrome", "class": "text-xs font-semibold uppercase tracking-[0.2em] text-primary"},
+          {"el": "h1", "text": "Headers and footers, composed", "class": "ds-display text-4xl font-semibold tracking-tight text-foreground sm:text-5xl"},
+          {"el": "p", "text": "The blocks an app arranges in its own markup: the brand, links, the account control, the theme, the phone menu and the footer's pieces.", "class": "max-w-2xl text-base text-muted-foreground"}
+        ]},
+        {"el": "div", "class": "mx-auto grid w-full max-w-6xl gap-4 px-4 sm:px-6", "children": [
+          {"el": "section", "class": "@section", "children": [
+            {"el": "div", "class": "grid gap-1", "children": [
+              {"el": "h2", "text": "Headers", "class": "@h2"},
+              {"el": "p", "text": "Four arrangements of the same blocks and data. Sign in to see the account controls change.", "class": "@desc"}
+            ]},
+            {"el": "div", "class": "grid gap-6", "children": [
+              {"el": "div", "class": "grid gap-2", "children": [
+                {"el": "p", "text": "A bar: links left, controls right", "class": "@tierLabel"},
+                {"el": "div", "class": "overflow-hidden rounded-xl border border-border bg-background", "children": [
+                  {"el": "headerBar", "variant": "static", "children": [
+                    {"el": "div", "class": "flex h-16 items-center gap-3 border-b border-border px-4", "children": [
+                      {"el": "mobileNav"},
+                      {"el": "brand"},
+                      {"el": "navLinks", "variant": "underline", "label": "Bar", "links": [
+                        {"label": "Display", "to": "display"},
+                        {"label": "Navigation", "to": "navigation"},
+                        {"label": "Structure", "to": "structure"},
+                        {"label": "Inputs", "to": "inputs"}
+                      ]},
+                      {"el": "div", "class": "ms-auto flex items-center gap-1", "children": [{"el": "themeToggle"}, {"el": "accountMenu", "signedOut": "links"}]}
+                    ]}
+                  ]}
+                ]}
+              ]},
+              {"el": "div", "class": "grid gap-2", "children": [
+                {"el": "p", "text": "A masthead: the name centred over its links", "class": "@tierLabel"},
+                {"el": "div", "class": "overflow-hidden rounded-xl border border-border bg-background", "children": [
+                  {"el": "headerBar", "variant": "static", "children": [
+                    {"el": "div", "class": "grid gap-3 px-4 pt-6 pb-3 text-center", "children": [
+                      {"el": "brand", "variant": "stacked", "tagline": true},
+                      {"el": "div", "class": "flex items-center justify-between gap-3 border-y border-border py-1", "children": [
+                        {
+                          "el": "navLinks",
+                          "variant": "plain",
+                          "phone": "scroll",
+                          "label": "Masthead",
+                          "links": [
+                            {"label": "Display", "to": "display"},
+                            {"label": "Navigation", "to": "navigation"},
+                            {"label": "Structure", "to": "structure"},
+                            {"label": "Inputs", "to": "inputs"}
+                          ],
+                          "class": "min-w-0"
+                        },
+                        {"el": "accountMenu", "variant": "name", "face": "square", "theme": true}
+                      ]}
+                    ]}
+                  ]}
+                ]}
+              ]},
+              {"el": "div", "class": "grid gap-2", "children": [
+                {"el": "p", "text": "Minimal: the name and an index over the whole screen", "class": "@tierLabel"},
+                {"el": "div", "class": "overflow-hidden rounded-xl border border-border bg-background", "children": [
+                  {"el": "headerBar", "variant": "static", "children": [
+                    {"el": "div", "class": "flex h-20 items-center justify-between gap-3 px-6", "children": [
+                      {"el": "brand", "variant": "name"},
+                      {"el": "div", "class": "flex items-center gap-4", "children": [
+                        {"el": "accountMenu", "variant": "text", "label": "Your desk", "panel": "sheet", "signedOut": "links"},
+                        {
+                          "el": "mobileNav",
+                          "variant": "full",
+                          "show": "always",
+                          "side": "top",
+                          "label": "Index",
+                          "links": [
+                            {"label": "Display", "to": "display"},
+                            {"label": "Navigation", "to": "navigation"},
+                            {"label": "Structure", "to": "structure"},
+                            {"label": "Inputs", "to": "inputs"}
+                          ],
+                          "theme": true,
+                          "notes": [{"label": "Open every day, 8–6"}]
+                        }
+                      ]}
+                    ]}
+                  ]}
+                ]}
+              ]},
+              {"el": "div", "class": "grid gap-2", "children": [
+                {"el": "p", "text": "A console: a menu with badges, the bell and a switch", "class": "@tierLabel"},
+                {"el": "div", "class": "overflow-hidden rounded-xl border border-border bg-background", "children": [
+                  {"el": "headerBar", "variant": "static", "children": [
+                    {"el": "div", "class": "flex h-14 items-center gap-3 bg-card px-4", "children": [
+                      {"el": "brand", "variant": "mark", "label": "Console"},
+                      {"el": "navLinks", "variant": "pill", "menu": "gallery", "phone": "scroll", "label": "Console", "class": "min-w-0 flex-1"},
+                      {"el": "bell"},
+                      {"el": "themeToggle", "variant": "switch"},
+                      {"el": "accountMenu", "variant": "icon", "icon": "KeyRound", "panel": "sheet", "side": "right", "signedOut": "button"}
+                    ]}
+                  ]}
+                ]}
+              ]}
+            ]}
+          ]},
+          {"el": "section", "class": "@section", "children": [
+            {"el": "div", "class": "grid gap-1", "children": [
+              {"el": "h2", "text": "Account controls", "class": "@h2"},
+              {"el": "p", "text": "One menu from navbar.account, behind six triggers; signed out, a menu, links, a button or nothing.", "class": "@desc"}
+            ]},
+            {"el": "div", "class": "grid gap-4 sm:grid-cols-2 lg:grid-cols-3", "children": [
+              {"el": "div", "class": "grid content-start gap-3 rounded-xl border border-border p-4", "children": [{"el": "p", "text": "Face", "class": "@tierLabel"}, {"el": "accountMenu"}]},
+              {"el": "div", "class": "grid content-start gap-3 rounded-xl border border-border p-4", "children": [
+                {"el": "p", "text": "Pill", "class": "@tierLabel"},
+                {"el": "accountMenu", "variant": "pill"}
+              ]},
+              {"el": "div", "class": "grid content-start gap-3 rounded-xl border border-border p-4", "children": [
+                {"el": "p", "text": "Name, square face", "class": "@tierLabel"},
+                {"el": "accountMenu", "variant": "name", "face": "square"}
+              ]},
+              {"el": "div", "class": "grid content-start gap-3 rounded-xl border border-border p-4", "children": [
+                {"el": "p", "text": "Words, in a sheet", "class": "@tierLabel"},
+                {"el": "accountMenu", "variant": "text", "label": "My trips", "panel": "sheet", "signedOut": "links"}
+              ]},
+              {"el": "div", "class": "grid content-start gap-3 rounded-xl border border-border p-4", "children": [
+                {"el": "p", "text": "An icon for the business", "class": "@tierLabel"},
+                {"el": "accountMenu", "variant": "icon", "icon": "Ticket"}
+              ]},
+              {"el": "div", "class": "grid content-start gap-3 rounded-xl border border-border p-4", "children": [
+                {"el": "p", "text": "A button", "class": "@tierLabel"},
+                {"el": "accountMenu", "variant": "button", "face": "circle", "signedOut": "button"}
+              ]}
+            ]}
+          ]},
+          {"el": "section", "class": "@section", "children": [
+            {"el": "div", "class": "grid gap-1", "children": [
+              {"el": "h2", "text": "Theme and brand", "class": "@h2"},
+              {"el": "p", "text": "The light / dark switch four ways, and the brand four ways.", "class": "@desc"}
+            ]},
+            {"el": "div", "class": "grid gap-4 sm:grid-cols-2", "children": [
+              {"el": "div", "class": "grid content-start gap-3 rounded-xl border border-border p-4", "children": [
+                {"el": "p", "text": "themeToggle", "class": "@tierLabel"},
+                {"el": "div", "class": "flex flex-wrap items-center gap-4", "children": [
+                  {"el": "themeToggle"},
+                  {"el": "themeToggle", "variant": "switch"},
+                  {"el": "themeToggle", "variant": "text"},
+                  {"el": "themeToggle", "variant": "segmented"}
+                ]}
+              ]},
+              {"el": "div", "class": "grid content-start gap-3 rounded-xl border border-border p-4", "children": [
+                {"el": "p", "text": "brand", "class": "@tierLabel"},
+                {"el": "div", "class": "flex flex-wrap items-center gap-6", "children": [
+                  {"el": "brand"},
+                  {"el": "brand", "variant": "mark"},
+                  {"el": "brand", "variant": "name"},
+                  {"el": "brand", "variant": "stacked", "tagline": true}
+                ]}
+              ]}
+            ]}
+          ]},
+          {"el": "section", "class": "@section", "children": [
+            {"el": "div", "class": "grid gap-1", "children": [
+              {"el": "h2", "text": "Footers", "class": "@h2"},
+              {"el": "p", "text": "Three footers from the same footer data.", "class": "@desc"}
+            ]},
+            {"el": "div", "class": "grid gap-6", "children": [
+              {"el": "div", "class": "grid gap-2", "children": [
+                {"el": "p", "text": "One quiet line", "class": "@tierLabel"},
+                {"el": "div", "class": "overflow-hidden rounded-xl border border-border bg-background", "children": [
+                  {"el": "footer", "class": "flex flex-wrap items-center justify-between gap-4 px-4 py-4", "children": [
+                    {"el": "brand", "variant": "name"},
+                    {"el": "smallPrint"},
+                    {"el": "socialLinks"}
+                  ]}
+                ]}
+              ]},
+              {"el": "div", "class": "grid gap-2", "children": [
+                {"el": "p", "text": "Columns", "class": "@tierLabel"},
+                {"el": "div", "class": "overflow-hidden rounded-xl border border-border bg-background", "children": [
+                  {"el": "footer", "class": "grid gap-8 px-6 py-10 md:grid-cols-[1fr_2fr]", "children": [
+                    {"el": "div", "class": "grid content-start gap-3", "children": [{"el": "brand", "tagline": true}, {"el": "socialLinks", "variant": "plain"}]},
+                    {"el": "footerLinks"},
+                    {"el": "smallPrint", "variant": "stacked", "payments": true, "class": "md:col-span-2 border-t border-border pt-6"}
+                  ]}
+                ]}
+              ]},
+              {"el": "div", "class": "grid gap-2", "children": [
+                {"el": "p", "text": "The name, very large", "class": "@tierLabel"},
+                {"el": "div", "class": "overflow-hidden rounded-xl border border-border bg-background", "children": [
+                  {"el": "footer", "class": "grid gap-6 bg-foreground px-6 py-10 text-background", "children": [
+                    {"el": "footerLinks", "variant": "inline", "parts": {"line": "text-background/70 hover:text-background"}},
+                    {"el": "brand", "variant": "name", "parts": {"wordmark": "text-[clamp(3rem,10vw,7rem)] leading-[0.9] text-background"}},
+                    {"el": "div", "class": "flex flex-wrap items-center justify-between gap-4", "children": [
+                      {"el": "smallPrint", "class": "text-background/70"},
+                      {"el": "themeToggle", "variant": "segmented"}
+                    ]}
+                  ]}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
       {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "view": [
         {"el": "div", "class": "mx-auto grid w-full max-w-md gap-6 px-4 py-16", "children": [
           {"el": "h1", "text": "Sign in", "class": "ds-display text-3xl font-semibold text-foreground"},
@@ -1361,6 +1578,28 @@
       }},
       "icons": {"Place.wifi": "Wifi", "Place.pool": "Waves", "Place.kitchen": "CookingPot", "Place.workspace": "Laptop", "Place.petsAllowed": "PawPrint", "Place.instantBook": "Zap"},
       "fields": {"Place.petsAllowed": "Pets allowed", "Place.instantBook": "Instant Book", "Place.workspace": "Dedicated workspace"}
+    },
+    "footer": {
+      "about": "Every element restyles with the app's design.",
+      "note": "A gallery: the stays and people are made up.",
+      "columns": [
+        {"title": "Elements", "links": [
+          {"label": "Display", "page": "display"},
+          {"label": "Navigation", "page": "navigation"},
+          {"label": "Structure", "page": "structure"}
+        ]},
+        {"title": "More", "links": [
+          {"label": "Inputs", "page": "inputs"},
+          {"label": "Search & map", "page": "places"},
+          {"label": "Chrome", "page": "chrome"}
+        ]}
+      ],
+      "social": [
+        {"network": "instagram", "href": "https://instagram.com/"},
+        {"network": "youtube", "href": "https://youtube.com/"},
+        {"network": "linkedin", "href": "https://linkedin.com/"}
+      ],
+      "payments": ["visa", "mastercard", "applepay"]
     }
   }
 }

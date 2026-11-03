@@ -77,7 +77,7 @@ export function Brand({ href = '/', inverted, className }: { href?: string; inve
   );
 }
 
-export function NotificationBell({ page }: { page: string }) {
+export function NotificationBell({ page, triggerClassName }: { page: string; triggerClassName?: string }) {
   const roles = useRoles();
   const router = useRouter();
   const qc = useQueryClient();
@@ -89,7 +89,7 @@ export function NotificationBell({ page }: { page: string }) {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon" className="relative rounded-full" aria-label={n ? tn('notifications.bellUnread', n) : t('notifications.title')}>
+        <Button variant="ghost" size="icon" className={cn('relative rounded-full', triggerClassName)} aria-label={n ? tn('notifications.bellUnread', n) : t('notifications.title')}>
           <Bell className="h-[18px] w-[18px]" />
           {n > 0 && (
             <span className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground ring-2 ring-background">

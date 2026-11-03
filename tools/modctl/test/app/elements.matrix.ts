@@ -25,7 +25,7 @@ const ALL = ['elements', 'shopcart', 'norde', 'volt', 'ember', 'afterglow', 'fou
 const DESIGNS = flag('only') ? ALL.filter((d) => flag('only')!.split(',').includes(d)) : ALL;
 const MEMBER = { email: 'ava@elements.dev', password: 'member1234' };
 const STUDIO = { email: 'studio@elements.dev', password: 'studio1234' };
-const PHONE = new Set(['inputs', 'display', 'place']);
+const PHONE = new Set(['inputs', 'display', 'place', 'chrome']);
 
 interface Shot {
   id: string;
@@ -61,6 +61,7 @@ async function main() {
       { id: 'home', path: '/' },
       { id: 'display', path: '/display' },
       { id: 'navigation', path: '/navigation' },
+      { id: 'chrome', path: '/chrome' },
       { id: 'inputs', path: '/inputs' },
       { id: 'places', path: '/places' },
       { id: 'place', path: `/places/${place}` },

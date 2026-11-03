@@ -35,13 +35,13 @@ import { costStopped, def, doneTool, reply, run, setMaxCost, zodWhy, type Agent,
 import { authProblem } from './auth.ts';
 import { Checker } from './checker.ts';
 import { readJson } from './context.ts';
-import { drawDesignSeed, seedPrompt, seedSummary, type DesignSeed } from './design-seed.ts';
+import { drawSeed, seedHistory, seedIdsOf, seedPrompt, seedSummary, type DesignSeed, type SeedIds } from './design-seed.ts';
 import { emit, log } from './events.ts';
 import { cli, lastJson } from './generator.ts';
 import { designTokens } from './live-pages.ts';
 import { dataPack, designPack, workflowPack } from './pack.ts';
 import { partialJson } from './partial-json.ts';
-import { lookalikesOf, takenLooks } from './quality.ts';
+import { lookIssues, paletteOf, recentHueBands, takenLooks } from './distinct.ts';
 import { checkScreens, readScreens, screensAgent, screensTask, writeScreens, type ScreensCtx } from './screens.ts';
 
 const MODEL = 'claude-sonnet-5-5'; // the user chose Sonnet 5.5 for the Spec stage: fast, structured work
@@ -256,8 +256,10 @@ function workflowTools(by: 'workflows' | 'editor'): AnyTool[] {
 
 const LookSchema = z.strictObject({ theme: FrontendSchema.shape.theme, brand: FrontendSchema.shape.brand, design: DesignSchema });
 let lookDone = false;
-/** The colours the person chose themselves (their own look): two apps may both be cream and green. */
-let lookFromPerson = false;
+/** What the person chose themselves: their colours and their fonts are never sent back for being like another app's. */
+let lookPerson = { colours: false, fonts: false };
+/** The direction drawn for this app (ids per axis): the checker holds the look to its hue and account control. */
+let lookIds: SeedIds = {};
 /** How many times the look came back too close to another app: after two, it is the person's and passes. */
 let lookalikeRounds = 0;
 const LOOKALIKE_ROUNDS = 2;
@@ -271,11 +273,12 @@ function lookProblems(slug: string, look: z.infer<typeof LookSchema>): string[] 
   if (Object.keys(d.elements ?? {}).length < 5) out.push(`design.elements: presets for at least 5 elements (has ${Object.keys(d.elements ?? {}).length})`);
   if (Object.keys(d.styles ?? {}).length < 10) out.push(`design.styles: at least 10 named styles (has ${Object.keys(d.styles ?? {}).length})`);
   if (out.length || lookalikeRounds >= LOOKALIKE_ROUNDS) return out;
-  const like = lookalikesOf(ROOT, slug, { frontend: { ...look, pages: [] } }, { fontsOnly: lookFromPerson });
-  if (like.length) {
+  const issues = lookIssues(ROOT, slug, look, { ids: lookIds, person: lookPerson });
+  if (issues.length) {
     lookalikeRounds++;
-    log(`look: too close to ${like.join('; ')}`);
-    out.push(`too close to ${like.slice(0, 2).join(' and ')} — make this app look like itself`);
+    for (const i of issues) log(`distinct look: ${i.rule}: ${i.text}`);
+    out.push(...issues.slice(0, 4).map((i) => `${i.rule}: ${i.text}`));
+    out.push('make this app look like itself, not like another Studio app');
   }
   return out;
 }
@@ -335,18 +338,29 @@ function lookTools(slug: string, direction: string): AnyTool[] {
  * The look's direction, kept beside the spec: the build reads its sign-in and navigation concept, the Spec page
  * its summary and facets (the person's own words, when they described the look).
  */
-function writeDirection(a: Args, seed: DesignSeed, dir: ReturnType<typeof direction>) {
+function writeDirection(a: Args, seed: DesignSeed, seedIds: SeedIds, dir: ReturnType<typeof direction>) {
   mkdirSync(specDir(a), { recursive: true });
-  writeFileSync(path.join(specDir(a), 'look.json'), `${JSON.stringify({ seed, summary: dir.summary, fromPerson: dir.fromPerson, facets: dir.facets }, null, 2)}\n`);
+  const look = { v: 2, drawnAt: new Date().toISOString(), seed, seedIds, summary: dir.summary, fromPerson: dir.fromPerson, facets: dir.facets };
+  writeFileSync(path.join(specDir(a), 'look.json'), `${JSON.stringify(look, null, 2)}\n`);
+}
+
+/** The approved look's palette beside its direction (look.json), so later draws can steer away from its colour. */
+function recordPalette(a: Args, look: z.infer<typeof LookSchema>) {
+  const file = path.join(specDir(a), 'look.json');
+  const was = readJson(file) as Record<string, unknown> | null;
+  if (!was) return;
+  const p = paletteOf(look.design);
+  const palette = { signal: p.signal?.hex, band: p.signal?.band, canvas: p.canvas, preset: look.theme?.preset, mono: p.mono };
+  writeFileSync(file, `${JSON.stringify({ ...was, palette, distinct: { lookRounds: lookalikeRounds } }, null, 2)}\n`);
 }
 
 /** The direction as the Spec page shows it: the person's own words first, or a fresh one, facet by facet. */
 function direction(brief: Brief, seed: DesignSeed, fromPerson: boolean) {
   const words = brief.design.direction?.trim() ?? '';
   const summary = fromPerson ? `the person's own — ${words.slice(0, 120)}` : seedSummary(seed);
-  const facets = fromPerson
-    ? [{ key: 'yours', text: words }, { key: 'navigation', text: seed.navigation }, { key: 'signIn', text: seed.signIn }]
-    : Object.entries(seed).map(([key, text]) => ({ key, text }));
+  // where the person left things open, the drawn header, account control, footer and home page fill them
+  const open = (['navigation', 'header', 'account', 'footer', 'home', 'signIn'] as const).filter((k) => seed[k]).map((key) => ({ key, text: seed[key]! }));
+  const facets = fromPerson ? [{ key: 'yours', text: words }, ...open] : Object.entries(seed).map(([key, text]) => ({ key, text }));
   return { summary, fromPerson, facets };
 }
 
@@ -694,8 +708,21 @@ async function main() {
 
   // the look: a direction drawn for this app (the person's own description comes first), designed by its agent
   const fromPerson = !!brief.design.fromPerson && !!brief.design.direction.trim();
-  lookFromPerson = fromPerson;
-  const designSeed = drawDesignSeed();
+  const pal = brief.design.palette;
+  const face = brief.design.typeface;
+  lookPerson = { colours: !!(pal.canvas.trim() || pal.ink.trim() || pal.accent.trim()), fonts: !!(face.heading.trim() || face.body.trim()) };
+  // a fresh direction, away from what the last apps drew (and, for "Try another look", from this app's own last
+  // one); a new look keeps the navigation the screens were planned for
+  const prev = a.mode === 'look' ? (readJson(path.join(specDir(a), 'look.json')) as { seedIds?: SeedIds; seed?: Record<string, string> } | null) : null;
+  const prevIds: SeedIds = prev?.seedIds ?? (prev?.seed ? seedIdsOf(prev.seed) : {});
+  const drawn = drawSeed(
+    seedHistory(ROOT, a.mode === 'look' ? { includeSelf: a.slug } : { exclude: a.slug }),
+    { hueBands: recentHueBands(ROOT, a.slug) },
+    a.mode === 'look' && prevIds.navigation ? { navigation: prevIds.navigation } : {},
+  );
+  const designSeed = drawn.seed;
+  lookIds = drawn.ids;
+  log(`design direction: ${Object.entries(drawn.ids).map(([k, v]) => `${k}=${v}`).join(' ')}`);
   const dir = direction(brief, designSeed, fromPerson);
   const lookAgent: Agent = {
     name: 'look agent', model: LOOK_MODEL, effort: 'medium', maxTurns: 12, summarize: true, onDraft, onThinking,
@@ -703,15 +730,16 @@ async function main() {
   };
   lookAgent.tools.push(doneTool(() => (lookDone = true)));
   const designLook = () => {
-    writeDirection(a, designSeed, dir);
+    writeDirection(a, designSeed, drawn.ids, dir);
     emit({ type: 'spec.direction', ...dir });
     lane('look', 'working', `Choosing the look — ${dir.summary.split(' · ')[0]}`);
     // the looks other apps already have: a new look avoids them on its first try instead of being sent back
     const taken = takenLooks(ROOT, a.slug);
     const avoid = taken.length
-      ? `\n\n## Looks other Studio apps already have\nNever the same font pair as one of these${fromPerson ? '' : ', and not an accent close to one of these on the same kind of canvas with the same corners'}:\n${taken.map((t) => `- ${t}`).join('\n')}`
+      ? `\n\n## Looks other Studio apps already have\nNever the same font pair${lookPerson.colours ? '' : ', a palette close to one of these (primary, canvas and accent together), the same signal hue family on the same kind of canvas'}, or the theme preset of the two newest:\n${taken.map((t) => `- ${t}`).join('\n')}`
       : '';
     return run(lookAgent, `${briefText}\n\n${seedPrompt(designSeed, fromPerson, brief.design.direction ?? '')}${avoid}\n\nDesign the look now with set_look, then call done.`, 'look')
+      .then(() => (spec.look ? recordPalette(a, spec.look as z.infer<typeof LookSchema>) : undefined))
       .then(() => lane('look', spec.look ? 'done' : 'failed', spec.look ? `${dir.summary.split(' · ')[0]} · set${lookDone ? '' : ' (stopped early)'}` : 'No look yet: the build will choose one'))
       .catch((e) => { log(`look agent: ${(e as Error).message}`); lane('look', 'failed', 'No look yet: the build will choose one'); });
   };
@@ -794,7 +822,7 @@ async function main() {
     });
     screens = agent;
     lane('screens', 'working', 'Planning every page and the way around them');
-    screensRun = run(agent, screensTask(brief, spec.roles, [...spec.entities.values()], [...spec.workflows.values()], designSeed.navigation, lookOnly(a, brief).backend?.groups), 'screens')
+    screensRun = run(agent, screensTask(brief, spec.roles, [...spec.entities.values()], [...spec.workflows.values()], designSeed.navigation, lookOnly(a, brief).backend?.groups, designSeed.account), 'screens')
       .then(() => { if (!spec.screens) lane('screens', 'failed', `No plan yet${screensDone ? '' : ' (stopped early)'}`); })
       .catch((e) => { log(`screens agent: ${(e as Error).message}`); });
     await preview;

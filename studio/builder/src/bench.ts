@@ -106,6 +106,8 @@ function fromLog(lines: string[]) {
   const refused: Record<string, number> = {};
   const checker: Record<string, number> = {};
   const autofix: Record<string, number> = {};
+  /** design notes (distinct.ts rules) and look rounds sent back, by rule */
+  const distinct: Record<string, number> = {};
   let route: string | null = null;
   for (const l of lines) {
     const r = /^route: (\w+)/.exec(l);
@@ -131,8 +133,10 @@ function fromLog(lines: string[]) {
     }
     m = /^autofix \S+: (.*)$/.exec(l);
     if (m) autofix[m[1].slice(0, 80)] = (autofix[m[1].slice(0, 80)] ?? 0) + 1;
+    m = /^distinct (?:look|\S+): (\w+):/.exec(l);
+    if (m) distinct[m[1]] = (distinct[m[1]] ?? 0) + 1;
   }
-  return { cache, refused, checker, autofix, route };
+  return { cache, refused, checker, autofix, distinct, route };
 }
 
 /** The ledger's rows for a job, by agent (the part of the label after "#N · ") and model. */
