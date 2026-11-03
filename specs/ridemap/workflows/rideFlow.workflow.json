@@ -1,0 +1,181 @@
+{
+  "kind": "stateMachine",
+  "name": "rideFlow",
+  "label": "Ride",
+  "subject": "Ride",
+  "initial": "REQUESTED",
+  "states": ["REQUESTED", "ACCEPTED", "ARRIVED", "IN_PROGRESS", "COMPLETED", "CANCELLED"],
+  "final": ["COMPLETED", "CANCELLED"],
+  "transitions": [
+    {
+      "action": "accept",
+      "label": "Accept ride",
+      "from": ["REQUESTED"],
+      "to": "ACCEPTED",
+      "roles": "DRIVER",
+      "effects": [
+        {"find": "DriverProfile", "where": {"user": "$actor.id"}, "as": "me", "require": true, "message": "No driver profile for this account."},
+        {"assert": {"$me.isOnline": true}, "message": "Go online to accept rides."},
+        {"find": "Ride", "where": {"driver": "$me.id", "state": ["ACCEPTED", "ARRIVED", "IN_PROGRESS"]}, "as": "busy"},
+        {"assert": {"$busy.id": {"isNull": true}}, "message": "You already have an active ride."},
+        {"set": {"driver": "$me.id", "acceptedAt": "$now"}},
+        {"notify": {
+          "to": "$row.passenger.user",
+          "title": "Your driver is on the way",
+          "body": "Ride from {pickupAddress} accepted.",
+          "link": "myRides"
+        }}
+      ],
+      "ui": {"successToast": "Ride accepted."}
+    },
+    {"action": "arrive", "label": "I've arrived", "from": ["ACCEPTED"], "to": "ARRIVED", "roles": "DRIVER", "effects": [
+      {"set": {"arrivedAt": "$now"}},
+      {"notify": {
+        "to": "$row.passenger.user",
+        "title": "Your driver has arrived",
+        "body": "Meet at {pickupAddress}.",
+        "link": "myRides"
+      }}
+    ]},
+    {"action": "start", "label": "Start trip", "from": ["ARRIVED"], "to": "IN_PROGRESS", "roles": "DRIVER", "effects": [{"set": {"startedAt": "$now"}}]},
+    {
+      "action": "complete",
+      "label": "Complete trip",
+      "from": ["IN_PROGRESS"],
+      "to": "COMPLETED",
+      "roles": "DRIVER",
+      "input": {"distanceM": {
+        "type": "int",
+        "required": true,
+        "min": 0,
+        "max": 5000000,
+        "label": "Actual distance (metres)"
+      }},
+      "effects": [
+        {"find": "FareSetting", "where": {"baseFee": {"gte": 0}}, "orderBy": "changedAt:desc", "as": "fs", "require": true, "message": "No fare setting configured."},
+        {"set": {
+          "distanceM": "$input.distanceM",
+          "completedAt": "$now",
+          "fare": {"max": [
+            "$fs.minimumFare",
+            {"add": ["$fs.baseFee", {"mulDiv": ["$input.distanceM", "$fs.perKmRate", 1000], "round": "halfUp"}]}
+          ]}
+        }},
+        {"notify": {
+          "to": "$row.passenger.user",
+          "title": "Trip completed",
+          "body": "Fare: {money:fare}",
+          "link": "myRides"
+        }}
+      ],
+      "ui": {"successToast": "Trip completed."}
+    },
+    {
+      "action": "cancelByPassenger",
+      "label": "Cancel ride",
+      "from": ["REQUESTED", "ACCEPTED", "ARRIVED"],
+      "to": "CANCELLED",
+      "roles": "PASSENGER|ADMIN",
+      "pre": {"requireNote": "Why are you cancelling?"},
+      "effects": [
+        {"set": {"cancelReason": "$note", "cancelledAt": "$now"}},
+        {"if": {"$actor.role": "PASSENGER"}, "then": [{"set": {"cancelledBy": "PASSENGER"}}], "else": [{"set": {"cancelledBy": "ADMIN"}}]},
+        {
+          "if": {"$actor.role": "PASSENGER", "$row.arrivedAt": {"isNull": false}},
+          "then": [
+            {"find": "FareSetting", "where": {"baseFee": {"gte": 0}}, "orderBy": "changedAt:desc", "as": "fs2", "require": true, "message": "No fare setting configured."},
+            {"set": {"cancellationFee": "$fs2.cancellationFee"}}
+          ],
+          "else": [{"set": {"cancellationFee": 0}}]
+        },
+        {"if": {"$row.driver": {"isNull": false}}, "then": [
+          {"notify": {
+            "to": "$row.driver.user",
+            "title": "Ride cancelled by passenger",
+            "body": "{pickupAddress}",
+            "link": "activeRide"
+          }}
+        ]}
+      ],
+      "ui": {"confirm": "Cancel this ride?", "danger": true}
+    },
+    {
+      "action": "cancelByDriver",
+      "label": "Cancel ride",
+      "from": ["ACCEPTED", "ARRIVED"],
+      "to": "CANCELLED",
+      "roles": "DRIVER|ADMIN",
+      "pre": {"requireNote": "Why are you cancelling?"},
+      "effects": [
+        {"set": {"cancelReason": "$note", "cancelledAt": "$now", "cancellationFee": 0}},
+        {"if": {"$actor.role": "DRIVER"}, "then": [{"set": {"cancelledBy": "DRIVER"}}], "else": [{"set": {"cancelledBy": "ADMIN"}}]},
+        {"notify": {
+          "to": "$row.passenger.user",
+          "title": "Your ride was cancelled",
+          "body": "{cancelReason}",
+          "link": "myRides"
+        }}
+      ],
+      "ui": {"confirm": "Cancel this ride?", "danger": true}
+    }
+  ],
+  "procedures": [
+    {
+      "name": "requestRide",
+      "label": "Request a ride",
+      "roles": "PASSENGER",
+      "input": {"pickupAddress": {"type": "string", "required": true, "label": "Pickup"}, "pickupLat": {"type": "int", "required": true}, "pickupLng": {"type": "int", "required": true}, "dropoffAddress": {"type": "string", "required": true, "label": "Drop-off"}, "dropoffLat": {"type": "int", "required": true}, "dropoffLng": {"type": "int", "required": true}, "estimatedDistanceM": {"type": "int", "min": 0, "label": "Estimated distance (metres)"}},
+      "steps": [
+        {"find": "PassengerProfile", "where": {"user": "$actor.id"}, "as": "me", "require": true, "message": "No passenger profile for this account."},
+        {"find": "FareSetting", "where": {"baseFee": {"gte": 0}}, "orderBy": "changedAt:desc", "as": "fs", "require": true, "message": "No fare setting configured."},
+        {
+          "create": "Ride",
+          "data": {
+            "passenger": "$me.id",
+            "pickupAddress": "$input.pickupAddress",
+            "pickupLat": "$input.pickupLat",
+            "pickupLng": "$input.pickupLng",
+            "dropoffAddress": "$input.dropoffAddress",
+            "dropoffLat": "$input.dropoffLat",
+            "dropoffLng": "$input.dropoffLng",
+            "estimatedDistanceM": "$input.estimatedDistanceM",
+            "estimatedFare": {"max": [
+              "$fs.minimumFare",
+              {"add": [
+                "$fs.baseFee",
+                {"mulDiv": [{"coalesce": ["$input.estimatedDistanceM", 0]}, "$fs.perKmRate", 1000], "round": "halfUp"}
+              ]}
+            ]},
+            "requestedAt": "$now"
+          },
+          "as": "r"
+        },
+        {"notify": {
+          "to": {"roles": ["DRIVER"]},
+          "title": "New ride request",
+          "body": "{$input.pickupAddress}",
+          "link": "requestBoard"
+        }}
+      ],
+      "returns": {"id": "$r.id", "message": "Ride requested."}
+    },
+    {
+      "name": "updateFare",
+      "label": "Update pricing",
+      "subject": "FareSetting",
+      "roles": "ADMIN",
+      "input": {"baseFee": {"type": "money", "required": true, "min": 0}, "perKmRate": {"type": "money", "required": true, "min": 0}, "minimumFare": {"type": "money", "required": true, "min": 0}, "cancellationFee": {"type": "money", "required": true, "min": 0}},
+      "steps": [
+        {"set": {
+          "baseFee": "$input.baseFee",
+          "perKmRate": "$input.perKmRate",
+          "minimumFare": "$input.minimumFare",
+          "cancellationFee": "$input.cancellationFee",
+          "changedAt": "$now",
+          "changedBy": "$actor.id"
+        }}
+      ],
+      "ui": {"successToast": "Pricing updated."}
+    }
+  ]
+}

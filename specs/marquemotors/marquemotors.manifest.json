@@ -1,0 +1,2039 @@
+{
+  "version": 2,
+  "app": {"name": "marquemotors", "title": "Marque Motors", "description": "Showroom website for a new and pre-owned luxury car dealership: browse stock, book test drives, reserve a car with a deposit", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5146, "apiPort": 5147}},
+  "backend": {
+    "roles": [
+      {"name": "SALES_EXECUTIVE", "label": "Sales executive", "staff": true, "description": "Handles test drives and reservations for buyers"},
+      {"name": "MANAGER", "label": "Showroom manager", "staff": true, "description": "Manages stock, pricing and oversees sales"},
+      {"name": "CUSTOMER", "label": "Customer", "staff": false, "description": "Browses stock, books test drives, reserves cars"}
+    ],
+    "entities": [
+      {
+        "model": "Showroom",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "address": "text", "phone": "string", "openingHours": "text?"},
+        "api": {"list": "SALES_EXECUTIVE|MANAGER|ADMIN|CUSTOMER", "detail": "SALES_EXECUTIVE|MANAGER|ADMIN|CUSTOMER", "create": "MANAGER|ADMIN", "update": "MANAGER|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["name", "address", "phone"], "form": ["name", "address", "phone", "openingHours"], "search": ["name", "address"], "public": ["name", "address", "phone", "openingHours"]},
+        "detail": {"include": {"vehicles": ["make", "model", "year", "price", "state"]}}
+      },
+      {
+        "model": "Customer",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "fullName": "string", "email": "string!unique", "phone": "string?"},
+        "api": {"list": "MANAGER|ADMIN", "detail": "SALES_EXECUTIVE|MANAGER|ADMIN|CUSTOMER", "create": "CUSTOMER|ADMIN", "update": "CUSTOMER|MANAGER|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["fullName", "email", "phone"], "form": ["user", "fullName", "email", "phone"], "search": ["fullName", "email"]}
+      },
+      {
+        "model": "Vehicle",
+        "label": ["year", "make", "model"],
+        "fields": {"stockNumber": "string!unique", "make": "string", "model": "string", "year": "int", "condition": {"values": ["NEW", "PRE_OWNED"]}, "price": "money", "mileage": "int?", "colour": "string?", "fuelType": {"values": ["PETROL", "DIESEL", "HYBRID", "ELECTRIC"], "optional": true}, "transmission": {"values": ["AUTOMATIC", "MANUAL"], "optional": true}, "vin": "string!unique", "description": "text?", "photo": "string?", "showroom": {"relation": "Showroom", "onDelete": "Restrict", "inverse": "vehicles"}, "soldAt": "datetime?", "withdrawnAt": "datetime?"},
+        "system": ["stockNumber", "soldAt", "withdrawnAt"],
+        "numbering": {"field": "stockNumber", "prefix": "MM-", "pad": 4, "start": 1001},
+        "api": {"list": "SALES_EXECUTIVE|MANAGER|ADMIN|CUSTOMER", "detail": "SALES_EXECUTIVE|MANAGER|ADMIN|CUSTOMER", "create": "MANAGER|ADMIN", "update": "MANAGER|ADMIN", "delete": "ADMIN"},
+        "ui": {
+          "list": ["photo", "make", "model", "year", "condition", "price", "state", "showroom"],
+          "form": ["make", "model", "year", "condition", "price", "mileage", "colour", "fuelType", "transmission", "vin", "description", "photo", "showroom"],
+          "search": ["make", "model", "colour"],
+          "public": ["make", "model", "year", "condition", "price", "mileage", "colour", "fuelType", "transmission", "description", "photo", "showroom", "state"],
+          "filters": {"make": {"field": "make", "op": "in"}, "minPrice": {"field": "price", "op": "gte"}, "maxPrice": {"field": "price", "op": "lte"}}
+        },
+        "publicWhere": {"state": ["AVAILABLE", "RESERVED"]},
+        "detail": {"include": {"images": ["image", "caption", "sortOrder"]}}
+      },
+      {
+        "model": "Enquiry",
+        "label": ["name", "email"],
+        "fields": {"name": "string", "email": "string", "phone": "string?", "message": "text", "vehicle": {
+          "relation": "Vehicle",
+          "onDelete": "SetNull",
+          "optional": true,
+          "inverse": "enquiries"
+        }},
+        "api": {"list": "SALES_EXECUTIVE|MANAGER|ADMIN", "detail": "SALES_EXECUTIVE|MANAGER|ADMIN", "create": "CUSTOMER|SALES_EXECUTIVE|MANAGER|ADMIN", "update": "MANAGER|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["name", "email", "phone", "vehicle", "message", "createdAt"], "form": ["name", "email", "phone", "message", "vehicle"], "search": ["name", "email", "message"]}
+      },
+      {
+        "model": "Reservation",
+        "label": ["customerName"],
+        "fields": {
+          "reference": "string!unique",
+          "customer": {"relation": "Customer", "onDelete": "SetNull", "optional": true, "inverse": "reservations"},
+          "vehicle": {"relation": "Vehicle", "onDelete": "Restrict", "inverse": "reservations"},
+          "customerName": "string",
+          "email": "string",
+          "phone": "string",
+          "depositAmount": "money",
+          "paidAt": "datetime?",
+          "holdUntil": "date?",
+          "cancelReason": "text?",
+          "cancelledAt": "datetime?",
+          "refundDue": "boolean=false",
+          "refundedAt": "datetime?",
+          "convertedAt": "datetime?",
+          "expiredAt": "datetime?"
+        },
+        "system": ["reference", "paidAt", "holdUntil", "cancelReason", "cancelledAt", "refundDue", "refundedAt", "convertedAt", "expiredAt"],
+        "numbering": {"field": "reference", "prefix": "RSV-", "pad": 4, "start": 1001},
+        "api": {"list": "SALES_EXECUTIVE|MANAGER|ADMIN|CUSTOMER", "detail": "SALES_EXECUTIVE|MANAGER|ADMIN|CUSTOMER", "create": "CUSTOMER|SALES_EXECUTIVE|MANAGER|ADMIN", "update": "SALES_EXECUTIVE|MANAGER|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["reference", "vehicle", "customerName", "depositAmount", "holdUntil", "state"], "form": ["vehicle", "customerName", "email", "phone", "depositAmount"], "search": ["reference", "customerName", "email"], "filters": {}}
+      },
+      {
+        "model": "VehicleImage",
+        "label": ["caption"],
+        "fields": {"vehicle": {"relation": "Vehicle", "onDelete": "Cascade", "inverse": "images"}, "image": "string", "caption": "string?", "sortOrder": "int=0"},
+        "api": {"list": "SALES_EXECUTIVE|MANAGER|ADMIN|CUSTOMER", "detail": "SALES_EXECUTIVE|MANAGER|ADMIN|CUSTOMER", "create": "MANAGER|ADMIN", "update": "MANAGER|ADMIN", "delete": "MANAGER|ADMIN"},
+        "ui": {"list": ["image", "caption", "sortOrder"], "form": ["vehicle", "image", "caption", "sortOrder"], "public": ["vehicle", "image", "caption", "sortOrder"]}
+      },
+      {
+        "model": "TestDrive",
+        "label": ["customerName", "scheduledAt"],
+        "fields": {
+          "customer": {"relation": "Customer", "onDelete": "SetNull", "optional": true, "inverse": "testDrives"},
+          "vehicle": {"relation": "Vehicle", "onDelete": "Restrict", "inverse": "testDrives"},
+          "customerName": "string",
+          "email": "string",
+          "phone": "string",
+          "scheduledAt": "datetime",
+          "notes": "text?",
+          "confirmedAt": "datetime?",
+          "completedAt": "datetime?",
+          "cancelledAt": "datetime?"
+        },
+        "system": ["confirmedAt", "completedAt", "cancelledAt"],
+        "api": {"list": "SALES_EXECUTIVE|MANAGER|ADMIN|CUSTOMER", "detail": "SALES_EXECUTIVE|MANAGER|ADMIN|CUSTOMER", "create": "CUSTOMER|SALES_EXECUTIVE|MANAGER|ADMIN", "update": "SALES_EXECUTIVE|MANAGER|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["scheduledAt", "vehicle", "customerName", "phone", "state"], "form": ["vehicle", "customerName", "email", "phone", "scheduledAt", "notes"], "search": ["customerName", "email"], "dateField": "scheduledAt"}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "graphite", "font": "albert-sans", "mode": "dark", "radius": "xl"},
+    "brand": {"name": "Marque Motors", "tagline": "New and pre-owned luxury cars, ready to drive", "logoIcon": "CarFront"},
+    "design": {
+      "colors": {"background": "#F6F6F4", "foreground": "#0B0B0C", "primary": "#0B0B0C", "primaryForeground": "#FFFFFF", "card": "#FFFFFF", "muted": "#ECECE9", "mutedForeground": "#585A5D", "accent": "#00806A", "border": "#DADAD6", "dark": {
+        "background": "#070808",
+        "foreground": "#F4F5F3",
+        "primary": "#3DF5C8",
+        "primaryForeground": "#03120E",
+        "card": "#111313",
+        "muted": "#1A1D1D",
+        "mutedForeground": "#A0A5A3",
+        "accent": "#3DF5C8",
+        "border": "#272B2A"
+      }},
+      "typography": {"heading": "quicksand", "body": "albert-sans", "headingWeight": 600, "headingCase": "normal", "headingTracking": "tight", "labels": "upper", "scale": "large"},
+      "shape": {"corners": "rounded", "buttons": "pill", "shadows": "soft"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "topbar", "sidebar": "dark"},
+      "account": {"nav": "tabs"},
+      "styles": {"eyebrow": "text-[11px] font-semibold uppercase tracking-[0.24em] text-accent", "heroBleed": "mm-photo relative isolate min-h-[88vh] w-full overflow-hidden bg-cover bg-center flex items-end text-white", "heroScrim": "absolute inset-0 -z-10 bg-gradient-to-t from-black/85 via-black/35 to-black/10", "heroInner": "mx-auto w-full max-w-7xl px-5 sm:px-8 lg:px-12 pb-16 sm:pb-24 grid gap-5", "heroTitle": "font-heading text-5xl sm:text-7xl font-semibold tracking-tight leading-[0.95] max-w-3xl", "heroLead": "text-lg text-white/80 max-w-xl", "glass": "rounded-3xl border border-white/15 bg-black/40 backdrop-blur-xl text-white p-6", "panel": "rounded-3xl border border-border bg-card p-6 sm:p-8", "section": "py-16 sm:py-24", "sectionHead": "grid gap-2 mb-10", "grid3": "grid gap-6 sm:grid-cols-2 lg:grid-cols-3", "grid4": "grid gap-4 sm:grid-cols-2 lg:grid-cols-4", "kpi": "@panel grid gap-1 p-5 sm:p-6", "kpiLabel": "text-[11px] uppercase tracking-[0.18em] text-muted-foreground", "kpiValue": "font-heading text-4xl font-semibold tracking-tight", "kpiSignal": "text-sm font-medium text-accent", "badge": "ds-shape inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1 text-[11px] uppercase tracking-[0.14em]", "badgeSignal": "@badge border-accent/50 text-accent bg-accent/10", "price": "font-heading text-2xl font-semibold tracking-tight", "specRow": "flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted-foreground", "pillCta": "ds-shape inline-flex items-center gap-2 rounded-full bg-accent text-black px-6 py-3 text-xs font-semibold uppercase tracking-[0.18em] hover:brightness-110", "clash": "rounded-2xl border border-accent bg-accent/10 ring-1 ring-accent/40", "authBackdrop": "mm-auth min-h-screen grid place-items-center px-4 py-16", "authCard": "w-full max-w-md rounded-3xl border border-white/10 bg-card/95 backdrop-blur-xl p-8 shadow-2xl", "siteTab": "ds-shape shrink-0 rounded-full px-4 py-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground transition-colors hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-black"},
+      "elements": {
+        "pageHeader": {"variant": "split", "parts": {
+          "eyebrow": "text-accent tracking-[0.24em]",
+          "title": "text-4xl sm:text-5xl",
+          "lead": "text-muted-foreground max-w-2xl"
+        }},
+        "siteHeader": {"variant": "transparent", "parts": {
+          "wordmark": "tracking-[0.28em] uppercase text-sm",
+          "link": "text-xs tracking-[0.2em] hover:text-accent",
+          "tab": "ds-shape rounded-full px-4 py-1.5 data-[state=selected]:bg-foreground data-[state=selected]:text-background"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "text-[11px] uppercase tracking-[0.16em] text-muted-foreground",
+          "control": "rounded-2xl bg-card border-border focus-visible:ring-accent"
+        }},
+        "card": {"variant": "stacked", "parts": {
+          "root": "rounded-3xl border border-border bg-card overflow-hidden transition hover:border-accent/60",
+          "media": "aspect-[16/10] rounded-none",
+          "badge": "ds-shape rounded-full bg-background/80 backdrop-blur text-foreground text-[11px] tracking-[0.16em]",
+          "title": "font-semibold text-lg",
+          "price": "text-xl font-semibold"
+        }},
+        "facts": {"variant": "tiles", "parts": {
+          "item": "rounded-2xl border border-border bg-card p-4",
+          "label": "text-[11px] uppercase tracking-[0.16em] text-muted-foreground",
+          "value": "font-semibold text-lg"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "ds-shape rounded-full text-[11px] tracking-[0.12em]"}},
+        "emptyState": {"variant": "dashed", "parts": {
+          "root": "rounded-3xl border-border py-14",
+          "icon": "text-accent",
+          "title": "font-semibold"
+        }},
+        "dataTable": {"variant": "lined", "parts": {
+          "root": "rounded-3xl border border-border bg-card overflow-hidden",
+          "head": "bg-muted text-[11px] uppercase tracking-[0.16em] text-muted-foreground",
+          "row": "hover:bg-muted/60",
+          "cell": "py-3.5"
+        }},
+        "tabs": {"variant": "pills", "parts": {
+          "list": "ds-shape rounded-full bg-muted p-1",
+          "tab": "ds-shape rounded-full px-4 data-[state=selected]:bg-foreground data-[state=selected]:text-background"
+        }},
+        "calendar": {"parts": {"day": "rounded-xl"}}
+      },
+      "page": {"wide": "mx-auto w-full max-w-7xl px-5 sm:px-8 lg:px-12 py-12", "narrow": "mx-auto w-full max-w-3xl px-5 sm:px-8 py-12"},
+      "customCss": [".mm-photo{background-color:#0b0b0c}", ".mm-auth{background:radial-gradient(ellipse 80% 60% at 20% 10%,rgba(61,245,200,.22),transparent 60%),radial-gradient(ellipse 70% 50% at 90% 90%,rgba(255,255,255,.08),transparent 60%),repeating-linear-gradient(115deg,rgba(255,255,255,.03) 0 2px,transparent 2px 22px),#060707}"]
+    },
+    "auth": {
+      "signInPage": "login",
+      "registerPage": "register",
+      "landing": {"CUSTOMER": "stock", "SALES_EXECUTIVE": "sales-dashboard", "MANAGER": "manager-dashboard", "ADMIN": "manager-dashboard", "*": "home"},
+      "demoAccounts": [
+        {"label": "Malik García · Admin", "email": "malikgarcia@marquemotors.dev", "password": "demo1234"},
+        {"label": "Sam Okafor · Sales executive", "email": "samokafor@marquemotors.dev", "password": "demo1234"},
+        {"label": "Helena Brandt · Showroom manager", "email": "helenabrandt@marquemotors.dev", "password": "demo1234"},
+        {"label": "Daniel Mercer · Customer", "email": "danielmercer@marquemotors.dev", "password": "demo1234"}
+      ]
+    },
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "class": "flex min-h-svh flex-col",
+        "main": "flex-1",
+        "header": [
+          {
+            "el": "siteHeader",
+            "account": "menu",
+            "theme": "bar",
+            "bell": true,
+            "actions": [{"label": "Book a test drive", "to": "stock", "variant": "primary", "icon": "CalendarCheck"}],
+            "drawerLinks": [
+              {"label": "Our cars", "to": "stock", "icon": "Car"},
+              {"label": "Showrooms", "to": "showrooms-public", "icon": "Building2"},
+              {"label": "How buying works", "to": "how-it-works", "icon": "KeyRound"},
+              {"label": "Contact", "to": "contact", "icon": "Phone"},
+              {"label": "My overview", "to": "overview", "icon": "LayoutDashboard", "when": "signedIn"}
+            ],
+            "bottom": [
+              {"el": "nav", "label": "Sections", "class": "mx-auto flex w-full max-w-7xl gap-1 overflow-x-auto px-5 pb-3 sm:px-8 lg:px-12", "children": [
+                {"el": "a", "to": "home", "exact": true, "class": "@siteTab", "text": "Home"},
+                {"el": "a", "to": "stock", "class": "@siteTab", "text": "Our cars"},
+                {"el": "a", "to": "showrooms-public", "class": "@siteTab", "text": "Showrooms"},
+                {"el": "a", "to": "how-it-works", "class": "@siteTab", "text": "How buying works"},
+                {"el": "a", "to": "contact", "class": "@siteTab", "text": "Contact"},
+                {"el": "a", "to": "overview", "when": "signedIn", "class": "@siteTab", "text": "My overview"}
+              ]}
+            ]
+          }
+        ],
+        "footer": [
+          {
+            "el": "siteFooter",
+            "about": "New and pre-owned luxury cars across two showrooms. Test drives on your schedule, and a fully refundable deposit holds your car for 14 days.",
+            "columns": [
+              {"title": "Buy", "lines": [
+                {"label": "Our cars", "to": "stock"},
+                {"label": "How buying works", "to": "how-it-works"},
+                {"label": "Book a test drive", "to": "stock"}
+              ]},
+              {"title": "Visit", "lines": [
+                {"label": "Our showrooms", "to": "showrooms-public"},
+                {"label": "Contact us", "to": "contact"}
+              ]},
+              {"title": "Your account", "lines": [
+                {"label": "Sign in", "to": "login", "when": "signedOut"},
+                {"label": "Create account", "to": "register", "when": "signedOut"},
+                {"label": "My overview", "to": "overview", "when": "signedIn"},
+                {"label": "My test drives", "to": "my-test-drives", "roles": "CUSTOMER"},
+                {"label": "My reservations", "to": "my-reservations", "roles": "CUSTOMER"},
+                {"label": "Sales desk", "to": "sales-dashboard", "roles": "SALES_EXECUTIVE|MANAGER|ADMIN"}
+              ]}
+            ],
+            "note": "Deposits are fully refundable until the sale completes.",
+            "theme": true
+          }
+        ]
+      }},
+      "account": {"layout": "account", "access": "CUSTOMER", "basePath": "/account", "home": "my-test-drives", "menu": "account", "chrome": {
+        "class": "flex min-h-svh flex-col",
+        "main": "flex-1",
+        "header": [
+          {
+            "el": "siteHeader",
+            "links": [
+              {"label": "Our cars", "to": "stock"},
+              {"label": "Showrooms", "to": "showrooms-public"},
+              {"label": "How it works", "to": "how-it-works"},
+              {"label": "Contact", "to": "contact"}
+            ],
+            "tabs": "account",
+            "account": "menu",
+            "theme": "bar",
+            "bell": true,
+            "variant": "bar"
+          }
+        ],
+        "footer": [{"el": "siteFooter", "variant": "minimal"}]
+      }},
+      "sales": {"layout": "console", "access": "SALES_EXECUTIVE|MANAGER|ADMIN", "basePath": "/sales", "home": "sales-dashboard", "menu": "sales", "chrome": {
+        "class": "flex min-h-svh flex-col",
+        "main": "flex-1",
+        "header": [
+          {
+            "el": "siteHeader",
+            "variant": "bar",
+            "label": "Sales desk",
+            "links": [{"label": "Our cars", "to": "stock"}],
+            "actions": [
+              {"label": "Showroom overview", "to": "manager-dashboard", "roles": "MANAGER|ADMIN", "variant": "outline"}
+            ],
+            "tabs": "sales",
+            "account": "menu",
+            "theme": "bar",
+            "bell": true
+          }
+        ],
+        "footer": [{"el": "siteFooter", "variant": "minimal", "note": "Marque Motors · Sales desk"}]
+      }},
+      "manager": {"layout": "console", "access": "MANAGER|ADMIN", "basePath": "/manager", "home": "manager-dashboard", "menu": "manager", "chrome": {
+        "class": "flex min-h-svh flex-col",
+        "main": "flex-1",
+        "header": [
+          {"el": "siteHeader", "label": "Showroom office", "links": [{"label": "Sales desk", "to": "sales-dashboard", "icon": "Headset"}], "actions": [{"label": "View the site", "to": "home", "variant": "outline"}], "tabs": "manager", "account": "menu", "theme": "bar", "bell": true, "variant": "bar"}
+        ],
+        "footer": [{"el": "siteFooter", "variant": "minimal", "note": "Marque Motors · showroom office"}]
+      }}
+    },
+    "navbar": {
+      "links": [
+        {"label": "Our cars", "page": "stock"},
+        {"label": "Showrooms", "page": "showrooms-public"},
+        {"label": "How it works", "page": "how-it-works"},
+        {"label": "Contact", "page": "contact"}
+      ],
+      "notifications": {"roles": "CUSTOMER", "page": "account-inbox"},
+      "account": {
+        "signedOut": [
+          {"label": "Sign in", "page": "login", "icon": "LogIn"},
+          {"label": "Create account", "page": "register", "icon": "UserPlus"}
+        ],
+        "byRole": {
+          "CUSTOMER": [
+            {"label": "Overview", "page": "overview", "icon": "LayoutDashboard"},
+            {"label": "My test drives", "page": "my-test-drives", "icon": "Car"},
+            {"label": "My reservations", "page": "my-reservations", "icon": "KeyRound"},
+            {"label": "Profile", "page": "profile", "icon": "UserRound"}
+          ],
+          "SALES_EXECUTIVE": [
+            {"label": "Sales desk", "page": "sales-dashboard", "icon": "LayoutDashboard"},
+            {"label": "Test drives", "page": "test-drive-calendar", "icon": "CalendarDays"},
+            {"label": "Reservations", "page": "reservation-board", "icon": "KeyRound"}
+          ],
+          "MANAGER": [
+            {"label": "Showroom overview", "page": "manager-dashboard", "icon": "LayoutDashboard"},
+            {"label": "Stock", "page": "stock-management", "icon": "Car"},
+            {"label": "Reports", "page": "reports", "icon": "ChartColumn"}
+          ],
+          "ADMIN": [
+            {"label": "Showroom overview", "page": "manager-dashboard", "icon": "LayoutDashboard"},
+            {"label": "Sales desk", "page": "sales-dashboard", "icon": "Headset"},
+            {"label": "Stock", "page": "stock-management", "icon": "Car"}
+          ]
+        }
+      }
+    },
+    "footer": {"note": "© Marque Motors", "about": "New and pre-owned luxury cars, two showrooms, one standard of service.", "columns": [
+      {"title": "Buy", "links": [
+        {"label": "Our cars", "page": "stock"},
+        {"label": "How it works", "page": "how-it-works"}
+      ]},
+      {"title": "Visit", "links": [
+        {"label": "Showrooms", "page": "showrooms-public"},
+        {"label": "Contact", "page": "contact"}
+      ]}
+    ]},
+    "menus": {
+      "account": [
+        {"label": "My account", "items": [
+          {"label": "Overview", "page": "overview", "icon": "LayoutDashboard"},
+          {"label": "Test drives", "page": "my-test-drives", "icon": "Car"},
+          {"label": "Reservations", "page": "my-reservations", "icon": "KeyRound"},
+          {"label": "Notifications", "page": "account-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "Profile", "page": "profile", "icon": "UserRound"}
+        ]}
+      ],
+      "sales": [
+        {"label": "Sales", "items": [
+          {"label": "Sales desk", "page": "sales-dashboard", "icon": "LayoutDashboard"},
+          {"label": "Enquiries", "page": "enquiries", "icon": "MessageSquare"},
+          {"label": "Test drives", "page": "test-drive-calendar", "icon": "CalendarDays", "badge": {"entity": "TestDrive", "states": ["REQUESTED"]}},
+          {"label": "Reservations", "page": "reservation-board", "icon": "KeyRound", "badge": {"entity": "Reservation", "states": ["PENDING_DEPOSIT"]}},
+          {"label": "Stock lookup", "page": "sales-stock", "icon": "Car"},
+          {"label": "Notifications", "page": "sales-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "manager": [
+        {"label": "Overview", "items": [
+          {"label": "Showroom overview", "page": "manager-dashboard", "icon": "LayoutDashboard"},
+          {"label": "Reports", "page": "reports", "icon": "ChartColumn"}
+        ]},
+        {"label": "Stock", "items": [
+          {"label": "Stock", "page": "stock-management", "icon": "Car"},
+          {"label": "Showrooms", "page": "showrooms", "icon": "Building2"}
+        ]},
+        {"label": "Sales", "items": [
+          {"label": "Enquiries", "page": "enquiries", "icon": "MessageSquare"},
+          {"label": "Test drives", "page": "test-drive-calendar", "icon": "CalendarDays", "badge": {"entity": "TestDrive", "states": ["REQUESTED"]}},
+          {"label": "Reservations", "page": "reservation-board", "icon": "KeyRound"},
+          {"label": "Refunds", "page": "refunds", "icon": "Undo2"},
+          {"label": "Customers", "page": "customers", "icon": "Users"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Showroom": {"name": "Showroom", "plural": "Showrooms", "icon": "Building2"}, "Customer": {"name": "Customer", "plural": "Customers", "icon": "UserRound"}, "Vehicle": {"name": "Car", "plural": "Cars", "icon": "Car"}, "Enquiry": {"name": "Enquiry", "plural": "Enquiries", "icon": "MessageSquare"}, "Reservation": {"name": "Reservation", "plural": "Reservations", "icon": "KeyRound"}, "VehicleImage": {"name": "Photo", "plural": "Photos", "icon": "Image"}, "TestDrive": {"name": "Test drive", "plural": "Test drives", "icon": "CalendarCheck"}},
+      "states": {
+        "vehicleFlow": {"AVAILABLE": {"text": "Available", "tone": "success", "icon": "CircleCheck"}, "RESERVED": {"text": "Reserved", "tone": "warning", "icon": "KeyRound"}, "SOLD": {"text": "Sold", "tone": "muted", "icon": "BadgeCheck"}, "WITHDRAWN": {"text": "Withdrawn", "tone": "muted", "icon": "Ban"}},
+        "testDriveFlow": {"REQUESTED": {"text": "Requested", "tone": "warning", "customerText": "Waiting for confirmation", "icon": "Hourglass"}, "CONFIRMED": {"text": "Confirmed", "tone": "success", "icon": "CalendarCheck"}, "COMPLETED": {"text": "Completed", "tone": "muted", "icon": "CheckCheck"}, "NO_SHOW": {"text": "No-show", "tone": "danger", "icon": "UserX"}, "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "CircleSlash"
+        }},
+        "reservationFlow": {"PENDING_DEPOSIT": {"text": "Pending deposit", "tone": "warning", "icon": "Hourglass"}, "HELD": {"text": "Held", "tone": "info", "icon": "Lock"}, "CONVERTED": {"text": "Sold", "tone": "success", "icon": "BadgeCheck"}, "EXPIRED": {"text": "Expired", "tone": "muted", "icon": "TimerOff"}, "CANCELLED": {"text": "Cancelled", "tone": "danger", "icon": "CircleSlash"}}
+      },
+      "enums": {
+        "Vehicle.condition": {"NEW": {"text": "New"}, "PRE_OWNED": {"text": "Pre-owned"}},
+        "Vehicle.fuelType": {"PETROL": {"text": "Petrol"}, "DIESEL": {"text": "Diesel"}, "HYBRID": {"text": "Hybrid"}, "ELECTRIC": {"text": "Electric"}},
+        "Vehicle.transmission": {"AUTOMATIC": {"text": "Automatic"}, "MANUAL": {"text": "Manual"}}
+      },
+      "fields": {"Vehicle.vin": "VIN", "Reservation.depositAmount": "Deposit", "TestDrive.scheduledAt": "Date and time"},
+      "formats": {"Vehicle.photo": {"image": {"size": "md", "shape": "square"}}, "VehicleImage.image": {"image": {"size": "sm", "shape": "square"}}}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Marque Motors", "view": [
+        {"el": "section", "class": "@heroBleed", "children": [
+          {"el": "img", "src": "unsplash:1503376780353-7e6692767b70", "alt": "A silver sports car on an open road at dusk", "eager": true, "width": 1920, "class": "absolute inset-0 -z-20 h-full w-full object-cover"},
+          {"el": "div", "class": "@heroScrim"},
+          {"el": "div", "class": "@heroInner", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "New and pre-owned luxury cars"},
+            {"el": "h1", "class": "@heroTitle", "text": "The car you've been thinking about, ready to drive."},
+            {"el": "p", "class": "@heroLead", "text": "Hand-picked stock across two showrooms. Book a test drive online, and hold the one you love with a fully refundable deposit."},
+            {"el": "div", "class": "flex flex-wrap gap-3 pt-2", "children": [
+              {"el": "a", "to": "stock", "class": "@pillCta", "children": [{"el": "icon", "icon": "Car"}, "Browse our cars"]},
+              {"el": "a", "to": "how-it-works", "class": "@badge border-white/40 px-6 py-3 text-white hover:bg-white/10", "text": "How buying works"}
+            ]},
+            {"el": "div", "class": "@glass mt-6 grid max-w-2xl grid-cols-3 gap-4 p-5", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "@kpiLabel text-white/60", "text": "Cars in stock"},
+                {"el": "stat", "class": "@kpiValue", "source": {"entity": "Vehicle", "public": true}}
+              ]},
+              {"el": "div", "children": [
+                {"el": "p", "class": "@kpiLabel text-white/60", "text": "Hold period"},
+                {"el": "p", "class": "@kpiValue", "text": "14 days"}
+              ]},
+              {"el": "div", "children": [
+                {"el": "p", "class": "@kpiLabel text-white/60", "text": "Deposit"},
+                {"el": "p", "class": "@kpiValue", "text": "Refundable"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@section mx-auto w-full max-w-7xl px-5 sm:px-8 lg:px-12", "children": [
+          {"el": "rail", "title": "Just arrived: new cars", "action": {"label": "See all new cars", "to": {"page": "stock", "query": {"condition": "NEW"}}}, "dots": true, "children": [
+            {
+              "el": "each",
+              "source": {"entity": "Vehicle", "public": true, "filter": {"where": {"condition": "NEW"}}, "sort": "createdAt:desc", "limit": 10},
+              "as": "x",
+              "children": [
+                {"el": "div", "class": "w-80 shrink-0", "children": [{"el": "use", "view": "siteCarCard", "with": {"v": "$x"}}]}
+              ]
+            }
+          ]},
+          {"el": "div", "class": "h-16"},
+          {"el": "rail", "title": "Pre-owned, inspected and ready", "action": {"label": "See all pre-owned", "to": {"page": "stock", "query": {"condition": "PRE_OWNED"}}}, "children": [
+            {
+              "el": "each",
+              "source": {"entity": "Vehicle", "public": true, "filter": {"where": {"condition": "PRE_OWNED"}}, "sort": "price:desc", "limit": 10},
+              "as": "x",
+              "children": [
+                {"el": "div", "class": "w-80 shrink-0", "children": [{"el": "use", "view": "siteCarCard", "with": {"v": "$x"}}]}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "@section bg-muted/40", "children": [
+          {"el": "div", "class": "mx-auto w-full max-w-7xl px-5 sm:px-8 lg:px-12", "children": [
+            {"el": "div", "class": "@sectionHead", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Three steps to the keys"},
+              {"el": "h2", "class": "font-heading text-4xl font-semibold tracking-tight", "text": "Browse, drive, reserve"}
+            ]},
+            {"el": "div", "class": "@grid3", "children": [
+              {"el": "a", "to": "stock", "class": "@panel grid gap-3 transition-colors hover:border-accent", "children": [
+                {"el": "icon", "icon": "Search", "class": "size-6 text-accent"},
+                {"el": "strong", "class": "font-heading text-xl", "text": "Browse the stock"},
+                {"el": "span", "class": "text-muted-foreground", "text": "Filter by make, price, fuel and condition. Every car shows its showroom and full specification."}
+              ]},
+              {"el": "a", "to": "how-it-works", "class": "@panel grid gap-3 transition-colors hover:border-accent", "children": [
+                {"el": "icon", "icon": "CalendarCheck", "class": "size-6 text-accent"},
+                {"el": "strong", "class": "font-heading text-xl", "text": "Book a test drive"},
+                {"el": "span", "class": "text-muted-foreground", "text": "Pick a day and time from the car's page. A sales executive confirms it, usually the same day."}
+              ]},
+              {"el": "a", "to": "how-it-works", "class": "@panel grid gap-3 transition-colors hover:border-accent", "children": [
+                {"el": "icon", "icon": "KeyRound", "class": "size-6 text-accent"},
+                {"el": "strong", "class": "font-heading text-xl", "text": "Reserve with a deposit"},
+                {"el": "span", "class": "text-muted-foreground", "text": "We hold the car for 14 days from payment. Change your mind and the deposit comes back in full."}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@section mx-auto w-full max-w-7xl px-5 sm:px-8 lg:px-12", "children": [
+          {"el": "div", "class": "@sectionHead", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Come and see them"},
+            {"el": "h2", "class": "font-heading text-4xl font-semibold tracking-tight", "text": "Our showrooms"}
+          ]},
+          {"el": "each", "class": "grid gap-6 md:grid-cols-2", "source": {"entity": "Showroom", "public": true, "sort": "name:asc", "limit": 2}, "as": "s", "children": [
+            {"el": "a", "to": {"page": "showroom-public", "params": {"id": "$s.id"}}, "class": "@panel grid gap-3 transition-colors hover:border-accent", "children": [
+              {"el": "icon", "icon": "Building2", "class": "size-6 text-accent"},
+              {"el": "strong", "class": "font-heading text-2xl", "text": "{$s.name}"},
+              {"el": "span", "class": "text-muted-foreground", "text": "{$s.address}"},
+              {"el": "span", "class": "@specRow", "text": "{$s.phone}"},
+              {"el": "span", "class": "@kpiSignal", "text": "See the cars on this floor →"}
+            ]}
+          ]},
+          {"el": "div", "class": "mt-6", "children": [
+            {"el": "a", "to": "showrooms-public", "class": "@badge", "text": "All showrooms and opening hours"}
+          ]}
+        ]},
+        {"el": "section", "class": "@heroBleed min-h-[60vh]", "children": [
+          {"el": "img", "src": "unsplash:1492144534655-ae79c964c9d7", "alt": "A white coupé parked in soft evening light", "width": 1920, "class": "absolute inset-0 -z-20 h-full w-full object-cover"},
+          {"el": "div", "class": "@heroScrim"},
+          {"el": "div", "class": "@heroInner", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Fully refundable"},
+            {"el": "h2", "class": "@heroTitle text-4xl sm:text-6xl", "text": "Found the one? Hold it for 14 days."},
+            {"el": "p", "class": "@heroLead", "text": "Reserve online with a deposit while you arrange finance or a part-exchange. Nobody else can buy it in the meantime."},
+            {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+              {"el": "a", "to": "stock", "class": "@pillCta", "text": "Choose a car"},
+              {"el": "a", "to": "register", "when": "signedOut", "class": "@badge border-white/40 px-6 py-3 text-white hover:bg-white/10", "text": "Create an account"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {
+        "id": "stock",
+        "surface": "site",
+        "path": "/cars",
+        "title": "Our cars",
+        "layout": "wide",
+        "query": {"q": "string", "make": "string", "condition": {"of": "Vehicle.condition", "multiple": true}, "fuelType": {"of": "Vehicle.fuelType", "multiple": true}, "minPrice": "money", "maxPrice": "money"},
+        "view": [
+          {"el": "pageHeader", "eyebrow": "New and pre-owned", "title": "Our *cars*", "lead": "Every car in stock across both showrooms. Book a test drive or reserve one with a refundable deposit.", "actions": [
+            {"label": "How buying works", "to": "how-it-works", "icon": "KeyRound", "variant": "outline"}
+          ]},
+          {"el": "div", "class": "@panel mb-8 grid gap-4 p-4 sm:p-5", "children": [
+            {"el": "form", "action": {"query": "stock"}, "initial": {"q": "$query.q", "make": "$query.make"}, "class": "grid gap-3 sm:grid-cols-[1fr_1fr_auto]", "children": [
+              {"el": "input", "name": "q", "placeholder": "Search make, model or colour", "label": "Search"},
+              {"el": "combobox", "name": "make", "source": {"entity": "Vehicle", "public": true, "limit": 100}, "field": "make", "icon": "Car", "placeholder": "Any make"},
+              {"el": "button", "action": "submit", "class": "@pillCta justify-center", "text": "Search"}
+            ]},
+            {"el": "div", "class": "flex flex-wrap items-center gap-3", "children": [
+              {"el": "filters", "page": "stock", "variant": "sheet", "count": {"entity": "Vehicle", "public": true}, "sections": [
+                {"kind": "range", "title": "Price", "min": "minPrice", "max": "maxPrice", "bounds": [0, 50000000], "step": 500000, "histogram": {"entity": "Vehicle", "public": true, "limit": 100}, "field": "price"},
+                {"kind": "choice", "title": "New or pre-owned", "param": "condition"},
+                {"kind": "choice", "title": "Fuel type", "param": "fuelType"}
+              ]},
+              {"el": "a", "to": {"page": "stock", "query": {"condition": "NEW"}}, "class": "@badge", "text": "New"},
+              {"el": "a", "to": {"page": "stock", "query": {"condition": "PRE_OWNED"}}, "class": "@badge", "text": "Pre-owned"},
+              {"el": "a", "to": {"page": "stock", "query": {"fuelType": "ELECTRIC"}}, "class": "@badge", "text": "Electric"},
+              {"el": "a", "to": {"page": "stock", "query": {"fuelType": "HYBRID"}}, "class": "@badge", "text": "Hybrid"},
+              {"el": "a", "to": "stock", "exact": true, "class": "text-xs text-muted-foreground underline-offset-4 hover:underline", "text": "Clear all"}
+            ]},
+            {"el": "div", "class": "flex flex-wrap items-center gap-2 text-sm text-muted-foreground", "children": [
+              {"el": "span", "text": "By showroom:"},
+              {"el": "each", "tag": "div", "class": "flex flex-wrap gap-2", "source": {"entity": "Showroom", "public": true, "sort": "name:asc", "limit": 10}, "as": "s", "children": [
+                {"el": "a", "to": {"page": "showroom-public", "params": {"id": "$s.id"}}, "class": "@badge hover:border-accent", "text": "{$s.name}"}
+              ]}
+            ]}
+          ]},
+          {
+            "el": "each",
+            "class": "@grid3",
+            "source": {"entity": "Vehicle", "public": true, "sort": "price:desc", "limit": 24, "query": {
+              "q": "$query.q",
+              "make": "$query.make",
+              "condition": "$query.condition",
+              "fuelType": "$query.fuelType",
+              "minPrice": "$query.minPrice",
+              "maxPrice": "$query.maxPrice"
+            }},
+            "as": "x",
+            "empty": [
+              {"el": "emptyState", "icon": "SearchX", "title": "No cars match those filters", "text": "Try a wider price range or another make, or ask us to look out for the car you want.", "action": {"label": "Tell us what you're after", "to": "contact"}}
+            ],
+            "children": [{"el": "use", "view": "siteCarCard", "with": {"v": "$x"}}]
+          },
+          {
+            "el": "pagination",
+            "class": "mt-10",
+            "source": {"entity": "Vehicle", "public": true, "query": {
+              "q": "$query.q",
+              "make": "$query.make",
+              "condition": "$query.condition",
+              "fuelType": "$query.fuelType",
+              "minPrice": "$query.minPrice",
+              "maxPrice": "$query.maxPrice"
+            }},
+            "pageSize": 24
+          }
+        ]
+      },
+      {"id": "vehicle", "surface": "site", "path": "/cars/[id]", "title": "{$page.v.year} {$page.v.make} {$page.v.model}", "layout": "wide", "load": {"v": {"entity": "Vehicle", "by": {"id": "$param.id"}, "source": "public"}}, "view": [
+        {"el": "pageHeader", "back": {"to": "stock", "label": "All cars"}, "eyebrow": "{$page.v.condition} · {$page.v.showroom}", "title": "{$page.v.year} {$page.v.make} *{$page.v.model}*", "lead": "{$page.v.colour} · {$page.v.fuelType} · {$page.v.transmission}", "children": [
+          {"el": "div", "children": [{"el": "status", "value": "$page.v.state", "audience": "customer", "size": "lg"}]}
+        ]},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-12", "children": [
+          {"el": "div", "class": "grid gap-6 lg:col-span-8", "children": [
+            {"el": "gallery", "cover": "$page.v.photo", "variant": "single", "alt": "{$page.v.year} {$page.v.make} {$page.v.model}"},
+            {
+              "el": "each",
+              "class": "grid grid-cols-2 gap-3 sm:grid-cols-4",
+              "source": {"entity": "VehicleImage", "public": true, "filter": {"where": {"vehicle": "$page.v.id"}}, "sort": "sortOrder:asc", "limit": 12},
+              "as": "i",
+              "children": [
+                {"el": "figure", "class": "grid gap-1", "children": [
+                  {"el": "img", "src": "{$i.image}", "alt": "{$i.caption}", "width": 400, "class": "aspect-[4/3] w-full rounded-2xl object-cover"},
+                  {"el": "figcaption", "class": "text-xs text-muted-foreground", "text": "{$i.caption}"}
+                ]}
+              ]
+            },
+            {"el": "section", "class": "@panel grid gap-4", "children": [
+              {"el": "h2", "class": "font-heading text-2xl font-semibold", "text": "Specification"},
+              {"el": "facts", "record": "$page.v", "fields": ["year", "condition", "mileage", "fuelType", "transmission", "colour"]}
+            ]},
+            {"el": "section", "class": "@panel grid gap-3", "when": {"$page.v.description": {"isNull": false}}, "children": [
+              {"el": "h2", "class": "font-heading text-2xl font-semibold", "text": "About this car"},
+              {"el": "p", "class": "whitespace-pre-line leading-relaxed text-muted-foreground", "text": "{$page.v.description}"}
+            ]}
+          ]},
+          {"el": "aside", "class": "lg:col-span-4", "children": [
+            {"el": "div", "class": "@panel sticky top-24 grid gap-5", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "@kpiLabel", "text": "Price"},
+                {"el": "p", "class": "@price text-4xl", "text": "{money:$page.v.price}"}
+              ]},
+              {"el": "div", "class": "grid gap-3", "when": {"$page.v.state": "AVAILABLE"}, "children": [
+                {"el": "a", "to": {"page": "book-test-drive", "params": {"id": "$page.v.id"}}, "class": "@pillCta justify-center", "children": [{"el": "icon", "icon": "CalendarCheck"}, "Book a test drive"]},
+                {"el": "a", "to": {"page": "reserve-car", "params": {"id": "$page.v.id"}}, "class": "@badge justify-center px-6 py-3", "children": [{"el": "icon", "icon": "KeyRound"}, "Reserve with deposit"]}
+              ]},
+              {"el": "div", "class": "@badgeSignal justify-center py-2", "when": {"$page.v.state": "RESERVED"}, "children": [
+                {"el": "icon", "icon": "Lock"},
+                "Held for another buyer — ask us about similar cars"
+              ]},
+              {"el": "a", "to": {"page": "ask-question", "params": {"id": "$page.v.id"}}, "class": "@badge justify-center px-6 py-3", "children": [{"el": "icon", "icon": "MessageSquare"}, "Ask a question"]},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "The deposit is fully refundable until the sale completes, and holds the car for 14 days."},
+              {"el": "hr", "class": "border-border"},
+              {"el": "div", "class": "grid gap-1", "children": [
+                {"el": "p", "class": "@kpiLabel", "text": "On display at"},
+                {"el": "a", "to": {"page": "showroom-public", "params": {"id": "$page.v.showroom.id"}}, "class": "font-heading text-lg font-semibold hover:text-accent", "text": "{$page.v.showroom}"}
+              ]},
+              {"el": "a", "roles": "MANAGER|ADMIN", "to": {"page": "vehicle-edit", "params": {"id": "$page.v.id"}}, "class": "text-sm text-accent underline-offset-4 hover:underline", "text": "Edit this car in Stock"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "ask-question", "surface": "site", "path": "/cars/[id]/ask", "title": "Ask about the {$page.v.make} {$page.v.model}", "layout": "narrow", "load": {"v": {"entity": "Vehicle", "by": {"id": "$param.id"}, "source": "public"}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "vehicle", "params": {"id": "$page.v.id"}}, "label": "Back to the car"},
+          "eyebrow": "Ask a question",
+          "title": "About the {$page.v.year} {$page.v.make} *{$page.v.model}*",
+          "lead": "Service history, finance, part-exchange or a closer look at something in the photos — a sales executive replies within one working day."
+        },
+        {"el": "div", "class": "@panel mb-6 flex items-center gap-4 p-4", "children": [
+          {"el": "img", "src": "{$page.v.photo}", "alt": "{$page.v.make} {$page.v.model}", "width": 160, "class": "aspect-[4/3] w-28 rounded-2xl object-cover"},
+          {"el": "div", "class": "grid gap-1", "children": [
+            {"el": "strong", "class": "font-heading text-lg", "text": "{$page.v.year} {$page.v.make} {$page.v.model}"},
+            {"el": "span", "class": "@specRow", "text": "{$page.v.condition} · {$page.v.showroom}"},
+            {"el": "span", "class": "@price text-xl", "text": "{money:$page.v.price}"}
+          ]}
+        ]},
+        {"el": "div", "class": "@panel", "when": "signedIn", "children": [
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Enquiry",
+            "mode": "create",
+            "fields": ["name", "email", "phone", "message", "vehicle"],
+            "onSuccess": {"page": "vehicle", "toast": "Thanks — we'll reply within one working day."}
+          }}
+        ]},
+        {"el": "div", "class": "@panel grid gap-4 text-center", "when": "signedOut", "children": [
+          {"el": "icon", "icon": "MessageSquare", "class": "mx-auto size-8 text-accent"},
+          {"el": "p", "class": "font-heading text-xl", "text": "Sign in to send your question"},
+          {"el": "p", "class": "text-muted-foreground", "text": "It takes a minute to create an account, and you'll see our reply alongside your test drives and reservations."},
+          {"el": "div", "class": "flex flex-wrap justify-center gap-3", "children": [
+            {"el": "a", "to": {"page": "login", "next": true}, "class": "@pillCta", "text": "Sign in"},
+            {"el": "a", "to": "register", "class": "@badge px-6 py-3", "text": "Create an account"},
+            {"el": "a", "to": "contact", "class": "@badge px-6 py-3", "text": "Or call the showroom"}
+          ]}
+        ]}
+      ]},
+      {"id": "contact", "surface": "site", "path": "/contact", "title": "Contact us", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Talk to us", "title": "Contact *Marque Motors*", "lead": "Ask about a car, part-exchange or finance. A sales executive replies within one working day."},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[1.4fr_1fr]", "children": [
+          {"el": "div", "class": "@panel", "children": [
+            {"el": "div", "roles": "CUSTOMER", "children": [
+              {"el": "block", "block": {
+                "type": "form",
+                "entity": "Enquiry",
+                "mode": "create",
+                "fields": ["name", "email", "phone", "message"],
+                "onSuccess": {"page": "stock", "toast": "Thanks — we'll be in touch within one working day."}
+              }}
+            ]},
+            {"el": "div", "when": "signedOut", "class": "grid gap-4", "children": [
+              {"el": "h2", "class": "ds-display text-2xl", "text": "Sign in to send a message"},
+              {"el": "p", "class": "text-muted-foreground", "text": "We link your enquiry to your account so you can follow up on test drives and reservations. Or call either showroom directly."},
+              {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+                {"el": "a", "class": "@pillCta", "to": {"page": "login", "next": true}, "text": "Sign in"},
+                {"el": "a", "class": "@badge", "to": "register", "text": "Create an account"}
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "class": "grid gap-4 content-start", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Call a showroom"},
+            {
+              "el": "each",
+              "source": {"entity": "Showroom", "public": true, "sort": "name:asc", "limit": 10},
+              "as": "s",
+              "class": "grid gap-4",
+              "children": [
+                {"el": "div", "class": "@panel grid gap-2", "children": [
+                  {"el": "h3", "class": "ds-display text-xl", "text": "{$s.name}"},
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$s.address}"},
+                  {"el": "a", "class": "text-accent font-medium", "href": "#", "text": "{$s.phone}"},
+                  {"el": "p", "class": "text-sm whitespace-pre-line", "text": "{$s.openingHours}"}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "Building2", "title": "Showroom details are on their way", "text": "Use the form and we'll call you back."}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "showrooms-public", "surface": "site", "path": "/showrooms", "title": "Our showrooms", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Visit us", "title": "Our *showrooms*", "lead": "Two floors of new and pre-owned luxury cars. Drop in, or book a test drive before you come.", "actions": [{"label": "Browse the cars", "to": "stock", "icon": "Car"}]},
+        {
+          "el": "each",
+          "source": {"entity": "Showroom", "public": true, "sort": "name:asc", "limit": 20},
+          "as": "s",
+          "class": "@grid3",
+          "children": [
+            {"el": "card", "title": "{$s.name}", "subtitle": "{$s.address}", "meta": "{$s.phone}", "to": {"page": "showroom-public", "params": {"id": "$s.id"}}, "children": [
+              {"el": "p", "class": "text-sm text-muted-foreground whitespace-pre-line", "text": "{$s.openingHours}"}
+            ]}
+          ],
+          "empty": [
+            {"el": "emptyState", "icon": "Building2", "title": "No showrooms listed yet", "text": "Get in touch and we'll tell you where to find us.", "action": {"label": "Contact us", "to": "contact"}}
+          ]
+        }
+      ]},
+      {"id": "showroom-public", "surface": "site", "path": "/showrooms/[id]", "title": "{$page.s.name}", "layout": "wide", "load": {"s": {"entity": "Showroom", "by": {"id": "$param.id"}, "source": "public"}}, "view": [
+        {"el": "pageHeader", "back": {"to": "showrooms-public", "label": "All showrooms"}, "eyebrow": "Showroom", "title": "{$page.s.name}", "lead": "{$page.s.address}", "actions": [
+          {"label": "Contact us", "to": "contact", "icon": "MessageSquare", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-12", "children": [
+          {"el": "aside", "class": "grid content-start gap-6 lg:col-span-4", "children": [
+            {"el": "div", "class": "@panel grid gap-4", "children": [
+              {"el": "facts", "variant": "list", "items": [
+                {"label": "Address", "value": "{$page.s.address}", "icon": "MapPin"},
+                {"label": "Phone", "value": "{$page.s.phone}", "icon": "Phone"}
+              ]},
+              {"el": "div", "class": "grid gap-2", "when": {"$page.s.openingHours": {"isNull": false}}, "children": [
+                {"el": "p", "class": "@kpiLabel", "text": "Opening hours"},
+                {"el": "p", "class": "whitespace-pre-line text-sm leading-relaxed", "text": "{$page.s.openingHours}"}
+              ]}
+            ]},
+            {"el": "div", "class": "@glass relative overflow-hidden", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Visit us"},
+              {"el": "p", "class": "mt-2 font-heading text-xl", "text": "Book a test drive from any car's page and we'll have it washed and waiting."}
+            ]}
+          ]},
+          {"el": "section", "class": "grid content-start gap-6 lg:col-span-8", "children": [
+            {"el": "div", "class": "flex items-end justify-between gap-4", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "@eyebrow", "text": "On the floor now"},
+                {"el": "h2", "class": "font-heading text-3xl font-semibold tracking-tight", "text": "Cars at {$page.s.name}"}
+              ]},
+              {"el": "a", "to": "stock", "class": "@badge", "text": "All stock"}
+            ]},
+            {
+              "el": "each",
+              "class": "grid gap-6 sm:grid-cols-2",
+              "source": {"entity": "Vehicle", "public": true, "filter": {"where": {"showroom": "$page.s.id"}}, "sort": "price:desc", "limit": 50},
+              "as": "x",
+              "empty": [
+                {"el": "emptyState", "icon": "Car", "title": "No cars on this floor right now", "text": "New stock arrives every week. Browse everything we have across both showrooms.", "action": {"label": "Browse all cars", "to": "stock"}}
+              ],
+              "children": [{"el": "use", "view": "siteCarCard", "with": {"v": "$x"}}]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "how-it-works", "surface": "site", "path": "/how-it-works", "title": "How buying works", "view": [
+        {"el": "section", "class": "@heroBleed min-h-[60vh] bg-[url(https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=1800)]", "children": [
+          {"el": "div", "class": "@heroScrim"},
+          {"el": "div", "class": "@heroInner", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "How buying works"},
+            {"el": "h1", "class": "@heroTitle", "text": "From first look to keys in hand."},
+            {"el": "p", "class": "@heroLead", "text": "Test drive it, hold it with a fully refundable deposit, and take 14 days to decide."}
+          ]}
+        ]},
+        {"el": "section", "class": "@section mx-auto max-w-7xl px-5 sm:px-8 lg:px-12", "children": [
+          {"el": "div", "class": "@sectionHead", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Three steps"},
+            {"el": "h2", "class": "ds-display text-4xl", "text": "Simple, and no pressure"}
+          ]},
+          {"el": "div", "class": "@grid3", "children": [
+            {"el": "div", "class": "@panel grid gap-3", "children": [
+              {"el": "icon", "icon": "CalendarCheck", "class": "size-8 text-accent"},
+              {"el": "h3", "class": "ds-display text-2xl", "text": "1. Book a test drive"},
+              {"el": "p", "class": "text-muted-foreground", "text": "Pick a car and a time. A sales executive confirms your slot and has the car ready at the showroom."}
+            ]},
+            {"el": "div", "class": "@panel grid gap-3", "children": [
+              {"el": "icon", "icon": "KeyRound", "class": "size-8 text-accent"},
+              {"el": "h3", "class": "ds-display text-2xl", "text": "2. Reserve with a deposit"},
+              {"el": "p", "class": "text-muted-foreground", "text": "Love it? Pay a deposit and the car comes off sale for you. The deposit is fully refundable until the sale completes."}
+            ]},
+            {"el": "div", "class": "@panel grid gap-3", "children": [
+              {"el": "icon", "icon": "Timer", "class": "size-8 text-accent"},
+              {"el": "h3", "class": "ds-display text-2xl", "text": "3. Take 14 days"},
+              {"el": "p", "class": "text-muted-foreground", "text": "We hold the car for 14 days from the day your deposit is paid. We'll remind you 3 days before the hold ends."}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@section mx-auto max-w-3xl px-5 sm:px-8", "children": [
+          {"el": "h2", "class": "ds-display text-3xl mb-6", "text": "Common questions"},
+          {"el": "accordion", "variant": "separated", "items": [
+            {"title": "Is the deposit really refundable?", "children": [
+              {"el": "p", "text": "Yes. Until the sale is completed you can cancel and we refund the deposit in full."}
+            ]},
+            {"title": "What happens when the hold ends?", "children": [
+              {"el": "p", "text": "If the sale hasn't completed by the hold date, the reservation expires and the car goes back on sale."}
+            ]},
+            {"title": "Can two people book the same car?", "children": [
+              {"el": "p", "text": "Test drive requests can overlap; our team confirms one and contacts the other to rearrange. Only one reservation can hold a car at a time."}
+            ]}
+          ]},
+          {"el": "div", "class": "mt-10 flex flex-wrap gap-3", "children": [
+            {"el": "a", "class": "@pillCta", "to": "stock", "text": "Browse our cars"},
+            {"el": "a", "class": "@badge", "to": "contact", "text": "Ask us anything"}
+          ]}
+        ]}
+      ]},
+      {"id": "overview", "surface": "site", "path": "/overview", "title": "My overview", "roles": "ADMIN|SALES_EXECUTIVE|MANAGER|CUSTOMER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Overview", "title": "Hello, *{$user.firstName}*", "lead": "What's coming up and what needs you next."},
+        {"el": "div", "roles": "CUSTOMER", "class": "grid gap-8", "children": [
+          {"el": "div", "class": "@grid4", "children": [
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Test drives waiting to confirm"},
+              {"el": "stat", "class": "@kpiValue", "source": {"entity": "TestDrive", "filter": {"state": ["REQUESTED"]}}}
+            ]},
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Confirmed test drives"},
+              {"el": "stat", "class": "@kpiValue", "source": {"entity": "TestDrive", "filter": {"state": ["CONFIRMED"]}}}
+            ]},
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Cars held for you"},
+              {"el": "stat", "class": "@kpiValue", "source": {"entity": "Reservation", "filter": {"state": ["HELD"]}}}
+            ]},
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Awaiting deposit"},
+              {"el": "stat", "class": "@kpiValue", "source": {"entity": "Reservation", "filter": {"state": ["PENDING_DEPOSIT"]}}}
+            ]}
+          ]},
+          {"el": "section", "class": "@panel grid gap-4", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4", "children": [
+              {"el": "h2", "class": "font-heading text-2xl font-semibold", "text": "Your reservations"},
+              {"el": "a", "to": "my-reservations", "class": "@badge", "text": "All reservations"}
+            ]},
+            {
+              "el": "each",
+              "class": "grid gap-3",
+              "source": {"entity": "Reservation", "filter": {"state": ["PENDING_DEPOSIT", "HELD"]}, "sort": "holdUntil:asc", "limit": 10},
+              "as": "r",
+              "empty": [
+                {"el": "emptyState", "icon": "KeyRound", "title": "No cars on hold", "text": "Found one you love? Reserve it with a refundable deposit and we hold it for 14 days.", "action": {"label": "Browse our cars", "to": "stock"}}
+              ],
+              "children": [
+                {"el": "a", "to": {"page": "my-reservation", "params": {"id": "$r.id"}}, "class": "flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border p-4 hover:border-accent", "children": [
+                  {"el": "span", "class": "grid", "children": [
+                    {"el": "strong", "text": "{$r.vehicle}"},
+                    {"el": "span", "class": "@specRow", "text": "{$r.reference} · Deposit {money:$r.depositAmount}"}
+                  ]},
+                  {"el": "span", "class": "flex items-center gap-3", "children": [
+                    {"el": "span", "when": {"$r.state": "HELD"}, "class": "@badgeSignal", "text": "Held until {date:$r.holdUntil}"},
+                    {"el": "span", "class": "@badge", "text": "{$r.state}"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "@panel grid gap-4", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4", "children": [
+              {"el": "h2", "class": "font-heading text-2xl font-semibold", "text": "Upcoming test drives"},
+              {"el": "a", "to": "my-test-drives", "class": "@badge", "text": "All test drives"}
+            ]},
+            {
+              "el": "each",
+              "class": "grid gap-3",
+              "source": {"entity": "TestDrive", "filter": {"state": ["REQUESTED", "CONFIRMED"]}, "sort": "scheduledAt:asc", "limit": 10},
+              "as": "t",
+              "empty": [
+                {"el": "emptyState", "icon": "CalendarCheck", "title": "No test drives booked", "text": "Pick a car and choose a time that suits you; we'll confirm it the same day.", "action": {"label": "Find a car to drive", "to": "stock"}}
+              ],
+              "children": [
+                {"el": "a", "to": {"page": "my-test-drive", "params": {"id": "$t.id"}}, "class": "flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border p-4 hover:border-accent", "children": [
+                  {"el": "span", "class": "grid", "children": [
+                    {"el": "strong", "text": "{$t.vehicle}"},
+                    {"el": "span", "class": "@specRow", "text": "{weekday:$t.scheduledAt}, {datetime:$t.scheduledAt}"}
+                  ]},
+                  {"el": "span", "class": "@badge", "text": "{$t.state}"}
+                ]}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "div", "roles": "SALES_EXECUTIVE|MANAGER|ADMIN", "class": "grid gap-8", "children": [
+          {"el": "div", "class": "@grid4", "children": [
+            {"el": "a", "to": "test-drive-calendar", "class": "@kpi hover:border-accent", "children": [
+              {"el": "span", "class": "@kpiLabel", "text": "Test drives to confirm"},
+              {"el": "stat", "class": "@kpiValue", "source": {"entity": "TestDrive", "filter": {"state": ["REQUESTED"]}}}
+            ]},
+            {"el": "a", "to": "reservation-board", "class": "@kpi hover:border-accent", "children": [
+              {"el": "span", "class": "@kpiLabel", "text": "Deposits to confirm"},
+              {"el": "stat", "class": "@kpiValue", "source": {"entity": "Reservation", "filter": {"state": ["PENDING_DEPOSIT"]}}}
+            ]},
+            {"el": "a", "to": "reservation-board", "class": "@kpi hover:border-accent", "children": [
+              {"el": "span", "class": "@kpiLabel", "text": "Cars on hold"},
+              {"el": "stat", "class": "@kpiValue", "source": {"entity": "Reservation", "filter": {"state": ["HELD"]}}}
+            ]},
+            {"el": "a", "to": "enquiries", "class": "@kpi hover:border-accent", "children": [
+              {"el": "span", "class": "@kpiLabel", "text": "Enquiries this week"},
+              {"el": "stat", "class": "@kpiValue", "source": {"entity": "Enquiry", "period": "7d"}}
+            ]}
+          ]},
+          {"el": "section", "class": "@panel grid gap-4", "children": [
+            {"el": "h2", "class": "font-heading text-2xl font-semibold", "text": "Go to your desk"},
+            {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+              {"el": "a", "to": "sales-dashboard", "class": "@pillCta", "children": [{"el": "icon", "icon": "Headset"}, "Sales desk"]},
+              {"el": "a", "to": "test-drive-calendar", "class": "@badge px-5 py-3", "children": [{"el": "icon", "icon": "CalendarDays"}, "Test drive calendar"]},
+              {"el": "a", "to": "enquiries", "class": "@badge px-5 py-3", "children": [{"el": "icon", "icon": "MessageSquare"}, "Enquiries"]},
+              {"el": "a", "roles": "MANAGER|ADMIN", "to": "manager-dashboard", "class": "@badge px-5 py-3", "children": [{"el": "icon", "icon": "LayoutDashboard"}, "Showroom overview"]},
+              {"el": "a", "roles": "MANAGER|ADMIN", "to": "refunds", "class": "@badge px-5 py-3", "children": [{"el": "icon", "icon": "Undo2"}, "Refunds to process"]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "@authBackdrop", "children": [
+          {"el": "div", "class": "@authCard grid gap-6", "children": [
+            {"el": "div", "class": "grid gap-2", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Marque Motors"},
+              {"el": "h1", "class": "ds-display text-3xl", "text": "Welcome back"},
+              {"el": "p", "class": "text-muted-foreground", "text": "Sign in to see your test drives and reservations."}
+            ]},
+            {"el": "form", "action": {"auth": "signIn"}, "submit": "Sign in"},
+            {"el": "div", "class": "grid gap-2", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Try a demo account"},
+              {"el": "each", "source": "$auth.demoAccounts", "as": "d", "class": "grid gap-2", "children": [
+                {"el": "button", "class": "flex flex-col items-start rounded-2xl border border-border px-4 py-3 text-left hover:border-accent", "action": {"signInAs": "$d"}, "children": [
+                  {"el": "strong", "text": "{$d.label}"},
+                  {"el": "span", "class": "text-xs text-muted-foreground", "text": "{$d.description}"}
+                ]}
+              ]}
+            ]},
+            {"el": "p", "class": "text-sm text-muted-foreground", "children": [
+              "New here? ",
+              {"el": "a", "class": "text-accent", "to": "register", "text": "Create an account"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "register", "surface": "site", "path": "/join", "title": "Create account", "layout": "auth", "view": [
+        {"el": "div", "class": "@authBackdrop", "children": [
+          {"el": "div", "class": "@authCard grid gap-6", "children": [
+            {"el": "div", "class": "grid gap-2", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Marque Motors"},
+              {"el": "h1", "class": "ds-display text-3xl", "text": "Create your account"},
+              {"el": "p", "class": "text-muted-foreground", "text": "Book test drives, reserve a car with a refundable deposit and track it all in one place."}
+            ]},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Online sign-up is not open yet. Try a demo account below, or contact a showroom to get started."},
+            {"el": "each", "source": "$auth.demoAccounts", "as": "d", "class": "grid gap-2", "children": [
+              {"el": "button", "action": {"signInAs": "$d"}, "class": "@panel grid gap-1 p-4 text-left", "children": [
+                {"el": "span", "text": "{$d.label}"},
+                {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$d.description}"}
+              ]}
+            ]},
+            {"el": "p", "class": "text-sm text-muted-foreground", "children": [
+              "Already have an account? ",
+              {"el": "a", "class": "text-accent", "to": "login", "text": "Sign in"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "book-test-drive", "surface": "account", "path": "/account/book/[id]", "title": "Book a test drive", "roles": "CUSTOMER", "layout": "narrow", "load": {"car": {"entity": "Vehicle", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "vehicle", "params": {"id": "$params.id"}}, "label": "Back to the car"},
+          "eyebrow": "Book a test drive",
+          "title": "{$page.car.year} {$page.car.make} {$page.car.model}",
+          "lead": "Choose a time that suits you. We'll confirm by email, usually within the hour."
+        },
+        {"el": "div", "class": "@panel grid gap-4 sm:grid-cols-[160px_1fr] items-center mb-6", "children": [
+          {"el": "img", "class": "aspect-[4/3] w-full rounded-2xl object-cover", "src": "{$page.car.photo}", "alt": "{$page.car.make} {$page.car.model}", "width": 320},
+          {"el": "div", "class": "grid gap-1", "children": [
+            {"el": "p", "class": "@price", "text": "{money:$page.car.price}"},
+            {"el": "p", "class": "@specRow", "text": "{$page.car.condition} · {$page.car.colour} · {$page.car.showroom}"}
+          ]}
+        ]},
+        {"el": "div", "class": "@panel", "children": [
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "TestDrive",
+            "mode": "create",
+            "fields": ["vehicle", "scheduledAt", "customerName", "email", "phone", "notes"],
+            "onSuccess": {"page": "my-test-drives", "toast": "Request sent — we'll confirm your test drive shortly."}
+          }}
+        ]},
+        {"el": "p", "class": "mt-4 text-sm text-muted-foreground", "text": "Bring your driving licence on the day. Cancel any time from My test drives."}
+      ]},
+      {"id": "reserve-car", "surface": "account", "path": "/account/reserve/[id]", "title": "Reserve with deposit", "roles": "CUSTOMER", "layout": "narrow", "load": {"car": {"entity": "Vehicle", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "vehicle", "params": {"id": "$params.id"}}, "label": "Back to the car"},
+          "eyebrow": "Reserve with deposit",
+          "title": "Hold the {$page.car.make} {$page.car.model} for 14 days",
+          "lead": "A fully refundable deposit takes the car off sale while you decide."
+        },
+        {"el": "div", "class": "@panel grid gap-4 sm:grid-cols-[160px_1fr] items-center mb-6", "children": [
+          {"el": "img", "class": "aspect-[4/3] w-full rounded-2xl object-cover", "src": "{$page.car.photo}", "alt": "{$page.car.make} {$page.car.model}", "width": 320},
+          {"el": "div", "class": "grid gap-1", "children": [
+            {"el": "p", "class": "font-heading text-xl font-semibold", "text": "{$page.car.year} {$page.car.make} {$page.car.model}"},
+            {"el": "p", "class": "@price", "text": "{money:$page.car.price}"},
+            {"el": "p", "class": "@specRow", "text": "{$page.car.condition} · {$page.car.showroom}"}
+          ]}
+        ]},
+        {"el": "facts", "class": "mb-6", "items": [
+          {"label": "Hold", "value": "14 days", "icon": "Lock", "hint": "From the day your deposit is paid"},
+          {"label": "Refunds", "value": "In full", "icon": "Undo2", "hint": "Any time before the sale completes"},
+          {"label": "One buyer", "value": "Just you", "icon": "KeyRound", "hint": "No one else can reserve it meanwhile"}
+        ]},
+        {"el": "div", "class": "@panel", "children": [
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Reservation",
+            "mode": "create",
+            "fields": ["vehicle", "depositAmount", "customerName", "email", "phone"],
+            "onSuccess": {"page": "my-reservations", "toast": "Reservation placed — we'll be in touch to take your deposit."}
+          }}
+        ]},
+        {"el": "p", "class": "mt-4 text-sm text-muted-foreground", "text": "Once the showroom confirms your deposit, the car is held for you until the hold date shown in My reservations."}
+      ]},
+      {"id": "my-test-drives", "surface": "account", "path": "/account/test-drives", "title": "My test drives", "roles": "CUSTOMER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "My account", "lead": "Every test drive you've booked, with its date, the car and where it stands.", "actions": [{"label": "Browse cars", "to": "stock", "icon": "Car"}]},
+        {
+          "el": "each",
+          "source": {"entity": "TestDrive", "sort": "scheduledAt:desc", "limit": 50},
+          "as": "t",
+          "class": "grid gap-4",
+          "empty": [
+            {"el": "emptyState", "icon": "CalendarCheck", "title": "No test drives booked yet", "text": "Find a car you like and book a drive at the showroom.", "action": {"label": "Browse our cars", "to": "stock"}}
+          ],
+          "children": [
+            {"el": "div", "class": "@panel flex flex-wrap items-center justify-between gap-4", "children": [
+              {"el": "div", "class": "grid gap-1", "children": [
+                {"el": "p", "class": "@eyebrow", "text": "{datetime:$t.scheduledAt}"},
+                {"el": "a", "class": "font-heading text-xl font-semibold", "to": {"page": "my-test-drive", "params": {"id": "$t.id"}}, "text": "{$t.vehicle}"},
+                {"el": "div", "children": [{"el": "status", "value": "$t.state", "audience": "customer"}]}
+              ]},
+              {"el": "div", "class": "flex gap-2", "children": [
+                {"el": "a", "class": "@badge", "to": {"page": "my-test-drive", "params": {"id": "$t.id"}}, "text": "Details"},
+                {"el": "button", "action": {"transition": "testDriveFlow.cancel", "record": "$t"}, "text": "Cancel", "pendingText": "Cancelling…"}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "my-test-drive", "surface": "account", "path": "/account/test-drives/[id]", "title": "Test drive", "roles": "CUSTOMER", "layout": "wide", "load": {"td": {"entity": "TestDrive", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "my-test-drives", "label": "My test drives"}, "eyebrow": "Test drive", "title": "{$page.td.vehicle}", "lead": "{datetime:$page.td.scheduledAt}", "children": [
+          {"el": "status", "value": "$page.td.state", "audience": "customer", "size": "lg"}
+        ]},
+        {"el": "div", "class": "grid gap-6 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "grid gap-6 lg:col-span-2 content-start", "children": [
+            {"el": "div", "class": "@panel grid gap-4", "when": {"$page.td.state": "REQUESTED"}, "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Waiting for the showroom"},
+              {"el": "p", "class": "text-muted-foreground", "text": "A sales executive will confirm your slot shortly. If two people ask for the same car at the same time, we'll call you to agree another slot."}
+            ]},
+            {"el": "div", "class": "@panel grid gap-4", "when": {"$page.td.state": "CONFIRMED"}, "children": [
+              {"el": "p", "class": "@eyebrow", "text": "You're booked in"},
+              {"el": "p", "class": "text-muted-foreground", "text": "Bring your driving licence and arrive ten minutes early. The car will be prepared and waiting for you."}
+            ]},
+            {"el": "div", "class": "@panel grid gap-4", "children": [
+              {"el": "h2", "class": "font-heading text-xl font-semibold", "text": "Your booking"},
+              {"el": "facts", "record": "$page.td", "fields": ["vehicle", "scheduledAt", "customerName", "email", "phone", "notes"]}
+            ]},
+            {"el": "div", "class": "@panel grid gap-4", "children": [
+              {"el": "h2", "class": "font-heading text-xl font-semibold", "text": "History"},
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "td",
+                "workflow": "testDriveFlow",
+                "audience": "customer"
+              }}
+            ]}
+          ]},
+          {"el": "aside", "class": "grid gap-4 content-start", "children": [
+            {"el": "div", "class": "@panel grid gap-3", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "The car"},
+              {"el": "p", "class": "font-heading text-2xl font-semibold", "text": "{$page.td.vehicle}"},
+              {"el": "a", "class": "@badge", "to": {"page": "vehicle", "params": {"id": "$page.td.vehicle.id"}}, "text": "View car details"}
+            ]},
+            {"el": "div", "class": "@panel grid gap-3", "when": {"$page.td.state": ["REQUESTED", "CONFIRMED"]}, "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Change of plans?"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Cancel any time before your drive. You can book another slot whenever suits you."},
+              {"el": "button", "action": {"transition": "testDriveFlow.cancel", "record": "$page.td"}, "text": "Cancel test drive", "pendingText": "Cancelling…"}
+            ]},
+            {"el": "div", "class": "@panel grid gap-3", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Questions?"},
+              {"el": "a", "class": "text-sm underline", "to": "contact", "text": "Contact the showroom"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-reservations", "surface": "account", "path": "/account/reservations", "title": "My reservations", "roles": "CUSTOMER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "My account", "lead": "Cars held for you against a fully refundable deposit. A hold lasts 14 days from payment."},
+        {
+          "el": "each",
+          "source": {"entity": "Reservation", "sort": "createdAt:desc", "limit": 50},
+          "as": "r",
+          "class": "grid gap-4",
+          "empty": [
+            {"el": "emptyState", "icon": "KeyRound", "title": "No reservations yet", "text": "Reserve a car with a refundable deposit and we'll hold it for 14 days.", "action": {"label": "Browse our cars", "to": "stock"}}
+          ],
+          "children": [
+            {"el": "a", "class": "@panel flex flex-wrap items-center justify-between gap-4 hover:border-accent", "to": {"page": "my-reservation", "params": {"id": "$r.id"}}, "children": [
+              {"el": "span", "class": "grid gap-1", "children": [
+                {"el": "span", "class": "@eyebrow", "text": "{$r.reference}"},
+                {"el": "strong", "class": "font-heading text-xl", "text": "{$r.vehicle}"},
+                {"el": "span", "class": "@specRow", "text": "Deposit {money:$r.depositAmount}"}
+              ]},
+              {"el": "span", "class": "grid justify-items-end gap-2", "children": [
+                {"el": "span", "class": "text-sm", "when": {"$r.state": "HELD"}, "text": "Held until {date:$r.holdUntil}"},
+                {"el": "countdown", "when": {"$r.state": "HELD"}, "to": "$r.holdUntil", "prefix": "Ends", "variant": "pill", "warnBelow": 4320}
+              ]}
+            ]},
+            {"el": "div", "class": "-mt-2 px-2", "children": [{"el": "status", "value": "$r.state", "audience": "customer", "size": "sm"}]}
+          ]
+        }
+      ]},
+      {"id": "my-reservation", "surface": "account", "path": "/account/reservations/[id]", "title": "Reservation {$page.r.reference}", "roles": "CUSTOMER", "layout": "wide", "load": {"r": {"entity": "Reservation", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "my-reservations", "label": "My reservations"}, "eyebrow": "Reservation {$page.r.reference}", "title": "{$page.r.vehicle}", "lead": "Deposit {money:$page.r.depositAmount}", "children": [
+          {"el": "status", "value": "$page.r.state", "audience": "customer", "size": "lg"}
+        ]},
+        {"el": "div", "class": "grid gap-6 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "grid gap-6 lg:col-span-2 content-start", "children": [
+            {"el": "div", "class": "@panel grid gap-3", "when": {"$page.r.state": "PENDING_DEPOSIT"}, "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Awaiting your deposit"},
+              {"el": "p", "class": "text-muted-foreground", "text": "Once the showroom confirms your deposit of {money:$page.r.depositAmount}, the car is held for you for 14 days."}
+            ]},
+            {"el": "div", "class": "@panel grid gap-3", "when": {"$page.r.state": "HELD"}, "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Your car is held"},
+              {"el": "p", "class": "font-heading text-3xl font-semibold", "text": "Held until {date:$page.r.holdUntil}"},
+              {"el": "p", "class": "text-muted-foreground", "text": "Complete the sale before then, or the hold lapses and the car goes back on sale."}
+            ]},
+            {"el": "div", "class": "@panel grid gap-3", "when": {"$page.r.refundDue": true}, "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Refund on its way"},
+              {"el": "p", "class": "text-muted-foreground", "text": "This reservation was cancelled and your deposit of {money:$page.r.depositAmount} is being refunded in full."}
+            ]},
+            {"el": "div", "class": "@panel grid gap-4", "children": [
+              {"el": "h2", "class": "font-heading text-xl font-semibold", "text": "Reservation details"},
+              {"el": "facts", "record": "$page.r", "fields": [
+                "reference",
+                "vehicle",
+                "depositAmount",
+                "paidAt",
+                "holdUntil",
+                "customerName",
+                "email",
+                "phone"
+              ]}
+            ]},
+            {"el": "div", "class": "@panel grid gap-4", "children": [
+              {"el": "h2", "class": "font-heading text-xl font-semibold", "text": "History"},
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "r",
+                "workflow": "reservationFlow",
+                "audience": "customer"
+              }}
+            ]}
+          ]},
+          {"el": "aside", "class": "grid gap-4 content-start", "children": [
+            {"el": "div", "class": "@panel grid gap-3", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "The car"},
+              {"el": "p", "class": "font-heading text-2xl font-semibold", "text": "{$page.r.vehicle}"},
+              {"el": "a", "class": "@badge", "to": {"page": "vehicle", "params": {"id": "$page.r.vehicle.id"}}, "text": "View car details"}
+            ]},
+            {"el": "div", "class": "@panel grid gap-3", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Refund terms"},
+              {"el": "ul", "class": "grid gap-2 text-sm text-muted-foreground", "children": [
+                {"el": "li", "text": "Your deposit is fully refundable at any time before the sale completes."},
+                {"el": "li", "text": "The car is held for 14 days from the day your deposit is paid."},
+                {"el": "li", "text": "If the hold lapses, the car returns to sale and your deposit is refunded."}
+              ]},
+              {"el": "a", "class": "text-sm underline", "to": "how-it-works", "text": "How buying works"}
+            ]},
+            {"el": "div", "class": "@panel grid gap-3", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Need to cancel?"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Call or message the showroom and your manager will cancel the hold and refund your deposit."},
+              {"el": "a", "class": "@badge", "to": "contact", "text": "Contact us"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "profile", "surface": "account", "path": "/account/profile", "title": "Profile", "roles": "CUSTOMER", "layout": "narrow", "load": {"me": {"principal": "Customer"}}, "view": [
+        {"el": "pageHeader", "eyebrow": "My account", "lead": "The details our sales team uses to confirm your test drives and reservations."},
+        {"el": "div", "class": "@panel", "children": [
+          {"el": "block", "block": {
+            "type": "record",
+            "record": "me",
+            "header": {"title": "fullName", "subtitle": "email"},
+            "sections": [{"title": "Contact details", "icon": "UserRound", "fields": ["fullName", "email", "phone"]}],
+            "edit": true
+          }}
+        ]}
+      ]},
+      {"id": "account-inbox", "surface": "account", "path": "/account/notifications", "title": "Notifications", "roles": "CUSTOMER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "My account", "lead": "Test drive confirmations and reminders before a hold on your car ends."},
+        {"el": "block", "block": {"type": "notifications", "limit": 50}}
+      ]},
+      {"id": "sales-dashboard", "surface": "sales", "path": "/sales", "title": "Sales desk", "roles": "SALES_EXECUTIVE|MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Today on the floor", "title": "Sales desk", "lead": "New enquiries, today's test drives, deposits to confirm and holds running out.", "actions": [
+          {"label": "Test drive calendar", "to": "test-drive-calendar", "icon": "CalendarDays"},
+          {"label": "Enquiries", "to": "enquiries", "icon": "MessageSquare", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "@grid4 mb-8", "children": [
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Enquiries this week"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Enquiry", "period": "7d"}}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Test drives to confirm"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "TestDrive", "filter": {"state": ["REQUESTED"]}}}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Deposits to confirm"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Reservation", "filter": {"state": ["PENDING_DEPOSIT"]}}}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Cars on hold"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Reservation", "filter": {"state": ["HELD"]}}}
+          ]}
+        ]},
+        {"el": "div", "class": "grid gap-6 lg:grid-cols-2", "children": [
+          {"el": "section", "class": "@panel grid gap-4", "children": [
+            {"el": "div", "class": "flex items-center justify-between", "children": [
+              {"el": "h2", "class": "font-heading text-xl font-semibold", "text": "Today's test drives"},
+              {"el": "a", "class": "text-sm text-accent", "to": "test-drive-calendar", "text": "Calendar"}
+            ]},
+            {
+              "el": "dataTable",
+              "source": {"entity": "TestDrive", "range": {"days": 1}, "sort": "scheduledAt:asc", "limit": 20},
+              "as": "t",
+              "columns": [
+                {"label": "Time", "value": "{time:$t.scheduledAt}"},
+                {"label": "Customer", "value": "{$t.customerName}"},
+                {"label": "Car", "value": "{$t.vehicle}", "hide": "sm"},
+                {"label": "Status", "status": "$t.state"}
+              ],
+              "to": {"page": "test-drive", "params": {"id": "$t.id"}},
+              "empty": "No test drives booked for today."
+            }
+          ]},
+          {"el": "section", "class": "@panel grid gap-4", "children": [
+            {"el": "div", "class": "flex items-center justify-between", "children": [
+              {"el": "h2", "class": "font-heading text-xl font-semibold", "text": "Deposits awaiting confirmation"},
+              {"el": "a", "class": "text-sm text-accent", "to": "reservation-board", "text": "All reservations"}
+            ]},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Reservation", "filter": {"state": ["PENDING_DEPOSIT"]}, "sort": "createdAt:asc", "limit": 10},
+              "as": "r",
+              "columns": [
+                {"label": "Reference", "value": "{$r.reference}"},
+                {"label": "Customer", "value": "{$r.customerName}"},
+                {"label": "Car", "value": "{$r.vehicle}", "hide": "sm"},
+                {"label": "Deposit", "value": "{money:$r.depositAmount}", "align": "end"}
+              ],
+              "to": {"page": "reservation", "params": {"id": "$r.id"}},
+              "empty": "Every deposit is confirmed. Nothing waiting."
+            }
+          ]},
+          {"el": "section", "class": "@panel grid gap-4", "children": [
+            {"el": "h2", "class": "font-heading text-xl font-semibold", "text": "Holds expiring soon"},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Reservation", "filter": {"state": ["HELD"]}, "sort": "holdUntil:asc", "limit": 8},
+              "as": "r",
+              "columns": [
+                {"label": "Held until", "value": "{date:$r.holdUntil}"},
+                {"label": "Customer", "value": "{$r.customerName}"},
+                {"label": "Car", "value": "{$r.vehicle}", "hide": "sm"},
+                {"label": "Status", "status": "$r.state"}
+              ],
+              "to": {"page": "reservation", "params": {"id": "$r.id"}},
+              "empty": "No cars on hold right now."
+            }
+          ]},
+          {"el": "section", "class": "@panel grid gap-4", "children": [
+            {"el": "div", "class": "flex items-center justify-between", "children": [
+              {"el": "h2", "class": "font-heading text-xl font-semibold", "text": "Newest enquiries"},
+              {"el": "a", "class": "text-sm text-accent", "to": "enquiries", "text": "All enquiries"}
+            ]},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Enquiry", "sort": "createdAt:desc", "limit": 6},
+              "as": "e",
+              "columns": [
+                {"label": "From", "value": "{$e.name}"},
+                {"label": "Car", "value": "{$e.vehicle}", "hide": "sm"},
+                {"label": "Received", "value": "{relative:$e.createdAt}", "align": "end"}
+              ],
+              "to": {"page": "enquiry", "params": {"id": "$e.id"}},
+              "empty": "No enquiries yet. They land here the moment a visitor asks."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "enquiries", "surface": "sales", "path": "/sales/enquiries", "title": "Enquiries", "roles": "SALES_EXECUTIVE|MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Inbox", "title": "Enquiries", "lead": "Every question from the website, newest first. Reply the same day — a quick answer books the test drive."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Enquiry",
+          "columns": ["createdAt", "name", "email", "phone", "vehicle", "message"],
+          "search": true,
+          "sort": "createdAt:desc",
+          "pageSize": 25,
+          "rowLink": {"page": "enquiry"},
+          "empty": "No enquiries yet. When a visitor asks about a car or uses the contact form, it lands here."
+        }}
+      ]},
+      {"id": "enquiry", "surface": "sales", "path": "/sales/enquiries/[id]", "title": "Enquiry from {$page.e.name}", "roles": "SALES_EXECUTIVE|MANAGER|ADMIN", "layout": "wide", "load": {"e": {"entity": "Enquiry", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "enquiries", "label": "All enquiries"}, "eyebrow": "Enquiry", "title": "{$page.e.name}", "lead": "Received {datetime:$page.e.createdAt}"},
+        {"el": "div", "class": "grid gap-6 lg:grid-cols-3", "children": [
+          {"el": "section", "class": "@panel grid gap-4 lg:col-span-2", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Message"},
+            {"el": "p", "class": "whitespace-pre-line text-lg leading-relaxed", "text": "{$page.e.message}"},
+            {"el": "div", "class": "flex flex-wrap gap-3 pt-2", "children": [
+              {"el": "a", "class": "@pillCta", "href": "mailto:{$page.e.email}", "children": [{"el": "icon", "icon": "Mail"}, "Reply by email"]},
+              {"el": "a", "class": "@badge", "when": {"$page.e.phone": {"isNull": false}}, "href": "tel:{$page.e.phone}", "children": [{"el": "icon", "icon": "Phone"}, "Call {$page.e.phone}"]}
+            ]}
+          ]},
+          {"el": "aside", "class": "grid gap-6 content-start", "children": [
+            {"el": "div", "class": "@panel grid gap-3", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Contact"},
+              {"el": "facts", "variant": "list", "record": "$page.e", "fields": ["name", "email", "phone"]}
+            ]},
+            {"el": "div", "class": "@panel grid gap-3", "when": {"$page.e.vehicle": {"isNull": false}}, "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Asked about"},
+              {"el": "p", "class": "font-heading text-xl font-semibold", "text": "{$page.e.vehicle}"},
+              {"el": "a", "class": "text-sm text-accent", "to": {"page": "vehicle", "params": {"id": "$page.e.vehicle"}}, "text": "Open the car"}
+            ]},
+            {"el": "div", "class": "@panel grid gap-2", "when": {"$page.e.vehicle": {"isNull": true}}, "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Asked about"},
+              {"el": "p", "class": "text-muted-foreground", "text": "A general question — no car linked."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "test-drive-calendar", "surface": "sales", "path": "/sales/test-drives", "title": "Test drive calendar", "roles": "SALES_EXECUTIVE|MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Sales desk", "lead": "The next two weeks of test drives, day by day. Two requests for the same car at the same time show up together, so you can confirm one and cancel the other."},
+        {
+          "el": "each",
+          "as": "day",
+          "groupBy": {"day": "scheduledAt"},
+          "source": {"entity": "TestDrive", "filter": {"state": ["REQUESTED", "CONFIRMED"]}, "range": {"days": 14}, "sort": "scheduledAt:asc", "limit": 100},
+          "tag": "div",
+          "class": "grid gap-8",
+          "empty": [
+            {"el": "emptyState", "icon": "CalendarDays", "title": "No test drives in the next two weeks", "text": "New requests from the website will show up here as soon as they come in.", "action": {"label": "Look up stock", "to": "sales-stock"}}
+          ],
+          "children": [
+            {"el": "section", "class": "grid gap-3", "children": [
+              {"el": "h2", "class": "@eyebrow", "text": "{weekday:$day.date} · {date:$day.date}"},
+              {"el": "each", "source": "$day.items", "as": "t", "tag": "ul", "class": "grid gap-3", "children": [
+                {"el": "li", "class": "@panel flex flex-wrap items-center gap-4 p-5", "classIf": [{"when": {"$t.state": "REQUESTED"}, "class": "@clash"}], "children": [
+                  {"el": "time", "class": "font-heading text-2xl font-semibold w-20", "text": "{time:$t.scheduledAt}"},
+                  {"el": "div", "class": "grid flex-1 gap-1", "children": [
+                    {"el": "a", "class": "font-semibold hover:underline", "to": {"page": "test-drive", "params": {"id": "$t.id"}}, "text": "{$t.vehicle}"},
+                    {"el": "p", "class": "@specRow", "text": "{$t.customerName} · {$t.phone}"}
+                  ]},
+                  {"el": "div", "children": [{"el": "status", "value": "$t.state"}]},
+                  {"el": "div", "class": "flex flex-wrap gap-2", "children": [
+                    {"el": "button", "action": {"transition": "testDriveFlow.confirm", "record": "$t"}, "text": "Confirm"},
+                    {"el": "button", "action": {"transition": "testDriveFlow.complete", "record": "$t"}, "text": "Complete"},
+                    {"el": "button", "action": {"transition": "testDriveFlow.markNoShow", "record": "$t"}, "text": "No-show"},
+                    {"el": "button", "action": {"transition": "testDriveFlow.cancel", "record": "$t"}, "text": "Cancel"}
+                  ]}
+                ]}
+              ]}
+            ]}
+          ]
+        },
+        {"el": "section", "class": "grid gap-3 mt-12", "children": [
+          {"el": "h2", "class": "font-heading text-xl font-semibold", "text": "All test drives"},
+          {"el": "block", "block": {
+            "type": "table",
+            "entity": "TestDrive",
+            "columns": ["scheduledAt", "vehicle", "customerName", "phone", "state"],
+            "tabs": [
+              {"label": "Requested", "state": ["REQUESTED"]},
+              {"label": "Confirmed", "state": ["CONFIRMED"]},
+              {"label": "Past", "state": ["COMPLETED", "NO_SHOW", "CANCELLED"]}
+            ],
+            "search": true,
+            "sort": "scheduledAt:desc",
+            "rowLink": {"page": "test-drive"},
+            "rowActions": {"transitions": true},
+            "empty": "No test drives here yet."
+          }}
+        ]}
+      ]},
+      {"id": "test-drive", "surface": "sales", "path": "/sales/test-drives/[id]", "title": "Test drive · {$page.t.customerName}", "roles": "SALES_EXECUTIVE|MANAGER|ADMIN", "layout": "wide", "load": {"t": {"entity": "TestDrive", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "test-drive-calendar", "label": "Test drive calendar"}, "eyebrow": "Test drive", "title": "{$page.t.customerName}", "lead": "{datetime:$page.t.scheduledAt} · {$page.t.vehicle}", "children": [{"el": "status", "value": "$page.t.state", "size": "lg"}]},
+        {"el": "div", "class": "grid gap-6 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "grid gap-6 content-start lg:col-span-2", "children": [
+            {"el": "section", "class": "@panel grid gap-4", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Next step"},
+              {"el": "block", "block": {"type": "workflowActions", "record": "t", "workflow": "testDriveFlow"}}
+            ]},
+            {"el": "section", "class": "@panel grid gap-4", "children": [
+              {"el": "div", "class": "grid gap-1", "children": [
+                {"el": "h2", "class": "font-heading text-xl font-semibold", "text": "Other bookings for this car"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "A highlighted row is booked for the same time. Confirm one and cancel or reschedule the other."}
+              ]},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "grid gap-2",
+                "source": {"entity": "TestDrive", "filter": {"state": ["REQUESTED", "CONFIRMED"], "where": {"vehicle": "$page.t.vehicle"}}, "sort": "scheduledAt:asc", "limit": 20},
+                "as": "o",
+                "empty": [
+                  {"el": "emptyState", "icon": "CalendarCheck", "title": "No other open bookings", "text": "Nobody else is down to drive this car."}
+                ],
+                "children": [
+                  {"el": "li", "when": {"$o.id": {"ne": "$page.t.id"}}, "class": "rounded-2xl border border-border p-4", "classIf": [{"when": {"$o.scheduledAt": {"eq": "$page.t.scheduledAt"}}, "class": "@clash"}], "children": [
+                    {"el": "a", "class": "flex flex-wrap items-center justify-between gap-3", "to": {"page": "test-drive", "params": {"id": "$o.id"}}, "children": [
+                      {"el": "span", "class": "grid", "children": [
+                        {"el": "strong", "text": "{$o.customerName}"},
+                        {"el": "span", "class": "text-sm text-muted-foreground", "text": "{datetime:$o.scheduledAt}"}
+                      ]},
+                      {"el": "span", "class": "text-sm text-accent", "text": "Open"}
+                    ]},
+                    {"el": "div", "class": "mt-2", "children": [{"el": "status", "value": "$o.state", "size": "sm"}]}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "section", "class": "@panel grid gap-4", "children": [
+              {"el": "h2", "class": "font-heading text-xl font-semibold", "text": "History"},
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "t",
+                "workflow": "testDriveFlow",
+                "showNotes": true
+              }}
+            ]}
+          ]},
+          {"el": "aside", "class": "grid gap-6 content-start", "children": [
+            {"el": "div", "class": "@panel grid gap-3", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Customer"},
+              {"el": "facts", "variant": "list", "record": "$page.t", "fields": ["customerName", "email", "phone"]},
+              {"el": "div", "class": "flex flex-wrap gap-2", "children": [
+                {"el": "a", "class": "@badge", "href": "tel:{$page.t.phone}", "children": [{"el": "icon", "icon": "Phone"}, "Call"]},
+                {"el": "a", "class": "@badge", "href": "mailto:{$page.t.email}", "children": [{"el": "icon", "icon": "Mail"}, "Email"]}
+              ]}
+            ]},
+            {"el": "div", "class": "@panel grid gap-3", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "The drive"},
+              {"el": "facts", "variant": "list", "record": "$page.t", "fields": ["vehicle", "scheduledAt", "notes"]},
+              {"el": "a", "class": "text-sm text-accent", "to": {"page": "vehicle", "params": {"id": "$page.t.vehicle"}}, "text": "Open the car"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "reservation-board", "surface": "sales", "path": "/sales/reservations", "title": "Reservations", "roles": "SALES_EXECUTIVE|MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Sales desk", "lead": "Every car held against a deposit. Confirm deposits as they land; a hold lasts 14 days from payment."},
+        {"el": "div", "class": "@grid4 mb-8", "children": [
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Pending deposit"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Reservation", "filter": {"state": ["PENDING_DEPOSIT"]}}}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Held"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Reservation", "filter": {"state": ["HELD"]}}}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Deposits held"},
+            {"el": "stat", "class": "@kpiValue", "metric": "sum.depositAmount", "source": {"entity": "Reservation", "filter": {"state": ["HELD"]}}}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Sold"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Reservation", "filter": {"state": ["CONVERTED"]}}}
+          ]}
+        ]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Reservation",
+          "columns": ["reference", "vehicle", "customerName", "depositAmount", "holdUntil", "state"],
+          "tabs": [
+            {"label": "Pending deposit", "state": ["PENDING_DEPOSIT"]},
+            {"label": "Held", "state": ["HELD"]},
+            {"label": "Sold", "state": ["CONVERTED"]},
+            {"label": "Expired", "state": ["EXPIRED"]},
+            {"label": "Cancelled", "state": ["CANCELLED"]}
+          ],
+          "search": true,
+          "sort": "createdAt:desc",
+          "rowLink": {"page": "reservation"},
+          "rowActions": {"transitions": ["confirmDeposit", "convert"]},
+          "empty": "No reservations in this state. New deposits from the website appear under Pending deposit."
+        }}
+      ]},
+      {"id": "reservation", "surface": "sales", "path": "/sales/reservations/[id]", "title": "Reservation {$page.r.reference}", "roles": "SALES_EXECUTIVE|MANAGER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Reservation", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "reservation-board", "label": "All reservations"}, "eyebrow": "Reservation {$page.r.reference}", "title": "{$page.r.customerName}", "lead": "{$page.r.vehicle}", "children": [{"el": "status", "value": "$page.r.state", "size": "lg"}]},
+        {"el": "div", "class": "@grid4 mb-6", "children": [
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Deposit"},
+            {"el": "p", "class": "@kpiValue", "text": "{money:$page.r.depositAmount}"}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Deposit paid"},
+            {"el": "p", "class": "@kpiValue text-2xl", "when": {"$page.r.paidAt": {"isNull": false}}, "text": "{date:$page.r.paidAt}"},
+            {"el": "p", "class": "@kpiSignal", "when": {"$page.r.paidAt": {"isNull": true}}, "text": "Not yet confirmed"}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Held until"},
+            {"el": "p", "class": "@kpiValue text-2xl", "when": {"$page.r.holdUntil": {"isNull": false}}, "text": "{date:$page.r.holdUntil}"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.r.holdUntil": {"isNull": true}}, "text": "Starts when the deposit is confirmed"}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Refund"},
+            {"el": "p", "class": "@kpiSignal", "when": {"$page.r.refundDue": true, "$page.r.refundedAt": {"isNull": true}}, "text": "Refund due"},
+            {"el": "p", "class": "text-sm", "when": {"$page.r.refundedAt": {"isNull": false}}, "text": "Refunded {date:$page.r.refundedAt}"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.r.refundDue": false}, "text": "None due"}
+          ]}
+        ]},
+        {"el": "div", "class": "grid gap-6 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "grid gap-6 content-start lg:col-span-2", "children": [
+            {"el": "section", "class": "@panel grid gap-4", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Next step"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Confirm the deposit to start the 14-day hold, then complete the sale. Only a showroom manager can cancel, and a cancellation needs a note — the deposit is then flagged for refund."},
+              {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "reservationFlow"}}
+            ]},
+            {"el": "section", "class": "@clash grid gap-2 p-6", "when": {"$page.r.state": "CANCELLED"}, "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Why it was cancelled"},
+              {"el": "p", "text": "{$page.r.cancelReason}"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Cancelled {datetime:$page.r.cancelledAt}"}
+            ]},
+            {"el": "section", "class": "@panel grid gap-4", "children": [
+              {"el": "h2", "class": "font-heading text-xl font-semibold", "text": "History"},
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "r",
+                "workflow": "reservationFlow",
+                "showNotes": true
+              }}
+            ]}
+          ]},
+          {"el": "aside", "class": "grid gap-6 content-start", "children": [
+            {"el": "div", "class": "@panel grid gap-3", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Buyer"},
+              {"el": "facts", "variant": "list", "record": "$page.r", "fields": ["customerName", "email", "phone"]},
+              {"el": "div", "class": "flex flex-wrap gap-2", "children": [
+                {"el": "a", "class": "@badge", "href": "tel:{$page.r.phone}", "children": [{"el": "icon", "icon": "Phone"}, "Call"]},
+                {"el": "a", "class": "@badge", "href": "mailto:{$page.r.email}", "children": [{"el": "icon", "icon": "Mail"}, "Email"]}
+              ]}
+            ]},
+            {"el": "div", "class": "@panel grid gap-3", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "The car"},
+              {"el": "p", "class": "font-heading text-xl font-semibold", "text": "{$page.r.vehicle}"},
+              {"el": "a", "class": "text-sm text-accent", "to": {"page": "vehicle", "params": {"id": "$page.r.vehicle"}}, "text": "Open the car"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sales-stock", "surface": "sales", "path": "/sales/stock", "title": "Stock lookup", "roles": "SALES_EXECUTIVE|MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Sales desk", "lead": "Every car across both showrooms. Reserve a car for a buyer on the phone, or release one that's no longer held."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Vehicle",
+          "columns": ["photo", "make", "model", "year", "condition", "price", "showroom", "state"],
+          "tabs": [
+            {"label": "Available", "state": ["AVAILABLE"]},
+            {"label": "Reserved", "state": ["RESERVED"]},
+            {"label": "Sold", "state": ["SOLD"]}
+          ],
+          "search": true,
+          "sort": "make:asc",
+          "rowLink": {"page": "vehicle"},
+          "rowActions": {"transitions": ["reserve", "release"]},
+          "empty": "No cars match. Try another search or tab."
+        }}
+      ]},
+      {"id": "sales-inbox", "surface": "sales", "path": "/sales/notifications", "title": "Notifications", "roles": "SALES_EXECUTIVE|MANAGER|ADMIN", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Sales desk", "lead": "New enquiries, test drive requests and deposits paid, newest first."},
+        {"el": "block", "block": {"type": "notifications", "limit": 50}}
+      ]},
+      {"id": "manager-dashboard", "surface": "manager", "path": "/manager", "title": "Showroom overview", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Showroom office", "title": "Showroom overview", "lead": "Stock across both floors, this week's demand and the money you're holding.", "actions": [
+          {"label": "Add a car", "to": "vehicle-new", "icon": "Plus"},
+          {"label": "Reports", "to": "reports", "icon": "ChartColumn", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "@grid4 mb-8", "children": [
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Cars available"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Vehicle", "filter": {"state": ["AVAILABLE"]}}},
+            {"el": "a", "class": "@kpiSignal", "to": "stock-management", "text": "Open stock"}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Enquiries this week"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Enquiry", "period": "7d"}},
+            {"el": "a", "class": "@kpiSignal", "to": "enquiries", "text": "Read enquiries"}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Test drives booked"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "TestDrive", "filter": {"state": ["REQUESTED", "CONFIRMED"]}}},
+            {"el": "a", "class": "@kpiSignal", "to": "test-drive-calendar", "text": "See the calendar"}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Deposits held"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Reservation", "filter": {"state": ["HELD"]}}, "metric": "sum.depositAmount"},
+            {"el": "a", "class": "@kpiSignal", "to": "reservation-board", "text": "View reservations"}
+          ]}
+        ]},
+        {"el": "div", "class": "grid gap-6 lg:grid-cols-3 mb-8", "children": [
+          {"el": "div", "class": "@panel lg:col-span-1", "children": [
+            {"el": "h2", "class": "font-heading text-xl font-semibold mb-4", "text": "Stock by state"},
+            {"el": "block", "block": {"type": "chart", "entity": "Vehicle", "metric": "by.state", "kind": "donut"}}
+          ]},
+          {"el": "div", "class": "@panel lg:col-span-2", "children": [
+            {"el": "h2", "class": "font-heading text-xl font-semibold mb-4", "text": "Stock by showroom"},
+            {
+              "el": "each",
+              "tag": "ul",
+              "class": "grid gap-3",
+              "source": {"entity": "Showroom", "sort": "name:asc", "limit": 20},
+              "as": "s",
+              "empty": [
+                {"el": "emptyState", "icon": "Building2", "title": "No showrooms yet", "text": "Add your first showroom so cars can be placed on a floor.", "action": {"label": "Add showroom", "to": "showroom-new"}}
+              ],
+              "children": [
+                {"el": "li", "class": "flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border p-4", "children": [
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "font-medium", "text": "{$s.name}"},
+                    {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$s.phone}"}
+                  ]},
+                  {"el": "div", "class": "flex gap-6 text-sm", "children": [
+                    {"el": "div", "class": "grid", "children": [
+                      {"el": "span", "class": "@kpiLabel", "text": "Available"},
+                      {"el": "stat", "class": "font-heading text-2xl font-semibold", "source": {
+                        "entity": "Vehicle",
+                        "filter": {"state": ["AVAILABLE"], "where": {"showroom": "$s.id"}}
+                      }}
+                    ]},
+                    {"el": "div", "class": "grid", "children": [
+                      {"el": "span", "class": "@kpiLabel", "text": "Reserved"},
+                      {"el": "stat", "class": "font-heading text-2xl font-semibold", "source": {
+                        "entity": "Vehicle",
+                        "filter": {"state": ["RESERVED"], "where": {"showroom": "$s.id"}}
+                      }}
+                    ]},
+                    {"el": "div", "class": "grid", "children": [
+                      {"el": "span", "class": "@kpiLabel", "text": "Sold"},
+                      {"el": "stat", "class": "font-heading text-2xl font-semibold", "source": {
+                        "entity": "Vehicle",
+                        "filter": {"state": ["SOLD"], "where": {"showroom": "$s.id"}}
+                      }}
+                    ]}
+                  ]}
+                ]}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "div", "class": "@panel", "children": [
+          {"el": "div", "class": "flex flex-wrap items-center justify-between gap-3 mb-4", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Needs you"},
+              {"el": "h2", "class": "font-heading text-xl font-semibold", "text": "Refunds to process"}
+            ]},
+            {"el": "a", "class": "@kpiSignal", "to": "refunds", "text": "All refunds"}
+          ]},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Reservation", "filter": {"state": ["CANCELLED"], "where": {"refundDue": true}}, "sort": "cancelledAt:desc", "limit": 10},
+            "as": "r",
+            "columns": [
+              {"label": "Reference", "value": "{$r.reference}"},
+              {"label": "Buyer", "value": "{$r.customerName}"},
+              {"label": "Car", "value": "{$r.vehicle}", "hide": "sm"},
+              {"label": "Deposit", "value": "{money:$r.depositAmount}", "align": "end"},
+              {"label": "Cancelled", "value": "{date:$r.cancelledAt}", "hide": "md"}
+            ],
+            "to": {"page": "reservation", "params": {"id": "$r.id"}},
+            "empty": "No deposits waiting to be refunded. Cancelled holds will appear here.",
+            "caption": "Refunds to process"
+          }
+        ]}
+      ]},
+      {"id": "stock-management", "surface": "manager", "path": "/manager/stock", "title": "Stock", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Stock", "title": "Every car on both floors", "lead": "Set prices, edit specs and take cars off sale. Open a car to edit it.", "actions": [
+          {"label": "Add a car", "to": "vehicle-new", "icon": "Plus"},
+          {"label": "Showrooms", "to": "showrooms", "icon": "Building2", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "@grid4 mb-8", "children": [
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Available"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Vehicle", "filter": {"state": ["AVAILABLE"]}}}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Reserved"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Vehicle", "filter": {"state": ["RESERVED"]}}}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Sold"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Vehicle", "filter": {"state": ["SOLD"]}}}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Stock value for sale"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Vehicle", "filter": {"state": ["AVAILABLE", "RESERVED"]}}, "metric": "sum.price"}
+          ]}
+        ]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Vehicle",
+          "columns": ["photo", "make", "model", "year", "condition", "price", "showroom", "state"],
+          "tabs": [
+            {"label": "For sale", "state": ["AVAILABLE", "RESERVED"]},
+            {"label": "Available", "state": ["AVAILABLE"]},
+            {"label": "Reserved", "state": ["RESERVED"]},
+            {"label": "Sold", "state": ["SOLD"]},
+            {"label": "Withdrawn", "state": ["WITHDRAWN"]}
+          ],
+          "search": true,
+          "facets": ["condition", "fuelType", "showroom"],
+          "sort": "make:asc",
+          "pageSize": 25,
+          "rowLink": {"page": "vehicle-edit"},
+          "rowActions": {"transitions": ["markSold", "withdraw"]},
+          "empty": "No cars here. Add a car to put it on the website."
+        }}
+      ]},
+      {"id": "vehicle-new", "surface": "manager", "path": "/manager/stock/new", "title": "Add a car", "roles": "MANAGER|ADMIN", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "stock-management", "label": "Stock"}, "eyebrow": "Stock", "title": "Add a car", "lead": "It goes on the website as Available the moment you save. Gallery photos can be added once it's saved."},
+        {"el": "div", "class": "@panel", "children": [
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Vehicle",
+            "mode": "create",
+            "fields": ["make", "model", "year", "condition", "price", "mileage", "colour", "fuelType", "transmission", "vin", "showroom", "photo", "description"],
+            "onSuccess": {"page": "stock-management", "toast": "Car added to stock"}
+          }}
+        ]}
+      ]},
+      {"id": "vehicle-edit", "surface": "manager", "path": "/manager/stock/[id]", "title": "Edit {$page.v.make} {$page.v.model}", "roles": "MANAGER|ADMIN", "layout": "wide", "load": {"v": {"entity": "Vehicle", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": "stock-management", "label": "Stock"},
+          "eyebrow": "Stock {$page.v.stockNumber}",
+          "title": "{$page.v.year} {$page.v.make} {$page.v.model}",
+          "lead": "{$page.v.showroom} · {money:$page.v.price}",
+          "actions": [
+            {"label": "View on the site", "to": {"page": "vehicle", "params": {"id": "$page.v.id"}}, "icon": "ExternalLink", "variant": "outline"}
+          ],
+          "children": [{"el": "div", "children": [{"el": "status", "value": "$page.v.state", "size": "md"}]}]
+        },
+        {"el": "div", "class": "grid gap-6 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "grid gap-6 lg:col-span-2 content-start", "children": [
+            {"el": "div", "class": "@panel", "children": [
+              {"el": "h2", "class": "font-heading text-xl font-semibold mb-4", "text": "Details and price"},
+              {"el": "block", "block": {
+                "type": "form",
+                "entity": "Vehicle",
+                "mode": "edit",
+                "record": "v",
+                "fields": ["make", "model", "year", "condition", "price", "mileage", "colour", "fuelType", "transmission", "vin", "showroom", "photo", "description"],
+                "onSuccess": {"toast": "Car saved"}
+              }}
+            ]},
+            {"el": "div", "class": "@panel", "children": [
+              {"el": "h2", "class": "font-heading text-xl font-semibold mb-1", "text": "Gallery"},
+              {"el": "p", "class": "text-sm text-muted-foreground mb-4", "text": "Photos shown on the car's page, in sort order after the main photo."},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "v",
+                "include": "images",
+                "columns": ["image", "caption", "sortOrder"],
+                "create": true,
+                "empty": "No gallery photos yet. Add a few angles and the interior."
+              }}
+            ]}
+          ]},
+          {"el": "aside", "class": "grid gap-6 content-start", "children": [
+            {"el": "div", "class": "@panel grid gap-4", "children": [
+              {"el": "img", "class": "aspect-[4/3] w-full rounded-2xl object-cover", "src": "{$page.v.photo}", "alt": "{$page.v.make} {$page.v.model}", "width": 480, "when": {"$page.v.photo": {"isNull": false}}},
+              {"el": "facts", "record": "$page.v", "fields": ["stockNumber", "vin", "condition", "mileage"]}
+            ]},
+            {"el": "div", "class": "@panel grid gap-3", "children": [
+              {"el": "h2", "class": "font-heading text-lg font-semibold", "text": "Take off sale"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Mark it sold when the keys are handed over, or withdraw it if it's leaving stock unsold."},
+              {"el": "button", "class": "@pillCta justify-center", "action": {"transition": "vehicleFlow.markSold", "record": "$page.v"}, "text": "Mark sold", "pendingText": "Saving…"},
+              {"el": "button", "class": "ds-shape rounded-full border border-border px-6 py-3 text-xs font-semibold uppercase tracking-[0.18em] hover:bg-muted", "action": {"transition": "vehicleFlow.withdraw", "record": "$page.v"}, "text": "Withdraw", "pendingText": "Withdrawing…"}
+            ]},
+            {"el": "div", "class": "@panel", "children": [
+              {"el": "h2", "class": "font-heading text-lg font-semibold mb-3", "text": "History"},
+              {"el": "block", "block": {"type": "timeline", "record": "v", "workflow": "vehicleFlow"}}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "showrooms", "surface": "manager", "path": "/manager/showrooms", "title": "Showrooms", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Stock", "lead": "Both sites with their address, phone and opening hours.", "actions": [{"label": "Add showroom", "to": "showroom-new", "icon": "Plus"}]},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Showroom", "sort": "name:asc", "limit": 50},
+          "as": "s",
+          "columns": [
+            {"label": "Showroom", "value": "{$s.name}"},
+            {"label": "Address", "value": "{$s.address}", "hide": "sm"},
+            {"label": "Phone", "value": "{$s.phone}"},
+            {"label": "Opening hours", "value": "{$s.openingHours}", "hide": "md"}
+          ],
+          "to": {"page": "showroom-edit", "params": {"id": "$s.id"}},
+          "empty": "No showrooms yet. Add your first site to start listing cars.",
+          "caption": "Showrooms"
+        }
+      ]},
+      {"id": "showroom-edit", "surface": "manager", "path": "/manager/showrooms/[id]", "title": "Edit {$page.s.name}", "roles": "MANAGER|ADMIN", "layout": "narrow", "load": {"s": {"entity": "Showroom", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "showrooms", "label": "All showrooms"}, "eyebrow": "Showroom", "lead": "Changes show on the public showroom pages straight away."},
+        {"el": "div", "class": "@panel", "children": [
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Showroom",
+            "mode": "edit",
+            "record": "s",
+            "fields": ["name", "address", "phone", "openingHours"],
+            "onSuccess": {"page": "showrooms", "toast": "Showroom saved"}
+          }}
+        ]}
+      ]},
+      {"id": "showroom-new", "surface": "manager", "path": "/manager/showrooms/new", "title": "Add showroom", "roles": "MANAGER|ADMIN", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "showrooms", "label": "All showrooms"}, "eyebrow": "Showroom", "lead": "Add a site so cars can be listed on its floor."},
+        {"el": "div", "class": "@panel", "children": [
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Showroom",
+            "mode": "create",
+            "fields": ["name", "address", "phone", "openingHours"],
+            "onSuccess": {"page": "showrooms", "toast": "Showroom added"}
+          }}
+        ]}
+      ]},
+      {"id": "refunds", "surface": "manager", "path": "/manager/refunds", "title": "Refunds to process", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Sales", "lead": "Cancelled reservations whose deposit is owed back to the buyer. Open one to see the cancellation note."},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Reservation", "filter": {"state": ["CANCELLED"], "where": {"refundDue": true}}, "sort": "cancelledAt:desc", "limit": 100},
+          "as": "r",
+          "columns": [
+            {"label": "Reference", "value": "{$r.reference}"},
+            {"label": "Buyer", "value": "{$r.customerName}"},
+            {"label": "Car", "value": "{$r.vehicle}", "hide": "sm"},
+            {"label": "Deposit", "value": "{money:$r.depositAmount}", "align": "end"},
+            {"label": "Cancelled", "value": "{date:$r.cancelledAt}", "hide": "md"},
+            {"label": "Status", "status": "$r.state"}
+          ],
+          "to": {"page": "reservation", "params": {"id": "$r.id"}},
+          "empty": "No refunds waiting. Cancelled deposits will appear here.",
+          "caption": "Refunds due"
+        }
+      ]},
+      {"id": "customers", "surface": "manager", "path": "/manager/customers", "title": "Customers", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Sales", "lead": "Everyone with an account, and how to reach them."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Customer",
+          "columns": ["fullName", "email", "phone"],
+          "search": true,
+          "sort": "fullName:asc",
+          "empty": "No customers have signed up yet. Accounts appear here when buyers join to book a test drive."
+        }},
+        {"el": "section", "class": "grid gap-6 lg:grid-cols-2 mt-10", "children": [
+          {"el": "div", "class": "@panel grid gap-4", "children": [
+            {"el": "h2", "class": "font-heading text-xl font-semibold", "text": "Recent test drives"},
+            {
+              "el": "dataTable",
+              "source": {"entity": "TestDrive", "sort": "scheduledAt:desc", "limit": 10},
+              "as": "t",
+              "columns": [
+                {"label": "Customer", "value": "{$t.customerName}"},
+                {"label": "When", "value": "{datetime:$t.scheduledAt}"},
+                {"label": "Status", "status": "$t.state"}
+              ],
+              "to": {"page": "test-drive", "params": {"id": "$t.id"}},
+              "empty": "No test drives booked yet."
+            }
+          ]},
+          {"el": "div", "class": "@panel grid gap-4", "children": [
+            {"el": "h2", "class": "font-heading text-xl font-semibold", "text": "Recent reservations"},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Reservation", "sort": "createdAt:desc", "limit": 10},
+              "as": "r",
+              "columns": [
+                {"label": "Customer", "value": "{$r.customerName}"},
+                {"label": "Deposit", "value": "{money:$r.depositAmount}", "align": "end"},
+                {"label": "Status", "status": "$r.state"}
+              ],
+              "to": {"page": "reservation", "params": {"id": "$r.id"}},
+              "empty": "No reservations yet."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "reports", "surface": "manager", "path": "/manager/reports", "title": "Reports", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Reports", "title": "How the showrooms are *selling*", "lead": "The last 30 days from first enquiry to keys handed over, and each floor's week at a glance."},
+        {"el": "section", "class": "mb-10", "children": [
+          {"el": "div", "class": "@sectionHead", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Enquiry to sale funnel · last 30 days"},
+            {"el": "h2", "class": "font-heading text-2xl font-semibold", "text": "From question to sold"}
+          ]},
+          {"el": "ol", "class": "@grid4", "children": [
+            {"el": "li", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "1 · Enquiries"},
+              {"el": "stat", "class": "@kpiValue", "source": {"entity": "Enquiry", "period": "30d"}},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Questions from the website"}
+            ]},
+            {"el": "li", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "2 · Test drives"},
+              {"el": "stat", "class": "@kpiValue", "source": {"entity": "TestDrive", "period": "30d"}},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Booked, any outcome"}
+            ]},
+            {"el": "li", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "3 · Reservations"},
+              {"el": "stat", "class": "@kpiValue", "source": {"entity": "Reservation", "period": "30d"}},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Cars held against a deposit"}
+            ]},
+            {"el": "li", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "4 · Sales"},
+              {"el": "stat", "class": "@kpiValue", "source": {"entity": "Reservation", "filter": {"state": ["CONVERTED"]}, "period": "30d"}},
+              {"el": "p", "class": "@kpiSignal", "text": "Reservations completed"}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "grid gap-6 lg:grid-cols-2 mb-10", "children": [
+          {"el": "div", "class": "@panel", "children": [
+            {"el": "chart", "source": {"entity": "Reservation", "limit": 100}, "field": "count", "date": "paidAt", "by": "week", "periods": 12, "title": "Deposits paid by week", "compare": true}
+          ]},
+          {"el": "div", "class": "@panel", "children": [
+            {"el": "chart", "source": {"entity": "TestDrive", "limit": 100}, "field": "count", "date": "scheduledAt", "by": "week", "periods": 12, "title": "Test drives by week", "variant": "area", "compare": true}
+          ]}
+        ]},
+        {"el": "div", "class": "grid gap-6 lg:grid-cols-2 mb-10", "children": [
+          {"el": "div", "class": "@panel", "children": [
+            {"el": "h2", "class": "font-heading text-xl font-semibold mb-4", "text": "Test drive outcomes"},
+            {"el": "block", "block": {"type": "stats", "workflow": "testDriveFlow"}}
+          ]},
+          {"el": "div", "class": "@panel", "children": [
+            {"el": "h2", "class": "font-heading text-xl font-semibold mb-4", "text": "Reservation outcomes"},
+            {"el": "block", "block": {"type": "stats", "workflow": "reservationFlow"}}
+          ]}
+        ]},
+        {"el": "section", "children": [
+          {"el": "div", "class": "@sectionHead", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Weekly showroom summary"},
+            {"el": "h2", "class": "font-heading text-2xl font-semibold", "text": "Each floor today"}
+          ]},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "@grid3",
+            "source": {"entity": "Showroom", "sort": "name:asc", "limit": 20},
+            "as": "s",
+            "empty": [
+              {"el": "emptyState", "icon": "Building2", "title": "No showrooms to report on", "text": "Add a showroom and its cars to see its summary here.", "action": {"label": "Add showroom", "to": "showroom-new"}}
+            ],
+            "children": [
+              {"el": "div", "class": "@panel grid gap-4", "children": [
+                {"el": "div", "children": [
+                  {"el": "h3", "class": "font-heading text-lg font-semibold", "text": "{$s.name}"},
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$s.phone}"}
+                ]},
+                {"el": "dl", "class": "grid grid-cols-2 gap-4", "children": [
+                  {"el": "div", "children": [
+                    {"el": "dt", "class": "@kpiLabel", "text": "On the floor"},
+                    {"el": "dd", "children": [
+                      {"el": "stat", "class": "font-heading text-2xl font-semibold", "source": {
+                        "entity": "Vehicle",
+                        "filter": {"state": ["AVAILABLE"], "where": {"showroom": "$s.id"}}
+                      }}
+                    ]}
+                  ]},
+                  {"el": "div", "children": [
+                    {"el": "dt", "class": "@kpiLabel", "text": "Reserved"},
+                    {"el": "dd", "children": [
+                      {"el": "stat", "class": "font-heading text-2xl font-semibold", "source": {
+                        "entity": "Vehicle",
+                        "filter": {"state": ["RESERVED"], "where": {"showroom": "$s.id"}}
+                      }}
+                    ]}
+                  ]},
+                  {"el": "div", "children": [
+                    {"el": "dt", "class": "@kpiLabel", "text": "Sold"},
+                    {"el": "dd", "children": [
+                      {"el": "stat", "class": "font-heading text-2xl font-semibold", "source": {
+                        "entity": "Vehicle",
+                        "filter": {"state": ["SOLD"], "where": {"showroom": "$s.id"}}
+                      }}
+                    ]}
+                  ]},
+                  {"el": "div", "children": [
+                    {"el": "dt", "class": "@kpiLabel", "text": "Stock value"},
+                    {"el": "dd", "children": [
+                      {
+                        "el": "stat",
+                        "class": "font-heading text-2xl font-semibold",
+                        "source": {"entity": "Vehicle", "filter": {"state": ["AVAILABLE", "RESERVED"], "where": {"showroom": "$s.id"}}},
+                        "metric": "sum.price"
+                      }
+                    ]}
+                  ]}
+                ]}
+              ]}
+            ]
+          }
+        ]}
+      ]}
+    ],
+    "views": {"siteCarCard": {
+      "params": {"v": {}},
+      "children": [
+        {"el": "card", "image": "$v.photo", "title": "{$v.year} {$v.make} {$v.model}", "subtitle": "{$v.condition} · {$v.showroom}", "meta": "{$v.fuelType} · {$v.transmission} · {$v.colour}", "status": "$v.state", "audience": "customer", "price": "$v.price", "ratio": "landscape", "to": {"page": "vehicle", "params": {"id": "$v.id"}}}
+      ]
+    }},
+    "notFound": [
+      {"el": "section", "class": "mx-auto grid max-w-3xl place-items-center gap-6 px-5 py-28 text-center", "children": [
+        {"el": "p", "class": "@eyebrow", "text": "Error 404"},
+        {"el": "h1", "class": "font-heading text-5xl font-semibold tracking-tight sm:text-6xl", "text": "This road doesn't go anywhere"},
+        {"el": "p", "class": "text-lg text-muted-foreground", "text": "The page may have moved, or the car you were looking at has found a new owner. Our current stock is a click away."},
+        {"el": "div", "class": "flex flex-wrap justify-center gap-3", "children": [
+          {"el": "a", "to": "stock", "class": "@pillCta", "children": [{"el": "icon", "icon": "Car"}, "Browse our cars"]},
+          {"el": "a", "to": "contact", "class": "@badge px-6 py-3", "text": "Contact the showroom"}
+        ]}
+      ]}
+    ]
+  }
+}

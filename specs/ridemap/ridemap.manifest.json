@@ -1,0 +1,1817 @@
+{
+  "version": 2,
+  "app": {"name": "ridemap", "title": "RideMap", "description": "Book rides on a map: passengers request trips, drivers accept and complete them, admins manage everything.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5148, "apiPort": 5149}},
+  "backend": {
+    "roles": [
+      {"name": "PASSENGER", "label": "Passenger", "staff": false, "description": "Requests and tracks rides on the map"},
+      {"name": "DRIVER", "label": "Driver", "staff": true, "description": "Accepts and completes rides"}
+    ],
+    "entities": [
+      {
+        "model": "FareSetting",
+        "label": ["name"],
+        "fields": {"name": "string=Standard", "baseFee": "money", "perKmRate": "money", "minimumFare": "money", "cancellationFee": "money", "changedAt": "datetime?", "changedBy": {"relation": "User", "onDelete": "SetNull", "optional": true}},
+        "system": ["changedAt", "changedBy"],
+        "api": {"list": "ADMIN|DRIVER|PASSENGER", "detail": "ADMIN|DRIVER|PASSENGER", "create": "ADMIN", "update": "ADMIN"},
+        "invariants": [
+          {"test": {"$row.baseFee": {"gte": 0}}, "message": "Base fee can't be negative"},
+          {"test": {"$row.minimumFare": {"gte": 0}}, "message": "Minimum fare can't be negative"}
+        ],
+        "ui": {"list": ["name", "baseFee", "perKmRate", "minimumFare", "cancellationFee", "changedAt"], "form": ["name", "baseFee", "perKmRate", "minimumFare", "cancellationFee"], "public": ["name", "baseFee", "perKmRate", "minimumFare", "cancellationFee"]}
+      },
+      {
+        "model": "PassengerProfile",
+        "label": ["name"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "optional": true, "unique": true}, "name": "string", "phone": "string", "email": "string!unique?"},
+        "api": {"list": "ADMIN|DRIVER", "detail": "ADMIN|DRIVER|PASSENGER", "create": "ADMIN", "update": "ADMIN|PASSENGER"},
+        "ui": {"list": ["name", "phone", "email"], "form": ["name", "phone", "email"], "search": ["name", "phone", "email"]}
+      },
+      {
+        "model": "DriverProfile",
+        "label": ["name", "plateNumber"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "name": "string", "phone": "string", "vehicleModel": "string", "plateNumber": "string!unique", "isOnline": "boolean=false", "currentLat": "int?", "currentLng": "int?", "locationUpdatedAt": "datetime?", "email": "string?"},
+        "system": ["locationUpdatedAt"],
+        "api": {"list": "ADMIN|DRIVER|PASSENGER", "detail": "ADMIN|DRIVER|PASSENGER", "create": "ADMIN", "update": "ADMIN|DRIVER"},
+        "ui": {"list": ["name", "vehicleModel", "plateNumber", "phone", "isOnline"], "form": ["user", "name", "phone", "email", "vehicleModel", "plateNumber", "isOnline"], "search": ["name", "plateNumber", "vehicleModel"], "filters": {"online": {"field": "isOnline", "op": "eq"}}}
+      },
+      {
+        "model": "Ride",
+        "label": ["code"],
+        "fields": {
+          "code": "string!unique",
+          "passenger": {"relation": "PassengerProfile", "onDelete": "Restrict", "inverse": "rides"},
+          "driver": {"relation": "DriverProfile", "onDelete": "SetNull", "optional": true, "inverse": "rides"},
+          "pickupAddress": "string",
+          "pickupLat": "int",
+          "pickupLng": "int",
+          "dropoffAddress": "string",
+          "dropoffLat": "int",
+          "dropoffLng": "int",
+          "estimatedDistanceM": "int?",
+          "distanceM": "int?",
+          "estimatedFare": "money?",
+          "fare": "money?",
+          "requestedAt": "datetime=now",
+          "acceptedAt": "datetime?",
+          "arrivedAt": "datetime?",
+          "startedAt": "datetime?",
+          "completedAt": "datetime?",
+          "cancelledAt": "datetime?",
+          "cancelReason": "text?",
+          "cancelledBy": {"values": ["PASSENGER", "DRIVER", "ADMIN"], "optional": true},
+          "cancellationFee": "money?"
+        },
+        "system": ["code", "estimatedDistanceM", "distanceM", "estimatedFare", "fare", "requestedAt", "acceptedAt", "arrivedAt", "startedAt", "completedAt", "cancelledAt", "cancelledBy", "cancellationFee", "driver"],
+        "numbering": {"field": "code", "prefix": "RD-", "pad": 5, "start": 1},
+        "api": {"list": "PASSENGER|DRIVER|ADMIN", "detail": "PASSENGER|DRIVER|ADMIN", "create": "PASSENGER|ADMIN", "update": "ADMIN"},
+        "ui": {
+          "list": ["code", "passenger", "driver", "pickupAddress", "dropoffAddress", "fare", "requestedAt"],
+          "form": ["passenger", "pickupAddress", "pickupLat", "pickupLng", "dropoffAddress", "dropoffLat", "dropoffLng"],
+          "search": ["code", "pickupAddress", "dropoffAddress"],
+          "dateField": "requestedAt"
+        }
+      },
+      {
+        "model": "RideEvent",
+        "label": ["kind"],
+        "fields": {
+          "ride": {"relation": "Ride", "onDelete": "Cascade", "inverse": "events"},
+          "kind": {"values": [
+            "REQUESTED",
+            "ACCEPTED",
+            "ARRIVED",
+            "STARTED",
+            "COMPLETED",
+            "CANCELLED",
+            "FARE_ESTIMATED"
+          ]},
+          "actor": {"relation": "User", "onDelete": "SetNull", "optional": true},
+          "note": "text?",
+          "lat": "int?",
+          "lng": "int?",
+          "occurredAt": "datetime=now"
+        },
+        "system": ["actor", "occurredAt"],
+        "api": {"list": "ADMIN", "detail": "ADMIN"},
+        "ui": {"list": ["ride", "kind", "actor", "note", "occurredAt"], "search": ["note"], "dateField": "occurredAt"}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "graphite", "font": "red-hat-display", "mode": "dark", "radius": "xl"},
+    "brand": {"name": "RideMap", "tagline": "Pin it. Ride it. Arrive.", "logoIcon": "MapPinned"},
+    "design": {
+      "colors": {"background": "#F1F0EB", "foreground": "#111214", "primary": "#111214", "primaryForeground": "#F1F0EB", "card": "#FFFFFF", "muted": "#E6E5DF", "mutedForeground": "#56575D", "accent": "#007F58", "border": "#D6D5CE", "dark": {
+        "background": "#0B0C0F",
+        "foreground": "#EEEEE9",
+        "primary": "#3DF5B0",
+        "primaryForeground": "#05140E",
+        "card": "#15171C",
+        "muted": "#1E2127",
+        "mutedForeground": "#9C9FA8",
+        "accent": "#3DF5B0",
+        "border": "#2A2D35"
+      }},
+      "typography": {"heading": "oswald", "body": "red-hat-display", "headingWeight": 600, "headingCase": "upper", "headingTracking": "tight", "labels": "upper", "scale": "large"},
+      "shape": {"corners": "rounded", "buttons": "pill", "shadows": "soft"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "console": {"nav": "topbar", "sidebar": "dark"},
+      "account": {"nav": "tabs"},
+      "styles": {"eyebrow": "text-[11px] font-semibold uppercase tracking-[0.22em] text-accent", "glass": "rounded-3xl border border-border/70 bg-card/80 backdrop-blur-xl shadow-[0_20px_60px_-30px_rgba(0,0,0,0.45)]", "panel": "@glass p-6", "backdrop": "rm-backdrop relative min-h-screen", "hero": "relative overflow-hidden rounded-[2rem] rm-backdrop px-6 py-16 sm:px-12 sm:py-24 text-[#EEEEE9]", "heroTitle": "font-heading uppercase text-5xl sm:text-7xl leading-[0.9] tracking-tight", "section": "py-10 sm:py-14 space-y-6", "grid": "grid gap-5 sm:grid-cols-2 lg:grid-cols-3", "kpiGrid": "grid gap-4 grid-cols-2 lg:grid-cols-4", "kpi": "@glass p-5 flex flex-col gap-1", "kpiValue": "font-heading text-4xl leading-none", "kpiLabel": "text-[11px] uppercase tracking-[0.16em] text-muted-foreground", "mapStage": "relative h-[calc(100vh-4rem)] w-full overflow-hidden", "mapOverlay": "absolute inset-x-3 bottom-3 sm:inset-x-auto sm:left-6 sm:bottom-6 sm:w-[400px] @glass p-5 space-y-4", "fareTag": "font-heading text-3xl text-accent", "badge": "ds-shape inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.12em]", "badgeLive": "@badge bg-accent/15 text-accent", "badgeWait": "@badge bg-amber-500/15 text-amber-700 dark:text-amber-300", "badgeDone": "@badge bg-muted text-muted-foreground", "badgeCancel": "@badge bg-rose-500/15 text-rose-700 dark:text-rose-300", "pulseDot": "rm-pulse inline-block size-2 rounded-full bg-accent", "brandPanel": "relative overflow-hidden bg-[#0B0C0F] text-[#EEEEE9] rm-grid p-10 flex flex-col justify-between", "brandType": "font-heading uppercase text-[14vw] lg:text-[8rem] leading-[0.85] tracking-tight", "divider": "h-px w-full bg-border", "btnPrimary": "ds-shape inline-flex items-center justify-center gap-2 rounded-full bg-primary px-6 py-3 font-semibold text-primary-foreground transition hover:opacity-90", "btnGhost": "ds-shape inline-flex items-center justify-center gap-2 rounded-full border border-current/30 px-6 py-3 font-semibold transition hover:bg-white/10", "stepNum": "font-heading text-5xl leading-none text-accent"},
+      "elements": {
+        "pageHeader": {"variant": "split", "parts": {
+          "eyebrow": "@eyebrow",
+          "title": "text-4xl sm:text-5xl leading-[0.95]",
+          "lead": "text-mutedForeground max-w-xl"
+        }},
+        "siteHeader": {"variant": "floating", "parts": {"bar": "@glass rounded-full px-5", "wordmark": "tracking-[0.2em]"}},
+        "field": {"variant": "stacked", "parts": {
+          "label": "text-[11px] uppercase tracking-[0.16em] text-muted-foreground",
+          "control": "rounded-2xl h-11 bg-background/70 focus-visible:ring-accent"
+        }},
+        "card": {"variant": "stacked", "parts": {
+          "root": "@glass",
+          "title": "font-semibold",
+          "meta": "text-muted-foreground text-sm"
+        }},
+        "facts": {"variant": "tiles", "parts": {
+          "item": "@glass p-4",
+          "label": "text-[11px] uppercase tracking-[0.16em] text-muted-foreground",
+          "value": "font-heading text-2xl"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "ds-shape text-[11px] tracking-[0.12em]"}},
+        "emptyState": {"variant": "dashed", "parts": {
+          "root": "rounded-3xl border-accent/40 bg-card/60 backdrop-blur py-14",
+          "icon": "text-accent",
+          "title": "uppercase tracking-wide"
+        }},
+        "dataTable": {"variant": "lined", "parts": {
+          "root": "@glass overflow-hidden",
+          "head": "text-[11px] uppercase tracking-[0.16em] text-muted-foreground",
+          "row": "hover:bg-muted/60 transition-colors",
+          "cell": "py-3.5"
+        }},
+        "tabs": {"variant": "pills", "parts": {
+          "list": "rounded-full bg-muted/70 p-1 backdrop-blur",
+          "tab": "rounded-full data-[state=active]:bg-accent data-[state=active]:text-[#05140E]"
+        }},
+        "map": {"variant": "dot", "parts": {
+          "root": "rounded-3xl overflow-hidden border border-border",
+          "pin": "ring-2 ring-accent"
+        }},
+        "chart": {"variant": "area", "parts": {"root": "@glass p-5", "title": "@eyebrow"}}
+      },
+      "page": {"wide": "mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-10 py-8", "narrow": "mx-auto w-full max-w-3xl px-4 sm:px-6 py-10"},
+      "customCss": [".rm-backdrop{background-image:linear-gradient(180deg,rgba(11,12,15,.55) 0%,rgba(11,12,15,.88) 70%),url('https://images.unsplash.com/photo-1519501025264-65ba15a82390?auto=format&fit=crop&w=2000&q=70');background-size:cover;background-position:center;background-attachment:fixed;}", ".rm-grid{background-image:linear-gradient(rgba(61,245,176,.08) 1px,transparent 1px),linear-gradient(90deg,rgba(61,245,176,.08) 1px,transparent 1px);background-size:44px 44px;}", "@keyframes rm-pulse{0%{box-shadow:0 0 0 0 rgba(61,245,176,.6)}100%{box-shadow:0 0 0 10px rgba(61,245,176,0)}}", ".rm-pulse{animation:rm-pulse 1.6s ease-out infinite;}"]
+    },
+    "auth": {"signInPage": "login", "registerPage": "join", "landing": {"PASSENGER": "book-ride", "DRIVER": "request-board", "ADMIN": "admin-dashboard", "*": "home"}, "demoAccounts": [
+      {"label": "Priya Bennett · Admin", "email": "priyabennett@ridemap.dev", "password": "demo1234"},
+      {"label": "Maya Nguyen · Passenger", "email": "mayanguyen@ridemap.dev", "password": "demo1234"},
+      {"label": "Daniel Adeyemi · Driver", "email": "danieladeyemi@ridemap.dev", "password": "demo1234"}
+    ]},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "class": "flex min-h-svh flex-col",
+        "main": "flex-1",
+        "header": [
+          {
+            "el": "siteHeader",
+            "links": [
+              {"label": "How it works", "to": "how-it-works", "icon": "Route"},
+              {"label": "Fares", "to": "fares", "icon": "BadgeDollarSign"},
+              {"label": "Drive with us", "to": "drive-join", "icon": "CarFront"},
+              {"label": "Help", "to": "help", "icon": "LifeBuoy"}
+            ],
+            "actions": [
+              {"label": "Sign in", "to": {"page": "login", "next": true}, "when": "signedOut"},
+              {"label": "Book a ride", "to": "book-ride", "variant": "primary", "roles": "PASSENGER"},
+              {"label": "Get a ride", "to": "join", "variant": "primary", "when": "signedOut"}
+            ],
+            "notes": [{"label": "Rides around the clock, every day of the year"}],
+            "account": "menu",
+            "theme": "bar"
+          }
+        ],
+        "footer": [
+          {
+            "el": "siteFooter",
+            "about": "Pin your pickup, watch your driver on the map, pay a fair fare when you arrive.",
+            "columns": [
+              {"title": "Ride", "lines": [
+                {"label": "How it works", "to": "how-it-works"},
+                {"label": "Fares", "to": "fares"},
+                {"label": "Create an account", "to": "join", "when": "signedOut"},
+                {"label": "Book a ride", "to": "book-ride", "roles": "PASSENGER"}
+              ]},
+              {"title": "Drive", "lines": [
+                {"label": "Drive with RideMap", "to": "drive-join"},
+                {"label": "Nearby requests", "to": "request-board", "roles": "DRIVER"}
+              ]},
+              {"title": "Support", "lines": [
+                {"label": "Help centre", "to": "help"},
+                {"label": "support@ridemap.dev", "href": "mailto:support@ridemap.dev"},
+                {"label": "Sign in", "to": "login", "when": "signedOut"}
+              ]}
+            ],
+            "note": "A demo app: the rides are pretend, the map is real.",
+            "theme": true
+          }
+        ]
+      }},
+      "passenger": {"layout": "account", "access": "PASSENGER", "basePath": "/ride", "home": "book-ride", "menu": "passenger", "chrome": {
+        "class": "flex min-h-svh flex-col",
+        "main": "flex-1",
+        "header": [
+          {
+            "el": "siteHeader",
+            "label": "Ride",
+            "links": [
+              {"label": "Book a ride", "to": "book-ride", "icon": "MapPin", "exact": true},
+              {"label": "My rides", "to": "my-rides", "icon": "Car"},
+              {"label": "How it works", "to": "how-it-works"},
+              {"label": "Fares", "to": "fares"},
+              {"label": "Help", "to": "help"}
+            ],
+            "tabs": "passenger",
+            "account": "menu",
+            "theme": "bar"
+          }
+        ],
+        "footer": [
+          {"el": "siteFooter", "variant": "minimal", "note": "Pin it. Ride it. Arrive.", "columns": [
+            {"title": "Riding", "lines": [
+              {"label": "Book a ride", "to": "book-ride"},
+              {"label": "My rides", "to": "my-rides"},
+              {"label": "Fares", "to": "fares"}
+            ]},
+            {"title": "Support", "lines": [
+              {"label": "Help", "to": "help"},
+              {"label": "How it works", "to": "how-it-works"}
+            ]}
+          ]}
+        ]
+      }},
+      "driver": {"layout": "console", "access": "DRIVER", "basePath": "/drive", "home": "request-board", "menu": "driver", "chrome": {
+        "class": "flex min-h-svh flex-col",
+        "main": "flex-1",
+        "header": [
+          {
+            "el": "siteHeader",
+            "label": "Driving",
+            "home": "request-board",
+            "links": [
+              {"label": "Requests", "to": "request-board", "icon": "Radar", "exact": true},
+              {"label": "Current ride", "to": "active-ride", "icon": "Navigation"},
+              {"label": "Today", "to": "driver-dashboard", "icon": "LayoutDashboard"},
+              {"label": "My trips", "to": "driver-rides", "icon": "Car"}
+            ],
+            "actions": [{"label": "View the site", "to": "home"}],
+            "tabs": "driver",
+            "account": "menu",
+            "theme": "bar"
+          }
+        ],
+        "footer": [
+          {"el": "siteFooter", "variant": "minimal", "note": "RideMap for drivers · Stay online at peak hours to catch the nearest requests."}
+        ]
+      }},
+      "admin": {"layout": "console", "access": "ADMIN", "basePath": "/admin", "home": "admin-dashboard", "menu": "admin", "chrome": {
+        "class": "flex min-h-svh flex-col",
+        "main": "flex-1",
+        "header": [
+          {
+            "el": "siteHeader",
+            "label": "Operations",
+            "home": "admin-dashboard",
+            "links": [
+              {"label": "Live map", "to": "admin-dashboard", "icon": "Radar", "exact": true},
+              {"label": "Rides", "to": "all-rides", "icon": "Car"},
+              {"label": "Drivers", "to": "drivers", "icon": "CarFront"},
+              {"label": "Passengers", "to": "passengers", "icon": "Users"},
+              {"label": "Pricing", "to": "pricing", "icon": "BadgeDollarSign"}
+            ],
+            "actions": [{"label": "View the site", "to": "home", "variant": "outline"}],
+            "tabs": "admin",
+            "account": "menu",
+            "theme": "bar"
+          }
+        ],
+        "footer": [
+          {"el": "siteFooter", "variant": "minimal", "note": "RideMap operations · prices change for new requests only."}
+        ]
+      }}
+    },
+    "navbar": {
+      "links": [
+        {"label": "How it works", "page": "how-it-works"},
+        {"label": "Fares", "page": "fares"},
+        {"label": "Drive with us", "page": "drive-join"},
+        {"label": "Help", "page": "help"}
+      ],
+      "account": {
+        "signedOut": [
+          {"label": "Sign in", "page": "login", "icon": "LogIn"},
+          {"label": "Sign up", "page": "join", "icon": "UserPlus"}
+        ],
+        "byRole": {
+          "PASSENGER": [
+            {"label": "Book a ride", "page": "book-ride", "icon": "MapPin"},
+            {"label": "My rides", "page": "my-rides", "icon": "Car"},
+            {"label": "Profile", "page": "passenger-profile", "icon": "UserRound"}
+          ],
+          "DRIVER": [
+            {"label": "Requests", "page": "request-board", "icon": "Radar"},
+            {"label": "Current ride", "page": "active-ride", "icon": "Navigation"},
+            {"label": "Today", "page": "driver-dashboard", "icon": "LayoutDashboard"}
+          ],
+          "ADMIN": [
+            {"label": "Operations", "page": "admin-dashboard", "icon": "LayoutDashboard"},
+            {"label": "All rides", "page": "all-rides", "icon": "Car"},
+            {"label": "Pricing", "page": "pricing", "icon": "BadgeDollarSign"}
+          ]
+        }
+      }
+    },
+    "footer": {"note": "© RideMap", "about": "Book rides on a map, track your driver live.", "columns": [
+      {"title": "Ride", "links": [
+        {"label": "How it works", "page": "how-it-works"},
+        {"label": "Fares", "page": "fares"},
+        {"label": "Help", "page": "help"}
+      ]},
+      {"title": "Join", "links": [
+        {"label": "Passenger sign-up", "page": "join"},
+        {"label": "Drive with us", "page": "drive-join"},
+        {"label": "Sign in", "page": "login"}
+      ]}
+    ]},
+    "menus": {
+      "passenger": [
+        {"label": "Rides", "items": [
+          {"label": "Book a ride", "page": "book-ride", "icon": "MapPin"},
+          {"label": "My rides", "page": "my-rides", "icon": "Car"},
+          {"label": "Notifications", "page": "passenger-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "Profile", "page": "passenger-profile", "icon": "UserRound"}
+        ]}
+      ],
+      "driver": [
+        {"label": "Driving", "items": [
+          {"label": "Nearby requests", "page": "request-board", "icon": "Radar", "badge": {"entity": "Ride", "states": ["REQUESTED"]}},
+          {"label": "Current ride", "page": "active-ride", "icon": "Navigation"},
+          {"label": "Today", "page": "driver-dashboard", "icon": "LayoutDashboard"},
+          {"label": "My trips", "page": "driver-rides", "icon": "Car"},
+          {"label": "Notifications", "page": "driver-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "My vehicle", "page": "driver-profile", "icon": "CarFront"}
+        ]}
+      ],
+      "admin": [
+        {"label": "Operations", "items": [
+          {"label": "Dashboard", "page": "admin-dashboard", "icon": "LayoutDashboard"},
+          {"label": "All rides", "page": "all-rides", "icon": "Car"},
+          {"label": "Ride activity", "page": "ride-events", "icon": "History"},
+          {"label": "Reports", "page": "reports", "icon": "ChartColumn"},
+          {"label": "Notifications", "page": "admin-inbox", "icon": "Bell", "badge": "unread"}
+        ]},
+        {"label": "People", "items": [
+          {"label": "Drivers", "page": "drivers", "icon": "CarFront"},
+          {"label": "Passengers", "page": "passengers", "icon": "Users"}
+        ]},
+        {"label": "Pricing", "items": [
+          {"label": "Pricing", "page": "pricing", "icon": "BadgeDollarSign"},
+          {"label": "Fare settings", "page": "fare-settings", "icon": "SlidersHorizontal"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Ride": {"name": "Ride", "plural": "Rides", "icon": "Car"}, "DriverProfile": {"name": "Driver", "plural": "Drivers", "icon": "CarFront"}, "PassengerProfile": {"name": "Passenger", "plural": "Passengers", "icon": "UserRound"}, "FareSetting": {"name": "Fare setting", "plural": "Fare settings", "icon": "BadgeDollarSign"}, "RideEvent": {"name": "Ride event", "plural": "Ride activity", "icon": "History"}},
+      "states": {"rideFlow": {
+        "REQUESTED": {"text": "Requested", "tone": "warning", "customerText": "Finding a driver", "icon": "Hourglass"},
+        "ACCEPTED": {"text": "Accepted", "tone": "info", "customerText": "Driver on the way", "icon": "UserCheck"},
+        "ARRIVED": {"text": "Driver arrived", "tone": "primary", "customerText": "Your driver is here", "icon": "MapPinCheck"},
+        "IN_PROGRESS": {"text": "In progress", "tone": "primary", "customerText": "On your trip", "icon": "Navigation"},
+        "COMPLETED": {"text": "Completed", "tone": "success", "icon": "CheckCheck"},
+        "CANCELLED": {"text": "Cancelled", "tone": "danger", "icon": "CircleSlash"}
+      }},
+      "fields": {"Ride.estimatedDistanceM": "Estimated distance (m)", "Ride.distanceM": "Distance (m)", "DriverProfile.isOnline": "Online"}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "RideMap", "layout": "wide", "view": [
+        {"el": "section", "class": "@hero", "children": [
+          {"el": "img", "src": "unsplash:1514565131-fce0801e5785", "alt": "City streets lit up at night", "eager": true, "width": 1600, "class": "absolute inset-0 h-full w-full object-cover opacity-40"},
+          {"el": "div", "class": "absolute inset-0 bg-gradient-to-r from-black/80 via-black/50 to-transparent"},
+          {"el": "div", "class": "relative grid gap-10 lg:grid-cols-[1.2fr_1fr] lg:items-end", "children": [
+            {"el": "div", "class": "space-y-6", "children": [
+              {"el": "p", "class": "@eyebrow", "children": [{"el": "span", "class": "@pulseDot mr-2"}, "Drivers online now"]},
+              {"el": "h1", "class": "@heroTitle", "text": "Pin it. Ride it. Arrive."},
+              {"el": "p", "class": "max-w-xl text-lg text-white/80", "text": "Drop a pin for your pickup, see the fare before you confirm, and watch your driver come to you on the map."},
+              {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+                {"el": "a", "to": "join", "class": "@btnPrimary", "when": "signedOut", "children": [{"el": "icon", "icon": "MapPin"}, "Get a ride"]},
+                {"el": "a", "to": "book-ride", "class": "@btnPrimary", "roles": "PASSENGER", "children": [{"el": "icon", "icon": "MapPin"}, "Book a ride"]},
+                {"el": "a", "to": "drive-join", "class": "@btnGhost", "children": [{"el": "icon", "icon": "CarFront"}, "Drive with us"]}
+              ]}
+            ]},
+            {"el": "div", "class": "@panel space-y-4 text-foreground", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Where to?"},
+              {"el": "div", "class": "flex items-center gap-3 rounded-2xl border border-border bg-background/60 px-4 py-3", "children": [
+                {"el": "icon", "icon": "CircleDot", "class": "text-accent"},
+                {"el": "span", "class": "text-muted-foreground", "text": "Pickup — King's Cross Station"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-3 rounded-2xl border border-border bg-background/60 px-4 py-3", "children": [
+                {"el": "icon", "icon": "MapPinned", "class": "text-accent"},
+                {"el": "span", "class": "text-muted-foreground", "text": "Drop-off — Shoreditch High Street"}
+              ]},
+              {"el": "a", "to": "book-ride", "class": "@btnPrimary w-full", "children": ["See your fare on the map", {"el": "icon", "icon": "ArrowRight"}]},
+              {"el": "p", "class": "text-xs text-muted-foreground", "text": "Free to cancel until your driver arrives."}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@section", "children": [
+          {"el": "p", "class": "@eyebrow", "text": "How it works"},
+          {"el": "h2", "class": "ds-display text-3xl sm:text-4xl", "text": "Three taps from kerb to car"},
+          {"el": "div", "class": "@grid", "children": [
+            {"el": "div", "class": "@panel space-y-3", "children": [
+              {"el": "p", "class": "@stepNum", "text": "01"},
+              {"el": "h3", "class": "text-xl font-semibold", "text": "Pin your trip"},
+              {"el": "p", "class": "text-muted-foreground", "text": "Set pickup and drop-off on the map. Your estimated fare shows before you confirm."}
+            ]},
+            {"el": "div", "class": "@panel space-y-3", "children": [
+              {"el": "p", "class": "@stepNum", "text": "02"},
+              {"el": "h3", "class": "text-xl font-semibold", "text": "Get matched"},
+              {"el": "p", "class": "text-muted-foreground", "text": "Nearby online drivers see your request. The first to accept is yours — with name, car and plate."}
+            ]},
+            {"el": "div", "class": "@panel space-y-3", "children": [
+              {"el": "p", "class": "@stepNum", "text": "03"},
+              {"el": "h3", "class": "text-xl font-semibold", "text": "Ride and arrive"},
+              {"el": "p", "class": "text-muted-foreground", "text": "Track your driver live. The final fare is set from the real distance when you arrive."}
+            ]}
+          ]},
+          {"el": "a", "to": "how-it-works", "class": "inline-flex items-center gap-2 font-semibold text-accent", "children": ["The full guide", {"el": "icon", "icon": "ArrowRight"}]}
+        ]},
+        {"el": "section", "class": "@section", "children": [
+          {"el": "div", "class": "grid gap-6 lg:grid-cols-2 lg:items-center", "children": [
+            {"el": "div", "class": "space-y-4", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Live fares"},
+              {"el": "h2", "class": "ds-display text-3xl sm:text-4xl", "text": "A price you can do the maths on"},
+              {"el": "p", "class": "text-muted-foreground", "text": "A base fee plus a rate per kilometre, never below the minimum. No surge, no surprises — these are today's numbers."},
+              {"el": "a", "to": "fares", "class": "inline-flex items-center gap-2 font-semibold text-accent", "children": ["See every fare", {"el": "icon", "icon": "ArrowRight"}]}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "FareSetting", "public": true, "limit": 1},
+              "as": "f",
+              "empty": [
+                {"el": "emptyState", "icon": "BadgeDollarSign", "title": "Fares are being updated", "text": "Check back in a moment, or open the fares page for details.", "action": {"label": "Fares", "to": "fares"}}
+              ],
+              "children": [
+                {"el": "div", "class": "@panel grid grid-cols-2 gap-5", "children": [
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "@kpiLabel", "text": "Base fee"},
+                    {"el": "p", "class": "@fareTag", "text": "{money:$f.baseFee}"}
+                  ]},
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "@kpiLabel", "text": "Per km"},
+                    {"el": "p", "class": "@fareTag", "text": "{money:$f.perKmRate}"}
+                  ]},
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "@kpiLabel", "text": "Minimum fare"},
+                    {"el": "p", "class": "@fareTag", "text": "{money:$f.minimumFare}"}
+                  ]},
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "@kpiLabel", "text": "Late cancel"},
+                    {"el": "p", "class": "@fareTag", "text": "{money:$f.cancellationFee}"}
+                  ]}
+                ]}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "@section", "children": [
+          {"el": "div", "class": "grid gap-5 lg:grid-cols-2", "children": [
+            {"el": "div", "class": "@hero space-y-4", "children": [
+              {"el": "img", "src": "unsplash:1449965408869-eaa3f722e40d", "alt": "A car on a city road at dusk", "width": 800, "class": "absolute inset-0 h-full w-full object-cover opacity-30"},
+              {"el": "div", "class": "relative space-y-4", "children": [
+                {"el": "p", "class": "@eyebrow", "text": "Ride"},
+                {"el": "h2", "class": "ds-display text-3xl", "text": "Your city, one pin away"},
+                {"el": "a", "to": "join", "class": "@btnPrimary", "text": "Create a passenger account"}
+              ]}
+            ]},
+            {"el": "div", "class": "@hero space-y-4", "children": [
+              {"el": "img", "src": "unsplash:1494905998402-395d579af36f", "alt": "A driver's hands on the steering wheel", "width": 800, "class": "absolute inset-0 h-full w-full object-cover opacity-30"},
+              {"el": "div", "class": "relative space-y-4", "children": [
+                {"el": "p", "class": "@eyebrow", "text": "Drive"},
+                {"el": "h2", "class": "ds-display text-3xl", "text": "Go online when it suits you"},
+                {"el": "a", "to": "drive-join", "class": "@btnGhost", "text": "Drive with RideMap"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "how-it-works", "surface": "site", "path": "/how-it-works", "title": "How it works", "layout": "wide", "view": [
+        {"el": "section", "class": "@hero", "children": [
+          {"el": "img", "src": "unsplash:1477959858617-67f85cf4f1df", "alt": "A city skyline at night", "eager": true, "width": 1600, "class": "absolute inset-0 h-full w-full object-cover opacity-35"},
+          {"el": "div", "class": "relative max-w-2xl space-y-5", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "How it works"},
+            {"el": "h1", "class": "@heroTitle", "text": "From pin to drop-off"},
+            {"el": "p", "class": "text-lg text-white/80", "text": "Everything that happens between tapping Request and stepping out of the car — for passengers and for drivers."}
+          ]}
+        ]},
+        {"el": "section", "class": "@section", "children": [
+          {"el": "tabs", "param": "for", "tabs": [
+            {"id": "passengers", "label": "For passengers", "icon": "UserRound", "children": [
+              {"el": "div", "class": "grid gap-5 sm:grid-cols-2 lg:grid-cols-4 pt-4", "children": [
+                {"el": "div", "class": "@panel space-y-3", "children": [
+                  {"el": "icon", "icon": "MapPin", "class": "size-7 text-accent"},
+                  {"el": "h3", "class": "text-lg font-semibold", "text": "1. Request"},
+                  {"el": "p", "class": "text-muted-foreground", "text": "Pin your pickup and drop-off. We show the estimated fare before you confirm."}
+                ]},
+                {"el": "div", "class": "@panel space-y-3", "children": [
+                  {"el": "icon", "icon": "UserCheck", "class": "size-7 text-accent"},
+                  {"el": "h3", "class": "text-lg font-semibold", "text": "2. Get matched"},
+                  {"el": "p", "class": "text-muted-foreground", "text": "Online drivers near you see the request. The first to accept takes it, and you get their name, car and plate."}
+                ]},
+                {"el": "div", "class": "@panel space-y-3", "children": [
+                  {"el": "icon", "icon": "Navigation", "class": "size-7 text-accent"},
+                  {"el": "h3", "class": "text-lg font-semibold", "text": "3. Track on the map"},
+                  {"el": "p", "class": "text-muted-foreground", "text": "Watch your driver come to you. We let you know the moment they've arrived."}
+                ]},
+                {"el": "div", "class": "@panel space-y-3", "children": [
+                  {"el": "icon", "icon": "CheckCheck", "class": "size-7 text-accent"},
+                  {"el": "h3", "class": "text-lg font-semibold", "text": "4. Pay on arrival"},
+                  {"el": "p", "class": "text-muted-foreground", "text": "The fare is fixed when the trip ends, from the real distance driven, and sent to your notifications."}
+                ]}
+              ]}
+            ]},
+            {"id": "drivers", "label": "For drivers", "icon": "CarFront", "children": [
+              {"el": "div", "class": "grid gap-5 sm:grid-cols-2 lg:grid-cols-4 pt-4", "children": [
+                {"el": "div", "class": "@panel space-y-3", "children": [
+                  {"el": "icon", "icon": "Power", "class": "size-7 text-accent"},
+                  {"el": "h3", "class": "text-lg font-semibold", "text": "1. Go online"},
+                  {"el": "p", "class": "text-muted-foreground", "text": "Flip the switch when you're ready to drive. Only online drivers get requests."}
+                ]},
+                {"el": "div", "class": "@panel space-y-3", "children": [
+                  {"el": "icon", "icon": "Radar", "class": "size-7 text-accent"},
+                  {"el": "h3", "class": "text-lg font-semibold", "text": "2. Accept a request"},
+                  {"el": "p", "class": "text-muted-foreground", "text": "Nearby requests show pickup, distance and fare. Accept first and it's yours — one active ride at a time."}
+                ]},
+                {"el": "div", "class": "@panel space-y-3", "children": [
+                  {"el": "icon", "icon": "MapPinCheck", "class": "size-7 text-accent"},
+                  {"el": "h3", "class": "text-lg font-semibold", "text": "3. Arrive and start"},
+                  {"el": "p", "class": "text-muted-foreground", "text": "Tap I've arrived at the kerb, then Start trip once your passenger is in."}
+                ]},
+                {"el": "div", "class": "@panel space-y-3", "children": [
+                  {"el": "icon", "icon": "Flag", "class": "size-7 text-accent"},
+                  {"el": "h3", "class": "text-lg font-semibold", "text": "4. Complete"},
+                  {"el": "p", "class": "text-muted-foreground", "text": "Enter the distance driven and complete the trip. The fare is worked out for you."}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@section", "children": [
+          {"el": "div", "class": "@panel grid gap-6 lg:grid-cols-[1fr_2fr]", "children": [
+            {"el": "div", "class": "space-y-3", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Cancelling"},
+              {"el": "h2", "class": "ds-display text-3xl", "text": "Free until your driver arrives"}
+            ]},
+            {"el": "div", "class": "space-y-4 text-muted-foreground", "children": [
+              {"el": "p", "text": "Changed your plans? Cancel from the map or from My rides at no cost while we're finding a driver or while they're on the way."},
+              {"el": "p", "text": "Once your driver is marked as arrived, cancelling charges a flat late-cancellation fee — they've made the trip to you."},
+              {"el": "p", "text": "If a driver or our operations team cancels, you're never charged."},
+              {"el": "a", "to": "fares", "class": "inline-flex items-center gap-2 font-semibold text-accent", "children": ["See the current fee", {"el": "icon", "icon": "ArrowRight"}]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@section flex flex-wrap gap-3", "children": [
+          {"el": "a", "to": "join", "class": "@btnPrimary", "when": "signedOut", "children": [{"el": "icon", "icon": "MapPin"}, "Start riding"]},
+          {"el": "a", "to": "book-ride", "class": "@btnPrimary", "roles": "PASSENGER", "children": [{"el": "icon", "icon": "MapPin"}, "Book a ride"]},
+          {"el": "a", "to": "drive-join", "class": "ds-shape inline-flex items-center gap-2 rounded-full border border-border px-6 py-3 font-semibold", "children": [{"el": "icon", "icon": "CarFront"}, "Sign up to drive"]}
+        ]}
+      ]},
+      {"id": "fares", "surface": "site", "path": "/fares", "title": "Fares", "layout": "wide", "view": [
+        {"el": "section", "class": "@hero", "children": [
+          {"el": "img", "src": "unsplash:1519003722824-194d4455a60c", "alt": "Taxi lights streaking through a city at night", "eager": true, "width": 1600, "class": "absolute inset-0 h-full w-full object-cover opacity-35"},
+          {"el": "div", "class": "relative max-w-2xl space-y-5", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Fares"},
+            {"el": "h1", "class": "@heroTitle", "text": "Simple maths. Fair fares."},
+            {"el": "p", "class": "text-lg text-white/80", "text": "Base fee plus distance times the rate per km, never below the minimum. You see the estimate before you confirm."}
+          ]}
+        ]},
+        {
+          "el": "each",
+          "source": {"entity": "FareSetting", "public": true, "limit": 1},
+          "as": "f",
+          "empty": [
+            {"el": "emptyState", "icon": "BadgeDollarSign", "title": "Fares are being updated", "text": "Our team is setting today's prices. Your estimate always shows on the map before you book.", "action": {"label": "Read how it works", "to": "how-it-works"}}
+          ],
+          "children": [
+            {"el": "section", "class": "@section", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Today's prices · {$f.name}"},
+              {"el": "div", "class": "@kpiGrid", "children": [
+                {"el": "div", "class": "@kpi", "children": [
+                  {"el": "icon", "icon": "Flag", "class": "text-accent"},
+                  {"el": "p", "class": "@kpiLabel", "text": "Base fee"},
+                  {"el": "p", "class": "@kpiValue", "text": "{money:$f.baseFee}"},
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "Charged on every trip"}
+                ]},
+                {"el": "div", "class": "@kpi", "children": [
+                  {"el": "icon", "icon": "Route", "class": "text-accent"},
+                  {"el": "p", "class": "@kpiLabel", "text": "Rate per km"},
+                  {"el": "p", "class": "@kpiValue", "text": "{money:$f.perKmRate}"},
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "From the real distance driven"}
+                ]},
+                {"el": "div", "class": "@kpi", "children": [
+                  {"el": "icon", "icon": "ArrowDownToLine", "class": "text-accent"},
+                  {"el": "p", "class": "@kpiLabel", "text": "Minimum fare"},
+                  {"el": "p", "class": "@kpiValue", "text": "{money:$f.minimumFare}"},
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "The least any trip costs"}
+                ]},
+                {"el": "div", "class": "@kpi", "children": [
+                  {"el": "icon", "icon": "CircleSlash", "class": "text-accent"},
+                  {"el": "p", "class": "@kpiLabel", "text": "Late cancellation"},
+                  {"el": "p", "class": "@kpiValue", "text": "{money:$f.cancellationFee}"},
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "Only after your driver arrives"}
+                ]}
+              ]}
+            ]},
+            {"el": "section", "class": "@section", "children": [
+              {"el": "div", "class": "@panel grid gap-6 lg:grid-cols-[1fr_1.4fr]", "children": [
+                {"el": "div", "class": "space-y-3", "children": [
+                  {"el": "p", "class": "@eyebrow", "text": "Worked example"},
+                  {"el": "h2", "class": "ds-display text-3xl", "text": "An 8 km ride across town"},
+                  {"el": "p", "class": "text-muted-foreground", "text": "Say you ride 8 km from King's Cross to Canary Wharf. Here's how the fare adds up."}
+                ]},
+                {"el": "dl", "class": "space-y-3", "children": [
+                  {"el": "div", "class": "flex justify-between gap-4 border-b border-border pb-3", "children": [
+                    {"el": "dt", "class": "text-muted-foreground", "text": "Base fee"},
+                    {"el": "dd", "class": "font-semibold", "text": "{money:$f.baseFee}"}
+                  ]},
+                  {"el": "div", "class": "flex justify-between gap-4 border-b border-border pb-3", "children": [
+                    {"el": "dt", "class": "text-muted-foreground", "text": "Distance"},
+                    {"el": "dd", "class": "font-semibold", "text": "8 km × {money:$f.perKmRate}"}
+                  ]},
+                  {"el": "div", "class": "flex justify-between gap-4 border-b border-border pb-3", "children": [
+                    {"el": "dt", "class": "text-muted-foreground", "text": "Floor"},
+                    {"el": "dd", "class": "font-semibold", "text": "never below {money:$f.minimumFare}"}
+                  ]},
+                  {"el": "div", "class": "flex justify-between gap-4", "children": [
+                    {"el": "dt", "class": "font-semibold", "text": "You pay"},
+                    {"el": "dd", "class": "@fareTag text-xl", "text": "{money:$f.baseFee} + 8 × {money:$f.perKmRate}"}
+                  ]}
+                ]}
+              ]}
+            ]}
+          ]
+        },
+        {"el": "section", "class": "@section", "children": [
+          {"el": "div", "class": "@grid", "children": [
+            {"el": "div", "class": "@panel space-y-2", "children": [
+              {"el": "icon", "icon": "Eye", "class": "text-accent"},
+              {"el": "h3", "class": "font-semibold", "text": "Estimate first"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "The map shows your estimated fare before you confirm the ride."}
+            ]},
+            {"el": "div", "class": "@panel space-y-2", "children": [
+              {"el": "icon", "icon": "Lock", "class": "text-accent"},
+              {"el": "h3", "class": "font-semibold", "text": "Locked on booking"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Price changes apply to new requests only, never to a ride already on its way."}
+            ]},
+            {"el": "div", "class": "@panel space-y-2", "children": [
+              {"el": "icon", "icon": "Receipt", "class": "text-accent"},
+              {"el": "h3", "class": "font-semibold", "text": "Final on arrival"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Your final fare is set from the actual distance when the trip is completed."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "help", "surface": "site", "path": "/help", "title": "Help", "layout": "wide", "view": [
+        {"el": "section", "class": "@hero", "children": [
+          {"el": "img", "src": "unsplash:1480714378408-67cf0d13bc1b", "alt": "A city at dusk from above", "eager": true, "width": 1600, "class": "absolute inset-0 h-full w-full object-cover opacity-35"},
+          {"el": "div", "class": "relative max-w-2xl space-y-5", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Help centre"},
+            {"el": "h1", "class": "@heroTitle", "text": "How can we help?"},
+            {"el": "p", "class": "text-lg text-white/80", "text": "Quick answers on booking, cancelling, fares and finding your driver."}
+          ]}
+        ]},
+        {"el": "section", "class": "@section grid gap-8 lg:grid-cols-[2fr_1fr]", "children": [
+          {"el": "div", "class": "space-y-8", "children": [
+            {"el": "div", "class": "space-y-3", "children": [
+              {"el": "h2", "class": "ds-display text-2xl", "text": "Booking"},
+              {"el": "accordion", "variant": "separated", "items": [
+                {"title": "How do I book a ride?", "icon": "MapPin", "children": [
+                  {"el": "p", "class": "text-muted-foreground", "text": "Sign in, open Book a ride, and pin your pickup and drop-off on the map. Check the estimated fare, then confirm. Nearby drivers are notified straight away."}
+                ]},
+                {"title": "Do I need an account?", "icon": "UserPlus", "children": [
+                  {"el": "p", "class": "text-muted-foreground", "text": "Yes — a passenger account with your name and phone lets your driver reach you. It takes under a minute."}
+                ]},
+                {"title": "What if no driver accepts?", "icon": "Hourglass", "children": [
+                  {"el": "p", "class": "text-muted-foreground", "text": "Your request stays open while we look for a driver. You can cancel it for free at any time before a driver arrives."}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "space-y-3", "children": [
+              {"el": "h2", "class": "ds-display text-2xl", "text": "Your driver"},
+              {"el": "accordion", "variant": "separated", "items": [
+                {"title": "How do I find my driver?", "icon": "Navigation", "children": [
+                  {"el": "p", "class": "text-muted-foreground", "text": "Once a driver accepts, you'll see their name, vehicle and plate number, and their position on the map as they head to you."}
+                ]},
+                {"title": "How will I know they've arrived?", "icon": "MapPinCheck", "children": [
+                  {"el": "p", "class": "text-muted-foreground", "text": "Your driver taps I've arrived at the pickup, and you get a notification. Check the plate before you get in."}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "space-y-3", "children": [
+              {"el": "h2", "class": "ds-display text-2xl", "text": "Cancelling and fares"},
+              {"el": "accordion", "variant": "separated", "items": [
+                {"title": "Can I cancel for free?", "icon": "CircleSlash", "children": [
+                  {"el": "p", "class": "text-muted-foreground", "text": "Yes, until your driver is marked as arrived. After that a flat late-cancellation fee applies. If a driver or our team cancels, you're never charged."}
+                ]},
+                {"title": "How is my fare worked out?", "icon": "BadgeDollarSign", "children": [
+                  {"el": "p", "class": "text-muted-foreground", "text": "Base fee plus distance in km times the rate per km, never below the minimum fare. The final amount uses the real distance driven."}
+                ]},
+                {"title": "Why is my fare different from the estimate?", "icon": "Route", "children": [
+                  {"el": "p", "class": "text-muted-foreground", "text": "The estimate uses the planned route. If the trip ends up longer or shorter, the final fare follows the actual distance."}
+                ]}
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-5", "children": [
+            {"el": "div", "class": "@panel space-y-3", "children": [
+              {"el": "icon", "icon": "LifeBuoy", "class": "size-7 text-accent"},
+              {"el": "h3", "class": "text-lg font-semibold", "text": "Still stuck?"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Our operations team answers every message, usually within the hour. Include your ride code if you have one."},
+              {"el": "a", "href": "mailto:support@ridemap.dev", "class": "@btnPrimary w-full", "children": [{"el": "icon", "icon": "Mail"}, "Email support"]}
+            ]},
+            {"el": "div", "class": "@panel space-y-3", "children": [
+              {"el": "h3", "class": "text-lg font-semibold", "text": "Useful pages"},
+              {"el": "ul", "class": "space-y-2", "children": [
+                {"el": "li", "children": [
+                  {"el": "a", "to": "how-it-works", "class": "text-accent font-medium", "text": "How it works"}
+                ]},
+                {"el": "li", "children": [
+                  {"el": "a", "to": "fares", "class": "text-accent font-medium", "text": "Today's fares"}
+                ]},
+                {"el": "li", "children": [
+                  {"el": "a", "to": "drive-join", "class": "text-accent font-medium", "text": "Become a driver"}
+                ]},
+                {"el": "li", "roles": "PASSENGER", "children": [
+                  {"el": "a", "to": "my-rides", "class": "text-accent font-medium", "text": "My rides"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "grid min-h-svh lg:grid-cols-2", "children": [
+          {"el": "div", "class": "@brandPanel", "children": [
+            {"el": "a", "to": "home", "class": "@eyebrow", "text": "RideMap"},
+            {"el": "h1", "class": "@brandType", "text": "Pin it. Ride it. Arrive."},
+            {"el": "p", "class": "max-w-sm text-sm text-[#EEEEE9]/70", "text": "One sign-in for passengers, drivers and the operations desk."}
+          ]},
+          {"el": "div", "class": "flex items-center justify-center p-6 sm:p-12", "children": [
+            {"el": "div", "class": "w-full max-w-md space-y-8", "children": [
+              {"el": "div", "class": "space-y-2", "children": [
+                {"el": "p", "class": "@eyebrow", "text": "Welcome back"},
+                {"el": "h2", "class": "ds-display text-4xl", "text": "Sign in to RideMap"}
+              ]},
+              {"el": "form", "action": {"auth": "signIn"}, "submit": "Sign in"},
+              {"el": "div", "class": "space-y-3", "children": [
+                {"el": "p", "class": "@kpiLabel", "text": "Try a demo account"},
+                {"el": "each", "source": "$auth.demoAccounts", "as": "d", "class": "grid gap-2", "children": [
+                  {"el": "button", "action": {"signInAs": "$d"}, "class": "@glass flex w-full flex-col items-start p-4 text-left hover:border-accent", "children": [
+                    {"el": "strong", "text": "{$d.label}"},
+                    {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$d.description}"}
+                  ]}
+                ]}
+              ]},
+              {"el": "p", "class": "text-sm text-muted-foreground", "children": [
+                "New here? ",
+                {"el": "a", "to": "join", "class": "text-accent underline", "text": "Create a passenger account"},
+                " · ",
+                {"el": "a", "to": "drive-join", "class": "text-accent underline", "text": "Drive with us"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "join", "surface": "site", "path": "/join", "title": "Create a passenger account", "layout": "auth", "view": [
+        {"el": "div", "class": "grid min-h-svh lg:grid-cols-2", "children": [
+          {"el": "div", "class": "@brandPanel", "children": [
+            {"el": "a", "to": "home", "class": "@eyebrow", "text": "RideMap"},
+            {"el": "h1", "class": "@brandType", "text": "Your city, one pin away."},
+            {"el": "p", "class": "max-w-sm text-sm text-[#EEEEE9]/70", "text": "See the fare before you confirm. Cancel free until your driver arrives."}
+          ]},
+          {"el": "div", "class": "flex items-center justify-center p-6 sm:p-12", "children": [
+            {"el": "div", "class": "w-full max-w-md space-y-8", "children": [
+              {"el": "div", "class": "space-y-2", "children": [
+                {"el": "p", "class": "@eyebrow", "text": "Passengers"},
+                {"el": "h2", "class": "ds-display text-4xl", "text": "Create your account"},
+                {"el": "p", "class": "text-muted-foreground", "text": "Your name and phone let drivers find you at the pickup."}
+              ]},
+              {"el": "form", "action": {"auth": "register"}, "submit": "Create account", "onDone": {"to": "book-ride", "toast": "Welcome to RideMap. Where to?"}},
+              {"el": "p", "class": "text-sm text-muted-foreground", "children": [
+                "Already riding with us? ",
+                {"el": "a", "to": "login", "class": "text-accent underline", "text": "Sign in"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "drive-join", "surface": "site", "path": "/drive-with-us", "title": "Drive with RideMap", "layout": "auth", "view": [
+        {"el": "div", "class": "grid min-h-svh lg:grid-cols-2", "children": [
+          {"el": "div", "class": "@brandPanel", "children": [
+            {"el": "a", "to": "home", "class": "@eyebrow", "text": "RideMap"},
+            {"el": "h1", "class": "@brandType", "text": "Drive when you want."},
+            {"el": "p", "class": "max-w-sm text-sm text-[#EEEEE9]/70", "text": "Go online, take the nearest request, get paid per trip."}
+          ]},
+          {"el": "div", "class": "flex items-center justify-center p-6 sm:p-12", "children": [
+            {"el": "div", "class": "w-full max-w-md space-y-8", "children": [
+              {"el": "div", "class": "space-y-2", "children": [
+                {"el": "p", "class": "@eyebrow", "text": "Drivers"},
+                {"el": "h2", "class": "ds-display text-4xl", "text": "Join the fleet"},
+                {"el": "p", "class": "text-muted-foreground", "text": "Our operations team sets up every driver by hand. Send us your name, phone, vehicle model and plate number and we'll create your account within a day."}
+              ]},
+              {"el": "facts", "variant": "list", "items": [
+                {"label": "Step 1", "value": "Email your details and vehicle", "icon": "Mail"},
+                {"label": "Step 2", "value": "We check your plate and add your profile", "icon": "CarFront"},
+                {"label": "Step 3", "value": "Sign in, go online and accept rides", "icon": "Radar"}
+              ]},
+              {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+                {"el": "a", "href": "mailto:drivers@ridemap.dev", "class": "rounded-full bg-primary px-5 py-2.5 font-semibold text-primary-foreground", "text": "Apply by email"},
+                {"el": "a", "to": "login", "class": "rounded-full border border-border px-5 py-2.5 font-semibold", "text": "Already a driver? Sign in"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "book-ride", "surface": "passenger", "path": "/ride", "title": "Book a ride", "roles": "PASSENGER", "view": [
+        {"el": "section", "class": "@mapStage", "children": [
+          {
+            "el": "map",
+            "class": "absolute inset-0",
+            "height": "h-full",
+            "source": {"entity": "DriverProfile", "filter": {"where": {"isOnline": true}}, "limit": 60},
+            "as": "d",
+            "lat": "currentLat",
+            "lng": "currentLng",
+            "scale": 1000000,
+            "title": "{$d.name}",
+            "subtitle": "{$d.vehicleModel} · {$d.plateNumber}",
+            "cluster": true
+          },
+          {"el": "div", "class": "@mapOverlay", "children": [
+            {
+              "el": "each",
+              "name": "currentRide",
+              "source": {"entity": "Ride", "filter": {"state": ["REQUESTED", "ACCEPTED", "ARRIVED", "IN_PROGRESS"]}, "sort": "requestedAt:desc", "limit": 1},
+              "as": "r",
+              "live": 8,
+              "children": [
+                {"el": "div", "class": "space-y-4", "children": [
+                  {"el": "div", "class": "flex items-center justify-between gap-3", "children": [
+                    {"el": "p", "class": "@eyebrow", "text": "Your ride · {$r.code}"},
+                    {"el": "div", "children": [{"el": "status", "value": "$r.state", "audience": "customer", "size": "sm"}]}
+                  ]},
+                  {"el": "div", "class": "space-y-1", "children": [
+                    {"el": "p", "class": "text-xs text-muted-foreground", "text": "From"},
+                    {"el": "p", "class": "font-medium", "text": "{$r.pickupAddress}"},
+                    {"el": "p", "class": "text-xs text-muted-foreground pt-2", "text": "To"},
+                    {"el": "p", "class": "font-medium", "text": "{$r.dropoffAddress}"}
+                  ]},
+                  {"el": "p", "when": {"$r.state": "REQUESTED"}, "class": "flex items-center gap-2 text-sm", "children": [{"el": "span", "class": "@pulseDot"}, "Looking for the nearest online driver…"]},
+                  {"el": "p", "when": {"$r.driver": {"isNull": false}}, "class": "flex items-center gap-2 text-sm", "children": [{"el": "icon", "icon": "CarFront"}, "Your driver: {$r.driver}"]},
+                  {"el": "div", "class": "flex items-end justify-between gap-3", "children": [
+                    {"el": "div", "children": [
+                      {"el": "p", "class": "@kpiLabel", "text": "Estimated fare"},
+                      {"el": "p", "class": "@fareTag", "text": "{money:$r.estimatedFare}"}
+                    ]},
+                    {"el": "a", "class": "text-sm underline underline-offset-4", "to": {"page": "my-ride", "params": {"id": "$r.id"}}, "text": "Ride details"}
+                  ]},
+                  {"el": "p", "when": {"$r.state": "ARRIVED"}, "class": "text-xs text-muted-foreground", "text": "Your driver is waiting. Cancelling now charges the late-cancellation fee."},
+                  {"el": "button", "when": {"$r.state": ["REQUESTED", "ACCEPTED", "ARRIVED"]}, "class": "w-full", "action": {"transition": "rideFlow.cancelByPassenger", "record": "$r"}, "text": "Cancel ride", "pendingText": "Cancelling…"}
+                ]}
+              ],
+              "empty": [
+                {"el": "div", "class": "space-y-4", "children": [
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "@eyebrow", "text": "Where to?"},
+                    {"el": "h1", "class": "font-heading text-2xl", "text": "Pin it. Ride it. Arrive."}
+                  ]},
+                  {"el": "wizard", "name": "bookRide", "onDone": {"to": "book-ride"}, "header": [{"el": "steps", "variant": "bar"}], "steps": [
+                    {"id": "pickup", "title": "Pickup", "children": [
+                      {"el": "field", "name": "pickupAddress", "label": "Pickup address", "placeholder": "e.g. 221 King's Cross Road"},
+                      {"el": "map", "height": "h-40", "scale": 1000000, "pick": {"lat": "pickupLat", "lng": "pickupLng"}},
+                      {"el": "p", "class": "text-xs text-muted-foreground", "text": "Move the map so the pin sits on your pickup spot."},
+                      {"el": "button", "class": "w-full", "action": "submit", "text": "Next: drop-off"}
+                    ]},
+                    {"id": "dropoff", "title": "Drop-off", "run": {"procedure": "requestRide"}, "children": [
+                      {"el": "field", "name": "dropoffAddress", "label": "Drop-off address", "placeholder": "e.g. Shoreditch High Street"},
+                      {"el": "map", "height": "h-40", "scale": 1000000, "pick": {"lat": "dropoffLat", "lng": "dropoffLng"}},
+                      {"el": "each", "source": {"entity": "FareSetting", "public": true, "limit": 1}, "as": "f", "children": [
+                        {"el": "p", "class": "text-xs text-muted-foreground", "text": "Fare: {money:$f.baseFee} + {money:$f.perKmRate} per km, never under {money:$f.minimumFare}. You'll see the estimate as soon as you confirm."}
+                      ]},
+                      {"el": "error"},
+                      {"el": "div", "class": "flex gap-2", "children": [
+                        {"el": "button", "action": "back", "text": "Back"},
+                        {"el": "button", "class": "flex-1", "action": "submit", "text": "Confirm ride", "pendingText": "Requesting…"}
+                      ]}
+                    ]}
+                  ]}
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "my-rides", "surface": "passenger", "path": "/ride/rides", "title": "My rides", "roles": "PASSENGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Your trips", "lead": "Every ride you've booked, from the one on its way to last month's.", "actions": [{"label": "Book a ride", "to": "book-ride", "icon": "MapPin"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Ride",
+          "scope": "own",
+          "columns": ["code", "pickupAddress", "dropoffAddress", "driver", "fare", "requestedAt", "state"],
+          "tabs": [
+            {"label": "Current", "state": ["REQUESTED", "ACCEPTED", "ARRIVED", "IN_PROGRESS"]},
+            {"label": "Completed", "state": ["COMPLETED"]},
+            {"label": "Cancelled", "state": ["CANCELLED"]},
+            {"label": "All"}
+          ],
+          "search": true,
+          "sort": "requestedAt:desc",
+          "pageSize": 20,
+          "rowLink": {"page": "my-ride"},
+          "rowActions": {"transitions": ["cancelByPassenger"]},
+          "empty": "No rides here yet. Book one from the map and it will show up here."
+        }}
+      ]},
+      {"id": "my-ride", "surface": "passenger", "path": "/ride/rides/[id]", "title": "Ride {$page.r.code}", "roles": "PASSENGER", "layout": "wide", "load": {"r": {"entity": "Ride", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "my-rides", "label": "My rides"}, "eyebrow": "Ride {$page.r.code}", "title": "{$page.r.pickupAddress} → {$page.r.dropoffAddress}", "lead": "Requested {datetime:$page.r.requestedAt}", "children": [{"el": "status", "value": "$page.r.state", "audience": "customer"}]},
+        {"el": "div", "class": "grid gap-6 lg:grid-cols-12", "children": [
+          {"el": "div", "class": "lg:col-span-8 space-y-6", "children": [
+            {"el": "div", "class": "@glass overflow-hidden", "children": [
+              {"el": "map", "points": "$page.r", "as": "p", "lat": "pickupLat", "lng": "pickupLng", "scale": 1000000, "title": "Pickup", "subtitle": "{$p.pickupAddress}", "height": "h-96"}
+            ]},
+            {"el": "block", "block": {
+              "type": "progress",
+              "record": "r",
+              "workflow": "rideFlow",
+              "path": ["REQUESTED", "ACCEPTED", "ARRIVED", "IN_PROGRESS", "COMPLETED"]
+            }},
+            {"el": "div", "class": "@panel space-y-3", "children": [
+              {"el": "h2", "class": "font-heading text-xl", "text": "What happened"},
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "r",
+                "workflow": "rideFlow",
+                "audience": "customer"
+              }}
+            ]}
+          ]},
+          {"el": "aside", "class": "lg:col-span-4 space-y-6", "children": [
+            {"el": "div", "class": "@panel space-y-4", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Fare"},
+              {"el": "p", "when": {"$page.r.fare": {"isNull": false}}, "class": "@fareTag", "text": "{money:$page.r.fare}"},
+              {"el": "p", "when": {"$page.r.fare": {"isNull": true}}, "class": "@fareTag", "text": "{money:$page.r.estimatedFare}"},
+              {"el": "p", "when": {"$page.r.fare": {"isNull": true}}, "class": "text-xs text-muted-foreground", "text": "Estimate — the final fare is set from the actual distance when the trip ends."},
+              {"el": "p", "when": {"$page.r.cancellationFee": {"gt": 0}}, "class": "text-sm", "text": "Late-cancellation fee: {money:$page.r.cancellationFee}"}
+            ]},
+            {"el": "div", "class": "@panel space-y-3", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Your driver"},
+              {"el": "p", "when": {"$page.r.driver": {"isNull": false}}, "class": "flex items-center gap-2 font-medium", "children": [{"el": "icon", "icon": "CarFront"}, "{$page.r.driver}"]},
+              {"el": "p", "when": {"$page.r.driver": {"isNull": true}}, "class": "text-sm text-muted-foreground", "text": "No driver yet — we're matching you with the nearest one online."}
+            ]},
+            {"el": "facts", "record": "$page.r", "fields": ["pickupAddress", "dropoffAddress", "requestedAt", "completedAt"]},
+            {"el": "div", "when": {"$page.r.state": "CANCELLED"}, "class": "@panel space-y-2", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Cancelled"},
+              {"el": "p", "class": "text-sm", "text": "{$page.r.cancelReason}"}
+            ]},
+            {"el": "div", "when": {"$page.r.state": ["REQUESTED", "ACCEPTED", "ARRIVED"]}, "class": "@panel space-y-3", "children": [
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Free to cancel until your driver arrives. After that, the flat late-cancellation fee applies."},
+              {"el": "button", "class": "w-full", "action": {"transition": "rideFlow.cancelByPassenger", "record": "$page.r"}, "text": "Cancel this ride", "pendingText": "Cancelling…"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "passenger-profile", "surface": "passenger", "path": "/ride/profile", "title": "My profile", "roles": "PASSENGER", "layout": "narrow", "load": {"me": {"principal": "PassengerProfile"}}, "view": [
+        {"el": "pageHeader", "eyebrow": "Account", "lead": "Your driver sees your name and phone number once they accept your ride."},
+        {"el": "div", "class": "@panel", "children": [
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "PassengerProfile",
+            "mode": "edit",
+            "record": "me",
+            "fields": ["name", "phone", "email"],
+            "onSuccess": {"toast": "Profile saved"}
+          }}
+        ]},
+        {"el": "div", "class": "@panel mt-6 space-y-4", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Notifications"},
+            {"el": "h2", "class": "font-heading text-xl", "text": "What we'll tell you"}
+          ]},
+          {"el": "facts", "variant": "list", "items": [
+            {"label": "Driver accepted", "value": "On", "icon": "UserCheck", "hint": "Who's coming and in which car"},
+            {"label": "Driver arrived", "value": "On", "icon": "MapPinCheck", "hint": "Your driver is waiting at the pickup"},
+            {"label": "Trip completed", "value": "On", "icon": "CheckCheck", "hint": "With the final fare"},
+            {"label": "Ride cancelled", "value": "On", "icon": "CircleSlash", "hint": "If your driver or our team cancels"}
+          ]},
+          {"el": "a", "class": "text-sm underline underline-offset-4", "to": "passenger-inbox", "text": "See your notifications"}
+        ]}
+      ]},
+      {"id": "passenger-inbox", "surface": "passenger", "path": "/ride/notifications", "title": "Notifications", "roles": "PASSENGER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Inbox", "lead": "Updates on your rides: when a driver accepts, arrives, finishes the trip, or a ride is cancelled."},
+        {"el": "block", "block": {"type": "notifications", "limit": 50}}
+      ]},
+      {"id": "driver-dashboard", "surface": "driver", "path": "/drive/today", "title": "Today", "roles": "DRIVER", "layout": "wide", "load": {"me": {"principal": "DriverProfile"}}, "view": [
+        {
+          "el": "pageHeader",
+          "eyebrow": "Your shift",
+          "title": "Today on the road",
+          "lead": "What you've driven and earned so far, and how the week is shaping up.",
+          "actions": [
+            {"label": "Find requests", "to": "request-board", "icon": "Radar"},
+            {"label": "My trips", "to": "driver-rides", "icon": "Car", "variant": "outline"}
+          ],
+          "children": [
+            {"el": "div", "when": {"$page.me.isOnline": true}, "children": [
+              {"el": "span", "class": "@badgeLive", "children": [{"el": "span", "class": "@pulseDot"}, "Online"]}
+            ]},
+            {"el": "div", "when": {"$page.me.isOnline": false}, "children": [{"el": "span", "class": "@badgeDone", "text": "Offline"}]}
+          ]
+        },
+        {"el": "section", "class": "@section", "children": [
+          {"el": "div", "class": "@kpiGrid", "children": [
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Trips today"},
+              {"el": "stat", "class": "@kpiValue", "source": {"entity": "Ride", "filter": {"state": ["COMPLETED"]}, "period": "today"}}
+            ]},
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Fares today"},
+              {"el": "stat", "class": "@kpiValue", "source": {"entity": "Ride", "filter": {"state": ["COMPLETED"]}, "period": "today"}, "metric": "sum.fare"}
+            ]},
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Metres driven today"},
+              {"el": "stat", "class": "@kpiValue", "source": {"entity": "Ride", "filter": {"state": ["COMPLETED"]}, "period": "today"}, "metric": "sum.distanceM"}
+            ]},
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Fares this week"},
+              {"el": "stat", "class": "@kpiValue", "source": {"entity": "Ride", "filter": {"state": ["COMPLETED"]}, "period": "7d"}, "metric": "sum.fare"}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "grid gap-5 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "@panel lg:col-span-2", "children": [
+            {"el": "chart", "source": {"entity": "Ride", "filter": {"state": ["COMPLETED"]}, "limit": 100}, "field": "fare", "date": "completedAt", "by": "day", "periods": 14, "format": "money", "title": "Earnings, last two weeks", "compare": true}
+          ]},
+          {"el": "div", "class": "@panel space-y-4", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Happening now"},
+            {
+              "el": "each",
+              "source": {"entity": "Ride", "filter": {"state": ["ACCEPTED", "ARRIVED", "IN_PROGRESS"]}, "limit": 1},
+              "as": "r",
+              "empty": [
+                {"el": "emptyState", "icon": "Radar", "title": "No ride in hand", "text": "Go online and pick up the nearest request.", "action": {"label": "See nearby requests", "to": "request-board"}}
+              ],
+              "children": [
+                {"el": "div", "class": "space-y-3", "children": [
+                  {"el": "div", "children": [{"el": "status", "value": "$r.state"}]},
+                  {"el": "p", "class": "font-heading text-xl", "text": "{$r.pickupAddress}"},
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "to {$r.dropoffAddress}"},
+                  {"el": "a", "to": "active-ride", "class": "text-sm font-semibold text-accent", "text": "Open current ride →"}
+                ]}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "@section", "children": [
+          {"el": "h2", "class": "font-heading text-2xl", "text": "Recent trips"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Ride", "filter": {"state": ["COMPLETED", "CANCELLED"]}, "sort": "requestedAt:desc", "limit": 8},
+            "as": "r",
+            "columns": [
+              {"label": "Ride", "value": "{$r.code}"},
+              {"label": "From", "value": "{$r.pickupAddress}", "hide": "sm"},
+              {"label": "To", "value": "{$r.dropoffAddress}", "hide": "md"},
+              {"label": "Fare", "value": "{money:$r.fare}", "align": "end"},
+              {"label": "Status", "status": "$r.state"}
+            ],
+            "empty": "No finished trips yet — your first one will show up here.",
+            "caption": "Recent trips"
+          }
+        ]}
+      ]},
+      {"id": "request-board", "surface": "driver", "path": "/drive", "title": "Nearby requests", "roles": "DRIVER", "layout": "wide", "load": {"me": {"principal": "DriverProfile"}}, "view": [
+        {
+          "el": "pageHeader",
+          "eyebrow": "Live board",
+          "title": "Nearby requests",
+          "lead": "Open ride requests around you. The first driver to accept gets the ride.",
+          "actions": [
+            {"label": "Current ride", "to": "active-ride", "icon": "Navigation"},
+            {"label": "Go online or offline", "to": "driver-profile", "icon": "Power", "variant": "outline"}
+          ],
+          "children": [
+            {"el": "div", "when": {"$page.me.isOnline": true}, "children": [
+              {"el": "span", "class": "@badgeLive", "children": [{"el": "span", "class": "@pulseDot"}, "You're online"]}
+            ]},
+            {"el": "div", "when": {"$page.me.isOnline": false}, "children": [{"el": "span", "class": "@badgeWait", "text": "You're offline"}]}
+          ]
+        },
+        {"el": "div", "when": {"$page.me.isOnline": false}, "class": "@panel mb-6 flex flex-wrap items-center justify-between gap-4", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "font-heading text-xl", "text": "You're offline, so you can't accept rides"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Switch yourself online on your vehicle page to start taking requests."}
+          ]},
+          {"el": "a", "to": "driver-profile", "class": "text-sm font-semibold text-accent", "text": "Go online →"}
+        ]},
+        {"el": "div", "class": "grid gap-5 lg:grid-cols-5", "children": [
+          {"el": "div", "class": "@glass overflow-hidden lg:col-span-3", "children": [
+            {"el": "map", "source": {"entity": "Ride", "filter": {"state": ["REQUESTED"]}, "limit": 50}, "lat": "pickupLat", "lng": "pickupLng", "scale": 1000000, "as": "p", "title": "{$p.pickupAddress}", "subtitle": "To {$p.dropoffAddress} · {money:$p.estimatedFare}", "cluster": true, "height": "h-[65vh]"}
+          ]},
+          {"el": "div", "class": "space-y-3 lg:col-span-2", "children": [
+            {"el": "div", "class": "flex items-center justify-between", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Waiting for a driver"},
+              {"el": "stat", "class": "font-heading text-2xl", "source": {"entity": "Ride", "filter": {"state": ["REQUESTED"]}}}
+            ]},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "space-y-3",
+              "source": {"entity": "Ride", "filter": {"state": ["REQUESTED"]}, "sort": "requestedAt:asc", "limit": 30},
+              "as": "r",
+              "live": 8,
+              "empty": [
+                {"el": "emptyState", "icon": "Radar", "title": "No requests nearby right now", "text": "Stay online — new requests appear here the moment a passenger books."}
+              ],
+              "children": [
+                {"el": "article", "class": "@panel space-y-3", "children": [
+                  {"el": "div", "class": "flex items-start justify-between gap-3", "children": [
+                    {"el": "div", "children": [
+                      {"el": "p", "class": "font-heading text-lg leading-tight", "text": "{$r.pickupAddress}"},
+                      {"el": "p", "class": "text-sm text-muted-foreground", "text": "to {$r.dropoffAddress}"}
+                    ]},
+                    {"el": "p", "class": "@fareTag", "text": "{money:$r.estimatedFare}"}
+                  ]},
+                  {"el": "div", "class": "flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground", "children": [
+                    {"el": "span", "text": "{number:$r.estimatedDistanceM} m · requested {relative:$r.requestedAt}"},
+                    {"el": "button", "action": {"transition": "rideFlow.accept", "record": "$r"}, "text": "Accept ride", "pendingText": "Accepting…", "onDone": {"to": "active-ride", "toast": "Ride accepted — head to the pickup."}}
+                  ]}
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "active-ride", "surface": "driver", "path": "/drive/current", "title": "Current ride", "roles": "DRIVER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "On the job", "title": "Current ride", "lead": "Head to the pickup, mark when you've arrived, then start and finish the trip.", "back": {"to": "request-board", "label": "Nearby requests"}},
+        {
+          "el": "each",
+          "source": {"entity": "Ride", "filter": {"state": ["ACCEPTED", "ARRIVED", "IN_PROGRESS"]}, "sort": "acceptedAt:desc", "limit": 1},
+          "as": "r",
+          "live": 10,
+          "empty": [
+            {"el": "emptyState", "icon": "Navigation", "title": "You're not on a ride right now", "text": "Accept a request from the board and it will appear here with its route.", "action": {"label": "See nearby requests", "to": "request-board"}}
+          ],
+          "children": [
+            {"el": "div", "class": "grid gap-5 lg:grid-cols-5", "children": [
+              {"el": "div", "class": "@glass overflow-hidden lg:col-span-3", "children": [
+                {"el": "map", "points": "$r", "lat": "pickupLat", "lng": "pickupLng", "scale": 1000000, "as": "p", "title": "Pickup · {$p.pickupAddress}", "subtitle": "Drop-off · {$p.dropoffAddress}", "zoom": 14, "height": "h-[60vh]"}
+              ]},
+              {"el": "div", "class": "@panel space-y-5 lg:col-span-2", "children": [
+                {"el": "div", "class": "flex items-center justify-between gap-3", "children": [
+                  {"el": "p", "class": "@eyebrow", "text": "Ride {$r.code}"},
+                  {"el": "div", "children": [{"el": "status", "value": "$r.state"}]}
+                ]},
+                {"el": "div", "class": "space-y-1", "children": [
+                  {"el": "p", "class": "@kpiLabel", "text": "Pick up"},
+                  {"el": "p", "class": "font-heading text-2xl", "text": "{$r.pickupAddress}"},
+                  {"el": "p", "class": "@kpiLabel pt-3", "text": "Drop off"},
+                  {"el": "p", "class": "font-heading text-xl", "text": "{$r.dropoffAddress}"}
+                ]},
+                {"el": "facts", "items": [
+                  {"label": "Passenger", "value": "{$r.passenger}", "icon": "UserRound"},
+                  {"label": "Estimated fare", "value": "{money:$r.estimatedFare}", "icon": "BadgeDollarSign"},
+                  {"label": "Estimated distance", "value": "{number:$r.estimatedDistanceM} m", "icon": "Route"},
+                  {"label": "Requested", "value": "{time:$r.requestedAt}", "icon": "Clock"}
+                ]},
+                {"el": "div", "class": "@divider"},
+                {"el": "div", "class": "flex flex-col gap-3", "children": [
+                  {"el": "button", "action": {"transition": "rideFlow.arrive", "record": "$r"}, "text": "I've arrived", "pendingText": "Letting them know…"},
+                  {"el": "button", "action": {"transition": "rideFlow.start", "record": "$r"}, "text": "Start trip", "pendingText": "Starting…"}
+                ]},
+                {"el": "div", "when": {"$r.state": "IN_PROGRESS"}, "class": "space-y-3", "children": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "At the drop-off? Enter the distance on your meter to fix the fare."},
+                  {
+                    "el": "form",
+                    "action": {"transition": "rideFlow.complete", "record": "$r"},
+                    "fields": [
+                      {"name": "distanceM", "label": "Distance driven (metres)", "hint": "The fare is worked out from this distance."}
+                    ],
+                    "submit": "Complete trip",
+                    "onDone": {"to": "driver-dashboard"}
+                  }
+                ]},
+                {"el": "button", "class": "w-full", "action": {"transition": "rideFlow.cancelByDriver", "record": "$r"}, "text": "Cancel ride", "pendingText": "Cancelling…"}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "driver-rides", "surface": "driver", "path": "/drive/rides", "title": "My trips", "roles": "DRIVER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "History", "title": "My trips", "lead": "Every trip you've finished or that was cancelled, with its fare and distance.", "actions": [
+          {"label": "Today's earnings", "to": "driver-dashboard", "icon": "LayoutDashboard"}
+        ]},
+        {"el": "tabs", "param": "tab", "tabs": [
+          {"id": "completed", "label": "Completed", "icon": "CheckCheck", "count": {"entity": "Ride", "filter": {"state": ["COMPLETED"]}}, "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Ride", "filter": {"state": ["COMPLETED"]}, "sort": "completedAt:desc", "limit": 100},
+              "as": "r",
+              "columns": [
+                {"label": "Ride", "value": "{$r.code}"},
+                {"label": "Date", "value": "{date:$r.completedAt}"},
+                {"label": "From", "value": "{$r.pickupAddress}", "hide": "sm"},
+                {"label": "To", "value": "{$r.dropoffAddress}", "hide": "md"},
+                {"label": "Distance", "value": "{number:$r.distanceM} m", "align": "end", "hide": "sm"},
+                {"label": "Fare", "value": "{money:$r.fare}", "align": "end"}
+              ],
+              "empty": "No completed trips yet. Accept a nearby request to get your first one on the board.",
+              "caption": "Completed trips"
+            }
+          ]},
+          {"id": "cancelled", "label": "Cancelled", "icon": "CircleSlash", "count": {"entity": "Ride", "filter": {"state": ["CANCELLED"]}}, "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Ride", "filter": {"state": ["CANCELLED"]}, "sort": "cancelledAt:desc", "limit": 100},
+              "as": "r",
+              "columns": [
+                {"label": "Ride", "value": "{$r.code}"},
+                {"label": "Date", "value": "{date:$r.cancelledAt}"},
+                {"label": "From", "value": "{$r.pickupAddress}", "hide": "sm"},
+                {"label": "Cancelled by", "value": "{$r.cancelledBy}"},
+                {"label": "Reason", "value": "{$r.cancelReason}", "hide": "md"},
+                {"label": "Status", "status": "$r.state"}
+              ],
+              "empty": "No cancelled trips — nice work.",
+              "caption": "Cancelled trips"
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "driver-profile", "surface": "driver", "path": "/drive/profile", "title": "My vehicle", "roles": "DRIVER", "layout": "narrow", "load": {"me": {"principal": "DriverProfile"}}, "view": [
+        {"el": "pageHeader", "eyebrow": "Driver profile", "title": "{$page.me.name}", "lead": "Keep your phone, car and plate up to date so passengers can spot you at the kerb.", "children": [
+          {"el": "div", "when": {"$page.me.isOnline": true}, "children": [
+            {"el": "span", "class": "@badgeLive", "children": [{"el": "span", "class": "@pulseDot"}, "Online"]}
+          ]},
+          {"el": "div", "when": {"$page.me.isOnline": false}, "children": [{"el": "span", "class": "@badgeDone", "text": "Offline"}]}
+        ]},
+        {"el": "div", "class": "@panel mb-6", "children": [
+          {"el": "facts", "record": "$page.me", "fields": ["vehicleModel", "plateNumber", "phone", "isOnline"]}
+        ]},
+        {"el": "div", "class": "@panel", "children": [
+          {"el": "p", "class": "@eyebrow mb-3", "text": "Edit details"},
+          {"el": "p", "class": "mb-4 text-sm text-muted-foreground", "text": "Turn Online on to start receiving nearby requests; turn it off when you finish your shift."},
+          {"el": "block", "block": {
+            "type": "record",
+            "record": "me",
+            "header": {"title": "name", "facts": ["vehicleModel", "plateNumber"]},
+            "sections": [
+              {"title": "Availability", "icon": "Power", "fields": ["isOnline"]},
+              {"title": "Vehicle", "icon": "CarFront", "fields": ["vehicleModel", "plateNumber"]},
+              {"title": "Contact", "icon": "Phone", "fields": ["phone", "email"]}
+            ],
+            "edit": true
+          }}
+        ]}
+      ]},
+      {"id": "driver-inbox", "surface": "driver", "path": "/drive/notifications", "title": "Notifications", "roles": "DRIVER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Inbox", "title": "Notifications", "lead": "New requests near you and passengers who cancelled an accepted ride.", "actions": [{"label": "Nearby requests", "to": "request-board", "icon": "Radar"}]},
+        {"el": "div", "class": "@panel", "children": [{"el": "block", "block": {"type": "notifications", "limit": 50}}]}
+      ]},
+      {"id": "admin-dashboard", "surface": "admin", "path": "/admin", "title": "Operations dashboard", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Live operations", "title": "The city *right now*", "lead": "Active rides, online drivers and today's numbers, refreshed as they move.", "actions": [
+          {"label": "All rides", "to": "all-rides", "icon": "Car"},
+          {"label": "Pricing", "to": "pricing", "icon": "BadgeDollarSign", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "@kpiGrid", "children": [
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Rides today"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Ride", "period": "today"}}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Revenue today"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Ride", "filter": {"state": ["COMPLETED"]}, "period": "today"}, "metric": "sum.fare"}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Cancelled today"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Ride", "filter": {"state": ["CANCELLED"]}, "period": "today"}}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "children": [{"el": "span", "class": "@pulseDot"}, " Drivers online"]},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "DriverProfile", "filter": {"where": {"isOnline": true}}}}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-6 grid gap-5 lg:grid-cols-2", "children": [
+          {"el": "section", "class": "@panel space-y-3", "children": [
+            {"el": "div", "class": "flex items-center justify-between", "children": [
+              {"el": "h2", "class": "font-heading text-xl", "text": "Rides on the road"},
+              {"el": "span", "class": "@badgeLive", "children": [{"el": "span", "class": "@pulseDot"}, "Live"]}
+            ]},
+            {
+              "el": "map",
+              "source": {"entity": "Ride", "filter": {"state": ["REQUESTED", "ACCEPTED", "ARRIVED", "IN_PROGRESS"]}, "limit": 100},
+              "as": "r",
+              "lat": "pickupLat",
+              "lng": "pickupLng",
+              "scale": 1000000,
+              "title": "{$r.code} · {$r.pickupAddress}",
+              "subtitle": "To {$r.dropoffAddress}",
+              "to": {"page": "admin-ride", "params": {"id": "$r.id"}},
+              "cluster": true,
+              "height": "h-96"
+            }
+          ]},
+          {"el": "section", "class": "@panel space-y-3", "children": [
+            {"el": "h2", "class": "font-heading text-xl", "text": "Drivers online"},
+            {
+              "el": "map",
+              "source": {"entity": "DriverProfile", "filter": {"where": {"isOnline": true}}, "limit": 100},
+              "as": "d",
+              "lat": "currentLat",
+              "lng": "currentLng",
+              "scale": 1000000,
+              "title": "{$d.name}",
+              "subtitle": "{$d.vehicleModel} · {$d.plateNumber}",
+              "to": {"page": "driver-detail", "params": {"id": "$d.id"}},
+              "cluster": true,
+              "height": "h-96"
+            }
+          ]}
+        ]},
+        {"el": "div", "class": "mt-6 grid gap-5 lg:grid-cols-5", "children": [
+          {"el": "section", "class": "@panel lg:col-span-2", "children": [
+            {"el": "chart", "source": {"entity": "Ride", "limit": 100}, "field": "count", "date": "requestedAt", "by": "day", "periods": 14, "title": "Rides by day", "compare": true}
+          ]},
+          {"el": "section", "class": "@panel space-y-3 lg:col-span-3", "children": [
+            {"el": "h2", "class": "font-heading text-xl", "text": "Waiting for a driver"},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Ride", "filter": {"state": ["REQUESTED"]}, "sort": "requestedAt:asc", "limit": 20},
+              "as": "r",
+              "columns": [
+                {"label": "Ride", "value": "{$r.code}"},
+                {"label": "Passenger", "value": "{$r.passenger}"},
+                {"label": "Pickup", "value": "{$r.pickupAddress}", "hide": "md"},
+                {"label": "Waiting since", "value": "{relative:$r.requestedAt}"},
+                {"label": "Estimate", "value": "{money:$r.estimatedFare}", "align": "end"}
+              ],
+              "to": {"page": "admin-ride", "params": {"id": "$r.id"}},
+              "empty": "Every request has a driver. Nothing is waiting right now.",
+              "caption": "Rides waiting for a driver"
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "all-rides", "surface": "admin", "path": "/admin/rides", "title": "All rides", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Operations", "title": "Every ride on RideMap", "lead": "Filter by state or driver, search by ride code or address, and open a ride to see its map, timeline or to cancel it.", "actions": [
+          {"label": "Ride activity", "to": "ride-events", "icon": "History", "variant": "outline"}
+        ]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Ride",
+          "columns": ["code", "passenger", "driver", "pickupAddress", "dropoffAddress", "fare", "requestedAt", "state"],
+          "tabs": [
+            {"label": "All"},
+            {"label": "Waiting", "state": ["REQUESTED"]},
+            {"label": "Active", "state": ["ACCEPTED", "ARRIVED", "IN_PROGRESS"]},
+            {"label": "Completed", "state": ["COMPLETED"]},
+            {"label": "Cancelled", "state": ["CANCELLED"]}
+          ],
+          "search": true,
+          "facets": ["driver", "cancelledBy"],
+          "sort": "requestedAt:desc",
+          "pageSize": 25,
+          "rowLink": {"page": "admin-ride"},
+          "empty": "No rides match. Clear the search or pick another tab to see more."
+        }}
+      ]},
+      {"id": "admin-ride", "surface": "admin", "path": "/admin/rides/[id]", "title": "Ride {$page.r.code}", "roles": "ADMIN", "layout": "wide", "load": {"r": {"entity": "Ride", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "all-rides", "label": "All rides"}, "eyebrow": "Ride {$page.r.code}", "title": "{$page.r.pickupAddress} → {$page.r.dropoffAddress}", "lead": "Requested {datetime:$page.r.requestedAt} by {$page.r.passenger}", "children": [
+          {"el": "div", "children": [{"el": "status", "value": "$page.r.state", "size": "lg"}]}
+        ]},
+        {"el": "div", "class": "grid gap-5 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "space-y-5 lg:col-span-2", "children": [
+            {"el": "section", "class": "@panel space-y-3", "children": [
+              {"el": "h2", "class": "font-heading text-xl", "text": "Pickup"},
+              {"el": "map", "points": "$page.r", "lat": "pickupLat", "lng": "pickupLng", "scale": 1000000, "title": "{$page.r.pickupAddress}", "zoom": 14, "height": "h-80"}
+            ]},
+            {"el": "facts", "record": "$page.r", "fields": [
+              "passenger",
+              "driver",
+              "estimatedDistanceM",
+              "distanceM",
+              "estimatedFare",
+              "fare"
+            ]},
+            {"el": "section", "class": "@panel space-y-3", "when": {"$page.r.state": "CANCELLED"}, "children": [
+              {"el": "h2", "class": "font-heading text-xl", "text": "Cancellation"},
+              {"el": "facts", "record": "$page.r", "fields": ["cancelledBy", "cancelledAt", "cancellationFee", "cancelReason"]}
+            ]},
+            {"el": "section", "class": "@panel space-y-3", "children": [
+              {"el": "h2", "class": "font-heading text-xl", "text": "History"},
+              {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "rideFlow", "showNotes": true}}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-5", "children": [
+            {"el": "section", "class": "@panel space-y-3", "children": [
+              {"el": "p", "class": "@eyebrow", "text": "Fare"},
+              {"el": "p", "class": "@fareTag", "text": "{money:$page.r.fare}", "when": {"$page.r.fare": {"isNull": false}}},
+              {"el": "p", "class": "@fareTag", "text": "≈ {money:$page.r.estimatedFare}", "when": {
+                "all": [{"$page.r.fare": {"isNull": true}}, {"$page.r.estimatedFare": {"isNull": false}}]
+              }},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "The estimate is fixed from the actual distance when the trip completes."}
+            ]},
+            {"el": "section", "class": "@panel space-y-3", "when": {"$page.r.state": ["REQUESTED", "ACCEPTED", "ARRIVED"]}, "children": [
+              {"el": "h2", "class": "font-heading text-lg", "text": "Cancel this ride"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Admin cancellations never charge the passenger. Give a reason; it is kept on the ride's history."},
+              {"el": "div", "class": "flex flex-wrap gap-2", "children": [
+                {"el": "button", "action": {"transition": "rideFlow.cancelByPassenger", "record": "$page.r"}, "text": "Cancel for the passenger", "pendingText": "Cancelling…"},
+                {"el": "button", "action": {"transition": "rideFlow.cancelByDriver", "record": "$page.r"}, "text": "Cancel for the driver", "pendingText": "Cancelling…"}
+              ]}
+            ]},
+            {"el": "section", "class": "@panel space-y-3", "children": [
+              {"el": "h2", "class": "font-heading text-lg", "text": "Trip times"},
+              {"el": "facts", "variant": "list", "record": "$page.r", "fields": ["acceptedAt", "arrivedAt", "startedAt", "completedAt"]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "drivers", "surface": "admin", "path": "/admin/drivers", "title": "Drivers", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "People", "title": "Drivers", "lead": "Everyone who drives for RideMap, with their vehicle, plate and whether they're taking rides right now.", "actions": [{"label": "Add driver", "to": "driver-new", "icon": "UserPlus"}]},
+        {"el": "div", "class": "@kpiGrid", "children": [
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Drivers"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "DriverProfile"}}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Online now"},
+            {"el": "stat", "class": "@kpiValue text-accent", "source": {"entity": "DriverProfile", "filter": {"where": {"isOnline": true}}}}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Rides in progress"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Ride", "filter": {"state": ["ACCEPTED", "ARRIVED", "IN_PROGRESS"]}}}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Waiting for a driver"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Ride", "filter": {"state": ["REQUESTED"]}}}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-6", "children": [
+          {"el": "block", "block": {
+            "type": "table",
+            "entity": "DriverProfile",
+            "columns": ["name", "vehicleModel", "plateNumber", "phone", "isOnline"],
+            "tabs": [
+              {"label": "All"},
+              {"label": "Online", "where": {"isOnline": true}},
+              {"label": "Offline", "where": {"isOnline": false}}
+            ],
+            "search": true,
+            "sort": "name:asc",
+            "pageSize": 25,
+            "rowLink": {"page": "driver-detail"},
+            "empty": "No drivers here yet. Add a driver with their vehicle and plate to start taking rides."
+          }}
+        ]}
+      ]},
+      {"id": "driver-detail", "surface": "admin", "path": "/admin/drivers/[id]", "title": "{$page.d.name}", "roles": "ADMIN", "layout": "wide", "load": {"d": {"entity": "DriverProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "drivers", "label": "All drivers"}, "eyebrow": "Driver · {$page.d.plateNumber}", "title": "{$page.d.name}", "lead": "{$page.d.vehicleModel} · {$page.d.phone}", "children": [
+          {"el": "span", "class": "@badgeLive", "when": {"$page.d.isOnline": true}, "children": [{"el": "span", "class": "@pulseDot"}, "Online"]},
+          {"el": "span", "class": "@badgeDone", "when": {"$page.d.isOnline": false}, "text": "Offline"}
+        ]},
+        {"el": "div", "class": "grid gap-5 lg:grid-cols-3", "children": [
+          {"el": "section", "class": "@panel space-y-3 lg:col-span-2", "children": [
+            {"el": "div", "class": "flex items-center justify-between", "children": [
+              {"el": "h2", "class": "font-heading text-xl", "text": "Last known location"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.d.locationUpdatedAt": {"isNull": false}}, "text": "Updated {relative:$page.d.locationUpdatedAt}"}
+            ]},
+            {"el": "map", "when": {"$page.d.currentLat": {"isNull": false}}, "points": "$page.d", "lat": "currentLat", "lng": "currentLng", "scale": 1000000, "title": "{$page.d.name}", "subtitle": "{$page.d.vehicleModel}", "zoom": 14, "height": "h-80"},
+            {"el": "emptyState", "when": {"$page.d.currentLat": {"isNull": true}}, "icon": "MapPinOff", "title": "No location shared yet", "text": "The driver's position appears here once they go online in the driver app."}
+          ]},
+          {"el": "div", "class": "space-y-5", "children": [
+            {"el": "block", "block": {
+              "type": "record",
+              "record": "d",
+              "title": "Vehicle and contact",
+              "sections": [
+                {"title": "Vehicle", "icon": "CarFront", "fields": ["vehicleModel", "plateNumber", "isOnline"]},
+                {"title": "Contact", "icon": "Phone", "fields": ["phone", "email"]}
+              ],
+              "edit": true
+            }},
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Completed trips"},
+              {"el": "stat", "class": "@kpiValue", "source": {
+                "entity": "Ride",
+                "filter": {"state": ["COMPLETED"], "where": {"driver": "$page.d"}}
+              }}
+            ]},
+            {"el": "div", "class": "@kpi", "children": [
+              {"el": "p", "class": "@kpiLabel", "text": "Fares earned"},
+              {
+                "el": "stat",
+                "class": "@kpiValue",
+                "source": {"entity": "Ride", "filter": {"state": ["COMPLETED"], "where": {"driver": "$page.d"}}},
+                "metric": "sum.fare"
+              }
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@section", "children": [
+          {"el": "h2", "class": "font-heading text-2xl", "text": "Ride history"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Ride", "filter": {"where": {"driver": "$page.d"}}, "sort": "requestedAt:desc", "limit": 50},
+            "as": "r",
+            "columns": [
+              {"label": "Ride", "value": "{$r.code}"},
+              {"label": "Passenger", "value": "{$r.passenger}"},
+              {"label": "Route", "value": "{$r.pickupAddress} → {$r.dropoffAddress}", "hide": "md"},
+              {"label": "Requested", "value": "{datetime:$r.requestedAt}", "hide": "sm"},
+              {"label": "Fare", "value": "{money:$r.fare}", "align": "end"},
+              {"label": "Status", "status": "$r.state"}
+            ],
+            "to": {"page": "admin-ride", "params": {"id": "$r.id"}},
+            "empty": "No rides yet. Trips this driver accepts will be listed here.",
+            "caption": "Rides driven"
+          }
+        ]}
+      ]},
+      {"id": "driver-new", "surface": "admin", "path": "/admin/drivers/new", "title": "Add driver", "roles": "ADMIN", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "drivers", "label": "All drivers"}, "eyebrow": "People", "lead": "Link the driver's account, then add their phone, vehicle and plate. They can go online once the profile exists."},
+        {"el": "div", "class": "@panel", "children": [
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "DriverProfile",
+            "mode": "create",
+            "onSuccess": {"page": "drivers", "toast": "Driver added"}
+          }}
+        ]}
+      ]},
+      {"id": "passengers", "surface": "admin", "path": "/admin/passengers", "title": "Passengers", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "People", "lead": "Everyone registered to book rides, with their contact details.", "actions": [{"label": "Add passenger", "to": "passenger-new", "icon": "UserPlus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "PassengerProfile",
+          "columns": ["name", "phone", "email"],
+          "search": true,
+          "sort": "name:asc",
+          "rowLink": {"page": "passenger-detail"},
+          "empty": "No passengers yet. Add one by hand, or share the sign-up page."
+        }}
+      ]},
+      {"id": "passenger-detail", "surface": "admin", "path": "/admin/passengers/[id]", "title": "{$page.p.name}", "roles": "ADMIN", "layout": "wide", "load": {"p": {"entity": "PassengerProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "passengers", "label": "All passengers"}, "eyebrow": "Passenger", "title": "{$page.p.name}", "lead": "{$page.p.phone}", "children": [{"el": "avatar", "name": "{$page.p.name}", "size": "lg"}]},
+        {"el": "div", "class": "grid gap-5 lg:grid-cols-3", "children": [
+          {"el": "block", "block": {
+            "type": "record",
+            "record": "p",
+            "title": "Contact details",
+            "sections": [{"title": "Contact", "icon": "Phone", "fields": ["name", "phone", "email"]}],
+            "edit": true
+          }},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Completed rides"},
+            {"el": "stat", "class": "@kpiValue", "source": {
+              "entity": "Ride",
+              "filter": {"state": ["COMPLETED"], "where": {"passenger": "$page.p"}}
+            }},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Trips taken to the end."}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Total spent"},
+            {
+              "el": "stat",
+              "class": "@kpiValue",
+              "source": {"entity": "Ride", "filter": {"state": ["COMPLETED"], "where": {"passenger": "$page.p"}}},
+              "metric": "sum.fare"
+            },
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Fares from completed trips."}
+          ]}
+        ]},
+        {"el": "section", "class": "@section", "children": [
+          {"el": "h2", "class": "font-heading text-2xl", "text": "Ride history"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Ride", "filter": {"where": {"passenger": "$page.p"}}, "sort": "requestedAt:desc", "limit": 50},
+            "as": "r",
+            "columns": [
+              {"label": "Ride", "value": "{$r.code}"},
+              {"label": "Driver", "value": "{$r.driver}", "hide": "sm"},
+              {"label": "Route", "value": "{$r.pickupAddress} → {$r.dropoffAddress}", "hide": "md"},
+              {"label": "Requested", "value": "{datetime:$r.requestedAt}"},
+              {"label": "Fare", "value": "{money:$r.fare}", "align": "end"},
+              {"label": "Status", "status": "$r.state"}
+            ],
+            "to": {"page": "admin-ride", "params": {"id": "$r.id"}},
+            "empty": "This passenger hasn't booked a ride yet.",
+            "caption": "Rides booked"
+          }
+        ]}
+      ]},
+      {"id": "passenger-new", "surface": "admin", "path": "/admin/passengers/new", "title": "Add passenger", "roles": "ADMIN", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "passengers", "label": "All passengers"}, "eyebrow": "People", "lead": "Create a passenger by hand, for someone who books by phone. Email is optional."},
+        {"el": "div", "class": "@panel", "children": [
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "PassengerProfile",
+            "mode": "create",
+            "onSuccess": {"page": "passengers", "toast": "Passenger added"}
+          }}
+        ]}
+      ]},
+      {"id": "pricing", "surface": "admin", "path": "/admin/pricing", "title": "Pricing", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Pricing", "title": "What a ride costs right now", "lead": "Changes apply to new ride requests only. Rides already requested keep the fare they were quoted.", "actions": [
+          {"label": "Fare history", "to": "fare-settings", "icon": "History", "variant": "outline"}
+        ]},
+        {
+          "el": "each",
+          "source": {"entity": "FareSetting", "sort": "createdAt:desc", "limit": 1},
+          "as": "f",
+          "class": "grid gap-6 lg:grid-cols-5",
+          "empty": [
+            {"el": "emptyState", "icon": "BadgeDollarSign", "title": "No fare is set yet", "text": "Set a base fee, rate per km, minimum fare and cancellation fee below — passengers can't get a quote until you do.", "action": {"label": "Create a fare setting", "to": "fare-new"}}
+          ],
+          "children": [
+            {"el": "section", "class": "@panel space-y-5 lg:col-span-3", "children": [
+              {"el": "div", "class": "flex items-center justify-between gap-3", "children": [
+                {"el": "div", "children": [
+                  {"el": "p", "class": "@eyebrow", "text": "Current fare · {$f.name}"},
+                  {"el": "h2", "class": "font-heading text-2xl", "text": "In force for new requests"}
+                ]},
+                {"el": "span", "class": "@badgeLive", "children": [{"el": "span", "class": "@pulseDot"}, "Live"]}
+              ]},
+              {"el": "facts", "variant": "tiles", "items": [
+                {"label": "Base fee", "value": "{money:$f.baseFee}", "icon": "Flag", "hint": "Added to every ride"},
+                {"label": "Rate per km", "value": "{money:$f.perKmRate}", "icon": "Route", "hint": "Times the trip distance"},
+                {"label": "Minimum fare", "value": "{money:$f.minimumFare}", "icon": "ArrowDownToLine", "hint": "No ride costs less"},
+                {"label": "Cancellation fee", "value": "{money:$f.cancellationFee}", "icon": "CircleSlash", "hint": "Only after the driver has arrived"}
+              ]},
+              {"el": "div", "class": "@divider"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Fare = base fee + distance in km × rate per km, never below the minimum. Last changed {datetime:$f.changedAt}."}
+            ]},
+            {"el": "section", "class": "@panel space-y-4 lg:col-span-2", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "@eyebrow", "text": "Change pricing"},
+                {"el": "h2", "class": "font-heading text-2xl", "text": "Set new fares"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Type amounts in dollars. Passengers see the new estimate on their next request."}
+              ]},
+              {
+                "el": "form",
+                "action": {"procedure": "updateFare", "record": "$f"},
+                "initial": {"baseFee": "$f.baseFee", "perKmRate": "$f.perKmRate", "minimumFare": "$f.minimumFare", "cancellationFee": "$f.cancellationFee"},
+                "fields": [
+                  {"name": "baseFee", "label": "Base fee", "hint": "Charged at the start of every ride"},
+                  {"name": "perKmRate", "label": "Rate per km"},
+                  {"name": "minimumFare", "label": "Minimum fare", "hint": "The least any completed ride costs"},
+                  {"name": "cancellationFee", "label": "Cancellation fee", "hint": "Charged when a passenger cancels after the driver arrives"}
+                ],
+                "submit": "Save new pricing",
+                "onDone": {"to": "pricing", "toast": "Pricing updated — it applies to new requests from now on."}
+              }
+            ]}
+          ]
+        }
+      ]},
+      {"id": "fare-settings", "surface": "admin", "path": "/admin/fare-settings", "title": "Fare settings", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Pricing", "lead": "Every fare setting and when it last changed. Changes apply to new ride requests only.", "actions": [
+          {"label": "New fare setting", "to": "fare-new", "icon": "Plus"},
+          {"label": "Current pricing", "to": "pricing", "variant": "outline", "icon": "BadgeDollarSign"}
+        ]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "FareSetting",
+          "columns": ["name", "baseFee", "perKmRate", "minimumFare", "cancellationFee", "changedAt", "changedBy"],
+          "sort": "changedAt:desc",
+          "empty": "No fare settings yet. Create one to start pricing rides."
+        }}
+      ]},
+      {"id": "fare-new", "surface": "admin", "path": "/admin/fare-settings/new", "title": "New fare setting", "roles": "ADMIN", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Pricing", "lead": "New prices apply to rides requested from now on. Rides already booked keep their fare.", "back": {"to": "fare-settings", "label": "All fare settings"}},
+        {"el": "div", "class": "@panel", "children": [
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "FareSetting",
+            "mode": "create",
+            "fields": ["name", "baseFee", "perKmRate", "minimumFare", "cancellationFee"],
+            "onSuccess": {"page": "fare-settings", "toast": "Fare setting saved"}
+          }}
+        ]}
+      ]},
+      {"id": "reports", "surface": "admin", "path": "/admin/reports", "title": "Reports", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Reports", "title": "Daily operations summary", "lead": "Rides requested, completed and cancelled today, what they earned, and how each driver is doing.", "actions": [{"label": "All rides", "to": "all-rides", "icon": "Car", "variant": "outline"}]},
+        {"el": "div", "class": "@kpiGrid", "children": [
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Requested today"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Ride", "period": "today"}}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Completed today"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Ride", "filter": {"state": ["COMPLETED"]}, "period": "today"}}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Cancelled today"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Ride", "filter": {"state": ["CANCELLED"]}, "period": "today"}}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Revenue today"},
+            {"el": "stat", "class": "@kpiValue text-accent", "source": {"entity": "Ride", "filter": {"state": ["COMPLETED"]}, "period": "today"}, "metric": "sum.fare"}
+          ]}
+        ]},
+        {"el": "div", "class": "@kpiGrid", "children": [
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Cancellation fees · 7 days"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Ride", "filter": {"state": ["CANCELLED"]}, "period": "7d"}, "metric": "sum.cancellationFee"}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Revenue · 7 days"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Ride", "filter": {"state": ["COMPLETED"]}, "period": "7d"}, "metric": "sum.fare"}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Rides · 30 days"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Ride", "period": "30d"}}
+          ]},
+          {"el": "div", "class": "@kpi", "children": [
+            {"el": "p", "class": "@kpiLabel", "text": "Average fare · 30 days"},
+            {"el": "stat", "class": "@kpiValue", "source": {"entity": "Ride", "filter": {"state": ["COMPLETED"]}, "period": "30d"}, "metric": "avg.fare"}
+          ]}
+        ]},
+        {"el": "div", "class": "grid gap-6 lg:grid-cols-2 mt-6", "children": [
+          {"el": "div", "class": "@panel", "children": [
+            {"el": "chart", "source": {"entity": "Ride", "limit": 100}, "field": "count", "date": "requestedAt", "by": "day", "periods": 14, "title": "Rides requested per day", "compare": true}
+          ]},
+          {"el": "div", "class": "@panel", "children": [
+            {"el": "chart", "source": {"entity": "Ride", "filter": {"state": ["COMPLETED"]}, "limit": 100}, "field": "fare", "date": "completedAt", "by": "week", "periods": 8, "format": "money", "title": "Fares earned per week", "compare": true}
+          ]}
+        ]},
+        {"el": "section", "class": "@section", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@eyebrow", "text": "Weekly driver earnings"},
+            {"el": "h2", "class": "font-heading text-2xl", "text": "Completed trips by driver"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Newest first: who drove, how far, and the fare they earned."}
+          ]},
+          {"el": "div", "class": "@panel", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Ride", "filter": {"state": ["COMPLETED"]}, "sort": "completedAt:desc", "limit": 50},
+              "as": "r",
+              "caption": "Completed trips",
+              "columns": [
+                {"label": "Driver", "value": "{$r.driver}"},
+                {"label": "Ride", "value": "{$r.code}", "hide": "sm"},
+                {"label": "Completed", "value": "{datetime:$r.completedAt}", "hide": "md"},
+                {"label": "Distance", "value": "{number:$r.distanceM} m", "align": "end"},
+                {"label": "Fare", "value": "{money:$r.fare}", "align": "end"}
+              ],
+              "to": {"page": "admin-ride", "params": {"id": "$r.id"}},
+              "empty": "No completed trips yet — earnings appear here as drivers finish rides."
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "@section", "children": [
+          {"el": "h2", "class": "font-heading text-2xl", "text": "Rides by state"},
+          {"el": "block", "block": {"type": "stats", "workflow": "rideFlow"}}
+        ]}
+      ]},
+      {"id": "ride-events", "surface": "admin", "path": "/admin/ride-events", "title": "Ride activity", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Operations", "lead": "Every request, acceptance, arrival, trip and cancellation, newest first."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "RideEvent",
+          "columns": ["occurredAt", "ride", "kind", "actor", "note"],
+          "search": true,
+          "sort": "occurredAt:desc",
+          "pageSize": 25,
+          "rowLink": {"page": "admin-ride", "param": {"id": "ride"}},
+          "empty": "No ride activity yet. Events appear here as soon as a passenger requests a ride."
+        }}
+      ]},
+      {"id": "admin-inbox", "surface": "admin", "path": "/admin/notifications", "title": "Notifications", "roles": "ADMIN", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Operations", "lead": "Operational alerts and ride cancellations that need your eye."},
+        {"el": "div", "class": "@panel", "children": [{"el": "block", "block": {"type": "notifications", "limit": 50}}]}
+      ]}
+    ],
+    "notFound": [
+      {"el": "section", "class": "mx-auto max-w-3xl px-6 py-24 text-center space-y-6", "children": [
+        {"el": "p", "class": "@eyebrow", "text": "Error 404 · Off the map"},
+        {"el": "h1", "class": "@heroTitle", "text": "Wrong turn."},
+        {"el": "p", "class": "text-lg text-muted-foreground", "text": "This street isn't on our map. Head back home, or check how fares work before your next ride."},
+        {"el": "div", "class": "flex flex-wrap justify-center gap-3", "children": [
+          {"el": "a", "to": "home", "class": "ds-shape inline-flex items-center gap-2 rounded-full bg-primary px-6 py-3 font-semibold text-primary-foreground", "children": [{"el": "icon", "icon": "House"}, "Back to home"]},
+          {"el": "a", "to": "help", "class": "ds-shape inline-flex items-center gap-2 rounded-full border border-border px-6 py-3 font-semibold", "children": [{"el": "icon", "icon": "LifeBuoy"}, "Get help"]}
+        ]}
+      ]}
+    ]
+  }
+}

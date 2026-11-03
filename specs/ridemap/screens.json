@@ -1,0 +1,838 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "RideMap",
+      "kind": "home",
+      "about": "Full-bleed city-at-night hero with a pickup/drop-off teaser, how it works in three steps, live fare example, and calls to ride or drive"
+    },
+    {
+      "id": "how-it-works",
+      "surface": "site",
+      "path": "/how-it-works",
+      "title": "How it works",
+      "kind": "content",
+      "about": "Step by step for passengers and drivers: request, get matched, track on the map, pay on completion, plus the cancellation rule"
+    },
+    {
+      "id": "fares",
+      "surface": "site",
+      "path": "/fares",
+      "title": "Fares",
+      "kind": "content",
+      "entity": "FareSetting",
+      "about": "Public pricing: base fee, rate per km, minimum fare and the flat late-cancellation fee, with a worked example"
+    },
+    {
+      "id": "help",
+      "surface": "site",
+      "path": "/help",
+      "title": "Help",
+      "kind": "content",
+      "about": "Answers on booking, cancelling, fares, driver arrival and contacting support"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in for passengers, drivers and admins with one-click demo accounts beside a full-photo aside"
+    },
+    {
+      "id": "join",
+      "surface": "site",
+      "path": "/join",
+      "title": "Create a passenger account",
+      "kind": "auth",
+      "about": "Passengers register with name, phone and email to start booking rides"
+    },
+    {
+      "id": "drive-join",
+      "surface": "site",
+      "path": "/drive-with-us",
+      "title": "Drive with RideMap",
+      "kind": "auth",
+      "about": "Drivers register with name, phone, vehicle and plate number"
+    },
+    {
+      "id": "book-ride",
+      "surface": "passenger",
+      "path": "/ride",
+      "title": "Book a ride",
+      "roles": "PASSENGER",
+      "kind": "dashboard",
+      "about": "Full-screen map: pick pickup and drop-off, see estimated fare and nearby online drivers, confirm, then track the current ride live with a cancel button"
+    },
+    {
+      "id": "my-rides",
+      "surface": "passenger",
+      "path": "/ride/rides",
+      "title": "My rides",
+      "roles": "PASSENGER",
+      "kind": "list",
+      "entity": "Ride",
+      "about": "Past and current rides with status, fare and a cancel button; filter by state, open one"
+    },
+    {
+      "id": "my-ride",
+      "surface": "passenger",
+      "path": "/ride/rides/[id]",
+      "title": "Ride",
+      "roles": "PASSENGER",
+      "kind": "record",
+      "entity": "Ride",
+      "about": "One ride on a map with driver, vehicle, plate, timeline of states, fare and cancel with reason"
+    },
+    {
+      "id": "passenger-profile",
+      "surface": "passenger",
+      "path": "/ride/profile",
+      "title": "My profile",
+      "roles": "PASSENGER",
+      "kind": "settings",
+      "entity": "PassengerProfile",
+      "about": "Edit name, phone and email, and view notification preferences"
+    },
+    {
+      "id": "passenger-inbox",
+      "surface": "passenger",
+      "path": "/ride/notifications",
+      "title": "Notifications",
+      "roles": "PASSENGER",
+      "kind": "inbox",
+      "about": "Driver accepted, driver arrived, trip completed with fare, and cancellations"
+    },
+    {
+      "id": "driver-dashboard",
+      "surface": "driver",
+      "path": "/drive/today",
+      "title": "Today",
+      "roles": "DRIVER",
+      "kind": "dashboard",
+      "about": "Completed rides, distance and fares earned today and this week, online status and a chart of earnings"
+    },
+    {
+      "id": "request-board",
+      "surface": "driver",
+      "path": "/drive",
+      "title": "Nearby requests",
+      "roles": "DRIVER",
+      "kind": "list",
+      "entity": "Ride",
+      "about": "Live board of open requests near the driver on a map with pickup, distance and estimated fare; Accept button and online/offline toggle"
+    },
+    {
+      "id": "active-ride",
+      "surface": "driver",
+      "path": "/drive/current",
+      "title": "Current ride",
+      "roles": "DRIVER",
+      "kind": "record",
+      "entity": "Ride",
+      "about": "The active ride on a map with I've arrived, Start trip, Complete trip and Cancel buttons"
+    },
+    {
+      "id": "driver-rides",
+      "surface": "driver",
+      "path": "/drive/rides",
+      "title": "My trips",
+      "roles": "DRIVER",
+      "kind": "list",
+      "entity": "Ride",
+      "about": "The driver's completed and cancelled trips with fare and distance"
+    },
+    {
+      "id": "driver-profile",
+      "surface": "driver",
+      "path": "/drive/profile",
+      "title": "My vehicle",
+      "roles": "DRIVER",
+      "kind": "settings",
+      "entity": "DriverProfile",
+      "about": "Edit phone, vehicle and plate number, and go online or offline"
+    },
+    {
+      "id": "driver-inbox",
+      "surface": "driver",
+      "path": "/drive/notifications",
+      "title": "Notifications",
+      "roles": "DRIVER",
+      "kind": "inbox",
+      "about": "New nearby requests and passenger cancellations"
+    },
+    {
+      "id": "admin-dashboard",
+      "surface": "admin",
+      "path": "/admin",
+      "title": "Operations dashboard",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "Live map of active rides and online drivers, today's rides, revenue and cancellations KPIs, rides-by-day chart"
+    },
+    {
+      "id": "all-rides",
+      "surface": "admin",
+      "path": "/admin/rides",
+      "title": "All rides",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Ride",
+      "about": "Every ride with filters by state, driver and date, search by code or address; open one"
+    },
+    {
+      "id": "admin-ride",
+      "surface": "admin",
+      "path": "/admin/rides/[id]",
+      "title": "Ride",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "Ride",
+      "about": "Ride details on a map, event timeline, fare, and admin cancel with reason"
+    },
+    {
+      "id": "drivers",
+      "surface": "admin",
+      "path": "/admin/drivers",
+      "title": "Drivers",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "DriverProfile",
+      "about": "All drivers with vehicle, plate and online status"
+    },
+    {
+      "id": "driver-detail",
+      "surface": "admin",
+      "path": "/admin/drivers/[id]",
+      "title": "Driver profile",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "DriverProfile",
+      "about": "Vehicle, plate, online status, live location on a map and ride history"
+    },
+    {
+      "id": "driver-new",
+      "surface": "admin",
+      "path": "/admin/drivers/new",
+      "title": "Add driver",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "DriverProfile",
+      "about": "Create a driver profile with vehicle and plate"
+    },
+    {
+      "id": "passengers",
+      "surface": "admin",
+      "path": "/admin/passengers",
+      "title": "Passengers",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "PassengerProfile",
+      "about": "All registered passengers with contact details"
+    },
+    {
+      "id": "passenger-detail",
+      "surface": "admin",
+      "path": "/admin/passengers/[id]",
+      "title": "Passenger profile",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "PassengerProfile",
+      "about": "Contact details and ride history of one passenger"
+    },
+    {
+      "id": "passenger-new",
+      "surface": "admin",
+      "path": "/admin/passengers/new",
+      "title": "Add passenger",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "PassengerProfile",
+      "about": "Create a passenger profile by hand"
+    },
+    {
+      "id": "pricing",
+      "surface": "admin",
+      "path": "/admin/pricing",
+      "title": "Pricing",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "FareSetting",
+      "about": "Current base fee, rate per km, minimum fare and cancellation fee, edited in place; applies to new requests only"
+    },
+    {
+      "id": "fare-settings",
+      "surface": "admin",
+      "path": "/admin/fare-settings",
+      "title": "Fare settings",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "FareSetting",
+      "about": "All fare settings with values and when and by whom they were changed"
+    },
+    {
+      "id": "fare-new",
+      "surface": "admin",
+      "path": "/admin/fare-settings/new",
+      "title": "New fare setting",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "FareSetting",
+      "about": "Create a fare setting with base fee, per-km rate, minimum and cancellation fee"
+    },
+    {
+      "id": "reports",
+      "surface": "admin",
+      "path": "/admin/reports",
+      "title": "Reports",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "Daily operations summary (requested, completed, cancelled, revenue, cancellation fees) and weekly driver earnings table"
+    },
+    {
+      "id": "ride-events",
+      "surface": "admin",
+      "path": "/admin/ride-events",
+      "title": "Ride activity",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "RideEvent",
+      "about": "Audit log of every ride event with kind, actor, note and time"
+    },
+    {
+      "id": "admin-inbox",
+      "surface": "admin",
+      "path": "/admin/notifications",
+      "title": "Notifications",
+      "roles": "ADMIN",
+      "kind": "inbox",
+      "about": "Operational alerts and ride cancellations"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "passenger": {
+      "layout": "account",
+      "access": "PASSENGER",
+      "basePath": "/ride",
+      "home": "book-ride",
+      "menu": "passenger"
+    },
+    "driver": {
+      "layout": "console",
+      "access": "DRIVER",
+      "basePath": "/drive",
+      "home": "request-board",
+      "menu": "driver"
+    },
+    "admin": {
+      "layout": "console",
+      "access": "ADMIN",
+      "basePath": "/admin",
+      "home": "admin-dashboard",
+      "menu": "admin"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "How it works",
+        "page": "how-it-works"
+      },
+      {
+        "label": "Fares",
+        "page": "fares"
+      },
+      {
+        "label": "Drive with us",
+        "page": "drive-join"
+      },
+      {
+        "label": "Help",
+        "page": "help"
+      }
+    ],
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "LogIn"
+        },
+        {
+          "label": "Sign up",
+          "page": "join",
+          "icon": "UserPlus"
+        }
+      ],
+      "byRole": {
+        "PASSENGER": [
+          {
+            "label": "Book a ride",
+            "page": "book-ride",
+            "icon": "MapPin"
+          },
+          {
+            "label": "My rides",
+            "page": "my-rides",
+            "icon": "Car"
+          },
+          {
+            "label": "Profile",
+            "page": "passenger-profile",
+            "icon": "UserRound"
+          }
+        ],
+        "DRIVER": [
+          {
+            "label": "Requests",
+            "page": "request-board",
+            "icon": "Radar"
+          },
+          {
+            "label": "Current ride",
+            "page": "active-ride",
+            "icon": "Navigation"
+          },
+          {
+            "label": "Today",
+            "page": "driver-dashboard",
+            "icon": "LayoutDashboard"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Operations",
+            "page": "admin-dashboard",
+            "icon": "LayoutDashboard"
+          },
+          {
+            "label": "All rides",
+            "page": "all-rides",
+            "icon": "Car"
+          },
+          {
+            "label": "Pricing",
+            "page": "pricing",
+            "icon": "BadgeDollarSign"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© RideMap",
+    "about": "Book rides on a map, track your driver live.",
+    "columns": [
+      {
+        "title": "Ride",
+        "links": [
+          {
+            "label": "How it works",
+            "page": "how-it-works"
+          },
+          {
+            "label": "Fares",
+            "page": "fares"
+          },
+          {
+            "label": "Help",
+            "page": "help"
+          }
+        ]
+      },
+      {
+        "title": "Join",
+        "links": [
+          {
+            "label": "Passenger sign-up",
+            "page": "join"
+          },
+          {
+            "label": "Drive with us",
+            "page": "drive-join"
+          },
+          {
+            "label": "Sign in",
+            "page": "login"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "passenger": [
+      {
+        "label": "Rides",
+        "items": [
+          {
+            "label": "Book a ride",
+            "page": "book-ride",
+            "icon": "MapPin"
+          },
+          {
+            "label": "My rides",
+            "page": "my-rides",
+            "icon": "Car"
+          },
+          {
+            "label": "Notifications",
+            "page": "passenger-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Profile",
+            "page": "passenger-profile",
+            "icon": "UserRound"
+          }
+        ]
+      }
+    ],
+    "driver": [
+      {
+        "label": "Driving",
+        "items": [
+          {
+            "label": "Nearby requests",
+            "page": "request-board",
+            "icon": "Radar",
+            "badge": {
+              "entity": "Ride",
+              "states": [
+                "REQUESTED"
+              ]
+            }
+          },
+          {
+            "label": "Current ride",
+            "page": "active-ride",
+            "icon": "Navigation"
+          },
+          {
+            "label": "Today",
+            "page": "driver-dashboard",
+            "icon": "LayoutDashboard"
+          },
+          {
+            "label": "My trips",
+            "page": "driver-rides",
+            "icon": "Car"
+          },
+          {
+            "label": "Notifications",
+            "page": "driver-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "My vehicle",
+            "page": "driver-profile",
+            "icon": "CarFront"
+          }
+        ]
+      }
+    ],
+    "admin": [
+      {
+        "label": "Operations",
+        "items": [
+          {
+            "label": "Dashboard",
+            "page": "admin-dashboard",
+            "icon": "LayoutDashboard"
+          },
+          {
+            "label": "All rides",
+            "page": "all-rides",
+            "icon": "Car"
+          },
+          {
+            "label": "Ride activity",
+            "page": "ride-events",
+            "icon": "History"
+          },
+          {
+            "label": "Reports",
+            "page": "reports",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "Notifications",
+            "page": "admin-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "People",
+        "items": [
+          {
+            "label": "Drivers",
+            "page": "drivers",
+            "icon": "CarFront"
+          },
+          {
+            "label": "Passengers",
+            "page": "passengers",
+            "icon": "Users"
+          }
+        ]
+      },
+      {
+        "label": "Pricing",
+        "items": [
+          {
+            "label": "Pricing",
+            "page": "pricing",
+            "icon": "BadgeDollarSign"
+          },
+          {
+            "label": "Fare settings",
+            "page": "fare-settings",
+            "icon": "SlidersHorizontal"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Ride": {
+        "name": "Ride",
+        "plural": "Rides",
+        "icon": "Car"
+      },
+      "DriverProfile": {
+        "name": "Driver",
+        "plural": "Drivers",
+        "icon": "CarFront"
+      },
+      "PassengerProfile": {
+        "name": "Passenger",
+        "plural": "Passengers",
+        "icon": "UserRound"
+      },
+      "FareSetting": {
+        "name": "Fare setting",
+        "plural": "Fare settings",
+        "icon": "BadgeDollarSign"
+      },
+      "RideEvent": {
+        "name": "Ride event",
+        "plural": "Ride activity",
+        "icon": "History"
+      }
+    },
+    "states": {
+      "rideFlow": {
+        "REQUESTED": {
+          "text": "Requested",
+          "tone": "warning",
+          "customerText": "Finding a driver",
+          "icon": "Hourglass"
+        },
+        "ACCEPTED": {
+          "text": "Accepted",
+          "tone": "info",
+          "customerText": "Driver on the way",
+          "icon": "UserCheck"
+        },
+        "ARRIVED": {
+          "text": "Driver arrived",
+          "tone": "primary",
+          "customerText": "Your driver is here",
+          "icon": "MapPinCheck"
+        },
+        "IN_PROGRESS": {
+          "text": "In progress",
+          "tone": "primary",
+          "customerText": "On your trip",
+          "icon": "Navigation"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "CheckCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "CircleSlash"
+        }
+      }
+    },
+    "fields": {
+      "Ride.estimatedDistanceM": "Estimated distance (m)",
+      "Ride.distanceM": "Distance (m)",
+      "DriverProfile.isOnline": "Online"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "join",
+    "landing": {
+      "PASSENGER": "book-ride",
+      "DRIVER": "request-board",
+      "ADMIN": "admin-dashboard",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "FareSetting": {
+      "api": {
+        "list": "ADMIN|DRIVER|PASSENGER",
+        "detail": "ADMIN|DRIVER|PASSENGER",
+        "create": "ADMIN",
+        "update": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "baseFee",
+          "perKmRate",
+          "minimumFare",
+          "cancellationFee",
+          "changedAt"
+        ],
+        "form": [
+          "name",
+          "baseFee",
+          "perKmRate",
+          "minimumFare",
+          "cancellationFee"
+        ],
+        "public": [
+          "name",
+          "baseFee",
+          "perKmRate",
+          "minimumFare",
+          "cancellationFee"
+        ]
+      }
+    },
+    "PassengerProfile": {
+      "api": {
+        "list": "ADMIN|DRIVER",
+        "detail": "ADMIN|DRIVER|PASSENGER",
+        "create": "ADMIN",
+        "update": "ADMIN|PASSENGER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "phone",
+          "email"
+        ],
+        "form": [
+          "name",
+          "phone",
+          "email"
+        ],
+        "search": [
+          "name",
+          "phone",
+          "email"
+        ]
+      }
+    },
+    "DriverProfile": {
+      "api": {
+        "list": "ADMIN|DRIVER|PASSENGER",
+        "detail": "ADMIN|DRIVER|PASSENGER",
+        "create": "ADMIN",
+        "update": "ADMIN|DRIVER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "vehicleModel",
+          "plateNumber",
+          "phone",
+          "isOnline"
+        ],
+        "form": [
+          "user",
+          "name",
+          "phone",
+          "email",
+          "vehicleModel",
+          "plateNumber",
+          "isOnline"
+        ],
+        "search": [
+          "name",
+          "plateNumber",
+          "vehicleModel"
+        ],
+        "filters": {
+          "online": {
+            "field": "isOnline",
+            "op": "eq"
+          }
+        }
+      }
+    },
+    "Ride": {
+      "api": {
+        "list": "PASSENGER|DRIVER|ADMIN",
+        "detail": "PASSENGER|DRIVER|ADMIN",
+        "create": "PASSENGER|ADMIN",
+        "update": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "code",
+          "passenger",
+          "driver",
+          "pickupAddress",
+          "dropoffAddress",
+          "fare",
+          "requestedAt"
+        ],
+        "form": [
+          "passenger",
+          "pickupAddress",
+          "pickupLat",
+          "pickupLng",
+          "dropoffAddress",
+          "dropoffLat",
+          "dropoffLng"
+        ],
+        "search": [
+          "code",
+          "pickupAddress",
+          "dropoffAddress"
+        ],
+        "dateField": "requestedAt"
+      }
+    },
+    "RideEvent": {
+      "api": {
+        "list": "ADMIN",
+        "detail": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "ride",
+          "kind",
+          "actor",
+          "note",
+          "occurredAt"
+        ],
+        "search": [
+          "note"
+        ],
+        "dateField": "occurredAt"
+      }
+    }
+  }
+}

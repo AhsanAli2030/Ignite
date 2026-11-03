@@ -1,0 +1,66 @@
+{"kind": "stateMachine", "name": "appointmentFlow", "label": "Appointment", "subject": "Appointment", "initial": "BOOKED", "states": ["BOOKED", "CHECKED_IN", "IN_SERVICE", "COMPLETED", "CANCELLED", "NO_SHOW"], "final": ["COMPLETED", "CANCELLED", "NO_SHOW"], "transitions": [
+  {"action": "checkIn", "label": "Check in", "from": "BOOKED", "to": "CHECKED_IN", "roles": "FRONT_DESK|OWNER", "effects": [{"set": {"checkedInAt": "$now"}}], "ui": {"successToast": "Client checked in."}},
+  {"action": "startService", "label": "Start service", "from": "CHECKED_IN", "to": "IN_SERVICE", "roles": "STYLIST|FRONT_DESK", "ui": {"successToast": "Service started."}},
+  {"action": "complete", "label": "Complete", "from": "IN_SERVICE", "to": "COMPLETED", "roles": "STYLIST|FRONT_DESK", "effects": [{"set": {"completedAt": "$now"}}], "ui": {"successToast": "Appointment completed."}},
+  {
+    "action": "cancel",
+    "label": "Cancel",
+    "from": "BOOKED",
+    "to": "CANCELLED",
+    "roles": "CLIENT|FRONT_DESK|OWNER",
+    "pre": {"requireNote": "Why is it being cancelled?", "where": [
+      {
+        "test": {"any": [{"$actor.role": {"ne": "CLIENT"}}, {"$row.startsAt": {"gt": {"shift": ["$now", "PT24H"]}}}]},
+        "message": "Appointments can only be cancelled online until 24 hours before the start. Please phone the parlour."
+      }
+    ]},
+    "effects": [
+      {"set": {"cancelledAt": "$now"}},
+      {"if": {"$row.startsAt": {"lte": {"shift": ["$now", "PT24H"]}}}, "then": [
+        {"notify": {
+          "to": {"roles": ["FRONT_DESK"]},
+          "title": "Late cancellation for {date:startsAt}",
+          "body": "{$note}"
+        }}
+      ]}
+    ],
+    "ui": {"confirm": "Cancel this appointment?", "successToast": "Appointment cancelled.", "danger": true}
+  },
+  {
+    "action": "markNoShow",
+    "label": "Mark no-show",
+    "from": "BOOKED",
+    "to": "NO_SHOW",
+    "roles": "FRONT_DESK|OWNER",
+    "pre": {"where": [
+      {"test": {"$now": {"gte": {"shift": ["$row.startsAt", "PT15M"]}}}, "message": "A no-show can only be marked 15 minutes after the start time."}
+    ]},
+    "effects": [
+      {"find": "Client", "id": "$row.client", "as": "c"},
+      {"set": {"noShowCount": {"add": [{"coalesce": ["$c.noShowCount", 0]}, 1]}}, "on": "$c"}
+    ],
+    "ui": {"confirm": "Mark as no-show? The client must rebook.", "successToast": "Marked as no-show.", "danger": true}
+  },
+  {
+    "action": "reassignStylist",
+    "label": "Move to another stylist",
+    "from": ["BOOKED", "CHECKED_IN"],
+    "to": "BOOKED",
+    "roles": "FRONT_DESK|OWNER",
+    "input": {"stylist": {"type": "ref", "entity": "StylistProfile", "required": true, "label": "New stylist"}},
+    "pre": {"where": [{"test": {"$input.stylist": {"ne": "$row.stylist"}}, "message": "Pick a different stylist."}], "notExists": [
+      {
+        "entity": "Appointment",
+        "where": {"stylist": "$input.stylist", "state": ["BOOKED", "CHECKED_IN", "IN_SERVICE"], "startsAt": {"lt": "$row.endsAt"}, "endsAt": {"gt": "$row.startsAt"}},
+        "message": "That stylist is not free for the whole slot."
+      }
+    ]},
+    "effects": [
+      {"set": {"stylist": "$input.stylist"}},
+      {"find": "StylistProfile", "id": "$input.stylist", "as": "ns"},
+      {"notify": {"to": "$ns.user", "title": "Appointment moved to you for {date:startsAt}"}},
+      {"notify": {"to": "$row.client.user", "title": "Your stylist for {date:startsAt} has changed"}}
+    ],
+    "ui": {"successToast": "Moved to the new stylist."}
+  }
+]}

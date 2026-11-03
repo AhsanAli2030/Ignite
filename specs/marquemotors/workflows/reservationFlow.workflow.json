@@ -1,0 +1,50 @@
+{"kind": "stateMachine", "name": "reservationFlow", "subject": "Reservation", "initial": "PENDING_DEPOSIT", "states": ["PENDING_DEPOSIT", "HELD", "CONVERTED", "EXPIRED", "CANCELLED"], "final": ["CONVERTED", "EXPIRED", "CANCELLED"], "transitions": [
+  {
+    "action": "confirmDeposit",
+    "label": "Confirm deposit",
+    "from": ["PENDING_DEPOSIT"],
+    "to": "HELD",
+    "roles": "SALES_EXECUTIVE|MANAGER",
+    "pre": {"notExists": [
+      {"entity": "Reservation", "where": {"vehicle": "$row.vehicle", "state": "HELD"}, "message": "This car already has a held reservation."}
+    ]},
+    "effects": [
+      {"set": {"paidAt": "$now", "holdUntil": {"shift": ["$now", "P14D"]}}},
+      {"transition": {
+        "workflow": "vehicleFlow",
+        "action": "reserve",
+        "target": "$row.vehicle",
+        "when": ["AVAILABLE"],
+        "require": true
+      }}
+    ]
+  },
+  {"action": "convert", "label": "Complete sale", "from": ["HELD"], "to": "CONVERTED", "roles": "SALES_EXECUTIVE|MANAGER", "effects": [{"transition": {"workflow": "vehicleFlow", "action": "markSold", "target": "$row.vehicle", "when": ["RESERVED"]}}], "ui": {
+    "confirm": "Complete the sale?"
+  }},
+  {"action": "expire", "label": "Expire", "from": ["HELD"], "to": "EXPIRED", "roles": "MANAGER|system", "effects": [{"transition": {"workflow": "vehicleFlow", "action": "release", "target": "$row.vehicle", "when": ["RESERVED"]}}], "timeout": {
+    "after": "PT1M",
+    "since": "holdUntil"
+  }},
+  {
+    "action": "cancel",
+    "label": "Cancel",
+    "from": ["PENDING_DEPOSIT", "HELD"],
+    "to": "CANCELLED",
+    "roles": "MANAGER",
+    "pre": {"requireNote": "Why is it being cancelled?"},
+    "effects": [
+      {"if": {"$row.state": "HELD"}, "then": [
+        {"set": {"refundDue": true}},
+        {"transition": {
+          "workflow": "vehicleFlow",
+          "action": "release",
+          "target": "$row.vehicle",
+          "when": ["RESERVED"]
+        }},
+        {"notify": {"to": {"roles": ["MANAGER"]}, "title": "Refund due for {customerName}", "body": "{$note}"}}
+      ]}
+    ],
+    "ui": {"confirm": "Cancel this reservation?", "danger": true}
+  }
+]}
