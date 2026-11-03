@@ -80,6 +80,9 @@ export const jobSchema = z.object({
   reply: z.string().nullable().optional(),
   needsSpec: z.string().nullable().optional(),
   unchanged: z.boolean().optional(),
+  /** A CHANGE's short name (its card in the Preview's chat), and the page the person was on when they asked. */
+  title: z.string().nullable().optional(),
+  pagePath: z.string().nullable().optional(),
   costUsd: z.number(),
   turns: z.number(),
   /** How Claude was paid: the logged-in Claude plan (cost is an API-equivalent estimate) or an API key. */

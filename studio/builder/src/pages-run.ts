@@ -7,22 +7,30 @@
  * failing after its fixes stops the build at once. Then the manifest is assembled and the app generated with
  * `app:gen` — no seed: the Spec stage loaded the demo data into the app's database.
  *
+ * `--mode change`: a change from the Preview's chat, made by one Sonnet session (medium effort) with the writers'
+ * tools and a few of its own (new and removed pages, menus, wording, the look, "this needs new data"), from the
+ * build's saved prompt. It is told the page the person is looking at (`--page`) and the conversation so far
+ * (`--history`), reports its steps and words as it goes, and the running app is regenerated while it works.
+ *
  *   bun studio/builder/src/pages-run.ts --job <id> --slug <slug> --brief <file> --dir <jobDir>
  *        --web-port <n> --api-port <n> [--max-cost 12]
+ *        [--mode change --feedback <file> [--page <path>] [--history <file>]]
  *
- * stdout: NDJSON JobEvents (never a `session`: these sessions are never resumed). Exit 0 = generated;
- * 2 = a piece still failing after its fixes, or the cost limit; 1 = a crash or bad input.
+ * stdout: NDJSON JobEvents (never a `session`: these sessions are never resumed). Exit 0 = generated (or a change
+ * that answered); 2 = a piece still failing after its fixes, or the cost limit; 1 = a crash or bad input;
+ * 3 = a change this runner can't make (no screens plan, or the app already fails the checker): the Builder makes it.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { briefSchema, sketchOf, type Brief, type LaneState, type PageState, type RawEntity, type RawRole, type ScreenPage, type ScreensPlan } from 'studio-shared';
+import { briefSchema, PAGE_KINDS, sketchOf, type Brief, type LaneState, type PageState, type RawEntity, type RawRole, type ScreenPage, type ScreensPlan, type StepPage, type StepVerb } from 'studio-shared';
 import { DesignSchema, EntitySchema, FrontendSchema, PageSchema } from '../../../tools/modctl/src/app/schema.ts';
 import { abort, costStopped, def, doneTool, parseJson, reply, run, setMaxCost, zodWhy, type Agent, type AnyTool } from './agent.ts';
 import { authProblem } from './auth.ts';
 import { normalizePhotos, repair } from './autofix.ts';
+import { ChangeShots, type ShotPage } from './change-shots.ts';
 import { Checker, pointer, STUB, stubPage, type Manifest, type Owner, type Verdict } from './checker.ts';
 import { catalogCounts, compactEntities, compactWorkflows, readJson, roleWords, specOnDisk } from './context.ts';
 import { emit, log } from './events.ts';
@@ -37,6 +45,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = process.cwd();
 const WRITER = 'claude-opus-5-5'; // the user chose Opus 5.5 for the pages: the part people see
 const FIXER = 'claude-sonnet-5-5'; // and Sonnet 5.5 at medium effort for the checker's findings, in parallel
+const CHANGE_MODEL = 'claude-sonnet-5-5'; // and for the Preview's changes (medium effort): speed matters there
 const WRITERS = 8; // at once: most apps' pages in one wave, about three pages a writer
 const FIXERS = 3;
 /** The pages people judge an app by: written at medium effort; the routine ones (lists, forms, settings) at low. */
@@ -45,7 +54,11 @@ const prompt = (name: string) => readFileSync(path.join(HERE, '..', 'prompt', na
 
 /* ---------- arguments ---------- */
 
-type Args = { job: string; slug: string; brief: string; dir: string; webPort: number; apiPort: number; maxCost: number; mode: 'build' | 'change'; feedback?: string };
+type Args = {
+  job: string; slug: string; brief: string; dir: string; webPort: number; apiPort: number; maxCost: number; mode: 'build' | 'change'; feedback?: string;
+  /** A change: the path of the page the person is looking at; the conversation so far (a JSON file). */
+  page?: string; history?: string;
+};
 
 function fail(message: string, code = 1): never {
   log(`✗ ${message}`);
@@ -62,7 +75,7 @@ function parseArgs(argv: string[]): Args {
   const a: Args = {
     job: need('job'), slug: need('slug'), brief: need('brief'), dir: need('dir'),
     webPort: Number(need('web-port')), apiPort: Number(need('api-port')), maxCost: Number(get('max-cost') ?? 12),
-    mode: get('mode') === 'change' ? 'change' : 'build', feedback: get('feedback'),
+    mode: get('mode') === 'change' ? 'change' : 'build', feedback: get('feedback'), page: get('page'), history: get('history'),
   };
   if (!/^[a-z][a-z0-9-]{1,40}$/.test(a.slug)) fail(`--slug must be lowercase letters, digits and dashes (got ${a.slug})`);
   if (a.mode === 'change' && !a.feedback) fail('--mode change needs --feedback <file> (the person\'s message)');
@@ -116,13 +129,13 @@ function labelOf(p: Piece): string {
   return '404 page';
 }
 
-/** The look's design with what writers added: named styles and, when it had none, page widths. */
+/** The look's design with what writers added: named styles and, when it had none (or in a change), page widths. */
 function design() {
   const d = (manifest.frontend?.design ?? {}) as Record<string, unknown>;
   return {
     ...d,
     ...(styles.size ? { styles: { ...((d.styles as Record<string, string>) ?? {}), ...Object.fromEntries(styles) } } : {}),
-    ...(pageWidths && !d.page ? { page: pageWidths } : {}),
+    ...(pageWidths && (changing || !d.page) ? { page: pageWidths } : {}),
   };
 }
 
@@ -144,9 +157,12 @@ function patched(e: RawEntity): RawEntity {
 
 /**
  * A change starts from the app as it is (the manifest on disk): every piece is put back in its place, so what the
- * change doesn't touch stays exactly as it was. Null in a build.
+ * change doesn't touch stays exactly as it was. Null in a build. In a change it is also `manifest`, and what
+ * set_frontend, add_page and remove_page change is changed in it; `original` keeps the app as it was.
  */
 let current: Manifest | null = null;
+/** A change from the Preview (not a build). */
+let changing = false;
 
 /** The whole manifest as it stands: the look, the plan's shell, every piece that passed zod, stubs for the rest. */
 function assemble(): Manifest {
@@ -298,6 +314,8 @@ function checkAll(): Verdict {
   if (repaired) return checkAll();
   last = v;
   checkerLane();
+  // a change: the running app catches up once everything passes (debounced)
+  if (changing) scheduleLive();
   return v;
 }
 
@@ -446,7 +464,9 @@ const NODES = z.union([z.array(z.unknown()), OBJECT]);
  * (one cached prompt). Pieces go in as JSON objects, never as JSON in a string: no escaped quotes to pay for.
  */
 function writerTools(w: Writer): AnyTool[] {
-  const mine = new Set(w.pages.map((p) => p.id));
+  const fixed = new Set(w.pages.map((p) => p.id));
+  // a change may write any page of the plan, one it added included
+  const mine = { has: (id: string) => (w.surface === '*' ? !!pageOf(id) : fixed.has(id)) };
   const status = (extra: Record<string, unknown> = {}) => {
     const left = w.pages.filter((p) => !pieces.has(pieceKey('page', p.id))).map((p) => p.id);
     const n = drainNotes(w.id);
@@ -500,23 +520,28 @@ function writerTools(w: Writer): AnyTool[] {
       const fixed = [...s.fixed, ...(nf?.fixed ?? [])];
       return status(fixed.length ? { repaired_for_you: fixed } : {});
     })),
-    def(tool('put_style', 'Add a named style to the look (design.styles, used as "@name"): a camelCase name and its classes. An existing style is never changed. Page widths (design.page) may be set once, as name "page" with { "wide": "…", "narrow": "…" } JSON.', { name: z.string(), classes: z.string() }, async ({ name, classes }) => {
+    def(tool('put_style', changing
+      ? 'Add or replace a named style of the look (design.styles, used as "@name"): a camelCase name and its whole classes — replacing one changes every place that uses it. Page widths (design.page): name "page" with { "wide": "…", "narrow": "…" } JSON.'
+      : 'Add a named style to the look (design.styles, used as "@name"): a camelCase name and its classes. An existing style is never changed. Page widths (design.page) may be set once, as name "page" with { "wide": "…", "narrow": "…" } JSON.', { name: z.string(), classes: z.string() }, async ({ name, classes }) => {
+      const widthsWere = pageWidths;
+      const styleWas = styles.get(name);
       if (name === 'page') {
         const p = parseJson(classes);
         const r = p.ok ? DesignSchema.shape.page.safeParse(p.value) : null;
         if (!p.ok || !r?.success) return reply('Refused: page widths are { "wide": "<classes>", "narrow": "<classes>" }.', true);
-        if (manifest.frontend?.design?.page || pageWidths) return reply('Refused: the page widths are already set.', true);
+        if (!changing && (manifest.frontend?.design?.page || pageWidths)) return reply('Refused: the page widths are already set.', true);
         pageWidths = p.value as Record<string, string>;
       } else {
         const r = DesignSchema.shape.styles.safeParse({ [name]: classes });
         if (!r.success) return reply(`Refused: ${zodWhy(r.error)}.`, true);
-        if (manifest.frontend?.design?.styles?.[name] || styles.has(name)) return reply(`Refused: "@${name}" already exists — use it, or add yours under another name.`, true);
+        if (!changing && (manifest.frontend?.design?.styles?.[name] || styles.has(name))) return reply(`Refused: "@${name}" already exists — use it, or add yours under another name.`, true);
         styles.set(name, classes);
       }
       const v = checkAll();
       const mineErr = v.errors.filter((e) => e.owner.kind === 'style' && e.owner.name === name);
       if (mineErr.length) {
-        if (name === 'page') pageWidths = null;
+        if (name === 'page') pageWidths = widthsWere;
+        else if (styleWas !== undefined) styles.set(name, styleWas);
         else styles.delete(name);
         checkAll();
         return reply(`Refused: ${mineErr.map((e) => e.message).join('; ')}`, true);
@@ -613,6 +638,7 @@ function pumpFixers() {
     fixers++;
     p.fixing = true;
     p.attempts++;
+    if (changing) fixSteps.set(key, step('check', `Fixing ${labelOf(p)}`, 'run', { id: fixSteps.get(key), page: p.kind === 'page' ? stepPage(p.name) : undefined }));
     const runOne: Promise<void> = fixPiece(p)
       .catch((e) => { log(`fixer for ${key}: ${(e as Error).message}`); })
       .finally(() => {
@@ -632,10 +658,19 @@ function pumpFixers() {
           cur.state = 'fixing';
           queueFix(cur);
         }
+        if (changing) {
+          const sid = fixSteps.get(key);
+          const page = cur.kind === 'page' ? stepPage(cur.name) : undefined;
+          if (!cur.errors.length) step('check', `Fixed ${labelOf(cur)}`, 'ok', { id: sid, page });
+          else if (cur.state === 'failed') step('check', `Couldn't fix ${labelOf(cur)}`, 'fail', { id: sid, page, detail: cur.errors[0] });
+          if (cur.state !== 'fixing') fixSteps.delete(key);
+        }
         announce(cur);
         fixerLane();
         checkerLane();
         pumpFixers();
+        // a change: the fixed piece may be all the running app was waiting for
+        if (changing) scheduleLive();
       });
     fixRuns.add(runOne);
     fixerLane();
@@ -650,9 +685,9 @@ function fixerLane() {
   });
 }
 
-/** One short session on one piece: Sonnet twice, then Opus once, all at medium effort. */
+/** One short session on one piece: Sonnet twice, then Opus once (a change: Sonnet every time), all at medium effort. */
 async function fixPiece(p: Piece) {
-  const model = p.attempts <= 2 ? FIXER : WRITER;
+  const model = changing || p.attempts <= 2 ? FIXER : WRITER;
   const by = `fixer:${p.attempts}`;
   announce({ ...p, by: model === FIXER ? 'Sonnet' : 'Opus' });
   // one tool for every kind of piece, so every fixer session reads the same cached prompt
@@ -799,52 +834,588 @@ function appContext(spec: ReturnType<typeof specOnDisk>, look: { seed?: Record<s
   ].filter(Boolean).join('\n\n');
 }
 
-/* ---------- a change, from the Preview's side panel ---------- */
+/* ---------- a change, from the Preview's chat ---------- */
 
-const ROUTER = 'claude-haiku-5-5'; // a cheap first read of the message: answer it here, or send it on
-/** Exit code for "not a change the page writers make" (a new page, the menus, the look): the Builder makes it. */
+/** Exit code for a change this runner can't make (no screens plan, or an app the checker already refuses): the Builder makes it. */
 const NOT_MINE = 3;
 
-type Route = { route: 'answer' | 'pages' | 'spec' | 'other'; answer?: string; needs?: string };
+/** The app before the change (parsed, and the file as it was), the manifest file and the app's slug. */
+let original: Manifest = null;
+let originalText = '';
+let manifestFile = '';
+let changeSlug = '';
+/** Pages this change added: each must be written (put_page) before it is done. */
+const added = new Set<string>();
+/** Set by needs_data_change: the data change the request needs (nothing is changed; the run ends). */
+let needsData: string | null = null;
+/** done's title for the version card; the agent's last words (its answer, if it never calls done). */
+let doneTitle = '';
+let lastSay = '';
+/** The page the person is looking at (--page), matched against the plan. */
+let lookingAt: ScreenPage | null = null;
+let shots: ChangeShots | null = null;
 
-/** The message read once, cheaply: a question answered from the plan, a data change sent to the Spec page, the rest on. */
-async function routeOf(request: string, spec: ReturnType<typeof specOnDisk>): Promise<Route> {
-  let got: Route | null = null;
-  const agent: Agent = {
-    name: 'router', model: ROUTER, effort: 'low', maxTurns: 3,
-    system: prompt('change-route.md'),
-    tools: [def(tool('route', 'Who handles the message: answer (with the answer), pages, spec (with the data change it needs) or other.', { route: z.enum(['answer', 'pages', 'spec', 'other']), answer: z.string().optional(), needs: z.string().optional() }, async (r) => {
-      got = r;
-      return reply('ok — stop here.');
-    }))],
-  };
-  const entities = planManifest(manifest, plan, users()).backend.entities as RawEntity[];
-  await run(agent, [
-    `<app>\n${JSON.stringify({ name: brief.app.name, about: brief.app.oneLiner, roles: roleWords((manifest.backend?.roles ?? []) as RawRole[]) })}\n</app>`,
-    `<pages>\n${plan.pages.map((p) => `- ${p.title} · ${areaName(p.surface)} · ${p.roles ?? 'everyone who may open the area'} · ${p.kind}${p.entity ? ` of ${p.entity}` : ''} — ${p.about}`).join('\n')}\n</pages>`,
-    `<records>\n${JSON.stringify(compactEntities(entities))}\n</records>`,
-    `<workflows>\n${JSON.stringify(compactWorkflows(Object.values(spec.files)))}\n</workflows>`,
-    `<message>\n${request}\n</message>`,
-    'Route this message with route, then stop.',
-  ].join('\n\n'), 'route');
-  return got ?? { route: 'other' };
+/** Words for the person: no markdown. */
+const words = (s: string | undefined, max = 600) => (s ?? '').replace(/[`*#]/g, '').trim().slice(0, max);
+
+/* ---------- a change: its steps, as the chat lists them ---------- */
+
+let stepCount = 0;
+/** put_page calls being written, by page id: the step that says so (it ends when the call returns). */
+const drafting = new Map<string, string>();
+/** Tool calls whose put_page has been seen, and per page how many were drafted and how many ran. */
+const drafted = new Set<string>();
+const callsOf = new Map<string, number>();
+const putsOf = new Map<string, number>();
+/** A fixer at work on a piece, by piece key: its step. */
+const fixSteps = new Map<string, string>();
+
+/** One step of a change (the same id again moves it on); returns its id. Nothing in a build. */
+function step(verb: StepVerb, label: string, state: 'run' | 'ok' | 'fail', o: { id?: string; page?: StepPage; detail?: string } = {}): string {
+  if (!changing) return '';
+  const id = o.id || `s${++stepCount}`;
+  emit({ type: 'step', id, verb, label, state, ...(o.page ? { page: o.page } : {}), ...(o.detail ? { detail: o.detail.replace(/\s+/g, ' ').slice(0, 300) } : {}) });
+  return id;
 }
 
-/** What the change agent is told after the build's own prompt: the request, how to make it, the app as it is now. */
-function changeTask(request: string): string {
+/** A page of the plan, as a step names it. */
+function stepPage(id: string): StepPage | undefined {
+  const p = pageOf(id);
+  return p ? { id, title: pageTitle(p.title, id), path: p.path } : undefined;
+}
+
+/** What set_frontend and get_frontend touch, by the pointer's first key: the step's icon and words. */
+const FRONTEND: Record<string, { verb: StepVerb; set: string; read: string }> = {
+  menus: { verb: 'menu', set: 'Changed the menu', read: 'Read the menus' },
+  surfaces: { verb: 'menu', set: 'Changed the menu', read: 'Read the areas' },
+  navbar: { verb: 'menu', set: 'Changed the navigation', read: 'Read the navigation' },
+  footer: { verb: 'menu', set: 'Changed the footer', read: 'Read the footer' },
+  text: { verb: 'text', set: 'Changed the wording', read: 'Read the wording' },
+  labels: { verb: 'text', set: 'Changed the wording', read: 'Read the labels' },
+  brand: { verb: 'text', set: 'Changed the name and logo', read: 'Read the name and logo' },
+  theme: { verb: 'look', set: 'Changed the look', read: 'Read the look' },
+  design: { verb: 'look', set: 'Changed the look', read: 'Read the look' },
+};
+
+/**
+ * A change's tool, reporting its step when it returns (put_page's started while it was being written). After
+ * needs_data_change every tool but done is refused: the request went to the Spec page.
+ */
+function stepped(t: AnyTool): AnyTool {
+  return {
+    ...t,
+    handler: async (args: unknown, extra: unknown) => {
+      if (needsData && t.name !== 'done' && t.name !== 'needs_data_change') return reply('Refused: this request went to the Spec page — stop now.', true);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- tool input
+      const input = (args ?? {}) as Record<string, any>;
+      const gone = t.name === 'remove_page' ? stepPage(String(input.id)) : undefined;
+      const r = await t.handler(args as never, extra);
+      try {
+        stepOf(t.name, input, r, gone);
+      } catch (e) {
+        log(`step ${t.name}: ${(e as Error).message}`);
+      }
+      return r;
+    },
+  };
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- tool input
+function stepOf(name: string, input: Record<string, any>, r: { isError?: boolean; content?: unknown[] }, gone?: StepPage) {
+  const ok = !r.isError;
+  if (name === 'put_page') {
+    const id = String(input.page?.id ?? '');
+    putsOf.set(id, (putsOf.get(id) ?? 0) + 1);
+    const sid = drafting.get(id);
+    drafting.delete(id);
+    const page = stepPage(id);
+    if (!page || (!ok && !sid)) return;
+    const why = String((r.content?.[0] as { text?: string } | undefined)?.text ?? '').replace(/^Refused:\s*/, '');
+    step('edit', ok ? `${added.has(id) ? 'Wrote' : 'Edited'} ${page.title}` : `Couldn’t change ${page.title}`, ok ? 'ok' : 'fail', { id: sid, page, ...(ok ? {} : { detail: why }) });
+    return;
+  }
+  if (!ok) return; // a refused call is tried again, and changed nothing
+  switch (name) {
+    case 'get_page': {
+      const page = stepPage(String(input.id));
+      if (page) step('read', `Read ${page.title}`, 'ok', { page });
+      return;
+    }
+    case 'get_frontend': {
+      const root = String(input.pointer ?? '').split('/')[1] ?? '';
+      step('read', FRONTEND[root]?.read ?? 'Read the app', 'ok');
+      return;
+    }
+    case 'set_frontend': {
+      const root = String(input.pointer ?? '').split('/')[1] ?? '';
+      const f = FRONTEND[root] ?? FRONTEND.design;
+      step(f.verb, f.set, 'ok');
+      break;
+    }
+    case 'put_style':
+      step('look', 'Changed the look', 'ok');
+      break;
+    case 'set_chrome':
+      step('edit', 'Changed the header and footer', 'ok');
+      break;
+    case 'put_view':
+      step('edit', 'Changed a part several pages share', 'ok');
+      break;
+    case 'put_label':
+      step('text', 'Changed the labels', 'ok');
+      break;
+    case 'patch_entity':
+      step('edit', `Changed what ${String(input.model)} lists and forms show`, 'ok');
+      break;
+    case 'add_page': {
+      const page = stepPage(String(input.id));
+      if (page) step('add', `Added ${page.title}`, 'ok', { page });
+      return;
+    }
+    case 'remove_page':
+      if (gone) step('remove', `Removed ${gone.title}`, 'ok', { page: gone });
+      return;
+    case 'needs_data_change':
+      step('data', 'Needs a change to the data', 'ok');
+      return;
+    default:
+      return;
+  }
+  // a change beyond one page (the look, a menu, the words): a picture of the person's page before it lands
+  focusShot();
+}
+
+/** put_page while it is written: its step starts (the preview goes to the page), and the page's before-picture. */
+function changeDraft() {
+  return (name: string, input: string, block: string) => {
+    if (name !== 'put_page' || drafted.has(block)) return;
+    const page = (partialJson(input) as { page?: Record<string, unknown> } | undefined)?.page;
+    const id = typeof page?.id === 'string' ? page.id : null;
+    const sp = id ? stepPage(id) : undefined;
+    if (!id || !sp) return;
+    drafted.add(block);
+    // the call already ran (the SDK runs it before its last drafts are read): its step is written
+    const calls = (callsOf.get(id) ?? 0) + 1;
+    callsOf.set(id, calls);
+    if ((putsOf.get(id) ?? 0) >= calls || drafting.has(id)) return;
+    // a page this change added isn't in the running app yet: nowhere to go
+    const fresh = added.has(id);
+    drafting.set(id, step('edit', `${fresh ? 'Writing' : 'Editing'} ${sp.title}`, 'run', fresh ? {} : { page: sp }));
+    beforeShot(id);
+  };
+}
+
+/* ---------- a change: pictures before and after ---------- */
+
+/** A page of a manifest, as a picture names it. */
+function shotPageOf(m: Manifest, id: string): ShotPage | null {
+  const p = ((m?.frontend?.pages ?? []) as { id: string; title?: unknown; path: string; surface: string; roles?: string }[]).find((x) => x.id === id);
+  return p ? { id, title: pageTitle(p.title ?? pageOf(id)?.title, id), path: p.path, surface: p.surface, ...(p.roles ? { roles: p.roles } : {}) } : null;
+}
+
+/** A page of the app as it was, photographed before the change first reaches it (never after: it isn't "before" then). */
+function beforeShot(id: string) {
+  if (!shots || live.all || live.pages.has(id)) return;
+  const p = shotPageOf(original, id);
+  if (p) shots.before(p);
+}
+
+/** For a change beyond one page: the page the person is looking at, else the public site's home page. */
+function focusShot() {
+  if (!shots || live.all) return;
+  const surfaces = Object.values((original?.frontend?.surfaces ?? {}) as Record<string, { access?: string; home?: string }>);
+  const id = (lookingAt && !lookingAt.path.includes('[') ? lookingAt.id : null) ?? surfaces.find((s) => s.access === 'public')?.home ?? surfaces[0]?.home;
+  if (id) beforeShot(id);
+}
+
+/** Who may open a page of this app (its area's access and its own roles, groups expanded): [] for anyone. */
+function rolesFor(m: Manifest) {
+  const groups = (m?.backend?.groups ?? {}) as Record<string, string>;
+  const expand = (expr: string | undefined, depth = 0): string[] =>
+    !expr || expr === 'public' || depth > 4
+      ? []
+      : [...new Set(expr.split('|').map((s) => s.trim()).filter(Boolean).flatMap((r) => (r.startsWith('@') ? expand(groups[r.slice(1)], depth + 1) : [r])))].filter((r) => r !== 'system');
+  return (p: ShotPage) => {
+    const area = expand((m?.frontend?.surfaces?.[p.surface] as { access?: string } | undefined)?.access);
+    const own = expand(p.roles);
+    if (area.length && own.length) {
+      const both = area.filter((r) => own.includes(r));
+      return both.length ? both : ['(nobody)'];
+    }
+    return area.length ? area : own;
+  };
+}
+
+/* ---------- a change: the running app catches up while it works ---------- */
+
+const live = {
+  timer: null as ReturnType<typeof setTimeout> | null,
+  running: null as Promise<void> | null,
+  /** Something changed since the last update. */
+  wanted: false,
+  closed: false,
+  /** The app as last generated (null: as it was). */
+  base: null as Manifest,
+  count: 0,
+  /** The manifest file was written (even by an update whose generation then failed). */
+  wrote: false,
+  /** What has reached the running app: these pages, or every page (`all`: the look, a menu, the words). */
+  pages: new Set<string>(),
+  all: false,
+};
+const LIVE_WAIT = 1500;
+
+/** Debounced: the update starts LIVE_WAIT after the last piece passes, one at a time, merged. */
+function scheduleLive() {
+  if (!changing || live.closed || needsData || abort.signal.aborted) return;
+  live.wanted = true;
+  if (live.timer) clearTimeout(live.timer);
+  live.timer = setTimeout(pumpLive, LIVE_WAIT);
+}
+
+function pumpLive() {
+  live.timer = null;
+  // one at a time: a running update schedules the next when it ends; one not ready waits for the next piece or fixer
+  if (live.running || !live.wanted || live.closed || !liveReady()) return;
+  live.wanted = false;
+  live.running = liveGen()
+    .catch((e) => { log(`live update: ${(e as Error).message}`); })
+    .finally(() => {
+      live.running = null;
+      if (live.wanted) scheduleLive();
+    });
+}
+
+/** Every piece passes the checker, no fixer is at work, every page this change added is written. */
+function liveReady(): boolean {
+  if (fixers || fixQueue.length || !last.ran || last.errors.length) return false;
+  if ([...pieces.values()].some((p) => p.zod.length || p.errors.length || p.fixing || p.state === 'failed')) return false;
+  return [...added].every((id) => pieces.has(pieceKey('page', id)));
+}
+
+/** The pages that differ between two manifests, with '*' when anything beyond the pages does (it reaches every page). */
+function liveDiff(prev: Manifest, next: Manifest): string[] {
+  const { pages: was = [], ...wasRest } = prev.frontend as { pages?: { id: string }[] };
+  const { pages: now = [], ...nowRest } = next.frontend as { pages?: { id: string }[] };
+  const out: string[] = [];
+  if (JSON.stringify(wasRest) !== JSON.stringify(nowRest) || JSON.stringify(prev.backend) !== JSON.stringify(next.backend)) out.push('*');
+  const before = new Map(was.map((p) => [p.id, JSON.stringify(p)]));
+  for (const p of now) if (before.get(p.id) !== JSON.stringify(p)) out.push(p.id);
+  for (const id of before.keys()) if (!now.some((p) => p.id === id)) out.push(id);
+  return out;
+}
+
+const genWhy = (g: { out: string; err: string }) => {
+  const lines = `${g.out}\n${g.err}`.split('\n').map((l) => l.trim()).filter(Boolean);
+  return (lines.filter((l) => /✗|error/i.test(l)).slice(-2).join(' · ') || lines.slice(-2).join(' · ')).slice(0, 300);
+};
+
+/** The app as it stands, written and generated (no seed): the preview's dev servers pick it up by themselves. */
+async function liveGen() {
+  const m = assemble();
+  const changed = liveDiff(live.base ?? original, m);
+  if (!changed.length) return;
+  // what is about to change, photographed from the app as it still is
+  if (changed.includes('*')) focusShot();
+  const kept = new Set((m.frontend.pages as { id: string }[]).map((p) => p.id));
+  for (const id of changed) if (kept.has(id)) beforeShot(id);
+  await shots?.settled();
+  if (live.closed || needsData || abort.signal.aborted) return;
+  const id = step('update', 'Updating your app', 'run');
+  writeFileSync(manifestFile, `${JSON.stringify(m, null, 2)}\n`);
+  live.wrote = true;
+  const gen = await cli(['app:gen', changeSlug]);
+  if (gen.code !== 0) {
+    const why = genWhy(gen);
+    log(`live app:gen failed: ${why}`);
+    step('update', 'Couldn’t update your app yet', 'fail', { id, detail: why });
+    return;
+  }
+  live.base = m;
+  live.count++;
+  for (const x of changed) {
+    if (x === '*') live.all = true;
+    else live.pages.add(x);
+  }
+  step('update', 'Updated your app', 'ok', { id });
+  emit({ type: 'live', pages: changed });
+}
+
+/** No more updates while it works: the one running ends first. */
+async function stopLive() {
+  live.closed = true;
+  if (live.timer) clearTimeout(live.timer);
+  live.timer = null;
+  await live.running;
+}
+
+/** A change that keeps nothing (an answer, a data change) after an update reached the app: the app as it was. */
+async function putBack() {
+  if (!live.wrote) return;
+  writeFileSync(manifestFile, originalText);
+  const id = step('update', 'Putting your app back', 'run');
+  const g = await cli(['app:gen', changeSlug]);
+  if (g.code !== 0) {
+    step('update', 'Couldn’t put your app back', 'fail', { id, detail: genWhy(g) });
+    fail(`The app could not be put back as it was: ${genWhy(g)}`, 2);
+  }
+  step('update', 'Put your app back', 'ok', { id });
+  const pages = liveDiff(live.base ?? original, original);
+  if (pages.length) emit({ type: 'live', pages });
+}
+
+/* ---------- a change: its own tools ---------- */
+
+/** What set_frontend may change, by the pointer's first key (and an area's menu, /surfaces/<area>/menu). */
+const SETTABLE = ['menus', 'navbar', 'footer', 'text', 'labels', 'brand', 'theme', 'design'];
+
+/** A JSON pointer's keys ("/menus/main/0" → ["menus", "main", "0"]); null when it isn't one. */
+function keysOf(ptr: string): string[] | null {
+  if (!ptr.startsWith('/')) return null;
+  return ptr === '/' ? [] : ptr.slice(1).split('/').map((k) => k.replace(/~1/g, '/').replace(/~0/g, '~'));
+}
+
+function valueAt(root: unknown, keys: string[]): unknown {
+  let node = root;
+  for (const k of keys) {
+    if (Array.isArray(node)) node = node[Number(k)];
+    else if (node && typeof node === 'object') node = (node as Record<string, unknown>)[k];
+    else return undefined;
+  }
+  return node;
+}
+
+/**
+ * Sets (or with null removes) the value at `keys` inside `root`, making the objects on the way; in a list an
+ * index replaces its item, its length or "-" appends. Returns why it can't, or null.
+ */
+function setValueAt(root: Record<string, unknown>, keys: string[], value: unknown): string | null {
+  let node: unknown = root;
+  for (let i = 0; i < keys.length - 1; i++) {
+    const k = keys[i];
+    const at = `/${keys.slice(0, i + 1).join('/')}`;
+    if (Array.isArray(node)) {
+      const n = Number(k);
+      if (!Number.isInteger(n) || n < 0 || n >= node.length) return `there is no item ${k} at /${keys.slice(0, i).join('/')}`;
+      node = node[n];
+    } else {
+      const o = node as Record<string, unknown>;
+      if (o[k] === undefined || o[k] === null) {
+        if (value === null) return null; // nothing there to remove
+        o[k] = /^(\d+|-)$/.test(keys[i + 1]) ? [] : {};
+      }
+      node = o[k];
+    }
+    if (!node || typeof node !== 'object') return `${at} is not an object or a list`;
+  }
+  const last = keys[keys.length - 1];
+  if (Array.isArray(node)) {
+    const n = last === '-' ? node.length : Number(last);
+    if (!Number.isInteger(n) || n < 0 || n > node.length) return `there is no item ${last} in that list (it has ${node.length})`;
+    if (value === null) {
+      if (n < node.length) node.splice(n, 1);
+    } else node[n] = value;
+    return null;
+  }
+  const o = node as Record<string, unknown>;
+  if (value === null) delete o[last];
+  else o[last] = value;
+  return null;
+}
+
+/** The checker's errors in a verdict that weren't there before (the app before this call), in its words. */
+function newErrors(v: Verdict): string[] {
+  if (!v.ran) return [v.errors[0]?.message ?? 'the generator could not read the app'];
+  const had = new Set(last.errors.map((e) => `${e.where}|${e.message}`));
+  return [...new Set(v.errors.filter((e) => !had.has(`${e.where}|${e.message}`)).map((e) => `${pointer(e.where)}: ${e.message}`))];
+}
+
+/**
+ * A change's own tools, beside the writers': new and removed pages, the frontend's shell (menus, navigation,
+ * footer, words, brand, look), a request for new data, and done with a title. Each change is checked by the
+ * generator before it is kept, and rolled back when the checker refuses it.
+ */
+function changeTools(w: Writer): AnyTool[] {
+  const fe = () => current!.frontend as Record<string, unknown>;
+  return [
+    def(tool('get_frontend', 'Read part of the app\'s frontend as it is now, by JSON pointer: "/menus", "/navbar", "/footer", "/text", "/labels", "/brand", "/theme", "/design" (or deeper, e.g. "/design/colors"), "/surfaces", "/views/<name>". "/" lists the keys. Pages: get_page.', { pointer: z.string() }, async ({ pointer: ptr }) => {
+      const keys = keysOf(ptr);
+      if (!keys) return reply('Refused: a pointer starts with "/", e.g. "/menus" or "/design/colors".', true);
+      if (keys[0] === 'pages') return reply('Refused: read a page with get_page.', true);
+      const now = assemble().frontend as Record<string, unknown>;
+      if (!keys.length) return reply({ keys: Object.keys(now).filter((k) => k !== 'pages') });
+      const v = valueAt(now, keys);
+      return v === undefined ? reply(`Nothing is set at ${ptr}.`) : reply(v);
+    })),
+    def(tool('set_frontend', 'Change the menus, navigation, footer, wording, name and logo, or the look: a JSON pointer into the frontend and its new value (any JSON). Under "/menus", "/navbar", "/footer", "/text", "/labels", "/brand", "/theme", "/design", or an area\'s menu ("/surfaces/<area>/menu"). Use the smallest pointer that makes the change ("/design/colors/primary", "/menus/main/0/items"); in a list an index replaces its item and "-" appends; null removes the key or the item. Checked at once; refused changes are rolled back.', { pointer: z.string(), value: z.unknown() }, async ({ pointer: ptr, value }) => {
+      const keys = keysOf(ptr);
+      if (!keys?.length) return reply('Refused: a pointer like "/menus/main" or "/design/colors/primary".', true);
+      const [root, area, key] = keys;
+      const allowed = SETTABLE.includes(root) || (root === 'surfaces' && keys.length === 3 && key === 'menu' && !!plan.surfaces[area]);
+      if (!allowed) return reply(`Refused: set_frontend changes ${SETTABLE.map((k) => `/${k}`).join(', ')} and an area's menu (/surfaces/<area>/menu). Pages: put_page; an area's header and footer: set_chrome; named styles: put_style.`, true);
+      if (value === undefined) return reply('Refused: give the value (null removes).', true);
+      const had = root in fe();
+      const was = structuredClone(fe()[root]);
+      const restore = () => {
+        if (had) fe()[root] = was;
+        else delete fe()[root];
+      };
+      const cant = setValueAt(fe(), keys, structuredClone(value));
+      if (cant) {
+        restore();
+        return reply(`Refused: ${cant}.`, true);
+      }
+      const shape = (FrontendSchema.shape as unknown as Record<string, z.ZodType>)[root];
+      const z1 = shape.safeParse(fe()[root]);
+      if (!z1.success) {
+        restore();
+        return reply(`Refused: ${zodWhy(z1.error)}.`, true);
+      }
+      const fresh = newErrors(checker.check(assemble()));
+      if (fresh.length) {
+        restore();
+        return reply(`Refused: ${fresh.slice(0, 4).join('; ')}`, true);
+      }
+      checkAll();
+      return reply({ ok: true });
+    })),
+    def(tool('add_page', 'Add a page to the app: its id (lowercase letters, digits, dashes), area, path, title, roles (who may open it, when not everyone in the area), kind, the record it is about (entity) and what it is for. Then write it with put_page and link it where people will look for it (a menu or the navigation: set_frontend).', {
+      id: z.string(), surface: z.string(), path: z.string(), title: z.string(), roles: z.string().optional(), kind: z.enum(PAGE_KINDS), entity: z.string().optional(), about: z.string(),
+    }, async (p) => {
+      if (!/^[a-z][a-z0-9-]*$/.test(p.id)) return reply('Refused: a page id is lowercase letters, digits and dashes, starting with a letter.', true);
+      if (pageOf(p.id)) return reply(`Refused: there is a page "${p.id}" already — change it with put_page.`, true);
+      if (!plan.surfaces[p.surface]) return reply(`Refused: there is no area "${p.surface}" (the areas: ${Object.keys(plan.surfaces).join(', ')}).`, true);
+      if (!p.path.startsWith('/')) return reply('Refused: a path starts with "/".', true);
+      const there = plan.pages.find((x) => x.path === p.path);
+      if (there) return reply(`Refused: "${there.id}" is at ${p.path} already.`, true);
+      if (p.entity && !((current!.backend?.entities ?? []) as RawEntity[]).some((e) => e.model === p.entity)) return reply(`Refused: there is no record "${p.entity}".`, true);
+      const page: ScreenPage = {
+        id: p.id, surface: p.surface, path: p.path, title: p.title.trim() || p.id, ...(p.roles ? { roles: p.roles } : {}),
+        kind: p.kind, ...(p.entity ? { entity: p.entity } : {}), about: (p.about.trim() || `The ${p.title} page`).slice(0, 300),
+      };
+      plan.pages.push(page);
+      (fe().pages as unknown[]).push(stubPage(page));
+      const fresh = newErrors(checker.check(assemble()));
+      if (fresh.length) {
+        plan.pages.splice(plan.pages.indexOf(page), 1);
+        fe().pages = (fe().pages as { id: string }[]).filter((x) => x.id !== p.id);
+        return reply(`Refused: ${fresh.slice(0, 4).join('; ')}`, true);
+      }
+      added.add(p.id);
+      checkAll();
+      return reply({ ok: true, next: `write "${p.id}" with put_page (area "${p.surface}", path "${p.path}"), then link it where people will look for it` });
+    })),
+    def(tool('remove_page', 'Take a page out of the app. Take out the links to it first (a menu: set_frontend; another page: put_page): the checker refuses a removal that leaves a link to nowhere. The sign-in pages and each area\'s home page stay.', { id: z.string() }, async ({ id }) => {
+      const planned = pageOf(id);
+      if (!planned) return reply(`Refused: there is no page "${id}".`, true);
+      if (id === plan.auth.signInPage || id === plan.auth.registerPage) return reply('Refused: the sign-in pages stay.', true);
+      const home = Object.entries(plan.surfaces).find(([, s]) => s.home === id);
+      if (home) return reply(`Refused: "${id}" is the home page of the "${home[0]}" area.`, true);
+      const key = pieceKey('page', id);
+      const piece = pieces.get(key);
+      if (piece?.fixing || fixQueue.includes(key)) return reply('Refused: a fixer is at work on it — try again in a moment.', true);
+      const pages = fe().pages as { id: string }[];
+      const pi = plan.pages.indexOf(planned);
+      const mi = pages.findIndex((x) => x.id === id);
+      const was = mi >= 0 ? pages[mi] : null;
+      plan.pages.splice(pi, 1);
+      if (mi >= 0) pages.splice(mi, 1);
+      pieces.delete(key);
+      const fresh = newErrors(checker.check(assemble()));
+      if (fresh.length) {
+        plan.pages.splice(pi, 0, planned);
+        if (was) pages.splice(mi, 0, was);
+        if (piece) pieces.set(key, piece);
+        return reply(`Refused: the app still points at it — ${fresh.slice(0, 4).join('; ')}`, true);
+      }
+      added.delete(id);
+      checkAll();
+      return reply({ ok: true });
+    })),
+    def(tool('needs_data_change', 'The request needs a change to the data model — a field, record, workflow state or rule the app doesn\'t have — which is made on the Spec page, not here. Say what it needs, in plain words. Nothing is changed and the run ends: call nothing after it.', { what: z.string() }, async ({ what }) => {
+      needsData = words(what) || 'a change to the data model';
+      w.done = true;
+      return reply('ok — it goes to the Spec page. Stop now.');
+    })),
+    def(tool('done', 'Finish. summary: one or two short sentences for the person — what you changed and where to see it, or your answer. title: a 3–6 word name for this version.', { summary: z.string(), title: z.string() }, async ({ summary, title }) => {
+      if (!needsData) {
+        const unwritten = [...added].filter((id) => !pieces.has(pieceKey('page', id)));
+        if (unwritten.length) return reply(`Not yet: write ${unwritten.join(', ')} with put_page first, or take ${unwritten.length === 1 ? 'it' : 'them'} out with remove_page.`, true);
+        w.summary = summary;
+        doneTitle = title;
+      }
+      w.done = true;
+      return reply('ok — finished; stop here.');
+    })),
+  ];
+}
+
+/* ---------- a change: what the agent is told ---------- */
+
+/** One earlier exchange of the Preview's chat (the worker's history.json). */
+type Exchange = { asked: string; answered: string; title?: string; outcome: string };
+
+function readHistory(file: string | undefined): Exchange[] {
+  const raw = file ? readJson(file) : null;
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((x) => x && typeof x.asked === 'string')
+    .slice(-8)
+    .map((x) => ({ asked: x.asked, answered: typeof x.answered === 'string' ? x.answered : '', ...(typeof x.title === 'string' && x.title ? { title: x.title } : {}), outcome: typeof x.outcome === 'string' ? x.outcome : 'applied' }));
+}
+
+const OUTCOME: Record<string, string> = {
+  applied: 'made — it is in the app',
+  answered: 'answered — nothing changed',
+  'needs-data': 'sent to the Spec page (it needs new data) — nothing changed',
+  undone: 'made, then undone — it is no longer in the app',
+  failed: 'didn’t make it — the app stayed as it was',
+  cancelled: 'stopped before it finished — the app stayed as it was',
+};
+
+/** The plan's page at a path in the app (a [param] route matches any value there), or null. */
+function pageAtPath(at: string): ScreenPage | null {
+  const bare = at.split(/[?#]/)[0].replace(/\/+$/, '') || '/';
+  const exact = plan.pages.find((p) => p.path === bare);
+  if (exact) return exact;
+  const pattern = (route: string) => new RegExp(`^${route.split('/').map((seg) => (/^\[.+\]$/.test(seg) ? '[^/]+' : seg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))).join('/')}$`);
+  return plan.pages.find((p) => p.path.includes('[') && pattern(p.path).test(bare)) ?? null;
+}
+
+/** What the change agent is told after the build's own prompt: the conversation, the message, how to make it, the app as it is now. */
+function changeTask(request: string, history: Exchange[], at: string | undefined): string {
   const d = design() as { styles?: Record<string, string> };
   const entities = (current?.backend?.entities ?? []) as RawEntity[];
+  const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+  const conversation = history.length
+    ? [
+      '<conversation>',
+      ...history.map((h, i) => `${i + 1}. They asked: "${clip(h.asked, 500)}"\n   You answered: "${clip(h.answered || '(nothing)', 400)}"${h.title ? ` [${h.title}]` : ''}\n   Outcome: ${OUTCOME[h.outcome] ?? h.outcome}`),
+      '</conversation>',
+      'That is this conversation so far, oldest first. Read before you change: the app may have changed since (a change undone or failed, another made) — get_page and get_frontend show it as it is now.',
+    ].join('\n')
+    : '';
+  const where = lookingAt
+    ? `, on "${pageTitle(lookingAt.title, lookingAt.id)}" (page \`${lookingAt.id}\`, ${lookingAt.path.includes('[') ? `the route ${lookingAt.path}, at ${at}` : lookingAt.path}) — "this page" and "here" mean it`
+    : at ? `, at ${at}` : '';
   return [
-    `The person is looking at the running app and asked for a change:\n\n"${request}"`,
+    conversation,
+    `The person is looking at the running app${where}, and wrote:\n\n"${request}"`,
     [
-      '## How to make it',
-      '- The app is built: every page in the plan exists, and every area\'s header and footer. Read what you change with get_page, then put it back whole with put_page — several in one message when the change touches more than one page. An area\'s header and footer: set_chrome.',
+      '## How to answer',
+      '- A question about the app: answer it — call done with the answer, and change nothing.',
+      '- Before your first step, say in one short sentence what you will do. Between steps say little: the person sees each step as you take it.',
+      '- Pages: read what you change with get_page, then put it back whole with put_page — several in one message when the change touches more than one page. An area\'s header and footer: set_chrome. A view fragment several pages share: put_view.',
+      '- A new page: add_page, then write it with put_page, then link it where people will look for it (a menu or the navigation: set_frontend). Taking a page out: remove the links to it, then remove_page.',
+      '- The menus, navigation, footer, the interface\'s words (text, labels), the name and logo (brand) and the look (theme; design: colours, fonts, shape, spacing, element presets): read with get_frontend, change with set_frontend at the smallest pointer that makes the change. A named style: put_style (replacing one changes every place that uses it).',
+      '- What a record\'s lists, forms and searches show: patch_entity. Field labels, icons and formats: put_label.',
+      '- New data — a field, record, workflow state or rule the data model doesn\'t have — is made on the Spec page: call needs_data_change with what it needs, in plain words, and stop. Never fake it on a page.',
       '- Change only what the request needs: keep each page\'s id, area, path and roles, and everything the request doesn\'t touch, as it is.',
-      '- The checker reviews each piece the moment you put it, as in the build.',
+      '- The checker reviews each piece the moment you put it, as in the build, and the running app updates as soon as your pieces pass: the person watches it change.',
     ].join('\n'),
-    `## The app as it is now (the notes above are from its build)\nNamed styles (use as "@name"): ${JSON.stringify(d.styles ?? {})}\nRecords: ${JSON.stringify(compactEntities(entities))}`,
-    'Then call done with one or two short sentences for the person: what you changed and where to see it — never files, keys, commands or servers.',
-  ].join('\n\n');
+    `## The app as it is now (the notes above are from its build)\nPages (id · area · path · title · roles):\n${plan.pages.map((p) => `- ${p.id} · ${p.surface} · ${p.path} · ${p.title}${p.roles ? ` · ${p.roles}` : ''}`).join('\n')}\nNamed styles (use as "@name"): ${JSON.stringify(d.styles ?? {})}\nRecords: ${JSON.stringify(compactEntities(entities))}`,
+    'Then call done: summary — one or two short sentences for the person, what you changed and where to see it (or your answer), never files, keys, commands or servers; title — a 3–6 word name for this version ("Larger footer text", "New About page").',
+  ].filter(Boolean).join('\n\n');
 }
 
 /** Every piece of the app as it is, ready, so a change's tools work on the real pages. */
@@ -857,35 +1428,35 @@ function load(m: Manifest) {
   if (fe.notFound) pieces.set(NF, piece('notFound', '404', fe.notFound));
 }
 
+/** Ends a change: the pictures' browser closed first. */
+async function end(code: number): Promise<never> {
+  await shots?.close().catch(() => undefined);
+  process.exit(code);
+}
+
 /**
- * A change to a running app that the page writers built: the message routed first (a question is answered, a
- * data change sent to the Spec page; a new page, the menus or the look go to the Builder: exit NOT_MINE), then
- * made by one Opus session with the writers' tools and the build's prompt byte for byte — its first request reads
- * the build's cache instead of writing its own — checked like the build, and generated without a seed.
+ * A change to a running app that the page writers built: one Sonnet session (medium effort) with the writers' tools
+ * and the change's own, from the build's prompt byte for byte (cached for an hour, so the next change within the
+ * hour reads it). It answers questions, sends data changes to the Spec page, and changes pages, menus, words and
+ * the look; each piece is checked like the build's, and the running app is regenerated (no seed) as soon as
+ * everything passes, so the person watches it change. The final fmt, check and generation close it.
  */
 async function change(a: Args) {
   const request = readFileSync(a.feedback!, 'utf8').trim();
   const spec = specOnDisk(ROOT, a.slug);
   const found = readScreens(ROOT, a.slug);
   if (!found || !spec.manifest?.frontend?.design || !spec.manifest.frontend.pages?.length) process.exit(NOT_MINE);
-  plan = found;
-  manifest = spec.manifest;
-  current = structuredClone(spec.manifest);
+  changing = true;
+  changeSlug = a.slug;
+  manifestFile = path.join(ROOT, 'specs', a.slug, `${a.slug}.manifest.json`);
+  originalText = readFileSync(manifestFile, 'utf8');
+  original = structuredClone(spec.manifest);
+  current = spec.manifest;
+  manifest = current;
+  // the plan as the app is now: a page an earlier change added (or an undo took out) included
+  plan = screensFromManifest(current, found) ?? found;
   seeded = spec.users;
   checker = new Checker(ROOT, a.slug, a.dir);
-
-  emit({ type: 'phase', phase: 'manifest', label: 'Reading your message' });
-  const route = await routeOf(request, spec);
-  log(`route: ${route.route}${route.needs ? ` — ${route.needs}` : ''}`);
-  if (route.route === 'answer' && route.answer) {
-    emit({ type: 'reply', text: route.answer.replace(/[`*#]/g, '').slice(0, 600), unchanged: true });
-    process.exit(0);
-  }
-  if (route.route === 'spec') {
-    emit({ type: 'reply', text: 'This needs a change to the data model, which is made on the Spec page.', needsSpec: route.needs || request, unchanged: true });
-    process.exit(0);
-  }
-  if (route.route !== 'pages') process.exit(NOT_MINE);
 
   load(current);
   // the app as built passes the checker; if it doesn't, its problems aren't this change's to fix
@@ -894,10 +1465,11 @@ async function change(a: Args) {
     log(`the app already has ${before.errors.length} checker error(s): ${before.errors.slice(0, 2).map((e) => e.message).join(' · ')} — the Builder makes this change`);
     process.exit(NOT_MINE);
   }
+  last = before;
   emit({ type: 'phase', phase: 'manifest', label: 'Making your change' });
   emit({ type: 'activity', text: 'Making your change' });
 
-  // the build's prompt, byte for byte (its cache is an hour's); an app built before it was kept gets it now
+  // the build's prompt, byte for byte; an app built before it was kept gets it now
   const saved = path.join(ROOT, 'studio-data', 'prompts', `${a.slug}.writer.md`);
   let system = existsSync(saved) ? readFileSync(saved, 'utf8') : '';
   if (!system) {
@@ -909,33 +1481,81 @@ async function change(a: Args) {
   const rest = system.slice(system.indexOf('\n\n---\n\n') + 7);
   fixSystem = { sonnet: `${prompt('build-fix.md')}\n\n---\n\n${rest}`, opus: `${prompt('build-fix.md')}\n\n---\n\n${rest}` };
 
+  const at = a.page?.replace(/[\u0000-\u001f]/g, '').slice(0, 300) || undefined;
+  lookingAt = at ? pageAtPath(at) : null;
+  const history = readHistory(a.history);
+  log(`change: ${history.length} earlier exchange(s)${lookingAt ? ` · looking at ${lookingAt.id}` : at ? ` · at ${at}` : ''}`);
+  shots = new ChangeShots({ job: a.job, dir: a.dir, webPort: a.webPort, apiPort: a.apiPort, users: seeded, rolesFor: rolesFor(original) });
+
   const w: Writer = { id: 'change', label: 'Change', surface: '*', pages: plan.pages, chrome: true, done: false, effort: 'medium' };
-  await run({ name: 'change', model: WRITER, effort: 'medium', cache: '1h', maxTurns: 24, system, tools: writerTools(w), onDraft: draftOf(w) }, changeTask(request), 'change');
+  const tools = [...writerTools(w).filter((t) => t.name !== 'done'), ...changeTools(w)].map(stepped);
+  await run({
+    name: 'change', model: CHANGE_MODEL, effort: 'medium', summarize: true, cache: '1h', maxTurns: 40, system, tools,
+    onDraft: changeDraft(),
+    onThinking: (text) => emit({ type: 'change.thinking', text }),
+    onSay: (text) => {
+      lastSay = text;
+      const said = words(text);
+      if (said) emit({ type: 'say', text: said });
+    },
+  }, changeTask(request, history, at), 'change');
+  // a put_page written but never made: its step ends
+  for (const [id, sid] of drafting) step('edit', `Stopped on ${stepPage(id)?.title ?? id}`, 'fail', { id: sid, page: stepPage(id) });
+  drafting.clear();
   await settle();
   if (abort.signal.aborted) throw new Error(costStopped() ? `Stopped at the $${a.maxCost} cost limit` : 'Stopped');
+
+  if (needsData) {
+    await stopLive();
+    await putBack();
+    emit({ type: 'reply', text: 'This needs a change to the data model, which is made on the Spec page.', needsSpec: needsData, unchanged: true });
+    return end(0);
+  }
   checkAll();
   const failed = [...pieces.values()].filter((p) => p.state === 'failed' || p.errors.length);
   if (failed.length || !last.ran) fail(`The checker still finds ${failed.length || 1} problem${failed.length === 1 ? '' : 's'}: ${failed.slice(0, 2).map((p) => `${p.key}: ${p.errors[0] ?? 'failed'}`).join(' · ').slice(0, 400) || 'the generator could not read the app'}`, 2);
+  await stopLive();
 
   const m = assemble();
-  const said = (w.summary ?? '').replace(/[`*#]/g, '').trim().slice(0, 600);
-  if (JSON.stringify(m) === JSON.stringify(current)) {
-    emit({ type: 'reply', text: said || 'Nothing needed changing.', unchanged: true });
-    process.exit(0);
+  if (JSON.stringify(m.frontend.pages).includes(STUB)) fail('A page the change added was never written', 2);
+  const said = words(w.summary || lastSay);
+  const title = words(doneTitle, 80).replace(/[.!]+$/, '');
+  if (JSON.stringify(m) === JSON.stringify(original)) {
+    await putBack();
+    emit({ type: 'reply', text: said || 'Nothing needed changing.', unchanged: true, ...(title ? { title } : {}) });
+    return end(0);
   }
-  const file = path.join(ROOT, 'specs', a.slug, `${a.slug}.manifest.json`);
-  writeFileSync(file, `${JSON.stringify(m, null, 2)}\n`);
+  writeFileSync(manifestFile, `${JSON.stringify(m, null, 2)}\n`);
   await cli(['app:fmt', a.slug]);
+  const ck = step('check', 'Checking your change', 'run');
   const r = await cli(['app:check', a.slug, '--json']);
   const j = (() => { const i = r.out.indexOf('{'); try { return JSON.parse(r.out.slice(i)); } catch { return null; } })() as { errors?: { where: string; message: string }[] } | null;
-  if (!j || j.errors?.length) fail(`app:check found ${j?.errors?.length ?? 'unreadable'} problem(s) in the changed app: ${(j?.errors ?? []).slice(0, 2).map((e) => e.message).join(' · ').slice(0, 300)}`, 2);
-  emit({ type: 'activity', text: 'Updating the running app' });
-  const gen = await cli(['app:gen', a.slug]);
-  if (gen.code !== 0) fail(`The generator couldn't update the app: ${`${gen.out}\n${gen.err}`.trim().split('\n').slice(-2).join(' · ').slice(0, 300)}`, 2);
-  const now = screensFromManifest(readJson(file), plan);
+  if (!j || j.errors?.length) {
+    const why = (j?.errors ?? []).slice(0, 2).map((e) => e.message).join(' · ').slice(0, 300);
+    step('check', 'The check found problems', 'fail', { id: ck, detail: why });
+    fail(`app:check found ${j?.errors?.length ?? 'unreadable'} problem(s) in the changed app: ${why}`, 2);
+  }
+  step('check', 'Checked your change', 'ok', { id: ck });
+  // the running app already has all of it when the last update had this manifest (app:fmt only reflows the file)
+  if (!live.base || JSON.stringify(m) !== JSON.stringify(live.base)) {
+    const up = step('update', 'Updating your app', 'run');
+    emit({ type: 'activity', text: 'Updating the running app' });
+    const gen = await cli(['app:gen', a.slug]);
+    if (gen.code !== 0) {
+      step('update', 'Couldn’t update your app', 'fail', { id: up, detail: genWhy(gen) });
+      fail(`The generator couldn't update the app: ${`${gen.out}\n${gen.err}`.trim().split('\n').slice(-2).join(' · ').slice(0, 300)}`, 2);
+    }
+    step('update', 'Updated your app', 'ok', { id: up });
+  }
+  const tail = liveDiff(live.base ?? original, m);
+  if (tail.length) emit({ type: 'live', pages: tail });
+  const now = screensFromManifest(readJson(manifestFile), plan);
   if (now) writeScreens(ROOT, a.slug, now);
-  emit({ type: 'reply', text: said || 'Done — the change is live.' });
-  process.exit(0);
+  emit({ type: 'reply', text: said || 'Done — the change is live.', ...(title ? { title } : {}) });
+  // the same pages again, as the change left them (the dev server compiles a changed page on its first visit)
+  await new Promise((r) => setTimeout(r, 1500));
+  await shots.after((id) => shotPageOf(m, id));
+  return end(0);
 }
 
 /* ---------- main ---------- */
@@ -1073,10 +1693,12 @@ async function assembleAndGenerate(a: Args) {
   process.exit(0);
 }
 
-main().catch((e) => {
+main().catch(async (e) => {
   const msg = (e as Error).message ?? String(e);
   log((e as Error).stack ?? msg);
-  const message = stopWhy ? `The build stopped: ${stopWhy}`.slice(0, 500) : abort.signal.aborted ? (costStopped() ? msg : 'The build was stopped') : `The page writers stopped: ${msg.slice(0, 300)}`;
+  const what = changing ? 'change' : 'build';
+  const message = stopWhy ? `The ${what} stopped: ${stopWhy}`.slice(0, 500) : abort.signal.aborted ? (costStopped() ? msg : `The ${what} was stopped`) : `The ${changing ? 'change agent' : 'page writers'} stopped: ${msg.slice(0, 300)}`;
   emit({ type: 'error', message, phase: 'manifest' });
+  await shots?.close().catch(() => undefined);
   process.exit(costStopped() || abort.signal.aborted ? 2 : 1);
 });

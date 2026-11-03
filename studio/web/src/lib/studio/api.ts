@@ -192,11 +192,17 @@ export function useEditSpec(slug: string) {
   });
 }
 
-/** A change to the running app, in the person's words (the Preview's side panel). */
+/**
+ * A change to the running app, in the person's words (the Preview's chat). `page`: the page they are looking at,
+ * so "make this bigger" means that page.
+ */
 export function useRequestChange(slug: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (prompt: string) => call<Job>(`/projects/${slug}/changes`, { method: 'POST', body: JSON.stringify({ prompt }) }),
+    mutationFn: (req: string | { prompt: string; page?: string | null }) => {
+      const { prompt, page } = typeof req === 'string' ? { prompt: req, page: null } : req;
+      return call<Job>(`/projects/${slug}/changes`, { method: 'POST', body: JSON.stringify(page ? { prompt, page } : { prompt }) });
+    },
     onSuccess: () => { qc.invalidateQueries({ queryKey: keys.jobs(slug) }); qc.invalidateQueries({ queryKey: keys.project(slug) }); },
   });
 }

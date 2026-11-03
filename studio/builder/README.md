@@ -32,10 +32,19 @@ Most apps now take two runners instead of one Builder session:
   - **The end:** the manifest is assembled, checked and generated with `app:gen` (no seed: the data is in the
     database already).
   - **It never emits `session`:** if the app then won't start, the fix round is a fresh `builder.ts --mode fix`.
-  - **`--mode change --feedback <file>`:** a Preview message about an app it built. A Haiku router reads it first:
-    a question is answered from the plan, a data change is sent to the Spec page, and a new page, the menus or the
-    look exit 3 (the worker then runs `builder.ts --mode change`). A page change is made by one Opus session with
-    the writers' tools and the saved writer prompt byte for byte, so its first request reads the build's cache.
+  - **`--mode change --feedback <file> [--page <path>] [--history <file>]`:** a message from the Preview's workspace
+    about an app it built, made by **one Sonnet 5.5 session at medium effort** with the writers' tools and change
+    tools: `add_page`, `remove_page`, `get_frontend` / `set_frontend` (menus, navbar, footer, wording, labels, brand,
+    theme, design), `needs_data_change`, and `done({ summary, title })`. It answers a question itself (nothing
+    changes), and sends a data change to the Spec page.
+    - It is given the page the person is on (`--page`) and the conversation so far (`--history`, the last 8 exchanges,
+      written by the worker).
+    - It streams its reasoning (`change.thinking`), its words (`say`) and each step (`step`; `put_page` starts its step
+      while the page is still being written, so the preview can open it).
+    - Each part that passes the checker is generated into the running app (`live`, debounced, one at a time).
+      Before and after pictures of the pages it touches come from `src/change-shots.ts` (`change.shot`).
+    - It exits 3 only for an app without a screens plan, or one already failing the checker; the worker then runs
+      `builder.ts --mode change` (also Sonnet 5.5, medium).
 - **Tool inputs are JSON objects** (`put_page({ page })`, `set_look({ look })`, …), never JSON in a string. The Spec
   agents fix a refused plan or look with `patch_screens` / `adjust_look`, sending only what changes.
 - **The prompt cache** (`Agent.cache` in `src/agent.ts`): a prompt another run reads minutes later is cached for an

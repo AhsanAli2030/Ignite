@@ -53,7 +53,12 @@ export class JobsService {
     if (event.type === 'phase') job.phase = event.phase;
     if (event.type === 'usage') { job.turns = event.turns; job.costUsd = event.costUsd; }
     if (event.type === 'error') job.error = event.message;
-    if (event.type === 'reply') { job.reply = event.text; job.needsSpec = event.needsSpec ?? null; job.unchanged = event.unchanged ?? false; }
+    if (event.type === 'reply') {
+      job.reply = event.text;
+      job.needsSpec = event.needsSpec ?? null;
+      job.unchanged = event.unchanged ?? false;
+      job.title = event.title?.trim().slice(0, 120) || null;
+    }
     if (Object.keys(job).length) await this.prisma.buildJob.update({ where: { id: jobId }, data: job });
     const stored = { ...event, seq, at: at.toISOString() } as StoredJobEvent;
     this.bus.emit(jobId, stored);
@@ -80,6 +85,7 @@ export class JobsService {
     return {
       id: j.id, number: j.number, projectSlug: slug, briefVersion: j.briefVersion, status: j.status, phase: j.phase,
       kind: j.kind, prompt: j.prompt, approvedAt: iso(j.approvedAt), ref: j.ref, reply: j.reply, needsSpec: j.needsSpec, unchanged: j.unchanged,
+      title: j.title, pagePath: j.pagePath,
       costUsd: Number(j.costUsd), turns: j.turns, billing: j.billing === 'subscription' ? 'subscription' : 'api-key',
       webPort: passed ? j.webPort : null, apiPort: passed ? j.apiPort : null,
       error: j.error, startedAt: iso(j.startedAt), endedAt: iso(j.endedAt), createdAt: j.createdAt.toISOString(),
@@ -119,10 +125,12 @@ export class JobsService {
     throw new BadRequestException('No free ports left for a preview (5100–5998)');
   }
 
-  private async queue(projectId: string, briefVersion: number, kind: JobKind = 'BUILD', prompt?: string | null, ref?: string | null) {
+  private async queue(projectId: string, briefVersion: number, kind: JobKind = 'BUILD', prompt?: string | null, ref?: string | null, pagePath?: string | null) {
     const ports = await this.ports(projectId);
     const last = await this.prisma.buildJob.findFirst({ where: { projectId }, orderBy: { number: 'desc' }, select: { number: true } });
-    return this.prisma.buildJob.create({ data: { billing: claudeAuth(), projectId, number: (last?.number ?? 0) + 1, briefVersion, kind, prompt: prompt ?? null, ref: ref ?? null, ...ports } });
+    return this.prisma.buildJob.create({
+      data: { billing: claudeAuth(), projectId, number: (last?.number ?? 0) + 1, briefVersion, kind, prompt: prompt ?? null, ref: ref ?? null, pagePath: pagePath ?? null, ...ports },
+    });
   }
 
   private async assertIdle(projectId: string) {
@@ -195,14 +203,20 @@ export class JobsService {
     return b;
   }
 
-  /** A change in the person's words, applied to the running app (a CHANGE job). */
-  async requestChange(user: AuthUser, slug: string, prompt: string) {
+  /**
+   * A change in the person's words, applied to the running app (a CHANGE job). `page`: the path of the page they
+   * are looking at in the preview, so "this page" means it.
+   */
+  async requestChange(user: AuthUser, slug: string, prompt: string, page?: string) {
     const p = await this.projects.find(user, slug);
     const text = prompt.trim();
     if (text.length < 3) throw new BadRequestException('Describe the change you want');
+    // a path in the app, without its query or hash: no spaces or control characters
+    const pagePath = page?.trim().split(/[?#]/)[0] || null;
+    if (pagePath && !/^\/[^\s\u0000-\u001f]*$/.test(pagePath)) throw new BadRequestException('The page must be a path in the app, like /orders');
     const build = await this.liveBuild(p.id);
     await this.assertIdle(p.id);
-    const job = await this.queue(p.id, build.briefVersion, 'CHANGE', text.slice(0, 4000));
+    const job = await this.queue(p.id, build.briefVersion, 'CHANGE', text.slice(0, 4000), null, pagePath?.slice(0, 190));
     await this.projects.touch(p.id);
     return this.view(job, p.slug);
   }
@@ -225,7 +239,7 @@ export class JobsService {
     await this.assertIdle(j.projectId);
     const brief = await this.prisma.brief.findFirst({ where: { projectId: j.projectId, approvedAt: { not: null } }, orderBy: { version: 'desc' } });
     if (!brief) throw new BadRequestException('Approve the brief before building');
-    const job = await this.queue(j.projectId, brief.version, j.kind, j.prompt, j.ref);
+    const job = await this.queue(j.projectId, brief.version, j.kind, j.prompt, j.ref, j.pagePath);
     await this.projects.touch(j.projectId);
     return this.view(job, j.project.slug);
   }

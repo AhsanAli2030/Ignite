@@ -82,13 +82,19 @@ generates, seeds, runs and crawls the app until it is clean, and hands back a **
   - **meters:** turns, cost, elapsed.
 - **Actions:** Cancel (running), Retry (failed), Open preview (passed).
 
-### 3.6 Preview
-- The generated app in an iframe.
-- **Toolbar:** a desktop / phone toggle, a light / dark toggle, demo logins (copy), "Open in new tab", "Wake" (when
-  stopped).
-- **Change request:** a composer ("What should change?"). It goes back through the Interviewer as a Brief patch, then a
-  resumed build.
-- **Versions:** v1, v2 … with a status for each.
+### 3.6 Preview — the workspace
+_Rewritten 2026-11-03; the full design is `2026-11-03-studio-workspace-design.md`._
+- **A full-screen workspace** (`/p/[slug]/preview`, its own `(workspace)` route group: no project header). The running
+  app is on the left and a chat with Studio on the right, with a resizable split; on small screens the two are tabs.
+- **One slim bar:** back to the project, its stages, Versions (any change can be put back), the device, Reload, the
+  page (an address bar that follows clicks inside the app), Follow, demo sign-ins, "Open in new tab", and "Wake".
+- **The preview link:** each generated app renders `StudioBridge` (`tools/modctl/runtime/web/studio-bridge.tsx`).
+  Inside Studio's frame it reports the open page and goes where Studio asks, without a reload.
+- **Changes are agentic.** One Sonnet 5.5 session at medium effort makes the change with typed tools (`pages-run.ts`
+  change mode). It is given the conversation so far and the page the person is on. It streams its reasoning, its words
+  and each step. The app is regenerated as each part passes the checker, so the preview, following the agent, opens
+  the page being edited and refreshes as the change lands. Data-model changes still go to the Spec page.
+- **Each change is a card:** its title, the pages it touched, Compare (before/after pictures), Undo, and time · cost.
 
 ### 3.7 Settings (ADMIN)
 - **API key:** present or missing, never shown.

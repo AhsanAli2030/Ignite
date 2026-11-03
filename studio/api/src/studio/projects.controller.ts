@@ -158,10 +158,10 @@ export class ProjectsController {
     return this.jobs.editSpec(user, slug, typeof body?.prompt === 'string' ? body.prompt : '');
   }
 
-  /** A change to the running app, in the person's words (the Preview's side panel). */
+  /** A change to the running app, in the person's words (the Preview's chat); `page`: the path they are looking at. */
   @Post(':slug/changes')
   requestChange(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Body() body: Record<string, unknown>) {
-    return this.jobs.requestChange(user, slug, typeof body?.prompt === 'string' ? body.prompt : '');
+    return this.jobs.requestChange(user, slug, typeof body?.prompt === 'string' ? body.prompt : '', typeof body?.page === 'string' ? body.page : undefined);
   }
 
   /** Undoes a change: the app goes back to how it was before it. */

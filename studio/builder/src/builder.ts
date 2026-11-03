@@ -5,9 +5,12 @@
  *
  *   bun studio/builder/src/builder.ts --job <id> --slug <slug> --brief <file> --web-port <n> --api-port <n>
  *        [--mode build|fix|review|change] [--resume <sessionId> --feedback <file>] [--max-turns 120] [--max-cost 12] [--dry-run]
+ *        [--page <path> --history <file>]
  *
  * `change`: a change the person asked for in the Preview (the request in --feedback), applied to the
- * running app — a fresh Sonnet session that edits the spec and runs app:gen without --seed.
+ * running app — a fresh Sonnet session that edits the spec and runs app:gen without --seed. `--page`: the page
+ * the person is looking at; `--history`: the conversation so far (the worker's history.json). It is the fallback
+ * for apps the page writers' change agent can't change (pages-run.ts --mode change).
  *
  * cwd must be the CodeCraftStarter root. stdout: NDJSON events (src/events.ts). Exit 0 = gates passed (app:check
  * clean and the last app:create/app:gen succeeded with no spec edit after it), 2 = gave up (limits or stopped
@@ -17,7 +20,7 @@ import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from '
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { query, type HookCallback, type Options, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import { briefSchema, dataFingerprint, estimateCost, spendOf, type Brief, type GateKey, type PhaseKey, type RawEntity, type RawWorkflow, type SpecModel, type TokenTotals } from 'studio-shared';
+import { briefSchema, dataFingerprint, estimateCost, spendOf, type Brief, type GateKey, type PhaseKey, type RawEntity, type RawWorkflow, type SpecModel, type StepVerb, type TokenTotals } from 'studio-shared';
 import { drawDesignSeed, seedPrompt, seedSummary, type DesignSeed } from './design-seed.ts';
 import { PageAnnouncer, decodeContent, decodeKey } from './live-pages.ts';
 
@@ -41,6 +44,8 @@ type Args = {
   mode: Mode; resume?: string; feedback?: string; maxTurns: number; maxCost: number; dryRun: boolean;
   /** The Spec stage's data model, workflows and seed were approved: build the rest around them. */
   frozen: boolean;
+  /** A change: the path of the page the person is looking at, and the conversation so far (a JSON file). */
+  page?: string; history?: string;
 };
 
 function fail(msg: string, code = 1): never {
@@ -66,6 +71,7 @@ function parseArgs(argv: string[]): Args {
     mode, resume: get('resume'), feedback: get('feedback'),
     maxTurns: Number(get('max-turns') ?? 120), maxCost: Number(get('max-cost') ?? 12), dryRun,
     frozen: argv.includes('--frozen'),
+    page: get('page'), history: get('history'),
   };
   if (!Number.isInteger(a.webPort) || !Number.isInteger(a.apiPort)) fail('--web-port and --api-port must be integers');
   // a fix after the page writers (pages-run) has no session to resume: it starts fresh with the start log
@@ -166,6 +172,27 @@ function planOf(brief: Brief, model: SpecModel | null, people: number): BuilderE
   };
 }
 
+const OUTCOME: Record<string, string> = {
+  applied: 'made — it is in the app',
+  answered: 'answered — nothing changed',
+  'needs-data': 'sent to the Spec page (it needs new data) — nothing changed',
+  undone: 'made, then undone — it is no longer in the app',
+  failed: 'didn’t make it — the app stayed as it was',
+  cancelled: 'stopped before it finished — the app stayed as it was',
+};
+
+/** A change's context: the conversation so far (--history) and the page the person is looking at (--page). */
+function changeContext(a: Args): { conversation: string; where: string } {
+  const clip = (s: unknown, n: number) => { const t = typeof s === 'string' ? s : ''; return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
+  const raw = a.history ? readJson(a.history) : null;
+  const items = (Array.isArray(raw) ? raw : []).filter((x) => x && typeof x.asked === 'string').slice(-8) as { asked: string; answered?: string; title?: string; outcome?: string }[];
+  const conversation = items.length
+    ? `<conversation>\n${items.map((h, i) => `${i + 1}. They asked: "${clip(h.asked, 500)}"\n   You answered: "${clip(h.answered, 400) || '(nothing)'}"${h.title ? ` [${h.title}]` : ''}\n   Outcome: ${OUTCOME[h.outcome ?? ''] ?? h.outcome ?? 'made'}`).join('\n')}\n</conversation>\nThat is this conversation so far, oldest first. Read before you change: the app may have changed since (a change undone or failed, another made) — read the manifest as it is now.\n\n`
+    : '';
+  const at = a.page?.replace(/[\u0000-\u001f]/g, '').slice(0, 300);
+  return { conversation, where: at ? `, on the page at ${at} ("this page" and "here" mean it)` : '' };
+}
+
 function userPrompt(a: Args, brief: Brief | null): string {
   const rules = [
     `Your app's slug is \`${a.slug}\`. Write only inside \`specs/${a.slug}/\`; the manifest is \`specs/${a.slug}/${a.slug}.manifest.json\` with \`app.name\` = "${a.slug}".`,
@@ -175,7 +202,8 @@ function userPrompt(a: Args, brief: Brief | null): string {
   ].map((r) => `- ${r}`).join('\n');
   if (a.mode === 'change') {
     const request = readFileSync(a.feedback!, 'utf8').trim();
-    return `The person is looking at their running app (web on :${a.webPort}) and asked for a change:
+    const { conversation, where } = changeContext(a);
+    return `${conversation}The person is looking at their running app (web on :${a.webPort})${where} and asked for a change:
 
 "${request}"
 
@@ -188,7 +216,7 @@ ${rules}
 1. Read \`specs/${a.slug}/${a.slug}.manifest.json\` — only what you need for this request.
 2. Change only what they asked for, in \`frontend\` (pages, views, design, menus, text, labels) and, if needed, the entities' \`ui\`/\`api\`/\`detail\` keys. Keep everything else as it is.
 3. \`bun run app:check ${a.slug}\` until it is clean, then \`bun run app:gen ${a.slug}\` (no --seed: the running app keeps its data and reloads by itself).
-4. Finish with a reply to the person: one or two short sentences in plain words — what you changed and where to see it. The preview reloads by itself, so never mention servers, restarts, files, keys or commands, nor what you didn't check.`;
+4. Finish with a reply to the person: one or two short sentences in plain words — what you changed and where to see it. The preview reloads by itself, so never mention servers, restarts, files, keys or commands, nor what you didn't check. Then, on a line of its own, \`TITLE: <a 3–6 word name for this version>\`.`;
   }
   if (a.mode === 'build' && a.frozen) {
     const dir = path.join(process.cwd(), 'specs', a.slug);
@@ -326,11 +354,24 @@ function sayWhatItDoes(ctx: GuardContext, tool: string, input: Record<string, un
   }
 }
 
+/** The generator command a Bash call runs, if any. */
+const genCommand = (input: Record<string, unknown>) => (typeof input.command === 'string' ? /bun run (app:(?:check|create|gen|fmt))\b/.exec(input.command)?.[1] : undefined);
+
+/** A change's step, as the Preview's chat lists it (one per tool call: its id). */
+function changeStep(id: string, verb: StepVerb, label: string, state: 'run' | 'ok' | 'fail', detail?: string) {
+  emit({ type: 'step', id: `b-${id}`, verb, label, state, ...(detail ? { detail: detail.slice(0, 300) } : {}) });
+}
+
 function hooks(ctx: GuardContext, brief: Brief | null): Options['hooks'] {
   const pre: HookCallback = async (input) => {
     if (input.hook_event_name !== 'PreToolUse') return {};
     const v = checkTool(ctx, input.tool_name, (input.tool_input ?? {}) as Record<string, unknown>);
     if (v.ok) sayWhatItDoes(ctx, input.tool_name, (input.tool_input ?? {}) as Record<string, unknown>);
+    if (v.ok && ctx.mode === 'change' && input.tool_name === 'Bash') {
+      const cmd = genCommand((input.tool_input ?? {}) as Record<string, unknown>);
+      if (cmd === 'app:check') changeStep(input.tool_use_id, 'check', 'Checking your change', 'run');
+      else if (cmd === 'app:gen') changeStep(input.tool_use_id, 'update', 'Updating your app', 'run');
+    }
     return {
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
@@ -352,6 +393,9 @@ function hooks(ctx: GuardContext, brief: Brief | null): Options['hooks'] {
         const kind = fileKind(rel);
         const restored = ctx.frozen && kind === 'manifest' ? restoreApproved(ctx.root, ctx.slug) : null;
         if (kind === 'manifest') pages?.fromDisk(abs);
+        if (ctx.mode === 'change' && kind === 'manifest') {
+          changeStep(input.tool_use_id, 'edit', restored ? 'An edit was put back' : 'Edited the app', restored ? 'fail' : 'ok', restored ? `What the Spec stage approved is fixed: ${restored}` : undefined);
+        }
         if (restored) {
           emit({ type: 'note', text: `What the Spec stage approved is fixed: ${restored}` });
           return {
@@ -371,6 +415,7 @@ function hooks(ctx: GuardContext, brief: Brief | null): Options['hooks'] {
       if (cmd === 'app:check') {
         phase('check', 'Checking');
         const r = parseCheck(out);
+        if (ctx.mode === 'change') changeStep(input.tool_use_id, 'check', r?.ok ? 'Checked your change' : 'The check found problems', r?.ok ? 'ok' : 'fail', r?.ok ? undefined : r?.detail);
         if (r) {
           state.lastCheck = { ok: r.ok, seq };
           gate('check', r);
@@ -387,6 +432,7 @@ function hooks(ctx: GuardContext, brief: Brief | null): Options['hooks'] {
         const r = parseSeed(out, cmd);
         state.lastSeed = { ok: r.ok, seq };
         gate('seed', { ok: r.ok, detail: r.detail });
+        if (ctx.mode === 'change' && cmd === 'app:gen') changeStep(input.tool_use_id, 'update', r.ok ? 'Updated your app' : 'Couldn’t update your app yet', r.ok ? 'ok' : 'fail', r.ok ? undefined : r.detail);
       }
     }
     return {};
@@ -510,9 +556,12 @@ function onMessage(m: SDKMessage, sessionSeen: { id?: string }) {
       const needs = /NEEDS_SPEC:\s*(.+)/.exec(said)?.[1]?.trim();
       // an answer that left the manifest as it was ("customers already have a phone number") changed nothing
       const unchanged = readOr(replying.manifest) === replying.before;
+      // its last line names the version ("TITLE: Larger footer text"), for its card in the chat
+      const title = /^\s*TITLE:\s*(.+)$/m.exec(said)?.[1]?.replace(/[`*#"]/g, '').replace(/[.!]+$/, '').trim().slice(0, 80);
+      const text = said.replace(/^\s*TITLE:.*$/gm, '').replace(/[`*#]/g, '').trim().slice(0, 600);
       emit(needs
         ? { type: 'reply', text: 'This needs a change to the data model, which is made on the Spec page.', needsSpec: needs, unchanged }
-        : { type: 'reply', text: said.replace(/[`*#]/g, '').slice(0, 600), ...(unchanged ? { unchanged } : {}) });
+        : { type: 'reply', text, ...(unchanged ? { unchanged } : {}), ...(title ? { title } : {}) });
     }
     return r.subtype;
   }

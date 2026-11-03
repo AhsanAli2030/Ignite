@@ -92,9 +92,30 @@ export type JobEvent =
   | { type: 'build.shot'; page: string; title?: string; url: string }
   /**
    * A change's answer to the person, in their words. `needsSpec`: the request needs a change to the data
-   * model, which belongs on the Spec page (nothing was changed); `unchanged`: it left the app as it was.
+   * model, which belongs on the Spec page (nothing was changed); `unchanged`: it left the app as it was;
+   * `title`: a short name for the change (3–6 words), on its card in the Preview's chat.
    */
-  | { type: 'reply'; text: string; needsSpec?: string; unchanged?: boolean };
+  | { type: 'reply'; text: string; needsSpec?: string; unchanged?: boolean; title?: string }
+  /* ---- Changes from the Preview: the agent's work, step by step, and the app catching up ---- */
+  /**
+   * One thing the change agent did, as the chat lists it. The same `id` again moves the step on (run → ok or
+   * fail); `page`: the page it is about, which the preview opens while it works.
+   */
+  | { type: 'step'; id: string; verb: StepVerb; label: string; page?: StepPage; state: 'run' | 'ok' | 'fail'; detail?: string }
+  /** What the agent says between its steps, in its own words. */
+  | { type: 'say'; text: string }
+  /**
+   * The running app now shows part of the change (regenerated while the agent goes on). `pages`: the ids of the
+   * pages that changed; '*' when the change reaches every page (the look, a header or menu).
+   */
+  | { type: 'live'; pages: string[] }
+  /** A picture of a page the change touched, before it and after (`url`: the API path that serves it). */
+  | { type: 'change.shot'; page: string; title?: string; path?: string; when: 'before' | 'after'; url: string };
+
+/** What a change step did: the chat picks its icon from this. */
+export type StepVerb = 'read' | 'edit' | 'add' | 'remove' | 'look' | 'menu' | 'text' | 'data' | 'check' | 'update' | 'answer';
+/** The page a step is about (`path`: its route, which may hold a [param]). */
+export type StepPage = { id: string; title: string; path?: string };
 
 /**
  * What is being written right now, streamed and never stored (a page that reconnects sees the next one):
@@ -103,7 +124,9 @@ export type JobEvent =
 export type LiveJobEvent =
   | { type: 'spec.draft'; kind: 'workflow' | 'screens' | 'look'; key: string; value: unknown }
   | { type: 'spec.thinking'; agent: string; text: string }
-  | { type: 'build.draft'; page: string; title?: string; writer: string; sketch: Sketch[] };
+  | { type: 'build.draft'; page: string; title?: string; writer: string; sketch: Sketch[] }
+  /** The change agent's reasoning so far this turn (a summary), shown as "Thinking…" in the Preview's chat. */
+  | { type: 'change.thinking'; text: string };
 export type LiveEvent = LiveJobEvent & { at: string };
 
 /** A Spec job with this prompt designs a new look only; the data model, workflows and demo data stay. */

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Dots } from '@/components/studio/primitives';
 import { cn } from '@/lib/utils';
 
@@ -72,14 +72,16 @@ function Updating({ text }: { text: string }) {
 }
 
 /**
- * The running app, framed as the device it is seen on and laid out at that device's width. `base` is the
- * app's address; `path` the page; a new `reloadKey` reloads it (after a change lands). The frame fills
- * the screen under the project header.
+ * The running app, framed as the device it is seen on and laid out at that device's width, filling the space it is
+ * given. `base` is the app's address and `path` the page it opens on; a new `reloadKey` reloads it. Moving around
+ * without a reload goes through the preview link (`onFrame` / `onLoad`), not `path`. `overlay`: drawn over the app
+ * (what changed, the before/after view).
  */
 export function DeviceFrame({
-  base, path = '/', device, awake, title, waking, onWake, reloadKey = 0, updating,
+  base, path = '/', device, awake, title, waking, onWake, reloadKey = 0, updating, onFrame, onLoad, overlay,
 }: {
   base: string; path?: string; device: Device; awake: boolean; title: string; waking: boolean; onWake: () => void; reloadKey?: number; updating?: string | null;
+  onFrame?: (el: HTMLIFrameElement | null) => void; onLoad?: () => void; overlay?: ReactNode;
 }) {
   const [attempt, setAttempt] = useState(0);
   const health = usePreviewHealth(base, awake, attempt);
@@ -91,41 +93,39 @@ export function DeviceFrame({
 
   const body =
     health === 'up' ? (
-      <iframe key={`${url}-${attempt}-${reloadKey}`} src={url} title={`${title} preview`} style={shrink} className="block h-full w-full border-0 bg-white" />
+      <iframe key={`${url}-${attempt}-${reloadKey}-${device}`} ref={onFrame} onLoad={onLoad} src={url} title={`${title} preview`} style={shrink} className="block h-full w-full border-0 bg-white" />
     ) : health === 'checking' ? (
       <div className="grid h-full place-items-center bg-background"><span className="text-meta text-muted-foreground motion-safe:animate-pulse">Reaching the preview…</span></div>
     ) : (
       <Unanswered onRetry={retry} waking={waking} />
     );
+  const inside = (
+    <>
+      {updating && <Updating text={updating} />}
+      {body}
+      {overlay}
+    </>
+  );
 
   if (device !== 'desktop') {
     const phone = device === 'phone';
     return (
-      <div className="flex justify-center py-1">
-        <div className={cn('relative w-full border border-border-strong bg-card p-2.5 shadow-[var(--shadow-lift)]', phone ? 'max-w-[400px] rounded-[2.5rem]' : 'max-w-[840px] rounded-[1.75rem]')}>
-          {phone && <div className="mx-auto mb-2 h-1.5 w-16 rounded-full bg-border-strong" aria-hidden />}
-          <div ref={setBox} className={cn('relative overflow-hidden border border-border', phone ? 'h-[max(24rem,min(844px,calc(100dvh-28.75rem)))] rounded-[2rem]' : 'h-[max(24rem,min(1112px,calc(100dvh-27.75rem)))] rounded-[1.25rem]')}>
-            {updating && <Updating text={updating} />}
-            {body}
-          </div>
+      <div className="flex h-full items-center justify-center overflow-hidden p-4">
+        <div className={cn('relative flex h-full w-full flex-col border border-border-strong bg-card p-2.5 shadow-[var(--shadow-lift)]', phone ? 'max-h-[860px] max-w-[400px] rounded-[2.5rem]' : 'max-h-[1130px] max-w-[840px] rounded-[1.75rem]')}>
+          {phone && <div className="mx-auto mb-2 h-1.5 w-16 shrink-0 rounded-full bg-border-strong" aria-hidden />}
+          <div ref={setBox} className={cn('relative min-h-0 flex-1 overflow-hidden border border-border', phone ? 'rounded-[2rem]' : 'rounded-[1.25rem]')}>{inside}</div>
         </div>
       </div>
     );
   }
   return (
-    <div className="overflow-hidden rounded-xl border border-border-strong bg-card shadow-[var(--shadow-md)]">
-      <div className="flex h-10 items-center gap-3 border-b border-border px-3.5">
-        <div className="flex gap-1.5" aria-hidden>{['#ec6a5e', '#f4bf4f', '#61c554'].map((c) => <span key={c} className="size-2.5 rounded-full" style={{ background: c }} />)}</div>
-        <div className="studio-num mx-auto flex max-w-[70%] min-w-0 items-center gap-2 truncate rounded-md bg-muted px-3 py-1 text-[0.75rem] text-muted-foreground">
-          <span className={cn('size-1.5 shrink-0 rounded-full', health === 'up' ? 'bg-success' : health === 'checking' ? 'bg-border-strong' : 'bg-danger')} aria-label={health === 'up' ? 'Answering' : 'Not answering'} />
-          <span className="truncate">{url.replace(/^https?:\/\//, '')}</span>
-        </div>
-        <span className="studio-num w-12 text-right text-[0.6875rem] text-faint" title={scale < 1 ? `Shown at ${Math.round(scale * 100)}% of a ${WIDTH.desktop} px wide screen` : undefined}>{scale < 1 ? `${Math.round(scale * 100)}%` : ''}</span>
-      </div>
-      <div ref={setBox} className="relative h-[max(26rem,calc(100dvh-28.5rem))] overflow-hidden">
-        {updating && <Updating text={updating} />}
-        {body}
-      </div>
+    <div className="relative h-full overflow-hidden rounded-xl border border-border-strong bg-card shadow-[var(--shadow-md)]">
+      <div ref={setBox} className="relative h-full overflow-hidden">{inside}</div>
+      {scale < 1 && health === 'up' && (
+        <span className="studio-num pointer-events-none absolute right-2 bottom-2 z-10 rounded-full bg-card/85 px-1.5 py-px text-[0.625rem] text-faint backdrop-blur" title={`Shown at ${Math.round(scale * 100)}% of a ${WIDTH.desktop} px wide screen`}>
+          {Math.round(scale * 100)}%
+        </span>
+      )}
     </div>
   );
 }

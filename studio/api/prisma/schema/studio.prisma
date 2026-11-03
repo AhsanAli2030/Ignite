@@ -139,6 +139,10 @@ model BuildJob {
   reply        String?   @db.Text
   needsSpec    String?   @db.Text
   unchanged    Boolean   @default(false)
+  /// A CHANGE: the path of the page the person was looking at when they asked (it may hold a record's id).
+  pagePath     String?
+  /// A CHANGE's short name (3–6 words), on its card in the Preview's chat.
+  title        String?
   /// How Claude was paid for this build: "subscription" (the logged-in Claude plan) or "api-key".
   billing      String    @default("api-key")
   status       JobStatus @default(QUEUED)

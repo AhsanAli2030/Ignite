@@ -1,5 +1,5 @@
-import { Controller, Get, HttpCode, Param, Post, Query, Req, Res } from '@nestjs/common';
-import { existsSync, readFileSync } from 'node:fs';
+import { Controller, Get, HttpCode, NotFoundException, Param, Post, Query, Req, Res } from '@nestjs/common';
+import { createReadStream, existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Request, Response } from 'express';
 import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
@@ -61,6 +61,19 @@ export class JobsController {
     await this.jobs.find(user, id);
     const file = path.join(jobDir(id), 'qa.json');
     return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { status: 'none' };
+  }
+
+  /** A change's picture of a page, before or after it (pages-run writes them into the job's shots/ folder). */
+  @Get(':id/shots/:file')
+  async shot(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('file') file: string, @Res() res: Response) {
+    await this.jobs.find(user, id);
+    if (!/^(before|after)-[A-Za-z0-9_-]+\.png$/.test(file)) throw new NotFoundException('No such picture');
+    const abs = path.join(jobDir(id), 'shots', file);
+    if (!existsSync(abs)) throw new NotFoundException('No such picture');
+    // written once by the change that took it (a new change is a new job)
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Cache-Control', 'private, max-age=86400');
+    createReadStream(abs).pipe(res);
   }
 
   @Post(':id/cancel')

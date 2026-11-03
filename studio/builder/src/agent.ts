@@ -88,10 +88,15 @@ export type Agent = {
   cache?: '5m' | '1h';
   /** Stream a summary of the reasoning (the Look tab shows the look agent deciding). */
   summarize?: boolean;
-  /** A tool call still being written: its name (without the MCP prefix) and its input so far. */
-  onDraft?: (tool: string, input: string) => void;
+  /**
+   * A tool call still being written: its name (without the MCP prefix), its input so far, and which call it is
+   * (`block`, the same for every draft of one call). The SDK may run the call before its last drafts are read.
+   */
+  onDraft?: (tool: string, input: string, block: string) => void;
   /** The reasoning summary of the current turn so far. */
   onThinking?: (text: string) => void;
+  /** What the agent says between its tool calls: each text block once it is whole (never the deltas). */
+  onSay?: (text: string) => void;
   /** The first streamed event: the request was read (its prompt is cached for the next session to reuse). */
   onStart?: () => void;
 };
@@ -166,7 +171,7 @@ export async function run(a: Agent, text: string, runId: string) {
     totals.live.set(runId, estimate);
     reportUsage();
   };
-  const stream = { kind: '', name: '', input: '', thinking: '', draftAt: 0, thinkAt: 0, beatAt: Date.now() };
+  const stream = { kind: '', name: '', input: '', thinking: '', text: '', msg: '', block: '', draftAt: 0, thinkAt: 0, beatAt: Date.now() };
   try {
     for await (const m of query({ prompt: text, options })) {
       const sid = (m as { session_id?: string }).session_id;
@@ -211,31 +216,38 @@ export async function run(a: Agent, text: string, runId: string) {
   }
 }
 
-/** The raw stream: which block is being written, its tool input or reasoning so far; a heartbeat on stderr. */
+/** The raw stream: which block is being written, its tool input, reasoning or words so far; a heartbeat on stderr. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the SDK's raw stream events
-function onStream(a: Agent, s: { kind: string; name: string; input: string; thinking: string; draftAt: number; thinkAt: number; beatAt: number }, ev: any) {
+function onStream(a: Agent, s: { kind: string; name: string; input: string; thinking: string; text: string; msg: string; block: string; draftAt: number; thinkAt: number; beatAt: number }, ev: any) {
   const now = Date.now();
   if (now - s.beatAt > 20_000) {
     s.beatAt = now;
     log(`· ${a.name} streaming`);
   }
+  if (ev?.type === 'message_start') s.msg = String(ev.message?.id ?? now);
   if (ev?.type === 'content_block_start') {
+    s.block = `${s.msg}:${ev.index ?? ''}`;
     s.kind = String(ev.content_block?.type ?? '');
     s.name = String(ev.content_block?.name ?? '').replace(/^mcp__studio__/, '');
     s.input = '';
     s.thinking = '';
+    s.text = '';
     return;
   }
+  const stop = ev?.type === 'content_block_stop';
   if (ev?.type === 'content_block_delta') {
     if (ev.delta?.type === 'input_json_delta') s.input += String(ev.delta.partial_json ?? '');
     else if (ev.delta?.type === 'thinking_delta') s.thinking += String(ev.delta.thinking ?? '');
+    else if (ev.delta?.type === 'text_delta') s.text += String(ev.delta.text ?? '');
   }
-  if (s.kind === 'tool_use' && a.onDraft && (now - s.draftAt > 600 || ev?.type === 'content_block_stop')) {
+  if (s.kind === 'tool_use' && a.onDraft && (now - s.draftAt > 600 || stop)) {
     s.draftAt = now;
-    a.onDraft(s.name, s.input);
+    a.onDraft(s.name, s.input, s.block);
   }
-  if (s.kind === 'thinking' && a.onThinking && s.thinking && now - s.thinkAt > 900) {
+  // the reasoning so far, every second or so, and once more when the block is whole
+  if (s.kind === 'thinking' && a.onThinking && s.thinking && (now - s.thinkAt > 900 || stop)) {
     s.thinkAt = now;
     a.onThinking(s.thinking);
   }
+  if (s.kind === 'text' && stop && a.onSay && s.text.trim()) a.onSay(s.text.trim());
 }

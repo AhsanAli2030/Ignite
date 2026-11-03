@@ -34,6 +34,8 @@ class Run {
     readonly frozen = false,
     /** A CHANGE that undoes another: that change's id. */
     readonly ref: string | null = null,
+    /** A CHANGE: the path of the page the person was looking at. */
+    readonly pagePath: string | null = null,
   ) {}
 }
 
@@ -53,13 +55,17 @@ const FORWARD = new Set([
   'phase', 'note', 'file', 'gate', 'screenshot', 'error', 'activity', 'lane', 'build.plan', 'build.design', 'build.page', 'build.shot', 'build.agent', 'reply',
   'spec.base', 'spec.plan', 'spec.snapshot', 'spec.roles', 'spec.entity', 'spec.workflow', 'spec.seed', 'spec.issue', 'spec.check', 'spec.look',
   'spec.screens', 'spec.direction',
+  // a change from the Preview: the agent's steps and words, the app catching up, the pictures before and after
+  'step', 'say', 'live', 'change.shot',
 ]);
 /** What an agent is writing right now: relayed to the open pages, never stored. */
-const LIVE = new Set(['spec.draft', 'spec.thinking', 'build.draft']);
+const LIVE = new Set(['spec.draft', 'spec.thinking', 'build.draft', 'change.thinking']);
 /** A Builder run that prints nothing (not even its streaming heartbeat) for this long has stalled. */
 const STALL_MS = 12 * 60_000;
-/** The page writers' exit code for a change that isn't theirs (a new page, the menus, the look): the Builder makes it. */
+/** The page writers' exit code for a change they can't make (no screens plan, or an app the checker already refuses): the Builder makes it. */
 const NOT_MINE = 3;
+/** How many earlier exchanges of the Preview's chat a change is told (history.json). */
+const HISTORY = 8;
 
 /**
  * Runs queued builds (spec §11): the builder (a Claude Agent SDK session) writes the manifest,
@@ -113,7 +119,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
         const brief = await this.prisma.brief.findUnique({ where: { projectId_version: { projectId: next.projectId, version: next.briefVersion } } });
         const limits = await this.settings.limits();
         const frozen = next.kind !== 'SPEC' && !!(await this.prisma.buildJob.findFirst({ where: { projectId: next.projectId, kind: 'SPEC', approvedAt: { not: null } } }));
-        const run = new Run(next.id, next.projectId, next.project.slug, briefSchema.parse(brief?.data ?? {}), next.webPort, next.apiPort, limits, next.kind, next.prompt, frozen, next.ref);
+        const run = new Run(next.id, next.projectId, next.project.slug, briefSchema.parse(brief?.data ?? {}), next.webPort, next.apiPort, limits, next.kind, next.prompt, frozen, next.ref, next.pagePath);
         this.runs.set(next.id, run);
         void this.execute(run).finally(() => this.runs.delete(next.id));
       }
@@ -263,15 +269,18 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /**
-   * Applies a change (or undoes one) without stopping the preview: the builder edits the spec and runs
-   * app:gen without --seed, and the app's dev servers reload by themselves. The manifest is saved first,
-   * so an undo can put it back, and a failed change leaves the spec as it was.
+   * Applies a change (or undoes one) without stopping the preview: the runner edits the spec and runs app:gen
+   * without --seed (while it works, too), and the app's dev servers reload by themselves. The manifest is saved
+   * first, so an undo can put it back, and a change that fails or is stopped leaves the app as it was: the spec put
+   * back and the app generated from it again.
    */
   private async executeChange(run: Run) {
     const deadline = setTimeout(() => this.stop(run, `Stopped at the ${run.limits.minutes}-minute limit`), run.limits.minutes * 60_000);
     const dir = jobDir(run.id);
     const manifest = path.join(SPECS, run.slug, `${run.slug}.manifest.json`);
     const before = path.join(dir, 'manifest.before.json');
+    // the generated app may have changed: an undo regenerates it, and a change regenerates it as it works
+    let touched = false;
     try {
       if (!existsSync(manifest)) throw new BuildStop('This app has no spec to change.');
       copyFileSync(manifest, before);
@@ -282,16 +291,20 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
         await this.phase(run, 'seed', 'Putting it back');
         await this.emit(run, { type: 'activity', text: 'Putting the app back as it was' });
         copyFileSync(saved, manifest);
+        touched = true;
         if (!(await this.regenerate(run))) throw new BuildStop('The app could not be put back.');
         run.reply = 'Done — the app is back to how it was before that change.';
         await this.emit(run, { type: 'reply', text: run.reply });
       } else {
         const problem = claudeProblem();
         if (problem) throw new BuildStop(problem, 'Not started: Claude access isn’t set up.');
-        // an app the page writers built: they answer questions and make page changes from the build's own (cached)
-        // prompt; what isn't theirs (a new page, the menus, the look) goes on to the Builder
-        const routed = this.pagesBuilt(run.slug) ? await this.builder(run, 'change', run.prompt ?? '', PAGES_ENTRY) : NOT_MINE;
-        if (routed === NOT_MINE) await this.builder(run, 'change', run.prompt ?? '');
+        // the page the person is looking at, and the conversation so far
+        const context = await this.changeContext(run);
+        touched = true;
+        // an app the page writers built: one agent makes any change on screen, from the build's own (cached) prompt;
+        // an app it can't change (no screens plan, or the checker already refuses it) goes to the Builder
+        const routed = this.pagesBuilt(run.slug) ? await this.builder(run, 'change', run.prompt ?? '', PAGES_ENTRY, context) : NOT_MINE;
+        if (routed === NOT_MINE) await this.builder(run, 'change', run.prompt ?? '', BUILDER_ENTRY, context);
       }
       // the preview should be answering with the change; start it if it isn't
       if (!(await listening(run.webPort))) await this.preview.start(run.slug, run.webPort, run.apiPort);
@@ -301,17 +314,69 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       await this.jobs.finish(run.id, 'PASSED');
     } catch (e) {
       // a change that didn't make it leaves the spec as it was
-      if (existsSync(before)) copyFileSync(before, manifest);
+      const restored = existsSync(before);
+      if (restored) copyFileSync(before, manifest);
       const cancelled = run.cancelled && run.reason === 'Cancelled by you';
       const message = run.cancelled ? run.reason : e instanceof BuildStop ? e.message : `Studio hit an unexpected error: ${(e as Error).message}`;
       if (!(e instanceof BuildStop) && !run.cancelled) this.log.error((e as Error).stack ?? String(e));
       await this.emit(run, { type: 'error', message, phase: run.phase });
-      await this.emit(run, { type: 'done', ok: false, summary: cancelled ? 'Stopped before it finished.' : 'The change didn’t make it — the app is as it was.', gaps: [] });
+      // ...and the code generated while it worked, so the app isn't left half-changed
+      if (restored && touched) {
+        await this.emit(run, { type: 'activity', text: 'Putting the app back as it was' });
+        const ok = await this.regenerate(run).catch(() => false);
+        if (!ok) this.log.warn(`${run.slug}: the app could not be regenerated after a change stopped (job ${run.id}); see gen.log`);
+      }
+      await this.emit(run, { type: 'done', ok: false, summary: cancelled ? 'Stopped before it finished — the app is as it was.' : 'The change didn’t make it — the app is as it was.', gaps: [] });
       await this.jobs.finish(run.id, cancelled ? 'CANCELLED' : 'FAILED', message);
     } finally {
       clearTimeout(deadline);
       this.usage.clearPending(run.id);
     }
+  }
+
+  /** A change's context for its runner: the page the person is looking at (--page), the conversation so far (--history). */
+  private async changeContext(run: Run): Promise<string[]> {
+    const args = run.pagePath ? ['--page', run.pagePath] : [];
+    try {
+      const items = await this.history(run);
+      if (items.length) {
+        const file = path.join(jobDir(run.id), 'history.json');
+        writeFileSync(file, JSON.stringify(items, null, 2));
+        args.push('--history', file);
+      }
+    } catch (e) {
+      this.log.warn(`no history for change ${run.id}: ${(e as Error).message}`);
+    }
+    return args;
+  }
+
+  /**
+   * The Preview's chat before this change: the project's earlier changes (not the undos), oldest first, the last
+   * HISTORY of them — what was asked, the answer, the title, and how it ended. An undo puts the app back as it was
+   * before its change, so that change and every later one before the undo are undone.
+   */
+  private async history(run: Run) {
+    const me = await this.prisma.buildJob.findUnique({ where: { id: run.id }, select: { number: true } });
+    if (!me) return [];
+    const rows = await this.prisma.buildJob.findMany({
+      where: { projectId: run.projectId, kind: 'CHANGE', number: { lt: me.number }, status: { in: ['PASSED', 'FAILED', 'CANCELLED'] } },
+      orderBy: { number: 'asc' },
+      select: { id: true, number: true, prompt: true, reply: true, title: true, status: true, needsSpec: true, unchanged: true, ref: true },
+    });
+    const numberOf = new Map(rows.map((r) => [r.id, r.number]));
+    const undos = rows.filter((r) => r.ref && r.status === 'PASSED').map((r) => ({ from: numberOf.get(r.ref!) ?? Infinity, at: r.number }));
+    const undone = (n: number) => undos.some((u) => n >= u.from && n < u.at);
+    return rows.filter((r) => !r.ref).slice(-HISTORY).map((r) => ({
+      asked: r.prompt ?? '',
+      answered: r.reply ?? '',
+      ...(r.title ? { title: r.title } : {}),
+      outcome: r.status === 'FAILED' ? 'failed'
+        : r.status === 'CANCELLED' ? 'cancelled'
+        : r.needsSpec ? 'needs-data'
+        : r.unchanged ? 'answered'
+        : undone(r.number) ? 'undone'
+        : 'applied',
+    }));
   }
 
   /* ---------- the builder (Claude Agent SDK session) ---------- */
@@ -360,10 +425,11 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
 
   /**
    * One builder process: the Builder (one Agent SDK session; also every fix round and change) or, for an
-   * approved spec with its look, the page writers (`entry` PAGES_ENTRY), who also make page changes. Either way its
-   * usage adds to the job's. Resolves 0, or NOT_MINE: a change the page writers leave to the Builder.
+   * approved spec with its look, the page writers (`entry` PAGES_ENTRY), who also make changes. Either way its
+   * usage adds to the job's. `context`: a change's --page and --history. Resolves 0, or NOT_MINE: a change the page
+   * writers leave to the Builder.
    */
-  private async builder(run: Run, mode: 'build' | 'fix' | 'review' | 'change', feedback?: string, entry = BUILDER_ENTRY): Promise<number> {
+  private async builder(run: Run, mode: 'build' | 'fix' | 'review' | 'change', feedback?: string, entry = BUILDER_ENTRY, context: string[] = []): Promise<number> {
     if (run.cancelled) throw new BuildStop(run.reason);
     // app:create / app:gen --seed start their own API on the manifest's port to replay the demo
     // scenarios, so the preview must not hold it during a builder run. A change runs app:gen without
@@ -387,6 +453,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       // a session to resume only when one Builder session made the app (the page writers' are never resumed)
       if (run.sessionId && mode !== 'change') args.push('--resume', run.sessionId);
     }
+    if (mode === 'change') args.push(...context);
     run.stderr = [];
     let lastOutput = Date.now();
     run.current = spawnGroup('bun', args, {
@@ -404,9 +471,13 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
         this.stop(run, `Claude stopped answering for ${STALL_MS / 60_000} minutes — your Claude plan’s usage limit has probably been reached. Build again once it resets.`);
       }
     }, 30_000);
+    const pid = run.current.child.pid;
     const code = await run.current.done;
     clearInterval(watchdog);
     run.current = undefined;
+    // a change that ended badly may leave an app:gen it started (its live update) still running: stop it before the
+    // app is put back
+    if (code !== 0 && mode === 'change') await killGroup(pid, 2000);
     run.costDone = run.cost;
     run.turnsDone = run.turns;
     run.tokensDone = run.tokens;

@@ -1115,7 +1115,7 @@ function rootLayout(model: AppModel): string {
   return `import type { Metadata } from 'next';
 ${imports.length ? `import { ${imports.join(', ')} } from 'next/font/google';\n` : ''}import { ThemePresetProvider } from '@/components/theme-preset-provider';
 import { Toaster } from '@/components/ui/sonner';
-import { AppBoot, AppQueryProvider, AppThemeProvider } from '@/appkit';
+import { AppBoot, AppQueryProvider, AppThemeProvider, StudioBridge } from '@/appkit';
 import './globals.css';
 import '@/app-gen/design.css';
 ${fontDecl}
@@ -1132,6 +1132,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           <AppThemeProvider>
             <ThemePresetProvider>
               <AppBoot />
+              <StudioBridge />
               {children}
               <Toaster richColors />
             </ThemePresetProvider>
