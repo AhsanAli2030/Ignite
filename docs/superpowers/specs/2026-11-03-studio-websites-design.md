@@ -115,7 +115,7 @@ SiteLook = {
   `sticky-steps`, `marquee`, `count-up`, `tilt`, `magnetic`, `scroll-progress`.
 - **Checks:** schema; every nav, footer, form, page and asset reference resolves; home first; Unsplash ids well formed;
   copy within lengths; palette AA (ink on canvas and surface, accentInk on accent, muted on canvas ≥ 4.5:1); fonts in
-  the catalog; the look distinct from recent sites (palette distance, font pair).
+  the catalog; the look distinct from recent sites (palette distance, font pair), and inside its design family.
 
 ## 6. Data model (Prisma, `studio_db`)
 ```prisma
@@ -257,6 +257,26 @@ A real interview reached 44 questions at 76% because the Brief page, the only pl
 - `SITE_REVIEW_AT` opens the Brief page. `SITE_APPROVE_AT` (80) and no blocking items are still required to approve, and that page says what is missing.
 - Content needs two kinds of real content, not three offerings and three FAQs; what is missing, the Plan writes as marked samples.
 - A suggested answer can't be a template or a promise ("[name]", "I'll paste it now"): those are filtered in code.
+
+### Design families (2026-11-04)
+Six unrelated sites came out as one house style (blind reviewers: 4–5 out of 10 on being different). The prompts and the kit's
+examples taught one skeleton, and the random direction only changed colours and fonts on top of it. So a site now has a
+**design family** (`studio/builder/src/site/families.ts`, ten of them), and a family decides structure: alignment, how lists and
+pictures are shown, how pages open and end, the header and the footer.
+- **Choosing one:** a quick judge (Haiku 5.5, `prompt/site/plan-family.md`) rates every family 0–10 for this organisation.
+  Families within 2 points of the best (and at least 6) make the shortlist, and whichever was used longest ago wins, counting
+  every Studio on the machine (`allSpecRoots`). "Try another look" keeps the ratings and moves to another family.
+- **Inside a family:** colours, type, opening, ending, header, footer and rhythm are drawn clear of the family's last sites.
+- **Enforced, not suggested:** a family's `never` and `must` patterns refuse code in the checker, for writers and fixers alike;
+  its tones, type scale, corners, buttons and motion moves are checked in the Plan. Preview changes aren't held to them: there,
+  what the person asks for wins.
+- **Cream is refused** as a page colour unless the family, a logo or the person asks for it.
+- **Pictures are looked at:** the content agent recalls Unsplash ids from memory, which is often wrong, so `view_photos` shows
+  it the picture, and an unseen one is refused. Fewer pictures that fit beat more that don't; `copy.alts` carries what each one
+  shows to the composers and writers. Families with `photos: 'none'` draw what they need in code.
+- **The idea:** the art director has to find one visual idea from this organisation's own world, and draw it as a signature piece.
+- **A family for every site:** ten fixed families would still repeat, so an inventor (`invent.ts`, Opus 5.5 low, `prompt/site/plan-family-invent.md`) writes a new family for each site, in the same format, before the rest of the Plan. It declares a structural fingerprint on 9 axes (`axes.ts`). Code refuses one that differs from any earlier site on fewer than 4 axes, or repeats the alignment, pictures or opening of the last 2 sites (the person's own words win over that last rule); after 3 tries the furthest attempt stands. The code rules come from the fingerprint, never from the model. The fixed families remain as examples and as the fallback if the inventor fails, and the family is stored whole in `direction.json`.
+- **Ports:** each Studio hands out its own run of preview ports, moved by as much as its API's port (:23201 gets 25100 and up).
 
 ## 14. Design language
 Studio's own (§8 of the Studio spec): editorial, warm paper, one accent, Newsreader / Geist / Geist Mono, hairline rules,

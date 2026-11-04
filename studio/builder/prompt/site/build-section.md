@@ -14,9 +14,10 @@ Use the plan's words exactly: headings, body, items, buttons. Don't add facts, n
 
 ## Craft
 - Render your section in `<Section tone="…">` with the plan's tone, unless the composition says otherwise. Inside it, utilities follow the tone: don't re-colour by hand.
-- **Scale and contrast.** Headlines have presence: let them run large, tighten their tracking and leading (`tracking-tight`, `leading-[0.95]`), set against small, quiet text. Generous space: `py-24 md:py-40` is normal.
-- **Pictures are the point.** Large, cropped with intent. `Photo` or `ImageReveal`, always with a real `alt` and a true `sizes`. `priority` on the first image of the page's first section.
-- **Details.** Small uppercase labels, hairlines (`border-rule`), tabular numbers, a lucide icon only where it adds meaning. Hover states on everything clickable.
+- **Hierarchy.** One thing in the section is clearly the largest, as big as the composition and the design family say. Space comes from `Section`'s `pad`, and the composition says if this one is tighter or more open.
+- **The design family's lines are rules.** How headings, labels, lists, pictures and buttons look on this site comes from the design direction below, not from habit. Don't add a thin line, a tiny uppercase label, a number, or an arrow on a button unless the family or the composition asks for it. Some devices are refused outright on some families, and the answer tells you what to do instead.
+- **Pictures.** `Photo` or `ImageReveal`, shaped and placed as the composition says, with a true `sizes`. A picture's `alt` is its line in the section's `copy.alts`, which says what it really shows; never print `copy.alts` on the page. `priority` on the first image of the page's first section. Don't add pictures a section doesn't have.
+- **Details.** A lucide icon only where it adds meaning, tabular numbers for figures. Hover states on everything clickable.
 - **Motion.** The section's `motion` names the moves: reveal → `Reveal`, stagger → `Stagger`/`StaggerItem`, split-text → `SplitText`, image-reveal → `ImageReveal`, parallax → `Parallax`, sticky-steps → `StickySteps`, marquee → `Marquee`, count-up → `CountUp`, tilt → `TiltCard`, magnetic → `Magnetic` or `LinkButton magnetic`, scroll-progress → `ScrollProgress`. Motion never delays reading, never hides content for good, and never shifts layout. Prefer the kit; use `motion/react` directly only for what the kit can't do, in a `'use client'` file.
 
 ## Must be right
@@ -29,7 +30,10 @@ Use the plan's words exactly: headings, body, items, buttons. Don't add facts, n
 - Mobile-first. Nothing may scroll sideways at 390 px: giant type needs `break-words` or a size that fits, marquees sit in clipped containers. Everything readable and tappable on a phone.
 
 ## The header and the footer
-If your part is one of these, its composition is the plan's direction for it. Use `site` from `@/site/config`, never hard-coded links or names.
+If your part is one of these, its composition is the plan's direction for it, and the design family's line for it applies. Use `site` from `@/site/config`, never hard-coded links or names.
 - Header: `src/site/chrome/header.tsx`, exporting `Header`, with `Logo`, `ScrollHeader`, `MobileMenu`, `ActiveLink`, and `LinkButton` for `site.nav.cta`. On phones the menu must work and nothing may overflow.
-- Footer: `src/site/chrome/footer.tsx`, exporting `Footer`. Not an afterthought: it is the last composition on every page, from `site.footer` (columns, note) and `site.contact`. No invented facts: only what `site` holds.
+- Footer: `src/site/chrome/footer.tsx`, exporting `Footer`. Not an afterthought, and not a repeat of the page's last words: it is what someone looks for at the bottom of every page, from `site.footer` (columns, note) and `site.contact`. Don't show the same contact detail twice. No invented facts: only what `site` holds.
 Every interactive thing is reachable by keyboard, with a visible focus state.
+
+## The header over the first section
+You are told how the header behaves. If it floats over the page (`fixed`), the first section of a page has to leave room for it: start its content below `var(--header-height)`, on desktop and on a phone, so nothing runs into the logo or the menu.

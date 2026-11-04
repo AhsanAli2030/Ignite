@@ -1,9 +1,11 @@
 /**
- * The website Plan (a SPEC job for a SITE project), where the design thinking happens. A content agent writes every
- * page with its words. An art director decides the look and the design language, and writes the signature pieces and
- * the header and footer directions. A composer for each page decides every section's layout, starting as soon as that
- * page's words and the language exist. All of it overlaps and all of it streams to the Plan page; everything is checked
- * the moment it lands and written to site-specs/<slug>/. The Build then only has to implement it.
+ * The website Plan (a SPEC job for a SITE project), where the design thinking happens. An inventor writes this site's own
+ * design family, clear of every earlier site, and the direction comes from it. A content agent writes every
+ * page with its words, looking at each photograph before using it. An art director decides the look and the design
+ * language, and writes the signature pieces and the header and footer directions. A composer for each page decides every
+ * section's layout, starting as soon as that page's words and the language exist. All of it overlaps and all of it streams
+ * to the Plan page; everything is checked the moment it lands and written to site-specs/<slug>/. The Build then only has
+ * to implement it.
  *
  *   bun studio/builder/src/site/plan-run.ts --job <id> --slug <slug> --brief <file> --dir <jobDir>
  *        [--max-cost 8] [--mode look | --mode edit --prompt <file>]
@@ -13,7 +15,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
@@ -22,7 +24,7 @@ import {
   MEDIA_REF, MOTION_EFFECTS, SECTION_TONES, SITE_PATH, contrastIssues, planPageSchema, planProblems, siteFormSchema, siteLookSchema, sitePlanSchema,
   type PlanPage, type SiteAsset, type SiteBrief, type SiteLook, type SitePlan,
 } from 'studio-shared';
-import { costStopped, def, reply, run, setMaxCost, zodWhy, type Agent, type AnyTool } from '../agent.ts';
+import { abort, costStopped, def, reply, run, setMaxCost, zodWhy, type Agent, type AnyTool } from '../agent.ts';
 import { authProblem } from '../auth.ts';
 import { hexLab } from '../design-seed.ts';
 import { emit, log } from '../events.ts';
@@ -31,14 +33,18 @@ import { partialJson } from '../partial-json.ts';
 import { KIT_DIR, ROOT, arg, briefText, need, prompt, readAssets, readBrief, readLook, readPlan, specDir, writeAtomic, writeLook, writePlan } from './common.ts';
 import { checkFile, loadCheckContext, type CheckCtx } from './checker.ts';
 import { LiveTypes } from './live-types.ts';
-import { directionText, drawDirection, writeDirection, type Direction } from './seed.ts';
+import { FAMILIES, type Family } from './families.ts';
+import { inventFamily } from './invent.ts';
+import { chooseFamily, designRules, directionText, drawDirection, familyForContent, familyOf, history, hueName, isCream, readFullDirection, recentLooks, writeDirection, type Direction } from './seed.ts';
 
 const CONTENT_MODEL = 'claude-sonnet-5-5';
 const LOOK_MODEL = 'claude-opus-5-5';
 const COMPOSER_MODEL = 'claude-opus-5-5';
+const JUDGE_MODEL = 'claude-haiku-5-5';
 const MAX_PIECES = 4;
 const OBJECT = z.record(z.string(), z.unknown());
 const FIX_ROUNDS = 2;
+const PHOTOS_AT_ONCE = 12;
 
 /* ---------- checks ---------- */
 
@@ -53,7 +59,7 @@ function photoExists(id: string): Promise<boolean> {
   return hit;
 }
 
-function pageWordProblems(p: PlanPage): string[] {
+function pageWordProblems(p: PlanPage, family: Family | null): string[] {
   const out: string[] = [];
   if (!SITE_PATH.test(p.path)) out.push(`path "${p.path}" must be "/" or "/kebab-case"`);
   if (!p.sections.length) out.push('a page needs sections');
@@ -69,12 +75,17 @@ function pageWordProblems(p: PlanPage): string[] {
     if (body.length > 1400) out.push(`"${s.id}": the body is ${body.length} characters; keep it under 1400`);
     if (Array.isArray(s.copy.items) && s.copy.items.length > 24) out.push(`"${s.id}": ${s.copy.items.length} items is too many; keep it under 24`);
     for (const m of s.media) if (!MEDIA_REF.test(m)) out.push(`"${s.id}": "${m}" isn't unsplash:<id> or asset:<key>`);
+    if (family?.photos === 'none' && s.media.some((m) => m.startsWith('unsplash:'))) out.push(`"${s.id}": this design family uses no stock photographs: what it needs to show is drawn in code, so take them out`);
+    const moves = family ? s.motion.filter((m) => !family.moves.includes(m)) : [];
+    if (moves.length) out.push(`"${s.id}": ${moves.join(', ')} isn't one of this design family's moves (${family!.moves.join(', ')})`);
+    const alts = Array.isArray(s.copy.alts) ? s.copy.alts : [];
+    if (s.media.length && alts.length !== s.media.length) out.push(`"${s.id}": copy.alts needs one line for each of its ${s.media.length} picture${s.media.length === 1 ? '' : 's'}, saying what it shows`);
   }
   return out;
 }
 
-async function pageProblems(p: PlanPage, plan: SitePlan, assets: SiteAsset[]): Promise<string[]> {
-  const out = pageWordProblems(p);
+async function pageProblems(p: PlanPage, plan: SitePlan, assets: SiteAsset[], family: Family | null, seen: Set<string>): Promise<string[]> {
+  const out = pageWordProblems(p, family);
   const keys = new Set(assets.map((a) => a.key));
   const forms = new Set(plan.forms.map((f) => f.key));
   for (const s of p.sections) {
@@ -86,6 +97,10 @@ async function pageProblems(p: PlanPage, plan: SitePlan, assets: SiteAsset[]): P
   const ids = [...new Set(p.sections.flatMap((s) => s.media).filter((m) => m.startsWith('unsplash:')).map((m) => m.slice(9)))];
   const found = await Promise.all(ids.map(async (id) => [id, await photoExists(id)] as const));
   for (const [id, ok] of found) if (!ok) out.push(`unsplash:${id} doesn't exist. Pick a photograph you are sure of, or none`);
+  // a picture already in the plan was looked at when it went in, or by the person
+  const had = new Set(plan.pages.flatMap((x) => x.sections.flatMap((s) => s.media)));
+  const unseen = ids.filter((id) => !seen.has(id) && !had.has(`unsplash:${id}`));
+  if (unseen.length) out.push(`you haven't looked at ${unseen.map((id) => `unsplash:${id}`).join(', ')}: call view_photos, and keep only what truly shows this organisation's world`);
   const dup = plan.pages.find((x) => x.path === p.path && x.key !== p.key);
   if (dup) out.push(`${dup.title} already has the address ${p.path}`);
   return out;
@@ -99,20 +114,7 @@ function recipients(b: SiteBrief): Set<string> {
 function lab(hex: string) { return hexLab(hex) ?? [0, 0, 0]; }
 const distance = (a: string, b: string) => { const x = lab(a); const y = lab(b); return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]); };
 
-/** Other sites' looks, newest first, to keep clear of. */
-function recentLooks(slug: string): { slug: string; look: SiteLook }[] {
-  const root = path.join(ROOT, 'site-specs');
-  if (!existsSync(root)) return [];
-  const rows: { slug: string; at: number; look: SiteLook }[] = [];
-  for (const s of readdirSync(root).filter((x) => existsSync(path.join(root, x, 'look.json')))) {
-    if (s === slug) continue;
-    const look = readLook(s);
-    if (look) rows.push({ slug: s, at: statSync(path.join(root, s, 'look.json')).mtimeMs, look });
-  }
-  return rows.sort((a, b) => b.at - a.at).slice(0, 8);
-}
-
-function lookProblems(look: SiteLook, slug: string, brief: SiteBrief, assets: SiteAsset[]): string[] {
+function lookProblems(look: SiteLook, slug: string, brief: SiteBrief, assets: SiteAsset[], family: Family | null): string[] {
   const out = contrastIssues(look);
   const fonts = new Set(supportedFonts(ROOT));
   for (const k of [look.type.heading, look.type.body]) if (!fonts.has(k)) out.push(`there is no font "${k}" (use a key from the list)`);
@@ -123,7 +125,15 @@ function lookProblems(look: SiteLook, slug: string, brief: SiteBrief, assets: Si
   const logo = assets.find((a) => a.kind === 'logo');
   if (logo && look.logo.mode !== 'image') out.push(`the person uploaded a logo: logo must be { "mode": "image", "asset": "${logo.key}" }`);
   if (brief.design.darkMode && !look.palette.dark) out.push('the brief asks for dark mode: add palette.dark');
+  if (family && !brief.design.fromPerson) {
+    if (!family.scales.includes(look.type.scale)) out.push(`type.scale "${look.type.scale}" isn't this design family's: use ${family.scales.join(' or ')}`);
+    if (look.shape.radius < family.radius[0] || look.shape.radius > family.radius[1]) out.push(`shape.radius ${look.shape.radius} is outside this design family's ${family.radius[0]} to ${family.radius[1]} px`);
+    if (!family.buttons.includes(look.shape.buttons)) out.push(`shape.buttons "${look.shape.buttons}" isn't this design family's: use ${family.buttons.join(' or ')}`);
+    const moves = look.motion.signature.filter((m) => !family.moves.includes(m));
+    if (moves.length) out.push(`motion.signature: ${moves.join(', ')} isn't one of this design family's moves (${family.moves.join(', ')})`);
+  }
   if (!brief.design.fromPerson && !logo) {
+    if (isCream(look.palette.light.canvas) && !family?.paper) out.push(`canvas ${look.palette.light.canvas} is a cream or warm off-white, which this studio has used too often: take a page colour from this organisation's own world, or a true white`);
     for (const r of recentLooks(slug)) {
       if (r.look.type.heading === look.type.heading && r.look.type.body === look.type.body) out.push(`another site (${r.slug}) has this font pair: choose a different one`);
       const d = distance(r.look.palette.light.canvas, look.palette.light.canvas) + distance(r.look.palette.light.accent, look.palette.light.accent);
@@ -142,7 +152,7 @@ const deepMerge = (a: unknown, b: unknown): unknown => {
 /* ---------- shared state, as the tools change it ---------- */
 
 type Ctx = {
-  slug: string; brief: SiteBrief; assets: SiteAsset[]; plan: SitePlan; look: SiteLook | null; lookDone: boolean; contentDone: boolean; direction: Direction | null; editing: boolean; missingToldOnce: boolean; picturesToldOnce: boolean;
+  slug: string; brief: SiteBrief; assets: SiteAsset[]; plan: SitePlan; look: SiteLook | null; lookDone: boolean; contentDone: boolean; direction: Direction | null; family: Family | null; viewed: Set<string>; editing: boolean; missingToldOnce: boolean; picturesToldOnce: boolean;
   /** Each page's words as last composed, so only pages whose words changed are composed again. */
   composed: Record<string, string>;
   composing: Map<string, Promise<void>>;
@@ -168,8 +178,29 @@ function savePlan(ctx: Ctx) {
 
 /* ---------- the tools ---------- */
 
+/** Shows the agent the pictures themselves: its memory of what an id shows is often wrong. */
+async function viewPhotos(ctx: Ctx, ids: string[]) {
+  const clean = [...new Set(ids.map((x) => x.trim().replace(/^unsplash:/, '').replace(/^photo-/, '')))].filter((x) => /^[A-Za-z0-9_-]+$/.test(x)).slice(0, PHOTOS_AT_ONCE);
+  lane('content', 'working', `Looking at ${clean.length} photograph${clean.length === 1 ? '' : 's'}`);
+  const shown = await Promise.all(clean.map(async (id) => {
+    try {
+      const r = await fetch(`https://images.unsplash.com/photo-${id}?w=420&q=55&fm=jpg`, { signal: AbortSignal.timeout(10_000) });
+      if (r.status === 404) return [{ type: 'text' as const, text: `unsplash:${id} doesn't exist.` }];
+      if (!r.ok) throw new Error(String(r.status));
+      ctx.viewed.add(id);
+      return [{ type: 'text' as const, text: `unsplash:${id}` }, { type: 'image' as const, data: Buffer.from(await r.arrayBuffer()).toString('base64'), mimeType: 'image/jpeg' }];
+    } catch {
+      // the network isn't the plan's fault
+      ctx.viewed.add(id);
+      return [{ type: 'text' as const, text: `unsplash:${id} couldn't be loaded just now: you can't see it, so prefer one you can.` }];
+    }
+  }));
+  return { content: shown.flat(), isError: false };
+}
+
 function contentTools(ctx: Ctx, opts: { onDone: (summary: string) => void }): AnyTool[] {
   return [
+    def(tool('view_photos', `Shows you Unsplash photographs by id, up to ${PHOTOS_AT_ONCE} at once, so you can see what they really show. A picture you haven't seen can't go in a page.`, { ids: z.array(z.string()) }, async ({ ids }) => viewPhotos(ctx, ids))),
     def(tool('set_shell', 'The navigation, footer and forms. Call it before the pages.', { shell: OBJECT }, async ({ shell }) => {
       const parsed = sitePlanSchema.pick({ nav: true, footer: true, forms: true }).safeParse(shell);
       if (!parsed.success) return reply(zodWhy(parsed.error), true);
@@ -183,7 +214,7 @@ function contentTools(ctx: Ctx, opts: { onDone: (summary: string) => void }): An
     def(tool('put_page', 'Adds a page, or replaces the page with the same key: all its sections and words.', { page: OBJECT }, async ({ page }) => {
       const parsed = planPageSchema.safeParse(page);
       if (!parsed.success) return reply(zodWhy(parsed.error), true);
-      const problems = await pageProblems(parsed.data, ctx.plan, ctx.assets);
+      const problems = await pageProblems(parsed.data, ctx.plan, ctx.assets, ctx.family, ctx.viewed);
       if (problems.length) return reply(`Not saved. ${problems.slice(0, 8).join('; ')}`, true);
       const at = ctx.plan.pages.findIndex((x) => x.key === parsed.data.key);
       const pages = [...ctx.plan.pages];
@@ -210,11 +241,12 @@ function contentTools(ctx: Ctx, opts: { onDone: (summary: string) => void }): An
       const missing = ctx.editing || ctx.missingToldOnce ? [] : ctx.brief.pages.filter((p) => !ctx.plan.pages.some((x) => x.key === p.key || x.path === p.path)).map((p) => p.title);
       if (missing.length) ctx.missingToldOnce = true;
       const unplaced = ctx.plan.forms.filter((f) => !ctx.plan.pages.some((p) => p.sections.some((s) => s.copy.form === f.key))).map((f) => f.title);
-      // few pictures are told once too: it may know of no more, and the site still has to get made
-      const pictures = ctx.editing || ctx.picturesToldOnce ? 0 : new Set(ctx.plan.pages.flatMap((p) => p.sections.flatMap((s) => s.media))).size;
-      const thin = !ctx.editing && !ctx.picturesToldOnce && pictures < 3;
+      // few pictures are told once, and only where the family leads with them: there may be none that fit, and the site still has to get made
+      const needsPictures = !ctx.editing && !ctx.picturesToldOnce && ctx.family?.photos === 'lead' && ctx.brief.design.imagery === 'photography';
+      const pictures = needsPictures ? new Set(ctx.plan.pages.flatMap((p) => p.sections.flatMap((s) => s.media))).size : 0;
+      const thin = needsPictures && pictures < 3;
       if (thin) ctx.picturesToldOnce = true;
-      const all = [...problems, ...missing.map((t) => `the brief's page "${t}" isn't in the plan: put it, or call done again if another page covers it`), ...unplaced.map((t) => `the form "${t}" isn't on any page`), ...(thin ? [`the whole site has ${pictures} picture${pictures === 1 ? '' : 's'}: sites like this live on photographs, so add real ones to the pages that need them, or call done again if you know of no more`] : [])];
+      const all = [...problems, ...missing.map((t) => `the brief's page "${t}" isn't in the plan: put it, or call done again if another page covers it`), ...unplaced.map((t) => `the form "${t}" isn't on any page`), ...(thin ? [`the whole site has ${pictures} picture${pictures === 1 ? '' : 's'}, and this design family leads with pictures: look for more that truly fit, or call done again if there are none`] : [])];
       if (all.length) return reply(`Not finished: ${all.slice(0, 8).join('; ')}`, true);
       ctx.contentDone = true;
       opts.onDone(summary);
@@ -227,7 +259,7 @@ function lookTools(ctx: Ctx, onDone: (summary: string) => void, opts: { withDone
   const accept = (raw: unknown) => {
     const parsed = siteLookSchema.safeParse(raw);
     if (!parsed.success) return reply(zodWhy(parsed.error), true);
-    const problems = lookProblems(parsed.data, ctx.slug, ctx.brief, ctx.assets);
+    const problems = lookProblems(parsed.data, ctx.slug, ctx.brief, ctx.assets, ctx.editing ? null : ctx.family);
     if (problems.length) {
       // keep it, so adjust_look can fix exactly these
       ctx.look = parsed.data;
@@ -257,7 +289,7 @@ function lookTools(ctx: Ctx, onDone: (summary: string) => void, opts: { withDone
       return reply({ ok: true });
     })));
     tools.push(def(tool('done', 'Finish: one line about the look. Refused until the look, the pieces and the header and footer are in.', { summary: z.string() }, async ({ summary }) => {
-      if (!readLook(ctx.slug) || !ctx.look || lookProblems(ctx.look, ctx.slug, ctx.brief, ctx.assets).length) return reply('The look hasn’t passed yet.', true);
+      if (!readLook(ctx.slug) || !ctx.look || lookProblems(ctx.look, ctx.slug, ctx.brief, ctx.assets, ctx.family).length) return reply('The look hasn’t passed yet.', true);
       const missing = [!ctx.look.language.trim() && 'the design language (look.language, through adjust_look)', ctx.pieces.size < 2 && 'at least two signature pieces (put_piece)', !ctx.plan.chrome.header && 'the header and footer directions (set_chrome)'].filter(Boolean);
       if (missing.length) return reply(`Not finished: ${missing.join('; ')}`, true);
       ctx.lookDone = true;
@@ -276,7 +308,7 @@ async function putPiece(ctx: Ctx, name: string, code: string) {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)) return reply('The name is the file name in kebab-case, without .tsx: "section-heading".', true);
   const file = `${name}.tsx`;
   if (!ctx.pieces.has(file) && ctx.pieces.size >= MAX_PIECES) return reply(`${MAX_PIECES} pieces is the limit: replace one, or finish.`, true);
-  ctx.check ??= await loadCheckContext(ctx.assets.map((a) => a.key));
+  ctx.check ??= { ...(await loadCheckContext(ctx.assets.map((a) => a.key))), design: designRules(ctx.family) };
   ctx.types ??= new LiveTypes(KIT_DIR);
   const rel = `src/components/${file}`;
   const r = checkFile(rel, code, ctx.check);
@@ -329,6 +361,8 @@ async function composer(ctx: Ctx, key: string) {
     for (const s of page.sections) if (!sections.some((x) => x.id === s.id)) problems.push(`"${s.id}" is missing`);
     for (const x of sections) {
       if (!(SECTION_TONES as readonly string[]).includes(x.tone)) problems.push(`"${x.id}": no tone "${x.tone}" (${SECTION_TONES.join(', ')})`);
+      else if (ctx.family && !ctx.family.tones.includes(x.tone as Family['tones'][number])) problems.push(`"${x.id}": this design family doesn't use the tone "${x.tone}" (${ctx.family.tones.join(', ')})`);
+      for (const r of designRules(ctx.family)) if (!r.must && !r.files && r.re.test(x.composition)) problems.push(`"${x.id}": ${r.why}`);
       if (x.composition.trim().length < 60) problems.push(`"${x.id}": decide the layout, in two or three sentences`);
       if (x.composition.length > 700) problems.push(`"${x.id}": ${x.composition.length} characters: keep it to three sentences`);
     }
@@ -401,6 +435,47 @@ function assetsForLook(slug: string, assets: SiteAsset[]): { images: NonNullable
 
 const assetList = (assets: SiteAsset[]) => (assets.length ? assets.map((a) => `- ${a.key} (${a.kind}): ${a.label}${a.alt ? ` — ${a.alt}` : ''}`).join('\n') : 'none');
 
+/** How well each family suits this organisation, 0 to 10. If this fails the site still gets made, from whichever was used longest ago. */
+async function rateFamilies(ctx: Ctx): Promise<Record<string, number>> {
+  let scores: Record<string, number> = {};
+  const rate = def(tool('rate', 'Your ratings: every family id, 0 to 10.', { scores: z.record(z.string(), z.number()) }, async (a) => {
+    scores = a.scores;
+    return reply('ok — finished; stop here.');
+  }));
+  const agent: Agent = { name: 'family judge', model: JUDGE_MODEL, effort: 'low', maxTurns: 3, system: prompt('plan-family.md'), tools: [rate] };
+  const { site, voice, design, motion } = ctx.brief;
+  const who = { name: site.name, what: site.oneLiner, type: site.type, audience: site.audience, mainAction: site.primaryAction, voice, ...(design.fromPerson ? { lookInThePersonsWords: design.direction } : {}), imagery: design.imagery, motion: motion.level, pages: ctx.brief.pages.map((p) => p.title) };
+  const text = `<organisation>\n${JSON.stringify(who)}\n</organisation>\n\n<families>\n${FAMILIES.map((f) => `- ${f.id}: ${f.name}. ${f.idea} Suits: ${f.suits}`).join('\n')}\n</families>\n\nRate every family.`;
+  try {
+    await run(agent, text, 'family');
+  } catch (e) {
+    if (abort.signal.aborted) throw e;
+    log(`family judge: ${(e as Error).message}`);
+  }
+  return scores;
+}
+
+/** Chooses the family and draws the direction. `old`: the site's last direction, when the person wants another look. */
+async function setDirection(ctx: Ctx, old?: Direction | null) {
+  lane('look', 'working', 'Inventing a design family for this organisation');
+  const invented = await inventFamily(ctx.slug, ctx.brief, ctx.assets, old);
+  if (abort.signal.aborted) throw new Error('Stopped');
+  if (invented) {
+    ctx.family = invented.family;
+    ctx.direction = drawDirection(ctx.slug, ctx.brief, invented.family, {}, null, invented);
+    writeDirection(ctx.slug, ctx.direction);
+    emit({ type: 'note', text: `Invented a design family: ${invented.family.name}. It differs from the closest earlier site on ${invented.distance} of 9 structural choices` });
+    return;
+  }
+  // the inventor failed: a fixed family, so the site still gets made
+  const scores = old?.scores ?? (await rateFamilies(ctx));
+  const family = chooseFamily(scores, history(ctx.slug), old?.family);
+  ctx.family = family;
+  ctx.direction = drawDirection(ctx.slug, ctx.brief, family, scores, old);
+  writeDirection(ctx.slug, ctx.direction);
+  emit({ type: 'note', text: `Chose the ${family.name} design family for this organisation, clear of recent sites` });
+}
+
 async function contentAgent(ctx: Ctx) {
   let summary = '';
   const agent: Agent = {
@@ -411,7 +486,7 @@ async function contentAgent(ctx: Ctx) {
     onThinking: thinking('content'),
   };
   lane('content', 'working', 'Writing the sitemap');
-  const text = `<brief>\n${briefText(ctx.brief)}\n</brief>\n\n<uploads>\n${assetList(ctx.assets)}\n</uploads>\n\nPlan this website: set_shell, then put_page for every page, home first, then done.`;
+  const text = [`<brief>\n${briefText(ctx.brief)}\n</brief>`, `<uploads>\n${assetList(ctx.assets)}\n</uploads>`, ctx.family ? familyForContent(ctx.family) : '', 'Plan this website: look at the photographs you might use, then set_shell, then put_page for every page, home first, then done.'].filter(Boolean).join('\n\n');
   await run(agent, text, 'content');
   for (let round = 1; !ctx.contentDone && round <= FIX_ROUNDS && !costStopped(); round++) {
     await run(agent, 'You stopped before done. Finish the plan: put any missing pages, fix what was refused, and call done.', `content-${round}`);
@@ -452,7 +527,9 @@ async function lookAgent(ctx: Ctx, extra = '') {
     onThinking: thinking('look'),
   };
   lane('look', 'working', 'Choosing colours and type');
-  const text = [`<brief>\n${briefText(ctx.brief)}\n</brief>`, pics.note, ctx.direction ? directionText(ctx.direction, ctx.brief) : '', extra, 'Direct the design: set_look (with the language), the signature pieces, set_chrome, then done.'].filter(Boolean).join('\n\n');
+  const accents = [...new Set(recentLooks(ctx.slug).slice(0, 4).map((r) => hueName(r.look.palette.light.accent)))];
+  const clear = accents.length ? `The studio's last sites used these accent colours: ${accents.join(', ')}. Keep clear of them unless this organisation's own brand says otherwise.` : '';
+  const text = [`<brief>\n${briefText(ctx.brief)}\n</brief>`, pics.note, ctx.direction ? directionText(ctx.direction, ctx.brief) : '', clear, extra, 'Direct the design: set_look (with the language), the signature pieces, set_chrome, then done.'].filter(Boolean).join('\n\n');
   await run(agent, text, 'look');
   for (let round = 1; !ctx.lookDone && round <= FIX_ROUNDS && !costStopped(); round++) {
     await run(agent, 'You stopped before done. Fix what the checker sent back, put whatever is missing, then call done.', `look-${round}`);
@@ -494,7 +571,7 @@ async function main() {
   const assets = readAssets(slug);
   const existing = readPlan(slug);
   const ctx: Ctx = {
-    slug, brief, assets, direction: null, contentDone: false, lookDone: false, look: readLook(slug), editing: mode === 'edit', missingToldOnce: false, picturesToldOnce: false,
+    slug, brief, assets, direction: null, family: null, viewed: new Set(), contentDone: false, lookDone: false, look: readLook(slug), editing: mode === 'edit', missingToldOnce: false, picturesToldOnce: false,
     composed: readComposed(slug), composing: new Map(), recompose: new Set(), pieces: new Map(), check: null, types: null,
     plan: existing ?? sitePlanSchema.parse({ forms: brief.contact.forms.map((f) => siteFormSchema.parse(f)) }),
   };
@@ -507,9 +584,7 @@ async function main() {
   emit({ type: 'phase', phase: 'design', label: 'Planning the pages and the look' });
 
   if (mode === 'look') {
-    const old = (() => { try { return JSON.parse(readFileSync(path.join(specDir(slug), 'direction.json'), 'utf8')) as Direction; } catch { return null; } })();
-    ctx.direction = drawDirection(slug, brief, old);
-    writeDirection(slug, ctx.direction);
+    await setDirection(ctx, readFullDirection(slug));
     const previous = ctx.look;
     ctx.look = null;
     // a new look is a new design: new pieces, and every page composed again
@@ -518,17 +593,18 @@ async function main() {
     await lookAgent(ctx, previous ? `The site's current look, which the person wants to move away from: ${previous.summary} (${previous.type.heading} + ${previous.type.body}, accent ${previous.palette.light.accent}). Make something clearly different.` : '');
   } else if (mode === 'edit') {
     const request = readFileSync(need('prompt'), 'utf8').trim();
+    // the pages composed again keep to the site's family, whatever is asked of the words
+    ctx.direction = readFullDirection(slug);
+    ctx.family = familyOf(ctx.direction);
     await editAgent(ctx, request);
     // only the pages whose words changed are composed again
     for (const p of ctx.plan.pages) compose(ctx, p.key);
   } else {
-    ctx.direction = drawDirection(slug, brief);
-    writeDirection(slug, ctx.direction);
+    await setDirection(ctx);
     // a plan run from the start: nothing of an earlier design stays
     rmSync(piecesDir(slug), { recursive: true, force: true });
     ctx.composed = {};
     ctx.look = null;
-    emit({ type: 'note', text: 'Read the brief and the uploads, and drew a design direction clear of recent sites' });
     const results = await Promise.allSettled([contentAgent(ctx), lookAgent(ctx)]);
     const failed = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
     if (failed.length) throw failed[0].reason;

@@ -1,132 +1,196 @@
 /**
- * The design direction drawn for a website, axis by axis, so two sites never start from the same idea: character,
- * how colour is used, a hue family, a type pairing, how the home page opens, the header, the rhythm of sections.
- * Recent draws (site-specs/*\/direction.json, sites only) are avoided. The look agent interprets it; the writers
- * follow its composition lines. Colours or a logo the person gave win over the drawn colour.
+ * The design direction of a website. A family decides how the site is built: one invented for this site (invent.ts), or
+ * as a fallback a fixed one (families.ts), chosen by what suits the organisation, then by what other sites haven't used
+ * lately. Earlier sites are counted across every Studio on this machine. The art director interprets it, the composers
+ * and writers follow it, and the checker refuses what its family refuses. Colours or a logo the person gave win over it.
  */
 import { randomInt } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
-import type { SiteBrief } from 'studio-shared';
+import { siteLookSchema, type SiteBrief, type SiteLook } from 'studio-shared';
+import { hexLab } from '../design-seed.ts';
 import { supportedFonts } from '../fonts.ts';
-import { ROOT, specDir, writeAtomic } from './common.ts';
+import { ROOT, allSpecRoots, specDir, writeAtomic } from './common.ts';
+import type { DesignRule } from './checker.ts';
+import { HOUSE_FINGERPRINT, KNOWN, fingerprintText, isFingerprint, type Fingerprint } from './axes.ts';
+import { FAMILIES, HOUSE_STYLE, familyById, type Family } from './families.ts';
 
-type Option = { id: string; text: string };
-type Axis = 'character' | 'colour' | 'hue' | 'type' | 'hero' | 'header' | 'rhythm';
+const MOTION = { calm: 'Motion: calm. Slow, few entrances; nothing moves by itself', lively: 'Motion: lively. Sections and pictures move in as you scroll, with staggered lists', bold: 'Motion: bold. Things respond to the pointer, type moves in; still never in the way of reading' } as const;
 
-const AXES: Record<Axis, Option[]> = {
-  character: [
-    { id: 'monograph', text: 'A printed monograph: wide margins, quiet confidence, photographs given room' },
-    { id: 'gallery', text: 'A contemporary gallery: white walls, one work at a time, captions set small and exact' },
-    { id: 'broadsheet', text: 'A broadsheet newspaper: a strong grid, ruled columns, headlines that mean business' },
-    { id: 'poster', text: 'A Swiss poster: huge type, tight grid, one loud colour, nothing decorative' },
-    { id: 'atelier', text: 'A maker\'s workshop: tactile, warm, honest materials, details you want to touch' },
-    { id: 'almanac', text: 'An old almanac reborn: small caps, numbered parts, a scholarly pleasure in order' },
-    { id: 'studio-night', text: 'A studio at night: dark canvas, one glowing colour, type that feels lit from within' },
-    { id: 'seaside', text: 'A seaside postcard: sun-bleached colour, relaxed composition, generous air' },
-    { id: 'manifesto', text: 'A manifesto: blunt statements, oversized numerals, strong opinions set large' },
-    { id: 'field-notes', text: 'Field notes: pencil-grey rules, annotations in the margin, curiosity on every page' },
-  ],
-  colour: [
-    { id: 'paper-one-accent', text: 'Tinted paper, near-black ink, one saturated accent used sparingly' },
-    { id: 'white-bold', text: 'Clean white, true black, one bold colour used in large confident fields' },
-    { id: 'dark-canvas', text: 'A dark canvas with warm off-white text and one luminous accent' },
-    { id: 'colour-field', text: 'A coloured canvas: the whole page sits in a muted mid-tone, with deep ink' },
-    { id: 'duotone', text: 'Two close tones doing all the work, with a sharp complementary accent for actions' },
-    { id: 'earth', text: 'Earth pigments: clay, ochre, moss, soot; nothing synthetic' },
-    { id: 'sorbet', text: 'A pale, soft ground with one unexpected, candied accent' },
-    { id: 'ink-blue', text: 'Ink-washed neutrals, with the accent drawn from the imagery itself' },
-  ],
-  hue: [
-    { id: 'red', text: 'Accent family: reds and vermilions' }, { id: 'orange', text: 'Accent family: oranges and terracottas' },
-    { id: 'yellow', text: 'Accent family: yellows and ochres' }, { id: 'green', text: 'Accent family: greens, from moss to bottle' },
-    { id: 'teal', text: 'Accent family: teals and sea greens' }, { id: 'blue', text: 'Accent family: blues, from ultramarine to ink' },
-    { id: 'violet', text: 'Accent family: violets and aubergines' }, { id: 'pink', text: 'Accent family: pinks and magentas' },
-  ],
-  type: [
-    { id: 'fraunces-manrope', text: 'Headings fraunces, text manrope' }, { id: 'newsreader-inter', text: 'Headings newsreader, text inter' },
-    { id: 'cormorant-jost', text: 'Headings cormorant, text jost' }, { id: 'playfair-dm', text: 'Headings playfair, text dm-sans' },
-    { id: 'gloock-figtree', text: 'Headings gloock, text figtree' }, { id: 'bodoni-work', text: 'Headings bodoni, text work-sans' },
-    { id: 'bricolage-figtree', text: 'Headings bricolage, text figtree' }, { id: 'syne-manrope', text: 'Headings syne, text manrope' },
-    { id: 'unbounded-sora', text: 'Headings unbounded, text sora' }, { id: 'space-outfit', text: 'Headings space-grotesk, text outfit' },
-    { id: 'anton-karla', text: 'Headings anton, text karla' }, { id: 'archivo-lora', text: 'Headings archivo, text lora' },
-    { id: 'marcellus-mulish', text: 'Headings marcellus, text mulish' }, { id: 'prata-lexend', text: 'Headings prata, text lexend' },
-    { id: 'chivo-literata', text: 'Headings chivo, text literata' }, { id: 'epilogue-bitter', text: 'Headings epilogue, text bitter' },
-  ],
-  hero: [
-    { id: 'full-bleed-bottom', text: 'Home opens with a full-bleed image; the headline sits low and large over it' },
-    { id: 'type-first', text: 'Home opens with type alone: an enormous headline filling the first screen, the image arriving as you scroll' },
-    { id: 'asymmetric', text: 'Home opens asymmetrically: the headline on a narrow left column, a tall image bleeding off the right edge' },
-    { id: 'stacked-collage', text: 'Home opens with a collage: three images at different sizes overlapping, the headline threaded between them' },
-    { id: 'statement-index', text: 'Home opens with one statement above an index list of what the place offers, each row revealing its picture on hover' },
-    { id: 'split-scroll', text: 'Home opens split in two: fixed words on one side, images scrolling past on the other' },
-    { id: 'marquee-headline', text: 'Home opens with the headline running as a giant slow marquee across a still image' },
-    { id: 'framed-window', text: 'Home opens with the image in a small window that grows to fill the screen as you scroll' },
-  ],
-  header: [
-    { id: 'quiet-line', text: 'Header: a thin line of type, wordmark left, links right, no background until you scroll' },
-    { id: 'centred-mark', text: 'Header: the mark centred, links split either side' },
-    { id: 'pill-island', text: 'Header: a floating pill that sits over the page and shrinks when you scroll' },
-    { id: 'hiding-bar', text: 'Header: a solid bar that hides as you read down and returns as you scroll up' },
-    { id: 'menu-only', text: 'Header: only the mark and a large "Menu" that opens a full-screen index, on every screen size' },
-  ],
-  rhythm: [
-    { id: 'wide-narrow', text: 'Rhythm: alternate wide image-led sections with narrow text-led ones' },
-    { id: 'ruled-rows', text: 'Rhythm: everything sits in ruled rows, like a catalogue' },
-    { id: 'tone-shifts', text: 'Rhythm: whole sections change tone (canvas, surface, ink, accent) as you scroll' },
-    { id: 'big-numbers', text: 'Rhythm: numbered parts with very large numerals pace the page' },
-    { id: 'staggered-columns', text: 'Rhythm: content steps across columns on a 12-column grid, never centred' },
-    { id: 'long-pauses', text: 'Rhythm: long pauses of empty space between short, confident sections' },
-  ],
+export type Direction = {
+  drawnAt: number; family?: string; scores?: Record<string, number>; ids: Record<string, string>; summary: string; lines: string[];
+  /** An invented family is only here. */
+  invented?: Family;
+  fingerprint?: Fingerprint;
+  /** How the family was found: tries before it was accepted, and its distance from the closest earlier site. */
+  inventedIn?: { tries: number; distance: number };
 };
 
-const ORDER: Axis[] = ['character', 'colour', 'hue', 'type', 'hero', 'header', 'rhythm'];
-/** How many recent sites each axis keeps clear of: as many as its options can bear. */
-const windowOf = (axis: Axis) => Math.min(AXES[axis].length - 2, 4);
-const MOTION = { calm: 'Motion: calm. Slow reveals and image wipes; nothing moves by itself', lively: 'Motion: lively. Sections and pictures move in as you scroll, with staggered lists and a little parallax', bold: 'Motion: bold. Things respond to the pointer, type moves in, tickers run; still never in the way of reading' } as const;
+/** How a direction measures: what it declared, or what its fixed family is known to be, or the old house style. */
+export const fingerprintOf = (d: Direction): Fingerprint => (isFingerprint(d.fingerprint) ? d.fingerprint : (d.family && KNOWN[d.family]) || HOUSE_FINGERPRINT);
 
-export type Direction = { drawnAt: number; ids: Partial<Record<Axis, string>>; summary: string; lines: string[] };
+/** A direction's family, invented or fixed. */
+export const familyOf = (d: Direction | null | undefined): Family | null => d?.invented ?? (d?.family ? familyById(d.family) ?? null : null);
 
-function history(exclude: string): Direction[] {
-  const root = path.join(ROOT, 'site-specs');
-  if (!existsSync(root)) return [];
+const directionFile = (dir: string) => path.join(dir, 'direction.json');
+
+/** Other sites' directions, newest first, across every Studio on this machine. */
+export function history(slug: string): Direction[] {
   const out: { at: number; d: Direction }[] = [];
-  for (const s of readdirSync(root)) {
-    if (s === exclude) continue;
-    const f = path.join(root, s, 'direction.json');
-    try {
-      if (existsSync(f)) out.push({ at: statSync(f).mtimeMs, d: JSON.parse(readFileSync(f, 'utf8')) });
-    } catch { /* a broken file */ }
+  for (const root of allSpecRoots()) {
+    for (const s of readdirSync(root)) {
+      const dir = path.join(root, s);
+      if (dir === specDir(slug)) continue;
+      const f = directionFile(dir);
+      try {
+        if (existsSync(f)) out.push({ at: statSync(f).mtimeMs, d: JSON.parse(readFileSync(f, 'utf8')) });
+      } catch { /* a broken file */ }
+    }
   }
   return out.sort((a, b) => b.at - a.at).map((x) => x.d);
 }
 
-/** Draws a direction clear of recent sites (`avoid`: also this site's own last draw, for "another look"). */
-export function drawDirection(slug: string, brief: SiteBrief, avoid?: Direction | null): Direction {
-  const past = history(slug);
-  const fonts = new Set(supportedFonts(ROOT));
-  const ids: Partial<Record<Axis, string>> = {};
-  const lines: string[] = [];
-  for (const axis of ORDER) {
-    const recent = new Set(past.slice(0, windowOf(axis)).map((d) => d.ids[axis]));
-    if (avoid?.ids[axis]) recent.add(avoid.ids[axis]);
-    let options = AXES[axis];
-    if (axis === 'type') options = options.filter((o) => { const m = /headings (\S+), text (\S+)/.exec(o.text.toLowerCase()); return !!m && fonts.has(m[1]) && fonts.has(m[2]); });
-    const free = options.filter((o) => !recent.has(o.id));
-    const pool = free.length ? free : options;
-    const pick = pool[randomInt(pool.length)];
-    ids[axis] = pick.id;
-    lines.push(pick.text);
+/** Other sites' looks, newest first, across every Studio on this machine, to keep clear of. */
+export function recentLooks(slug: string): { slug: string; look: SiteLook }[] {
+  const rows: { slug: string; at: number; look: SiteLook }[] = [];
+  for (const root of allSpecRoots()) {
+    for (const s of readdirSync(root)) {
+      const dir = path.join(root, s);
+      const f = path.join(dir, 'look.json');
+      if (dir === specDir(slug) || !existsSync(f)) continue;
+      try {
+        const look = siteLookSchema.safeParse(JSON.parse(readFileSync(f, 'utf8')));
+        if (look.success) rows.push({ slug: s, at: statSync(f).mtimeMs, look: look.data });
+      } catch { /* a broken file */ }
+    }
   }
-  lines.push(MOTION[brief.motion.level]);
-  const summary = lines[0];
-  return { drawnAt: Date.now(), ids, summary, lines };
+  return rows.sort((a, b) => b.at - a.at).slice(0, 8);
 }
 
-export const writeDirection = (slug: string, d: Direction) => writeAtomic(path.join(specDir(slug), 'direction.json'), JSON.stringify(d, null, 2));
+/** A colour by the name people would give it, to say which accents were used lately. */
+export function hueName(hex: string): string {
+  const [L, a, b] = hexLab(hex) ?? [0, 0, 0];
+  if (Math.hypot(a, b) < 12 || L < 12) return 'neutral';
+  const h = ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360;
+  if (h < 22 || h >= 350) return 'pink';
+  if (h < 48) return 'red';
+  if (h < 72) return 'orange';
+  if (h < 105) return 'yellow';
+  if (h < 160) return 'green';
+  if (h < 225) return 'teal';
+  if (h < 290) return 'blue';
+  return 'violet';
+}
+
+const familyIdOf = (d: Direction) => d.family ?? HOUSE_STYLE;
+
+/**
+ * The family for this site. Those close to the best fit make the shortlist, and whichever of them was used longest ago
+ * wins; a family that doesn't suit is never picked for the sake of change. Without scores, the one used longest ago.
+ */
+export function chooseFamily(scores: Record<string, number>, past: Direction[], avoid?: string): Family {
+  const open = FAMILIES.filter((f) => f.id !== avoid);
+  const rated = open.map((f) => ({ f, score: scores[f.id] ?? 0 }));
+  const best = Math.max(...rated.map((x) => x.score));
+  const shortlist = rated.filter((x) => x.score >= best - 2 && (best < 6 || x.score >= 6));
+  const age = (id: string) => { const i = past.findIndex((d) => familyIdOf(d) === id); return i === -1 ? Number.MAX_SAFE_INTEGER : i; };
+  const longest = Math.max(...shortlist.map((x) => age(x.f.id)));
+  const oldest = shortlist.filter((x) => age(x.f.id) === longest);
+  const top = Math.max(...oldest.map((x) => x.score));
+  const ties = oldest.filter((x) => x.score === top);
+  return ties[randomInt(ties.length)].f;
+}
+
+/** Draws one option clear of what this family's last sites drew. */
+function draw(options: readonly string[], recent: Set<string>): string {
+  const free = options.filter((o) => !recent.has(o));
+  const pool = free.length ? free : options;
+  return pool[randomInt(pool.length)];
+}
+
+export function drawDirection(slug: string, brief: SiteBrief, family: Family, scores: Record<string, number>, avoid?: Direction | null, found?: { fingerprint: Fingerprint; tries: number; distance: number }): Direction {
+  const past = history(slug);
+  const kin = past.filter((d) => familyIdOf(d) === family.id).slice(0, 3);
+  if (avoid && familyIdOf(avoid) === family.id) kin.unshift(avoid);
+  const pick = (axis: string, options: readonly string[]) => draw(options, new Set(kin.map((d) => d.ids[axis])));
+
+  const fonts = new Set(supportedFonts(ROOT));
+  const pairs = family.fonts.filter(([h, b]) => fonts.has(h) && fonts.has(b)).map(([h, b]) => `${h} + ${b}`);
+  // type pairs are kept clear of every family: two families can share a pairing
+  const usedPairs = new Set(past.slice(0, 8).map((d) => d.ids.font));
+  const freePairs = pairs.filter((p) => !usedPairs.has(p));
+  const font = draw(freePairs.length ? freePairs : pairs, new Set(kin.map((d) => d.ids.font)));
+
+  const ids: Record<string, string> = {
+    font,
+    colour: pick('colour', family.colours),
+    hero: pick('hero', family.heroes),
+    inner: pick('inner', family.innerOpenings),
+    closing: pick('closing', family.closings),
+    header: pick('header', family.headers),
+    footer: pick('footer', family.footers),
+    rhythm: pick('rhythm', family.rhythms),
+  };
+  const [heading, body] = font.split(' + ');
+  const others = pairs.filter((p) => p !== font);
+  const lines = [
+    `Design family: ${family.name}. ${family.idea}`,
+    ...(found ? [`Its structure in short, enforced on the code: ${fingerprintText(found.fingerprint)}`] : []),
+    ...family.structure.map((s) => `Structure: ${s}`),
+    `Headings and small text: ${family.headings}`,
+    `Repeated things: ${family.lists}`,
+    `Pictures: ${family.pictures}`,
+    `Tones this family may use: ${family.tones.join(', ')}. ${family.toneRule}`,
+    `Buttons and links: ${family.buttonRule}`,
+    `Inside this family: type scale ${family.scales.join(' or ')}; corner radius ${family.radius[0]} to ${family.radius[1]} px; buttons ${family.buttons.join(' or ')}; motion moves ${family.moves.join(', ')}`,
+    `The home page opens like this: ${ids.hero}`,
+    `Inner pages open like this: ${ids.inner}`,
+    `A page ends like this: ${ids.closing}`,
+    `Header: ${ids.header}`,
+    `Footer: ${ids.footer}`,
+    `Rhythm: ${ids.rhythm}`,
+    `Colour: ${ids.colour}`,
+    `Type: headings ${heading}, text ${body}.${others.length ? ` If that doesn't suit this organisation, these pairings also belong to this family: ${others.join('; ')}.` : ''}`,
+    `An example composition in this family, for its precision: ${family.example}`,
+    MOTION[brief.motion.level],
+  ];
+  const invented = found ? { invented: family, fingerprint: found.fingerprint, inventedIn: { tries: found.tries, distance: found.distance } } : { fingerprint: fingerprintOf({ family: family.id } as Direction) };
+  return { drawnAt: Date.now(), family: family.id, scores, ids, summary: `${family.name}: ${family.idea}`, lines, ...invented };
+}
+
+export const writeDirection = (slug: string, d: Direction) => writeAtomic(directionFile(specDir(slug)), JSON.stringify(d, null, 2));
+
+export function readFullDirection(slug: string): Direction | null {
+  try { return JSON.parse(readFileSync(directionFile(specDir(slug)), 'utf8')) as Direction; } catch { return null; }
+}
 
 /** The direction as a prompt reads it. */
 export function directionText(d: Direction, brief: SiteBrief): string {
   const person = brief.design.fromPerson ? `\nThe person described the look themselves: "${brief.design.direction}". Their words come first; this direction fills only what they left open.` : '';
   return `<design_direction>\n${d.lines.map((l) => `- ${l}`).join('\n')}${person}\n</design_direction>`;
+}
+
+/** What the content planner needs of a family: what a page leads with, how pictures are used, which moves exist. */
+export function familyForContent(f: Family): string {
+  return `<design_family>\n${f.name}. ${f.idea}\nWhat its pages lead with: ${f.pageShape}\nPictures: ${f.pictures}\nThe motion moves it allows: ${f.moves.join(', ')}\n</design_family>`;
+}
+
+/** The family's rules, as the checker reads them. A family with a broken pattern just loses that one rule. */
+export function designRules(f: Family | null | undefined): DesignRule[] {
+  if (!f) return [];
+  const out: DesignRule[] = [];
+  const add = (r: { regex: string; why: string; files?: string }, must: boolean) => {
+    try {
+      out.push({ re: new RegExp(r.regex), why: r.why, must, ...(r.files ? { files: new RegExp(r.files) } : must ? { files: /^src\/sections\// } : {}) });
+    } catch { /* never reached: bun studio/builder/src/site/families.ts --check */ }
+  };
+  for (const r of f.never) add(r, false);
+  for (const r of f.must ?? []) add(r, true);
+  return out;
+}
+
+/** Warm off-whites: where this studio's sites kept ending up. */
+export function isCream(hex: string): boolean {
+  const [L, a, b] = hexLab(hex) ?? [0, 0, 0];
+  return L > 86 && b >= 3 && b < 22 && Math.abs(a) < 8;
 }

@@ -1,5 +1,5 @@
 /** What the website runners share: their arguments, where a site's files live, reading its plan and look. */
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { siteAssetSchema, siteBriefSchema, siteLookSchema, sitePlanSchema, type SiteAsset, type SiteBrief, type SiteLook, type SitePlan } from 'studio-shared';
@@ -23,6 +23,17 @@ export function need(name: string): string {
 export const specDir = (slug: string) => path.join(ROOT, 'site-specs', slug);
 export const siteDir = (slug: string) => path.join(ROOT, 'gen-sites', slug);
 export const KIT_DIR = path.join(ROOT, 'studio', 'sitekit');
+
+/**
+ * Every Studio's site-specs on this machine: this checkout's, the main one's and each replica's. What a site keeps
+ * clear of has to count them all, or two Studios go on drawing the same design without knowing it.
+ */
+export function allSpecRoots(): string[] {
+  const main = ROOT.split(`${path.sep}.claude${path.sep}worktrees${path.sep}`)[0];
+  const replicas = path.join(main, '.claude', 'worktrees');
+  const others = existsSync(replicas) ? readdirSync(replicas, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => path.join(replicas, d.name, 'site-specs')) : [];
+  return [...new Set([path.join(ROOT, 'site-specs'), path.join(main, 'site-specs'), ...others])].filter((d) => existsSync(d));
+}
 
 export function writeAtomic(file: string, text: string) {
   mkdirSync(path.dirname(file), { recursive: true });

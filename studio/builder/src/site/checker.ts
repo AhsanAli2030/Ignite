@@ -12,7 +12,9 @@ import { KIT_DIR } from './common.ts';
 
 declare const Bun: { Transpiler: new (o: { loader: 'ts' | 'tsx' }) => { transformSync(code: string): string } };
 
-export type CheckCtx = { kitNames: Set<string>; lucideNames: Set<string>; assetKeys: Set<string> };
+/** A rule of this site's design family: code it may not contain, or (`must`) has to contain. */
+export type DesignRule = { re: RegExp; why: string; files?: RegExp; must?: boolean };
+export type CheckCtx = { kitNames: Set<string>; lucideNames: Set<string>; assetKeys: Set<string>; design?: DesignRule[] };
 export type CheckResult = { ok: boolean; reasons: string[]; fixed: string[]; code: string };
 
 const MAX_BYTES = 80_000;
@@ -134,6 +136,7 @@ export function checkFile(rel: string, source: string, ctx: CheckCtx): CheckResu
   if (pal) reasons.push(`"${pal[0]}" is a stock colour: use the site's tokens (bg-canvas, bg-surface, text-ink, text-muted, border-rule, bg-accent, text-accent-ink)`);
   const raw = RAW_COLOUR_CLASS.exec(live);
   if (raw) reasons.push(`"${raw[0]}" hard-codes a colour: use the site's tokens, so the look can change`);
+  for (const r of ctx.design ?? []) if ((!r.files || r.files.test(rel)) && r.re.test(live) !== !!r.must) reasons.push(r.why);
 
   for (const m of live.matchAll(/asset:([a-z][a-z0-9-]*)/g)) if (!ctx.assetKeys.has(m[1])) reasons.push(`There is no upload "${m[1]}". The uploads are: ${[...ctx.assetKeys].join(', ') || 'none'}`);
   if (/\.html?['"]/.test(live) && /href=/.test(live)) reasons.push('Links go to the site\'s routes, not .html files');
@@ -190,14 +193,32 @@ function selfTest() {
     ['unsplash url', sec, 'export const a = "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=800";\n', 'fixed', 'unsplash:'],
     ['comment mentions', sec, '// never fetch( or process.env here\nexport const a = 1;\n', 'ok'],
   ];
+  const designed: CheckCtx = { ...ctx, design: [
+    { re: /\bborder-(?:t|b|rule)\b/, why: 'This family has no hairlines.' },
+    { re: /text-display/, why: 'This family\'s footer is tidy.', files: /chrome\/footer/ },
+    { re: /text-center/, why: 'This family is centred.', files: /^src\/sections\//, must: true },
+  ] };
+  const ruled = 'export const A = () => <div className="text-center border-t border-rule" />;\n';
+  const designCases: [string, string, string, boolean, string?][] = [
+    ['a refused device', sec, ruled, false, 'no hairlines'],
+    ['a rule for one file only', 'src/site/chrome/header.tsx', 'export const Header = () => <div className="text-display" />;\n', true],
+    ['the same rule on its file', 'src/site/chrome/footer.tsx', 'export const Footer = () => <div className="text-display" />;\n', false, 'tidy'],
+    ['something a section must have', sec, 'export const A = () => <div />;\n', false, 'centred'],
+    ['a section that has it', sec, 'export const A = () => <div className="text-center" />;\n', true],
+  ];
   let failed = 0;
+  for (const [name, rel, code, want, needle] of designCases) {
+    const r = checkFile(rel, code, designed);
+    if (r.ok !== want || (needle && !r.reasons.join(' ').includes(needle))) { failed++; console.log(`FAIL ${name}: ok=${r.ok} ${r.reasons.join(' | ')}`); }
+  }
   for (const [name, rel, code, want, needle] of cases) {
     const r = checkFile(rel, code, ctx);
     const text = [...r.reasons, ...r.fixed].join(' | ');
     const pass = (want === 'bad' ? !r.ok : r.ok) && (want !== 'fixed' || r.fixed.length > 0) && (!needle || text.includes(needle));
     if (!pass) { failed++; console.log(`FAIL ${name}: ok=${r.ok} ${text}`); }
   }
-  console.log(failed ? `${failed} of ${cases.length} failed` : `all ${cases.length} passed`);
+  const total = cases.length + designCases.length;
+  console.log(failed ? `${failed} of ${total} failed` : `all ${total} passed`);
   process.exit(failed ? 1 : 0);
 }
 

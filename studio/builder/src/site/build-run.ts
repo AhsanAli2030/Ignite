@@ -22,6 +22,7 @@ import { authProblem } from '../auth.ts';
 import { emit, log } from '../events.ts';
 import { KIT_DIR, arg, need, pageFile, prompt, readAssets, readDirection, readLook, readPlan, siteDir, specDir, writeAtomic } from './common.ts';
 import { loadCheckContext } from './checker.ts';
+import { designRules, familyOf, readFullDirection } from './seed.ts';
 import { SiteFiles } from './files.ts';
 import { STUB_MARK, componentName, footerStubSource, headerStubSource, sectionFile, sectionStubSource } from './generate.ts';
 import { Inspector, sendForm, type Issue, type Mode } from './inspector.ts';
@@ -72,13 +73,13 @@ function systemPrompt(ctx: Ctx, config: string): string {
   ].filter(Boolean).join('\n\n');
 }
 
-function sectionPart(p: PlanPage, s: PlanSection, i: number): Part {
+function sectionPart(p: PlanPage, s: PlanSection, i: number, header = ''): Part {
   const key = p.path === '/' && i === 0;
   const near = (x: PlanSection | undefined) => (x ? `${x.kind} on ${x.tone}: ${x.heading.slice(0, 60)}` : 'none');
   const name = componentName(s.id);
   const ask = [
     `Write the section "${s.id}" of the page ${p.title} (${p.path}). The file exports \`${name}\`.`,
-    i === 0 ? 'It is first on the page: its heading is the page\'s one <h1>.' : 'It is not first on the page: its heading is an <h2>.',
+    i === 0 ? `It is first on the page: its heading is the page's one <h1>.${header ? ` The header above it: ${header}` : ''}` : 'It is not first on the page: its heading is an <h2>.',
     `The section before it: ${near(p.sections[i - 1])}. After it: ${near(p.sections[i + 1])}.`,
     `<section>\n${JSON.stringify(s, null, 1)}\n</section>`,
   ].join('\n\n');
@@ -363,14 +364,15 @@ async function main() {
   scaffold(slug, webPort, { plan, look, brief, assets });
   writeAtomic(path.join(specDir(slug), 'brief.json'), JSON.stringify(brief, null, 2));
 
-  const check = await loadCheckContext(assets.map((a) => a.key));
+  // what the site's design family refuses is refused here too: writers and fixers alike are told what to do instead
+  const check = { ...(await loadCheckContext(assets.map((a) => a.key))), design: designRules(familyOf(readFullDirection(slug))) };
   const siteRoot = siteDir(slug);
   const types = new LiveTypes(siteRoot);
   const inspector = new Inspector(`http://localhost:${webPort}`);
   const ctx: Ctx = { slug, plan, look, dir, rounds: Number(arg('rounds') ?? 3), inspector, files: new SiteFiles(slug, check, undefined, types) };
 
   // the home hero first (it primes the cache), then the header and footer, then everything else in page order
-  const sections = plan.pages.flatMap((p) => p.sections.map((s, i) => sectionPart(p, s, i)));
+  const sections = plan.pages.flatMap((p) => p.sections.map((s, i) => sectionPart(p, s, i, plan.chrome.header)));
   const parts = [...sections.slice(0, 1), ...chromeParts(ctx), ...sections.slice(1)];
   const pieces = ctx.files.list().filter((f) => f.startsWith('src/components/')).map((f) => ctx.files.read(f));
   const design = hash([look.language, pieces]);

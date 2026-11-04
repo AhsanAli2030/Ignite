@@ -81,8 +81,12 @@ A project of kind `SITE` runs its own pipeline and shares no runner with an app.
 site is copied from is `studio/sitekit` (its reference for the writers is `KIT.md`).
 
 - **`site/interviewer.ts`:** the app interviewer's mechanics over the site Brief. It never invents facts (§16 of the design).
+- **`site/invent.ts`, `site/axes.ts`, `site/families.ts`, `site/seed.ts`:** each site gets a design family invented for it,
+  which decides how it is built. It declares a structural fingerprint, code refuses one too close to any earlier site on the
+  machine, and the rules on written code come from that fingerprint. The ten fixed families are examples and the fallback.
+  `bun studio/builder/src/site/axes.ts --check` and `families.ts --check` test them.
 - **`site/plan-run.ts` (a SPEC job), where the design thinking happens:** a content agent (Sonnet 5.5) writes every page
-  and its words with `set_shell` and `put_page`. An art director (Opus 5.5), which is shown the logo and photos, writes the
+  and its words with `set_shell` and `put_page`, looking at each stock photo first with `view_photos`. An art director (Opus 5.5), which is shown the logo and photos, writes the
   look and design language (`set_look`), 2–4 signature pieces (`put_piece`, real code saved to `site-specs/<slug>/pieces`,
   checked against the kit) and the header and footer directions (`set_chrome`). A composer per page (Opus 5.5) writes each
   section's `composition` and `tone` (`set_composition`), starting as soon as that page's words and the language exist. All
@@ -92,7 +96,7 @@ site is copied from is `studio/sitekit` (its reference for the writers is `KIT.m
   its installed packages (no install per site), writes `src/site/*` from the plan (`generate.ts`), every page's route and a
   skeleton for every section, all in about a second, and prints `site.scaffolded`, so the worker starts the site at once. Then
   every section, the header and the footer get a writer (Opus 5.5, up to 8 at once, one cached prompt; effort constants at
-  the top of the file) with one tool, `put_section`, which answers in the same call: `checker.ts` (milliseconds; `autofix`
+  the top of the file) with one tool, `put_section`, which answers in the same call: `checker.ts` (milliseconds; it also refuses what the site's family refuses; `autofix`
   repairs what has one right answer), `live-types.ts` (a warm TypeScript LanguageService, about 150 ms a file, before the file
   lands), then `inspector.ts` on the running site. When they finish, `tsc`, `next build`, all page visits and all forms run at
   the same time, and what fails gets a Sonnet fixer and is checked again alone. `.studio/sections.json` keeps finished parts on

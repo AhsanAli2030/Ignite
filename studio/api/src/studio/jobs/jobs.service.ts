@@ -14,7 +14,14 @@ import { UsageService } from '../usage.service';
 import { resumeInfo, simplifiedOf } from './stop-reason';
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
-const PORTS = { from: 5100, to: 5998 };
+/**
+ * The ports previews are given. Each Studio has its own run, moved by as much as its API's port is: a replica on
+ * :23201 hands out 25100 and up, so two Studios on one machine never promise a site the same port.
+ */
+const previewPorts = () => {
+  const shift = Math.max(0, (Number(process.env.PORT) || 3201) - 3201);
+  return { from: 5100 + shift, to: 5998 + shift };
+};
 
 /**
  * Builds as data: the job rows, their append-only event log (seq per job, stored, then broadcast
@@ -129,12 +136,13 @@ export class JobsService {
     const own = await this.prisma.buildJob.findFirst({ where: { projectId }, orderBy: { number: 'desc' } });
     if (own) return { webPort: own.webPort, apiPort: own.apiPort };
     const taken = new Set((await this.prisma.buildJob.findMany({ select: { webPort: true, apiPort: true } })).flatMap((j) => [j.webPort, j.apiPort]));
-    for (let web = PORTS.from; web < PORTS.to; web += 2) {
+    const pool = previewPorts();
+    for (let web = pool.from; web < pool.to; web += 2) {
       if (taken.has(web) || taken.has(web + 1)) continue;
       if ((await listening(web)) || (await listening(web + 1))) continue;
       return { webPort: web, apiPort: web + 1 };
     }
-    throw new BadRequestException('No free ports left for a preview (5100–5998)');
+    throw new BadRequestException(`No free ports left for a preview (${pool.from}–${pool.to})`);
   }
 
   private async queue(projectId: string, briefVersion: number, kind: JobKind = 'BUILD', prompt?: string | null, ref?: string | null, pagePath?: string | null) {

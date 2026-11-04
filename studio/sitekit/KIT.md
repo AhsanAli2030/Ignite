@@ -23,7 +23,7 @@ Colours, type and radii come from the site's tokens. Use these utilities, never 
 | `bg-canvas` `bg-surface` | the page; a raised or alternate area |
 | `text-ink` `text-muted` | main text; secondary text |
 | `bg-accent text-accent-ink` | the one strong colour, and text on it. `text-accent` only for large figures and marks: only `accent-ink` on `accent` is sure to read |
-| `border-rule` | hairlines (`border` alone already uses it) |
+| `border-rule` | thin lines (`border` alone already uses it) |
 | `font-heading` `font-body` | the two faces. `h1`–`h6` already use the heading face |
 | `text-display` `text-title` `text-lede` | hero size, section heading size, opening sentence. All fluid; they set their own line height |
 | `rounded-site` `rounded-button` | the site's corner, the buttons' corner |
@@ -78,7 +78,7 @@ Every animation honours reduced motion and shows its content with no JavaScript.
 - `ActiveLink({ href, className, activeClassName, children })`: a nav link that knows its page is open.
 
 ```tsx
-<ScrollHeader hideOnScroll scrolledClassName="border-b border-rule bg-canvas/90 backdrop-blur-md">
+<ScrollHeader hideOnScroll scrolledClassName="bg-canvas/90 backdrop-blur-md">
   <Container width="wide" className="flex h-[4.5rem] items-center justify-between gap-6">
     <Link href="/" aria-label={`${site.name}, home`}><Logo height={32} /></Link>
     <nav aria-label="Main" className="hidden items-center gap-8 md:flex">
@@ -105,30 +105,29 @@ Lay out only what's around it. The ids are the keys of `src/site/forms.ts`. Ther
 
 ## Examples
 
-An asymmetric hero: type first and huge, the picture off to one side.
+These show how the pieces are used, not how a site should look: a site's layout comes from its design family and its composition.
+
+Words over a picture that fills the band, a heading in the middle.
 
 ```tsx
-import { Container, ImageReveal, LinkButton, Reveal, Section, SplitText } from '@/kit';
+import { Container, LinkButton, Photo, Reveal, Section, SplitText } from '@/kit';
 
 export function Hero() {
   return (
-    <Section pad="none" className="pt-[clamp(2rem,5vw,4.5rem)] pb-[clamp(4rem,8vw,7rem)]">
-      <Container width="wide">
-        <SplitText as="h1" by="line" text={'Houses that age\nlike good stone.'} className="text-display font-semibold" />
-        <div className="mt-12 grid gap-10 md:grid-cols-12 md:items-end">
-          <Reveal delay={0.4} className="md:col-span-4 md:pb-10">
-            <p className="text-lede text-muted">We design homes in limestone and oak, and stay on site until the last door hangs true.</p>
-            <LinkButton href="/work" size="lg" arrow className="mt-8">See the work</LinkButton>
-          </Reveal>
-          <ImageReveal priority src="unsplash:1442512595331-e89e73853f31" alt="A kettle poured over a glass brewer" aspect="16/9" sizes="(min-width: 768px) 66vw, 100vw" className="rounded-site md:col-span-8" />
-        </div>
+    <Section tone="ink" pad="none" className="relative flex min-h-[80svh] items-center overflow-hidden">
+      <Photo fill priority src="unsplash:1442512595331-e89e73853f31" alt="A kettle poured over a glass brewer" sizes="100vw" className="absolute inset-0 -z-10" imgClassName="opacity-50" />
+      <Container className="py-24 text-center">
+        <SplitText as="h1" by="line" text={'Slow coffee,\npoured to order.'} className="mx-auto max-w-[16ch] text-display font-semibold" />
+        <Reveal delay={0.4}>
+          <LinkButton href="/menu" size="lg" className="mt-8">See the menu</LinkButton>
+        </Reveal>
       </Container>
     </Section>
   );
 }
 ```
 
-A band of figures: big numerals, hairlines and no boxes.
+Cards that arrive one after another, and a figure counted up inside each.
 
 ```tsx
 import { Container, CountUp, Section, Stagger, StaggerItem } from '@/kit';
@@ -137,13 +136,13 @@ const FIGURES = [{ value: '38', label: 'farms we buy from' }, { value: '2,400', 
 
 export function Figures() {
   return (
-    <Section tone="ink" pad="lg">
-      <Container width="wide">
-        <Stagger as="ul" className="grid gap-10 md:grid-cols-3">
+    <Section tone="surface" pad="md">
+      <Container>
+        <Stagger as="ul" className="grid gap-4 md:grid-cols-3">
           {FIGURES.map((f) => (
-            <StaggerItem as="li" key={f.label} className="border-t border-rule pt-6">
-              <p className="text-display font-semibold"><CountUp value={f.value} /></p>
-              <p className="mt-3 text-lede text-muted">{f.label}</p>
+            <StaggerItem as="li" key={f.label} className="rounded-site bg-canvas p-8">
+              <p className="text-title font-semibold"><CountUp value={f.value} /></p>
+              <p className="mt-2 text-muted">{f.label}</p>
             </StaggerItem>
           ))}
         </Stagger>
@@ -163,8 +162,8 @@ const PHOTOS = [{ src: 'unsplash:1501339847302-ac426a4a7cbb', alt: 'The bar unde
 export function Gallery() {
   return (
     <Section pad="lg">
-      <Container width="wide">
-        <Reveal as="h2" className="mb-10 max-w-[18ch] text-title font-semibold">The bar is at the front of the roastery</Reveal>
+      <Container>
+        <Reveal as="h2" className="mb-10 text-title font-semibold">The bar is at the front of the roastery</Reveal>
       </Container>
       <Carousel bleed label="Photos of the bar">
         {PHOTOS.map((p) => (
@@ -193,8 +192,8 @@ const STEPS = [
 export function Story() {
   return (
     <Section id="roast" tone="surface" pad="lg">
-      <Container width="wide">
-        <Reveal as="h2" className="max-w-[16ch] text-title font-semibold">How a sack becomes a bag</Reveal>
+      <Container>
+        <Reveal as="h2" className="text-title font-semibold">How a sack becomes a bag</Reveal>
         <StickySteps steps={STEPS} className="mt-12 md:mt-0" />
       </Container>
     </Section>
@@ -207,6 +206,6 @@ export function Story() {
 - Never `<img>`, `dangerouslySetInnerHTML`, `process.env` or raw `fetch`. Pictures through `Photo`, forms through `SiteForm`.
 - Motion must never hide content for good or shift the layout. Using `motion` yourself: animate only `opacity` and `transform`, start from values that keep the element's space, and never leave it at `opacity: 0`.
 - Nothing wider than the screen at 390 px: no fixed widths over about 340 px, `whitespace-nowrap` only inside `Marquee`, grid columns collapse with `md:` prefixes.
-- No raw colours, and one accent. Contrast comes from `Section` tones, not from new colours.
-- One memorable moment on a page. Reveal a heading or a block, not every line, and don't put the same entrance on every section. Vary the layout between sections: not three identical cards, not everything centred.
+- No raw colours. Contrast comes from `Section` tones, not from new colours.
+- One memorable moment on a page. Reveal a heading or a block, not every line, and don't put the same entrance on every section. Vary the layout between sections, within what the site's design family allows.
 - Links to pages in the site go through `next/link`, `LinkButton` or `ActiveLink`. In-page links are `#id` of a `Section`.
