@@ -22,6 +22,7 @@ import { ViewChildrenSchema, type BlockSpec, type InputField, type PageSpec } fr
 import { textFor } from '../text';
 import type { ChromeSpec, ClassIf, FieldOverride, FormAction, Initial, OnDone, ParamFragment, RunAction, ViewChild, ViewCond, ViewNode, ViewSource, ViewTo, WizardStep } from './types';
 import { twJoin } from './tw';
+import { CHROME_BLOCKS, handRolledRail, offsetMain, presetLayout } from './chrome-lint';
 import { WIDGETS, type Prop as WidgetProp, type WidgetEl, type WidgetSpec } from './widgets';
 
 type Json = any;
@@ -263,19 +264,19 @@ class Compiler {
    * `navLinks` (so they are written once), and links hidden on phones need a way in there. Mutates the styled tree.
    */
   headerGroup(tree: unknown, where: string): void {
-    const navs: { node: Json; at: string }[] = [];
+    const navs: { node: Json; at: string; inSide: boolean }[] = [];
     const mobiles: Json[] = [];
     let drawer = false;
-    const walk = (n: unknown, at: string, inMobile: boolean): void => {
-      if (Array.isArray(n)) return n.forEach((x, i) => walk(x, `${at}/${i}`, inMobile));
+    const walk = (n: unknown, at: string, inMobile: boolean, inSide: boolean): void => {
+      if (Array.isArray(n)) return n.forEach((x, i) => walk(x, `${at}/${i}`, inMobile, inSide));
       if (!n || typeof n !== 'object') return;
       const o = n as Json;
-      if (o.el === 'navLinks' && !inMobile) navs.push({ node: o, at });
+      if (o.el === 'navLinks' && !inMobile) navs.push({ node: o, at, inSide });
       if (o.el === 'mobileNav') mobiles.push(o);
       if (o.el === 'siteHeader' || (o.el === 'menu' && o.kind === 'drawer')) drawer = true;
-      for (const [k, v] of Object.entries(o)) if (v && typeof v === 'object') walk(v, `${at}/${k}`, inMobile || o.el === 'mobileNav');
+      for (const [k, v] of Object.entries(o)) if (v && typeof v === 'object') walk(v, `${at}/${k}`, inMobile || o.el === 'mobileNav', inSide || o.el === 'sideBar');
     };
-    walk(tree, where, false);
+    walk(tree, where, false, false);
     const eff = navs.map((x) => ({ ...x, e: this.withPreset(x.node) }));
     const seen = new Set<string>();
     const links = eff
@@ -295,9 +296,15 @@ class Compiler {
     }
     const labels = new Map<string, string>();
     for (const x of eff) {
-      const phone = x.e.phone ?? (x.e.variant === 'list' ? 'show' : 'hide');
+      // a sideBar is hidden on phones, and its links with it
+      const phone = x.inSide ? 'hide' : (x.e.phone ?? (x.e.variant === 'list' ? 'show' : 'hide'));
       if (phone === 'hide' && !mobiles.length && !drawer) {
-        this.d.error(x.at, 'on phones these links are hidden (phone: "hide", the default for a row): put a `mobileNav` in this header (it takes these links), or set phone: "scroll" | "show"');
+        this.d.error(
+          x.at,
+          x.inSide
+            ? 'a sideBar is hidden on phones: put a `mobileNav` in this header (it takes the sideBar\'s links), in a bar shown below md'
+            : 'on phones these links are hidden (phone: "hide", the default for a row): put a `mobileNav` in this header (it takes these links), or set phone: "scroll" | "show"',
+        );
       }
       const label = typeof x.e.label === 'string' ? x.e.label : x.e.menu ? '#section' : '#main';
       if (labels.has(label)) this.d.warn(x.at, `two navLinks here have the same name (also ${labels.get(label)!.split('#')[1]}): give each its own \`label\``);
@@ -323,6 +330,19 @@ class Compiler {
    */
   chromeChecks(): void {
     const fe = this.model.frontend;
+    // presets apply to every area's chrome, and each area arranges its own: layout belongs on the use
+    const presets = (fe.design?.elements ?? {}) as Record<string, Json>;
+    for (const b of CHROME_BLOCKS) {
+      const p = presets[b];
+      if (!p) continue;
+      const layout = [...presetLayout(p.class), ...presetLayout(p.parts?.root)];
+      if (layout.length) {
+        this.d.warn(
+          `${this.W}#/frontend/design/elements/${b}`,
+          `chrome blocks are arranged per area, so their presets carry type and colour only: move ${layout.slice(0, 4).map((c) => `\`${c}\``).join(', ')} onto the ${b} where it is used`,
+        );
+      }
+    }
     const views = (fe.views ?? {}) as Record<string, Json>;
     const collect = (n: unknown, out: Json[], seen: Set<string>): Json[] => {
       if (Array.isArray(n)) n.forEach((x) => collect(x, out, seen));
@@ -397,6 +417,9 @@ class Compiler {
       if (chrome && n.el === 'menu' && JSON.stringify(n).includes('"signOut"')) hit('accountMenu', at);
       else if (chrome && n.el === 'menu' && n.kind === 'drawer') hit('mobileNav', at);
       if (chrome && kids.filter((k) => k.el === 'a' && k.to !== undefined).length >= 3) hit('navLinks', at);
+      if (chrome && n.el !== 'sideBar' && handRolledRail(n.class)) hit('sideBar', at);
+      // a sideBar's own markup is the kit's to lay out
+      if (n.el === 'sideBar') return;
       for (const [k, v] of Object.entries(n)) if (v && typeof v === 'object') walk(v, `${at}/${k}`, chrome);
     };
     for (const p of fe.pages) {
@@ -409,7 +432,11 @@ class Compiler {
       const top = els(p.view.length === 1 && first?.el && !['form', 'wizard', 'each'].includes(first.el) ? first : { children: p.view });
       if (top.length >= 2 && top.some((k) => k.el === 'h1') && top.slice(0, 3).every((k) => ['p', 'h1', 'header', 'div'].includes(k.el)) && JSON.stringify(top.slice(0, 2)).includes('uppercase')) hit('pageHeader', `${at}/0`);
     }
-    for (const [id, s] of Object.entries(fe.surfaces)) if (s.chrome) walk(s.chrome, `${this.W}#/frontend/surfaces/${id}/chrome`, true);
+    for (const [id, s] of Object.entries(fe.surfaces)) {
+      if (!s.chrome) continue;
+      walk(s.chrome, `${this.W}#/frontend/surfaces/${id}/chrome`, true);
+      if (offsetMain(s.chrome.main)) hit('sideBarMain', `${this.W}#/frontend/surfaces/${id}/chrome/main`);
+    }
     walk(fe.views ?? {}, `${this.W}#/frontend/views`, false);
     const advice: Record<string, string> = {
       accordion: 'a `details`/`summary` FAQ is the `accordion` element (items: [{ title, children }])',
@@ -418,6 +445,8 @@ class Compiler {
       accountMenu: 'a hand-built account menu is the `accountMenu` element (navbar.account\'s links by role, sign out and the theme, behind a trigger you choose: a face, a name, words, an icon or a button; a dropdown or a sheet)',
       mobileNav: 'a hand-built phone drawer is the `mobileNav` element (the header\'s links, the account and the theme, in a sheet that closes on navigation)',
       navLinks: 'a row of hand-built links is the `navLinks` element (the current page marked, hidden or scrolling on phones, a menus key with its badges)',
+      sideBar: 'a hand-built side rail (fixed or sticky at full height, or a width that changes on hover) is the `sideBar` block: it keeps the page beside it, hides its labels while collapsed instead of cutting them off, and opens opaque and on top — on hover and on keyboard focus',
+      sideBarMain: 'the page needs no offset for a side rail: the `sideBar` block keeps the page beside it, in the page\'s flow',
       layout: 'a page wrapped in its own container takes `layout: "wide" | "narrow"` (design.page) and `class`',
       pageHeader: 'an eyebrow, title and lead at the top of a page is the `pageHeader` element (its title is the page\'s)',
     };
@@ -480,10 +509,10 @@ class Compiler {
     if (box) body = wrap('div', [`className=${q(box)}`], body);
     for (const k of ['usePage', 'PageLoading', 'PageProblem']) f.kit.add(k);
     const name = `${pascal(p.id)}View`;
-    // a public surface's page limited to some roles is gated here (a gated surface gates in its layout)
-    const gate = pageRoles && surface?.access === 'public';
-    if (gate) f.kit.add('Gate');
-    const content = gate ? [`<Gate roles={${arr(pageRoles!)}}>`, ...indent(fragment(body)), '</Gate>'] : fragment(body);
+    // a page for only some of its area's roles (or with roles on a public area) is gated in its route, before it loads
+    // anything: anyone else goes to their own landing page. An area's own gate covers a page open to all its roles.
+    const gated = !!pageRoles?.length && (!access || access.some((r) => !pageRoles.includes(r)));
+    const content = fragment(body);
     const root = [
       `export function ${name}({ params }: { params: Record<string, string> }) {`,
       `  const v = usePage(${q(p.id)}, params);`,
@@ -498,13 +527,14 @@ class Compiler {
     const route = [
       ...(title ? ["import type { Metadata } from 'next';"] : []),
       "import { Suspense } from 'react';",
+      ...(gated ? ["import { Gate } from '@/appkit';"] : []),
       `import { ${name} } from '@/app-gen/views/pages/${p.id}';`,
       '',
       ...(title ? [`export const metadata: Metadata = { title: ${q(title)} };`, ''] : []),
       'export default async function Page({ params }: { params: Promise<Record<string, string>> }) {',
       '  return (',
       '    <Suspense>',
-      `      <${name} params={await params} />`,
+      ...(gated ? [`      <Gate roles={${arr(pageRoles!)}}>`, `        <${name} params={await params} />`, '      </Gate>'] : [`      <${name} params={await params} />`]),
       '    </Suspense>',
       '  );',
       '}',
@@ -523,23 +553,40 @@ class Compiler {
     const f = new ViewFile(this, where);
     const base = (): Scope => ({ vars: new Map(), props: [], wizard: false, chrome: true, roles: access, inline: false, interactive: false, using: [] });
     const name = `${pascal(surfaceId)}Chrome`;
-    const part = (key: 'header' | 'footer') => {
-      if (!ch[key]?.length) return undefined;
-      const body = this.children(f, ch[key]!, base(), `${where}/${key}`);
-      const fn = `${pascal(surfaceId)}${key === 'header' ? 'Header' : 'Footer'}`;
+    const part = (key: 'header' | 'footer' | 'side', nodes: ViewChild[], at: string) => {
+      if (!nodes.length) return undefined;
+      const body = this.children(f, nodes, base(), at);
+      const fn = `${pascal(surfaceId)}${key === 'header' ? 'Header' : key === 'side' ? 'Side' : 'Footer'}`;
       f.components.push([`function ${fn}() {`, `  const v = useChrome(${q(surfaceId)});`, '  return (', ...indent(fragment(body), 2), '  );', '}'].join('\n'));
       return fn;
     };
-    const header = part('header');
-    const footer = part('footer');
+    // a top-level sideBar sits beside the rest of the frame, in its flow: the page and the footer are never under it,
+    // and nothing has to be offset to make room for it
+    const headerNodes = (ch.header ?? []) as ViewChild[];
+    const isSide = (n: ViewChild) => !!n && typeof n === 'object' && (n as { el?: string }).el === 'sideBar';
+    const sideAt = headerNodes.findIndex(isSide);
+    const side = sideAt >= 0 ? part('side', [headerNodes[sideAt]], `${where}/header/${sideAt}`) : undefined;
+    const header = part('header', side ? headerNodes.filter((n) => !isSide(n)) : headerNodes, `${where}/header`);
+    const footer = part('footer', (ch.footer ?? []) as ViewChild[], `${where}/footer`);
     for (const k of ['useChrome', 'useBare', 'SurfaceGuard']) f.kit.add(k);
-    const frame = [
-      `<div${cls(ch.class)}>`,
-      ...(header ? [`  <${header} />`] : []),
-      `  <main${cls(ch.main)}>{children}</main>`,
-      ...(footer ? [`  <${footer} />`] : []),
-      '</div>',
-    ];
+    const frame = side
+      ? [
+          `<div${cls(twJoin(ch.class, 'md:flex md:flex-row'))}>`,
+          `  <${side} />`,
+          '  <div className="flex min-w-0 flex-1 flex-col">',
+          ...(header ? [`    <${header} />`] : []),
+          `    <main${cls(twJoin(ch.main, 'flex-1'))}>{children}</main>`,
+          ...(footer ? [`    <${footer} />`] : []),
+          '  </div>',
+          '</div>',
+        ]
+      : [
+          `<div${cls(ch.class)}>`,
+          ...(header ? [`  <${header} />`] : []),
+          `  <main${cls(ch.main)}>{children}</main>`,
+          ...(footer ? [`  <${footer} />`] : []),
+          '</div>',
+        ];
     const root = [
       `export function ${name}({ children }: { children: React.ReactNode }) {`,
       '  const bare = useBare();',
@@ -742,6 +789,8 @@ class Compiler {
       table: tag === 'thead' || tag === 'tbody' ? 'group' : tag === 'tr' ? 'row' : tag === 'td' || tag === 'th' ? undefined : scope.table,
     };
     const attrs: string[] = [];
+    // markup drawn from a shared fragment says which fragment drew it
+    if (scope.using.length) attrs.push(`data-view=${q(scope.using.at(-1)!)}`);
     if (n.id) attrs.push(`id=${q(n.id)}`);
     if (n.for !== undefined) {
       if (tag !== 'label') this.d.error(`${where}/for`, '`for` belongs on a label');
@@ -887,6 +936,14 @@ class Compiler {
     if (presetParts && typeof presetParts === 'object') {
       const merged: Record<string, string> = {};
       for (const [k, c] of Object.entries(presetParts as Record<string, string>)) merged[k] = this.styleClass(c, `${at}/parts/${k}`);
+      // the use's own classes win over the preset everywhere — on the root too: the kit merges `parts.root` after
+      // `class`, so the preset's root classes the use's class overrides are dropped here (a preset's bg-transparent
+      // must not wipe a use's bg-background)
+      if (merged.root && typeof n.class === 'string' && n.class.trim()) {
+        const kept = new Set(twJoin(merged.root, n.class).split(/\s+/));
+        merged.root = merged.root.split(/\s+/).filter((c) => c && kept.has(c)).join(' ');
+        if (!merged.root) delete merged.root;
+      }
       for (const [k, c] of Object.entries((n.parts as Record<string, string> | undefined) ?? {})) merged[k] = join(merged[k], c) ?? '';
       out.parts = merged;
     }

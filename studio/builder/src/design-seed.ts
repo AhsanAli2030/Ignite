@@ -63,7 +63,7 @@ const ALL: Record<Axis, readonly Option[]> = {
     o('own-header', 'own top header', 'a top header written as your own chrome view (FORMAT §4.1 "Chrome"), with section links in it'),
     o('storefront', 'storefront category bar', 'a storefront-style header with a category bar for public pages, a console for staff'),
     o('section-tabs', 'header + section tabs', 'a top header with a second row of section tabs (your own chrome view)'),
-    o('icon-rail', 'icon rail', 'staff areas as a narrow icon rail down the left (labels on hover) with a page-title strip on top; everyone else a top header'),
+    o('icon-rail', 'icon rail', 'staff areas as a sideBar rail — icons down the left that open into their labels on hover or keyboard focus — with a page-title strip on top; everyone else a top header', { needs: [{ el: 'sideBar', variant: 'rail' }] }),
   ],
   colour: [
     o('mono-accent', 'monochrome + one accent', 'monochrome with one vivid accent'),
@@ -120,7 +120,7 @@ const ALL: Record<Axis, readonly Option[]> = {
     o('overlay', 'menu overlay', 'Minimal + overlay: only the brand and one menu button in the bar on every screen size; the button opens a full-screen overlay with the links set very large and the account control at its foot', {
       needs: [{ el: 'mobileNav', variant: 'full', props: { show: 'always' } }],
     }),
-    o('rail', 'side rail', 'Side rail: on desktop a narrow fixed column on the left — brand at the top, links stacked, account control at the bottom; on phones a slim top bar with a menu button'),
+    o('rail', 'side rail', 'Side rail: on desktop a sideBar down the left beside the page — brand at the top, links stacked, account control at the bottom; on phones a slim top bar with a menu button', { needs: [{ el: 'sideBar' }] }),
     o('utility', 'utility strip', 'Utility strip + main bar: a thin strip above (a line about the business, hours or contact, theme switch, sign-in links) and a taller main bar with brand, links and the account control'),
     o('transparent', 'transparent', 'Over the first section: the bar sits transparent on each page’s opening band in light ink, turning solid once scrolled; pages without an opening band get the solid bar', {
       needs: [{ el: 'headerBar', variant: 'overlay' }],

@@ -93,6 +93,10 @@ export const jobSchema = z.object({
   startedAt: z.string().nullable(),
   endedAt: z.string().nullable(),
   createdAt: z.string(),
+  /** A stopped build: whether it can continue from where it stopped, keeping `ready` of `total` pages (or why not). */
+  resume: z.object({ ok: z.boolean(), ready: z.number(), total: z.number(), why: z.string().optional(), fromManifest: z.boolean().optional() }).nullable().optional(),
+  /** a finished build: the pages and headers it simplified to keep going, until each is redesigned */
+  simplified: z.array(z.object({ id: z.string(), title: z.string(), path: z.string().optional(), kind: z.enum(['page', 'chrome']) })).optional(),
 });
 
 export const specNodeSchema: z.ZodType<SpecNode> = z.lazy(() =>

@@ -1,0 +1,44 @@
+{"kind": "stateMachine", "name": "reservationFlow", "label": "Reservation", "subject": "Reservation", "initial": "HELD", "states": ["HELD", "COMPLETED", "CANCELLED", "REFUNDED"], "final": ["COMPLETED", "REFUNDED"], "transitions": [
+  {"action": "complete", "label": "Complete sale", "from": ["HELD"], "to": "COMPLETED", "roles": "SALES|MANAGER", "effects": [
+    {"transition": {"workflow": "vehicleFlow", "action": "markSold", "target": "$row.vehicle", "when": ["RESERVED"]}}
+  ]},
+  {
+    "action": "cancel",
+    "label": "Cancel reservation",
+    "from": ["HELD"],
+    "to": "CANCELLED",
+    "roles": "MANAGER",
+    "pre": {"requireNote": "Why is the reservation cancelled?"},
+    "effects": [
+      {"transition": {
+        "workflow": "vehicleFlow",
+        "action": "release",
+        "target": "$row.vehicle",
+        "when": ["RESERVED"],
+        "note": "Reservation cancelled"
+      }}
+    ],
+    "ui": {"danger": true}
+  },
+  {
+    "action": "expire",
+    "label": "Expire hold",
+    "from": ["HELD"],
+    "to": "CANCELLED",
+    "roles": "system",
+    "effects": [
+      {"transition": {
+        "workflow": "vehicleFlow",
+        "action": "release",
+        "target": "$row.vehicle",
+        "when": ["RESERVED"],
+        "note": "Hold expired"
+      }},
+      {"notify": {"to": {"roles": ["MANAGER"]}, "title": "A reservation hold for {customerName} expired"}}
+    ],
+    "timeout": {"after": "P7D", "since": "paidAt"}
+  },
+  {"action": "refund", "label": "Refund deposit", "from": ["CANCELLED"], "to": "REFUNDED", "roles": "MANAGER", "pre": {"requireNote": "Refund reason (deposits are normally refundable only within 48 hours of payment)"}, "ui": {
+    "confirm": "Refund this deposit?"
+  }}
+]}

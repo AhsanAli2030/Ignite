@@ -18,7 +18,7 @@ import { REPO } from '../../manifests';
 import type { Diagnostics } from '../diagnostics';
 import { FONTS, type FontDef } from '../fonts';
 import { suggest } from '../diagnostics';
-import { expandRoles, humanize, kebab, parseDuration, type AppModel, type EntityModel, type TransitionModel, type WorkflowModel } from '../model';
+import { expandRoles, humanize, kebab, ownRecordKey, parseDuration, rolesOf, type AppModel, type EntityModel, type TransitionModel, type WorkflowModel } from '../model';
 import type { BlockSpec, FlowSpec, InputField, PageSpec, Step } from '../schema';
 import { checkText, textFor } from '../text';
 import { compileViews, type ViewOutput } from '../views/compile';
@@ -474,6 +474,17 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
     checkPageLink(page, known, d, `${W}#/frontend/auth/landing/${expr}`);
     return { roles: expr === '*' ? [] : (roles(model, expr, d, `${W}#/frontend/auth/landing`) ?? []), page };
   });
+  // a role lands on a page it may open: the page gate turns anyone else away, back to their landing page
+  for (const [expr, page] of Object.entries(fe.auth.landing)) {
+    if (expr === '*') continue;
+    const p = allPages.find((x) => x.id === page);
+    const s = p ? fe.surfaces[p.surface] : undefined;
+    if (!p || !s) continue;
+    const own = rolesOf(model, (p as { roles?: string }).roles);
+    const area = s.access === 'public' ? [] : rolesOf(model, s.access);
+    const shut = rolesOf(model, expr).filter((r) => (own.length && !own.includes(r)) || (area.length && !area.includes(r)));
+    if (shut.length) d.error(`${W}#/frontend/auth/landing/${expr}`, `${shut.join(', ')} land${shut.length === 1 ? 's' : ''} on "${page}", which ${shut.length === 1 ? 'that role' : 'they'} may not open — land ${shut.length === 1 ? 'it' : 'them'} on a page ${shut.length === 1 ? 'it' : 'they'} may open`);
+  }
   const navLinks = (links: { label: string; page: string; query?: Record<string, string> }[] | undefined, where: string) =>
     (links ?? []).map((l, i) => {
       checkPageLink(l.page, known, d, `${where}/${i}`);
@@ -535,6 +546,10 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
       const name = 'principal' in l ? l.principal : l.entity;
       const e = model.entity.get(name);
       if (!e) d.error(`${pw}/load/${alias}`, `unknown entity "${name}"`);
+      // the signed-in user's own record: a role's scope principal, or a record that is one per user
+      else if ('principal' in l && !(model.scopes ?? []).some((s) => s.principal === e.name) && !ownRecordKey(e)) {
+        d.error(`${pw}/load/${alias}`, `${e.name} isn't anyone's own record: no role has it as its scope, and it has no unique "user" relation — load it by a unique field instead, or give ${e.name} a unique relation to User`);
+      }
       if ('entity' in l && e) {
         for (const [field, src] of Object.entries(l.by)) {
           if (field !== 'id' && !(e.field.get(field)?.unique)) d.error(`${pw}/load/${alias}`, `load by "${field}" needs a unique field (or id)`);

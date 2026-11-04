@@ -1,0 +1,27 @@
+{"kind": "stateMachine", "name": "vehicleFlow", "label": "Vehicle", "subject": "Vehicle", "initial": "AVAILABLE", "states": ["AVAILABLE", "RESERVED", "SOLD", "WITHDRAWN"], "final": ["SOLD"], "transitions": [
+  {
+    "action": "reserve",
+    "label": "Reserve with deposit",
+    "from": ["AVAILABLE"],
+    "to": "RESERVED",
+    "roles": "BUYER|MANAGER",
+    "input": {"customerName": {"type": "string", "required": true, "max": 120, "label": "Your name"}, "email": {"type": "string", "required": true, "max": 160, "label": "Email"}, "phone": {"type": "string", "required": true, "max": 40, "label": "Phone"}},
+    "effects": [
+      {
+        "create": "Reservation",
+        "data": {"vehicle": "$row.id", "customerName": "$input.customerName", "email": "$input.email", "phone": "$input.phone", "depositAmount": 100000, "paidAt": "$now", "holdUntil": {"shift": ["$now", "P7D"]}},
+        "as": "res"
+      },
+      {"notify": {
+        "to": {"roles": ["SALES", "MANAGER"]},
+        "title": "{title} reserved by {$input.customerName}",
+        "body": "Deposit paid; held for 7 days."
+      }}
+    ],
+    "ui": {"confirm": "Pay the $1,000 deposit and reserve this car?", "successToast": "Car reserved. Your deposit is paid."}
+  },
+  {"action": "release", "label": "Release hold", "from": ["RESERVED"], "to": "AVAILABLE", "roles": "MANAGER|system", "pre": {"requireNote": "Why is the hold being released?"}},
+  {"action": "markSold", "label": "Mark as sold", "from": ["RESERVED"], "to": "SOLD", "roles": "SALES|MANAGER|system"},
+  {"action": "withdraw", "label": "Withdraw from sale", "from": ["AVAILABLE"], "to": "WITHDRAWN", "roles": "MANAGER", "ui": {"confirm": "Withdraw this car from sale?"}},
+  {"action": "relist", "label": "Relist", "from": ["WITHDRAWN"], "to": "AVAILABLE", "roles": "MANAGER"}
+]}

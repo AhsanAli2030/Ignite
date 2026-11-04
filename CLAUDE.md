@@ -22,7 +22,7 @@
   the markup is in the manifest and compiles to the app's own code (FORMAT.md §4.9). So do
   `specs/{ember,afterglow,foundry,fluff,atlas}`: five more businesses, each with its own look and flows.
   `specs/haven/` (HAVEN, an Airbnb-class stays marketplace, :4300/:4301) builds its screens from the **kit
-  elements** (`docs/app-spec/ELEMENTS.md`): 44 reusable, professional UI elements (calendar, search bar,
+  elements** (`docs/app-spec/ELEMENTS.md`): 45 reusable, professional UI elements (calendar, search bar,
   filters, map, gallery, thread, chart, and the chrome blocks a header and footer are composed from …) that
   restyle with any app's design; `specs/elements/` (:4400/:4401)
   is their living gallery. Output goes to `gen-projects/<app>`.
@@ -31,8 +31,8 @@
   (ELEMENTS.md, "Adding an element"), never as markup copied between apps.
 - **Specs hold the what, the compiler the how.** Every byte of a spec is a token a model writes, so keep specs
   minimal (FORMAT.md §1, §4.7, §4.9):
-  - chrome composed in the app's own markup from the chrome blocks (`headerBar`, `brand`, `navLinks`, `accountMenu`,
-    `mobileNav`, footer blocks), which read `navbar.account`, `menus` and `footer` — `siteHeader` / `siteFooter`
+  - chrome composed in the app's own markup from the chrome blocks (`headerBar`, `sideBar` for side navigation, `brand`,
+    `navLinks`, `accountMenu`, `mobileNav`, footer blocks — never hand-rolled fixed rails or `main` offsets), which read `navbar.account`, `menus` and `footer` — `siteHeader` / `siteFooter`
     are the one-node default that looks the same in every app; a page's heading as `pageHeader`, its
     container as `layout: "wide" | "narrow"`, forms with no children (the kit draws the fields), `card`, `facts`,
     `status`, `emptyState`, `dataTable`;

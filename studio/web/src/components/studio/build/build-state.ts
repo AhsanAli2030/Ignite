@@ -116,6 +116,7 @@ export function foldBuild(events: StoredJobEvent[]): BuildState {
         break;
       }
       case 'build.agent': {
+        if (e.id === 'layout') break; // the visual check (removed): builds from before it was still replay its lane
         const i = s.agents.findIndex((x) => x.id === e.id);
         const agent = { id: e.id, label: e.label, model: e.model, state: e.state, text: e.text };
         if (i < 0) s.agents.push(agent);

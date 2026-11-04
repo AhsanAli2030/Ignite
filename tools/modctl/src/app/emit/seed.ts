@@ -12,9 +12,41 @@ import type { Diagnostics } from '../diagnostics';
 import { upperFirst, type AppModel, type EntityModel } from '../model';
 import { offsetMs } from '../scenarios';
 
+/**
+ * The fields a catalog row can be found by, best first: the public key (unless the server numbers it), the other
+ * unique text fields, the numbered field, then a fixed `id`.
+ */
+function keyCandidates(e: EntityModel): string[] {
+  const numbered = e.numbering?.field;
+  const out: string[] = [];
+  if (e.ui.publicKey && e.ui.publicKey !== numbered) out.push(e.ui.publicKey);
+  for (const f of e.fields) if (f.unique && f.type === 'string' && f.name !== numbered && !out.includes(f.name)) out.push(f.name);
+  if (numbered) out.push(numbered);
+  out.push('id');
+  return out;
+}
+
+/**
+ * The key autoseed writes rows by (and refers to them with): never the numbered field, which the server assigns —
+ * a plan may make it the public key later (a car's stock number in its URL) without the demo data knowing it.
+ */
 export function naturalKey(e: EntityModel): string | undefined {
-  if (e.ui.publicKey) return e.ui.publicKey;
-  return e.fields.find((f) => f.unique && f.type === 'string' && f.name !== e.numbering?.field)?.name;
+  return keyCandidates(e).find((c) => c !== e.numbering?.field && c !== 'id');
+}
+
+/**
+ * The key the seed upserts an entity's catalog rows by, chosen from the rows themselves: the first candidate every row
+ * has and every reference to the entity (a relation value in another row) matches. A catalog keyed by `vin` stays
+ * keyed by `vin` when the plan makes the numbered stock number the public key. None fits: the natural key, so the
+ * check below says what is missing.
+ */
+function seedKey(e: EntityModel, rows: Record<string, unknown>[], refs: Set<unknown>): string {
+  for (const k of keyCandidates(e)) {
+    if (!rows.every((r) => r[k] !== undefined && r[k] !== null)) continue;
+    const values = new Set(rows.map((r) => r[k]));
+    if ([...refs].every((v) => values.has(v))) return k;
+  }
+  return naturalKey(e) ?? 'id';
 }
 
 function topo(model: AppModel, names: string[], d: Diagnostics): string[] {
@@ -43,6 +75,34 @@ export function seedDateOk(v: unknown): boolean {
   return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) && !Number.isNaN(Date.parse(v));
 }
 
+/**
+ * The key each catalog entity is seeded by (seedKey), from the rows themselves and the references to them — shared
+ * by the seed emitter and the seed repair (seed-repair.ts), so the two never disagree.
+ */
+export function catalogKeys(model: AppModel, catalog: Record<string, Record<string, unknown>[]>): Map<string, string> {
+  // every catalog row's relation values, by the entity they point at: the key a target is seeded by must match them
+  const refs = new Map<string, Set<unknown>>();
+  for (const [name, rows] of Object.entries(catalog)) {
+    const e = model.entity.get(name);
+    if (!e || !Array.isArray(rows)) continue;
+    for (const f of e.fields) {
+      if (f.type !== 'relation' || f.external || !f.target) continue;
+      for (const row of rows) {
+        const v = row?.[f.name];
+        if (v === undefined || v === null) continue;
+        if (!refs.has(f.target)) refs.set(f.target, new Set());
+        refs.get(f.target)!.add(v);
+      }
+    }
+  }
+  const keys = new Map<string, string>();
+  for (const [name, rows] of Object.entries(catalog)) {
+    const e = model.entity.get(name);
+    if (e && Array.isArray(rows)) keys.set(name, seedKey(e, rows, refs.get(name) ?? new Set()));
+  }
+  return keys;
+}
+
 export function emitSeed(model: AppModel, d: Diagnostics): EmitFile {
   const A = upperFirst(model.name);
   const users = model.seed.users?.users ?? [];
@@ -50,6 +110,7 @@ export function emitSeed(model: AppModel, d: Diagnostics): EmitFile {
   const emails = new Set(users.map((u) => u.email));
   const catalog = (model.seed.catalog ?? {}) as Record<string, Record<string, unknown>[]>;
   const meta: Record<string, unknown> = {};
+  const keys = catalogKeys(model, catalog);
   for (const [name, rows] of Object.entries(catalog)) {
     const e = model.entity.get(name);
     if (!e) {
@@ -60,8 +121,8 @@ export function emitSeed(model: AppModel, d: Diagnostics): EmitFile {
       d.error(`seed/catalog.json#/${name}`, 'must be an array of records');
       continue;
     }
-    // No unique string field: rows carry a fixed `id` ("seed-order-line-1") and upsert by it.
-    const key = naturalKey(e) ?? 'id';
+    // the key the rows carry (No unique string field: rows carry a fixed `id`, "seed-order-line-1", and upsert by it.)
+    const key = keys.get(name)!;
     for (const [ri, row] of rows.entries()) {
       for (const [k, v] of Object.entries(row)) {
         const w = `seed/catalog.json#/${name}/${ri}/${k}`;
@@ -71,6 +132,10 @@ export function emitSeed(model: AppModel, d: Diagnostics): EmitFile {
           continue;
         }
         const f = e.field.get(k);
+        if (f?.type === 'relation' && !f.external && v !== null && Array.isArray(catalog[f.target!])) {
+          const tk = keys.get(f.target!) ?? 'id';
+          if (!catalog[f.target!].some((r) => r?.[tk] === v)) d.error(w, `no ${f.target} in seed/catalog.json has ${tk} ${JSON.stringify(v)}`);
+        }
         if (!f) d.error(w, `${name} has no field "${k}"`);
         else if (f.type === 'enum' && !f.values!.includes(String(v))) d.error(w, `"${v}" is not one of ${f.values!.join(', ')}`);
         else if (f.type === 'relation' && f.external && v !== null && !emails.has(String(v))) d.error(w, `"${v}" is not the email of a user in seed/users.json`);
@@ -108,11 +173,21 @@ export function emitSeed(model: AppModel, d: Diagnostics): EmitFile {
       ...(e.fields.some((f) => f.type === 'date') ? { days: e.fields.filter((f) => f.type === 'date').map((f) => f.name) } : {}),
       workflow: e.workflow ? { name: e.workflow, initial: e.initial } : null,
       numbering: e.numbering ?? null,
+      // rows that bring their own number in the sequence's form ("MM-1007"): the sequence starts after the highest,
+      // so the first record the app numbers can't take one of theirs
+      ...(() => {
+        const n = e.numbering;
+        if (!n) return {};
+        const re = new RegExp(`^${n.prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\d+)$`);
+        const top = Math.max(0, ...rows.map((r) => Number(re.exec(String(r[n.field] ?? ''))?.[1] ?? 0)));
+        return top >= n.start ? { floor: top } : {};
+      })(),
       // what the server owns once a row exists: a re-seed leaves these alone (see the update below)
       keep: [...e.system, ...(e.workflow ? ['state'] : [])].sort(),
     };
   }
   const order = topo(model, Object.keys(meta), d);
+  const floors = Object.values(meta).some((m) => (m as { floor?: number }).floor);
   // Catalog rows exist before the scenarios' history, which replays in the past: their `seed` events are
   // stamped at its start (the earliest step, a day earlier for safety), so a history read by time begins there.
   const steps = (model.seed.scenarios?.scenarios ?? []).flatMap((s) => s.steps);
@@ -131,7 +206,9 @@ interface SeedMeta {
   /** Date-only fields: stored as the calendar day in the app's time zone. */
   days?: string[];` : ''}
   workflow: { name: string; initial: string } | null;
-  numbering: { field: string; seq: string; prefix: string; pad: number; start: number } | null;
+  numbering: { field: string; seq: string; prefix: string; pad: number; start: number } | null;${floors ? `
+  /** The highest number the catalog's rows bring themselves: the sequence never hands it out again. */
+  floor?: number;` : ''}
   keep: string[];
 }
 
@@ -243,7 +320,11 @@ export async function seed${A}(prisma: PrismaClient): Promise<void> {
         throw new Error(\`seed: \${entity} row \${ri} (\${m.key} \${JSON.stringify(row[m.key])}) — \${why}\`);
       }
     }
-    console.log(\`Seeded \${entity.padEnd(16)} \${rows.length} (\${created} new)\`);
+${floors ? `    if (m.numbering && m.floor) {
+      await prisma.appSequence.upsert({ where: { name: m.numbering.seq }, create: { name: m.numbering.seq, value: m.floor }, update: {} });
+      await prisma.appSequence.updateMany({ where: { name: m.numbering.seq, value: { lt: m.floor } }, data: { value: m.floor } });
+    }
+` : ''}    console.log(\`Seeded \${entity.padEnd(16)} \${rows.length} (\${created} new)\`);
   }
 }
 `;

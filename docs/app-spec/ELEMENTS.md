@@ -44,10 +44,10 @@ before/after screenshots of every page at desktop, phone and dark to show the lo
 
 ## The catalog
 
-44 elements. The simple tier is what a small site writes; the professional tier is what HAVEN (an Airbnb-class stays
+45 elements. The simple tier is what a small site writes; the professional tier is what HAVEN (an Airbnb-class stays
 marketplace, `specs/haven`) uses. Both are complete; nothing in the simple tier is a stub. Rows 25–34 are the page's
 own structure — its heading, the site's header and footer, form fields, cards, facts, status pills, empty states and
-tables — which every app used to rebuild in markup. Rows 35–44 are the **chrome blocks**: the pieces an app composes
+tables — which every app used to rebuild in markup. Rows 35–45 are the **chrome blocks**: the pieces an app composes
 its own header and footer from, in its own markup (FORMAT.md §4.9, "Chrome"), so no two apps' headers need look alike.
 
 | # | Element | Simple tier | Professional tier | Also fits |
@@ -96,6 +96,7 @@ its own header and footer from, in its own markup (FORMAT.md §4.9, "Chrome"), s
 | 42 | `footerLinks` | `footer.columns` | titled columns, one row, or a list; `tel:` / `mailto:` lines by role | every footer |
 | 43 | `socialLinks` | `footer.social` as icons | icons with names, or names | public footers |
 | 44 | `smallPrint` | © year and brand | the note and the payment marks, inline or stacked | every footer |
+| 45 | `sideBar` | side navigation beside the page | an icon rail that opens on hover or keyboard focus as an opaque panel, or one that folds to its icons and back; collapsed, the brand, links and account control hide their words instead of being cut off | staff consoles, account areas |
 
 ## Using an element
 
@@ -119,7 +120,8 @@ fixture per element.
    `rounded-full` only for true circles, and `ds-shape` on pills so square designs square them too.
 2. **`design.elements.<el>`**: the app's look for an element, under every use — its `variant`, its literal props
    (`size`, `tone` …), and classes on its root and parts. `{ "card": { "parts": { "media": "aspect-[20/19]
-   rounded-2xl" } } }` restyles every card in the app; a use's own props win and its classes come last. Classes here
+   rounded-2xl" } } }` restyles every card in the app; a use's own props win and its classes come last — its `class` also
+   beats the preset's root classes it clashes with. Chrome-block presets carry type and colour only. Classes here
    and in views may name the design's **named styles** (`"@eyebrow"`, from `design.styles`).
 3. **`variant`**: each element's presets per use (`"variant": "popover"` on a counter, `"pills"` on tabs).
 4. **`parts` and `class`** per use: `{ "el": "calendar", "parts": { "day": "rounded-md" } }`. The part names are in
@@ -256,6 +258,7 @@ fragment; a literal is written into its strings as `{@name}` and checked at each
 | [`mobileNav`](#mobilenav) | A menu button opening a sheet (or the whole screen) with the brand, the header's links, actions, the account's links and sign out, notes and the theme — on phones, up to tablets, or always. | `sheet` `full` | 18 B / 153 B |
 | [`bell`](#bell) | The notifications bell (frontend.navbar.notifications): the unread count and the latest few, for people signed in. | `icon` | 13 B / 45 B |
 | [`headerBar`](#headerbar) | The header landmark that knows the scroll: sticky, static, over the first section (clear until scrolled), or hiding while scrolling down. Its data-state is top, scrolled or hidden. | `sticky` `static` `overlay` `autoHide` | 46 B / 237 B |
+| [`sideBar`](#sidebar) | Side navigation that can't be drawn wrong: beside the page in its flow (the page and footer are never under it, nothing is offset), sticky at full height from md up, hidden on phones (a mobileNav carries its links there). `rail` shows icons until hovered or focused from the keyboard, then opens as an opaque panel over the page; `toggle` collapses to icons and back with a button; `open` stays open. While collapsed, the blocks inside hide their words instead of being cut off. A chrome's top-level sideBar is placed by the compiler. | `open` `rail` `toggle` | 100 B / 288 B |
 | [`footerLinks`](#footerlinks) | Columns of links and lines (default frontend.footer.columns): titled columns, one row, or a stacked list. | `columns` `inline` `list` | 20 B / 166 B |
 | [`socialLinks`](#sociallinks) | The social links (frontend.footer.social): icons, icons with names, or names. | `icons` `plain` `text` | 20 B / 37 B |
 | [`smallPrint`](#smallprint) | The small print: © year and brand, the note (frontend.footer.note) and the payment marks (frontend.footer.payments). | `inline` `stacked` | 19 B / 75 B |
@@ -2783,6 +2786,9 @@ Drawn by `runtime/web/el-chrome.tsx` (`ElBrand`). Best in: every header and foot
 - `el.chrome.darkMode`: "Dark mode"
 - `el.chrome.light`: "Light"
 - `el.chrome.dark`: "Dark"
+- `el.chrome.sideBar`: "Sidebar"
+- `el.chrome.collapse`: "Collapse the sidebar"
+- `el.chrome.expand`: "Expand the sidebar"
 
 ### `navLinks`
 
@@ -2848,6 +2854,9 @@ Drawn by `runtime/web/el-chrome.tsx` (`ElNavLinks`). Best in: every header, a si
 - `el.chrome.darkMode`: "Dark mode"
 - `el.chrome.light`: "Light"
 - `el.chrome.dark`: "Dark"
+- `el.chrome.sideBar`: "Sidebar"
+- `el.chrome.collapse`: "Collapse the sidebar"
+- `el.chrome.expand`: "Expand the sidebar"
 
 ### `accountMenu`
 
@@ -2909,6 +2918,9 @@ Drawn by `runtime/web/el-chrome.tsx` (`ElAccountMenu`). Best in: every app peopl
 - `el.chrome.darkMode`: "Dark mode"
 - `el.chrome.light`: "Light"
 - `el.chrome.dark`: "Dark"
+- `el.chrome.sideBar`: "Sidebar"
+- `el.chrome.collapse`: "Collapse the sidebar"
+- `el.chrome.expand`: "Expand the sidebar"
 
 ### `themeToggle`
 
@@ -2956,6 +2968,9 @@ Drawn by `runtime/web/el-chrome.tsx` (`ElThemeToggle`). Best in: a header, a foo
 - `el.chrome.darkMode`: "Dark mode"
 - `el.chrome.light`: "Light"
 - `el.chrome.dark`: "Dark"
+- `el.chrome.sideBar`: "Sidebar"
+- `el.chrome.collapse`: "Collapse the sidebar"
+- `el.chrome.expand`: "Expand the sidebar"
 
 ### `mobileNav`
 
@@ -3038,6 +3053,9 @@ Drawn by `runtime/web/el-chrome.tsx` (`ElMobileNav`). Best in: every header with
 - `el.chrome.darkMode`: "Dark mode"
 - `el.chrome.light`: "Light"
 - `el.chrome.dark`: "Dark"
+- `el.chrome.sideBar`: "Sidebar"
+- `el.chrome.collapse`: "Collapse the sidebar"
+- `el.chrome.expand`: "Expand the sidebar"
 
 ### `bell`
 
@@ -3087,6 +3105,9 @@ Drawn by `runtime/web/el-chrome.tsx` (`ElBell`). Best in: apps with notification
 - `el.chrome.darkMode`: "Dark mode"
 - `el.chrome.light`: "Light"
 - `el.chrome.dark`: "Dark"
+- `el.chrome.sideBar`: "Sidebar"
+- `el.chrome.collapse`: "Collapse the sidebar"
+- `el.chrome.expand`: "Expand the sidebar"
 
 ### `headerBar`
 
@@ -3162,6 +3183,101 @@ Drawn by `runtime/web/el-chrome.tsx` (`ElHeaderBar`). Best in: every composed he
 - `el.chrome.darkMode`: "Dark mode"
 - `el.chrome.light`: "Light"
 - `el.chrome.dark`: "Dark"
+- `el.chrome.sideBar`: "Sidebar"
+- `el.chrome.collapse`: "Collapse the sidebar"
+- `el.chrome.expand`: "Expand the sidebar"
+
+### `sideBar`
+
+Side navigation that can't be drawn wrong: beside the page in its flow (the page and footer are never under it, nothing is offset), sticky at full height from md up, hidden on phones (a mobileNav carries its links there). `rail` shows icons until hovered or focused from the keyboard, then opens as an opaque panel over the page; `toggle` collapses to icons and back with a button; `open` stays open. While collapsed, the blocks inside hide their words instead of being cut off. A chrome's top-level sideBar is placed by the compiler.
+
+Drawn by `runtime/web/el-chrome.tsx` (`ElSideBar`). Best in: staff consoles, account areas, any area whose navigation runs down the side.
+
+**Simple** (100 bytes of manifest):
+
+```json
+{
+  "el": "sideBar",
+  "children": [
+    {
+      "el": "brand"
+    },
+    {
+      "el": "navLinks",
+      "variant": "list",
+      "menu": "<menus key>"
+    }
+  ]
+}
+```
+
+**Professional** (288 bytes):
+
+```json
+{
+  "el": "sideBar",
+  "variant": "rail",
+  "label": "<what this area is>",
+  "children": [
+    {
+      "el": "brand"
+    },
+    {
+      "el": "navLinks",
+      "variant": "list",
+      "menu": "<menus key>",
+      "class": "flex-1"
+    },
+    {
+      "el": "div",
+      "class": "<classes>",
+      "children": [
+        {
+          "el": "bell"
+        },
+        {
+          "el": "themeToggle"
+        },
+        {
+          "el": "accountMenu",
+          "variant": "<trigger>"
+        }
+      ]
+    }
+  ]
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `label` | template text |  | the navigation landmark's name, read out (default "Sidebar") |
+| `side` | `left` · `right` |  | which edge it sits on (default left) |
+| `children` | child nodes | yes | its content: the brand, a navLinks list, and a foot with the account control, bell and theme switch |
+| `variant` | `open` · `rail` · `toggle` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "panel": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="sideBar"`, each with `data-part`): `root`, `panel`, `toggle`.
+
+**Accessibility:** a labelled complementary landmark; the rail opens on hover and on keyboard focus and closes with Escape; collapsed links keep their names for screen readers and as tooltips.
+
+**Keyboard:**
+
+- Tab into the rail opens it
+- Escape closes it
+- Enter / Space on the toggle collapses or expands it
+
+**Words** (override any in `frontend.text`; see TEXT.md):
+
+- `el.chrome.account`: "Account"
+- `el.chrome.signIn`: "Sign in"
+- `el.chrome.social`: "Follow us"
+- `el.chrome.darkMode`: "Dark mode"
+- `el.chrome.light`: "Light"
+- `el.chrome.dark`: "Dark"
+- `el.chrome.sideBar`: "Sidebar"
+- `el.chrome.collapse`: "Collapse the sidebar"
+- `el.chrome.expand`: "Expand the sidebar"
 
 ### `footerLinks`
 
@@ -3227,6 +3343,9 @@ Drawn by `runtime/web/el-chrome.tsx` (`ElFooterLinks`). Best in: every footer.
 - `el.chrome.darkMode`: "Dark mode"
 - `el.chrome.light`: "Light"
 - `el.chrome.dark`: "Dark"
+- `el.chrome.sideBar`: "Sidebar"
+- `el.chrome.collapse`: "Collapse the sidebar"
+- `el.chrome.expand`: "Expand the sidebar"
 
 ### `socialLinks`
 
@@ -3270,6 +3389,9 @@ Drawn by `runtime/web/el-chrome.tsx` (`ElSocialLinks`). Best in: public footers.
 - `el.chrome.darkMode`: "Dark mode"
 - `el.chrome.light`: "Light"
 - `el.chrome.dark`: "Dark"
+- `el.chrome.sideBar`: "Sidebar"
+- `el.chrome.collapse`: "Collapse the sidebar"
+- `el.chrome.expand`: "Expand the sidebar"
 
 ### `smallPrint`
 
@@ -3316,5 +3438,8 @@ Drawn by `runtime/web/el-chrome.tsx` (`ElSmallPrint`). Best in: every footer.
 - `el.chrome.darkMode`: "Dark mode"
 - `el.chrome.light`: "Light"
 - `el.chrome.dark`: "Dark"
+- `el.chrome.sideBar`: "Sidebar"
+- `el.chrome.collapse`: "Collapse the sidebar"
+- `el.chrome.expand`: "Expand the sidebar"
 
 <!-- elements:reference:end -->

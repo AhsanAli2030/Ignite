@@ -1244,6 +1244,33 @@ export const WIDGETS = {
     keyboard: [],
     fits: 'every composed header',
   },
+  sideBar: {
+    module: 'chrome',
+    component: 'ElSideBar',
+    summary:
+      "Side navigation that can't be drawn wrong: beside the page in its flow (the page and footer are never under it, nothing is offset), sticky at full height from md up, hidden on phones (a mobileNav carries its links there). `rail` shows icons until hovered or focused from the keyboard, then opens as an opaque panel over the page; `toggle` collapses to icons and back with a button; `open` stays open. While collapsed, the blocks inside hide their words instead of being cut off. A chrome's top-level sideBar is placed by the compiler.",
+    simple: { el: 'sideBar', children: [{ el: 'brand' }, { el: 'navLinks', variant: 'list', menu: '<menus key>' }] },
+    pro: {
+      el: 'sideBar',
+      variant: 'rail',
+      label: '<what this area is>',
+      children: [
+        { el: 'brand' },
+        { el: 'navLinks', variant: 'list', menu: '<menus key>', class: 'flex-1' },
+        { el: 'div', class: '<classes>', children: [{ el: 'bell' }, { el: 'themeToggle' }, { el: 'accountMenu', variant: '<trigger>' }] },
+      ],
+    },
+    props: {
+      label: text('the navigation landmark\'s name, read out (default "Sidebar")'),
+      side: lit('string', 'which edge it sits on (default left)', ['left', 'right']),
+      children: slot('its content: the brand, a navLinks list, and a foot with the account control, bell and theme switch', true),
+    },
+    parts: ['root', 'panel', 'toggle'],
+    variants: ['open', 'rail', 'toggle'],
+    aria: 'a labelled complementary landmark; the rail opens on hover and on keyboard focus and closes with Escape; collapsed links keep their names for screen readers and as tooltips',
+    keyboard: ['Tab into the rail opens it', 'Escape closes it', 'Enter / Space on the toggle collapses or expands it'],
+    fits: 'staff consoles, account areas, any area whose navigation runs down the side',
+  },
   footerLinks: {
     module: 'chrome',
     component: 'ElFooterLinks',

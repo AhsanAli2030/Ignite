@@ -33,7 +33,8 @@ const roleWords = (r?: string) => (r ? r.split('|').map((x) => human(x.replace(/
 function PageCheck({ job, slug, titles }: { job: Job; slug: string; titles: Map<string, string> }) {
   const qa = useJobQa(job.id, job.status === 'PASSED', job.endedAt).data;
   const fix = useRequestChange(slug);
-  if (!qa || qa.status === 'none') return null;
+  if (!qa) return null;
+  if (qa.status === 'none') return null;
   if (qa.status === 'running') {
     return <p className="flex items-center gap-2 text-[0.8125rem] text-muted-foreground"><Dots className="text-primary" /> Opening every page as each person who uses it…</p>;
   }
@@ -42,9 +43,11 @@ function PageCheck({ job, slug, titles }: { job: Job; slug: string; titles: Map<
   const who = (w: string) => (w === 'anonymous' ? 'a visitor' : w);
   if (!errors.length) {
     return (
+      <>
       <p className="flex items-center gap-2 text-[0.8125rem] text-muted-foreground">
         <Check className="size-3.5 text-success" /> Every page opened cleanly for everyone who uses it{qa.visits ? <span className="studio-num text-faint"> · {qa.visits} visits in {qa.seconds}s</span> : null}
       </p>
+      </>
     );
   }
   const pages = [...new Set(errors.map((e) => e.page))];
@@ -68,6 +71,113 @@ function PageCheck({ job, slug, titles }: { job: Job; slug: string; titles: Map<
         </button>
       )}
     </div>
+  );
+}
+
+/* ---------- pages the build simplified to keep going ---------- */
+
+/**
+ * A page (or an area's header and footer) that still failed after its fixers and a fresh rewrite: the build put a
+ * simpler working version in its place instead of stopping. Each works, in the app's look, but is plainer than
+ * designed; one button asks for it to be redesigned (a change, followed in the Preview).
+ */
+function Simplified({ job, slug }: { job: Job; slug: string }) {
+  const fix = useRequestChange(slug);
+  const [asked, setAsked] = useState<string | null>(null);
+  const list = job.simplified ?? [];
+  if (!list.length) return null;
+  const ask = (x: (typeof list)[number]) => x.kind === 'page'
+    ? { prompt: `The build put a simpler working version of the "${x.title}" page in place, because its first design didn't pass the checks. Redesign it as the page it was meant to be, in the app's look.`, page: x.path ?? null }
+    : { prompt: `The build gave the ${x.title} a plain working version, because its first design didn't pass the checks. Redesign them in the app's look, as its design direction says.`, page: null };
+  return (
+    <div className="space-y-2 rounded-lg border border-border bg-background/60 p-3">
+      <p className="flex items-center gap-2 text-[0.8125rem] font-medium text-foreground">
+        <AlertTriangle className="size-3.5 text-warning" /> {list.length === 1 ? 'One part of the app was' : `${list.length} parts of the app were`} simplified to keep the build going
+      </p>
+      <p className="text-[0.8125rem] text-muted-foreground">{list.length === 1 ? 'It works' : 'Each works'} in your app’s look, but is plainer than designed.</p>
+      <ul className="space-y-1.5">
+        {list.map((x) => {
+          const key = `${x.kind}:${x.id}`;
+          return (
+            <li key={key} className="flex items-center justify-between gap-3 text-[0.8125rem]">
+              <span className="min-w-0 truncate text-foreground/85">{x.title}{x.path ? <span className="studio-num text-faint"> · {x.path}</span> : null}</span>
+              {asked === key && fix.isSuccess ? (
+                <span className="shrink-0 text-muted-foreground">Redesigning — follow it in the <Link href={`/p/${slug}/preview`} className="underline underline-offset-2">Preview</Link></span>
+              ) : (
+                <button type="button" onClick={() => { setAsked(key); fix.mutate(ask(x)); }} disabled={fix.isPending} className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-border-strong px-2.5 hover:bg-muted disabled:opacity-50">
+                  {fix.isPending && asked === key ? <Loader2 className="size-3.5 animate-spin" /> : null} Redesign it
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+/* ---------- a build that stopped: why, and the two ways on ---------- */
+
+/**
+ * Why the build stopped — the reason it gave (a limit, your Stop, a restart, what it couldn't fix), never a guess —
+ * and the two ways on: continue from where it stopped (what it wrote and checked is kept, with a fresh budget), or
+ * build again from the start. A build that can't continue (a newer one came after it, the spec changed, nothing was
+ * finished) says why and offers only the second.
+ */
+function Stopped({ s, job, onRetry, onContinue, busy }: { s: BuildState; job: Job; onRetry: () => void; onContinue?: () => void; busy: boolean }) {
+  const [open, setOpen] = useState(false);
+  const stop = s.done?.stop;
+  const resume = job.resume;
+  const can = !!resume?.ok && !!onContinue;
+  // builds from before stops were explained carry a guess in their summary ("stopped at its limits"): their stored
+  // error is the fact, without that guess and the builder's progress lines
+  const old = (job.error ?? s.error ?? '').replace(/^The builder stopped at its limits before the checks passed:\s*/, '').split(' · ').map((x) => x.trim()).filter((x) => x && !/streaming$|^cache /.test(x)).join(' · ');
+  const found = /app:check found (\d+) problem/.exec(old)?.[1];
+  const reason = stop ? s.done!.summary
+    : job.status === 'CANCELLED' ? 'You stopped the build.'
+    : found ? `The final check of the app found ${found} problem${found === '1' ? '' : 's'} the build didn’t fix by itself.`
+    : 'The build stopped before your app was ready.';
+  const detail = stop?.detail ?? old;
+  return (
+    <section className="studio-rise space-y-3 rounded-xl border border-danger/30 bg-danger-soft/40 px-5 py-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="max-w-2xl space-y-1.5">
+          <p className="text-[0.9375rem] text-foreground/90">{reason}</p>
+          {can ? (
+            <p className="text-[0.8125rem] text-muted-foreground">
+              {resume!.ready >= resume!.total
+                ? `Continue from here keeps all ${resume!.total} pages it wrote and checked and finishes the app, with a new budget.`
+                : `Continue from here keeps the ${resume!.ready} of ${resume!.total} pages it wrote and checked and writes only the rest, with a new budget.`} Build again starts over.
+            </p>
+          ) : resume?.why ? (
+            <p className="text-[0.8125rem] text-muted-foreground">{resume.why}</p>
+          ) : null}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {can && (
+            <button type="button" onClick={onContinue} disabled={busy} className="inline-flex h-10 items-center gap-1.5 rounded-md bg-primary px-4 text-sm text-primary-foreground hover:bg-primary-bright disabled:opacity-50">
+              <ArrowUpRight className="size-3.5" /> {busy ? 'Starting…' : 'Continue from here'}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onRetry}
+            disabled={busy}
+            className={cn('inline-flex h-10 items-center gap-1.5 rounded-md px-4 text-sm disabled:opacity-50', can ? 'border border-border-strong hover:bg-muted' : 'bg-primary text-primary-foreground hover:bg-primary-bright')}
+          >
+            <RotateCcw className="size-3.5" /> {busy && !can ? 'Starting…' : 'Build again'}
+          </button>
+        </div>
+      </div>
+      {detail ? (
+        <div>
+          <button type="button" onClick={() => setOpen((x) => !x)} className="inline-flex items-center gap-1 text-[0.8125rem] text-muted-foreground hover:text-foreground">
+            <ChevronDown className={cn('size-3.5 transition-transform', open && 'rotate-180')} /> {open ? 'Hide the details' : 'What happened'}
+          </button>
+          {open ? <p className="mt-2 max-w-3xl whitespace-pre-wrap break-words font-mono text-[0.75rem] leading-relaxed text-muted-foreground">{detail}</p> : null}
+        </div>
+      ) : null}
+    </section>
   );
 }
 
@@ -121,14 +231,14 @@ function PagePicture({ page, design, building }: { page: BuildPage; design: Desi
 function PageBadge({ page, writer }: { page: BuildPage; writer?: string }) {
   // on a solid card, so the badge reads over any sketch beneath it
   const tag = (cls: string, text: ReactNode) => <span className="absolute top-1.5 right-1.5 rounded-full bg-card shadow-[var(--shadow-sm)]"><span className={cn('flex items-center gap-1 rounded-full px-1.5 py-px text-[0.625rem]', cls)}>{text}</span></span>;
-  if (page.shot) return tag('bg-success-soft text-success', 'Live');
   switch (page.state) {
     case 'planned': return writer ? tag('bg-primary/10 text-primary', <><Dots className="text-primary" /> Writing</>) : tag('bg-muted text-faint', 'Planned');
     case 'writing': return tag('bg-primary/10 text-primary', <><Dots className="text-primary" /> Writing</>);
     case 'checking': return tag('bg-muted text-muted-foreground', 'Checking');
     case 'fixing': return tag('bg-warning-soft text-warning', <>Fixing{page.errors ? ` ${page.errors}` : ''} · {page.by === 'Opus' ? 'Opus' : 'Sonnet'}</>);
     case 'failed': return tag('bg-danger/10 text-danger', 'Needs work');
-    case 'ready': return tag('bg-success-soft text-success', <><Check className="size-2.5" /> Ready</>);
+    // a simpler working version the build put in place to keep going (listed with "Redesign it" once it is Ready)
+    case 'ready': return page.by === 'fallback' ? tag('bg-warning-soft text-warning', 'Simplified') : tag('bg-success-soft text-success', <><Check className="size-2.5" /> Ready</>);
     default: return null;
   }
 }
@@ -232,10 +342,10 @@ const styleTile = (name: string): Sketch[] => [
 export type PageDrafts = Record<string, { sketch: Sketch[]; writer: string }>;
 
 export function BuildStage({
-  s, job, project, slug, admin, behind, onRetry, retrying, cancel, drafts = {},
+  s, job, project, slug, admin, behind, onRetry, onContinue, retrying, cancel, drafts = {},
 }: {
   s: BuildState; job: Job; project?: Project; slug: string; admin: boolean; behind: ReactNode;
-  onRetry: () => void; retrying: boolean; cancel?: ReactNode; drafts?: PageDrafts;
+  onRetry: () => void; onContinue?: () => void; retrying: boolean; cancel?: ReactNode; drafts?: PageDrafts;
 }) {
   const [picked, setPicked] = useState<string | null>(null);
   // a page still being written shows what its writer has so far
@@ -331,21 +441,13 @@ export function BuildStage({
                 ))}
               </ul>
             )}
+            <Simplified job={job} slug={slug} />
             <PageCheck job={job} slug={slug} titles={new Map(s.pages.map((p) => [p.id, p.title]))} />
           </div>
         </section>
       )}
 
-      {s.stage === 'stopped' && (
-        <section className="studio-rise flex flex-wrap items-center justify-between gap-4 rounded-xl border border-danger/30 bg-danger-soft/40 px-5 py-4">
-          <p className="max-w-2xl text-[0.9375rem] text-foreground/85">
-            {job.status === 'CANCELLED' ? 'The build was cancelled. Nothing is lost — the approved spec is ready to build again.' : 'The build stopped before your app was ready. Building again usually gets it through; the approved spec stays as it is.'}
-          </p>
-          <button type="button" onClick={onRetry} disabled={retrying} className="inline-flex h-10 items-center gap-1.5 rounded-md bg-primary px-4 text-sm text-primary-foreground hover:bg-primary-bright disabled:opacity-50">
-            <RotateCcw className="size-3.5" /> {retrying ? 'Starting…' : 'Build again'}
-          </button>
-        </section>
-      )}
+      {s.stage === 'stopped' && <Stopped s={s} job={job} onRetry={onRetry} onContinue={onContinue} busy={retrying} />}
 
       <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_19rem] xl:gap-10">
         <div className="min-w-0 space-y-8">

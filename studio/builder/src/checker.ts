@@ -7,6 +7,9 @@
  *
  * One zod error anywhere stops every other check (tools/modctl/src/app/model.ts), so pieces are screened
  * with zod one by one before they are assembled; a run that produced no model is not a clean one (`ran`).
+ *
+ * `{ seed: true }`: the whole check — the demo data included, exactly what the final app:check reads — so a build
+ * meets a seed problem while it can still repair it (seed-fix.ts, pages-run's resolveAll), never only at the end.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -81,13 +84,35 @@ export function ownerOf(m: Manifest, where: string, message: string): Owner {
 export class Checker {
   readonly dir: string;
 
-  /** A scratch spec under `scratch`, with the app's workflow files copied once. */
-  constructor(root: string, private readonly slug: string, scratch: string) {
-    this.dir = path.join(scratch, 'check', slug);
+  /** A scratch spec under `scratch`, with the app's workflow files copied once (and its seed, for the whole check). */
+  constructor(private readonly root: string, private readonly slug: string, scratch: string, private readonly opts: { seed?: boolean } = {}) {
+    this.dir = path.join(scratch, opts.seed ? 'whole' : 'check', slug);
     rmSync(this.dir, { recursive: true, force: true });
     mkdirSync(path.join(this.dir, 'workflows'), { recursive: true });
     const wf = path.join(root, 'specs', slug, 'workflows');
     if (existsSync(wf)) for (const f of readdirSync(wf).filter((n) => n.endsWith('.json'))) writeFileSync(path.join(this.dir, 'workflows', f), readFileSync(path.join(wf, f)));
+    if (opts.seed) this.reseed();
+  }
+
+  /** The app's demo data again, as it is on disk now (after a repair wrote it). */
+  reseed() {
+    const from = path.join(this.root, 'specs', this.slug, 'seed');
+    const to = path.join(this.dir, 'seed');
+    rmSync(to, { recursive: true, force: true });
+    mkdirSync(to, { recursive: true });
+    if (existsSync(from)) for (const f of readdirSync(from).filter((n) => n.endsWith('.json'))) writeFileSync(path.join(to, f), readFileSync(path.join(from, f)));
+  }
+
+  /** The check and the model it read (the seed repair needs the model to know each record's fields). */
+  checkWithModel(manifest: Manifest): { verdict: Verdict; model: unknown } {
+    writeFileSync(path.join(this.dir, `${this.slug}.manifest.json`), JSON.stringify(manifest));
+    try {
+      const plan = planApp(this.slug, { specDir: this.dir });
+      const route = (i: Diagnostic): Problem => ({ where: i.where, message: i.message, owner: ownerOf(manifest, i.where, i.message) });
+      return { verdict: { ran: 'model' in plan, errors: plan.diagnostics.errors.map(route), warnings: plan.diagnostics.warnings.map(route) }, model: plan.model ?? null };
+    } catch (e) {
+      return { verdict: { ran: false, errors: [{ where: '', message: `the generator stopped: ${(e as Error).message.slice(0, 200)}`, owner: { kind: 'other' } }], warnings: [] }, model: null };
+    }
   }
 
   /** Replaces the workflow files (the Spec stage holds them in memory while its agents work). */

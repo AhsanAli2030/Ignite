@@ -224,12 +224,21 @@
         "class": "flex min-h-svh flex-col bg-background text-foreground",
         "main": "flex-1",
         "header": [
-          {"el": "headerBar", "class": "border-b border-border bg-card", "children": [
-            {"el": "div", "class": "mx-auto flex h-16 w-full max-w-6xl items-center gap-3 px-4 sm:px-6", "children": [
-              {"el": "brand", "variant": "mark", "label": "Studio"},
-              {"el": "navLinks", "variant": "pill", "menu": "gallery", "phone": "scroll", "class": "ms-2 min-w-0 flex-1"},
-              {"el": "themeToggle", "variant": "switch"},
-              {"el": "accountMenu", "variant": "icon", "icon": "KeyRound", "panel": "sheet", "side": "right", "theme": true}
+          {"el": "sideBar", "variant": "rail", "label": "Studio", "children": [
+            {"el": "brand", "label": "Studio"},
+            {"el": "navLinks", "variant": "list", "menu": "gallery", "label": "Studio", "class": "flex-1"},
+            {"el": "div", "class": "grid gap-2 border-t border-border pt-4", "children": [
+              {"el": "themeToggle", "variant": "text"},
+              {"el": "accountMenu", "variant": "name", "face": "rounded", "theme": true}
+            ]}
+          ]},
+          {"el": "headerBar", "class": "border-b border-border md:hidden", "children": [
+            {"el": "div", "class": "flex h-14 items-center gap-3 px-4", "children": [
+              {"el": "mobileNav"},
+              {"el": "brand", "variant": "mark"},
+              {"el": "div", "class": "ms-auto", "children": [
+                {"el": "accountMenu", "variant": "icon", "icon": "KeyRound", "panel": "sheet", "side": "right"}
+              ]}
             ]}
           ]}
         ],
@@ -1295,7 +1304,7 @@
                   {"el": "headerBar", "variant": "static", "children": [
                     {"el": "div", "class": "grid gap-3 px-4 pt-6 pb-3 text-center", "children": [
                       {"el": "brand", "variant": "stacked", "tagline": true},
-                      {"el": "div", "class": "flex items-center justify-between gap-3 border-y border-border py-1", "children": [
+                      {"el": "div", "class": "flex min-w-0 items-center justify-between gap-3 border-y border-border py-1", "children": [
                         {
                           "el": "navLinks",
                           "variant": "plain",
@@ -1354,6 +1363,66 @@
                       {"el": "themeToggle", "variant": "switch"},
                       {"el": "accountMenu", "variant": "icon", "icon": "KeyRound", "panel": "sheet", "side": "right", "signedOut": "button"}
                     ]}
+                  ]}
+                ]}
+              ]}
+            ]}
+          ]},
+          {"el": "section", "class": "@section", "children": [
+            {"el": "div", "class": "grid gap-1", "children": [
+              {"el": "h2", "text": "Side bars", "class": "@h2"},
+              {"el": "p", "text": "An icon rail that opens on hover or keyboard focus, and a side bar that folds to its icons. Collapsed, the words hide instead of being cut off.", "class": "@desc"}
+            ]},
+            {"el": "div", "class": "grid gap-6 lg:grid-cols-2", "children": [
+              {"el": "div", "class": "grid gap-2", "children": [
+                {"el": "p", "text": "Rail", "class": "@tierLabel"},
+                {"el": "div", "class": "flex h-[26rem] overflow-hidden rounded-xl border border-border bg-background", "children": [
+                  {"el": "sideBar", "variant": "rail", "label": "Rail demo", "class": "md:relative md:h-full", "children": [
+                    {"el": "brand"},
+                    {
+                      "el": "navLinks",
+                      "variant": "list",
+                      "links": [
+                        {"label": "Display", "to": "display", "icon": "LayoutGrid"},
+                        {"label": "Navigation", "to": "navigation", "icon": "Compass"},
+                        {"label": "Structure", "to": "structure", "icon": "Blocks"},
+                        {"label": "Inputs", "to": "inputs", "icon": "TextCursorInput"}
+                      ],
+                      "class": "flex-1"
+                    },
+                    {"el": "div", "class": "grid gap-2 border-t border-border pt-4", "children": [
+                      {"el": "themeToggle", "variant": "text"},
+                      {"el": "accountMenu", "variant": "name"}
+                    ]}
+                  ]},
+                  {"el": "div", "class": "grid flex-1 content-start gap-2 p-6", "children": [
+                    {"el": "p", "text": "The page sits beside the side bar, never under it.", "class": "text-sm text-muted-foreground"}
+                  ]}
+                ]}
+              ]},
+              {"el": "div", "class": "grid gap-2", "children": [
+                {"el": "p", "text": "Toggle", "class": "@tierLabel"},
+                {"el": "div", "class": "flex h-[26rem] overflow-hidden rounded-xl border border-border bg-background", "children": [
+                  {"el": "sideBar", "variant": "toggle", "label": "Toggle demo", "class": "md:relative md:h-full", "children": [
+                    {"el": "brand"},
+                    {
+                      "el": "navLinks",
+                      "variant": "list",
+                      "links": [
+                        {"label": "Display", "to": "display", "icon": "LayoutGrid"},
+                        {"label": "Navigation", "to": "navigation", "icon": "Compass"},
+                        {"label": "Structure", "to": "structure", "icon": "Blocks"},
+                        {"label": "Inputs", "to": "inputs", "icon": "TextCursorInput"}
+                      ],
+                      "class": "flex-1"
+                    },
+                    {"el": "div", "class": "grid gap-2 border-t border-border pt-4", "children": [
+                      {"el": "themeToggle", "variant": "text"},
+                      {"el": "accountMenu", "variant": "name"}
+                    ]}
+                  ]},
+                  {"el": "div", "class": "grid flex-1 content-start gap-2 p-6", "children": [
+                    {"el": "p", "text": "The page sits beside the side bar, never under it.", "class": "text-sm text-muted-foreground"}
                   ]}
                 ]}
               ]}

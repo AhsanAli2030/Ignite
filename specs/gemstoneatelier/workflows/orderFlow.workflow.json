@@ -1,0 +1,71 @@
+{"kind": "stateMachine", "name": "orderFlow", "label": "Order fulfilment", "subject": "Order", "initial": "PENDING_PAYMENT", "states": ["PENDING_PAYMENT", "PAID", "PACKED", "SHIPPED", "DELIVERED", "CANCELLED"], "final": ["DELIVERED", "CANCELLED"], "transitions": [
+  {
+    "action": "markPaid",
+    "label": "Mark paid",
+    "from": "PENDING_PAYMENT",
+    "to": "PAID",
+    "roles": "OWNER",
+    "effects": [
+      {"set": {"paidAt": "$now"}},
+      {"each": "$row.items", "as": "line", "do": [
+        {"adjust": "Product", "id": "$line.product", "field": "stockQuantity", "by": {"neg": "$line.quantity"}, "min": 0, "message": "A piece in this order was already sold to someone else. Cancel this order and refund the shopper."},
+        {"update": "Product", "where": {"id": "$line.product", "stockQuantity": 0}, "set": {"active": false}}
+      ]},
+      {"notify": {"to": {"roles": ["OWNER"]}, "title": "Order {orderNumber} marked paid", "link": "orderRecord"}},
+      {"notify": {"to": "$row.customer.user", "title": "Your order {orderNumber} is paid", "link": "orderRecord"}}
+    ],
+    "ui": {"successToast": "Marked paid. Stock updated."}
+  },
+  {"action": "pack", "label": "Mark packed", "from": "PAID", "to": "PACKED", "roles": "OWNER", "ui": {"successToast": "Marked packed."}},
+  {
+    "action": "ship",
+    "label": "Mark shipped",
+    "from": "PACKED",
+    "to": "SHIPPED",
+    "roles": "OWNER",
+    "pre": {"requireFields": ["carrier", "trackingNumber"]},
+    "effects": [
+      {"notify": {
+        "to": "$row.customer.user",
+        "title": "Order {orderNumber} shipped with {carrier}",
+        "body": "Tracking number: {trackingNumber}",
+        "link": "orderRecord"
+      }}
+    ],
+    "ui": {"successToast": "Marked shipped."}
+  },
+  {"action": "deliver", "label": "Mark delivered", "from": "SHIPPED", "to": "DELIVERED", "roles": "OWNER", "effects": [{"notify": {"to": "$row.customer.user", "title": "Order {orderNumber} was delivered", "link": "orderRecord"}}], "ui": {
+    "successToast": "Marked delivered."
+  }},
+  {
+    "action": "cancel",
+    "label": "Cancel order",
+    "from": ["PENDING_PAYMENT", "PAID", "PACKED"],
+    "to": "CANCELLED",
+    "roles": "OWNER|CUSTOMER",
+    "pre": {"requireNote": "Why is the order being cancelled?", "where": [
+      {
+        "test": {"any": [{"$actor.role": {"ne": "CUSTOMER"}}, {"$row.state": ["PENDING_PAYMENT", "PAID"]}]},
+        "message": "This order is already packed and can no longer be cancelled by the shopper."
+      }
+    ]},
+    "effects": [
+      {"if": {"$row.paidAt": {"isNull": false}}, "then": [
+        {"each": "$row.items", "as": "line", "do": [
+          {"adjust": "Product", "id": "$line.product", "field": "stockQuantity", "by": "$line.quantity"},
+          {"update": "Product", "where": {"id": "$line.product"}, "set": {"active": true}}
+        ]},
+        {"set": {"paidAt": null}}
+      ]},
+      {"if": {"$actor.role": "CUSTOMER"}, "then": [
+        {"notify": {
+          "to": {"roles": ["OWNER"]},
+          "title": "Order {orderNumber} was cancelled by the shopper",
+          "body": "{$note}",
+          "link": "orderRecord"
+        }}
+      ]}
+    ],
+    "ui": {"confirm": "Cancel this order?", "successToast": "Order cancelled.", "danger": true}
+  }
+]}

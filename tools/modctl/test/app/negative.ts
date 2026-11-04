@@ -51,6 +51,43 @@ const withNotice = (d: Json, use: Json) => {
 };
 
 const cases: Case[] = [
+  // ── what Prisma can't run: caught here, not as a server error in the running app ──
+  {
+    name: 'a yes/no field filtered by an empty list',
+    file: M,
+    mutate: (d) => {
+      entity(d, 'Category').publicWhere = { isActive: [] };
+    },
+    where: /shopcart\.manifest\.json#\/backend\/entities\/\d+\/publicWhere$/,
+    message: /Category\.isActive is a yes\/no field: compare it to true or false \(an empty list matches nothing\)/,
+  },
+  {
+    name: 'a range on a choice field (Prisma enums take no ranges)',
+    file: M,
+    mutate: (d) => {
+      entity(d, 'Product').publicWhere = { state: { gt: 'ACTIVE' } };
+    },
+    where: /shopcart\.manifest\.json#\/backend\/entities\/\d+\/publicWhere$/,
+    message: /Product\.state: "gt" doesn't apply to a choice field \(use eq, ne, in, nin, isNull\)/,
+  },
+  {
+    name: 'a role that lands on a page it may not open',
+    file: M,
+    mutate: (d) => {
+      d.frontend.auth.landing.CUSTOMER = 'admin-dashboard';
+    },
+    where: /#\/frontend\/auth\/landing\/CUSTOMER$/,
+    message: /CUSTOMER lands on "admin-dashboard", which that role may not open/,
+  },
+  {
+    name: "a page that loads the user's own record of something that isn't one per user",
+    file: M,
+    mutate: (d) => {
+      page(d, 'account-home').load = { ...(page(d, 'account-home').load ?? {}), mine: { principal: 'Coupon' } };
+    },
+    where: /#\/frontend\/pages\/account-home\/load\/mine$/,
+    message: /Coupon isn't anyone's own record: no role has it as its scope, and it has no unique "user" relation/,
+  },
   // ── seed steps repeated with `each` ─────────────────────────────────────────
   {
     name: 'a step repeated with `each` that also saves a result',

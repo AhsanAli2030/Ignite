@@ -1,0 +1,78 @@
+{
+  "kind": "stateMachine",
+  "name": "orderFlow",
+  "label": "Order",
+  "subject": "Order",
+  "initial": "PAID",
+  "states": ["PAID", "IN_BUILD", "FINISHING", "READY_TO_SHIP", "SHIPPED", "DELIVERED", "CANCELLED", "DELIVERY_ISSUE"],
+  "final": ["DELIVERED", "CANCELLED"],
+  "transitions": [
+    {"action": "startBuild", "label": "Start build", "from": ["PAID"], "to": "IN_BUILD", "roles": "MAKER|OWNER", "effects": [{"set": {"buildStartedAt": "$now"}}, {"use": "computeEstimate"}], "ui": {"successToast": "Build started."}},
+    {"action": "startFinishing", "label": "Build complete, start finishing", "from": ["IN_BUILD"], "to": "FINISHING", "roles": "MAKER|OWNER", "effects": [{"set": {"buildCompletedAt": "$now"}}]},
+    {"action": "bookDelivery", "label": "Book delivery", "from": ["FINISHING"], "to": "READY_TO_SHIP", "roles": "DISPATCHER|OWNER", "input": {"deliveryDate": {"type": "date", "label": "Delivery date"}}, "pre": {"requireFields": ["finishedPhoto"]}, "effects": [{"set": {"deliveryDate": "$input.deliveryDate"}}]},
+    {
+      "action": "ship",
+      "label": "Mark shipped",
+      "from": ["READY_TO_SHIP"],
+      "to": "SHIPPED",
+      "roles": "DISPATCHER|OWNER",
+      "input": {"carrier": {"type": "string", "required": true, "max": 100, "label": "Carrier"}, "trackingRef": {"type": "string", "required": true, "max": 100, "label": "Tracking reference"}},
+      "effects": [
+        {"set": {"carrier": "$input.carrier", "trackingRef": "$input.trackingRef"}},
+        {"notify": {
+          "to": "$row.customer.user",
+          "title": "Order {number} has shipped",
+          "body": "{$input.carrier} tracking: {$input.trackingRef}",
+          "link": "myOrders"
+        }}
+      ]
+    },
+    {"action": "deliver", "label": "Mark delivered", "from": ["SHIPPED"], "to": "DELIVERED", "roles": "DISPATCHER|OWNER", "effects": [
+      {"notify": {"to": "$row.customer.user", "title": "Order {number} has been delivered", "link": "myOrders"}}
+    ]},
+    {"action": "cancel", "label": "Cancel order", "from": ["PAID"], "to": "CANCELLED", "roles": "OWNER", "pre": {"requireNote": "Why is this order being cancelled?"}, "ui": {
+      "confirm": "Cancel this order? No refund is issued automatically.",
+      "danger": true
+    }},
+    {
+      "action": "raiseIssue",
+      "label": "Raise delivery issue",
+      "from": ["READY_TO_SHIP", "SHIPPED"],
+      "to": "DELIVERY_ISSUE",
+      "roles": "DISPATCHER|OWNER",
+      "pre": {"requireNote": "Describe the delivery issue"},
+      "effects": [
+        {"set": {"issueNote": "$note"}},
+        {"notify": {
+          "to": {"roles": ["OWNER"]},
+          "title": "Delivery issue on order {number}",
+          "body": "{$note}",
+          "link": "orderRecord"
+        }}
+      ],
+      "ui": {"danger": true}
+    },
+    {"action": "rebookDelivery", "label": "Resolve: rebook delivery", "from": ["DELIVERY_ISSUE"], "to": "READY_TO_SHIP", "roles": "OWNER", "pre": {"requireNote": "How is this being resolved?"}},
+    {"action": "resolveDelivered", "label": "Resolve: mark delivered", "from": ["DELIVERY_ISSUE"], "to": "DELIVERED", "roles": "OWNER", "pre": {"requireNote": "How was this resolved?"}, "effects": [
+      {"notify": {"to": "$row.customer.user", "title": "Order {number} has been delivered", "link": "myOrders"}}
+    ]},
+    {"action": "remake", "label": "Send back for remake", "from": ["DELIVERY_ISSUE"], "to": "IN_BUILD", "roles": "OWNER", "pre": {"requireNote": "What needs remaking?"}, "effects": [
+      {"set": {"buildStartedAt": "$now", "buildCompletedAt": null}},
+      {"use": "computeEstimate"},
+      {"notify": {
+        "to": {"roles": ["MAKER"]},
+        "title": "Order {number} sent back for remake",
+        "body": "{$note}",
+        "link": "orderRecord"
+      }}
+    ]}
+  ],
+  "fragments": {"computeEstimate": [
+    {"set": {"maxLeadWeeks": 0}},
+    {"each": "$row.orderItems", "as": "li", "do": [
+      {"find": "Product", "id": "$li.product", "as": "pr"},
+      {"set": {"maxLeadWeeks": {"max": [{"coalesce": ["$row.maxLeadWeeks", 0]}, "$pr.leadTimeWeeks"]}}}
+    ]},
+    {"set": {"estimatedReady": {"shift": ["$now", {"days": {"mul": [{"coalesce": ["$row.maxLeadWeeks", 0]}, 7]}}]}}}
+  ]}
+}

@@ -642,6 +642,21 @@ const CHECKS: Check[] = [
     },
   },
   {
+    el: 'sideBar',
+    as: STUDIO,
+    async run(p) {
+      await open(p, '/studio');
+      const root = p.locator('[data-el="sideBar"][data-part="root"]');
+      must((await attr(root, 'data-state')) === 'collapsed', 'the rail starts collapsed to its icons');
+      await p.locator('[data-el="sideBar"] a').first().focus();
+      await until(p, async () => (await attr(root, 'data-state')) === 'open', 'keyboard focus opens the rail');
+      await p.keyboard.press('Tab');
+      await until(p, () => focusIn(p, '[data-el="sideBar"]'), 'Tab moves through the rail');
+      await p.keyboard.press('Escape');
+      await until(p, async () => (await attr(root, 'data-state')) === 'collapsed', 'Escape folds it again');
+    },
+  },
+  {
     el: 'card',
     async run(p) {
       await open(p, '/structure');

@@ -504,7 +504,7 @@ const valid: Clean[] = [
       add(d, 'schedule', { el: 'each', as: 'x', source: { entity: 'ClassSession', public: true, limit: 2 }, children: [{ el: 'use', view: 'sessionCard', with: { s: '$x' } }] });
     },
     file: 'web/src/app-gen/views/pages/schedule.tsx',
-    expect: /<p className="text-muted-foreground">\{fmt\.text\(\$x\?\.title\)\}<\/p>/,
+    expect: /<p data-view="[a-zA-Z]+" className="text-muted-foreground">\{fmt\.text\(\$x\?\.title\)\}<\/p>/,
   },
   {
     name: 'a live list kept at its end, and a quick-fill button in a form',

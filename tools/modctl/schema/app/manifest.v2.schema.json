@@ -3258,6 +3258,46 @@
                   },
                   "additionalProperties": false
                 },
+                "sideBar": {
+                  "type": "object",
+                  "properties": {
+                    "variant": {
+                      "type": "string",
+                      "enum": [
+                        "open",
+                        "rail",
+                        "toggle"
+                      ]
+                    },
+                    "parts": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string",
+                        "enum": [
+                          "root",
+                          "panel",
+                          "toggle"
+                        ]
+                      },
+                      "additionalProperties": {
+                        "type": "string",
+                        "pattern": "^[^\"'`\\\\{}\\n\\r]*$"
+                      }
+                    },
+                    "class": {
+                      "type": "string",
+                      "pattern": "^[^\"'`\\\\{}\\n\\r]*$"
+                    },
+                    "side": {
+                      "type": "string",
+                      "enum": [
+                        "left",
+                        "right"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                },
                 "footerLinks": {
                   "type": "object",
                   "properties": {
@@ -15863,6 +15903,57 @@
                 }
               ],
               "description": "Default: Dark"
+            },
+            "el.chrome.sideBar": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: Sidebar"
+            },
+            "el.chrome.collapse": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: Collapse the sidebar"
+            },
+            "el.chrome.expand": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: Expand the sidebar"
             },
             "el.field.optional": {
               "anyOf": [
@@ -34535,6 +34626,133 @@
                 "type": "string",
                 "pattern": "^[^\"'`\\\\{}\\n\\r]*$"
               }
+            }
+          },
+          "required": [
+            "el"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "el": {
+              "type": "string",
+              "const": "sideBar"
+            },
+            "class": {
+              "type": "string",
+              "pattern": "^[^\"'`\\\\{}\\n\\r]*$"
+            },
+            "classIf": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "when": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "signedIn",
+                          "signedOut"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      }
+                    ]
+                  },
+                  "class": {
+                    "type": "string",
+                    "pattern": "^[^\"'`\\\\{}\\n\\r]*$"
+                  }
+                },
+                "required": [
+                  "when",
+                  "class"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "when": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "signedIn",
+                    "signedOut"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                }
+              ]
+            },
+            "roles": {
+              "type": "string",
+              "minLength": 1
+            },
+            "name": {
+              "type": "string",
+              "pattern": "^[a-z][a-zA-Z0-9]*$"
+            },
+            "text": {
+              "type": "string"
+            },
+            "children": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/__schema2"
+                  }
+                ]
+              }
+            },
+            "variant": {
+              "type": "string",
+              "enum": [
+                "open",
+                "rail",
+                "toggle"
+              ]
+            },
+            "parts": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "enum": [
+                  "root",
+                  "panel",
+                  "toggle"
+                ]
+              },
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\"'`\\\\{}\\n\\r]*$"
+              }
+            },
+            "label": {
+              "type": "string"
+            },
+            "side": {
+              "type": "string",
+              "enum": [
+                "left",
+                "right"
+              ]
             }
           },
           "required": [

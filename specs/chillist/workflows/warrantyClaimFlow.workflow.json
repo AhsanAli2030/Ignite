@@ -1,0 +1,26 @@
+{"kind": "stateMachine", "name": "warrantyClaimFlow", "label": "Warranty claim", "subject": "WarrantyClaim", "initial": "OPEN", "states": ["OPEN", "APPROVED", "RESOLVED", "REJECTED"], "final": ["RESOLVED", "REJECTED"], "transitions": [
+  {"action": "approve", "label": "Approve claim", "from": ["OPEN"], "to": "APPROVED", "roles": "MANAGER", "input": {"resolution": {"type": "enumOf", "of": "WarrantyClaim.resolution", "required": true, "label": "Resolution"}}, "effects": [
+    {"set": {"resolution": "$input.resolution"}},
+    {"notify": {"to": "$row.customer.user", "title": "Your warranty claim was approved", "link": "claimDetail"}}
+  ]},
+  {
+    "action": "reject",
+    "label": "Reject claim",
+    "from": ["OPEN"],
+    "to": "REJECTED",
+    "roles": "MANAGER",
+    "pre": {"requireNote": "Why is the claim rejected?"},
+    "effects": [
+      {"notify": {
+        "to": "$row.customer.user",
+        "title": "Your warranty claim was rejected",
+        "body": "{$note}",
+        "link": "claimDetail"
+      }}
+    ],
+    "ui": {"danger": true}
+  },
+  {"action": "resolve", "label": "Mark resolved", "from": ["APPROVED"], "to": "RESOLVED", "roles": "MANAGER", "effects": [
+    {"notify": {"to": "$row.customer.user", "title": "Your warranty claim was resolved", "link": "claimDetail"}}
+  ]}
+]}

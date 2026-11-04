@@ -565,11 +565,22 @@ export function Gate({ roles, children }: { roles: string[]; children: React.Rea
   const { isAuthenticated, isLoading, hasHydrated, user } = useAuthStore();
   const ready = hasHydrated && !isLoading;
   const ok = isAuthenticated && hasAny(user?.roles ?? [], roles);
+  // someone whose own landing page is this one would be sent back here forever: they are told instead
+  const home = isAuthenticated ? landingFor(user?.roles ?? []) : '';
+  const stuck = ready && isAuthenticated && !ok && home.split('?')[0] === pathname;
   React.useEffect(() => {
     if (!ready) return;
     if (!isAuthenticated) router.replace(`${pathFor(SPEC.auth.signInPage)}?next=${encodeURIComponent(pathname)}`);
-    else if (!ok) router.replace(landingFor(user?.roles ?? []));
-  }, [ready, isAuthenticated, ok, router, pathname, user]);
+    else if (!ok && !stuck) router.replace(home);
+  }, [ready, isAuthenticated, ok, stuck, home, router, pathname]);
+  if (stuck) {
+    return (
+      <div className="mx-auto grid max-w-md place-items-center gap-2 px-4 py-24 text-center">
+        <h1 className="ds-display text-2xl font-semibold tracking-tight">{t('page.forbidden.title')}</h1>
+        <p className="text-sm text-muted-foreground">{t('query.forbidden')}</p>
+      </div>
+    );
+  }
   if (!ready || !ok) {
     return (
       <div className="flex min-h-[50vh] items-center justify-center">

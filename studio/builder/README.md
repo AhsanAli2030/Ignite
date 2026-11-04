@@ -54,8 +54,17 @@ Most apps now take two runners instead of one Builder session:
 
 ```bash
 bun studio/builder/src/spec-run.ts --job <id> --slug <slug> --brief <file> --dir <jobDir> --web-port <n> --api-port <n> [--mode build|edit|look --prompt <file>]
-bun studio/builder/src/pages-run.ts --job <id> --slug <slug> --brief <file> --dir <jobDir> --web-port <n> --api-port <n> [--max-cost 12] [--mode change --feedback <file>]
+bun studio/builder/src/pages-run.ts --job <id> --slug <slug> --brief <file> --dir <jobDir> --web-port <n> --api-port <n> [--max-cost 12] [--mode change --feedback <file>] [--mode layout] [--layout fix|audit|off]
 ```
+
+### The app while it is built (`src/build-shots.ts`, `appLive` in `pages-run.ts`)
+
+As soon as pages are ready the page writers generate the app with them (a placeholder for the rest), ask the worker to
+start it (`build.live`) and photograph every ready page as the running app shows it — signed in as a demo user whose
+role may open it, one browser kept open, two pictures at a time. The Build page swaps each card's sketch for the
+picture (`build.shot`, files in `<jobDir>/shots/page-<id>.png`). Another round runs when more pages are ready, at most
+every 8 seconds, and once more at the end for the pages not photographed yet. Pages with a `[param]` in their address
+stay sketches. Nothing in it can fail a build; `STUDIO_LIVE=off` skips it.
 
 Shared pieces:
 - `src/agent.ts`: an agent session with MCP tools only, and usage priced per model (and cache TTL) as it streams.
@@ -63,6 +72,7 @@ Shared pieces:
 - `src/context.ts`: the approved spec, compact, for prompts.
 - `src/screens-file.ts`: the plan on disk, and the plan read back from a finished app.
 - `src/generator.ts`: the modctl commands, run by Studio.
+- `src/shoot.ts`: Chrome, contexts and sign-in shared by the thumbnails and a change's pictures.
 
 ## The benchmark (`src/bench.ts`)
 

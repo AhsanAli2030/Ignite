@@ -174,8 +174,11 @@ export class CrudService {
         return v;
       };
       if (f.op === 'in') {
-        const vals = csv(raw).map(one);
-        if (vals.length) out.push({ [f.field]: { in: vals } });
+        const vals = [...new Set(csv(raw).map(one))];
+        // a yes/no field has no `in` in Prisma: one value is that value, both values are no condition
+        if (f.type === 'boolean') {
+          if (vals.length === 1) out.push({ [f.field]: vals[0] });
+        } else if (vals.length) out.push({ [f.field]: { in: vals } });
       } else out.push({ [f.field]: f.op === 'eq' ? one(raw) : { [f.op]: one(raw) } });
     }
     return out;

@@ -1,0 +1,1669 @@
+{
+  "version": 2,
+  "app": {"name": "joinery", "title": "Joinery", "description": "Online shop selling handmade furniture with delivery", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5154, "apiPort": 5155}},
+  "backend": {
+    "roles": [
+      {"name": "OWNER", "label": "Owner", "staff": true, "description": "Runs the business: sees all orders, products, prices and reports"},
+      {"name": "MAKER", "label": "Maker", "staff": true, "description": "Builds the pieces in the workshop and marks progress on orders"},
+      {"name": "DISPATCHER", "label": "Delivery & support", "staff": true, "description": "Arranges delivery and handles customer emails"},
+      {"name": "CUSTOMER", "label": "Customer", "staff": false, "description": "Browses the shop, orders pieces and tracks their order"}
+    ],
+    "entities": [
+      {
+        "model": "CustomerProfile",
+        "label": ["name"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "optional": true, "unique": true}, "name": "string", "email": "string!unique", "phone": "string?", "address": "text?"},
+        "api": {"list": "ADMIN|OWNER|DISPATCHER", "detail": "ADMIN|OWNER|DISPATCHER|CUSTOMER", "create": "ADMIN|OWNER|CUSTOMER", "update": "ADMIN|OWNER|CUSTOMER"},
+        "ui": {"list": ["name", "email", "phone"], "form": ["name", "email", "phone", "address"], "search": ["name", "email", "phone"]},
+        "detail": {"include": {"orders": ["number", "total", "placedAt", "estimatedReady"]}}
+      },
+      {
+        "model": "Product",
+        "label": ["name"],
+        "fields": {"slug": "string!unique", "name": "string", "category": {"values": ["TABLES", "CHAIRS", "STORAGE", "BEDS", "SHELVING", "OTHER"]}, "description": "text", "price": "money", "photo": "string?", "material": "string?", "leadTimeWeeks": "int", "published": "boolean=false"},
+        "api": {"list": "ADMIN|OWNER|MAKER|DISPATCHER|CUSTOMER", "detail": "ADMIN|OWNER|MAKER|DISPATCHER|CUSTOMER", "create": "ADMIN|OWNER", "update": "ADMIN|OWNER", "delete": "ADMIN|OWNER"},
+        "invariants": [
+          {"test": {"$row.price": {"gte": 0}}, "message": "Price can't be negative"},
+          {"test": {"$row.leadTimeWeeks": {"gte": 0}}, "message": "Lead time can't be negative"}
+        ],
+        "ui": {"list": ["photo", "name", "category", "price", "leadTimeWeeks", "published"], "form": ["name", "slug", "category", "description", "price", "photo", "material", "leadTimeWeeks", "published"], "search": ["name", "material"], "public": ["slug", "name", "category", "description", "price", "photo", "material", "leadTimeWeeks"], "publicKey": "slug", "filters": {
+          "minPrice": {"field": "price", "op": "gte"},
+          "maxPrice": {"field": "price", "op": "lte"},
+          "kind": {"field": "category", "op": "in"}
+        }},
+        "publicWhere": {"published": [true]}
+      },
+      {
+        "model": "Order",
+        "label": ["number"],
+        "fields": {"number": "string!unique", "customer": {"relation": "CustomerProfile", "onDelete": "Restrict", "inverse": "orders"}, "total": "money=0", "placedAt": "datetime=now", "estimatedReady": "date?", "maxLeadWeeks": "int?", "assignedMaker": "string?", "deliveryAddress": "text", "deliveryDate": "date?", "carrier": "string?", "trackingRef": "string?", "finishedPhoto": "string?", "buildStartedAt": "datetime?", "buildCompletedAt": "datetime?", "shippedAt": "datetime?", "deliveredAt": "datetime?", "cancelledAt": "datetime?", "cancelReason": "text?", "issueNote": "text?", "issueRaisedAt": "datetime?", "resolutionNote": "text?"},
+        "system": ["number", "total", "placedAt", "estimatedReady", "maxLeadWeeks", "buildStartedAt", "buildCompletedAt", "shippedAt", "deliveredAt", "cancelledAt", "cancelReason", "issueNote", "issueRaisedAt", "resolutionNote"],
+        "numbering": {"field": "number", "prefix": "JN-", "pad": 4, "start": 1001},
+        "api": {"list": "ADMIN|OWNER|MAKER|DISPATCHER|CUSTOMER", "detail": "ADMIN|OWNER|MAKER|DISPATCHER|CUSTOMER", "create": "CUSTOMER|OWNER|ADMIN", "update": "ADMIN|OWNER|MAKER|DISPATCHER"},
+        "invariants": [{"test": {"$row.total": {"gte": 0}}, "message": "Total can't be negative"}],
+        "ui": {
+          "list": ["number", "customer", "total", "placedAt", "estimatedReady", "trackingRef"],
+          "form": ["customer", "deliveryAddress", "assignedMaker", "deliveryDate", "carrier", "trackingRef", "finishedPhoto"],
+          "search": ["number", "trackingRef"],
+          "dateField": "placedAt"
+        },
+        "detail": {"include": {
+          "orderItems": ["product", "quantity", "unitPrice", "finish"],
+          "events": ["action", "fromState", "toState", "note", "occurredAt"]
+        }}
+      },
+      {
+        "model": "OrderItem",
+        "label": ["product", "quantity"],
+        "fields": {"order": {"relation": "Order", "onDelete": "Restrict", "inverse": "orderItems"}, "product": {"relation": "Product", "onDelete": "Restrict", "inverse": "orderItems"}, "quantity": "int=1", "unitPrice": "money", "finish": "string?"},
+        "api": {"list": "ADMIN|OWNER|MAKER|DISPATCHER|CUSTOMER", "detail": "ADMIN|OWNER|MAKER|DISPATCHER|CUSTOMER", "create": "CUSTOMER|OWNER|ADMIN", "update": "ADMIN|OWNER"},
+        "invariants": [{"test": {"$row.quantity": {"gte": 1}}, "message": "Quantity must be at least 1"}],
+        "ui": {"list": ["order", "product", "quantity", "unitPrice", "finish"], "form": ["order", "product", "quantity", "unitPrice", "finish"], "search": ["finish"]}
+      },
+      {
+        "model": "OrderEvent",
+        "label": ["action"],
+        "fields": {"order": {"relation": "Order", "onDelete": "Cascade", "inverse": "events"}, "action": "string", "fromState": "string?", "toState": "string?", "note": "text?", "actor": {"relation": "User", "onDelete": "SetNull", "optional": true}, "occurredAt": "datetime=now"},
+        "system": ["occurredAt"],
+        "api": {"list": "ADMIN|OWNER|MAKER|DISPATCHER|CUSTOMER", "detail": "ADMIN|OWNER|MAKER|DISPATCHER|CUSTOMER"}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "nature", "font": "work-sans", "mode": "light", "radius": "md"},
+    "brand": {"name": "Joinery", "tagline": "Handmade furniture, built to order and delivered", "logoIcon": "Armchair"},
+    "design": {
+      "colors": {"background": "#F5EEDC", "foreground": "#3B2A1A", "primary": "#A4471F", "primaryForeground": "#FBF6EA", "card": "#FBF6EA", "muted": "#ECE2C8", "mutedForeground": "#6B5640", "accent": "#5B7553", "border": "#DCCCA9", "dark": {
+        "background": "#1D1610",
+        "foreground": "#F1E6CF",
+        "primary": "#DE7A4A",
+        "primaryForeground": "#1D1610",
+        "card": "#281F17",
+        "muted": "#33281D",
+        "mutedForeground": "#BBA78A",
+        "accent": "#93B386",
+        "border": "#45372A"
+      }},
+      "typography": {"heading": "bricolage", "body": "work-sans", "headingWeight": 700, "headingCase": "normal", "headingTracking": "tight", "labels": "upper", "scale": "large"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "soft"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "console": {"nav": "topbar", "sidebar": "dark"},
+      "account": {"nav": "tabs"},
+      "styles": {"benchNumber": "font-mono text-sm text-primary tracking-widest", "benchSection": "grid gap-6 md:grid-cols-[14rem_1fr] border-t border-border pt-10", "benchHeading": "text-2xl md:text-3xl font-bold tracking-tight", "grainCard": "rounded-lg border border-border bg-card p-6 shadow-sm", "workshopSearch": "rounded-xl border-2 border-primary bg-card p-3 shadow-md", "workshopPrompt": "text-xl md:text-2xl font-semibold tracking-tight text-foreground", "pieceGrid": "grid gap-6 sm:grid-cols-2 lg:grid-cols-3", "priceTag": "font-mono text-base font-medium text-primary", "leadTimeTag": "inline-flex items-center gap-1 rounded-md border border-accent/40 bg-accent/10 px-2 py-0.5 font-mono text-[11px] uppercase tracking-wider text-accent", "orderNumber": "font-mono text-sm tracking-wider text-mutedForeground", "finishNote": "rounded-md border-l-4 border-accent bg-muted/60 px-4 py-3 text-sm", "stageColumn": "rounded-lg border border-border bg-muted/40 p-3 space-y-3", "stageHeading": "font-mono text-xs uppercase tracking-widest text-mutedForeground flex items-center justify-between", "issueFlag": "rounded-md border border-primary/40 bg-primary/10 px-3 py-2 text-sm text-primary", "workshopCard": "rounded-xl bg-foreground text-background p-8 md:p-10", "workshopCardLine": "text-2xl md:text-4xl font-bold tracking-tight", "directionsLink": "font-mono text-xs uppercase tracking-widest underline underline-offset-4 hover:text-accent", "staffStatusStrip": "border-t border-border bg-card px-6 py-2 font-mono text-[11px] uppercase tracking-widest text-mutedForeground", "signInScene": "relative min-h-screen bg-cover bg-center", "signInCard": "relative mx-auto max-w-md rounded-xl border border-border bg-card/95 p-8 shadow-lg backdrop-blur"},
+      "elements": {
+        "pageHeader": {"variant": "split", "parts": {
+          "eyebrow": "font-mono text-xs uppercase tracking-widest text-accent",
+          "title": "tracking-tight",
+          "lead": "text-mutedForeground max-w-2xl"
+        }},
+        "siteHeader": {"variant": "floating", "parts": {
+          "root": "mx-3 mt-3 sm:mx-6 rounded-xl border border-border bg-card/95 backdrop-blur shadow-sm",
+          "wordmark": "tracking-tight"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "font-mono text-[11px] uppercase tracking-widest text-mutedForeground",
+          "control": "bg-card border-border focus-visible:ring-accent"
+        }},
+        "card": {"variant": "stacked", "parts": {
+          "root": "border border-border bg-card",
+          "media": "aspect-[4/3] bg-muted",
+          "title": "font-semibold tracking-tight",
+          "price": "font-mono text-primary"
+        }},
+        "facts": {"variant": "tiles", "parts": {
+          "label": "font-mono text-[11px] uppercase tracking-widest text-mutedForeground",
+          "value": "font-mono text-lg"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "font-mono text-[11px] uppercase tracking-wider"}},
+        "emptyState": {"variant": "dashed", "parts": {
+          "root": "border-border bg-card/60",
+          "icon": "text-accent",
+          "title": "tracking-tight"
+        }},
+        "dataTable": {"variant": "lined", "parts": {
+          "head": "font-mono text-[11px] uppercase tracking-widest text-mutedForeground",
+          "row": "hover:bg-muted/60",
+          "cell": "py-3"
+        }},
+        "tabs": {"variant": "underline", "parts": {
+          "tab": "font-mono text-xs uppercase tracking-widest data-[state=active]:text-primary",
+          "count": "font-mono bg-muted"
+        }},
+        "steps": {"variant": "bar", "parts": {"label": "font-mono text-[11px] uppercase tracking-wider"}},
+        "brand": {"variant": "inline", "parts": {"mark": "text-primary", "wordmark": "font-bold tracking-tight"}},
+        "navLinks": {"variant": "underline", "parts": {
+          "link": "font-mono text-xs uppercase tracking-widest hover:text-primary",
+          "badge": "bg-accent text-background"
+        }},
+        "accountMenu": {
+          "variant": "icon",
+          "parts": {"trigger": "rounded-md border border-border hover:border-primary hover:text-primary", "panel": "bg-card border border-border"},
+          "face": "none",
+          "panel": "dropdown",
+          "signedOut": "menu"
+        },
+        "mobileNav": {"variant": "sheet", "parts": {
+          "panel": "bg-card",
+          "link": "font-mono text-sm uppercase tracking-wider border-b border-border py-3"
+        }},
+        "headerBar": {"variant": "sticky", "parts": {"root": "top-3 z-40"}}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-4 sm:px-8 py-8", "narrow": "max-w-3xl mx-auto px-4 sm:px-6 py-10"}
+    },
+    "auth": {
+      "signInPage": "login",
+      "registerPage": "register",
+      "landing": {"CUSTOMER": "account-home", "OWNER": "owner-dashboard", "ADMIN": "owner-dashboard", "MAKER": "workshop-board", "DISPATCHER": "delivery-board", "*": "home"},
+      "demoAccounts": [
+        {"label": "Hana Kowalski · Admin", "email": "hanakowalski@joinery.dev", "password": "demo1234"},
+        {"label": "Tom Patel · Owner", "email": "tompatel@joinery.dev", "password": "demo1234"},
+        {"label": "Ravi Dubois · Maker", "email": "ravidubois@joinery.dev", "password": "demo1234"},
+        {"label": "Dana Lindqvist · Delivery & support", "email": "danalindqvist@joinery.dev", "password": "demo1234"},
+        {"label": "Mia Yilmaz · Customer", "email": "miayilmaz@joinery.dev", "password": "demo1234"}
+      ]
+    },
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "class": "bg-background",
+        "main": "min-h-[70vh]",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "px-3 pt-3 sm:px-6", "children": [
+            {"el": "div", "class": "mx-auto flex max-w-6xl items-center gap-3 rounded-xl border border-border bg-card/95 px-3 py-2 shadow-md backdrop-blur sm:gap-6 sm:px-5", "children": [
+              {"el": "mobileNav", "side": "left", "notes": [{"label": "Built to order in our workshop · delivery included"}]},
+              {"el": "brand", "variant": "inline"},
+              {"el": "navLinks", "variant": "underline", "class": "ml-2", "links": [
+                {"label": "Shop", "to": "shop"},
+                {"label": "Our workshop", "to": "about"},
+                {"label": "Delivery", "to": "delivery-info"}
+              ]},
+              {"el": "div", "class": "ml-auto flex items-center gap-2", "children": [
+                {"el": "a", "to": "shop", "class": "hidden rounded-md border border-primary px-3 py-1.5 text-sm font-medium text-primary hover:bg-primary hover:text-primary-foreground sm:inline-flex", "text": "Browse pieces"},
+                {"el": "accountMenu", "variant": "icon", "icon": "KeyRound", "panel": "dropdown", "signedOut": "menu"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mt-20 border-t border-border px-4 pb-8 pt-12 sm:px-8", "children": [
+            {"el": "div", "class": "mx-auto grid max-w-6xl gap-10 lg:grid-cols-[1.4fr_1fr]", "children": [
+              {"el": "div", "class": "@workshopCard", "children": [
+                {"el": "p", "class": "font-mono text-xs uppercase tracking-widest opacity-70", "text": "Talk to someone at the bench"},
+                {"el": "p", "class": "@workshopCardLine mt-4", "text": "hello@joinery.dev"},
+                {"el": "p", "class": "@workshopCardLine", "text": "+1 (503) 555-0148"},
+                {"el": "p", "class": "mt-4 text-base opacity-80", "text": "Tom, Ravi and Dana answer emails and calls Monday to Friday, 8am to 5pm. Ask about wood, sizes or where your order is."},
+                {"el": "div", "class": "mt-6 flex flex-wrap gap-6", "children": [
+                  {"el": "a", "href": "mailto:hello@joinery.dev", "class": "@directionsLink", "text": "Write to the workshop"},
+                  {"el": "a", "href": "tel:+15035550148", "class": "@directionsLink", "text": "Ring the workshop"}
+                ]}
+              ]},
+              {"el": "div", "class": "flex flex-col gap-8", "children": [
+                {"el": "brand", "variant": "stacked", "tagline": true},
+                {"el": "footerLinks", "variant": "list", "columns": [
+                  {"title": "The shop", "lines": [
+                    {"label": "All pieces", "to": "shop"},
+                    {"label": "Our workshop", "to": "about"},
+                    {"label": "Delivery & care", "to": "delivery-info"}
+                  ]},
+                  {"title": "Your order", "lines": [
+                    {"label": "Sign in to track it", "to": "login", "when": "signedOut"},
+                    {"label": "Order status", "to": "account-home", "roles": "CUSTOMER"},
+                    {"label": "My orders", "to": "my-orders", "roles": "CUSTOMER"}
+                  ]}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "mx-auto mt-10 max-w-6xl border-t border-border pt-6", "children": [{"el": "smallPrint", "variant": "inline"}]}
+          ]}
+        ]
+      }},
+      "account": {"layout": "account", "access": "CUSTOMER", "basePath": "/account", "home": "account-home", "menu": "account", "chrome": {
+        "class": "min-h-screen bg-background",
+        "main": "pb-16",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "px-3 pt-3 sm:px-6 sm:pt-4", "children": [
+            {"el": "div", "class": "mx-auto max-w-6xl rounded-xl border border-border bg-card/95 shadow-md backdrop-blur", "children": [
+              {"el": "div", "class": "flex items-center gap-4 px-4 py-2.5", "children": [
+                {"el": "mobileNav", "links": [
+                  {"label": "Order status", "to": "account-home", "icon": "Hourglass", "exact": true},
+                  {"label": "My orders", "to": "my-orders", "icon": "Package"},
+                  {"label": "Notifications", "to": "account-inbox", "icon": "Bell"},
+                  {"label": "My details", "to": "profile", "icon": "MapPin"},
+                  {"label": "Back to the shop", "to": "shop", "icon": "Armchair"}
+                ]},
+                {"el": "brand", "label": "Your orders"},
+                {"el": "div", "class": "ml-auto flex items-center gap-2", "children": [
+                  {"el": "a", "to": "shop", "class": "@directionsLink hidden md:inline", "text": "Back to the shop"},
+                  {"el": "accountMenu", "variant": "icon", "icon": "KeyRound", "panel": "dropdown", "signedOut": "menu", "theme": true}
+                ]}
+              ]},
+              {"el": "div", "class": "border-t border-border px-4", "children": [
+                {"el": "navLinks", "menu": "account", "variant": "underline", "phone": "scroll", "label": "Your account"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mx-auto max-w-6xl px-4 sm:px-6 pb-10", "children": [
+            {"el": "div", "class": "@workshopCard grid gap-8 md:grid-cols-[1.4fr_1fr]", "children": [
+              {"el": "div", "class": "space-y-3", "children": [
+                {"el": "p", "class": "font-mono text-xs uppercase tracking-widest opacity-70", "text": "A question about your piece?"},
+                {"el": "p", "class": "@workshopCardLine", "children": [
+                  {"el": "a", "href": "mailto:workshop@joinery.dev", "class": "underline-offset-4 hover:underline", "text": "workshop@joinery.dev"}
+                ]},
+                {"el": "p", "class": "text-lg opacity-80", "children": [
+                  {"el": "a", "href": "tel:+15550142210", "class": "hover:underline", "text": "+1 555 014 2210"},
+                  {"el": "span", "text": " · Dana answers delivery and tracking questions, Monday to Friday, 8am–5pm."}
+                ]}
+              ]},
+              {"el": "div", "class": "space-y-3 text-sm opacity-90", "children": [
+                {"el": "p", "class": "text-base font-semibold", "text": "Joinery workshop"},
+                {"el": "p", "text": "Unit 4, Mill Yard, 22 Tanners Lane"},
+                {"el": "p", "text": "Visits by appointment, Saturdays 10am–2pm"},
+                {"el": "a", "href": "https://maps.google.com/?q=Mill+Yard+Tanners+Lane", "newTab": true, "class": "@directionsLink inline-block", "text": "Get directions"}
+              ]}
+            ]},
+            {"el": "div", "class": "mt-6 flex flex-wrap items-center justify-between gap-4 text-sm text-muted-foreground", "children": [
+              {"el": "footerLinks", "variant": "inline", "columns": [
+                {"title": "Help", "lines": [
+                  {"label": "Delivery & care", "to": "delivery-info"},
+                  {"label": "Our workshop", "to": "about"},
+                  {"label": "The shop", "to": "shop"}
+                ]}
+              ]},
+              {"el": "smallPrint", "variant": "inline"}
+            ]}
+          ]}
+        ]
+      }},
+      "studio": {"layout": "console", "access": "ADMIN|OWNER|MAKER|DISPATCHER", "basePath": "/studio", "home": "owner-dashboard", "menu": "studio", "chrome": {
+        "class": "min-h-screen bg-background",
+        "main": "pb-10",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "border-b border-border bg-card", "children": [
+            {"el": "div", "class": "mx-auto flex max-w-7xl items-center gap-3 px-4 sm:px-8 pt-3 pb-2", "children": [
+              {"el": "mobileNav", "menu": "studio", "label": "Studio menu", "theme": true},
+              {"el": "brand", "variant": "inline", "label": "Studio", "home": "owner-dashboard"},
+              {"el": "div", "class": "ml-auto flex items-center gap-2", "children": [
+                {"el": "themeToggle", "variant": "icon"},
+                {"el": "accountMenu", "variant": "icon", "icon": "KeyRound", "panel": "dropdown", "signedOut": "menu"}
+              ]}
+            ]},
+            {"el": "div", "class": "mx-auto max-w-7xl px-4 sm:px-8", "children": [
+              {"el": "navLinks", "menu": "studio", "variant": "underline", "phone": "scroll", "label": "Studio sections"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "@staffStatusStrip", "children": [
+            {"el": "div", "class": "mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2", "children": [
+              {"el": "span", "text": "Joinery studio · signed in as {$user.fullName}"},
+              {"el": "span", "text": "Built to order · delivered by freight"}
+            ]}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {
+      "links": [
+        {"label": "Shop", "page": "shop"},
+        {"label": "Our workshop", "page": "about"},
+        {"label": "Delivery", "page": "delivery-info"}
+      ],
+      "search": {"page": "shop", "param": "q", "placeholder": "Search pieces"},
+      "account": {
+        "signedOut": [
+          {"label": "Sign in", "page": "login", "icon": "Key"},
+          {"label": "Create account", "page": "register", "icon": "Hammer"}
+        ],
+        "byRole": {
+          "CUSTOMER": [
+            {"label": "My orders", "page": "my-orders", "icon": "Package"},
+            {"label": "Order status", "page": "account-home", "icon": "Hourglass"},
+            {"label": "My details", "page": "profile", "icon": "MapPin"}
+          ],
+          "OWNER": [
+            {"label": "Dashboard", "page": "owner-dashboard", "icon": "ChartColumn"},
+            {"label": "Orders", "page": "orders", "icon": "ClipboardList"},
+            {"label": "Pieces", "page": "products", "icon": "Armchair"}
+          ],
+          "MAKER": [
+            {"label": "Workshop board", "page": "workshop-board", "icon": "Hammer"},
+            {"label": "Orders", "page": "orders", "icon": "ClipboardList"}
+          ],
+          "DISPATCHER": [
+            {"label": "Delivery board", "page": "delivery-board", "icon": "Truck"},
+            {"label": "Customers", "page": "customers", "icon": "Users"}
+          ],
+          "ADMIN": [
+            {"label": "Dashboard", "page": "owner-dashboard", "icon": "ChartColumn"},
+            {"label": "Orders", "page": "orders", "icon": "ClipboardList"}
+          ]
+        }
+      }
+    },
+    "footer": {
+      "note": "© Joinery — handmade furniture",
+      "about": "Furniture built to order by hand and delivered to your door.",
+      "columns": [
+        {"title": "Shop", "links": [
+          {"label": "All pieces", "page": "shop"},
+          {"label": "Delivery & care", "page": "delivery-info"}
+        ]},
+        {"title": "Workshop", "links": [{"label": "Our story", "page": "about"}, {"label": "Sign in", "page": "login"}]}
+      ],
+      "trust": [
+        {"icon": "Truck", "title": "Delivery included", "text": "Freight to your door, no extra fee"},
+        {"icon": "Hammer", "title": "Built to order", "text": "Made by hand after you order"}
+      ]
+    },
+    "menus": {
+      "account": [
+        {"label": "Your orders", "items": [
+          {"label": "Order status", "page": "account-home", "icon": "Hourglass"},
+          {"label": "My orders", "page": "my-orders", "icon": "Package"},
+          {"label": "Notifications", "page": "account-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "My details", "page": "profile", "icon": "MapPin"}
+        ]}
+      ],
+      "studio": [
+        {"label": "Overview", "items": [
+          {"label": "Dashboard", "page": "owner-dashboard", "icon": "ChartColumn", "roles": "ADMIN|OWNER"},
+          {"label": "Weekly summary", "page": "weekly-report", "icon": "CalendarRange", "roles": "ADMIN|OWNER"},
+          {"label": "Notifications", "page": "studio-inbox", "icon": "Bell", "badge": "unread"}
+        ]},
+        {"label": "Making & delivery", "items": [
+          {"label": "Workshop board", "page": "workshop-board", "icon": "Hammer", "roles": "ADMIN|OWNER|MAKER", "badge": {"entity": "Order", "states": ["PAID", "IN_BUILD"]}},
+          {"label": "Delivery board", "page": "delivery-board", "icon": "Truck", "roles": "ADMIN|OWNER|DISPATCHER", "badge": {"entity": "Order", "states": ["DELIVERY_ISSUE"]}}
+        ]},
+        {"label": "Sales", "items": [
+          {"label": "Orders", "page": "orders", "icon": "ClipboardList"},
+          {"label": "Order items", "page": "order-items", "icon": "Layers"},
+          {"label": "Customers", "page": "customers", "icon": "Users", "roles": "ADMIN|OWNER|DISPATCHER"}
+        ]},
+        {"label": "Catalogue", "items": [{"label": "Products", "page": "products", "icon": "Armchair"}]},
+        {"label": "Account", "items": [{"label": "Settings", "page": "studio-settings", "icon": "Settings"}]}
+      ]
+    },
+    "labels": {
+      "entities": {"Product": {"name": "Piece", "plural": "Pieces", "icon": "Armchair"}, "Order": {"name": "Order", "plural": "Orders", "icon": "Package"}, "OrderItem": {"name": "Order item", "plural": "Order items", "icon": "Layers"}, "CustomerProfile": {"name": "Customer", "plural": "Customers", "icon": "Users"}, "OrderEvent": {"name": "Order event", "plural": "Order history", "icon": "History"}},
+      "states": {"orderFlow": {
+        "PAID": {"text": "Paid", "tone": "info", "customerText": "Payment received", "icon": "BadgeCheck"},
+        "IN_BUILD": {"text": "In build", "tone": "primary", "customerText": "Being built by hand", "icon": "Hammer"},
+        "FINISHING": {"text": "Finishing & photos", "tone": "primary", "customerText": "Being finished", "icon": "Paintbrush"},
+        "READY_TO_SHIP": {"text": "Delivery booked", "tone": "warning", "customerText": "Delivery booked", "icon": "CalendarCheck"},
+        "SHIPPED": {"text": "Shipped", "tone": "info", "customerText": "On its way", "icon": "Truck"},
+        "DELIVERED": {"text": "Delivered", "tone": "success", "customerText": "Delivered", "icon": "PackageCheck"},
+        "CANCELLED": {"text": "Cancelled", "tone": "muted", "customerText": "Cancelled", "icon": "Ban"},
+        "DELIVERY_ISSUE": {"text": "Delivery issue", "tone": "danger", "customerText": "Delivery problem being resolved", "icon": "TriangleAlert"}
+      }},
+      "enums": {"Product.category": {
+        "TABLES": {"text": "Tables"},
+        "CHAIRS": {"text": "Chairs"},
+        "STORAGE": {"text": "Storage"},
+        "BEDS": {"text": "Beds"},
+        "SHELVING": {"text": "Shelving"},
+        "OTHER": {"text": "Other"}
+      }},
+      "fields": {"Product.leadTimeWeeks": "Lead time (weeks)", "Product.published": "Shown in shop", "Order.estimatedReady": "Estimated ready date", "Order.trackingRef": "Tracking reference", "OrderItem.finish": "Finish / custom notes", "Order.total": "Total"},
+      "formats": {"Product.photo": {"image": {"size": "sm", "shape": "square"}}, "Order.finishedPhoto": {"image": {"size": "md", "shape": "square"}}, "Order.customer": {"avatar": true}}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Joinery", "layout": "wide", "view": [
+        {"el": "section", "class": "mx-auto max-w-3xl pt-10 text-center", "children": [
+          {"el": "p", "class": "@workshopPrompt", "text": "What would you like us to build for your home?"},
+          {"el": "div", "class": "@workshopSearch mt-6 flex flex-col gap-3 text-left sm:flex-row sm:items-center", "children": [
+            {"el": "p", "class": "flex-1 px-2 text-muted-foreground", "text": "A piece, a wood, a room: oak dining table, walnut bookshelf…"},
+            {"el": "a", "to": "shop", "class": "rounded-md bg-primary px-6 py-2.5 text-center font-medium text-primary-foreground", "text": "Find pieces"}
+          ]},
+          {"el": "p", "class": "mt-3 text-sm text-muted-foreground", "text": "Every piece is made by hand after you order, and delivery is in the price."}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "div", "class": "mb-5 flex items-baseline justify-between", "children": [
+            {"el": "h2", "class": "text-lg font-semibold", "text": "On the bench right now"},
+            {"el": "a", "to": "shop", "class": "@directionsLink", "text": "See every piece"}
+          ]},
+          {
+            "el": "each",
+            "class": "@pieceGrid",
+            "source": {"entity": "Product", "public": true, "sort": "leadTimeWeeks:asc", "limit": 6},
+            "as": "p",
+            "empty": [
+              {"el": "emptyState", "icon": "Armchair", "title": "The shop is being restocked", "text": "We’re photographing new pieces. Write to us and we’ll tell you what’s coming.", "action": {"label": "Read about the workshop", "to": "about"}}
+            ],
+            "children": [{"el": "use", "view": "sitePieceCard", "with": {"p": "$p"}}]
+          }
+        ]},
+        {"el": "section", "class": "@benchSection mt-20", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@benchNumber", "text": "01"},
+            {"el": "h2", "class": "@benchHeading mt-2", "text": "Built after you order"}
+          ]},
+          {"el": "div", "class": "grid gap-8 md:grid-cols-2", "children": [
+            {"el": "div", "class": "space-y-4 text-base leading-relaxed", "children": [
+              {"el": "p", "text": "Nothing sits in a warehouse. When your payment comes through, the order goes onto the workshop board and a maker picks the boards for your piece."},
+              {"el": "p", "text": "Each piece shows its lead time in weeks. Once the build starts we set your estimated ready date, and you can check it any time from your account."},
+              {"el": "p", "class": "@finishNote", "text": "Want a darker oil, a different height or a softer edge? Write it in the finish notes at checkout and the maker reads it before cutting."}
+            ]},
+            {"el": "img", "src": "unsplash:1504148455328-c376907d081c", "alt": "A woodworker planing a board at the bench", "width": 640, "class": "aspect-[4/3] w-full rounded-lg object-cover"}
+          ]}
+        ]},
+        {"el": "section", "class": "@benchSection mt-16", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@benchNumber", "text": "02"},
+            {"el": "h2", "class": "@benchHeading mt-2", "text": "Delivery is in the price"}
+          ]},
+          {"el": "div", "class": "space-y-4 text-base leading-relaxed", "children": [
+            {"el": "p", "text": "There is no shipping fee at checkout. When your piece is finished we photograph it, send you the photo and book a freight carrier."},
+            {"el": "p", "text": "You get the carrier’s name and tracking reference the day it leaves us. If anything arrives damaged, we put it right — rebuilt if it needs to be."},
+            {"el": "a", "to": "delivery-info", "class": "@directionsLink inline-block", "text": "How delivery and care work"}
+          ]}
+        ]},
+        {"el": "section", "class": "@benchSection mt-16", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@benchNumber", "text": "03"},
+            {"el": "h2", "class": "@benchHeading mt-2", "text": "Change your mind early"}
+          ]},
+          {"el": "div", "class": "space-y-4 text-base leading-relaxed", "children": [
+            {"el": "p", "text": "You can cancel while your order is paid and waiting for the bench. Once a maker has started cutting, the wood is yours and the order can’t be cancelled."},
+            {"el": "a", "to": "shop", "class": "@directionsLink inline-block", "text": "Choose a piece"}
+          ]}
+        ]}
+      ]},
+      {"id": "shop", "surface": "site", "path": "/shop", "title": "The shop", "layout": "wide", "query": {"q": "string", "kind": {"of": "Product.category", "multiple": true}}, "view": [
+        {"el": "pageHeader", "title": "The shop", "lead": "Every piece here is built by hand once you order it. Prices include delivery."},
+        {"el": "div", "class": "mt-6 flex flex-col gap-3 sm:flex-row sm:items-end", "children": [
+          {"el": "form", "action": {"query": "shop"}, "initial": {"q": "$query.q"}, "class": "flex flex-1 items-end gap-2", "children": [
+            {"el": "div", "class": "flex-1", "children": [
+              {"el": "field", "name": "q", "label": "Search by name or wood", "placeholder": "Walnut, bench, wardrobe…"}
+            ]},
+            {"el": "button", "action": "submit", "class": "rounded-md bg-primary px-5 py-2.5 font-medium text-primary-foreground", "text": "Search", "pendingText": "Searching…"}
+          ]},
+          {"el": "filters", "page": "shop", "variant": "dialog", "trigger": "Room & type", "count": {"entity": "Product", "public": true}, "sections": [
+            {"kind": "choice", "title": "What kind of piece", "param": "kind", "of": "Product.category", "multiple": true}
+          ]}
+        ]},
+        {
+          "el": "each",
+          "class": "@pieceGrid mt-8",
+          "source": {"entity": "Product", "public": true, "sort": "name:asc", "limit": 24, "query": {"q": "$query.q", "kind": "$query.kind"}},
+          "as": "p",
+          "empty": [
+            {"el": "emptyState", "icon": "Armchair", "title": "No pieces match that search", "text": "Try another wood or room, or clear the filters to see everything we build. We take custom requests by email too.", "action": {"label": "Show every piece", "to": "shop"}}
+          ],
+          "children": [{"el": "use", "view": "sitePieceCard", "with": {"p": "$p"}}]
+        },
+        {
+          "el": "pagination",
+          "class": "mt-8",
+          "source": {"entity": "Product", "public": true, "query": {"q": "$query.q", "kind": "$query.kind"}},
+          "pageSize": 24
+        }
+      ]},
+      {"id": "product", "surface": "site", "path": "/shop/[slug]", "title": "{$page.piece.name}", "layout": "wide", "load": {"piece": {"entity": "Product", "by": {"slug": "$param.slug"}, "source": "public"}}, "view": [
+        {"el": "a", "to": "shop", "class": "@directionsLink inline-flex items-center gap-1", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All pieces"]},
+        {"el": "div", "class": "mt-6 grid gap-10 lg:grid-cols-[1.3fr_1fr]", "children": [
+          {"el": "gallery", "cover": "$page.piece.photo", "variant": "single", "alt": "{$page.piece.name}"},
+          {"el": "div", "class": "flex flex-col gap-5", "children": [
+            {"el": "p", "class": "@benchNumber", "text": "{$page.piece.category}"},
+            {"el": "h1", "class": "@benchHeading", "text": "{$page.piece.name}"},
+            {"el": "div", "class": "flex flex-wrap items-center gap-3", "children": [
+              {"el": "span", "class": "@priceTag text-xl", "text": "{money:$page.piece.price}"},
+              {"el": "span", "class": "text-sm text-muted-foreground", "text": "delivery included"}
+            ]},
+            {"el": "div", "children": [
+              {"el": "span", "class": "@leadTimeTag", "children": [
+                {"el": "icon", "icon": "Hourglass"},
+                "{plural:$page.piece.leadTimeWeeks|# week|# weeks} to build"
+              ]}
+            ]},
+            {"el": "p", "class": "text-base leading-relaxed whitespace-pre-line", "text": "{$page.piece.description}"},
+            {"el": "facts", "variant": "tiles", "items": [
+              {"label": "Wood / material", "value": "{$page.piece.material}", "icon": "TreeDeciduous"},
+              {"label": "Built in", "value": "{plural:$page.piece.leadTimeWeeks|# week|# weeks}", "icon": "Hammer"},
+              {"label": "Delivery", "value": "Freight, included", "icon": "Truck"}
+            ]},
+            {"el": "a", "to": {"page": "checkout", "params": {"slug": "$page.piece.slug"}}, "class": "inline-flex items-center justify-center gap-2 rounded-md bg-primary px-6 py-3 text-base font-semibold text-primary-foreground hover:opacity-90", "children": [{"el": "icon", "icon": "Hammer"}, "Order this piece"]},
+            {"el": "p", "class": "@finishNote", "text": "You can ask for a finish or a size change in the notes at checkout. Orders can be cancelled until the build starts."}
+          ]}
+        ]},
+        {"el": "section", "class": "@benchSection mt-16", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@benchNumber", "text": "After you order"},
+            {"el": "h2", "class": "@benchHeading mt-2", "text": "How it reaches you"}
+          ]},
+          {"el": "ol", "class": "grid gap-4 sm:grid-cols-2 lg:grid-cols-4", "children": [
+            {"el": "li", "class": "@grainCard", "children": [
+              {"el": "p", "class": "@benchNumber", "text": "01"},
+              {"el": "p", "class": "mt-2 font-semibold", "text": "Paid"},
+              {"el": "p", "class": "mt-1 text-sm text-muted-foreground", "text": "Your order joins the workshop board."}
+            ]},
+            {"el": "li", "class": "@grainCard", "children": [
+              {"el": "p", "class": "@benchNumber", "text": "02"},
+              {"el": "p", "class": "mt-2 font-semibold", "text": "Built by hand"},
+              {"el": "p", "class": "mt-1 text-sm text-muted-foreground", "text": "A maker starts it and sets your ready date."}
+            ]},
+            {"el": "li", "class": "@grainCard", "children": [
+              {"el": "p", "class": "@benchNumber", "text": "03"},
+              {"el": "p", "class": "mt-2 font-semibold", "text": "Finished & photographed"},
+              {"el": "p", "class": "mt-1 text-sm text-muted-foreground", "text": "You see the finished piece before it leaves."}
+            ]},
+            {"el": "li", "class": "@grainCard", "children": [
+              {"el": "p", "class": "@benchNumber", "text": "04"},
+              {"el": "p", "class": "mt-2 font-semibold", "text": "Delivered by freight"},
+              {"el": "p", "class": "mt-1 text-sm text-muted-foreground", "text": "With the carrier and tracking reference."}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-16", "children": [
+          {"el": "h2", "class": "mb-5 text-lg font-semibold", "text": "More from the workshop"},
+          {"el": "rail", "children": [
+            {"el": "each", "source": {"entity": "Product", "public": true, "sort": "name:asc", "limit": 8}, "as": "p", "children": [
+              {"el": "div", "class": "w-64 shrink-0", "children": [{"el": "use", "view": "sitePieceCard", "with": {"p": "$p"}}]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "about", "surface": "site", "path": "/about", "title": "Our workshop", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Our workshop", "lead": "Three people, one long bench and a stack of drying oak. This is who builds your furniture and how."},
+        {"el": "img", "src": "unsplash:1416339306562-f3d12fefd36f", "alt": "Hand tools hanging above a workbench", "width": 1280, "eager": true, "class": "mt-8 aspect-[21/9] w-full rounded-lg object-cover"},
+        {"el": "section", "class": "@benchSection mt-16", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@benchNumber", "text": "01"},
+            {"el": "h2", "class": "@benchHeading mt-2", "text": "How it started"}
+          ]},
+          {"el": "div", "class": "max-w-2xl space-y-4 text-base leading-relaxed", "children": [
+            {"el": "p", "text": "Tom built his first table for his own kitchen, out of oak floorboards from a house being gutted down the road. Friends asked for one, then their friends did."},
+            {"el": "p", "text": "Joinery grew from that: a small workshop that builds about ten pieces a week, each one for a named customer. We don’t make stock, so nothing is built that nobody wants."}
+          ]}
+        ]},
+        {"el": "section", "class": "@benchSection mt-16", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@benchNumber", "text": "02"},
+            {"el": "h2", "class": "@benchHeading mt-2", "text": "The people at the bench"}
+          ]},
+          {"el": "div", "class": "grid gap-4 md:grid-cols-3", "children": [
+            {"el": "div", "class": "@grainCard", "children": [
+              {"el": "avatar", "name": "Tom Patel", "size": "lg"},
+              {"el": "p", "class": "mt-4 font-semibold", "text": "Tom Patel"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Founder. Designs the pieces, chooses the timber and checks every finish before it’s photographed."}
+            ]},
+            {"el": "div", "class": "@grainCard", "children": [
+              {"el": "avatar", "name": "Ravi Dubois", "size": "lg"},
+              {"el": "p", "class": "mt-4 font-semibold", "text": "Ravi Dubois"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Maker. Cuts, joins and sands most of what leaves the workshop, and reads every finish note."}
+            ]},
+            {"el": "div", "class": "@grainCard", "children": [
+              {"el": "avatar", "name": "Dana Lindqvist", "size": "lg"},
+              {"el": "p", "class": "mt-4 font-semibold", "text": "Dana Lindqvist"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Delivery and support. Books the freight, sends tracking and answers your emails."}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@benchSection mt-16", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@benchNumber", "text": "03"},
+            {"el": "h2", "class": "@benchHeading mt-2", "text": "How a piece is built"}
+          ]},
+          {"el": "div", "class": "grid gap-8 md:grid-cols-2", "children": [
+            {"el": "ol", "class": "space-y-5 text-base leading-relaxed", "children": [
+              {"el": "li", "children": [
+                {"el": "strong", "text": "Timber. "},
+                "We pick boards for grain and colour, and let them settle in the workshop before cutting."
+              ]},
+              {"el": "li", "children": [
+                {"el": "strong", "text": "Joints. "},
+                "Mortise and tenon, dovetails and dowels — glue and wood, with screws only where a piece must come apart for delivery."
+              ]},
+              {"el": "li", "children": [
+                {"el": "strong", "text": "Finish. "},
+                "Hand-rubbed oils and waxes, several coats, sanded between each one."
+              ]},
+              {"el": "li", "children": [
+                {"el": "strong", "text": "Photograph. "},
+                "We send you a photo of your finished piece before booking the freight."
+              ]}
+            ]},
+            {"el": "img", "src": "unsplash:1530124566582-a618bc2615dc", "alt": "Clamped joints drying on the workbench", "width": 640, "class": "aspect-[4/3] w-full rounded-lg object-cover"}
+          ]}
+        ]},
+        {"el": "section", "class": "@benchSection mt-16", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@benchNumber", "text": "04"},
+            {"el": "h2", "class": "@benchHeading mt-2", "text": "Have something in mind?"}
+          ]},
+          {"el": "div", "class": "space-y-4 text-base leading-relaxed", "children": [
+            {"el": "p", "text": "Start from a piece in the shop and tell us what to change in the finish notes. For anything bigger, write to us first."},
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "a", "to": "shop", "class": "@directionsLink", "text": "Browse the shop"},
+              {"el": "a", "href": "mailto:hello@joinery.dev", "class": "@directionsLink", "text": "Email the workshop"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "delivery-info", "surface": "site", "path": "/delivery", "title": "Delivery & care", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Delivery & care", "lead": "Every piece is built after you order it, then carried to your room by a freight crew. Here is what to expect, start to finish."},
+        {"el": "section", "class": "@benchSection mt-8", "children": [
+          {"el": "p", "class": "@benchNumber", "text": "01"},
+          {"el": "div", "class": "space-y-3", "children": [
+            {"el": "h2", "class": "@benchHeading", "text": "Lead times"},
+            {"el": "p", "text": "Each piece shows its lead time in weeks. When Ravi starts your build, we set an estimated ready date from the longest lead time in your order, and you can see it in your account."}
+          ]}
+        ]},
+        {"el": "section", "class": "@benchSection mt-10", "children": [
+          {"el": "p", "class": "@benchNumber", "text": "02"},
+          {"el": "div", "class": "space-y-3", "children": [
+            {"el": "h2", "class": "@benchHeading", "text": "How freight delivery works"},
+            {"el": "p", "text": "Once the piece is finished we photograph it for you, then book a freight carrier for a day that suits. When it leaves the workshop you get the carrier name and tracking reference by email."},
+            {"el": "p", "class": "@finishNote", "text": "Delivery is included in the price. There is no shipping fee at checkout."}
+          ]}
+        ]},
+        {"el": "section", "class": "@benchSection mt-10", "children": [
+          {"el": "p", "class": "@benchNumber", "text": "03"},
+          {"el": "div", "class": "space-y-3", "children": [
+            {"el": "h2", "class": "@benchHeading", "text": "Changing your mind"},
+            {"el": "p", "text": "You can cancel while your order is paid and waiting for the bench. Once the build starts the timber is cut for you, so we can't cancel or refund after that point."}
+          ]}
+        ]},
+        {"el": "section", "class": "@benchSection mt-10", "children": [
+          {"el": "p", "class": "@benchNumber", "text": "04"},
+          {"el": "div", "class": "space-y-3", "children": [
+            {"el": "h2", "class": "@benchHeading", "text": "If something arrives damaged"},
+            {"el": "p", "text": "Tell the driver and email us the same day with a photo. We'll rebook, or bring the piece back to the workshop and remake it."}
+          ]}
+        ]},
+        {"el": "section", "class": "@benchSection mt-10", "children": [
+          {"el": "p", "class": "@benchNumber", "text": "05"},
+          {"el": "div", "class": "space-y-3", "children": [
+            {"el": "h2", "class": "@benchHeading", "text": "Caring for solid wood"},
+            {"el": "accordion", "variant": "separated", "items": [
+              {"title": "Everyday cleaning", "icon": "Sparkles", "children": [
+                {"el": "p", "text": "Wipe with a damp, well-wrung cloth and dry straight away. Skip sprays and polishes with silicone."}
+              ]},
+              {"title": "Oiled finishes", "icon": "Droplet", "children": [
+                {"el": "p", "text": "Re-oil once or twice a year with a hardwax oil, thinly, wiping off the excess after ten minutes."}
+              ]},
+              {"title": "Heat and sunlight", "icon": "Sun", "children": [
+                {"el": "p", "text": "Keep pieces away from radiators and use mats under hot dishes. Oak and walnut mellow in strong sun, which is natural."}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-12", "children": [
+          {"el": "a", "to": "shop", "class": "@directionsLink", "text": "Browse the pieces"}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "@signInScene flex items-center px-4 py-12", "children": [
+          {"el": "img", "src": "unsplash:1504148455328-c376907d081c", "alt": "Workbench with hand tools", "eager": true, "class": "absolute inset-0 h-full w-full object-cover"},
+          {"el": "div", "class": "@signInCard w-full space-y-6", "children": [
+            {"el": "brand"},
+            {"el": "h1", "class": "@workshopPrompt", "text": "Back to the workshop"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Check on your piece, or pick up where you left off."},
+            {"el": "form", "action": {"auth": "signIn"}, "class": "space-y-4", "children": [
+              {"el": "field", "name": "email", "label": "Email"},
+              {"el": "field", "name": "password", "label": "Password"},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "w-full rounded-md bg-primary px-4 py-2 font-medium text-primary-foreground", "text": "Sign in", "pendingText": "Signing in…"}
+            ]},
+            {"el": "div", "class": "space-y-2 border-t border-border pt-4", "children": [
+              {"el": "p", "class": "@stageHeading", "text": "Try a demo account"},
+              {"el": "each", "source": "$auth.demoAccounts", "as": "d", "class": "grid gap-2", "children": [
+                {"el": "button", "action": {"signInAs": "$d"}, "class": "flex flex-col items-start rounded-md border border-border px-3 py-2 text-left hover:border-accent", "children": [
+                  {"el": "span", "class": "text-sm font-medium", "text": "{$d.label}"},
+                  {"el": "span", "class": "text-xs text-muted-foreground", "text": "{$d.description}"}
+                ]}
+              ]}
+            ]},
+            {"el": "p", "class": "text-sm", "children": [
+              "New here? ",
+              {"el": "a", "to": "register", "class": "underline", "text": "Create an account"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "register", "surface": "site", "path": "/join", "title": "Create account", "layout": "auth", "view": [
+        {"el": "div", "class": "@signInScene flex items-center px-4 py-12", "children": [
+          {"el": "img", "src": "unsplash:1556228453-efd6c1ff04f6", "alt": "Solid wood furniture in a bright room", "eager": true, "class": "absolute inset-0 h-full w-full object-cover"},
+          {"el": "div", "class": "@signInCard w-full space-y-6", "children": [
+            {"el": "brand"},
+            {"el": "h1", "class": "@workshopPrompt", "text": "Open an account with the workshop"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Your default address saves time at checkout, and we'll send build and tracking updates here."},
+            {"el": "form", "action": {"auth": "register"}, "submit": "Create my account"},
+            {"el": "p", "class": "text-sm", "children": [
+              "Already ordered with us? ",
+              {"el": "a", "to": "login", "class": "underline", "text": "Sign in"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "account-home", "surface": "account", "path": "/account", "title": "Your orders at a glance", "roles": "CUSTOMER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Your orders at a glance", "lead": "Every piece is built by hand after you order it. Here is where yours are on the bench.", "actions": [
+          {"label": "All my orders", "to": "my-orders", "icon": "Package", "variant": "outline"},
+          {"label": "Browse the shop", "to": "shop", "icon": "Armchair"}
+        ]},
+        {"el": "div", "class": "mt-8 grid gap-8 lg:grid-cols-[1fr_22rem]", "children": [
+          {"el": "section", "class": "space-y-4", "children": [
+            {"el": "h2", "class": "@benchHeading", "text": "On the bench now"},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "space-y-4",
+              "as": "o",
+              "source": {
+                "entity": "Order",
+                "filter": {"state": ["PAID", "IN_BUILD", "FINISHING", "READY_TO_SHIP", "SHIPPED", "DELIVERY_ISSUE"]},
+                "sort": "placedAt:desc",
+                "limit": 20
+              },
+              "empty": [
+                {"el": "emptyState", "icon": "Hammer", "title": "Nothing on the bench for you right now", "text": "When you order a piece, you'll follow it here from the first cut to the day it arrives.", "action": {"label": "Find a piece", "to": "shop"}}
+              ],
+              "children": [
+                {"el": "a", "to": {"page": "my-order", "params": {"id": "$o.id"}}, "class": "@grainCard block transition hover:border-primary", "children": [
+                  {"el": "span", "class": "flex flex-wrap items-center justify-between gap-3", "children": [
+                    {"el": "span", "class": "@orderNumber", "text": "{$o.number}"},
+                    {"el": "span", "class": "text-sm text-muted-foreground", "text": "Ordered {date:$o.placedAt} · {money:$o.total}"}
+                  ]},
+                  {"el": "span", "class": "mt-4 grid gap-3 sm:grid-cols-3", "children": [
+                    {"el": "span", "class": "block", "children": [
+                      {"el": "small", "class": "block text-xs uppercase tracking-wider text-muted-foreground", "text": "Estimated ready"},
+                      {"el": "strong", "class": "block text-lg", "text": "{date:$o.estimatedReady}", "when": {"$o.estimatedReady": {"isNull": false}}},
+                      {"el": "span", "class": "block text-sm text-muted-foreground", "text": "Set when the build starts", "when": {"$o.estimatedReady": {"isNull": true}}}
+                    ]},
+                    {"el": "span", "class": "block", "children": [
+                      {"el": "small", "class": "block text-xs uppercase tracking-wider text-muted-foreground", "text": "Delivery"},
+                      {"el": "strong", "class": "block text-lg", "text": "{date:$o.deliveryDate}", "when": {"$o.deliveryDate": {"isNull": false}}},
+                      {"el": "span", "class": "block text-sm text-muted-foreground", "text": "Not booked yet", "when": {"$o.deliveryDate": {"isNull": true}}}
+                    ]},
+                    {"el": "span", "class": "block", "children": [
+                      {"el": "small", "class": "block text-xs uppercase tracking-wider text-muted-foreground", "text": "Tracking"},
+                      {"el": "strong", "class": "block font-mono text-sm", "text": "{$o.carrier} {$o.trackingRef}", "when": {"$o.trackingRef": {"isNull": false}}},
+                      {"el": "span", "class": "block text-sm text-muted-foreground", "text": "Sent when it ships", "when": {"$o.trackingRef": {"isNull": true}}}
+                    ]}
+                  ]}
+                ]},
+                {"el": "div", "class": "-mt-2 px-6", "children": [{"el": "status", "value": "$o.state", "audience": "customer", "size": "sm"}]}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "space-y-4", "children": [
+            {"el": "div", "class": "@grainCard", "children": [
+              {"el": "h2", "class": "mb-3 text-lg font-semibold", "text": "Latest from the workshop"},
+              {"el": "block", "block": {"type": "notifications", "limit": 5}},
+              {"el": "a", "to": "account-inbox", "class": "@directionsLink mt-4 inline-block", "text": "All notifications"}
+            ]},
+            {"el": "div", "class": "@finishNote", "children": [
+              {"el": "p", "text": "You can cancel while an order is still marked paid. Once we start building, the wood is cut for you and it can't be cancelled."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-orders", "surface": "account", "path": "/account/orders", "title": "My orders", "roles": "CUSTOMER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My orders", "lead": "Every piece you've ordered, newest first.", "actions": [{"label": "Browse the shop", "to": "shop", "icon": "Armchair"}]},
+        {"el": "tabs", "param": "tab", "class": "mt-6", "tabs": [
+          {
+            "id": "open",
+            "label": "In progress",
+            "count": {"entity": "Order", "filter": {
+              "state": ["PAID", "IN_BUILD", "FINISHING", "READY_TO_SHIP", "SHIPPED", "DELIVERY_ISSUE"]
+            }},
+            "children": [
+              {
+                "el": "dataTable",
+                "source": {
+                  "entity": "Order",
+                  "filter": {"state": ["PAID", "IN_BUILD", "FINISHING", "READY_TO_SHIP", "SHIPPED", "DELIVERY_ISSUE"]},
+                  "sort": "placedAt:desc",
+                  "limit": 50
+                },
+                "as": "o",
+                "caption": "Orders in progress",
+                "columns": [
+                  {"label": "Order", "value": "{$o.number}"},
+                  {"label": "Placed", "value": "{date:$o.placedAt}", "hide": "sm"},
+                  {"label": "Estimated ready", "value": "{date:$o.estimatedReady}"},
+                  {"label": "Tracking", "value": "{$o.trackingRef}", "hide": "md"},
+                  {"label": "Total", "value": "{money:$o.total}", "align": "end"},
+                  {"label": "Status", "status": "$o.state"}
+                ],
+                "to": {"page": "my-order", "params": {"id": "$o.id"}},
+                "empty": "Nothing in progress. Pick a piece in the shop and we'll start building it for you."
+              }
+            ]
+          },
+          {"id": "done", "label": "Delivered", "count": {"entity": "Order", "filter": {"state": ["DELIVERED"]}}, "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Order", "filter": {"state": ["DELIVERED"]}, "sort": "placedAt:desc", "limit": 50},
+              "as": "o",
+              "caption": "Delivered orders",
+              "columns": [
+                {"label": "Order", "value": "{$o.number}"},
+                {"label": "Placed", "value": "{date:$o.placedAt}", "hide": "sm"},
+                {"label": "Tracking", "value": "{$o.trackingRef}", "hide": "md"},
+                {"label": "Total", "value": "{money:$o.total}", "align": "end"},
+                {"label": "Status", "status": "$o.state"}
+              ],
+              "to": {"page": "my-order", "params": {"id": "$o.id"}},
+              "empty": "No deliveries yet. Your first piece will show here once it's in your home."
+            }
+          ]},
+          {"id": "cancelled", "label": "Cancelled", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Order", "filter": {"state": ["CANCELLED"]}, "sort": "placedAt:desc", "limit": 50},
+              "as": "o",
+              "caption": "Cancelled orders",
+              "columns": [
+                {"label": "Order", "value": "{$o.number}"},
+                {"label": "Placed", "value": "{date:$o.placedAt}"},
+                {"label": "Total", "value": "{money:$o.total}", "align": "end"},
+                {"label": "Status", "status": "$o.state"}
+              ],
+              "to": {"page": "my-order", "params": {"id": "$o.id"}},
+              "empty": "No cancelled orders."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "my-order", "surface": "account", "path": "/account/orders/[id]", "title": "Order {$page.o.number}", "roles": "CUSTOMER", "layout": "wide", "load": {"o": {"entity": "Order", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "my-orders", "label": "All my orders"}, "eyebrow": "Order {$page.o.number}", "title": "Ordered {date:$page.o.placedAt}", "lead": "{money:$page.o.total}, delivery included", "children": [
+          {"el": "status", "value": "$page.o.state", "audience": "customer", "size": "lg"}
+        ]},
+        {"el": "div", "class": "mt-6", "children": [
+          {"el": "block", "block": {
+            "type": "progress",
+            "record": "o",
+            "workflow": "orderFlow",
+            "path": ["PAID", "IN_BUILD", "FINISHING", "READY_TO_SHIP", "SHIPPED", "DELIVERED"]
+          }}
+        ]},
+        {"el": "div", "class": "mt-8 grid gap-8 lg:grid-cols-[1fr_22rem]", "children": [
+          {"el": "div", "class": "space-y-8", "children": [
+            {"el": "facts", "variant": "tiles", "items": [
+              {"label": "Estimated ready", "value": "{date:$page.o.estimatedReady}", "icon": "Hourglass", "hint": "Set when the build starts"},
+              {"label": "Delivery date", "value": "{date:$page.o.deliveryDate}", "icon": "CalendarCheck"},
+              {"label": "Carrier", "value": "{$page.o.carrier}", "icon": "Truck"},
+              {"label": "Tracking reference", "value": "{$page.o.trackingRef}", "icon": "Barcode"}
+            ]},
+            {"el": "div", "class": "@issueFlag", "when": {"$page.o.state": "DELIVERY_ISSUE"}, "children": [
+              {"el": "p", "text": "Something went wrong with the delivery. Tom is looking into it and will be in touch about what happens next."}
+            ]},
+            {"el": "section", "class": "space-y-3", "children": [
+              {"el": "h2", "class": "@benchHeading", "text": "Your pieces"},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "o",
+                "include": "orderItems",
+                "columns": ["product", "quantity", "unitPrice", "finish"],
+                "empty": "No pieces on this order."
+              }}
+            ]},
+            {"el": "section", "class": "space-y-3", "children": [
+              {"el": "h2", "class": "@benchHeading", "text": "From the bench to your door"},
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "o",
+                "workflow": "orderFlow",
+                "audience": "customer"
+              }}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-4", "children": [
+            {"el": "div", "class": "@grainCard space-y-3", "when": {"$page.o.finishedPhoto": {"isNull": false}}, "children": [
+              {"el": "h2", "class": "text-lg font-semibold", "text": "Your finished piece"},
+              {"el": "img", "src": "{$page.o.finishedPhoto}", "alt": "Your finished piece, photographed in the workshop", "width": 400, "class": "w-full rounded-md object-cover"}
+            ]},
+            {"el": "div", "class": "@grainCard space-y-2", "children": [
+              {"el": "h2", "class": "text-lg font-semibold", "text": "Delivering to"},
+              {"el": "p", "class": "whitespace-pre-line text-sm", "text": "{$page.o.deliveryAddress}"}
+            ]},
+            {"el": "div", "class": "@finishNote", "children": [
+              {"el": "p", "text": "Questions about this order? Email workshop@joinery.dev with your order number and Dana will reply."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "checkout", "surface": "account", "path": "/account/checkout/[slug]", "title": "Checkout", "roles": "CUSTOMER", "layout": "narrow", "load": {"p": {"entity": "Product", "by": {"slug": "$param.slug"}, "source": "public"}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "product", "params": {"slug": "$page.p.slug"}}, "label": "Back to the piece"},
+          "title": "Checkout",
+          "lead": "One step left before {$page.p.name} goes on the bench."
+        },
+        {"el": "div", "class": "@grainCard flex gap-4 items-center", "children": [
+          {"el": "img", "src": "{$page.p.photo}", "alt": "{$page.p.name}", "width": 96, "class": "h-20 w-20 rounded-md object-cover"},
+          {"el": "div", "children": [
+            {"el": "p", "class": "font-semibold", "text": "{$page.p.name}"},
+            {"el": "p", "class": "@priceTag", "text": "{money:$page.p.price} · delivery included"},
+            {"el": "span", "class": "@leadTimeTag", "text": "Built in about {plural:$page.p.leadTimeWeeks|# week|# weeks}"}
+          ]}
+        ]},
+        {"el": "p", "class": "@finishNote mt-6", "text": "You pay the full price today. You can cancel while the order is waiting for the workshop; once the build starts, it can no longer be cancelled or refunded."},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Order",
+          "mode": "create",
+          "fields": ["deliveryAddress"],
+          "onSuccess": {"page": "my-orders", "toast": "Paid — your piece is in the workshop queue."}
+        }}
+      ]},
+      {"id": "profile", "surface": "account", "path": "/account/profile", "title": "My details", "roles": "CUSTOMER", "layout": "narrow", "load": {"me": {"principal": "CustomerProfile"}}, "view": [
+        {"el": "pageHeader", "title": "My details", "lead": "Where we send updates, and where your furniture goes by default."},
+        {"el": "block", "block": {
+          "type": "record",
+          "record": "me",
+          "sections": [
+            {"title": "Contact", "icon": "Mail", "fields": ["name", "email", "phone"]},
+            {"title": "Default delivery address", "icon": "MapPin", "fields": ["address"]}
+          ],
+          "edit": true
+        }}
+      ]},
+      {"id": "account-inbox", "surface": "account", "path": "/account/notifications", "title": "Notifications", "roles": "CUSTOMER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Notifications", "lead": "Payment receipts, freight tracking and delivery news for your pieces."},
+        {"el": "block", "block": {"type": "notifications", "limit": 50}}
+      ]},
+      {"id": "owner-dashboard", "surface": "studio", "path": "/studio", "title": "Dashboard", "roles": "ADMIN|OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Dashboard", "lead": "Where every piece stands this week, and what needs you first.", "actions": [
+          {"label": "New order", "to": "order-new", "icon": "Plus"},
+          {"label": "Weekly summary", "to": "weekly-report", "icon": "CalendarRange", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid gap-4 sm:grid-cols-2 lg:grid-cols-4", "children": [
+          {"el": "a", "to": "orders", "class": "@grainCard block hover:border-primary", "children": [
+            {"el": "span", "class": "@stageHeading", "children": ["Orders this week", {"el": "icon", "icon": "ClipboardList"}]},
+            {"el": "span", "class": "mt-2 block text-3xl font-bold", "children": [{"el": "stat", "source": {"entity": "Order", "period": "7d"}}]}
+          ]},
+          {"el": "div", "class": "@grainCard", "children": [
+            {"el": "p", "class": "@stageHeading", "children": ["Revenue this week", {"el": "icon", "icon": "Banknote"}]},
+            {"el": "div", "class": "mt-2 text-3xl font-bold", "children": [
+              {
+                "el": "stat",
+                "source": {"entity": "Order", "period": "7d", "filter": {
+                  "state": ["PAID", "IN_BUILD", "FINISHING", "READY_TO_SHIP", "SHIPPED", "DELIVERY_ISSUE", "DELIVERED"]
+                }},
+                "metric": "sum.total"
+              }
+            ]}
+          ]},
+          {"el": "a", "to": "workshop-board", "class": "@grainCard block hover:border-primary", "children": [
+            {"el": "span", "class": "@stageHeading", "children": ["On the bench", {"el": "icon", "icon": "Hammer"}]},
+            {"el": "span", "class": "mt-2 block text-3xl font-bold", "children": [
+              {"el": "stat", "source": {"entity": "Order", "filter": {"state": ["PAID", "IN_BUILD", "FINISHING"]}}}
+            ]}
+          ]},
+          {"el": "a", "to": "delivery-board", "class": "@grainCard block hover:border-primary", "children": [
+            {"el": "span", "class": "@stageHeading", "children": ["Delivery issues open", {"el": "icon", "icon": "TriangleAlert"}]},
+            {"el": "span", "class": "mt-2 block text-3xl font-bold text-primary", "children": [
+              {"el": "stat", "source": {"entity": "Order", "filter": {"state": ["DELIVERY_ISSUE"]}}}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-8 grid gap-6 lg:grid-cols-[1fr_22rem]", "children": [
+          {"el": "section", "class": "@grainCard", "children": [
+            {"el": "h2", "class": "text-lg font-semibold", "text": "Orders by stage"},
+            {"el": "block", "block": {
+              "type": "chart",
+              "entity": "Order",
+              "metric": "by.state",
+              "kind": "bar",
+              "period": "all"
+            }}
+          ]},
+          {"el": "section", "class": "@grainCard space-y-3", "children": [
+            {"el": "h2", "class": "text-lg font-semibold", "text": "Needs you now"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Deliveries that went wrong. Only you can rebook, close or send them back for a remake."},
+            {
+              "el": "each",
+              "source": {"entity": "Order", "filter": {"state": ["DELIVERY_ISSUE"]}, "sort": "issueRaisedAt:desc", "limit": 10},
+              "as": "o",
+              "tag": "div",
+              "class": "space-y-3",
+              "children": [
+                {"el": "a", "to": {"page": "order", "params": {"id": "$o.id"}}, "class": "@issueFlag block hover:bg-primary/20", "children": [
+                  {"el": "span", "class": "@orderNumber block", "text": "{$o.number} · {$o.customer}"},
+                  {"el": "span", "class": "block", "text": "{$o.issueNote}"},
+                  {"el": "span", "class": "block text-xs", "text": "Raised {relative:$o.issueRaisedAt}"}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "PackageCheck", "title": "No delivery problems", "text": "Every shipped piece is on track. Check the delivery board for what's going out next.", "action": {"label": "Delivery board", "to": "delivery-board"}}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "mt-8 space-y-3", "children": [
+          {"el": "div", "class": "flex items-center justify-between", "children": [
+            {"el": "h2", "class": "text-lg font-semibold", "text": "Latest orders"},
+            {"el": "a", "to": "orders", "class": "@directionsLink", "text": "All orders"}
+          ]},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Order", "sort": "placedAt:desc", "limit": 8},
+            "as": "r",
+            "columns": [
+              {"label": "Order", "value": "{$r.number}"},
+              {"label": "Customer", "value": "{$r.customer}"},
+              {"label": "Placed", "value": "{date:$r.placedAt}", "hide": "sm"},
+              {"label": "Ready by", "value": "{date:$r.estimatedReady}", "hide": "md"},
+              {"label": "Total", "value": "{money:$r.total}", "align": "end"},
+              {"label": "Stage", "status": "$r.state"}
+            ],
+            "to": {"page": "order", "params": {"id": "$r.id"}},
+            "empty": "No orders yet. Orders appear here the moment a customer pays.",
+            "caption": "Latest orders"
+          }
+        ]}
+      ]},
+      {"id": "workshop-board", "surface": "studio", "path": "/studio/workshop", "title": "Workshop board", "roles": "ADMIN|OWNER|MAKER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Workshop board", "lead": "Paid orders waiting for the bench, and pieces being built. Starting a build sets the ready date from the longest lead time.", "actions": [
+          {"label": "Order items", "to": "order-items", "icon": "Layers", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid gap-6 lg:grid-cols-2", "children": [
+          {"el": "section", "class": "@stageColumn", "children": [
+            {"el": "h2", "class": "@stageHeading", "children": [
+              "Waiting to start",
+              {"el": "stat", "source": {"entity": "Order", "filter": {"state": ["PAID"]}}}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "Order", "filter": {"state": ["PAID"]}, "sort": "placedAt:asc", "limit": 50},
+              "as": "o",
+              "tag": "div",
+              "class": "space-y-3",
+              "children": [
+                {"el": "article", "class": "@grainCard space-y-3", "children": [
+                  {"el": "div", "class": "flex items-start justify-between gap-2", "children": [
+                    {"el": "a", "to": {"page": "order", "params": {"id": "$o.id"}}, "class": "@orderNumber hover:text-primary", "text": "{$o.number}"},
+                    {"el": "span", "class": "text-xs text-muted-foreground", "text": "Paid {relative:$o.placedAt}"}
+                  ]},
+                  {"el": "p", "class": "font-semibold", "text": "{$o.customer}"},
+                  {"el": "each", "source": {"entity": "OrderItem", "filter": {"where": {"order": "$o.id"}}, "limit": 10}, "as": "i", "tag": "ul", "class": "space-y-2", "children": [
+                    {"el": "li", "class": "text-sm", "children": [
+                      {"el": "strong", "text": "{$i.quantity} × {$i.product}"},
+                      {"el": "p", "class": "@finishNote mt-1", "when": {"$i.finish": {"isNull": false}}, "text": "{$i.finish}"}
+                    ]}
+                  ]},
+                  {"el": "button", "action": {"transition": "orderFlow.startBuild", "record": "$o"}, "class": "w-full", "text": "Start build", "pendingText": "Starting…"}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "Hammer", "title": "Nothing waiting", "text": "New paid orders land here. Carry on with what's on the bench."}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "@stageColumn", "children": [
+            {"el": "h2", "class": "@stageHeading", "children": [
+              "On the bench",
+              {"el": "stat", "source": {"entity": "Order", "filter": {"state": ["IN_BUILD"]}}}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "Order", "filter": {"state": ["IN_BUILD"]}, "sort": "estimatedReady:asc", "limit": 50},
+              "as": "o",
+              "tag": "div",
+              "class": "space-y-3",
+              "children": [
+                {"el": "article", "class": "@grainCard space-y-3", "children": [
+                  {"el": "div", "class": "flex items-start justify-between gap-2", "children": [
+                    {"el": "a", "to": {"page": "order", "params": {"id": "$o.id"}}, "class": "@orderNumber hover:text-primary", "text": "{$o.number}"},
+                    {"el": "span", "class": "@leadTimeTag", "text": "Ready {date:$o.estimatedReady}"}
+                  ]},
+                  {"el": "p", "class": "font-semibold", "text": "{$o.customer}"},
+                  {"el": "p", "class": "text-xs text-muted-foreground", "text": "Started {relative:$o.buildStartedAt} · {$o.assignedMaker}"},
+                  {"el": "each", "source": {"entity": "OrderItem", "filter": {"where": {"order": "$o.id"}}, "limit": 10}, "as": "i", "tag": "ul", "class": "space-y-2", "children": [
+                    {"el": "li", "class": "text-sm", "children": [
+                      {"el": "strong", "text": "{$i.quantity} × {$i.product}"},
+                      {"el": "p", "class": "@finishNote mt-1", "when": {"$i.finish": {"isNull": false}}, "text": "{$i.finish}"}
+                    ]}
+                  ]},
+                  {"el": "button", "action": {"transition": "orderFlow.startFinishing", "record": "$o"}, "class": "w-full", "text": "Build complete — start finishing", "pendingText": "Moving to finishing…"}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "Armchair", "title": "The bench is clear", "text": "Start a build from the waiting column to put a piece on the bench."}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "delivery-board", "surface": "studio", "path": "/studio/delivery", "title": "Delivery board", "roles": "ADMIN|OWNER|DISPATCHER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Delivery board", "lead": "Finished pieces to book with the freight carrier, loads on the road, and anything that went wrong.", "actions": [
+          {"label": "Customers", "to": "customers", "icon": "Users", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid gap-5 md:grid-cols-2 xl:grid-cols-4", "children": [
+          {"el": "section", "class": "@stageColumn", "children": [
+            {"el": "h2", "class": "@stageHeading", "children": [
+              "Finishing",
+              {"el": "stat", "source": {"entity": "Order", "filter": {"state": ["FINISHING"]}}}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "Order", "filter": {"state": ["FINISHING"]}, "sort": "buildCompletedAt:asc", "limit": 50},
+              "as": "o",
+              "tag": "div",
+              "class": "space-y-3",
+              "children": [
+                {"el": "article", "class": "@grainCard space-y-3 p-4", "children": [
+                  {"el": "a", "to": {"page": "order", "params": {"id": "$o.id"}}, "class": "@orderNumber hover:text-primary", "text": "{$o.number}"},
+                  {"el": "p", "class": "font-semibold", "text": "{$o.customer}"},
+                  {"el": "img", "src": "{$o.finishedPhoto}", "alt": "Finished piece for {$o.number}", "width": 320, "class": "aspect-[4/3] w-full rounded-md object-cover", "when": {"$o.finishedPhoto": {"isNull": false}}},
+                  {"el": "p", "class": "@issueFlag", "when": {"$o.finishedPhoto": {"isNull": true}}, "text": "No finished photo yet. Add one on the order before booking delivery."},
+                  {"el": "form", "action": {"transition": "orderFlow.bookDelivery", "record": "$o"}, "fields": [{"name": "deliveryDate", "label": "Delivery date"}], "submit": "Book delivery"}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "Paintbrush", "title": "Nothing in finishing", "text": "Pieces appear here once the workshop marks a build complete."}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "@stageColumn", "children": [
+            {"el": "h2", "class": "@stageHeading", "children": [
+              "Delivery booked",
+              {"el": "stat", "source": {"entity": "Order", "filter": {"state": ["READY_TO_SHIP"]}}}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "Order", "filter": {"state": ["READY_TO_SHIP"]}, "sort": "deliveryDate:asc", "limit": 50},
+              "as": "o",
+              "tag": "div",
+              "class": "space-y-3",
+              "children": [
+                {"el": "article", "class": "@grainCard space-y-3 p-4", "children": [
+                  {"el": "div", "class": "flex items-center justify-between gap-2", "children": [
+                    {"el": "a", "to": {"page": "order", "params": {"id": "$o.id"}}, "class": "@orderNumber hover:text-primary", "text": "{$o.number}"},
+                    {"el": "span", "class": "@leadTimeTag", "text": "{date:$o.deliveryDate}"}
+                  ]},
+                  {"el": "p", "class": "font-semibold", "text": "{$o.customer}"},
+                  {"el": "p", "class": "text-xs text-muted-foreground whitespace-pre-line", "text": "{$o.deliveryAddress}"},
+                  {
+                    "el": "form",
+                    "action": {"transition": "orderFlow.ship", "record": "$o"},
+                    "fields": [
+                      {"name": "carrier", "label": "Carrier", "placeholder": "e.g. Freightline"},
+                      {"name": "trackingRef", "label": "Tracking reference"}
+                    ],
+                    "submit": "Mark shipped"
+                  },
+                  {"el": "button", "action": {"transition": "orderFlow.raiseIssue", "record": "$o"}, "class": "w-full", "text": "Raise delivery issue"}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "CalendarCheck", "title": "No deliveries booked", "text": "Book a date for a finished piece in the column to the left."}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "@stageColumn", "children": [
+            {"el": "h2", "class": "@stageHeading", "children": [
+              "On the road",
+              {"el": "stat", "source": {"entity": "Order", "filter": {"state": ["SHIPPED"]}}}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "Order", "filter": {"state": ["SHIPPED"]}, "sort": "shippedAt:asc", "limit": 50},
+              "as": "o",
+              "tag": "div",
+              "class": "space-y-3",
+              "children": [
+                {"el": "article", "class": "@grainCard space-y-3 p-4", "children": [
+                  {"el": "a", "to": {"page": "order", "params": {"id": "$o.id"}}, "class": "@orderNumber hover:text-primary", "text": "{$o.number}"},
+                  {"el": "p", "class": "font-semibold", "text": "{$o.customer}"},
+                  {"el": "facts", "variant": "list", "items": [
+                    {"label": "Carrier", "value": "{$o.carrier}", "icon": "Truck"},
+                    {"label": "Tracking", "value": "{$o.trackingRef}", "icon": "Hash"},
+                    {"label": "Shipped", "value": "{relative:$o.shippedAt}", "icon": "Clock"}
+                  ]},
+                  {"el": "div", "class": "flex flex-col gap-2", "children": [
+                    {"el": "button", "action": {"transition": "orderFlow.deliver", "record": "$o"}, "text": "Mark delivered", "pendingText": "Saving…"},
+                    {"el": "button", "action": {"transition": "orderFlow.raiseIssue", "record": "$o"}, "text": "Raise delivery issue"}
+                  ]}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "Truck", "title": "Nothing on the road", "text": "Shipped pieces show here with their tracking until they're delivered."}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "@stageColumn", "children": [
+            {"el": "h2", "class": "@stageHeading", "children": [
+              "Delivery issues",
+              {"el": "stat", "source": {"entity": "Order", "filter": {"state": ["DELIVERY_ISSUE"]}}}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "Order", "filter": {"state": ["DELIVERY_ISSUE"]}, "sort": "issueRaisedAt:desc", "limit": 50},
+              "as": "o",
+              "tag": "div",
+              "class": "space-y-3",
+              "children": [
+                {"el": "article", "class": "@grainCard space-y-3 p-4", "children": [
+                  {"el": "a", "to": {"page": "order", "params": {"id": "$o.id"}}, "class": "@orderNumber hover:text-primary", "text": "{$o.number}"},
+                  {"el": "p", "class": "font-semibold", "text": "{$o.customer}"},
+                  {"el": "p", "class": "@issueFlag", "text": "{$o.issueNote}"},
+                  {"el": "p", "class": "text-xs text-muted-foreground", "text": "Raised {relative:$o.issueRaisedAt}"},
+                  {"el": "div", "roles": "ADMIN|OWNER", "class": "flex flex-col gap-2", "children": [
+                    {"el": "button", "action": {"transition": "orderFlow.rebookDelivery", "record": "$o"}, "text": "Rebook delivery"},
+                    {"el": "button", "action": {"transition": "orderFlow.resolveDelivered", "record": "$o"}, "text": "Resolve as delivered"},
+                    {"el": "button", "action": {"transition": "orderFlow.remake", "record": "$o"}, "text": "Send back for remake"}
+                  ]},
+                  {"el": "p", "roles": "DISPATCHER", "class": "text-xs text-muted-foreground", "text": "Tom resolves delivery issues. Add anything the customer told you on the order."}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "ShieldCheck", "title": "No delivery issues", "text": "If a piece arrives damaged or a delivery is missed, raise it from its card."}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "weekly-report", "surface": "studio", "path": "/studio/reports", "title": "Weekly summary", "roles": "ADMIN|OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Weekly summary", "lead": "Orders, revenue and how long pieces spend on the bench, week by week."},
+        {"el": "div", "class": "grid gap-4 sm:grid-cols-3", "children": [
+          {"el": "div", "class": "@grainCard", "children": [
+            {"el": "p", "class": "@stageHeading", "text": "Orders placed, 7 days"},
+            {"el": "div", "class": "mt-2 text-3xl font-bold", "children": [{"el": "stat", "source": {"entity": "Order", "period": "7d"}}]}
+          ]},
+          {"el": "div", "class": "@grainCard", "children": [
+            {"el": "p", "class": "@stageHeading", "text": "Revenue, 7 days"},
+            {"el": "div", "class": "mt-2 text-3xl font-bold", "children": [
+              {
+                "el": "stat",
+                "source": {"entity": "Order", "period": "7d", "filter": {
+                  "state": ["PAID", "IN_BUILD", "FINISHING", "READY_TO_SHIP", "SHIPPED", "DELIVERY_ISSUE", "DELIVERED"]
+                }},
+                "metric": "sum.total"
+              }
+            ]}
+          ]},
+          {"el": "div", "class": "@grainCard", "children": [
+            {"el": "p", "class": "@stageHeading", "text": "Average order, 30 days"},
+            {"el": "div", "class": "mt-2 text-3xl font-bold", "children": [
+              {
+                "el": "stat",
+                "source": {"entity": "Order", "period": "30d", "filter": {
+                  "state": ["PAID", "IN_BUILD", "FINISHING", "READY_TO_SHIP", "SHIPPED", "DELIVERY_ISSUE", "DELIVERED"]
+                }},
+                "metric": "avg.total"
+              }
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-8 grid gap-6 lg:grid-cols-2", "children": [
+          {"el": "div", "class": "@grainCard", "children": [
+            {"el": "chart", "source": {"entity": "Order", "limit": 100}, "field": "count", "date": "placedAt", "by": "week", "periods": 12, "variant": "column", "title": "Orders placed per week", "compare": true}
+          ]},
+          {"el": "div", "class": "@grainCard", "children": [
+            {
+              "el": "chart",
+              "source": {
+                "entity": "Order",
+                "filter": {"state": [
+                  "PAID",
+                  "IN_BUILD",
+                  "FINISHING",
+                  "READY_TO_SHIP",
+                  "SHIPPED",
+                  "DELIVERY_ISSUE",
+                  "DELIVERED"
+                ]},
+                "limit": 100
+              },
+              "field": "total",
+              "date": "placedAt",
+              "by": "week",
+              "periods": 12,
+              "format": "money",
+              "variant": "area",
+              "title": "Revenue per week",
+              "compare": true
+            }
+          ]}
+        ]},
+        {"el": "div", "class": "mt-8 grid gap-6 lg:grid-cols-[22rem_1fr]", "children": [
+          {"el": "section", "class": "@grainCard", "children": [
+            {"el": "h2", "class": "text-lg font-semibold", "text": "Orders by stage"},
+            {"el": "block", "block": {
+              "type": "chart",
+              "entity": "Order",
+              "metric": "by.state",
+              "kind": "bar",
+              "period": "all"
+            }}
+          ]},
+          {"el": "section", "class": "@grainCard space-y-3", "children": [
+            {"el": "h2", "class": "text-lg font-semibold", "text": "Build times"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "From start build to build complete, for the most recent finished builds."},
+            {
+              "el": "dataTable",
+              "source": {
+                "entity": "Order",
+                "filter": {"state": ["FINISHING", "READY_TO_SHIP", "SHIPPED", "DELIVERY_ISSUE", "DELIVERED"]},
+                "sort": "buildCompletedAt:desc",
+                "limit": 12
+              },
+              "as": "r",
+              "columns": [
+                {"label": "Order", "value": "{$r.number}"},
+                {"label": "Maker", "value": "{$r.assignedMaker}", "hide": "sm"},
+                {"label": "Build started", "value": "{date:$r.buildStartedAt}"},
+                {"label": "Build complete", "value": "{date:$r.buildCompletedAt}"},
+                {"label": "Stage", "status": "$r.state", "hide": "md"}
+              ],
+              "to": {"page": "order", "params": {"id": "$r.id"}},
+              "empty": "No builds finished yet. Times show here once the workshop marks a build complete.",
+              "caption": "Build times"
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "orders", "surface": "studio", "path": "/studio/orders", "title": "Orders", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Orders", "lead": "Every order, newest first. Open one to see its pieces, address and history.", "actions": [{"label": "Record a phone order", "to": "order-new", "icon": "Phone"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Order",
+          "columns": ["number", "customer", "total", "placedAt", "estimatedReady", "trackingRef", "state"],
+          "tabs": [
+            {"label": "All"},
+            {"label": "Paid", "state": ["PAID"]},
+            {"label": "In the workshop", "state": ["IN_BUILD", "FINISHING"]},
+            {"label": "Out for delivery", "state": ["READY_TO_SHIP", "SHIPPED"]},
+            {"label": "Delivery issues", "state": ["DELIVERY_ISSUE"]},
+            {"label": "Delivered", "state": ["DELIVERED"]},
+            {"label": "Cancelled", "state": ["CANCELLED"]}
+          ],
+          "search": true,
+          "sort": "placedAt:desc",
+          "pageSize": 25,
+          "rowLink": {"page": "order"},
+          "empty": "No orders here. Try another tab, or clear the search."
+        }}
+      ]},
+      {"id": "order", "surface": "studio", "path": "/studio/orders/[id]", "title": "Order {$page.o.number}", "roles": "ADMIN|OWNER|MAKER|DISPATCHER", "layout": "wide", "load": {"o": {"entity": "Order", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "orders", "label": "All orders"}, "eyebrow": "Order {$page.o.number}", "title": "{$page.o.customer}", "lead": "Placed {date:$page.o.placedAt} · {money:$page.o.total}, delivery included", "children": [
+          {"el": "div", "children": [{"el": "status", "value": "$page.o.state", "size": "lg"}]}
+        ]},
+        {"el": "div", "class": "@issueFlag mb-6", "when": {"$page.o.state": "DELIVERY_ISSUE"}, "children": [
+          {"el": "p", "class": "font-semibold", "text": "Delivery issue raised {relative:$page.o.issueRaisedAt}"},
+          {"el": "p", "text": "{$page.o.issueNote}"}
+        ]},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[1fr_22rem]", "children": [
+          {"el": "div", "class": "space-y-8", "children": [
+            {"el": "section", "class": "@grainCard space-y-4", "children": [
+              {"el": "h2", "class": "text-lg font-semibold", "text": "On the bench"},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "o",
+                "include": "orderItems",
+                "columns": ["product", "quantity", "unitPrice", "finish"],
+                "rowLink": {"page": "order-item"},
+                "empty": "No pieces on this order."
+              }}
+            ]},
+            {"el": "block", "block": {
+              "type": "record",
+              "record": "o",
+              "sections": [
+                {"title": "Workshop", "icon": "Hammer", "fields": ["assignedMaker", "estimatedReady", "finishedPhoto"]},
+                {"title": "Delivery", "icon": "Truck", "fields": ["deliveryAddress", "deliveryDate", "carrier", "trackingRef"]}
+              ],
+              "edit": true
+            }},
+            {"el": "section", "class": "space-y-4", "children": [
+              {"el": "h2", "class": "text-lg font-semibold", "text": "History"},
+              {"el": "block", "block": {"type": "timeline", "record": "o", "workflow": "orderFlow", "showNotes": true}}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-6", "children": [
+            {"el": "div", "class": "@grainCard space-y-3", "children": [
+              {"el": "h2", "class": "@stageHeading", "text": "Next step"},
+              {"el": "block", "block": {"type": "workflowActions", "record": "o", "workflow": "orderFlow"}}
+            ]},
+            {"el": "div", "class": "@finishNote", "when": {"all": [{"$page.o.state": "FINISHING"}, {"$page.o.finishedPhoto": {"isNull": true}}]}, "children": [
+              {"el": "p", "text": "Add the finished photo under Workshop before delivery can be booked."}
+            ]},
+            {"el": "figure", "class": "@grainCard space-y-3", "when": {"$page.o.finishedPhoto": {"isNull": false}}, "children": [
+              {"el": "img", "src": "{$page.o.finishedPhoto}", "alt": "Finished piece for order {$page.o.number}", "width": 400, "class": "w-full rounded-md object-cover aspect-square"},
+              {"el": "figcaption", "class": "text-sm text-muted-foreground", "text": "Finished and photographed"}
+            ]},
+            {"el": "div", "class": "@grainCard space-y-2", "when": {"$page.o.trackingRef": {"isNull": false}}, "children": [
+              {"el": "h2", "class": "@stageHeading", "text": "Freight"},
+              {"el": "p", "class": "font-medium", "text": "{$page.o.carrier}"},
+              {"el": "p", "class": "@orderNumber", "text": "{$page.o.trackingRef}"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.o.shippedAt": {"isNull": false}}, "text": "Shipped {date:$page.o.shippedAt}"}
+            ]},
+            {"el": "div", "class": "@grainCard space-y-2", "when": {"$page.o.state": "CANCELLED"}, "children": [
+              {"el": "h2", "class": "@stageHeading", "text": "Cancelled"},
+              {"el": "p", "class": "text-sm", "text": "{$page.o.cancelReason}"}
+            ]},
+            {"el": "a", "roles": "ADMIN|OWNER|DISPATCHER", "class": "@directionsLink", "to": {"page": "customer", "params": {"id": "$page.o.customer.id"}}, "text": "Open customer record"}
+          ]}
+        ]}
+      ]},
+      {"id": "order-new", "surface": "studio", "path": "/studio/orders/new", "title": "New order", "layout": "narrow", "roles": "ADMIN|OWNER", "view": [
+        {"el": "pageHeader", "back": {"to": "orders", "label": "All orders"}, "title": "Record a phone order", "lead": "Pick the customer and where the piece goes. Add the pieces from the order page once it's saved."},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Order",
+          "mode": "create",
+          "fields": ["customer", "deliveryAddress", "assignedMaker", "deliveryDate"],
+          "onSuccess": {"page": "order", "toast": "Order saved — now add its pieces"}
+        }}
+      ]},
+      {"id": "order-items", "surface": "studio", "path": "/studio/order-items", "title": "Order items", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Order items", "lead": "Every piece ordered, with its finish notes — the workshop's cutting list."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "OrderItem",
+          "columns": ["order", "product", "quantity", "unitPrice", "finish"],
+          "search": true,
+          "pageSize": 30,
+          "rowLink": {"page": "order-item"},
+          "empty": "Nothing ordered yet. Pieces appear here as soon as an order is paid."
+        }}
+      ]},
+      {"id": "order-item", "surface": "studio", "path": "/studio/order-items/[id]", "title": "Order item", "roles": "ADMIN|OWNER|MAKER|DISPATCHER", "layout": "wide", "load": {"i": {"entity": "OrderItem", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "order-items", "label": "All order items"}, "eyebrow": "Order {$page.i.order}", "title": "{$page.i.product}", "lead": "{plural:$page.i.quantity|# piece|# pieces} at {money:$page.i.unitPrice} each"},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[1fr_20rem]", "children": [
+          {"el": "div", "class": "space-y-6", "children": [
+            {"el": "div", "class": "@finishNote", "when": {"$page.i.finish": {"isNull": false}}, "children": [
+              {"el": "p", "class": "font-semibold", "text": "Finish / custom notes"},
+              {"el": "p", "text": "{$page.i.finish}"}
+            ]},
+            {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.i.finish": {"isNull": true}}, "text": "No finish notes: build it as shown in the shop."},
+            {"el": "block", "block": {
+              "type": "record",
+              "record": "i",
+              "sections": [
+                {"title": "The piece", "icon": "Armchair", "fields": ["product", "quantity", "unitPrice", "finish"]}
+              ],
+              "edit": true
+            }}
+          ]},
+          {"el": "aside", "class": "space-y-4", "children": [
+            {"el": "div", "class": "@grainCard space-y-3", "children": [
+              {"el": "h2", "class": "@stageHeading", "text": "Where it goes"},
+              {"el": "p", "class": "@orderNumber", "text": "Order {$page.i.order}"},
+              {"el": "a", "class": "@directionsLink", "to": {"page": "order", "params": {"id": "$page.i.order.id"}}, "text": "Open the order"}
+            ]},
+            {"el": "div", "class": "@grainCard space-y-3", "children": [
+              {"el": "h2", "class": "@stageHeading", "text": "Catalogue"},
+              {"el": "a", "class": "@directionsLink", "to": {"page": "product-edit", "params": {"id": "$page.i.product.id"}}, "text": "See the piece's details"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "products", "surface": "studio", "path": "/studio/products", "title": "Products", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Pieces", "lead": "Prices, lead times and what's showing in the shop.", "actions": [{"label": "Add a piece", "to": "product-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Product",
+          "columns": ["photo", "name", "category", "price", "leadTimeWeeks", "published"],
+          "search": true,
+          "facets": ["category", "published"],
+          "sort": "name:asc",
+          "pageSize": 25,
+          "rowLink": {"page": "product-edit"},
+          "empty": "No pieces yet. Add your first one to put it in the shop."
+        }}
+      ]},
+      {"id": "product-edit", "surface": "studio", "path": "/studio/products/[id]", "title": "{$page.p.name}", "roles": "ADMIN|OWNER|MAKER|DISPATCHER", "layout": "wide", "load": {"p": {"entity": "Product", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "products", "label": "All pieces"}, "eyebrow": "{$page.p.category}", "title": "{$page.p.name}", "lead": "{money:$page.p.price} · built in {plural:$page.p.leadTimeWeeks|# week|# weeks}"},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[20rem_1fr]", "children": [
+          {"el": "aside", "class": "space-y-4", "children": [
+            {"el": "img", "when": {"$page.p.photo": {"isNull": false}}, "src": "{$page.p.photo}", "alt": "{$page.p.name}", "width": 360, "class": "w-full aspect-square rounded-lg object-cover border border-border"},
+            {"el": "div", "when": {"$page.p.photo": {"isNull": true}}, "class": "aspect-square rounded-lg border-2 border-dashed border-border flex flex-col items-center justify-center gap-2 text-muted-foreground", "children": [
+              {"el": "icon", "icon": "ImageOff"},
+              {"el": "p", "class": "text-sm", "text": "No photo yet"}
+            ]},
+            {"el": "div", "class": "@grainCard space-y-2", "children": [
+              {"el": "h2", "class": "@stageHeading", "text": "In the shop"},
+              {"el": "p", "when": {"$page.p.published": true}, "class": "text-sm", "text": "Shown to shoppers now."},
+              {"el": "p", "when": {"$page.p.published": false}, "class": "text-sm text-muted-foreground", "text": "Hidden from the shop. The owner can switch it on below."},
+              {"el": "a", "when": {"$page.p.published": true}, "class": "@directionsLink", "to": {"page": "product", "params": {"slug": "$page.p.slug"}}, "newTab": true, "text": "View shop page"}
+            ]}
+          ]},
+          {"el": "div", "class": "space-y-6", "children": [
+            {"el": "facts", "record": "$page.p", "fields": ["price", "leadTimeWeeks", "material", "category"]},
+            {"el": "div", "class": "@grainCard", "children": [
+              {"el": "h2", "class": "@stageHeading mb-3", "text": "How it's described"},
+              {"el": "p", "class": "whitespace-pre-line leading-relaxed", "text": "{$page.p.description}"}
+            ]},
+            {"el": "block", "block": {
+              "type": "record",
+              "record": "p",
+              "sections": [
+                {"title": "Details", "icon": "Armchair", "fields": ["name", "slug", "category", "material", "description"]},
+                {"title": "Price & making", "icon": "Hammer", "fields": ["price", "leadTimeWeeks", "photo", "published"]}
+              ],
+              "edit": true
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "product-new", "surface": "studio", "path": "/studio/products/new", "title": "New piece", "roles": "ADMIN|OWNER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "products", "label": "All pieces"}, "title": "New piece", "lead": "Add a piece from the workshop. Leave “Shown in shop” off until the photo and price are right."},
+        {"el": "div", "class": "@grainCard", "children": [
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Product",
+            "mode": "create",
+            "fields": ["name", "slug", "category", "description", "price", "photo", "material", "leadTimeWeeks", "published"],
+            "onSuccess": {"page": "products", "toast": "Piece added to the catalogue"}
+          }}
+        ]}
+      ]},
+      {"id": "customers", "surface": "studio", "path": "/studio/customers", "title": "Customers", "roles": "ADMIN|OWNER|DISPATCHER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Customers", "lead": "Everyone who has ordered or been set up by phone. Search by name, email or phone.", "actions": [{"label": "New customer", "to": "customer-new", "icon": "UserPlus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "CustomerProfile",
+          "columns": ["name", "email", "phone"],
+          "search": true,
+          "sort": "name:asc",
+          "rowLink": {"page": "customer"},
+          "empty": "No customers yet. Add a phone order’s customer with “New customer”."
+        }}
+      ]},
+      {"id": "customer", "surface": "studio", "path": "/studio/customers/[id]", "title": "{$page.c.name}", "roles": "ADMIN|OWNER|DISPATCHER", "layout": "wide", "load": {"c": {"entity": "CustomerProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "customers", "label": "All customers"}, "eyebrow": "Customer", "title": "{$page.c.name}", "lead": "{$page.c.email}", "children": [{"el": "avatar", "name": "{$page.c.name}", "size": "lg"}]},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[1fr_20rem]", "children": [
+          {"el": "div", "class": "space-y-6", "children": [
+            {"el": "section", "class": "@grainCard space-y-4", "children": [
+              {"el": "h2", "class": "text-lg font-semibold", "text": "Orders"},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "c",
+                "include": "orders",
+                "columns": ["number", "total", "placedAt", "estimatedReady"],
+                "rowLink": {"page": "order"},
+                "empty": "No orders yet. Phone orders can be recorded from New order."
+              }}
+            ]},
+            {"el": "block", "block": {
+              "type": "record",
+              "record": "c",
+              "sections": [
+                {"title": "Contact", "icon": "Phone", "fields": ["name", "email", "phone"]},
+                {"title": "Delivery", "icon": "MapPin", "fields": ["address"]}
+              ],
+              "edit": true
+            }}
+          ]},
+          {"el": "aside", "class": "space-y-4", "children": [
+            {"el": "div", "class": "@grainCard space-y-3", "children": [
+              {"el": "h2", "class": "@stageHeading", "text": "Get in touch"},
+              {"el": "a", "class": "@directionsLink block", "href": "mailto:{$page.c.email}", "text": "Email {$page.c.email}"},
+              {"el": "a", "when": {"$page.c.phone": {"isNull": false}}, "class": "@directionsLink block", "href": "tel:{$page.c.phone}", "text": "Call {$page.c.phone}"}
+            ]},
+            {"el": "div", "class": "@finishNote", "children": [
+              {"el": "p", "class": "font-semibold", "text": "Default delivery address"},
+              {"el": "p", "class": "whitespace-pre-line", "when": {"$page.c.address": {"isNull": false}}, "text": "{$page.c.address}"},
+              {"el": "p", "when": {"$page.c.address": {"isNull": true}}, "text": "None saved: each order carries its own address."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "customer-new", "surface": "studio", "path": "/studio/customers/new", "title": "New customer", "roles": "ADMIN|OWNER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "customers", "label": "All customers"}, "title": "New customer", "lead": "For someone ordering by phone. Their default address fills in the delivery address on new orders."},
+        {"el": "div", "class": "@grainCard", "children": [
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "CustomerProfile",
+            "mode": "create",
+            "fields": ["name", "email", "phone", "address"],
+            "onSuccess": {"page": "customers", "toast": "Customer added"}
+          }}
+        ]}
+      ]},
+      {"id": "studio-inbox", "surface": "studio", "path": "/studio/notifications", "title": "Notifications", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Notifications", "lead": "Newly paid orders, remakes sent back to the bench and delivery issues meant for you."},
+        {"el": "block", "block": {"type": "notifications", "limit": 50}}
+      ]},
+      {"id": "studio-settings", "surface": "studio", "path": "/studio/settings", "title": "Settings", "roles": "ADMIN|OWNER|MAKER|DISPATCHER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Settings", "lead": "Your studio account, how the console looks, and what you've been told about lately."},
+        {"el": "section", "class": "@grainCard space-y-4", "children": [
+          {"el": "h2", "class": "text-lg font-semibold", "text": "You"},
+          {"el": "facts", "variant": "list", "items": [
+            {"label": "Name", "value": "{$user.fullName}", "icon": "IdCard"},
+            {"label": "Email", "value": "{$user.email}", "icon": "Mail", "hint": "Ask Tom to change the email you sign in with."}
+          ]}
+        ]},
+        {"el": "section", "class": "@grainCard mt-6 flex items-center justify-between gap-4", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-lg font-semibold", "text": "Light or dark"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Dark is easier on the eyes in a dim workshop."}
+          ]},
+          {"el": "themeToggle", "variant": "segmented"}
+        ]},
+        {"el": "section", "class": "@grainCard mt-6 space-y-4", "children": [
+          {"el": "h2", "class": "text-lg font-semibold", "text": "Recent notifications"},
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Paid orders, remakes and delivery issues sent to you."},
+          {"el": "block", "block": {"type": "notifications", "limit": 5}},
+          {"el": "a", "to": "studio-inbox", "class": "@directionsLink", "text": "Open all notifications"}
+        ]},
+        {"el": "div", "class": "mt-6", "children": [
+          {"el": "button", "action": "signOut", "class": "text-sm underline underline-offset-4", "text": "Sign out of the studio"}
+        ]}
+      ]}
+    ],
+    "views": {"sitePieceCard": {
+      "params": {"p": {}},
+      "children": [
+        {"el": "card", "image": "$p.photo", "title": "{$p.name}", "subtitle": "{$p.material}", "meta": "{plural:$p.leadTimeWeeks|# week|# weeks} to build", "badge": "{$p.category}", "price": "$p.price", "priceNote": "delivered", "ratio": "landscape", "to": {"page": "product", "params": {"slug": "$p.slug"}}}
+      ]
+    }},
+    "notFound": [
+      {"el": "section", "class": "mx-auto max-w-3xl px-4 py-24 sm:px-6", "children": [
+        {"el": "p", "class": "@benchNumber", "text": "404"},
+        {"el": "h1", "class": "@benchHeading mt-3", "text": "This piece isn’t on the bench"},
+        {"el": "p", "class": "mt-4 text-lg text-muted-foreground", "text": "The page may have moved, or the piece has been retired from the shop. Everything we still build is in the shop."},
+        {"el": "div", "class": "mt-8 flex flex-wrap gap-6", "children": [
+          {"el": "a", "to": "shop", "class": "@directionsLink", "text": "Go to the shop"},
+          {"el": "a", "to": "home", "class": "@directionsLink", "text": "Back to the start"}
+        ]}
+      ]}
+    ]
+  }
+}

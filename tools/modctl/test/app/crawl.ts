@@ -19,6 +19,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadApp, rolesOf, type AppModel } from '../../src/app/model';
 import { CHROME, PLAYWRIGHT } from '../edge/lib/env';
+import { BAD_TEXT, CONSOLE_NOISE } from './page-text';
 
 type Level = 'error' | 'warn';
 interface Issue {
@@ -68,13 +69,6 @@ const accounts: Account[] = [
 const asFilter = flag('as');
 const issues: Issue[] = [];
 let visits = 0;
-
-const BAD_TEXT: [RegExp, string][] = [
-  [/\bNaN\b/, 'NaN'],
-  [/Invalid Date/, 'Invalid Date'],
-  [/\[object Object\]/, '[object Object]'],
-  [/\bundefined\b/, 'undefined'],
-];
 
 /** Can `role` (undefined = anonymous) open this page per the manifest? */
 function allowed(page: (typeof pages)[number], role: string | undefined): boolean {
@@ -208,7 +202,7 @@ async function visit(ctx: any, who: string, id: string, url: string) {
     if (m.type() !== 'error') return;
     const text: string = m.text();
     // The browser also logs every failed fetch; those are reported from `response` below.
-    if (/Failed to load resource|Download the React DevTools|\[HMR\]|\[Fast Refresh\]/.test(text)) return;
+    if (CONSOLE_NOISE.test(text)) return;
     add('error', `console: ${text.slice(0, 300)}`);
   });
   p.on('pageerror', (e: Error) => add('error', `exception: ${e.message.slice(0, 300)}`));

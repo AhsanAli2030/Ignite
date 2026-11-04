@@ -4,16 +4,21 @@ import path from 'node:path';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BUILDER_ENTRY, CRAWL, PAGES_ENTRY, REPO, SPECS, SPEC_ENTRY, claudeChildEnv, claudeProblem, jobDir, playwrightEntry } from '../paths';
 import { PreviewService } from '../preview.service';
-import { killGroup, listening, spawnGroup, type Running } from '../proc';
+import { killGroup, listening, spawnGroup, waitHttp, type Running } from '../proc';
 import { SettingsService, type Limits } from '../settings.service';
-import { LOOK_REQUEST, briefSchema, type Brief, type JobEvent, type LiveJobEvent, type ModelSpend, type PhaseKey, type TokenTotals } from '../shared';
+import { LOOK_REQUEST, briefSchema, type Brief, type JobEvent, type LiveJobEvent, type ModelSpend, type PhaseKey, type StopKind, type TokenTotals } from '../shared';
 import { UsageService } from '../usage.service';
 import { JobsService } from './jobs.service';
+import { fromExit, readStop, resumeInfo, stopSummary } from './stop-reason';
 
 /** One build in flight. */
 class Run {
   cancelled = false;
+  /** The app was started while the pages were still written (build.live): it needn't be started again. */
+  live = false;
   reason = '';
+  /** Why it was stopped from outside: the person, a limit, a stall. */
+  stopKind: StopKind | null = null;
   current?: Running;
   phase: PhaseKey = 'queued';
   sessionId: string | null = null;
@@ -25,6 +30,8 @@ class Run {
   tokens: TokenTotals = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
   fixRounds = 0;
   stderr: string[] = [];
+  /** When the job started running (its minute limit counts from here). */
+  readonly startedAt = Date.now();
   /** A change's answer to the person (its `reply` event). */
   reply = '';
   constructor(
@@ -44,7 +51,7 @@ const addTokens = (a: TokenTotals, b: Partial<TokenTotals> | undefined): TokenTo
 });
 
 class BuildStop extends Error {
-  constructor(message: string, readonly summary?: string) {
+  constructor(message: string, readonly summary?: string, readonly kind: StopKind = 'unresolved') {
     super(message);
   }
 }
@@ -93,7 +100,13 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     const stale = await this.prisma.buildJob.findMany({ where: { status: 'RUNNING' } });
     for (const j of stale) {
       await this.jobs.emit(j.id, { type: 'error', message: 'The API restarted during this build', phase: (j.phase as PhaseKey) ?? 'queued' });
-      await this.jobs.emit(j.id, { type: 'done', ok: false, summary: 'Stopped: the Studio API restarted while this build ran. Build again to retry.', gaps: [] });
+      // what it had accepted is kept: it can continue from there (resumeInfo reads it once the job is FAILED)
+      const r = j.kind === 'BUILD' ? resumeInfo({ ...j, status: 'FAILED' }, (await this.prisma.project.findUnique({ where: { id: j.projectId } }))?.slug ?? '', true) : null;
+      await this.jobs.emit(j.id, {
+        type: 'done', ok: false, gaps: [],
+        summary: r ? stopSummary('restart', r, { costUsd: 0, minutes: 0 }) : 'Stopped: the Studio API restarted while this build ran. Build again to retry.',
+        ...(r ? { stop: { kind: 'restart' as const, resumable: r.ok, ready: r.ready, total: r.total } } : {}),
+      });
       await this.jobs.finish(j.id, 'FAILED', 'The API restarted during this build');
     }
     this.timer = setInterval(() => void this.poll(), 2000);
@@ -134,7 +147,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
   async cancel(jobId: string) {
     const run = this.runs.get(jobId);
     if (run) {
-      this.stop(run, 'Cancelled by you');
+      this.stop(run, 'Cancelled by you', 'user');
       return;
     }
     const j = await this.prisma.buildJob.findUnique({ where: { id: jobId } });
@@ -145,10 +158,11 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     }
   }
 
-  private stop(run: Run, reason: string) {
+  private stop(run: Run, reason: string, kind: StopKind = 'user') {
     if (run.cancelled) return;
     run.cancelled = true;
     run.reason = reason;
+    run.stopKind = kind;
     void killGroup(run.current?.child.pid);
   }
 
@@ -166,15 +180,17 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
   private async execute(run: Run) {
     if (run.kind === 'SPEC') return this.executeSpec(run);
     if (run.kind === 'CHANGE') return this.executeChange(run);
-    const deadline = setTimeout(() => this.stop(run, `Stopped at the ${run.limits.minutes}-minute limit`), run.limits.minutes * 60_000);
+    const deadline = setTimeout(() => this.stop(run, `Stopped at the ${run.limits.minutes}-minute limit`, 'time'), run.limits.minutes * 60_000);
     try {
       const problem = claudeProblem();
-      if (problem) throw new BuildStop(problem, 'Not started: Claude access isn’t set up.');
+      if (problem) throw new BuildStop(problem, 'Not started: Claude access isn’t set up.', 'setup');
       if (!existsSync(BUILDER_ENTRY)) throw new BuildStop('The builder (studio/builder/src/builder.ts) is not installed.');
       writeFileSync(path.join(jobDir(run.id), 'brief.json'), JSON.stringify(run.brief, null, 2));
 
-      // an approved spec with its look: the page writers, several at once, each page checked as it lands
-      await this.builder(run, 'build', undefined, this.writesPages(run) ? PAGES_ENTRY : BUILDER_ENTRY);
+      // an approved spec with its look: the page writers, several at once, each page checked as it lands — or, continuing
+      // a stopped build (`ref`), only what it hadn't finished
+      const pages = this.writesPages(run);
+      await this.builder(run, 'build', undefined, pages ? PAGES_ENTRY : BUILDER_ENTRY, pages ? await this.continueArgs(run) : []);
       await this.verify(run);
 
       await this.phase(run, 'done', 'Done');
@@ -188,13 +204,34 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       const message = run.cancelled ? run.reason : e instanceof BuildStop ? e.message : `Studio hit an unexpected error: ${(e as Error).message}`;
       if (!(e instanceof BuildStop) && !run.cancelled) this.log.error((e as Error).stack ?? String(e));
       await this.emit(run, { type: 'error', message, phase: run.phase });
-      await this.emit(run, { type: 'done', ok: false, summary: e instanceof BuildStop && e.summary ? e.summary : cancelled ? 'Cancelled before it finished.' : `Stopped during “${run.phase}”.`, gaps: [] });
+      // why it stopped, honestly, and whether it can continue from here (what it accepted is kept in its job folder)
+      const kind: StopKind = run.cancelled ? (run.stopKind ?? 'user') : e instanceof BuildStop ? e.kind : 'crash';
+      const r = resumeInfo({ id: run.id, kind: 'BUILD', status: cancelled ? 'CANCELLED' : 'FAILED', startedAt: new Date(run.startedAt) }, run.slug, true);
+      await this.emit(run, {
+        type: 'done', ok: false, gaps: [],
+        summary: kind === 'setup' && e instanceof BuildStop && e.summary ? e.summary : stopSummary(kind, r, run.limits),
+        stop: { kind, resumable: r.ok, ready: r.ready, total: r.total, detail: message.slice(0, 600) },
+      });
       await this.jobs.finish(run.id, cancelled ? 'CANCELLED' : 'FAILED', message);
       await this.preview.stop(run.slug);
     } finally {
       clearTimeout(deadline);
       this.usage.clearPending(run.id);
     }
+  }
+
+  /** A BUILD that continues a stopped one (`ref`): the page writers start from what that build had accepted. */
+  private async continueArgs(run: Run): Promise<string[]> {
+    if (!run.ref) return [];
+    const ref = await this.prisma.buildJob.findUnique({ where: { id: run.ref } });
+    if (!ref || ref.kind !== 'BUILD') return [];
+    const r = resumeInfo(ref, run.slug, true);
+    if (!r.ok) {
+      await this.emit(run, { type: 'note', text: `Nothing could be kept from build #${ref.number}: ${r.why ?? 'building every page'}` });
+      return [];
+    }
+    await this.emit(run, { type: 'note', text: `Continuing build #${ref.number} — ${r.ready} of ${r.total} pages already written` });
+    return ['--resume-from', jobDir(ref.id), ...(r.fromManifest ? ['--resume-manifest'] : [])];
   }
 
   /** A build of an approved spec that has its look: written by the page writers (pages-run), not one session. */
@@ -210,10 +247,10 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
   /* ---------- a Spec job: schema + workflows agents in parallel, seeded and checked ---------- */
 
   private async executeSpec(run: Run) {
-    const deadline = setTimeout(() => this.stop(run, `Stopped at the ${run.limits.minutes}-minute limit`), run.limits.minutes * 60_000);
+    const deadline = setTimeout(() => this.stop(run, `Stopped at the ${run.limits.minutes}-minute limit`, 'time'), run.limits.minutes * 60_000);
     try {
       const problem = claudeProblem();
-      if (problem) throw new BuildStop(problem, 'Not started: Claude access isn’t set up.');
+      if (problem) throw new BuildStop(problem, 'Not started: Claude access isn’t set up.', 'setup');
       const dir = jobDir(run.id);
       writeFileSync(path.join(dir, 'brief.json'), JSON.stringify(run.brief, null, 2));
       const args = [
@@ -236,7 +273,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       await this.prisma.buildJob.update({ where: { id: run.id }, data: { pid: run.current.child.pid ?? null } });
       const code = await run.current.done;
       run.current = undefined;
-      if (run.cancelled) throw new BuildStop(run.reason);
+      if (run.cancelled) throw new BuildStop(run.reason, undefined, run.stopKind ?? 'user');
       if (code !== 0) {
         const tail = run.stderr.map((l) => l.replace(ANSI, '')).filter(Boolean).slice(-3).join(' · ');
         throw new BuildStop(code === 2 ? 'The spec still has problems after its fix rounds.' : `The spec run stopped unexpectedly (exit ${code})${tail ? `: ${tail}` : '.'}`,
@@ -275,7 +312,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
    * back and the app generated from it again.
    */
   private async executeChange(run: Run) {
-    const deadline = setTimeout(() => this.stop(run, `Stopped at the ${run.limits.minutes}-minute limit`), run.limits.minutes * 60_000);
+    const deadline = setTimeout(() => this.stop(run, `Stopped at the ${run.limits.minutes}-minute limit`, 'time'), run.limits.minutes * 60_000);
     const dir = jobDir(run.id);
     const manifest = path.join(SPECS, run.slug, `${run.slug}.manifest.json`);
     const before = path.join(dir, 'manifest.before.json');
@@ -297,7 +334,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
         await this.emit(run, { type: 'reply', text: run.reply });
       } else {
         const problem = claudeProblem();
-        if (problem) throw new BuildStop(problem, 'Not started: Claude access isn’t set up.');
+        if (problem) throw new BuildStop(problem, 'Not started: Claude access isn’t set up.', 'setup');
         // the page the person is looking at, and the conversation so far
         const context = await this.changeContext(run);
         touched = true;
@@ -430,7 +467,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
    * writers leave to the Builder.
    */
   private async builder(run: Run, mode: 'build' | 'fix' | 'review' | 'change', feedback?: string, entry = BUILDER_ENTRY, context: string[] = []): Promise<number> {
-    if (run.cancelled) throw new BuildStop(run.reason);
+    if (run.cancelled) throw new BuildStop(run.reason, undefined, run.stopKind ?? 'user');
     // app:create / app:gen --seed start their own API on the manifest's port to replay the demo
     // scenarios, so the preview must not hold it during a builder run. A change runs app:gen without
     // --seed: the preview keeps running and reloads with it.
@@ -439,7 +476,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     const remaining = Math.max(0.5, run.limits.costUsd - run.cost);
     const args = entry === PAGES_ENTRY
       ? [PAGES_ENTRY, '--job', run.id, '--slug', run.slug, '--brief', path.join(dir, 'brief.json'), '--dir', dir,
-        '--web-port', String(run.webPort), '--api-port', String(run.apiPort), '--max-cost', remaining.toFixed(2), ...(mode === 'change' ? ['--mode', 'change'] : [])]
+        '--web-port', String(run.webPort), '--api-port', String(run.apiPort), '--max-cost', remaining.toFixed(2), ...(mode === 'change' ? ['--mode', mode] : [])]
       : [
         BUILDER_ENTRY, '--job', run.id, '--slug', run.slug, '--brief', path.join(dir, 'brief.json'),
         '--web-port', String(run.webPort), '--api-port', String(run.apiPort), '--mode', mode,
@@ -453,7 +490,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       // a session to resume only when one Builder session made the app (the page writers' are never resumed)
       if (run.sessionId && mode !== 'change') args.push('--resume', run.sessionId);
     }
-    if (mode === 'change') args.push(...context);
+    if (mode === 'change' || (mode === 'build' && entry === PAGES_ENTRY)) args.push(...context);
     run.stderr = [];
     let lastOutput = Date.now();
     run.current = spawnGroup('bun', args, {
@@ -468,7 +505,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     // answering — on a Claude plan, usually because its usage limit was reached.
     const watchdog = setInterval(() => {
       if (Date.now() - lastOutput > STALL_MS) {
-        this.stop(run, `Claude stopped answering for ${STALL_MS / 60_000} minutes — your Claude plan’s usage limit has probably been reached. Build again once it resets.`);
+        this.stop(run, `Claude stopped answering for ${STALL_MS / 60_000} minutes — your Claude plan’s usage limit has probably been reached. Continue once it resets.`, 'stall');
       }
     }, 30_000);
     const pid = run.current.child.pid;
@@ -482,12 +519,13 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     run.turnsDone = run.turns;
     run.tokensDone = run.tokens;
     this.usage.clearPending(run.id);
-    if (run.cancelled) throw new BuildStop(run.reason);
+    if (run.cancelled) throw new BuildStop(run.reason, undefined, run.stopKind ?? 'user');
     if (code === 0) return 0;
     if (code === NOT_MINE && entry === PAGES_ENTRY && mode === 'change') return NOT_MINE;
     const tail = run.stderr.map((l) => l.replace(ANSI, '')).filter(Boolean).slice(-4).join(' · ');
-    if (code === 2) throw new BuildStop(`The builder stopped at its limits before the checks passed${tail ? `: ${tail}` : '.'}`, 'Stopped: the builder ran out of turns, budget or rounds.');
-    throw new BuildStop(`The builder stopped unexpectedly (exit ${code})${tail ? `: ${tail}` : '.'}`);
+    // what the run said about its stop (stop.json) before what its exit code suggests
+    const said = readStop(dir) ?? fromExit(code, tail);
+    throw new BuildStop(said.detail ? `${said.message} — ${said.detail}` : said.message, undefined, said.kind);
   }
 
   private async builderLine(run: Run, line: string) {
@@ -504,6 +542,14 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       return;
     }
     if (e.type === 'done') return; // the worker decides when a build is done
+    if (e.type === 'build.live') {
+      // the page writers want the app running while the rest of the pages are written (each ready page photographed)
+      if (!run.live) {
+        run.live = true;
+        void this.preview.start(run.slug, run.webPort, run.apiPort, { stop: () => run.cancelled }).then((r) => { run.live = r.ok; }).catch(() => { run.live = false; });
+      }
+      return;
+    }
     if (e.type === 'reply') run.reply = String((e as { text?: string }).text ?? '');
     if (e.type === 'usage') {
       // a call that finished: what it spent, into the project's usage
@@ -516,7 +562,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       run.cost = run.costDone + Number(e.costUsd ?? 0);
       run.tokens = addTokens(run.tokensDone, u.tokens);
       await this.emit(run, { type: 'usage', turns: run.turns, costUsd: Math.round(run.cost * 100) / 100, pending: Math.round(Number(u.pending ?? 0) * 100) / 100, tokens: run.tokens });
-      if (run.cost > run.limits.costUsd) this.stop(run, `Stopped at the $${run.limits.costUsd} cost limit`);
+      if (run.cost > run.limits.costUsd) this.stop(run, `Stopped at the $${run.limits.costUsd} cost limit`, 'cost');
       return;
     }
     if (LIVE.has(e.type)) return this.jobs.broadcast(run.id, e as LiveJobEvent);
@@ -527,10 +573,13 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
 
   private async verify(run: Run) {
     for (;;) {
-      if (run.cancelled) throw new BuildStop(run.reason);
+      if (run.cancelled) throw new BuildStop(run.reason, undefined, run.stopKind ?? 'user');
       await this.phase(run, 'start', 'Starting the app');
-      const started = await this.preview.start(run.slug, run.webPort, run.apiPort, { stop: () => run.cancelled });
-      if (run.cancelled) throw new BuildStop(run.reason);
+      // an app the build already started while the pages were written (build.live) is only looked at, not restarted
+      const already = run.live && this.preview.isRunning(run.slug) && (await waitHttp(`http://localhost:${run.apiPort}/apis/v1/health`, 20_000)) && (await waitHttp(`http://localhost:${run.webPort}/`, 20_000));
+      run.live = false;
+      const started = already ? { ok: true, logTail: '' } : await this.preview.start(run.slug, run.webPort, run.apiPort, { stop: () => run.cancelled });
+      if (run.cancelled) throw new BuildStop(run.reason, undefined, run.stopKind ?? 'user');
       let problems: string[] = [];
       if (!started.ok) {
         await this.emit(run, { type: 'gate', gate: 'run', ok: false, errors: 1, warnings: 0, detail: `The app didn’t answer on :${run.webPort} / :${run.apiPort}` });

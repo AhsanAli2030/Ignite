@@ -417,7 +417,8 @@ export function ElSiteHeader({
   ) : null;
   const brand = <Brand el="siteHeader" parts={parts} href={home ?? '/'} label={label} />;
   const nav = visibleLinks.length ? (
-    <nav aria-label={t('shell.mainNav')} {...part('siteHeader', 'links', parts, 'hidden items-center gap-1 md:flex')}>
+    // many links on a narrow screen scroll inside the bar instead of pushing the page sideways
+    <nav aria-label={t('shell.mainNav')} {...part('siteHeader', 'links', parts, 'hidden min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] md:flex')}>
       {visibleLinks.map((l) => (
         <Link
           key={`${l.to}-${l.label}`}
@@ -478,7 +479,7 @@ export function ElSiteHeader({
         {menuButton}
         {brand}
         {nav}
-        <div className="ms-auto">{right}</div>
+        <div className="ms-auto shrink-0">{right}</div>
       </div>
     );
   const clear = variant === 'transparent' && !scrolled;

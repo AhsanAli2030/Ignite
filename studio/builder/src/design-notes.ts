@@ -12,6 +12,7 @@ import path from 'node:path';
 import { accountProps, seedIdsOf, type SeedIds } from './design-seed.ts';
 import { accountSig, chromeSig, cliches, homeTokens, otherStructures, structureIssues, structureOf, type Issue, type OtherStructure } from './distinct.ts';
 import { WIDGETS } from '../../../tools/modctl/src/app/views/widgets.ts';
+import { handRolledRail, offsetMain } from '../../../tools/modctl/src/app/views/chrome-lint.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- manifest JSON
 type Json = any;
@@ -45,8 +46,16 @@ export class DesignNotes {
 
   /** C0: the default header and footer, refused in an app that composes its own. */
   refuseChrome(chrome: unknown): string | null {
-    if (!this.on || !/"el":\s*"site(Header|Footer)"/.test(JSON.stringify(chrome))) return null;
-    return 'this app composes its own header and footer from the chrome blocks (headerBar, brand, navLinks, accountMenu, mobileNav, themeToggle, bell, footerLinks, socialLinks, smallPrint), arranged as its direction says — siteHeader and siteFooter look the same in every app that uses them';
+    if (!this.on) return null;
+    if (/"el":\s*"site(Header|Footer)"/.test(JSON.stringify(chrome))) {
+      return 'this app composes its own header and footer from the chrome blocks (headerBar, sideBar, brand, navLinks, accountMenu, mobileNav, themeToggle, bell, footerLinks, socialLinks, smallPrint), arranged as its direction says — siteHeader and siteFooter look the same in every app that uses them';
+    }
+    // a side rail drawn by hand cuts its labels off, lies over the page and leaves its footer under it
+    const rail = handRolledIn(chrome) ?? offsetMain((chrome as { main?: unknown } | null)?.main);
+    if (rail) {
+      return `${rail}: side navigation is the \`sideBar\` block (variant open, rail or toggle) as a top-level node of the header — the compiler sets the page beside it, it hides its words while collapsed instead of cutting them off, and it opens opaque and on top on hover and keyboard focus. Put the phone's links in a mobileNav in a bar shown below md, and give main no offset`;
+    }
+    return null;
   }
 
   /** C1–C3 for an area's header and footer: only the public site's arrangement is compared with other apps. */
@@ -116,4 +125,27 @@ export function recordStructure(specDir: string, manifest: Json, given: Record<s
   const fingerprint = s ? { surface: s.surface, header: s.header, footer: s.footer, account: s.account, home: s.home } : undefined;
   const distinct = { ...((was.distinct as Record<string, unknown>) ?? {}), designNotes: given };
   writeFileSync(file, `${JSON.stringify({ ...was, ...(fingerprint ? { fingerprint } : {}), distinct }, null, 2)}\n`);
+}
+
+/** The first hand-rolled rail in a chrome's markup (outside any sideBar), as words, or null. */
+function handRolledIn(n: unknown): string | null {
+  if (Array.isArray(n)) {
+    for (const x of n) {
+      const r = handRolledIn(x);
+      if (r) return r;
+    }
+    return null;
+  }
+  if (!n || typeof n !== 'object') return null;
+  const o = n as Json;
+  if (o.el === 'sideBar') return null;
+  const own = handRolledRail(o.class);
+  if (own) return `a ${o.el ?? 'node'} drawn as a side rail (${own})`;
+  for (const v of Object.values(o)) {
+    if (v && typeof v === 'object') {
+      const r = handRolledIn(v);
+      if (r) return r;
+    }
+  }
+  return null;
 }

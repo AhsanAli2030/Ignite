@@ -10,7 +10,68 @@ export const CHROME = process.env.STUDIO_CHROME || '/Applications/Google Chrome.
 
 export const launch = () => chromium.launch({ executablePath: CHROME, headless: true });
 
-export const newContext = (b: Browser) => b.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, colorScheme: 'light' });
+export type ContextOpts = {
+  /** The window's size (default 1280×800). */
+  viewport?: { width: number; height: number };
+  /** A phone: touch, mobile viewport meta. */
+  mobile?: boolean;
+  /** Dark colour scheme (the app's own toggle is set separately, in localStorage). */
+  dark?: boolean;
+  reducedMotion?: 'reduce' | 'no-preference';
+};
+
+export const newContext = (b: Browser, o: ContextOpts = {}) =>
+  b.newContext({
+    viewport: o.viewport ?? { width: 1280, height: 800 },
+    deviceScaleFactor: 1,
+    colorScheme: o.dark ? 'dark' : 'light',
+    ...(o.mobile ? { isMobile: true, hasTouch: true } : {}),
+    ...(o.reducedMotion ? { reducedMotion: o.reducedMotion } : {}),
+  });
+
+export type SignInUser = { email: string; password: string };
+
+/**
+ * The session cookies of a demo user, from the app's API (`apiBase` e.g. http://localhost:5151), for
+ * `context.addCookies`. Never Playwright's request API: it breaks under bun. Cookies on localhost ignore ports, so
+ * the API's cookies work on the web's port; `host` names the web's host when it isn't localhost.
+ */
+export async function signInCookies(apiBase: string, u: SignInUser, host = 'localhost') {
+  const r = await fetch(`${apiBase.replace(/\/+$/, '')}/apis/v1/auth/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: u.email, password: u.password }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!r.ok) throw new Error(`signing in as ${u.email}: ${r.status}`);
+  const cookies = r.headers
+    .getSetCookie()
+    .map((h) => cookieOf(h, host))
+    .filter((c): c is NonNullable<ReturnType<typeof cookieOf>> => !!c);
+  if (!cookies.length) throw new Error(`signing in as ${u.email}: no session cookie`);
+  return cookies;
+}
+
+/** A Set-Cookie header as Playwright takes it, on `host` (any port). */
+function cookieOf(header: string, host: string) {
+  const [pair, ...attrs] = header.split(';');
+  const eq = pair.indexOf('=');
+  if (eq <= 0) return null;
+  const attr = (k: string) => attrs.map((a) => a.trim()).find((a) => a.toLowerCase().startsWith(`${k}=`))?.slice(k.length + 1);
+  const has = (k: string) => attrs.some((a) => a.trim().toLowerCase() === k);
+  const same = attr('samesite')?.toLowerCase();
+  const maxAge = Number(attr('max-age'));
+  return {
+    name: pair.slice(0, eq).trim(),
+    value: pair.slice(eq + 1).trim(),
+    domain: host,
+    path: attr('path') || '/',
+    httpOnly: has('httponly'),
+    secure: has('secure'),
+    sameSite: (same === 'strict' ? 'Strict' : same === 'none' ? 'None' : 'Lax') as 'Strict' | 'Lax' | 'None',
+    ...(Number.isFinite(maxAge) && maxAge > 0 ? { expires: Math.floor(Date.now() / 1000) + maxAge } : {}),
+  };
+}
 
 /**
  * One page, written to `out`. `settle`: `idle` waits for the network to go quiet (a page seen signed out);
@@ -42,6 +103,8 @@ export async function shoot(ctx: BrowserContext, url: string, out: string, opts:
         window.scrollTo(0, 0);
       }, FULL_MAX).catch(() => {});
     }
+    // the dev server's own badge (the black N in a corner) isn't part of the page
+    await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' }).catch(() => undefined);
     // fonts, images and entrance animations settle after network idle
     await page.waitForTimeout(1200);
     mkdirSync(path.dirname(out), { recursive: true });
@@ -60,7 +123,7 @@ export async function shoot(ctx: BrowserContext, url: string, out: string, opts:
 }
 
 /** Until no spinner has shown for about 750 ms (at most 12 s). */
-async function quiet(p: Page) {
+export async function quiet(p: Page) {
   await p.waitForTimeout(400); // the first client-side queries start
   const until = Date.now() + 12_000;
   let still = 0;

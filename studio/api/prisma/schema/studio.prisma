@@ -132,7 +132,8 @@ model BuildJob {
   prompt       String?   @db.Text
   /// A passed Spec job the person approved: the Build starts from it.
   approvedAt   DateTime?
-  /// A CHANGE that undoes another one: that change's id.
+  /// A CHANGE that undoes another one: that change's id. A BUILD that continues a stopped one ("Continue from
+  /// here"): the stopped build's id, whose accepted pages it keeps.
   ref          String?
   /// A CHANGE's answer to the person; `needsSpec`: the data change it needs (made on the Spec page);
   /// `unchanged`: it answered without changing the app (nothing to undo).

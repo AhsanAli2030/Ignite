@@ -23,7 +23,9 @@ choosing anything again. So it must be complete and finished, not a sketch.
   `emptyState`, `field`, `tabs` … — their `variant` and classes on their `parts` (the reference lists each
   element's variants and parts). Always `accountMenu`, set **exactly** as the drawn **Account control** says
   (its variant, face, panel and signedOut), and presets for the chrome blocks the drawn **Header** needs
-  (`navLinks`, `brand`, `mobileNav`, `headerBar`).
+  (`navLinks`, `brand`, `mobileNav`, `headerBar`, `sideBar`). These presets apply to **every** area's chrome — the
+  public bar and the staff side bars alike — so they carry type and colour only: never position, size, margins,
+  display, overflow or a see-through background (`bg-transparent`, `bg-x/50`): those go on each use (sent back otherwise).
 - **styles**: at least ten named classes the pages will use as `@name`, so the build writes `"class": "@name"`,
   never the same class string twice. Name them for what they are in this business (`@ticketStub`, `@menuBoard`,
   `@shelfRow`) — never the set every app has (`@hero`, `@heroTitle`, `@eyebrow`, `@panel`, `@section`, `@kpi…`,

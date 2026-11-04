@@ -1,0 +1,187 @@
+{
+  "pages": [
+    {"id": "home", "surface": "site", "path": "/", "title": "Gemstone Atelier", "kind": "home", "about": "Dark, gold-accented landing: hero, newest pieces, browse by category (rings, necklaces, earrings, bracelets, pendants), and a note on one-of-a-kind pieces"},
+    {"id": "shop", "surface": "site", "path": "/shop", "title": "Shop", "kind": "list", "entity": "Product", "about": "Catalogue of visible pieces with filters for category, gemstone, metal and price, search by name; sold pieces are marked sold"},
+    {"id": "piece", "surface": "site", "path": "/shop/[id]", "title": "Piece", "kind": "record", "entity": "Product", "about": "One piece: photo, gemstone, metal, price, availability and an add-to-basket button; shown as sold when out of stock"},
+    {"id": "about", "surface": "site", "path": "/about", "title": "The atelier", "kind": "content", "about": "The owner's story: how gemstones are sourced, selected and packed by hand"},
+    {"id": "gemstone-guide", "surface": "site", "path": "/gemstone-guide", "title": "Gemstone guide", "kind": "content", "about": "Plain-language guide to the stones and metals sold, and how to care for each"},
+    {"id": "shipping-returns", "surface": "site", "path": "/shipping-returns", "title": "Shipping & cancellations", "kind": "content", "about": "Delivery, carriers and tracking, first-to-pay-wins stock rule, and how to cancel before packing"},
+    {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "kind": "auth", "about": "Sign in with email and password, with demo account cards for the owner and Amira"},
+    {"id": "register", "surface": "site", "path": "/join", "title": "Create account", "kind": "auth", "about": "Shopper sign-up with name, email, phone and delivery address"},
+    {"id": "account-home", "surface": "account", "path": "/account", "title": "Your atelier", "kind": "dashboard", "about": "Customer overview: orders in progress with status, awaiting payment, basket count, recent deliveries"},
+    {"id": "basket", "surface": "account", "path": "/account/basket", "title": "Basket", "roles": "CUSTOMER", "kind": "list", "entity": "BasketItem", "about": "Pieces in the basket with quantity (capped at stock), remove, subtotal and a proceed-to-checkout button"},
+    {"id": "checkout", "surface": "account", "path": "/account/checkout", "title": "Checkout", "roles": "CUSTOMER", "kind": "form", "entity": "Order", "about": "Review pieces, confirm delivery address and place the order"},
+    {"id": "my-orders", "surface": "account", "path": "/account/orders", "title": "My orders", "roles": "CUSTOMER", "kind": "list", "entity": "Order", "about": "The customer's orders with number, date, total and status; filter by status"},
+    {"id": "my-order", "surface": "account", "path": "/account/orders/[id]", "title": "Order", "roles": "CUSTOMER", "kind": "record", "entity": "Order", "about": "Order detail: items, ship-to address, carrier and tracking number, status timeline, cancel button until packed (note required)"},
+    {"id": "my-profile", "surface": "account", "path": "/account/profile", "title": "My details", "roles": "CUSTOMER", "kind": "settings", "entity": "Customer", "about": "Edit name, email, phone and saved delivery address"},
+    {"id": "account-inbox", "surface": "account", "path": "/account/notifications", "title": "Notifications", "roles": "CUSTOMER", "kind": "inbox", "about": "Alerts when an order is paid, shipped with tracking, or delivered"},
+    {"id": "admin-dashboard", "surface": "admin", "path": "/admin", "title": "Dashboard", "roles": "OWNER|ADMIN", "kind": "dashboard", "about": "Orders to pack and ship, awaiting payment, low stock, recent sales KPIs and a sales chart"},
+    {"id": "admin-products", "surface": "admin", "path": "/admin/products", "title": "Products", "roles": "OWNER|ADMIN", "kind": "list", "entity": "Product", "about": "All pieces with photo, SKU, category, price, stock and visibility; filter by category, metal and stock; search"},
+    {"id": "admin-product", "surface": "admin", "path": "/admin/products/[id]", "title": "Piece", "roles": "OWNER|ADMIN", "kind": "record", "entity": "Product", "about": "Piece detail with stock history, edit and show/hide actions"},
+    {"id": "admin-product-new", "surface": "admin", "path": "/admin/products/new", "title": "New piece", "roles": "OWNER", "kind": "form", "entity": "Product", "about": "Create a piece: name, SKU, category, gemstone, metal, price, stock, description, photo, visibility"},
+    {"id": "admin-product-edit", "surface": "admin", "path": "/admin/products/[id]/edit", "title": "Edit", "roles": "OWNER", "kind": "form", "entity": "Product", "about": "Edit a piece's details, price and stock"},
+    {"id": "admin-orders", "surface": "admin", "path": "/admin/orders", "title": "Orders", "kind": "list", "entity": "Order", "about": "Order board by state from pending payment to delivered; filter by state and date, search by number or customer"},
+    {"id": "admin-order", "surface": "admin", "path": "/admin/orders/[id]", "title": "Order", "roles": "OWNER|ADMIN", "kind": "record", "entity": "Order", "about": "Order detail with items, ship-to, carrier and tracking fields, timeline, and buttons for mark paid, packed, shipped, delivered or cancel"},
+    {"id": "admin-sold-items", "surface": "admin", "path": "/admin/sold-items", "title": "Pieces sold", "kind": "list", "entity": "OrderItem", "about": "Every order line: piece, quantity, unit price and order; filter by piece"},
+    {"id": "admin-order-item", "surface": "admin", "path": "/admin/sold-items/[id]", "title": "Order line", "roles": "OWNER|ADMIN", "kind": "record", "entity": "OrderItem", "about": "One order line with piece, quantity, unit price and a link to its order"},
+    {"id": "admin-customers", "surface": "admin", "path": "/admin/customers", "title": "Customers", "kind": "list", "entity": "Customer", "about": "Shoppers with contact details; search by name or email"},
+    {"id": "admin-customer", "surface": "admin", "path": "/admin/customers/[id]", "title": "Customer", "roles": "OWNER|ADMIN", "kind": "record", "entity": "Customer", "about": "Shopper contact details, address and order history"},
+    {"id": "admin-stock", "surface": "admin", "path": "/admin/stock", "title": "Stock movements", "roles": "OWNER|ADMIN", "kind": "list", "entity": "StockMovement", "about": "Ledger of sales, returns, restocks and adjustments per piece; filter by kind"},
+    {"id": "admin-stock-new", "surface": "admin", "path": "/admin/stock/new", "title": "Adjust stock", "roles": "OWNER", "kind": "form", "entity": "StockMovement", "about": "Record a restock or adjustment for a piece with a note"},
+    {"id": "admin-reports", "surface": "admin", "path": "/admin/reports", "title": "Weekly sales summary", "roles": "OWNER|ADMIN", "kind": "dashboard", "about": "Sales total and order count, best-selling pieces, low-stock and sold-out pieces by week"},
+    {"id": "admin-inbox", "surface": "admin", "path": "/admin/notifications", "title": "Notifications", "roles": "OWNER|ADMIN", "kind": "inbox", "about": "New orders, payments, cancellations and paid-but-already-sold alerts"},
+    {"id": "admin-settings", "surface": "admin", "path": "/admin/settings", "title": "Settings", "roles": "OWNER|ADMIN", "kind": "settings", "about": "Owner profile, theme and notification preferences"}
+  ],
+  "surfaces": {"site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home"}, "account": {"layout": "account", "access": "CUSTOMER", "basePath": "/account", "home": "account-home", "menu": "account"}, "admin": {
+    "layout": "console",
+    "access": "OWNER|ADMIN",
+    "basePath": "/admin",
+    "home": "admin-dashboard",
+    "menu": "admin"
+  }},
+  "navbar": {
+    "links": [
+      {"label": "Shop", "page": "shop"},
+      {"label": "Gemstone guide", "page": "gemstone-guide"},
+      {"label": "The atelier", "page": "about"}
+    ],
+    "search": {"page": "shop", "param": "q", "placeholder": "Search pieces"},
+    "cart": {"page": "basket"},
+    "notifications": {"roles": "CUSTOMER|OWNER|ADMIN", "page": "account-inbox"},
+    "account": {
+      "signedOut": [
+        {"label": "Sign in", "page": "login", "icon": "Gem"},
+        {"label": "Create account", "page": "register", "icon": "Sparkles"}
+      ],
+      "byRole": {
+        "CUSTOMER": [
+          {"label": "Your atelier", "page": "account-home", "icon": "Gem"},
+          {"label": "My orders", "page": "my-orders", "icon": "PackageOpen"},
+          {"label": "Basket", "page": "basket", "icon": "ShoppingBag"},
+          {"label": "My details", "page": "my-profile", "icon": "MapPin"}
+        ],
+        "OWNER": [
+          {"label": "Workshop desk", "page": "admin-dashboard", "icon": "Hammer"},
+          {"label": "Orders to pack", "page": "admin-orders", "icon": "Package"},
+          {"label": "Pieces & stock", "page": "admin-products", "icon": "Diamond"}
+        ],
+        "ADMIN": [
+          {"label": "Overview", "page": "admin-dashboard", "icon": "ChartNoAxesCombined"},
+          {"label": "Orders", "page": "admin-orders", "icon": "ClipboardList"}
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Gemstone Atelier",
+    "about": "Ready-made gemstone jewellery, packed and shipped by hand.",
+    "columns": [
+      {"title": "Shop", "links": [
+        {"label": "All pieces", "page": "shop"},
+        {"label": "Gemstone guide", "page": "gemstone-guide"}
+      ]},
+      {"title": "Help", "links": [
+        {"label": "Shipping & cancellations", "page": "shipping-returns"},
+        {"label": "The atelier", "page": "about"}
+      ]}
+    ],
+    "trust": [
+      {"icon": "Gem", "title": "One of a kind", "text": "Most pieces exist only once"},
+      {"icon": "Truck", "title": "Tracked delivery", "text": "Carrier and tracking on every order"}
+    ]
+  },
+  "menus": {
+    "account": [
+      {"label": "Your account", "items": [
+        {"label": "Your atelier", "page": "account-home", "icon": "Gem"},
+        {"label": "My orders", "page": "my-orders", "icon": "PackageOpen"},
+        {"label": "Basket", "page": "basket", "icon": "ShoppingBag"},
+        {"label": "My details", "page": "my-profile", "icon": "MapPin"},
+        {"label": "Notifications", "page": "account-inbox", "icon": "Bell", "badge": "unread"}
+      ]}
+    ],
+    "admin": [
+      {"label": "Fulfilment", "items": [
+        {"label": "Dashboard", "page": "admin-dashboard", "icon": "LayoutGrid"},
+        {"label": "Orders", "page": "admin-orders", "icon": "Package", "badge": {"entity": "Order", "states": ["PAID", "PACKED"]}},
+        {"label": "Pieces sold", "page": "admin-sold-items", "icon": "Receipt"},
+        {"label": "Notifications", "page": "admin-inbox", "icon": "Bell", "badge": "unread"}
+      ]},
+      {"label": "Catalogue", "items": [
+        {"label": "Products", "page": "admin-products", "icon": "Diamond"},
+        {"label": "Stock movements", "page": "admin-stock", "icon": "Boxes"},
+        {"label": "Adjust stock", "page": "admin-stock-new", "icon": "ListMinus", "roles": "OWNER"}
+      ]},
+      {"label": "Shoppers & insight", "items": [
+        {"label": "Customers", "page": "admin-customers", "icon": "Users"},
+        {"label": "Weekly summary", "page": "admin-reports", "icon": "ChartLine"},
+        {"label": "Settings", "page": "admin-settings", "icon": "Settings"}
+      ]}
+    ]
+  },
+  "labels": {
+    "entities": {"Product": {"name": "Piece", "plural": "Pieces", "icon": "Diamond"}, "Customer": {"name": "Customer", "plural": "Customers", "icon": "Users"}, "Order": {"name": "Order", "plural": "Orders", "icon": "Package"}, "OrderItem": {"name": "Order line", "plural": "Order lines", "icon": "Receipt"}, "BasketItem": {"name": "Basket item", "plural": "Basket", "icon": "ShoppingBag"}, "StockMovement": {"name": "Stock movement", "plural": "Stock movements", "icon": "Boxes"}},
+    "states": {"orderFlow": {
+      "PENDING_PAYMENT": {"text": "Pending payment", "tone": "warning", "customerText": "Awaiting your payment", "icon": "Clock"},
+      "PAID": {"text": "Paid", "tone": "info", "customerText": "Payment received", "icon": "BadgeCheck"},
+      "PACKED": {"text": "Packed", "tone": "primary", "customerText": "Packed with care", "icon": "Gift"},
+      "SHIPPED": {"text": "Shipped", "tone": "primary", "customerText": "On its way", "icon": "Truck"},
+      "DELIVERED": {"text": "Delivered", "tone": "success", "customerText": "Delivered", "icon": "PackageCheck"},
+      "CANCELLED": {"text": "Cancelled", "tone": "danger", "customerText": "Cancelled", "icon": "Ban"}
+    }},
+    "enums": {
+      "Product.metal": {"GOLD": {"text": "Gold"}, "SILVER": {"text": "Silver"}, "ROSE_GOLD": {"text": "Rose gold"}, "PLATINUM": {"text": "Platinum"}},
+      "Product.category": {"RING": {"text": "Ring"}, "NECKLACE": {"text": "Necklace"}, "EARRINGS": {"text": "Earrings"}, "BRACELET": {"text": "Bracelet"}, "PENDANT": {"text": "Pendant"}},
+      "StockMovement.kind": {"SALE": {"text": "Sale"}, "RETURN": {"text": "Returned to stock"}, "ADJUSTMENT": {"text": "Adjustment"}, "RESTOCK": {"text": "Restock"}}
+    },
+    "bands": {"Product.stockQuantity": [
+      {"lt": 1, "text": "Sold", "tone": "danger"},
+      {"lt": 2, "text": "Last one", "tone": "warning"},
+      {"text": "In stock", "tone": "success"}
+    ]},
+    "fields": {"Product.stockQuantity": "In stock", "Product.active": "Visible in shop", "Order.shippingAddress": "Ship to", "Product.photo": "Photo"},
+    "formats": {"Product.photo": {"image": {"size": "sm", "shape": "square"}}, "Order.customer": {"avatar": true}}
+  },
+  "auth": {"signInPage": "login", "registerPage": "register", "landing": {
+    "CUSTOMER": "account-home",
+    "OWNER": "admin-dashboard",
+    "ADMIN": "admin-dashboard",
+    "*": "home"
+  }},
+  "entities": {
+    "Product": {
+      "api": {"list": "CUSTOMER|OWNER|ADMIN", "detail": "CUSTOMER|OWNER|ADMIN", "create": "OWNER|ADMIN", "update": "OWNER|ADMIN", "delete": "OWNER|ADMIN"},
+      "ui": {"list": ["photo", "name", "sku", "category", "gemstone", "metal", "price", "stockQuantity", "active"], "form": ["name", "sku", "category", "gemstone", "metal", "price", "stockQuantity", "description", "photo", "active"], "search": ["name", "sku", "gemstone"], "public": ["name", "sku", "category", "gemstone", "metal", "price", "stockQuantity", "description", "photo"], "filters": {
+        "gemstone": {"field": "gemstone", "op": "eq"},
+        "minPrice": {"field": "price", "op": "gte"},
+        "maxPrice": {"field": "price", "op": "lte"}
+      }},
+      "publicWhere": {"active": [true]}
+    },
+    "Customer": {
+      "api": {"list": "OWNER|ADMIN", "detail": "CUSTOMER|OWNER|ADMIN", "create": "CUSTOMER|OWNER|ADMIN", "update": "CUSTOMER|OWNER|ADMIN"},
+      "ui": {"list": ["name", "email", "phone", "address"], "form": ["user", "name", "email", "phone", "address"], "search": ["name", "email"]},
+      "detail": {"include": {"orders": ["orderNumber", "placedAt", "total", "state"]}}
+    },
+    "Order": {
+      "api": {"list": "CUSTOMER|OWNER|ADMIN", "detail": "CUSTOMER|OWNER|ADMIN", "create": "CUSTOMER|OWNER|ADMIN", "update": "OWNER|ADMIN"},
+      "ui": {"list": ["orderNumber", "customer", "placedAt", "total", "state"], "form": ["customer", "shippingAddress", "carrier", "trackingNumber", "cancelReason"], "search": ["orderNumber"], "dateField": "placedAt"},
+      "detail": {"include": {"items": ["product", "quantity", "unitPrice"]}}
+    },
+    "OrderItem": {
+      "api": {"list": "CUSTOMER|OWNER|ADMIN", "detail": "CUSTOMER|OWNER|ADMIN", "create": "CUSTOMER|OWNER|ADMIN", "update": "OWNER|ADMIN"},
+      "ui": {"list": ["order", "product", "quantity", "unitPrice"], "form": ["order", "product", "quantity"], "filters": {}}
+    },
+    "BasketItem": {
+      "api": {"list": "CUSTOMER|OWNER|ADMIN", "detail": "CUSTOMER|OWNER|ADMIN", "create": "CUSTOMER", "update": "CUSTOMER", "delete": "CUSTOMER"},
+      "ui": {"list": ["product", "quantity"], "form": ["customer", "product", "quantity"]}
+    },
+    "StockMovement": {"api": {"list": "OWNER|ADMIN", "detail": "OWNER|ADMIN", "create": "OWNER|ADMIN"}, "ui": {
+      "list": ["occurredAt", "product", "kind", "change", "note", "order"],
+      "form": ["product", "kind", "change", "note"],
+      "search": ["note"],
+      "dateField": "occurredAt",
+      "filters": {}
+    }}
+  }
+}

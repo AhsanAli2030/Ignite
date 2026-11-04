@@ -1,0 +1,75 @@
+{
+  "kind": "stateMachine",
+  "name": "orderFlow",
+  "label": "Order",
+  "subject": "Order",
+  "initial": "PLACED",
+  "states": ["PLACED", "CONFIRMED", "OUT_FOR_DELIVERY", "DELIVERY_FAILED", "DELIVERED", "CANCELLED"],
+  "final": ["DELIVERED", "CANCELLED"],
+  "transitions": [
+    {"action": "confirm", "label": "Confirm order", "from": ["PLACED"], "to": "CONFIRMED", "roles": "MANAGER", "effects": [
+      {"each": "$row.items", "as": "ln", "do": [
+        {"adjust": "Product", "id": "$ln.product", "field": "stock", "by": {"neg": "$ln.quantity"}, "min": 0, "message": "Not enough stock to confirm this order", "as": "s"},
+        {"if": {"$s.after": {"lte": 3}}, "then": [
+          {"notify": {"to": {"roles": ["MANAGER"]}, "title": "Low stock: a fridge is down to {$s.after} units"}}
+        ]}
+      ]},
+      {"set": {"stockTaken": true}},
+      {"notify": {"to": "$row.customer.user", "title": "Your order is confirmed", "link": "orderDetail"}}
+    ]},
+    {"action": "dispatch", "label": "Out for delivery", "from": ["CONFIRMED"], "to": "OUT_FOR_DELIVERY", "roles": "MANAGER|DRIVER", "pre": {"requireFields": ["deliveryDate"]}, "effects": [
+      {"notify": {"to": "$row.customer.user", "title": "Your order is out for delivery", "link": "orderDetail"}}
+    ]},
+    {"action": "deliver", "label": "Mark delivered", "from": ["OUT_FOR_DELIVERY"], "to": "DELIVERED", "roles": "DRIVER|MANAGER", "effects": [
+      {"notify": {"to": "$row.customer.user", "title": "Your order was delivered", "link": "orderDetail"}}
+    ]},
+    {"action": "failDelivery", "label": "Delivery failed", "from": ["OUT_FOR_DELIVERY"], "to": "DELIVERY_FAILED", "roles": "DRIVER|MANAGER", "pre": {"requireNote": "Why did the delivery fail? (nobody home, refused…)"}, "effects": [
+      {"set": {"failureNote": "$note"}},
+      {"notify": {"to": {"roles": ["MANAGER"]}, "title": "Delivery failed", "body": "{$note}", "link": "orderDetail"}}
+    ]},
+    {"action": "rebook", "label": "Rebook delivery", "from": ["DELIVERY_FAILED"], "to": "CONFIRMED", "roles": "MANAGER", "input": {"newDate": {"type": "date", "required": true, "label": "New delivery date"}}, "effects": [
+      {"set": {"deliveryDate": "$input.newDate", "failureNote": null}},
+      {"notify": {
+        "to": "$row.customer.user",
+        "title": "Your delivery was rebooked for {date:deliveryDate}",
+        "link": "orderDetail"
+      }}
+    ]},
+    {
+      "action": "cancel",
+      "label": "Cancel order",
+      "from": ["PLACED", "CONFIRMED"],
+      "to": "CANCELLED",
+      "roles": "MANAGER|CUSTOMER",
+      "pre": {"requireNote": "Why are you cancelling?"},
+      "effects": [
+        {"use": "restoreStock"},
+        {"set": {"paymentStatus": "REFUNDED"}},
+        {"notify": {"to": "$row.customer.user", "title": "Order cancelled and refunded", "link": "orderDetail"}}
+      ],
+      "ui": {"confirm": "Cancel this order?", "danger": true}
+    },
+    {
+      "action": "cancelFailed",
+      "label": "Cancel and refund",
+      "from": ["DELIVERY_FAILED"],
+      "to": "CANCELLED",
+      "roles": "MANAGER",
+      "pre": {"requireNote": "Why is the order being cancelled?"},
+      "effects": [
+        {"use": "restoreStock"},
+        {"set": {"paymentStatus": "REFUNDED"}},
+        {"notify": {"to": "$row.customer.user", "title": "Order cancelled and refunded", "link": "orderDetail"}}
+      ],
+      "ui": {"confirm": "Cancel and refund this order?", "danger": true}
+    }
+  ],
+  "fragments": {"restoreStock": [
+    {"if": {"$row.stockTaken": true}, "then": [
+      {"each": "$row.items", "as": "ln", "do": [
+        {"adjust": "Product", "id": "$ln.product", "field": "stock", "by": "$ln.quantity", "message": "Could not restore stock"}
+      ]},
+      {"set": {"stockTaken": false}}
+    ]}
+  ]}
+}

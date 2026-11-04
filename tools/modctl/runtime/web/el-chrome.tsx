@@ -14,7 +14,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTheme } from 'next-themes';
-import { ChevronDownIcon, LogOutIcon, MenuIcon, MoonIcon, SunIcon, SunMoonIcon, UserRoundIcon } from 'lucide-react';
+import { ChevronDownIcon, LogOutIcon, MenuIcon, MoonIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, SunIcon, SunMoonIcon, UserRoundIcon } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
@@ -94,10 +94,21 @@ function useClosingOnNavigation(): [boolean, (open: boolean) => void] {
   return [open, setOpen];
 }
 
+// ── sideBar context ─────────────────────────────────────────────────────────────────────────────────
+
+const SideBarContext = React.createContext<{ collapsed: boolean } | null>(null);
+
+/** Inside a sideBar: whether it is collapsed to its icons — the blocks in it then hide their words, never cut them off. */
+export const useSideBar = () => React.useContext(SideBarContext);
+
 // ── brand ───────────────────────────────────────────────────────────────────────────────────────────
 
-export function ElBrand({ home, label, tagline, variant = 'inline', parts, className }: ElBase & { home?: string; label?: string; tagline?: boolean }) {
+export function ElBrand({ home, label, tagline, variant: asked = 'inline', parts, className }: ElBase & { home?: string; label?: string; tagline?: boolean }) {
   const b = SPEC.brand;
+  const inSide = useSideBar();
+  // a collapsed sideBar has room for the mark alone; an open one stacks the area's name under the brand's
+  const variant = inSide?.collapsed ? 'mark' : asked;
+  const labelUnder = !!inSide && !!label && variant !== 'mark';
   const Mark = iconOf(b.logoIcon);
   const showName = variant !== 'mark';
   const markBox = 'flex shrink-0 items-center justify-center bg-primary text-primary-foreground';
@@ -107,40 +118,44 @@ export function ElBrand({ home, label, tagline, variant = 'inline', parts, class
       <img src={imageUrl(b.logoUrl, 96)} alt="" {...part('brand', 'mark', parts, 'size-8 shrink-0 object-contain')} />
     ) : Mark ? (
       <span {...part('brand', 'mark', parts, cn(markBox, 'size-8 rounded-md'))}>
-        <Mark className="size-[18px]" aria-hidden />
+        {/* the glyph keeps its own colour: a restyled box (parts.mark) never paints it in the box's colour */}
+        <Mark className="size-[18px] text-primary-foreground" aria-hidden />
       </span>
     ) : variant === 'mark' || variant === 'stacked' ? (
       <span aria-hidden {...part('brand', 'mark', parts, cn(markBox, 'size-9 rounded-md text-sm font-bold'))}>
-        {b.name.slice(0, 1)}
+        <span className="text-primary-foreground">{b.name.slice(0, 1)}</span>
       </span>
     ) : null;
   const words = showName ? (
-    <span className={cn('grid min-w-0', variant === 'stacked' && 'justify-items-center')}>
+    // stacked: the words take the whole width they sit in, so a long tagline is cut with an ellipsis inside it
+    <span className={cn('grid min-w-0 max-w-full', variant === 'stacked' && 'w-full justify-items-center')}>
       <span
         {...part(
           'brand',
           'wordmark',
           parts,
           // inline sits in a bar beside other things, so a long name gives way; on its own the name wraps instead
-          cn('ds-display min-w-0 font-semibold leading-none tracking-tight', variant === 'inline' ? 'truncate text-lg' : variant === 'name' ? 'text-xl [overflow-wrap:anywhere]' : 'text-base'),
+          cn('ds-display min-w-0 max-w-full font-semibold leading-none tracking-tight', variant === 'inline' ? 'truncate text-lg' : variant === 'name' ? 'text-xl [overflow-wrap:anywhere]' : 'text-base'),
         )}
       >
         {b.name}
       </span>
-      {tagline && b.tagline ? <span {...part('brand', 'tagline', parts, 'mt-1 truncate text-xs text-muted-foreground')}>{b.tagline}</span> : null}
+      {tagline && b.tagline ? <span {...part('brand', 'tagline', parts, 'mt-1 max-w-full truncate text-xs text-muted-foreground')}>{b.tagline}</span> : null}
+      {labelUnder ? <span {...part('brand', 'label', parts, 'mt-1 max-w-full truncate text-xs text-muted-foreground')}>{label}</span> : null}
     </span>
   ) : null;
   return (
-    <span {...part('brand', 'root', parts, cn('inline-flex min-w-0 items-center gap-3', variant === 'stacked' && 'flex-col gap-1.5 text-center', className))}>
+    // never wider than what holds it: a long name or tagline gives way (an ellipsis) inside it
+    <span {...part('brand', 'root', parts, cn('inline-flex min-w-0 max-w-full items-center gap-3', variant === 'stacked' && 'flex-col gap-1.5 text-center', className))}>
       <Link
         href={home ?? '/'}
         aria-label={showName ? undefined : t('el.nav.home', { brand: b.name })}
-        {...part('brand', 'link', parts, cn('flex min-w-0 items-center gap-2.5 rounded-md text-foreground', variant === 'stacked' && 'flex-col gap-1.5', RING))}
+        {...part('brand', 'link', parts, cn('flex min-w-0 max-w-full items-center gap-2.5 rounded-md text-foreground', variant === 'stacked' && 'flex-col gap-1.5', RING))}
       >
         {mark}
         {words}
       </Link>
-      {label ? <span {...part('brand', 'label', parts, 'truncate text-sm text-muted-foreground')}>{label}</span> : null}
+      {label && variant !== 'mark' && !labelUnder ? <span {...part('brand', 'label', parts, 'truncate text-sm text-muted-foreground')}>{label}</span> : null}
     </span>
   );
 }
@@ -164,14 +179,29 @@ interface Entry {
   badge?: MenuItem['badge'];
 }
 
-function NavEntry({ e, roles, el, cls, parts, onNavigate }: { e: Entry; roles: string[]; el: string; cls: string; parts: Parts; onNavigate?: () => void }) {
+function NavEntry({ e, roles, el, cls, parts, onNavigate, compact }: { e: Entry; roles: string[]; el: string; cls: string; parts: Parts; onNavigate?: () => void; compact?: boolean }) {
   const n = useMenuBadge(e.badge, roles);
+  // compact (a collapsed sideBar): the icon alone, centred, its words kept for screen readers and as a tooltip
   return (
     <li className="shrink-0">
-      <Link href={e.href} onClick={onNavigate} aria-current={e.active ? 'page' : undefined} {...part(el, 'link', parts, cn(cls, RING), e.active && 'active')}>
-        {e.Icon ? <e.Icon aria-hidden {...part(el, 'icon', parts, 'size-4 shrink-0')} /> : null}
-        {e.label}
-        {n > 0 ? <span {...part(el, 'badge', parts, 'rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-primary-foreground')}>{n}</span> : null}
+      <Link
+        href={e.href}
+        onClick={onNavigate}
+        title={compact ? e.label : undefined}
+        aria-current={e.active ? 'page' : undefined}
+        {...part(el, 'link', parts, cn(cls, compact && 'relative justify-center gap-0 px-2', RING), e.active && 'active')}
+      >
+        {e.Icon ? (
+          <e.Icon aria-hidden {...part(el, 'icon', parts, cn('size-4 shrink-0', compact && 'size-5'))} />
+        ) : compact ? (
+          <span aria-hidden className="flex size-5 items-center justify-center text-xs font-semibold">
+            {e.label.slice(0, 1)}
+          </span>
+        ) : null}
+        {compact ? <span className="sr-only">{e.label}</span> : e.label}
+        {n > 0 ? (
+          <span {...part(el, 'badge', parts, cn('rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-primary-foreground', compact && 'absolute -top-0.5 end-0.5 px-1'))}>{n}</span>
+        ) : null}
       </Link>
     </li>
   );
@@ -208,6 +238,7 @@ export function ElNavLinks({
   className,
 }: ElBase & { links?: LinkItem[]; menu?: string; label?: string; phone?: 'hide' | 'scroll' | 'show' }) {
   const { entries, roles } = useEntries(v, links, menu);
+  const compact = !!useSideBar()?.collapsed;
   if (!entries.length) return null;
   const mode = phone ?? (variant === 'list' ? 'show' : 'hide');
   return (
@@ -217,7 +248,7 @@ export function ElNavLinks({
     >
       <ul {...part('navLinks', 'list', parts, variant === 'list' ? 'grid gap-1' : cn('flex items-center gap-1', mode === 'scroll' ? 'flex-nowrap' : 'flex-wrap'))}>
         {entries.map((e) => (
-          <NavEntry key={e.key} e={e} roles={roles} el="navLinks" cls={NAV_LINK[variant] ?? NAV_LINK.plain} parts={parts} />
+          <NavEntry key={e.key} e={e} roles={roles} el="navLinks" cls={NAV_LINK[variant] ?? NAV_LINK.plain} parts={parts} compact={compact} />
         ))}
       </ul>
     </nav>
@@ -226,8 +257,9 @@ export function ElNavLinks({
 
 // ── themeToggle ─────────────────────────────────────────────────────────────────────────────────────
 
-export function ElThemeToggle({ label, variant = 'icon', parts, className }: ElBase & { label?: string }) {
+export function ElThemeToggle({ label, variant: asked = 'icon', parts, className }: ElBase & { label?: string }) {
   const { resolvedTheme, setTheme } = useTheme();
+  const variant = useSideBar()?.collapsed && (asked === 'text' || asked === 'segmented') ? 'icon' : asked;
   const mounted = useMounted();
   const dark = mounted && resolvedTheme === 'dark';
   const set = (d: boolean) => setTheme(d ? 'dark' : 'light');
@@ -355,6 +387,8 @@ export function ElAccountMenu({
   const signOut = useSignOut();
   const { resolvedTheme, setTheme } = useTheme();
   const [open, setOpen] = useClosingOnNavigation();
+  const inSide = useSideBar();
+  const compact = !!inSide?.collapsed;
   const root = (state: string, children: React.ReactNode) => (
     <span {...part('accountMenu', 'root', parts, cn('inline-flex shrink-0 items-center gap-1', className), state)}>{children}</span>
   );
@@ -415,9 +449,11 @@ export function ElAccountMenu({
   const chevron = <ChevronDownIcon aria-hidden {...part('accountMenu', 'chevron', parts, 'size-4 text-muted-foreground')} />;
   const glyph = <Glyph aria-hidden {...part('accountMenu', 'icon', parts, 'size-[18px]')} />;
   // a trigger that shows words is named by them; one that shows only a face or an icon says what it is
-  const named = variant === 'name' || variant === 'text' || variant === 'button';
-  const content =
-    variant === 'pill' ? (
+  const named = !compact && (variant === 'name' || variant === 'text' || variant === 'button');
+  const content = compact ? (
+    // a collapsed sideBar has room for a face (or the glyph) alone
+    (faceEl ?? (user ? <span {...part('accountMenu', 'face', parts, 'flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground')}>{initials(name)}</span> : glyph))
+  ) : variant === 'pill' ? (
       <>
         {glyph}
         {faceEl ?? <UserRoundIcon aria-hidden className="size-4" />}
@@ -449,7 +485,7 @@ export function ElAccountMenu({
       type="button"
       aria-label={named ? undefined : t('el.nav.account')}
       {...(variant === 'button' ? { 'data-slot': 'button' } : {})}
-      {...part('accountMenu', 'trigger', parts, cn(TRIGGER[variant] ?? TRIGGER.face, RING))}
+      {...part('accountMenu', 'trigger', parts, cn(compact ? TRIGGER.face : (TRIGGER[variant] ?? TRIGGER.face), RING))}
     >
       {content}
     </button>
@@ -517,7 +553,7 @@ export function ElAccountMenu({
     user ? 'signedIn' : 'signedOut',
     <DropdownMenu>
       <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
-      <DropdownMenuContent align={align} {...part('accountMenu', 'panel', parts, 'w-64')}>
+      <DropdownMenuContent align={align} side={inSide ? 'right' : undefined} {...part('accountMenu', 'panel', parts, 'w-64')}>
         {user ? (
           <>
             <DropdownMenuLabel {...part('accountMenu', 'who', parts, 'grid gap-0.5')}>
@@ -749,6 +785,104 @@ export function ElHeaderBar({ children, variant = 'sticky', parts, className }: 
     return () => window.removeEventListener('scroll', on);
   }, [variant, reduced]);
   return <header {...part('headerBar', 'root', parts, cn('z-40 w-full', BAR[variant] ?? BAR.sticky, className), variant === 'static' ? undefined : state)}>{children}</header>;
+}
+
+// ── sideBar ─────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Side navigation that can't be drawn wrong: in the page's flow beside it (the compiler places it; the page and footer
+ * are never under it and nothing is offset), sticky at full height from md up, hidden on phones (a mobileNav carries
+ * its links there). `rail`: icons only until hovered or focused from the keyboard, then an opaque panel over the page
+ * with the words; `toggle`: a button collapses it to icons and back, remembered on this device; `open`: always open.
+ * While collapsed, the blocks inside read useSideBar() and hide their words instead of being cut off.
+ */
+export function ElSideBar({ v, children, label, side = 'left', variant = 'open', parts, className }: ElBase & { children?: React.ReactNode; label?: string; side?: 'left' | 'right' }) {
+  const rail = variant === 'rail';
+  const toggle = variant === 'toggle';
+  const key = `sideBar:${v.surface}`;
+  const root = React.useRef<HTMLElement>(null);
+  const [hover, setHover] = React.useState(false);
+  const [focus, setFocus] = React.useState(false);
+  const [folded, setFolded] = React.useState(false);
+  React.useEffect(() => {
+    if (!toggle) return;
+    try {
+      setFolded(localStorage.getItem(key) === 'collapsed');
+    } catch {
+      /* private mode: open */
+    }
+  }, [toggle, key]);
+  const open = rail ? hover || focus : !folded;
+  const collapsed = (rail || toggle) && !open;
+  const ctx = React.useMemo(() => ({ collapsed }), [collapsed]);
+  const end = side === 'right';
+  const flip = () => {
+    const next = !folded;
+    setFolded(next);
+    try {
+      localStorage.setItem(key, next ? 'collapsed' : 'open');
+    } catch {
+      /* not remembered */
+    }
+  };
+  return (
+    <aside
+      ref={root}
+      aria-label={label ?? t('el.chrome.sideBar')}
+      onPointerEnter={rail ? (e) => e.pointerType !== 'touch' && setHover(true) : undefined}
+      onPointerLeave={rail ? () => setHover(false) : undefined}
+      onFocusCapture={rail ? () => setFocus(true) : undefined}
+      onBlurCapture={rail ? (e) => !root.current?.contains(e.relatedTarget as Node | null) && setFocus(false) : undefined}
+      onKeyDown={
+        rail
+          ? (e) => {
+              if (e.key !== 'Escape') return;
+              setHover(false);
+              setFocus(false);
+            }
+          : undefined
+      }
+      {...part(
+        'sideBar',
+        'root',
+        parts,
+        cn(
+          'relative z-30 hidden shrink-0 md:sticky md:top-0 md:flex md:h-svh md:self-start',
+          rail || collapsed ? 'md:w-[4.5rem]' : 'md:w-64',
+          toggle && 'transition-[width] duration-200 motion-reduce:transition-none',
+          end && 'md:order-last',
+          className,
+        ),
+        collapsed ? 'collapsed' : 'open',
+      )}
+    >
+      <div
+        {...part(
+          'sideBar',
+          'panel',
+          parts,
+          cn(
+            'flex h-full w-full flex-col gap-4 overflow-y-auto overflow-x-hidden border-border bg-background px-3 py-5',
+            end ? 'border-s' : 'border-e',
+            rail && open && cn('absolute inset-y-0 z-40 w-60 shadow-xl', end ? 'end-0' : 'start-0'),
+          ),
+        )}
+      >
+        <SideBarContext.Provider value={ctx}>{children}</SideBarContext.Provider>
+        {toggle ? (
+          <button
+            type="button"
+            onClick={flip}
+            aria-expanded={open}
+            aria-label={t(open ? 'el.chrome.collapse' : 'el.chrome.expand')}
+            {...part('sideBar', 'toggle', parts, cn('mt-auto inline-flex size-10 shrink-0 items-center justify-center self-start rounded-md text-muted-foreground transition hover:bg-muted hover:text-foreground', RING))}
+          >
+            {open ? <PanelLeftCloseIcon aria-hidden className="size-[18px]" /> : <PanelLeftOpenIcon aria-hidden className="size-[18px]" />}
+          </button>
+        ) : null}
+      </div>
+    </aside>
+  );
 }
 
 // ── footer blocks ───────────────────────────────────────────────────────────────────────────────────

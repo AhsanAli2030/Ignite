@@ -247,9 +247,11 @@ function PageBody({ page, params }: { page: PageSpec; params: Record<string, str
 export function PageRenderer({ id, params }: { id: string; params: Record<string, string> }) {
   const page = SPEC.pages[id];
   if (!page) return <Problem error={{ status: 404 }} />;
-  const surface = SPEC.surfaces[page.surface];
-  // Pages on a public surface may still require a role (e.g. an order confirmation).
-  if (page.roles?.length && surface?.access === 'public') {
+  // A page is only for its roles, in every area: a public page may still need one (an order confirmation), and in a
+  // staff area the area lets in every staff role while a page may be for some of them (the owner's dashboard). Anyone
+  // else goes to their own landing page. (A page open to all of its area's roles is covered by the area's own gate.)
+  const area = SPEC.surfaces[page.surface]?.access;
+  if (page.roles?.length && (area === 'public' || !area || area.some((r) => !page.roles!.includes(r)))) {
     return (
       <Gate roles={page.roles}>
         <PageBody page={page} params={params} />

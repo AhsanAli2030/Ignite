@@ -237,7 +237,7 @@ export function useTryLook(slug: string) {
 export function useJobAction(slug: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, action }: { id: string; action: 'cancel' | 'retry' }) => call<Job>(`/jobs/${id}/${action}`, { method: 'POST' }),
+    mutationFn: ({ id, action }: { id: string; action: 'cancel' | 'retry' | 'continue' }) => call<Job>(`/jobs/${id}/${action}`, { method: 'POST' }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: keys.jobs(slug) }); qc.invalidateQueries({ queryKey: keys.project(slug) }); },
   });
 }

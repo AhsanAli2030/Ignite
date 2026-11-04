@@ -5,4 +5,5 @@ You fix one piece of an app that the generator's checker refused — a page, a v
 - Keep the page's id, area (`surface`), path and roles. Keep a header's and footer's arrangement exactly; never swap its blocks for `siteHeader` / `siteFooter`.
 - Put the whole piece back with `put_fixed` (the piece itself, never JSON in a string). The reply says whether the checker accepts it now; if not, fix what it lists and put it again.
 
+
 Write nothing between tool calls — no one reads it. When the checker accepts the piece, call `done`.

@@ -79,6 +79,15 @@ export default function JobPage({ params }: { params: Promise<{ slug: string; jo
       toast.error(e instanceof Error ? e.message : 'Could not start a new build');
     }
   };
+  // "Continue from here": a new build that keeps what this one wrote and checked
+  const resume = async () => {
+    try {
+      const next = await action.mutateAsync({ id: jobId, action: 'continue' });
+      router.push(`/p/${slug}/build/${next.id}`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Could not continue the build');
+    }
+  };
   const cancel = async () => {
     try {
       await action.mutateAsync({ id: jobId, action: 'cancel' });
@@ -107,7 +116,7 @@ export default function JobPage({ params }: { params: Promise<{ slug: string; jo
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle className="studio-display text-xl font-normal">Stop build #{job.number}?</AlertDialogTitle>
-          <AlertDialogDescription>Studio stops where it is. Nothing is lost: the spec stays approved, and you can build again at any time.</AlertDialogDescription>
+          <AlertDialogDescription>Studio stops where it is. Nothing is lost: the pages written so far are kept, so you can continue from there — or build again from the start.</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Keep building</AlertDialogCancel>
@@ -164,7 +173,7 @@ export default function JobPage({ params }: { params: Promise<{ slug: string; jo
           <p className="max-w-2xl text-[1rem] leading-relaxed text-muted-foreground">This prototype replays what a build looks like; no app was generated.</p>
         </section>
       ) : (
-        <BuildStage s={build} job={job} project={project} slug={slug} admin={admin} behind={behind} onRetry={retry} retrying={action.isPending} cancel={cancelDialog} drafts={drafts} />
+        <BuildStage s={build} job={job} project={project} slug={slug} admin={admin} behind={behind} onRetry={retry} onContinue={resume} retrying={action.isPending} cancel={cancelDialog} drafts={drafts} />
       )}
     </div>
   );

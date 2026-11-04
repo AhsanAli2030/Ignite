@@ -28,6 +28,15 @@ export const SPEC_PHASES = [
   { key: 'done', label: 'Done' },
 ] as const;
 
+/**
+ * Why a build stopped before Ready. `user`: the person's Stop; `time` / `cost`: the limits they set; `stall`: Claude
+ * stopped answering; `restart`: the Studio API restarted under it; `unresolved`: something Studio couldn't fix (named
+ * in the detail); `generator`: the generator refused the app; `crash`: Studio itself failed; `setup`: Claude access
+ * isn't set up; `spec`: the spec lacks what a build needs. Studio resolves everything else as it goes.
+ */
+export type StopKind = 'user' | 'time' | 'cost' | 'stall' | 'restart' | 'unresolved' | 'generator' | 'crash' | 'setup' | 'spec';
+export type StopInfo = { kind: StopKind; resumable: boolean; ready?: number; total?: number; detail?: string };
+
 export type PhaseKey = (typeof PHASES)[number]['key'] | (typeof SPEC_PHASES)[number]['key'];
 export type JobKind = 'SPEC' | 'BUILD' | 'CHANGE';
 
@@ -53,8 +62,12 @@ export type JobEvent =
   | { type: 'usage'; turns: number; costUsd: number; spend?: ModelSpend[]; session?: string; agent?: string; pending?: number; tokens?: TokenTotals }
   /** What the Builder is doing right now ("Writing the manifest — 48 KB so far"); the page shows only the latest. */
   | { type: 'activity'; text: string }
-  /** `simulated`: a rehearsal run (the prototype's mock Builder); it generates no app and serves no preview. */
-  | { type: 'done'; ok: boolean; summary: string; webPort?: number; apiPort?: number; gaps: string[]; simulated?: boolean }
+  /**
+   * `simulated`: a rehearsal run (the prototype's mock Builder); it generates no app and serves no preview. `stop`: a
+   * build that ended before Ready — why, and whether it can continue from where it stopped (keeping `ready` of `total`
+   * pages).
+   */
+  | { type: 'done'; ok: boolean; summary: string; webPort?: number; apiPort?: number; gaps: string[]; simulated?: boolean; stop?: StopInfo }
   | { type: 'error'; message: string; phase: PhaseKey }
   /* ---- Spec jobs ---- */
   /** The tables every app starts with (sign-in), drawn before anything else. */
@@ -90,6 +103,11 @@ export type JobEvent =
   | { type: 'build.agent'; id: string; label: string; model: string; state: LaneState; text?: string }
   /** A real screenshot of a page of the running app (`url`: the API path that serves it). */
   | { type: 'build.shot'; page: string; title?: string; url: string }
+  /**
+   * The page writers ask Studio to start the app now (a command to the worker, not shown): it is generated with the
+   * pages written so far, and each ready page is photographed as it really is, while the others are still written.
+   */
+  | { type: 'build.live' }
   /**
    * A change's answer to the person, in their words. `needsSpec`: the request needs a change to the data
    * model, which belongs on the Spec page (nothing was changed); `unchanged`: it left the app as it was;

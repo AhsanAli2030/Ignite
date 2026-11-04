@@ -11,7 +11,7 @@ import path from 'node:path';
 import type { Browser, BrowserContext } from 'playwright-core';
 import type { SeedUser } from './context.ts';
 import { emit, log } from './events.ts';
-import { launch, newContext, shoot } from './shoot.ts';
+import { launch, newContext, shoot, signInCookies } from './shoot.ts';
 
 const MAX = 4;
 
@@ -103,7 +103,7 @@ export class ChangeShots {
         if (this.closed) throw new Error('closed');
         this.browser ??= launch();
         const c = await newContext(await this.browser);
-        if (user) await c.addCookies(await this.signIn(user));
+        if (user) await c.addCookies(await signInCookies(`http://localhost:${this.o.apiPort}`, user));
         return c;
       })();
       // a sign-in that failed is tried again for the next page
@@ -112,39 +112,4 @@ export class ChangeShots {
     }
     return ctx;
   }
-
-  /** The session cookies of a demo user, from the app's API (never Playwright's request API: it breaks under bun). */
-  private async signIn(u: SeedUser) {
-    const r = await fetch(`http://localhost:${this.o.apiPort}/apis/v1/auth/login`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: u.email, password: u.password }),
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (!r.ok) throw new Error(`signing in as ${u.email}: ${r.status}`);
-    const cookies = r.headers.getSetCookie().map(cookieOf).filter((c): c is NonNullable<ReturnType<typeof cookieOf>> => !!c);
-    if (!cookies.length) throw new Error(`signing in as ${u.email}: no session cookie`);
-    return cookies;
-  }
-}
-
-/** A Set-Cookie header as Playwright takes it, on localhost (any port). */
-function cookieOf(header: string) {
-  const [pair, ...attrs] = header.split(';');
-  const eq = pair.indexOf('=');
-  if (eq <= 0) return null;
-  const attr = (k: string) => attrs.map((a) => a.trim()).find((a) => a.toLowerCase().startsWith(`${k}=`))?.slice(k.length + 1);
-  const has = (k: string) => attrs.some((a) => a.trim().toLowerCase() === k);
-  const same = attr('samesite')?.toLowerCase();
-  const maxAge = Number(attr('max-age'));
-  return {
-    name: pair.slice(0, eq).trim(),
-    value: pair.slice(eq + 1).trim(),
-    domain: 'localhost',
-    path: attr('path') || '/',
-    httpOnly: has('httponly'),
-    secure: has('secure'),
-    sameSite: (same === 'strict' ? 'Strict' : same === 'none' ? 'None' : 'Lax') as 'Strict' | 'Lax' | 'None',
-    ...(Number.isFinite(maxAge) && maxAge > 0 ? { expires: Math.floor(Date.now() / 1000) + maxAge } : {}),
-  };
 }

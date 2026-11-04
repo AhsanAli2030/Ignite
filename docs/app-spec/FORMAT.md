@@ -186,7 +186,8 @@ In expressions, `$actor.customer` is the signed-in person's principal row (see �
 - **One scope per role.** A second scope for the same role, or an entity scoped twice for one role, is an
   error. Several roles may each have their own principal (HAVEN: `GUEST` → `Guest`, `HOST` → `Host`).
 - **`GET /<app>/me/<principal>`** (kebab-case, e.g. `/me/guest`) returns the caller's own principal row; a
-  caller of another role gets 404. A page loads it with `{ "principal": "Guest" }` (§4.3).
+  caller of another role gets 404. A page loads it with `{ "principal": "Guest" }` (§4.3). A record that is one
+  per user without being a scope (a unique relation to `User`) gets the same route when a page loads it so.
 
 ### 3.2 Settings
 
@@ -307,7 +308,7 @@ The generated Prisma enum is named `<Model><Field>`, for example `AddressKind`.
 | `ui.public` | Fields readable **without signing in**, via `GET /<app>/shop/<entities>`. When empty, the entity is not public. |
 | `ui.publicKey` | The field used to address a public record in a URL. The default is `slug` when it is unique, otherwise `id`. |
 | `ui.filters` | Named list filters, accepted as query params on the signed-in **and** public lists: `{ "minPrice": { "field": "nightlyCents", "op": "gte" }, "type": { "field": "placeType", "op": "in" } }`. `op` is `eq`, `gte`, `lte` or `in` (comma-separated values). Only declared names are read, so a client can't filter on an arbitrary column. Boolean fields in `ui.public` filter by name without a declaration (`?pool=true`). |
-| `publicWhere` | An entity-relative predicate that limits what anonymous reads can see, e.g. `{ "state": ["ACTIVE"] }`. Required when a workflow subject is public. |
+| `publicWhere` | An entity-relative predicate that limits what anonymous reads can see, e.g. `{ "state": ["ACTIVE"] }` or `{ "published": true }` (a list on a yes/no field means its value: `[true]` is `true`). Required when a workflow subject is public. |
 | `detail.include` | Child lists (inverse relations) and their fields, returned with `GET /<app>/<entities>/:id`. |
 | `invariants` | `{ on?, test, message, status? }`. A predicate over `$row`, checked on every create, update or delete (`on` defaults to create + update). A failure returns `status` (default 409) with the `message`. |
 | `hooks.afterWrite` / `hooks.afterDelete` | Steps (§6) that run in the **same transaction** as a CRUD create, update or delete, with `$row` bound to the written row. ShopCart uses them to keep one default address and to recompute a product's "from" price. |
@@ -475,8 +476,13 @@ For Unsplash photos the kit requests responsive sizes (`srcset`).
 templates read them as `$page.<name>`.
 - `{ entity, by, source? }` loads one record. `by` maps a field to a route parameter.
   `source: "public"` reads it through the anonymous `/shop` API, so `by` must use `ui.publicKey`.
-- `{ "principal": "Customer" }` loads the signed-in person's principal row. Add `"detail": true` to
-  load its detail includes as well.
+- `{ "principal": "Customer" }` loads the signed-in person's own row: a role's scope principal (§3.2), or any
+  record that is one per user (a `unique` relation to `User`, e.g. a `CustomerProfile`), which gets its own
+  `GET /<app>/me/<entity>`. Anything else is a check error. Add `"detail": true` to load its detail includes as well.
+
+**`roles`** narrows the surface's access, and is enforced: anyone signed in without one of the page's roles is
+sent to their own landing page (`auth.landing`) before the page loads. So each role's landing page must be one it
+may open (a check error otherwise).
 
 **`view`** takes the place of `content`: the page's own markup (§4.9). A page has one or the other.
 A view page takes no `header` or `aside`, and `layout: "auth"` draws it without the surface's chrome.
@@ -714,7 +720,7 @@ The shape of the section — every value below is a choice, written as its alter
 | `account.nav` | `sidebar`, `tabs` | Kit chrome only. The account area's menu: a side card, or underlined tabs across the top. |
 | `page` | `wide`, `narrow`: classes | The container of a view page with `layout: "wide"` or `"narrow"` (§4.9): its width, gutters and padding. Defaults: `max-w-7xl` and `max-w-3xl`. |
 | `styles` | name → classes | **Named styles.** Any view class may use one as `@name` (`"class": "@panel grid gap-3"`), and a style may use others. The classes after a style win where they clash (the compiler merges with tailwind-merge). A page then says *what* a thing is and the design says how it looks, once. An unknown name is an error with a suggestion. |
-| `elements` | element → `variant`, its literal props, `parts`, `class` | **The app's look for each kit element** (ELEMENTS.md), under every use: a use's own `variant` and props win; part and root classes add up, the use's last. One line here restyles every page header, card or table in the app. |
+| `elements` | element → `variant`, its literal props, `parts`, `class` | **The app's look for each kit element** (ELEMENTS.md), under every use: a use's own `variant` and props win; part and root classes add up, the use's last — and a use's `class` beats the preset's root classes it clashes with (a preset's `bg-transparent` never wipes a use's `bg-background`). One line here restyles every page header, card or table in the app. Presets for the chrome blocks carry type and colour only: every area arranges its own chrome, so position, size, margins, display, overflow and see-through backgrounds belong on the use (a warning otherwise). |
 | `customCss` | a string, or a list of lines | Raw CSS appended to `design.css`, for what classes can't express: keyframes (a marquee), outlined text, textures. |
 
 `design.css` is not in a CSS layer, so it wins over Tailwind's utilities.
@@ -832,7 +838,7 @@ name). HTML's content rules are checked:
 | `menu` | `label`, `trigger`, `panel`, `kind`, `side` | A `dropdown` (the default) or a `drawer` that slides in from `side`. `trigger` holds the elements of the button that opens it; `panel` (`class`, `children`) is its content. |
 | `block` | `block` | Embeds a kit block (§4.4): written in place, or the id of one in `frontend.blocks`. Use it for a `crud` table, a `record` with edit, `notifications` or a `diagram`. |
 | `use` | `view`, `with` | Includes a fragment from `frontend.views` (below). It takes only `when` and `roles`. |
-| `pageHeader`, `card`, `calendar`, … | see ELEMENTS.md | One of the 44 **kit elements**: professional UI the kit draws from design tokens — a page's heading, the chrome blocks a header and footer are composed from, form fields, cards, tables, facts, status pills, calendars, a search bar, filters, a map, a message thread, charts … Each binds to the page with props checked at compile time; `variant`, `parts` and `class` restyle it per use, and `design.elements` for the whole app. The catalog, with simple and professional JSON for each, is [ELEMENTS.md](ELEMENTS.md). **Use an element before writing markup.** |
+| `pageHeader`, `card`, `calendar`, … | see ELEMENTS.md | One of the 45 **kit elements**: professional UI the kit draws from design tokens — a page's heading, the chrome blocks a header and footer are composed from, form fields, cards, tables, facts, status pills, calendars, a search bar, filters, a map, a message thread, charts … Each binds to the page with props checked at compile time; `variant`, `parts` and `class` restyle it per use, and `design.elements` for the whole app. The catalog, with simple and professional JSON for each, is [ELEMENTS.md](ELEMENTS.md). **Use an element before writing markup.** |
 
 **Data sources:** `{ "entity", "public"?, "filter"?, "sort"?, "limit"?, "range"?, "period"? }`.
 - **`public: true`** reads through the anonymous API and may show only `ui.public` fields. Without it,
@@ -968,6 +974,7 @@ app's, and no two apps need share it:
 |---|---|---|
 | `headerBar` | the header landmark: sticky, static, over the first section, or hiding while scrolling down | — |
 | `brand` | the mark and the name as a link home: inline, mark, name or stacked | `brand` |
+| `sideBar` | side navigation beside the page, in its flow: always open, an icon rail that opens on hover or keyboard focus as an opaque panel, or one that folds to its icons; collapsed, the blocks in it hide their words instead of being cut off; hidden on phones | its children (`brand`, a `navLinks` list, the account control …) |
 | `navLinks` | a row or list of links, the current page marked; hidden, scrolling or shown on phones | its `links`, or a `menus` key (badges) |
 | `mobileNav` | a menu button opening a sheet or the whole screen: the links, actions, the account, notes, the theme | the header's `navLinks` (when it has none of its own), `navbar.account` |
 | `accountMenu` | the account control: a face, a pill, a name, words, an icon or a button, opening a dropdown or a sheet; signed out a menu, links, a button or nothing | `navbar.account` |
@@ -995,6 +1002,10 @@ app's, and no two apps need share it:
   `mobileNav` (an error otherwise), and a `mobileNav` without links of its own takes the header's.
 - Every signed-in area needs an account control (`accountMenu`, or a `mobileNav` with the account), and a public
   area offers sign-in (warnings otherwise). Never hand-build an account menu or a phone drawer: they are blocks.
+- Side navigation is a top-level `sideBar` in `header`: the compiler sets it beside a column with the rest of the
+  header, `main` and the footer, so nothing sits under it and nothing is offset. Never hand-build a rail — fixed or
+  sticky at full height, a width that changes on hover, or `main` offset to make room (warnings; Studio refuses them).
+  A sideBar is hidden on phones: its links need a `mobileNav` in a bar shown below `md` (an error otherwise).
 - `siteHeader` and `siteFooter` are the one-node quick default: every app that uses them gets the same header and
   footer.
 - A block's dropdown or sheet opens over the page, in the page's light or dark mode, not its header's.

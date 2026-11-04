@@ -1,0 +1,190 @@
+{
+  "pages": [
+    {"id": "home", "surface": "site", "path": "/", "title": "Joinery", "kind": "home", "about": "Landing page for a handmade furniture workshop: hero photo, featured published pieces, how made-to-order and included delivery work, link to the shop"},
+    {"id": "shop", "surface": "site", "path": "/shop", "title": "The shop", "kind": "list", "entity": "Product", "about": "Browse published handmade pieces as photo cards, filter by category and search by name, showing price and lead time"},
+    {"id": "product", "surface": "site", "path": "/shop/[slug]", "title": "Piece", "kind": "record", "entity": "Product", "about": "One piece: photo, description, wood/material, lead time in weeks, price with delivery included, and an Order this piece button"},
+    {"id": "about", "surface": "site", "path": "/about", "title": "Our workshop", "kind": "content", "about": "The story of the workshop, the makers and how pieces are built by hand"},
+    {"id": "delivery-info", "surface": "site", "path": "/delivery", "title": "Delivery & care", "kind": "content", "about": "How freight delivery works, lead times, no-cancellation-after-build policy and care advice"},
+    {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "kind": "auth", "about": "Sign in for customers and staff with demo account cards"},
+    {"id": "register", "surface": "site", "path": "/join", "title": "Create account", "kind": "auth", "about": "Customer sign-up with name, email, phone and default delivery address"},
+    {"id": "account-home", "surface": "account", "path": "/account", "title": "Your orders at a glance", "roles": "CUSTOMER", "kind": "dashboard", "about": "Customer dashboard: orders in progress with estimated ready dates, latest tracking, recent notifications"},
+    {"id": "my-orders", "surface": "account", "path": "/account/orders", "title": "My orders", "roles": "CUSTOMER", "kind": "list", "entity": "Order", "about": "The customer's orders with status, estimated ready date, total and tracking reference"},
+    {"id": "my-order", "surface": "account", "path": "/account/orders/[id]", "title": "Order", "roles": "CUSTOMER", "kind": "record", "entity": "Order", "about": "One order: items and finishes, delivery address, finished photo, tracking, and a status timeline"},
+    {"id": "checkout", "surface": "account", "path": "/account/checkout/[slug]", "title": "Checkout", "roles": "CUSTOMER", "kind": "form", "entity": "Order", "about": "Delivery address, finish notes and full payment for a piece; delivery included, no cancellation once build starts"},
+    {"id": "profile", "surface": "account", "path": "/account/profile", "title": "My details", "roles": "CUSTOMER", "kind": "settings", "entity": "CustomerProfile", "about": "Edit name, phone, email and default delivery address"},
+    {"id": "account-inbox", "surface": "account", "path": "/account/notifications", "title": "Notifications", "roles": "CUSTOMER", "kind": "inbox", "about": "Payment confirmation, shipped with tracking and delivered messages"},
+    {"id": "owner-dashboard", "surface": "studio", "path": "/studio", "title": "Dashboard", "roles": "ADMIN|OWNER", "kind": "dashboard", "about": "Orders by stage chart, open delivery issues, this week's orders and revenue KPIs, latest orders"},
+    {"id": "workshop-board", "surface": "studio", "path": "/studio/workshop", "title": "Workshop board", "roles": "ADMIN|OWNER|MAKER", "kind": "dashboard", "about": "Paid and in-build orders with estimated ready dates; start build and start finishing moves"},
+    {"id": "delivery-board", "surface": "studio", "path": "/studio/delivery", "title": "Delivery board", "roles": "ADMIN|OWNER|DISPATCHER", "kind": "dashboard", "about": "Orders in finishing, ready to ship, shipped and with delivery issues; book, ship, deliver and raise issue moves"},
+    {"id": "weekly-report", "surface": "studio", "path": "/studio/reports", "title": "Weekly summary", "roles": "ADMIN|OWNER", "kind": "dashboard", "about": "Orders placed, revenue, orders by stage and average build time, charted by week"},
+    {"id": "orders", "surface": "studio", "path": "/studio/orders", "title": "Orders", "kind": "list", "entity": "Order", "about": "All orders newest first: filter by status, search by number, open one"},
+    {"id": "order", "surface": "studio", "path": "/studio/orders/[id]", "title": "Order", "roles": "ADMIN|OWNER|MAKER|DISPATCHER", "kind": "record", "entity": "Order", "about": "Order items, address, finished photo, tracking, history and the moves available to this role"},
+    {"id": "order-new", "surface": "studio", "path": "/studio/orders/new", "title": "New order", "roles": "ADMIN|OWNER", "kind": "form", "entity": "Order", "about": "Owner records an order taken by phone for a customer"},
+    {"id": "order-items", "surface": "studio", "path": "/studio/order-items", "title": "Order items", "kind": "list", "entity": "OrderItem", "about": "Every piece ordered with quantity, finish notes and order, to plan the workshop"},
+    {"id": "order-item", "surface": "studio", "path": "/studio/order-items/[id]", "title": "Order item", "roles": "ADMIN|OWNER|MAKER|DISPATCHER", "kind": "record", "entity": "OrderItem", "about": "One ordered piece with product, finish notes, unit price and its order"},
+    {"id": "products", "surface": "studio", "path": "/studio/products", "title": "Products", "kind": "list", "entity": "Product", "about": "Pieces with price, lead time and whether shown in the shop"},
+    {"id": "product-edit", "surface": "studio", "path": "/studio/products/[id]", "title": "Edit product", "roles": "ADMIN|OWNER|MAKER|DISPATCHER", "kind": "record", "entity": "Product", "about": "A piece's details, photo, price, lead time and shop visibility; owner can edit"},
+    {"id": "product-new", "surface": "studio", "path": "/studio/products/new", "title": "New piece", "roles": "ADMIN|OWNER", "kind": "form", "entity": "Product", "about": "Add a new handmade piece with photo, price, material and lead time"},
+    {"id": "customers", "surface": "studio", "path": "/studio/customers", "title": "Customers", "roles": "ADMIN|OWNER|DISPATCHER", "kind": "list", "entity": "CustomerProfile", "about": "Shoppers with contact details, searchable by name or email"},
+    {"id": "customer", "surface": "studio", "path": "/studio/customers/[id]", "title": "Customer", "roles": "ADMIN|OWNER|DISPATCHER", "kind": "record", "entity": "CustomerProfile", "about": "A shopper's contact details, default address and order history"},
+    {"id": "customer-new", "surface": "studio", "path": "/studio/customers/new", "title": "New customer", "roles": "ADMIN|OWNER", "kind": "form", "entity": "CustomerProfile", "about": "Add a phone customer with contact details and address"},
+    {"id": "studio-inbox", "surface": "studio", "path": "/studio/notifications", "title": "Notifications", "kind": "inbox", "about": "Paid orders, remakes and delivery issues addressed to this person"},
+    {"id": "studio-settings", "surface": "studio", "path": "/studio/settings", "title": "Settings", "roles": "ADMIN|OWNER|MAKER|DISPATCHER", "kind": "settings", "about": "Personal profile, password and notification preferences"}
+  ],
+  "surfaces": {"site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home"}, "account": {"layout": "account", "access": "CUSTOMER", "basePath": "/account", "home": "account-home", "menu": "account"}, "studio": {
+    "layout": "console",
+    "access": "ADMIN|OWNER|MAKER|DISPATCHER",
+    "basePath": "/studio",
+    "home": "owner-dashboard",
+    "menu": "studio"
+  }},
+  "navbar": {
+    "links": [
+      {"label": "Shop", "page": "shop"},
+      {"label": "Our workshop", "page": "about"},
+      {"label": "Delivery", "page": "delivery-info"}
+    ],
+    "search": {"page": "shop", "param": "q", "placeholder": "Search pieces"},
+    "account": {
+      "signedOut": [
+        {"label": "Sign in", "page": "login", "icon": "Key"},
+        {"label": "Create account", "page": "register", "icon": "Hammer"}
+      ],
+      "byRole": {
+        "CUSTOMER": [
+          {"label": "My orders", "page": "my-orders", "icon": "Package"},
+          {"label": "Order status", "page": "account-home", "icon": "Hourglass"},
+          {"label": "My details", "page": "profile", "icon": "MapPin"}
+        ],
+        "OWNER": [
+          {"label": "Dashboard", "page": "owner-dashboard", "icon": "ChartColumn"},
+          {"label": "Orders", "page": "orders", "icon": "ClipboardList"},
+          {"label": "Pieces", "page": "products", "icon": "Armchair"}
+        ],
+        "MAKER": [
+          {"label": "Workshop board", "page": "workshop-board", "icon": "Hammer"},
+          {"label": "Orders", "page": "orders", "icon": "ClipboardList"}
+        ],
+        "DISPATCHER": [
+          {"label": "Delivery board", "page": "delivery-board", "icon": "Truck"},
+          {"label": "Customers", "page": "customers", "icon": "Users"}
+        ],
+        "ADMIN": [
+          {"label": "Dashboard", "page": "owner-dashboard", "icon": "ChartColumn"},
+          {"label": "Orders", "page": "orders", "icon": "ClipboardList"}
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Joinery — handmade furniture",
+    "about": "Furniture built to order by hand and delivered to your door.",
+    "columns": [
+      {"title": "Shop", "links": [
+        {"label": "All pieces", "page": "shop"},
+        {"label": "Delivery & care", "page": "delivery-info"}
+      ]},
+      {"title": "Workshop", "links": [{"label": "Our story", "page": "about"}, {"label": "Sign in", "page": "login"}]}
+    ],
+    "trust": [
+      {"icon": "Truck", "title": "Delivery included", "text": "Freight to your door, no extra fee"},
+      {"icon": "Hammer", "title": "Built to order", "text": "Made by hand after you order"}
+    ]
+  },
+  "menus": {
+    "account": [
+      {"label": "Your orders", "items": [
+        {"label": "Order status", "page": "account-home", "icon": "Hourglass"},
+        {"label": "My orders", "page": "my-orders", "icon": "Package"},
+        {"label": "Notifications", "page": "account-inbox", "icon": "Bell", "badge": "unread"},
+        {"label": "My details", "page": "profile", "icon": "MapPin"}
+      ]}
+    ],
+    "studio": [
+      {"label": "Overview", "items": [
+        {"label": "Dashboard", "page": "owner-dashboard", "icon": "ChartColumn", "roles": "ADMIN|OWNER"},
+        {"label": "Weekly summary", "page": "weekly-report", "icon": "CalendarRange", "roles": "ADMIN|OWNER"},
+        {"label": "Notifications", "page": "studio-inbox", "icon": "Bell", "badge": "unread"}
+      ]},
+      {"label": "Making & delivery", "items": [
+        {"label": "Workshop board", "page": "workshop-board", "icon": "Hammer", "roles": "ADMIN|OWNER|MAKER", "badge": {"entity": "Order", "states": ["PAID", "IN_BUILD"]}},
+        {"label": "Delivery board", "page": "delivery-board", "icon": "Truck", "roles": "ADMIN|OWNER|DISPATCHER", "badge": {"entity": "Order", "states": ["DELIVERY_ISSUE"]}}
+      ]},
+      {"label": "Sales", "items": [
+        {"label": "Orders", "page": "orders", "icon": "ClipboardList"},
+        {"label": "Order items", "page": "order-items", "icon": "Layers"},
+        {"label": "Customers", "page": "customers", "icon": "Users", "roles": "ADMIN|OWNER|DISPATCHER"}
+      ]},
+      {"label": "Catalogue", "items": [{"label": "Products", "page": "products", "icon": "Armchair"}]},
+      {"label": "Account", "items": [{"label": "Settings", "page": "studio-settings", "icon": "Settings"}]}
+    ]
+  },
+  "labels": {
+    "entities": {"Product": {"name": "Piece", "plural": "Pieces", "icon": "Armchair"}, "Order": {"name": "Order", "plural": "Orders", "icon": "Package"}, "OrderItem": {"name": "Order item", "plural": "Order items", "icon": "Layers"}, "CustomerProfile": {"name": "Customer", "plural": "Customers", "icon": "Users"}, "OrderEvent": {"name": "Order event", "plural": "Order history", "icon": "History"}},
+    "states": {"orderFlow": {
+      "PAID": {"text": "Paid", "tone": "info", "customerText": "Payment received", "icon": "BadgeCheck"},
+      "IN_BUILD": {"text": "In build", "tone": "primary", "customerText": "Being built by hand", "icon": "Hammer"},
+      "FINISHING": {"text": "Finishing & photos", "tone": "primary", "customerText": "Being finished", "icon": "Paintbrush"},
+      "READY_TO_SHIP": {"text": "Delivery booked", "tone": "warning", "customerText": "Delivery booked", "icon": "CalendarCheck"},
+      "SHIPPED": {"text": "Shipped", "tone": "info", "customerText": "On its way", "icon": "Truck"},
+      "DELIVERED": {"text": "Delivered", "tone": "success", "customerText": "Delivered", "icon": "PackageCheck"},
+      "CANCELLED": {"text": "Cancelled", "tone": "muted", "customerText": "Cancelled", "icon": "Ban"},
+      "DELIVERY_ISSUE": {"text": "Delivery issue", "tone": "danger", "customerText": "Delivery problem being resolved", "icon": "TriangleAlert"}
+    }},
+    "enums": {"Product.category": {
+      "TABLES": {"text": "Tables"},
+      "CHAIRS": {"text": "Chairs"},
+      "STORAGE": {"text": "Storage"},
+      "BEDS": {"text": "Beds"},
+      "SHELVING": {"text": "Shelving"},
+      "OTHER": {"text": "Other"}
+    }},
+    "fields": {"Product.leadTimeWeeks": "Lead time (weeks)", "Product.published": "Shown in shop", "Order.estimatedReady": "Estimated ready date", "Order.trackingRef": "Tracking reference", "OrderItem.finish": "Finish / custom notes", "Order.total": "Total"},
+    "formats": {"Product.photo": {"image": {"size": "sm", "shape": "square"}}, "Order.finishedPhoto": {"image": {"size": "md", "shape": "square"}}, "Order.customer": {"avatar": true}}
+  },
+  "auth": {"signInPage": "login", "registerPage": "register", "landing": {
+    "CUSTOMER": "account-home",
+    "OWNER": "owner-dashboard",
+    "ADMIN": "owner-dashboard",
+    "MAKER": "workshop-board",
+    "DISPATCHER": "delivery-board",
+    "*": "home"
+  }},
+  "entities": {
+    "CustomerProfile": {
+      "api": {"list": "ADMIN|OWNER|DISPATCHER", "detail": "ADMIN|OWNER|DISPATCHER|CUSTOMER", "create": "ADMIN|OWNER|CUSTOMER", "update": "ADMIN|OWNER|CUSTOMER"},
+      "ui": {"list": ["name", "email", "phone"], "form": ["name", "email", "phone", "address"], "search": ["name", "email", "phone"]},
+      "detail": {"include": {"orders": ["number", "total", "placedAt", "estimatedReady"]}}
+    },
+    "Product": {
+      "api": {"list": "ADMIN|OWNER|MAKER|DISPATCHER|CUSTOMER", "detail": "ADMIN|OWNER|MAKER|DISPATCHER|CUSTOMER", "create": "ADMIN|OWNER", "update": "ADMIN|OWNER", "delete": "ADMIN|OWNER"},
+      "ui": {"list": ["photo", "name", "category", "price", "leadTimeWeeks", "published"], "form": ["name", "slug", "category", "description", "price", "photo", "material", "leadTimeWeeks", "published"], "search": ["name", "material"], "public": ["slug", "name", "category", "description", "price", "photo", "material", "leadTimeWeeks"], "publicKey": "slug", "filters": {
+        "minPrice": {"field": "price", "op": "gte"},
+        "maxPrice": {"field": "price", "op": "lte"},
+        "kind": {"field": "category", "op": "in"}
+      }},
+      "publicWhere": {"published": [true]}
+    },
+    "Order": {
+      "api": {"list": "ADMIN|OWNER|MAKER|DISPATCHER|CUSTOMER", "detail": "ADMIN|OWNER|MAKER|DISPATCHER|CUSTOMER", "create": "CUSTOMER|OWNER|ADMIN", "update": "ADMIN|OWNER|MAKER|DISPATCHER"},
+      "ui": {
+        "list": ["number", "customer", "total", "placedAt", "estimatedReady", "trackingRef"],
+        "form": ["customer", "deliveryAddress", "assignedMaker", "deliveryDate", "carrier", "trackingRef", "finishedPhoto"],
+        "search": ["number", "trackingRef"],
+        "dateField": "placedAt"
+      },
+      "detail": {"include": {
+        "orderItems": ["product", "quantity", "unitPrice", "finish"],
+        "events": ["action", "fromState", "toState", "note", "occurredAt"]
+      }}
+    },
+    "OrderItem": {
+      "api": {"list": "ADMIN|OWNER|MAKER|DISPATCHER|CUSTOMER", "detail": "ADMIN|OWNER|MAKER|DISPATCHER|CUSTOMER", "create": "CUSTOMER|OWNER|ADMIN", "update": "ADMIN|OWNER"},
+      "ui": {"list": ["order", "product", "quantity", "unitPrice", "finish"], "form": ["order", "product", "quantity", "unitPrice", "finish"], "search": ["finish"]}
+    },
+    "OrderEvent": {"api": {
+      "list": "ADMIN|OWNER|MAKER|DISPATCHER|CUSTOMER",
+      "detail": "ADMIN|OWNER|MAKER|DISPATCHER|CUSTOMER"
+    }}
+  }
+}

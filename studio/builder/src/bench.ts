@@ -108,6 +108,8 @@ function fromLog(lines: string[]) {
   const autofix: Record<string, number> = {};
   /** design notes (distinct.ts rules) and look rounds sent back, by rule */
   const distinct: Record<string, number> = {};
+  /** the visual check (pages-run layout passes): found by rule, then fixed, left, reverted and given up */
+  const layout = { found: {} as Record<string, number>, fixed: 0, left: 0, reverted: 0, gaveUp: 0, rounds: 0 };
   let route: string | null = null;
   for (const l of lines) {
     const r = /^route: (\w+)/.exec(l);
@@ -135,8 +137,15 @@ function fromLog(lines: string[]) {
     if (m) autofix[m[1].slice(0, 80)] = (autofix[m[1].slice(0, 80)] ?? 0) + 1;
     m = /^distinct (?:look|\S+): (\w+):/.exec(l);
     if (m) distinct[m[1]] = (distinct[m[1]] ?? 0) + 1;
+    m = /^layout (L\d|badText) \S+: error /.exec(l);
+    if (m) layout.found[m[1]] = (layout.found[m[1]] ?? 0) + 1;
+    if (/^layout fixed /.test(l)) layout.fixed++;
+    if (/^layout left /.test(l)) layout.left++;
+    if (/^layout revert /.test(l)) layout.reverted++;
+    if (/^layout gave up /.test(l)) layout.gaveUp++;
+    if (/^layout round \d+:/.test(l)) layout.rounds++;
   }
-  return { cache, refused, checker, autofix, distinct, route };
+  return { cache, refused, checker, autofix, distinct, layout, route };
 }
 
 /** The ledger's rows for a job, by agent (the part of the label after "#N · ") and model. */
@@ -272,6 +281,9 @@ function print(r: { brief: string; slug: string; date: string; minutes: number; 
       Object.keys(s.refused).length ? `refused: ${Object.entries(s.refused).map(([a, n]) => `${a} ×${n}`).join(' · ')}` : '',
       Object.keys(s.autofix).length ? `autofixes: ${Object.entries(s.autofix).map(([a, n]) => `${a} ×${n}`).join(' · ')}` : '',
       Object.keys(s.checker).length ? `checker errors:\n${Object.entries(s.checker).sort((x, y) => y[1] - x[1]).map(([a, n]) => `  - ×${n} ${a}`).join('\n')}` : '',
+      s.layout && (Object.keys(s.layout.found).length || s.layout.rounds)
+        ? `visual check: found ${Object.entries(s.layout.found).map(([r, n]) => `${r} ×${n}`).join(' · ') || 'nothing'} → ${s.layout.fixed} fixed, ${s.layout.left} left${s.layout.reverted ? `, ${s.layout.reverted} reverted` : ''}${s.layout.gaveUp ? `, ${s.layout.gaveUp} given up` : ''} in ${s.layout.rounds} round(s)`
+        : '',
     ].filter(Boolean);
     if (parts.length) o.push('', `**${s.label.slice(0, 60)}**`, ...parts);
   }

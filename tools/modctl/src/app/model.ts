@@ -941,6 +941,14 @@ function normalize(
   };
 }
 
+/**
+ * The key of a record that is one per user — a unique relation to User, like a customer's profile — or undefined.
+ * A page may load the signed-in user's own one (`load: { me: { principal } }`): the API answers `me/<entity>` by it.
+ */
+export function ownRecordKey(e: EntityModel): string | undefined {
+  return e.fields.find((f) => f.type === 'relation' && f.target === 'User' && f.unique)?.fk;
+}
+
 /** Roles a role-expression grants, for the manifest side (no 'system'). */
 export function rolesOf(model: AppModel, expr: string | undefined): string[] {
   if (!expr || expr === 'public') return [];

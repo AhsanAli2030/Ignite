@@ -475,6 +475,42 @@ function condOps(cond: unknown): [Op, unknown][] {
   return [['eq', cond]];
 }
 
+/** The operators Prisma takes beyond the default: a yes/no field only equals and not; a choice (an enum, a state) no ranges. */
+const ONLY: Partial<Record<string, readonly Op[]>> = { boolean: ['eq', 'ne', 'isNull'], enum: ['eq', 'ne', 'in', 'nin', 'isNull'] };
+
+/**
+ * A field's conditions as Prisma takes them. Prisma has no `in` for a yes/no field, so a list there is the value it
+ * holds: `[true]` → equals true, `[true, false]` → no condition, `nin: [false]` → not false. An operator a field's
+ * kind doesn't take is an error here (the build's fixers see it), never a server error when the app runs.
+ */
+function prismaOps(ty: Ty, ops: [Op, unknown][], d: Diagnostics, where: string, label: string): [Op, unknown][] {
+  if (ty.k !== 'scalar') return ops;
+  const out: [Op, unknown][] = [];
+  for (const [op, raw] of ops) {
+    if (ty.t === 'boolean' && (op === 'in' || op === 'nin')) {
+      const list = Array.isArray(raw) ? raw : [raw];
+      if (!list.length || list.some((v) => typeof v !== 'boolean')) {
+        d.error(where, `${label} is a yes/no field: compare it to true or false${list.length ? '' : ' (an empty list matches nothing)'}`);
+        continue;
+      }
+      const vals = [...new Set(list as boolean[])];
+      if (vals.length === 2) {
+        if (op === 'nin') d.error(where, `${label}: "nin": [true, false] leaves nothing — compare it to one value`);
+        continue; // in [true, false]: either value, so no condition
+      }
+      out.push([op === 'in' ? 'eq' : 'ne', vals[0]]);
+      continue;
+    }
+    const only = ONLY[ty.t];
+    if (only && !only.includes(op)) {
+      d.error(where, `${label}: "${op}" doesn't apply to a ${ty.t === 'boolean' ? 'yes/no' : 'choice'} field (use ${only.join(', ')})`);
+      continue;
+    }
+    out.push([op, raw]);
+  }
+  return out;
+}
+
 /** Enum/state literal membership check (catches "PAYED" vs "PAID"). */
 function checkLiteral(lhs: Ty, value: unknown, scope: Scope, where: string, label: string): void {
   if (lhs.k !== 'scalar' || lhs.t !== 'enum' || !lhs.values?.length) return;
@@ -585,7 +621,7 @@ export function compileWhere(p: Predicate, entity: EntityModel, scope: Scope, wh
     const filters: string[] = [];
     let equality: string | undefined;
     let dynamic = false;
-    for (const [op, raw] of condOps(cond)) {
+    for (const [op, raw] of prismaOps(ty, condOps(cond), d, where, `${entity.name}.${key}`)) {
       checkLiteral(ty, raw, scope, where, `${entity.name}.${key}`);
       if (op === 'isNull') {
         equality = raw ? 'null' : '{ not: null }';
@@ -601,6 +637,8 @@ export function compileWhere(p: Predicate, entity: EntityModel, scope: Scope, wh
       if (op === 'eq') equality = v;
       else filters.push(`${{ ne: 'not', gt: 'gt', gte: 'gte', lt: 'lt', lte: 'lte' }[op]}: ${v}`);
     }
+    // a list that allows every value (a yes/no field's [true, false]) leaves no condition
+    if (equality === undefined && !filters.length) continue;
     // A value from data that is undefined at run time (e.g. $actor.member.id for someone without a
     // member row) would make Prisma drop the condition and match every row: rt.where() turns it into
     // a condition that matches nothing instead.
@@ -644,7 +682,7 @@ export function staticWhere(p: Predicate, entity: EntityModel, model: AppModel, 
       if (typeof v === 'string' && v.startsWith('$')) d.error(where, `"${key}": only literal values are allowed here`);
       return v;
     };
-    const ops = condOps(cond);
+    const ops = prismaOps(ty, condOps(cond), d, where, `${entity.name}.${key}`);
     const obj: Record<string, unknown> = {};
     for (const [op, raw] of ops) {
       checkLiteral(ty, raw, { model, d, where, vars: new Map(), tx: 'tx' }, where, `${entity.name}.${key}`);

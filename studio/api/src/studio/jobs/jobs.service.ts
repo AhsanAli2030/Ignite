@@ -10,6 +10,7 @@ import { listening } from '../proc';
 import { ProjectsService } from '../projects.service';
 import { APPROVE_AT, LOOK_REQUEST, coverage, isBlocked, lint, type JobEvent, type LiveEvent, type LiveJobEvent, type StoredJobEvent } from '../shared';
 import { UsageService } from '../usage.service';
+import { resumeInfo, simplifiedOf } from './stop-reason';
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
 const PORTS = { from: 5100, to: 5998 };
@@ -107,7 +108,17 @@ export class JobsService {
 
   async get(user: AuthUser, id: string) {
     const j = await this.find(user, id);
-    return this.view(j, j.project.slug);
+    // a stopped build: whether it can continue from where it stopped, and what it keeps
+    const resume = j.kind === 'BUILD' && (j.status === 'FAILED' || j.status === 'CANCELLED') ? resumeInfo(j, j.project.slug, await this.isLatest(j)) : null;
+    // a finished build: the pages it simplified to keep going, until each is redesigned
+    const simplified = j.kind === 'BUILD' && j.status === 'PASSED' ? simplifiedOf(j.id, j.project.slug) : [];
+    return { ...this.view(j, j.project.slug), resume, simplified };
+  }
+
+  /** The project's most recent job: a newer build or a spec edited since makes an older stopped build stale. */
+  private async isLatest(j: BuildJob) {
+    const last = await this.prisma.buildJob.findFirst({ where: { projectId: j.projectId }, orderBy: { number: 'desc' }, select: { id: true } });
+    return last?.id === j.id;
   }
 
   /* ---------- approve / retry / cancel queued ---------- */
@@ -239,7 +250,23 @@ export class JobsService {
     await this.assertIdle(j.projectId);
     const brief = await this.prisma.brief.findFirst({ where: { projectId: j.projectId, approvedAt: { not: null } }, orderBy: { version: 'desc' } });
     if (!brief) throw new BadRequestException('Approve the brief before building');
-    const job = await this.queue(j.projectId, brief.version, j.kind, j.prompt, j.ref, j.pagePath);
+    // Build again starts over: a BUILD's `ref` means "continue that one", which only Continue from here asks for
+    const job = await this.queue(j.projectId, brief.version, j.kind, j.prompt, j.kind === 'BUILD' ? null : j.ref, j.pagePath);
+    await this.projects.touch(j.projectId);
+    return this.view(job, j.project.slug);
+  }
+
+  /**
+   * "Continue from here": a new build that keeps what a stopped one had written and checked (its progress, or the
+   * manifest it wrote) and writes only what is left, with a fresh budget. Only the project's latest build, on the
+   * spec it was built from.
+   */
+  async continue(user: AuthUser, id: string) {
+    const j = await this.find(user, id);
+    await this.assertIdle(j.projectId);
+    const r = resumeInfo(j, j.project.slug, await this.isLatest(j));
+    if (!r.ok) throw new BadRequestException(r.why ?? 'This build can’t continue — build again');
+    const job = await this.queue(j.projectId, j.briefVersion, 'BUILD', null, j.id);
     await this.projects.touch(j.projectId);
     return this.view(job, j.project.slug);
   }

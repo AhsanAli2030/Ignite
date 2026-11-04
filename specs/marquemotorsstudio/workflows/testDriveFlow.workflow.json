@@ -1,0 +1,6 @@
+{"kind": "stateMachine", "name": "testDriveFlow", "label": "Test drive", "subject": "TestDrive", "initial": "REQUESTED", "states": ["REQUESTED", "CONFIRMED", "COMPLETED", "NO_SHOW", "CANCELLED"], "final": ["COMPLETED", "NO_SHOW", "CANCELLED"], "transitions": [
+  {"action": "confirm", "label": "Confirm", "from": ["REQUESTED"], "to": "CONFIRMED", "roles": "SALES|MANAGER"},
+  {"action": "complete", "label": "Mark completed", "from": ["CONFIRMED"], "to": "COMPLETED", "roles": "SALES|MANAGER"},
+  {"action": "noShow", "label": "Mark no show", "from": ["CONFIRMED"], "to": "NO_SHOW", "roles": "SALES|MANAGER", "ui": {"confirm": "Mark this customer as a no show?"}},
+  {"action": "cancel", "label": "Cancel", "from": ["REQUESTED", "CONFIRMED"], "to": "CANCELLED", "roles": "BUYER|SALES|MANAGER", "ui": {"confirm": "Cancel this test drive?", "danger": true}}
+]}

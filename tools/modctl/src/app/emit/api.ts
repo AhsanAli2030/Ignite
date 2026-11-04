@@ -16,7 +16,7 @@ import type { EmitFile } from '../../gen/def';
 import type { Diagnostics } from '../diagnostics';
 import { suggest } from '../diagnostics';
 import { compileExpr, compilePredicate, staticWhere, type Binding, type Scope } from '../expr';
-import { kebab, lowerFirst, rolesOf, upperFirst, type AppModel, type EntityModel, type FieldModel, type WorkflowModel } from '../model';
+import { humanize, kebab, lowerFirst, ownRecordKey, rolesOf, upperFirst, type AppModel, type EntityModel, type FieldModel, type WorkflowModel } from '../model';
 import type { Step } from '../schema';
 import { emitPrismaSchema } from './prisma';
 import {
@@ -1132,6 +1132,11 @@ function appController(model: AppModel): string {
   const pe = principal ? model.entity.get(principal.principal) : undefined;
   // with several scoped roles, each principal gets its own `me/<principal>`, answering only its own role
   const principals = (model.scopes ?? []).map((s) => model.entity.get(s.principal)).filter((e): e is EntityModel => !!e);
+  // a page that reads the signed-in user's own record of a one-per-user entity (not a role's scope) needs its route too
+  const scoped = new Set(principals.map((e) => e.name));
+  const owned = [...new Set((model.frontend?.pages ?? []).flatMap((p) => Object.values(p.load ?? {}).flatMap((l) => ('principal' in l ? [l.principal] : []))))]
+    .map((n) => model.entity.get(n))
+    .filter((e): e is EntityModel => !!e && !scoped.has(e.name) && !!ownRecordKey(e));
   const collection = model.procedures.filter((p) => !p.subject);
   return `import { Body, Controller, Get, HttpCode, NotFoundException, Param, Post${model.stay ? ', Query' : ''}, Res } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -1280,7 +1285,19 @@ ${
   }
 `
       : ''
-  }}
+  }${owned
+    .map(
+      (e) => `
+  /** The signed-in user's own ${e.name} (one per user). */
+  @Get(${q(`me/${kebab(e.name)}`)})
+  async own${e.name}(@CurrentUser() user: AuthUser) {
+    const row = await this.prisma.${e.delegate}.findFirst({ where: { ${ownRecordKey(e)}: user.id } });
+    if (!row) throw new NotFoundException({ message: 'No ${humanize(e.name).toLowerCase()} for this account yet', statusCode: 404 });
+    return row;
+  }
+`,
+    )
+    .join('')}}
 `;
 }
 

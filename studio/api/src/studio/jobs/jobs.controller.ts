@@ -63,11 +63,11 @@ export class JobsController {
     return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { status: 'none' };
   }
 
-  /** A change's picture of a page, before or after it (pages-run writes them into the job's shots/ folder). */
+  /** A picture of a page — a change's before and after, or a page of the app as the build made it (pages-run writes them into the job's shots/ folder). */
   @Get(':id/shots/:file')
   async shot(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('file') file: string, @Res() res: Response) {
     await this.jobs.find(user, id);
-    if (!/^(before|after)-[A-Za-z0-9_-]+\.png$/.test(file)) throw new NotFoundException('No such picture');
+    if (!/^(before|after|page)-[A-Za-z0-9_-]+\.png$/.test(file)) throw new NotFoundException('No such picture');
     const abs = path.join(jobDir(id), 'shots', file);
     if (!existsSync(abs)) throw new NotFoundException('No such picture');
     // written once by the change that took it (a new change is a new job)
@@ -87,5 +87,11 @@ export class JobsController {
   @Post(':id/retry')
   retry(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.jobs.retry(user, id);
+  }
+
+  /** A stopped build continued from where it stopped: what it wrote and checked is kept. */
+  @Post(':id/continue')
+  continueBuild(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.jobs.continue(user, id);
   }
 }

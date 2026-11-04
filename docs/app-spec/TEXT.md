@@ -11,7 +11,7 @@ still wins over both. Rules:
 - A count-dependent text (marked *plural*) can be a string or plural forms: CLDR categories (`zero`, `one`,
   `two`, `few`, `many`, `other` — `other` required) and exact counts (`"0": "No items"`).
 
-409 keys in 37 areas. The area is the block or part of the UI that shows the text.
+412 keys in 37 areas. The area is the block or part of the UI that shows the text.
 
 ## common
 
@@ -456,6 +456,9 @@ still wins over both. Rules:
 | `el.chrome.darkMode` | `Dark mode` |  |
 | `el.chrome.light` | `Light` |  |
 | `el.chrome.dark` | `Dark` |  |
+| `el.chrome.sideBar` | `Sidebar` |  |
+| `el.chrome.collapse` | `Collapse the sidebar` |  |
+| `el.chrome.expand` | `Expand the sidebar` |  |
 | `el.field.optional` | `optional` |  |
 | `el.field.cardNumber` | `Card number` |  |
 | `el.field.cardNumberPlaceholder` | `1234 1234 1234 1234` |  |

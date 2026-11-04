@@ -1,7 +1,7 @@
 /**
  * Distinctness: does a new app look like another app Studio has made? Pure functions over manifest JSON and
  * specs/<slug>/look.json, used by the Spec stage's look check and the build's chrome/home checks:
- *   - the look (lookIssues, L1–L8): fonts, palette, signal hue, the drawn hue, monochrome glut, preset, generic
+ *   - the look (lookIssues, L1–L9): fonts, palette, signal hue, the drawn hue, monochrome glut, preset, generic
  *     style names, the drawn account control;
  *   - the structure (structureIssues, C1–C3, H1): the public header and footer signatures, the account control,
  *     the home page's composition; and the stock patterns (cliches, H2).
@@ -14,6 +14,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WIDGETS, type WidgetSpec } from '../../../tools/modctl/src/app/views/widgets.ts';
+import { CHROME_BLOCKS, presetLayout } from '../../../tools/modctl/src/app/views/chrome-lint.ts';
 import { HUE_BANDS, NEUTRAL_CHROMA, PARTS, accountProps, bandOfHue, degreesOutside, hexLab, lchOf, optionOf, seedIdsOf, type Lab, type SeedIds } from './design-seed.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- manifest JSON
@@ -213,6 +214,13 @@ export function lookIssues(root: string, slug: string, look: Json, opts: { ids?:
       const off = keys.filter((k) => String(preset[k] ?? kitDefault('accountMenu', k) ?? '') !== drawn[k]);
       if (off.length) out.push({ rule: 'L8', text: `design.elements.accountMenu has ${off.map((k) => `${k} "${String(preset[k] ?? kitDefault('accountMenu', k) ?? '—')}"`).join(', ')}; the drawn account control (${optionOf('account', ids.account)?.label}) is ${want}` });
     }
+  }
+  // L9: chrome-block presets apply to every area's chrome, while each area arranges its own (a top bar's
+  // bg-transparent or mx-auto broke a staff rail): type and colour only
+  for (const b of CHROME_BLOCKS) {
+    const p = own.elements[b] as { class?: unknown; parts?: { root?: unknown } } | undefined;
+    const layout = p ? [...presetLayout(p.class), ...presetLayout(p.parts?.root)] : [];
+    if (layout.length) out.push({ rule: 'L9', text: `design.elements.${b} carries layout (${layout.slice(0, 4).join(' ')}): presets of the chrome blocks apply to every area, so keep them to type and colour — position, size, margins, display, overflow and see-through backgrounds go on each use` });
   }
   return out;
 }

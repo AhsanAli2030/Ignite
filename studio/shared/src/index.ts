@@ -8,3 +8,4 @@ export * from './contract';
 export * from './page-sketch';
 export * from './design-tokens';
 export * from './screens';
+export * from './resume';

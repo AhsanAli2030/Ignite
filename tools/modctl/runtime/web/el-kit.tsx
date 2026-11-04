@@ -32,8 +32,54 @@ export function part(el: string, name: string, parts: Record<string, string> | u
     'data-el': el,
     'data-part': name,
     ...(state ? { 'data-state': state } : {}),
-    className: cn(classes, parts?.[name]),
+    className: legible(cn(classes, parts?.[name])),
   };
+}
+
+/** A filled colour of the theme, and the text colour that reads on it. */
+const ON: Record<string, string> = {
+  primary: 'primary-foreground',
+  secondary: 'secondary-foreground',
+  accent: 'accent-foreground',
+  muted: 'muted-foreground',
+  card: 'card-foreground',
+  popover: 'popover-foreground',
+  background: 'foreground',
+  foreground: 'background',
+  sidebar: 'sidebar-foreground',
+  'sidebar-primary': 'sidebar-primary-foreground',
+  'sidebar-accent': 'sidebar-accent-foreground',
+};
+const BG = /^((?:[a-z0-9-]+:)*)bg-([a-z-]+)(?:\/(\d+))?$/;
+const TEXT = /^((?:[a-z0-9-]+:)*)text-([a-z-]+)(\/\d+)?$/;
+
+/**
+ * Classes whose text or icon would vanish into its own background: the same theme colour for both, as when a look's
+ * preset gives the brand mark `text-primary` while its box is `bg-primary`. The text then takes the colour that reads
+ * on that background (`text-primary-foreground`). Per variant (`hover:`, `dark:`, which fall back to the plain
+ * background); a light tint (`bg-primary/10`, under half opaque) is left alone.
+ */
+export function legible(className: string): string {
+  if (!className.includes('bg-') || !className.includes('text-')) return className;
+  const cls = className.split(/\s+/);
+  const fills = new Map<string, string>(); // variant prefix → theme colour filled there
+  const ownBg = new Set<string>(); // variant prefixes with any background class of their own
+  for (const c of cls) {
+    const any = /^((?:[a-z0-9-]+:)*)bg-/.exec(c);
+    if (any) ownBg.add(any[1]);
+    const m = BG.exec(c);
+    if (m && ON[m[2]] && (m[3] === undefined || Number(m[3]) >= 50)) fills.set(m[1], m[2]);
+  }
+  if (!fills.size) return className;
+  return cls
+    .map((c) => {
+      const m = TEXT.exec(c);
+      if (!m) return c;
+      // a variant's text sits on that variant's own background, else on the plain one
+      const fill = fills.get(m[1]) ?? (m[1] && !ownBg.has(m[1]) ? fills.get('') : undefined);
+      return fill && fill === m[2] ? `${m[1]}text-${ON[fill]}${m[3] ?? ''}` : c;
+    })
+    .join(' ');
 }
 
 /** Money in the app's currency (minor units in, a formatted string out). */
