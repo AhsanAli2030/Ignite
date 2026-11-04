@@ -29,7 +29,10 @@ type TabKey = (typeof TABS)[number]['key'];
  */
 function lockOf(p: Project, tab: TabKey): string | null {
   if (p.kind === 'SITE') {
-    if (tab === 'brief' && !p.briefReady) return `Finish the interview first: the brief is ${p.coverage}% covered, and needs ${SITE_REVIEW_AT}%.`;
+    if (tab === 'brief' && !p.briefReady) {
+      if (p.source) return p.status === 'EXPLORE_FAILED' ? 'Exploring stopped before it finished, so there is no brief yet.' : 'Studio is still exploring the site: the brief opens when it finishes.';
+      return `Finish the interview first: the brief is ${p.coverage}% covered, and needs ${SITE_REVIEW_AT}%.`;
+    }
     if (tab === 'spec' && !p.briefApproved) return 'Approve the brief first: the plan is written from it.';
     if (tab === 'build' && !p.specApproved) return p.briefApproved ? 'Approve the plan first: the build starts from it.' : 'Approve the brief, then the plan.';
     if (tab === 'preview' && !p.preview) return 'Nothing is built yet: the preview opens once a build passes.';
@@ -52,7 +55,9 @@ function NextStep({ slug }: { slug: string }) {
   const running = builds?.find((j) => j.status === 'RUNNING');
   const word = p.kind === 'SITE' ? 'plan' : 'spec';
   const link =
-    p.status === 'DRAFTING' ? (p.briefReady ? { href: `/p/${slug}/brief`, label: 'Review the brief' } : null)
+    p.status === 'EXPLORING' ? { href: `/p/${slug}`, label: 'Watch it explore' }
+    : p.status === 'EXPLORE_FAILED' ? { href: `/p/${slug}`, label: 'See what stopped it' }
+    : p.status === 'DRAFTING' ? (p.briefReady ? { href: `/p/${slug}/brief`, label: 'Review the brief' } : null)
     : p.status === 'READY' ? { href: `/p/${slug}/spec`, label: `Open the ${word}` }
     : p.status === 'SPECCING' ? { href: `/p/${slug}/spec`, label: `Watch the ${word}` }
     : p.status === 'SPEC_READY' ? { href: `/p/${slug}/spec`, label: `Review the ${word}` }
@@ -115,7 +120,7 @@ export function ProjectFrame({ slug, children }: { slug: string; children: React
             {TABS.map((t) => {
               const active = section === t.key;
               const lock = p ? lockOf(p, t.key) : null;
-              const label = t.key === 'spec' && p?.kind === 'SITE' ? 'Plan' : t.label;
+              const label = t.key === 'spec' && p?.kind === 'SITE' ? 'Plan' : t.key === '' && p?.source ? 'Explore' : t.label;
               if (lock && !active) {
                 return (
                   <li key={t.key}>
@@ -164,7 +169,7 @@ export function ProjectFrame({ slug, children }: { slug: string; children: React
       <div className="py-8 sm:py-10">
         {/* a locked stage opened by its address: say why, instead of a half-empty page */}
         {locked ? (
-          <EmptyNote title="This step isn’t open yet." action={<Link href={`/p/${slug}`} className="text-sm underline underline-offset-4">Back to the interview</Link>}>{locked}</EmptyNote>
+          <EmptyNote title="This step isn’t open yet." action={<Link href={`/p/${slug}`} className="text-sm underline underline-offset-4">{p?.source ? 'Back to exploring' : 'Back to the interview'}</Link>}>{locked}</EmptyNote>
         ) : children}
       </div>
     </div>

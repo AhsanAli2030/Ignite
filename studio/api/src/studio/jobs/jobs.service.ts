@@ -8,8 +8,9 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { GEN, GEN_SITES, SITE_SPECS, SPECS, claudeAuth } from '../paths';
 import { listening } from '../proc';
 import { ProjectsService } from '../projects.service';
+import { checkSiteUrl, hostOf } from '../site/source-url';
 import { SiteService } from '../site/site.service';
-import { APPROVE_AT, LOOK_REQUEST, SITE_APPROVE_AT, coverage, isBlocked, lint, siteCoverage, siteLint, type JobEvent, type LiveEvent, type LiveJobEvent, type StoredJobEvent } from '../shared';
+import { APPROVE_AT, LOOK_REQUEST, SITE_APPROVE_AT, coverage, isBlocked, lint, siteBriefSchema, siteCoverage, siteLint, type JobEvent, type LiveEvent, type LiveJobEvent, type StoredJobEvent } from '../shared';
 import { UsageService } from '../usage.service';
 import { resumeInfo, simplifiedOf } from './stop-reason';
 
@@ -93,7 +94,7 @@ export class JobsService {
     const passed = j.status === 'PASSED';
     return {
       id: j.id, number: j.number, projectSlug: slug, briefVersion: j.briefVersion, status: j.status, phase: j.phase,
-      kind: j.kind, prompt: j.prompt, approvedAt: iso(j.approvedAt), ref: j.ref, reply: j.reply, needsSpec: j.needsSpec, unchanged: j.unchanged,
+      kind: j.kind, prompt: j.kind === 'EXPLORE' ? null : j.prompt, approvedAt: iso(j.approvedAt), ref: j.ref, reply: j.reply, needsSpec: j.needsSpec, unchanged: j.unchanged,
       title: j.title, pagePath: j.pagePath,
       costUsd: Number(j.costUsd), turns: j.turns, billing: j.billing === 'subscription' ? 'subscription' : 'api-key',
       webPort: passed ? j.webPort : null, apiPort: passed ? j.apiPort : null,
@@ -133,8 +134,13 @@ export class JobsService {
 
   /** A web/API port pair: the project's own from earlier builds, else the first free pair in the pool. */
   private async ports(projectId: string) {
-    const own = await this.prisma.buildJob.findFirst({ where: { projectId }, orderBy: { number: 'desc' } });
-    if (own) return { webPort: own.webPort, apiPort: own.apiPort };
+    const own = await this.prisma.buildJob.findFirst({ where: { projectId, kind: { not: 'EXPLORE' } }, orderBy: { number: 'desc' } });
+    if (own) {
+      // a port held since a Spec job reserved it, before anything of this project has ever run on it, is someone else's
+      // (another Studio on this machine can't see this pool): take another rather than fail the build that needs it
+      const built = await this.prisma.buildJob.count({ where: { projectId, kind: 'BUILD' } });
+      if (built || !(await listening(own.webPort))) return { webPort: own.webPort, apiPort: own.apiPort };
+    }
     const taken = new Set((await this.prisma.buildJob.findMany({ select: { webPort: true, apiPort: true } })).flatMap((j) => [j.webPort, j.apiPort]));
     const pool = previewPorts();
     for (let web = pool.from; web < pool.to; web += 2) {
@@ -146,7 +152,8 @@ export class JobsService {
   }
 
   private async queue(projectId: string, briefVersion: number, kind: JobKind = 'BUILD', prompt?: string | null, ref?: string | null, pagePath?: string | null) {
-    const ports = await this.ports(projectId);
+    // reading a site serves nothing: it takes no ports from the pool
+    const ports = kind === 'EXPLORE' ? { webPort: 0, apiPort: 0 } : await this.ports(projectId);
     const last = await this.prisma.buildJob.findFirst({ where: { projectId }, orderBy: { number: 'desc' }, select: { number: true } });
     return this.prisma.buildJob.create({
       data: { billing: claudeAuth(), projectId, number: (last?.number ?? 0) + 1, briefVersion, kind, prompt: prompt ?? null, ref: ref ?? null, pagePath: pagePath ?? null, ...ports },
@@ -157,12 +164,46 @@ export class JobsService {
     const busy = await this.prisma.buildJob.findFirst({ where: { projectId, status: { in: ['QUEUED', 'RUNNING'] } } });
     if (!busy) return;
     const site = (await this.prisma.project.findUnique({ where: { id: projectId }, select: { kind: true } }))?.kind === 'SITE';
-    throw new BadRequestException(`${busy.kind === 'SPEC' ? (site ? 'The plan' : 'The spec') : `Build #${busy.number}`} is still running`);
+    throw new BadRequestException(busy.kind === 'EXPLORE' ? 'Studio is still exploring this site' : `${busy.kind === 'SPEC' ? (site ? 'The plan' : 'The spec') : `Build #${busy.number}`} is still running`);
+  }
+
+  assertNotRunning(projectId: string) {
+    return this.assertIdle(projectId);
   }
 
   /** The latest Spec job, which the Spec page shows and the person approves. */
   latestSpec(projectId: string) {
     return this.prisma.buildJob.findFirst({ where: { projectId, kind: 'SPEC' }, orderBy: { number: 'desc' } });
+  }
+
+  /** Queues the reading of a site. What it reads travels with the job: the project changes only when a run passes. */
+  async startExplore(p: Awaited<ReturnType<ProjectsService['find']>>, input: { url: string; request: string; permission?: { by: string; at: string } }) {
+    await this.assertIdle(p.id);
+    const brief = await this.projects.latestBrief(p.id);
+    if (!brief) throw new NotFoundException('This project has no brief');
+    const job = await this.queue(p.id, brief.version, 'EXPLORE', JSON.stringify(input));
+    await this.projects.touch(p.id);
+    return this.view(job, p.slug);
+  }
+
+  /**
+   * Explore again: a new address or prompt, or the same ones. Only before the brief is approved. The person's word
+   * covers one site, so another site needs it again.
+   */
+  async exploreAgain(user: AuthUser, p: Awaited<ReturnType<ProjectsService['find']>>, body: { url?: unknown; request?: unknown; permission?: unknown }) {
+    if (p.kind !== 'SITE') throw new BadRequestException('This project isn’t a website');
+    const cur = await this.projects.latestBrief(p.id);
+    const source = cur ? siteBriefSchema.safeParse(cur.data).data?.source : undefined;
+    if (!source) throw new BadRequestException('This site was started with the interview');
+    if (await this.prisma.brief.count({ where: { projectId: p.id, approvedAt: { not: null } } })) throw new BadRequestException('The brief is approved: change it on the Brief page instead');
+    const url = (await checkSiteUrl(typeof body.url === 'string' && body.url.trim() ? body.url : source.url)).toString();
+    const changedSite = hostOf(url) !== hostOf(source.url);
+    if (changedSite && body.permission !== true) throw new BadRequestException('Confirm that you own this site or have permission to use its content');
+    return this.startExplore(p, {
+      url,
+      request: typeof body.request === 'string' ? body.request.trim().slice(0, 4000) : source.request,
+      ...(changedSite ? { permission: { by: user.id, at: new Date().toISOString() } } : {}),
+    });
   }
 
   /** A website's brief, approved: its own coverage and lint; the Plan comes next (a SPEC job). */
@@ -173,7 +214,7 @@ export class JobsService {
     if (isBlocked(siteLint(data))) throw new BadRequestException('Resolve the blocking items in the brief first');
     if (siteCoverage(data).total < SITE_APPROVE_AT) throw new BadRequestException(`The brief needs at least ${SITE_APPROVE_AT}% coverage before the site can be planned`);
     await this.assertIdle(p.id);
-    const first = !(await this.prisma.buildJob.count({ where: { projectId: p.id } }));
+    const first = !(await this.prisma.buildJob.count({ where: { projectId: p.id, kind: { not: 'EXPLORE' } } }));
     // uploads may already be in site-specs/<slug>: only a generated site, or a plan with no job behind it, is someone else's
     if (first && (existsSync(path.join(GEN_SITES, p.slug)) || existsSync(path.join(SITE_SPECS, p.slug, 'plan.json')))) {
       throw new BadRequestException(`A site called "${p.slug}" already exists in gen-sites/ or site-specs/. Rename the project to build it.`);
@@ -283,6 +324,7 @@ export class JobsService {
   /** Runs a job again: a Spec job as itself (the same change, if it was one), a Build from the latest approved brief. */
   async retry(user: AuthUser, id: string) {
     const j = await this.find(user, id);
+    if (j.kind === 'EXPLORE') return this.exploreAgain(user, j.project, {});
     await this.assertIdle(j.projectId);
     const brief = await this.prisma.brief.findFirst({ where: { projectId: j.projectId, approvedAt: { not: null } }, orderBy: { version: 'desc' } });
     if (!brief) throw new BadRequestException('Approve the brief before building');

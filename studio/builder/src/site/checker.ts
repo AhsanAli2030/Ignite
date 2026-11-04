@@ -7,6 +7,7 @@
  *   bun studio/builder/src/site/checker.ts --self-test
  */
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { KIT_DIR } from './common.ts';
 
@@ -55,19 +56,50 @@ const HANDLER = /\bon(?:Click|Change|Submit|Input|Focus|Blur|Key(?:Down|Up|Press
 const USE_CLIENT = /^(?:\s|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*['"]use client['"]/;
 const BANS: [RegExp, string][] = [
   [/dangerouslySetInnerHTML/, 'dangerouslySetInnerHTML is off limits'],
-  [/\beval\s*\(/, 'eval is off limits'],
-  [/new\s+Function\s*\(/, 'new Function is off limits'],
-  [/process\.env/, 'process.env is off limits: a site\'s settings live in @/site/config'],
-  [/\bfetch\s*\(/, 'no network calls: forms go through <SiteForm>, and the content is in the code'],
-  [/XMLHttpRequest|navigator\.sendBeacon/, 'no network calls'],
-  [/<script\b/, 'no <script> tags'],
-  [/<img\b/, 'use <Photo> or <ImageReveal> from @/kit instead of <img>'],
-  [/<iframe\b/, 'use <MapEmbed> from @/kit instead of <iframe>'],
-  [/document\.cookie/, 'no cookies'],
   [/lorem ipsum/i, 'no placeholder text: use the plan\'s words'],
 ];
 const PALETTE = /\b(?:bg|text|border|from|to|via|ring|fill|stroke|divide|outline|decoration|accent|caret|shadow)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/;
 const RAW_COLOUR_CLASS = /\b(?:bg|text|border|from|to|via|ring|fill|stroke)-\[#[0-9a-fA-F]{3,8}\]/;
+
+/** Names code may never reach, wherever they appear as code. Words in strings and JSX text are the site's own. */
+const FORBIDDEN: Record<string, string> = {
+  eval: 'eval is off limits', Function: 'new Function is off limits', require: 'require is off limits',
+  process: "process.env is off limits: a site's settings live in @/site/config", global: 'global is off limits', globalThis: 'globalThis is off limits', Bun: 'Bun is off limits', Reflect: 'Reflect is off limits', WebAssembly: 'WebAssembly is off limits',
+  fetch: 'no network calls: forms go through <SiteForm>, and the content is in the code', XMLHttpRequest: 'no network calls', WebSocket: 'no network calls', EventSource: 'no network calls', RTCPeerConnection: 'no network calls', Worker: 'no workers', SharedWorker: 'no workers',
+  localStorage: 'no stored data', sessionStorage: 'no stored data', indexedDB: 'no stored data', navigator: 'navigator is off limits', location: 'use next/link or next/navigation to move between pages',
+};
+const FORBIDDEN_MEMBER: Record<string, string> = { cookie: 'no cookies', sendBeacon: 'no network calls', location: FORBIDDEN.location, localStorage: FORBIDDEN.localStorage, sessionStorage: FORBIDDEN.localStorage, navigator: FORBIDDEN.navigator, fetch: FORBIDDEN.fetch, eval: FORBIDDEN.eval };
+const FORBIDDEN_TAG: Record<string, string> = {
+  script: 'no <script> tags', img: 'use <Photo> or <ImageReveal> from @/kit instead of <img>', iframe: 'use <MapEmbed> from @/kit instead of <iframe>',
+  form: 'forms go through <SiteForm> from @/kit', input: 'forms go through <SiteForm> from @/kit', select: 'forms go through <SiteForm> from @/kit', textarea: 'forms go through <SiteForm> from @/kit',
+  object: 'no embedded objects', embed: 'no embedded objects', base: 'no <base>', meta: 'metadata goes in the page\'s export', link: 'use next/link', style: 'style with the kit\'s tokens',
+};
+
+type TS = typeof import('typescript');
+let tsLib: TS | null = null;
+const ts = () => (tsLib ??= createRequire(path.join(KIT_DIR, 'package.json'))('typescript') as TS);
+
+/** Walks the code itself, so a word in a string or in the page's text is never mistaken for it. */
+function codeProblems(code: string, rel: string): string[] {
+  const t = ts();
+  const out: string[] = [];
+  const file = t.createSourceFile(rel, code, t.ScriptTarget.Latest, true, rel.endsWith('.ts') ? t.ScriptKind.TS : t.ScriptKind.TSX);
+  const walk = (n: import('typescript').Node) => {
+    if (t.isCallExpression(n) && n.expression.kind === t.SyntaxKind.ImportKeyword) out.push('dynamic import() is off limits');
+    if (t.isMetaProperty(n)) out.push('import.meta is off limits');
+    if (t.isIdentifier(n) && Object.prototype.hasOwnProperty.call(FORBIDDEN, n.text)) {
+      // `{ location: x }`, `obj.location`, `const location = …` only name something; the value side is still walked
+      if ((n.parent as { name?: unknown }).name !== n) out.push(FORBIDDEN[n.text]);
+    }
+    if (t.isPropertyAccessExpression(n) && Object.prototype.hasOwnProperty.call(FORBIDDEN_MEMBER, n.name.text)) out.push(FORBIDDEN_MEMBER[n.name.text]);
+    if (t.isElementAccessExpression(n) && t.isIdentifier(n.expression) && ['window', 'document', 'self'].includes(n.expression.text)) out.push(`computed access on ${n.expression.text} is off limits`);
+    if ((t.isJsxOpeningElement(n) || t.isJsxSelfClosingElement(n)) && t.isIdentifier(n.tagName) && Object.prototype.hasOwnProperty.call(FORBIDDEN_TAG, n.tagName.text)) out.push(FORBIDDEN_TAG[n.tagName.text]);
+    if ((t.isStringLiteral(n) || t.isNoSubstitutionTemplateLiteral(n)) && /^\s*javascript:/i.test(n.text)) out.push('javascript: links are off limits');
+    t.forEachChild(n, walk);
+  };
+  walk(file);
+  return out;
+}
 
 function needsClient(code: string, imports: string[]) {
   return CLIENT_HOOK.test(code) || HANDLER.test(code) || imports.includes('motion/react');
@@ -132,6 +164,7 @@ export function checkFile(rel: string, source: string, ctx: CheckCtx): CheckResu
   // comments may mention anything
   const live = code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/[^\n]*/g, '$1');
   for (const [re, why] of BANS) if (re.test(live)) reasons.push(why);
+  reasons.push(...codeProblems(code, rel));
   const pal = PALETTE.exec(live);
   if (pal) reasons.push(`"${pal[0]}" is a stock colour: use the site's tokens (bg-canvas, bg-surface, text-ink, text-muted, border-rule, bg-accent, text-accent-ink)`);
   const raw = RAW_COLOUR_CLASS.exec(live);
@@ -191,6 +224,17 @@ function selfTest() {
     ['framer-motion', sec, "import { motion } from 'framer-motion';\nexport const A = () => <motion.div />;\n", 'fixed', 'motion/react'],
     ['deep kit import', sec, "import { Reveal } from '@/kit/Reveal';\nexport const A = () => <Reveal>x</Reveal>;\n", 'fixed', '"@/kit"'],
     ['unsplash url', sec, 'export const a = "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=800";\n', 'fixed', 'unsplash:'],
+    ['words about a process, in the text', sec, 'export const A = () => <p className="text-ink">Our process: we fetch( the beans; location and cookie policy.</p>;\n', 'ok'],
+    ['a string with those words', sec, 'export const a = "process.env fetch(x) <img src> <script>";\n', 'ok'],
+    ['dynamic import', sec, "export const a = () => import('node:fs');\n", 'bad', 'dynamic import'],
+    ['require', sec, "export const a = require('fs');\n", 'bad', 'require'],
+    ['global object', sec, 'export const a = globalThis;\n', 'bad', 'globalThis'],
+    ['websocket', sec, "export const a = () => new WebSocket('ws://x');\n", 'bad', 'network'],
+    ['window.fetch', sec, "export const a = () => window.fetch('/x');\n", 'bad', 'network'],
+    ['computed window', sec, "export const a = () => window['fe' + 'tch'];\n", 'bad', 'computed access'],
+    ['a raw form', sec, 'export const A = () => <form action="https://x.example"><input name="p" /></form>;\n', 'bad', 'SiteForm'],
+    ['javascript link', sec, 'export const A = () => <a href="javascript:alert(1)">x</a>;\n', 'bad', 'javascript:'],
+    ['cookie', sec, 'export const a = () => document.cookie;\n', 'bad', 'cookies'],
     ['comment mentions', sec, '// never fetch( or process.env here\nexport const a = 1;\n', 'ok'],
   ];
   const designed: CheckCtx = { ...ctx, design: [

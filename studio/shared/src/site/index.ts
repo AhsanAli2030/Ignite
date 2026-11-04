@@ -5,3 +5,5 @@ export * from './patch';
 export * from './plan';
 export * from './look';
 export * from './generate';
+export * from './address';
+export * from './reference';

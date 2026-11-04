@@ -5,6 +5,7 @@
  */
 import type { JobEvent, PlanPage, SiteLook, SitePlan } from 'studio-shared';
 import type { Scripted } from '../job-scripts';
+import { photoUrl, type Explored } from './explored';
 
 /** In time order, so a replayed event's number never changes as later ones become due (stable for equal times). */
 const byTime = (xs: Scripted[]) => xs.sort((a, b) => a[0] - b[0]);
@@ -126,5 +127,77 @@ export function changeRun(prompt: string, page: { key: string; title: string; pa
     e(10, { type: 'usage', turns: 5, costUsd: 0.18 }),
     e(10, { type: 'reply', text: `Done: ${prompt.charAt(0).toLowerCase()}${prompt.slice(1).replace(/\.$/, '')} — on ${page.title}. It respects “reduce motion”.`, title: prompt.split(/\s+/).slice(0, 5).join(' ') }),
     e(10, { type: 'done', ok: true, summary: 'Change applied.', gaps: [] }),
+  ]);
+}
+
+const AGENT = {
+  request: { id: 'request', label: 'Your request', model: 'claude-sonnet-5-5' },
+  reader: { id: 'reader', label: 'What the site says', model: 'claude-sonnet-5-5' },
+  eye: { id: 'eye', label: 'How the site looks', model: 'claude-opus-5-5' },
+  labeller: { id: 'labeller', label: 'Describing the images', model: 'claude-haiku-5-5' },
+};
+
+/** Exploring a site: every page visited, the logo and images collected, then the agents write the brief. */
+export function exploreRun(x: Explored, slug: string): Scripted[] {
+  const out: Scripted[] = [[0, { type: 'phase', phase: 'visit', label: 'Visiting the site' }]];
+  const at = (path: string) => new URL(path, x.url).toString();
+  const shotOf = (path: string) => `/api/mock/studio/site-source-shot/${slug}${path === '/' ? '' : path}`;
+  let t = 1;
+  x.pages.forEach((p, i) => {
+    out.push([t, { type: 'site.visit', url: at(p.path), path: p.path, state: 'visiting' }]);
+    t += i === 0 ? 3.5 : 2.2;
+    out.push([t, { type: 'site.visit', url: at(p.path), path: p.path, title: p.title, state: 'read', shot: shotOf(p.path) }]);
+    if (i === 0) {
+      if (x.logoSvg) out.push([t, { type: 'site.found', kind: 'logo', label: 'The logo in its header', thumb: `/api/mock/studio/site-source-shot/${slug}?logo=1` }]);
+      x.colours.forEach((c, n) => out.push([t + 0.4 + n * 0.3, { type: 'site.found', kind: 'colour', label: c.label, value: c.value }]));
+      x.fonts.forEach((f, n) => out.push([t + 1 + n * 0.4, { type: 'site.found', kind: 'font', label: f.label, value: f.value }]));
+    }
+    if (i === 1) x.contact.forEach((c, n) => out.push([t + n * 0.3, { type: 'site.found', kind: 'contact', label: c.label, value: c.value }]));
+    if (i === 3) x.forms.forEach((f) => out.push([t, { type: 'site.found', kind: 'form', label: f.label, value: f.value }]));
+  });
+  if (x.pages.length < 4) x.forms.forEach((f) => out.push([t, { type: 'site.found', kind: 'form', label: f.label, value: f.value }]));
+  for (const p of x.skippedPages) {
+    t += 0.4;
+    out.push([t, { type: 'site.visit', url: at(p.path), path: p.path, title: p.title, state: 'skipped', note: p.note }]);
+  }
+  t += 1;
+  out.push([t, { type: 'phase', phase: 'collect', label: 'Collecting the logo and images' }]);
+  x.images.forEach((img) => { t += 0.75; out.push([t, { type: 'site.found', kind: 'image', label: img.label, thumb: photoUrl(img.id, 360) }]); });
+  t += 1;
+  out.push([t, { type: 'phase', phase: 'read', label: 'Reading what it says' }]);
+  const lane = (o: number, a: { id: string; label: string; model: string }, state: 'working' | 'done', text: string) => out.push([o, { type: 'build.agent', ...a, state, text }]);
+  lane(t, AGENT.request, 'working', 'Reading your request');
+  lane(t + 2, AGENT.request, 'done', x.changes.length ? `${x.changes.length} change${x.changes.length === 1 ? '' : 's'}` : 'Keep it as it is');
+  lane(t + 2, AGENT.reader, 'working', 'Reading every page');
+  lane(t + 2, AGENT.labeller, 'working', `${x.images.length} images`);
+  lane(t + 5, AGENT.labeller, 'done', 'Every image has a description');
+  lane(t + 5, AGENT.eye, 'working', 'Looking at the screenshots');
+  const b = x.brief;
+  out.push([t + 3, { type: 'usage', turns: 3, costUsd: 0.09 }]);
+  out.push([t + 4, { type: 'site.brief', path: 'site', value: b.site }]);
+  out.push([t + 5, { type: 'site.brief', path: 'context', value: b.context }]);
+  out.push([t + 6, { type: 'site.brief', path: 'pages', value: b.pages }]);
+  out.push([t + 7.5, { type: 'site.brief', path: 'content', value: b.content }]);
+  out.push([t + 8.5, { type: 'site.brief', path: 'voice', value: b.voice }]);
+  out.push([t + 9, { type: 'site.brief', path: 'contact', value: b.contact }]);
+  out.push([t + 9, { type: 'usage', turns: 9, costUsd: 0.42 }]);
+  lane(t + 10, AGENT.reader, 'done', `${b.pages.length} page${b.pages.length === 1 ? '' : 's'}, their words and contact details`);
+  out.push([t + 11, { type: 'site.brief', path: 'design', value: b.design }]);
+  out.push([t + 12, { type: 'site.brief', path: 'motion', value: b.motion }]);
+  lane(t + 13, AGENT.eye, 'done', 'Colours, type and a note on each page’s layout');
+  out.push([t + 13.5, { type: 'usage', turns: 14, costUsd: 0.86 }]);
+  out.push([t + 14, { type: 'phase', phase: 'done', label: 'Done' }]);
+  out.push([t + 14, { type: 'done', ok: true, summary: 'The brief is ready for you to review.', gaps: [] }]);
+  return byTime(out);
+}
+
+/** A run that stops at the door: the site can't be reached, blocks visits, or wants a sign-in. */
+export function exploreStopped(url: string, reason: { message: string; note: string }): Scripted[] {
+  return byTime([
+    [0, { type: 'phase', phase: 'visit', label: 'Visiting the site' }],
+    [1, { type: 'site.visit', url, path: '/', state: 'visiting' }],
+    [4, { type: 'site.visit', url, path: '/', title: 'Home', state: 'failed', note: reason.note }],
+    [4, { type: 'error', message: reason.message, phase: 'visit' }],
+    [4, { type: 'done', ok: false, summary: 'Stopped at the first page.', gaps: [] }],
   ]);
 }

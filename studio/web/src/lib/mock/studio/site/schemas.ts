@@ -14,6 +14,12 @@ export const siteViewSchema = z.object({
   look: siteLookSchema.nullable(),
   pages: z.array(z.object({ id: z.string(), path: z.string(), title: z.string() })),
   assets: z.array(siteAssetViewSchema),
+  /** A site started from a URL: the pages Studio read, with their pictures, and the colours and fonts it found. */
+  reference: z.object({
+    pages: z.array(z.object({ path: z.string(), title: z.string(), shot: z.string() })),
+    colours: z.array(z.object({ label: z.string(), value: z.string() })),
+    fonts: z.array(z.object({ label: z.string(), value: z.string() })),
+  }).nullable().optional(),
 });
 
 /** GET /projects/:slug/site/outbox — what visitors sent through the site's forms, newest first. */

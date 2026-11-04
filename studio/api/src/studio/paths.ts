@@ -32,6 +32,7 @@ export const SITE_SPECS = path.join(REPO, 'site-specs');
 export const GEN_SITES = path.join(REPO, 'gen-sites');
 const SITE_BUILDER = path.join(BUILDER_DIR, 'src', 'site');
 export const SITE_INTERVIEWER_ENTRY = path.join(SITE_BUILDER, 'interviewer.ts');
+export const SITE_EXPLORE_ENTRY = path.join(SITE_BUILDER, 'explore-run.ts');
 export const SITE_PLAN_ENTRY = path.join(SITE_BUILDER, 'plan-run.ts');
 export const SITE_BUILD_ENTRY = path.join(SITE_BUILDER, 'build-run.ts');
 export const SITE_CHANGE_ENTRY = path.join(SITE_BUILDER, 'change-run.ts');

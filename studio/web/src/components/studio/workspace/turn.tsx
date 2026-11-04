@@ -16,6 +16,8 @@ import { CHANGE_STEPS, foldChange, type Beat, type ChangeState, type Shot, type 
 import { Dots, ago, duration, money } from '@/components/studio/primitives';
 import type { Job } from '@/lib/mock/studio/schemas';
 import { cn } from '@/lib/utils';
+import { changeActivity } from '../avatar/activity';
+import { AgentAvatar, type AvatarState } from '../avatar/agent-avatar';
 import { useNoun } from './noun';
 import { useJobStream } from './use-job-stream';
 
@@ -164,10 +166,10 @@ const BADGE: Record<Badge['tone'], string> = {
   bad: 'bg-danger-soft text-danger',
 };
 
-function Header({ children, at }: { children?: ReactNode; at?: string | null }) {
+function Header({ children, at, pose }: { children?: ReactNode; at?: string | null; pose?: AvatarState }) {
   return (
     <div className="flex items-center gap-2 text-[0.75rem]">
-      <Mark />
+      {pose ? <AgentAvatar state={pose} size={28} className="-ml-0.5" /> : <Mark />}
       <span className="font-medium text-foreground">Studio</span>
       {children}
       {at && <span className="ml-auto text-faint">{ago(at)}</span>}
@@ -259,7 +261,7 @@ export function StudioTurn({ job, live, latest, undone, busy, slug, onOpen, onUn
     const acting = !!state && (state.beats.length > 0 || state.done);
     return (
       <div className="space-y-2.5">
-        <Header><span className="inline-flex items-center gap-1 text-primary"><Dots className="text-primary" /> {job.status === 'QUEUED' ? 'Starting' : 'Working'}</span></Header>
+        <Header pose={noun === 'site' ? changeActivity(state).state : undefined}><span className="inline-flex items-center gap-1 text-primary"><Dots className="text-primary" /> {job.status === 'QUEUED' ? 'Starting' : 'Working'}</span></Header>
         <div className="space-y-2.5 pl-8">
           <Thinking text={live?.thinking ?? []} active={!acting && job.status === 'RUNNING' && !!live?.thinking.length} />
           {state?.beats.length ? <Timeline beats={state.beats} onOpen={onOpen} /> : !live?.thinking.length && <Checklist state={state} undo={!!job.ref} />}

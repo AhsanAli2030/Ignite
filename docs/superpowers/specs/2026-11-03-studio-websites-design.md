@@ -291,6 +291,7 @@ Studio's own (§8 of the Studio spec): editorial, warm paper, one accent, Newsre
 bios, figures, awards, press, prices, opening hours, addresses, phone numbers and email addresses.
 - **Interviewer:** it leaves those parts of the brief empty unless the person gave them, and says so. So nothing invented
   can count towards coverage.
+- **A site started from a URL:** a fact on that site or in the person's request counts as given (`2026-11-04-studio-website-from-url-design.md`).
 - **Content agent:** when a section needs such a fact to work, it may write a plausible placeholder, and must list that
   copy key in the section's `samples`. The Plan page marks samples and counts them above the views.
 - **Page writers** build them like any other copy; the site itself carries no marks. The Plan page's warning is the place

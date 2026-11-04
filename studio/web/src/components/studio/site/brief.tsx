@@ -22,9 +22,11 @@ import { LintPanel } from '@/components/studio/brief/chrome';
 import { AddButton, EditRow, Field, Table, camel } from '@/components/studio/brief/section';
 import { EmptyNote, Eyebrow, Ghost, Meter, SectionHead, ago } from '@/components/studio/primitives';
 import type { Job } from '@/lib/mock/studio/schemas';
-import { useApproveBrief, useJobs, usePatchSiteBrief, useSite, useSiteBrief, type SiteBriefView } from '@/lib/studio/api';
+import type { SiteView } from '@/lib/mock/studio/site/schemas';
+import { srcUrl, useApproveBrief, useJobs, usePatchSiteBrief, useSite, useSiteBrief, type SiteBriefView } from '@/lib/studio/api';
 import { cn } from '@/lib/utils';
-import { AssetGrid } from './assets';
+import { AssetGrid, AssetImage } from './assets';
+import { ExploreAgain } from './explore';
 
 type Set = (fn: (d: SiteBrief) => void) => void;
 type P = { d: SiteBrief; set: Set };
@@ -40,6 +42,9 @@ export const SITE_SECTIONS: { id: string; title: string; dims: SiteDimensionKey[
   { id: 'look', title: 'Look', dims: ['look'] },
   { id: 'motion', title: 'Motion', dims: ['motion'] },
 ];
+/** A site started from a URL opens with where it came from. */
+const SOURCE_SECTION: (typeof SITE_SECTIONS)[number] = { id: 'source', title: 'Source', dims: [] };
+const SECTIONS_FROM_URL = [SOURCE_SECTION, ...SITE_SECTIONS];
 
 function Sel({ value, options, onChange, label }: { value: string; options: readonly string[]; onChange: (v: string) => void; label: string }) {
   return (
@@ -60,9 +65,9 @@ function Def({ term, children }: { term: string; children: ReactNode }) {
 }
 
 /** One numbered section: a read view, and "Edit" for a small form over a draft of the whole brief. */
-function SiteSection({ n, id, title, brief, editable, onSave, view, edit, empty, aside }: {
+function SiteSection({ n, id, title, brief, editable, onSave, view, edit, empty, aside, fromUrl }: {
   n: number; id: string; title: string; brief: SiteBrief; editable: boolean; onSave: (next: SiteBrief) => Promise<void>;
-  view: ReactNode; edit?: (draft: SiteBrief, set: Set) => ReactNode; empty?: boolean; aside?: ReactNode;
+  view: ReactNode; edit?: (draft: SiteBrief, set: Set) => ReactNode; empty?: boolean; aside?: ReactNode; fromUrl?: boolean;
 }) {
   const [draft, setDraft] = useState<SiteBrief | null>(null);
   const [saving, setSaving] = useState(false);
@@ -91,7 +96,7 @@ function SiteSection({ n, id, title, brief, editable, onSave, view, edit, empty,
             </div>
           </div>
         ) : empty ? (
-          <p className="text-[0.9375rem] text-faint">Not discussed yet.{editable && edit ? ' Edit to add it, or answer the interview.' : ''}</p>
+          <p className="text-[0.9375rem] text-faint">{fromUrl ? `Not found on the site.${editable && edit ? ' Edit to add it.' : ''}` : `Not discussed yet.${editable && edit ? ' Edit to add it, or answer the interview.' : ''}`}</p>
         ) : view}
       </div>
     </section>
@@ -99,6 +104,43 @@ function SiteSection({ n, id, title, brief, editable, onSave, view, edit, empty,
 }
 
 /* ---------------------------------------------------------------- views */
+
+/** Where the site came from, what was asked, how Studio read it, and what it left out. */
+function SourceView({ slug, s, reference, editable }: { slug: string; s: NonNullable<SiteBrief['source']>; reference: SiteView['reference']; editable: boolean }) {
+  const router = useRouter();
+  const [again, setAgain] = useState(false);
+  return (
+    <div className="space-y-6">
+      <dl className="border-y border-border">
+        <Def term="The site"><a href={s.url} target="_blank" rel="noreferrer noopener" className="studio-num text-sm break-all text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">{s.url}</a></Def>
+        <Def term="You asked">{s.request || <span className="text-muted-foreground">No changes. Studio follows the site as it is.</span>}</Def>
+        {s.changes.length > 0 && <Def term="How Studio read it"><ul className="space-y-1">{s.changes.map((c, i) => <li key={i} className="border-l border-border-strong pl-3">{c}</li>)}</ul></Def>}
+        <Def term="The design">{s.design === 'new' ? 'A completely new design. Only the site’s information, logo and pictures come across.' : 'Follows the site, with your changes.'}</Def>
+        <Def term="Permission">You confirmed you own this site or have permission to use its logo, photos and words.</Def>
+      </dl>
+      {!!reference?.pages.length && (
+        <ul aria-label="Pages Studio read" className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
+          {reference.pages.map((p) => (
+            <li key={p.path} className="w-36 shrink-0 overflow-hidden rounded-md border border-border bg-card">
+              {/* eslint-disable-next-line @next/next/no-img-element -- a session-cookie image from the API */}
+              <img src={srcUrl(p.shot)} alt={`The page ${p.title}`} loading="lazy" className="aspect-[16/10] w-full border-b border-border object-cover object-top" />
+              <div className="px-2 py-1.5"><p className="truncate text-[0.8125rem]">{p.title}</p><p className="studio-num truncate text-[0.6875rem] text-faint">{p.path}</p></div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {s.skipped.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-meta text-muted-foreground">Left out</p>
+          <ul className="space-y-1 text-[0.9375rem] text-muted-foreground">{s.skipped.map((x, i) => <li key={i}>{x}</li>)}</ul>
+        </div>
+      )}
+      {editable && (again
+        ? <ExploreAgain slug={slug} url={s.url} request={s.request} onCancel={() => setAgain(false)} onDone={() => router.push(`/p/${slug}`)} />
+        : <button type="button" onClick={() => setAgain(true)} className="text-sm text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">Explore again</button>)}
+    </div>
+  );
+}
 
 function OverviewView({ b }: { b: SiteBrief }) {
   return (
@@ -175,20 +217,23 @@ function ContactView({ b }: { b: SiteBrief }) {
   );
 }
 
-function LookView({ b }: { b: SiteBrief }) {
+function LookView({ b, assets }: { b: SiteBrief; assets: SiteView['assets'] }) {
   const colours = [b.design.palette.canvas, b.design.palette.ink, b.design.palette.accent].filter(Boolean);
+  const logo = assets.find((a) => a.kind === 'logo');
+  const fromUrl = !!b.source && b.source.design !== 'new';
   return (
     <div className="space-y-4">
       <p className="studio-display max-w-[48ch] text-[1.25rem] leading-snug">{b.design.direction || 'Studio designs an original look'}</p>
       <dl className="border-y border-border">
-        <Def term="Whose words">{b.design.fromPerson ? 'Yours — it wins over Studio’s own ideas' : 'Studio’s'}</Def>
+        {logo && <Def term="Logo"><span className="inline-block h-12 max-w-56 overflow-hidden rounded border border-border bg-card-raised px-2 py-1"><AssetImage a={logo} className="h-full w-full !p-0" /></span></Def>}
+        <Def term="Whose words">{fromUrl ? 'From the site, with your changes. It wins over Studio’s own ideas' : b.design.fromPerson ? 'Yours — it wins over Studio’s own ideas' : 'Studio’s'}</Def>
         <Def term="Imagery"><span className="capitalize">{b.design.imagery}</span></Def>
         <Def term="Corners"><span className="capitalize">{b.design.corners}</span></Def>
         <Def term="Dark mode">{b.design.darkMode ? 'Yes, follows the visitor’s setting' : 'No'}</Def>
-        {colours.length > 0 && <Def term="Your colours"><span className="flex gap-2">{colours.map((c) => <span key={c} className="inline-flex items-center gap-1.5"><span className="size-4 rounded-[3px] border border-border" style={{ background: c }} /><span className="studio-num text-sm">{c}</span></span>)}</span></Def>}
-        {(b.design.typeface.heading || b.design.typeface.body) && <Def term="Your typefaces">{[b.design.typeface.heading, b.design.typeface.body].filter(Boolean).join(' · ')}</Def>}
+        {colours.length > 0 && <Def term={fromUrl ? 'The site’s colours' : 'Your colours'}><span className="flex flex-wrap gap-2">{colours.map((c) => <span key={c} className="inline-flex items-center gap-1.5"><span className="size-4 rounded-[3px] border border-border" style={{ background: c }} /><span className="studio-num text-sm">{c}</span></span>)}</span></Def>}
+        {(b.design.typeface.heading || b.design.typeface.body) && <Def term={fromUrl ? 'Closest typefaces' : 'Your typefaces'}>{[b.design.typeface.heading, b.design.typeface.body].filter(Boolean).join(' · ')}</Def>}
       </dl>
-      <p className="text-meta text-faint">The full palette, type and motion are designed in the Plan, from these words and your logo.</p>
+      <p className="text-meta text-faint">{fromUrl ? 'The full palette, type and motion are set in the Plan, following the site and your changes.' : 'The full palette, type and motion are designed in the Plan, from these words and your logo.'}</p>
     </div>
   );
 }
@@ -361,22 +406,22 @@ function Tick({ pct }: { pct: number | null }) {
 
 const sectionPct = (s: (typeof SITE_SECTIONS)[number], by: Record<SiteDimensionKey, number>) => (s.dims.length ? Math.round(s.dims.reduce((n, d) => n + by[d], 0) / s.dims.length) : null);
 
-function Toc({ by }: { by: Record<SiteDimensionKey, number> }) {
-  const [active, setActive] = useState('overview');
+function Toc({ by, sections }: { by: Record<SiteDimensionKey, number>; sections: typeof SITE_SECTIONS }) {
+  const [active, setActive] = useState(sections[0].id);
   useEffect(() => {
-    const els = SITE_SECTIONS.map((s) => document.getElementById(s.id)).filter(Boolean) as HTMLElement[];
+    const els = sections.map((s) => document.getElementById(s.id)).filter(Boolean) as HTMLElement[];
     const io = new IntersectionObserver((entries) => {
       const top = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
       if (top) setActive(top.target.id);
     }, { rootMargin: '-96px 0px -60% 0px' });
     els.forEach((e) => io.observe(e));
     return () => io.disconnect();
-  }, []);
+  }, [sections]);
   return (
     <nav aria-label="Brief sections">
       <Eyebrow className="mb-3">Contents</Eyebrow>
       <ol className="space-y-0.5">
-        {SITE_SECTIONS.map((s, i) => (
+        {sections.map((s, i) => (
           <li key={s.id}>
             <a href={`#${s.id}`} aria-current={active === s.id ? 'location' : undefined} className={cn('grid grid-cols-[1.5rem_1fr_auto] items-center gap-1 rounded-md px-1.5 py-1.5 text-sm transition-colors', active === s.id ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground')}>
               <span className="studio-num text-[0.6875rem] text-faint">{String(i + 1).padStart(2, '0')}</span>
@@ -494,15 +539,17 @@ export function SiteBriefPage({ slug }: { slug: string }) {
   const onApprove = async () => {
     try { await approve.mutateAsync(); router.push(`/p/${slug}/spec`); } catch (e) { toast.error(e instanceof Error ? e.message : 'The brief couldn’t be approved'); }
   };
-  const common = { brief: b, editable: isLatest, onSave: save };
-  const n = (id: string) => SITE_SECTIONS.findIndex((s) => s.id === id) + 1;
+  const common = { brief: b, editable: isLatest, onSave: save, fromUrl: !!b.source };
+  const fromUrl = !!b.source;
+  const sections = fromUrl ? SECTIONS_FROM_URL : SITE_SECTIONS;
+  const n = (id: string) => sections.findIndex((s) => s.id === id) + 1;
   const c = b.content;
 
   return (
     <div className="grid gap-10 pb-24 lg:grid-cols-[13.5rem_minmax(0,1fr)] lg:gap-14 lg:pb-0">
       <aside className="hidden lg:block">
         <div className="sticky top-24 space-y-8">
-          <Toc by={by} />
+          <Toc by={by} sections={sections} />
           <Approve view={view} slug={slug} state={state} onApprove={onApprove} pending={approve.isPending} />
         </div>
       </aside>
@@ -511,19 +558,26 @@ export function SiteBriefPage({ slug }: { slug: string }) {
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <Versions view={view} onPick={setVersion} />
             <p className="text-meta text-muted-foreground lg:hidden"><Sentence s={state} slug={slug} /></p>
-            <p className="hidden text-meta text-muted-foreground lg:block">{!isLatest ? 'Read-only: an earlier version.' : view.approvedAt ? 'Approved. Editing starts a new version; images can be added any time.' : 'The working draft. Edit any section; the interview keeps filling it too.'}</p>
+            <p className="hidden text-meta text-muted-foreground lg:block">{!isLatest ? 'Read-only: an earlier version.' : view.approvedAt ? 'Approved. Editing starts a new version; images can be added any time.' : fromUrl ? 'What Studio found on the site, with your changes. Edit any section.' : 'The working draft. Edit any section; the interview keeps filling it too.'}</p>
           </div>
           {isLatest && <LintPanel items={view.lint} />}
+          {fromUrl && b.openQuestions.length > 0 && (
+            <div className="space-y-2 rounded-lg border border-border bg-card px-4 py-3">
+              <p className="text-sm text-foreground">What Studio couldn’t find</p>
+              <ul className="space-y-1.5">{b.openQuestions.map((q, i) => <li key={i} className="border-l border-border-strong pl-3 text-[0.9375rem] text-muted-foreground">{q}</li>)}</ul>
+            </div>
+          )}
         </div>
+        {b.source && <SiteSection n={n('source')} id="source" title="Source" {...common} view={<SourceView slug={slug} s={b.source} reference={site?.reference ?? null} editable={isLatest && !view.versions.some((v) => v.approvedAt)} />} />}
         <SiteSection n={n('overview')} id="overview" title="Overview" {...common} view={<OverviewView b={b} />} edit={(d, set) => <OverviewEdit d={d} set={set} />} />
         <SiteSection n={n('audience')} id="audience" title="Audience & voice" {...common} empty={!b.site.audience && !b.voice.tone} view={<AudienceView b={b} />} edit={(d, set) => <AudienceEdit d={d} set={set} />} />
         <SiteSection n={n('pages')} id="pages" title="Pages" {...common} empty={!b.pages.length} aside={<span className="studio-num">{b.pages.length}</span>} view={<PagesView b={b} />} edit={(d, set) => <PagesEdit d={d} set={set} />} />
         <SiteSection n={n('content')} id="content" title="Content" {...common} empty={!c.story && !c.offerings.length && !c.people.length && !c.proof.length && !c.faqs.length} view={<ContentView b={b} />} edit={(d, set) => <ContentEdit d={d} set={set} />} />
         <SiteSection n={n('contact')} id="contact" title="Contact & forms" {...common} empty={!b.contact.email && !b.contact.forms.length} aside={b.contact.forms.length ? <span className="studio-num">{b.contact.forms.length} form{b.contact.forms.length === 1 ? '' : 's'}</span> : undefined} view={<ContactView b={b} />} edit={(d, set) => <ContactEdit d={d} set={set} />} />
         <SiteSection n={n('images')} id="images" title="Images" {...common} aside={<span className="studio-num">{site?.assets.length ?? 0}</span>} view={<AssetGrid slug={slug} assets={site?.assets ?? []} editable={isLatest} />} />
-        <SiteSection n={n('look')} id="look" title="Look" {...common} view={<LookView b={b} />} edit={(d, set) => <LookEdit d={d} set={set} />} />
+        <SiteSection n={n('look')} id="look" title="Look" {...common} view={<LookView b={b} assets={site?.assets ?? []} />} edit={(d, set) => <LookEdit d={d} set={set} />} />
         <SiteSection n={n('motion')} id="motion" title="Motion" {...common} view={<MotionView b={b} />} edit={(d, set) => <MotionEdit d={d} set={set} />} />
-        {b.openQuestions.length > 0 && (
+        {!fromUrl && b.openQuestions.length > 0 && (
           <section className="space-y-3 border-t border-border pt-4"><h2 className="studio-display text-[1.375rem]">Open questions</h2><ul className="space-y-2">{b.openQuestions.map((q, i) => <li key={i} className="border-l border-border-strong pl-3 text-[0.9375rem] text-muted-foreground">{q}</li>)}</ul></section>
         )}
       </div>

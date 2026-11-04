@@ -7,9 +7,14 @@ import { briefSchema, type Brief } from './brief';
 
 export type BriefPatch = { path: string; value: unknown };
 
+/** Path segments that would leave the brief for its prototype chain. */
+export const isUnsafeSegment = (k: string) => k === '__proto__' || k === 'prototype' || k === 'constructor';
+
 export function applyPatch(brief: Brief, patch: BriefPatch): Brief {
   const next = structuredClone(brief) as Record<string, unknown>;
   const parts = patch.path.split('.');
+  // a path walks plain objects: never up into their prototype
+  if (parts.some(isUnsafeSegment)) throw new Error(`"${patch.path}" isn't a path in the brief`);
   let node: any = next;
   for (let i = 0; i < parts.length - 1; i++) {
     const k = parts[i];

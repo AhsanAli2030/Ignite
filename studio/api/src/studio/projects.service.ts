@@ -61,6 +61,9 @@ export type ProjectView = {
   thumb: string | null;
   /** True while Studio is writing the interview's opening question. */
   thinking: boolean;
+  /** A website started from a URL, and its latest Explore job. Null on one started with the interview. */
+  source: { url: string } | null;
+  explore: { jobId: string; status: string } | null;
   /** What the AI has spent on the project so far (API-equivalent USD), from the interview on. */
   costUsd: number;
   accent: string; createdAt: string; updatedAt: string;
@@ -138,11 +141,17 @@ export class ProjectsService implements OnModuleInit {
     // Awake means the app answers on its port, not just that a build once passed.
     const awake = !!passed && (this.preview.isRunning(p.slug) || (await this.preview.reachable(passed.webPort)));
     const briefApproved = !!brief?.approvedAt || (await this.prisma.brief.count({ where: { projectId: p.id, approvedAt: { not: null } } })) > 0;
-    const briefReady = briefApproved || (!!brief && (p.kind === 'SITE' ? this.siteBriefReady(brief) : this.appBriefReady(brief)));
+    const explores = jobs.filter((j) => j.kind === 'EXPLORE');
+    const sourceUrl = p.kind === 'SITE' ? (brief?.data as { source?: { url?: string } } | undefined)?.source?.url ?? null : null;
+    // a site that has been explored opens its Brief even with gaps: that page is where they get filled in
+    const explored = !!sourceUrl && explores.some((j) => j.status === 'PASSED') && !explores.some(active);
+    const briefReady = briefApproved || (sourceUrl ? explored : !!brief && (p.kind === 'SITE' ? this.siteBriefReady(brief) : this.appBriefReady(brief)));
     // the newest job says where the project is: a spec run (and its review) or a build (and its preview)
     const status = p.archived ? 'ARCHIVED'
+      : explores.some(active) ? 'EXPLORING'
       : builds.some(active) ? 'BUILDING'
       : specs.some(active) ? 'SPECCING'
+      : sourceUrl && newest?.kind === 'EXPLORE' && newest.status !== 'PASSED' ? 'EXPLORE_FAILED'
       : newest?.kind === 'SPEC' && newest.briefVersion === brief?.version ? (newest.status === 'PASSED' ? 'SPEC_READY' : 'SPEC_FAILED')
       : last?.status === 'PASSED' && last.briefVersion === brief?.version ? (awake ? 'LIVE' : 'STOPPED')
       : last?.status === 'FAILED' && last.briefVersion === brief?.version ? 'FAILED'
@@ -161,6 +170,8 @@ export class ProjectsService implements OnModuleInit {
       preview: passed ? { webUrl: `http://localhost:${passed.webPort}`, awake, logins: p.kind === 'SITE' ? [] : this.logins(p.slug) } : null,
       thumb: thumb ? `/studio/projects/${p.slug}/thumb?v=${thumb.version}` : null,
       thinking: this.thinking.has(p.slug),
+      source: sourceUrl ? { url: sourceUrl } : null,
+      explore: sourceUrl && explores[0] ? { jobId: explores[0].id, status: explores[0].status } : null,
       costUsd: cache?.costUsd ?? (await this.usage.totals([p.id])).get(p.id) ?? 0,
       accent: accentFor(p.slug), createdAt: p.createdAt.toISOString(), updatedAt: p.updatedAt.toISOString(),
     };
@@ -271,6 +282,39 @@ export class ProjectsService implements OnModuleInit {
     });
     if (named?.spend.length) await this.usage.record({ projectId: project.id, stage: 'INTERVIEW', label: 'Naming the project' }, named.spend).catch(() => undefined);
     return project;
+  }
+
+  /**
+   * A website from a URL: named from its hostname (the explore save sets the real name), its brief empty until the
+   * Explore job fills it. The permission is the person's own tick, checked by the caller.
+   */
+  async createFromUrl(user: AuthUser, url: URL, request: string, depth: unknown): Promise<ProjectRow> {
+    const words = url.hostname.toLowerCase().replace(/^www\./, '').split('.')[0].split(/[-_]/).filter(Boolean);
+    const name = words.map((w) => w[0].toUpperCase() + w.slice(1)).join(' ') || 'Untitled site';
+    const line = request || url.toString();
+    // two projects started from one host at once can both find the same name free: the second just takes the next
+    for (let attempt = 0; ; attempt++) {
+      const slug = await this.freeSlug(name);
+      const brief = emptySiteBrief();
+      brief.site.name = name;
+      brief.site.slug = slug;
+      brief.source = { url: url.toString(), request, permission: { by: user.id, at: new Date().toISOString() }, design: 'follow', changes: [], exploredAt: '', skipped: [] };
+      if (DEPTHS.includes(depth as (typeof DEPTHS)[number])) {
+        brief.context.depth = depth as (typeof DEPTHS)[number];
+        brief.context.depthLocked = true;
+      }
+      try {
+        return await this.prisma.project.create({
+          data: {
+            slug, name, oneLiner: line, ownerId: user.id, kind: 'SITE',
+            briefs: { create: { version: 1, data: brief as unknown as Prisma.InputJsonValue, coverage: siteCoverage(brief).total } },
+            messages: { create: { role: 'PERSON', text: line } },
+          },
+        });
+      } catch (e) {
+        if (attempt >= 3 || (e as { code?: string }).code !== 'P2002') throw e;
+      }
+    }
   }
 
   /** A website's project: its brief is a site Brief, written by the site interview. */

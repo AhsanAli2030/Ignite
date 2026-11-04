@@ -8,7 +8,7 @@ import { briefSchema } from 'studio-shared';
 
 /** LIVE: the last build passed and the app answers on its port; STOPPED: it passed but isn't running. */
 /** SPECCING: the Spec stage is writing the data model and workflows; SPEC_READY: they passed and await approval. */
-export const projectStatus = z.enum(['DRAFTING', 'READY', 'SPECCING', 'SPEC_READY', 'SPEC_FAILED', 'BUILDING', 'LIVE', 'STOPPED', 'FAILED', 'ARCHIVED']);
+export const projectStatus = z.enum(['EXPLORING', 'EXPLORE_FAILED', 'DRAFTING', 'READY', 'SPECCING', 'SPEC_READY', 'SPEC_FAILED', 'BUILDING', 'LIVE', 'STOPPED', 'FAILED', 'ARCHIVED']);
 export const jobStatus = z.enum(['QUEUED', 'RUNNING', 'PASSED', 'FAILED', 'CANCELLED']);
 
 export const projectSchema = z.object({
@@ -38,6 +38,10 @@ export const projectSchema = z.object({
   changing: z.boolean().optional(),
   /** The latest Spec job. */
   spec: z.object({ jobId: z.string(), number: z.number(), status: jobStatus, approvedAt: z.string().nullable(), editing: z.boolean() }).nullable().optional(),
+  /** A website started from a URL: the address it came from. Null for one started with the interview. */
+  source: z.object({ url: z.string() }).nullable().optional(),
+  /** The latest Explore job of a website started from a URL. */
+  explore: z.object({ jobId: z.string(), status: jobStatus }).nullable().optional(),
   /** Tab gates (the API's own rules). */
   briefReady: z.boolean().default(true),
   briefApproved: z.boolean().default(false),
@@ -71,8 +75,8 @@ export const jobSchema = z.object({
   briefVersion: z.number(),
   status: jobStatus,
   phase: z.string(),
-  /** SPEC: the data model and workflows (the Spec page); BUILD: the app (the Build page). */
-  kind: z.enum(['SPEC', 'BUILD', 'CHANGE']).default('BUILD'),
+  /** SPEC: the data model and workflows (the Spec page); BUILD: the app (the Build page); EXPLORE: reading a site from its URL. */
+  kind: z.enum(['SPEC', 'BUILD', 'CHANGE', 'EXPLORE']).default('BUILD'),
   /** A Spec job that changed the spec, or a CHANGE: what the person asked for. */
   prompt: z.string().nullable().optional(),
   approvedAt: z.string().nullable().optional(),

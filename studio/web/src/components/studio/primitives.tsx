@@ -26,6 +26,8 @@ const TONE: Record<Tone, string> = {
 };
 
 const STATUS: Record<string, { label: string; tone: Tone; live?: boolean }> = {
+  EXPLORING: { label: 'Exploring the site', tone: 'accent', live: true },
+  EXPLORE_FAILED: { label: 'Exploring stopped', tone: 'bad' },
   DRAFTING: { label: 'Drafting', tone: 'muted' },
   READY: { label: 'Approved', tone: 'info' },
   SPECCING: { label: 'Writing the spec', tone: 'accent', live: true },

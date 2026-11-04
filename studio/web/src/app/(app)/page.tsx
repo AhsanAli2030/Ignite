@@ -6,6 +6,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { AppWindow, ArrowRight, CornerDownLeft, Globe, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppThumb } from '@/components/studio/app-thumb';
+import { FromUrl } from '@/components/studio/site/from-url';
 import { siteStatusLabel } from '@/components/studio/site/build';
 import { Display, Dots, EmptyNote, Eyebrow, Ghost, Kbd, Meter, StatusMark, ago, money } from '@/components/studio/primitives';
 import { srcUrl, useCreateProject, useProjects } from '@/lib/studio/api';
@@ -18,6 +19,13 @@ type Kind = 'APP' | 'SITE';
 const KINDS: { key: Kind; label: string; icon: typeof Globe; blurb: string }[] = [
   { key: 'APP', label: 'An app', icon: AppWindow, blurb: 'Sign-ins, records and workflows, with demo data.' },
   { key: 'SITE', label: 'A website', icon: Globe, blurb: 'Designed, animated pages that present you, with forms that send email.' },
+];
+
+/** How a website starts: with questions, or from a site that exists. */
+type Start = 'interview' | 'url';
+const STARTS: { key: Start; label: string; blurb: string }[] = [
+  { key: 'interview', label: 'Tell Studio about it', blurb: 'Answer a few questions. Add your logo and photos as you go.' },
+  { key: 'url', label: 'Start from a website', blurb: 'Give its address and say what to change. Studio reads it and writes the brief.' },
 ];
 
 const STARTERS: Record<Kind, string[]> = {
@@ -61,6 +69,45 @@ const STEPS: Record<Kind, [string, string][]> = {
   ],
 };
 
+const URL_STEPS: [string, string][] = [
+  ['Explore', 'Studio visits the site and gathers its logo, images, words, colours and pages.'],
+  ['Brief', 'What it found, with your changes applied. Read it, edit it and approve it.'],
+  ['Plan', 'Every page, its words and the look, for you to approve before anything is built.'],
+  ['Build', 'Studio writes the site and checks every page and form on desktop and phone.'],
+  ['Preview', 'The running site. Ask for changes; messages sent through its forms land in an Inbox.'],
+];
+
+/** A website from questions, or from a site that exists. */
+function StartChoice({ start, onChange, disabled }: { start: Start; onChange: (s: Start) => void; disabled: boolean }) {
+  return (
+    <div role="radiogroup" aria-label="How to start the website" className="grid gap-2.5 sm:grid-cols-2">
+      {STARTS.map((s) => {
+        const on = start === s.key;
+        return (
+          <button
+            key={s.key}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            disabled={disabled}
+            onClick={() => onChange(s.key)}
+            onKeyDown={(e) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); onChange(s.key === 'url' ? 'interview' : 'url'); } }}
+            className={cn('rounded-lg border px-3.5 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none', on ? 'border-foreground/70 bg-card-raised' : 'border-border bg-card hover:border-border-strong', disabled && !on && 'opacity-40')}
+          >
+            <span className="flex items-center gap-2 text-[0.9375rem] text-foreground">
+              <span className={cn('grid size-3.5 place-items-center rounded-full border', on ? 'border-primary' : 'border-border-strong')} aria-hidden>
+                {on && <span className="size-1.5 rounded-full bg-primary" />}
+              </span>
+              {s.label}
+            </span>
+            <span className="mt-1.5 block text-meta leading-snug text-muted-foreground">{s.blurb}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 /** App or website: a quiet two-way choice above the composer. */
 function KindChoice({ kind, onChange, disabled }: { kind: Kind; onChange: (k: Kind) => void; disabled: boolean }) {
   return (
@@ -99,7 +146,7 @@ function KindChoice({ kind, onChange, disabled }: { kind: Kind; onChange: (k: Ki
 
 const FILTERS = [
   { key: 'all', label: 'All', test: (p: Project) => p.status !== 'ARCHIVED' },
-  { key: 'progress', label: 'In progress', test: (p: Project) => ['DRAFTING', 'READY', 'SPECCING', 'SPEC_READY', 'SPEC_FAILED', 'BUILDING', 'FAILED'].includes(p.status) },
+  { key: 'progress', label: 'In progress', test: (p: Project) => ['EXPLORING', 'EXPLORE_FAILED', 'DRAFTING', 'READY', 'SPECCING', 'SPEC_READY', 'SPEC_FAILED', 'BUILDING', 'FAILED'].includes(p.status) },
   { key: 'live', label: 'Live', test: (p: Project) => p.status === 'LIVE' },
   { key: 'stopped', label: 'Stopped', test: (p: Project) => p.status === 'STOPPED' },
   { key: 'archived', label: 'Archived', test: (p: Project) => p.status === 'ARCHIVED' },
@@ -108,7 +155,7 @@ const FILTERS = [
 /** The textarea grows with its text up to this height, then scrolls (never before: its scrollbar would sit under Begin). */
 const COMPOSER_MAX = 192;
 
-function Composer({ kind, setKind }: { kind: Kind; setKind: (k: Kind) => void }) {
+function Composer({ kind, setKind, start: how, setStart }: { kind: Kind; setKind: (k: Kind) => void; start: Start; setStart: (s: Start) => void }) {
   const params = useSearchParams();
   const router = useRouter();
   const create = useCreateProject();
@@ -141,6 +188,8 @@ function Composer({ kind, setKind }: { kind: Kind; setKind: (k: Kind) => void })
   return (
     <div className="w-full" aria-busy={starting}>
       <div className="mb-6"><KindChoice kind={kind} onChange={(k) => { setKind(k); ref.current?.focus(); }} disabled={starting} /></div>
+      {kind === 'SITE' && <div className="mb-6"><StartChoice start={how} onChange={setStart} disabled={starting} /></div>}
+      {kind === 'SITE' && how === 'url' ? <FromUrl /> : <>
       <label htmlFor="new-line" className="sr-only">{kind === 'SITE' ? 'Describe the website you want' : 'Describe the software you want to build'}</label>
       <div className={cn('group relative border-b pb-2 transition-colors focus-within:border-foreground', starting ? 'border-border' : 'border-border-strong')}>
         <textarea
@@ -214,6 +263,7 @@ function Composer({ kind, setKind }: { kind: Kind; setKind: (k: Kind) => void })
           ))}
         </div>
       )}
+      </>}
     </div>
   );
 }
@@ -309,6 +359,8 @@ function ProjectIndex() {
 export default function ProjectsPage() {
   const { user } = useAuthStore();
   const [kind, setKind] = useState<Kind>('APP');
+  const [start, setStart] = useState<Start>('interview');
+  const fromUrl = kind === 'SITE' && start === 'url';
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   return (
@@ -317,18 +369,18 @@ export default function ProjectsPage() {
         <div className="max-w-3xl space-y-8">
           <Eyebrow>{greeting}{user?.firstName ? `, ${user.firstName}` : ''}</Eyebrow>
           <Display size="lg">What are we building?</Display>
-          <Suspense><Composer kind={kind} setKind={setKind} /></Suspense>
+          <Suspense><Composer kind={kind} setKind={setKind} start={start} setStart={setStart} /></Suspense>
         </div>
         <aside className="hidden self-end border-l border-border pl-8 text-[0.9375rem] leading-relaxed text-muted-foreground lg:block">
           <ol className="space-y-4">
-            {STEPS[kind].map(([t, d], i) => (
+            {(fromUrl ? URL_STEPS : STEPS[kind]).map(([t, d], i) => (
               <li key={t} className="grid grid-cols-[1.5rem_1fr] gap-2">
                 <span className="studio-num pt-0.5 text-meta text-faint">{i + 1}</span>
                 <span><span className="text-foreground">{t}.</span> {d}</span>
               </li>
             ))}
           </ol>
-          <p className="mt-6 flex items-center gap-1.5 text-meta text-faint"><CornerDownLeft className="size-3" /> {kind === 'SITE' ? 'About 4, 8 or 15 questions depending on the depth you pick, then about 10 minutes to plan and build.' : 'About 5, 10 or 20 questions depending on the depth you pick, then about 20 minutes to build.'}</p>
+          <p className="mt-6 flex items-center gap-1.5 text-meta text-faint"><CornerDownLeft className="size-3" /> {fromUrl ? 'A few minutes to explore, then about 10 minutes to plan and build.' : kind === 'SITE' ? 'About 4, 8 or 15 questions depending on the depth you pick, then about 10 minutes to plan and build.' : 'About 5, 10 or 20 questions depending on the depth you pick, then about 20 minutes to build.'}</p>
         </aside>
       </div>
       <ProjectIndex />

@@ -57,7 +57,16 @@ export const SITE_BUILD_PHASES = [
   { key: 'done', label: 'Ready' },
 ] as const;
 
-export type PhaseKey = (typeof PHASES)[number]['key'] | (typeof SPEC_PHASES)[number]['key'] | (typeof SITE_BUILD_PHASES)[number]['key'];
+/** A website started from a URL: Studio visits the site, collects its pictures, then reads it into a brief. */
+export const SITE_EXPLORE_PHASES = [
+  { key: 'queued', label: 'Queued' },
+  { key: 'visit', label: 'Visiting the site' },
+  { key: 'collect', label: 'Collecting the logo and images' },
+  { key: 'read', label: 'Reading what it says' },
+  { key: 'done', label: 'Done' },
+] as const;
+
+export type PhaseKey = (typeof PHASES)[number]['key'] | (typeof SPEC_PHASES)[number]['key'] | (typeof SITE_BUILD_PHASES)[number]['key'] | (typeof SITE_EXPLORE_PHASES)[number]['key'];
 
 /** A website page as it is built: planned, being written, checked, being fixed, failed, or visited (with pictures). */
 export type SitePageState = 'planned' | 'writing' | 'checked' | 'fixing' | 'failed' | 'visited';
@@ -65,7 +74,11 @@ export type SitePageState = 'planned' | 'writing' | 'checked' | 'fixing' | 'fail
 export type SiteSectionState = 'queued' | 'writing' | 'checking' | 'fixing' | 'ready' | 'failed';
 /** types: the code type-checks; bundle: the production build; pages: every page opens cleanly; forms: every form sends. */
 export type SiteGateKey = 'types' | 'bundle' | 'pages' | 'forms';
-export type JobKind = 'SPEC' | 'BUILD' | 'CHANGE';
+export type JobKind = 'SPEC' | 'BUILD' | 'CHANGE' | 'EXPLORE';
+/** A page of a site being explored. */
+export type SiteVisitState = 'visiting' | 'read' | 'skipped' | 'failed';
+/** What exploring found, as it lands in the page's tray. */
+export type SiteFoundKind = 'logo' | 'image' | 'colour' | 'font' | 'form' | 'contact';
 
 /** What a Spec job does at once, each shown as a lane on the Spec page. */
 export type LaneKey = 'schema' | 'workflows' | 'screens' | 'look' | 'seed' | 'check';
@@ -166,7 +179,14 @@ export type JobEvent =
   /** `page`: the page's path, or 'chrome' for the header and footer. */
   | { type: 'site.section'; page: string; id: string; title?: string; state: SiteSectionState; error?: string }
   /** The real site answers while it is being built: the Build page shows it filling in. */
-  | { type: 'site.live'; url: string };
+  | { type: 'site.live'; url: string }
+  /* ---- Exploring a site (an EXPLORE job) ---- */
+  /** A page of the source site. `shot`: API path of its picture once read; `note`: why it was skipped or failed. */
+  | { type: 'site.visit'; url: string; path: string; title?: string; state: SiteVisitState; shot?: string; note?: string }
+  /** Something found on the site. `thumb`: API path of a small picture; `value`: a colour's hex, an address… */
+  | { type: 'site.found'; kind: SiteFoundKind; label: string; thumb?: string; value?: string }
+  /** A top-level part of the brief as the agents fill it in. Only for the page: the stored brief changes at the end. */
+  | { type: 'site.brief'; path: string; value: unknown };
 
 /** What a change step did: the chat picks its icon from this. */
 export type StepVerb = 'read' | 'edit' | 'add' | 'remove' | 'look' | 'menu' | 'text' | 'data' | 'check' | 'update' | 'answer';

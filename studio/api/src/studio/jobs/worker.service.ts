@@ -101,6 +101,13 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     // A build can't survive the API that drove it: close any left RUNNING.
     const stale = await this.prisma.buildJob.findMany({ where: { status: 'RUNNING' } });
     for (const j of stale) {
+      if (j.kind === 'EXPLORE') {
+        const said = 'Studio restarted while reading this site, and nothing was saved. Try again.';
+        await this.jobs.finish(j.id, 'FAILED', said);
+        await this.jobs.emit(j.id, { type: 'error', message: said, phase: (j.phase as PhaseKey) ?? 'queued' });
+        await this.jobs.emit(j.id, { type: 'done', ok: false, summary: said, gaps: [] });
+        continue;
+      }
       await this.jobs.emit(j.id, { type: 'error', message: 'The API restarted during this build', phase: (j.phase as PhaseKey) ?? 'queued' });
       // what it had accepted is kept: it can continue from there (resumeInfo reads it once the job is FAILED)
       const r = j.kind === 'BUILD' ? resumeInfo({ ...j, status: 'FAILED' }, (await this.prisma.project.findUnique({ where: { id: j.projectId } }))?.slug ?? '', true) : null;
@@ -141,7 +148,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
         const brief = await this.prisma.brief.findUnique({ where: { projectId_version: { projectId: next.projectId, version: next.briefVersion } } });
         const limits = await this.settings.limits();
         const frozen = next.kind !== 'SPEC' && !!(await this.prisma.buildJob.findFirst({ where: { projectId: next.projectId, kind: 'SPEC', approvedAt: { not: null } } }));
-        const run = new Run(next.id, next.projectId, next.project.slug, briefSchema.parse(brief?.data ?? {}), next.webPort, next.apiPort, limits, next.kind, next.prompt, frozen, next.ref, next.pagePath);
+        const run = new Run(next.id, next.projectId, next.project.slug, briefSchema.parse(brief?.data ?? {}), next.webPort, next.apiPort, limits, next.kind as Exclude<typeof next.kind, 'EXPLORE'>, next.prompt, frozen, next.ref, next.pagePath);
         this.runs.set(next.id, run);
         void this.execute(run).finally(() => this.runs.delete(next.id));
       }

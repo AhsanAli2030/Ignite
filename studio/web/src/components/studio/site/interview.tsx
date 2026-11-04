@@ -11,7 +11,8 @@ import { ArrowRight, ArrowUp, PanelRightOpen } from 'lucide-react';
 import { toast } from 'sonner';
 import { SITE_REVIEW_AT, SITE_DIMENSIONS, SITE_STAGES, applySitePatch, isBlocked, siteCoverage, siteLint, siteStageOf, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
-import { Dots, EmptyNote, Ghost, Kbd } from '@/components/studio/primitives';
+import { AgentAvatar } from '@/components/studio/avatar/agent-avatar';
+import { EmptyNote, Ghost, Kbd } from '@/components/studio/primitives';
 import { useDictation } from '@/components/studio/voice/use-dictation';
 import { Listening, VoiceButton, withSpoken } from '@/components/studio/voice/voice';
 import type { Message } from '@/lib/mock/studio/schemas';
@@ -166,7 +167,7 @@ export function SiteInterview({ slug }: { slug: string }) {
                 <div className="grid grid-cols-[4.25rem_1fr] gap-x-4 sm:grid-cols-[5.5rem_1fr]">
                   <div className="studio-eyebrow pt-1.5 text-primary">Studio</div>
                   <div className="space-y-4">
-                    <p className="flex items-center gap-2.5 text-meta text-muted-foreground" role="status"><Dots className="text-primary" /> Reading your idea and preparing the first question…</p>
+                    <p className="flex items-center gap-3 text-meta text-muted-foreground" role="status"><AgentAvatar state="thinking" size={40} /> Reading your idea and preparing the first question…</p>
                     <div className="space-y-2.5" aria-hidden><Ghost className="h-6 w-full max-w-lg" /><Ghost className="h-6 w-2/3 max-w-sm" /></div>
                   </div>
                 </div>
@@ -180,7 +181,7 @@ export function SiteInterview({ slug }: { slug: string }) {
                     <div className="studio-eyebrow pt-1.5 text-primary">Studio</div>
                     <div className="space-y-3">
                       <p className="studio-num text-meta text-muted-foreground">
-                        {pending.patched.length ? <>Brief updated: <span className="text-foreground">{pending.patched.map(dimLabel).join(', ')}</span></> : <span className="motion-safe:animate-pulse">Reading your answer…</span>}
+                        {pending.patched.length ? <>Brief updated: <span className="text-foreground">{pending.patched.map(dimLabel).join(', ')}</span></> : <span className="flex items-center gap-3"><AgentAvatar state="reading" size={40} /> Reading your answer…</span>}
                       </p>
                       {pending.question && <p className="studio-display text-[1.5rem] leading-[1.3] text-pretty sm:text-[1.75rem]">{pending.question}{!pending.done && <span className="ml-0.5 inline-block h-[1.1em] w-px translate-y-[0.15em] bg-foreground motion-safe:animate-pulse" />}</p>}
                     </div>

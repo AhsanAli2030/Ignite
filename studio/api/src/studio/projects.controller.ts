@@ -11,6 +11,7 @@ import { PreviewService } from './preview.service';
 import { FIRST_QUESTION, ProjectsService } from './projects.service';
 import { SITE_FIRST_QUESTION, SiteInterviewService } from './site/site-interview.service';
 import { SiteService } from './site/site.service';
+import { checkSiteUrl } from './site/source-url';
 import { SpecService } from './spec.service';
 import { openSse } from './sse';
 import { UsageService } from './usage.service';
@@ -49,6 +50,15 @@ export class ProjectsController {
    */
   @Post()
   async create(@CurrentUser() user: AuthUser, @Body() body: Record<string, unknown>) {
+    if (body?.kind === 'SITE' && body?.source && typeof body.source === 'object') {
+      const source = body.source as { url?: unknown; request?: unknown; permission?: unknown };
+      const url = await checkSiteUrl(source.url);
+      if (source.permission !== true) throw new HttpException('Confirm that you own this site or have permission to use its content', HttpStatus.BAD_REQUEST);
+      const request = typeof source.request === 'string' ? source.request.trim().slice(0, 4000) : '';
+      const site = await this.projects.createFromUrl(user, url, request, body.depth);
+      await this.jobs.startExplore(site, { url: url.toString(), request });
+      return this.projects.get(user, site.slug);
+    }
     const p = await this.projects.create(user, typeof body?.line === 'string' ? body.line : '', body?.depth, body?.kind === 'SITE' ? 'SITE' : 'APP');
     this.projects.thinking.add(p.slug);
     void this.openInterview(p);
@@ -134,6 +144,24 @@ export class ProjectsController {
   @Get(':slug/site')
   async siteView(@CurrentUser() user: AuthUser, @Param('slug') slug: string) {
     return this.sites.view(await this.site(user, slug));
+  }
+
+  /** Explores the site again, with a new address or prompt. */
+  @Post(':slug/explore')
+  async explore(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Body() body: Record<string, unknown>) {
+    return this.jobs.exploreAgain(user, await this.site(user, slug), body ?? {});
+  }
+
+  /** Drops the URL and opens the interview: for a site Studio couldn't read. */
+  @Post(':slug/interview')
+  @HttpCode(200)
+  async useInterview(@CurrentUser() user: AuthUser, @Param('slug') slug: string) {
+    const p = await this.site(user, slug);
+    await this.jobs.assertNotRunning(p.id);
+    await this.sites.dropSource(p);
+    this.projects.thinking.add(p.slug);
+    void this.openInterview(p);
+    return this.projects.get(user, slug);
   }
 
   /** Uploads a logo or photo. The hard limit here only cuts off a runaway body: the service refuses over 8 MB in words. */

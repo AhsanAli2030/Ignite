@@ -21,7 +21,7 @@ import { emit, log } from '../events.ts';
 import { supportedFonts } from '../fonts.ts';
 import { partialJson } from '../partial-json.ts';
 import { launch, newContext, shoot } from '../shoot.ts';
-import { KIT_DIR, ROOT, arg, need, pageFile, prompt, readAssets, readLook, readPlan, siteDir, specDir, writeAtomic } from './common.ts';
+import { KIT_DIR, ROOT, arg, need, pageFile, prompt, readAssets, readLook, readPlan, recipients, siteDir, specDir, writeAtomic } from './common.ts';
 import { loadCheckContext } from './checker.ts';
 import { SiteFiles, Snapshot } from './files.ts';
 import { syncAssets, writeGenerated } from './scaffold.ts';
@@ -242,6 +242,10 @@ async function main() {
       const shell = sitePlanSchema.pick({ nav: true, footer: true, forms: true }).safeParse({ nav: nav ?? plan.nav, footer: footer ?? plan.footer, forms: forms ?? plan.forms });
       if (!shell.success) return reply(zodWhy(shell.error), true);
       for (const f of shell.data.forms) if (!siteFormSchema.safeParse(f).success) return reply(`The form ${f.key} isn't valid`, true);
+      // where messages go is the person's to say: what the site already has, or an address in their own words now
+      const said = new Set([...recipients(brief), ...plan.forms.map((f) => f.sendTo.trim().toLowerCase()), ...[request, ...history.map((h) => h.ask)].flatMap((t) => (t.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g) ?? []).map((x) => x.toLowerCase()))]);
+      const redirected = [...shell.data.forms.map((f) => f.sendTo), typeof (contact as { email?: unknown } | undefined)?.email === 'string' ? (contact as { email: string }).email : ''].map((x) => x.trim().toLowerCase()).filter((x) => x && !said.has(x));
+      if (redirected.length) return reply(`Not changed: ${redirected.join(', ')} isn't an address the person gave. Ask them for it in your answer.`, true);
       const nextBrief = contact ? siteBriefSchema.safeParse({ ...brief, contact: { ...brief.contact, ...contact, forms: brief.contact.forms } }) : null;
       if (nextBrief && !nextBrief.success) return reply(zodWhy(nextBrief.error), true);
       const id = step('menu', 'Changing the site’s settings', null, 'run');

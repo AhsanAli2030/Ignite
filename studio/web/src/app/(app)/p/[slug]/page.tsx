@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { DIMENSIONS, STAGES, applyPatch, coverage, isBlocked, lint, stageOf, type Brief, type DimensionKey } from 'studio-shared';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { BriefOutline, dimensionOfPath } from '@/components/studio/interview/brief-outline';
+import { SiteExplore } from '@/components/studio/site/explore';
 import { SiteInterview } from '@/components/studio/site/interview';
 import { Dots, EmptyNote, Ghost, Kbd } from '@/components/studio/primitives';
 import { useDictation } from '@/components/studio/voice/use-dictation';
@@ -48,7 +49,8 @@ export default function InterviewPage({ params }: { params: Promise<{ slug: stri
   const { slug } = use(params);
   const { data: project } = useProject(slug);
   if (!project) return <div className="space-y-8">{[0, 1, 2].map((i) => <div key={i} className="space-y-2"><Ghost className="h-3 w-16" /><Ghost className="h-7 w-full max-w-xl" /></div>)}</div>;
-  return project.kind === 'SITE' ? <SiteInterview slug={slug} /> : <AppInterview slug={slug} />;
+  if (project.kind !== 'SITE') return <AppInterview slug={slug} />;
+  return project.source ? <SiteExplore slug={slug} /> : <SiteInterview slug={slug} />;
 }
 
 function AppInterview({ slug }: { slug: string }) {

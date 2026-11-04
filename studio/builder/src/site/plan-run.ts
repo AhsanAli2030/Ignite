@@ -22,7 +22,7 @@ import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import {
   MEDIA_REF, MOTION_EFFECTS, SECTION_TONES, SITE_PATH, contrastIssues, planPageSchema, planProblems, siteFormSchema, siteLookSchema, sitePlanSchema,
-  type PlanPage, type SiteAsset, type SiteBrief, type SiteLook, type SitePlan,
+  type PlanPage, type SiteAsset, type SiteBrief, type SiteLook, type SitePlan, type SiteReference,
 } from 'studio-shared';
 import { abort, costStopped, def, reply, run, setMaxCost, zodWhy, type Agent, type AnyTool } from '../agent.ts';
 import { authProblem } from '../auth.ts';
@@ -30,12 +30,12 @@ import { hexLab } from '../design-seed.ts';
 import { emit, log } from '../events.ts';
 import { supportedFonts } from '../fonts.ts';
 import { partialJson } from '../partial-json.ts';
-import { KIT_DIR, ROOT, arg, briefText, need, prompt, readAssets, readBrief, readLook, readPlan, specDir, writeAtomic, writeLook, writePlan } from './common.ts';
+import { KIT_DIR, ROOT, arg, briefText, dataBlock, need, prompt, readAssets, readBrief, readIngested, readLook, readPlan, readReference, recipients, specDir, writeAtomic, writeLook, writePlan } from './common.ts';
 import { checkFile, loadCheckContext, type CheckCtx } from './checker.ts';
 import { LiveTypes } from './live-types.ts';
 import { FAMILIES, type Family } from './families.ts';
 import { inventFamily } from './invent.ts';
-import { chooseFamily, designRules, directionText, drawDirection, familyForContent, familyOf, history, hueName, isCream, readFullDirection, recentLooks, writeDirection, type Direction } from './seed.ts';
+import { chooseFamily, designRules, directionFromSite, directionText, drawDirection, familyForContent, familyOf, history, hueName, isCream, readFullDirection, recentLooks, writeDirection, type Direction } from './seed.ts';
 
 const CONTENT_MODEL = 'claude-sonnet-5-5';
 const LOOK_MODEL = 'claude-opus-5-5';
@@ -59,7 +59,8 @@ function photoExists(id: string): Promise<boolean> {
   return hit;
 }
 
-function pageWordProblems(p: PlanPage, family: Family | null): string[] {
+/** `real`: a page of a site rebuilt from an existing one, whose words are the site's own: only what the kit can't hold is refused. */
+function pageWordProblems(p: PlanPage, family: Family | null, real = false): string[] {
   const out: string[] = [];
   if (!SITE_PATH.test(p.path)) out.push(`path "${p.path}" must be "/" or "/kebab-case"`);
   if (!p.sections.length) out.push('a page needs sections');
@@ -68,12 +69,15 @@ function pageWordProblems(p: PlanPage, family: Family | null): string[] {
   for (const s of p.sections) {
     if (ids.has(s.id)) out.push(`two sections are called "${s.id}"`);
     ids.add(s.id);
-    if (s.kind === prev && s.kind !== 'custom') out.push(`two "${s.kind}" sections in a row ("${s.id}"): change the pace`);
+    if (!real && s.kind === prev && s.kind !== 'custom') out.push(`two "${s.kind}" sections in a row ("${s.id}"): change the pace`);
     prev = s.kind;
-    if (s.heading.length > 140) out.push(`"${s.id}": the heading is ${s.heading.length} characters; keep it under 140`);
+    const maxHeading = real ? 300 : 140;
+    if (s.heading.length > maxHeading) out.push(`"${s.id}": the heading is ${s.heading.length} characters; keep it under ${maxHeading}`);
     const body = typeof s.copy.body === 'string' ? s.copy.body : '';
-    if (body.length > 1400) out.push(`"${s.id}": the body is ${body.length} characters; keep it under 1400`);
-    if (Array.isArray(s.copy.items) && s.copy.items.length > 24) out.push(`"${s.id}": ${s.copy.items.length} items is too many; keep it under 24`);
+    if (!real && body.length > 1400) out.push(`"${s.id}": the body is ${body.length} characters; keep it under 1400`);
+    if (!real && Array.isArray(s.copy.items) && s.copy.items.length > 24) out.push(`"${s.id}": ${s.copy.items.length} items is too many; keep it under 24`);
+    // a section still has to fit in one file its writer can save
+    if (real && Buffer.byteLength(JSON.stringify(s.copy)) > 60_000) out.push(`"${s.id}": its words are too long for one section: split them into another section`);
     for (const m of s.media) if (!MEDIA_REF.test(m)) out.push(`"${s.id}": "${m}" isn't unsplash:<id> or asset:<key>`);
     if (family?.photos === 'none' && s.media.some((m) => m.startsWith('unsplash:'))) out.push(`"${s.id}": this design family uses no stock photographs: what it needs to show is drawn in code, so take them out`);
     const moves = family ? s.motion.filter((m) => !family.moves.includes(m)) : [];
@@ -84,8 +88,22 @@ function pageWordProblems(p: PlanPage, family: Family | null): string[] {
   return out;
 }
 
-async function pageProblems(p: PlanPage, plan: SitePlan, assets: SiteAsset[], family: Family | null, seen: Set<string>): Promise<string[]> {
-  const out = pageWordProblems(p, family);
+/** On a site rebuilt from an existing one: a link in its words goes to its own pages or to addresses it really had. */
+function linkProblems(p: PlanPage, plan: SitePlan, allowed: Set<string>): string[] {
+  const out: string[] = [];
+  const bad = (href: string) => /^[a-z][a-z0-9+.-]*:/i.test(href) && !allowed.has(href.trim()) && !allowed.has(href.trim().replace(/\/$/, ''));
+  const walk = (v: unknown, where: string) => {
+    if (typeof v === 'string') { if (/^\s*javascript:/i.test(v) || (/^(https?:|mailto:|tel:)/i.test(v.trim()) && bad(v))) out.push(`"${where}": "${v.slice(0, 80)}" isn't an address from the site or the brief`); return; }
+    if (Array.isArray(v)) v.forEach((x) => walk(x, where));
+    else if (v && typeof v === 'object') Object.values(v).forEach((x) => walk(x, where));
+  };
+  for (const s of p.sections) walk(s.copy, s.id);
+  void plan;
+  return out;
+}
+
+async function pageProblems(p: PlanPage, plan: SitePlan, assets: SiteAsset[], family: Family | null, seen: Set<string>, real = false, allowedLinks?: Set<string>): Promise<string[]> {
+  const out = [...pageWordProblems(p, family, real), ...(allowedLinks ? linkProblems(p, plan, allowedLinks) : [])];
   const keys = new Set(assets.map((a) => a.key));
   const forms = new Set(plan.forms.map((f) => f.key));
   for (const s of p.sections) {
@@ -106,11 +124,6 @@ async function pageProblems(p: PlanPage, plan: SitePlan, assets: SiteAsset[], fa
   return out;
 }
 
-/** The recipients a form may name: only what the person gave. */
-function recipients(b: SiteBrief): Set<string> {
-  return new Set([b.contact.email, ...b.contact.forms.map((f) => f.sendTo)].map((x) => x.trim().toLowerCase()).filter(Boolean));
-}
-
 function lab(hex: string) { return hexLab(hex) ?? [0, 0, 0]; }
 const distance = (a: string, b: string) => { const x = lab(a); const y = lab(b); return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]); };
 
@@ -118,12 +131,12 @@ function lookProblems(look: SiteLook, slug: string, brief: SiteBrief, assets: Si
   const out = contrastIssues(look);
   const fonts = new Set(supportedFonts(ROOT));
   for (const k of [look.type.heading, look.type.body]) if (!fonts.has(k)) out.push(`there is no font "${k}" (use a key from the list)`);
-  if (look.type.heading === look.type.body) out.push('one typeface for headings and text: give the site two voices');
+  if (look.type.heading === look.type.body && !(brief.source?.exploredAt && brief.source.design !== 'new')) out.push('one typeface for headings and text: give the site two voices');
   const bad = look.motion.signature.filter((m) => !(MOTION_EFFECTS as readonly string[]).includes(m));
   if (bad.length) out.push(`motion.signature: no such moves: ${bad.join(', ')}`);
   if (look.logo.mode === 'image' && !assets.some((a) => a.key === look.logo.asset)) out.push(`logo.asset "${look.logo.asset}" isn't an upload`);
   const logo = assets.find((a) => a.kind === 'logo');
-  if (logo && look.logo.mode !== 'image') out.push(`the person uploaded a logo: logo must be { "mode": "image", "asset": "${logo.key}" }`);
+  if (logo && (look.logo.mode !== 'image' || (brief.source?.exploredAt && look.logo.asset !== logo.key))) out.push(`the site has a logo: logo must be { "mode": "image", "asset": "${logo.key}" }`);
   if (brief.design.darkMode && !look.palette.dark) out.push('the brief asks for dark mode: add palette.dark');
   if (family && !brief.design.fromPerson) {
     if (!family.scales.includes(look.type.scale)) out.push(`type.scale "${look.type.scale}" isn't this design family's: use ${family.scales.join(' or ')}`);
@@ -161,7 +174,19 @@ type Ctx = {
   pieces: Map<string, string>;
   check: CheckCtx | null;
   types: LiveTypes | null;
+  /** A site made from an existing one: what was read from it, and which images came from it. */
+  reference: SiteReference | null;
+  /** It should look like that site. Off for a new design, which takes only the information. */
+  follow: boolean;
+  ingested: Set<string>;
 };
+
+/** What a page of a rebuilt site may link to: everything its brief knows, and the site itself. */
+function allowedLinks(ctx: Ctx) {
+  const c = ctx.brief.contact;
+  const known = [ctx.brief.source?.url ?? '', ...c.socials.map((s) => s.url), c.email && `mailto:${c.email}`, c.phone && `tel:${c.phone}`, ...(ctx.reference?.pages.map((p) => p.url) ?? [])];
+  return new Set(known.filter(Boolean).map((x) => x.trim().replace(/\/$/, '')));
+}
 
 const lane = (id: 'content' | 'look', state: 'waiting' | 'working' | 'done' | 'failed', text?: string) =>
   emit({ type: 'build.agent', id, label: id === 'content' ? 'Pages and words' : 'Art director', model: id === 'content' ? CONTENT_MODEL : LOOK_MODEL, state, text });
@@ -214,7 +239,7 @@ function contentTools(ctx: Ctx, opts: { onDone: (summary: string) => void }): An
     def(tool('put_page', 'Adds a page, or replaces the page with the same key: all its sections and words.', { page: OBJECT }, async ({ page }) => {
       const parsed = planPageSchema.safeParse(page);
       if (!parsed.success) return reply(zodWhy(parsed.error), true);
-      const problems = await pageProblems(parsed.data, ctx.plan, ctx.assets, ctx.family, ctx.viewed);
+      const problems = await pageProblems(parsed.data, ctx.plan, ctx.assets, ctx.family, ctx.viewed, !!ctx.reference, ctx.reference ? allowedLinks(ctx) : undefined);
       if (problems.length) return reply(`Not saved. ${problems.slice(0, 8).join('; ')}`, true);
       const at = ctx.plan.pages.findIndex((x) => x.key === parsed.data.key);
       const pages = [...ctx.plan.pages];
@@ -375,7 +400,11 @@ async function composer(ctx: Ctx, key: string) {
     finished = true;
     return reply('ok — finished; stop here.');
   }));
-  const agent: Agent = { name: `composer ${key}`, model: COMPOSER_MODEL, effort: 'medium', maxTurns: 6, system: prompt('plan-compose.md'), tools: [set], summarize: true, onThinking: thinking(id) };
+  const source = ctx.direction?.from === 'site' ? ctx.reference?.pages.find((x) => x.path === first.path) ?? null : null;
+  const agent: Agent = {
+    name: `composer ${key}`, stream: true, model: COMPOSER_MODEL, effort: 'medium', maxTurns: 6, system: `${prompt('plan-compose.md')}${ctx.follow ? prompt('plan-compose-source.md') : ''}`, tools: [set], summarize: true, onThinking: thinking(id),
+    ...(source ? { images: sliceImages(ctx.slug, source.slices.filter((f) => !f.includes('-m')).slice(0, first.path === '/' ? 4 : 2)) } : {}),
+  };
   const look = ctx.look!;
   const pieces = [...ctx.pieces.keys()].map((f) => f.replace(/\.tsx$/, '')).join(', ');
   const text = [
@@ -385,6 +414,7 @@ async function composer(ctx: Ctx, key: string) {
     pieces ? `<signature_pieces>${pieces}</signature_pieces>` : '',
     `<site_map>\n${ctx.plan.pages.map((p) => `- ${p.title} (${p.path}): ${p.sections.map((s) => s.kind).join(', ')}`).join('\n')}\n</site_map>`,
     `<page>\n${JSON.stringify({ ...first, sections: first.sections.map(({ composition: _c, tone: _t, ...s }) => s) })}\n</page>`,
+    ctx.follow ? (source ? dataBlock('reference_page', `The screenshots above show this page on the site, top to bottom.\n${source.layout}`) : '<no_reference>This page is new, or is being redrawn.</no_reference>') : '',
     'Compose this page: set_composition, with every section.',
   ].filter(Boolean).join('\n\n');
   say('working', 'Composing its sections');
@@ -414,6 +444,14 @@ function pictureBytes(file: string): { data: Buffer; ext: string } | null {
     rmSync(tmp, { recursive: true, force: true });
   }
 }
+
+/** Slices of the source site, ready to send. */
+function sliceImages(slug: string, files: string[]): NonNullable<Agent['images']> {
+  const dir = path.join(specDir(slug), 'reference', 'slices');
+  return files.filter((f) => existsSync(path.join(dir, f))).map((f) => ({ mediaType: 'image/jpeg' as const, data: readFileSync(path.join(dir, f)).toString('base64') }));
+}
+
+const MAX_LOOK_IMAGES = 20;
 
 function assetsForLook(slug: string, assets: SiteAsset[]): { images: NonNullable<Agent['images']>; note: string } {
   const images: NonNullable<Agent['images']> = [];
@@ -479,14 +517,24 @@ async function setDirection(ctx: Ctx, old?: Direction | null) {
 async function contentAgent(ctx: Ctx) {
   let summary = '';
   const agent: Agent = {
-    name: 'content agent', model: CONTENT_MODEL, effort: 'medium', maxTurns: 40, system: prompt('plan-content.md'),
+    name: 'content agent', stream: true, model: CONTENT_MODEL, effort: 'medium', maxTurns: 40, system: `${prompt('plan-content.md')}${ctx.follow ? prompt('plan-content-source.md') : ctx.reference ? prompt('plan-content-new.md') : ''}`,
     tools: contentTools(ctx, { onDone: (s) => { summary = s; } }),
     onDraft: draftLane,
     summarize: true,
     onThinking: thinking('content'),
   };
   lane('content', 'working', 'Writing the sitemap');
-  const text = [`<brief>\n${briefText(ctx.brief)}\n</brief>`, `<uploads>\n${assetList(ctx.assets)}\n</uploads>`, ctx.family ? familyForContent(ctx.family) : '', 'Plan this website: look at the photographs you might use, then set_shell, then put_page for every page, home first, then done.'].filter(Boolean).join('\n\n');
+  const own = ctx.reference ? ctx.assets.filter((a) => !ctx.ingested.has(a.key)) : ctx.assets;
+  const fromSite = ctx.reference ? [
+    ctx.brief.source?.changes.length || ctx.brief.source?.request ? dataBlock('person_request', ctx.brief.source.changes.join('\n') || ctx.brief.source.request) : '',
+    // only the pictures still there: the person may have removed some on the Brief
+    dataBlock(`site_text_${ctx.slug}`, ctx.reference.pages.map((p) => `## Page: ${p.title} (${p.path})\n${p.text.replace(/\[picture asset:([a-z0-9-]+)\]\n?/g, (m, k: string) => (ctx.assets.some((a) => a.key === k && a.kind === 'photo') ? m : ''))}`).join('\n\n').slice(0, 120_000)),
+    `<site_pictures>\n${assetList(ctx.assets.filter((a) => ctx.ingested.has(a.key) && a.kind === 'photo'))}\n</site_pictures>`,
+  ].filter(Boolean).join('\n\n') : '';
+  // a site rebuilt as it is has no family to name the moves
+  const moves = ctx.follow ? `The motion moves there are: ${MOTION_EFFECTS.join(', ')}.` : '';
+  const text = [dataBlock('brief', briefText(ctx.brief)), `<uploads>\n${assetList(own)}\n</uploads>`, fromSite, ctx.family ? familyForContent(ctx.family) : '', moves, ctx.follow ? 'Plan this website: set_shell, then put_page for every page, home first, then done.' : 'Plan this website: look at the photographs you might use, then set_shell, then put_page for every page, home first, then done.'].filter(Boolean).join('\n\n');
+  if (ctx.follow) ctx.picturesToldOnce = true;
   await run(agent, text, 'content');
   for (let round = 1; !ctx.contentDone && round <= FIX_ROUNDS && !costStopped(); round++) {
     await run(agent, 'You stopped before done. Finish the plan: put any missing pages, fix what was refused, and call done.', `content-${round}`);
@@ -518,18 +566,21 @@ function draftLane(toolName: string, input: string) {
 async function lookAgent(ctx: Ctx, extra = '') {
   const pics = assetsForLook(ctx.slug, ctx.assets);
   let summary = '';
+  // slices go after the uploads, so the note's "Image N" stays right: the home page in full, then each page's first
+  const sourcePages = ctx.direction?.from === 'site' ? ctx.reference?.pages ?? [] : [];
+  const sliceFiles = [...(sourcePages[0]?.slices ?? []), ...sourcePages.slice(1).flatMap((p) => p.slices.slice(0, 1))].slice(0, Math.max(0, MAX_LOOK_IMAGES - pics.images.length));
   const agent: Agent = {
-    name: 'art director', model: LOOK_MODEL, effort: 'medium', maxTurns: 20,
-    system: `${prompt('plan-look.md')}\n\n## Fonts\n${supportedFonts(ROOT).join(', ')}\n\n# The kit your pieces are written on\n${readFileSync(path.join(KIT_DIR, 'KIT.md'), 'utf8')}`,
+    name: 'art director', stream: true, model: LOOK_MODEL, effort: 'medium', maxTurns: 20,
+    system: `${prompt('plan-look.md')}${ctx.follow ? prompt('plan-look-source.md') : ctx.reference ? prompt('plan-look-new.md') : ''}\n\n## Fonts\n${supportedFonts(ROOT).join(', ')}\n\n# The kit your pieces are written on\n${readFileSync(path.join(KIT_DIR, 'KIT.md'), 'utf8')}`,
     tools: lookTools(ctx, (s) => { summary = s; }),
-    images: pics.images,
+    images: [...pics.images, ...sliceImages(ctx.slug, sliceFiles)],
     summarize: true,
     onThinking: thinking('look'),
   };
   lane('look', 'working', 'Choosing colours and type');
-  const accents = [...new Set(recentLooks(ctx.slug).slice(0, 4).map((r) => hueName(r.look.palette.light.accent)))];
+  const accents = ctx.follow ? [] : [...new Set(recentLooks(ctx.slug).slice(0, 4).map((r) => hueName(r.look.palette.light.accent)))];
   const clear = accents.length ? `The studio's last sites used these accent colours: ${accents.join(', ')}. Keep clear of them unless this organisation's own brand says otherwise.` : '';
-  const text = [`<brief>\n${briefText(ctx.brief)}\n</brief>`, pics.note, ctx.direction ? directionText(ctx.direction, ctx.brief) : '', clear, extra, 'Direct the design: set_look (with the language), the signature pieces, set_chrome, then done.'].filter(Boolean).join('\n\n');
+  const text = [dataBlock('brief', briefText(ctx.brief)), pics.note, sliceFiles.length ? `After those, ${sliceFiles.length} screenshots of the existing site, top of the home page first.` : '', ctx.brief.source?.changes.length ? dataBlock('person_request', ctx.brief.source.changes.join('\n')) : '', ctx.reference && !ctx.follow ? dataBlock('old_site', JSON.stringify({ colours: ctx.reference.colours, fonts: ctx.reference.fonts })) : '', ctx.direction ? directionText(ctx.direction, ctx.brief) : '', ctx.follow && !ctx.family ? `The motion moves there are: ${MOTION_EFFECTS.join(', ')}.` : '', clear, extra, 'Direct the design: set_look (with the language), the signature pieces, set_chrome, then done.'].filter(Boolean).join('\n\n');
   await run(agent, text, 'look');
   for (let round = 1; !ctx.lookDone && round <= FIX_ROUNDS && !costStopped(); round++) {
     await run(agent, 'You stopped before done. Fix what the checker sent back, put whatever is missing, then call done.', `look-${round}`);
@@ -541,7 +592,7 @@ async function lookAgent(ctx: Ctx, extra = '') {
 async function editAgent(ctx: Ctx, request: string) {
   let summary = '';
   const agent: Agent = {
-    name: 'plan editor', model: CONTENT_MODEL, effort: 'medium', maxTurns: 30,
+    name: 'plan editor', stream: true, model: CONTENT_MODEL, effort: 'medium', maxTurns: 30,
     system: `${prompt('plan-edit.md')}\n\n## Fonts\n${supportedFonts(ROOT).join(', ')}`,
     tools: [...contentTools(ctx, { onDone: (s) => { summary = s; } }), ...lookTools(ctx, () => undefined, { withDone: false }).filter((t) => (t as { name: string }).name === 'adjust_look')],
     onDraft: draftLane,
@@ -570,10 +621,15 @@ async function main() {
   writeAtomic(path.join(specDir(slug), 'brief.json'), JSON.stringify(brief, null, 2));
   const assets = readAssets(slug);
   const existing = readPlan(slug);
+  // a site rebuilt from an existing one, once it has really been read; a brief edited since still rules
+  const reference = brief.source?.exploredAt ? readReference(slug) : null;
+  const follow = !!reference && brief.source?.design !== 'new';
   const ctx: Ctx = {
     slug, brief, assets, direction: null, family: null, viewed: new Set(), contentDone: false, lookDone: false, look: readLook(slug), editing: mode === 'edit', missingToldOnce: false, picturesToldOnce: false,
     composed: readComposed(slug), composing: new Map(), recompose: new Set(), pieces: new Map(), check: null, types: null,
-    plan: existing ?? sitePlanSchema.parse({ forms: brief.contact.forms.map((f) => siteFormSchema.parse(f)) }),
+    reference, follow, ingested: readIngested(slug),
+    // a run from the start on a rebuilt site begins clean, so nothing of an earlier read stays
+    plan: (reference && mode === 'build' ? null : existing) ?? sitePlanSchema.parse({ forms: brief.contact.forms.map((f) => siteFormSchema.parse(f)) }),
   };
 
   emit({ type: 'phase', phase: 'plan', label: 'Reading the brief' });
@@ -584,13 +640,18 @@ async function main() {
   emit({ type: 'phase', phase: 'design', label: 'Planning the pages and the look' });
 
   if (mode === 'look') {
-    await setDirection(ctx, readFullDirection(slug));
+    // "another look" on a site rebuilt as it is: a new composition, in its colours and type
+    const old = readFullDirection(slug);
+    await setDirection(ctx, old?.from === 'site' ? null : old);
+    if (follow && ctx.direction) { ctx.direction = { ...ctx.direction, from: 'site-redrawn' }; writeDirection(slug, ctx.direction); }
     const previous = ctx.look;
     ctx.look = null;
     // a new look is a new design: new pieces, and every page composed again
     rmSync(piecesDir(slug), { recursive: true, force: true });
     ctx.composed = {};
-    await lookAgent(ctx, previous ? `The site's current look, which the person wants to move away from: ${previous.summary} (${previous.type.heading} + ${previous.type.body}, accent ${previous.palette.light.accent}). Make something clearly different.` : '');
+    await lookAgent(ctx, follow && previous
+      ? `This site keeps its colours, its type and its logo: ${JSON.stringify(previous.palette)}, ${previous.type.heading} + ${previous.type.body}. The person wants another take on how it is composed: follow the direction's hero, header and rhythm, and write a new language and pieces.`
+      : previous ? `The site's current look, which the person wants to move away from: ${previous.summary} (${previous.type.heading} + ${previous.type.body}, accent ${previous.palette.light.accent}). Make something clearly different.` : '');
   } else if (mode === 'edit') {
     const request = readFileSync(need('prompt'), 'utf8').trim();
     // the pages composed again keep to the site's family, whatever is asked of the words
@@ -600,11 +661,15 @@ async function main() {
     // only the pages whose words changed are composed again
     for (const p of ctx.plan.pages) compose(ctx, p.key);
   } else {
-    await setDirection(ctx);
+    if (follow && reference) {
+      ctx.direction = directionFromSite(reference.design, brief);
+      writeDirection(slug, ctx.direction);
+    } else await setDirection(ctx);
     // a plan run from the start: nothing of an earlier design stays
     rmSync(piecesDir(slug), { recursive: true, force: true });
     ctx.composed = {};
     ctx.look = null;
+    if (follow) emit({ type: 'note', text: 'Read the brief and what was read from the site' });
     const results = await Promise.allSettled([contentAgent(ctx), lookAgent(ctx)]);
     const failed = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
     if (failed.length) throw failed[0].reason;

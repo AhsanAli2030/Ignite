@@ -33,8 +33,9 @@ export const siteDimensionOfPath = (path: string): SiteDimensionKey => {
     : (['pages', 'content', 'contact', 'motion', 'voice'].includes(head) ? head : 'purpose') as SiteDimensionKey;
 };
 
-export function SiteBriefOutline({ slug, brief, cov, flashing }: { slug: string; brief: SiteBrief; cov: SiteCoverage; flashing: Set<SiteDimensionKey> }) {
-  const focus = siteStageOf(brief, cov).focus;
+/** `emptyWord`: what a part with nothing in it says; `live`: Studio is still filling it in, so the brief can't be opened yet. */
+export function SiteBriefOutline({ slug, brief, cov, flashing, emptyWord = 'Not yet discussed', live }: { slug: string; brief: SiteBrief; cov: SiteCoverage; flashing: Set<SiteDimensionKey>; emptyWord?: string; live?: boolean }) {
+  const focus = live ? null : siteStageOf(brief, cov).focus;
   return (
     <div className="flex flex-col gap-6">
       <div className="space-y-3">
@@ -51,7 +52,7 @@ export function SiteBriefOutline({ slug, brief, cov, flashing }: { slug: string;
               <span className="studio-num pt-px text-[0.6875rem] text-faint">{String(i + 1).padStart(2, '0')}</span>
               <div className="min-w-0">
                 <div className={cn('text-sm', pct === 0 ? 'text-muted-foreground' : 'text-foreground')}>{d.label}</div>
-                {text ? <div className="mt-0.5 line-clamp-2 text-meta text-muted-foreground first-letter:uppercase">{text}</div> : <div className="mt-0.5 text-meta text-faint">Not yet discussed</div>}
+                {text ? <div className={cn('mt-0.5 line-clamp-2 text-meta text-muted-foreground', d.key !== 'contact' && 'first-letter:uppercase')}>{text}</div> : <div className="mt-0.5 text-meta text-faint">{emptyWord}</div>}
               </div>
               <span className="pt-0.5" aria-label={`${pct}% covered`}>
                 {pct >= 100 ? <Check className="size-3.5 text-success" /> : (
@@ -65,9 +66,11 @@ export function SiteBriefOutline({ slug, brief, cov, flashing }: { slug: string;
           );
         })}
       </ol>
-      <Link href={`/p/${slug}/brief`} className="group inline-flex items-center gap-1.5 self-start text-sm text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">
-        Open the full brief <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
-      </Link>
+      {!live && (
+        <Link href={`/p/${slug}/brief`} className="group inline-flex items-center gap-1.5 self-start text-sm text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">
+          Open the full brief <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
+        </Link>
+      )}
     </div>
   );
 }

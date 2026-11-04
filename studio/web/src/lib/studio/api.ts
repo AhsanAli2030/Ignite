@@ -88,7 +88,7 @@ export const useJobQa = (id: string, enabled: boolean, endedAt: string | null) =
 
 export const useProjects = () => useQuery({ queryKey: keys.projects, queryFn: () => call<Project[]>('/projects'), refetchInterval: 5000 });
 /** A project with a job running: its spend moves every few seconds (the header's Usage figure follows it). */
-export const isWorking = (p?: Project) => !!p && (p.status === 'SPECCING' || p.status === 'BUILDING' || !!p.changing);
+export const isWorking = (p?: Project) => !!p && (p.status === 'EXPLORING' || p.status === 'SPECCING' || p.status === 'BUILDING' || !!p.changing);
 export const useProject = (slug: string) =>
   useQuery({
     queryKey: keys.project(slug),
@@ -121,7 +121,7 @@ export type SpecModelView = {
   pages?: { id: string; title: string; path: string; roles: string | null; surface: string | null; param: boolean }[];
   seed: { counts: Record<string, number>; rows: number; users: number; demo: { email: string; password: string; role: string; firstName: string; lastName: string }[]; sample: Record<string, Record<string, unknown>[]> };
 } | null;
-export type UsageStage = 'INTERVIEW' | 'SPEC' | 'BUILD' | 'CHANGE';
+export type UsageStage = 'INTERVIEW' | 'EXPLORE' | 'SPEC' | 'BUILD' | 'CHANGE';
 /** `known`: how many of the calls reported their tokens (older runs recorded their cost only). */
 export type UsageTotals = { costUsd: number; input: number; output: number; cacheRead: number; cacheWrite: number; calls: number; known: number };
 /** What the AI spent on a project: totals, by stage and by model, and every call (newest first). */
@@ -157,7 +157,7 @@ export const useContainers = () => useQuery({ queryKey: keys.containers, queryFn
 export function useCreateProject() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ line, depth, kind = 'APP' }: { line: string; depth: 'quick' | 'standard' | 'thorough'; kind?: 'APP' | 'SITE' }) => call<Project>('/projects', { method: 'POST', body: JSON.stringify({ line, depth, kind }) }),
+    mutationFn: ({ line, depth, kind = 'APP', source }: { line: string; depth: 'quick' | 'standard' | 'thorough'; kind?: 'APP' | 'SITE'; source?: { url: string; request: string; permission: boolean } }) => call<Project>('/projects', { method: 'POST', body: JSON.stringify({ line, depth, kind, ...(source ? { source } : {}) }) }),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.projects }),
   });
 }
@@ -241,7 +241,7 @@ export function useJobAction(slug: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, action }: { id: string; action: 'cancel' | 'retry' | 'continue' }) => call<Job>(`/jobs/${id}/${action}`, { method: 'POST' }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: keys.jobs(slug) }); qc.invalidateQueries({ queryKey: keys.project(slug) }); },
+    onSuccess: (_, { id }) => { qc.invalidateQueries({ queryKey: keys.jobs(slug) }); qc.invalidateQueries({ queryKey: keys.project(slug) }); qc.invalidateQueries({ queryKey: keys.job(id) }); },
   });
 }
 
@@ -322,6 +322,24 @@ export function useRemoveAsset(slug: string) {
   return useMutation({
     mutationFn: (key: string) => call<{ ok: true }>(`/projects/${slug}/site/assets/${key}`, { method: 'DELETE' }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: siteKeys.site(slug) }); qc.invalidateQueries({ queryKey: keys.brief(slug) }); },
+  });
+}
+
+/** Explores the site again, with a new address or prompt (a website started from a URL, before its brief is approved). */
+export function useExploreAgain(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { url?: string; request?: string; permission?: boolean }) => call<Job>(`/projects/${slug}/explore`, { method: 'POST', body: JSON.stringify(body) }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['studio'] }); },
+  });
+}
+
+/** Drops the URL and opens the interview instead. */
+export function useSwitchToInterview(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => call<Project>(`/projects/${slug}/interview`, { method: 'POST' }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['studio'] }); },
   });
 }
 

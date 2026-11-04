@@ -205,3 +205,17 @@ Every tool call goes through a PreToolUse hook (and `canUseTool` as a backstop);
 - **Crawls.** Set `EDGE_PLAYWRIGHT` to the path printed by `bun studio/builder/src/playwright-path.ts` (or import
   `PLAYWRIGHT_ENTRY` from it); the crawl drives the system Chrome.
 - **Slugs.** Pass a slug that doesn't collide with a hand-made spec; the Builder will happily overwrite `specs/<slug>/`.
+
+## Exploring a site (`src/site/explore-run.ts`)
+
+A website started from a URL: an EXPLORE job visits the site in real Chrome and writes `result.json` in its job folder. The worker
+saves it after a clean exit, so a run that stops leaves the project as it was. `explore/guard.ts` is a loopback proxy that every
+request goes through: it refuses private and local addresses, on redirects and sub-resources too. Exit 0: passed. 2: stopped for a
+reason in `result.json`. 1: a crash.
+
+    bun studio/builder/src/site/explore/guard.ts --self-test
+    bun studio/builder/test/explore-fixture.ts 26999     # a local site, with a sign-in form and a planted instruction
+    bun studio/builder/src/site/explore-run.ts --job t --slug t --dir /tmp/t --url http://127.0.0.1:26999/ --request /tmp/t/request.md --depth quick --allow 127.0.0.1:26999
+
+`--allow` (`STUDIO_EXPLORE_ALLOW` on the API, ignored in production) names exact `host:port` pairs the guard lets through, for that
+fixture. It never belongs in a deployed environment.

@@ -14,6 +14,9 @@ import { ArrowLeft, ArrowUpRight, Check, Code2, FileCheck2, Globe, Mail, Monitor
 import { toast } from 'sonner';
 import { SITE_BUILD_PHASES, type PhaseKey, type SiteGateKey, type SitePageState, type SiteSectionState, type StoredJobEvent } from 'studio-shared';
 import { AgentLanes } from '@/components/studio/agent-lanes';
+import { buildActivity } from '@/components/studio/avatar/activity';
+import { AgentAvatar } from '@/components/studio/avatar/agent-avatar';
+import { AgentStage } from '@/components/studio/avatar/agent-stage';
 import type { Of, PhaseState, PhaseView } from '@/components/studio/build/describe';
 import { PhaseTimeline } from '@/components/studio/build/phase-timeline';
 import { EmptyNote, Eyebrow, Ghost, StatusMark, duration, money } from '@/components/studio/primitives';
@@ -229,19 +232,24 @@ export function SiteBuildJob({ slug, jobId }: { slug: string; jobId: string }) {
       {view.done && (
         <div className={cn('rounded-lg border px-5 py-4', view.done.ok ? 'border-success/30 bg-success-soft' : 'border-danger/30 bg-danger/[0.04]')}>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="studio-display text-[1.25rem]">{view.done.ok ? 'The site is ready.' : 'The build stopped.'}</p>
-              <p className="mt-1 text-sm text-muted-foreground">{view.done.ok ? view.done.summary : view.error?.message ?? view.done.summary}</p>
+            <div className="flex min-w-0 flex-1 items-center gap-4">
+              <AgentAvatar state={view.done.ok ? 'done' : 'stuck'} size={56} className="[--av-paper:transparent]" />
+              <div className="min-w-0">
+                <p className="studio-display text-[1.25rem]">{view.done.ok ? 'The site is ready.' : 'The build stopped.'}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{view.done.ok ? view.done.summary : view.error?.message ?? view.done.summary}</p>
+              </div>
             </div>
             {view.done.ok && <Link href={`/p/${slug}/preview`} className="inline-flex items-center gap-1.5 text-sm text-foreground underline underline-offset-4">See it running <ArrowUpRight className="size-3.5" /></Link>}
           </div>
         </div>
       )}
 
+      {!finished && <AgentStage activity={buildActivity({ phase: view.phases.find((p) => p.state === 'current')?.key ?? null, pages: view.pages, chrome: view.chrome, fixing: view.agents.some((a) => a.id === 'fixer' && a.state === 'working') })} size={72} />}
+
       <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0 space-y-8">
           {view.live && job.status !== 'FAILED' && job.status !== 'CANCELLED' && <LiveFrame url={view.live} pages={view.pages} />}
-          {lanes.length > 0 && <AgentLanes lanes={lanes} live={!finished} label="Who is building the site" className="lg:grid-cols-2 xl:grid-cols-3" />}
+          {lanes.length > 0 && <AgentLanes lanes={lanes} live={!finished} avatars label="Who is building the site" className="lg:grid-cols-2 xl:grid-cols-3" />}
           <section aria-label="Pages" className="space-y-3">
             <div className="flex items-baseline justify-between"><Eyebrow>Pages</Eyebrow><span className="studio-num text-meta text-faint">{view.pages.length}</span></div>
             {view.chrome.length > 0 && <ul className="grid gap-x-6 rounded-lg border border-border bg-card px-3.5 py-1.5 sm:grid-cols-2" aria-label="Header and footer">{view.chrome.map((s) => <SectionRow key={s.id} s={s} />)}</ul>}
@@ -262,4 +270,4 @@ export function SiteBuildJob({ slug, jobId }: { slug: string; jobId: string }) {
 }
 
 /** The project status in a website's words: its Spec stage is the Plan. */
-export const siteStatusLabel = (status: string) => ({ SPECCING: 'Writing the plan', SPEC_READY: 'Plan ready', SPEC_FAILED: 'Plan needs attention' } as Record<string, string>)[status];
+export const siteStatusLabel = (status: string) => ({ EXPLORING: 'Exploring the site', EXPLORE_FAILED: 'Exploring stopped', SPECCING: 'Writing the plan', SPEC_READY: 'Plan ready', SPEC_FAILED: 'Plan needs attention' } as Record<string, string>)[status];

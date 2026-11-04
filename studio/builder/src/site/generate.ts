@@ -86,7 +86,7 @@ export function pageRouteSource(page: PlanPage): string {
 }
 
 export function sectionStubSource(s: PlanSection): string {
-  return `// ${STUB_MARK}: a skeleton until this section's writer finishes.\nimport { SectionPlaceholder } from '@/kit/internal/placeholder';\n\nexport function ${componentName(s.id)}() {\n  return <SectionPlaceholder kind=${JSON.stringify(s.kind)} heading=${JSON.stringify(s.heading)} tone=${JSON.stringify(s.tone)} />;\n}\n`;
+  return `// ${STUB_MARK}: a skeleton until this section's writer finishes.\nimport { SectionPlaceholder } from '@/kit/internal/placeholder';\n\nexport function ${componentName(s.id)}() {\n  return <SectionPlaceholder kind={${JSON.stringify(s.kind)}} heading={${JSON.stringify(s.heading)}} tone={${JSON.stringify(s.tone)}} />;\n}\n`;
 }
 
 export function headerStubSource(): string {

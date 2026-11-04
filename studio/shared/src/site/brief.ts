@@ -66,7 +66,29 @@ export const siteContextSchema = z.object({
   depthLocked: z.boolean().default(false),
 });
 
+/**
+ * A website started from a URL instead of the interview: the site it came from, what the person asked for, and that
+ * they said they may use its content. Only the Explore job writes it; a brief patch can't change it.
+ */
+export const siteSourceSchema = z.object({
+  /** Normalised, as Studio loaded it. */
+  url: z.string(),
+  /** The person's prompt, verbatim. */
+  request: z.string().default(''),
+  /** Who ticked "I own this site or have permission to use its logo, photos and words", and when. */
+  permission: z.object({ by: z.string(), at: z.string() }),
+  /** follow: the new site looks like the old one. new: its information comes across, and the design starts fresh. */
+  design: z.enum(['follow', 'new']).default('follow'),
+  /** The prompt as Studio understood it, one change per line. */
+  changes: z.array(z.string()).default([]),
+  exploredAt: z.string().default(''),
+  /** What was left out, and why, in the person's words. */
+  skipped: z.array(z.string()).default([]),
+});
+
 export const siteBriefSchema = z.object({
+  /** Present only on a site started from a URL. */
+  source: siteSourceSchema.optional(),
   site: z.object({
     name: z.string().default(''),
     slug: z.string().default(''),
@@ -115,6 +137,7 @@ export type SitePage = z.infer<typeof sitePageSchema>;
 export type SiteForm = z.infer<typeof siteFormSchema>;
 export type SiteFormField = z.infer<typeof siteFormFieldSchema>;
 export type SiteAsset = z.infer<typeof siteAssetSchema>;
+export type SiteSource = z.infer<typeof siteSourceSchema>;
 
 export function emptySiteBrief(): SiteBrief {
   return siteBriefSchema.parse({ site: {} });

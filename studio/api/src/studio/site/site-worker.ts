@@ -1,18 +1,19 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { BuildJob, Project as ProjectRow } from '../../prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { JobsService } from '../jobs/jobs.service';
-import { REPO, SITE_BUILD_ENTRY, SITE_CHANGE_ENTRY, SITE_PLAN_ENTRY, claudeChildEnv, claudeProblem, jobDir } from '../paths';
+import { REPO, SITE_BUILD_ENTRY, SITE_CHANGE_ENTRY, SITE_EXPLORE_ENTRY, SITE_PLAN_ENTRY, claudeChildEnv, claudeProblem, jobDir } from '../paths';
 import { PreviewService } from '../preview.service';
 import { killGroup, listening, spawnGroup, type Running } from '../proc';
 import type { Limits } from '../settings.service';
-import { LOOK_REQUEST, emptySiteBrief, type JobEvent, type LiveJobEvent, type ModelSpend, type PhaseKey, type SiteBrief, type StopKind, type TokenTotals } from '../shared';
+import { LOOK_REQUEST, emptySiteBrief, exploreResultSchema, type ExploreResult, type JobEvent, type LiveJobEvent, type ModelSpend, type PhaseKey, type SiteBrief, type StopKind, type TokenTotals } from '../shared';
 import { UsageService } from '../usage.service';
 import { SiteService } from './site.service';
 import { restoreSnapshot } from './snapshot';
+import { exploreAllow } from './source-url';
 
 /** One website job in flight. WorkerService cancels it through `cancelled`, `reason` and `current`, like an app's. */
 export class SiteRun {
@@ -34,7 +35,7 @@ export class SiteRun {
   reply = '';
   constructor(
     readonly id: string, readonly projectId: string, readonly slug: string, readonly brief: SiteBrief, readonly webPort: number, readonly limits: Limits,
-    readonly kind: 'SPEC' | 'BUILD' | 'CHANGE', readonly number: number, readonly prompt: string | null, readonly ref: string | null, readonly pagePath: string | null,
+    readonly kind: 'SPEC' | 'BUILD' | 'CHANGE' | 'EXPLORE', readonly number: number, readonly prompt: string | null, readonly ref: string | null, readonly pagePath: string | null,
   ) {}
 }
 
@@ -48,7 +49,7 @@ type Done = { summary: string; webPort?: number; gaps?: string[] };
 
 const ANSI = /\u001b\[[0-9;]*m/g;
 /** The site runners' events, stored and relayed as they are (`usage`, `done` are handled apart). */
-const FORWARD = new Set(['phase', 'note', 'error', 'activity', 'build.agent', 'reply', 'spec.check', 'site.plan', 'site.look', 'site.page', 'site.gate', 'site.section', 'step', 'say', 'live', 'change.shot']);
+const FORWARD = new Set(['phase', 'note', 'error', 'activity', 'build.agent', 'reply', 'spec.check', 'site.plan', 'site.look', 'site.page', 'site.gate', 'site.section', 'step', 'say', 'live', 'change.shot', 'site.visit', 'site.found', 'site.brief']);
 const LIVE = new Set(['change.thinking', 'site.thinking', 'site.draft']);
 /** A runner that prints nothing (not even its streaming heartbeat) for this long has stalled. */
 const STALL_MS = 12 * 60_000;
@@ -82,6 +83,7 @@ export class SiteWorker {
   }
 
   execute(run: SiteRun) {
+    if (run.kind === 'EXPLORE') return this.guarded(run, () => this.explore(run));
     if (run.kind === 'SPEC') return this.guarded(run, () => this.plan(run));
     if (run.kind === 'CHANGE') return this.guarded(run, () => (run.ref ? this.undo(run) : this.change(run)), () => this.fellBack(run));
     return this.guarded(run, () => this.build(run), () => this.preview.stop(run.slug));
@@ -105,23 +107,26 @@ export class SiteWorker {
 
   /** A job from start to finish: its time limit, its result, and the same ending whatever stopped it. */
   private async guarded(run: SiteRun, body: () => Promise<Done>, onFail?: () => unknown) {
-    const deadline = setTimeout(() => this.stop(run, `Stopped at the ${run.limits.minutes}-minute limit`), run.limits.minutes * 60_000);
+    const deadline = setTimeout(() => this.stop(run, run.kind === 'EXPLORE' ? `This took longer than the ${run.limits.minutes}-minute limit in Settings, and nothing was saved. Raise it there and try again, or use the interview instead.` : `Stopped at the ${run.limits.minutes}-minute limit`), run.limits.minutes * 60_000);
     try {
       if (!run.ref) {
         const problem = claudeProblem();
         if (problem) throw new SiteStop(problem, 'Not started: Claude access isn’t set up.');
       }
       const r = await body();
+      // a page refetches when it hears `done`: for a read site, the job must already say what it ended as
+      if (run.kind === 'EXPLORE') await this.jobs.finish(run.id, 'PASSED');
       await this.emit(run, { type: 'done', ok: true, summary: r.summary, ...(r.webPort ? { webPort: r.webPort } : {}), gaps: r.gaps ?? [] });
-      await this.jobs.finish(run.id, 'PASSED');
+      if (run.kind !== 'EXPLORE') await this.jobs.finish(run.id, 'PASSED');
     } catch (e) {
       const cancelled = run.cancelled && run.reason === 'Cancelled by you';
       const message = run.cancelled ? run.reason : e instanceof SiteStop ? e.message : `Studio hit an unexpected error: ${(e as Error).message}`;
       if (!(e instanceof SiteStop) && !run.cancelled) this.log.error((e as Error).stack ?? String(e));
       await Promise.resolve(onFail?.()).catch((err) => this.log.warn(`${run.slug}: ${(err as Error).message}`));
+      if (run.kind === 'EXPLORE') await this.jobs.finish(run.id, cancelled ? 'CANCELLED' : 'FAILED', message);
       await this.emit(run, { type: 'error', message, phase: run.phase });
       await this.emit(run, { type: 'done', ok: false, summary: e instanceof SiteStop && e.summary ? e.summary : cancelled ? 'Cancelled before it finished.' : `Stopped during “${run.phase}”.`, gaps: [] });
-      await this.jobs.finish(run.id, cancelled ? 'CANCELLED' : 'FAILED', message);
+      if (run.kind !== 'EXPLORE') await this.jobs.finish(run.id, cancelled ? 'CANCELLED' : 'FAILED', message);
     } finally {
       clearTimeout(deadline);
       this.usage.clearPending(run.id);
@@ -137,8 +142,9 @@ export class SiteWorker {
     run.current = spawnGroup('bun', args, {
       cwd: REPO,
       log: path.join(jobDir(run.id), logName),
-      env: claudeChildEnv(),
-      onLine: (line) => { last = Date.now(); void this.line(run, line); },
+      env: { ...claudeChildEnv(), ...(process.env.STUDIO_CHROME ? { STUDIO_CHROME: process.env.STUDIO_CHROME } : {}) },
+      // a line the database won't take must never take the API down with it
+      onLine: (line) => { last = Date.now(); void this.line(run, line).catch((e) => this.log.warn(`${run.slug}: a line was dropped: ${(e as Error).message}`)); },
       onErrLine: (line) => { last = Date.now(); run.stderr.push(line); if (run.stderr.length > 60) run.stderr.shift(); },
     });
     await this.prisma.buildJob.update({ where: { id: run.id }, data: { pid: run.current.child.pid ?? null } });
@@ -190,6 +196,11 @@ export class SiteWorker {
     }
     if (!e || typeof e !== 'object' || typeof e.type !== 'string' || e.type === 'done') return;
     if (e.type === 'reply') run.reply = String((e as { text?: string }).text ?? '');
+    // what a page loads as a picture can only be one of this job's own
+    if (e.type === 'site.visit' || e.type === 'site.found') {
+      const pic = (e as { shot?: unknown; thumb?: unknown }).shot ?? (e as { thumb?: unknown }).thumb;
+      if (pic !== undefined && !(typeof pic === 'string' && pic.startsWith(`/studio/jobs/${run.id}/shots/page-`) && /^[A-Za-z0-9_-]+\.(png|jpg)$/.test(pic.split('/').pop() ?? ''))) return;
+    }
     if ((e.type as string) === 'site.scaffolded') { run.site ??= this.startLive(run); return; }
     if (e.type === 'usage') {
       const u = e as { spend?: ModelSpend[]; session?: string; agent?: string; turns?: number; pending?: number; tokens?: TokenTotals };
@@ -199,7 +210,7 @@ export class SiteWorker {
       run.cost = run.costDone + Number(e.costUsd ?? 0);
       run.tokens = addTokens(run.tokensDone, u.tokens);
       await this.emit(run, { type: 'usage', turns: run.turns, costUsd: Math.round(run.cost * 100) / 100, pending: Math.round(Number(u.pending ?? 0) * 100) / 100, tokens: run.tokens });
-      if (run.cost > run.limits.costUsd) this.stop(run, `Stopped at the $${run.limits.costUsd} cost limit`);
+      if (run.cost > run.limits.costUsd) this.stop(run, run.kind === 'EXPLORE' ? `This passed the $${run.limits.costUsd} cost limit in Settings, and nothing was saved. Raise it there and try again, or use the interview instead.` : `Stopped at the $${run.limits.costUsd} cost limit`);
       return;
     }
     if (LIVE.has(e.type)) return this.jobs.broadcast(run.id, e as LiveJobEvent);
@@ -208,6 +219,43 @@ export class SiteWorker {
 
   private remaining(run: SiteRun) {
     return Math.max(0.5, run.limits.costUsd - run.cost).toFixed(2);
+  }
+
+  /* ---------- reading a site: only a run that passes changes the project ---------- */
+
+  private async explore(run: SiteRun): Promise<Done> {
+    const dir = jobDir(run.id);
+    mkdirSync(dir, { recursive: true });
+    const failed = "Something went wrong while Studio was reading the site, and nothing was saved. Try again, or use the interview instead.";
+    const input = JSON.parse(run.prompt ?? '{}') as { url: string; request: string; permission?: { by: string; at: string } };
+    const requestFile = path.join(dir, 'request.md');
+    writeFileSync(requestFile, input.request ?? '');
+    const allow = exploreAllow();
+    const args = [SITE_EXPLORE_ENTRY, '--job', run.id, '--slug', run.slug, '--dir', dir, '--url', input.url, '--request', requestFile, '--depth', run.brief.context.depth, '--max-cost', this.remaining(run), ...(allow.length ? ['--allow', allow.join(',')] : [])];
+    const result = (): ExploreResult | null => {
+      try { return exploreResultSchema.parse(JSON.parse(readFileSync(path.join(dir, 'result.json'), 'utf8'))); } catch { return null; }
+    };
+    try {
+      await this.runner(run, args, 'explore.log', failed);
+    } catch (e) {
+      if (run.cancelled) throw e;
+      const r = result();
+      this.log.warn(`${run.slug}: exploring stopped: ${(e as Error).message}`);
+      const said = r && r.ok === false ? r.message : failed;
+      throw new SiteStop(said, said);
+    }
+    const r = result();
+    if (!r || r.ok !== true) { this.log.warn(`${run.slug}: no usable result.json`); throw new SiteStop(failed, failed); }
+    if (run.cancelled) throw new SiteStop(run.reason);
+    const project = await this.prisma.project.findUniqueOrThrow({ where: { id: run.projectId } });
+    try {
+      await this.sites.saveExplored(project, dir, r, input);
+    } catch (e) {
+      this.log.error(`${run.slug}: the save failed: ${(e as Error).stack ?? e}`);
+      throw new SiteStop(failed, failed);
+    }
+    await this.phase(run, 'done', 'Done');
+    return { summary: 'The brief is ready for you to review.' };
   }
 
   /* ---------- the Plan ---------- */

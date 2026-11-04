@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { siteAssetSchema, siteBriefSchema, siteLookSchema, sitePlanSchema, type SiteAsset, type SiteBrief, type SiteLook, type SitePlan } from 'studio-shared';
+import { siteAssetSchema, siteBriefSchema, siteLookSchema, sitePlanSchema, siteReferenceSchema, type SiteAsset, type SiteBrief, type SiteLook, type SitePlan, type SiteReference } from 'studio-shared';
 import { z } from 'zod';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -54,6 +54,18 @@ export const readLook = (slug: string) => readSchema(path.join(specDir(slug), 'l
 export const writePlan = (slug: string, plan: SitePlan) => writeAtomic(path.join(specDir(slug), 'plan.json'), JSON.stringify(plan, null, 2));
 export const writeLook = (slug: string, look: SiteLook) => writeAtomic(path.join(specDir(slug), 'look.json'), JSON.stringify(look, null, 2));
 export const readAssets = (slug: string) => (readSchema(path.join(specDir(slug), 'assets.json'), z.array(siteAssetSchema)) as SiteAsset[] | null) ?? [];
+/** What an Explore job brought in, and which images it was (the rest are the person's own). */
+export const readReference = (slug: string) => readSchema(path.join(specDir(slug), 'reference', 'reference.json'), siteReferenceSchema) as SiteReference | null;
+export const readIngested = (slug: string) => new Set(readSchema(path.join(specDir(slug), 'ingested.json'), z.array(z.string())) ?? []);
+
+/** A block of data in a prompt: scraped or stored text can't close its tag and start talking. */
+export const dataBlock = (tag: string, text: string) => `<${tag}>\n${text.replace(/</g, '‹')}\n</${tag}>`;
+
+/** The recipients a form may name: only what the person gave. */
+export function recipients(b: SiteBrief): Set<string> {
+  return new Set([b.contact.email, ...b.contact.forms.map((f) => f.sendTo)].map((x) => x.trim().toLowerCase()).filter(Boolean));
+}
+
 export const readBrief = (file: string) => siteBriefSchema.parse(JSON.parse(readFileSync(file, 'utf8'))) as SiteBrief;
 export const readDirection = (slug: string): { summary: string; lines: string[] } | null => {
   const f = path.join(specDir(slug), 'direction.json');
@@ -70,7 +82,7 @@ export function briefText(b: SiteBrief): string {
     }
     return v === '' || v === null ? undefined : v;
   };
-  return JSON.stringify(strip({ ...b, site: { ...b.site, slug: undefined }, context: { ...b.context, depth: undefined, depthLocked: undefined, persona: undefined } }), null, 1);
+  return JSON.stringify(strip({ ...b, source: b.source ? { changes: b.source.changes } : undefined, site: { ...b.site, slug: undefined }, context: { ...b.context, depth: undefined, depthLocked: undefined, persona: undefined } }), null, 1);
 }
 
 /** The route file of a plan page: "/" is the home page, "/our-work" a folder of its own. */

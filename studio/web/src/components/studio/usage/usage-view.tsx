@@ -13,6 +13,8 @@ import { cn } from '@/lib/utils';
 /** The stages in their fixed order and colours (globals.css --usage-*: a validated categorical set). */
 export const STAGE: Record<UsageStage, { label: string; color: string; ink: string }> = {
   INTERVIEW: { label: 'Interview', color: 'var(--usage-1)', ink: '#ffffff' },
+  // a website is started with one or the other, so they can share a colour
+  EXPLORE: { label: 'Explore', color: 'var(--usage-1)', ink: '#ffffff' },
   SPEC: { label: 'Spec', color: 'var(--usage-2)', ink: '#ffffff' },
   BUILD: { label: 'Build', color: 'var(--usage-3)', ink: '#ffffff' },
   CHANGE: { label: 'Changes', color: 'var(--usage-4)', ink: 'var(--usage-4-ink)' },

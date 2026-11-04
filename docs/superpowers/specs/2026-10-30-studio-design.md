@@ -228,6 +228,7 @@ The interview stream (SSE) carries `question.delta`, `question.done {dimension, 
   - radius 6 px for controls, 10 px for cards.
 - **Motion:** 150–200 ms opacity and translate only, and `prefers-reduced-motion` is respected.
 - **Never:** gradients, glows, sparkle or robot icons, purple, "AI" badges, chat bubbles, emoji, or centred hero blobs.
+- **One exception, on websites:** the agent avatar (`components/studio/avatar`), a small drawn figure, not a robot, that acts out what the agents are doing. Its loops may run past 200 ms; they use transforms only and hold a still pose under reduced motion. Nothing else in Studio moves this way.
 - **States:** every list has a designed empty state; every async view has a skeleton that matches its layout; every
   error has a sentence and a next step.
 - **A11y:** AA contrast, visible focus (a 2 px accent ring with an offset), full keyboard paths. Composer: Enter sends,

@@ -16,6 +16,8 @@ import { ArrowRight, ArrowUp, FileText, LayoutGrid, Palette, Play, RotateCcw, Se
 import { toast } from 'sonner';
 import { LOOK_REQUEST, contrast, type LaneState, type PlanPage, type PlanSection, type SiteLook, type SitePlan, type StoredJobEvent } from 'studio-shared';
 import { AgentLanes } from '@/components/studio/agent-lanes';
+import { planActivity } from '@/components/studio/avatar/activity';
+import { AgentStage } from '@/components/studio/avatar/agent-stage';
 import { Dots, EmptyNote, Eyebrow, Ghost, ago, duration, money } from '@/components/studio/primitives';
 import type { Job } from '@/lib/mock/studio/schemas';
 import type { SiteAssetView } from '@/lib/mock/studio/site/schemas';
@@ -29,11 +31,12 @@ import { familyOf, useSiteFonts } from './fonts';
 type Lane = { state: LaneState; text?: string; label?: string; model?: string };
 /** A page still being written, as far as it is written: only whole sections arrive. */
 type DraftPage = { key?: string; title?: string; path?: string; sections?: { id?: string; kind?: string; heading?: string }[] };
-type PlanJobState = { plan: SitePlan | null; look: SiteLook | null; lanes: Record<string, Lane>; ok: boolean | null; error: string | null; usage: { turns: number; costUsd: number } | null; check: { errors: number; warnings: number } | null; live: boolean; thought: { agent: string; text: string } | null; draft: DraftPage | null };
-const emptyJob = (): PlanJobState => ({ plan: null, look: null, lanes: {}, ok: null, error: null, usage: null, check: null, live: false, thought: null, draft: null });
+type PlanJobState = { plan: SitePlan | null; look: SiteLook | null; lanes: Record<string, Lane>; ok: boolean | null; error: string | null; usage: { turns: number; costUsd: number } | null; check: { errors: number; warnings: number } | null; live: boolean; thought: { agent: string; text: string } | null; draft: DraftPage | null; phase: string | null };
+const emptyJob = (): PlanJobState => ({ plan: null, look: null, lanes: {}, ok: null, error: null, usage: null, check: null, live: false, thought: null, draft: null, phase: null });
 
 function fold(s: PlanJobState, e: StoredJobEvent): PlanJobState {
   switch (e.type) {
+    case 'phase': return { ...s, phase: e.phase };
     case 'site.plan': return { ...s, plan: e.plan, live: true };
     case 'site.look': return { ...s, look: e.look, live: true };
     case 'build.agent': return { ...s, lanes: { ...s.lanes, [e.id]: { state: e.state, text: e.text, label: e.label, model: e.model } }, live: true };
@@ -378,6 +381,11 @@ export function SitePlanPage({ slug }: { slug: string }) {
   const [view, setView] = useState<View>('sitemap');
   const [focus, setFocus] = useState<string | null>(null);
   const [prefill, setPrefill] = useState<{ text: string; n: number } | null>(null);
+  // arriving from the Brief's approve button, which can be far down its page: start where the work is shown
+  const arrived = useRef(false);
+  useEffect(() => {
+    if (running && jobs && !arrived.current) { arrived.current = true; window.scrollTo({ top: 0 }); }
+  }, [running, jobs]);
 
   const plan = (running ? job.plan ?? (specJob?.prompt && specJob.prompt !== LOOK_REQUEST ? site?.plan : null) ?? (specJob?.prompt ? site?.plan : null) : site?.plan) ?? null;
   const look = (running ? job.look ?? (specJob?.prompt ? site?.look : null) : site?.look) ?? null;
@@ -440,8 +448,9 @@ export function SitePlanPage({ slug }: { slug: string }) {
         </div>
       )}
 
+      {running && <AgentStage activity={planActivity(job.lanes, job.phase === 'check')} size={72} />}
       {(running || Object.keys(job.lanes).length > 0) && (
-        <AgentLanes lanes={lanes.map((l) => ({ ...l, state: job.lanes[l.key]?.state ?? (running ? 'waiting' : 'done'), text: job.lanes[l.key]?.text }))} live={running} label="What Studio is doing" className="lg:grid-cols-2 xl:grid-cols-3" />
+        <AgentLanes lanes={lanes.map((l) => ({ ...l, state: job.lanes[l.key]?.state ?? (running ? 'waiting' : 'done'), text: job.lanes[l.key]?.text }))} live={running} avatars label="What Studio is doing" className="lg:grid-cols-2 xl:grid-cols-3" />
       )}
       {running && job.thought && <p aria-live="off" className="line-clamp-3 border-l-2 border-primary/40 pl-3 text-meta leading-relaxed text-muted-foreground">{thoughtBy && <span className="text-foreground">{thoughtBy}: </span>}{lastWords(job.thought.text)}</p>}
       {job.error && !running && !passed && <p className="rounded-lg border border-danger/30 bg-danger/[0.04] px-4 py-3 text-sm">{job.error}</p>}

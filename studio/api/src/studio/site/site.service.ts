@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import type { Brief as BriefRow, Prisma, Project as ProjectRow } from '../../prisma/client';
@@ -7,8 +7,8 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { GEN_SITES, SITE_SPECS } from '../paths';
 import { ProjectsService } from '../projects.service';
 import {
-  applySitePatch, siteAssetSchema, siteBriefSchema, siteCoverage, siteLint, siteLookSchema, sitePlanSchema,
-  type BriefPatch, type SiteAsset, type SiteBrief, type SiteLook, type SitePlan,
+  applySitePatch, siteAssetSchema, siteBriefSchema, siteCoverage, siteLint, siteLookSchema, sitePlanSchema, siteReferenceSchema,
+  type BriefPatch, type ExploreResult, type SiteAsset, type SiteBrief, type SiteLook, type SitePlan, type SiteReference,
 } from '../shared';
 import { imageInfo } from './image-info';
 
@@ -75,14 +75,104 @@ export class SiteService {
     return { ...a, url: `/studio/projects/${slug}/site/assets/${a.key}` };
   }
 
-  view(p: ProjectRow) {
+  async view(p: ProjectRow) {
     const plan = this.plan(p.slug);
+    // exploring again starts from nothing on screen; what the last run brought in stays on disk until this one saves
+    const exploring = await this.prisma.buildJob.count({ where: { projectId: p.id, kind: 'EXPLORE', status: { in: ['QUEUED', 'RUNNING'] } } });
+    const hidden = new Set(exploring ? this.ingested(p.slug) : []);
+    const reference = exploring ? null : this.reference(p.slug);
     return {
       plan,
       look: this.look(p.slug),
       pages: (plan?.pages ?? []).map((x) => ({ id: x.key, path: x.path, title: x.title })),
-      assets: this.assets(p.slug).map((a) => this.assetView(p.slug, a)),
+      assets: this.assets(p.slug).filter((a) => !hidden.has(a.key)).map((a) => this.assetView(p.slug, a)),
+      reference: reference ? { pages: reference.pages.map((x) => ({ path: x.path, title: x.title, shot: x.shot })), colours: reference.colours, fonts: reference.fonts } : null,
     };
+  }
+
+  /* ---------- what an Explore job brought in ---------- */
+
+  reference(slug: string): SiteReference | null {
+    return this.read(slug, path.join('reference', 'reference.json'), siteReferenceSchema) as SiteReference | null;
+  }
+
+  /** The keys of the images the last Explore brought in: exploring again removes these and never the person's own. */
+  private ingested(slug: string): string[] {
+    return (this.read(slug, 'ingested.json', z.array(z.string())) as string[] | null) ?? [];
+  }
+
+  private saveIngested(slug: string, keys: string[]) {
+    mkdirSync(this.specDir(slug), { recursive: true });
+    writeFileSync(path.join(this.specDir(slug), 'ingested.json'), JSON.stringify(keys));
+  }
+
+  /**
+   * The end of a passed Explore: pictures, then the reference, then the brief last, so nothing before this point has
+   * touched the project and a run that stopped leaves it as it was. The brief becomes a new version if the last run
+   * wrote one. `input`: what this run was asked to read. The depth and the person's permission stay the stored ones.
+   */
+  async saveExplored(p: ProjectRow, dir: string, r: Extract<ExploreResult, { ok: true }>, input: { url: string; request: string; permission?: { by: string; at: string } }) {
+    const cur = await this.projects.latestBrief(p.id);
+    if (!cur) throw new NotFoundException('This project has no brief');
+    const stored = siteBriefSchema.parse(cur.data);
+    if (!stored.source) throw new BadRequestException('This site was started with the interview');
+    const draft = siteBriefSchema.parse(r.brief);
+
+    const old = new Set(this.ingested(p.slug));
+    for (const a of this.assets(p.slug)) if (old.has(a.key)) rmSync(path.join(this.assetsDir(p.slug), path.basename(a.file)), { force: true });
+    this.saveAssets(p.slug, this.assets(p.slug).filter((a) => !old.has(a.key)));
+    this.saveIngested(p.slug, []);
+
+    const keys = new Map<string, string>();
+    const skipped = [...r.skipped];
+    for (const img of r.images) {
+      if (!/^img-[0-9a-f]{12}\.(png|jpg|webp)$/.test(img.file)) continue;
+      // the person's own logo beats the site's
+      if (img.kind === 'logo' && this.assets(p.slug).some((a) => a.kind === 'logo')) continue;
+      try {
+        const buffer = readFileSync(path.join(dir, 'images', img.file));
+        keys.set(img.id, this.addAsset(p, { originalname: img.file, size: buffer.length, buffer }, { kind: img.kind, label: img.label, alt: img.alt }).key);
+      } catch (e) {
+        skipped.push(`A picture (${img.label}) was left out: ${(e as Error).message}`);
+      }
+    }
+    this.saveIngested(p.slug, [...keys.values()]);
+
+    const refDir = path.join(this.specDir(p.slug), 'reference');
+    rmSync(refDir, { recursive: true, force: true });
+    mkdirSync(path.join(refDir, 'slices'), { recursive: true });
+    for (const page of r.reference.pages) for (const f of page.slices) if (/^p\d+-[a-z0-9]+\.jpg$/.test(f) && existsSync(path.join(dir, 'slices', f))) copyFileSync(path.join(dir, 'slices', f), path.join(refDir, 'slices', f));
+    const reference: SiteReference = {
+      ...r.reference,
+      // a picture that didn't come across has no place in the words
+      pages: r.reference.pages.map((x) => ({ ...x, text: x.text.replace(/\[picture (img-[0-9a-f]{12})\]\n?/g, (_, id: string) => (keys.has(id) ? `[picture asset:${keys.get(id)}]\n` : '')) })),
+    };
+    writeFileSync(path.join(refDir, 'reference.json'), JSON.stringify(reference, null, 1));
+
+    const data: SiteBrief = {
+      ...draft,
+      site: { ...draft.site, slug: p.slug, name: draft.site.name.slice(0, 120) || p.name },
+      context: { ...draft.context, depth: stored.context.depth, depthLocked: stored.context.depthLocked },
+      source: { ...stored.source, url: input.url, request: input.request, ...(input.permission ? { permission: input.permission } : {}), design: r.design, changes: r.changes, skipped, exploredAt: new Date().toISOString() },
+      assets: [],
+    };
+    const json = data as unknown as Prisma.InputJsonValue;
+    const cov = siteCoverage(data).total;
+    if (stored.source.exploredAt) await this.prisma.brief.create({ data: { projectId: p.id, version: cur.version + 1, data: json, coverage: cov } });
+    else await this.prisma.brief.update({ where: { id: cur.id }, data: { data: json, coverage: cov } });
+    await this.prisma.project.update({ where: { id: p.id }, data: { name: data.site.name, oneLiner: data.site.oneLiner.trim() || p.oneLiner } });
+  }
+
+  /** Drops the URL, before anything has come across: the project goes on as one started with the interview. */
+  async dropSource(p: ProjectRow) {
+    const cur = await this.projects.latestBrief(p.id);
+    if (!cur) throw new NotFoundException('This project has no brief');
+    const stored = siteBriefSchema.parse(cur.data);
+    if (!stored.source) throw new BadRequestException('This site was started with the interview');
+    if (stored.source.exploredAt) throw new BadRequestException('This site has been explored: change its brief instead');
+    const { source: _gone, ...rest } = stored;
+    void _gone;
+    await this.prisma.brief.update({ where: { id: cur.id }, data: { data: { ...rest, assets: [] } as unknown as Prisma.InputJsonValue } });
   }
 
   /* ---------- the brief ---------- */
@@ -118,8 +208,11 @@ export class SiteService {
     try {
       const stored = siteBriefSchema.parse(cur.data);
       next = 'patches' in change
-        ? change.patches.filter((x) => x.path.split('.')[0] !== 'assets').reduce(applySitePatch, stored)
+        ? change.patches.filter((x) => !['assets', 'source'].includes(x.path.split('.')[0])).reduce(applySitePatch, stored)
         : siteBriefSchema.parse(change.data);
+      // where a site came from is the Explore job's to write
+      if (stored.source) next = { ...next, source: stored.source };
+      else delete next.source;
     } catch (e) {
       const why = e instanceof z.ZodError ? e.issues.slice(0, 3).map((i) => `${i.path.join('.') || 'brief'}: ${i.message}`).join('; ') : e instanceof Error ? e.message.slice(0, 300) : '';
       throw new BadRequestException(`That change doesn’t fit the brief${why ? ` — ${why}` : ''}`);
@@ -144,6 +237,11 @@ export class SiteService {
       });
       await this.writeBrief(p, { patches });
     } else if (body.data !== undefined) {
+      // a form opened before a run finished would otherwise put the old words over what it wrote
+      const cur = await this.projects.latestBrief(p.id);
+      const stored = cur ? siteBriefSchema.safeParse(cur.data) : null;
+      const sent = (body.data as { source?: { exploredAt?: unknown } } | null)?.source;
+      if (stored?.success && stored.data.source && sent && sent.exploredAt !== stored.data.source.exploredAt) throw new BadRequestException('The brief has changed since you opened it. Reload to see the latest.');
       await this.writeBrief(p, { data: body.data });
     } else {
       throw new BadRequestException('Send patches or data');
@@ -174,7 +272,10 @@ export class SiteService {
     const dir = this.assetsDir(p.slug);
     mkdirSync(dir, { recursive: true });
     writeFileSync(path.join(dir, asset.file), file.buffer);
-    this.saveAssets(p.slug, [...list, asset]);
+    // the first logo is the one used: the person's own goes ahead of one that came from the site
+    const ingested = new Set(this.ingested(p.slug));
+    const ahead = kind === 'logo' && list.some((a) => a.kind === 'logo' && ingested.has(a.key));
+    this.saveAssets(p.slug, ahead ? [asset, ...list] : [...list, asset]);
     return this.assetView(p.slug, asset);
   }
 
@@ -205,6 +306,8 @@ export class SiteService {
     if (this.look(p.slug)?.logo.asset === key) throw new BadRequestException('That image is the site’s logo. Ask for another look or upload a new logo first.');
     rmSync(path.join(this.assetsDir(p.slug), path.basename(a.file)), { force: true });
     this.saveAssets(p.slug, list.filter((x) => x.key !== key));
+    const ingested = this.ingested(p.slug);
+    if (ingested.includes(key)) this.saveIngested(p.slug, ingested.filter((x) => x !== key));
     return { ok: true as const };
   }
 

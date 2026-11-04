@@ -32,11 +32,13 @@ enum JobStatus {
 
 /// SPEC: the data model and workflows, written in parallel and checked (the Spec stage);
 /// BUILD: the rest of the app from an approved spec, generated and started;
-/// CHANGE: a change the person asked for in the Preview, applied to the running app.
+/// CHANGE: a change the person asked for in the Preview, applied to the running app;
+/// EXPLORE: a website started from a URL, read into its brief (its ports are 0: it serves nothing).
 enum JobKind {
   SPEC
   BUILD
   CHANGE
+  EXPLORE
 }
 
 enum ArtifactKind {
@@ -75,6 +77,7 @@ enum UsageStage {
   SPEC
   BUILD
   CHANGE
+  EXPLORE
 }
 
 /// What the AI spent on a project: one row per model per finished call (an interview turn, a spec

@@ -101,6 +101,12 @@ export type Agent = {
   onStart?: () => void;
   /** Pictures sent with the first message (a website's logo and photos), when it should see them. */
   images?: { mediaType: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif'; data: string }[];
+  /**
+   * Send the prompt as streaming input even without pictures. A plain string makes the SDK treat the query as a single
+   * turn and close the CLI's stdin once it thinks the run has ended, and tool results travel on stdin: seen as an agent
+   * whose calls never get an answer, with others working beside it.
+   */
+  stream?: boolean;
 };
 
 /**
@@ -175,7 +181,7 @@ export async function run(a: Agent, text: string, runId: string) {
   };
   const stream = { kind: '', name: '', input: '', thinking: '', text: '', msg: '', block: '', draftAt: 0, thinkAt: 0, beatAt: Date.now() };
   try {
-    for await (const m of query({ prompt: a.images?.length && !a.session ? withImages(text, a.images) : text, options })) {
+    for await (const m of query({ prompt: a.stream || (a.images?.length && !a.session) ? withImages(text, a.session ? [] : a.images ?? []) : text, options })) {
       const sid = (m as { session_id?: string }).session_id;
       if (sid) a.session = sid;
       if (m.type === 'stream_event') {
