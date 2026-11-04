@@ -1,6 +1,12 @@
 // STUDIO — projects, the interview, brief versions, builds and their events.
 // Spec: docs/superpowers/specs/2026-10-30-studio-design.md §5.
 
+/// APP: a full-stack app (the original track). SITE: a public website (docs/superpowers/specs/2026-11-03-studio-websites-design.md).
+enum ProjectKind {
+  APP
+  SITE
+}
+
 enum ProjectStatus {
   DRAFTING
   READY
@@ -49,6 +55,7 @@ model Project {
   name      String
   oneLiner  String?       @db.Text
   status    ProjectStatus @default(DRAFTING)
+  kind      ProjectKind   @default(APP)
   archived  Boolean       @default(false)
   ownerId   String
   owner     User          @relation(fields: [ownerId], references: [id])

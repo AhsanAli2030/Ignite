@@ -280,6 +280,17 @@
   .studio-updated {
     animation: studio-updated 1.6s var(--ease-quiet) both;
   }
+  /* A website's motion, played in its look specimen (the site's pace, not Studio's): a word rising into place. */
+  .studio-word {
+    animation: studio-word 700ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .studio-word { animation: none; }
+  }
+}
+@keyframes studio-word {
+  from { opacity: 0; transform: translateY(0.45em); }
+  to { opacity: 1; transform: none; }
 }
 
 @keyframes studio-shimmer-text {

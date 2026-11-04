@@ -1,0 +1,117 @@
+/**
+ * A site's folder: a copy of the kit (minus its gallery and samples), its packages linked rather than installed,
+ * the files Studio generates, the uploads. Idempotent: what agents wrote stays, and kit-owned files are refreshed.
+ */
+import { copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import type { SiteAsset, SiteBrief, SiteLook, SitePlan } from 'studio-shared';
+import { KIT_DIR, ROOT, pageFile, siteDir, specDir, writeAtomic } from './common.ts';
+import { footerStubSource, generated, headerStubSource, pageRouteSource, sectionFile, sectionStubSource } from './generate.ts';
+
+/** Copied from the kit every time: agents can't edit these, so a fix to the kit reaches the site. */
+const KIT_ROOT = ['next.config.ts', 'tsconfig.json', 'postcss.config.mjs', 'next-env.d.ts', '.env.example', 'src/components/studio-bridge.tsx', 'src/kit'];
+/** Everything in the kit's src/app except its gallery and sample pages. */
+const kitOwned = () => [...KIT_ROOT, ...readdirSync(path.join(KIT_DIR, 'src', 'app')).filter((n) => n !== '(kit)' && n !== '(pages)').map((n) => `src/app/${n}`)];
+/** A real node_modules whose entries point where the kit's point: no install, no lockfile change, no network. */
+function linkPackages(dir: string) {
+  const from = path.join(KIT_DIR, 'node_modules');
+  const to = path.join(dir, 'node_modules');
+  if (!existsSync(from)) throw new Error('studio/sitekit has no node_modules: run bun install at the repo root');
+  rmSync(to, { recursive: true, force: true });
+  mkdirSync(to, { recursive: true });
+  const link = (name: string, into: string) => {
+    const source = path.join(from, name);
+    const target = path.join(into, path.basename(name));
+    symlinkSync(path.relative(path.dirname(target), realpathSync(source)), target);
+  };
+  for (const name of readdirSync(from)) {
+    if (name.startsWith('@') || name === '.bin') {
+      const sub = path.join(to, name);
+      mkdirSync(sub, { recursive: true });
+      for (const inner of readdirSync(path.join(from, name))) link(path.join(name, inner), sub);
+    } else if (!name.startsWith('.')) {
+      link(name, to);
+    }
+  }
+}
+
+function packageJson(slug: string, webPort: number) {
+  const kit = JSON.parse(readFileSync(path.join(KIT_DIR, 'package.json'), 'utf8'));
+  return JSON.stringify({
+    name: `${slug}-site`, version: '0.1.0', private: true,
+    scripts: { dev: `next dev -p ${webPort}`, build: 'next build', start: `next start -p ${webPort}` },
+    dependencies: kit.dependencies, devDependencies: kit.devDependencies,
+  }, null, 2);
+}
+
+/** Copies the uploads into public/media and rewrites the lookup: run again whenever new ones arrive. */
+export function syncAssets(slug: string, assets: SiteAsset[]) {
+  const dir = siteDir(slug);
+  const media = path.join(dir, 'public', 'media');
+  mkdirSync(media, { recursive: true });
+  for (const a of assets) {
+    const src = path.join(specDir(slug), 'assets', a.file);
+    if (existsSync(src)) copyFileSync(src, path.join(media, a.file));
+  }
+}
+
+/**
+ * Every page's route from the plan, and a stub for anything not written yet, so the whole site runs from the first
+ * second. What a writer already wrote stays; pages and sections the plan no longer has go.
+ */
+export function writeRoutes(slug: string, plan: SitePlan) {
+  const dir = siteDir(slug);
+  rmSync(path.join(dir, 'src', 'app', '(pages)'), { recursive: true, force: true });
+  const write = (rel: string, text: string) => { mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); writeFileSync(path.join(dir, rel), text); };
+  const keep = new Set(plan.pages.map((p) => p.key));
+  const sections = path.join(dir, 'src', 'sections');
+  if (existsSync(sections)) for (const n of readdirSync(sections)) if (!keep.has(n)) rmSync(path.join(sections, n), { recursive: true, force: true });
+  for (const p of plan.pages) {
+    write(pageFile(p.path), pageRouteSource(p));
+    const wanted = new Set(p.sections.map((s) => `${s.id}.tsx`));
+    const folder = path.join(sections, p.key);
+    if (existsSync(folder)) for (const n of readdirSync(folder)) if (!wanted.has(n)) rmSync(path.join(folder, n), { force: true });
+    for (const s of p.sections) if (!existsSync(path.join(dir, sectionFile(p.key, s.id)))) write(sectionFile(p.key, s.id), sectionStubSource(s));
+  }
+  for (const [rel, source] of [['src/site/chrome/header.tsx', headerStubSource()], ['src/site/chrome/footer.tsx', footerStubSource()]] as const) {
+    if (!existsSync(path.join(dir, rel))) write(rel, source);
+  }
+}
+
+export function writeGenerated(slug: string, plan: SitePlan, look: SiteLook, brief: SiteBrief, assets: SiteAsset[]) {
+  const dir = siteDir(slug);
+  for (const [rel, text] of Object.entries(generated(plan, look, brief, assets))) writeAtomic(path.join(dir, rel), text);
+}
+
+export function scaffold(slug: string, webPort: number, parts: { plan: SitePlan; look: SiteLook; brief: SiteBrief; assets: SiteAsset[] }) {
+  const dir = siteDir(slug);
+  const root = path.join(ROOT, 'gen-sites');
+  mkdirSync(root, { recursive: true });
+  const ignore = path.join(root, '.gitignore');
+  if (!existsSync(ignore)) writeFileSync(ignore, '# Generated websites: rebuilt from site-specs/. Nothing here is tracked.\n/*\n!/.gitignore\n');
+  mkdirSync(dir, { recursive: true });
+  for (const rel of kitOwned()) {
+    const src = path.join(KIT_DIR, rel);
+    const dest = path.join(dir, rel);
+    if (!existsSync(src)) throw new Error(`The kit has no ${rel}`);
+    rmSync(dest, { recursive: true, force: true });
+    mkdirSync(path.dirname(dest), { recursive: true });
+    cpSync(src, dest, { recursive: true });
+  }
+  writeRoutes(slug, parts.plan);
+  // the signature pieces the Plan wrote: a newer set replaces an older one; a plan without any leaves what is there
+  const pieces = path.join(specDir(slug), 'pieces');
+  if (existsSync(pieces)) {
+    const components = path.join(dir, 'src', 'components');
+    mkdirSync(components, { recursive: true });
+    for (const n of readdirSync(components)) if (n !== 'studio-bridge.tsx') rmSync(path.join(components, n), { force: true });
+    for (const n of readdirSync(pieces)) copyFileSync(path.join(pieces, n), path.join(components, n));
+  }
+  writeFileSync(path.join(dir, '.gitignore'), '.next/\n.outbox/\nnode_modules/\n.env\n.studio/\n');
+  writeFileSync(path.join(dir, 'package.json'), packageJson(slug, webPort));
+  const nm = path.join(dir, 'node_modules');
+  if (!existsSync(nm) || !lstatSync(nm).isDirectory() || !existsSync(path.join(nm, 'next'))) linkPackages(dir);
+  writeGenerated(slug, parts.plan, parts.look, parts.brief, parts.assets);
+  syncAssets(slug, parts.assets);
+  return dir;
+}

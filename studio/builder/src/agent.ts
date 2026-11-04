@@ -99,6 +99,8 @@ export type Agent = {
   onSay?: (text: string) => void;
   /** The first streamed event: the request was read (its prompt is cached for the next session to reuse). */
   onStart?: () => void;
+  /** Pictures sent with the first message (a website's logo and photos), when it should see them. */
+  images?: { mediaType: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif'; data: string }[];
 };
 
 /**
@@ -173,7 +175,7 @@ export async function run(a: Agent, text: string, runId: string) {
   };
   const stream = { kind: '', name: '', input: '', thinking: '', text: '', msg: '', block: '', draftAt: 0, thinkAt: 0, beatAt: Date.now() };
   try {
-    for await (const m of query({ prompt: text, options })) {
+    for await (const m of query({ prompt: a.images?.length && !a.session ? withImages(text, a.images) : text, options })) {
       const sid = (m as { session_id?: string }).session_id;
       if (sid) a.session = sid;
       if (m.type === 'stream_event') {
@@ -214,6 +216,22 @@ export async function run(a: Agent, text: string, runId: string) {
     const msg = (e as Error).message ?? String(e);
     throw new Error(/login|auth|credential|401|403/i.test(msg) ? 'Claude Code isn’t signed in on this machine. Run `claude` and /login, then build again.' : `The ${a.name} stopped: ${msg.slice(0, 200)}`);
   }
+}
+
+/** The first message with pictures in it: the SDK's streaming input, one user message. */
+async function* withImages(text: string, images: NonNullable<Agent['images']>) {
+  yield {
+    type: 'user' as const,
+    session_id: '',
+    parent_tool_use_id: null,
+    message: {
+      role: 'user' as const,
+      content: [
+        ...images.map((i) => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: i.mediaType, data: i.data } })),
+        { type: 'text' as const, text },
+      ],
+    },
+  };
 }
 
 /** The raw stream: which block is being written, its tool input, reasoning or words so far; a heartbeat on stderr. */

@@ -6,6 +6,8 @@ import type { DimensionKey } from './coverage';
 import type { Sketch } from './page-sketch';
 import type { PageState, ScreensPlan } from './screens';
 import type { ErdDoc, RawEntity, RawRole, RawWorkflow } from './spec-graph';
+import type { SiteLook } from './site/look';
+import type { SitePlan } from './site/plan';
 
 /** A build's phases, in the words people read on the Build page (never the generator's commands). */
 export const PHASES = [
@@ -37,7 +39,32 @@ export const SPEC_PHASES = [
 export type StopKind = 'user' | 'time' | 'cost' | 'stall' | 'restart' | 'unresolved' | 'generator' | 'crash' | 'setup' | 'spec';
 export type StopInfo = { kind: StopKind; resumable: boolean; ready?: number; total?: number; detail?: string };
 
-export type PhaseKey = (typeof PHASES)[number]['key'] | (typeof SPEC_PHASES)[number]['key'];
+/** A website's Plan job: the pages, their words and the look, written in parallel, then checked. */
+export const SITE_PLAN_PHASES = [
+  { key: 'queued', label: 'Queued' },
+  { key: 'plan', label: 'Reading the brief' },
+  { key: 'design', label: 'Planning the pages and the look' },
+  { key: 'check', label: 'Checking' },
+  { key: 'done', label: 'Done' },
+] as const;
+
+/** A website's Build: set up in a second, written in parallel, then the final checks. */
+export const SITE_BUILD_PHASES = [
+  { key: 'queued', label: 'Waiting to start' },
+  { key: 'scaffold', label: 'Setting up the site' },
+  { key: 'pages', label: 'Writing the site' },
+  { key: 'check', label: 'Final checks' },
+  { key: 'done', label: 'Ready' },
+] as const;
+
+export type PhaseKey = (typeof PHASES)[number]['key'] | (typeof SPEC_PHASES)[number]['key'] | (typeof SITE_BUILD_PHASES)[number]['key'];
+
+/** A website page as it is built: planned, being written, checked, being fixed, failed, or visited (with pictures). */
+export type SitePageState = 'planned' | 'writing' | 'checked' | 'fixing' | 'failed' | 'visited';
+/** One section (or the header or footer) as it is built: each has its own writer, and is checked as it lands. */
+export type SiteSectionState = 'queued' | 'writing' | 'checking' | 'fixing' | 'ready' | 'failed';
+/** types: the code type-checks; bundle: the production build; pages: every page opens cleanly; forms: every form sends. */
+export type SiteGateKey = 'types' | 'bundle' | 'pages' | 'forms';
 export type JobKind = 'SPEC' | 'BUILD' | 'CHANGE';
 
 /** What a Spec job does at once, each shown as a lane on the Spec page. */
@@ -128,7 +155,18 @@ export type JobEvent =
    */
   | { type: 'live'; pages: string[] }
   /** A picture of a page the change touched, before it and after (`url`: the API path that serves it). */
-  | { type: 'change.shot'; page: string; title?: string; path?: string; when: 'before' | 'after'; url: string };
+  | { type: 'change.shot'; page: string; title?: string; path?: string; when: 'before' | 'after'; url: string }
+  /* ---- Websites (projects of kind SITE) ---- */
+  /** The plan as it stands (the Plan job's result, or a change to it). */
+  | { type: 'site.plan'; plan: SitePlan }
+  | { type: 'site.look'; look: SiteLook }
+  /** A page of the site as it is built (`shot`/`mobileShot`: API paths of its pictures once visited). */
+  | { type: 'site.page'; path: string; title?: string; state: SitePageState; by?: string; error?: string; shot?: string; mobileShot?: string }
+  | { type: 'site.gate'; gate: SiteGateKey; ok: boolean; errors: number; detail?: string }
+  /** `page`: the page's path, or 'chrome' for the header and footer. */
+  | { type: 'site.section'; page: string; id: string; title?: string; state: SiteSectionState; error?: string }
+  /** The real site answers while it is being built: the Build page shows it filling in. */
+  | { type: 'site.live'; url: string };
 
 /** What a change step did: the chat picks its icon from this. */
 export type StepVerb = 'read' | 'edit' | 'add' | 'remove' | 'look' | 'menu' | 'text' | 'data' | 'check' | 'update' | 'answer';
@@ -144,7 +182,11 @@ export type LiveJobEvent =
   | { type: 'spec.thinking'; agent: string; text: string }
   | { type: 'build.draft'; page: string; title?: string; writer: string; sketch: Sketch[] }
   /** The change agent's reasoning so far this turn (a summary), shown as "Thinking…" in the Preview's chat. */
-  | { type: 'change.thinking'; text: string };
+  | { type: 'change.thinking'; text: string }
+  /** A website Plan agent's reasoning so far (a summary), under its lane on the Plan page. */
+  | { type: 'site.thinking'; agent: string; text: string }
+  /** The page the content agent is writing, as far as it is written. */
+  | { type: 'site.draft'; page: unknown };
 export type LiveEvent = LiveJobEvent & { at: string };
 
 /** A Spec job with this prompt designs a new look only; the data model, workflows and demo data stay. */

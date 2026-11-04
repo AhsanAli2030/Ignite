@@ -16,6 +16,7 @@ import { CHANGE_STEPS, foldChange, type Beat, type ChangeState, type Shot, type 
 import { Dots, ago, duration, money } from '@/components/studio/primitives';
 import type { Job } from '@/lib/mock/studio/schemas';
 import { cn } from '@/lib/utils';
+import { useNoun } from './noun';
 import { useJobStream } from './use-job-stream';
 
 export type Live = { state: ChangeState; thinking: string[] };
@@ -39,8 +40,9 @@ export function Mark({ size = 'sm' }: { size?: 'sm' | 'lg' }) {
 
 /** What the person asked, and the page they were on. */
 export function YouAsked({ job }: { job: Job }) {
+  const noun = useNoun();
   if (job.ref) {
-    return <p className="flex items-center justify-center gap-1.5 text-[0.75rem] text-muted-foreground"><Undo2 className="size-3" /> You asked to put the app back</p>;
+    return <p className="flex items-center justify-center gap-1.5 text-[0.75rem] text-muted-foreground"><Undo2 className="size-3" /> You asked to put the {noun} back</p>;
   }
   return (
     <div className="flex flex-col items-end gap-1">
@@ -125,8 +127,9 @@ function Timeline({ beats, onOpen }: { beats: Beat[]; onOpen: (path: string) => 
 
 /** The fixed steps, for a change whose runner reports no steps of its own. */
 function Checklist({ state, undo }: { state: ChangeState | null; undo: boolean }) {
+  const noun = useNoun();
   const at = state?.step ?? 0;
-  const steps: readonly string[] = undo ? ['Putting the app back as it was'] : CHANGE_STEPS.slice(0, 4);
+  const steps: readonly string[] = undo ? [`Putting the ${noun} back as it was`] : CHANGE_STEPS.slice(0, 4);
   return (
     <ol className="space-y-2 rounded-lg border border-border bg-background/60 p-3">
       {steps.map((label, i) => {
@@ -177,12 +180,13 @@ function VersionCard({ job, state, badge, latest, busy, onOpen, onUndo, onCompar
   job: Job; state: ChangeState | null; badge: Badge; latest: boolean; busy: boolean;
   onOpen: (path: string) => void; onUndo: () => void; onCompare: (shots: Shot[]) => void;
 }) {
+  const noun = useNoun();
   const pages = (state?.pages ?? []).filter((p) => p.id !== '#look');
   const look = state?.pages.some((p) => p.id === '#look');
   const took = job.startedAt && job.endedAt ? duration(job.startedAt, job.endedAt) : null;
   const meta = [took, job.costUsd > 0 ? money(job.costUsd) : null].filter(Boolean).join(' · ');
   // changes made before they had names are numbered (their message sits right above)
-  const title = state?.title ?? job.title ?? (job.ref ? 'Put the app back' : `Change #${job.number}`);
+  const title = state?.title ?? job.title ?? (job.ref ? `Put the ${noun} back` : `Change #${job.number}`);
   return (
     <div className="overflow-hidden rounded-xl border border-border bg-card shadow-[var(--shadow-sm)]">
       <div className="flex items-start gap-2.5 px-3.5 pt-3 pb-2.5">
@@ -241,6 +245,7 @@ export function StudioTurn({ job, live, latest, undone, busy, slug, onOpen, onUn
   job: Job; live: Live | null; latest: boolean; undone: boolean; busy: boolean; slug: string;
   onOpen: (path: string) => void; onUndo: () => void; onRetry: () => void; onStop: () => void; onCompare: (shots: Shot[]) => void;
 }) {
+  const noun = useNoun();
   const working = job.status === 'QUEUED' || job.status === 'RUNNING';
   useTicker(working);
   const [open, setOpen] = useState(false);
@@ -292,7 +297,7 @@ export function StudioTurn({ job, live, latest, undone, busy, slug, onOpen, onUn
         <div className="space-y-2.5 pl-8">
           {live?.state.beats.length ? <Timeline beats={live.state.beats} onOpen={onOpen} /> : null}
           <p className="text-[0.875rem] leading-relaxed text-foreground/90">
-            {job.status === 'CANCELLED' ? 'Stopped before it finished — the app is as it was.' : 'I couldn’t make this change, so the app is as it was. Try again, or put it another way.'}
+            {job.status === 'CANCELLED' ? `Stopped before it finished — the ${noun} is as it was.` : `I couldn’t make this change, so the ${noun} is as it was. Try again, or put it another way.`}
           </p>
           <button type="button" onClick={onRetry} disabled={busy} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-strong px-3 text-[0.8125rem] hover:bg-muted disabled:opacity-40">
             <RotateCcw className="size-3.5" /> Try again

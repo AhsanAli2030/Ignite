@@ -5,10 +5,11 @@ import path from 'node:path';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { Prisma, type BuildJob, type JobKind } from '../../prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { GEN, SPECS, claudeAuth } from '../paths';
+import { GEN, GEN_SITES, SITE_SPECS, SPECS, claudeAuth } from '../paths';
 import { listening } from '../proc';
 import { ProjectsService } from '../projects.service';
-import { APPROVE_AT, LOOK_REQUEST, coverage, isBlocked, lint, type JobEvent, type LiveEvent, type LiveJobEvent, type StoredJobEvent } from '../shared';
+import { SiteService } from '../site/site.service';
+import { APPROVE_AT, LOOK_REQUEST, SITE_APPROVE_AT, coverage, isBlocked, lint, siteCoverage, siteLint, type JobEvent, type LiveEvent, type LiveJobEvent, type StoredJobEvent } from '../shared';
 import { UsageService } from '../usage.service';
 import { resumeInfo, simplifiedOf } from './stop-reason';
 
@@ -26,7 +27,7 @@ export class JobsService {
   private seqs = new Map<string, number>();
   private chains = new Map<string, Promise<unknown>>();
 
-  constructor(private readonly prisma: PrismaService, private readonly projects: ProjectsService, private readonly usage: UsageService) {
+  constructor(private readonly prisma: PrismaService, private readonly projects: ProjectsService, private readonly usage: UsageService, private readonly sites: SiteService) {
     this.bus.setMaxListeners(200);
   }
 
@@ -146,7 +147,9 @@ export class JobsService {
 
   private async assertIdle(projectId: string) {
     const busy = await this.prisma.buildJob.findFirst({ where: { projectId, status: { in: ['QUEUED', 'RUNNING'] } } });
-    if (busy) throw new BadRequestException(`${busy.kind === 'SPEC' ? 'The spec' : `Build #${busy.number}`} is still running`);
+    if (!busy) return;
+    const site = (await this.prisma.project.findUnique({ where: { id: projectId }, select: { kind: true } }))?.kind === 'SITE';
+    throw new BadRequestException(`${busy.kind === 'SPEC' ? (site ? 'The plan' : 'The spec') : `Build #${busy.number}`} is still running`);
   }
 
   /** The latest Spec job, which the Spec page shows and the person approves. */
@@ -154,8 +157,28 @@ export class JobsService {
     return this.prisma.buildJob.findFirst({ where: { projectId, kind: 'SPEC' }, orderBy: { number: 'desc' } });
   }
 
+  /** A website's brief, approved: its own coverage and lint; the Plan comes next (a SPEC job). */
+  private async approveSite(p: Awaited<ReturnType<ProjectsService['find']>>) {
+    const cur = await this.projects.latestBrief(p.id);
+    if (!cur) throw new NotFoundException('This project has no brief');
+    const data = this.sites.briefData(cur, p.slug);
+    if (isBlocked(siteLint(data))) throw new BadRequestException('Resolve the blocking items in the brief first');
+    if (siteCoverage(data).total < SITE_APPROVE_AT) throw new BadRequestException(`The brief needs at least ${SITE_APPROVE_AT}% coverage before the site can be planned`);
+    await this.assertIdle(p.id);
+    const first = !(await this.prisma.buildJob.count({ where: { projectId: p.id } }));
+    // uploads may already be in site-specs/<slug>: only a generated site, or a plan with no job behind it, is someone else's
+    if (first && (existsSync(path.join(GEN_SITES, p.slug)) || existsSync(path.join(SITE_SPECS, p.slug, 'plan.json')))) {
+      throw new BadRequestException(`A site called "${p.slug}" already exists in gen-sites/ or site-specs/. Rename the project to build it.`);
+    }
+    const brief = cur.approvedAt ? cur : await this.prisma.brief.update({ where: { id: cur.id }, data: { approvedAt: new Date() } });
+    const job = await this.queue(p.id, brief.version, 'SPEC');
+    await this.projects.touch(p.id);
+    return { brief: this.sites.briefVersionView(brief, p.slug), job: this.view(job, p.slug) };
+  }
+
   async approve(user: AuthUser, slug: string) {
     const p = await this.projects.find(user, slug);
+    if (p.kind === 'SITE') return this.approveSite(p);
     const cur = await this.projects.latestBrief(p.id);
     if (!cur) throw new NotFoundException('This project has no brief');
     const data = this.projects.briefData(cur);
@@ -180,7 +203,12 @@ export class JobsService {
     if (text.length < 4) throw new BadRequestException('Describe the change you want');
     const brief = await this.prisma.brief.findFirst({ where: { projectId: p.id, approvedAt: { not: null } }, orderBy: { version: 'desc' } });
     if (!brief) throw new BadRequestException('Approve the brief first');
-    if (!existsSync(path.join(SPECS, p.slug, `${p.slug}.manifest.json`))) throw new BadRequestException('There is no spec to change yet');
+    if (p.kind === 'SITE') {
+      if (!this.sites.hasPlan(p.slug)) throw new BadRequestException('There is no plan to change yet');
+      if (await this.prisma.buildJob.count({ where: { projectId: p.id, kind: 'BUILD', status: 'PASSED' } })) {
+        throw new BadRequestException('This site is built: ask for changes in the Preview, where you can see them land.');
+      }
+    } else if (!existsSync(path.join(SPECS, p.slug, `${p.slug}.manifest.json`))) throw new BadRequestException('There is no spec to change yet');
     await this.assertIdle(p.id);
     const job = await this.queue(p.id, brief.version, 'SPEC', text.slice(0, 4000));
     await this.projects.touch(p.id);
@@ -197,8 +225,8 @@ export class JobsService {
     const p = await this.projects.find(user, slug);
     await this.assertIdle(p.id);
     const spec = await this.latestSpec(p.id);
-    if (!spec) throw new BadRequestException('There is no spec yet: approve the brief first');
-    if (spec.status !== 'PASSED') throw new BadRequestException('The spec has to pass its checks before it can be approved');
+    if (!spec) throw new BadRequestException(`There is no ${p.kind === 'SITE' ? 'plan' : 'spec'} yet: approve the brief first`);
+    if (spec.status !== 'PASSED') throw new BadRequestException(`The ${p.kind === 'SITE' ? 'plan' : 'spec'} has to pass its checks before it can be approved`);
     const approved = spec.approvedAt ? spec : await this.prisma.buildJob.update({ where: { id: spec.id }, data: { approvedAt: new Date() } });
     const job = await this.queue(p.id, approved.briefVersion, 'BUILD');
     await this.projects.touch(p.id);
@@ -210,7 +238,7 @@ export class JobsService {
   /** The latest passed build: changes apply to the app it made. */
   private async liveBuild(projectId: string) {
     const b = await this.prisma.buildJob.findFirst({ where: { projectId, kind: 'BUILD', status: 'PASSED' }, orderBy: { number: 'desc' } });
-    if (!b) throw new BadRequestException('Build the app before asking for changes');
+    if (!b) throw new BadRequestException('Build it before asking for changes');
     return b;
   }
 

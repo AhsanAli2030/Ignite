@@ -27,6 +27,14 @@ export const SNAP_ENTRY = path.join(BUILDER_DIR, 'src', 'snap.ts');
 export const SPEC_ENTRY = path.join(BUILDER_DIR, 'src', 'spec-run.ts');
 export const NAMER_ENTRY = path.join(BUILDER_DIR, 'src', 'namer.ts');
 export const CRAWL = path.join(REPO, 'tools', 'modctl', 'test', 'app', 'crawl.ts');
+/** Websites: what the Plan stage writes and the person uploads, and the generated sites. */
+export const SITE_SPECS = path.join(REPO, 'site-specs');
+export const GEN_SITES = path.join(REPO, 'gen-sites');
+const SITE_BUILDER = path.join(BUILDER_DIR, 'src', 'site');
+export const SITE_INTERVIEWER_ENTRY = path.join(SITE_BUILDER, 'interviewer.ts');
+export const SITE_PLAN_ENTRY = path.join(SITE_BUILDER, 'plan-run.ts');
+export const SITE_BUILD_ENTRY = path.join(SITE_BUILDER, 'build-run.ts');
+export const SITE_CHANGE_ENTRY = path.join(SITE_BUILDER, 'change-run.ts');
 /** Runtime state that is not source: job folders (brief, feedback, logs) and preview logs/pids. */
 export const DATA = path.join(REPO, 'studio-data');
 

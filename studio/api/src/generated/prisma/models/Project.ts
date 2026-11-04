@@ -30,6 +30,7 @@ export type ProjectMinAggregateOutputType = {
   name: string | null
   oneLiner: string | null
   status: $Enums.ProjectStatus | null
+  kind: $Enums.ProjectKind | null
   archived: boolean | null
   ownerId: string | null
   createdAt: Date | null
@@ -42,6 +43,7 @@ export type ProjectMaxAggregateOutputType = {
   name: string | null
   oneLiner: string | null
   status: $Enums.ProjectStatus | null
+  kind: $Enums.ProjectKind | null
   archived: boolean | null
   ownerId: string | null
   createdAt: Date | null
@@ -54,6 +56,7 @@ export type ProjectCountAggregateOutputType = {
   name: number
   oneLiner: number
   status: number
+  kind: number
   archived: number
   ownerId: number
   createdAt: number
@@ -68,6 +71,7 @@ export type ProjectMinAggregateInputType = {
   name?: true
   oneLiner?: true
   status?: true
+  kind?: true
   archived?: true
   ownerId?: true
   createdAt?: true
@@ -80,6 +84,7 @@ export type ProjectMaxAggregateInputType = {
   name?: true
   oneLiner?: true
   status?: true
+  kind?: true
   archived?: true
   ownerId?: true
   createdAt?: true
@@ -92,6 +97,7 @@ export type ProjectCountAggregateInputType = {
   name?: true
   oneLiner?: true
   status?: true
+  kind?: true
   archived?: true
   ownerId?: true
   createdAt?: true
@@ -177,6 +183,7 @@ export type ProjectGroupByOutputType = {
   name: string
   oneLiner: string | null
   status: $Enums.ProjectStatus
+  kind: $Enums.ProjectKind
   archived: boolean
   ownerId: string
   createdAt: Date
@@ -210,6 +217,7 @@ export type ProjectWhereInput = {
   name?: Prisma.StringFilter<"Project"> | string
   oneLiner?: Prisma.StringNullableFilter<"Project"> | string | null
   status?: Prisma.EnumProjectStatusFilter<"Project"> | $Enums.ProjectStatus
+  kind?: Prisma.EnumProjectKindFilter<"Project"> | $Enums.ProjectKind
   archived?: Prisma.BoolFilter<"Project"> | boolean
   ownerId?: Prisma.StringFilter<"Project"> | string
   createdAt?: Prisma.DateTimeFilter<"Project"> | Date | string
@@ -227,6 +235,7 @@ export type ProjectOrderByWithRelationInput = {
   name?: Prisma.SortOrder
   oneLiner?: Prisma.SortOrderInput | Prisma.SortOrder
   status?: Prisma.SortOrder
+  kind?: Prisma.SortOrder
   archived?: Prisma.SortOrder
   ownerId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -248,6 +257,7 @@ export type ProjectWhereUniqueInput = Prisma.AtLeast<{
   name?: Prisma.StringFilter<"Project"> | string
   oneLiner?: Prisma.StringNullableFilter<"Project"> | string | null
   status?: Prisma.EnumProjectStatusFilter<"Project"> | $Enums.ProjectStatus
+  kind?: Prisma.EnumProjectKindFilter<"Project"> | $Enums.ProjectKind
   archived?: Prisma.BoolFilter<"Project"> | boolean
   ownerId?: Prisma.StringFilter<"Project"> | string
   createdAt?: Prisma.DateTimeFilter<"Project"> | Date | string
@@ -265,6 +275,7 @@ export type ProjectOrderByWithAggregationInput = {
   name?: Prisma.SortOrder
   oneLiner?: Prisma.SortOrderInput | Prisma.SortOrder
   status?: Prisma.SortOrder
+  kind?: Prisma.SortOrder
   archived?: Prisma.SortOrder
   ownerId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -283,6 +294,7 @@ export type ProjectScalarWhereWithAggregatesInput = {
   name?: Prisma.StringWithAggregatesFilter<"Project"> | string
   oneLiner?: Prisma.StringNullableWithAggregatesFilter<"Project"> | string | null
   status?: Prisma.EnumProjectStatusWithAggregatesFilter<"Project"> | $Enums.ProjectStatus
+  kind?: Prisma.EnumProjectKindWithAggregatesFilter<"Project"> | $Enums.ProjectKind
   archived?: Prisma.BoolWithAggregatesFilter<"Project"> | boolean
   ownerId?: Prisma.StringWithAggregatesFilter<"Project"> | string
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"Project"> | Date | string
@@ -295,6 +307,7 @@ export type ProjectCreateInput = {
   name: string
   oneLiner?: string | null
   status?: $Enums.ProjectStatus
+  kind?: $Enums.ProjectKind
   archived?: boolean
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -311,6 +324,7 @@ export type ProjectUncheckedCreateInput = {
   name: string
   oneLiner?: string | null
   status?: $Enums.ProjectStatus
+  kind?: $Enums.ProjectKind
   archived?: boolean
   ownerId: string
   createdAt?: Date | string
@@ -327,6 +341,7 @@ export type ProjectUpdateInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   oneLiner?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.EnumProjectStatusFieldUpdateOperationsInput | $Enums.ProjectStatus
+  kind?: Prisma.EnumProjectKindFieldUpdateOperationsInput | $Enums.ProjectKind
   archived?: Prisma.BoolFieldUpdateOperationsInput | boolean
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -343,6 +358,7 @@ export type ProjectUncheckedUpdateInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   oneLiner?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.EnumProjectStatusFieldUpdateOperationsInput | $Enums.ProjectStatus
+  kind?: Prisma.EnumProjectKindFieldUpdateOperationsInput | $Enums.ProjectKind
   archived?: Prisma.BoolFieldUpdateOperationsInput | boolean
   ownerId?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -359,6 +375,7 @@ export type ProjectCreateManyInput = {
   name: string
   oneLiner?: string | null
   status?: $Enums.ProjectStatus
+  kind?: $Enums.ProjectKind
   archived?: boolean
   ownerId: string
   createdAt?: Date | string
@@ -371,6 +388,7 @@ export type ProjectUpdateManyMutationInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   oneLiner?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.EnumProjectStatusFieldUpdateOperationsInput | $Enums.ProjectStatus
+  kind?: Prisma.EnumProjectKindFieldUpdateOperationsInput | $Enums.ProjectKind
   archived?: Prisma.BoolFieldUpdateOperationsInput | boolean
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -382,6 +400,7 @@ export type ProjectUncheckedUpdateManyInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   oneLiner?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.EnumProjectStatusFieldUpdateOperationsInput | $Enums.ProjectStatus
+  kind?: Prisma.EnumProjectKindFieldUpdateOperationsInput | $Enums.ProjectKind
   archived?: Prisma.BoolFieldUpdateOperationsInput | boolean
   ownerId?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -410,6 +429,7 @@ export type ProjectCountOrderByAggregateInput = {
   name?: Prisma.SortOrder
   oneLiner?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  kind?: Prisma.SortOrder
   archived?: Prisma.SortOrder
   ownerId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -422,6 +442,7 @@ export type ProjectMaxOrderByAggregateInput = {
   name?: Prisma.SortOrder
   oneLiner?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  kind?: Prisma.SortOrder
   archived?: Prisma.SortOrder
   ownerId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -434,6 +455,7 @@ export type ProjectMinOrderByAggregateInput = {
   name?: Prisma.SortOrder
   oneLiner?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  kind?: Prisma.SortOrder
   archived?: Prisma.SortOrder
   ownerId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -493,6 +515,10 @@ export type NullableStringFieldUpdateOperationsInput = {
 
 export type EnumProjectStatusFieldUpdateOperationsInput = {
   set?: $Enums.ProjectStatus
+}
+
+export type EnumProjectKindFieldUpdateOperationsInput = {
+  set?: $Enums.ProjectKind
 }
 
 export type ProjectCreateNestedOneWithoutUsageInput = {
@@ -557,6 +583,7 @@ export type ProjectCreateWithoutOwnerInput = {
   name: string
   oneLiner?: string | null
   status?: $Enums.ProjectStatus
+  kind?: $Enums.ProjectKind
   archived?: boolean
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -572,6 +599,7 @@ export type ProjectUncheckedCreateWithoutOwnerInput = {
   name: string
   oneLiner?: string | null
   status?: $Enums.ProjectStatus
+  kind?: $Enums.ProjectKind
   archived?: boolean
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -616,6 +644,7 @@ export type ProjectScalarWhereInput = {
   name?: Prisma.StringFilter<"Project"> | string
   oneLiner?: Prisma.StringNullableFilter<"Project"> | string | null
   status?: Prisma.EnumProjectStatusFilter<"Project"> | $Enums.ProjectStatus
+  kind?: Prisma.EnumProjectKindFilter<"Project"> | $Enums.ProjectKind
   archived?: Prisma.BoolFilter<"Project"> | boolean
   ownerId?: Prisma.StringFilter<"Project"> | string
   createdAt?: Prisma.DateTimeFilter<"Project"> | Date | string
@@ -628,6 +657,7 @@ export type ProjectCreateWithoutUsageInput = {
   name: string
   oneLiner?: string | null
   status?: $Enums.ProjectStatus
+  kind?: $Enums.ProjectKind
   archived?: boolean
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -643,6 +673,7 @@ export type ProjectUncheckedCreateWithoutUsageInput = {
   name: string
   oneLiner?: string | null
   status?: $Enums.ProjectStatus
+  kind?: $Enums.ProjectKind
   archived?: boolean
   ownerId: string
   createdAt?: Date | string
@@ -674,6 +705,7 @@ export type ProjectUpdateWithoutUsageInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   oneLiner?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.EnumProjectStatusFieldUpdateOperationsInput | $Enums.ProjectStatus
+  kind?: Prisma.EnumProjectKindFieldUpdateOperationsInput | $Enums.ProjectKind
   archived?: Prisma.BoolFieldUpdateOperationsInput | boolean
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -689,6 +721,7 @@ export type ProjectUncheckedUpdateWithoutUsageInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   oneLiner?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.EnumProjectStatusFieldUpdateOperationsInput | $Enums.ProjectStatus
+  kind?: Prisma.EnumProjectKindFieldUpdateOperationsInput | $Enums.ProjectKind
   archived?: Prisma.BoolFieldUpdateOperationsInput | boolean
   ownerId?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -704,6 +737,7 @@ export type ProjectCreateWithoutMessagesInput = {
   name: string
   oneLiner?: string | null
   status?: $Enums.ProjectStatus
+  kind?: $Enums.ProjectKind
   archived?: boolean
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -719,6 +753,7 @@ export type ProjectUncheckedCreateWithoutMessagesInput = {
   name: string
   oneLiner?: string | null
   status?: $Enums.ProjectStatus
+  kind?: $Enums.ProjectKind
   archived?: boolean
   ownerId: string
   createdAt?: Date | string
@@ -750,6 +785,7 @@ export type ProjectUpdateWithoutMessagesInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   oneLiner?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.EnumProjectStatusFieldUpdateOperationsInput | $Enums.ProjectStatus
+  kind?: Prisma.EnumProjectKindFieldUpdateOperationsInput | $Enums.ProjectKind
   archived?: Prisma.BoolFieldUpdateOperationsInput | boolean
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -765,6 +801,7 @@ export type ProjectUncheckedUpdateWithoutMessagesInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   oneLiner?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.EnumProjectStatusFieldUpdateOperationsInput | $Enums.ProjectStatus
+  kind?: Prisma.EnumProjectKindFieldUpdateOperationsInput | $Enums.ProjectKind
   archived?: Prisma.BoolFieldUpdateOperationsInput | boolean
   ownerId?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -780,6 +817,7 @@ export type ProjectCreateWithoutBriefsInput = {
   name: string
   oneLiner?: string | null
   status?: $Enums.ProjectStatus
+  kind?: $Enums.ProjectKind
   archived?: boolean
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -795,6 +833,7 @@ export type ProjectUncheckedCreateWithoutBriefsInput = {
   name: string
   oneLiner?: string | null
   status?: $Enums.ProjectStatus
+  kind?: $Enums.ProjectKind
   archived?: boolean
   ownerId: string
   createdAt?: Date | string
@@ -826,6 +865,7 @@ export type ProjectUpdateWithoutBriefsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   oneLiner?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.EnumProjectStatusFieldUpdateOperationsInput | $Enums.ProjectStatus
+  kind?: Prisma.EnumProjectKindFieldUpdateOperationsInput | $Enums.ProjectKind
   archived?: Prisma.BoolFieldUpdateOperationsInput | boolean
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -841,6 +881,7 @@ export type ProjectUncheckedUpdateWithoutBriefsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   oneLiner?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.EnumProjectStatusFieldUpdateOperationsInput | $Enums.ProjectStatus
+  kind?: Prisma.EnumProjectKindFieldUpdateOperationsInput | $Enums.ProjectKind
   archived?: Prisma.BoolFieldUpdateOperationsInput | boolean
   ownerId?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -856,6 +897,7 @@ export type ProjectCreateWithoutJobsInput = {
   name: string
   oneLiner?: string | null
   status?: $Enums.ProjectStatus
+  kind?: $Enums.ProjectKind
   archived?: boolean
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -871,6 +913,7 @@ export type ProjectUncheckedCreateWithoutJobsInput = {
   name: string
   oneLiner?: string | null
   status?: $Enums.ProjectStatus
+  kind?: $Enums.ProjectKind
   archived?: boolean
   ownerId: string
   createdAt?: Date | string
@@ -902,6 +945,7 @@ export type ProjectUpdateWithoutJobsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   oneLiner?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.EnumProjectStatusFieldUpdateOperationsInput | $Enums.ProjectStatus
+  kind?: Prisma.EnumProjectKindFieldUpdateOperationsInput | $Enums.ProjectKind
   archived?: Prisma.BoolFieldUpdateOperationsInput | boolean
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -917,6 +961,7 @@ export type ProjectUncheckedUpdateWithoutJobsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   oneLiner?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.EnumProjectStatusFieldUpdateOperationsInput | $Enums.ProjectStatus
+  kind?: Prisma.EnumProjectKindFieldUpdateOperationsInput | $Enums.ProjectKind
   archived?: Prisma.BoolFieldUpdateOperationsInput | boolean
   ownerId?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -932,6 +977,7 @@ export type ProjectCreateManyOwnerInput = {
   name: string
   oneLiner?: string | null
   status?: $Enums.ProjectStatus
+  kind?: $Enums.ProjectKind
   archived?: boolean
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -943,6 +989,7 @@ export type ProjectUpdateWithoutOwnerInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   oneLiner?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.EnumProjectStatusFieldUpdateOperationsInput | $Enums.ProjectStatus
+  kind?: Prisma.EnumProjectKindFieldUpdateOperationsInput | $Enums.ProjectKind
   archived?: Prisma.BoolFieldUpdateOperationsInput | boolean
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -958,6 +1005,7 @@ export type ProjectUncheckedUpdateWithoutOwnerInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   oneLiner?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.EnumProjectStatusFieldUpdateOperationsInput | $Enums.ProjectStatus
+  kind?: Prisma.EnumProjectKindFieldUpdateOperationsInput | $Enums.ProjectKind
   archived?: Prisma.BoolFieldUpdateOperationsInput | boolean
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -973,6 +1021,7 @@ export type ProjectUncheckedUpdateManyWithoutOwnerInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   oneLiner?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.EnumProjectStatusFieldUpdateOperationsInput | $Enums.ProjectStatus
+  kind?: Prisma.EnumProjectKindFieldUpdateOperationsInput | $Enums.ProjectKind
   archived?: Prisma.BoolFieldUpdateOperationsInput | boolean
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1042,6 +1091,7 @@ export type ProjectSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs 
   name?: boolean
   oneLiner?: boolean
   status?: boolean
+  kind?: boolean
   archived?: boolean
   ownerId?: boolean
   createdAt?: boolean
@@ -1062,13 +1112,14 @@ export type ProjectSelectScalar = {
   name?: boolean
   oneLiner?: boolean
   status?: boolean
+  kind?: boolean
   archived?: boolean
   ownerId?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }
 
-export type ProjectOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "slug" | "name" | "oneLiner" | "status" | "archived" | "ownerId" | "createdAt" | "updatedAt", ExtArgs["result"]["project"]>
+export type ProjectOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "slug" | "name" | "oneLiner" | "status" | "kind" | "archived" | "ownerId" | "createdAt" | "updatedAt", ExtArgs["result"]["project"]>
 export type ProjectInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   owner?: boolean | Prisma.UserDefaultArgs<ExtArgs>
   messages?: boolean | Prisma.Project$messagesArgs<ExtArgs>
@@ -1096,6 +1147,7 @@ export type $ProjectPayload<ExtArgs extends runtime.Types.Extensions.InternalArg
     name: string
     oneLiner: string | null
     status: $Enums.ProjectStatus
+    kind: $Enums.ProjectKind
     archived: boolean
     ownerId: string
     createdAt: Date
@@ -1479,6 +1531,7 @@ export interface ProjectFieldRefs {
   readonly name: Prisma.FieldRef<"Project", 'String'>
   readonly oneLiner: Prisma.FieldRef<"Project", 'String'>
   readonly status: Prisma.FieldRef<"Project", 'ProjectStatus'>
+  readonly kind: Prisma.FieldRef<"Project", 'ProjectKind'>
   readonly archived: Prisma.FieldRef<"Project", 'Boolean'>
   readonly ownerId: Prisma.FieldRef<"Project", 'String'>
   readonly createdAt: Prisma.FieldRef<"Project", 'DateTime'>

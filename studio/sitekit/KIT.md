@@ -1,0 +1,212 @@
+# The site kit
+
+You are writing the pages of one public website: real TSX on top of this kit. The kit owns the root layout, fonts,
+colours, smooth scroll, forms and SEO files. You write `src/site/chrome/{header,footer}.tsx` (exporting `Header` and
+`Footer`), `src/app/(pages)/**/page.tsx`, `src/sections/<page>/<id>.tsx` and, rarely, `src/components/*.tsx`.
+A page composes sections, and exports `metadata` with its `title` and `description`.
+
+## Imports
+
+- Kit pieces: `@/kit`, and no deeper path.
+- Site facts: `import { site } from '@/site/config'`. It holds `name`, `description`, `nav: { links, cta }`, `footer: { columns: [{ title, links }], note }`, `contact: { email, phone, address, socials: [{ network, url }] }` and `pages`. A link is `{ label, href }`; `cta` may be null, and any contact value may be empty.
+- Also allowed: `motion/react`, `lucide-react`, `next/link`, your own `@/sections/*` and `@/components/*`. Nothing else.
+- Kit pieces work from server components: import and use them, passing strings, numbers, arrays and JSX.
+- A section needs `'use client'` only if it uses hooks, event handlers or `motion` directly. Pages are never client
+  components. No handlers on anything in a server component. Copy stays in the server's HTML either way.
+
+## Tokens
+
+Colours, type and radii come from the site's tokens. Use these utilities, never hex values or Tailwind's palette.
+
+| Utility | Means |
+|---|---|
+| `bg-canvas` `bg-surface` | the page; a raised or alternate area |
+| `text-ink` `text-muted` | main text; secondary text |
+| `bg-accent text-accent-ink` | the one strong colour, and text on it. `text-accent` only for large figures and marks: only `accent-ink` on `accent` is sure to read |
+| `border-rule` | hairlines (`border` alone already uses it) |
+| `font-heading` `font-body` | the two faces. `h1`–`h6` already use the heading face |
+| `text-display` `text-title` `text-lede` | hero size, section heading size, opening sentence. All fluid; they set their own line height |
+| `rounded-site` `rounded-button` | the site's corner, the buttons' corner |
+| `px-[var(--gutter)]` | the page gutter, when you aren't in a `Container` |
+
+Inside a `Section`, every utility above follows its `tone`: don't re-colour by hand. Opacity works: `bg-canvas/90`.
+
+## The pieces
+
+Every animation honours reduced motion and shows its content with no JavaScript. `as` takes a tag name as a string
+(`as="h1"`, `as="ul"`). All take `className`; wrappers pass on `id`, `style` and `aria-*`.
+
+**Entrances**
+- `Reveal({ as?, delay?, y?, x?, blur?, scale?, once?, amount?, children })`: fades and slides a block in on scrolling to it. The default.
+- `Stagger({ as?, gap?, delay?, once?, amount?, children })` + `StaggerItem({ as?, children })`: items arrive one after another. `as="ul"` with `as="li"` for lists. Items may be nested in other elements.
+- `SplitText({ text, as?, by?: 'word'|'char'|'line', delay?, gap?, once?, amount? })`: a headline rising by word, character or wrapped line. `\n` in `text` forces a break. `as` defaults to `span`, so write `as="h1"`. `char` loses kerning: only for a few large words.
+- `ImageReveal({ src, alt, aspect?, direction?: 'up'|'down'|'left'|'right', sizes?, priority?, position?, delay?, once?, imgClassName? })`: a clip wipes a picture open as its scale settles. For one or two pictures that matter.
+
+**Scroll**
+- `Parallax({ speed?, children })`: content drifts against the scroll, `0.1` subtle, `0.3` strong, negative the other way. It moves its box, so give the box room or let it overlap on purpose.
+- `StickySteps({ steps: { title, text, media? }[], mediaSide?: 'left'|'right' })`: pinned picture beside passing steps; a large pinned number if no step has `media`. A plain stack on phones. For a real sequence of 3 to 6 steps. No `overflow-hidden` on any ancestor: it breaks the pin.
+- `ScrollProgress()`: thin bar at the top of the viewport. For long reads; put it once in a page.
+
+**Movement and hover**
+- `Marquee({ speed?, reverse?, pauseOnHover?, gap?, children })`: endless strip of its children; `speed` in pixels a second, `gap` in pixels. Give text `whitespace-nowrap`. For logos, names, a phrase.
+- `CountUp({ value: string | number, duration? })`: counts to the number inside `"38"`, `"2,400"`, `"£13.50"`, `"24 h"`. Takes its size from the parent's text classes.
+- `TiltCard({ max?, children })`: a card that leans to the mouse. `Magnetic({ strength?, children })`: a small target that leans to the mouse. Neither does anything on touch.
+
+**Interactive**
+- `Carousel({ label?, itemClassName?, bleed?, children })`: each child is a slide; native swipe, mouse drag, buttons, arrow keys. `itemClassName` sets slide width (default about three on desktop). `bleed` runs it edge to edge from the gutter: put it directly in a `Section`, outside `Container`.
+- `Accordion({ items: { title: string, content: ReactNode }[], single?, defaultOpen? })`: questions and answers. `content` may be JSX.
+- `Tabs({ items: { label: string, content: ReactNode }[], label? })`: one panel at a time. Up to five short labels.
+- `Lightbox({ photos: { src, alt }[], columns?, aspect? })`: grid of pictures that open full screen.
+
+**Pictures and brand**
+- `Photo({ src, alt?, aspect?, fill?, width?, height?, sizes?, priority?, position?, imgClassName? })`: see Pictures below.
+- `Logo({ height?, mode?: 'image'|'wordmark' })`: the uploaded logo, or the name in the heading face. Wrap it in your own link.
+
+**Building blocks**
+- `Section({ as?, tone?: 'canvas'|'surface'|'ink'|'accent', pad?: 'none'|'sm'|'md'|'lg', id?, children })`: one band of a page, default `md` on `canvas`. `id` makes it a link target. It is positioned, so `absolute` children sit inside it.
+- `Container({ width?: 'narrow'|'default'|'wide'|'full', children })`: centres and keeps the gutter. `narrow` for reading, `wide` for big layouts.
+- `Button({ variant?: 'solid'|'outline'|'ghost', size?: 'sm'|'md'|'lg', ...buttonProps })`: for actions; needs a client section for its handler.
+- `LinkButton({ href, variant?, size?, arrow?, magnetic?, children })`: for going somewhere. Other sites open in a new tab.
+- `SiteForm({ id, submitLabel? })`: a form from `src/site/forms.ts`. See Forms.
+- `MapEmbed({ address, title?, aspect? })`: Google map of an address.
+- `Grain({ opacity? })`: film grain over a positioned parent. `GradientField({ intensity? })`: slow drift of accent and surface; put it first inside a `Section`.
+- `cn(...classes)`: joins classes; of two that conflict, the later wins.
+
+**Chrome**
+- `ScrollHeader({ hideOnScroll?, threshold?, className, scrolledClassName, children })`: the `<header>`. Sticky; add `fixed inset-x-0` to float over a hero. Style the scrolled state in `scrolledClassName`.
+- `MobileMenu({ links, cta? })`: menu button and full-screen panel, only below `md`. Pass `site.nav.links` and `site.nav.cta`.
+- `ActiveLink({ href, className, activeClassName, children })`: a nav link that knows its page is open.
+
+```tsx
+<ScrollHeader hideOnScroll scrolledClassName="border-b border-rule bg-canvas/90 backdrop-blur-md">
+  <Container width="wide" className="flex h-[4.5rem] items-center justify-between gap-6">
+    <Link href="/" aria-label={`${site.name}, home`}><Logo height={32} /></Link>
+    <nav aria-label="Main" className="hidden items-center gap-8 md:flex">
+      {site.nav.links.map((l) => <ActiveLink key={l.href} href={l.href} className="text-muted hover:text-ink" activeClassName="text-ink">{l.label}</ActiveLink>)}
+    </nav>
+    <MobileMenu links={site.nav.links} cta={site.nav.cta} />
+  </Container>
+</ScrollHeader>
+```
+
+## Pictures
+
+- `src` is `unsplash:<id>`, `asset:<key>` (an upload, from `src/site/assets.ts`) or `/path`. Use the ids and keys you were given.
+- `aspect="4/5"` makes a box of that shape, cropped to fill. `fill` fills the nearest `relative` parent, which must have a height. With neither, an asset takes its own shape and anything else is 4/3.
+- `className` styles the box (rounding, placement), `imgClassName` the image (`object-contain`, hover scale), `position` the crop (`'center top'`).
+- `sizes` says how wide it shows and picks the file, e.g. `sizes="(min-width: 768px) 50vw, 100vw"`. Give it whenever you know.
+- `priority` on the hero picture only. `alt` describes the picture; `alt=""` for decoration.
+- A wrong key shows a quiet block with the alt text, so check keys rather than rely on that.
+
+## Forms
+
+`<SiteForm id="enquiry" />` draws the fields, checks them, stops spam, sends, and shows the success sentence in its place.
+Lay out only what's around it. The ids are the keys of `src/site/forms.ts`. There is no other way to send anything.
+
+## Examples
+
+An asymmetric hero: type first and huge, the picture off to one side.
+
+```tsx
+import { Container, ImageReveal, LinkButton, Reveal, Section, SplitText } from '@/kit';
+
+export function Hero() {
+  return (
+    <Section pad="none" className="pt-[clamp(2rem,5vw,4.5rem)] pb-[clamp(4rem,8vw,7rem)]">
+      <Container width="wide">
+        <SplitText as="h1" by="line" text={'Houses that age\nlike good stone.'} className="text-display font-semibold" />
+        <div className="mt-12 grid gap-10 md:grid-cols-12 md:items-end">
+          <Reveal delay={0.4} className="md:col-span-4 md:pb-10">
+            <p className="text-lede text-muted">We design homes in limestone and oak, and stay on site until the last door hangs true.</p>
+            <LinkButton href="/work" size="lg" arrow className="mt-8">See the work</LinkButton>
+          </Reveal>
+          <ImageReveal priority src="unsplash:1442512595331-e89e73853f31" alt="A kettle poured over a glass brewer" aspect="16/9" sizes="(min-width: 768px) 66vw, 100vw" className="rounded-site md:col-span-8" />
+        </div>
+      </Container>
+    </Section>
+  );
+}
+```
+
+A band of figures: big numerals, hairlines and no boxes.
+
+```tsx
+import { Container, CountUp, Section, Stagger, StaggerItem } from '@/kit';
+
+const FIGURES = [{ value: '38', label: 'farms we buy from' }, { value: '2,400', label: 'kilos roasted last year' }, { value: '£13.50', label: 'for a typical bag' }];
+
+export function Figures() {
+  return (
+    <Section tone="ink" pad="lg">
+      <Container width="wide">
+        <Stagger as="ul" className="grid gap-10 md:grid-cols-3">
+          {FIGURES.map((f) => (
+            <StaggerItem as="li" key={f.label} className="border-t border-rule pt-6">
+              <p className="text-display font-semibold"><CountUp value={f.value} /></p>
+              <p className="mt-3 text-lede text-muted">{f.label}</p>
+            </StaggerItem>
+          ))}
+        </Stagger>
+      </Container>
+    </Section>
+  );
+}
+```
+
+A gallery that runs off the edge of the page.
+
+```tsx
+import { Carousel, Container, Photo, Reveal, Section } from '@/kit';
+
+const PHOTOS = [{ src: 'unsplash:1501339847302-ac426a4a7cbb', alt: 'The bar under its lit sign', caption: 'The bar' }, { src: 'unsplash:1509042239860-f550ce710b93', alt: 'Cups among potted plants', caption: 'The back room' }, { src: 'unsplash:1447933601403-0c6688de566e', alt: 'Roasted coffee beans', caption: 'This week’s roast' }];
+
+export function Gallery() {
+  return (
+    <Section pad="lg">
+      <Container width="wide">
+        <Reveal as="h2" className="mb-10 max-w-[18ch] text-title font-semibold">The bar is at the front of the roastery</Reveal>
+      </Container>
+      <Carousel bleed label="Photos of the bar">
+        {PHOTOS.map((p) => (
+          <figure key={p.src}>
+            <Photo src={p.src} alt={p.alt} aspect="4/5" sizes="(min-width: 1024px) 36vw, 84vw" className="rounded-site" />
+            <figcaption className="mt-3 text-sm text-muted">{p.caption}</figcaption>
+          </figure>
+        ))}
+      </Carousel>
+    </Section>
+  );
+}
+```
+
+A sticky story: the page slows down around one process.
+
+```tsx
+import { Container, Reveal, Section, StickySteps } from '@/kit';
+
+const STEPS = [
+  { title: 'Green coffee arrives in jute', text: 'Every lot is sample-roasted and cupped before we commit to a sack.', media: 'unsplash:1447933601403-0c6688de566e' },
+  { title: 'Fourteen minutes on the drum', text: 'It takes longer to bring the heat through, which keeps these coffees sweet.', media: 'unsplash:1514432324607-a09d9b4aefdd' },
+  { title: 'Three days of rest', text: 'We hold each roast for three days and cup it again before it goes on the list.', media: 'unsplash:1509042239860-f550ce710b93' },
+];
+
+export function Story() {
+  return (
+    <Section id="roast" tone="surface" pad="lg">
+      <Container width="wide">
+        <Reveal as="h2" className="max-w-[16ch] text-title font-semibold">How a sack becomes a bag</Reveal>
+        <StickySteps steps={STEPS} className="mt-12 md:mt-0" />
+      </Container>
+    </Section>
+  );
+}
+```
+
+## Rules
+
+- Never `<img>`, `dangerouslySetInnerHTML`, `process.env` or raw `fetch`. Pictures through `Photo`, forms through `SiteForm`.
+- Motion must never hide content for good or shift the layout. Using `motion` yourself: animate only `opacity` and `transform`, start from values that keep the element's space, and never leave it at `opacity: 0`.
+- Nothing wider than the screen at 390 px: no fixed widths over about 340 px, `whitespace-nowrap` only inside `Marquee`, grid columns collapse with `md:` prefixes.
+- No raw colours, and one accent. Contrast comes from `Section` tones, not from new colours.
+- One memorable moment on a page. Reveal a heading or a block, not every line, and don't put the same entrance on every section. Vary the layout between sections: not three identical cards, not everything centred.
+- Links to pages in the site go through `next/link`, `LinkButton` or `ActiveLink`. In-page links are `#id` of a `Section`.

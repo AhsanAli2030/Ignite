@@ -5,10 +5,10 @@ import { z } from 'zod';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { Prisma, type BuildJob, type Brief as BriefRow, type Message as MessageRow, type Project as ProjectRow } from '../prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { GEN, NAMER_ENTRY, REPO, SPECS, claudeChildEnv, claudeProblem } from './paths';
+import { GEN, GEN_SITES, NAMER_ENTRY, REPO, SITE_SPECS, SPECS, claudeChildEnv, claudeProblem } from './paths';
 import { PreviewService } from './preview.service';
 import { killGroup, spawnGroup } from './proc';
-import { APPROVE_AT, DEPTHS, applyPatch, briefSchema, coverage, emptyBrief, isBlocked, lint, type Brief, type BriefPatch, type ModelSpend } from './shared';
+import { APPROVE_AT, DEPTHS, SITE_REVIEW_AT, applyPatch, briefSchema, coverage, emptyBrief, emptySiteBrief, isBlocked, lint, siteBriefSchema, siteCoverage, type Brief, type BriefPatch, type ModelSpend } from './shared';
 import { UsageService } from './usage.service';
 
 /** Deep, quiet tones for a project's mark; picked from the slug so a project keeps its colour. */
@@ -46,7 +46,7 @@ export function nameFromLine(line: string): string {
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
 
 export type ProjectView = {
-  id: string; slug: string; name: string; oneLiner: string | null; status: string; coverage: number; briefVersion: number;
+  id: string; slug: string; name: string; oneLiner: string | null; status: string; kind: 'APP' | 'SITE'; coverage: number; briefVersion: number;
   lastBuild: { number: number; status: string; endedAt: string | null } | null;
   /** The latest Spec job: the Spec page's run and the one the person approves. */
   spec: { jobId: string; number: number; status: string; approvedAt: string | null; editing: boolean } | null;
@@ -137,9 +137,8 @@ export class ProjectsService implements OnModuleInit {
     const passed = builds.find((j) => j.status === 'PASSED');
     // Awake means the app answers on its port, not just that a build once passed.
     const awake = !!passed && (this.preview.isRunning(p.slug) || (await this.preview.reachable(passed.webPort)));
-    const data = brief ? this.briefData(brief) : null;
     const briefApproved = !!brief?.approvedAt || (await this.prisma.brief.count({ where: { projectId: p.id, approvedAt: { not: null } } })) > 0;
-    const briefReady = briefApproved || (!!data && coverage(data).total >= APPROVE_AT && !isBlocked(lint(data)));
+    const briefReady = briefApproved || (!!brief && (p.kind === 'SITE' ? this.siteBriefReady(brief) : this.appBriefReady(brief)));
     // the newest job says where the project is: a spec run (and its review) or a build (and its preview)
     const status = p.archived ? 'ARCHIVED'
       : builds.some(active) ? 'BUILDING'
@@ -152,19 +151,38 @@ export class ProjectsService implements OnModuleInit {
     if (passed && awake && !this.preview.hasSnap(p.slug)) void this.preview.snap(p.slug, passed.webPort);
     const thumb = passed ? this.preview.thumb(p.slug) : null;
     return {
-      id: p.id, slug: p.slug, name: p.name, oneLiner: p.oneLiner, status,
-      coverage: brief?.coverage ?? 0, briefVersion: brief?.version ?? 1,
+      id: p.id, slug: p.slug, name: p.name, oneLiner: p.oneLiner, status, kind: p.kind,
+      coverage: this.coverageOf(p.kind, brief), briefVersion: brief?.version ?? 1,
       lastBuild: last ? { number: last.number, status: last.status, endedAt: iso(last.endedAt) } : null,
       changing: jobs.some((j) => j.kind === 'CHANGE' && active(j)),
       spec: lastSpec ? { jobId: lastSpec.id, number: lastSpec.number, status: lastSpec.status, approvedAt: iso(lastSpec.approvedAt), editing: !!lastSpec.prompt } : null,
       // older projects were built before the Spec stage: their build stands for an approved spec
       briefReady, briefApproved, specApproved: specs.some((j) => j.approvedAt) || builds.length > 0,
-      preview: passed ? { webUrl: `http://localhost:${passed.webPort}`, awake, logins: this.logins(p.slug) } : null,
+      preview: passed ? { webUrl: `http://localhost:${passed.webPort}`, awake, logins: p.kind === 'SITE' ? [] : this.logins(p.slug) } : null,
       thumb: thumb ? `/studio/projects/${p.slug}/thumb?v=${thumb.version}` : null,
       thinking: this.thinking.has(p.slug),
       costUsd: cache?.costUsd ?? (await this.usage.totals([p.id])).get(p.id) ?? 0,
       accent: accentFor(p.slug), createdAt: p.createdAt.toISOString(), updatedAt: p.updatedAt.toISOString(),
     };
+  }
+
+  private appBriefReady(row: BriefRow) {
+    const data = this.briefData(row);
+    return coverage(data).total >= APPROVE_AT && !isBlocked(lint(data));
+  }
+
+  /** A website's score always comes from its brief as it is now, so it can't go stale when the scoring changes. */
+  private coverageOf(kind: string, brief: { coverage: number; data: unknown } | null) {
+    if (!brief) return 0;
+    if (kind !== 'SITE') return brief.coverage;
+    const parsed = siteBriefSchema.safeParse(brief.data);
+    return parsed.success ? siteCoverage(parsed.data).total : brief.coverage;
+  }
+
+  private siteBriefReady(row: BriefRow) {
+    const parsed = siteBriefSchema.safeParse(row.data);
+    // The Brief page is where a missing address gets filled in, so it can't wait for one. Approving still does.
+    return parsed.success && siteCoverage(parsed.data).total >= SITE_REVIEW_AT;
   }
 
   async list(user: AuthUser): Promise<ProjectView[]> {
@@ -193,7 +211,7 @@ export class ProjectsService implements OnModuleInit {
   private async freeSlug(name: string) {
     let base = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '').slice(0, 32);
     if (!/^[a-z]/.test(base)) base = `app${base}`;
-    const taken = async (s: string) => existsSync(path.join(SPECS, s)) || existsSync(path.join(GEN, s)) || !!(await this.prisma.project.findUnique({ where: { slug: s } }));
+    const taken = async (s: string) => [SPECS, GEN, SITE_SPECS, GEN_SITES].some((root) => existsSync(path.join(root, s))) || !!(await this.prisma.project.findUnique({ where: { slug: s } }));
     if (!(await taken(base))) return base;
     for (let i = 1; i < 100; i++) {
       const s = i === 1 ? `${base}studio` : `${base}studio${i}`;
@@ -203,12 +221,12 @@ export class ProjectsService implements OnModuleInit {
   }
 
   /** A product name for the idea, from the namer (about 3 s); null when Claude can't answer in time. */
-  private suggestName(line: string): Promise<{ name: string; spend: ModelSpend[] } | null> {
+  private suggestName(line: string, kind: 'APP' | 'SITE' = 'APP'): Promise<{ name: string; spend: ModelSpend[] } | null> {
     if (claudeProblem()) return Promise.resolve(null);
     return new Promise((resolve) => {
       let name: string | null = null;
       let spend: ModelSpend[] = [];
-      const run = spawnGroup('bun', [NAMER_ENTRY, '--line', line], {
+      const run = spawnGroup('bun', [NAMER_ENTRY, '--line', line, ...(kind === 'SITE' ? ['--kind', 'site'] : [])], {
         cwd: REPO,
         env: claudeChildEnv(),
         onLine: (l) => {
@@ -227,13 +245,14 @@ export class ProjectsService implements OnModuleInit {
     });
   }
 
-  async create(user: AuthUser, line: string, depth?: unknown): Promise<ProjectRow> {
+  async create(user: AuthUser, line: string, depth?: unknown, kind: 'APP' | 'SITE' = 'APP'): Promise<ProjectRow> {
     const text = line.trim();
     if (text.length < 8) throw new BadRequestException('Say a little more about what you want to build');
     // a real name, not the first words of the request ("I wanted …" is not "Wanted")
-    const named = await this.suggestName(text);
+    const named = await this.suggestName(text, kind);
     const name = named?.name ?? nameFromLine(text);
     const slug = await this.freeSlug(name);
+    if (kind === 'SITE') return this.createSite(user, text, name, slug, depth, named?.spend ?? []);
     const brief = emptyBrief();
     brief.app.name = name;
     brief.app.slug = slug;
@@ -251,6 +270,27 @@ export class ProjectsService implements OnModuleInit {
       },
     });
     if (named?.spend.length) await this.usage.record({ projectId: project.id, stage: 'INTERVIEW', label: 'Naming the project' }, named.spend).catch(() => undefined);
+    return project;
+  }
+
+  /** A website's project: its brief is a site Brief, written by the site interview. */
+  private async createSite(user: AuthUser, text: string, name: string, slug: string, depth: unknown, spend: ModelSpend[]) {
+    const brief = emptySiteBrief();
+    brief.site.name = name;
+    brief.site.slug = slug;
+    brief.site.oneLiner = text;
+    if (DEPTHS.includes(depth as (typeof DEPTHS)[number])) {
+      brief.context.depth = depth as (typeof DEPTHS)[number];
+      brief.context.depthLocked = true;
+    }
+    const project = await this.prisma.project.create({
+      data: {
+        slug, name, oneLiner: text, ownerId: user.id, kind: 'SITE',
+        briefs: { create: { version: 1, data: brief as unknown as Prisma.InputJsonValue, coverage: siteCoverage(brief).total } },
+        messages: { create: { role: 'PERSON', text } },
+      },
+    });
+    if (spend.length) await this.usage.record({ projectId: project.id, stage: 'INTERVIEW', label: 'Naming the project' }, spend).catch(() => undefined);
     return project;
   }
 

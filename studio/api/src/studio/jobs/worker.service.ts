@@ -7,6 +7,7 @@ import { PreviewService } from '../preview.service';
 import { killGroup, listening, spawnGroup, waitHttp, type Running } from '../proc';
 import { SettingsService, type Limits } from '../settings.service';
 import { LOOK_REQUEST, briefSchema, type Brief, type JobEvent, type LiveJobEvent, type ModelSpend, type PhaseKey, type StopKind, type TokenTotals } from '../shared';
+import { SiteRun, SiteWorker } from '../site/site-worker';
 import { UsageService } from '../usage.service';
 import { JobsService } from './jobs.service';
 import { fromExit, readStop, resumeInfo, stopSummary } from './stop-reason';
@@ -83,7 +84,7 @@ const HISTORY = 8;
 @Injectable()
 export class WorkerService implements OnModuleInit, OnApplicationShutdown {
   private readonly log = new Logger('Worker');
-  private readonly runs = new Map<string, Run>();
+  private readonly runs = new Map<string, Run | SiteRun>();
   private timer?: NodeJS.Timeout;
   private polling = false;
 
@@ -93,6 +94,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     private readonly preview: PreviewService,
     private readonly settings: SettingsService,
     private readonly usage: UsageService,
+    private readonly sites: SiteWorker,
   ) {}
 
   async onModuleInit() {
@@ -129,6 +131,13 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
         if (!next) break;
         const claimed = await this.prisma.buildJob.updateMany({ where: { id: next.id, status: 'QUEUED' }, data: { status: 'RUNNING', startedAt: new Date() } });
         if (claimed.count !== 1) continue;
+        // a website runs its own pipeline: nothing below (an app's Brief, its Spec) applies to it
+        if (next.project.kind === 'SITE') {
+          const run = await this.sites.begin(next, await this.settings.limits());
+          this.runs.set(next.id, run);
+          void this.sites.execute(run).finally(() => this.runs.delete(next.id));
+          continue;
+        }
         const brief = await this.prisma.brief.findUnique({ where: { projectId_version: { projectId: next.projectId, version: next.briefVersion } } });
         const limits = await this.settings.limits();
         const frozen = next.kind !== 'SPEC' && !!(await this.prisma.buildJob.findFirst({ where: { projectId: next.projectId, kind: 'SPEC', approvedAt: { not: null } } }));
@@ -158,7 +167,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     }
   }
 
-  private stop(run: Run, reason: string, kind: StopKind = 'user') {
+  private stop(run: Run | SiteRun, reason: string, kind: StopKind = 'user') {
     if (run.cancelled) return;
     run.cancelled = true;
     run.reason = reason;

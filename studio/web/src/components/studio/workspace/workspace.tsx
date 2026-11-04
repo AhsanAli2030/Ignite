@@ -16,10 +16,14 @@ import { foldChange, pageAt, type Shot } from '@/components/studio/preview/chang
 import { DeviceFrame, type Device } from '@/components/studio/preview/device-frame';
 import { Display, EmptyNote, Ghost } from '@/components/studio/primitives';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
-import { keys, useJobs, useProject, useSpecModel, useWakePreview } from '@/lib/studio/api';
+import { keys, useJobs, useProject, useSite, useSpecModel, useWakePreview } from '@/lib/studio/api';
+import { AttachButton } from '@/components/studio/site/assets';
+import { Inbox } from '@/components/studio/site/inbox';
+import { SITE_SUGGESTIONS } from '@/components/studio/site/suggestions';
 import { useBridge } from './bridge';
 import { Chat } from './chat';
 import { Compare } from './compare';
+import { NounContext } from './noun';
 import { WorkspaceTopBar, type AppPage } from './top-bar';
 import { useJobStream } from './use-job-stream';
 
@@ -48,7 +52,10 @@ export function Workspace({ slug }: { slug: string }) {
   const qc = useQueryClient();
   const { data: p, isLoading, error } = useProject(slug);
   const { data: jobs } = useJobs(slug);
-  const model = useSpecModel(slug);
+  const isSite = p?.kind === 'SITE';
+  const model = useSpecModel(slug, !!p && !isSite);
+  // a website's pages and uploads come from its plan, not an app spec
+  const site = useSite(slug, false, isSite);
   const wake = useWakePreview(slug);
   const wide = useWide();
   const [device, setDevice] = useState<Device>('desktop');
@@ -69,7 +76,13 @@ export function Workspace({ slug }: { slug: string }) {
 
   const webUrl = p?.preview?.webUrl ?? '';
   const bridge = useBridge(webUrl);
-  const pages = (model.data?.pages ?? NO_PAGES) as AppPage[];
+  const hasLogo = !!site.data?.assets.some((a) => a.kind === 'logo');
+  // the chat's image button: an upload becomes a line in the message, so the change agent knows which image
+  const attachImage = useMemo(() => function AttachImage({ add }: { add: (line: string) => void }) {
+    return <AttachButton slug={slug} compact label="Attach an image" hasLogo={hasLogo} onDone={(a) => add(`Use my image “${a.label || a.file}” (asset:${a.key})`)} className="grid size-8 place-items-center rounded-full" />;
+  }, [slug, hasLogo]);
+  const sitePages = useMemo(() => site.data?.pages.map((x) => ({ ...x, surface: 'pages', param: false })), [site.data]);
+  const pages = (isSite ? sitePages ?? NO_PAGES : model.data?.pages ?? NO_PAGES) as AppPage[];
   const here = bridge.path ?? src;
   const herePage = pageAt(pages, here);
 
@@ -179,14 +192,14 @@ export function Workspace({ slug }: { slug: string }) {
           title="There’s nothing to preview yet."
           action={<Link href={build ? `/p/${slug}/build/${build.id}` : `/p/${slug}/build`} className="inline-flex items-center gap-1.5 text-sm underline underline-offset-4">{build ? 'Watch the build' : 'See the build status'} <ArrowRight className="size-3.5" /></Link>}
         >
-          {build ? 'A build is running. The preview opens here when it is ready.' : 'The preview appears here once a build passes: the running app, with demo data and demo sign-ins.'}
+          {build ? 'A build is running. The preview opens here when it is ready.' : p.kind === 'SITE' ? 'The preview appears here once a build passes: the running site, with its forms sending to an Inbox.' : 'The preview appears here once a build passes: the running app, with demo data and demo sign-ins.'}
         </EmptyNote>
       </div>
     );
   }
 
   const updating = running
-    ? running.ref ? 'Putting the app back' : state.focus && streamId === running.id ? `Editing ${state.focus.page.title}…` : running.status === 'QUEUED' ? 'Starting' : (streamId === running.id && state.activity) || 'Reading your request'
+    ? running.ref ? `Putting the ${isSite ? 'site' : 'app'} back` : state.focus && streamId === running.id ? `Editing ${state.focus.page.title}…` : running.status === 'QUEUED' ? 'Starting' : (streamId === running.id && state.activity) || 'Reading your request'
     : null;
   const preview = (
     <div className="h-full min-h-0 bg-muted/40 p-2 sm:p-3">
@@ -223,10 +236,13 @@ export function Workspace({ slug }: { slug: string }) {
       here={herePage ? { title: herePage.title, path: here.split('#')[0] } : null}
       onOpen={(to) => { open(to); if (!wide) setView('preview'); }}
       onCompare={(shots) => { setCompare(shots); if (!wide) setView('preview'); }}
+      suggestions={isSite ? SITE_SUGGESTIONS : undefined}
+      attach={isSite ? attachImage : undefined}
     />
   );
 
   return (
+    <NounContext.Provider value={isSite ? 'site' : 'app'}>
     <div className="flex h-dvh flex-col bg-background">
       <WorkspaceTopBar
         slug={slug}
@@ -246,6 +262,7 @@ export function Workspace({ slug }: { slug: string }) {
         waking={wake.isPending}
         view={wide ? null : view}
         onView={setView}
+        extra={isSite ? <Inbox slug={slug} /> : undefined}
       />
       {wide ? (
         <ResizablePanelGroup orientation="horizontal" id="studio-workspace" defaultLayout={layout.defaultLayout} onLayoutChanged={layout.onLayoutChanged} className="min-h-0 flex-1">
@@ -269,5 +286,6 @@ export function Workspace({ slug }: { slug: string }) {
         <div className="min-h-0 flex-1">{view === 'chat' ? chat : preview}</div>
       )}
     </div>
+    </NounContext.Provider>
   );
 }

@@ -36,9 +36,9 @@ function Swatch({ stage }: { stage: UsageStage }) {
 }
 
 /** The whole spend as one bar, a block per stage; hover or focus a block for its figures. */
-function StageBar({ stages, total }: { stages: UsageView['stages']; total: number }) {
+function StageBar({ stages, total, labelOf }: { stages: UsageView['stages']; total: number; labelOf: (s: UsageStage) => string }) {
   const parts = stages.filter((s) => s.costUsd > 0);
-  const name = parts.map((s) => `${STAGE[s.stage].label} ${usd(s.costUsd)} (${pct(s.costUsd, total)}%)`).join(', ');
+  const name = parts.map((s) => `${labelOf(s.stage)} ${usd(s.costUsd)} (${pct(s.costUsd, total)}%)`).join(', ');
   return (
     <div role="group" aria-label={`Where the spend went: ${name}`} className="flex h-7 w-full gap-[2px]">
       {parts.map((s) => {
@@ -47,7 +47,7 @@ function StageBar({ stages, total }: { stages: UsageView['stages']; total: numbe
           <div
             key={s.stage}
             tabIndex={0}
-            aria-label={`${STAGE[s.stage].label}: ${usd(s.costUsd)}, ${share}% of the spend`}
+            aria-label={`${labelOf(s.stage)}: ${usd(s.costUsd)}, ${share}% of the spend`}
             className="group relative h-full min-w-[3px] rounded-[4px] outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
             style={{ flexGrow: s.costUsd, flexBasis: 0, background: STAGE[s.stage].color }}
           >
@@ -55,7 +55,7 @@ function StageBar({ stages, total }: { stages: UsageView['stages']; total: numbe
               <span className="pointer-events-none absolute inset-y-0 left-2 flex items-center text-[0.75rem] font-medium" style={{ color: STAGE[s.stage].ink }}>{share}%</span>
             )}
             <div role="tooltip" className="pointer-events-none absolute bottom-full left-0 z-10 mb-2 hidden w-max min-w-44 rounded-md border border-border-strong bg-popover px-3 py-2 text-[0.75rem] text-popover-foreground shadow-[var(--shadow-lift)] group-hover:block group-focus-visible:block">
-              <div className="flex items-center gap-2 text-[0.8125rem] font-medium"><Swatch stage={s.stage} />{STAGE[s.stage].label}</div>
+              <div className="flex items-center gap-2 text-[0.8125rem] font-medium"><Swatch stage={s.stage} />{labelOf(s.stage)}</div>
               <div className="mt-1 flex justify-between gap-6"><span className="text-muted-foreground">Cost</span><span>{usd(s.costUsd)} · {share}%</span></div>
               <div className="flex justify-between gap-6"><span className="text-muted-foreground">Tokens in / out</span><span>{toks(s, s.input + s.cacheRead + s.cacheWrite)} / {toks(s, s.output)}</span></div>
               <div className="flex justify-between gap-6"><span className="text-muted-foreground">Model calls</span><span>{s.calls}</span></div>
@@ -114,7 +114,9 @@ function TotalsHead({ first }: { first: string }) {
 
 const PAGE = 40;
 
-export function UsageBoard({ u }: { u: UsageView }) {
+export function UsageBoard({ u, site = false }: { u: UsageView; site?: boolean }) {
+  // a website's Spec stage is its Plan
+  const labelOf = (s: UsageStage) => (site && s === 'SPEC' ? 'Plan' : STAGE[s].label);
   const [all, setAll] = useState(false);
   const t = u.total;
   const rows = all ? u.entries : u.entries.slice(0, PAGE);
@@ -156,14 +158,14 @@ export function UsageBoard({ u }: { u: UsageView }) {
         <div className="flex items-baseline justify-between gap-4">
           <h3 id="stages-h" className="studio-display text-[1.375rem]">Where it went</h3>
           <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[0.75rem] text-muted-foreground" aria-label="Stages">
-            {u.stages.map((s) => <li key={s.stage} className="flex items-center gap-1.5"><Swatch stage={s.stage} />{STAGE[s.stage].label}</li>)}
+            {u.stages.map((s) => <li key={s.stage} className="flex items-center gap-1.5"><Swatch stage={s.stage} />{labelOf(s.stage)}</li>)}
           </ul>
         </div>
-        {t.costUsd > 0 ? <StageBar stages={u.stages} total={t.costUsd} /> : <div className="h-7 rounded-[4px] bg-muted" />}
+        {t.costUsd > 0 ? <StageBar stages={u.stages} total={t.costUsd} labelOf={labelOf} /> : <div className="h-7 rounded-[4px] bg-muted" />}
         <div className="overflow-x-auto">
           <table className="w-full min-w-[44rem] border-b border-border">
             <TotalsHead first="Stage" />
-            <tbody>{u.stages.map((s) => <TotalsRow key={s.stage} name={STAGE[s.stage].label} t={s} whole={t.costUsd} swatch={s.stage} />)}</tbody>
+            <tbody>{u.stages.map((s) => <TotalsRow key={s.stage} name={labelOf(s.stage)} t={s} whole={t.costUsd} swatch={s.stage} />)}</tbody>
           </table>
         </div>
       </section>

@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { DIMENSIONS, STAGES, applyPatch, coverage, isBlocked, lint, stageOf, type Brief, type DimensionKey } from 'studio-shared';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { BriefOutline, dimensionOfPath } from '@/components/studio/interview/brief-outline';
+import { SiteInterview } from '@/components/studio/site/interview';
 import { Dots, EmptyNote, Ghost, Kbd } from '@/components/studio/primitives';
 import { useDictation } from '@/components/studio/voice/use-dictation';
 import { Listening, VoiceButton, withSpoken } from '@/components/studio/voice/voice';
@@ -42,8 +43,15 @@ function Exchange({ m, latest }: { m: Message; latest: boolean }) {
 
 type Pending = { answer: string; patched: DimensionKey[]; question: string; done: boolean };
 
+/** A website's interview is its own (site Brief, uploads); an app's is below. */
 export default function InterviewPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = use(params);
+  const { data: project } = useProject(slug);
+  if (!project) return <div className="space-y-8">{[0, 1, 2].map((i) => <div key={i} className="space-y-2"><Ghost className="h-3 w-16" /><Ghost className="h-7 w-full max-w-xl" /></div>)}</div>;
+  return project.kind === 'SITE' ? <SiteInterview slug={slug} /> : <AppInterview slug={slug} />;
+}
+
+function AppInterview({ slug }: { slug: string }) {
   const qc = useQueryClient();
   const { data: messages, isLoading } = useMessages(slug);
   const { data: briefView } = useBrief(slug);

@@ -6,6 +6,8 @@ import type { ReactNode } from 'react';
 import { ArrowUpRight, Lock } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { Project } from '@/lib/mock/studio/schemas';
+import { SITE_APPROVE_AT, SITE_REVIEW_AT } from 'studio-shared';
+import { siteStatusLabel } from '../site/build';
 import { isWorking, useJobs, useProject } from '@/lib/studio/api';
 import { cn } from '@/lib/utils';
 import { Display, EmptyNote, Eyebrow, Ghost, Meter, StatusMark, ago, money } from '../primitives';
@@ -26,6 +28,13 @@ type TabKey = (typeof TABS)[number]['key'];
  * interview is complete, the spec once the brief is approved, the build once the spec is approved.
  */
 function lockOf(p: Project, tab: TabKey): string | null {
+  if (p.kind === 'SITE') {
+    if (tab === 'brief' && !p.briefReady) return `Finish the interview first: the brief is ${p.coverage}% covered, and needs ${SITE_REVIEW_AT}%.`;
+    if (tab === 'spec' && !p.briefApproved) return 'Approve the brief first: the plan is written from it.';
+    if (tab === 'build' && !p.specApproved) return p.briefApproved ? 'Approve the plan first: the build starts from it.' : 'Approve the brief, then the plan.';
+    if (tab === 'preview' && !p.preview) return 'Nothing is built yet: the preview opens once a build passes.';
+    return null;
+  }
   if (tab === 'brief' && !p.briefReady) return `Finish the interview first: the brief is ${p.coverage}% covered, and needs 85% with nothing blocking.`;
   if (tab === 'spec' && !p.briefApproved) return 'Approve the brief first: the spec is written from it.';
   if (tab === 'build' && !p.specApproved) return p.briefApproved ? 'Approve the spec first: the build starts from it.' : 'Approve the brief, then the spec.';
@@ -41,12 +50,13 @@ function NextStep({ slug }: { slug: string }) {
   if (!p) return null;
   const builds = jobs?.filter((j) => j.kind === 'BUILD');
   const running = builds?.find((j) => j.status === 'RUNNING');
+  const word = p.kind === 'SITE' ? 'plan' : 'spec';
   const link =
     p.status === 'DRAFTING' ? (p.briefReady ? { href: `/p/${slug}/brief`, label: 'Review the brief' } : null)
-    : p.status === 'READY' ? { href: `/p/${slug}/spec`, label: 'Open the spec' }
-    : p.status === 'SPECCING' ? { href: `/p/${slug}/spec`, label: 'Watch the spec' }
-    : p.status === 'SPEC_READY' ? { href: `/p/${slug}/spec`, label: 'Review the spec' }
-    : p.status === 'SPEC_FAILED' ? { href: `/p/${slug}/spec`, label: 'See what the spec needs' }
+    : p.status === 'READY' ? { href: `/p/${slug}/spec`, label: `Open the ${word}` }
+    : p.status === 'SPECCING' ? { href: `/p/${slug}/spec`, label: `Watch the ${word}` }
+    : p.status === 'SPEC_READY' ? { href: `/p/${slug}/spec`, label: `Review the ${word}` }
+    : p.status === 'SPEC_FAILED' ? { href: `/p/${slug}/spec`, label: `See what the ${word} needs` }
     : p.status === 'BUILDING' && running ? { href: `/p/${slug}/build/${running.id}`, label: 'Watch the build' }
     : p.status === 'LIVE' || p.status === 'STOPPED' ? { href: `/p/${slug}/preview`, label: 'Open the preview' }
     : p.status === 'FAILED' && builds?.[0] ? { href: `/p/${slug}/build/${builds[0].id}`, label: 'See what failed' }
@@ -81,8 +91,9 @@ export function ProjectFrame({ slug, children }: { slug: string; children: React
           <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
             <div className="min-w-0 space-y-3">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                {p.kind === 'SITE' && <span className="studio-eyebrow rounded border border-border px-1.5 py-px">Website</span>}
                 <Eyebrow>Brief v{p.briefVersion}</Eyebrow>
-                <StatusMark status={p.status} />
+                <StatusMark status={p.status} label={p.kind === 'SITE' ? siteStatusLabel(p.status) : undefined} />
                 <span className="text-meta text-faint">Updated {ago(p.updatedAt)}</span>
               </div>
               <Display size="md">{p.name}</Display>
@@ -92,7 +103,7 @@ export function ProjectFrame({ slug, children }: { slug: string; children: React
               {p.status === 'DRAFTING' && (
                 <div className="w-40">
                   <div className="mb-1.5 flex items-baseline justify-between text-meta"><span className="text-muted-foreground">Coverage</span><span className="studio-num">{p.coverage}%</span></div>
-                  <Meter value={p.coverage} tone={p.coverage >= 85 ? 'ok' : 'ink'} label="Brief coverage" />
+                  <Meter value={p.coverage} tone={p.coverage >= (p.kind === 'SITE' ? SITE_APPROVE_AT : 85) ? 'ok' : 'ink'} label="Brief coverage" />
                 </div>
               )}
               <NextStep slug={slug} />
@@ -104,13 +115,14 @@ export function ProjectFrame({ slug, children }: { slug: string; children: React
             {TABS.map((t) => {
               const active = section === t.key;
               const lock = p ? lockOf(p, t.key) : null;
+              const label = t.key === 'spec' && p?.kind === 'SITE' ? 'Plan' : t.label;
               if (lock && !active) {
                 return (
                   <li key={t.key}>
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <span aria-disabled="true" tabIndex={0} className="relative -mb-px inline-flex h-11 cursor-not-allowed items-center gap-1.5 border-b-2 border-transparent text-sm text-faint focus-visible:outline-none">
-                          <Lock className="size-3" aria-hidden /> {t.label}
+                          <Lock className="size-3" aria-hidden /> {label}
                         </span>
                       </TooltipTrigger>
                       <TooltipContent side="bottom" className="max-w-64">{lock}</TooltipContent>
@@ -130,7 +142,7 @@ export function ProjectFrame({ slug, children }: { slug: string; children: React
                       active ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
                     )}
                   >
-                    {t.label}
+                    {label}
                     {usage && !!p?.costUsd && (
                       <span className="studio-num flex items-center gap-1.5 text-[0.75rem] text-faint" title={isWorking(p) ? 'Spending now: the figure moves as the agents work' : undefined}>
                         {isWorking(p) && (

@@ -3,7 +3,7 @@
  * not the first words of their sentence ("I wanted a scholarship guidance website…" is not "Wanted"). One
  * quick model call, no tools. Spawned by the API when a project is created.
  *
- *   bun studio/builder/src/namer.ts --line "<the first line>"
+ *   bun studio/builder/src/namer.ts --line "<the first line>" [--kind site]
  *
  * Prints NDJSON on stdout: {type:'name', name} · {type:'usage', turns, costUsd, spend}. Exit 0 with a name.
  */
@@ -16,6 +16,12 @@ const SYSTEM = `You name software products. Given what someone wants to build, r
 - One to three words, easy to say and remember, and specific to what it does or who it serves.
 - Never the first words of their sentence, never a bare "App", "Website", "Platform", "System" or "Portal".
 - No quotes, no punctuation at the end, no explanation.`;
+
+/** A website is usually for something that already has a name: that name, or a plain working title, never a coined brand. */
+const SITE_SYSTEM = `You title a website project. Given what someone wants a website for, reply with one short title and nothing else.
+- If they name the organisation, business or person, use exactly that name.
+- Otherwise a plain working title that describes it ("Ceramics Studio Porto", "School of Architecture"). Never invent a brand name.
+- At most four words. No quotes, no punctuation at the end, no explanation.`;
 
 const out = (e: Record<string, unknown>) => process.stdout.write(`${JSON.stringify(e)}\n`);
 
@@ -32,7 +38,7 @@ async function main() {
   if (authProblem()) process.exit(1);
   for await (const m of query({
     prompt: line.slice(0, 1200),
-    options: { model: MODEL, systemPrompt: SYSTEM, tools: [], settingSources: [], maxTurns: 1, effort: 'low', env: claudeEnv() },
+    options: { model: MODEL, systemPrompt: process.argv.indexOf('--kind') > -1 && process.argv[process.argv.indexOf('--kind') + 1] === 'site' ? SITE_SYSTEM : SYSTEM, tools: [], settingSources: [], maxTurns: 1, effort: 'low', env: claudeEnv() },
   })) {
     if (m.type !== 'result') continue;
     out({ type: 'usage', turns: m.num_turns, costUsd: m.total_cost_usd, spend: spendOf(m.modelUsage) });

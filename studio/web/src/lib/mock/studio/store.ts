@@ -152,7 +152,7 @@ export function projectView(p: ProjectRow): Project {
     : brief?.approvedAt ? 'READY' : 'DRAFTING';
   const passed = jobs.find((j) => j.status === 'PASSED' && j.webPort);
   return {
-    id: p.id, slug: p.slug, name: p.name, oneLiner: p.oneLiner, status,
+    id: p.id, slug: p.slug, name: p.name, oneLiner: p.oneLiner, status, kind: 'APP',
     coverage: brief?.coverage ?? 0, briefVersion: brief?.version ?? 1,
     lastBuild: last ? { number: last.number, status: last.status, endedAt: last.endedAt } : null,
     preview: passed?.webPort ? {

@@ -3,28 +3,99 @@
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, CornerDownLeft, Loader2 } from 'lucide-react';
+import { AppWindow, ArrowRight, CornerDownLeft, Globe, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppThumb } from '@/components/studio/app-thumb';
+import { siteStatusLabel } from '@/components/studio/site/build';
 import { Display, Dots, EmptyNote, Eyebrow, Ghost, Kbd, Meter, StatusMark, ago, money } from '@/components/studio/primitives';
-import { apiUrl, useCreateProject, useProjects } from '@/lib/studio/api';
+import { srcUrl, useCreateProject, useProjects } from '@/lib/studio/api';
 import { useAuthStore } from '@/lib/stores';
 import type { Project } from '@/lib/mock/studio/schemas';
 import { cn } from '@/lib/utils';
 
-const STARTERS = [
-  'An intake and case tool for a small legal-aid clinic',
-  'Memberships and class bookings for a climbing gym',
-  'Purchase requests and approvals for a 200-person company',
+/** What Studio builds: a full-stack app (sign-ins, data, workflows) or a public website (pages, motion, forms). */
+type Kind = 'APP' | 'SITE';
+const KINDS: { key: Kind; label: string; icon: typeof Globe; blurb: string }[] = [
+  { key: 'APP', label: 'An app', icon: AppWindow, blurb: 'Sign-ins, records and workflows, with demo data.' },
+  { key: 'SITE', label: 'A website', icon: Globe, blurb: 'Designed, animated pages that present you, with forms that send email.' },
 ];
+
+const STARTERS: Record<Kind, string[]> = {
+  APP: [
+    'An intake and case tool for a small legal-aid clinic',
+    'Memberships and class bookings for a climbing gym',
+    'Purchase requests and approvals for a 200-person company',
+  ],
+  SITE: [
+    'A website for a university school of architecture',
+    'A website for a specialty coffee roaster and café',
+    'A portfolio for a wedding photographer',
+  ],
+};
+const PLACEHOLDER: Record<Kind, string> = {
+  APP: 'A booking tool for a chain of physio clinics…',
+  SITE: 'A site for a boutique architecture studio in Lisbon…',
+};
 
 /** How deep the interview goes; the person picks one, and the Interviewer keeps to it. */
 const DEPTHS = [
-  { key: 'quick', label: 'Quick', count: '~5 questions', blurb: 'The essentials. Studio decides the rest; you refine the brief after.' },
-  { key: 'standard', label: 'Standard', count: '~10 questions', blurb: 'The main workflows, rules and alerts. Right for most tools.' },
-  { key: 'thorough', label: 'Thorough', count: '15–20 questions', blurb: 'Edge cases, exceptions and money. For regulated or complex work.' },
+  { key: 'quick', label: 'Quick', count: '~5 questions', blurb: 'The essentials. Studio decides the rest; you refine the brief after.', site: { count: '~4 questions', blurb: 'What it is and who it’s for. Studio plans the pages and writes the words.' } },
+  { key: 'standard', label: 'Standard', count: '~10 questions', blurb: 'The main workflows, rules and alerts. Right for most tools.', site: { count: '~8 questions', blurb: 'The pages, what they say, the forms and the feel. Right for most sites.' } },
+  { key: 'thorough', label: 'Thorough', count: '15–20 questions', blurb: 'Edge cases, exceptions and money. For regulated or complex work.', site: { count: '12–15 questions', blurb: 'Every page’s content, the voice, the images and how it moves.' } },
 ] as const;
 type Depth = (typeof DEPTHS)[number]['key'];
+
+const STEPS: Record<Kind, [string, string][]> = {
+  APP: [
+    ['Interview', 'One question at a time. Answer in your own words, or pick a suggestion.'],
+    ['Brief', 'A document you can read, edit and approve.'],
+    ['Build', 'Studio writes the spec and the app, then checks it on desktop, phone and dark.'],
+    ['Preview', 'A running app with demo data. Ask for changes; each build is a version.'],
+  ],
+  SITE: [
+    ['Interview', 'What the site is for and what it should say. Add your logo and photos as you go.'],
+    ['Brief', 'A document you can read, edit and approve.'],
+    ['Plan', 'Every page, its words and the look, for you to approve before anything is built.'],
+    ['Build', 'Studio writes the site and checks every page and form on desktop and phone.'],
+    ['Preview', 'The running site. Ask for changes; messages sent through its forms land in an Inbox.'],
+  ],
+};
+
+/** App or website: a quiet two-way choice above the composer. */
+function KindChoice({ kind, onChange, disabled }: { kind: Kind; onChange: (k: Kind) => void; disabled: boolean }) {
+  return (
+    <div role="radiogroup" aria-label="What are we building" className="flex flex-wrap gap-2.5">
+      {KINDS.map((k) => {
+        const on = kind === k.key;
+        const Icon = k.icon;
+        return (
+          <button
+            key={k.key}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            disabled={disabled}
+            onClick={() => onChange(k.key)}
+            onKeyDown={(e) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); onChange(k.key === 'APP' ? 'SITE' : 'APP'); } }}
+            className={cn(
+              'group/kind inline-flex min-w-0 flex-1 items-start gap-3 rounded-lg border px-3.5 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none sm:flex-none sm:basis-[17.5rem]',
+              on ? 'border-foreground/70 bg-card-raised' : 'border-border bg-card hover:border-border-strong',
+              disabled && !on && 'opacity-40',
+            )}
+          >
+            <span className={cn('mt-0.5 grid size-7 shrink-0 place-items-center rounded-md border transition-colors', on ? 'border-primary/40 bg-primary text-primary-foreground' : 'border-border text-muted-foreground group-hover/kind:text-foreground')} aria-hidden>
+              <Icon className="size-3.5" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-[0.9375rem] text-foreground">{k.label}</span>
+              <span className="mt-0.5 block text-meta leading-snug text-muted-foreground">{k.blurb}</span>
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 const FILTERS = [
   { key: 'all', label: 'All', test: (p: Project) => p.status !== 'ARCHIVED' },
@@ -37,7 +108,7 @@ const FILTERS = [
 /** The textarea grows with its text up to this height, then scrolls (never before: its scrollbar would sit under Begin). */
 const COMPOSER_MAX = 192;
 
-function Composer() {
+function Composer({ kind, setKind }: { kind: Kind; setKind: (k: Kind) => void }) {
   const params = useSearchParams();
   const router = useRouter();
   const create = useCreateProject();
@@ -59,7 +130,7 @@ function Composer() {
     if (text.trim().length < 8 || starting) return;
     setStarting(true);
     try {
-      const p = await create.mutateAsync({ line: text.trim(), depth });
+      const p = await create.mutateAsync({ line: text.trim(), depth, kind });
       router.push(`/p/${p.slug}`);
     } catch (e) {
       setStarting(false);
@@ -69,7 +140,8 @@ function Composer() {
 
   return (
     <div className="w-full" aria-busy={starting}>
-      <label htmlFor="new-line" className="sr-only">Describe the software you want to build</label>
+      <div className="mb-6"><KindChoice kind={kind} onChange={(k) => { setKind(k); ref.current?.focus(); }} disabled={starting} /></div>
+      <label htmlFor="new-line" className="sr-only">{kind === 'SITE' ? 'Describe the website you want' : 'Describe the software you want to build'}</label>
       <div className={cn('group relative border-b pb-2 transition-colors focus-within:border-foreground', starting ? 'border-border' : 'border-border-strong')}>
         <textarea
           id="new-line"
@@ -79,7 +151,7 @@ function Composer() {
           readOnly={starting}
           onChange={(e) => { setLine(e.target.value); fit(e.target); }}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); start(); } }}
-          placeholder="A booking tool for a chain of physio clinics…"
+          placeholder={PLACEHOLDER[kind]}
           className={cn('studio-display block w-full resize-none overflow-y-hidden bg-transparent pr-32 text-[1.5rem] leading-snug transition-opacity placeholder:text-faint/80 focus:outline-none sm:text-[1.75rem]', starting && 'opacity-60')}
         />
         <button
@@ -119,9 +191,9 @@ function Composer() {
                   </span>
                   {d.label}
                 </span>
-                <span className="studio-num text-[0.6875rem] text-faint">{d.count}</span>
+                <span className="studio-num text-[0.6875rem] text-faint">{kind === 'SITE' ? d.site.count : d.count}</span>
               </div>
-              <p className="mt-1.5 text-meta leading-snug text-muted-foreground">{d.blurb}</p>
+              <p className="mt-1.5 text-meta leading-snug text-muted-foreground">{kind === 'SITE' ? d.site.blurb : d.blurb}</p>
             </button>
           );
         })}
@@ -135,9 +207,9 @@ function Composer() {
           <span className="inline-flex items-center gap-1.5"><Kbd>Enter</Kbd> to begin the interview</span>
           <span className="hidden text-border-strong sm:inline">·</span>
           <span>Or start from</span>
-          {STARTERS.map((s) => (
+          {STARTERS[kind].map((s) => (
             <button key={s} type="button" onClick={() => { setLine(s); start(s); }} className="text-foreground/80 underline decoration-border-strong underline-offset-4 transition-colors hover:text-foreground hover:decoration-foreground">
-              {s.replace(/^(An?|The) /, '').replace(/ for .*$/, '').toLowerCase()}
+              {kind === 'SITE' ? s.replace(/^(An?|The) (website|portfolio) for (an?|the) /i, '').toLowerCase() : s.replace(/^(An?|The) /, '').replace(/ for .*$/, '').toLowerCase()}
             </button>
           ))}
         </div>
@@ -153,7 +225,7 @@ function ProjectThumb({ p, i }: { p: Project; i: number }) {
     return (
       <div className="aspect-[16/10] overflow-hidden rounded-md border border-border bg-card-raised">
         {/* eslint-disable-next-line @next/next/no-img-element -- a session-cookie image from the API, not a static asset */}
-        <img src={apiUrl(p.thumb)} alt={`The first page of ${p.name}`} loading="lazy" onError={() => setBroken(true)} className="size-full object-cover object-top" />
+        <img src={srcUrl(p.thumb)} alt={`The first page of ${p.name}`} loading="lazy" onError={() => setBroken(true)} className="size-full object-cover object-top" />
       </div>
     );
   }
@@ -172,11 +244,12 @@ function ProjectRow({ p, i }: { p: Project; i: number }) {
           <div className="flex items-center gap-3">
             <span className="size-2.5 shrink-0 rounded-[3px]" style={{ background: p.accent }} aria-hidden />
             <h3 className="studio-display truncate text-[1.375rem] leading-tight decoration-1 underline-offset-[6px] group-hover:underline group-focus-visible:underline">{p.name}</h3>
+            {p.kind === 'SITE' && <span className="studio-eyebrow shrink-0 rounded border border-border px-1.5 py-px text-[0.625rem]">Website</span>}
           </div>
           {p.oneLiner && <p className="mt-1.5 line-clamp-2 pl-[1.375rem] text-[0.9375rem] leading-relaxed text-muted-foreground">{p.oneLiner}</p>}
         </div>
         <div className="hidden sm:block">
-          <StatusMark status={p.status} />
+          <StatusMark status={p.status} label={p.kind === 'SITE' ? siteStatusLabel(p.status) : undefined} />
           {p.status === 'STOPPED' && <div className="mt-1 pl-3.5 text-[0.75rem] text-faint">Open to start it</div>}
         </div>
         <div className="hidden text-meta sm:block">
@@ -194,7 +267,7 @@ function ProjectRow({ p, i }: { p: Project; i: number }) {
             <ProjectThumb p={p} i={i} />
           </div>
         </div>
-        <div className="flex items-center gap-3 text-meta sm:hidden"><StatusMark status={p.status} /><span className="text-faint">{ago(p.updatedAt)}</span></div>
+        <div className="flex items-center gap-3 text-meta sm:hidden"><StatusMark status={p.status} label={p.kind === 'SITE' ? siteStatusLabel(p.status) : undefined} /><span className="text-faint">{ago(p.updatedAt)}</span></div>
       </Link>
     </li>
   );
@@ -235,6 +308,7 @@ function ProjectIndex() {
 
 export default function ProjectsPage() {
   const { user } = useAuthStore();
+  const [kind, setKind] = useState<Kind>('APP');
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   return (
@@ -243,23 +317,18 @@ export default function ProjectsPage() {
         <div className="max-w-3xl space-y-8">
           <Eyebrow>{greeting}{user?.firstName ? `, ${user.firstName}` : ''}</Eyebrow>
           <Display size="lg">What are we building?</Display>
-          <Suspense><Composer /></Suspense>
+          <Suspense><Composer kind={kind} setKind={setKind} /></Suspense>
         </div>
         <aside className="hidden self-end border-l border-border pl-8 text-[0.9375rem] leading-relaxed text-muted-foreground lg:block">
           <ol className="space-y-4">
-            {[
-              ['Interview', 'One question at a time. Answer in your own words, or pick a suggestion.'],
-              ['Brief', 'A document you can read, edit and approve.'],
-              ['Build', 'Studio writes the spec and the app, then checks it on desktop, phone and dark.'],
-              ['Preview', 'A running app with demo data. Ask for changes; each build is a version.'],
-            ].map(([t, d], i) => (
+            {STEPS[kind].map(([t, d], i) => (
               <li key={t} className="grid grid-cols-[1.5rem_1fr] gap-2">
                 <span className="studio-num pt-0.5 text-meta text-faint">{i + 1}</span>
                 <span><span className="text-foreground">{t}.</span> {d}</span>
               </li>
             ))}
           </ol>
-          <p className="mt-6 flex items-center gap-1.5 text-meta text-faint"><CornerDownLeft className="size-3" /> About 5, 10 or 20 questions depending on the depth you pick, then about 20 minutes to build.</p>
+          <p className="mt-6 flex items-center gap-1.5 text-meta text-faint"><CornerDownLeft className="size-3" /> {kind === 'SITE' ? 'About 4, 8 or 15 questions depending on the depth you pick, then about 10 minutes to plan and build.' : 'About 5, 10 or 20 questions depending on the depth you pick, then about 20 minutes to build.'}</p>
         </aside>
       </div>
       <ProjectIndex />

@@ -2,7 +2,7 @@ import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs
 import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { PrismaService } from '../prisma/prisma.service';
-import { GEN, REPO, SNAP_ENTRY, previewDir, shotsDir, thumbsDir } from './paths';
+import { GEN, GEN_SITES, REPO, SNAP_ENTRY, previewDir, shotsDir, thumbsDir } from './paths';
 import { alive, killGroup, listening, spawnGroup, waitHttp } from './proc';
 
 type Preview = { slug: string; pid: number; webPort: number; apiPort: number; startedAt: number; lastSeen: number };
@@ -89,7 +89,7 @@ export class PreviewService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /** Starts (or restarts) the app and waits until its web and API answer. */
-  async start(slug: string, webPort: number, apiPort: number, opts: { timeoutMs?: number; stop?: () => boolean } = {}): Promise<{ ok: boolean; logTail: string }> {
+  async start(slug: string, webPort: number, apiPort: number, opts: { timeoutMs?: number; stop?: () => boolean; snap?: boolean } = {}): Promise<{ ok: boolean; logTail: string }> {
     await this.stop(slug);
     const logFile = path.join(previewDir(), `${slug}.log`);
     writeFileSync(logFile, `--- ${new Date().toISOString()} start ${slug} web :${webPort} api :${apiPort}\n`);
@@ -111,6 +111,32 @@ export class PreviewService implements OnModuleInit, OnApplicationShutdown {
     return { ok: true, logTail: '' };
   }
 
+  /**
+   * Starts (or restarts) a website: one Next.js dev server in gen-sites/<slug>, on its web port only. STUDIO_PREVIEW
+   * keeps its forms from sending real email: every message stays in the site's outbox (the Inbox).
+   */
+  async startSite(slug: string, webPort: number, opts: { timeoutMs?: number; stop?: () => boolean; snap?: boolean } = {}): Promise<{ ok: boolean; logTail: string }> {
+    await this.stop(slug);
+    const logFile = path.join(previewDir(), `${slug}.log`);
+    writeFileSync(logFile, `--- ${new Date().toISOString()} start site ${slug} web :${webPort}\n`);
+    if (!existsSync(path.join(GEN_SITES, slug))) return { ok: false, logTail: `gen-sites/${slug} does not exist` };
+    if (await listening(webPort)) return { ok: false, logTail: `Something else is already using port ${webPort}.` };
+    const { child } = spawnGroup('bun', ['--cwd', path.join('gen-sites', slug), 'dev'], { cwd: REPO, log: logFile, env: { STUDIO_PREVIEW: '1' } });
+    const p: Preview = { slug, pid: child.pid!, webPort, apiPort: 0, startedAt: Date.now(), lastSeen: Date.now() };
+    this.running.set(slug, p);
+    writeFileSync(path.join(previewDir(), `${slug}.json`), JSON.stringify(p));
+    const stop = () => !!opts.stop?.() || !alive(p.pid);
+    const ok = await waitHttp(`http://localhost:${webPort}/`, opts.timeoutMs ?? 4 * 60_000, stop);
+    if (!ok) {
+      const tail = this.logTail(slug);
+      await this.stop(slug);
+      return { ok: false, logTail: tail };
+    }
+    this.probes.delete(webPort);
+    if (opts.snap !== false) void this.snap(slug, webPort);
+    return { ok: true, logTail: '' };
+  }
+
   async stop(slug: string) {
     const p = this.running.get(slug);
     if (!p) return;
@@ -120,13 +146,13 @@ export class PreviewService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /** Restart a project's last passed build. */
-  async wake(projectId: string, slug: string) {
+  async wake(projectId: string, slug: string, kind: 'APP' | 'SITE' = 'APP') {
     const job = await this.prisma.buildJob.findFirst({ where: { projectId, status: 'PASSED' }, orderBy: { number: 'desc' } });
     if (!job) return { ok: false, logTail: 'Nothing has been built yet' };
     if (this.isRunning(slug)) { this.touch(slug); return { ok: true, logTail: '' }; }
     // Already up outside Studio (started by hand): starting it again would only collide on the ports.
     if (await this.reachable(job.webPort)) return { ok: true, logTail: '' };
-    return this.start(slug, job.webPort, job.apiPort);
+    return kind === 'SITE' ? this.startSite(slug, job.webPort) : this.start(slug, job.webPort, job.apiPort);
   }
 
   logTail(slug: string, lines = 40) {

@@ -4,8 +4,8 @@
  * The workspace chat: every change asked for, each with Studio's turn (turn.tsx), and the box to ask for the next
  * one — typed or spoken, about the page open in the preview (its chip goes with the message unless removed).
  */
-import { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, BarChart3, FileText, ImageIcon, Loader2, Palette, Square, Type, X } from 'lucide-react';
+import { useEffect, useRef, useState, type ComponentType } from 'react';
+import { ArrowDown, ArrowUp, BarChart3, FileText, ImageIcon, Loader2, Palette, Square, Type, X, type LucideIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Shot } from '@/components/studio/preview/change-state';
 import { useDictation } from '@/components/studio/voice/use-dictation';
@@ -22,7 +22,7 @@ const SUGGESTIONS = [
   { icon: Type, text: 'Rename “Orders” to “Bookings” everywhere' },
 ];
 
-function Empty({ onPick }: { onPick: (s: string) => void }) {
+function Empty({ onPick, items = SUGGESTIONS }: { onPick: (s: string) => void; items?: { icon: LucideIcon; text: string }[] }) {
   return (
     <div className="flex min-h-full flex-col">
       <div className="my-auto flex flex-col items-center px-1 py-6 text-center">
@@ -32,7 +32,7 @@ function Empty({ onPick }: { onPick: (s: string) => void }) {
           Describe it the way you’d tell a designer — type it or say it. You’ll see Studio work on the page as it goes, and every change can be undone.
         </p>
         <div className="mt-5 grid w-full gap-2">
-          {SUGGESTIONS.map(({ icon: Icon, text }) => (
+          {items.map(({ icon: Icon, text }) => (
             <button key={text} type="button" onClick={() => onPick(text)} className="group flex items-center gap-3 rounded-xl border border-border bg-card px-3.5 py-2 text-left text-[0.8125rem] text-foreground/85 transition-colors hover:border-foreground/25 hover:text-foreground">
               <Icon className="size-4 shrink-0 text-muted-foreground" />
               <span className="min-w-0 flex-1">{text}</span>
@@ -45,7 +45,11 @@ function Empty({ onPick }: { onPick: (s: string) => void }) {
   );
 }
 
-export function Chat({ slug, jobs, live, here, onOpen, onCompare }: {
+export function Chat({ slug, jobs, live, here, onOpen, onCompare, suggestions, attach }: {
+  /** Ideas shown before the first change (a website's differ from an app's). */
+  suggestions?: { icon: LucideIcon; text: string }[];
+  /** A control beside the microphone that can add a line to the message (a website attaches images with it). */
+  attach?: ComponentType<{ add: (line: string) => void }>;
   slug: string;
   jobs: Job[];
   /** The change streaming now (or just finished in this session), by job id. */
@@ -114,6 +118,8 @@ export function Chat({ slug, jobs, live, here, onOpen, onCompare }: {
       toast.error(e instanceof Error ? e.message : 'It couldn’t be undone');
     }
   };
+  const Attach = attach;
+  const addLine = (line: string) => { setText((t) => (t.trim() ? `${t.trimEnd()}\n${line}` : line)); input.current?.focus(); };
   const stop = (id: string) => action.mutate({ id, action: 'cancel' }, { onError: (e) => toast.error(e instanceof Error ? e.message : 'It couldn’t be stopped') });
 
   return (
@@ -121,7 +127,7 @@ export function Chat({ slug, jobs, live, here, onOpen, onCompare }: {
       <div className="relative min-h-0 flex-1">
         <div ref={thread} onScroll={onScroll} className="absolute inset-0 overflow-y-auto px-4 py-5">
           {changes.length === 0 ? (
-            <Empty onPick={(s) => { setText(s); input.current?.focus(); }} />
+            <Empty items={suggestions} onPick={(s) => { setText(s); input.current?.focus(); }} />
           ) : (
             <ol className="space-y-7">
               {changes.map((j) => (
@@ -181,6 +187,7 @@ export function Chat({ slug, jobs, live, here, onOpen, onCompare }: {
           />
           <div className="flex items-center gap-1 px-2 pb-2">
             <VoiceButton d={dictate} disabled={busy} />
+            {Attach && <Attach add={addLine} />}
             <span className="ml-1 hidden truncate text-[0.6875rem] text-faint sm:inline">Enter to send · Shift+Enter for a new line</span>
             {running ? (
               <button type="button" onClick={() => stop(running.id)} aria-label="Stop the change" title="Stop" className="ml-auto grid size-8 shrink-0 place-items-center rounded-full bg-foreground text-background hover:opacity-85">

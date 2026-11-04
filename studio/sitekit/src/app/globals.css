@@ -1,0 +1,480 @@
+/* Only src/ is scanned for classes, and explicitly, so a site inside a git-ignored folder still gets its styles. */
+@import "tailwindcss" source(none);
+@source "../";
+
+/* Inline, so the utilities read the variables where they're used: a Section's tone re-colours everything inside it. */
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-rule: var(--rule);
+
+  --font-heading: var(--font-heading-face);
+  --font-body: var(--font-body-face);
+
+  --text-display: var(--type-display);
+  --text-display--line-height: 1.02;
+  --text-display--letter-spacing: -0.025em;
+  --text-title: var(--type-title);
+  --text-title--line-height: 1.12;
+  --text-title--letter-spacing: -0.015em;
+  --text-lede: var(--type-lede);
+  --text-lede--line-height: 1.45;
+
+  --radius-site: var(--radius-site-value);
+  --radius-button: var(--radius-button-value);
+}
+
+/* The site's own colours, kept under a second name: a tone swaps --canvas and --ink inside it and still needs both. */
+:root {
+  --base-canvas: var(--canvas);
+  --base-surface: var(--surface);
+  --base-ink: var(--ink);
+  --base-muted: var(--muted);
+  --base-accent: var(--accent);
+  --base-accent-ink: var(--accent-ink);
+  --base-rule: var(--rule);
+
+  /* The space between content and the edge of the page: a Container's padding, and px-[var(--gutter)] anywhere else. */
+  --gutter: clamp(1.25rem, 4vw, 3.5rem);
+}
+
+@layer base {
+  /* Only used if src/site/tokens.css leaves one out: anything outside a layer, as tokens.css is, beats these. */
+  :root {
+    --canvas: #ffffff;
+    --surface: #f2f2f0;
+    --ink: #17171a;
+    --muted: #5d5d66;
+    --accent: #1f4bd8;
+    --accent-ink: #ffffff;
+    --rule: #d9d9d4;
+    --radius-site-value: 6px;
+    --radius-button-value: 6px;
+    --type-display: clamp(2.75rem, 1.4rem + 6vw, 6.5rem);
+    --type-title: clamp(1.75rem, 1.3rem + 1.8vw, 3rem);
+    --type-lede: clamp(1.125rem, 1.05rem + 0.4vw, 1.5rem);
+  }
+
+  html {
+    /* Sideways scrolling is never right on these sites. Clip where it's known: it can't disturb position: sticky. */
+    overflow-x: hidden;
+    overflow-x: clip;
+    /* Anchors stop below the header (Lenis reads this as well as the browser). */
+    scroll-padding-top: var(--header-height, 0px);
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    min-height: 100svh;
+    background-color: var(--canvas);
+    color: var(--ink);
+    font-family: var(--font-body-face), ui-sans-serif, system-ui, sans-serif;
+    overflow-wrap: break-word;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body > main {
+    flex: 1 0 auto;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-heading-face), ui-sans-serif, system-ui, sans-serif;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  *, ::before, ::after {
+    border-color: var(--rule);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+
+  /* Focus sent somewhere only to mark the reader's place (an in-page link's target) shouldn't draw a ring round it. */
+  [tabindex='-1']:focus {
+    outline: none;
+  }
+
+  ::selection {
+    background-color: var(--accent);
+    color: var(--accent-ink);
+  }
+
+  button:not(:disabled), [role='button'], summary, select {
+    cursor: pointer;
+  }
+
+  /* Tones. Set in the base layer, so a class on the Section (bg-…, text-…) still wins. */
+  [data-tone] {
+    background-color: var(--canvas);
+    color: var(--ink);
+  }
+
+  [data-tone='canvas'] {
+    --canvas: var(--base-canvas);
+    --surface: var(--base-surface);
+    --ink: var(--base-ink);
+    --muted: var(--base-muted);
+    --accent: var(--base-accent);
+    --accent-ink: var(--base-accent-ink);
+    --rule: var(--base-rule);
+  }
+
+  [data-tone='surface'] {
+    --canvas: var(--base-surface);
+    --surface: var(--base-canvas);
+    --ink: var(--base-ink);
+    --muted: color-mix(in oklab, var(--base-muted) 82%, var(--base-ink));
+    --accent: var(--base-accent);
+    --accent-ink: var(--base-accent-ink);
+    --rule: color-mix(in oklab, var(--base-rule) 80%, var(--base-ink));
+  }
+
+  [data-tone='ink'] {
+    --canvas: var(--base-ink);
+    --surface: color-mix(in oklab, var(--base-canvas) 9%, var(--base-ink));
+    --ink: var(--base-canvas);
+    --muted: color-mix(in oklab, var(--base-canvas) 72%, var(--base-ink));
+    --rule: color-mix(in oklab, var(--base-canvas) 24%, var(--base-ink));
+    /* Moved towards the text colour, so it reads on this background whatever the palette: buttons, links, focus rings. */
+    --accent: color-mix(in oklab, var(--base-accent) 50%, var(--base-canvas));
+    --accent-ink: var(--base-ink);
+  }
+
+  [data-tone='accent'] {
+    --canvas: var(--base-accent);
+    --surface: color-mix(in oklab, var(--base-accent-ink) 12%, var(--base-accent));
+    --ink: var(--base-accent-ink);
+    --muted: color-mix(in oklab, var(--base-accent-ink) 94%, var(--base-accent));
+    --rule: color-mix(in oklab, var(--base-accent-ink) 30%, var(--base-accent));
+    --accent: var(--base-accent-ink);
+    --accent-ink: var(--base-accent);
+  }
+}
+
+@layer components {
+  /* Takes the width it's given and adds nothing to its parent's minimum width, so a long strip inside a grid or flex
+     column stays inside it rather than stretching the page. */
+  .kit-contained {
+    width: 100%;
+    min-width: 0;
+    contain: inline-size;
+  }
+
+  /* SplitText */
+  .kit-split-mask {
+    display: inline-block;
+    max-width: 100%;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+    /* Clips the rise, not the letters: the padding leaves room for descenders and is cancelled in the layout. */
+    overflow-x: visible;
+    overflow-y: clip;
+    padding-block: 0.14em;
+    margin-block: -0.14em;
+  }
+
+  .kit-split-token {
+    display: inline-block;
+    transition:
+      transform var(--split-duration) cubic-bezier(0.2, 0.7, 0.2, 1) calc(var(--split-delay) + var(--i, 0) * var(--split-gap)),
+      opacity calc(var(--split-duration) * 0.5) ease-out calc(var(--split-delay) + var(--i, 0) * var(--split-gap));
+  }
+
+  .kit-split:not([data-entered]) .kit-split-token {
+    transform: translateY(120%);
+    opacity: 0;
+  }
+
+  /* Marquee */
+  .kit-marquee {
+    width: 100%;
+    min-width: 0;
+    contain: inline-size;
+    overflow: hidden;
+  }
+
+  .kit-marquee-track {
+    display: flex;
+    width: max-content;
+    animation: kit-marquee var(--marquee-duration, 40s) linear infinite;
+    /* Held at its start until it has been measured, so it can't jump when the real duration arrives. */
+    animation-play-state: var(--marquee-state, paused);
+  }
+
+  .kit-marquee[data-reverse] .kit-marquee-track {
+    animation-direction: reverse;
+  }
+
+  .kit-marquee[data-pause-on-hover]:hover .kit-marquee-track,
+  .kit-marquee[data-pause-on-hover]:focus-within .kit-marquee-track {
+    animation-play-state: paused;
+  }
+
+  .kit-marquee-half {
+    display: flex;
+    flex: none;
+  }
+
+  .kit-marquee-unit {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--marquee-gap);
+    padding-inline-end: var(--marquee-gap);
+  }
+
+  /* Carousel */
+  .kit-carousel-track {
+    position: relative;
+    display: flex;
+    gap: clamp(0.75rem, 1.5vw, 1.5rem);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+
+  .kit-carousel-track::-webkit-scrollbar {
+    display: none;
+  }
+
+  .kit-carousel-track[data-bleed] {
+    padding-inline: var(--gutter);
+    scroll-padding-inline: var(--gutter);
+  }
+
+  .kit-carousel-track[data-dragging] {
+    cursor: grabbing;
+    scroll-snap-type: none;
+    user-select: none;
+  }
+
+  @media (pointer: fine) {
+    .kit-carousel-track {
+      cursor: grab;
+    }
+  }
+
+  .kit-round-button {
+    display: inline-flex;
+    width: 2.75rem;
+    height: 2.75rem;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-button-value);
+    transition: background-color 200ms ease-out, border-color 200ms ease-out, color 200ms ease-out, opacity 200ms ease-out;
+  }
+
+  .kit-round-button:disabled {
+    cursor: default;
+    opacity: 0.35;
+  }
+
+  @media (hover: hover) {
+    .kit-round-button:not(:disabled):hover {
+      border-color: var(--ink);
+      background-color: var(--ink);
+      color: var(--canvas);
+    }
+  }
+
+  /* Accordion: height animated with grid rows, so it needs no measuring */
+  .kit-accordion-panel {
+    display: grid;
+    grid-template-rows: 0fr;
+    visibility: hidden;
+    transition: grid-template-rows 450ms cubic-bezier(0.2, 0.7, 0.2, 1), visibility 0s linear 450ms;
+  }
+
+  .kit-accordion-panel[data-open] {
+    grid-template-rows: 1fr;
+    visibility: visible;
+    transition: grid-template-rows 450ms cubic-bezier(0.2, 0.7, 0.2, 1), visibility 0s;
+  }
+
+  /* Tabs */
+  .kit-tablist {
+    display: flex;
+    gap: clamp(1.25rem, 2.5vw, 2.25rem);
+    overflow-x: auto;
+    box-shadow: inset 0 -1px 0 var(--rule);
+    scrollbar-width: none;
+  }
+
+  .kit-tablist::-webkit-scrollbar {
+    display: none;
+  }
+
+  .kit-tabpanel {
+    animation: kit-fade-in 450ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+
+  /* Lightbox */
+  .kit-lightbox-grid {
+    display: grid;
+    gap: clamp(0.5rem, 1vw, 1rem);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  @media (min-width: 768px) {
+    .kit-lightbox-grid {
+      grid-template-columns: repeat(var(--lightbox-columns, 3), minmax(0, 1fr));
+    }
+  }
+
+  /* GradientField */
+  .kit-field-a,
+  .kit-field-b,
+  .kit-field-c {
+    position: absolute;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    will-change: transform;
+  }
+
+  .kit-field-a {
+    top: -35%;
+    left: -15%;
+    width: max(70%, 34rem);
+    background: radial-gradient(closest-side, color-mix(in oklab, var(--accent) 70%, transparent), transparent);
+    animation: kit-drift-a 37s ease-in-out infinite alternate;
+  }
+
+  .kit-field-b {
+    right: -20%;
+    bottom: -45%;
+    width: max(80%, 38rem);
+    background: radial-gradient(closest-side, color-mix(in oklab, var(--surface) 90%, transparent), transparent);
+    animation: kit-drift-b 43s ease-in-out infinite alternate;
+  }
+
+  .kit-field-c {
+    top: 10%;
+    left: 35%;
+    width: max(45%, 24rem);
+    background: radial-gradient(closest-side, color-mix(in oklab, var(--accent) 35%, transparent), transparent);
+    animation: kit-drift-c 53s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes kit-marquee {
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes kit-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes kit-drift-a {
+  to {
+    transform: translate3d(18%, 14%, 0) scale(1.12);
+  }
+}
+
+@keyframes kit-drift-b {
+  to {
+    transform: translate3d(-14%, -16%, 0) scale(0.92);
+  }
+}
+
+@keyframes kit-drift-c {
+  to {
+    transform: translate3d(-22%, 12%, 0) scale(1.18);
+  }
+}
+
+/*
+  The safety net. Anything hidden until it scrolls into view starts with opacity 0 in the HTML, and only JavaScript can
+  show it. If the scripts never run (blocked, failed, offline) this shows it anyway: an animation outranks those inline
+  styles. Once the page has hydrated (data-hydrated, set by Providers) the entrance pieces are in charge, and it is gone.
+*/
+@keyframes kit-failsafe {
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+    clip-path: none;
+  }
+}
+
+html:not([data-hydrated]) [data-reveal] {
+  animation: kit-failsafe 1ms linear 6s forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
+
+  /* Important beats the inline styles, from the first paint, with no JavaScript needed to know the preference. */
+  [data-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+    filter: none !important;
+    clip-path: none !important;
+  }
+
+  [data-parallax] {
+    transform: none !important;
+  }
+
+  [data-marquee-clone] {
+    display: none !important;
+  }
+
+  .kit-marquee {
+    contain: none;
+    overflow: visible;
+  }
+
+  .kit-marquee-track {
+    width: auto;
+    animation: none !important;
+  }
+
+  .kit-marquee-half,
+  .kit-marquee-unit {
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    padding-inline-end: 0;
+  }
+}
+
+@media print {
+  [data-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+    filter: none !important;
+    clip-path: none !important;
+  }
+
+  [data-marquee-clone] {
+    display: none !important;
+  }
+}

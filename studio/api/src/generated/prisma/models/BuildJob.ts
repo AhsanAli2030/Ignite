@@ -1707,7 +1707,8 @@ export type $BuildJobPayload<ExtArgs extends runtime.Types.Extensions.InternalAr
      */
     approvedAt: Date | null
     /**
-     * A CHANGE that undoes another one: that change's id.
+     * A CHANGE that undoes another one: that change's id. A BUILD that continues a stopped one ("Continue from
+     * here"): the stopped build's id, whose accepted pages it keeps.
      */
     ref: string | null
     /**

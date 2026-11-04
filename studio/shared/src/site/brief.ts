@@ -1,0 +1,121 @@
+/**
+ * The site Brief: what a person wants their public website to be, filled in by the site interview and
+ * approved before the Plan. One schema for the web (rendering and editing), the API and the site builder.
+ * A project of kind SITE stores this in Brief.data (an APP project stores the app Brief in ./brief.ts).
+ */
+import { z } from 'zod';
+import { DEPTHS, PERSONAS } from '../brief';
+
+const key = z.string().regex(/^[a-z][a-zA-Z0-9]*$/, 'camelCase key');
+
+export const SITE_TYPES = ['business', 'education', 'portfolio', 'hospitality', 'event', 'product', 'nonprofit', 'personal', 'other'] as const;
+export const SITE_FIELD_TYPES = ['text', 'email', 'phone', 'longText', 'select', 'date', 'number', 'checkbox'] as const;
+export const PROOF_KINDS = ['testimonial', 'stat', 'award', 'logo', 'press'] as const;
+export const IMAGERY = ['photography', 'illustration', 'abstract', 'typographic'] as const;
+export const MOTION_LEVELS = ['calm', 'lively', 'bold'] as const;
+export const ASSET_KINDS = ['logo', 'photo'] as const;
+
+export const sitePageSchema = z.object({
+  key,
+  title: z.string().min(1),
+  /** "/" for home, otherwise "/kebab-segments". */
+  path: z.string().min(1),
+  purpose: z.string().default(''),
+  /** Short intents, in order: "Hero with the studio's line", "Three recent projects". */
+  sections: z.array(z.string()).default([]),
+});
+
+export const siteFormFieldSchema = z.object({
+  key,
+  label: z.string().min(1),
+  type: z.enum(SITE_FIELD_TYPES),
+  required: z.boolean().default(false),
+  options: z.array(z.string()).optional(),
+});
+
+export const siteFormSchema = z.object({
+  key,
+  title: z.string().min(1),
+  purpose: z.string().default(''),
+  fields: z.array(siteFormFieldSchema).default([]),
+  /** Where its messages go: an email address. */
+  sendTo: z.string().default(''),
+  /** What the visitor reads after sending. */
+  success: z.string().default(''),
+});
+
+export const siteAssetSchema = z.object({
+  /** Server-assigned, e.g. "logo" or "photo3". */
+  key: z.string().regex(/^[a-z][a-z0-9-]*$/),
+  kind: z.enum(ASSET_KINDS),
+  label: z.string().default(''),
+  alt: z.string().default(''),
+  /** File name inside site-specs/<slug>/assets/. */
+  file: z.string(),
+  width: z.number().optional(),
+  height: z.number().optional(),
+});
+
+export const siteContextSchema = z.object({
+  persona: z.enum(PERSONAS).default('unknown'),
+  industry: z.string().default(''),
+  /** Their current site, or how people find them today. */
+  today: z.string().default(''),
+  goals: z.string().default(''),
+  depth: z.enum(DEPTHS).default('standard'),
+  depthLocked: z.boolean().default(false),
+});
+
+export const siteBriefSchema = z.object({
+  site: z.object({
+    name: z.string().default(''),
+    slug: z.string().default(''),
+    oneLiner: z.string().default(''),
+    type: z.enum(SITE_TYPES).default('business'),
+    audience: z.string().default(''),
+    locale: z.string().default('en-GB'),
+    primaryAction: z.object({ label: z.string().default(''), goal: z.string().default('') }).default({ label: '', goal: '' }),
+  }),
+  context: siteContextSchema.default({ persona: 'unknown', industry: '', today: '', goals: '', depth: 'standard', depthLocked: false }),
+  voice: z.object({ tone: z.string().default(''), avoid: z.string().default('') }).default({ tone: '', avoid: '' }),
+  pages: z.array(sitePageSchema).default([]),
+  content: z.object({
+    story: z.string().default(''),
+    offerings: z.array(z.object({ title: z.string().min(1), text: z.string().default(''), price: z.string().optional() })).default([]),
+    people: z.array(z.object({ name: z.string().min(1), role: z.string().default(''), bio: z.string().optional() })).default([]),
+    places: z.array(z.object({ name: z.string().min(1), address: z.string().default(''), hours: z.string().optional() })).default([]),
+    proof: z.array(z.object({ kind: z.enum(PROOF_KINDS), text: z.string().min(1), by: z.string().optional() })).default([]),
+    faqs: z.array(z.object({ q: z.string().min(1), a: z.string().default('') })).default([]),
+  }).default({ story: '', offerings: [], people: [], places: [], proof: [], faqs: [] }),
+  contact: z.object({
+    email: z.string().default(''),
+    phone: z.string().default(''),
+    address: z.string().default(''),
+    socials: z.array(z.object({ network: z.string().min(1), url: z.string().min(1) })).default([]),
+    forms: z.array(siteFormSchema).default([]),
+  }).default({ email: '', phone: '', address: '', socials: [], forms: [] }),
+  assets: z.array(siteAssetSchema).default([]),
+  design: z.object({
+    direction: z.string().default(''),
+    palette: z.object({ canvas: z.string().default(''), ink: z.string().default(''), accent: z.string().default('') }).default({ canvas: '', ink: '', accent: '' }),
+    typeface: z.object({ heading: z.string().default(''), body: z.string().default('') }).default({ heading: '', body: '' }),
+    corners: z.enum(['sharp', 'rounded', 'pill']).default('rounded'),
+    darkMode: z.boolean().default(false),
+    imagery: z.enum(IMAGERY).default('photography'),
+    /** The person described the look themselves (it wins over Studio's own direction). */
+    fromPerson: z.boolean().default(false),
+  }).default({ direction: '', palette: { canvas: '', ink: '', accent: '' }, typeface: { heading: '', body: '' }, corners: 'rounded', darkMode: false, imagery: 'photography', fromPerson: false }),
+  motion: z.object({ level: z.enum(MOTION_LEVELS).default('lively'), ideas: z.array(z.string()).default([]) }).default({ level: 'lively', ideas: [] }),
+  seo: z.object({ title: z.string().default(''), description: z.string().default('') }).default({ title: '', description: '' }),
+  openQuestions: z.array(z.string()).default([]),
+});
+
+export type SiteBrief = z.infer<typeof siteBriefSchema>;
+export type SitePage = z.infer<typeof sitePageSchema>;
+export type SiteForm = z.infer<typeof siteFormSchema>;
+export type SiteFormField = z.infer<typeof siteFormFieldSchema>;
+export type SiteAsset = z.infer<typeof siteAssetSchema>;
+
+export function emptySiteBrief(): SiteBrief {
+  return siteBriefSchema.parse({ site: {} });
+}

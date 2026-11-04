@@ -9,10 +9,18 @@ import * as E from '@/components/studio/brief/editors';
 import { Section } from '@/components/studio/brief/section';
 import * as V from '@/components/studio/brief/views';
 import { EmptyNote, Ghost } from '@/components/studio/primitives';
-import { useApproveBrief, useBrief, useJobs, usePatchBrief, useSpecModel } from '@/lib/studio/api';
+import { useApproveBrief, useBrief, useJobs, usePatchBrief, useProject, useSpecModel } from '@/lib/studio/api';
+import { SiteBriefPage } from '@/components/studio/site/brief';
 
+/** A website's Brief is its own (site sections, images); an app's is below. */
 export default function BriefPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = use(params);
+  const { data: project } = useProject(slug);
+  if (!project) return <div className="space-y-10">{[0, 1, 2].map((i) => <div key={i} className="space-y-3"><Ghost className="h-7 w-48" /><Ghost className="h-4 w-full" /><Ghost className="h-4 w-3/4" /></div>)}</div>;
+  return project.kind === 'SITE' ? <SiteBriefPage slug={slug} /> : <AppBrief slug={slug} />;
+}
+
+function AppBrief({ slug }: { slug: string }) {
   const router = useRouter();
   const [version, setVersion] = useState<number | undefined>();
   const { data: view, isLoading, error } = useBrief(slug, version);

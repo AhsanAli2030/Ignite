@@ -112,6 +112,7 @@ export const ProjectScalarFieldEnum = {
   name: 'name',
   oneLiner: 'oneLiner',
   status: 'status',
+  kind: 'kind',
   archived: 'archived',
   ownerId: 'ownerId',
   createdAt: 'createdAt',

@@ -1,6 +1,8 @@
 import { coverage, lint, type Brief, type BriefPatch } from 'studio-shared';
 import { bad, notFound, ok } from '../../../_lib';
 import { db, patchBrief } from '@/lib/mock/studio/store';
+import { isSite, patchSiteBrief, siteBriefView } from '@/lib/mock/studio/site/store';
+import type { SiteBrief } from 'studio-shared';
 
 type Ctx = { params: Promise<{ slug: string }> };
 
@@ -14,12 +16,20 @@ const view = (slug: string, version?: number) => {
 export async function GET(req: Request, { params }: Ctx) {
   const { slug } = await params;
   const v = new URL(req.url).searchParams.get('version');
-  const out = view(slug, v ? Number(v) : undefined);
+  const out = isSite(slug) ? siteBriefView(slug, v ? Number(v) : undefined) : view(slug, v ? Number(v) : undefined);
   return out ? ok(out) : notFound('No such project');
 }
 
 export async function PATCH(req: Request, { params }: Ctx) {
   const { slug } = await params;
+  if (isSite(slug)) {
+    const body = (await req.json()) as { patches?: BriefPatch[]; data?: SiteBrief };
+    try {
+      return ok(body.patches ? patchSiteBrief(slug, body.patches) : body.data ? patchSiteBrief(slug, { data: body.data }) : null);
+    } catch (e) {
+      return bad(e instanceof Error ? e.message : 'That change doesn’t fit the brief');
+    }
+  }
   if (!db().briefs[slug]) return notFound('No such project');
   const body = (await req.json()) as { patches?: BriefPatch[]; data?: Brief };
   try {

@@ -1,0 +1,43 @@
+/**
+ * The shapes the website endpoints return (docs/superpowers/specs/2026-11-03-studio-websites-design.md §8).
+ * The mock routes serve them now; the real Nest endpoints must satisfy the same schemas (the UI Contract).
+ */
+import { z } from 'zod';
+import { siteAssetSchema, siteBriefSchema, siteLookSchema, sitePlanSchema } from 'studio-shared';
+
+/** An upload, with the URL Studio's own pages show it from. */
+export const siteAssetViewSchema = siteAssetSchema.extend({ url: z.string() });
+
+/** GET /projects/:slug/site — the plan and look (null before the Plan stage), the pages for the preview, the uploads. */
+export const siteViewSchema = z.object({
+  plan: sitePlanSchema.nullable(),
+  look: siteLookSchema.nullable(),
+  pages: z.array(z.object({ id: z.string(), path: z.string(), title: z.string() })),
+  assets: z.array(siteAssetViewSchema),
+});
+
+/** GET /projects/:slug/site/outbox — what visitors sent through the site's forms, newest first. */
+export const outboxMessageSchema = z.object({
+  id: z.string(),
+  form: z.string(),
+  formTitle: z.string(),
+  at: z.string(),
+  to: z.string(),
+  fields: z.array(z.object({ key: z.string(), label: z.string(), value: z.string() })),
+  /** smtp: sent as an email; outbox: kept in the site's outbox (no SMTP settings yet). */
+  delivered: z.enum(['smtp', 'outbox']),
+});
+
+/** GET /projects/:slug/brief for a website: the same envelope as the app brief, with the site Brief inside. */
+export const siteBriefVersionSchema = z.object({
+  version: z.number(),
+  data: siteBriefSchema,
+  coverage: z.number(),
+  approvedAt: z.string().nullable(),
+  createdAt: z.string(),
+});
+
+export type SiteAssetView = z.infer<typeof siteAssetViewSchema>;
+export type SiteView = z.infer<typeof siteViewSchema>;
+export type OutboxMessage = z.infer<typeof outboxMessageSchema>;
+export type SiteBriefVersion = z.infer<typeof siteBriefVersionSchema>;

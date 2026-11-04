@@ -3,11 +3,12 @@
 import { use } from 'react';
 import { EmptyNote, Ghost } from '@/components/studio/primitives';
 import { UsageBoard } from '@/components/studio/usage/usage-view';
-import { useUsage } from '@/lib/studio/api';
+import { useProject, useUsage } from '@/lib/studio/api';
 
 export default function UsagePage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = use(params);
   const { data, isLoading, error } = useUsage(slug);
+  const { data: project } = useProject(slug);
 
   if (isLoading) {
     return (
@@ -26,5 +27,5 @@ export default function UsagePage({ params }: { params: Promise<{ slug: string }
       </EmptyNote>
     );
   }
-  return <UsageBoard u={data} />;
+  return <UsageBoard u={data} site={project?.kind === 'SITE'} />;
 }

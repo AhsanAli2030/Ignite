@@ -17,6 +17,8 @@ export const projectSchema = z.object({
   name: z.string(),
   oneLiner: z.string().nullable(),
   status: projectStatus,
+  /** APP: a full-stack app (the original track); SITE: a public website (docs/superpowers/specs/2026-11-03-studio-websites-design.md). */
+  kind: z.enum(['APP', 'SITE']).default('APP'),
   coverage: z.number(),
   briefVersion: z.number(),
   lastBuild: z.object({ number: z.number(), status: jobStatus, endedAt: z.string().nullable() }).nullable(),

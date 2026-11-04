@@ -3,15 +3,16 @@
 import Link from 'next/link';
 import { use } from 'react';
 import { ArrowRight, ChevronRight } from 'lucide-react';
-import { PHASES } from 'studio-shared';
+import { PHASES, SITE_BUILD_PHASES } from 'studio-shared';
 import { EmptyNote, Ghost, StatusMark, ago, duration, money } from '@/components/studio/primitives';
-import { useJobs } from '@/lib/studio/api';
+import { useJobs, useProject } from '@/lib/studio/api';
 
-const phaseLabel = (k: string) => PHASES.find((p) => p.key === k)?.label ?? k;
+const phaseLabel = (k: string) => [...PHASES, ...SITE_BUILD_PHASES].find((p) => p.key === k)?.label ?? k;
 
 export default function BuildHistoryPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = use(params);
   const { data: all, isLoading, error } = useJobs(slug);
+  const { data: project } = useProject(slug);
   // the Build tab lists builds; Spec jobs live on the Spec tab
   const jobs = all?.filter((j) => j.kind === 'BUILD');
 
@@ -22,7 +23,7 @@ export default function BuildHistoryPage({ params }: { params: Promise<{ slug: s
   if (!jobs?.length) {
     return (
       <EmptyNote title="Nothing built yet." action={<Link href={`/p/${slug}/brief`} className="inline-flex items-center gap-1.5 text-sm underline underline-offset-4">Review and approve the brief <ArrowRight className="size-3.5" /></Link>}>
-        A build starts when you approve the brief. Studio writes the spec, generates the app, seeds demo data and checks it on desktop, phone and dark.
+        {project?.kind === 'SITE' ? 'A build starts when you approve the plan. Studio writes the site, then checks every page and form on desktop and phone.' : 'A build starts when you approve the brief. Studio writes the spec, generates the app, seeds demo data and checks it on desktop, phone and dark.'}
       </EmptyNote>
     );
   }

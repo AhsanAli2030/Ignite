@@ -17,6 +17,14 @@ export const Role = {
 export type Role = (typeof Role)[keyof typeof Role]
 
 
+export const ProjectKind = {
+  APP: 'APP',
+  SITE: 'SITE'
+} as const
+
+export type ProjectKind = (typeof ProjectKind)[keyof typeof ProjectKind]
+
+
 export const ProjectStatus = {
   DRAFTING: 'DRAFTING',
   READY: 'READY',

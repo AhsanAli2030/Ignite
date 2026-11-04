@@ -21,6 +21,7 @@ import { Switch } from '@/components/ui/switch';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { Job, Project } from '@/lib/mock/studio/schemas';
 import { useUndoChange } from '@/lib/studio/api';
+import { useNoun } from './noun';
 import { cn } from '@/lib/utils';
 
 export type AppPage = { id: string; title: string; path: string; surface: string | null; param: boolean };
@@ -62,6 +63,7 @@ function IconLink({ label, href, external, children }: { label: string; href: st
 
 /** Passed builds and every change that reached the app, newest first; any change can be put back. */
 function Versions({ slug, jobs }: { slug: string; jobs: Job[] }) {
+  const noun = useNoun();
   const undo = useUndoChange(slug);
   const [confirm, setConfirm] = useState<string | null>(null);
   const busy = jobs.some((j) => j.status === 'QUEUED' || j.status === 'RUNNING');
@@ -75,7 +77,7 @@ function Versions({ slug, jobs }: { slug: string; jobs: Job[] }) {
     setConfirm(null);
     try {
       await undo.mutateAsync(id);
-      toast.success('Putting the app back — follow it in the chat.');
+      toast.success(`Putting the ${noun} back — follow it in the chat.`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'It couldn’t be put back');
     }
@@ -100,7 +102,7 @@ function Versions({ slug, jobs }: { slug: string; jobs: Job[] }) {
                 <p className={cn('truncate text-[0.8125rem]', undone.has(j.id) ? 'text-muted-foreground line-through' : 'text-foreground')}>
                   {j.kind === 'BUILD' ? `Build #${j.number}` : j.title ?? j.prompt?.split('\n')[0] ?? `Change #${j.number}`}
                 </p>
-                <p className="text-[0.6875rem] text-faint">{j.kind === 'BUILD' ? 'The app as built' : undone.has(j.id) ? 'Undone' : 'Change'} · {ago(j.endedAt)}</p>
+                <p className="text-[0.6875rem] text-faint">{j.kind === 'BUILD' ? `The ${noun} as built` : undone.has(j.id) ? 'Undone' : 'Change'} · {ago(j.endedAt)}</p>
               </div>
               {j.kind === 'CHANGE' && !undone.has(j.id) && (
                 <button type="button" disabled={busy || undo.isPending} onClick={() => restore(j.id)} className={cn('inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-[0.6875rem] disabled:opacity-40', confirm === j.id ? 'bg-danger-soft text-danger' : 'text-muted-foreground hover:bg-muted hover:text-foreground')}>
@@ -111,7 +113,7 @@ function Versions({ slug, jobs }: { slug: string; jobs: Job[] }) {
           ))}
           {!rows.length && <li className="px-3.5 py-3 text-[0.8125rem] text-muted-foreground">No versions yet.</li>}
         </ul>
-        <p className="border-t border-border px-3.5 py-2 text-[0.6875rem] leading-relaxed text-faint">“Restore before” puts the app back to how it was before that change — later changes go with it.</p>
+        <p className="border-t border-border px-3.5 py-2 text-[0.6875rem] leading-relaxed text-faint">“Restore before” puts the {noun} back to how it was before that change — later changes go with it.</p>
       </PopoverContent>
     </Popover>
   );
@@ -146,8 +148,10 @@ function SignIns({ logins }: { logins: NonNullable<Project['preview']>['logins']
 }
 
 export function WorkspaceTopBar({
-  slug, project, jobs, pages, here, onGo, device, onDevice, onReload, follow, onFollow, chatOpen, onChat, onWake, waking, view, onView,
+  slug, project, jobs, pages, here, onGo, device, onDevice, onReload, follow, onFollow, chatOpen, onChat, onWake, waking, view, onView, extra,
 }: {
+  /** A website's own controls (its Inbox), in place of the demo sign-ins an app has. */
+  extra?: React.ReactNode;
   slug: string; project: Project; jobs: Job[]; pages: AppPage[];
   /** The page open in the preview (path and query, as the app says). */
   here: string;
@@ -179,7 +183,7 @@ export function WorkspaceTopBar({
           <DropdownMenuLabel className="flex items-center justify-between font-normal"><span className="text-muted-foreground">Project</span><StatusMark status={project.status} /></DropdownMenuLabel>
           <DropdownMenuSeparator />
           {STAGES.map((s) => (
-            <DropdownMenuItem key={s.key} asChild><Link href={`/p/${slug}${s.key ? `/${s.key}` : ''}`}>{s.label}</Link></DropdownMenuItem>
+            <DropdownMenuItem key={s.key} asChild><Link href={`/p/${slug}${s.key ? `/${s.key}` : ''}`}>{s.key === 'spec' && project.kind === 'SITE' ? 'Plan' : s.label}</Link></DropdownMenuItem>
           ))}
           <DropdownMenuSeparator />
           <DropdownMenuItem asChild><Link href="/">All projects</Link></DropdownMenuItem>
@@ -241,7 +245,7 @@ export function WorkspaceTopBar({
           </TooltipTrigger>
           <TooltipContent side="bottom" className="max-w-60">While Studio works, the preview opens each page it changes and shows the change as it lands.</TooltipContent>
         </Tooltip>
-        <SignIns logins={project.preview?.logins ?? []} />
+        {project.kind === 'SITE' ? extra : <SignIns logins={project.preview?.logins ?? []} />}
         <span className="hidden lg:contents">
           <IconButton label={chatOpen ? 'Hide the chat' : 'Show the chat'} onClick={onChat}>{chatOpen ? <PanelRightClose className="size-4" /> : <PanelRightOpen className="size-4" />}</IconButton>
         </span>

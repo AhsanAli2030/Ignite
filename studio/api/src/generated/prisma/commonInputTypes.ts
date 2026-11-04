@@ -124,6 +124,13 @@ export type EnumProjectStatusFilter<$PrismaModel = never> = {
   not?: Prisma.NestedEnumProjectStatusFilter<$PrismaModel> | $Enums.ProjectStatus
 }
 
+export type EnumProjectKindFilter<$PrismaModel = never> = {
+  equals?: $Enums.ProjectKind | Prisma.EnumProjectKindFieldRefInput<$PrismaModel>
+  in?: $Enums.ProjectKind[]
+  notIn?: $Enums.ProjectKind[]
+  not?: Prisma.NestedEnumProjectKindFilter<$PrismaModel> | $Enums.ProjectKind
+}
+
 export type SortOrderInput = {
   sort: Prisma.SortOrder
   nulls?: Prisma.NullsOrder
@@ -155,6 +162,16 @@ export type EnumProjectStatusWithAggregatesFilter<$PrismaModel = never> = {
   _count?: Prisma.NestedIntFilter<$PrismaModel>
   _min?: Prisma.NestedEnumProjectStatusFilter<$PrismaModel>
   _max?: Prisma.NestedEnumProjectStatusFilter<$PrismaModel>
+}
+
+export type EnumProjectKindWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.ProjectKind | Prisma.EnumProjectKindFieldRefInput<$PrismaModel>
+  in?: $Enums.ProjectKind[]
+  notIn?: $Enums.ProjectKind[]
+  not?: Prisma.NestedEnumProjectKindWithAggregatesFilter<$PrismaModel> | $Enums.ProjectKind
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumProjectKindFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumProjectKindFilter<$PrismaModel>
 }
 
 export type EnumUsageStageFilter<$PrismaModel = never> = {
@@ -571,6 +588,13 @@ export type NestedEnumProjectStatusFilter<$PrismaModel = never> = {
   not?: Prisma.NestedEnumProjectStatusFilter<$PrismaModel> | $Enums.ProjectStatus
 }
 
+export type NestedEnumProjectKindFilter<$PrismaModel = never> = {
+  equals?: $Enums.ProjectKind | Prisma.EnumProjectKindFieldRefInput<$PrismaModel>
+  in?: $Enums.ProjectKind[]
+  notIn?: $Enums.ProjectKind[]
+  not?: Prisma.NestedEnumProjectKindFilter<$PrismaModel> | $Enums.ProjectKind
+}
+
 export type NestedStringNullableWithAggregatesFilter<$PrismaModel = never> = {
   equals?: string | Prisma.StringFieldRefInput<$PrismaModel> | null
   in?: string[] | null
@@ -608,6 +632,16 @@ export type NestedEnumProjectStatusWithAggregatesFilter<$PrismaModel = never> = 
   _count?: Prisma.NestedIntFilter<$PrismaModel>
   _min?: Prisma.NestedEnumProjectStatusFilter<$PrismaModel>
   _max?: Prisma.NestedEnumProjectStatusFilter<$PrismaModel>
+}
+
+export type NestedEnumProjectKindWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.ProjectKind | Prisma.EnumProjectKindFieldRefInput<$PrismaModel>
+  in?: $Enums.ProjectKind[]
+  notIn?: $Enums.ProjectKind[]
+  not?: Prisma.NestedEnumProjectKindWithAggregatesFilter<$PrismaModel> | $Enums.ProjectKind
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumProjectKindFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumProjectKindFilter<$PrismaModel>
 }
 
 export type NestedEnumUsageStageFilter<$PrismaModel = never> = {

@@ -1,0 +1,557 @@
+/**
+ * The website Plan (a SPEC job for a SITE project), where the design thinking happens. A content agent writes every
+ * page with its words. An art director decides the look and the design language, and writes the signature pieces and
+ * the header and footer directions. A composer for each page decides every section's layout, starting as soon as that
+ * page's words and the language exist. All of it overlaps and all of it streams to the Plan page; everything is checked
+ * the moment it lands and written to site-specs/<slug>/. The Build then only has to implement it.
+ *
+ *   bun studio/builder/src/site/plan-run.ts --job <id> --slug <slug> --brief <file> --dir <jobDir>
+ *        [--max-cost 8] [--mode look | --mode edit --prompt <file>]
+ *
+ * cwd: the repo root. stdout: NDJSON JobEvents. Exit 0: the plan passes its checks. 2: it doesn't, after its fix
+ * rounds, or a cost limit. 1: a crash or bad input.
+ */
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { tool } from '@anthropic-ai/claude-agent-sdk';
+import { z } from 'zod';
+import {
+  MEDIA_REF, MOTION_EFFECTS, SECTION_TONES, SITE_PATH, contrastIssues, planPageSchema, planProblems, siteFormSchema, siteLookSchema, sitePlanSchema,
+  type PlanPage, type SiteAsset, type SiteBrief, type SiteLook, type SitePlan,
+} from 'studio-shared';
+import { costStopped, def, reply, run, setMaxCost, zodWhy, type Agent, type AnyTool } from '../agent.ts';
+import { authProblem } from '../auth.ts';
+import { hexLab } from '../design-seed.ts';
+import { emit, log } from '../events.ts';
+import { supportedFonts } from '../fonts.ts';
+import { partialJson } from '../partial-json.ts';
+import { KIT_DIR, ROOT, arg, briefText, need, prompt, readAssets, readBrief, readLook, readPlan, specDir, writeAtomic, writeLook, writePlan } from './common.ts';
+import { checkFile, loadCheckContext, type CheckCtx } from './checker.ts';
+import { LiveTypes } from './live-types.ts';
+import { directionText, drawDirection, writeDirection, type Direction } from './seed.ts';
+
+const CONTENT_MODEL = 'claude-sonnet-5-5';
+const LOOK_MODEL = 'claude-opus-5-5';
+const COMPOSER_MODEL = 'claude-opus-5-5';
+const MAX_PIECES = 4;
+const OBJECT = z.record(z.string(), z.unknown());
+const FIX_ROUNDS = 2;
+
+/* ---------- checks ---------- */
+
+const known = new Map<string, Promise<boolean>>();
+/** False only when Unsplash says the photo doesn't exist: a network problem never refuses a plan. */
+function photoExists(id: string): Promise<boolean> {
+  let hit = known.get(id);
+  if (!hit) {
+    hit = fetch(`https://images.unsplash.com/photo-${id}?w=16&q=1`, { method: 'HEAD', signal: AbortSignal.timeout(6000) }).then((r) => r.status !== 404, () => true);
+    known.set(id, hit);
+  }
+  return hit;
+}
+
+function pageWordProblems(p: PlanPage): string[] {
+  const out: string[] = [];
+  if (!SITE_PATH.test(p.path)) out.push(`path "${p.path}" must be "/" or "/kebab-case"`);
+  if (!p.sections.length) out.push('a page needs sections');
+  const ids = new Set<string>();
+  let prev = '';
+  for (const s of p.sections) {
+    if (ids.has(s.id)) out.push(`two sections are called "${s.id}"`);
+    ids.add(s.id);
+    if (s.kind === prev && s.kind !== 'custom') out.push(`two "${s.kind}" sections in a row ("${s.id}"): change the pace`);
+    prev = s.kind;
+    if (s.heading.length > 140) out.push(`"${s.id}": the heading is ${s.heading.length} characters; keep it under 140`);
+    const body = typeof s.copy.body === 'string' ? s.copy.body : '';
+    if (body.length > 1400) out.push(`"${s.id}": the body is ${body.length} characters; keep it under 1400`);
+    if (Array.isArray(s.copy.items) && s.copy.items.length > 24) out.push(`"${s.id}": ${s.copy.items.length} items is too many; keep it under 24`);
+    for (const m of s.media) if (!MEDIA_REF.test(m)) out.push(`"${s.id}": "${m}" isn't unsplash:<id> or asset:<key>`);
+  }
+  return out;
+}
+
+async function pageProblems(p: PlanPage, plan: SitePlan, assets: SiteAsset[]): Promise<string[]> {
+  const out = pageWordProblems(p);
+  const keys = new Set(assets.map((a) => a.key));
+  const forms = new Set(plan.forms.map((f) => f.key));
+  for (const s of p.sections) {
+    for (const m of s.media) if (m.startsWith('asset:') && !keys.has(m.slice(6))) out.push(`"${s.id}": there is no upload called ${m.slice(6)}. The uploads are: ${[...keys].join(', ') || 'none'}`);
+    for (const m of s.media) if (assets.some((a) => a.kind === 'logo' && `asset:${a.key}` === m)) out.push(`"${s.id}": ${m} is the logo: it belongs in the header, not in a section's pictures`);
+    const f = s.copy.form;
+    if (typeof f === 'string' && !forms.has(f)) out.push(`"${s.id}": there is no form called ${f}. The forms are: ${[...forms].join(', ') || 'none (call set_shell first)'}`);
+  }
+  const ids = [...new Set(p.sections.flatMap((s) => s.media).filter((m) => m.startsWith('unsplash:')).map((m) => m.slice(9)))];
+  const found = await Promise.all(ids.map(async (id) => [id, await photoExists(id)] as const));
+  for (const [id, ok] of found) if (!ok) out.push(`unsplash:${id} doesn't exist. Pick a photograph you are sure of, or none`);
+  const dup = plan.pages.find((x) => x.path === p.path && x.key !== p.key);
+  if (dup) out.push(`${dup.title} already has the address ${p.path}`);
+  return out;
+}
+
+/** The recipients a form may name: only what the person gave. */
+function recipients(b: SiteBrief): Set<string> {
+  return new Set([b.contact.email, ...b.contact.forms.map((f) => f.sendTo)].map((x) => x.trim().toLowerCase()).filter(Boolean));
+}
+
+function lab(hex: string) { return hexLab(hex) ?? [0, 0, 0]; }
+const distance = (a: string, b: string) => { const x = lab(a); const y = lab(b); return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]); };
+
+/** Other sites' looks, newest first, to keep clear of. */
+function recentLooks(slug: string): { slug: string; look: SiteLook }[] {
+  const root = path.join(ROOT, 'site-specs');
+  if (!existsSync(root)) return [];
+  const rows: { slug: string; at: number; look: SiteLook }[] = [];
+  for (const s of readdirSync(root).filter((x) => existsSync(path.join(root, x, 'look.json')))) {
+    if (s === slug) continue;
+    const look = readLook(s);
+    if (look) rows.push({ slug: s, at: statSync(path.join(root, s, 'look.json')).mtimeMs, look });
+  }
+  return rows.sort((a, b) => b.at - a.at).slice(0, 8);
+}
+
+function lookProblems(look: SiteLook, slug: string, brief: SiteBrief, assets: SiteAsset[]): string[] {
+  const out = contrastIssues(look);
+  const fonts = new Set(supportedFonts(ROOT));
+  for (const k of [look.type.heading, look.type.body]) if (!fonts.has(k)) out.push(`there is no font "${k}" (use a key from the list)`);
+  if (look.type.heading === look.type.body) out.push('one typeface for headings and text: give the site two voices');
+  const bad = look.motion.signature.filter((m) => !(MOTION_EFFECTS as readonly string[]).includes(m));
+  if (bad.length) out.push(`motion.signature: no such moves: ${bad.join(', ')}`);
+  if (look.logo.mode === 'image' && !assets.some((a) => a.key === look.logo.asset)) out.push(`logo.asset "${look.logo.asset}" isn't an upload`);
+  const logo = assets.find((a) => a.kind === 'logo');
+  if (logo && look.logo.mode !== 'image') out.push(`the person uploaded a logo: logo must be { "mode": "image", "asset": "${logo.key}" }`);
+  if (brief.design.darkMode && !look.palette.dark) out.push('the brief asks for dark mode: add palette.dark');
+  if (!brief.design.fromPerson && !logo) {
+    for (const r of recentLooks(slug)) {
+      if (r.look.type.heading === look.type.heading && r.look.type.body === look.type.body) out.push(`another site (${r.slug}) has this font pair: choose a different one`);
+      const d = distance(r.look.palette.light.canvas, look.palette.light.canvas) + distance(r.look.palette.light.accent, look.palette.light.accent);
+      if (d < 18) out.push(`this palette is too close to another site's (${r.slug}): move the canvas or the accent`);
+    }
+  }
+  return [...new Set(out)];
+}
+
+const deepMerge = (a: unknown, b: unknown): unknown => {
+  if (Array.isArray(b) || typeof b !== 'object' || b === null) return b;
+  const base = typeof a === 'object' && a !== null && !Array.isArray(a) ? (a as Record<string, unknown>) : {};
+  return Object.fromEntries([...new Set([...Object.keys(base), ...Object.keys(b)])].map((k) => [k, k in (b as object) ? deepMerge(base[k], (b as Record<string, unknown>)[k]) : base[k]]));
+};
+
+/* ---------- shared state, as the tools change it ---------- */
+
+type Ctx = {
+  slug: string; brief: SiteBrief; assets: SiteAsset[]; plan: SitePlan; look: SiteLook | null; lookDone: boolean; contentDone: boolean; direction: Direction | null; editing: boolean; missingToldOnce: boolean; picturesToldOnce: boolean;
+  /** Each page's words as last composed, so only pages whose words changed are composed again. */
+  composed: Record<string, string>;
+  composing: Map<string, Promise<void>>;
+  recompose: Set<string>;
+  /** Pieces written this run, by file name. */
+  pieces: Map<string, string>;
+  check: CheckCtx | null;
+  types: LiveTypes | null;
+};
+
+const lane = (id: 'content' | 'look', state: 'waiting' | 'working' | 'done' | 'failed', text?: string) =>
+  emit({ type: 'build.agent', id, label: id === 'content' ? 'Pages and words' : 'Art director', model: id === 'content' ? CONTENT_MODEL : LOOK_MODEL, state, text });
+
+/** What an agent is reasoning, as a sentence or two: the live line under its lane. */
+const thinking = (agent: string) => (text: string) => emit({ type: 'site.thinking', agent, text: text.slice(-600) });
+
+function savePlan(ctx: Ctx) {
+  // home first, always; the rest in the order they were written
+  ctx.plan = { ...ctx.plan, pages: [...ctx.plan.pages].sort((a, b) => (a.path === '/' ? -1 : b.path === '/' ? 1 : 0)) };
+  writePlan(ctx.slug, ctx.plan);
+  emit({ type: 'site.plan', plan: ctx.plan });
+}
+
+/* ---------- the tools ---------- */
+
+function contentTools(ctx: Ctx, opts: { onDone: (summary: string) => void }): AnyTool[] {
+  return [
+    def(tool('set_shell', 'The navigation, footer and forms. Call it before the pages.', { shell: OBJECT }, async ({ shell }) => {
+      const parsed = sitePlanSchema.pick({ nav: true, footer: true, forms: true }).safeParse(shell);
+      if (!parsed.success) return reply(zodWhy(parsed.error), true);
+      const known = recipients(ctx.brief);
+      const bad = parsed.data.forms.filter((f) => f.sendTo.trim() && !known.has(f.sendTo.trim().toLowerCase()));
+      if (bad.length) return reply(`${bad.map((f) => f.title).join(', ')}: a form may only send to an address the person gave (${[...known].join(', ') || 'none yet'}).`, true);
+      ctx.plan = { ...ctx.plan, ...parsed.data };
+      savePlan(ctx);
+      return reply({ ok: true });
+    })),
+    def(tool('put_page', 'Adds a page, or replaces the page with the same key: all its sections and words.', { page: OBJECT }, async ({ page }) => {
+      const parsed = planPageSchema.safeParse(page);
+      if (!parsed.success) return reply(zodWhy(parsed.error), true);
+      const problems = await pageProblems(parsed.data, ctx.plan, ctx.assets);
+      if (problems.length) return reply(`Not saved. ${problems.slice(0, 8).join('; ')}`, true);
+      const at = ctx.plan.pages.findIndex((x) => x.key === parsed.data.key);
+      const pages = [...ctx.plan.pages];
+      const before = at === -1 ? null : pages[at];
+      // a layout already decided stays, unless this page brings its own
+      const next: PlanPage = { ...parsed.data, sections: parsed.data.sections.map((s) => { const old = before?.sections.find((x) => x.id === s.id); return !s.composition && old ? { ...s, composition: old.composition, tone: old.tone } : s; }) };
+      if (at === -1) pages.push(next); else pages[at] = next;
+      ctx.plan = { ...ctx.plan, pages };
+      savePlan(ctx);
+      lane('content', 'working', `Wrote ${next.title}`);
+      compose(ctx, next.key);
+      return reply({ ok: true, pages: pages.map((x) => x.key) });
+    })),
+    def(tool('remove_page', 'Drops a page.', { key: z.string() }, async ({ key }) => {
+      const pages = ctx.plan.pages.filter((x) => x.key !== key);
+      if (pages.length === ctx.plan.pages.length) return reply(`There is no page "${key}"`, true);
+      ctx.plan = { ...ctx.plan, pages };
+      savePlan(ctx);
+      return reply({ ok: true, pages: pages.map((x) => x.key) });
+    })),
+    def(tool('done', 'Finish: a one-line summary. Refused while the plan has unresolved problems.', { summary: z.string() }, async ({ summary }) => {
+      const problems = planProblems(ctx.plan, ctx.assets.map((a) => a.key));
+      // a page of the brief left out is told once: the agent may have folded it into another on purpose
+      const missing = ctx.editing || ctx.missingToldOnce ? [] : ctx.brief.pages.filter((p) => !ctx.plan.pages.some((x) => x.key === p.key || x.path === p.path)).map((p) => p.title);
+      if (missing.length) ctx.missingToldOnce = true;
+      const unplaced = ctx.plan.forms.filter((f) => !ctx.plan.pages.some((p) => p.sections.some((s) => s.copy.form === f.key))).map((f) => f.title);
+      // few pictures are told once too: it may know of no more, and the site still has to get made
+      const pictures = ctx.editing || ctx.picturesToldOnce ? 0 : new Set(ctx.plan.pages.flatMap((p) => p.sections.flatMap((s) => s.media))).size;
+      const thin = !ctx.editing && !ctx.picturesToldOnce && pictures < 3;
+      if (thin) ctx.picturesToldOnce = true;
+      const all = [...problems, ...missing.map((t) => `the brief's page "${t}" isn't in the plan: put it, or call done again if another page covers it`), ...unplaced.map((t) => `the form "${t}" isn't on any page`), ...(thin ? [`the whole site has ${pictures} picture${pictures === 1 ? '' : 's'}: sites like this live on photographs, so add real ones to the pages that need them, or call done again if you know of no more`] : [])];
+      if (all.length) return reply(`Not finished: ${all.slice(0, 8).join('; ')}`, true);
+      ctx.contentDone = true;
+      opts.onDone(summary);
+      return reply('ok — finished; stop here.');
+    })),
+  ];
+}
+
+function lookTools(ctx: Ctx, onDone: (summary: string) => void, opts: { withDone?: boolean } = {}): AnyTool[] {
+  const accept = (raw: unknown) => {
+    const parsed = siteLookSchema.safeParse(raw);
+    if (!parsed.success) return reply(zodWhy(parsed.error), true);
+    const problems = lookProblems(parsed.data, ctx.slug, ctx.brief, ctx.assets);
+    if (problems.length) {
+      // keep it, so adjust_look can fix exactly these
+      ctx.look = parsed.data;
+      return reply(`Problems: ${problems.slice(0, 8).join('; ')}. Fix them with adjust_look.`, true);
+    }
+    ctx.look = parsed.data;
+    writeLook(ctx.slug, parsed.data);
+    emit({ type: 'site.look', look: parsed.data });
+    lane('look', 'working', parsed.data.summary);
+    // the language is what composers work from: every page written so far can start
+    for (const p of ctx.plan.pages) compose(ctx, p.key);
+    return reply({ ok: true });
+  };
+  const tools: AnyTool[] = [
+    def(tool('set_look', 'The whole look.', { look: OBJECT }, async ({ look }) => accept({ v: 1, ...look }))),
+    def(tool('adjust_look', 'Changes to the look, merged into it: only the keys that change.', { changes: OBJECT }, async ({ changes }) => {
+      if (!ctx.look) return reply('There is no look yet: call set_look first.', true);
+      return accept(deepMerge(ctx.look, changes));
+    })),
+  ];
+  if (opts.withDone !== false) {
+    tools.push(def(tool('put_piece', `A signature piece: one small, real component every writer will import (at most ${MAX_PIECES}). Checked at once against the kit; a refusal says why.`, { name: z.string(), code: z.string() }, async ({ name, code }) => putPiece(ctx, name, code))));
+    tools.push(def(tool('set_chrome', 'How the header and footer are composed: a few sentences each.', { header: z.string(), footer: z.string() }, async ({ header, footer }) => {
+      if (header.trim().length < 30 || footer.trim().length < 30) return reply('Say how each is composed, in a sentence or two at least.', true);
+      ctx.plan = { ...ctx.plan, chrome: { header: header.trim(), footer: footer.trim() } };
+      savePlan(ctx);
+      return reply({ ok: true });
+    })));
+    tools.push(def(tool('done', 'Finish: one line about the look. Refused until the look, the pieces and the header and footer are in.', { summary: z.string() }, async ({ summary }) => {
+      if (!readLook(ctx.slug) || !ctx.look || lookProblems(ctx.look, ctx.slug, ctx.brief, ctx.assets).length) return reply('The look hasn’t passed yet.', true);
+      const missing = [!ctx.look.language.trim() && 'the design language (look.language, through adjust_look)', ctx.pieces.size < 2 && 'at least two signature pieces (put_piece)', !ctx.plan.chrome.header && 'the header and footer directions (set_chrome)'].filter(Boolean);
+      if (missing.length) return reply(`Not finished: ${missing.join('; ')}`, true);
+      ctx.lookDone = true;
+      onDone(summary);
+      return reply('ok — finished; stop here.');
+    })));
+  }
+  return tools;
+}
+
+/* ---------- signature pieces: real code, checked against the kit before any page exists ---------- */
+
+const piecesDir = (slug: string) => path.join(specDir(slug), 'pieces');
+
+async function putPiece(ctx: Ctx, name: string, code: string) {
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)) return reply('The name is the file name in kebab-case, without .tsx: "section-heading".', true);
+  const file = `${name}.tsx`;
+  if (!ctx.pieces.has(file) && ctx.pieces.size >= MAX_PIECES) return reply(`${MAX_PIECES} pieces is the limit: replace one, or finish.`, true);
+  ctx.check ??= await loadCheckContext(ctx.assets.map((a) => a.key));
+  ctx.types ??= new LiveTypes(KIT_DIR);
+  const rel = `src/components/${file}`;
+  const r = checkFile(rel, code, ctx.check);
+  if (!r.ok) return reply(`Not saved. ${r.reasons.slice(0, 6).join(' ')}`, true);
+  // left in the compiler's memory, so a later piece can import this one
+  const errors = ctx.types.check(rel, r.code);
+  if (errors.length) return reply(`Not saved. Type errors: ${errors.join('; ')}`, true);
+  mkdirSync(piecesDir(ctx.slug), { recursive: true });
+  writeFileSync(path.join(piecesDir(ctx.slug), file), r.code);
+  ctx.pieces.set(file, r.code);
+  lane('look', 'working', `Wrote its signature piece ${name}`);
+  return reply(r.fixed.length ? { ok: true, repaired: r.fixed } : { ok: true });
+}
+
+/* ---------- composers: every section's layout, decided here so that writers only implement it ---------- */
+
+const wordsOf = (p: PlanPage) => createHash('sha1').update(JSON.stringify([p.title, p.sections.map((s) => [s.id, s.kind, s.intent, s.heading, s.copy, s.media, s.motion])])).digest('hex').slice(0, 16);
+const composedFile = (slug: string) => path.join(specDir(slug), 'composed.json');
+const readComposed = (slug: string): Record<string, string> => { try { return JSON.parse(readFileSync(composedFile(slug), 'utf8')); } catch { return {}; } };
+
+/** Starts this page's composer if its words changed and the language exists. A composer already at work runs again after. */
+function compose(ctx: Ctx, key: string) {
+  const page = ctx.plan.pages.find((p) => p.key === key);
+  if (!page || !ctx.look?.language.trim() || ctx.composed[key] === wordsOf(page)) return;
+  if (ctx.composing.has(key)) { ctx.recompose.add(key); return; }
+  const job = composer(ctx, key)
+    // not fatal: that section's writer decides the layout itself
+    .catch((e) => { if (!costStopped()) log(`composer ${key}: ${(e as Error).message}`); })
+    .finally(() => {
+      ctx.composing.delete(key);
+      if (ctx.recompose.delete(key)) compose(ctx, key);
+    });
+  ctx.composing.set(key, job);
+}
+
+async function composersFinished(ctx: Ctx) {
+  while (ctx.composing.size) await Promise.all(ctx.composing.values());
+}
+
+async function composer(ctx: Ctx, key: string) {
+  const first = ctx.plan.pages.find((p) => p.key === key)!;
+  const id = `compose-${key}`;
+  const say = (state: 'working' | 'done' | 'failed', text: string) => emit({ type: 'build.agent', id, label: `Layout: ${first.title}`, model: COMPOSER_MODEL, state, text });
+  const words = wordsOf(first);
+  let finished = false;
+  const set = def(tool('set_composition', 'Every section\'s composition and tone.', { sections: z.array(z.object({ id: z.string(), composition: z.string(), tone: z.string() })) }, async ({ sections }) => {
+    const page = ctx.plan.pages.find((p) => p.key === key);
+    if (!page) { finished = true; return reply('That page is gone: stop here.'); }
+    const problems: string[] = [];
+    for (const s of page.sections) if (!sections.some((x) => x.id === s.id)) problems.push(`"${s.id}" is missing`);
+    for (const x of sections) {
+      if (!(SECTION_TONES as readonly string[]).includes(x.tone)) problems.push(`"${x.id}": no tone "${x.tone}" (${SECTION_TONES.join(', ')})`);
+      if (x.composition.trim().length < 60) problems.push(`"${x.id}": decide the layout, in two or three sentences`);
+      if (x.composition.length > 700) problems.push(`"${x.id}": ${x.composition.length} characters: keep it to three sentences`);
+    }
+    if (problems.length) return reply(`Not saved. ${problems.slice(0, 8).join('; ')}`, true);
+    const pages = ctx.plan.pages.map((p) => (p.key !== key ? p : { ...p, sections: p.sections.map((s) => { const x = sections.find((y) => y.id === s.id)!; return { ...s, composition: x.composition.trim(), tone: x.tone as PlanPage['sections'][number]['tone'] }; }) }));
+    ctx.plan = { ...ctx.plan, pages };
+    savePlan(ctx);
+    ctx.composed[key] = words;
+    writeAtomic(composedFile(ctx.slug), JSON.stringify(ctx.composed));
+    finished = true;
+    return reply('ok — finished; stop here.');
+  }));
+  const agent: Agent = { name: `composer ${key}`, model: COMPOSER_MODEL, effort: 'medium', maxTurns: 6, system: prompt('plan-compose.md'), tools: [set], summarize: true, onThinking: thinking(id) };
+  const look = ctx.look!;
+  const pieces = [...ctx.pieces.keys()].map((f) => f.replace(/\.tsx$/, '')).join(', ');
+  const text = [
+    `<look>\n${JSON.stringify({ summary: look.summary, character: look.character, type: look.type, shape: look.shape, motion: look.motion, imagery: look.imagery })}\n</look>`,
+    `<design_language>\n${look.language}\n</design_language>`,
+    ctx.direction ? directionText(ctx.direction, ctx.brief) : '',
+    pieces ? `<signature_pieces>${pieces}</signature_pieces>` : '',
+    `<site_map>\n${ctx.plan.pages.map((p) => `- ${p.title} (${p.path}): ${p.sections.map((s) => s.kind).join(', ')}`).join('\n')}\n</site_map>`,
+    `<page>\n${JSON.stringify({ ...first, sections: first.sections.map(({ composition: _c, tone: _t, ...s }) => s) })}\n</page>`,
+    'Compose this page: set_composition, with every section.',
+  ].filter(Boolean).join('\n\n');
+  say('working', 'Composing its sections');
+  await run(agent, text, id);
+  if (!finished && !costStopped()) await run(agent, 'You stopped before set_composition. Call it now, with every section.', `${id}-2`);
+  say(finished ? 'done' : 'failed', finished ? `${first.sections.length} section${first.sections.length === 1 ? '' : 's'} composed` : 'Left to the writers');
+}
+
+/* ---------- what the look agent sees ---------- */
+
+const MEDIA_TYPE: Record<string, 'image/png' | 'image/jpeg' | 'image/webp'> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
+const MAX_IMAGE = 3.5 * 1024 * 1024;
+
+/** A picture small enough to send: as it is, or scaled down with sips where the machine has it. */
+function pictureBytes(file: string): { data: Buffer; ext: string } | null {
+  const ext = path.extname(file).toLowerCase();
+  if (!MEDIA_TYPE[ext]) return null;
+  if (statSync(file).size <= 1.2 * 1024 * 1024) return { data: readFileSync(file), ext };
+  const tmp = mkdtempSync(path.join(tmpdir(), 'site-look-'));
+  try {
+    const out = path.join(tmp, 'small.jpg');
+    execFileSync('sips', ['-s', 'format', 'jpeg', '-Z', '1400', file, '--out', out], { stdio: 'ignore', timeout: 20_000 });
+    return { data: readFileSync(out), ext: '.jpg' };
+  } catch {
+    return statSync(file).size <= MAX_IMAGE ? { data: readFileSync(file), ext } : null;
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+function assetsForLook(slug: string, assets: SiteAsset[]): { images: NonNullable<Agent['images']>; note: string } {
+  const images: NonNullable<Agent['images']> = [];
+  const notes: string[] = [];
+  const dir = path.join(specDir(slug), 'assets');
+  const ordered = [...assets.filter((a) => a.kind === 'logo'), ...assets.filter((a) => a.kind === 'photo')].slice(0, 6);
+  for (const a of ordered) {
+    const file = path.join(dir, a.file);
+    if (!existsSync(file)) continue;
+    if (a.file.endsWith('.svg')) { notes.push(`The ${a.kind} "${a.key}" as SVG:\n${readFileSync(file, 'utf8').slice(0, 6000)}`); continue; }
+    const pic = pictureBytes(file);
+    if (pic) { images.push({ mediaType: MEDIA_TYPE[pic.ext], data: pic.data.toString('base64') }); notes.push(`Image ${images.length}: the ${a.kind} "${a.key}" (${a.label}${a.alt ? `: ${a.alt}` : ''}).`); }
+    else notes.push(`The ${a.kind} "${a.key}" (${a.label}) is too large to show you.`);
+  }
+  return { images, note: notes.length ? `<uploads>\nThe person's own images, shown to you above.\n${notes.join('\n')}\n</uploads>` : '<uploads>none</uploads>' };
+}
+
+/* ---------- the agents ---------- */
+
+const assetList = (assets: SiteAsset[]) => (assets.length ? assets.map((a) => `- ${a.key} (${a.kind}): ${a.label}${a.alt ? ` — ${a.alt}` : ''}`).join('\n') : 'none');
+
+async function contentAgent(ctx: Ctx) {
+  let summary = '';
+  const agent: Agent = {
+    name: 'content agent', model: CONTENT_MODEL, effort: 'medium', maxTurns: 40, system: prompt('plan-content.md'),
+    tools: contentTools(ctx, { onDone: (s) => { summary = s; } }),
+    onDraft: draftLane,
+    summarize: true,
+    onThinking: thinking('content'),
+  };
+  lane('content', 'working', 'Writing the sitemap');
+  const text = `<brief>\n${briefText(ctx.brief)}\n</brief>\n\n<uploads>\n${assetList(ctx.assets)}\n</uploads>\n\nPlan this website: set_shell, then put_page for every page, home first, then done.`;
+  await run(agent, text, 'content');
+  for (let round = 1; !ctx.contentDone && round <= FIX_ROUNDS && !costStopped(); round++) {
+    await run(agent, 'You stopped before done. Finish the plan: put any missing pages, fix what was refused, and call done.', `content-${round}`);
+  }
+  if (!ctx.contentDone) throw new Error('The content agent stopped before the plan was complete');
+  lane('content', 'done', `${ctx.plan.pages.length} pages, ${ctx.plan.pages.reduce((n, p) => n + p.sections.length, 0)} sections`);
+  log(`content: ${summary}`);
+}
+
+/** While a page is being written, its lane says which, and the Plan page shows its sections as they finish. */
+let lastDraft = '';
+let lastSections = -1;
+function draftLane(toolName: string, input: string) {
+  if (toolName !== 'put_page') return;
+  const v = partialJson(input) as { page?: { title?: unknown; key?: unknown; sections?: unknown[] } } | undefined;
+  const title = typeof v?.page?.title === 'string' ? v.page.title : '';
+  if (title && title !== lastDraft) {
+    lastDraft = title;
+    lastSections = -1;
+    lane('content', 'working', `Writing ${title}`);
+  }
+  const count = v?.page?.sections?.length ?? 0;
+  if (title && count !== lastSections) {
+    lastSections = count;
+    emit({ type: 'site.draft', page: v!.page });
+  }
+}
+
+async function lookAgent(ctx: Ctx, extra = '') {
+  const pics = assetsForLook(ctx.slug, ctx.assets);
+  let summary = '';
+  const agent: Agent = {
+    name: 'art director', model: LOOK_MODEL, effort: 'medium', maxTurns: 20,
+    system: `${prompt('plan-look.md')}\n\n## Fonts\n${supportedFonts(ROOT).join(', ')}\n\n# The kit your pieces are written on\n${readFileSync(path.join(KIT_DIR, 'KIT.md'), 'utf8')}`,
+    tools: lookTools(ctx, (s) => { summary = s; }),
+    images: pics.images,
+    summarize: true,
+    onThinking: thinking('look'),
+  };
+  lane('look', 'working', 'Choosing colours and type');
+  const text = [`<brief>\n${briefText(ctx.brief)}\n</brief>`, pics.note, ctx.direction ? directionText(ctx.direction, ctx.brief) : '', extra, 'Direct the design: set_look (with the language), the signature pieces, set_chrome, then done.'].filter(Boolean).join('\n\n');
+  await run(agent, text, 'look');
+  for (let round = 1; !ctx.lookDone && round <= FIX_ROUNDS && !costStopped(); round++) {
+    await run(agent, 'You stopped before done. Fix what the checker sent back, put whatever is missing, then call done.', `look-${round}`);
+  }
+  if (!ctx.lookDone) throw new Error('The art director stopped before the look passed');
+  lane('look', 'done', ctx.look?.summary ?? summary);
+}
+
+async function editAgent(ctx: Ctx, request: string) {
+  let summary = '';
+  const agent: Agent = {
+    name: 'plan editor', model: CONTENT_MODEL, effort: 'medium', maxTurns: 30,
+    system: `${prompt('plan-edit.md')}\n\n## Fonts\n${supportedFonts(ROOT).join(', ')}`,
+    tools: [...contentTools(ctx, { onDone: (s) => { summary = s; } }), ...lookTools(ctx, () => undefined, { withDone: false }).filter((t) => (t as { name: string }).name === 'adjust_look')],
+    onDraft: draftLane,
+  };
+  lane('content', 'working', 'Making your change');
+  const text = `<brief>\n${briefText(ctx.brief)}\n</brief>\n\n<plan>\n${JSON.stringify(ctx.plan)}\n</plan>\n\n<look>\n${JSON.stringify(ctx.look)}\n</look>\n\n<uploads>\n${assetList(ctx.assets)}\n</uploads>\n\n<request>\n${request}\n</request>`;
+  await run(agent, text, 'edit');
+  if (!ctx.contentDone && !costStopped()) await run(agent, 'You stopped before done. Finish the change and call done.', 'edit-2');
+  if (!ctx.contentDone) throw new Error('The change wasn’t finished');
+  lane('content', 'done', summary || 'Changed');
+}
+
+/* ---------- main ---------- */
+
+async function main() {
+  const slug = need('slug');
+  need('job');
+  const briefFile = need('brief');
+  need('dir');
+  const mode = arg('mode') ?? 'build';
+  setMaxCost(Number(arg('max-cost') ?? 8));
+  const problem = authProblem();
+  if (problem) { emit({ type: 'error', message: problem, phase: 'plan' }); process.exit(1); }
+
+  const brief = readBrief(briefFile);
+  writeAtomic(path.join(specDir(slug), 'brief.json'), JSON.stringify(brief, null, 2));
+  const assets = readAssets(slug);
+  const existing = readPlan(slug);
+  const ctx: Ctx = {
+    slug, brief, assets, direction: null, contentDone: false, lookDone: false, look: readLook(slug), editing: mode === 'edit', missingToldOnce: false, picturesToldOnce: false,
+    composed: readComposed(slug), composing: new Map(), recompose: new Set(), pieces: new Map(), check: null, types: null,
+    plan: existing ?? sitePlanSchema.parse({ forms: brief.contact.forms.map((f) => siteFormSchema.parse(f)) }),
+  };
+
+  emit({ type: 'phase', phase: 'plan', label: 'Reading the brief' });
+  if (mode !== 'build') {
+    emit({ type: 'site.plan', plan: ctx.plan });
+    if (ctx.look) emit({ type: 'site.look', look: ctx.look });
+  }
+  emit({ type: 'phase', phase: 'design', label: 'Planning the pages and the look' });
+
+  if (mode === 'look') {
+    const old = (() => { try { return JSON.parse(readFileSync(path.join(specDir(slug), 'direction.json'), 'utf8')) as Direction; } catch { return null; } })();
+    ctx.direction = drawDirection(slug, brief, old);
+    writeDirection(slug, ctx.direction);
+    const previous = ctx.look;
+    ctx.look = null;
+    // a new look is a new design: new pieces, and every page composed again
+    rmSync(piecesDir(slug), { recursive: true, force: true });
+    ctx.composed = {};
+    await lookAgent(ctx, previous ? `The site's current look, which the person wants to move away from: ${previous.summary} (${previous.type.heading} + ${previous.type.body}, accent ${previous.palette.light.accent}). Make something clearly different.` : '');
+  } else if (mode === 'edit') {
+    const request = readFileSync(need('prompt'), 'utf8').trim();
+    await editAgent(ctx, request);
+    // only the pages whose words changed are composed again
+    for (const p of ctx.plan.pages) compose(ctx, p.key);
+  } else {
+    ctx.direction = drawDirection(slug, brief);
+    writeDirection(slug, ctx.direction);
+    // a plan run from the start: nothing of an earlier design stays
+    rmSync(piecesDir(slug), { recursive: true, force: true });
+    ctx.composed = {};
+    ctx.look = null;
+    emit({ type: 'note', text: 'Read the brief and the uploads, and drew a design direction clear of recent sites' });
+    const results = await Promise.allSettled([contentAgent(ctx), lookAgent(ctx)]);
+    const failed = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
+    if (failed.length) throw failed[0].reason;
+  }
+
+  await composersFinished(ctx);
+  if (costStopped()) throw new Error(`Stopped at the cost limit`);
+  emit({ type: 'phase', phase: 'check', label: 'Checking' });
+  const look = ctx.look ?? readLook(slug);
+  const errors = [...planProblems(ctx.plan, assets.map((a) => a.key)), ...(look ? contrastIssues(look) : ['There is no look'])];
+  const warnings = ctx.plan.pages.reduce((n, p) => n + p.sections.filter((s) => s.samples.length).length, 0);
+  emit({ type: 'spec.check', ok: !errors.length, errors: errors.length, warnings, round: 1 });
+  if (errors.length) {
+    emit({ type: 'error', message: errors.slice(0, 3).join('; '), phase: 'check' });
+    process.exit(2);
+  }
+  emit({ type: 'phase', phase: 'done', label: 'Done' });
+  process.exit(0);
+}
+
+main().catch((e) => {
+  const message = (e as Error).message ?? String(e);
+  log(message);
+  emit({ type: 'error', message: message.slice(0, 400), phase: 'design' });
+  process.exit(costStopped() ? 2 : 1);
+});

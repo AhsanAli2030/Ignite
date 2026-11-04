@@ -74,6 +74,45 @@ Shared pieces:
 - `src/generator.ts`: the modctl commands, run by Studio.
 - `src/shoot.ts`: Chrome, contexts and sign-in shared by the thumbnails and a change's pictures.
 
+## Websites (`src/site/*`)
+
+A project of kind `SITE` runs its own pipeline and shares no runner with an app. The design is
+`docs/superpowers/specs/2026-11-03-studio-websites-design.md`. The API side is `studio/api/src/studio/site/*`; the kit every
+site is copied from is `studio/sitekit` (its reference for the writers is `KIT.md`).
+
+- **`site/interviewer.ts`:** the app interviewer's mechanics over the site Brief. It never invents facts (§16 of the design).
+- **`site/plan-run.ts` (a SPEC job), where the design thinking happens:** a content agent (Sonnet 5.5) writes every page
+  and its words with `set_shell` and `put_page`. An art director (Opus 5.5), which is shown the logo and photos, writes the
+  look and design language (`set_look`), 2–4 signature pieces (`put_piece`, real code saved to `site-specs/<slug>/pieces`,
+  checked against the kit) and the header and footer directions (`set_chrome`). A composer per page (Opus 5.5) writes each
+  section's `composition` and `tone` (`set_composition`), starting as soon as that page's words and the language exist. All
+  checked as they land and saved to `site-specs/<slug>/{plan,look}.json`. `--mode edit` patches them and recomposes only pages
+  whose words changed; `--mode look` is a new art director and every composer again.
+- **`site/build-run.ts` (a BUILD job), which decides nothing:** `scaffold.ts` copies the kit to `gen-sites/<slug>`, links
+  its installed packages (no install per site), writes `src/site/*` from the plan (`generate.ts`), every page's route and a
+  skeleton for every section, all in about a second, and prints `site.scaffolded`, so the worker starts the site at once. Then
+  every section, the header and the footer get a writer (Opus 5.5, up to 8 at once, one cached prompt; effort constants at
+  the top of the file) with one tool, `put_section`, which answers in the same call: `checker.ts` (milliseconds; `autofix`
+  repairs what has one right answer), `live-types.ts` (a warm TypeScript LanguageService, about 150 ms a file, before the file
+  lands), then `inspector.ts` on the running site. When they finish, `tsc`, `next build`, all page visits and all forms run at
+  the same time, and what fails gets a Sonnet fixer and is checked again alone. `.studio/sections.json` keeps finished parts on
+  a retry. Writes `<dir>/result.json { gaps, fixRounds }`.
+- **`site/inspector.ts`:** no model, one browser, at most four tabs. `section` is the quick look at a part that just landed
+  (desktop and phone: its overflow, its broken pictures, errors naming its file or component). `visit` is the final tour of a
+  page (status, console and page errors, one `<h1>`, sideways scrolling, missing pictures, parts that never appear), which
+  takes the pictures on the Build page. `sendForm` sends a form once, and removes the test message.
+- **`site/change-run.ts` (a CHANGE job):** one Sonnet 5.5 session at medium effort with file tools and `add_page`,
+  `set_config`, `set_look`. Saves land through Next's hot reload. `done` refuses while `tsc` fails. Everything touched
+  is saved to `<jobDir>/before/` + `touched.json`; the API restores it on failure and on Undo.
+
+```bash
+bun studio/builder/src/site/checker.ts --self-test   # the checker's table, no model
+```
+
+Agents never run commands or write files: they call tools, and Studio runs `tsc`, `next build` and the page visits. Previews run
+with `STUDIO_PREVIEW=1`, so a site's forms never send email from Studio: messages stay in `gen-sites/<slug>/.outbox/`, which
+the Preview shows as its Inbox. Outside Studio a site sends through `SMTP_URL`, `MAIL_FROM` and `MAIL_TO` in its `.env`.
+
 ## The benchmark (`src/bench.ts`)
 
 One brief through the whole flow against the running Studio: the Spec stage, its approval, the Build, the page

@@ -18,6 +18,7 @@ import { GateList } from '@/components/studio/build/gates';
 import { PhaseTimeline } from '@/components/studio/build/phase-timeline';
 import { EmptyNote, Eyebrow, Ghost, StatusMark, duration, money } from '@/components/studio/primitives';
 import { keys, subscribeJob, useJob, useJobAction, useProject } from '@/lib/studio/api';
+import { SiteBuildJob } from '@/components/studio/site/build';
 import { useAuthStore } from '@/lib/stores';
 
 const NO_DRAFTS: PageDrafts = {};
@@ -32,8 +33,15 @@ function useTick(on: boolean) {
   }, [on]);
 }
 
+/** A website's build has its own page (pages as tiles, four gates); an app's is below. */
 export default function JobPage({ params }: { params: Promise<{ slug: string; job: string }> }) {
   const { slug, job: jobId } = use(params);
+  const { data: project } = useProject(slug);
+  if (!project) return <div className="space-y-6"><Ghost className="h-8 w-64" /><Ghost className="h-96" /></div>;
+  return project.kind === 'SITE' ? <SiteBuildJob slug={slug} jobId={jobId} /> : <AppJob slug={slug} jobId={jobId} />;
+}
+
+function AppJob({ slug, jobId }: { slug: string; jobId: string }) {
   const router = useRouter();
   const qc = useQueryClient();
   const { data: job, isLoading, error } = useJob(jobId);

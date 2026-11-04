@@ -22,10 +22,10 @@ const sum = (rows: UsageEntry[]) => rows.reduce(add, ZERO);
 const round = (t: Totals): Totals => ({ ...t, costUsd: Math.round(t.costUsd * 10000) / 10000 });
 
 /** A job's runs, as the Usage tab names them ("Build #4 · writer 2", "Spec run #1 · look agent"). */
-function labelOf(job: { kind: UsageStage; number: number; prompt: string | null }, agent?: string): string {
+function labelOf(job: { kind: UsageStage; number: number; prompt: string | null; project?: { kind: string } }, agent?: string): string {
   const quote = (t: string) => `“${t.length > 60 ? `${t.slice(0, 57).trim()}…` : t}”`;
   if (job.kind === 'CHANGE') return job.prompt ? `Change ${quote(job.prompt)}` : 'Change';
-  if (job.kind === 'SPEC') return `${job.prompt ? 'Spec change' : 'Spec run'} #${job.number}${agent ? ` · ${agent}` : ''}`;
+  if (job.kind === 'SPEC') return `${job.project?.kind === 'SITE' ? (job.prompt ? 'Plan change' : 'Plan run') : job.prompt ? 'Spec change' : 'Spec run'} #${job.number}${agent ? ` · ${agent}` : ''}`;
   const part = agent === 'fix' ? 'fix round' : agent === 'review' ? 'visual review' : agent && agent !== 'build' ? agent : '';
   return `Build #${job.number}${part ? ` · ${part}` : ''}`;
 }
@@ -104,7 +104,7 @@ export class UsageService implements OnModuleInit {
   /** A Spec, Build or Change job's call, named for its job (`agent`: the spec agent, or the builder's mode). */
   async fromJob(jobId: string, e: { spend?: ModelSpend[]; session?: string; agent?: string; turns?: number }) {
     if (!e.spend?.length) return;
-    const job = await this.prisma.buildJob.findUnique({ where: { id: jobId }, select: { projectId: true, kind: true, number: true, prompt: true } });
+    const job = await this.prisma.buildJob.findUnique({ where: { id: jobId }, select: { projectId: true, kind: true, number: true, prompt: true, project: { select: { kind: true } } } });
     if (!job) return;
     await this.record({ projectId: job.projectId, stage: job.kind, jobId, label: labelOf(job, e.agent), turns: job.kind === 'SPEC' ? 0 : e.turns }, e.spend, e.session);
   }

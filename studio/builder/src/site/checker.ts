@@ -1,0 +1,204 @@
+/**
+ * One file an agent wrote, checked in milliseconds before it is written: where it may live, that it parses, what it
+ * imports (only what a site has, with names that exist), what it may never do, and the server/client rules Next.js
+ * only reports at build time. What has one right answer is repaired here and the agent told; the rest goes back to
+ * the agent as sentences it can act on.
+ *
+ *   bun studio/builder/src/site/checker.ts --self-test
+ */
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { KIT_DIR } from './common.ts';
+
+declare const Bun: { Transpiler: new (o: { loader: 'ts' | 'tsx' }) => { transformSync(code: string): string } };
+
+export type CheckCtx = { kitNames: Set<string>; lucideNames: Set<string>; assetKeys: Set<string> };
+export type CheckResult = { ok: boolean; reasons: string[]; fixed: string[]; code: string };
+
+const MAX_BYTES = 80_000;
+
+/** The kit's public names, from the explicit export lines of src/kit/index.ts. */
+export function kitExports(): Set<string> {
+  const src = readFileSync(path.join(KIT_DIR, 'src', 'kit', 'index.ts'), 'utf8');
+  const names = new Set<string>();
+  for (const m of src.matchAll(/export\s+(?:type\s+)?\{([^}]+)\}\s+from/g)) for (const n of m[1].split(',')) names.add(n.trim().split(/\s+as\s+/).pop()!.trim());
+  names.delete('');
+  return names;
+}
+
+export async function loadCheckContext(assetKeys: string[]): Promise<CheckCtx> {
+  const lucide = await import(path.join(KIT_DIR, 'node_modules', 'lucide-react'));
+  return { kitNames: kitExports(), lucideNames: new Set(Object.keys(lucide)), assetKeys: new Set(assetKeys) };
+}
+
+/** Where an agent may write. Everything else in a site belongs to the kit or to Studio. */
+const WRITABLE = [
+  /^src\/app\/\(pages\)\/(?:[a-z0-9]+(?:-[a-z0-9]+)*\/)*page\.tsx$/,
+  /^src\/sections\/[a-zA-Z0-9-]+\/[a-zA-Z0-9-]+\.tsx?$/,
+  /^src\/components\/[a-zA-Z0-9-]+\.tsx?$/,
+  /^src\/site\/chrome\/[a-z-]+\.tsx$/,
+];
+
+export function pathProblem(rel: string): string | null {
+  if (rel.includes('..') || path.isAbsolute(rel)) return `"${rel}" isn't a path inside the site`;
+  if (rel === 'src/components/studio-bridge.tsx') return 'That file belongs to the kit.';
+  if (!WRITABLE.some((r) => r.test(rel))) return `You can't write "${rel}". Pages are src/app/(pages)/<route>/page.tsx, sections src/sections/<page>/<name>.tsx, shared pieces src/components/<name>.tsx, the header and footer src/site/chrome/*.tsx. The kit, styles and config are off limits.`;
+  return null;
+}
+
+const ALLOWED = new Set(['react', 'next', 'next/link', 'next/image', 'next/navigation', 'motion/react', 'lucide-react', '@/kit', '@/site/config', 'clsx']);
+const ALLOWED_PREFIX = ['@/sections/', '@/components/', '@/site/chrome/'];
+const CLIENT_HOOK = /\buse(?:State|Effect|LayoutEffect|Ref|Memo|Callback|Reducer|Context|Transition|DeferredValue|Id|Scroll|Transform|InView|MotionValue|MotionValueEvent|MotionTemplate|Spring|Animation|Animate|AnimationFrame|Velocity|ReducedMotion|Pathname|Router|SearchParams|Params)\s*[(<]/;
+const HANDLER = /\bon(?:Click|Change|Submit|Input|Focus|Blur|Key(?:Down|Up|Press)|Mouse(?:Enter|Leave|Move|Down|Up|Over|Out)|Pointer(?:Enter|Leave|Move|Down|Up)|Touch(?:Start|Move|End)|Wheel|Scroll|Load|Error|Drag\w*)=\{/;
+const USE_CLIENT = /^(?:\s|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*['"]use client['"]/;
+const BANS: [RegExp, string][] = [
+  [/dangerouslySetInnerHTML/, 'dangerouslySetInnerHTML is off limits'],
+  [/\beval\s*\(/, 'eval is off limits'],
+  [/new\s+Function\s*\(/, 'new Function is off limits'],
+  [/process\.env/, 'process.env is off limits: a site\'s settings live in @/site/config'],
+  [/\bfetch\s*\(/, 'no network calls: forms go through <SiteForm>, and the content is in the code'],
+  [/XMLHttpRequest|navigator\.sendBeacon/, 'no network calls'],
+  [/<script\b/, 'no <script> tags'],
+  [/<img\b/, 'use <Photo> or <ImageReveal> from @/kit instead of <img>'],
+  [/<iframe\b/, 'use <MapEmbed> from @/kit instead of <iframe>'],
+  [/document\.cookie/, 'no cookies'],
+  [/lorem ipsum/i, 'no placeholder text: use the plan\'s words'],
+];
+const PALETTE = /\b(?:bg|text|border|from|to|via|ring|fill|stroke|divide|outline|decoration|accent|caret|shadow)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/;
+const RAW_COLOUR_CLASS = /\b(?:bg|text|border|from|to|via|ring|fill|stroke)-\[#[0-9a-fA-F]{3,8}\]/;
+
+function needsClient(code: string, imports: string[]) {
+  return CLIENT_HOOK.test(code) || HANDLER.test(code) || imports.includes('motion/react');
+}
+
+function namedImports(code: string, from: string): string[] {
+  const out: string[] = [];
+  const re = new RegExp(`import\\s+(?:type\\s+)?(?:[\\w$]+\\s*,\\s*)?\\{([^}]*)\\}\\s*from\\s*['"]${from.replace(/[/\\^$*+?.()|[\]{}]/g, '\\$&')}['"]`, 'g');
+  for (const m of code.matchAll(re)) for (const n of m[1].split(',')) { const name = n.trim().replace(/^type\s+/, '').split(/\s+as\s+/)[0].trim(); if (name) out.push(name); }
+  return out;
+}
+
+/** The repairs with one right answer. */
+export function autofix(rel: string, source: string): { code: string; fixed: string[] } {
+  let code = source;
+  const fixed: string[] = [];
+  const swap = (re: RegExp, to: string, say: string) => { if (re.test(code)) { code = code.replace(re, to); fixed.push(say); } };
+  swap(/from\s+['"]framer-motion['"]/g, "from 'motion/react'", 'imported motion from "motion/react", not framer-motion');
+  swap(/from\s+['"]motion['"]/g, "from 'motion/react'", 'imported motion from "motion/react"');
+  swap(/from\s+['"]@\/kit\/[\w/-]+['"]/g, "from '@/kit'", 'imported from "@/kit" (the only public path)');
+  swap(/https:\/\/images\.unsplash\.com\/photo-([A-Za-z0-9-]+)(?:\?[^'"`\s)]*)?/g, 'unsplash:$1', 'wrote the Unsplash picture as unsplash:<id>');
+  const isPage = rel.endsWith('/page.tsx');
+  if (!isPage && !USE_CLIENT.test(code) && needsClient(code, importsOf(code))) {
+    code = `'use client';\n\n${code}`;
+    fixed.push("added 'use client' (the file uses hooks, handlers or motion)");
+  }
+  return { code, fixed };
+}
+
+function importsOf(code: string): string[] {
+  return [...code.matchAll(/(?:^|\n)\s*import\s+(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]/g)].map((m) => m[1]);
+}
+
+export function checkFile(rel: string, source: string, ctx: CheckCtx): CheckResult {
+  const reasons: string[] = [];
+  const where = pathProblem(rel);
+  if (where) return { ok: false, reasons: [where], fixed: [], code: source };
+  if (Buffer.byteLength(source) > MAX_BYTES) return { ok: false, reasons: [`The file is over ${MAX_BYTES / 1000} KB: split it into smaller sections.`], fixed: [], code: source };
+  const { code, fixed } = autofix(rel, source);
+
+  try {
+    new Bun.Transpiler({ loader: rel.endsWith('.ts') ? 'ts' : 'tsx' }).transformSync(code);
+  } catch (e) {
+    const m = (e as { errors?: { message?: string; position?: { line?: number } }[] }).errors?.[0];
+    return { ok: false, reasons: [`It doesn't parse: ${m?.message ?? (e as Error).message}${m?.position?.line ? ` (line ${m.position.line})` : ''}`], fixed, code };
+  }
+
+  const imports = importsOf(code);
+  for (const i of imports) {
+    if (i.startsWith('./') || i.startsWith('../')) {
+      if (rel.startsWith('src/sections/') || rel.startsWith('src/components/')) {
+        const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(rel), i));
+        if (!resolved.startsWith('src/sections/') && !resolved.startsWith('src/components/')) reasons.push(`"${i}" reaches outside the sections: import from @/kit or @/site/config`);
+      } else reasons.push(`Use the @/ path instead of "${i}"`);
+    } else if (!ALLOWED.has(i) && !ALLOWED_PREFIX.some((p) => i.startsWith(p))) {
+      reasons.push(`"${i}" isn't available in a site. You have: @/kit, @/site/config, motion/react, lucide-react, next/link, next/image, next/navigation, react, @/sections/*, @/components/*`);
+    }
+  }
+  for (const n of namedImports(code, '@/kit')) if (!ctx.kitNames.has(n)) reasons.push(`The kit has no "${n}". It has: ${[...ctx.kitNames].sort().join(', ')}`);
+  for (const n of namedImports(code, 'lucide-react')) if (!ctx.lucideNames.has(n)) reasons.push(`lucide-react has no icon "${n}"`);
+
+  // comments may mention anything
+  const live = code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/[^\n]*/g, '$1');
+  for (const [re, why] of BANS) if (re.test(live)) reasons.push(why);
+  const pal = PALETTE.exec(live);
+  if (pal) reasons.push(`"${pal[0]}" is a stock colour: use the site's tokens (bg-canvas, bg-surface, text-ink, text-muted, border-rule, bg-accent, text-accent-ink)`);
+  const raw = RAW_COLOUR_CLASS.exec(live);
+  if (raw) reasons.push(`"${raw[0]}" hard-codes a colour: use the site's tokens, so the look can change`);
+
+  for (const m of live.matchAll(/asset:([a-z][a-z0-9-]*)/g)) if (!ctx.assetKeys.has(m[1])) reasons.push(`There is no upload "${m[1]}". The uploads are: ${[...ctx.assetKeys].join(', ') || 'none'}`);
+  if (/\.html?['"]/.test(live) && /href=/.test(live)) reasons.push('Links go to the site\'s routes, not .html files');
+
+  const client = USE_CLIENT.test(code);
+  if (rel.endsWith('/page.tsx')) {
+    if (client) reasons.push("A page.tsx can't be a client component (it exports metadata). Move what needs 'use client' into a section.");
+    else if (needsClient(code, imports)) reasons.push("This page uses hooks, handlers or motion directly. Move that into a section with 'use client'; a page only composes sections.");
+    if (!/export\s+const\s+metadata\b|export\s+(?:async\s+)?function\s+generateMetadata\b/.test(code)) reasons.push('A page exports its metadata: export const metadata = { title, description } from the plan\'s seo.');
+    if (!/export\s+default\b/.test(code)) reasons.push('A page needs a default export.');
+  } else if (client && /export\s+const\s+metadata\b/.test(code)) {
+    reasons.push("A client component can't export metadata.");
+  }
+  if (!/\bexport\b/.test(code)) reasons.push('The file exports nothing.');
+  return { ok: !reasons.length, reasons: [...new Set(reasons)], fixed, code };
+}
+
+/* ---------- self-test ---------- */
+
+function selfTest() {
+  const ctx: CheckCtx = { kitNames: new Set(['Reveal', 'Photo']), lucideNames: new Set(['ArrowRight']), assetKeys: new Set(['logo']) };
+  const sec = 'src/sections/home/hero.tsx';
+  const page = 'src/app/(pages)/page.tsx';
+  const good = "import { Reveal } from '@/kit';\nexport function Hero() { return <Reveal><h1 className=\"text-display text-ink\">Hi</h1></Reveal>; }\n";
+  const cases: [string, string, string, 'ok' | 'bad' | 'fixed', string?][] = [
+    ['a section with kit imports', sec, good, 'ok'],
+    ['a page with metadata', page, "import { Hero } from '@/sections/home/hero';\nexport const metadata = { title: 'x' };\nexport default function Page() { return <Hero />; }\n", 'ok'],
+    ['a nested route', 'src/app/(pages)/our-work/page.tsx', "export const metadata = { title: 'x' };\nexport default function P() { return <div />; }\n", 'ok'],
+    ['the header', 'src/site/chrome/header.tsx', "import { site } from '@/site/config';\nexport function Header() { return <header>{site.name}</header>; }\n", 'ok'],
+    ['writes the kit', 'src/kit/Reveal.tsx', good, 'bad', "can't write"],
+    ['writes config', 'src/site/config.ts', good, 'bad', "can't write"],
+    ['escapes', '../../etc/passwd.tsx', good, 'bad', "isn't a path"],
+    ['syntax error', sec, 'export function Hero() { return <div>; }', 'bad', "doesn't parse"],
+    ['unknown package', sec, "import x from 'gsap';\nexport const a = x;\n", 'bad', "isn't available"],
+    ['unknown kit name', sec, "import { Sparkle } from '@/kit';\nexport const a = Sparkle;\n", 'bad', 'no "Sparkle"'],
+    ['unknown icon', sec, "import { Nope } from 'lucide-react';\nexport const a = Nope;\n", 'bad', 'no icon'],
+    ['server secrets', sec, "import { formRoutes } from '@/site/form-routes';\nexport const a = formRoutes;\n", 'bad', "isn't available"],
+    ['node module', sec, "import fs from 'node:fs';\nexport const a = fs;\n", 'bad', "isn't available"],
+    ['img', sec, 'export const A = () => <img src="/x.png" alt="" />;\n', 'bad', '<Photo>'],
+    ['html injection', sec, 'export const A = () => <div dangerouslySetInnerHTML={{ __html: "x" }} />;\n', 'bad', 'dangerouslySetInnerHTML'],
+    ['process.env', sec, 'export const a = process.env.X;\n', 'bad', 'process.env'],
+    ['fetch', sec, "export const a = () => fetch('/x');\n", 'bad', 'network'],
+    ['stock colour', sec, 'export const A = () => <div className="bg-blue-500" />;\n', 'bad', 'stock colour'],
+    ['raw colour', sec, 'export const A = () => <div className="bg-[#fff000]" />;\n', 'bad', 'hard-codes'],
+    ['unknown upload', sec, 'export const a = "asset:photo9";\n', 'bad', 'no upload'],
+    ['known upload', sec, 'export const a = "asset:logo";\n', 'ok'],
+    ['page as client', page, "'use client';\nexport const metadata = {};\nexport default function P() { return null; }\n", 'bad', "can't be a client"],
+    ['page with hooks', page, "import { useState } from 'react';\nexport const metadata = {};\nexport default function P() { useState(0); return null; }\n", 'bad', 'Move that into a section'],
+    ['page without metadata', page, 'export default function P() { return null; }\n', 'bad', 'metadata'],
+    ['hook without directive', sec, "import { useState } from 'react';\nexport function A() { const [x] = useState(0); return <div>{x}</div>; }\n", 'fixed', "'use client'"],
+    ['handler without directive', sec, 'export function A() { return <button onClick={() => 1}>x</button>; }\n', 'fixed', "'use client'"],
+    ['framer-motion', sec, "import { motion } from 'framer-motion';\nexport const A = () => <motion.div />;\n", 'fixed', 'motion/react'],
+    ['deep kit import', sec, "import { Reveal } from '@/kit/Reveal';\nexport const A = () => <Reveal>x</Reveal>;\n", 'fixed', '"@/kit"'],
+    ['unsplash url', sec, 'export const a = "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=800";\n', 'fixed', 'unsplash:'],
+    ['comment mentions', sec, '// never fetch( or process.env here\nexport const a = 1;\n', 'ok'],
+  ];
+  let failed = 0;
+  for (const [name, rel, code, want, needle] of cases) {
+    const r = checkFile(rel, code, ctx);
+    const text = [...r.reasons, ...r.fixed].join(' | ');
+    const pass = (want === 'bad' ? !r.ok : r.ok) && (want !== 'fixed' || r.fixed.length > 0) && (!needle || text.includes(needle));
+    if (!pass) { failed++; console.log(`FAIL ${name}: ok=${r.ok} ${text}`); }
+  }
+  console.log(failed ? `${failed} of ${cases.length} failed` : `all ${cases.length} passed`);
+  process.exit(failed ? 1 : 0);
+}
+
+if (import.meta.main && process.argv.includes('--self-test')) selfTest();

@@ -1,4 +1,5 @@
-import { Body, Controller, Get, HttpCode, HttpException, HttpStatus, Logger, NotFoundException, Param, Patch, Post, Query, Req, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpException, HttpStatus, Logger, NotFoundException, Param, Patch, Post, Query, Req, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import type { Request, Response } from 'express';
 import { createReadStream, existsSync } from 'node:fs';
 import type { Project as ProjectRow } from '../prisma/client';
@@ -8,6 +9,8 @@ import { claudeProblem } from './paths';
 import { JobsService } from './jobs/jobs.service';
 import { PreviewService } from './preview.service';
 import { FIRST_QUESTION, ProjectsService } from './projects.service';
+import { SITE_FIRST_QUESTION, SiteInterviewService } from './site/site-interview.service';
+import { SiteService } from './site/site.service';
 import { SpecService } from './spec.service';
 import { openSse } from './sse';
 import { UsageService } from './usage.service';
@@ -24,7 +27,16 @@ export class ProjectsController {
     private readonly spec: SpecService,
     private readonly preview: PreviewService,
     private readonly usage: UsageService,
+    private readonly sites: SiteService,
+    private readonly siteInterview: SiteInterviewService,
   ) {}
+
+  /** A website's own routes answer only for a website. */
+  private async site(user: AuthUser, slug: string) {
+    const p = await this.projects.find(user, slug);
+    if (p.kind !== 'SITE') throw new NotFoundException('This project isn’t a website');
+    return p;
+  }
 
   @Get()
   list(@CurrentUser() user: AuthUser) {
@@ -37,7 +49,7 @@ export class ProjectsController {
    */
   @Post()
   async create(@CurrentUser() user: AuthUser, @Body() body: Record<string, unknown>) {
-    const p = await this.projects.create(user, typeof body?.line === 'string' ? body.line : '', body?.depth);
+    const p = await this.projects.create(user, typeof body?.line === 'string' ? body.line : '', body?.depth, body?.kind === 'SITE' ? 'SITE' : 'APP');
     this.projects.thinking.add(p.slug);
     void this.openInterview(p);
     return this.projects.get(user, p.slug);
@@ -50,7 +62,7 @@ export class ProjectsController {
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), 90_000);
         try {
-          await this.interview.turn(p, () => undefined, ctrl.signal);
+          await (p.kind === 'SITE' ? this.siteInterview : this.interview).turn(p, () => undefined, ctrl.signal);
           return;
         } catch {
           /* fall back to the fixed first question */
@@ -58,7 +70,7 @@ export class ProjectsController {
           clearTimeout(timer);
         }
       }
-      await this.projects.addMessage(p.id, { role: 'STUDIO', ...FIRST_QUESTION });
+      await this.projects.addMessage(p.id, { role: 'STUDIO', ...(p.kind === 'SITE' ? SITE_FIRST_QUESTION : FIRST_QUESTION) });
     } catch (e) {
       this.log.warn(`could not open the interview for ${p.slug}: ${(e as Error).message}`);
     } finally {
@@ -93,7 +105,7 @@ export class ProjectsController {
     const ctrl = new AbortController();
     sse.onClose(() => ctrl.abort());
     try {
-      await this.interview.turn(p, (e) => sse.send(e), ctrl.signal);
+      await (p.kind === 'SITE' ? this.siteInterview : this.interview).turn(p, (e) => sse.send(e), ctrl.signal);
     } catch (e) {
       sse.send({ type: 'error', message: e instanceof InterviewError ? e.message : 'The interview stopped unexpectedly. Send your answer again.' });
     } finally {
@@ -103,13 +115,59 @@ export class ProjectsController {
   }
 
   @Get(':slug/brief')
-  brief(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Query('version') version?: string) {
+  async brief(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Query('version') version?: string) {
+    const p = await this.projects.find(user, slug);
+    if (p.kind === 'SITE') return this.sites.briefView(p, version ? Number(version) : undefined);
     return this.projects.briefView(user, slug, version ? Number(version) : undefined);
   }
 
   @Patch(':slug/brief')
-  patchBrief(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Body() body: Record<string, unknown>) {
+  async patchBrief(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Body() body: Record<string, unknown>) {
+    const p = await this.projects.find(user, slug);
+    if (p.kind === 'SITE') return this.sites.patchBrief(p, body ?? {});
     return this.projects.patchBrief(user, slug, body ?? {});
+  }
+
+  /* ---------- websites ---------- */
+
+  /** The website's plan and look (null before the Plan stage), its pages for the preview and its uploads. */
+  @Get(':slug/site')
+  async siteView(@CurrentUser() user: AuthUser, @Param('slug') slug: string) {
+    return this.sites.view(await this.site(user, slug));
+  }
+
+  /** Uploads a logo or photo. The hard limit here only cuts off a runaway body: the service refuses over 8 MB in words. */
+  @Post(':slug/site/assets')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 16 * 1024 * 1024, files: 1 } }))
+  async addAsset(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @UploadedFile() file: { originalname: string; size: number; buffer: Buffer } | undefined, @Body() body: Record<string, unknown>) {
+    return this.sites.addAsset(await this.site(user, slug), file, body ?? {});
+  }
+
+  @Patch(':slug/site/assets/:key')
+  async patchAsset(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Param('key') key: string, @Body() body: Record<string, unknown>) {
+    return this.sites.patchAsset(await this.site(user, slug), key, body ?? {});
+  }
+
+  @Delete(':slug/site/assets/:key')
+  async removeAsset(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Param('key') key: string) {
+    return this.sites.removeAsset(await this.site(user, slug), key);
+  }
+
+  /** An upload's file, for Studio's own pages. An SVG can't run anything here: it is sandboxed if opened directly. */
+  @Get(':slug/site/assets/:key')
+  async assetFile(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Param('key') key: string, @Res() res: Response) {
+    const f = this.sites.assetFile(await this.site(user, slug), key);
+    res.setHeader('Content-Type', f.type);
+    res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-cache');
+    createReadStream(f.abs).pipe(res);
+  }
+
+  /** What visitors sent through the site's forms, newest first (the preview's Inbox). */
+  @Get(':slug/site/outbox')
+  async outbox(@CurrentUser() user: AuthUser, @Param('slug') slug: string) {
+    return this.sites.outbox(await this.site(user, slug));
   }
 
   /** Freezes the brief and queues a build of it. */
@@ -206,7 +264,7 @@ export class ProjectsController {
   async wake(@CurrentUser() user: AuthUser, @Param('slug') slug: string) {
     const p = await this.projects.find(user, slug);
     if (!(await this.projects.view(p)).preview) throw new HttpException('Nothing has been built yet', HttpStatus.BAD_REQUEST);
-    const r = await this.preview.wake(p.id, p.slug);
+    const r = await this.preview.wake(p.id, p.slug, p.kind);
     if (!r.ok) throw new HttpException(`The preview didn’t start. ${r.logTail.split('\n').filter(Boolean).slice(-2).join(' ')}`.trim(), HttpStatus.BAD_GATEWAY);
     return this.projects.get(user, slug);
   }

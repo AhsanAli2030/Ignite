@@ -23,6 +23,7 @@ import { SpecFiles } from '@/components/studio/spec/spec-files';
 import { ScreensView } from '@/components/studio/spec/screens-view';
 import { SpecLook } from '@/components/studio/spec/spec-look';
 import { WorkflowLive } from '@/components/studio/spec/workflow-live';
+import { SitePlanPage } from '@/components/studio/site/plan';
 import { keys, subscribeJob, useApproveSpec, useEditSpec, useJobAction, useJobs, useProject, useSpecModel, useTryLook } from '@/lib/studio/api';
 import { emptySpec, foldSpec, fromModel, issueModel, issueWorkflow, type SpecState } from '@/lib/studio/spec-state';
 import { useAuthStore } from '@/lib/stores';
@@ -329,8 +330,12 @@ function SpecStage({ slug }: { slug: string }) {
   );
 }
 
+/** A website's Spec stage is its Plan (pages, words, look); an app's is the data model and workflows. */
 export default function SpecPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = use(params);
+  const { data: project } = useProject(slug);
+  if (!project) return <div className="space-y-6"><Ghost className="h-8 w-80" /><Ghost className="h-72" /></div>;
+  if (project.kind === 'SITE') return <SitePlanPage slug={slug} />;
   return (
     <Suspense>
       <SpecStage slug={slug} />

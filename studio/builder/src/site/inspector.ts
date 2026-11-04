@@ -1,0 +1,247 @@
+/**
+ * The running site, looked at by Studio (no model). One browser, at most four tabs at once, for two jobs: a quick look
+ * at one section the moment it lands, so its own writer hears about a problem in the same tool call; and the final
+ * visit to every page on desktop and phone (and dark, when the look has it), which takes the Build page's pictures.
+ */
+import { existsSync, readdirSync, rmSync } from 'node:fs';
+import path from 'node:path';
+import type { Browser, BrowserContext, Page } from 'playwright-core';
+import type { PlanPage, SiteForm, SiteFormField } from 'studio-shared';
+import { log } from '../events.ts';
+import { launch } from '../shoot.ts';
+
+export type Issue = { level: 'error' | 'warn'; page: string; what: string };
+export type Mode = 'desktop' | 'mobile' | 'dark';
+
+const MAX_TABS = 4;
+/** A section's quick look gives up rather than hold its writer: the final visit still sees the page. */
+const QUICK_LIMIT = 25_000;
+const NOISE = [/favicon/i, /Download the React DevTools/i, /\[HMR\]/, /\[Fast Refresh\]/, /webpack-hmr|turbopack-hmr/i, /Failed to load resource/i, /google\.com\/maps|maps\.g(oogle|static)/i];
+const VIEW: Record<Mode, { width: number; height: number }> = { desktop: { width: 1280, height: 800 }, mobile: { width: 390, height: 844 }, dark: { width: 1280, height: 800 } };
+
+export class Inspector {
+  private browser: Browser | null = null;
+  private contexts: Partial<Record<Mode, BrowserContext>> = {};
+  private starting: Promise<boolean> | null = null;
+  private up = false;
+  private free = MAX_TABS;
+  private waiting: (() => void)[] = [];
+
+  constructor(readonly base: string) {}
+
+  private start(): Promise<boolean> {
+    this.starting ??= (async () => {
+      try {
+        this.browser = await launch();
+        for (const m of ['desktop', 'mobile', 'dark'] as const) {
+          this.contexts[m] = await this.browser.newContext({ viewport: VIEW[m], deviceScaleFactor: 1, colorScheme: m === 'dark' ? 'dark' : 'light', isMobile: m === 'mobile', hasTouch: m === 'mobile' });
+        }
+        return true;
+      } catch (e) {
+        log(`no browser: ${(e as Error).message}`);
+        return false;
+      }
+    })();
+    return this.starting;
+  }
+
+  /** Opens the browser early, so the first look doesn't wait for it. */
+  warm() {
+    void this.start();
+  }
+
+  /** The site answers, within `ms`. */
+  async siteUp(ms: number): Promise<boolean> {
+    if (this.up) return true;
+    const until = Date.now() + ms;
+    while (Date.now() < until) {
+      try {
+        await fetch(this.base, { signal: AbortSignal.timeout(4000), redirect: 'manual' });
+        this.up = true;
+        return true;
+      } catch {
+        await new Promise((r) => setTimeout(r, 400));
+      }
+    }
+    return false;
+  }
+
+  private async tab<T>(mode: Mode, use: (page: Page) => Promise<T>): Promise<T> {
+    if (this.free === 0) await new Promise<void>((r) => this.waiting.push(r));
+    else this.free--;
+    const page = await this.contexts[mode]!.newPage();
+    try {
+      return await use(page);
+    } finally {
+      await page.close().catch(() => undefined);
+      const next = this.waiting.shift();
+      if (next) next();
+      else this.free++;
+    }
+  }
+
+  /**
+   * One landed section (or 'header' / 'footer') on desktop and phone: what is wrong with it, as sentences its writer
+   * can act on. `names`: its file and component, which errors must mention to be its own. Empty when the site isn't up
+   * yet or the look ran out of time: never a reason to hold a writer.
+   */
+  async section(pagePath: string, target: string, names: string[]): Promise<string[]> {
+    if (!(await this.start()) || !(await this.siteUp(20_000))) return [];
+    const look = async (mode: 'desktop' | 'mobile') => {
+      const limit = new Promise<string[]>((r) => setTimeout(() => r([]), QUICK_LIMIT));
+      const found = await Promise.race([limit, this.tab(mode, (page) => this.quick(page, pagePath, target, names)).catch(() => [] as string[])]);
+      return found.map((w) => `${w}${mode === 'mobile' ? ' (on a 390 px phone)' : ''}`);
+    };
+    const [desktop, mobile] = await Promise.all([look('desktop'), look('mobile')]);
+    return [...new Set([...desktop, ...mobile])].slice(0, 6);
+  }
+
+  private async quick(page: Page, pagePath: string, target: string, names: string[]): Promise<string[]> {
+    const out = new Set<string>();
+    const mine = (t: string) => names.some((n) => t.includes(n));
+    page.on('pageerror', (e) => { if (mine(`${e.message}\n${e.stack ?? ''}`)) out.add(`It throws in the browser: ${e.message.slice(0, 300)}`); });
+    page.on('console', (m) => { if (m.type() === 'error' && !NOISE.some((r) => r.test(m.text())) && mine(m.text())) out.add(`The browser console says: ${m.text().slice(0, 300)}`); });
+    const res = await page.goto(this.base + pagePath, { waitUntil: 'load', timeout: QUICK_LIMIT - 2000 });
+    const overlay = async () => page.evaluate(() => document.querySelector('nextjs-portal')?.shadowRoot?.textContent?.slice(0, 1200) ?? '');
+    if (!res || res.status() >= 500) {
+      const t = await overlay();
+      if (mine(t)) out.add(`The page fails to render: ${t.slice(0, 400)}`);
+      return [...out];
+    }
+    const found = await page.evaluate(async (want: string) => {
+      const pick = (): Element | null => {
+        if (want === 'header') return document.querySelector('header');
+        if (want === 'footer') return [...document.querySelectorAll('footer')].pop() ?? null;
+        return document.querySelector(`[data-section="${want}"]`);
+      };
+      const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+      await wait(250);
+      const root = pick();
+      if (!root) return { missing: true, wide: [] as string[], broken: [] as string[] };
+      ((root.firstElementChild ?? root) as HTMLElement).scrollIntoView({ block: 'center' });
+      // pictures in view get a moment to arrive; one that is slow isn't judged here
+      const inView = (i: HTMLImageElement) => { const r = i.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; };
+      for (let t = 0; t < 1500; t += 150) {
+        await wait(150);
+        if ([...root.querySelectorAll('img')].filter(inView).every((i) => i.complete)) break;
+      }
+      const vw = document.documentElement.clientWidth;
+      const wide = [...root.querySelectorAll<HTMLElement>('*')]
+        .filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.right > vw + 1 && getComputedStyle(el).position !== 'fixed' && !el.closest('[data-marquee],[aria-roledescription="carousel"]'); })
+        .filter((el) => { let a = el.parentElement; while (a && a !== document.body) { const o = getComputedStyle(a).overflowX; if (o === 'hidden' || o === 'clip' || o === 'auto' || o === 'scroll') return false; a = a.parentElement; } return true; })
+        .slice(0, 3).map((el) => `<${el.tagName.toLowerCase()} class="${typeof el.className === 'string' ? el.className.split(/\s+/).slice(0, 5).join(' ') : ''}">`);
+      const broken = [...root.querySelectorAll('img')].filter((i) => i.complete && i.naturalWidth === 0).map((i) => decodeURIComponent(i.currentSrc || i.src).slice(0, 160)).slice(0, 3);
+      return { missing: false, wide, broken };
+    }, target);
+    if (found.missing) {
+      const t = await overlay();
+      if (mine(t)) out.add(`The page shows an error: ${t.slice(0, 400)}`);
+      return [...out];
+    }
+    if (found.wide.length) out.add(`It is wider than the screen, so the page scrolls sideways: ${found.wide.join(', ')}`);
+    for (const b of found.broken) out.add(`A picture shows nothing: ${b}. Use another one you are sure of, or remove it.`);
+    return [...out];
+  }
+
+  /** The full visit to one page in one mode: a slow scroll down, everything that went wrong, and a picture. */
+  visit(p: PlanPage, mode: Mode, shot: string | null): Promise<Issue[]> {
+    return this.tab(mode, (page) => this.tour(page, p, mode, shot));
+  }
+
+  private async tour(page: Page, p: PlanPage, mode: Mode, shot: string | null): Promise<Issue[]> {
+    const issues: Issue[] = [];
+    const say = (level: Issue['level'], what: string) => issues.push({ level, page: p.path, what: mode === 'desktop' ? what : `${what} (${mode})` });
+    const seen = new Set<string>();
+    const once = (level: Issue['level'], what: string) => { if (!seen.has(what)) { seen.add(what); say(level, what); } };
+    page.on('pageerror', (e) => once('error', `Page error: ${e.message.slice(0, 300)}`));
+    page.on('console', (m) => {
+      if (m.type() !== 'error') return;
+      const t = m.text();
+      if (!NOISE.some((r) => r.test(t))) once('error', `Console error: ${t.slice(0, 300)}`);
+    });
+    page.on('response', (r) => {
+      if (r.request().resourceType() === 'image' && r.status() >= 400) once('error', `A picture is missing (${r.status()}): ${r.url().slice(0, 160)}. Use another one, or remove it.`);
+    });
+    page.on('requestfailed', (r) => {
+      if (r.resourceType() === 'image' && !/ERR_ABORTED/.test(r.failure()?.errorText ?? '')) once('warn', `A picture didn't load: ${r.url().slice(0, 160)}`);
+    });
+    try {
+      const res = await page.goto(this.base + p.path, { waitUntil: 'load', timeout: 120_000 });
+      if (!res || res.status() >= 400) { say('error', `The page answered ${res?.status() ?? 'nothing'}`); return issues; }
+      // a slow scroll to the bottom and back: lazy pictures load, reveals play, sticky parts run
+      await page.evaluate(async () => {
+        const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+        const step = Math.max(300, window.innerHeight * 0.7);
+        for (let y = 0; y < document.documentElement.scrollHeight; y += step) { window.scrollTo(0, y); await wait(160); }
+        window.scrollTo(0, document.documentElement.scrollHeight);
+        await wait(700);
+      });
+      const found = await page.evaluate(() => {
+        const vw = document.documentElement.clientWidth;
+        const wide = [...document.querySelectorAll<HTMLElement>('body *')]
+          .filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.right > vw + 1 && getComputedStyle(el).position !== 'fixed' && !el.closest('[data-marquee],[aria-roledescription="carousel"]'); })
+          .filter((el) => { let a = el.parentElement; while (a && a !== document.body) { const o = getComputedStyle(a).overflowX; if (o === 'hidden' || o === 'clip' || o === 'auto' || o === 'scroll') return false; a = a.parentElement; } return true; })
+          .slice(0, 3).map((el) => `${el.closest('[data-section]') ? `[in section ${el.closest('[data-section]')!.getAttribute('data-section')}] ` : ''}${el.tagName.toLowerCase()}${el.className && typeof el.className === 'string' ? `.${el.className.split(/\s+/).slice(0, 3).join('.')}` : ''}`);
+        const hidden = [...document.querySelectorAll<HTMLElement>('[data-reveal]')].filter((el) => getComputedStyle(el).opacity === '0' && el.getBoundingClientRect().height > 0).length;
+        const brokenImgs = [...document.images].filter((i) => i.complete && i.naturalWidth === 0).map((i) => i.currentSrc || i.src).slice(0, 3);
+        return {
+          overflow: document.documentElement.scrollWidth > vw + 1, wide,
+          h1: document.querySelectorAll('h1').length,
+          hidden, brokenImgs,
+          words: (document.querySelector('main')?.textContent ?? '').trim().split(/\s+/).length,
+          overlay: !!document.querySelector('nextjs-portal')?.shadowRoot?.querySelector('[data-nextjs-dialog], [data-nextjs-error-overlay-nav]'),
+        };
+      });
+      if (found.overlay) say('error', 'The page shows Next.js\'s error overlay');
+      if (found.overflow) say('error', `The page scrolls sideways${found.wide.length ? `: ${found.wide.join(', ')} ${found.wide.length === 1 ? 'is' : 'are'} wider than the screen` : ''}`);
+      if (found.h1 !== 1 && mode === 'desktop') say('error', found.h1 ? `${found.h1} <h1> headings: a page has exactly one` : 'The page has no <h1>');
+      if (found.hidden && mode === 'desktop') say('warn', `${found.hidden} part${found.hidden === 1 ? '' : 's'} of the page never appeared after scrolling`);
+      for (const b of found.brokenImgs) say('warn', `A picture shows nothing: ${b.slice(0, 160)}`);
+      if (found.words < 3) say('error', 'The page is empty');
+      if (shot) {
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.waitForTimeout(1400);
+        await page.screenshot({ path: shot });
+      }
+    } catch (e) {
+      say('error', `The page didn't finish loading: ${(e as Error).message.split('\n')[0].slice(0, 200)}`);
+    }
+    return issues;
+  }
+
+  async close() {
+    await this.browser?.close().catch(() => undefined);
+  }
+}
+
+/** A plausible answer for a field: sample values only, clearly a test. */
+function sample(f: SiteFormField): string {
+  switch (f.type) {
+    case 'email': return 'studio.test@example.com';
+    case 'phone': return '+351 210 000 000';
+    case 'number': return '2';
+    case 'date': return new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+    case 'select': return f.options?.[0] ?? 'A';
+    case 'checkbox': return 'true';
+    case 'longText': return 'A test message from Studio, checking that this form sends.';
+    default: return 'Studio test';
+  }
+}
+
+/** Sends a form once with sample answers. The test message is removed: the Inbox is for visitors. */
+export async function sendForm(base: string, dir: string, f: SiteForm, page: string): Promise<Issue[]> {
+  const box = path.join(dir, '.outbox');
+  const list = () => (existsSync(box) ? readdirSync(box) : []);
+  const before = new Set(list());
+  const fail = (what: string): Issue[] => [{ level: 'error', page, what: `The form "${f.title}": ${what}` }];
+  try {
+    const res = await fetch(`${base}/api/forms/${f.key}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.fromEntries(f.fields.map((x) => [x.key, sample(x)]))) });
+    if (res.status !== 201) return fail(`sending it answered ${res.status}: ${(await res.text()).slice(0, 200)}`);
+    const added = list().filter((n) => !before.has(n));
+    if (!added.length) return fail('it said sent, but no message arrived');
+    for (const n of added) rmSync(path.join(box, n), { force: true });
+    return [];
+  } catch (e) {
+    return fail(`sending it failed: ${(e as Error).message.slice(0, 200)}`);
+  }
+}

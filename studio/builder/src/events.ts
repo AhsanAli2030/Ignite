@@ -5,7 +5,8 @@
  */
 import type { JobEvent, LiveJobEvent } from 'studio-shared';
 
-export type BuilderEvent = JobEvent | LiveJobEvent | { type: 'session'; id: string };
+/** `site.scaffolded`: a website's folder is ready, so the worker starts its dev server now, while it is written. */
+export type BuilderEvent = JobEvent | LiveJobEvent | { type: 'session'; id: string } | { type: 'site.scaffolded' };
 
 export function emit(e: BuilderEvent) {
   process.stdout.write(`${JSON.stringify(e)}\n`);

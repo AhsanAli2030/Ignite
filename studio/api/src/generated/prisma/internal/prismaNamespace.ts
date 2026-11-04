@@ -1158,6 +1158,7 @@ export const ProjectScalarFieldEnum = {
   name: 'name',
   oneLiner: 'oneLiner',
   status: 'status',
+  kind: 'kind',
   archived: 'archived',
   ownerId: 'ownerId',
   createdAt: 'createdAt',
@@ -1468,6 +1469,13 @@ export type DateTimeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel
  * Reference to a field of type 'ProjectStatus'
  */
 export type EnumProjectStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'ProjectStatus'>
+    
+
+
+/**
+ * Reference to a field of type 'ProjectKind'
+ */
+export type EnumProjectKindFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'ProjectKind'>
     
 
 

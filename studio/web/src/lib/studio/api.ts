@@ -6,8 +6,9 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Brief, BriefPatch, Coverage, DesignTokens, InterviewEvent, LintItem, LiveEvent, RawEntity, RawRole, RawWorkflow, ScreensPlan, StoredJobEvent } from 'studio-shared';
+import type { Brief, BriefPatch, Coverage, DesignTokens, InterviewEvent, LintItem, LiveEvent, RawEntity, RawRole, RawWorkflow, ScreensPlan, SiteBrief, SiteCoverage, StoredJobEvent } from 'studio-shared';
 import type { BriefVersion, Container, Job, Message, Project, Settings, SpecNode } from '@/lib/mock/studio/schemas';
+import type { OutboxMessage, SiteAssetView, SiteBriefVersion, SiteView } from '@/lib/mock/studio/site/schemas';
 import { renewSession } from '@/lib/services/session';
 
 export const MOCK = process.env.NEXT_PUBLIC_STUDIO_MOCK === '1';
@@ -16,6 +17,8 @@ const BASE = MOCK ? '/api/mock/studio' : `${API}/apis/v1/studio`;
 
 /** An API path the browser loads directly (an <img src>, with the session cookie). */
 export const apiUrl = (p: string) => `${API}/apis/v1${p}`;
+/** An image the API names: an API path, or a full URL / a mock route as it is (the prototype serves its own). */
+export const srcUrl = (p: string) => (/^https?:\/\//.test(p) || p.startsWith('/api/mock/') ? p : apiUrl(p));
 
 /**
  * fetch with the session cookie. On a 401 the session is renewed (once, shared — see session.ts) and the
@@ -154,7 +157,7 @@ export const useContainers = () => useQuery({ queryKey: keys.containers, queryFn
 export function useCreateProject() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ line, depth }: { line: string; depth: 'quick' | 'standard' | 'thorough' }) => call<Project>('/projects', { method: 'POST', body: JSON.stringify({ line, depth }) }),
+    mutationFn: ({ line, depth, kind = 'APP' }: { line: string; depth: 'quick' | 'standard' | 'thorough'; kind?: 'APP' | 'SITE' }) => call<Project>('/projects', { method: 'POST', body: JSON.stringify({ line, depth, kind }) }),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.projects }),
   });
 }
@@ -255,6 +258,70 @@ export function useUpdateSettings() {
   return useMutation({
     mutationFn: (body: Partial<Pick<Settings, 'limits' | 'concurrency' | 'review'>>) => call<Settings>('/admin/settings', { method: 'PATCH', body: JSON.stringify(body) }),
     onSuccess: (s) => qc.setQueryData(keys.settings, s),
+  });
+}
+
+/* ---------- websites (projects of kind SITE) ---------- */
+
+export type SiteBriefView = SiteBriefVersion & {
+  detail: SiteCoverage;
+  lint: LintItem[];
+  versions: { version: number; coverage: number; approvedAt: string | null; createdAt: string }[];
+};
+export const siteKeys = {
+  site: (slug: string) => ['studio', 'site', slug] as const,
+  outbox: (slug: string) => ['studio', 'site-outbox', slug] as const,
+};
+
+/** A website's brief (the same endpoint as an app's; the server answers with the site Brief). */
+export const useSiteBrief = (slug: string, version?: number) =>
+  useQuery({ queryKey: keys.brief(slug, version), queryFn: () => call<SiteBriefView>(`/projects/${slug}/brief${version ? `?version=${version}` : ''}`) });
+
+export function usePatchSiteBrief(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { patches: BriefPatch[] } | { data: SiteBrief }) => call<SiteBriefView>(`/projects/${slug}/brief`, { method: 'PATCH', body: JSON.stringify(body) }),
+    onSuccess: (v) => { qc.setQueryData(keys.brief(slug), v); qc.invalidateQueries({ queryKey: keys.project(slug) }); },
+  });
+}
+
+/** The website's plan and look (null before the Plan stage), its pages and its uploads. `live`: poll while a job writes. */
+export const useSite = (slug: string, live = false, enabled = true) =>
+  useQuery({ queryKey: siteKeys.site(slug), queryFn: () => call<SiteView>(`/projects/${slug}/site`), refetchInterval: live ? 2000 : false, enabled });
+
+/** What visitors sent through the site's forms (the preview's Inbox). */
+export const useSiteOutbox = (slug: string, enabled = true) =>
+  useQuery({ queryKey: siteKeys.outbox(slug), queryFn: () => call<OutboxMessage[]>(`/projects/${slug}/site/outbox`), enabled, refetchInterval: enabled ? 5000 : false });
+
+/** Uploads a logo or photo (multipart). */
+export function useUploadAsset(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ file, kind, label = '', alt = '' }: { file: File; kind: 'logo' | 'photo'; label?: string; alt?: string }) => {
+      const body = new FormData();
+      body.set('file', file); body.set('kind', kind); body.set('label', label); body.set('alt', alt);
+      const res = await authed(`${BASE}/projects/${slug}/site/assets`, { method: 'POST', body });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error((out as { message?: string }).message ?? 'That image couldn’t be uploaded');
+      return out as SiteAssetView;
+    },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: siteKeys.site(slug) }); qc.invalidateQueries({ queryKey: keys.brief(slug) }); qc.invalidateQueries({ queryKey: keys.project(slug) }); },
+  });
+}
+
+export function usePatchAsset(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ key, ...body }: { key: string; label?: string; alt?: string; kind?: 'logo' | 'photo' }) => call<SiteAssetView>(`/projects/${slug}/site/assets/${key}`, { method: 'PATCH', body: JSON.stringify(body) }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: siteKeys.site(slug) }); qc.invalidateQueries({ queryKey: keys.brief(slug) }); },
+  });
+}
+
+export function useRemoveAsset(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (key: string) => call<{ ok: true }>(`/projects/${slug}/site/assets/${key}`, { method: 'DELETE' }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: siteKeys.site(slug) }); qc.invalidateQueries({ queryKey: keys.brief(slug) }); },
   });
 }
 
