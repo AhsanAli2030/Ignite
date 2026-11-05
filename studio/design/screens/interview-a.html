@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio · Interview</title>
+<link rel="stylesheet" href="kiln/tokens.css"><link rel="stylesheet" href="kiln/bundle.css"><link rel="stylesheet" href="shell.css">
+<script src="kiln/bundle.js"></script><script src="shell.js"></script>
+<style>
+/* Interview, direction A: the brief grows. Layout only, prefixed s-interview-a-; every look is Kiln's. */
+
+/* the conversation sits on the composer: earlier answers folded, Studio's line, the question */
+.s-interview-a .s-thread > :first-child { margin-top: auto; }
+.s-interview-a-past { display: flex; flex-direction: column; gap: 4px; margin: 0 -8px 8px; }
+.s-interview-a-ask { padding: 0 8px; }
+.s-interview-a-cinder { margin-left: auto; margin-right: 4px; }
+.s-interview-a-cinder + .k-sendslot { margin-left: 0; }
+.s-interview-a-phoneplan { display: none; padding: 0 8px; }
+@media (max-width: 760px) { .s-interview-a-phoneplan { display: flex; } }
+
+/* the panel's top: how many questions are left, then Ready to plan and Plan it (a crossfade with a 2px blur) */
+.s-interview-a-state { flex: 1; min-width: 0; display: grid; align-items: center; }
+.s-interview-a-state > * { grid-area: 1 / 1; min-width: 0; transition: opacity var(--dur-base) ease, filter var(--dur-base) ease, visibility 0s linear 0s; }
+.s-interview-a-state[data-state="asking"] > .s-interview-a-ready,
+.s-interview-a-state[data-state="ready"] > [data-left] { opacity: 0; filter: blur(2px); visibility: hidden; pointer-events: none; transition-delay: 0s, 0s, var(--dur-base); }
+.s-interview-a-ready { display: flex; align-items: center; gap: 8px; font: 500 13px/18px var(--font-sans); color: var(--ink); }
+.s-interview-a-ready > .k-btn { margin-left: auto; }
+
+/* the brief: one reading column, small headings, a sentence per decision */
+.s-interview-a-doc { max-width: 600px; margin: 0 auto; }
+.s-interview-a-group + .s-interview-a-group { margin-top: 32px; }
+.s-interview-a-h { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font: 500 13px/18px var(--font-sans); color: var(--text-muted); }
+.s-interview-a-h > .k-live { display: none; }
+.s-interview-a-group[data-live] .s-interview-a-h > .k-live { display: inline-block; }
+.s-interview-a-lines { display: flex; flex-direction: column; gap: 8px; font: 400 15px/23px var(--font-sans); color: var(--text); text-wrap: pretty; }
+
+/* Technical: the structure under each sentence, in mono */
+.s-interview-a-tech { display: none; grid-template-columns: max-content minmax(0, 1fr); column-gap: 12px; margin-top: 4px; font: 400 12px/18px var(--font-mono); color: var(--text-muted); }
+[data-view="technical"] .s-interview-a-tech { display: grid; }
+.s-interview-a-tech > :nth-child(odd) { color: var(--text-secondary); }
+.s-interview-a-tech > :nth-child(even) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+</style>
+</head>
+<body class="k-root">
+<!-- The interview, direction A: the brief is a short document that grows one sentence per answer.
+     Written by assets/interview-a.js. interview-a.html#ready opens it after the last answer. -->
+<div class="s-app s-interview-a">
+  <div data-shell-topbar='{"state":"drafting","view":"brief","links":{"brief":"interview-a.html"}}'></div>
+  <div class="s-body" data-tab="chat">
+    <section class="s-convo" aria-label="Conversation">
+      <div class="s-thread"></div>
+      <div class="s-composer" data-cinder-scope>
+        <div class="k-composer">
+          <textarea class="k-composer__input" rows="1" placeholder="Or answer in your own words" aria-label="Message"></textarea>
+          <div class="k-composer__bar">
+            <button class="k-iconbtn k-composer__mic" aria-label="Speak" data-tip="Speak"><svg class="k-i" aria-hidden="true"><use href="#ph-microphone"/></svg></button>
+            <span class="k-composer__hint k-kbds--hint"></span>
+            <span class="k-composer__rec"><span>0:00</span><span class="k-sr">Listening</span></span>
+            <span class="k-cinder s-interview-a-cinder" data-cinder="mark" data-scale="2" data-mood="listening" data-cinder-listen=".k-composer__input"></span>
+            <span class="k-sendslot"><button class="k-send" aria-label="Send" data-tip="Send" data-tip-kbd="↵" disabled><svg class="k-i" aria-hidden="true"><use href="#ph-arrow-up"/></svg></button><button class="k-stop" data-tip="Stop" data-tip-kbd="Esc">Stop</button></span>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="s-panel" aria-label="Brief"></section>
+  </div>
+  <div class="s-tabs"><div class="k-seg"><button class="k-seg__item" data-tab-btn="chat" aria-pressed="true">Conversation</button><button class="k-seg__item" data-tab-btn="panel">Brief</button></div></div>
+</div>
+<script src="assets/interview-a.js"></script>
+</body>
+</html>

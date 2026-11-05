@@ -103,7 +103,7 @@ const js = `/* Kiln v3 runtime: the Phosphor Light icon sprite, tooltips, Cinder
 ${cinder}
   function boot() { sprite(); bindTips(); cinderAll(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
-  window.Kiln = { version: 3, icons: Object.keys(ICONS), icon: icon, sprite: sprite, spec: spec, swap: swap, tooltips: bindTips, cinder: { mount: cMount, all: cinderAll, settle: cSettle } };
+  window.Kiln = { version: 3, icons: Object.keys(ICONS), icon: icon, sprite: sprite, spec: spec, swap: swap, tooltips: bindTips, cinder: { mount: cMount, all: cinderAll, settle: cSettle, live: cLive } };
 })();
 `;
 if (/<\/script|<!--/i.test(js)) throw new Error('forbidden sequence in bundle.js');

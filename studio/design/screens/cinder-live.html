@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio · Cinder</title>
+<link rel="stylesheet" href="kiln/tokens.css"><link rel="stylesheet" href="kiln/bundle.css"><link rel="stylesheet" href="shell.css">
+<script src="kiln/bundle.js"></script><script src="shell.js"></script>
+<style>
+/* The live Cinder's playground: a small Harbour Clinics workspace. Layout only; every part is Kiln. */
+.s-cinder-live-try { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0 4px; }
+.s-cinder-live-try__label { margin-right: 4px; font: 400 12px/16px var(--font-sans); color: var(--text-muted); }
+.s-cinder-live .s-thread { padding-bottom: 56px; }                                   /* air above the composer: Cinder's home */
+.s-cinder-live-panel { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 8px; min-height: 0; min-width: 0; }
+.s-cinder-live-stage { padding: 12px 20px 20px; }
+.s-cinder-live-stage__head { display: flex; align-items: baseline; gap: 8px; height: 24px; margin-bottom: 40px; }   /* 40px: room for Cinder above the pieces */
+.s-cinder-live-stage__title { margin: 0; font: 600 13px/18px var(--font-sans); color: var(--stage-ink); }
+.s-cinder-live-stage__meta { font: 400 12px/16px var(--font-sans); color: var(--stage-muted); }
+.s-cinder-live-stage .k-stageframe__canvas { --k-cols: 3; --k-piece-w: minmax(0, 200px); --k-gap: 16px; }
+.s-cinder-live-answered { display: flex; flex-direction: column; }
+@media (max-width: 760px) { .s-cinder-live-stage__head { margin-bottom: 40px; } .s-cinder-live-stage .k-stageframe__canvas { --k-gap: 8px; } }
+</style>
+</head>
+<body class="k-root">
+<div class="s-app s-cinder-live">
+  <div data-shell-topbar='{"state":"drafting","view":"brief"}'></div>
+  <div class="s-body" data-tab="chat">
+    <section class="s-convo" aria-label="Conversation">
+      <div class="s-thread">
+        <div class="s-cinder-live-try" role="group" aria-label="Try Cinder">
+          <span class="s-cinder-live-try__label">Try</span>
+          <button class="k-btn k-btn--secondary k-btn--sm" data-try="write"><span class="k-btn__label">Write a piece</span></button>
+          <button class="k-btn k-btn--secondary k-btn--sm" data-try="plan"><span class="k-btn__label">Plan</span></button>
+          <button class="k-btn k-btn--secondary k-btn--sm" data-try="fail"><span class="k-btn__label">Fail</span></button>
+          <button class="k-btn k-btn--secondary k-btn--sm" data-try="done"><span class="k-btn__label">Done</span></button>
+          <button class="k-btn k-btn--secondary k-btn--sm" data-try="idle" data-tip="Leave it alone to watch it doze"><span class="k-btn__label">Idle</span></button>
+        </div>
+        <div class="k-msg k-msg--you"><p class="k-msg__text">Bookings for our six physio clinics. Front desk, physios, an ops manager, and patients booking online.</p></div>
+        <div class="s-cinder-live-answered">
+          <button class="k-answered"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-check"/></svg><span><span class="k-answered__q" data-trunc>What does it need to keep track of?</span><span class="k-answered__a">Patients, appointments, clinics and invoices</span></span></button>
+          <button class="k-answered"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-check"/></svg><span><span class="k-answered__q" data-trunc>What must never happen?</span><span class="k-answered__a">A physio booked twice at once</span></span></button>
+        </div>
+        <div class="k-msg"><p class="k-msg__text">I set the look to clinical but warm. Two more questions, then I can plan.</p></div>
+      </div>
+      <div class="s-composer">
+        <div class="k-composer">
+          <textarea class="k-composer__input" rows="1" placeholder="Tell me about the clinics" aria-label="Message"></textarea>
+          <div class="k-composer__bar">
+            <button class="k-iconbtn k-composer__mic" aria-label="Speak" data-tip="Speak"><svg class="k-i" aria-hidden="true"><use href="#ph-microphone"/></svg></button>
+            <span class="k-composer__hint k-kbds--hint"></span>
+            <span class="k-sendslot"><button class="k-send" aria-label="Send" data-tip="Send" data-tip-kbd="↵" disabled><svg class="k-i" aria-hidden="true"><use href="#ph-arrow-up"/></svg></button><button class="k-stop" data-tip="Stop" data-tip-kbd="Esc">Stop</button></span>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="s-panel" aria-label="Brief">
+      <div class="s-cinder-live-panel">
+        <div class="k-briefpanel">
+          <header class="k-briefpanel__head"><h2 class="k-sr">Brief</h2><span class="k-briefpanel__meta">Version 1</span></header>
+          <div class="k-briefpanel__body">
+            <div class="k-briefpanel__intro">
+              <h1 class="k-briefpanel__name"><div class="k-briefpiece k-briefpiece--name" data-state="written" data-label="Name"><button type="button" class="k-briefpiece__body"><span class="k-sr">Edit name: </span><span class="k-briefpiece__text">Harbour Clinics</span><svg class="k-i k-i--sm k-briefpiece__hint" aria-hidden="true"><use href="#ph-pencil-simple"/></svg></button></div></h1>
+              <div class="k-briefpanel__lede"><div class="k-briefpiece k-briefpiece--lede" data-state="written" data-label="One line"><button type="button" class="k-briefpiece__body"><span class="k-sr">Edit one line: </span><span class="k-briefpiece__text">Bookings, check-in and billing for a group of six physiotherapy clinics.</span><svg class="k-i k-i--sm k-briefpiece__hint" aria-hidden="true"><use href="#ph-pencil-simple"/></svg></button></div></div>
+            </div>
+            <section class="k-briefsection"><div class="k-briefsection__row"><h3 class="k-briefsection__label"><svg class="k-i" aria-hidden="true"><use href="#ph-users"/></svg><span>Who uses it</span></h3><div class="k-briefsection__content">
+              <ul class="k-briefsection__chips">
+                <li><button type="button" class="k-rolechip"><span class="k-rolechip__name">Front desk</span><span class="k-rolechip__does" data-trunc>Books and checks in</span><span class="k-rolechip__meta" data-trunc>frontDesk</span></button></li>
+                <li><button type="button" class="k-rolechip"><span class="k-rolechip__name">Physio</span><span class="k-rolechip__does" data-trunc>Treats patients</span><span class="k-rolechip__meta" data-trunc>physio</span></button></li>
+                <li><button type="button" class="k-rolechip"><span class="k-rolechip__name">Operations manager</span><span class="k-rolechip__does" data-trunc>Watches all clinics</span><span class="k-rolechip__meta" data-trunc>manager</span></button></li>
+                <li><button type="button" class="k-rolechip"><span class="k-rolechip__name">Patient</span><span class="k-rolechip__does" data-trunc>Books online</span><span class="k-rolechip__meta" data-trunc>patient</span></button></li>
+              </ul></div></div></section>
+            <section class="k-briefsection"><div class="k-briefsection__row"><h3 class="k-briefsection__label"><svg class="k-i" aria-hidden="true"><use href="#ph-archive"/></svg><span>What it keeps</span><span class="k-live k-briefsection__live" aria-hidden="true"></span></h3><div class="k-briefsection__content">
+              <ul class="k-recordcards">
+                <li><article class="k-recordcard" data-cinder-perch><button type="button" class="k-recordcard__head"><span class="k-recordcard__name">Patients</span><span class="k-recordcard__key">patients</span></button><p class="k-recordcard__sub"><span><span class="k-num">7</span> details</span></p></article></li>
+                <li><article class="k-recordcard" data-cinder-perch><button type="button" class="k-recordcard__head"><span class="k-recordcard__name">Appointments</span><span class="k-recordcard__key">appointments</span></button><p class="k-recordcard__sub"><span><span class="k-num">10</span> details</span></p></article></li>
+                <li><article class="k-recordcard" data-cinder-perch><button type="button" class="k-recordcard__head"><span class="k-recordcard__name">Clinics</span><span class="k-recordcard__key">clinics</span></button><p class="k-recordcard__sub"><span><span class="k-num">5</span> details</span></p></article></li>
+                <li><article class="k-recordcard" data-cinder-perch><button type="button" class="k-recordcard__head"><span class="k-recordcard__name">Invoices</span><span class="k-recordcard__key">invoices</span></button><p class="k-recordcard__sub"><span><span class="k-num">6</span> details</span></p></article></li>
+              </ul></div></div></section>
+            <section class="k-briefsection" data-sec="rules"><div class="k-briefsection__row"><h3 class="k-briefsection__label"><svg class="k-i" aria-hidden="true"><use href="#ph-scales"/></svg><span>Rules</span><span class="k-live k-briefsection__live" aria-hidden="true"></span></h3><div class="k-briefsection__content" aria-live="polite">
+              <ul class="k-briefsection__list">
+                <li class="k-briefsection__item"><div class="k-briefpiece" data-state="written" data-label="Rule"><button type="button" class="k-briefpiece__body"><span class="k-sr">Edit rule: </span><span class="k-briefpiece__text">A physio can’t be booked twice at the same time</span><span class="k-briefsection__kind">validation</span><svg class="k-i k-i--sm k-briefpiece__hint" aria-hidden="true"><use href="#ph-pencil-simple"/></svg></button></div></li>
+              </ul>
+              <div class="k-briefpiece" data-state="raw" data-label="Rule" data-cinder-perch data-write="Missed appointments are flagged after two in a row|computation"><div class="k-briefpiece__raw"><span class="k-briefpiece__what">What happens after a missed appointment</span><button type="button" class="k-iconbtn k-iconbtn--xs k-briefpiece__ask" aria-label="Ask me about it" data-tip="Ask me about it"><svg class="k-i" aria-hidden="true"><use href="#ph-chat-circle"/></svg></button><span class="k-briefpiece__writing k-sr">Writing</span></div></div>
+            </div></div></section>
+            <section class="k-briefsection" data-sec="notifications"><div class="k-briefsection__row"><h3 class="k-briefsection__label"><svg class="k-i" aria-hidden="true"><use href="#ph-bell-simple"/></svg><span>Notifications</span><span class="k-live k-briefsection__live" aria-hidden="true"></span></h3><div class="k-briefsection__content" aria-live="polite">
+              <ul class="k-briefsection__list"></ul>
+              <div class="k-briefpiece" data-state="raw" data-label="Notification" data-cinder-perch data-write="Patients get a reminder the day before|notification"><div class="k-briefpiece__raw"><span class="k-briefpiece__what">Not discussed yet</span><button type="button" class="k-iconbtn k-iconbtn--xs k-briefpiece__ask" aria-label="Ask me about it" data-tip="Ask me about it"><svg class="k-i" aria-hidden="true"><use href="#ph-chat-circle"/></svg></button><span class="k-briefpiece__writing k-sr">Writing</span></div></div>
+            </div></div></section>
+            <section class="k-briefsection"><div class="k-briefsection__row"><h3 class="k-briefsection__label"><svg class="k-i" aria-hidden="true"><use href="#ph-app-window"/></svg><span>Screens</span></h3><div class="k-briefsection__content">
+              <ul class="k-briefsection__tiles">
+                <li><button type="button" class="k-briefsection__tile"><span class="k-briefsection__tile-title">Today</span><span class="k-briefsection__tile-sub" data-tip="Front desk · every booking at their clinic">Front desk · every booking at their clinic</span></button></li>
+                <li><button type="button" class="k-briefsection__tile"><span class="k-briefsection__tile-title">My day</span><span class="k-briefsection__tile-sub" data-tip="Physio · their own appointments">Physio · their own appointments</span></button></li>
+                <li><button type="button" class="k-briefsection__tile"><span class="k-briefsection__tile-title">Book online</span><span class="k-briefsection__tile-sub" data-tip="Patient · open times this week">Patient · open times this week</span></button></li>
+              </ul></div></div></section>
+            <section class="k-briefsection" data-sec="demo"><div class="k-briefsection__row"><h3 class="k-briefsection__label"><svg class="k-i" aria-hidden="true"><use href="#ph-table"/></svg><span>Example data</span><span class="k-live k-briefsection__live" aria-hidden="true"></span></h3><div class="k-briefsection__content" aria-live="polite">
+              <ul class="k-briefsection__list"></ul>
+              <div class="k-briefpiece" data-state="raw" data-label="Example data" data-cinder-perch data-write="Amina Yusuf, Tom Price and 38 more patients across the six clinics|demo"><div class="k-briefpiece__raw"><span class="k-briefpiece__what">Not discussed yet</span><button type="button" class="k-iconbtn k-iconbtn--xs k-briefpiece__ask" aria-label="Ask me about it" data-tip="Ask me about it"><svg class="k-i" aria-hidden="true"><use href="#ph-chat-circle"/></svg></button><span class="k-briefpiece__writing k-sr">Writing</span></div></div>
+            </div></div></section>
+            <section class="k-briefsection"><div class="k-briefsection__row"><h3 class="k-briefsection__label"><svg class="k-i" aria-hidden="true"><use href="#ph-question"/></svg><span>Open questions</span></h3><div class="k-briefsection__content">
+              <ul class="k-briefsection__list">
+                <li class="k-briefsection__item"><div class="k-briefpiece" data-state="written" data-label="Question"><button type="button" class="k-briefpiece__body"><span class="k-sr">Edit question: </span><span class="k-briefpiece__text">Does each clinic set its own opening hours?</span><svg class="k-i k-i--sm k-briefpiece__hint" aria-hidden="true"><use href="#ph-pencil-simple"/></svg></button></div></li>
+                <li class="k-briefsection__item"><div class="k-briefpiece" data-state="written" data-label="Question"><button type="button" class="k-briefpiece__body"><span class="k-sr">Edit question: </span><span class="k-briefpiece__text">Can a physio work at more than one clinic?</span><svg class="k-i k-i--sm k-briefpiece__hint" aria-hidden="true"><use href="#ph-pencil-simple"/></svg></button></div></li>
+              </ul></div></div></section>
+            <section class="k-briefsection"><div class="k-briefsection__row"><h3 class="k-briefsection__label"><svg class="k-i" aria-hidden="true"><use href="#ph-palette"/></svg><span>Look</span></h3><div class="k-briefsection__content">
+              <div class="k-briefsection__swatches"><span class="k-briefsection__swatch" style="--k-swatch:#F6F8F7"><span class="k-briefsection__chip"></span>Canvas<span class="k-briefsection__hex">#F6F8F7</span></span><span class="k-briefsection__swatch" style="--k-swatch:#14211F"><span class="k-briefsection__chip"></span>Ink<span class="k-briefsection__hex">#14211F</span></span><span class="k-briefsection__swatch" style="--k-swatch:#1F7A6D"><span class="k-briefsection__chip"></span>Accent<span class="k-briefsection__hex">#1F7A6D</span></span></div>
+            </div></div></section>
+          </div>
+        </div>
+        <section class="k-stageframe k-stageframe--ground s-cinder-live-stage" aria-label="Plan">
+          <div class="s-cinder-live-stage__head"><h3 class="s-cinder-live-stage__title">Plan</h3><span class="s-cinder-live-stage__meta">What it keeps</span></div>
+          <div class="k-stageframe__canvas">
+            <div class="k-stagepiece k-stagepiece--compact" data-state="raw" role="group" aria-label="Patients" data-cinder-perch><span class="k-stagepiece__glow" aria-hidden="true"></span><div class="k-stagepiece__head"><h4 class="k-stagepiece__title"><span class="k-stagepiece__s">Patients</span><span class="k-stagepiece__t">patients</span></h4><span class="k-stagepiece__meta"><span class="k-stagepiece__m k-stagepiece__m--raw">Planned</span><span class="k-stagepiece__m k-stagepiece__m--firing" aria-hidden="true">Making</span><span class="k-stagepiece__m k-stagepiece__m--fired" aria-hidden="true"><span class="k-stagepiece__s">12 examples</span><span class="k-stagepiece__t">12 rows</span><span class="k-stagepiece__c">Made</span></span></span></div></div>
+            <div class="k-stagepiece k-stagepiece--compact" data-state="raw" role="group" aria-label="Appointments" data-cinder-perch><span class="k-stagepiece__glow" aria-hidden="true"></span><div class="k-stagepiece__head"><h4 class="k-stagepiece__title"><span class="k-stagepiece__s">Appointments</span><span class="k-stagepiece__t">appointments</span></h4><span class="k-stagepiece__meta"><span class="k-stagepiece__m k-stagepiece__m--raw">Planned</span><span class="k-stagepiece__m k-stagepiece__m--firing" aria-hidden="true">Making</span><span class="k-stagepiece__m k-stagepiece__m--fired" aria-hidden="true"><span class="k-stagepiece__s">40 examples</span><span class="k-stagepiece__t">40 rows</span><span class="k-stagepiece__c">Made</span></span></span></div></div>
+            <div class="k-stagepiece k-stagepiece--compact" data-state="raw" role="group" aria-label="Clinics" data-cinder-perch><span class="k-stagepiece__glow" aria-hidden="true"></span><div class="k-stagepiece__head"><h4 class="k-stagepiece__title"><span class="k-stagepiece__s">Clinics</span><span class="k-stagepiece__t">clinics</span></h4><span class="k-stagepiece__meta"><span class="k-stagepiece__m k-stagepiece__m--raw">Planned</span><span class="k-stagepiece__m k-stagepiece__m--firing" aria-hidden="true">Making</span><span class="k-stagepiece__m k-stagepiece__m--fired" aria-hidden="true"><span class="k-stagepiece__s">6 examples</span><span class="k-stagepiece__t">6 rows</span><span class="k-stagepiece__c">Made</span></span></span></div></div>
+          </div>
+        </section>
+      </div>
+    </section>
+  </div>
+  <div class="s-tabs"><div class="k-seg"><button class="k-seg__item" data-tab-btn="chat" aria-pressed="true">Conversation</button><button class="k-seg__item" data-tab-btn="panel">Brief</button></div></div>
+</div>
+<script>
+(function () {
+  'use strict';
+  var cinder = Kiln.cinder.live({ home: '.s-cinder-live .k-composer' });
+  var $ = function (s, el) { return (el || document).querySelector(s); };
+  var $$ = function (s, el) { return [].slice.call((el || document).querySelectorAll(s)); };
+  var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  var thread = $('.s-thread'), running = null;
+  function fresh(el) { el.classList.add('is-fresh'); requestAnimationFrame(function () { requestAnimationFrame(function () { el.classList.remove('is-fresh'); }); }); }
+
+  /* Write a piece: the next raw piece fires, Cinder works on it, it lands with the just-added tint, Cinder nods and goes home. */
+  async function write() {
+    var piece = $('.s-panel .k-briefpiece[data-write][data-state="raw"]');
+    if (!piece) {      // all written: put the raw pieces back
+      $$('.s-panel .k-briefpiece[data-write]').forEach(function (p) { var li = p.parentNode; p.dataset.state = 'raw'; $('.k-briefpiece__body', p).remove(); li.parentNode.parentNode.appendChild(p); li.remove(); });
+      piece = $('.s-panel .k-briefpiece[data-write]');
+    }
+    var sec = piece.closest('.k-briefsection'), w = piece.dataset.write.split('|');
+    sec.setAttribute('data-live', ''); piece.dataset.state = 'firing';
+    await cinder.work(piece);
+    await sleep(1800);
+    piece.insertAdjacentHTML('beforeend', '<button type="button" class="k-briefpiece__body"><span class="k-sr">Edit: </span><span class="k-briefpiece__text">' + esc(w[0]) + '</span><span class="k-briefsection__kind">' + esc(w[1]) + '</span><svg class="k-i k-i--sm k-briefpiece__hint" aria-hidden="true"><use href="#ph-pencil-simple"/></svg></button>');
+    var li = document.createElement('li'); li.className = 'k-briefsection__item';   // the written piece joins the list; Cinder rides it there
+    $('.k-briefsection__list', sec).appendChild(li); li.appendChild(piece);
+    piece.dataset.state = 'written'; sec.removeAttribute('data-live');
+    fresh($('.k-briefpiece__body', piece));
+    cinder.mood('idle');
+    await cinder.react('nod');
+    await cinder.home();
+  }
+  /* Plan: three stage pieces fire in turn; Cinder follows whichever is being made. */
+  async function plan() {
+    var pieces = $$('.s-cinder-live-stage .k-stagepiece');
+    pieces.forEach(function (p) { p.dataset.state = 'raw'; });
+    cinder.follow('.s-cinder-live-stage .k-stagepiece[data-state="firing"]');
+    for (var i = 0; i < pieces.length; i++) { pieces[i].dataset.state = 'firing'; await sleep(2400); pieces[i].dataset.state = 'fired'; }
+    cinder.follow(null); cinder.mood('idle');
+    await cinder.react('delight');
+    await sleep(500);
+    await cinder.home();
+  }
+  /* Fail: the error card arrives; Cinder startles, looks at it and needs help. Fix it for me sends it to work on the card. */
+  var ERR = '<div class="k-err k-err--in" data-state="error" role="alert" data-cinder-perch>' +
+    '<div class="k-err__full"><div class="k-err__in"><div class="k-err__head">' +
+      '<span class="k-err__status"><span class="k-err__s" data-for="error">Didn’t work</span><span class="k-err__s" data-for="fixing"><span class="k-spinner k-spinner--heat"></span><span class="k-err__verb">Fixing it</span></span></span>' +
+      '<span class="k-err__safe" tabindex="0" data-tip="The last working version is still running"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-shield-check"/></svg>Nothing is lost</span></div>' +
+      '<p class="k-err__what">I couldn’t finish the Patients page: appointments don’t keep a room yet.</p>' +
+      '<div class="k-err__foot"><div class="k-err__swap"><div class="k-err__acts"><button class="k-btn k-btn--primary k-btn--sm" data-fix><span class="k-btn__label">Fix it for me</span></button><button class="k-btn k-btn--secondary k-btn--sm" data-fix data-tip="1 try left"><span class="k-btn__label">Try again</span></button></div>' +
+      '<p class="k-err__work">Adding a room to appointments</p></div></div></div></div>' +
+    '<div class="k-err__done"><button class="k-answered k-err__line"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-check"/></svg><span><span class="k-answered__a">Fixed<span class="k-err__rest"> · added a room to appointments</span></span></span></button></div></div>';
+  async function fail() {
+    var card = $('.k-err[data-state="error"]', thread);
+    if (!card) { thread.insertAdjacentHTML('beforeend', ERR); card = thread.lastElementChild; thread.scrollTop = thread.scrollHeight; }
+    cinder.attend(card, 3600);
+    await cinder.react('startle');
+  }
+  async function fix(card) {
+    card.dataset.state = 'fixing';
+    await cinder.work(card);
+    await sleep(2200);
+    card.dataset.state = 'fixed'; card.removeAttribute('data-cinder-perch');
+    cinder.mood('idle');
+    await cinder.react('nod');
+    await cinder.home();
+  }
+  async function done() { await cinder.home(); await cinder.react('done'); }
+  async function idle() { cinder.follow(null); cinder.mood('idle'); cinder.dozeAfter = 8000; await cinder.home(); }
+  var TRY = { write: write, plan: plan, fail: fail, done: done, idle: idle };
+
+  function lock(on) { $$('[data-try]').forEach(function (b) { if (on) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled'); }); }
+  function run(fn, arg) {
+    if (running) return;
+    lock(true);
+    running = Promise.resolve(fn(arg)).catch(function (e) { console.error(e); }).then(function () { running = null; lock(false); });
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-try]');
+    if (b) { if (b.dataset.try !== 'idle') cinder.dozeAfter = 25000; run(TRY[b.dataset.try]); return; }
+    b = e.target.closest('[data-fix]');
+    if (b) run(fix, b.closest('.k-err'));
+  });
+  /* The composer: Send is on while there is text; sending clears it and Cinder nods. */
+  var input = $('.k-composer__input'), send = $('.k-send');
+  input.addEventListener('input', function () { send.disabled = !input.value.trim(); input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 192) + 'px'; });
+  function sent() { if (!input.value.trim()) return; input.value = ''; input.dispatchEvent(new Event('input')); cinder.react('nod'); }
+  input.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sent(); } });
+  send.addEventListener('click', sent);
+  window.cinder = cinder;   // for poking at it from the console
+})();
+</script>
+</body>
+</html>

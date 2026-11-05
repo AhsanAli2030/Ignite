@@ -9,12 +9,12 @@
 (function () {
   var SCREENS = [
     ['home-first.html', 'Home · first visit'], ['home.html', 'Home'], ['signin.html', 'Sign in'],
-    ['interview.html', 'Interview'], ['brief-ready.html', 'Brief ready'],
+    ['interview.html', 'Interview'], ['interview-a.html', 'Interview · A, the brief grows'], ['interview-b.html', 'Interview · B, focus'], ['interview-c.html', 'Interview · C, conversation'], ['brief-ready.html', 'Brief ready'],
     ['planning.html', 'Planning'], ['plan-ready.html', 'Plan ready'], ['site-plan.html', 'Website plan'],
     ['building.html', 'Building'], ['first-build.html', 'First build'],
     ['live.html', 'Live app'], ['needs-help.html', 'Needs help'], ['asleep.html', 'Preview asleep'],
     ['technical-plan.html', 'Technical · plan'], ['technical-build.html', 'Technical · build'],
-    ['settings.html', 'Settings'], ['mobile.html', 'Phone'],
+    ['settings.html', 'Settings'], ['mobile.html', 'Phone'], ['cinder-live.html', 'Cinder playground'],
   ];
   var root = document.documentElement;
   function get(k, d) { try { return localStorage.getItem('studio-screens-' + k) || d; } catch (e) { return d; } }

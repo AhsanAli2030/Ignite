@@ -1,0 +1,97 @@
+/* Interview, direction B (interview-b.html): layout only, plus three things Kiln lacks, built from its tokens:
+   the ghost of an answer being previewed, the row of dots for the brief's ten parts, and the side sheet that holds the whole brief. */
+
+/* ---------- the conversation: one folded line, Studio's line and the question, sitting by the composer ---------- */
+.s-ivb .s-thread > :first-child { margin-top: auto; }
+.s-ivb-ask { padding: 0 8px; }
+.s-ivb .s-ivb-ask .k-option__desc { display: none; }                            /* the panel shows what each answer does */
+@media (max-width: 760px) { .s-ivb .s-ivb-ask .k-option__desc { display: block; } }  /* phones: the panel is a tab away, so the words come back */
+.s-ivb-fold { align-items: center; }
+.s-ivb-fold > .k-i { margin-top: 0; }
+.s-ivb-fold .k-answered__q { display: inline-flex; align-items: center; gap: 4px; }
+.s-ivb-fold .k-answered__q .k-i { transition: transform var(--dur-base) var(--ease-out); }
+.s-ivb-fold[aria-expanded="true"] .k-answered__q .k-i { transform: rotate(180deg); }
+.s-ivb-list { display: flex; flex-direction: column; margin-top: -16px; }
+.s-ivb-cinder { margin-left: auto; margin-right: 4px; }
+.s-ivb-cinder + .k-sendslot { margin-left: 0; }
+
+/* ---------- the panel: BriefPanel's frame, with the dots as a third row ---------- */
+.s-ivb-panel { grid-template-rows: var(--topbar-height) minmax(0, 1fr) auto; }
+.s-ivb-panel > .k-briefpanel__head > .s-ivb-read { margin-left: auto; }
+.s-ivb-back { margin-left: -8px; }
+.s-ivb-hide { display: none !important; }
+
+.s-ivb-stage { display: grid; grid-template-rows: 1fr; min-height: 0; overflow: auto; padding: 32px 48px 16px; container: s-ivb-stage / inline-size; }
+.s-ivb-topic { grid-area: 1 / 1; align-self: safe center; justify-self: center; display: flex; flex-direction: column; gap: 24px; width: min(100%, 720px); min-width: 0; }
+.s-ivb-topic--narrow { width: min(100%, 600px); }
+.s-ivb-topic--small { width: min(100%, 440px); }
+.s-ivb-topic--fit { width: auto; max-width: 100%; }
+
+/* Kiln parts drawn larger: the journey, the page and the report are the one thing on screen */
+.s-ivb-big { zoom: 1.5; }
+.s-ivb-sketch { zoom: 1.35; }
+.s-ivb-tiles { zoom: 1.25; grid-template-columns: minmax(0, 1fr); }
+.s-ivb-topic .k-lifecycle { gap: 12px; }
+.s-ivb-topic .k-lifecycle + .k-lifecycle { margin-top: 24px; }
+@container s-ivb-stage (min-width: 760px) { .s-ivb-big { zoom: 1.75; } .s-ivb-sketch { zoom: 1.5; } }
+@container s-ivb-stage (max-width: 520px) { .s-ivb-big { zoom: 1.25; } .s-ivb-sketch { zoom: 1.1; } .s-ivb-tiles { zoom: 1.1; } }
+@container s-ivb-stage (max-width: 400px) { .s-ivb-big { zoom: 1.1; } }
+[data-view="technical"] .s-ivb-big { zoom: 1.25; }   /* Technical adds each state's key: smaller, so the journey stays on its rows */
+
+/* people: a row of role chips; under each, whether they hear */
+.s-ivb-people { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.s-ivb-people > li { display: flex; flex-direction: column; gap: 8px; min-width: 0; transition: opacity var(--dur-hover) ease; }
+.s-ivb-people > li > .k-rolechip { flex: 1 1 auto; }   /* one row, one height */
+.s-ivb-people[data-preview] > li:not([data-hears]) { opacity: .45; }
+.s-ivb-hears { display: flex; align-items: center; gap: 6px; min-height: 18px; padding: 0 12px; font: 400 13px/18px var(--font-sans); color: var(--text-secondary); }
+.s-ivb-hears .k-i { flex: none; }
+.s-ivb-people[data-preview] .s-ivb-hears { color: var(--text-muted); }
+@container s-ivb-stage (max-width: 600px) { .s-ivb-people { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* things it keeps: record cards, two to a row, with a line of example records once there is example data */
+.s-ivb-topic .k-recordcards { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+[data-view="technical"] .s-ivb-topic .k-recordcards { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+.s-ivb-ex { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); }
+.s-ivb-cards[data-preview] .s-ivb-ex { color: var(--text-muted); }
+
+/* the summary once the brief is ready */
+.s-ivb-summary { gap: 32px; }
+.s-ivb-name { margin: 0; font: 500 32px/38px var(--font-sans); letter-spacing: -.022em; color: var(--ink); overflow-wrap: anywhere; }   /* display, as atop the brief */
+.s-ivb-lede { margin: 8px 0 0; font: 400 16px/24px var(--font-sans); color: var(--text-muted); text-wrap: pretty; }
+.s-ivb-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.s-ivb-design { display: flex; flex-direction: column; gap: 12px; }
+
+/* NEW (Kiln lacks it): the ghost of an answer under the pointer. A dashed edge, as on a raw brief piece; choosing it makes it solid */
+.s-ivb-topic .s-ivb-ghost { box-shadow: none; outline: 1px dashed var(--line-control); outline-offset: -1px; background: transparent; color: var(--text-secondary); }
+.s-ivb-ghostrow { opacity: .6; }
+
+/* NEW (Kiln lacks it): the brief's ten parts as dots. Done is filled, the part being asked is ink, open is an outline; a ring marks the part on screen */
+.s-ivb-dots { display: flex; justify-content: center; padding: 4px 16px 12px; }
+.s-ivb-dot { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; cursor: pointer; }
+.s-ivb-dot::before { content: ""; width: 6px; height: 6px; border-radius: var(--radius-pill); background: var(--text-muted);
+  transition: background-color var(--dur-hover) ease, box-shadow var(--dur-hover) ease; }
+.s-ivb-dot[data-state="now"]::before { background: var(--ink); }
+.s-ivb-dot[data-state="open"]::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--line-control); }
+.s-ivb-dot[aria-current="true"]::before { box-shadow: 0 0 0 3px var(--surface-active); }
+.s-ivb-dot[data-live]::before { background: var(--ember); box-shadow: 0 0 0 3px rgba(255, 90, 0, .18); }
+.s-ivb-dot[aria-disabled="true"] { cursor: default; }
+@media (hover: hover) and (pointer: fine) { .s-ivb-dot[data-state="done"]:hover::before { background: var(--text); } }
+.s-ivb-dot:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
+
+/* NEW (Kiln lacks it): a side sheet over the panel for the whole brief. Dialog's backdrop and overlay shadow; it slides from the panel's edge */
+.s-ivb-scrim { position: fixed; inset: 0 0 var(--s-review-h, 40px); z-index: var(--layer-dialog); background: var(--backdrop); opacity: 0; transition: opacity var(--dur-exit) ease; }
+.s-ivb-scrim[data-open] { opacity: 1; transition-duration: var(--dur-base); }
+.s-ivb-sheet { position: fixed; z-index: var(--layer-dialog); top: var(--topbar-height); right: 8px; bottom: calc(var(--s-review-h, 40px) + 8px); width: min(680px, calc(100vw - 16px));
+  display: grid; border-radius: var(--radius-2xl); box-shadow: var(--shadow-overlay); opacity: 0; transform: translateX(24px);
+  transition: opacity var(--dur-exit) ease, transform var(--dur-exit) ease; }
+.s-ivb-sheet[data-side="left"] { right: auto; left: 8px; transform: translateX(-24px); }
+.s-ivb-sheet[data-open] { opacity: 1; transform: none; transition: opacity var(--dur-enter) ease, transform var(--dur-enter) var(--ease-drawer); }
+.s-ivb-sheet > .k-briefpanel { min-height: 0; }
+.s-ivb-sheet .k-briefpanel__head > [data-close] { margin-left: auto; }
+@media (prefers-reduced-motion: reduce) { .s-ivb-sheet, .s-ivb-sheet[data-side="left"] { transform: none; } }
+
+.s-ivb-phoneplan { display: none; padding: 0 8px; }
+@media (max-width: 760px) {
+  .s-ivb-stage { padding: 24px 20px 8px; }
+  .s-ivb-phoneplan { display: flex; }   /* phones: the summary is a tab away, so Plan it waits here too */
+}

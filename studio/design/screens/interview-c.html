@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio · Interview</title>
+<link rel="stylesheet" href="kiln/tokens.css"><link rel="stylesheet" href="kiln/bundle.css"><link rel="stylesheet" href="shell.css">
+<script src="kiln/bundle.js"></script><script src="shell.js"></script>
+<style>
+/* Direction C, "Just the conversation". Layout only, prefixed s-ivc-; every look is Kiln's.
+   One centred column while interviewing; the brief is a side sheet on the panel's side (it follows Swap sides). */
+.s-body.s-ivc-body, .s-body.s-ivc-body.is-swapped { grid-template-columns: minmax(0, 1fr); }
+.s-ivc-body .s-thread { padding: 0 8px; gap: 0; }                 /* the scroller spans the window, so the wheel works anywhere */
+.s-ivc-col { width: 100%; max-width: 640px; margin: 0 auto; padding: clamp(16px, 5vh, 56px) 0 32px; display: flex; flex-direction: column; }
+.s-ivc-composer { width: 100%; max-width: 640px; margin: 0 auto; }
+
+/* the column: Cinder and Brief, the earlier answers, what was just added, then the one thing asked now */
+.s-ivc-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 28px; }
+.s-ivc-head .k-btn { margin-right: -10px; }                       /* the ghost button's label lines up with the column edge */
+.s-ivc-count { color: var(--text-muted); }
+.s-ivc-earlier { display: flex; flex-direction: column; }
+.s-ivc-earlier > .k-msg__done { align-self: flex-start; }
+.s-ivc-history { display: flex; flex-direction: column; gap: 4px; padding: 8px 0 4px; }
+.s-ivc-history > .k-msg--you { margin: 0 0 4px; }
+.s-ivc-answers { display: flex; flex-direction: column; margin: 0 -8px; }   /* checks line up with the column edge */
+.s-ivc-added { margin: 4px -12px 0; }                                         /* the step's glyph lines up with the column edge */
+.s-ivc-now { margin-top: 24px; }
+.s-ivc-now.k-approval { margin-left: 0; margin-right: 0; }
+.s-ivc-now.k-approval[data-state="done"] { margin-left: -8px; }                 /* resolved: its check lines up with the others */
+
+/* the brief: a sheet over the panel's side, under the top bar, so the views stay in reach */
+.s-ivc-scrim { position: absolute; inset: var(--topbar-height) 0 0; z-index: calc(var(--layer-popover) - 1); background: var(--backdrop);
+  opacity: 0; visibility: hidden; transition: opacity var(--dur-exit) ease, visibility 0s linear var(--dur-exit); }
+.s-ivc-scrim[data-open] { opacity: 1; visibility: visible; transition: opacity var(--dur-base) ease, visibility 0s; }
+.s-ivc-sheet { position: absolute; z-index: calc(var(--layer-popover) - 1); top: var(--topbar-height); bottom: 8px; right: 8px; width: min(600px, calc(100% - 16px));
+  display: grid; border-radius: var(--radius-2xl); box-shadow: var(--shadow-overlay); outline: none;
+  transform: translateX(calc(100% + 16px)); visibility: hidden; transition: transform var(--dur-exit) var(--ease-drawer), visibility 0s linear var(--dur-exit); }
+.s-ivc-sheet[data-open] { transform: none; visibility: visible; transition: transform var(--dur-enter) var(--ease-drawer), visibility 0s; }
+.s-ivc-body.is-swapped .s-ivc-sheet { right: auto; left: 8px; transform: translateX(calc(-100% - 16px)); }
+.s-ivc-body.is-swapped .s-ivc-sheet[data-open] { transform: none; }
+.s-ivc-sheet > .k-briefpanel { min-height: 0; }
+.s-ivc-close { margin-left: auto; }
+[data-view="simple"] .s-ivc-tech { display: none; }
+.s-ivc-sheet .k-briefsection[hidden] { display: none; }
+
+/* the workspace opening on "Plan it": the stage arrives where the sheet came from */
+.s-ivc-stage { position: absolute; z-index: 1; top: var(--topbar-height); bottom: 8px; right: 8px; left: calc(var(--chat-width) + 16px);
+  border: 1px solid var(--stage-line); border-radius: var(--radius-2xl); background: var(--stage); }
+.s-ivc-body.is-swapped .s-ivc-stage { left: 8px; right: calc(var(--chat-width) + 16px); }
+
+@media (max-width: 760px) {   /* phones: Kiln's phone sheet, from the bottom */
+  .s-ivc-col { padding-top: 16px; }
+  .s-ivc-sheet, .s-ivc-body.is-swapped .s-ivc-sheet { left: 0; right: 0; bottom: 0; top: calc(var(--topbar-height) + 12px); width: auto; transform: translateY(100%);
+    border-radius: var(--radius-2xl) var(--radius-2xl) 0 0; }
+  .s-ivc-sheet[data-open], .s-ivc-body.is-swapped .s-ivc-sheet[data-open] { transform: none; }
+  .s-ivc-sheet > .k-briefpanel { border-bottom: 0; border-radius: inherit; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .s-ivc-sheet, .s-ivc-body.is-swapped .s-ivc-sheet { transform: none; opacity: 0; transition: opacity var(--dur-exit) ease, visibility 0s linear var(--dur-exit); }
+  .s-ivc-sheet[data-open], .s-ivc-body.is-swapped .s-ivc-sheet[data-open] { opacity: 1; transition: opacity var(--dur-base) ease, visibility 0s; }
+}
+</style>
+</head>
+<body class="k-root">
+<!-- Direction C: while interviewing there is no split. One calm column (the question, its answers, the composer);
+     the brief opens as a sheet from the Brief view or the column's Brief button. "Plan it" opens the workspace (planning.html). -->
+<div class="s-app">
+  <div data-shell-topbar='{"state":"drafting","view":"brief","links":{"brief":"interview-c.html"}}'></div>
+  <div class="s-body s-ivc-body" data-tab="chat">
+    <section class="s-convo" aria-label="Conversation" data-cinder-scope>
+      <div class="s-thread">
+        <div class="s-ivc-col">
+          <div class="s-ivc-head">
+            <span class="k-cinder" data-cinder="portrait" data-scale="3" data-mood="listening" data-cinder-listen=".k-composer__input"></span>
+            <button class="k-btn k-btn--ghost k-btn--sm" data-brief-toggle aria-controls="s-ivc-sheet" aria-expanded="false"><span class="k-btn__label"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-file-text"/></svg>Brief <span class="k-num s-ivc-count"></span></span></button>
+          </div>
+          <div class="s-ivc-earlier"></div>
+        </div>
+      </div>
+      <div class="s-composer">
+        <div class="s-ivc-composer">
+          <div class="k-composer">
+            <textarea class="k-composer__input" rows="1" placeholder="Or answer in your own words" aria-label="Message"></textarea>
+            <div class="k-composer__bar">
+              <button class="k-iconbtn k-composer__mic" aria-label="Speak" data-tip="Speak"><svg class="k-i" aria-hidden="true"><use href="#ph-microphone"/></svg></button>
+              <span class="k-composer__hint k-kbds--hint"></span>
+              <span class="k-composer__rec"><span>0:00</span><span class="k-sr">Listening</span></span>
+              <span class="k-sendslot"><button class="k-send" aria-label="Send" data-tip="Send" data-tip-kbd="↵" disabled><svg class="k-i" aria-hidden="true"><use href="#ph-arrow-up"/></svg></button><button class="k-stop" data-tip="Stop" data-tip-kbd="Esc">Stop</button></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <div class="s-ivc-scrim" data-brief-close></div>
+    <aside class="s-ivc-sheet" id="s-ivc-sheet" role="dialog" aria-label="Brief" tabindex="-1"></aside>
+  </div>
+</div>
+<script>
+(function () {
+  'use strict';
+  var RM = matchMedia('(prefers-reduced-motion: reduce)').matches, EASE = 'cubic-bezier(.23,1,.32,1)';
+  var $ = function (s, el) { return (el || document).querySelector(s); };
+  var $$ = function (s, el) { return Array.prototype.slice.call((el || document).querySelectorAll(s)); };
+  var I = function (n, c) { return Kiln.icon(n, c); };
+  var wait = function (ms) { return new Promise(function (r) { setTimeout(r, RM ? Math.min(ms, 120) : ms); }); };
+  var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  var cap = function (s) { s = s.trim().replace(/[.!]+$/, ''); return s.charAt(0).toUpperCase() + s.slice(1); };
+  var low = function (s) { s = cap(s); return s.charAt(0).toLowerCase() + s.slice(1); };
+  function node(html) { var t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; }
+  function untip(el) { [el].concat($$('[data-tip], [data-trunc]', el)).forEach(function (t) { t.dispatchEvent(new PointerEvent('pointerout', { bubbles: true })); }); }
+  function rise(el, o) {
+    o = o || {};
+    return el.animate(RM ? { opacity: [0, 1] } : { opacity: [0, 1], transform: ['translateY(' + (o.y || 4) + 'px)', 'none'] }, { duration: o.d || 220, delay: o.delay || 0, easing: EASE, fill: 'backwards' }).finished;
+  }
+  function leave(el) { return el.animate(RM ? { opacity: [1, 0] } : { opacity: [1, 0], transform: ['none', 'translateY(-4px)'] }, { duration: 180, easing: EASE, fill: 'forwards' }).finished; }
+  function fresh(el) { el.classList.add('is-fresh'); requestAnimationFrame(function () { requestAnimationFrame(function () { el.classList.remove('is-fresh'); }); }); }
+
+  /* ---------------- Harbour Clinics: what was said before this screen ---------------- */
+  var OPENER = 'Bookings for our six physio clinics. Front desk, physios, an ops manager, and patients booking online.';
+  var EARLIER = [
+    ['What should the app be called?', 'Harbour Clinics', 'name'],
+    ['Who will use it?', 'Front desk, physios, the operations manager and patients', 'who'],
+    ['What does it need to keep track of?', 'Patients, appointments, clinics and invoices', 'keeps'],
+    ['How does an appointment go from booked to done?', 'Booked, checked in, seen. Or cancelled', 'moves'],
+    ['What must never happen?', 'A physio booked twice at once, or changes in the last 24 hours', 'rules'],
+    ['What should Harbour Clinics feel like?', 'Clinical but warm', 'look'],
+  ];
+  // the brief as prose: [key, icon, label, [[text, technical detail]]]. Empty sections stay hidden until something lands.
+  var SECS = [
+    ['who', 'users', 'Who uses it', [['The front desk books and checks patients in. Physios see their patients and write treatment notes. The operations manager watches all six clinics, and patients book online.', '4 roles']]],
+    ['keeps', 'archive', 'What it keeps', [['Patients, appointments, clinics and invoices.', '4 tables · 28 columns']]],
+    ['moves', 'flow-arrow', 'How things move', [['An appointment is booked, checked in and seen, or it’s cancelled. An invoice stays open until it’s paid or written off.', '2 lifecycles · 7 states']]],
+    ['rules', 'scales', 'Rules', [['A physio can’t be booked twice at the same time. Appointments can be moved or cancelled up to 24 hours before.', 'validation · permission']]],
+    ['first', 'app-window', 'What each person sees first', []],
+    ['hears', 'bell-simple', 'Who hears what', []],
+    ['look', 'palette', 'Look', [['Clinical but warm: white space, a soft teal accent and large touch targets.', '']]],
+  ];
+  var kindOf = function (s) { return /only see|can.t|cannot/i.test(s) ? 'permission' : /fee|charge|£|total|refund/i.test(s) ? 'computation' : /send|text|email|remind|message|hear/i.test(s) ? 'automation' : 'validation'; };
+
+  /* ---------------- the three questions left, and where each answer lands ---------------- */
+  var Q = [
+    { sec: 'rules', meta: 'Rules', title: 'When a patient misses an appointment, what should happen?',
+      opts: [
+        { t: 'Charge a no-show fee', d: 'I’ll add £20 to their next invoice.', piece: 'A missed appointment adds a £20 fee to the next invoice.', kind: 'computation', added: 'a £20 fee for a missed appointment' },
+        { t: 'Ask them to rebook', d: 'I’ll send them open times that week.', piece: 'A missed appointment sends the patient open times that week.', kind: 'automation', added: 'open times sent after a missed appointment' },
+        { t: 'Flag them after two in a row', d: 'The front desk sees it when they next book.', piece: 'Two missed appointments in a row flag the patient for the front desk.', kind: 'validation', added: 'a flag after two missed appointments in a row' },
+        { t: 'Decide for me', d: 'I’ll pick what most clinics do.', piece: 'A missed appointment sends the patient open times that week.', kind: 'automation', added: 'open times sent after a missed appointment, as most clinics do' }] },
+    { sec: 'first', meta: 'Screens', title: 'What should a physio see first each morning?',
+      opts: [
+        { t: 'Today’s patients, in order', d: 'I’ll list them with notes from their last visit.', piece: 'Physios start the day on today’s patients, in order, with notes from their last visit.', kind: '/my-day · list', added: 'physios start on today’s patients, in order' },
+        { t: 'Their week', d: 'I’ll show a calendar of every appointment.', piece: 'Physios start the day on a calendar of their week.', kind: '/my-day · calendar', added: 'physios start on a calendar of their week' },
+        { t: 'Notes still to write', d: 'I’ll put unwritten notes at the top.', piece: 'Physios start the day on the notes they still have to write.', kind: '/my-day · list', added: 'physios start on the notes still to write' },
+        { t: 'Decide for me', d: 'I’ll pick what most physios use.', piece: 'Physios start the day on today’s patients, in order, with notes from their last visit.', kind: '/my-day · list', added: 'physios start on today’s patients, as most do' }] },
+    { sec: 'hears', meta: 'Notifications', title: 'Who should hear when an appointment changes?',
+      opts: [
+        { t: 'The patient, by text', d: 'I’ll text them when it’s booked, moved or cancelled.', piece: 'Patients get a text when an appointment is booked, moved or cancelled.', kind: 'automation · sms', added: 'a text to the patient when an appointment changes' },
+        { t: 'The physio', d: 'I’ll tell them when their day changes.', piece: 'Physios hear when their day changes.', kind: 'automation', added: 'physios hear when their day changes' },
+        { t: 'Both', d: 'I’ll tell the patient and the physio.', piece: 'Patients and physios both hear when an appointment changes.', kind: 'automation', added: 'patients and physios hear about changes' },
+        { t: 'Decide for me', d: 'I’ll pick what most clinics do.', piece: 'Patients get a text when an appointment is booked, moved or cancelled.', kind: 'automation · sms', added: 'a text to the patient when an appointment changes' }] },
+  ];
+  var COV = [62, 71, 80, 88];   // coverage after each answer (Technical only); the brief can be planned at 85
+
+  /* ---------------- Kiln markup ---------------- */
+  var GLYPHS = '<span class="k-step__icon"><span class="k-step__g k-step__g--next"><span class="k-step__hollow"></span></span><span class="k-step__g k-step__g--live"><span class="k-spinner k-spinner--heat"></span></span>' +
+    '<span class="k-step__g k-step__g--done">' + I('check', 'k-i--sm') + '</span><span class="k-step__g k-step__g--stopped"><span class="k-step__square"></span></span><span class="k-step__g k-step__g--failed">' + I('warning-circle', 'k-i--sm') + '</span></span>';
+  var T = {
+    piece: function (label, text, kind, cls, edit) {
+      return '<div class="k-briefpiece' + (cls ? ' ' + cls : '') + '" data-state="written" data-edit="' + (edit || 'textarea') + '" data-label="' + label + '">' +
+        '<button type="button" class="k-briefpiece__body"><span class="k-sr">Edit ' + label.toLowerCase() + ': </span><span class="k-briefpiece__text">' + esc(text) + '</span>' +
+        (kind ? '<span class="k-briefsection__kind">' + esc(kind) + '</span>' : '') + I('pencil-simple', 'k-i--sm k-briefpiece__hint') + '</button></div>';
+    },
+    sec: function (s) {
+      return '<section class="k-briefsection" data-sec="' + s[0] + '"' + (s[3].length ? '' : ' hidden') + '><div class="k-briefsection__row"><h3 class="k-briefsection__label">' + I(s[1]) + '<span>' + s[2] + '</span></h3>' +
+        '<div class="k-briefsection__content" aria-live="polite">' + s[3].map(function (p) { return T.piece(s[2], p[0], p[1]); }).join('') +
+        (s[0] === 'look' ? '<div class="k-briefsection__swatches">' + [['Canvas', '#F6F8F7'], ['Ink', '#14211F'], ['Accent', '#1F7A6D']].map(function (w) {
+          return '<span class="k-briefsection__swatch" style="--k-swatch:' + w[1] + '"><span class="k-briefsection__chip"></span>' + w[0] + '<span class="k-briefsection__hex">' + w[1] + '</span></span>'; }).join('') + '</div>' : '') +
+        '</div></div></section>';
+    },
+    answered: function (q, a, at) { return '<button class="k-answered" data-brief-at="' + at + '" data-tip="Open it in the brief">' + I('check', 'k-i--sm') + '<span><span class="k-answered__q" data-trunc>' + esc(q) + '</span><span class="k-answered__a">' + esc(a) + '</span></span></button>'; },
+    added: function (at, text) { return '<a class="k-step__link" href="#s-ivc-sheet" data-brief-at="' + at + '">Added to the brief: ' + esc(text) + I('arrow-up-right', 'k-i--sm') + '</a>'; },
+    step: function (state, label, detail) {
+      return '<ol class="k-steps s-ivc-added" aria-live="polite"><li class="k-step" data-s="' + state + '"' + (state === 'live' ? ' aria-current="step"' : '') + '>' + GLYPHS +
+        '<span class="k-step__body"><span class="k-step__label">' + label + '</span><span class="k-step__subwrap"><span class="k-step__subclip"><span class="k-step__sub"></span></span></span>' +
+        '<span class="k-step__detail">' + detail + '</span></span></li></ol>';
+    },
+    kbd: function (keys, what) { return keys.map(function (k) { return '<span class="k-kbd">' + k + '</span>'; }).join(keys[0] === '1' ? '–' : '') + '<span>' + what + '</span>'; },
+  };
+
+  /* ---------------- mount ---------------- */
+  var col = $('.s-ivc-col'), thread = $('.s-thread'), convo = $('.s-convo'), sheet = $('#s-ivc-sheet'), scrim = $('.s-ivc-scrim');
+  var composer = $('.k-composer'), ta = $('.k-composer__input'), hint = $('.k-composer__hint'), sendBtn = $('.k-send'), cind = $('.s-ivc-head .k-cinder');
+  var qi = 0, busy = false, card = null, opener = null, unseen = [];
+
+  sheet.innerHTML = '<div class="k-briefpanel"><header class="k-briefpanel__head"><h2 class="k-sr">Brief</h2><span class="k-briefpanel__meta">Version 1<span class="s-ivc-tech"> · <span class="k-num" data-cov>' + COV[0] + '</span>% covered · plans at 85%</span></span>' +
+    '<button class="k-iconbtn s-ivc-close" aria-label="Close" data-tip="Close" data-tip-kbd="Esc" data-brief-close>' + I('x') + '</button></header>' +
+    '<div class="k-briefpanel__body"><div class="k-briefpanel__intro"><h1 class="k-briefpanel__name">' + T.piece('Name', 'Harbour Clinics', '', 'k-briefpiece--name', 'input') + '</h1>' +
+    '<div class="k-briefpanel__lede">' + T.piece('One line', 'Bookings, check-in and billing for a group of six physiotherapy clinics.', '', 'k-briefpiece--lede') + '</div></div>' +
+    SECS.map(T.sec).join('') + '</div></div>';
+
+  $('.s-ivc-earlier').innerHTML = '<button class="k-msg__done" aria-expanded="false" aria-controls="s-ivc-history">' + I('caret-right', 'k-i--sm') + '<span><span class="k-num" data-answers>' + EARLIER.length + '</span> answers</span></button>' +
+    '<div class="k-msg__sum" id="s-ivc-history"><div class="k-msg__clip"><div class="s-ivc-history"><div class="k-msg k-msg--you"><p class="k-msg__text">' + esc(OPENER) + '</p></div>' +
+    '<div class="s-ivc-answers">' + EARLIER.map(function (e) { return T.answered(e[0], e[1], e[2]); }).join('') + '</div></div></div></div>';
+  col.insertAdjacentHTML('beforeend', T.step('done', T.added('look', 'a clinical but warm look, with a soft teal accent'), 'brief.design · direction'));
+  $('.s-ivc-history').inert = true;   // folded: its rows are out of the tab order until it opens
+
+  function decisions() {   // every sentence in the brief is one decision
+    return $$('.k-briefsection:not([hidden]) .k-briefpiece__text', sheet).reduce(function (n, t) { return n + t.textContent.trim().split(/(?<=[.?!])\s+/).length; }, 0);
+  }
+  function count() {
+    var n = decisions(), b = $('.s-ivc-head .k-btn');
+    $('.s-ivc-count').textContent = n; b.setAttribute('data-tip', n + ' decisions so far');
+    if (card) $('.k-approval__meta', card).innerHTML = '<span class="k-num">' + n + '</span> decisions · nothing blocking';
+  }
+  function cinder(m) { Kiln.cinder.settle(cind); cind.setAttribute('data-mood', m); }
+  function setHint() {
+    if (Q[qi] && !card) { hint.innerHTML = T.kbd(['1', String(Q[qi].opts.length)], 'to answer'); ta.placeholder = 'Or answer in your own words'; }
+    else { hint.innerHTML = T.kbd(['⌘', '↵'], 'to plan'); ta.placeholder = 'Tell me what to change'; }
+  }
+  function progress() { var left = Q.length - qi; return left === 1 ? 'last question' : 'about <span class="k-num">' + left + '</span> more questions'; }
+
+  /* ---------------- the conversation ---------------- */
+  function ask(animate) {
+    var q = Q[qi];
+    var el = node('<div class="k-question s-ivc-now"><div class="k-question__meta"><span>' + q.meta + '</span><span>·</span><span>' + progress() + '</span></div>' +
+      '<h2 class="k-question__title">' + q.title + '</h2><div class="k-options">' + q.opts.map(function (o, i) {
+        return '<button class="k-option" aria-pressed="false" data-i="' + i + '"><span class="k-kbd k-kbd--hint">' + (i + 1) + '</span><span><span class="k-option__title">' + o.t + '</span><span class="k-option__desc">' + o.d + '</span></span>' + I('check', 'k-option__tick') + '</button>';
+      }).join('') + '</div></div>');
+    col.appendChild(el);
+    if (animate) { rise($('.k-question__meta', el), { d: 200 }); rise($('.k-question__title', el), { d: 220, delay: 30 }); $$('.k-option', el).forEach(function (o, i) { rise(o, { d: 220, delay: 60 + i * 35 }); }); }
+    cinder('listening'); setHint();
+  }
+  // a brief piece lands in the sheet (closed); it shows the "just added" tint the next time the sheet opens
+  function land(key, text, kind) {
+    var s = $('[data-sec="' + key + '"]', sheet), label = $('.k-briefsection__label span', s).textContent;
+    s.hidden = false;
+    var p = node(T.piece(label, text, kind)), sw = $('.k-briefsection__swatches', s);
+    $('.k-briefsection__content', s).insertBefore(p, sw);
+    unseen.push($('.k-briefpiece__body', p));
+  }
+  // after an answer (or a change typed once ready): the line that says what was added fires, then cools
+  async function dropAdded() { var old = $('.s-ivc-added', col); if (old) { untip(old); await leave(old); old.remove(); } }
+  async function added(key, o) {
+    await dropAdded();
+    var st = node(T.step('live', 'Adding to the brief', 'patch brief.' + key));
+    var anchor = $('.s-ivc-now', col); col.insertBefore(st, anchor); rise(st, { d: 280 });
+    await wait(560);
+    land(key, o.piece, o.kind);
+    var li = $('.k-step', st), lab = $('.k-step__label', st);
+    li.dataset.s = 'done'; li.removeAttribute('aria-current');
+    lab.innerHTML = T.added(key, o.added);
+    $('.k-step__detail', st).textContent = 'patch brief.' + key + ' · ' + (o.kind || 'note') + ' · 0.6s';
+    if (!RM) lab.animate({ opacity: [0, 1], filter: ['blur(2px)', 'blur(0)'] }, { duration: 200, easing: 'ease' });
+    count();
+  }
+  async function answer(i, own) {   // i: an option, or -1 with the person's own words
+    if (busy || card || !Q[qi]) return;
+    var q = Q[qi], el = $('.s-ivc-now', col), opts = $('.k-options', el);
+    var o = i >= 0 ? q.opts[i] : { piece: cap(own) + '.', kind: kindOf(own), added: low(own) };
+    busy = true;
+    if (i >= 0) opts.children[i].setAttribute('aria-pressed', 'true');
+    opts.setAttribute('data-locked', '');
+    cinder('working');
+    await wait(160);
+    untip(el); await Promise.all([leave(el), dropAdded()]); el.remove();
+    $('.s-ivc-answers').insertAdjacentHTML('beforeend', T.answered(q.title, i >= 0 ? q.opts[i].t : cap(own), q.sec));
+    var n = $('[data-answers]'); n.textContent = +n.textContent + 1;
+    await added(q.sec, o);
+    qi++; $('[data-cov]', sheet).textContent = COV[qi];
+    await wait(200);
+    if (Q[qi]) ask(true); else ready();
+    busy = false;
+  }
+  async function change(text) {   // words typed once the brief is ready: a change, written as a rule
+    if (busy) return; busy = true; cinder('working');
+    await added('rules', { piece: cap(text) + '.', kind: kindOf(text), added: low(text) });
+    cinder('idle'); busy = false;
+  }
+  function send() {
+    var v = ta.value.trim(); if (!v || busy) return;
+    ta.value = ''; sendBtn.disabled = true;
+    if (card) change(v); else answer(-1, v);
+  }
+
+  /* ---------------- ready: one action ---------------- */
+  function ready() {
+    card = node('<div class="k-approval k-approval--in s-ivc-now" data-state="waiting" data-kind="brief" role="group" aria-labelledby="s-ivc-ready"><div class="k-approval__full"><div class="k-approval__in">' +
+      '<div class="k-approval__head"><h3 class="k-approval__title" id="s-ivc-ready">Ready to plan</h3><p class="k-approval__meta"></p><p class="k-approval__detail">brief v1 · coverage ' + COV[qi] + '% ≥ 85% · 0 blocking</p></div>' +
+      '<div class="k-approval__acts"><button class="k-btn k-btn--primary" data-plan><span class="k-btn__label">Plan it <span class="k-kbds k-kbds--hint"><span class="k-kbd">⌘</span><span class="k-kbd">↵</span></span></span></button>' +
+      '<button class="k-btn k-btn--secondary" data-brief-toggle aria-controls="s-ivc-sheet"><span class="k-btn__label">Read the brief</span></button></div></div></div>' +
+      '<div class="k-approval__done"><button class="k-answered k-approval__line" data-brief-toggle aria-controls="s-ivc-sheet">' + I('check', 'k-i--sm') + '<span><span class="k-answered__a">Brief approved</span></span></button></div></div>');
+    col.appendChild(card); count(); cinder('idle'); setHint();
+    if (document.activeElement !== ta) $('[data-plan]', card).focus({ preventScroll: true });
+    thread.scrollTo({ top: thread.scrollHeight, behavior: RM ? 'instant' : 'smooth' });
+  }
+  async function plan() {
+    if (!card || card.dataset.state !== 'waiting' || busy) return;
+    busy = true;
+    var a = $('[data-plan]', card); untip(a);
+    card.dataset.state = 'approving'; cinder('working'); hint.innerHTML = '';
+    Kiln.swap(a, I('check') + 'Brief approved');
+    await wait(700);
+    card.dataset.state = 'done';
+    await wait(320);
+    await openWorkspace();
+    Shell.go('planning.html');
+  }
+  // the split appears for the first time: Plan lights up, the stage arrives from the side the brief came from,
+  // and the conversation glides to its place beside it. Cinder hands over to the stage footer.
+  async function openWorkspace() {
+    var seg = $('.k-topbar > .k-seg'), b = $('[data-brief-toggle].k-seg__item', seg), p = b && b.nextElementSibling;
+    if (p) { untip(p); p.removeAttribute('aria-disabled'); p.removeAttribute('data-tip'); p.setAttribute('aria-pressed', 'true'); p.insertAdjacentHTML('afterbegin', '<span class="k-live"></span>'); b.setAttribute('aria-pressed', 'false'); }
+    if (matchMedia('(max-width: 760px)').matches) return wait(300);   // phones open the plan on its own tab
+    var body = $('.s-ivc-body'), swapped = body.classList.contains('is-swapped');
+    var stage = body.appendChild(node('<div class="s-ivc-stage" aria-hidden="true"></div>'));
+    var W = body.getBoundingClientRect().width, cw = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--chat-width')) || 420;
+    var target = swapped ? W - 8 - cw + 4 : 12, D = 380;
+    var anims = [stage.animate(RM ? { opacity: [0, 1] } : { transform: ['translateX(' + (swapped ? '-' : '') + '105%)', 'none'] }, { duration: D, easing: 'cubic-bezier(.32,.72,0,1)', fill: 'both' }).finished,
+      cind.animate({ opacity: [1, 0] }, { duration: 180, easing: 'ease', fill: 'forwards' }).finished];
+    if (!RM) [col, $('.s-ivc-composer')].forEach(function (el) {
+      var dx = target - el.getBoundingClientRect().left;
+      anims.push(el.animate({ transform: ['none', 'translateX(' + dx + 'px)'] }, { duration: D, easing: 'cubic-bezier(.77,0,.175,1)', fill: 'forwards' }).finished);
+    });
+    await Promise.all(anims); await wait(160);
+  }
+
+  /* ---------------- the brief sheet ---------------- */
+  function isOpen() { return sheet.hasAttribute('data-open'); }
+  function toggles(open) {
+    $$('[data-brief-toggle]').forEach(function (t) { if (t.classList.contains('k-seg__item')) t.setAttribute('aria-pressed', String(open)); else t.setAttribute('aria-expanded', String(open)); });
+  }
+  async function openBrief(from, at) {
+    if (!isOpen()) {
+      opener = from || null;
+      sheet.setAttribute('data-open', ''); scrim.setAttribute('data-open', ''); convo.inert = true; toggles(true);
+      sheet.focus({ preventScroll: true });
+    }
+    var bodyEl = $('.k-briefpanel__body', sheet), targets = at ? $$('[data-sec="' + at + '"] .k-briefpiece__body', sheet) : unseen.slice();
+    if (at === 'name') targets = [$('.k-briefpiece--name .k-briefpiece__body', sheet)];
+    var first = at && at !== 'name' ? $('[data-sec="' + at + '"]', sheet) : targets[0] && targets[0].closest('.k-briefpiece');
+    if (first) bodyEl.scrollTop += first.getBoundingClientRect().top - bodyEl.getBoundingClientRect().top - 24;
+    else if (!at) bodyEl.scrollTop = 0;
+    if (at && at !== 'name') targets = targets.slice(-1);   // from an answer: the piece it wrote, which is the newest there
+    unseen = [];
+    await wait(RM ? 0 : 200);
+    targets.forEach(fresh);
+  }
+  function closeBrief() {
+    if (!isOpen()) return;
+    untip(sheet);
+    sheet.removeAttribute('data-open'); scrim.removeAttribute('data-open'); convo.inert = false; toggles(false);
+    var back = opener && opener.isConnected && opener.offsetParent ? opener : (card && $('[data-plan]', card)) || ta;
+    back.focus({ preventScroll: true }); opener = null;
+  }
+
+  /* ---------------- editing a piece in place (BriefPiece) ---------------- */
+  var KB = function (k) { return '<span class="k-kbds k-kbds--hint"><span class="k-kbd">' + k + '</span></span>'; };
+  function openEditor(p) {
+    var textEl = $('.k-briefpiece__text', p), ed = $('.k-briefpiece__editor', p);
+    if (!ed) { ed = document.createElement('div'); ed.className = 'k-briefpiece__editor'; p.appendChild(ed); }
+    ed.innerHTML = (p.dataset.edit === 'input' ? '<input class="k-input" type="text">' : '<textarea class="k-input" rows="2"></textarea>') +
+      '<div class="k-briefpiece__actions"><button type="button" class="k-btn k-btn--primary k-btn--sm" data-act="save"><span class="k-btn__label">Save' + KB('↵') + '</span><span class="k-spinner"></span></button>' +
+      '<button type="button" class="k-btn k-btn--ghost k-btn--sm" data-act="cancel"><span class="k-btn__label">Cancel' + KB('Esc') + '</span></button></div>';
+    var f = $('.k-input', ed); f.value = textEl.textContent.trim(); f.setAttribute('aria-label', p.dataset.label || 'Text');
+    p.dataset.state = 'editing'; ed.classList.add('is-entering'); f.focus(); f.setSelectionRange(f.value.length, f.value.length);
+  }
+  function cancelEdit(p) { p.dataset.state = 'written'; $('.k-briefpiece__body', p).focus(); }
+  async function saveEdit(p) {
+    var ed = $('.k-briefpiece__editor', p), f = $('.k-input', ed), textEl = $('.k-briefpiece__text', p), v = f.value.trim();
+    if (ed.getAttribute('aria-busy')) return;
+    if (!v) {
+      f.setAttribute('aria-invalid', 'true');
+      if (!$('.k-field__error', ed)) f.insertAdjacentHTML('afterend', '<span class="k-field__error">' + I('warning-circle', 'k-i--sm') + 'Write something, or press Esc to undo</span>');
+      f.focus(); return;
+    }
+    if (v === textEl.textContent.trim()) return cancelEdit(p);
+    ed.setAttribute('aria-busy', 'true'); $('[data-act="save"]', ed).setAttribute('aria-busy', 'true'); f.readOnly = true;
+    await wait(320);
+    textEl.textContent = v; ed.removeAttribute('aria-busy'); p.dataset.state = 'written';
+    var body = $('.k-briefpiece__body', p); fresh(body); body.focus(); count();
+    if (p.classList.contains('k-briefpiece--name')) $$('.k-topbar__name').forEach(function (n) { n.textContent = v; });
+  }
+
+  /* ---------------- the earlier answers ---------------- */
+  function fold(open) {
+    var b = $('.s-ivc-earlier > .k-msg__done'), s = $('#s-ivc-history');
+    open = open === undefined ? b.getAttribute('aria-expanded') !== 'true' : open;
+    b.setAttribute('aria-expanded', String(open)); s.toggleAttribute('data-open', open); $('.s-ivc-history').inert = !open;
+  }
+
+  /* ---------------- Speak ---------------- */
+  var recTimer = 0;
+  function mic() {
+    var out = $('.k-composer__rec span'), m = $('.k-composer__mic');
+    if (composer.hasAttribute('data-recording')) { composer.removeAttribute('data-recording'); clearInterval(recTimer); m.setAttribute('aria-label', 'Speak'); m.setAttribute('data-tip', 'Speak'); return; }
+    var s = 0; composer.setAttribute('data-recording', ''); out.textContent = '0:00'; m.setAttribute('aria-label', 'Stop listening'); m.setAttribute('data-tip', 'Stop listening');
+    recTimer = setInterval(function () { s++; out.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }, 1000);
+  }
+
+  /* ---------------- events ---------------- */
+  document.addEventListener('click', function (e) {
+    var t = e.target, c;
+    if ((c = t.closest('[data-brief-toggle]'))) { e.preventDefault(); if (isOpen()) closeBrief(); else openBrief(c); return; }
+    if ((c = t.closest('[data-brief-at]'))) { e.preventDefault(); openBrief(c, c.dataset.briefAt); return; }
+    if (t.closest('[data-brief-close]')) { closeBrief(); return; }
+    if ((c = t.closest('.s-ivc-now .k-option'))) { answer(+c.dataset.i); return; }
+    if (t.closest('[data-plan]')) { plan(); return; }
+    if (t.closest('.s-ivc-earlier > .k-msg__done')) { fold(); return; }
+    if (t.closest('.k-send')) { send(); return; }
+    if (t.closest('.k-composer__mic')) { mic(); return; }
+    if ((c = t.closest('.s-ivc-sheet .k-briefpiece__body'))) { var p = c.closest('.k-briefpiece'); if (p.dataset.state === 'written') openEditor(p); return; }
+    if ((c = t.closest('.k-briefpiece__editor [data-act]'))) { var q = c.closest('.k-briefpiece'); if (c.dataset.act === 'save') saveEdit(q); else cancelEdit(q); }
+  });
+  document.addEventListener('keydown', function (e) {
+    var f = e.target.closest && e.target.closest('.k-briefpiece__editor .k-input');
+    if (f) {
+      var p = f.closest('.k-briefpiece');
+      if (e.key === 'Escape') { e.preventDefault(); cancelEdit(p); }
+      else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); saveEdit(p); }
+      return;
+    }
+    if (e.key === 'Escape' && isOpen()) { e.preventDefault(); closeBrief(); return; }
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { if (card && !isOpen()) { e.preventDefault(); plan(); } return; }
+    if (e.target === ta) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } return; }
+    var typing = e.target.closest && e.target.closest('input, textarea, select, [contenteditable]');
+    if (typing || isOpen() || card || e.metaKey || e.ctrlKey || e.altKey || !/^[1-9]$/.test(e.key) || !Q[qi]) return;
+    if (+e.key <= Q[qi].opts.length) { e.preventDefault(); answer(+e.key - 1); }
+  });
+  ta.addEventListener('input', function () { sendBtn.disabled = !ta.value.trim(); });
+  document.addEventListener('input', function (e) {
+    var f = e.target; if (!f.matches || !f.matches('.k-briefpiece__editor .k-input[aria-invalid]')) return;
+    f.removeAttribute('aria-invalid'); var er = $('.k-field__error', f.closest('.k-briefpiece__editor')); if (er) er.remove();
+  });
+  var booted = false;
+  document.addEventListener('shell:view', function () {   // Simple and Technical: a crossfade with a 2px blur
+    if (!booted || RM) return;
+    [col, $('.k-briefpanel__body', sheet)].forEach(function (el) { el.animate({ opacity: [0.2, 1], filter: ['blur(2px)', 'blur(0)'] }, { duration: 200, easing: 'ease' }); });
+  });
+
+  ask(false); count();
+  document.addEventListener('DOMContentLoaded', function () {
+    // the top bar's Brief view opens the sheet; nothing is pressed while it is closed, because there is no panel yet
+    var b = $('.k-topbar [data-go="interview-c.html"]');
+    if (b) { b.removeAttribute('data-go'); b.setAttribute('data-brief-toggle', ''); b.setAttribute('aria-controls', 's-ivc-sheet'); b.setAttribute('aria-pressed', 'false'); }
+    requestAnimationFrame(function () { booted = true; });
+  });
+})();
+</script>
+</body>
+</html>

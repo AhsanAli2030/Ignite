@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio · Interview</title>
+<link rel="stylesheet" href="kiln/tokens.css"><link rel="stylesheet" href="kiln/bundle.css"><link rel="stylesheet" href="shell.css">
+<link rel="stylesheet" href="assets/interview-b-screen.css">
+<script src="kiln/bundle.js"></script><script src="shell.js"></script>
+</head>
+<body class="k-root">
+<!-- The interview, direction B: the panel shows only what the current question decides, drawn large.
+     Hovering or focusing an answer previews it there; choosing it makes it solid, then the panel moves on.
+     The thread, the panel and the side sheet are written by assets/interview-b-screen.js. -->
+<div class="s-app s-ivb">
+  <div data-shell-topbar='{"state":"drafting","view":"brief","links":{"brief":"interview-b.html"}}'></div>
+  <div class="s-body" data-tab="chat">
+    <section class="s-convo" aria-label="Conversation">
+      <div class="s-thread"></div>
+      <div class="s-composer" data-cinder-scope>
+        <div class="k-composer">
+          <textarea class="k-composer__input" rows="1" placeholder="Or answer in your own words" aria-label="Message"></textarea>
+          <div class="k-composer__bar">
+            <button class="k-iconbtn k-composer__mic" aria-label="Speak" data-tip="Speak"><svg class="k-i" aria-hidden="true"><use href="#ph-microphone"/></svg></button>
+            <span class="k-composer__hint k-kbds--hint"></span>
+            <span class="k-composer__rec"><span>0:00</span><span class="k-sr">Listening</span></span>
+            <span class="k-cinder s-ivb-cinder" data-cinder="mark" data-scale="2" data-mood="listening" data-cinder-listen=".k-composer__input"></span>
+            <span class="k-sendslot"><button class="k-send" aria-label="Send" data-tip="Send" data-tip-kbd="↵" disabled><svg class="k-i" aria-hidden="true"><use href="#ph-arrow-up"/></svg></button><button class="k-stop" data-tip="Stop" data-tip-kbd="Esc">Stop</button></span>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="s-panel" aria-label="Brief"></section>
+  </div>
+  <div class="s-tabs"><div class="k-seg"><button class="k-seg__item" data-tab-btn="chat" aria-pressed="true">Conversation</button><button class="k-seg__item" data-tab-btn="panel">Brief</button></div></div>
+</div>
+<script src="assets/interview-b-screen.js"></script>
+</body>
+</html>

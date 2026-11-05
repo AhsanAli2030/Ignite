@@ -1,6 +1,8 @@
 # Cinder
 
-Cinder is Studio's signature, a piece of coal drawn in pixel art. It shows how Studio is doing at a glance, and it appears only in a few rare places.
+Cinder is Studio's signature, a piece of coal drawn in pixel art. It shows how Studio is doing at a glance. It comes in two forms:
+- **Drawings:** a mark or a portrait placed in the layout.
+- **The live Cinder:** one character per page that lives on the screen, sits on things, goes where the work is, and can be picked up.
 
 ## Drawings
 - **Mark** (`data-cinder="mark"`, a 16×12 grid) for small places: the stage footer, a toast, a project row while it builds.
@@ -19,13 +21,88 @@ Cinder is Studio's signature, a piece of coal drawn in pixel art. It shows how S
 
 Setting `data-mood` changes it at once; `done` plays from its start each time it is set.
 
-## Interaction
+## Interaction (drawings)
 - **The eyes follow the pointer** when it is within about 480px, in idle and listening.
 - **Hover** brightens the eyes.
 - **Click** (portrait only) puffs a few sparks, at most once a second.
 - **`data-cinder-listen="<selector>"`** makes it listen while someone types in a matching field, then settle back after 1.2 seconds. Only fields inside the same `[data-cinder-scope]` container (or themed pane) count, so two Cinders never wake each other.
 
-## Rules
+## The live Cinder
+One portrait per page lives in a fixed layer above the content (`pointer-events: none`; only its body takes the pointer), at scale 2 (or 3), with every position on a whole pixel.
+
+```js
+var cinder = Kiln.cinder.live({ home: '.k-composer', scale: 2, dozeAfter: 25000 });   // calling it again returns the same one
+```
+```html
+<div data-cinder-live data-home=".k-composer"></div>   <!-- or start it from markup; data-scale, data-doze-after -->
+<div class="k-recordcard" data-cinder-perch>…</div>     <!-- a place it may sit: ="left|center|right" or an x offset (negative from the right) -->
+```
+
+| Call | What it does |
+|---|---|
+| `cinder.work(el, { mood })` | Hops onto `el`'s top edge and works there (`mood` defaults to `working`): the cracks and eyes glow, sparks fall onto `el` and its light warms the edge. Resolves `true` when it lands. If `el` is out of sight it works from home, and goes over when `el` comes into view |
+| `cinder.home()` | Goes back home (by default the top edge of the composer) and stops following. Resolves when it lands |
+| `cinder.follow(target, { mood })` | Keeps perching on whichever element is current: a selector, an element or a function. After two seconds with no match it goes home. `follow(null)` stops |
+| `cinder.mood(m)` | `idle`, `listening`, `working`, `done`, `help` or `asleep`. `done` cools back to `idle` by itself |
+| `cinder.react(kind)` | `nod` (a tiny hop in place), `delight` (a higher hop, happy eyes, sparks shaken loose on landing), `startle` (jumps back, then settles into `help`), `done` (the white-hot burst, then it cools). Resolves when it's finished |
+| `cinder.attend(el, ms)` | Looks at something, such as an error card, for a moment (2.4 seconds by default) |
+| `cinder.dozeAfter` | Milliseconds without input before it dozes (25000) |
+| `cinder.state()` | `{ x, y, mode, mood, pose, perch, work, shown, busy, hover }`, for tests |
+
+A newer trip replaces an older one, which resolves `false`; reactions never pile up. Cinder never speaks.
+
+### How it lives
+- **It sits on things.** Its bottom row rests on the perch's top edge. It rides the perch through scroll, resize and layout changes. When the edge scrolls out of sight it hides, and when the edge comes back so does it.
+- **It never covers text or controls.** Before it sits, it measures what is above the edge and nudges along it to a clear spot. If later content lands under it, it shuffles aside. A perch needs about 40px of air above it at scale 2 (Kiln's section rhythm gives exactly that).
+- **It hops like it has weight.** Each hop has a crouch (anticipation), a stretch frame at takeoff, a parabolic arc with its eyes on where it is going, and a squash frame and settle on landing. Hops take 350–700ms, scaled by distance. A long trip takes two or three hops, using perches on the way as stepping stones. Its shadow stays on the surface it left, then appears on the one it is heading for. Along the same edge it shuffles instead, with a one-pixel bob.
+- **The frames are real pixels:** squash drops two rows and doubles two columns, crouch drops one and doubles one, stretch doubles two rows and drops two columns. It leans by shifting its upper rows one or two pixels and redrawing the outline. Nothing is ever scaled.
+- **Attention, by priority:**
+  1. being carried or hovered;
+  2. something it was asked to `attend` to;
+  3. someone typing in the composer (it listens, and its eyes follow the text as it grows);
+  4. a hovered control nearby;
+  5. its work, below it;
+  6. the pointer;
+  7. otherwise, idle life.
+
+  Its eyes look in eight directions and it leans a pixel toward what it looks at.
+- **Idle life:** it looks around, stretches with its eyes shut, and shuffles along its perch. Very rarely, it hops to a nearby perch and back. It blinks at uneven intervals.
+- **Dozing:** after 25 seconds with no input and nothing asked of it, it dozes: eyes shut, a wisp of smoke, and a slow breath. Moving the pointer wakes it with a little shake.
+- **Direct interaction:**
+  - **Hover:** it lifts a pixel and opens its eyes wide.
+  - **Click:** it hops in place with happy eyes and a few sparks, at most once a second. Rapid clicks make it roll its eyes and shake it off quietly.
+  - **Drag:** press and move 4px to pick it up. Touch works the same way.
+    - While carried it dangles in the stretch frame, eyes wide and looking down.
+    - It leans with the pointer's speed, and settles when held still.
+    - A small shadow marks where it will land.
+  - **Drop:** it falls with gravity (a flick tosses it) onto the first perch below. If there is none, it goes to the nearest perch, else home. It lands with a squash and a shake, and after a moment returns to its work if it had some.
+
+### Wiring it to Studio's states (one line each)
+| State | Call |
+|---|---|
+| Page loads | `var cinder = Kiln.cinder.live({ home: '.k-composer' })` |
+| Studio asks a question | `cinder.mood('listening')` (typing in the composer makes it listen on its own) |
+| A brief piece is being written | `cinder.work(piece)`; when it lands: `cinder.mood('idle'); cinder.react('nod'); cinder.home()` |
+| Planning or building | `cinder.follow('.k-stagepiece[data-state="firing"]')`; when the run ends: `cinder.follow(null); cinder.react('delight')` |
+| The first full build | `cinder.react('done')` |
+| Something failed | `cinder.attend(errorCard); cinder.react('startle')` |
+| Fix it for me | `cinder.work(errorCard)`; when fixed: `cinder.mood('idle'); cinder.home()` |
+| A preview is asleep | `cinder.mood('asleep')` |
+
+### Rules
+- **One per page.** A page with the live Cinder drops its static marks and portraits (for example the ErrorCard's mark and the stage footer's mark), so it is never twice in one view.
+- **Perches are surfaces people look at:** the composer, brief pieces, record cards, stage pieces, an error card. Never a button, a menu or the top bar.
+- Its mood must tell the truth about what Studio is doing.
+- It is decorative (`aria-hidden`). The words beside it, in the conversation, say the same thing in text.
+- **Layer:** `z-index: var(--layer-cinder, 30)`, above sticky bars and below popovers, dialogs, toasts and tooltips.
+- **Reduced motion:** no hops (it fades out and in at the new perch), no idle fidgets, no shakes, no sparks. Moods still show, and it can still be carried.
+- **Performance:**
+  - Sprite frames come from the shared ticker at about nine a second, and redraw only when the frame changes.
+  - rAF runs only while it moves, is carried, or its perch moves.
+  - Positioning is `translate3d` in whole pixels.
+  - Nothing runs in a hidden tab.
+
+## Rules (drawings)
 - **Where it appears:** Home's empty state, Home beside the composer while drafting, the stage footer while Studio works, the first finished build, a sleeping or failed preview, and empty states in the Technical views.
 - **Where it doesn't:** never beside every message, never as an avatar for Studio, never in buttons or menus, never twice in one view.
 - Cinder never talks. The words beside it are Studio's, in the normal voice.

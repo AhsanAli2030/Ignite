@@ -1,4 +1,4 @@
-<!-- @dsCard group="Foundations" height=640 width=1000 subtitle="Six moods · 16px mark and 24px portrait · follows the pointer, listens while you type, sparks on click" -->
+<!-- @dsCard group="Foundations" height=1040 width=1000 subtitle="Six moods · 16px mark and 24px portrait · the live Cinder: sits on things, goes where the work is, can be carried" -->
 <div class="k-spec k-spec--stack">
   <section data-theme="dark">
     <div class="k-spec__theme">Dark</div>
@@ -16,12 +16,37 @@
     </div>
     <div class="k-cinder-spec__try">
       <div><span class="k-cinder" data-cinder="portrait" data-scale="6" data-mood="idle" data-label="Cinder"></span><span class="k-spec__label">Move the pointer · hover · click</span></div>
-      <div><span class="k-cinder" data-cinder="portrait" data-scale="4" data-mood="idle" data-cinder-listen=".k-composer"></span>
+      <div data-cinder-scope><span class="k-cinder" data-cinder="portrait" data-scale="4" data-mood="idle" data-cinder-listen=".k-composer"></span>
         <div class="k-composer" style="width:100%"><textarea class="k-composer__input" rows="1" placeholder="Type to see it listen" aria-label="Message"></textarea></div></div>
+    </div>
+    <span class="k-spec__label">Live · drag it onto a card, click it, type below, or leave it alone</span>
+    <div class="k-cinder-spec__live" data-live-demo data-cinder-scope>
+      <ul class="k-recordcards">
+        <li><article class="k-recordcard" data-cinder-perch><button type="button" class="k-recordcard__head"><span class="k-recordcard__name">Patients</span><span class="k-recordcard__key">patients</span></button><p class="k-recordcard__sub"><span><span class="k-num">7</span> details</span></p></article></li>
+        <li><article class="k-recordcard" data-cinder-perch><button type="button" class="k-recordcard__head"><span class="k-recordcard__name">Appointments</span><span class="k-recordcard__key">appointments</span></button><p class="k-recordcard__sub"><span><span class="k-num">10</span> details</span></p></article></li>
+        <li><article class="k-recordcard" data-cinder-perch><button type="button" class="k-recordcard__head"><span class="k-recordcard__name">Invoices</span><span class="k-recordcard__key">invoices</span></button><p class="k-recordcard__sub"><span><span class="k-num">6</span> details</span></p></article></li>
+      </ul>
+      <div class="k-composer"><textarea class="k-composer__input" rows="1" placeholder="Type to see it listen" aria-label="Message"></textarea></div>
+      <div class="k-spec__row">
+        <button class="k-btn k-btn--secondary k-btn--sm" data-live="work"><span class="k-btn__label">Work on a card</span></button>
+        <button class="k-btn k-btn--secondary k-btn--sm" data-live="home"><span class="k-btn__label">Home</span></button>
+        <button class="k-btn k-btn--ghost k-btn--sm" data-live="nod"><span class="k-btn__label">Nod</span></button>
+        <button class="k-btn k-btn--ghost k-btn--sm" data-live="delight"><span class="k-btn__label">Delight</span></button>
+        <button class="k-btn k-btn--ghost k-btn--sm" data-live="startle"><span class="k-btn__label">Startle</span></button>
+        <button class="k-btn k-btn--ghost k-btn--sm" data-live="done"><span class="k-btn__label">Done</span></button>
+      </div>
     </div>
   </section>
 </div>
 <script>
 Kiln.spec();
 setInterval(function () { document.querySelectorAll('[data-replay]').forEach(function (c) { c.setAttribute('data-mood', 'idle'); requestAnimationFrame(function () { c.setAttribute('data-mood', 'done'); }); }); }, 4000);
+var cinder = Kiln.cinder.live({ home: '[data-live-demo] .k-composer' }), turn = 0;
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-live]'); if (!b) return;
+  var k = b.getAttribute('data-live'), cards = b.closest('[data-live-demo]').querySelectorAll('[data-cinder-perch]');
+  if (k === 'work') cinder.work(cards[turn++ % cards.length]);
+  else if (k === 'home') { cinder.mood('idle'); cinder.home(); }
+  else { if (k !== 'startle') cinder.mood('idle'); cinder.react(k); }
+});
 </script>
