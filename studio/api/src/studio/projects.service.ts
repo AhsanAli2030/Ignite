@@ -115,6 +115,25 @@ export class ProjectsService implements OnModuleInit {
     return this.prisma.brief.findFirst({ where: { projectId }, orderBy: { version: 'desc' } });
   }
 
+  /**
+   * An interview turn's last brief updates, still being saved: the question is already shown, the interviewer is
+   * finishing. An answer, an edit or an approval waits for them (`briefSettled`), so none is lost or overwritten.
+   */
+  private readonly briefTails = new Map<string, Promise<void>>();
+
+  /** `tail` never rejects: it is the rest of a turn whose question was already delivered. */
+  holdBrief(projectId: string, tail: Promise<void>) {
+    const held: Promise<void> = tail.then(() => undefined).finally(() => {
+      if (this.briefTails.get(projectId) === held) this.briefTails.delete(projectId);
+    });
+    this.briefTails.set(projectId, held);
+  }
+
+  /** Resolves once the project's late interview updates are saved (at once when there are none). */
+  async briefSettled(projectId: string) {
+    await this.briefTails.get(projectId)?.catch(() => undefined);
+  }
+
   /** The demo accounts of a generated app (its manifest's frontend.auth.demoAccounts). */
   logins(slug: string): { label: string; email: string; password: string }[] {
     try {
@@ -414,7 +433,9 @@ export class ProjectsService implements OnModuleInit {
    * Edit the working Brief: the latest version while unapproved, or a new version after approval.
    * `patches` are applied in order (each validated); `data` replaces the whole Brief.
    */
-  async writeBrief(project: ProjectRow, change: { patches: BriefPatch[] } | { data: unknown }) {
+  async writeBrief(project: ProjectRow, change: { patches: BriefPatch[] } | { data: unknown }, fromTurn = false) {
+    // the interview's own late save is the one thing that must not wait for itself
+    if (!fromTurn) await this.briefSettled(project.id);
     const cur = await this.latestBrief(project.id);
     if (!cur) throw new NotFoundException('This project has no brief');
     let next: Brief;

@@ -52,6 +52,8 @@ export class InterviewService {
     const problem = claudeProblem();
     if (problem) throw new InterviewError(problem);
 
+    // the previous turn's question was shown before its last brief updates were saved: wait for them
+    await this.projects.briefSettled(project.id);
     const rows = await this.prisma.message.findMany({ where: { projectId: project.id }, orderBy: { createdAt: 'asc' } });
     const answer = [...rows].reverse().find((m) => m.role === 'PERSON')?.text ?? project.oneLiner ?? '';
     const cur = await this.projects.latestBrief(project.id);
@@ -66,6 +68,8 @@ export class InterviewService {
     let asked: Asked | null = null;
     let failure: string | null = null;
     const stderr: string[] = [];
+    let questionIn: () => void = () => undefined;
+    const questionSeen = new Promise<void>((resolve) => { questionIn = resolve; });
 
     const run = spawnGroup('bun', [INTERVIEWER_ENTRY, '--input', input], {
       cwd: REPO,
@@ -81,6 +85,7 @@ export class InterviewService {
         } else if (e.type === 'ask' && typeof e.question === 'string' && !asked) {
           const dimension = DIMENSION_KEYS.has(String(e.dimension)) ? (e.dimension as DimensionKey) : 'purpose';
           asked = { question: e.question, dimension, suggestions: Array.isArray(e.suggestions) ? (e.suggestions as string[]).slice(0, 4) : [] };
+          questionIn();
         } else if (e.type === 'error' && typeof e.message === 'string') {
           failure = e.message;
         } else if (e.type === 'usage') {
@@ -100,25 +105,60 @@ export class InterviewService {
     const stop = () => void killGroup(run.child.pid, 1000);
     signal?.addEventListener('abort', stop, { once: true });
     const timer = setTimeout(() => { failure ??= 'The interviewer took too long. Send your answer again.'; stop(); }, TURN_LIMIT_MS);
-    try {
-      await run.done;
-    } finally {
+    const cleanup = () => {
       clearTimeout(timer);
       signal?.removeEventListener('abort', stop);
       rmSync(dir, { recursive: true, force: true });
+    };
+    // The patches were validated by the interviewer against the same schema; persist what has come, in one go.
+    const persist = async () => {
+      const batch = patches.splice(0);
+      if (!batch.length) return null;
+      try {
+        return await this.projects.writeBrief(project, { patches: batch }, true);
+      } catch (e) {
+        this.log.warn(`could not save the interview's patches for ${project.slug}: ${(e as Error).message}`);
+        return null;
+      }
+    };
+
+    try {
+      await Promise.race([run.done, questionSeen]);
+    } catch (e) {
+      cleanup();
+      throw e;
+    }
+
+    const early = asked as Asked | null;
+    if (early && !signal?.aborted) {
+      // The question is in: show it now. The interviewer may still be finishing (a brief update it wrote after its
+      // question, in a few answers in a hundred): that is saved behind the question, and the next answer, edit or
+      // approval waits for it. Closing the answer's stream no longer stops it.
+      signal?.removeEventListener('abort', stop);
+      await persist();
+      const msg = await this.deliver(project, early.question, early.dimension, early.suggestions, emit);
+      this.projects.holdBrief(project.id, (async () => {
+        try {
+          await run.done;
+          await persist();
+        } catch (e) {
+          this.log.warn(`the interview's last updates for ${project.slug} were not saved: ${(e as Error).message}`);
+        } finally {
+          cleanup();
+        }
+      })());
+      return msg;
+    }
+
+    try {
+      await run.done;
+    } finally {
+      cleanup();
     }
     if (signal?.aborted) throw new InterviewError('The answer was cancelled.');
 
-    // The patches were validated by the interviewer against the same schema; persist them in one go.
-    let latest = brief;
-    if (patches.length) {
-      try {
-        const saved = await this.projects.writeBrief(project, { patches });
-        latest = this.projects.briefData(saved);
-      } catch (e) {
-        this.log.warn(`could not save the interview's patches for ${project.slug}: ${(e as Error).message}`);
-      }
-    }
+    const saved = await persist();
+    const latest = saved ? this.projects.briefData(saved) : brief;
 
     const got = asked as Asked | null;
     if (!got) {
@@ -127,11 +167,15 @@ export class InterviewService {
     }
     const dimension = got?.dimension ?? stageOf(latest).focus ?? coverage(latest).weakest ?? 'purpose';
     const text = got?.question ?? FALLBACK[dimension];
+    return this.deliver(project, text, dimension, got?.suggestions ?? [], emit);
+  }
+
+  /** The question, word by word, saved as the interviewer's message, and its end. */
+  private async deliver(project: ProjectRow, text: string, dimension: DimensionKey, suggestions: string[], emit: (e: InterviewEvent) => void) {
     for (const chunk of text.match(/\S+\s*/g) ?? [text]) {
       emit({ type: 'question.delta', text: chunk });
       await new Promise((r) => setTimeout(r, 18));
     }
-    const suggestions = got?.suggestions ?? [];
     const msg = await this.projects.addMessage(project.id, { role: 'STUDIO', text, dimension, suggestions });
     emit({ type: 'question.done', id: msg.id, dimension, suggestions });
     return msg;

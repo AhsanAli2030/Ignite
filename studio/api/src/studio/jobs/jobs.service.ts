@@ -228,6 +228,7 @@ export class JobsService {
   async approve(user: AuthUser, slug: string) {
     const p = await this.projects.find(user, slug);
     if (p.kind === 'SITE') return this.approveSite(p);
+    await this.projects.briefSettled(p.id); // the interview's last updates, when the question was shown before they were saved
     const cur = await this.projects.latestBrief(p.id);
     if (!cur) throw new NotFoundException('This project has no brief');
     const data = this.projects.briefData(cur);

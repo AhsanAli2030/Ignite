@@ -88,6 +88,12 @@ export type Agent = {
    * 1.25× input, an hour's 2×. The conversation is cached for 5 minutes either way: nothing after the run reads it.
    */
   cache?: '5m' | '1h';
+  /**
+   * Ends the run right after a tool call this returns true for (`text`: what the tool answered, which is not an error):
+   * the agent has nothing left to do, so no model call is paid just to hear that its last call worked. The run still
+   * ends with its usual result, so the usage is recorded as for any other.
+   */
+  endAfter?: (tool: string, text: string) => boolean;
   /** Stream a summary of the reasoning (the Look tab shows the look agent deciding). */
   summarize?: boolean;
   /**
@@ -115,11 +121,13 @@ export type Agent = {
  * The agent's tools, each refusal logged (`refused <agent>/<tool>: …`): the benchmark counts an agent's refused
  * attempts from these lines.
  */
-function logged(a: Agent): AnyTool[] {
+function logged(a: Agent, gate: { ending: boolean }): AnyTool[] {
   return a.tools.map((t) => ({
     ...t,
     handler: async (args: unknown, extra: unknown) => {
       const r = await t.handler(args as never, extra);
+      const said = (r.content?.[0] as { text?: string } | undefined)?.text ?? '';
+      if (!r.isError && a.endAfter?.((t as { name: string }).name, said)) gate.ending = true;
       if (r.isError) log(`refused ${a.name}/${t.name}: ${(r.content?.[0] as { text?: string } | undefined)?.text?.replace(/\s+/g, ' ').slice(0, 200) ?? ''}`);
       return r;
     },
@@ -130,14 +138,17 @@ type Usage = Record<string, number | undefined> & { cache_creation?: { ephemeral
 
 /** One query of an agent; resumes its session when it has one. Throws a readable error when stopped. */
 export async function run(a: Agent, text: string, runId: string) {
+  const gate = { ending: false };
   const options: Options = {
     model: a.model,
     cwd: process.cwd(),
     settingSources: [],
     systemPrompt: a.system,
     tools: [],
-    mcpServers: { studio: createSdkMcpServer({ name: 'studio', version: '1.0.0', tools: logged(a) }) },
+    mcpServers: { studio: createSdkMcpServer({ name: 'studio', version: '1.0.0', tools: logged(a, gate) }) },
     allowedTools: a.tools.map((t) => `mcp__studio__${(t as { name: string }).name}`),
+    // `continue: false` ends the loop after the tool's answer, with the result message (and its usage) as usual
+    ...(a.endAfter ? { hooks: { PostToolUse: [{ hooks: [async () => (gate.ending ? { continue: false, stopReason: 'finished' } : {})] }] } } : {}),
     strictMcpConfig: true,
     permissionMode: 'default',
     thinking: a.summarize ? { type: 'adaptive', display: 'summarized' } : { type: 'adaptive' },

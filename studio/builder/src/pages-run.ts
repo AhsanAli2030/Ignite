@@ -32,6 +32,7 @@ import { DesignNotes, recordStructure, type LookFile } from './design-notes.ts';
 import { stopIn, writeStop } from './stop.ts';
 import { basisOnDisk, loadProgress, saveProgress, type SavedPiece } from './progress.ts';
 import { fallbackChrome, fallbackPages } from './fallback.ts';
+import { elementDocs, smallFix, type SmallFix } from './fix-prompt.ts';
 import { repairDemoData } from './seed-fix.ts';
 import { fingerprint, type StopKind } from 'studio-shared';
 import { accountProps, completeSeed, optionOf, seedHistory, type SeedIds } from './design-seed.ts';
@@ -674,6 +675,14 @@ const fixQueue: string[] = [];
 const fixRuns = new Set<Promise<void>>();
 let fixers = 0;
 let fixSystem = { sonnet: '', opus: '' };
+/** The smaller prompt of a fixer's first attempt (fix-prompt.ts), null when the prompt isn't shaped for it. */
+let fixSmall: { system: string; small: SmallFix } | null = null;
+const setFixPrompts = (rest: string) => {
+  const full = `${prompt('build-fix.md')}\n\n---\n\n${rest}`;
+  fixSystem = { sonnet: full, opus: full };
+  const small = smallFix(rest);
+  fixSmall = small && process.env.STUDIO_FIX_SMALL !== 'off' ? { system: `${prompt('build-fix.md')}\n\n---\n\n${small.text}`, small } : null;
+};
 
 function queueFix(p: Piece) {
   if (!fixQueue.includes(p.key)) fixQueue.push(p.key);
@@ -758,6 +767,7 @@ function fixerLane() {
 /** One short session on one piece: Sonnet twice, then Opus once (a change: Sonnet every time), all at medium effort. */
 async function fixPiece(p: Piece) {
   const model = changing || p.attempts <= 2 ? FIXER : WRITER;
+  const first = p.attempts <= 1 ? fixSmall : null;
   const by = `fixer:${p.attempts}`;
   announce({ ...p, by: model === FIXER ? 'Sonnet' : 'Opus' });
   // one tool for every kind of piece, so every fixer session reads the same cached prompt
@@ -783,9 +793,13 @@ async function fixPiece(p: Piece) {
   }));
   const agent: Agent = {
     name: 'fixer', model, effort: 'medium', maxTurns: 8,
-    system: model === FIXER ? fixSystem.sonnet : fixSystem.opus,
+    // a first attempt reads the smaller prompt (and the reference of its piece's elements in its task); a second attempt,
+    // and the rewrite after it, read everything
+    system: first ? first.system : model === FIXER ? fixSystem.sonnet : fixSystem.opus,
     tools: [put, doneTool(() => {})],
     ...(fixWarmed ? {} : { onStart: fixWarm }),
+    // the checker accepts the piece: nothing is left, so neither `done` nor a closing turn is paid for
+    endAfter: (tool, said) => tool === 'put_fixed' && said.startsWith('ok — the checker accepts it'),
   };
   const what = p.kind === 'page' ? `the page "${p.name}"` : p.kind === 'view' ? `the view fragment "${p.name}"` : p.kind === 'chrome' ? `the header and footer of the "${p.name}" area` : 'the 404 page (a list of view nodes)';
   await run(agent, [
@@ -793,6 +807,7 @@ async function fixPiece(p: Piece) {
     p.errors.map((x) => `- ${x}`).join('\n'),
     `${what[0].toUpperCase()}${what.slice(1)} as it is now:`,
     `\`\`\`json\n${JSON.stringify(p.json)}\n\`\`\``,
+    ...(first ? [`The reference of the kit elements this piece uses:\n\n${elementDocs(first.small, p.json, p.errors, rootOf(p.kind))}`] : []),
     'Put it back fixed with put_fixed, then call done.',
   ].join('\n\n'), `fix-${p.key}-${p.attempts}`);
 }
@@ -1157,11 +1172,22 @@ function restoreProgress(a: Args): number {
 
 /* ---------- writers ---------- */
 
+/** What a page costs a writer to put, by its kind: characters of its JSON, the mean over earlier builds. */
+const PAGE_WEIGHT: Record<string, number> = { home: 5200, dashboard: 4000, content: 3300, record: 2800, list: 1300, auth: 1250, settings: 1050, form: 1000, inbox: 350 };
+const weightOf = (p: ScreenPage) => PAGE_WEIGHT[p.kind] ?? 1500;
+/** An area's header and footer (the writer of an area's first group puts them too). */
+const CHROME_WEIGHT = 1800;
+
 /**
  * The plan's pages in groups that all start at once — at most WRITERS of them, about three pages each, shared out
- * to the areas by their number of pages — so the slowest writer is short. In each area the pages people judge an
- * app by (CAREFUL) come first, so a group is mostly careful (medium effort) or routine (low effort); the first group
- * of an area also writes its header and footer, at medium.
+ * to the areas by their number of pages. In each area the pages people judge an app by (CAREFUL) come first, so a
+ * group is mostly careful (medium effort) or routine (low effort); the first group of an area also writes its header
+ * and footer, at medium.
+ *
+ * How many groups an area has, and which of its pages are written at medium effort, are fixed by that split. Which
+ * pages share a group is then chosen by weight (a home page is five times an inbox), so the groups take about the
+ * same time and the slowest writer is short: the pages of one effort are shared out among the groups of that effort,
+ * heaviest first, each to the lightest group. The home page stays with the header.
  */
 function groupsOf(pl: ScreensPlan): Writer[] {
   const out: Writer[] = [];
@@ -1172,11 +1198,32 @@ function groupsOf(pl: ScreensPlan): Writer[] {
     const sorted = [...pages.filter((p) => CAREFUL.has(p.kind)), ...pages.filter((p) => !CAREFUL.has(p.kind))];
     const n = Math.min(pages.length, Math.max(1, Math.round((target * pages.length) / pl.pages.length)));
     const size = Math.ceil(pages.length / n);
-    for (let i = 0; i * size < sorted.length; i++) {
-      const part = sorted.slice(i * size, (i + 1) * size);
-      const careful = i === 0 || part.some((p) => CAREFUL.has(p.kind));
-      out.push({ id: `w${out.length + 1}`, label: `${areaName(s)}${n > 1 ? ` ${i + 1}/${n}` : ''}`, surface: s, pages: part, chrome: i === 0, done: false, effort: careful ? 'medium' : 'low' });
-    }
+    const chunks: ScreenPage[][] = [];
+    for (let i = 0; i * size < sorted.length; i++) chunks.push(sorted.slice(i * size, (i + 1) * size));
+    const medium = chunks.map((c, i) => i === 0 || c.some((p) => CAREFUL.has(p.kind)));
+    const mediumPages = new Set(chunks.filter((_, i) => medium[i]).flat());
+    const mediumBins = medium.filter(Boolean).length;
+    const lowBins = chunks.length - mediumBins;
+    const share = (items: ScreenPage[], bins: number, first: ScreenPage[], preload: number): ScreenPage[][] => {
+      const loads = Array.from({ length: bins }, (_, i) => (i === 0 ? preload : 0));
+      const groups: ScreenPage[][] = Array.from({ length: bins }, () => []);
+      for (const p of first) { groups[0].push(p); loads[0] += weightOf(p); }
+      for (const p of [...items].filter((x) => !first.includes(x)).sort((a, b) => weightOf(b) - weightOf(a) || sorted.indexOf(a) - sorted.indexOf(b))) {
+        const at = loads.indexOf(Math.min(...loads));
+        groups[at].push(p);
+        loads[at] += weightOf(p);
+      }
+      return groups.map((g) => g.sort((a, b) => sorted.indexOf(a) - sorted.indexOf(b)));
+    };
+    const homes = [...mediumPages].filter((p) => p.kind === 'home');
+    const first = homes.length ? homes : sorted.slice(0, 1);
+    const groups = [
+      ...share([...mediumPages], mediumBins, first, CHROME_WEIGHT),
+      ...(lowBins ? share(sorted.filter((p) => !mediumPages.has(p)), lowBins, [], 0) : []),
+    ];
+    groups.forEach((part, i) => {
+      out.push({ id: `w${out.length + 1}`, label: `${areaName(s)}${groups.length > 1 ? ` ${i + 1}/${groups.length}` : ''}`, surface: s, pages: part, chrome: i === 0, done: false, effort: i < mediumBins ? 'medium' : 'low' });
+    });
   }
   return out;
 }
@@ -1234,9 +1281,11 @@ async function write(w: Writer, system: string, onStart?: () => void) {
   lane(w.id, { label: w.label, model: 'Opus 5.5', state: 'working', text: `Starting on ${w.pages.length} page${w.pages.length === 1 ? '' : 's'}` });
   const agent: Agent = {
     name: `writer ${w.id.slice(1)}`, model: WRITER, effort: w.effort, maxTurns: w.pages.length * 2 + 8,
-    // an hour: the Preview's page changes start from this same prompt (saved by main)
-    cache: '1h',
+    // the default five minutes: only this build's writers read this cache (a Preview change runs on another model, with
+    // a cache of its own), and each read keeps it alive; an hour's write costs 2× input, five minutes' 1.25×
     system, tools: writerTools(w), onDraft: draftOf(w), onStart,
+    // `done` accepted: everything is put, and no model call is paid to hear it
+    endAfter: (tool) => tool === 'done',
   };
   try {
     await run(agent, writerTask(w), w.id);
@@ -1959,7 +2008,7 @@ async function change(a: Args) {
     writeFileSync(saved, system);
   }
   const rest = system.slice(system.indexOf('\n\n---\n\n') + 7);
-  fixSystem = { sonnet: `${prompt('build-fix.md')}\n\n---\n\n${rest}`, opus: `${prompt('build-fix.md')}\n\n---\n\n${rest}` };
+  setFixPrompts(rest);
 
   const at = a.page?.replace(/[\u0000-\u001f]/g, '').slice(0, 300) || undefined;
   lookingAt = at ? pageAtPath(at) : null;
@@ -2097,7 +2146,7 @@ async function main() {
   const context = appContext(spec, look);
   const pack = pagesPack(ROOT);
   const writerSystem = `${prompt('build-pages.md')}\n\n---\n\n${pack}\n\n---\n\n${context}`;
-  fixSystem = { sonnet: `${prompt('build-fix.md')}\n\n---\n\n${pack}\n\n---\n\n${context}`, opus: `${prompt('build-fix.md')}\n\n---\n\n${pack}\n\n---\n\n${context}` };
+  setFixPrompts(`${pack}\n\n---\n\n${context}`);
   log(`writer prompt: ${writerSystem.length.toLocaleString()} characters`);
   // the Preview's page changes start from this prompt, byte for byte, so their first request reads this cache
   const saved = path.join(ROOT, 'studio-data', 'prompts', `${a.slug}.writer.md`);

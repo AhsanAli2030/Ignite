@@ -380,7 +380,7 @@ export default function ProjectsPage() {
               </li>
             ))}
           </ol>
-          <p className="mt-6 flex items-center gap-1.5 text-meta text-faint"><CornerDownLeft className="size-3" /> {fromUrl ? 'A few minutes to explore, then about 10 minutes to plan and build.' : kind === 'SITE' ? 'About 4, 8 or 15 questions depending on the depth you pick, then about 10 minutes to plan and build.' : 'About 5, 10 or 20 questions depending on the depth you pick, then about 20 minutes to build.'}</p>
+          <p className="mt-6 flex items-center gap-1.5 text-meta text-faint"><CornerDownLeft className="size-3" /> {fromUrl ? 'A few minutes to explore, then about 10 minutes to plan and build.' : kind === 'SITE' ? 'About 4, 8 or 15 questions depending on the depth you pick, then about 10 minutes to plan and build.' : 'About 5, 10 or 20 questions depending on the depth you pick, then about 5 to 10 minutes to build.'}</p>
         </aside>
       </div>
       <ProjectIndex />

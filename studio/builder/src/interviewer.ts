@@ -173,7 +173,9 @@ async function main() {
     effort: 'medium', // sharper, industry-aware questions; a few seconds slower per turn
     maxTurns: 8,
     abortController: abort,
-    env: claudeEnv(),
+    // the prompt and the conversation are cached for 5 minutes (a write costs 1.25× input, an hour's 2×): the next
+    // answer comes within minutes and each read keeps the cache alive (the default on a Claude plan is an hour)
+    env: { ...claudeEnv(), CLAUDE_CODE_PROMPT_CACHE_TTL: '5m', CLAUDE_CODE_MESSAGES_PROMPT_CACHE_TTL: '5m' },
   };
 
   try {

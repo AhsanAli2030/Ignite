@@ -9,7 +9,9 @@
  * - a form field its action doesn't take — renamed to the input the generator suggests, else removed (not when
  *   the action takes no inputs at all: then the form is aimed wrong, and a fixer re-aims it);
  * - `period` on a list (stats take it; lists take a `range`) — dropped;
- * - an image src that is an Unsplash photo written another way — written as unsplash:<id> or https://.
+ * - an image src that is an Unsplash photo written another way — written as unsplash:<id> or https://;
+ * - a `link` written as `{ "page": "<id>" }` where the page id goes — the id;
+ * - an element's PascalCase `name` — its first letter lowered, when nothing else in the piece uses that name.
  *
  * And one the checker can't see: `unsplash:photo-<id>` loads `photo-photo-<id>` (runtime/web/image.ts adds the
  * prefix), so it is written as `unsplash:<id>`. Each repair is named, so the writer hears about it once.
@@ -103,6 +105,35 @@ function fix(piece: unknown, path: Step[], message: string, fixed: string[], rem
     if (!Array.isArray(list) || typeof at !== 'number') return false;
     if (!removals.some((r) => r.list === list && r.at === at)) removals.push({ list, at });
     fixed.push(`the form field "${notInput[1]}" isn't an input of its form's action — removed (${/\(inputs: ([^)]*)\)/.exec(message)?.[1] ?? 'see the action'})`);
+    return true;
+  }
+  // a link written as { "page": "<id>" } where the page id itself goes (a fixer made this change every time)
+  if (message === 'Invalid input: expected string, received object' && last === 'link' && parent && !Array.isArray(parent)) {
+    const v = (parent as Record<string, unknown>).link;
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
+    const keys = Object.keys(v);
+    const id = (v as Record<string, unknown>).page;
+    if (keys.length !== 1 || keys[0] !== 'page' || typeof id !== 'string') return false;
+    (parent as Record<string, unknown>).link = id;
+    fixed.push(`"link" takes a page id — { "page": "${id}" } written as "${id}"`);
+    return true;
+  }
+  // an element's name written in PascalCase (`BookRide`) where camelCase goes: its first letter lowered, when no
+  // other place in the piece uses either spelling (a name something else points at is a fixer's to change)
+  if (message.startsWith('must be camelCase') && last === 'name' && parent && !Array.isArray(parent)) {
+    const node = parent as Record<string, unknown>;
+    const old = node.name;
+    if (typeof node.el !== 'string' || typeof old !== 'string' || !/^[A-Z][A-Za-z0-9]*$/.test(old)) return false;
+    const next = `${old[0].toLowerCase()}${old.slice(1)}`;
+    let uses = 0;
+    const walk = (n: unknown) => {
+      if (n === old || n === next) uses++;
+      else if (n && typeof n === 'object') for (const v of Object.values(n)) walk(v);
+    };
+    walk(piece);
+    if (uses !== 1) return false;
+    node.name = next;
+    fixed.push(`the name "${old}" of a ${node.el} is camelCase — written as "${next}"`);
     return true;
   }
   if (message.startsWith('`period` is for stats') && last === 'period' && parent && !Array.isArray(parent)) {
