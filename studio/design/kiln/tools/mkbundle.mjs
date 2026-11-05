@@ -45,7 +45,17 @@ const js = `/* Kiln v3 runtime: the Phosphor Light icon sprite, tooltips, Cinder
     }
     if (instant) t.setAttribute('data-instant', ''); else t.removeAttribute('data-instant');
     place(el); el.setAttribute('aria-describedby', 'k-tip'); openFor = el;
-    requestAnimationFrame(function () { t.setAttribute('data-open', ''); });
+    requestAnimationFrame(function () { if (openFor === el) t.setAttribute('data-open', ''); });   // hidden in the same frame: it never opens
+    watch();
+  }
+  function watch() {   // while a tooltip is open: its trigger gone, hidden, or no longer under the pointer or focused takes it away
+    if (watch.on) return; watch.on = true;
+    (function loop() {
+      var el = openFor;
+      if (!el) { watch.on = false; return; }
+      if (!el.isConnected || !el.getClientRects().length || !(el.matches(':hover') || el.matches(':focus-visible') || el.contains(document.activeElement) && el.matches(':focus-within'))) { hide(); watch.on = false; return; }
+      requestAnimationFrame(loop);
+    })();
   }
   function hide() {
     clearTimeout(showTimer);
@@ -80,7 +90,6 @@ const js = `/* Kiln v3 runtime: the Phosphor Light icon sprite, tooltips, Cinder
     document.addEventListener('focusout', hide);
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') hide(); });
     window.addEventListener('scroll', hide, true);
-    new MutationObserver(function () { if (openFor && !openFor.isConnected) hide(); }).observe(document.documentElement, { childList: true, subtree: true });   // a trigger removed while hovered takes its tooltip with it
   }
 
   /* Specimens: write the dark pane once; spec() adds the same pane in light. */
@@ -103,7 +112,20 @@ const js = `/* Kiln v3 runtime: the Phosphor Light icon sprite, tooltips, Cinder
 
 ${cinder}
 ${write}
-  function boot() { sprite(); bindTips(); cinderAll(); }
+  /* Segmented: Tab reaches the group, arrow keys (and Home, End) move between its items. A group that switches a value
+     presses the item it moves to; a group of links (items with data-go, or data-seg-nav on the group) only moves focus. */
+  function bindSeg() {
+    document.addEventListener('keydown', function (e) {
+      var it = e.target.closest && e.target.closest('.k-seg__item'); if (!it || e.altKey || e.metaKey || e.ctrlKey) return;
+      var d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1, Home: -99, End: 99 }[e.key]; if (!d) return;
+      var seg = it.closest('.k-seg'), items = [].slice.call(seg.querySelectorAll('.k-seg__item')).filter(function (x) { return !x.disabled && x.getAttribute('aria-disabled') !== 'true' && x.getClientRects().length; });
+      var i = items.indexOf(it), n = d === -99 ? 0 : d === 99 ? items.length - 1 : (i + d + items.length) % items.length, to = items[n];
+      if (!to || to === it) return;
+      e.preventDefault(); to.focus();
+      if (!seg.hasAttribute('data-seg-nav') && !to.hasAttribute('data-go')) to.click();
+    });
+  }
+  function boot() { sprite(); bindTips(); bindSeg(); cinderAll(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
   window.Kiln = { version: 3, icons: Object.keys(ICONS), icon: icon, sprite: sprite, spec: spec, swap: swap, tooltips: bindTips, cinder: { mount: cMount, all: cinderAll, settle: cSettle, live: cLive }, write: kWrite };
 })();

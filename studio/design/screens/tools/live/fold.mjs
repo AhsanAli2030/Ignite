@@ -1,0 +1,13 @@
+import { chromium } from '../shot/node_modules/playwright/index.mjs';
+import path from 'node:path';
+const [view = 'technical'] = process.argv.slice(2);
+const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
+await ctx.addInitScript((v) => { localStorage.clear(); localStorage.setItem('studio-screens-view', v); }, view);
+const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+await p.goto('file://' + path.resolve('screens/live.html'), { waitUntil: 'networkidle' }); await p.waitForTimeout(800);
+await p.click('.s-live-fold > .k-msg__think .k-msg__done'); await p.waitForTimeout(400);
+await p.evaluate(() => document.querySelector('.s-thread').scrollTo({ top: 0, behavior: 'instant' })); await p.waitForTimeout(200);
+await p.screenshot({ path: `shot/live-zoom/fold-open-${view}.png` });
+await p.click('.s-live-past .s-live-turn:first-child .k-msg__done'); await p.waitForTimeout(400);
+await p.screenshot({ path: `shot/live-zoom/fold-open-sum-${view}.png` });
+console.log('errors', JSON.stringify(errs)); await b.close();

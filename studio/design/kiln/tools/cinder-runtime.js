@@ -245,7 +245,7 @@
     }
     function scrollers(el) {     // ancestors that clip, cached per element
       var list = clips && clips.get(el);
-      if (list) return list;
+      if (list && list.every(function (p) { return p.isConnected && p.contains(el); })) return list;   // an ancestor replaced since: measure again
       list = [];
       for (var p = el.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) {
         var cs = getComputedStyle(p);
@@ -268,6 +268,8 @@
       return !!u && (el.contains(u) || u.contains(el));
     }
     function homeEl() { var list = document.querySelectorAll(homeSel); for (var i = 0; i < list.length; i++) if (edgeSeen(list[i])) return list[i]; return list[0] || null; }
+    function homeSeen() { var h = homeEl(); return h && edgeSeen(h) ? h : null; }
+    var wantHome = false, mounted = false, sitFirst = null;
     function perches() { return [].slice.call(document.querySelectorAll('[data-cinder-perch]')).filter(function (el) { return edgeSeen(el); }); }
     /* Text and controls in the band Cinder would take above an edge: sampled with elementsFromPoint, then measured exactly. */
     function obstacles(r) {
@@ -660,6 +662,7 @@
     function tick() {
       var now = Date.now();
       if (!st.seat) { var h0 = homeEl(); if (h0 && edgeSeen(h0)) { setSeat(seatFor(h0)); setShown(true); } else return; }
+      if (wantHome && !busy) { var hw = homeSeen(); if (hw) { wantHome = false; travel(seatFor(hw)); } }   // home was out of sight when asked for: it goes once home shows
       if (follow) {
         var f = follow();
         if (f && f !== work) { followLost = 0; api.work(f, { mood: followMood }); }
@@ -729,7 +732,13 @@
       if (!target) return Promise.resolve(false);
       return travel(seatFor(target)).then(function (ok) { if (ok && work === el) api.mood(m); return ok; });
     };
-    api.home = function () { lastCall = Date.now(); work = null; follow = null; var h = homeEl(); return h ? travel(seatFor(h)) : Promise.resolve(false); };
+    api.home = function () { lastCall = Date.now(); work = null; follow = null; var h = homeSeen(); if (!h) { wantHome = true; return Promise.resolve(false); } wantHome = false; return travel(seatFor(h)); };   // a hidden home: it stays put until home shows
+    api.sit = function (el) {   // first paint: it is already sitting on el, no hop (for example asleep on a card). After mount it simply moves there
+      if (!el) return api;
+      if (!mounted) { sitFirst = el; return api; }
+      if (!edgeSeen(el)) return api;
+      setSeat(seatFor(el)); setShown(true); place(); return api;
+    };
     api.follow = function (target, opt) {
       follow = !target ? null : typeof target === 'function' ? target : typeof target === 'string' ? function () { return document.querySelector(target); } : function () { return target.isConnected ? target : null; };
       followMood = (opt && opt.mood) || 'working'; followLost = 0;
@@ -763,7 +772,8 @@
 
     function mount() {
       document.body.appendChild(layer);
-      var h = homeEl();
+      mounted = true;
+      var h = sitFirst && edgeSeen(sitFirst) ? sitFirst : homeEl();
       wrap.style.transition = 'none';                               // no motion on first paint: it is simply there
       if (h && edgeSeen(h)) { setSeat(seatFor(h)); setShown(true); }
       draw(); place();

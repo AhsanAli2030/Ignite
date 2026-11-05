@@ -15,6 +15,7 @@ Set with `data-state`, plus `data-latest`.
 - **applying:** a breathing ember edge and glow (`shadow-heat`); the badge reads "Applying 0:12" with a running timer (`k-num`, `text-muted`); the page being changed carries an ember `k-live` dot in place of its glyph. The footer is folded away: there is nothing to do with a change until it lands.
 - **applied:** a solid `line` edge and the actions. Just after applying (`data-fresh`) the heat flares once and cools.
 - **undone:** transparent ground, title and chips in `text-muted`, only Compare stays.
+- **stopped:** the person stopped it before it landed. Like undone, with the badge "Stopped" (`stop`); no actions, because nothing changed.
 - **failed:** `danger-soft` ground, the one sentence, and Try again.
 - Chips and buttons: hover, pressed and focus as in Button (`.is-hover`, `.is-active`, `.is-focus`).
 

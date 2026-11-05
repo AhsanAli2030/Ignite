@@ -276,6 +276,7 @@ Two to five words, sentence case, no full stop.
 ```html
 <button class="k-iconbtn" aria-label="Command menu" data-tip="Command menu" data-tip-kbd="⌘K">…</button>
 ```
+- **Truncated text:** add `data-trunc` to anything that may be cut off with an ellipsis. While it is actually cut, hovering or focusing it shows the full text as a tooltip; when it fits, nothing appears.
 ''')
 
 # ---------------------------------------------------------------- TextField
@@ -450,7 +451,7 @@ composer_body = f'''    <div class="k-spec__col">
         {bar(mic, K('1') + '–' + K('4') + '<span>to answer</span>', extra=' disabled')}
       </div>""")}
 {grp('With context', f"""<div class="k-composer">
-        <div class="k-composer__chips"><span class="k-chip" data-tip="The page you're on · /settings/fees">{I('app-window', 'k-i--sm')}<span class="k-chip__text">Cancellations, no-shows and late arrival fees</span><button aria-label="Remove the page" data-tip="Remove">{I('x', 'k-i--sm')}</button></span><span class="k-chip">{I('image', 'k-i--sm')}<span class="k-chip__text">clinic-front.jpg</span><button aria-label="Remove the photo" data-tip="Remove">{I('x', 'k-i--sm')}</button></span></div>
+        <div class="k-composer__chips"><span class="k-chip" data-tip="The page you're on · /settings/fees">{I('browser', 'k-i--sm')}<span class="k-chip__text">Cancellations, no-shows and late arrival fees</span><button aria-label="Remove the page" data-tip="Remove">{I('x', 'k-i--sm')}</button></span><span class="k-chip">{I('image', 'k-i--sm')}<span class="k-chip__text">clinic-front.jpg</span><button aria-label="Remove the photo" data-tip="Remove">{I('x', 'k-i--sm')}</button></span></div>
         <textarea class="k-composer__input" rows="1" aria-label="Message">Put this photo above the fees table</textarea>
         {bar(mic + clip)}
       </div>""")}

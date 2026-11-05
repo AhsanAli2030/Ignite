@@ -15,17 +15,36 @@
 @container k-device (max-width: 519px) { .s-live-frame .k-deviceframe__bar > .k-seg { display: none; } }
 .s-live-pick .k-menu__end { font-family: var(--font-mono); font-size: 11px; }
 
-/* ---------- the conversation: turns have air between them, their insides are tight ---------- */
+/* ---------- the conversation: one exchange per turn (you, Studio, the card); turns 32px apart, their insides 12px.
+   Older turns fold into one line at the top. Air above the composer, where Cinder sits ---------- */
+.s-live .s-thread { padding-bottom: 48px; }
+.s-live .s-thread > :first-child { margin-top: auto; }
+.s-live-fold > .k-msg__sum > .k-msg__clip { margin: 0 -8px; }   /* the folded turns keep their full width and edges */
+.s-live-past { display: flex; flex-direction: column; gap: 20px; padding: 16px 0 12px; }   /* 20 + a turn's 12 = 32, as in the thread */
 .s-live-turn { display: flex; flex-direction: column; gap: 12px; }
 .s-live-turn + .s-live-turn { margin-top: 12px; }
 .s-live-turn > .k-msg:not(:has(.k-msg__text)) > .k-msg__think { margin-bottom: 0; }
 .s-live-turn > .k-msg > .k-msg__think + .k-msg__sum:not([data-open]) + .k-msg__text { margin-top: -4px; }
+/* a page named in what is said: Kiln's Mention, as a button that opens the page */
+.s-live-ref { border: 0; background: none; font: inherit; font-weight: 600; line-height: inherit; cursor: pointer; vertical-align: baseline; }
+/* the steps while Studio works; when the change is live they fold into "Thought for", beside the why */
+.s-live-run { display: grid; grid-template-rows: 1fr; transition: grid-template-rows var(--dur-base) var(--ease-out), opacity var(--dur-base) ease, margin-bottom var(--dur-base) var(--ease-out); }
+.s-live-run > .k-steps { min-height: 0; }
+.s-live-run[data-folding] { grid-template-rows: 0fr; opacity: 0; margin-bottom: -12px; }
+.s-live-run[data-folding] > .k-steps { overflow: hidden; }
+.k-msg__sum-body > .s-live-steps { margin: 2px 0 2px -12px; }
+/* Technical adds routes in mono */
+[data-view="simple"] .s-live-tech { display: none; }
+
+/* ---------- the sleeping preview: Cinder sleeps on its words, so the card keeps a place above them ---------- */
+.s-live-sleep { display: flex; flex-direction: column; align-items: center; margin-top: 28px; }
+.s-live-sleep-why { margin: 0; color: var(--text-muted); font: 400 12px/16px var(--font-sans); }
 
 /* ---------- Compare: before and after over the device, a line you drag ---------- */
 .s-live-cmp { position: absolute; inset: 0; z-index: 5; container-type: inline-size; cursor: ew-resize; touch-action: none; --p: 50%; }
 .s-live-cmp__layer { position: absolute; inset: 0; container-type: inline-size; }
 .s-live-cmp__layer--after { clip-path: inset(0 0 0 var(--p)); }
-.s-live-cmp__line { position: absolute; top: 0; bottom: 0; left: var(--p); width: 2px; margin-left: -1px; background: var(--surface-raised); box-shadow: var(--shadow-overlay); pointer-events: none; }
+.s-live-cmp__line { position: absolute; top: 0; bottom: 0; left: var(--p); width: 2px; margin-left: -1px; background: var(--surface-raised); box-shadow: 0 0 0 1px var(--line-strong), var(--shadow-overlay); pointer-events: none; }
 .s-live-cmp__handle {
   position: absolute; top: 50%; left: var(--p); display: grid; place-items: center; width: 32px; height: 32px; margin: -16px 0 0 -16px; padding: 0; border: 0;
   border-radius: var(--radius-pill); background: var(--surface-raised); box-shadow: var(--shadow-overlay); color: var(--text); cursor: ew-resize;
@@ -151,4 +170,4 @@
   .s-live-app-hero > b { font-size: 22px; line-height: 28px; }
 }
 
-@media (prefers-reduced-motion: reduce) { .s-live-cmp { animation: none; } .s-live-cmp__handle:active { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .s-live-cmp { animation: none; } .s-live-cmp__handle:active { transform: none; } .s-live-run { transition-property: opacity; } }

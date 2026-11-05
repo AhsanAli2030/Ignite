@@ -6,7 +6,7 @@ Cinder is Studio's signature, a piece of coal drawn in pixel art. It shows how S
 
 ## Drawings
 - **Mark** (`data-cinder="mark"`, a 16×12 grid) for small places: the stage footer, a toast, a project row while it builds.
-- **Portrait** (`data-cinder="portrait"`, a 24×19 grid) for moments: Home's empty state, the first finished build, a sleeping preview.
+- **Portrait** (`data-cinder="portrait"`, a 24×19 grid) for moments shown without the live Cinder (specimens, a sleeping preview's still). Every workspace screen and Home use the live Cinder instead.
 - Scale by whole numbers only, so every pixel stays sharp. Never set its size in CSS. In the interface the mark is `data-scale="2"` at minimum (32×24px): at 1 its mood can't be read, so scale 1 is for favicons only.
 
 ## Moods (`data-mood`)
@@ -41,7 +41,8 @@ var cinder = Kiln.cinder.live({ home: '.k-composer', scale: 2, dozeAfter: 25000 
 | Call | What it does |
 |---|---|
 | `cinder.work(el, { mood })` | Hops onto `el`'s top edge and works there (`mood` defaults to `working`): the cracks and eyes glow, sparks fall onto `el` and its light warms the edge. Resolves `true` when it lands. If `el` is out of sight it works from home, and goes over when `el` comes into view |
-| `cinder.home()` | Goes back home (by default the top edge of the composer) and stops following. Resolves when it lands |
+| `cinder.home()` | Goes back home (by default the top edge of the composer) and stops following. Resolves when it lands. If home is out of sight (a folded conversation, a closed tab) it stays where it is and goes once home shows |
+| `cinder.sit(el)` | Already sitting on `el` at first paint, no hop (for example asleep on the sleep card). Called later, it simply moves there |
 | `cinder.follow(target, { mood })` | Keeps perching on whichever element is current: a selector, an element or a function. After two seconds with no match it goes home. `follow(null)` stops |
 | `cinder.mood(m)` | `idle`, `listening`, `working`, `done`, `help` or `asleep`. `done` cools back to `idle` by itself |
 | `cinder.react(kind)` | `nod` (a tiny hop in place), `delight` (a higher hop, happy eyes, sparks shaken loose on landing), `startle` (jumps back, then settles into `help`), `done` (the white-hot burst, then it cools). Resolves when it's finished |
@@ -81,6 +82,7 @@ A newer trip replaces an older one, which resolves `false`; reactions never pile
 | State | Call |
 |---|---|
 | Page loads | `var cinder = Kiln.cinder.live({ home: '.k-composer' })` |
+| Home | at home on the composer; while a project builds, `cinder.work(itsTile)`; typing brings it home to listen |
 | Studio asks a question | `cinder.mood('listening')` (typing in the composer makes it listen on its own) |
 | A brief piece is being written | `cinder.work(piece)`; when it lands: `cinder.mood('idle'); cinder.react('nod'); cinder.home()` |
 | Planning or building | `cinder.follow('.k-stagepiece[data-state="firing"]')`; when the run ends: `cinder.follow(null); cinder.react('delight')` |

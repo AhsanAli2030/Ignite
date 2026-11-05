@@ -8,11 +8,11 @@
 <script src="kiln/bundle.js"></script><script src="shell.js"></script>
 </head>
 <body class="k-root" data-start="asleep">
-<div class="s-app">
+<div class="s-app s-live">
   <div data-shell-topbar='{"state":"live","view":"app"}'></div>
   <div class="s-body">
     <section class="s-convo" aria-label="Conversation">
-      <div class="s-thread"><!-- earlier changes, rendered by assets/live-app.js --></div>
+      <div class="s-thread"><!-- the changes so far, rendered by assets/live-app.js --></div>
       <div class="s-composer">
         <div class="k-composer">
           <div class="k-composer__chips"></div>
@@ -45,7 +45,7 @@
             <div class="k-deviceframe__screen"><!-- the running app --></div>
             <div class="k-deviceframe__live" role="status"><span class="k-live"></span><span>Editing <b>Today</b></span></div>
             <div class="k-deviceframe__notice" role="status"><span class="k-spinner k-spinner--heat"></span><span>Updating Today</span></div>
-            <div class="k-deviceframe__sleep" role="status"><span class="k-cinder" data-cinder="portrait" data-mood="asleep" data-scale="3"></span><h4 class="k-deviceframe__sleep-title">The preview is asleep</h4><button class="k-btn k-btn--secondary k-btn--sm" data-act="wake"><span class="k-btn__label"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-power"/></svg>Wake it</span><span class="k-spinner"></span></button></div>
+            <div class="k-deviceframe__sleep" role="status"><div class="s-live-sleep" data-cinder-perch="center"><h4 class="k-deviceframe__sleep-title">The preview is asleep</h4><p class="s-live-sleep-why">It sleeps after 30 minutes unused</p></div><button class="k-btn k-btn--secondary k-btn--sm" data-act="wake"><span class="k-btn__label"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-power"/></svg>Wake it</span><span class="k-spinner"></span></button></div>
           </div>
         </div>
       </div>

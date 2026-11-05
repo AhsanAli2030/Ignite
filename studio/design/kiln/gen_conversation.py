@@ -415,11 +415,12 @@ def badges():
             '<span class="k-change__b" data-for="applying"><span class="k-spinner k-spinner--heat"></span>Applying<span class="k-num k-change__clock">0:12</span></span>'
             '<span class="k-change__b" data-for="applied">[[check|k-i--sm]]Live</span>'
             '<span class="k-change__b" data-for="undone">[[arrow-u-up-left|k-i--sm]]Undone</span>'
+            '<span class="k-change__b" data-for="stopped">[[stop|k-i--sm]]Stopped</span>'
             '<span class="k-change__b" data-for="failed">[[warning-circle|k-i--sm]]Didn\'t work</span>'
             '<span class="k-change__b" data-for="data">[[database|k-i--sm]]Needs new data</span></span>')
 PG = {'Today': '/today', 'Patients': '/patients', 'Appointments': '/appointments', 'Invoices': '/invoices', 'Appointment reminders': '/appointment-reminders'}
 def chip(name, live=False, cls=''):
-    g = '<span class="k-live"></span>' if live else '[[file-text|k-i--sm]]'
+    g = '<span class="k-live"></span>' if live else '[[browser|k-i--sm]]'   # a page is always the browser glyph (file-text is the brief)
     return f'<button class="k-change__page{(" " + cls) if cls else ""}" data-tip="Open {name}">{g}<span class="k-change__name">{name}<span class="k-change__path">{PG[name]}</span></span></button>'
 def chips(names, live=None):
     return '<div class="k-change__pages">' + ''.join(chip(x, live=(x == live)) for x in names) + '</div>'
@@ -476,7 +477,7 @@ document.addEventListener('click', function (e) {
     setTimeout(function () {
       clearInterval(iv); c.dataset.state = 'applied'; c.dataset.fresh = '';
       var m = c.querySelector('.k-change__meta'); m.textContent = 'just now'; m.setAttribute('tabindex', '0'); m.setAttribute('data-tip', 'Change 16 · ' + s + 's · $0.24');
-      var live = c.querySelector('.k-change__page .k-live'); if (live) live.outerHTML = Kiln.icon('file-text', 'k-i--sm');
+      var live = c.querySelector('.k-change__page .k-live'); if (live) live.outerHTML = Kiln.icon('browser', 'k-i--sm');
       delete c.dataset.busy;
     }, 2600);
     return;
@@ -503,6 +504,7 @@ Set with `data-state`, plus `data-latest`.
 - **applying:** a breathing ember edge and glow (`shadow-heat`); the badge reads "Applying 0:12" with a running timer (`k-num`, `text-muted`); the page being changed carries an ember `k-live` dot in place of its glyph. The footer is folded away: there is nothing to do with a change until it lands.
 - **applied:** a solid `line` edge and the actions. Just after applying (`data-fresh`) the heat flares once and cools.
 - **undone:** transparent ground, title and chips in `text-muted`, only Compare stays.
+- **stopped:** the person stopped it before it landed. Like undone, with the badge "Stopped" (`stop`); no actions, because nothing changed.
 - **failed:** `danger-soft` ground, the one sentence, and Try again.
 - Chips and buttons: hover, pressed and focus as in Button (`.is-hover`, `.is-active`, `.is-focus`).
 

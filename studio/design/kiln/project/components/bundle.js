@@ -41,7 +41,17 @@
     }
     if (instant) t.setAttribute('data-instant', ''); else t.removeAttribute('data-instant');
     place(el); el.setAttribute('aria-describedby', 'k-tip'); openFor = el;
-    requestAnimationFrame(function () { t.setAttribute('data-open', ''); });
+    requestAnimationFrame(function () { if (openFor === el) t.setAttribute('data-open', ''); });   // hidden in the same frame: it never opens
+    watch();
+  }
+  function watch() {   // while a tooltip is open: its trigger gone, hidden, or no longer under the pointer or focused takes it away
+    if (watch.on) return; watch.on = true;
+    (function loop() {
+      var el = openFor;
+      if (!el) { watch.on = false; return; }
+      if (!el.isConnected || !el.getClientRects().length || !(el.matches(':hover') || el.matches(':focus-visible') || el.contains(document.activeElement) && el.matches(':focus-within'))) { hide(); watch.on = false; return; }
+      requestAnimationFrame(loop);
+    })();
   }
   function hide() {
     clearTimeout(showTimer);
@@ -76,7 +86,6 @@
     document.addEventListener('focusout', hide);
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') hide(); });
     window.addEventListener('scroll', hide, true);
-    new MutationObserver(function () { if (openFor && !openFor.isConnected) hide(); }).observe(document.documentElement, { childList: true, subtree: true });   // a trigger removed while hovered takes its tooltip with it
   }
 
   /* Specimens: write the dark pane once; spec() adds the same pane in light. */
@@ -344,7 +353,7 @@
     }
     function scrollers(el) {     // ancestors that clip, cached per element
       var list = clips && clips.get(el);
-      if (list) return list;
+      if (list && list.every(function (p) { return p.isConnected && p.contains(el); })) return list;   // an ancestor replaced since: measure again
       list = [];
       for (var p = el.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) {
         var cs = getComputedStyle(p);
@@ -367,6 +376,8 @@
       return !!u && (el.contains(u) || u.contains(el));
     }
     function homeEl() { var list = document.querySelectorAll(homeSel); for (var i = 0; i < list.length; i++) if (edgeSeen(list[i])) return list[i]; return list[0] || null; }
+    function homeSeen() { var h = homeEl(); return h && edgeSeen(h) ? h : null; }
+    var wantHome = false, mounted = false, sitFirst = null;
     function perches() { return [].slice.call(document.querySelectorAll('[data-cinder-perch]')).filter(function (el) { return edgeSeen(el); }); }
     /* Text and controls in the band Cinder would take above an edge: sampled with elementsFromPoint, then measured exactly. */
     function obstacles(r) {
@@ -759,6 +770,7 @@
     function tick() {
       var now = Date.now();
       if (!st.seat) { var h0 = homeEl(); if (h0 && edgeSeen(h0)) { setSeat(seatFor(h0)); setShown(true); } else return; }
+      if (wantHome && !busy) { var hw = homeSeen(); if (hw) { wantHome = false; travel(seatFor(hw)); } }   // home was out of sight when asked for: it goes once home shows
       if (follow) {
         var f = follow();
         if (f && f !== work) { followLost = 0; api.work(f, { mood: followMood }); }
@@ -828,7 +840,13 @@
       if (!target) return Promise.resolve(false);
       return travel(seatFor(target)).then(function (ok) { if (ok && work === el) api.mood(m); return ok; });
     };
-    api.home = function () { lastCall = Date.now(); work = null; follow = null; var h = homeEl(); return h ? travel(seatFor(h)) : Promise.resolve(false); };
+    api.home = function () { lastCall = Date.now(); work = null; follow = null; var h = homeSeen(); if (!h) { wantHome = true; return Promise.resolve(false); } wantHome = false; return travel(seatFor(h)); };   // a hidden home: it stays put until home shows
+    api.sit = function (el) {   // first paint: it is already sitting on el, no hop (for example asleep on a card). After mount it simply moves there
+      if (!el) return api;
+      if (!mounted) { sitFirst = el; return api; }
+      if (!edgeSeen(el)) return api;
+      setSeat(seatFor(el)); setShown(true); place(); return api;
+    };
     api.follow = function (target, opt) {
       follow = !target ? null : typeof target === 'function' ? target : typeof target === 'string' ? function () { return document.querySelector(target); } : function () { return target.isConnected ? target : null; };
       followMood = (opt && opt.mood) || 'working'; followLost = 0;
@@ -862,7 +880,8 @@
 
     function mount() {
       document.body.appendChild(layer);
-      var h = homeEl();
+      mounted = true;
+      var h = sitFirst && edgeSeen(sitFirst) ? sitFirst : homeEl();
       wrap.style.transition = 'none';                               // no motion on first paint: it is simply there
       if (h && edgeSeen(h)) { setSeat(seatFor(h)); setShown(true); }
       draw(); place();
@@ -1181,7 +1200,20 @@
     return mount;
   })();
 
-  function boot() { sprite(); bindTips(); cinderAll(); }
+  /* Segmented: Tab reaches the group, arrow keys (and Home, End) move between its items. A group that switches a value
+     presses the item it moves to; a group of links (items with data-go, or data-seg-nav on the group) only moves focus. */
+  function bindSeg() {
+    document.addEventListener('keydown', function (e) {
+      var it = e.target.closest && e.target.closest('.k-seg__item'); if (!it || e.altKey || e.metaKey || e.ctrlKey) return;
+      var d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1, Home: -99, End: 99 }[e.key]; if (!d) return;
+      var seg = it.closest('.k-seg'), items = [].slice.call(seg.querySelectorAll('.k-seg__item')).filter(function (x) { return !x.disabled && x.getAttribute('aria-disabled') !== 'true' && x.getClientRects().length; });
+      var i = items.indexOf(it), n = d === -99 ? 0 : d === 99 ? items.length - 1 : (i + d + items.length) % items.length, to = items[n];
+      if (!to || to === it) return;
+      e.preventDefault(); to.focus();
+      if (!seg.hasAttribute('data-seg-nav') && !to.hasAttribute('data-go')) to.click();
+    });
+  }
+  function boot() { sprite(); bindTips(); bindSeg(); cinderAll(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
   window.Kiln = { version: 3, icons: Object.keys(ICONS), icon: icon, sprite: sprite, spec: spec, swap: swap, tooltips: bindTips, cinder: { mount: cMount, all: cinderAll, settle: cSettle, live: cLive }, write: kWrite };
 })();

@@ -12,6 +12,7 @@
   -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
 }
 .k-root *, .k-spec * { box-sizing: border-box; }
+.k-root [hidden], .k-spec [hidden] { display: none !important; }   /* hidden means hidden, whatever a component's display says */
 .k-num { font-variant-numeric: tabular-nums; }   /* counters only: in Schibsted, tnum also widens . and , */
 .k-mono { font-family: var(--font-mono); }
 .k-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -503,7 +504,7 @@ textarea.k-input { height: auto; min-height: 76px; padding: 8px 10px; resize: ve
 .k-change__b .k-spinner { width: 12px; height: 12px; }
 .k-change__clock { margin-left: 2px; color: var(--text-muted); font-weight: 400; }
 .k-change[data-state="applying"] .k-change__b[data-for="applying"], .k-change[data-state="applied"] .k-change__b[data-for="applied"],
-.k-change[data-state="undone"] .k-change__b[data-for="undone"], .k-change[data-state="failed"] .k-change__b[data-for="failed"],
+.k-change[data-state="undone"] .k-change__b[data-for="undone"], .k-change[data-state="failed"] .k-change__b[data-for="failed"], .k-change[data-state="stopped"] .k-change__b[data-for="stopped"],
 .k-change[data-state="data"] .k-change__b[data-for="data"] { position: static; opacity: 1; filter: none; visibility: visible; transition-delay: 0s; }
 .k-change__pages { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
 .k-change__page {
@@ -534,9 +535,10 @@ textarea.k-input { height: auto; min-height: 76px; padding: 8px 10px; resize: ve
 .k-change[data-state="data"] :is(.k-change__compare, .k-change__undo, .k-change__restore) { display: none; }
 .k-change:not([data-state="failed"]) .k-change__retry, .k-change:not([data-state="data"]) .k-change__plan { display: none; }
 /* undone: the card steps back */
-.k-change[data-state="undone"] { background: transparent; }
-.k-change[data-state="undone"] .k-change__title { color: var(--text-muted); }
-.k-change[data-state="undone"] .k-change__page { color: var(--text-muted); }
+.k-change:is([data-state="undone"], [data-state="stopped"]) { background: transparent; }
+.k-change:is([data-state="undone"], [data-state="stopped"]) .k-change__title { color: var(--text-muted); }
+.k-change:is([data-state="undone"], [data-state="stopped"]) .k-change__page { color: var(--text-muted); }
+.k-change[data-state="stopped"] .k-change__foot { display: none; }   /* stopped before it landed: nothing to compare or undo */
 /* failed */
 .k-change[data-state="failed"] { background: var(--danger-soft); }
 .k-change[data-state="failed"] .k-change__acts { border-top-color: var(--line-strong); }

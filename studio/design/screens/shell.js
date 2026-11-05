@@ -9,14 +9,16 @@
    - [data-go="file.html"] navigates; [ and ] step through the screens; the review bar at the bottom lists them all
    - [data-tab-btn="chat|panel"] switches the phone tabs */
 (function () {
-  var SCREENS = [
+  var SCREENS = [   // the flow, in order; earlier explorations last
     ['home-first.html', 'Home · first visit'], ['home.html', 'Home'], ['signin.html', 'Sign in'],
-    ['interview-v2.html', 'Interview · brief and map'], ['interview.html', 'Interview'], ['interview-a.html', 'Interview · A, the brief grows'], ['interview-b.html', 'Interview · B, focus'], ['interview-c.html', 'Interview · C, conversation'], ['brief-ready.html', 'Brief ready'],
+    ['interview-v2.html', 'Interview'],
     ['planning.html', 'Planning'], ['plan-ready.html', 'Plan ready'], ['site-plan.html', 'Website plan'],
-    ['building.html', 'Building'], ['first-build.html', 'First build'],
-    ['live.html', 'Live app'], ['needs-help.html', 'Needs help'], ['asleep.html', 'Preview asleep'],
+    ['building.html', 'Building'], ['first-build.html', 'First build'], ['needs-help.html', 'Needs help'],
+    ['live.html', 'Live app'], ['asleep.html', 'Preview asleep'],
     ['technical-plan.html', 'Technical · plan'], ['technical-build.html', 'Technical · build'],
     ['settings.html', 'Settings'], ['mobile.html', 'Phone'], ['cinder-live.html', 'Cinder playground'],
+    ['interview-a.html', 'Earlier · interview A'], ['interview-b.html', 'Earlier · interview B'], ['interview-c.html', 'Earlier · interview C'],
+    ['interview.html', 'Earlier · interview, first version'], ['brief-ready.html', 'Earlier · brief ready'],
   ];
   var root = document.documentElement;
   function get(k, d) { try { return localStorage.getItem('studio-screens-' + k) || d; } catch (e) { return d; } }
@@ -37,7 +39,7 @@
     live:         {},
   };
   var LIVE = { planning: 'plan', building: 'build' };
-  var LINKS = { brief: 'interview.html', plan: 'plan-ready.html', build: 'building.html', app: 'live.html' };
+  var LINKS = { brief: 'interview-v2.html#ready', plan: 'plan-ready.html', build: 'building.html', app: 'live.html' };
   function I(n, c) { return '<svg class="k-i' + (c ? ' ' + c : '') + '" aria-hidden="true"><use href="#ph-' + n + '"/></svg>'; }
   function topbar(o) {
     o = o || {}; var state = o.state || 'drafting', view = o.view || 'brief', locks = LOCKS[state] || {}, links = Object.assign({}, LINKS, o.links || {});

@@ -1,6 +1,9 @@
-/* live.html and asleep.html: the running app, the conversation that changes it, and its versions.
-   <body data-start="live|asleep">. Markup is Kiln's (DeviceFrame, StudioMessage, StepList, ChangeCard, Composer, Menu,
-   VersionsPopover, Dialog); this file only fills it and moves it between states. Load it at the end of <body>. */
+/* live.html and asleep.html: the running app, the conversation that changes it, its versions, and the one live Cinder.
+   <body data-start="live|asleep">. Markup is Kiln's (DeviceFrame, StudioMessage, StepList, ChangeCard, Composer, Mention, Menu,
+   VersionsPopover, Dialog); this file only fills it and moves it between states. Load it at the end of <body>.
+   Cinder: at home on the composer (or the folded conversation's rail). While a change is made it works where the change is,
+   on the page in the preview when that page is on screen, else on the change's card; it nods when the change lands and goes home.
+   On asleep.html it sleeps on the sleeping preview and wakes with it. */
 (function () {
   'use strict';
   var $ = function (s, r) { return (r || document).querySelector(s); };
@@ -9,6 +12,7 @@
   var esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
   var RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
   var START = document.body.getAttribute('data-start') || 'live';
+  var ASLEEP = START === 'asleep';
 
   /* ================= the person's app: Harbour Clinics ================= */
   var PAGES = [
@@ -24,22 +28,27 @@
   /* the preview signs in as a demo user whose role may open the page: each role has its own menu */
   var ROLES = { desk: { me: 'PS', menu: ['today', 'appointments', 'patients', 'invoices'] }, physio: { me: 'EH', menu: ['myday', 'appointments', 'patients'] }, manager: { me: 'AC', menu: ['clinics', 'appointments', 'invoices'] } };
   function page(id) { for (var i = 0; i < PAGES.length; i++) if (PAGES[i].id === id) return PAGES[i]; return PAGES[0]; }
-  function pagesNow() { return PAGES; }
 
-  /* every change Studio made after the first build, oldest first; flag = what it does to the drawn app */
+  /* every change Studio made after the first build, oldest first. flag: what it does to the drawn app.
+     title names the change (the card), say is what to look for (Studio's one sentence), sum is why (behind "Thought for"),
+     steps are what Studio did ([label, tool, time, page]); they fold into "Thought for" once the change is live */
   var CHANGES = [
-    { n: 11, flag: 'paid', title: 'Takings so far on Today', pages: ['today'], from: 'today', ask: "Show how much we've taken today on the Today page",
-      sum: 'Payments are already kept, so this is a new figure on the page, not new data.', meta: 'turn 1 · get_page today, put_page today · 44s · $0.27',
-      say: "Today now shows what's been paid so far, beside the visit counts.", secs: 4, when: 'Yesterday, 11:02', ago: 'Yesterday', time: '44s', cost: '$0.27' },
-    { n: 12, flag: 'clinic', title: 'Clinic name in every page header', pages: ['today', 'appointments', 'patients', 'invoices'], from: 'today', ask: "Show which clinic you're at on every page",
-      sum: 'The page title is shared, so one change reaches every staff page.', meta: 'turn 2 · set_frontend /text · get_page ×4 · 52s · $0.42',
-      say: 'Every staff page now names the clinic in its title.', secs: 3, when: 'Yesterday, 17:30', ago: 'Yesterday', time: '52s', cost: '$0.42' },
-    { n: 13, flag: 'first', title: 'Today leads the front desk menu', pages: ['today'], from: 'appointments', ask: 'The front desk starts on Today, put it first in their menu',
-      sum: 'The front desk already lands on Today; the menu now matches.', meta: 'turn 3 · set_frontend /menus · 28s · $0.12',
-      say: 'Today comes first in the menu now.', secs: 2, when: 'Today, 09:15', ago: START === 'asleep' ? '2h ago' : '1h ago', time: '28s', cost: '$0.12' },
-    { n: 14, flag: 'big', title: 'A bigger Check in button', pages: ['today'], from: 'today', state: 'undone', ask: "Make Check in bigger, it's hard to hit on the touchscreen",
-      sum: 'Only waiting patients can be checked in, so only their rows change.', meta: 'turn 4 · put_page today · 31s · $0.18',
-      say: 'Check in is a full button on every waiting patient now.', secs: 3, when: 'Today, 10:42', ago: START === 'asleep' ? '41m ago' : '9m ago', time: '31s', cost: '$0.18' },
+    { n: 11, flag: 'paid', title: 'Takings so far on Today', pages: ['today'], ask: "Show how much we've taken today on the Today page",
+      sum: 'Payments are already kept, so this needs no new data.', say: 'The Paid today figure sits beside the visit counts.',
+      steps: [['Read the Today page', 'get_page today', '0.6s', 'today'], ['Added Paid today to Today', 'put_page today', '3.4s', 'today'], ['Checked that Today works', 'app:check today', '1.2s'], ['Updated your app', 'app:gen', '1.1s']],
+      meta: 'turn 1 · 44s · $0.27', secs: 4, when: 'Yesterday, 11:02', ago: 'Yesterday', time: '44s', cost: '$0.27' },
+    { n: 12, flag: 'clinic', title: 'Clinic name in every page header', pages: ['today', 'appointments', 'patients', 'invoices'], ask: "Show which clinic you're at on every page",
+      sum: 'The header is shared, so one change reaches all four staff pages.', say: 'Every staff page now names its clinic in the title.',
+      steps: [['Read the staff pages', 'get_page ×4', '1.1s'], ['Added the clinic to the shared header', 'set_frontend /text', '2.6s'], ['Checked every staff page works', 'app:check ×4', '2.9s'], ['Updated your app', 'app:gen', '1.2s']],
+      meta: 'turn 2 · 52s · $0.42', secs: 3, when: 'Yesterday, 17:30', ago: 'Yesterday', time: '52s', cost: '$0.42' },
+    { n: 13, flag: 'big', title: 'A bigger Check in button', pages: ['today'], from: 'today', state: 'undone', ask: "Make Check in bigger, it's hard to hit on the touchscreen",
+      sum: 'Only waiting patients can be checked in, so only their rows change.', say: 'Waiting patients now have a full-size Check in button.',
+      steps: [['Read the Today page', 'get_page today', '0.5s', 'today'], ['Made Check in a full button', 'put_page today', '2.8s', 'today'], ['Checked that Today works', 'app:check today', '1.3s'], ['Updated your app', 'app:gen', '1.0s']],
+      meta: 'turn 3 · 31s · $0.18', secs: 3, when: 'Today, 09:15', ago: ASLEEP ? '3h ago' : '1h ago', time: '31s', cost: '$0.18' },
+    { n: 14, flag: 'first', title: 'Today leads the front desk menu', pages: ['today'], ask: 'The front desk starts on Today, put it first in their menu',
+      sum: "Only the front desk's menu changes. Physios and managers keep theirs.", say: 'The menu now matches where the front desk lands.',
+      steps: [['Read the front desk menu', 'get_frontend /menus', '0.4s'], ['Put Today first in the menu', 'set_frontend /menus', '1.6s'], ['Checked the menus work', 'app:check menus', '0.9s'], ['Updated your app', 'app:gen', '1.0s']],
+      meta: 'turn 4 · 28s · $0.12', secs: 2, when: 'Today, 10:42', ago: ASLEEP ? '1h ago' : '9m ago', time: '28s', cost: '$0.12' },
   ];
   CHANGES.forEach(function (c) { c.state = c.state || 'applied'; });
   var BUILD = { title: 'First full build', when: 'Mon 2 Nov, 10:43', cost: '$1.84' };
@@ -61,7 +70,7 @@
   function side(title, rows) { return '<section class="s-live-app-card"><h5>' + title + '</h5>' + rows.map(function (r) { return '<div class="s-live-app-row s-live-app-row--3"><span class="s-live-app-av">' + r[0] + '</span><span class="s-live-app-name">' + r[1] + '</span><span class="s-live-app-sum">' + r[2] + '</span></div>'; }).join('') + '</section>'; }
   function table(cols, rows) {
     var row = function (cells, cls) { return '<div class="s-live-app-row s-live-app-row--4' + (cls || '') + '">' + cells.map(function (c, i) { return '<span class="s-live-app-cell"' + (cols[i] ? ' ' + cols[i] : '') + '>' + c + '</span>'; }).join('') + '</div>'; };
-    return '<section class="s-live-app-card">' + row(cols.map(function (c, i) { return rows.head[i]; }), ' s-live-app-row--head') + rows.body.map(function (r) { return row(r); }).join('') + '</section>';
+    return '<section class="s-live-app-card">' + row(rows.head, ' s-live-app-row--head') + rows.body.map(function (r) { return row(r); }).join('') + '</section>';
   }
   var at = function (f) { return f.clinic ? ' · Harbour Quay' : ''; };
 
@@ -89,8 +98,8 @@
         table(['', 'data-mid', 'data-lo', ''], { head: ['Name', 'Phone', 'Last visit', 'Next'], body: [
           [who('LB', 'Lena Brandt'), '07700 900142', '3 Nov', 'Today 09:00'], [who('AY', 'Amina Yusuf'), '07700 900318', '27 Oct', 'Today 10:30'],
           [who('TO', 'Tom Okafor'), '07700 900527', '28 Oct', 'Today 11:15'], [who('SN', 'Sara Nilsson'), '07700 900885', '2 Nov', 'Today 12:00'],
-          [who('RP', 'Rafael Pires'), '07700 900611', '6 Nov', 'Today 14:45'], [who('MK', 'Mei Kobayashi'), '07700 900734', '10 Nov', 'Thu 12 Nov'],
-          [who('OP', 'Owen Price'), '07700 900903', '5 Nov', 'Wed 11 Nov'], [who('DW', 'Dev Walia'), '07700 900276', '30 Oct', 'Today 15:30']] });
+          [who('RP', 'Rafael Pires'), '07700 900611', '6 Nov', 'Today 14:45'], [who('DW', 'Dev Walia'), '07700 900276', '30 Oct', 'Today 15:30'],
+          [who('OP', 'Owen Price'), '07700 900903', '5 Nov', 'Wed 11 Nov'], [who('MK', 'Mei Kobayashi'), '07700 900734', '10 Nov', 'Thu 12 Nov']] });
     },
     invoices: function (f) {
       var st = function (s) { return pill(s, s === 'Paid' ? 'data-on' : s === 'Overdue' ? 'data-warn' : ''); };
@@ -98,8 +107,8 @@
         table(['', 'data-lo', '', ''], { head: ['Patient', 'Date', 'Amount', 'Status'], body: [
           [who('', 'Lena Brandt', 'INV-2041'), '10 Nov', '£45.00', st('Paid')], [who('', 'Mei Kobayashi', 'INV-2040'), '10 Nov', '£60.00', st('Due')],
           [who('', 'Jamie Hart', 'INV-2039'), '10 Nov', '£45.00', st('Due')], [who('', 'Rafael Pires', 'INV-2038'), '6 Nov', '£75.00', st('Paid')],
-          [who('', 'Owen Price', 'INV-2037'), '5 Nov', '£45.00', st('Paid')], [who('', 'Tom Okafor', 'INV-2036'), '28 Oct', '£90.00', st('Overdue')],
-          [who('', 'Sara Nilsson', 'INV-2035'), '2 Nov', '£45.00', st('Paid')]] });
+          [who('', 'Owen Price', 'INV-2037'), '5 Nov', '£45.00', st('Paid')], [who('', 'Sara Nilsson', 'INV-2035'), '2 Nov', '£45.00', st('Paid')],
+          [who('', 'Tom Okafor', 'INV-2036'), '28 Oct', '£90.00', st('Overdue')]] });
     },
     clinics: function () {
       return head('Clinics', 'Six clinics across Edinburgh', btn('plus', 'Add clinic', true)) +
@@ -132,36 +141,53 @@
     if (p.id === 'signin') return '<div class="k-deviceframe__app s-live-app"' + label + '><div class="s-live-app-main s-live-app-main--center">' + VIEWS.signin(f) + '</div></div>';
     if (!role) return '<div class="k-deviceframe__app s-live-app"' + label + '><div class="s-live-app-nav"><span class="s-live-app-brand">Harbour Clinics</span></div><div class="s-live-app-main">' + VIEWS[p.id](f) + '</div></div>';
     var links = role.menu.slice();
-    if (p.as === 'desk' && !f.first) links = [links[1], links[0]].concat(links.slice(2));   /* before change 13, Appointments came first */
+    if (p.as === 'desk' && !f.first) links = [links[1], links[0]].concat(links.slice(2));   /* before change 14, Appointments came first */
     var nav = '<div class="s-live-app-nav"><span class="s-live-app-burger"></span><span class="s-live-app-brand">Harbour Clinics</span>' +
       '<span class="s-live-app-links">' + links.map(function (x) { return '<a data-page="' + x + '"' + (x === id ? ' aria-current="page"' : '') + '>' + page(x).name + '</a>'; }).join('') + '</span><span class="s-live-app-me">' + role.me + '</span></div>';
     return '<div class="k-deviceframe__app s-live-app"' + label + '>' + nav + '<div class="s-live-app-main">' + VIEWS[p.id](f) + '</div></div>';
   }
 
   /* ================= state ================= */
-  var S = { page: 'today', follow: true, chip: true, run: null, asleep: START === 'asleep', cmp: null };
+  var S = { page: 'today', follow: true, chip: true, run: null, asleep: ASLEEP, cmp: null };
   var F = $('.s-live-frame'), screen = $('.k-deviceframe__screen', F), device = $('.k-deviceframe__device', F);
   var thread = $('.s-thread'), comp = $('.k-composer'), ta = $('.k-composer__input', comp), send = $('.k-send', comp), stop = $('.k-stop', comp), hint = $('.k-composer__hint', comp);
 
-  function crossfade(el) { if (!RM) el.animate([{ opacity: .35, filter: 'blur(2px)' }, { opacity: 1, filter: 'blur(0)' }], { duration: 280, easing: 'cubic-bezier(.23,1,.32,1)' }); else el.animate([{ opacity: .35 }, { opacity: 1 }], { duration: 200 }); }
-  function render(fade) { screen.innerHTML = appHTML(S.page, flags()); if (fade) crossfade(screen); }
+  function blurIn(el, ms) { if (!el.animate) return; el.animate(RM ? { opacity: [0.35, 1] } : { opacity: [0.35, 1], filter: ['blur(2px)', 'blur(0)'] }, { duration: ms || 280, easing: 'cubic-bezier(.23,1,.32,1)' }); }
+  function render(fade) {   /* the same page again changes in place: the app, its scroller and its top element stay, so Cinder working there stays put */
+    var d = document.createElement('div'); d.innerHTML = appHTML(S.page, flags());
+    var app = screen.firstElementChild, main = app && $('.s-live-app-main', app), top = main && main.firstElementChild;
+    var nApp = d.firstElementChild, nMain = $('.s-live-app-main', nApp), nTop = nMain.firstElementChild;
+    if (screen.getAttribute('data-page') === S.page && top && top.className === nTop.className) {
+      var nav = $('.s-live-app-nav', app), nNav = $('.s-live-app-nav', nApp); if (nav && nNav) nav.replaceWith(nNav);
+      top.innerHTML = nTop.innerHTML;
+      [].slice.call(main.children).forEach(function (c) { if (c !== top) c.remove(); });
+      [].slice.call(nMain.children).slice(1).forEach(function (c) { main.appendChild(c); });
+    } else screen.replaceChildren(nApp);
+    screen.setAttribute('data-page', S.page);
+    if (fade) blurIn(screen);
+    if (S.run) toWork();
+  }
   function setFrame(state) {
     F.setAttribute('data-state', state);
     var name = '<b>' + page(S.page).name + '</b>';
     var live = $('.k-deviceframe__live > span:last-child', F); if (live) live.innerHTML = 'Editing ' + name;
     var note = $('.k-deviceframe__notice > span:last-child', F); if (note) note.textContent = 'Updating ' + page(S.page).name;
   }
-  function hideTip() { window.dispatchEvent(new Event('scroll')); }   /* Kiln's tooltip runtime closes on scroll; a control that vanishes under the pointer never sends pointerout */
+  /* a control that vanishes under the pointer: Kiln's tooltip runtime closes an open tooltip itself; a pending one is forgotten on pointerout */
+  function hideTip(el) { if (el && el.dispatchEvent) el.dispatchEvent(new Event('pointerout', { bubbles: true })); }
+  /* the thread changed shape under Cinder: let it look again for a clear spot (it re-checks after a scroll settles) */
+  function nudge() { setTimeout(function () { window.dispatchEvent(new Event('scroll')); }, 260); }
   function onTabs() { return matchMedia('(max-width: 760px)').matches; }
   function showPanel() { if (!onTabs()) return; var b = $('[data-tab-btn="panel"]'); if (b) b.click(); }
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
   /* ---------------- the page picker ---------------- */
   var pick = $('.s-live-pick'), pickBtn = $('.k-deviceframe__page', pick), menu = $('.k-menu', pick);
   function menuHTML() {
-    var f = flags(), out = '', area = '';
-    pagesNow(f).forEach(function (p) {
+    var out = '', area = '';
+    PAGES.forEach(function (p) {
       var a = p.as === 'public' ? 'public' : 'staff'; if (area && a !== area) out += '<div class="k-menu__sep" role="separator"></div>'; area = a;
-      out += '<button class="k-menu__item" role="menuitemradio" aria-checked="' + (p.id === S.page) + '" data-page="' + p.id + '"><span class="k-menu__lead"><svg class="k-i k-menu__check" aria-hidden="true"><use href="#ph-check"/></svg></span><span class="k-menu__label" data-trunc>' + p.name + '</span><span class="k-menu__end">' + p.path + '</span></button>';
+      out += '<button class="k-menu__item" role="menuitemradio" aria-checked="' + (p.id === S.page) + '" data-page="' + p.id + '" tabindex="-1"><span class="k-menu__lead"><svg class="k-i k-menu__check" aria-hidden="true"><use href="#ph-check"/></svg></span><span class="k-menu__label" data-trunc>' + p.name + '</span><span class="k-menu__end">' + p.path + '</span></button>';
     });
     return out;
   }
@@ -171,45 +197,61 @@
     if (n.scrollWidth > n.clientWidth + 1 || pa.scrollWidth > pa.clientWidth + 1) pickBtn.setAttribute('data-tip', p.name + ' · ' + p.path); else pickBtn.removeAttribute('data-tip');
   }
   function openMenu(kb) {
-    menu.innerHTML = menuHTML(); var x = pickBtn.offsetWidth / 2; menu.style.setProperty('--k-origin', x + 'px 0');
+    menu.innerHTML = menuHTML(); menu.style.setProperty('--k-origin', pickBtn.offsetWidth / 2 + 'px 0');
     menu.toggleAttribute('data-instant', !!kb); menu.setAttribute('data-open', ''); pickBtn.setAttribute('aria-expanded', 'true');
     if (kb) { var c = $('[aria-checked="true"]', menu) || $('.k-menu__item', menu); c.focus(); }
   }
   function closeMenu(kb, ret) { if (!menu.hasAttribute('data-open')) return; hideTip(); menu.toggleAttribute('data-instant', !!kb); menu.removeAttribute('data-open'); pickBtn.setAttribute('aria-expanded', 'false'); if (ret) pickBtn.focus(); }
 
-  /* ---------------- the composer chip follows the page you're on ---------------- */
+  /* ---------------- the composer's chip: the page you're on goes with what you say ---------------- */
   function syncChip() {
     var box = $('.k-composer__chips', comp), p = page(S.page);
-    box.innerHTML = S.chip ? '<span class="k-chip" data-tip="The page you\'re on · ' + p.path + '">' + I('app-window', 'k-i--sm') + '<span class="k-chip__text">' + p.name + '</span><button aria-label="Remove the page" data-tip="Remove" data-act="unchip">' + I('x', 'k-i--sm') + '</button></span>' : '';
+    box.innerHTML = S.chip ? '<span class="k-chip" data-tip="The page you\'re on">' + I('browser', 'k-i--sm') + '<span class="k-chip__text">' + p.name + '</span><span class="k-mono s-live-tech">' + p.path + '</span><button aria-label="Remove the page" data-tip="Remove" data-act="unchip">' + I('x', 'k-i--sm') + '</button></span>' : '';
     box.hidden = !S.chip;
   }
   function goPage(id, opts) {
-    if (!pagesNow(flags()).some(function (p) { return p.id === id; })) id = 'today';
+    if (!PAGES.some(function (p) { return p.id === id; })) id = 'today';
     if (S.cmp && !(opts && opts.keepCmp)) closeCompare();
     var moved = id !== S.page; S.page = id; S.chip = true;
     if (moved || (opts && opts.force)) render(false);
     syncPicker(); syncChip();
-    if (S.run && F.getAttribute('data-state') !== 'updating') setFrame(S.follow ? 'following' : 'live');
+    if (S.run && F.getAttribute('data-state') !== 'updating') setFrame(S.follow && S.page === S.run.P.target ? 'following' : 'live');
   }
 
   /* ================= the conversation ================= */
+  /* Pages named in what is said are mentions, as in the brief: ink at 600, and they open the page. Studio links them when it reads a message:
+     they come in hot (ember) and cool to ink. A message that names no page carries the page it was sent from as a chip instead. */
+  var NAME_RE = new RegExp('\\b(' + PAGES.map(function (p) { return p.name; }).sort(function (a, b) { return b.length - a.length; }).join('|') + ')\\b', 'g');
+  function byName(n) { for (var i = 0; i < PAGES.length; i++) if (PAGES[i].name === n) return PAGES[i]; return null; }
+  function names(t) { NAME_RE.lastIndex = 0; return NAME_RE.test(t); }
+  function linked(t, hot) {
+    return esc(t).replace(NAME_RE, function (m) { var p = byName(m); return '<button type="button" class="k-mention s-live-ref' + (hot ? ' is-hot' : '') + '" data-page="' + p.id + '" data-tip="Open ' + p.name + '">' + m + '</button>'; });
+  }
+  function cool(root) { var hot = $$('.k-mention.is-hot', root); if (!hot.length) return; requestAnimationFrame(function () { requestAnimationFrame(function () { hot.forEach(function (m) { m.classList.remove('is-hot'); }); }); }); }
+
   var GLYPHS = '<span class="k-step__icon"><span class="k-step__g k-step__g--next"><span class="k-step__hollow"></span></span><span class="k-step__g k-step__g--live"><span class="k-spinner k-spinner--heat"></span></span><span class="k-step__g k-step__g--done">' + I('check', 'k-i--sm') + '</span><span class="k-step__g k-step__g--stopped"><span class="k-step__square"></span></span><span class="k-step__g k-step__g--failed">' + I('warning-circle', 'k-i--sm') + '</span></span>';
   var BADGES = '<span class="k-change__b" data-for="applying"><span class="k-spinner k-spinner--heat"></span>Applying<span class="k-num k-change__clock">0:00</span></span><span class="k-change__b" data-for="applied">' + I('check', 'k-i--sm') + 'Live</span><span class="k-change__b" data-for="undone">' + I('arrow-u-up-left', 'k-i--sm') + '<span class="s-live-undone">Undone</span></span><span class="k-change__b" data-for="failed">' + I('warning-circle', 'k-i--sm') + "Didn't work</span><span class=\"k-change__b\" data-for=\"data\">" + I('database', 'k-i--sm') + 'Needs new data</span>';
-  var ACTS = '<button class="k-btn k-btn--ghost k-btn--sm k-change__compare" data-act="compare" data-tip="See the page before and after" aria-pressed="false"><span class="k-btn__label">' + I('columns', 'k-i--sm') + 'Compare</span></button>' +
+  var ACTS = '<button class="k-btn k-btn--ghost k-btn--sm k-change__compare" data-act="compare" data-tip="Before and after" aria-pressed="false"><span class="k-btn__label">' + I('columns', 'k-i--sm') + 'Compare</span></button>' +
     '<button class="k-btn k-btn--ghost k-btn--sm k-change__undo" data-act="undo"><span class="k-btn__label">' + I('arrow-u-up-left', 'k-i--sm') + 'Undo</span></button>' +
-    '<button class="k-btn k-btn--ghost k-btn--sm k-change__restore" data-act="restore" data-tip="Put the app back as it was before this change. Later changes stay in the history."><span class="k-btn__label">' + I('clock-counter-clockwise', 'k-i--sm') + 'Restore</span></button>' +
+    '<button class="k-btn k-btn--ghost k-btn--sm k-change__restore" data-act="restore" data-tip="Go back to before this. Later changes stay in the history."><span class="k-btn__label">' + I('clock-counter-clockwise', 'k-i--sm') + 'Restore</span></button>' +
     '<button class="k-btn k-btn--secondary k-btn--sm k-change__retry" data-retry><span class="k-btn__label">' + I('arrow-clockwise', 'k-i--sm') + 'Try again</span></button>' +
     '<button class="k-btn k-btn--secondary k-btn--sm k-change__plan" data-tip="Opens the plan with your request ready to send"><span class="k-btn__label">Open the plan' + I('arrow-right', 'k-i--sm') + '</span></button>';
 
   function chipHTML(id) { var p = page(id); return '<button class="k-msg__chip" data-page="' + p.id + '" data-tip="Open ' + p.name + '">' + I('browser', 'k-i--sm') + '<span class="k-msg__page">' + p.name + '<span class="k-msg__path">' + p.path + '</span></span></button>'; }
-  function youHTML(text, from) { return '<div class="k-msg k-msg--you"><p class="k-msg__text">' + esc(text) + '</p>' + (from ? chipHTML(from) : '') + '</div>'; }
-  function thinkHTML(state, task, secs) {
+  function youHTML(text, from, plain) { return '<div class="k-msg k-msg--you"><p class="k-msg__text">' + (plain ? esc(text) : linked(text)) + '</p>' + (from && !names(text) ? chipHTML(from) : '') + '</div>'; }
+  function thinkHTML(state, task, secs, n) {
     return '<div class="k-msg__think" data-state="' + state + '"><span class="k-msg__layer k-msg__layer--live"><span class="k-msg__live"><span class="k-msg__dot"><span class="k-live"></span></span><span class="k-msg__task">' + esc(task || '') + '</span></span></span>' +
-      '<span class="k-msg__layer k-msg__layer--done"><button class="k-msg__done" aria-expanded="false">' + I('caret-right', 'k-i--sm') + '<span>Thought for <span class="k-num k-msg__secs">' + (secs || 1) + 's</span></span></button></span></div>';
+      '<span class="k-msg__layer k-msg__layer--done"><button class="k-msg__done" aria-expanded="false" aria-controls="s-live-sum' + n + '">' + I('caret-right', 'k-i--sm') + '<span>Thought for <span class="k-num k-msg__secs">' + (secs || 1) + 's</span></span></button></span></div>';
   }
-  function sumHTML(sum, meta) { return '<div class="k-msg__sum"><div class="k-msg__clip"><div class="k-msg__sum-body"><p>' + esc(sum) + '</p><p class="k-msg__meta">' + esc(meta) + '</p></div></div></div>'; }
+  function sumHTML(sum, meta, n, steps) { return '<div class="k-msg__sum" id="s-live-sum' + n + '"><div class="k-msg__clip"><div class="k-msg__sum-body"><p>' + esc(sum) + '</p>' + (steps || '') + '<p class="k-msg__meta">' + esc(meta) + '</p></div></div></div>'; }
+  function stepLink(t, pid) { return pid ? '<a class="k-step__link" href="#' + pid + '" data-page="' + pid + '">' + t + I('arrow-up-right', 'k-i--sm') + '</a>' : t; }
+  function doneSteps(list) {   /* the record behind "Thought for": plain labels, the card carries the pages */
+    return '<ol class="k-steps s-live-steps">' + list.map(function (s) {
+      return '<li class="k-step" data-s="done">' + GLYPHS + '<span class="k-step__body"><span class="k-step__label">' + s[0] + '</span><span class="k-step__subwrap"><span class="k-step__subclip"><span class="k-step__sub"></span></span></span><span class="k-step__detail">' + s[1] + ' · ' + s[2] + '</span></span></li>';
+    }).join('') + '</ol>';
+  }
   function pageChips(c) {
-    return c.pages.map(function (id) { var p = page(id); return '<button class="k-change__page" data-page="' + id + '" data-tip="Open ' + p.name + '">' + (c.state === 'applying' ? '<span class="k-live"></span>' : I('file-text', 'k-i--sm')) + '<span class="k-change__name">' + p.name + '<span class="k-change__path">' + p.path + '</span></span></button>'; }).join('');
+    return c.pages.map(function (id) { var p = page(id); return '<button class="k-change__page" data-page="' + id + '" data-tip="Open ' + p.name + '">' + (c.state === 'applying' ? '<span class="k-live"></span>' : I('browser', 'k-i--sm')) + '<span class="k-change__name">' + p.name + '<span class="k-change__path">' + p.path + '</span></span></button>'; }).join('');
   }
   function cardHTML(c) {
     return '<div class="k-change" data-state="' + c.state + '" data-latest="' + (c === latest()) + '" data-n="' + c.n + '" role="group" aria-labelledby="s-live-c' + c.n + '">' +
@@ -219,7 +261,24 @@
   }
   function turnHTML(c) {
     return '<div class="s-live-turn" data-turn="' + c.n + '">' + youHTML(c.ask, c.from) +
-      '<div class="k-msg">' + thinkHTML('done', '', c.secs) + sumHTML(c.sum, c.meta) + '<p class="k-msg__text">' + esc(c.say) + '</p></div>' + cardHTML(c) + '</div>';
+      '<div class="k-msg">' + thinkHTML('done', '', c.secs, c.n) + sumHTML(c.sum, c.meta, c.n, doneSteps(c.steps)) + '<p class="k-msg__text">' + linked(c.say) + '</p></div>' + cardHTML(c) + '</div>';
+  }
+  /* older changes fold into one line at the top of the thread, as the interview folds its answers */
+  function foldHTML() {
+    return '<div class="k-msg s-live-fold" hidden><div class="k-msg__think" data-state="done"><span class="k-msg__layer k-msg__layer--done"><button class="k-msg__done" aria-expanded="false" aria-controls="s-live-past">' +
+      I('caret-right', 'k-i--sm') + '<span data-count></span></button></span></div>' +
+      '<div class="k-msg__sum" id="s-live-past"><div class="k-msg__clip"><div class="s-live-past"></div></div></div></div>';
+  }
+  function foldTurn(turn) {
+    var fold = $('.s-live-fold', thread), past = $('.s-live-past', fold), n;
+    past.appendChild(turn); n = past.children.length; fold.hidden = false;
+    $('[data-count]', fold).innerHTML = '<span class="k-num">' + n + '</span> earlier change' + (n > 1 ? 's' : '');
+  }
+  function fitThread() {   /* first paint: the latest exchanges that fit, never fewer than one; the rest fold */
+    if (S.touched || !thread.clientHeight) return;
+    var shown = $$(':scope > .s-live-turn', thread);
+    while (shown.length > 1 && thread.scrollHeight > thread.clientHeight + 1) foldTurn(shown.shift());
+    scrollDown(true);
   }
   function cardOf(c) { return $('.k-change[data-n="' + c.n + '"]', thread); }
   function syncCards() {
@@ -236,9 +295,9 @@
     };
   }
   function stepText(st, s) { return s === 'live' ? st.live : s === 'done' ? st.done : st.next; }
-  function stepLabel(st, s) { var t = stepText(st, s); return st.page && (s === 'live' || s === 'done') ? '<a class="k-step__link" href="#' + st.page + '" data-page="' + st.page + '">' + t + I('arrow-up-right', 'k-i--sm') + '</a>' : t; }
-  function stepEl(st) {
-    var li = document.createElement('li'); li.className = 'k-step'; li.setAttribute('data-s', 'live'); li.setAttribute('aria-current', 'step');
+  function stepLabel(st, s) { var t = stepText(st, s); return s === 'live' || s === 'done' ? stepLink(t, st.page) : t; }
+  function stepEl(st, i) {
+    var li = document.createElement('li'); li.className = 'k-step'; li.setAttribute('data-s', 'live'); li.setAttribute('aria-current', 'step'); li.style.setProperty('--i', i);
     li.innerHTML = GLYPHS + '<span class="k-step__body"><span class="k-step__label">' + stepLabel(st, 'live') + '</span><span class="k-step__subwrap"><span class="k-step__subclip"><span class="k-step__sub"></span></span></span><span class="k-step__detail">' + st.tool + '</span></span>';
     return li;
   }
@@ -248,13 +307,37 @@
     $('.k-step__sub', li).innerHTML = s === 'stopped' ? '<span class="k-step__word">Stopped</span>' : '';
     if (s === 'done') $('.k-step__detail', li).textContent = st.tool + ' · ' + st.t;
   }
-  function stream(p, text, done) {
-    var msg = p.closest('.k-msg'), words = text.split(' '), i = 0, caret = document.createElement('span');
+  function stream(p, html, done) {   /* Studio's sentence, word by word; mentions arrive whole */
+    var msg = p.closest('.k-msg'), tmp = document.createElement('div'), parts = [], caret = document.createElement('span'), i = 0;
+    tmp.innerHTML = html;
+    [].slice.call(tmp.childNodes).forEach(function (n) { if (n.nodeType === 3) n.data.split(/(?<=\s)/).forEach(function (w) { if (w) parts.push(w); }); else parts.push(n); });
     caret.className = 'k-msg__caret'; caret.setAttribute('aria-hidden', 'true'); p.appendChild(caret); msg.classList.add('k-msg--streaming'); p.setAttribute('aria-busy', 'true');
     (function next() {
-      if (i < words.length) { var w = document.createElement('span'); w.className = 'k-msg__w'; w.textContent = words[i] + (i < words.length - 1 ? ' ' : ''); p.insertBefore(w, caret); i++; S.streamT = setTimeout(next, 46); }
-      else { msg.classList.remove('k-msg--streaming'); caret.remove(); p.textContent = text; p.removeAttribute('aria-busy'); if (done) done(); }
+      if (i < parts.length) { var w = document.createElement('span'); w.className = 'k-msg__w'; if (typeof parts[i] === 'string') w.textContent = parts[i]; else w.appendChild(parts[i]); p.insertBefore(w, caret); i++; S.streamT = setTimeout(next, 46); }
+      else { msg.classList.remove('k-msg--streaming'); caret.remove(); p.innerHTML = html; p.removeAttribute('aria-busy'); if (done) done(); }
     })();
+  }
+
+  /* ---------------- the live Cinder ---------------- */
+  var cinder = null, cgen = 0;
+  var HOME = '.k-composer, .s-body > .k-rail .k-rail__foot';   /* the conversation folded: it waits at the foot of its rail */
+  function workEl() {   /* the top of the page being changed: its header, the booking hero, the sign-in card. It sits 96px in from the right,
+                           over where a header's button goes and clear of the app's own avatar in the bar above */
+    var el = $('.s-live-app-main > :first-child', screen); if (el) el.setAttribute('data-cinder-perch', '-96'); return el;
+  }
+  function homeShown() { return $$(HOME).some(function (h) { return h.getClientRects().length && h.getBoundingClientRect().width; }); }
+  function toWork() {   /* while a change is made, Cinder works where it is: the page in the preview if that page is on screen, else its card */
+    var R = S.run; if (!cinder || !R || !R.working) return;
+    var el = S.page === R.P.target && !S.asleep ? workEl() : R.card;
+    if (el && el !== cinder.state().work) cinder.work(el);
+  }
+  function settle(react) {   /* the work is over: it nods where it is, then goes home */
+    if (!cinder) return; var g = ++cgen;
+    cinder.mood('idle');
+    (react ? cinder.react('nod') : Promise.resolve()).then(function () { return sleep(react ? 500 : 0); }).then(function () {
+      if (g !== cgen || S.run) return;
+      if (homeShown()) cinder.home(); else S.homeLater = true;   /* phones: the conversation is the other tab; it goes home when that tab opens */
+    });
   }
 
   /* ---------------- a change, made live ---------------- */
@@ -267,16 +350,17 @@
   function plan(text) {
     if (/book/i.test(text)) return {
       title: 'Book appointment at the top of Today', flag: 'book', target: 'today', task: 'Choosing where the button goes', secs: 2,
-      sum: 'The front desk books from Today all day, so the button sits beside the date.',
-      say: 'Book appointment now sits at the top of Today, beside the date.',
+      sum: 'The front desk books from Today all day, so the button goes in the page header.',
+      say: 'Book appointment sits beside the date, where the front desk looks first.',
       steps: [{ next: 'Read the Today page', live: 'Reading the Today page', done: 'Read the Today page', page: 'today', tool: 'get_page today', t: '0.6s', ms: 1100 },
         { next: 'Add a Book appointment button to Today', live: 'Adding a Book appointment button to Today', done: 'Added a Book appointment button to Today', page: 'today', tool: 'put_page today', t: '3.8s', ms: 2300, show: true },
         { next: 'Check that Today works', live: 'Checking that Today works', done: 'Checked that Today works', tool: 'app:check today', t: '1.4s', ms: 1300 },
         { next: 'Update your app', live: 'Updating your app', done: 'Updated your app', tool: 'app:gen', t: '1.1s', ms: 1000 }] };
-    var p = page(S.page), t = text.replace(/[.\s]+$/, ''), title = t.length > 56 ? t.slice(0, 54).replace(/\s+\S*$/, '') + '…' : t;
+    var named = null; NAME_RE.lastIndex = 0; var m = NAME_RE.exec(text); if (m) named = byName(m[1]);
+    var p = named || page(S.page), t = text.replace(/[.\s]+$/, ''), title = t.length > 56 ? t.slice(0, 54).replace(/\s+\S*$/, '') + '…' : t;
     return {
       title: title.charAt(0).toUpperCase() + title.slice(1), flag: null, target: p.id, task: 'Reading the ' + p.name + ' page', secs: 1,
-      sum: 'Only the ' + p.name + ' page needs to change.', say: 'Changed the ' + p.name + ' page.',
+      sum: 'Only ' + p.name + ' needed to change.', say: p.name + ' is updated.',
       steps: [{ next: 'Read the ' + p.name + ' page', live: 'Reading the ' + p.name + ' page', done: 'Read the ' + p.name + ' page', page: p.id, tool: 'get_page ' + p.id, t: '0.7s', ms: 1100 },
         { next: 'Change the ' + p.name + ' page', live: 'Changing the ' + p.name + ' page', done: 'Changed the ' + p.name + ' page', page: p.id, tool: 'put_page ' + p.id, t: '3.2s', ms: 2200, show: true },
         { next: 'Check that ' + p.name + ' works', live: 'Checking that ' + p.name + ' works', done: 'Checked that ' + p.name + ' works', tool: 'app:check ' + p.id, t: '1.3s', ms: 1300 },
@@ -285,29 +369,36 @@
   function run(text) {
     var P = plan(text), n = CHANGES[CHANGES.length - 1].n + 1;
     var ch = { n: n, flag: P.flag, title: P.title, pages: [P.target], from: S.chip ? S.page : null, ask: text, state: 'applying', when: 'Today, 10:51', ago: 'just now', time: '', cost: '$0.21' };
-    CHANGES.push(ch); closeCompare();
+    CHANGES.push(ch); closeCompare(); S.touched = true; S.homeLater = false;
     var turn = document.createElement('div'); turn.className = 's-live-turn'; turn.setAttribute('data-turn', n);
-    turn.innerHTML = youHTML(text, ch.from) + '<div class="k-msg">' + thinkHTML('live', P.task, P.secs) + sumHTML(P.sum, 'turn 5 · ' + P.steps.map(function (s) { return s.tool; }).slice(0, 2).join(', ') + ' · 7.2s · $0.21') + '</div>';
+    turn.innerHTML = youHTML(text, ch.from, true) + '<div class="k-msg">' + thinkHTML('live', P.task, P.secs, n) + sumHTML(P.sum, 'turn 5 · 7.2s · $0.21', n) + '</div>';
     thread.appendChild(turn); scrollDown();
     ta.value = ''; busy(true);
     var R = S.run = { ch: ch, P: P, turn: turn, timers: [], i: -1, li: null, secs: 0 };
     var later = function (ms, fn) { R.timers.push(setTimeout(fn, ms)); };
+    if (cinder) { ++cgen; cinder.mood('working'); }   /* it thinks where it sits */
+    later(300, function () {   /* Studio reads the message: the pages it names link, hot, and cool */
+      var p = $('.k-msg--you .k-msg__text', turn); if (names(text)) { p.innerHTML = linked(text, true); cool(p); }
+    });
     later(320, function () {   /* the card arrives, applying */
       var d = document.createElement('div'); d.innerHTML = cardHTML(ch); var card = d.firstChild; card.classList.add('k-change--in');
-      turn.appendChild(card); R.card = card; scrollDown();
+      turn.appendChild(card); R.card = card; scrollDown(true);   /* in place at once: sending never animates, and the card never slides under Cinder */
       R.clock = setInterval(function () { R.secs++; var k = $('.k-change__clock', card); if (k) k.textContent = '0:' + String(R.secs).padStart(2, '0'); }, 1000);
     });
-    later(1300, function () {   /* thinking folds; the steps start */
+    later(1300, function () {   /* thinking folds; the steps start; the preview goes to the page, and so does Cinder */
       $('.k-msg__think', turn).setAttribute('data-state', 'done');
-      var ol = document.createElement('ol'); ol.className = 'k-steps k-steps--enter'; turn.insertBefore(ol, R.card || null); R.ol = ol;
+      var wrap = document.createElement('div'); wrap.className = 's-live-run'; wrap.innerHTML = '<ol class="k-steps k-steps--enter s-live-steps"></ol>';
+      turn.insertBefore(wrap, R.card || null); R.wrap = wrap; R.ol = wrap.firstChild;
+      R.working = true;
       if (S.follow && S.page !== P.target) goPage(P.target);
-      setFrame(S.follow ? 'following' : 'live');
+      setFrame(S.follow && S.page === P.target ? 'following' : 'live');
+      toWork();
       next();
     });
     function next() {
       R.i++; var st = P.steps[R.i];
       if (!st) return finish();
-      var li = stepEl(st); R.ol.appendChild(li); R.li = li; scrollDown();
+      var li = stepEl(st, R.i); R.ol.appendChild(li); R.li = li; scrollDown();
       later(st.ms, function () {
         stepState(li, st, 'done');
         if (st.show) { ch.shown = true; if (S.page === P.target) render(true); }
@@ -322,9 +413,23 @@
       m.textContent = 'just now'; m.setAttribute('data-tip', 'Change ' + ch.n + ' · ' + ch.time + ' · ' + ch.cost);
       $('.k-change__pages', card).innerHTML = pageChips(ch);
       syncCards(); syncVersions();
-      var msg = document.createElement('div'); msg.className = 'k-msg'; msg.innerHTML = '<p class="k-msg__text" aria-live="polite"></p>';
-      R.turn.insertBefore(msg, card); stream($('.k-msg__text', msg), P.say, function () { setTimeout(scrollDown, 60); });
+      foldSteps(R);
+      var msg = $('.k-msg:not(.k-msg--you)', R.turn), p = document.createElement('p');
+      p.className = 'k-msg__text'; p.setAttribute('aria-live', 'polite'); msg.appendChild(p);
+      stream(p, linked(P.say), function () { setTimeout(scrollDown, 60); nudge(); });
+      settle(true);
     }
+  }
+  /* the change is live: its steps fold into "Thought for", so the turn reads like every earlier one: you, Studio, the card */
+  function foldSteps(R) {
+    var wrap = R.wrap; if (!wrap) return;
+    var body = $('.k-msg__sum-body', R.turn), meta = $('.k-msg__meta', body);
+    var put = function () {
+      R.ol.classList.remove('k-steps--enter'); $$('.k-step__link', R.ol).forEach(function (a) { a.replaceWith(a.firstChild.cloneNode()); });
+      body.insertBefore(R.ol, meta); wrap.remove();
+    };
+    wrap.setAttribute('data-folding', '');
+    setTimeout(put, RM ? 0 : 220);
   }
   function stopRun() {
     var R = S.run; if (!R) return;
@@ -338,19 +443,24 @@
       var m = $('.k-change__meta', R.card); m.textContent = 'just now'; m.setAttribute('data-tip', 'Stopped after ' + (R.secs + 1) + 's · nothing changed');
       R.card.setAttribute('data-state', 'undone'); R.card.setAttribute('data-latest', 'false');
     }
-    busy(false); setTimeout(scrollDown, 240);
+    busy(false);
+    settle(false);
     if (was) regenerate(); else setFrame('live');
+    /* Studio says so in one line, and the steps fold away like a finished turn's (the stopped one stays in the record) */
+    var msg = $('.k-msg:not(.k-msg--you)', R.turn), p = document.createElement('p'), name = page(R.P.target).name;
+    p.className = 'k-msg__text'; p.setAttribute('aria-live', 'polite'); msg.appendChild(p);
+    stream(p, 'Stopped. ' + linked(name) + " hasn't changed.", function () { setTimeout(scrollDown, 60); nudge(); });
+    setTimeout(function () { foldSteps(R); }, 360);
   }
   /* the app regenerates after an undo, a restore or a stop: the last working version stays, dimmed, until it answers */
   function regenerate() {
     setFrame('updating');
-    clearTimeout(S.regenT); S.regenT = setTimeout(function () { render(true); syncPicker(); setFrame(S.run ? (S.follow ? 'following' : 'live') : 'live'); }, 1100);
+    clearTimeout(S.regenT); S.regenT = setTimeout(function () { render(true); syncPicker(); setFrame('live'); }, 1100);
   }
   function undo(c) { hideTip(); c.state = 'undone'; syncCards(); syncVersions(); if (S.cmp) closeCompare(); regenerate(); }
   function restore(c) {
-    var hit = CHANGES.filter(function (x) { return x.n >= c.n && x.state === 'applied'; });
-    hit.forEach(function (x) { x.state = 'undone'; }); syncCards(); syncVersions(); if (S.cmp) closeCompare();
-    if (!pagesNow(flags()).some(function (p) { return p.id === S.page; })) S.page = 'today';
+    CHANGES.filter(function (x) { return x.n >= c.n && x.state === 'applied'; }).forEach(function (x) { x.state = 'undone'; });
+    syncCards(); syncVersions(); if (S.cmp) closeCompare();
     regenerate(); syncChip();
   }
 
@@ -364,15 +474,16 @@
     var before = flags(), after = flags(); if (c.flag) { delete before[c.flag]; after[c.flag] = 1; }
     var el = document.createElement('div'); el.className = 's-live-cmp'; el.setAttribute('role', 'group'); el.setAttribute('aria-label', page(pid).name + ' before and after “' + c.title + '”');
     el.innerHTML = '<div class="s-live-cmp__layer">' + appHTML(pid, before) + '</div><div class="s-live-cmp__layer s-live-cmp__layer--after" aria-hidden="true">' + appHTML(pid, after) + '</div>' +
-      '<span class="s-live-cmp__line"></span><button class="s-live-cmp__handle" role="slider" aria-label="Before and after" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">' + I('arrows-left-right', 'k-i--sm') + '</button>' +
+      '<span class="s-live-cmp__line"></span><button class="s-live-cmp__handle" role="slider" aria-label="Before and after" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" aria-valuetext="Half and half">' + I('arrows-left-right', 'k-i--sm') + '</button>' +
       '<div class="s-live-cmp__bar"><b>Before</b>' + I('arrows-left-right', 'k-i--sm') + '<b>After</b><button class="k-iconbtn k-iconbtn--xs" data-act="cmp-close" aria-label="Close" data-tip="Close" data-tip-kbd="Esc">' + I('x', 'k-i--sm') + '</button></div>';
     device.appendChild(el); S.cmp = { n: c.n, el: el, btn: b }; if (b) b.setAttribute('aria-pressed', 'true');
-    var h = $('.s-live-cmp__handle', el), setP = function (v) { v = Math.max(0, Math.min(100, v)); el.style.setProperty('--p', v + '%'); h.setAttribute('aria-valuenow', Math.round(v)); };
+    var h = $('.s-live-cmp__handle', el), setP = function (v) { v = Math.max(0, Math.min(100, v)); el.style.setProperty('--p', v + '%'); h.setAttribute('aria-valuenow', Math.round(v)); h.setAttribute('aria-valuetext', Math.round(v) + '% before'); };
     var move = function (e) { var r = el.getBoundingClientRect(); setP((e.clientX - r.left) / r.width * 100); };
     el.addEventListener('pointerdown', function (e) { if (e.target.closest('.s-live-cmp__bar')) return; el.setPointerCapture(e.pointerId); el.classList.add('is-drag'); move(e); });
     el.addEventListener('pointermove', function (e) { if (el.classList.contains('is-drag')) move(e); });
     el.addEventListener('pointerup', function () { el.classList.remove('is-drag'); });
-    h.addEventListener('keydown', function (e) { var v = +h.getAttribute('aria-valuenow'); if (e.key === 'ArrowLeft') setP(v - 5); else if (e.key === 'ArrowRight') setP(v + 5); else return; e.preventDefault(); });
+    h.addEventListener('keydown', function (e) { var v = +h.getAttribute('aria-valuenow'); if (e.key === 'ArrowLeft') setP(v - 5); else if (e.key === 'ArrowRight') setP(v + 5); else if (e.key === 'Home') setP(0); else if (e.key === 'End') setP(100); else return; e.preventDefault(); });
+    if (b && b.matches(':focus-visible')) h.focus();
   }
 
   /* ================= versions (top bar) and the restore dialog ================= */
@@ -406,7 +517,7 @@
   function closeVersions(kb, ret) { if (!verPanel || !verPanel.hasAttribute('data-open')) return; hideTip(); verPanel.toggleAttribute('data-instant', !!kb); verPanel.removeAttribute('data-open'); verBtn.setAttribute('aria-expanded', 'false'); if (ret) verBtn.focus(); }
 
   var dlg = document.createElement('div'); dlg.className = 'k-dialog';
-  dlg.innerHTML = '<div class="k-dialog__panel" role="alertdialog" aria-modal="true" aria-label="Restore to before this change" aria-describedby="s-live-dlg-body"><h2 class="k-dialog__title">Restore to before this change?</h2><p class="k-dialog__body" id="s-live-dlg-body"></p>' +
+  dlg.innerHTML = '<div class="k-dialog__panel" role="alertdialog" aria-modal="true" aria-labelledby="s-live-dlg-title" aria-describedby="s-live-dlg-body"><h2 class="k-dialog__title" id="s-live-dlg-title">Restore to before this change?</h2><p class="k-dialog__body" id="s-live-dlg-body"></p>' +
     '<div class="k-dialog__actions"><button class="k-btn k-btn--secondary" data-act="dlg-cancel"><span class="k-btn__label">Cancel</span></button><button class="k-btn k-btn--primary" data-act="dlg-ok"><span class="k-btn__label">Restore</span></button></div></div>';
   document.body.appendChild(dlg);
   var dlgFor = null, dlgFrom = null;
@@ -417,16 +528,18 @@
   }
   function closeDialog() { if (!dlg.hasAttribute('data-open')) return; hideTip(); dlg.removeAttribute('data-open'); if (dlgFrom && dlgFrom.isConnected) dlgFrom.focus(); dlgFor = null; }
 
-  /* ================= waking a sleeping preview ================= */
+  /* ================= waking a sleeping preview: Cinder wakes on the card, the app comes back, Cinder goes home ================= */
   function wake(then) {
     var w = $('[data-act="wake"]', F); if (!S.asleep) { if (then) then(); return; }
     if (S.waking) { S.afterWake = then || S.afterWake; return; }
-    S.waking = true; S.afterWake = then;
+    S.waking = true; S.afterWake = then; S.touched = true;
     if (w) w.setAttribute('aria-busy', 'true');
-    var c = $('.k-deviceframe__sleep .k-cinder', F); if (c) c.setAttribute('data-mood', 'idle');
+    if (cinder) { ++cgen; cinder.mood('idle'); cinder.react('nod'); }
     setTimeout(function () {
-      S.asleep = false; S.waking = false; render(true); setFrame(S.run ? (S.follow ? 'following' : 'live') : 'live');
-      if (w) w.removeAttribute('aria-busy');
+      S.asleep = false; S.waking = false;
+      render(true); setFrame('live');
+      if (w) { w.removeAttribute('aria-busy'); if (document.activeElement === w) ta.focus({ preventScroll: true }); }
+      if (cinder) cinder.home();
       var fn = S.afterWake; S.afterWake = null; if (fn) fn();
     }, 1500);
   }
@@ -441,6 +554,11 @@
   send.addEventListener('click', trySend);
   stop.addEventListener('click', stopRun);
 
+  /* Follow Studio: its label says the name, so the tooltip says what it does; when the label hides, the tooltip names it */
+  var sw = $('.k-deviceframe__switch .k-switch', F), swLabel = $('.k-deviceframe__switch-label', F);
+  function syncSwitchTip() { sw.setAttribute('data-tip', swLabel && swLabel.offsetWidth ? 'Show the page Studio is changing' : 'Follow Studio'); }
+  if ('ResizeObserver' in window) new ResizeObserver(syncSwitchTip).observe(F); else syncSwitchTip();
+
   document.addEventListener('click', function (e) {
     var t = e.target, a;
     if (!t.closest) return;
@@ -448,29 +566,29 @@
     if ((a = t.closest('.s-live-frame [data-dev]'))) { $$('[data-dev]', F).forEach(function (x) { x.setAttribute('aria-pressed', String(x === a)); }); F.setAttribute('data-device', a.getAttribute('data-dev')); return; }
     if ((a = t.closest('.k-deviceframe__reload'))) { a.classList.remove('is-spinning'); void a.offsetWidth; a.classList.add('is-spinning'); if (S.asleep) wake(); else { closeCompare(); render(true); } return; }
     if ((a = t.closest('.k-deviceframe__switch'))) {
-      var sw = $('.k-switch', a); S.follow = sw.getAttribute('aria-checked') !== 'true'; sw.setAttribute('aria-checked', String(S.follow));
-      if (S.run && F.getAttribute('data-state') !== 'updating') { if (S.follow && S.page !== S.run.P.target) goPage(S.run.P.target); setFrame(S.follow ? 'following' : 'live'); }
+      S.follow = sw.getAttribute('aria-checked') !== 'true'; sw.setAttribute('aria-checked', String(S.follow));
+      if (S.run && S.run.working && F.getAttribute('data-state') !== 'updating') { if (S.follow && S.page !== S.run.P.target) goPage(S.run.P.target); setFrame(S.follow && S.page === S.run.P.target ? 'following' : 'live'); toWork(); }
       return;
     }
     if (t.closest('.k-deviceframe__page')) { if (menu.hasAttribute('data-open')) closeMenu(e.detail === 0); else openMenu(e.detail === 0); return; }
-    if ((a = t.closest('[data-act="wake"]'))) { wake(); return; }
+    if ((a = t.closest('[data-act="wake"]'))) { hideTip(a); wake(); return; }
     /* anything that names a page opens it in the preview */
     if ((a = t.closest('[data-page]')) && !t.closest('.s-live-cmp')) {
       e.preventDefault(); var inMenu = !!a.closest('.k-menu'); closeMenu(false, inMenu);
       if (S.asleep) { wake(function () { goPage(a.getAttribute('data-page')); }); return; }
-      goPage(a.getAttribute('data-page')); if (!a.closest('.s-live-frame')) showPanel(); return;
+      goPage(a.getAttribute('data-page')); if (S.run) toWork(); if (!a.closest('.s-live-frame')) showPanel(); return;
     }
     if (t.closest('[data-act="unchip"]')) { S.chip = false; syncChip(); ta.focus(); return; }
-    if ((a = t.closest('.k-msg__done'))) { var sum = a.closest('.k-msg').querySelector('.k-msg__sum'), open = !sum.hasAttribute('data-open'); sum.toggleAttribute('data-open', open); a.setAttribute('aria-expanded', String(open)); return; }
+    if ((a = t.closest('.k-msg__done'))) { S.touched = true; var sum = a.closest('.k-msg').querySelector('.k-msg__sum'), open = !sum.hasAttribute('data-open'); sum.toggleAttribute('data-open', open); a.setAttribute('aria-expanded', String(open)); nudge(); return; }
     /* change cards */
     var card = t.closest('.k-change'), ch = card && CHANGES.filter(function (c) { return String(c.n) === card.getAttribute('data-n'); })[0];
-    if (ch && t.closest('[data-act="compare"]')) { compare(ch, t.closest('[data-act="compare"]')); showPanel(); return; }
-    if (ch && t.closest('[data-act="undo"]') && ch.state === 'applied') { undo(ch); return; }
-    if (ch && t.closest('[data-act="restore"]') && ch.state === 'applied') { openDialog(ch, t.closest('button')); return; }
-    if (t.closest('[data-act="cmp-close"]')) { closeCompare(); return; }
+    if (ch && t.closest('[data-act="compare"]')) { if (S.asleep) { wake(function () { compare(ch, t.closest('[data-act="compare"]')); }); return; } compare(ch, t.closest('[data-act="compare"]')); showPanel(); return; }
+    if (ch && t.closest('[data-act="undo"]') && ch.state === 'applied') { hideTip(t.closest('button')); undo(ch); return; }
+    if (ch && t.closest('[data-act="restore"]') && ch.state === 'applied') { hideTip(t.closest('button')); openDialog(ch, t.closest('button')); return; }
+    if (t.closest('[data-act="cmp-close"]')) { hideTip(t.closest('button')); var cb = S.cmp && S.cmp.btn; closeCompare(); if (cb && cb.isConnected) cb.focus({ preventScroll: true }); return; }
     /* versions */
     if (t.closest('[data-ver-trigger]')) { if (verPanel.hasAttribute('data-open')) closeVersions(e.detail === 0); else openVersions(e.detail === 0); return; }
-    if ((a = t.closest('.k-versions__restore'))) { var c2 = CHANGES.filter(function (c) { return String(c.n) === a.getAttribute('data-n'); })[0]; closeVersions(true); openDialog(c2, verBtn); return; }
+    if ((a = t.closest('.k-versions__restore'))) { hideTip(a); var c2 = CHANGES.filter(function (c) { return String(c.n) === a.getAttribute('data-n'); })[0]; closeVersions(true); openDialog(c2, verBtn); return; }
     /* the dialog */
     if (t.closest('[data-act="dlg-cancel"]') || t === dlg) { closeDialog(); return; }
     if (t.closest('[data-act="dlg-ok"]')) { var c3 = dlgFor; closeDialog(); if (c3) restore(c3); return; }
@@ -483,7 +601,7 @@
       if (dlg.hasAttribute('data-open')) { closeDialog(); return; }
       if (menu.hasAttribute('data-open')) { closeMenu(true, true); return; }
       if (verPanel && verPanel.hasAttribute('data-open')) { closeVersions(true, true); return; }
-      if (S.cmp) { closeCompare(); return; }
+      if (S.cmp) { var cb = S.cmp.btn, back = S.cmp.el.contains(document.activeElement); closeCompare(); if (back && cb && cb.isConnected) cb.focus({ preventScroll: true }); return; }
     }
     if (dlg.hasAttribute('data-open') && e.key === 'Tab') {   /* focus stays in the dialog */
       var bs = $$('button', dlg), i = bs.indexOf(document.activeElement); e.preventDefault(); bs[(i + (e.shiftKey ? -1 : 1) + bs.length) % bs.length].focus(); return;
@@ -493,12 +611,38 @@
       k = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : (k + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length; items[k].focus();
     }
     if (e.key === 'Tab' && menu.hasAttribute('data-open')) closeMenu(true);
+    /* the size control: arrows move inside it */
+    var seg = e.target.closest && e.target.closest('.s-live-frame .k-deviceframe__bar > .k-seg');
+    if (seg && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      var its = $$('.k-seg__item', seg), j = its.indexOf(e.target); if (j < 0) return;
+      e.preventDefault(); j = Math.max(0, Math.min(its.length - 1, j + (e.key === 'ArrowRight' ? 1 : -1))); its[j].focus(); its[j].click();
+    }
+  });
+  document.addEventListener('click', function (e) {   /* phones: a tab opened */
+    if (!e.target.closest || !e.target.closest('[data-tab-btn]')) return;
+    requestAnimationFrame(function () { fitThread(); if (cinder && S.homeLater && homeShown()) { S.homeLater = false; cinder.home(); } });
+  });
+  document.addEventListener('shell:panes', function () {   /* a pane folded or opened: Cinder leaves what went out of sight */
+    if (!cinder) return; var p = cinder.state().perch;
+    if (S.run && S.run.working) { toWork(); return; }
+    if (p && !p.getClientRects().length && !S.asleep) cinder.home();
   });
 
-  /* ================= first paint ================= */
-  thread.innerHTML = CHANGES.map(turnHTML).join('');
+  /* ================= first paint: nothing moves ================= */
+  thread.innerHTML = foldHTML() + CHANGES.map(turnHTML).join('');
+  $$(':scope > .s-live-turn', thread).slice(0, -2).forEach(foldTurn);   /* the two latest exchanges show; fitThread folds one more if they don't fit */
   render(false); syncPicker(); syncChip(); busy(false);
-  F.setAttribute('data-state', S.asleep ? 'asleep' : 'live');
-  document.addEventListener('DOMContentLoaded', function () { mountVersions(); scrollDown(true); });
-  if (document.fonts) document.fonts.ready.then(function () { scrollDown(true); });
+  setFrame(S.asleep ? 'asleep' : 'live');
+  document.addEventListener('DOMContentLoaded', function () {   /* after the shell has laid out the top bar and the panes */
+    mountVersions(); fitThread();
+    if (!S.asleep) { cinder = Kiln.cinder.live({ home: HOME }); return; }
+    /* asleep: it is already asleep on the sleeping preview at first paint (Kiln: cinder.sit), no hop */
+    var nest = $('.k-deviceframe__sleep [data-cinder-perch]', F);
+    cinder = Kiln.cinder.live({ home: HOME });
+    if (nest) cinder.sit(nest);
+    cinder.mood('asleep'); if (nest) cinder.work(nest, { mood: 'asleep' });
+  });
+  if (document.fonts) document.fonts.ready.then(fitThread);
+  ['wheel', 'touchstart', 'keydown'].forEach(function (t) { thread.addEventListener(t, function () { S.touched = true; }, { passive: true }); });   /* once someone reads back, the thread is theirs */
+  window.__live = { S: S, cinder: function () { return cinder; }, CHANGES: CHANGES };
 })();
