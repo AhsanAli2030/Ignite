@@ -17,7 +17,7 @@ const js = `/* Kiln v3 runtime: the Phosphor Light icon sprite, tooltips, Cinder
 
   /* Tooltips on [data-tip] (and optional data-tip-kbd). The first waits 500ms; neighbours open at once;
      the one being left disappears at once. Use aria-disabled, not disabled, on a control whose tooltip explains why it is off. */
-  var tip = null, showTimer = 0, openFor = null, lastClosed = 0;
+  var tip = null, showTimer = 0, openFor = null, pendingFor = null, lastClosed = 0;
   function tipEl() {
     if (!tip) { tip = document.createElement('div'); tip.className = 'k-tip'; tip.setAttribute('role', 'tooltip'); tip.id = 'k-tip'; document.body.appendChild(tip); }
     return tip;
@@ -65,10 +65,11 @@ const js = `/* Kiln v3 runtime: the Phosphor Light icon sprite, tooltips, Cinder
       if (!el || el === openFor) return;
       var warm = openFor || Date.now() - lastClosed < 400;
       hide(); clearTimeout(showTimer);
-      if (warm) show(el, true); else showTimer = setTimeout(function () { show(el, false); }, 500);
+      if (warm) show(el, true); else { pendingFor = el; showTimer = setTimeout(function () { pendingFor = null; if (el.isConnected) show(el, false); }, 500); }
     });
     document.addEventListener('pointerout', function (e) {
       var el = e.target.closest && e.target.closest('[data-tip], [data-trunc]');
+      if (el && el === pendingFor && !el.contains(e.relatedTarget)) { clearTimeout(showTimer); pendingFor = null; }   // left before the delay ended: never opens
       if (el && el === openFor && !el.contains(e.relatedTarget)) hide();
     });
     document.addEventListener('focusin', function (e) {
@@ -78,6 +79,7 @@ const js = `/* Kiln v3 runtime: the Phosphor Light icon sprite, tooltips, Cinder
     document.addEventListener('focusout', hide);
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') hide(); });
     window.addEventListener('scroll', hide, true);
+    new MutationObserver(function () { if (openFor && !openFor.isConnected) hide(); }).observe(document.documentElement, { childList: true, subtree: true });   // a trigger removed while hovered takes its tooltip with it
   }
 
   /* Specimens: write the dark pane once; spec() adds the same pane in light. */
@@ -101,7 +103,7 @@ const js = `/* Kiln v3 runtime: the Phosphor Light icon sprite, tooltips, Cinder
 ${cinder}
   function boot() { sprite(); bindTips(); cinderAll(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
-  window.Kiln = { version: 3, icons: Object.keys(ICONS), icon: icon, sprite: sprite, spec: spec, swap: swap, tooltips: bindTips, cinder: { mount: cMount, all: cinderAll } };
+  window.Kiln = { version: 3, icons: Object.keys(ICONS), icon: icon, sprite: sprite, spec: spec, swap: swap, tooltips: bindTips, cinder: { mount: cMount, all: cinderAll, settle: cSettle } };
 })();
 `;
 if (/<\/script|<!--/i.test(js)) throw new Error('forbidden sequence in bundle.js');

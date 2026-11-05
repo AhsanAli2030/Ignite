@@ -109,4 +109,5 @@
     }
   }
   document.addEventListener('pointermove', function (e) { cPointer = [e.clientX, e.clientY]; }, { passive: true });
+  function cSettle(el) { var c = el && el.__cinder; if (c) { c.typing = false; draw(c); } }   // stop listening now, before a mood change
   function cinderAll(root) { (root || document).querySelectorAll('[data-cinder]').forEach(cMount); }
