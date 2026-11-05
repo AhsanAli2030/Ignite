@@ -9,7 +9,7 @@
 (function () {
   var SCREENS = [
     ['home-first.html', 'Home · first visit'], ['home.html', 'Home'], ['signin.html', 'Sign in'],
-    ['interview.html', 'Interview'], ['interview-a.html', 'Interview · A, the brief grows'], ['interview-b.html', 'Interview · B, focus'], ['interview-c.html', 'Interview · C, conversation'], ['brief-ready.html', 'Brief ready'],
+    ['interview-v2.html', 'Interview · brief and map'], ['interview.html', 'Interview'], ['interview-a.html', 'Interview · A, the brief grows'], ['interview-b.html', 'Interview · B, focus'], ['interview-c.html', 'Interview · C, conversation'], ['brief-ready.html', 'Brief ready'],
     ['planning.html', 'Planning'], ['plan-ready.html', 'Plan ready'], ['site-plan.html', 'Website plan'],
     ['building.html', 'Building'], ['first-build.html', 'First build'],
     ['live.html', 'Live app'], ['needs-help.html', 'Needs help'], ['asleep.html', 'Preview asleep'],

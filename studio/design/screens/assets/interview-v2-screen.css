@@ -1,0 +1,147 @@
+/* Interview v2 (interview-v2.html): A's growing brief beside a flow map. Layout only, prefixed s-iv2-, plus the flow map,
+   which Kiln lacks: lanes, screen nodes, edges, rule labels and message badges, built from Kiln tokens in the idiom of
+   StagePiece and StageLinks (raw dashed, firing with the heat glow, cooling to solid), on the panel surface, not the stage. */
+
+/* ---------- the conversation: earlier answers folded, Studio's line, the question; air above the composer for Cinder ---------- */
+.s-iv2 .s-thread { padding-bottom: 48px; }
+.s-iv2 .s-thread > :first-child { margin-top: auto; }
+.s-iv2-past { display: flex; flex-direction: column; gap: 4px; margin: 0 -8px 8px; }
+.s-iv2-ask { padding: 0 8px; }
+.s-iv2-phoneplan { display: none; padding: 0 8px; }
+@media (max-width: 760px) { .s-iv2-phoneplan { display: flex; } }
+
+/* ---------- the panel's top: Brief · Map when there is room for one only, then the questions left or Plan it ---------- */
+.s-iv2-seg { flex: none; }
+.s-iv2-panel[data-layout="split"] .s-iv2-seg { display: none; }
+.s-iv2-seg .k-seg__item { gap: 6px; }
+.s-iv2-state { flex: 1; min-width: 0; display: grid; align-items: center; }
+.s-iv2-state > * { grid-area: 1 / 1; min-width: 0; transition: opacity var(--dur-base) ease, filter var(--dur-base) ease, visibility 0s linear 0s; }
+.s-iv2-state[data-state="asking"] > .s-iv2-ready,
+.s-iv2-state[data-state="ready"] > [data-left] { opacity: 0; filter: blur(2px); visibility: hidden; pointer-events: none; transition-delay: 0s, 0s, var(--dur-base); }
+.s-iv2-ready { display: flex; align-items: center; gap: 8px; font: 500 13px/18px var(--font-sans); color: var(--ink); }
+.s-iv2-ready > .k-btn { margin-left: auto; }
+
+/* ---------- the split: the brief, then the map; one at a time below a ~1280px window ---------- */
+.s-iv2-split { display: grid; grid-template-columns: clamp(300px, 36%, 400px) minmax(0, 1fr); min-height: 0; min-width: 0; }
+.s-iv2-split > * { min-height: 0; min-width: 0; }
+.s-iv2-panel[data-layout="tabs"] .s-iv2-split { grid-template-columns: minmax(0, 1fr); }
+.s-iv2-panel[data-layout="tabs"][data-tab="map"] .s-iv2-brief,
+.s-iv2-panel[data-layout="tabs"][data-tab="brief"] .s-iv2-map { display: none; }
+.s-iv2-panel[data-layout="split"] .s-iv2-brief { padding: 32px 24px 40px; }
+
+/* the brief: A's document, one sentence per decision */
+.s-iv2-doc { max-width: 600px; margin: 0 auto; }
+.s-iv2-group + .s-iv2-group { margin-top: 32px; }
+.s-iv2-h { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font: 500 13px/18px var(--font-sans); color: var(--text-muted); }
+.s-iv2-h > .k-live { display: none; }
+.s-iv2-group[data-live] .s-iv2-h > .k-live { display: inline-block; }
+.s-iv2-lines { display: flex; flex-direction: column; gap: 8px; font: 400 15px/23px var(--font-sans); color: var(--text); text-wrap: pretty; }
+.s-iv2-tech { display: none; grid-template-columns: max-content minmax(0, 1fr); column-gap: 12px; margin-top: 4px; font: 400 12px/18px var(--font-mono); color: var(--text-muted); }
+[data-view="technical"] .s-iv2-tech { display: grid; }
+.s-iv2-tech > :nth-child(odd) { color: var(--text-secondary); }
+.s-iv2-tech > :nth-child(even) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.s-iv2-doc .k-briefpiece__body.is-lit { background: var(--surface-hover); }      /* linked to what the pointer is on in the map */
+
+/* ---------- NEW (Kiln lacks it): the flow map ---------- */
+.s-iv2-map { position: relative; overflow: hidden; background: var(--surface-sunken); }
+.s-iv2-panel[data-layout="split"] .s-iv2-map { border-left: 1px solid var(--line); }
+.s-iv2-map[data-pan] { overflow: auto; overscroll-behavior: contain; }
+.s-iv2-board { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+
+/* lanes: one per role, hairlines between, the role small and muted at the left (on phones, heading each column) */
+.s-iv2-lane { position: absolute; border-top: 1px solid var(--line); pointer-events: none; }
+.s-iv2-lane:first-child { border-color: transparent; }
+.s-iv2-lane__name { position: absolute; transform: translateY(-50%); font: 400 12px/16px var(--font-sans); color: var(--text-muted); text-wrap: balance; transition: color var(--dur-hover) ease; }
+.s-iv2-board[data-orient="v"] .s-iv2-lane { border-top: 0; border-left: 1px solid var(--line); }
+.s-iv2-board[data-orient="v"] .s-iv2-lane:first-child { border-left-color: transparent; }
+.s-iv2-board[data-orient="v"] .s-iv2-lane__name { transform: none; }
+.s-iv2-board[data-compact] .s-iv2-lane__name { font-size: 11px; line-height: 14px; }
+.s-iv2-lane.is-lit .s-iv2-lane__name { color: var(--ink); }
+
+/* the pieces: screens, the rule, the pending question, message badges. Raw and previewed pieces are dashed; firing is the ember
+   edge (the screens add the heat glow, the small ones an ember-soft fill); fired cools to a solid hairline over dur-cool */
+.s-iv2-piece { position: absolute; box-sizing: border-box; border: 1px solid var(--line-strong); background: var(--surface); color: var(--text);
+  transition: border-color var(--dur-hover) ease, background-color var(--dur-hover) ease, color var(--dur-hover) ease, opacity var(--dur-hover) ease, visibility 0s; }
+.s-iv2-piece[data-cool] { transition: border-color var(--dur-cool) var(--ease-cool), background-color var(--dur-cool) var(--ease-cool), color var(--dur-cool) var(--ease-cool), opacity var(--dur-hover) ease; }
+.s-iv2-piece:is([data-state="raw"], [data-state="ask"], [data-state="ghost"]) { border-style: dashed; background: transparent; }
+.s-iv2-piece[data-state="ask"], .s-iv2-piece[data-state="ghost"] { border-color: var(--line-control); }
+.s-iv2-piece[data-state="firing"] { border-color: var(--ember); transition: border-color var(--dur-base) ease, background-color var(--dur-base) ease, opacity var(--dur-hover) ease; }
+.s-iv2-glow { position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity var(--dur-cool) var(--ease-cool); }
+.s-iv2-glow::before { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--shadow-heat);
+  animation: k-stagepiece-breathe var(--dur-breathe) var(--ease-in-out) infinite alternate paused; }
+.s-iv2-piece[data-state="firing"] > .s-iv2-glow { opacity: 1; transition-duration: var(--dur-base); }
+.s-iv2-piece[data-state="firing"] > .s-iv2-glow::before { animation-play-state: running; }
+.is-off { opacity: 0 !important; visibility: hidden; pointer-events: none; transition: opacity var(--dur-hover) ease, visibility 0s linear var(--dur-hover) !important; }
+
+/* a screen: a 14px icon, the page name, and what happens there (Technical: the route) */
+.s-iv2-node { display: grid; grid-template-columns: 14px minmax(0, 1fr); column-gap: 5px; align-content: center; padding: 0 6px 0 8px; border-radius: var(--radius-lg);
+  font: 500 13px/18px var(--font-sans); text-align: left; cursor: pointer; }
+.s-iv2-node > .k-i { align-self: start; margin-top: 2px; color: var(--text-muted); transition: color var(--dur-hover) ease; }
+.s-iv2-node__name, .s-iv2-node__sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.s-iv2-node__name { color: var(--ink); }
+.s-iv2-node__sub { grid-column: 2; font: 400 11px/16px var(--font-sans); color: var(--text-muted); }
+[data-view="technical"] .s-iv2-node__sub { font-family: var(--font-mono); }
+.s-iv2-node--q { grid-template-columns: 1fr; justify-items: center; padding: 0 6px; cursor: default; }
+.s-iv2-node__ask { font: 400 11px/14px var(--font-sans); color: var(--text-muted); text-align: center; text-wrap: balance; }
+.s-iv2-node[data-state="ask"] .s-iv2-node__ask { color: var(--text-secondary); }
+.s-iv2-node[data-state="ghost"] .s-iv2-node__name { color: var(--text-secondary); }
+.s-iv2-board[data-compact] .s-iv2-node { grid-template-columns: minmax(0, 1fr); padding: 0 5px; }
+.s-iv2-board[data-compact] .s-iv2-node > .k-i, .s-iv2-board[data-compact] .s-iv2-node__sub { display: none; }
+.s-iv2-board[data-compact] .s-iv2-node__name { font-size: 12px; }
+@media (hover: hover) and (pointer: fine) { .s-iv2-node:not(.s-iv2-node--q):hover { background: var(--surface-hover); } }
+.s-iv2-node.is-lit { background: var(--surface-hover); }
+.s-iv2-node.is-lit > .k-i, .s-iv2-node:not(.s-iv2-node--q):hover > .k-i { color: var(--text); }
+.s-iv2-node:not(.s-iv2-node--q):active { transform: scale(.97); }
+.s-iv2-node:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* the rule beside the check-in edge (asked: the question; chosen: what happens), the pending question on Appointments, and who hears */
+.s-iv2-rule, .s-iv2-pending { display: flex; align-items: center; min-height: 24px; padding: 3px 8px; border-radius: var(--radius-sm); font: 400 12px/16px var(--font-sans); color: var(--text-secondary); }
+.s-iv2-rule > span { min-width: 0; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.s-iv2-rule.is-asking, .s-iv2-pending { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
+.s-iv2-rule[data-state="ask"], .s-iv2-pending[data-state="ask"] { color: var(--text-secondary); }
+.s-iv2-rule[data-state="ghost"] { color: var(--text-muted); }
+[data-view="technical"] .s-iv2-rule:not(.is-asking) { font: 400 11px/16px var(--font-mono); }
+.s-iv2-board[data-orient="v"] :is(.s-iv2-rule, .s-iv2-pending) { max-width: var(--s-iv2-wrap, 120px); white-space: normal; text-wrap: balance; line-height: 14px; }
+.s-iv2-board[data-orient="v"] .s-iv2-rule > span { white-space: normal; max-width: none; }
+[data-view="technical"] .s-iv2-board[data-compact] .s-iv2-rule:not(.is-asking) { font-size: 10px; }
+.s-iv2-badge { display: flex; align-items: center; gap: 4px; height: 20px; padding: 0 8px 0 6px; border-radius: var(--radius-pill); white-space: nowrap;
+  font: 500 12px/16px var(--font-sans); color: var(--text-secondary); }
+.s-iv2-badge > .k-i { width: 12px; height: 12px; color: var(--text-muted); }
+[data-view="technical"] .s-iv2-badge { font: 400 11px/16px var(--font-mono); }
+.s-iv2-badge[data-state="ghost"] { color: var(--text-muted); }
+:is(.s-iv2-rule, .s-iv2-badge, .s-iv2-pending)[data-state="firing"] { background: var(--ember-soft); color: var(--ember-text); }
+:is(.s-iv2-rule, .s-iv2-badge)[data-state="firing"] > .k-i { color: var(--ember-text); }
+.s-iv2-rule.is-lit, .s-iv2-badge.is-lit { background: var(--surface-hover); color: var(--text); }
+.s-iv2-rule, .s-iv2-badge { cursor: pointer; }
+.s-iv2-rule:focus-visible, .s-iv2-badge:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* the journey's verbs ride its edges, cutting the line */
+.s-iv2-verb { position: absolute; padding: 0 4px; border-radius: var(--radius-xs); background: var(--surface-sunken); white-space: nowrap; pointer-events: none;
+  font: 400 11px/14px var(--font-sans); color: var(--text-muted); transition: color var(--dur-hover) ease; }
+[data-view="technical"] .s-iv2-verb { font-family: var(--font-mono); }
+.s-iv2-verb[data-state="raw"] { color: var(--text-subtle); }
+.s-iv2-verb[data-state="hot"] { color: var(--ember-text); }
+.s-iv2-verb.is-lit { color: var(--text); }
+
+/* edges: the journey 1.5px with small arrowheads; the quiet links 1px and lighter; Clinics watches Today in dots.
+   Sketched while undecided, ember dashes flowing while made, solid after */
+.s-iv2-edges { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.s-iv2-edge { color: var(--line-control); transition: color var(--dur-hover) ease, opacity var(--dur-hover) ease; }
+.s-iv2-edge[data-cool] { transition: color var(--dur-cool) var(--ease-cool), opacity var(--dur-hover) ease; }
+.s-iv2-line { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+.s-iv2-head { fill: currentColor; }
+.s-iv2-edge:is([data-state="raw"], [data-state="ask"], [data-state="ghost"]) > .s-iv2-line { stroke-dasharray: 3 5; }
+.s-iv2-edge[data-state="raw"] { color: var(--line-strong); }
+.s-iv2-edge[data-state="hot"] { color: var(--ember); transition: color var(--dur-base) ease; }
+.s-iv2-edge[data-state="hot"] > .s-iv2-line { stroke-dasharray: 4 6; animation: k-stagelinks-flow calc(var(--dur-breathe) * .375) linear infinite; }
+.s-iv2-edge--soft { color: var(--line-strong); }
+.s-iv2-edge--soft > .s-iv2-line { stroke-width: 1; }
+.s-iv2-edge--dot { color: var(--line-control); }
+.s-iv2-edge--dot > .s-iv2-line { stroke-width: 1.5; stroke-linecap: round; stroke-dasharray: 0 4; }
+.s-iv2-edge.is-lit { color: var(--text-secondary); }
+
+@media (prefers-reduced-motion: reduce) {
+  .s-iv2-edge[data-state="hot"] > .s-iv2-line { animation: none; }
+  .s-iv2-glow::before { animation: none; }
+  .s-iv2-node:not(.s-iv2-node--q):active { transform: none; }
+}
