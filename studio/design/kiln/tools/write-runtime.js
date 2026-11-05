@@ -5,7 +5,7 @@
        o.things   [{ ref, name, kind: 'person'|'page'|'record', icon, tech, words: [lower-case words that name it] }]
                   pages link by their exact name, and only when no person or record shares it
        o.make(lines)  markup for a new, empty sentence piece in a section's list (the screen's: its id, its label)
-       o.leave(piece, was)  a changed sentence was left (was: its markup before, '' when it is new)
+       o.leave(piece, was, linked)  a changed sentence was left (was: its markup before, '' when new; linked: the mentions Studio just made)
        o.removed(lines)     a sentence emptied and went; lines is the section's list
        o.name(text)         the name as it is typed
        o.picked(ref)        a mention was just placed
@@ -20,7 +20,7 @@
     function render(s) { return esc(s).replace(/\[\[([^|\]]+)\|([^\]]+)\]\]/g, function (_, t, r) { return mention(r, t); }); }
     function plain(s) { return String(s).replace(/\[\[([^|\]]+)\|[^\]]+\]\]/g, '$1'); }
     function node(html) { var t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; }
-    function settle(els) { els.forEach(function (m) { m.classList.add('is-linking'); }); requestAnimationFrame(function () { requestAnimationFrame(function () { els.forEach(function (m) { m.classList.remove('is-linking'); }); }); }); }
+    function settle(els) { els.forEach(function (m) { m.classList.add('is-hot'); }); requestAnimationFrame(function () { requestAnimationFrame(function () { els.forEach(function (m) { m.classList.remove('is-hot'); }); }); }); }   // named or linked just now: it comes in hot and cools to ink
 
     function mount(doc, o) {
       var things = o.things, sel = getSelection(), menu = null, mq = null, lastX = null;
@@ -232,8 +232,8 @@
           }
           tidy(p);
           if (sig(p) === was) return;
-          link(p);
-          if (o.leave) o.leave(pieceOf(p), was);
+          var made = link(p);
+          if (o.leave) o.leave(pieceOf(p), was, made);
         }, 0);
       });
       doc.addEventListener('input', function (e) {
@@ -280,7 +280,7 @@
         typedAt = Date.now(); document.execCommand('insertText', false, lines[0]);
         var cur = p, made = [];
         lines.slice(1).forEach(function (l) { var np = add(pieceOf(cur)); np.textContent = l; made.push(np); cur = np; });
-        made.slice(0, -1).forEach(function (np) { np._was = null; link(np); if (o.leave) o.leave(pieceOf(np), ''); });   // the ones in between are read now
+        made.slice(0, -1).forEach(function (np) { np._was = null; var l = link(np); if (o.leave) o.leave(pieceOf(np), '', l); });   // the ones in between are read now
         if (made.length) caret(cur, true);
       });
       doc.addEventListener('drop', function (e) { if (e.target.closest && e.target.closest('.k-briefpiece__text')) e.preventDefault(); });

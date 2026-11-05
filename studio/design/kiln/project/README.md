@@ -137,7 +137,7 @@ Studio's one character is **Cinder**, a piece of coal in pixel art (see the Cind
 
 Cinder **lives on the screen**. Each workspace page has one live Cinder (`Kiln.cinder.live({ home: '.k-composer' })`). It perches on the top edge of surfaces and hops between them with real pixel squash and stretch. It goes where the work is (`work`, `follow`) and pays attention to what you do: your pointer, what you're typing, an error that appears. Left alone it fidgets and then dozes. You can pick it up and drop it on a card. It never covers text or controls, and it never speaks.
 
-It appears in a few places only: Home (empty, and beside the composer while drafting), the stage footer while Studio works, the first finished build, a sleeping or failed preview, and empty states. It is never an avatar beside messages, never in buttons or menus, and never twice in one view. Cinder never speaks; the words next to it are Studio's.
+It appears in a few places only: Home (on the composer, and working on the project being built), the stage footer while Studio works, the first finished build, a sleeping or failed preview, and empty states. It is never an avatar beside messages, never in buttons or menus, and never twice in one view. Cinder never speaks; the words next to it are Studio's.
 
 ## Accessibility
 
@@ -164,7 +164,7 @@ Studio's web app ports these components to React with Tailwind and shadcn, keepi
 - **Brief:** BriefPanel, BriefSection, BriefPiece, Mention, RoleChip, RecordCard, Lifecycle, Coverage, LintNote. The brief is a document you write in, never a form: no Save buttons, and @ names the people, pages and records it is about.
 - **Stage:** StageFrame, StagePiece, StageLinks, StageCounter, PageSketch, DeviceFrame, BuildReplay.
 - **Navigation and overlays:** TopBar, Panes, Menu, ProjectSwitcher, CommandMenu, Dialog (with the phone sheet), VersionsPopover, Tooltip.
-- **Home and settings:** HomeStart, ProjectList, ProjectRow, StatusBadge, SettingsRow.
+- **Home and settings:** HomeStart, ProjectList, ProjectTile, ProjectRow, StatusBadge, SettingsRow.
 - **Technical:** FileTree, CodeBlock, SpecDoc, SchemaTable, LogView, CheckList.
 
 Conventions every component follows: classes are `k-<component>` with `__part` and `--variant`; states can be forced with `.is-hover`, `.is-active` and `.is-focus` for specimens; anything that differs between views reads `[data-view]` on an ancestor; the stage components re-point the surface and text tokens at the stage tokens inside themselves, so batch-1 controls placed on the stage just work. Each component's README lists the classes, `data-*` hooks and states the React port must keep.

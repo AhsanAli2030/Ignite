@@ -273,7 +273,7 @@ prow_body = f'''    <span class="k-spec__label">Statuses</span>
 write('ProjectRow', spec('<!-- @dsCard group="Home" height=2196 width=1000 subtitle="One project: name, one line, status, last change, a drawn thumbnail · states · 600px and 360px" -->', prow_body, TRUNC_JS, stack=True), '''
 # ProjectRow
 
-A project row is one project in Home's list: the whole row is a link that opens the project's workspace, so a person can get back to what they were doing in one click.
+A project row is one project as a dense list line: the whole row is a link that opens the project's workspace. Home draws its projects as ProjectTiles; it lists archived projects as rows, behind the Archived button, and narrow lists elsewhere (a project picker) use the row too.
 
 ## Anatomy
 Four columns, 16px apart, on a 64px row (12px padding above and below a 40px thumbnail):
@@ -337,248 +337,336 @@ Identical, except the badge's tooltip: in Technical it gives the raw API status.
 ''')
 
 
-# ================================================================== ProjectList
-def counts(items):
-    prog = sum(1 for p in items if p['group'] == 'progress'); live = sum(1 for p in items if p['group'] == 'live'); arch = sum(1 for p in items if p['group'] == 'archived')
-    return prog + live, prog, live, arch
+# ================================================================== ProjectTile
+def spage(body, cls='', dw=640):
+    return f'<div class="k-ptile__page k-ptile__spec{cls}" style="--k-dw:{dw}px">{body}</div>'
 
 
-def empty(for_, icon, line, show, label):
-    return (f'<div class="k-plist__empty" data-for="{for_}" hidden>{I(icon, "k-i--lg")}<h3 class="k-plist__empty-title">{line}</h3>'
-            f'<button class="k-btn k-btn--secondary k-btn--sm" data-show="{show}"><span class="k-btn__label">{label}</span></button></div>')
+def ssec(state, real, bars):
+    return f'<div class="k-ptile__sec" data-state="{state}"><div class="k-ptile__real">{real}</div><div class="k-ptile__sk">' + ''.join(f'<i style="width:{w}%"></i>' for w in bars) + '</div></div>'
 
 
-EMPTIES = ''.join([
-    empty('all-archived', 'archive', 'Nothing active', 'archived', 'Show archived'),
-    empty('progress', 'funnel', 'Nothing in progress', 'all', 'Show all'),
-    empty('live', 'funnel', 'Nothing live yet', 'all', 'Show all'),
-    empty('archived', 'funnel', 'Nothing archived', 'all', 'Show all'),
-])
-
-
-def plist(items, filt='all', title='Projects', attrs=''):
-    a, pg, lv, ar = counts(items)
-    seg = lambda key, label, n: f'<button class="k-seg__item" data-filter="{key}" aria-pressed="{"true" if key == filt else "false"}">{label}<span class="k-plist__n k-num">{n}</span></button>'
-    return f'''<section class="k-plist" data-plist data-filter="{filt}"{attrs}>
-      <header class="k-plist__head"><h2 class="k-plist__title">{title}</h2><div class="k-seg" role="group" aria-label="Show">{seg('all', 'All', a)}{seg('progress', 'In progress', pg)}{seg('live', 'Live', lv)}{seg('archived', 'Archived', ar)}</div></header>
-      {prows(items)}
-      {EMPTIES}
-    </section>'''
-
-
-full = [P[k] for k in ['lumen', 'harbour', 'northfield', 'marrow', 'fieldnote', 'tejo', 'tidemark', 'northwind']]
-only_arch = [P[k] for k in ['northwind', 'copperleaf', 'brightside']]
-none_live = [P[k] for k in ['lumen', 'harbour', 'northfield', 'northwind']]
-
-PLIST_JS = '''function initLists(root) {
-  root.querySelectorAll('[data-plist]').forEach(function (list) {
-    var segs = list.querySelectorAll('.k-seg__item'), items = list.querySelectorAll('.k-prows__item'), rows = list.querySelector('.k-prows');
-    var empties = list.querySelectorAll('.k-plist__empty');
-    function apply(f) {
-      list.setAttribute('data-filter', f);
-      segs.forEach(function (s) { s.setAttribute('aria-pressed', String(s.getAttribute('data-filter') === f)); });
-      var shown = 0;
-      items.forEach(function (li) {
-        var g = li.getAttribute('data-group'), on = f === 'all' ? g !== 'archived' : g === f;
-        li.hidden = !on; if (on) shown++;
-      });
-      rows.hidden = shown === 0;
-      var want = shown ? '' : (f === 'all' && list.querySelector('[data-group="archived"]') ? 'all-archived' : f);
-      empties.forEach(function (e) { e.hidden = e.getAttribute('data-for') !== want; });
-    }
-    list._apply = apply; apply(list.getAttribute('data-filter'));
-  });
+S_NAV = '<div class="k-ptile__spec-nav"><b></b><i></i><i></i><i></i></div>'
+S_CARDS = '<div class="k-ptile__spec-row">' + '<div class="k-ptile__spec-card"><i></i><b></b></div>' * 3 + '</div>'
+S_LIST = '<div class="k-ptile__spec-list"></div>'
+S_TITLE = '<span class="k-ptile__spec-title"></span>'
+S_PAGE = S_NAV + f'<div class="k-ptile__spec-body">{S_TITLE}{S_CARDS}{S_LIST}</div>'
+MINIS = {
+    'live': spage(S_PAGE), 'failed': spage(S_PAGE), 'archived': spage(S_PAGE),
+    'drafting': spage(S_PAGE, ' k-ptile__spec--sketch'), 'planned': spage(S_PAGE, ' k-ptile__spec--plan'),
+    'building': spage(ssec('drawn', S_NAV, [30]) + '<div class="k-ptile__spec-body">' + ssec('drawn', S_TITLE, [40]) + ssec('firing', S_CARDS, [70, 50]) + ssec('raw', S_LIST, [60, 45, 52]) + '</div>', ' k-ptile__spec--build', 900),
 }
-function bindLists(root) {
-  root.addEventListener('click', function (e) {
-    var s = e.target.closest('[data-filter].k-seg__item, [data-show]'); if (!s) return;
-    var list = s.closest('[data-plist]'); if (list) list._apply(s.getAttribute('data-filter') || s.getAttribute('data-show'));
-  });
-}
-document.querySelectorAll('.k-spec > [data-theme]').forEach(function (pane) { initLists(pane); bindLists(pane); });
-''' + TRUNC_JS
+TSTATUS = {'drafting': 'DRAFTING', 'planned': 'SPEC_READY', 'building': 'BUILDING', 'live': 'LIVE', 'failed': 'FAILED', 'archived': 'ARCHIVED'}
 
-list_body = f'''    <div style="max-width:800px">{plist(full)}</div>
-    <div class="k-plist__pair">
-      <div class="k-plist__case"><span class="k-spec__label">All archived</span>{plist(only_arch)}</div>
-      <div class="k-plist__case"><span class="k-spec__label">No results</span>{plist(none_live, 'live')}</div>
+
+def ptile(name, state, meta=None, nxt=None, aside=None, site=False, sm=False, tech='', cls='', idea=None, attrs=''):
+    """One ProjectTile. sm: the shelf size (name and when). idea: a starter idea (a button that fills the composer)."""
+    kind = f'<span class="k-ptile__kind" role="img" aria-label="Website" data-tip="Website">{I("globe", "k-i--sm")}</span>' if site and not idea else ''
+    if idea or sm:
+        foot = f'<span class="k-ptile__title"><span class="k-ptile__name" data-trunc>{name}</span>{kind}' + (f'<span class="k-ptile__aside">{aside}</span>' if aside else '') + '</span>'
+    else:
+        right = f'<span class="k-ptile__next">{nxt}{I("arrow-right")}</span>' if nxt else (f'<span class="k-ptile__aside">{aside}</span>' if aside else '')
+        foot = f'<span class="k-ptile__title"><span class="k-ptile__name" data-trunc>{name}</span>{kind}</span><span class="k-ptile__meta">{badge(TSTATUS[state], meta)}{right}</span>'
+    foot += f'<span class="k-ptile__tech">{tech}</span>' if tech else ''
+    glow = '<span class="k-ptile__glow" aria-hidden="true"></span>' if state == 'building' else ''
+    tag, a = ('button', f' type="button" data-idea="{idea}"') if idea else ('a', f' href="#{name.lower().replace(" ", "-")}"')
+    return (f'<{tag} class="k-ptile{" k-ptile--sm" if sm or idea else ""}{cls}"{a}{"" if idea else f" data-state={chr(34)}{state}{chr(34)}"}{attrs}>'
+            f'<span class="k-ptile__frame">{glow}<span class="k-ptile__mini" aria-hidden="true">{MINIS[state]}</span></span>'
+            f'<span class="k-ptile__foot">{foot}</span></{tag}>')
+
+
+TILE_JS = '''/* the page scales each miniature to its tile: --k-s = the miniature's width / its design width (--k-dw) */
+var kRO = new ResizeObserver(function (es) { es.forEach(function (e) { var pg = e.target.querySelector('.k-ptile__page'); if (pg && e.target.clientWidth) pg.style.setProperty('--k-s', (e.target.clientWidth / parseFloat(pg.style.getPropertyValue('--k-dw'))).toFixed(4)); }); });
+document.querySelectorAll('.k-ptile__mini').forEach(function (m) { kRO.observe(m); });
+document.addEventListener('click', function (e) { if (e.target.closest('.k-ptile')) e.preventDefault(); });'''
+
+AGO = lambda n, u: f'<span class="k-num">{n}{u}</span> ago'
+T_STATES = [
+    ptile('Northfield School of Architecture', 'drafting', '38%', 'Continue', site=True),
+    ptile('Marrow &amp; Grain', 'planned', None, 'Review the plan', site=True),
+    ptile('Harbour Clinics', 'building', '2m', aside='<span class="k-num">2</span> of <span class="k-num">8</span> pages'),
+    ptile('Northwind Kitchen', 'failed', None, 'Fix it'),
+]
+tile_body = f'''    <span class="k-spec__label">In progress: drafting, plan ready, building, needs a fix</span>
+    <ul class="k-ptile__specs">{''.join(f'<li>{x}</li>' for x in T_STATES)}</ul>
+    <span class="k-spec__label">Live and archived (small)</span>
+    <ul class="k-ptile__specs"><li>{ptile('Atelier Tejo', 'live', sm=True, site=True, aside=AGO(1, 'd'))}</li><li>{ptile('Tidemark', 'live', sm=True, aside=AGO(3, 'd'))}</li><li>{ptile('Brightside Tutors', 'archived', sm=True, aside='19 Oct')}</li><li>{ptile('Bakery website', 'live', idea='A website for a neighbourhood bakery')}</li></ul>
+    <div class="k-spec__grid" style="grid-template-columns:88px repeat(3, minmax(0, 220px))">
+      <span class="k-spec__label">States</span>
+      <div>{ptile('Tidemark', 'live', None, 'Open', cls=' is-hover', attrs=' tabindex="-1"')}</div>
+      <div>{ptile('Tidemark', 'live', None, 'Open', cls=' is-active', attrs=' tabindex="-1"')}</div>
+      <div>{ptile('Tidemark', 'live', None, 'Open', cls=' is-focus', attrs=' tabindex="-1"')}</div>
+      <span class="k-spec__label">Technical</span>
+      <div data-view="technical">{ptile('Harbour Clinics', 'building', '2m', tech='harbour-clinics · build 3')}</div>
+      <div data-view="technical">{ptile('Marrow &amp; Grain', 'planned', None, 'Review the plan', site=True, tech='marrow-and-grain · spec 2')}</div>
+      <div style="max-width:196px">{ptile('Northwind Kitchen', 'failed', None, 'Fix it')}</div>
     </div>'''
 
-write('ProjectList', spec('<!-- @dsCard group="Home" height=1688 width=1000 subtitle="Filters with counts · rows · two empty states" -->', list_body, PLIST_JS, stack=True), '''
-# ProjectList
+write('ProjectTile', spec('<!-- @dsCard group="Home" height=1560 width=1000 subtitle="One project as a miniature of itself · the state told by the miniature · heat only while it is built" -->', tile_body, TILE_JS + '\n' + TRUNC_JS.replace("'.k-prow__name, .k-prow__line'", "'.k-ptile__name'").replace("'.k-prows'", "'.k-ptile__foot'"), stack=True), '''
+# ProjectTile
 
-The project list is the second half of Home: every project a person has, newest change first, with four filters, so they can get back to what they were doing.
+A project tile is one project on Home, drawn as a miniature of itself: the state is told by the picture, not by words, and the whole tile opens the project's workspace.
 
 ## Anatomy
-- **Header:** the title `Projects` (`subheading`, `ink`) and a small segmented control: All, In progress, Live, Archived, each with its count in `text-muted` (`k-num`).
-- **Rows:** ProjectRow, in one `surface` panel with a `line` edge and `radius-xl`, divided by hairlines.
-- **Empty states:** the same panel, centred: a 24px icon in `text-muted`, one short line (`body` at 500, `text`), and one `k-btn--secondary k-btn--sm`. Nothing else.
+- **Frame** (`k-ptile__frame`): holds the miniature, the heat (`k-ptile__glow`) and nothing else. `radius-lg`.
+- **Miniature** (`k-ptile__mini`): `radius-lg`, a `line` hairline drawn over the picture (so a light app and a dark one both get an edge), `aspect-ratio` 6:5 on the bench and 16:9 small. Inside, **the page** (`k-ptile__page`) is the person's app or site drawn at a design width (`--k-dw`, 640 to 1200px) in its own palette and type, scaled to the tile (`--k-s` = miniature width ÷ design width, set by the page and kept right with a ResizeObserver). In the product a live miniature is the app's screenshot; drafting, planned and building ones are drawn from the brief and the plan.
+- **Words** (`k-ptile__foot`): the name (`heading` 15/22 at 600, `ink`; one line, `data-trunc`), a site's 14px `globe` (tooltip "Website"), then one line: a StatusBadge on the left and on the right the one thing to do next (`k-ptile__next`, `label` 13/18 at 500, `text-secondary`, a 14px `arrow-right`) or a quiet fact (`k-ptile__aside`, `caption`, `text-muted`): "2 of 8 pages".
+- **Small** (`k-ptile--sm`, the shelf and the starter ideas): the miniature at 16:9, and one line: the name (13/18 at 500, `text`) and, on the right, when it last changed ("1d ago", its tooltip the exact time).
 
-## Filters
-- **All** is every project that is not archived, so its count equals In progress plus Live.
-- **In progress** is everything not yet live and not archived: drafting, ready, planning, plan ready, plan needs a fix, building, needs a fix.
-- **Live** is projects whose build passed. A project with a sleeping preview is still live.
-- **Archived** is archived projects, which stay out of the other three.
-- Sorted by last change, newest first, whatever the filter. The choice lasts for the session; a reload goes back to All.
+## States (`data-state` on the tile)
+The miniature says where the project stands, in Kiln's own making language:
 
-## States
-- **Filtering never animates.** People flip filters many times a day; the rows change at once.
-- **Every project is archived** (All is empty): "Nothing active" and `Show archived`.
-- **A filter with no results:** "Nothing in progress", "Nothing live yet" or "Nothing archived", each with `Show all`.
-- **The first visit** (no projects at all) is not a list state: HomeStart shows the composer and Cinder, and this component is not rendered.
+| State | API status | The miniature | Words |
+|---|---|---|---|
+| `drafting` | DRAFTING, READY | A dashed sketch in Kiln's neutrals on `surface-sunken`: only what the interview has settled is written (the name, the sections named so far); everything else is a dashed outline | Drafting · 38%, Continue |
+| `planned` | SPEC_READY | The plan as sheets on the `stage`: its pages laid out in its own palette, every block a crisp outline, no words written yet | Plan ready, Review the plan |
+| `building` | SPECCING, BUILDING | The page being made, on `stage-sunken`: finished sections in the app's colours, the section in the kiln with an `ember` edge and tint, the rest raw and dashed. The miniature's edge is `ember` and its glow breathes (40% to 100% over `dur-breathe`). **The only heat on Home** | Building · 2m, 2 of 8 pages |
+| `live` | LIVE, STOPPED | The app or site itself, in its own brand, with its own data | Name, 1d ago |
+| `failed` | FAILED, SPEC_FAILED | The last good version, untouched, with the miniature's edge in `danger`: one quiet mark | Needs a fix, Fix it |
+| `archived` | ARCHIVED | Grey at 55% | (Home lists archived projects as ProjectRows) |
+
+The sections of a page being made are `k-ptile__sec` with `data-state` `raw`, `firing` or `drawn`, each holding its real content (`k-ptile__real`) and its sketch (`k-ptile__sk`, bars in `stage-line`).
+
+## Interaction
+- **Hover** (fine pointers): the miniature's edge steps to `line-control` and the next step to `ink`, its arrow moving 2px, over `dur-hover`. Forced with `.is-hover`.
+- **Pressed:** the frame scales to 0.985 (`dur-press`, `ease-out`). Forced with `.is-active`.
+- **Focus:** the 2px `focus` ring 4px outside the whole tile. Forced with `.is-focus`.
+- **Narrow** (a tile under about 220px): the next step drops under the status (container query on the words).
 
 ## Motion
-None of its own. The segmented control and rows keep their batch-1 and ProjectRow motion: colour fades on hover, press feedback.
+- **Arriving with the page:** tiles fade in and rise 6px, staggered `dur-stream` apart (`data-enter` and `--k-i`).
+- **Heat:** the building miniature's glow breathes while it builds. As the build moves on, the section in the kiln **cools** (its edge to transparent over `dur-cool`, `ease-cool`) while its real content fades in 8px low over `dur-enter`, and the next raw section fires.
+- **Reduced motion:** the glow stays lit without breathing; tiles and sections fade without rising.
+
+## Simple vs Technical
+Technical adds one mono line under the words (`k-ptile__tech`, 11/16, `text-muted`): the slug and the job, `harbour-clinics · build 3`, or the preview's port. The StatusBadge carries the raw API status as its tooltip.
 
 ## Accessibility
-- The filters are a `role="group"` of toggle buttons (`aria-pressed`); arrows move inside the group. The list is a `<ul>`; hide filtered items with `hidden` so the divider rule and screen readers both follow.
-- The count is part of each button's name ("In progress 5").
-- An empty state is a heading and a button; focus moves to the selected filter if the button that was pressed disappears.
+- A project tile is an `<a>`; its name, status and next step read as one link. The miniature is `aria-hidden`; the globe is `role="img"` named "Website". A starter idea is a `<button>` with `data-idea`.
+- Status is never the picture alone: the StatusBadge names it in words.
 
 ## Writing
-- One line that says what is missing, then the way out. No explanation of how archiving works.
-- "Show archived" and "Show all" use the filters' own words.
+- The next step is a verb and an object, two or three words: Continue, Review the plan, Fix it. Building has no step for the person; it says how far it is.
+- No description line: the miniature shows what the project is.
 
 ## Markup
 ```html
-<section class="k-plist">
-  <header class="k-plist__head">
-    <h2 class="k-plist__title">Projects</h2>
-    <div class="k-seg" role="group" aria-label="Show">
-      <button class="k-seg__item" aria-pressed="true">All<span class="k-plist__n k-num">7</span></button>
-      <button class="k-seg__item" aria-pressed="false">In progress<span class="k-plist__n k-num">5</span></button>
-      …
-    </div>
-  </header>
-  <ul class="k-prows">…</ul>
-  <div class="k-plist__empty" hidden>
-    <svg class="k-i k-i--lg">…</svg><h3 class="k-plist__empty-title">Nothing live yet</h3>
-    <button class="k-btn k-btn--secondary k-btn--sm"><span class="k-btn__label">Show all</span></button>
-  </div>
-</section>
+<a class="k-ptile" href="/p/harbour-clinics" data-state="building">
+  <span class="k-ptile__frame" data-cinder-perch>
+    <span class="k-ptile__glow" aria-hidden="true"></span>
+    <span class="k-ptile__mini" aria-hidden="true">
+      <div class="k-ptile__page" style="--k-dw:1200px; --k-s:.42">
+        <div class="k-ptile__sec" data-state="drawn"><div class="k-ptile__real">…the app's nav…</div><div class="k-ptile__sk"><i style="width:30%"></i></div></div>
+        <div class="k-ptile__sec" data-state="firing">…</div>
+      </div>
+    </span>
+  </span>
+  <span class="k-ptile__foot">
+    <span class="k-ptile__title"><span class="k-ptile__name" data-trunc>Harbour Clinics</span></span>
+    <span class="k-ptile__meta"><!-- StatusBadge --><span class="k-ptile__aside">2 of 8 pages</span></span>
+    <span class="k-ptile__tech">harbour-clinics · build 3</span>
+  </span>
+</a>
+```
+''')
+
+
+# ================================================================== ProjectList
+def bench(tiles):
+    return '<ul class="k-plist__bench">' + ''.join(f'<li{" class=" + chr(34) + "k-plist__lead" + chr(34) if i == 0 else ""}>{t}</li>' for i, t in enumerate(tiles)) + '</ul>'
+
+
+def plist(show_archived=False):
+    arch_btn = f'<button class="k-btn k-btn--ghost k-btn--sm k-plist__more" aria-expanded="{"true" if show_archived else "false"}"><span class="k-btn__label">Archived<span class="k-plist__n k-num">1</span></span>{I("caret-down", "k-i--sm")}</button>'
+    rows = f'<ul class="k-prows k-plist__archived"{"" if show_archived else " hidden"}><li class="k-prows__item">{prow(P["brightside"])}</li></ul>'
+    return f'''<div class="k-plist" data-plist>
+      <section class="k-plist__group"><header class="k-plist__head"><h2 class="k-plist__title">In progress<span class="k-plist__n k-num">4</span></h2></header>
+        {bench([T_STATES[2], T_STATES[0], T_STATES[1], T_STATES[3]])}</section>
+      <section class="k-plist__group"><header class="k-plist__head"><h2 class="k-plist__title">Live<span class="k-plist__n k-num">2</span></h2>{arch_btn}</header>
+        <ul class="k-plist__shelf"><li>{ptile('Atelier Tejo', 'live', sm=True, site=True, aside=AGO(1, 'd'))}</li><li>{ptile('Tidemark', 'live', sm=True, aside=AGO(3, 'd'))}</li></ul>
+        {rows}</section>
+    </div>'''
+
+
+PLIST_JS = TILE_JS + '''
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('.k-plist__more'); if (!b) return;
+  var open = b.getAttribute('aria-expanded') !== 'true'; b.setAttribute('aria-expanded', String(open));
+  b.closest('.k-plist__group').querySelector('.k-plist__archived').hidden = !open;
+});
+''' + TRUNC_JS.replace("'.k-prow__name, .k-prow__line'", "'.k-ptile__name, .k-prow__name, .k-prow__line'").replace("'.k-prows'", "'.k-plist'")
+
+list_body = f'''    {plist()}
+    <span class="k-spec__label">Archived open</span>
+    <div style="max-width:720px">{plist(True)}</div>'''
+
+write('ProjectList', spec('<!-- @dsCard group="Home" height=1900 width=1000 subtitle="Home’s projects · in progress on the bench, live on the shelf, archived behind one quiet button" -->', list_body, PLIST_JS, stack=True), '''
+# ProjectList
+
+The project list is Home below the composer: what is in progress sits on the bench, larger, with the one thing to do next; what is live sits on the shelf, smaller; archived projects wait behind one quiet button. A person sees at a glance what needs them and gets back to it in one click.
+
+## Anatomy
+- **Two groups**, `space-12` apart, each a header (`k-plist__head`: the title in `subheading` 13/18 at 600, `ink`, and its count in `text-muted`, `k-num`) `space-3` above its tiles.
+- **In progress** (`k-plist__bench`): ProjectTiles on a five-column grid, 16px apart. The **lead** (`k-plist__lead`) spans two columns: the project being built, or else the newest. Each tile takes two rows of the bench through `subgrid`, so every miniature and every line of words lines up across the row; the lead's miniature is as tall as the ones beside it.
+- **Live** (`k-plist__shelf`): small ProjectTiles on the same five columns, 20px between rows.
+- **Archived:** a `k-btn--ghost k-btn--sm` at the right of the Live header, "Archived" with its count and a caret, `aria-expanded`. It shows the archived projects as ProjectRows under the shelf (`k-plist__archived`); the caret turns over.
+- Sorted by last change, newest first, inside each group; the lead goes first.
+
+## Groups
+- **In progress** is everything not live and not archived: drafting, ready, planning, plan ready, plan needs a fix, building, needs a fix.
+- **Live** is projects whose build passed; a sleeping preview is still live.
+- **Archived** stays out of both.
+
+## Width
+Container queries on the list:
+- **960px and wider:** five columns; the lead spans two.
+- **Under 960px:** three columns; the lead spans the row with its miniature at 21:9; the shelf has four columns.
+- **Under 560px:** one column of tiles at 16:10; the shelf has two.
+
+## States
+- **Nothing in progress:** the group is not rendered.
+- **Nothing live:** the Live header, then one line in `text-muted`: "Nothing live yet".
+- **No projects at all** is not a list state: Home shows the first visit (HomeStart with its ideas).
+- Opening Archived does not animate; it is a reveal people use often.
+
+## Motion
+The tiles arrive with the page, staggered (see ProjectTile). Nothing else moves; filtering and opening Archived never animate.
+
+## Accessibility
+- Each group is a `<section>` named by its header; the tiles are a `<ul>`.
+- The Archived button's name includes the count ("Archived 1") and it says whether it is open (`aria-expanded`, `aria-controls`).
+
+## Writing
+- The headers are plain: In progress, Live. No helper text.
+- One short line when a group is empty.
+
+## Markup
+```html
+<div class="k-plist">
+  <section class="k-plist__group" aria-labelledby="bench">
+    <header class="k-plist__head"><h2 class="k-plist__title" id="bench">In progress<span class="k-plist__n k-num">4</span></h2></header>
+    <ul class="k-plist__bench"><li class="k-plist__lead"><!-- ProjectTile --></li><li>…</li></ul>
+  </section>
+  <section class="k-plist__group" aria-labelledby="shelf">
+    <header class="k-plist__head"><h2 class="k-plist__title" id="shelf">Live<span class="k-plist__n k-num">2</span></h2>
+      <button class="k-btn k-btn--ghost k-btn--sm k-plist__more" aria-expanded="false" aria-controls="archived"><span class="k-btn__label">Archived<span class="k-plist__n k-num">1</span></span><svg class="k-i k-i--sm">…</svg></button></header>
+    <ul class="k-plist__shelf"><li><!-- ProjectTile k-ptile--sm --></li></ul>
+    <ul class="k-prows k-plist__archived" id="archived" hidden><!-- ProjectRow --></ul>
+  </section>
+</div>
 ```
 ''')
 
 
 # ================================================================== HomeStart
-# icon, chip label, what it puts in the composer, kind
+# chip label, what it puts in the composer, kind, the miniature state used in the specimen
 ideas = [
-    ('calendar-check', 'Clinic bookings', 'A booking tool for six physiotherapy clinics: the front desk books, physios see their day, and the operations manager sees every clinic', 'app'),
-    ('clipboard-text', 'Site inspections', 'Site inspections from a phone, with photos, defects and sign-off by the site manager', 'app'),
-    ('storefront', 'Bakery website', 'A website for a neighbourhood bakery: the menu, opening hours and orders for collection', 'site'),
+    ('Clinic bookings', 'A booking tool for six physiotherapy clinics: the front desk books, physios see their day, and the operations manager sees every clinic', 'app'),
+    ('Site inspections', 'Site inspections from a phone, with photos, defects and sign-off by the site manager', 'app'),
+    ('Bakery website', 'A website for a neighbourhood bakery: the menu, opening hours and orders for collection', 'site'),
 ]
 
 
-def composer():
-    return f'''<div class="k-composer k-composer--lg">
-        <textarea class="k-composer__input" rows="2" placeholder="Who is it for, and what should it do?" aria-label="Describe what to build"></textarea>
+def composer(placeholder):
+    return f'''<div class="k-composer">
+        <textarea class="k-composer__input" rows="1" placeholder="{placeholder}" aria-label="Describe what to build"></textarea>
         <div class="k-composer__bar">
-          <div class="k-seg k-seg--sm" role="group" aria-label="Kind"><button class="k-seg__item" data-kind="app" aria-pressed="true">App</button><button class="k-seg__item" data-kind="site" aria-pressed="false">Website</button></div><div class="k-seg k-seg--sm" role="group" aria-label="Depth"><button class="k-seg__item" data-tip="About 5 questions">Quick</button><button class="k-seg__item" aria-pressed="true" data-tip="About 10 questions">Standard</button><button class="k-seg__item" data-tip="15 to 20 questions">Thorough</button></div>
-          <span style="flex:1"></span>
+          <div class="k-seg k-seg--sm" role="group" aria-label="Kind"><button class="k-seg__item" data-kind="app" aria-pressed="true">App</button><button class="k-seg__item" data-kind="site" aria-pressed="false">Website</button></div>
+          <div class="k-seg k-seg--sm k-hstart__depth" role="group" aria-label="Interview"><button class="k-seg__item" aria-pressed="false" data-tip="About 5 questions">Quick</button><button class="k-seg__item" aria-pressed="true" data-tip="About 10 questions">Standard</button><button class="k-seg__item" aria-pressed="false" data-tip="15 to 20 questions">Thorough</button></div>
           <span class="k-sendslot"><button class="k-send" aria-label="Start" data-tip="Start" data-tip-kbd="↵" disabled>{I('arrow-up')}</button></span>
         </div>
       </div>'''
 
 
-def idea(icon, label, text, kind, cls='', extra=''):
-    return f'<button class="k-hstart__idea{cls}" data-idea="{text}" data-kind="{kind}"{extra}>{I(icon, "k-i--sm")}{label}</button>'
-
-
-def start_block(first, below=''):
-    chips = ''.join(idea(*x) for x in ideas)
-    cinder = '<span class="k-cinder k-hstart__cinder" data-cinder="portrait" data-scale="3" data-mood="idle" data-cinder-listen=".k-hstart--first .k-composer"></span>' if first else ''
-    cls = 'k-hstart k-hstart--first' if first else 'k-hstart'
-    return f'''<div class="{cls}">
-      {cinder}<h1 class="k-hstart__hero">Describe the app or site you want</h1>
-      {composer()}
-      <div class="k-hstart__ideas" role="group" aria-label="Starter ideas">{chips}</div>
-      {below}
+def start_block(first):
+    if not first:
+        return f'<div class="k-hstart" style="max-width:600px">{composer("Start something new: who is it for, and what should it do?")}</div>'
+    tiles = ''.join(f'<li>{ptile(n, "live", idea=t.replace(chr(34), ""))}</li>' for n, t, k in ideas)
+    return f'''<div class="k-hstart" style="max-width:720px">
+      <h1 class="k-hstart__ask">What do you want to make?</h1>
+      {composer("Who is it for, and what should it do?")}
+      <ul class="k-hstart__ideas" aria-label="Starter ideas">{tiles}</ul>
     </div>'''
 
 
-home_projects = [P[k] for k in ['lumen', 'northfield', 'fieldnote', 'tejo', 'tidemark', 'northwind']]
-below = f'<div class="k-hstart__below">{plist(home_projects)}</div>'
+home_body = f'''    <span class="k-spec__label">With projects: the composer alone, above the list</span>
+    {start_block(False)}
+    <span class="k-spec__label">First visit: Studio's first question, the composer, three ideas</span>
+    {start_block(True)}
+    <span class="k-spec__label">Technical: the interview's depth joins the bar</span>
+    <div data-view="technical">{start_block(False)}</div>'''
 
-idea_states = ''.join(f'<span class="k-spec__label">{lab}</span><div>{idea(*ideas[0], cls=cls, extra=extra)}</div>' for lab, cls, extra in [('Rest', '', ''), ('Hover', ' is-hover', ' tabindex="-1"'), ('Pressed', ' is-active', ' tabindex="-1"'), ('Focus', ' is-focus', ' tabindex="-1"')])
-home_body = f'''    <span class="k-spec__label">With projects</span>
-    <div class="k-hstart__frame">{start_block(False, below)}</div>
-    <span class="k-spec__label">First visit</span>
-    <div class="k-hstart__frame">{start_block(True)}</div>
-    <div class="k-spec__grid">{idea_states}</div>'''
-
-HOME_JS = PLIST_JS + '''
+HOME_JS = TILE_JS + '''
 document.querySelectorAll('.k-spec > [data-theme]').forEach(function (pane) {
-  /* each pane's Cinder listens to its own composer */
-  pane.querySelectorAll('[data-cinder-listen]').forEach(function (c) { c.setAttribute('data-cinder-listen', '.k-spec > [data-theme="' + pane.getAttribute('data-theme') + '"] ' + c.getAttribute('data-cinder-listen')); });
   pane.addEventListener('click', function (e) {
-    var idea = e.target.closest('.k-hstart__idea');
+    var idea = e.target.closest('[data-idea]');
     if (idea) {
-      var box = idea.closest('.k-hstart'); if (!box) return;
-      var c = box.querySelector('.k-composer'), ta = c.querySelector('textarea');
-      ta.value = idea.getAttribute('data-idea'); ta.dispatchEvent(new Event('input', { bubbles: true })); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
-      c.querySelectorAll('[data-kind]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-kind') === idea.getAttribute('data-kind'))); });
+      var c = idea.closest('.k-hstart').querySelector('.k-composer'), ta = c.querySelector('textarea');
+      ta.value = idea.getAttribute('data-idea'); ta.dispatchEvent(new Event('input', { bubbles: true })); ta.focus();
       return;
     }
     var seg = e.target.closest('.k-composer .k-seg__item');
     if (seg) seg.parentNode.querySelectorAll('.k-seg__item').forEach(function (x) { x.setAttribute('aria-pressed', String(x === seg)); });
-    var send = e.target.closest('.k-composer .k-send');
-    if (send) start(send.closest('.k-composer'));
   });
   pane.querySelectorAll('.k-composer').forEach(function (c) {
     var ta = c.querySelector('textarea'), send = c.querySelector('.k-send');
     ta.addEventListener('input', function () { send.disabled = !ta.value.trim(); });
-    ta.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); start(c); } });
   });
-});
-function start(c) { var ta = c.querySelector('textarea'); if (!ta.value.trim()) return; ta.value = ''; c.querySelector('.k-send').disabled = true; }'''
+});'''
 
-write('HomeStart', spec('<!-- @dsCard group="Home" height=3070 width=1200 subtitle="Home at page width: one line, the large composer, three ideas, the list · the first visit, with Cinder" -->', home_body, HOME_JS, stack=True), '''
+write('HomeStart', spec('<!-- @dsCard group="Home" height=1240 width=1000 subtitle="Starting something new · the composer above the projects · the first visit: Studio’s first question and three ideas as miniatures" -->', home_body, HOME_JS, stack=True), '''
 # HomeStart
 
-HomeStart is the leading block of Home: one line, the large composer and three starter ideas, so a person can start something at once; the project list sits beneath it, and on a first visit the block stands alone with Cinder.
+HomeStart is where a person starts something new from Home: a compact composer, the same one they will talk to Studio with in the workspace. With projects it stands alone above them; on a first visit it carries Studio's first question and three starter ideas drawn as what they would become.
 
 ## Anatomy
-Left-aligned in one 800px column, centred on the page, with `space-16` (64px) above the line:
-1. **The line** (`hero`, 44/48 at 500, `ink`, `-0.025em`): "Describe the app or site you want". It names the page's one job. No greeting, no name, no "how it works", no stat cards. `text-wrap: balance` so a narrow screen breaks it evenly.
-2. **The composer** (`k-composer k-composer--lg`, from batch 1), `space-6` below the line. Its placeholder asks for the two things Studio needs: "Who is it for, and what should it do?". Its bar carries App or Website and Quick, Standard or Thorough as small segmented controls (defaults App and Standard; the depth's question counts are tooltips), then Start, disabled until there is text, with ↵ in its tooltip.
-3. **Three starter ideas** (`k-hstart__idea`), one row, `space-3` below the composer, aligned with its edge. Each is a 28px chip: a 14px icon and two words (`label` 13/18, `text-secondary`, a `line` edge, `radius-lg`). No label above them and no helper line: the chips say what they are. Choosing one fills the composer with a full sentence, puts the caret at the end, switches App or Website to match and enables Start. It does not send.
-4. **The list** (ProjectList), `space-12` (48px) below the ideas.
+- **The composer** (`k-composer`, batch 1's workspace composer, not the large one). Its placeholder says what to do: "Start something new: who is it for, and what should it do?" (with projects) or "Who is it for, and what should it do?" (first visit). Its bar holds **App or Website** as a small segmented control (default App), then **Start** (`k-send`, disabled until there is text, ↵ in its tooltip).
+- **The interview's depth** (`k-hstart__depth`: Quick, Standard, Thorough; the question counts are tooltips) shows in **Technical only**. Simple uses Standard; Studio can always be asked to keep it short.
+- **With projects:** no headline. On Home the composer spans three of the bench's five columns, `space-12` below the top bar (the air Cinder needs to sit on it) and `space-12` above ProjectList.
+- **First visit** (no projects): **the question** (`k-hstart__ask`, `display` 32/38 at 500, `ink`, `-0.02em`): "What do you want to make?", `space-5` above the composer; it is Studio's first question, in the interview's voice. Then **three starter ideas** (`k-hstart__ideas`), `space-8` below: small ProjectTiles that are buttons, each a miniature of what the idea would become and a two-word name. Choosing one fills the composer with a full sentence, puts the caret at the end, switches App or Website to match and enables Start. It does not send. The block is 720px wide, a little above the middle of the page.
 
-## The first visit
-No projects yet: the same block without the list, with Cinder above the line. Cinder is the portrait at scale 3, `idle`, left-aligned with the line and `space-5` above it, and `data-cinder-listen=".k-composer"`, so it looks up while the person types and settles 1.2 seconds after. Cinder replaces any welcome or explanation: there is no copy beside it. It appears only here on Home; with projects, Home has no Cinder (a building row already shows its own heat).
+## Cinder
+Home has the live Cinder (`Kiln.cinder.live({ home: '.k-composer' })`), whose home is this composer.
+- **First visit:** it sits on the composer, idle; it listens while someone types; it nods when an idea fills the composer; Start puts it to work.
+- **With projects:** it works where the work is, on the building tile (`cinder.work(frame)`); when someone starts typing it comes home to the composer and listens; once the composer is left empty it goes back to work; Start puts it to work on the composer.
+- It never covers the question, the bar or a tile's words: perches need 40px of air above them, which the layout gives.
 
 ## States
-- **Idea:** rest `text-secondary` with a `text-muted` icon; hover `surface-hover` and `text`, over `dur-hover`; pressed scales to 0.97 (`dur-press`, `ease-out`); focus is the 2px `focus` ring at a 2px offset.
-- **Composer:** batch 1's states. Its edge darkens to `line-control` while focused; it is focused most of the time, so there is no blue ring.
-- **Start:** disabled (`surface-active`, `text-disabled`) while the text is empty.
-- **Narrow:** the line wraps, the composer fills the width, the chips wrap to a second row, and ProjectList's rows drop to its narrow layouts.
+- **Composer:** batch 1's states; its edge darkens to `line-control` while focused.
+- **Start:** disabled (`surface-active`, `text-disabled`) while empty; on Start the composer turns read-only while the project opens.
+- **Narrow** (under 520px): the question drops to 24/30; two ideas show, side by side.
 
 ## Motion
-Nothing animates on first paint. Chip hover is a colour fade; pressing a chip or Start is press feedback (0.97 and 0.94). Filling the composer is instant. Cinder's motion is its own (see Cinder).
+Nothing in HomeStart animates on its own. The ideas arrive with the page (ProjectTile). Filling the composer is instant. Cinder's motion is its own.
 
 ## Simple vs Technical
-Identical.
+Technical adds the depth control to the bar. Everything else is identical.
 
 ## Accessibility
-- The line is the page's `h1`. The composer's textarea is labelled "Describe what to build"; App or Website and the depth are `role="group"` toggle button sets with `aria-pressed`.
-- The ideas are buttons in a `role="group"` named "Starter ideas"; their icons are `aria-hidden`. ↵ in the composer starts; ⇧↵ adds a line.
-- Cinder is decorative (`aria-hidden`).
-- Focus lands in the composer when Home opens, so a person can type at once.
+- On a first visit the question is the page's `h1`; with projects the page's `h1` is visually hidden ("Home"). The textarea is labelled "Describe what to build"; App or Website and the depth are `role="group"` toggle sets with `aria-pressed`.
+- The ideas are buttons in a list named "Starter ideas"; their miniatures are `aria-hidden`. ↵ starts; ⇧↵ adds a line.
+- Focus lands in the composer when Home opens.
 
 ## Writing
-- The line is plain and specific: what to describe, nothing else. Sentence case, no full stop.
-- Chips are two words naming a real, small thing, different from each other: one app, one app for a phone, one site. The sentence they put in the composer says who it is for and what it does.
+- No greeting, no headline with projects. The first visit asks one plain question.
+- Ideas are two words naming a real, small thing, different from each other: one app, one app for a phone, one site.
 - The Start button is named for the action: Start.
 
 ## Markup
 ```html
-<div class="k-hstart k-hstart--first">
-  <span class="k-cinder k-hstart__cinder" data-cinder="portrait" data-scale="3" data-mood="idle" data-cinder-listen=".k-composer"></span>
-  <h1 class="k-hstart__hero">Describe the app or site you want</h1>
-  <div class="k-composer k-composer--lg">…</div>
-  <div class="k-hstart__ideas" role="group" aria-label="Starter ideas">
-    <button class="k-hstart__idea" data-kind="app" data-idea="A booking tool for six physiotherapy clinics…"><svg class="k-i k-i--sm">…</svg>Clinic bookings</button>
+<div class="k-hstart">
+  <h1 class="k-hstart__ask">What do you want to make?</h1>          <!-- first visit only -->
+  <div class="k-composer">
+    <textarea class="k-composer__input" rows="1" placeholder="Who is it for, and what should it do?" aria-label="Describe what to build"></textarea>
+    <div class="k-composer__bar">
+      <div class="k-seg k-seg--sm" role="group" aria-label="Kind">…App, Website…</div>
+      <div class="k-seg k-seg--sm k-hstart__depth" role="group" aria-label="Interview">…Quick, Standard, Thorough…</div>
+      <span class="k-sendslot"><button class="k-send" aria-label="Start" data-tip="Start" data-tip-kbd="↵" disabled>…</button></span>
+    </div>
   </div>
+  <ul class="k-hstart__ideas" aria-label="Starter ideas">               <!-- first visit only -->
+    <li><button class="k-ptile k-ptile--sm" type="button" data-idea="A booking tool for six physiotherapy clinics…" data-kind="app">…</button></li>
+  </ul>
 </div>
 ```
 ''')

@@ -227,7 +227,7 @@
   var bw = Kiln.write($('.s-iv2-doc'), {
     things: THINGS,
     make: function (lines) { var g = lines.closest('[data-group]'); return T.piece('own' + (++ownN), '', null, { label: g ? title(g.dataset.group) : 'Sentence' }); },
-    leave: function (piece) { read(piece); },
+    leave: function (piece, was, linked) { read(piece, linked); },
     removed: function (lines) { var g = lines.closest('.s-iv2-group'); if (g && !lines.children.length) g.remove(); briefPerches(); },
     name: function (v) { $$('.k-topbar__name').forEach(function (n) { n.textContent = v || 'Untitled'; }); },
     picked: function (ref) { lightRef(ref); setTimeout(function () { if (!held) lightRef(null); }, 900); },   // what you named, shown on the map for a beat
@@ -552,22 +552,21 @@
     els.forEach(function (el) { el.classList.add('is-flash'); });
     setTimeout(function () { els.forEach(function (el) { el.setAttribute('data-cool', ''); el.classList.remove('is-flash'); }); setTimeout(function () { els.forEach(function (el) { el.removeAttribute('data-cool'); }); }, 1700); }, 1100);
   }
-  function read(piece) {
-    var p = $('.k-briefpiece__text', piece), id = piece.dataset.line || '', words = p.textContent.replace(/\s+/g, ' ').trim(), refs = refsIn(p);
-    fresh(p);
+  function read(piece, linked) {   // no tint for your own words: what Studio did is the feedback (mentions cooling, the map, a note)
+    var p = $('.k-briefpiece__text', piece), id = piece.dataset.line || '', words = p.textContent.replace(/\s+/g, ' ').trim(), refs = refsIn(p), did = !!(linked && linked.length);
     if (id === 'missed' && M.missed && M.missed.fee) {   // the fee, in the person's own figure: the rule on the map follows
       var fee = words.match(/£\s?(\d+(?:\.\d{1,2})?)/);
       if (fee && M.missed.rule[0] !== 'Missed → £' + fee[1] + ' fee') {
         M.missed = mix(M.missed, { rule: ['Missed → £' + fee[1] + ' fee', 'mark_missed → +£' + fee[1]] });
         setTech(piece, [['computation', 'on mark_missed: invoices.amount + ' + (+fee[1]).toFixed(2)]]);
-        heat.missed = !instant; refresh(); segLive('map', true); setTimeout(function () { cool('missed'); }, 1100);
+        heat.missed = !instant; refresh(); segLive('map', true); setTimeout(function () { cool('missed'); }, 1100); did = true;
       }
     }
-    if (id === '24h') { var h = words.match(/(\d+)\s*(hours?|hrs?|h)\b/i), d = words.match(/(\d+)\s*days?\b/i); if (h || d) setTech(piece, [['permission', 'patient: move, cancel while starts_at − now ≥ ' + (h ? h[1] + 'h' : d[1] + 'd')]]); flash([EL.node('book')]); }
+    if (id === '24h') { var h = words.match(/(\d+)\s*(hours?|hrs?|h)\b/i), d = words.match(/(\d+)\s*days?\b/i); if (h || d) { setTech(piece, [['permission', 'patient: move, cancel while starts_at − now ≥ ' + (h ? h[1] + 'h' : d[1] + 'd')]]); flash([EL.node('book')]); did = true; } }
     if (/^own/.test(id)) setTech(piece, refs.length ? [['links', refs.map(techOf).join(' · ')]] : [['rule', 'from your words']]);
     if (/^own/.test(id)) flash(refs.map(function (r) { return (REACH[r] || []).filter(function (k) { return k.indexOf('lane:') !== 0; }).map(EL.node); }).reduce(function (a, b) { return a.concat(b); }, []).filter(function (el, i, a) { return a.indexOf(el) === i; }));
-    noteFor(piece, refs, words);
-    if (!cinderBusy) cinder.react('nod');
+    if (noteFor(piece, refs, words)) did = true;
+    if (did && !cinderBusy) cinder.react('nod');   // Cinder answers only when something happened
   }
   function noteFor(piece, refs, words) {   // one note at most: a clash with the brief first, then something the app doesn't have
     var id = piece.dataset.line, twice = $('[data-line="twice"]'), have = $(':scope > .k-lintnote', piece);
@@ -575,10 +574,11 @@
     var novel = refs.filter(function (r) { return r.indexOf('new:') === 0; })[0];
     var kind = clash ? 'clash' : novel ? 'new' : null;
     if (have && (have.dataset.kind !== kind || (kind === 'new' && have.dataset.name !== novel.slice(4)))) { if (Q[have.dataset.q] && ORDER.indexOf(have.dataset.q) >= at) return; leaveNote(have); have = null; }
-    if (!kind || have) return;
+    if (!kind || have) return false;
     var qid = kind + (++dynN), n = novel ? novel.slice(4) : '';
     var text = clash ? 'Clashes with “' + esc($('.k-briefpiece__text', twice).textContent.trim().replace(/\.$/, '')) + '”' : '“' + esc(n) + '” isn’t in the app yet';
     var el = node(T.note(kind, text, qid, n)); piece.appendChild(el); enter(el); briefPerches();
+    return true;
   }
   function leaveNote(el) { if (!el) return; if (instant || RM) { el.remove(); return; } el.setAttribute('data-leaving', ''); setTimeout(function () { el.remove(); }, 200); }
   function askAbout(note) {   // "Ask me about it": the question joins the conversation, after the one open now

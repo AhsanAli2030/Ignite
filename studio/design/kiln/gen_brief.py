@@ -665,12 +665,12 @@ A brief piece is one editable part of the brief, through its whole life: not dis
 
 ## Writing in place
 A brief is a document, not a form. A written piece is text: click anywhere in it and the caret lands there. There is no editor, no Save and no Cancel. The runtime is `Kiln.write(doc, { things, make, leave })`.
-- **Type:** prose at 400 in `text-secondary`; the people, pages and records it names in `ink` at 500 (Mention). Section headings 600 13/20 in `text`, notes under a sentence 13/20 in `text-secondary`, Technical rows in mono with the key quieter than the value, the Add row and the placeholder in `text-subtle`.
+- **Type:** prose at 400 in `text-secondary`; the people, pages and records it names in `ink` at 600 (Mention). Section headings 600 13/20 in `text`, notes under a sentence 13/20 in `text-secondary`, Technical rows in mono with the key quieter than the value, the Add row and the placeholder in `text-subtle`.
 - **Hover** lays a quiet ground, `surface-hover`. **The sentence you write in** keeps that ground and comes up to `text`; while you write, the others don't react to the pointer. No pencil, no ring around the words.
 - **↵** starts a new sentence below, splitting at the caret. **⌫** at the start joins a sentence to the one above, and an empty one goes. **↑ ↓** cross between sentences, keeping the caret's column. **Esc** leaves. **⌘Z** undoes typing, and also a join, a split or a removal until you type again. Paste keeps words only; each pasted line becomes a sentence.
 - **@** names a person, page or record (see Mention). Words Studio knows are linked for you when you leave the sentence: their hairline fades in.
 - **New:** an empty sentence shows its placeholder, "Write a detail, or @ to mention", in `text-subtle`. An emptied sentence goes when you leave it. The name and the one line hold one line each (`data-single`): ↵ moves on, and an emptied name comes back.
-- **Leaving a changed sentence** hands it to Studio: the `ember-soft` tint marks it read, what it changed on the map fires and cools, and anything Studio can't settle becomes a LintNote under it.
+- **Leaving a changed sentence** hands it to Studio. Your own words get no tint and no flourish: what Studio did is the feedback. Words it linked come in hot and cool to ink, what it changed on the map fires and cools, anything it can't settle becomes a LintNote under it, and Cinder nods only when one of those happened. The `ember-soft` tint is kept for sentences Studio writes.
 - **Add a detail:** a quiet row (`k-briefadd`, `text-subtle`) under a section, shown on hover or while you write there, adds a sentence at its end.
 
 ## Motion

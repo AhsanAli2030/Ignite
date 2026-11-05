@@ -92,19 +92,21 @@
     })();
   }
 
-  /* ---- Home's composer (Kiln HomeStart): ideas fill it, App/Website and depth toggle, ↵ or Start calls start(text) ---- */
-  function homeStart(start) {
+  /* ---- Home's composer (Kiln HomeStart): ideas fill it, App/Website and depth toggle, ↵ or Start calls start(text, kind).
+     onIdea(button) runs after an idea fills the composer ---- */
+  function homeStart(start, onIdea) {
     var hs = document.querySelector('.k-hstart'); if (!hs) return;
     var c = hs.querySelector('.k-composer'), ta = c.querySelector('textarea'), send = c.querySelector('.k-send');
     var go = function () { var v = ta.value.trim(); if (v && !ta.readOnly) start(v, c.querySelector('[data-kind][aria-pressed="true"]').getAttribute('data-kind')); };
     ta.addEventListener('input', function () { send.disabled = !ta.value.trim(); });
     ta.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); go(); } });
     hs.addEventListener('click', function (e) {
-      var idea = e.target.closest('.k-hstart__idea');
+      var idea = e.target.closest('[data-idea]');
       if (idea) {
         ta.value = idea.getAttribute('data-idea'); ta.dispatchEvent(new Event('input', { bubbles: true }));
         ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
         c.querySelectorAll('[data-kind]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-kind') === idea.getAttribute('data-kind'))); });
+        if (onIdea) onIdea(idea);
         return;
       }
       var seg = e.target.closest('.k-composer .k-seg__item');

@@ -1,0 +1,180 @@
+/* Home's miniatures: each project drawn small in its own palette and type (not Kiln's), at its design width.
+   Sizes here are the page's own pixels; HomeTiles.fit() scales the page to the tile. Prefix s-home-m; parts are m-*. */
+.s-home-m { font: 400 14px/20px var(--font-sans); -webkit-font-smoothing: antialiased; }
+.s-home-m :is(p, h5, h6) { margin: 0; }
+.s-home-m u { text-decoration: none; }
+.s-home-m s { text-decoration: none; }
+
+/* ---------- Harbour Clinics (and the clinic idea): teal, clinical but warm ---------- */
+.s-home-m--harbour { --bg: #f6f7f4; --fg: #16302f; --pr: #0e6b66; --card: #fff; --muted: #e3ebe8; --mfg: #6b7f7c; --border: #dce5e1; color: var(--fg); }
+.s-home-m--harbour .k-ptile__real { border-radius: 6px; }
+.s-home-m--harbour .m-nav { display: flex; align-items: center; gap: 24px; height: 56px; padding: 0 24px; background: var(--card); box-shadow: inset 0 -1px 0 var(--border); font-weight: 500; color: var(--mfg); }
+.s-home-m--harbour .m-nav > b { font: 600 16px/20px var(--font-sans); letter-spacing: -.01em; color: var(--pr); margin-right: 8px; }
+.s-home-m--harbour .m-nav > .on { align-self: stretch; display: flex; align-items: center; color: var(--fg); font-weight: 600; box-shadow: inset 0 -2px 0 var(--pr); }
+.s-home-m--harbour .m-nav > i, .s-home-m--harbour .m-sm > i, .s-home-m--harbour .m-card p > i { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%; background: var(--muted); color: var(--pr); font: 600 11px/1 var(--font-sans); font-style: normal; }
+.s-home-m--harbour .m-nav > i { margin-left: auto; }
+.s-home-m--harbour:not(:has(.m-cal)) { display: flex; flex-direction: column; gap: 12px; padding: 12px; }   /* mid-build: the sections stand apart on the stage */
+.s-home-m--harbour .m-main { display: flex; flex-direction: column; gap: 12px; }
+.s-home-m--harbour .m-head { display: flex; align-items: flex-end; justify-content: space-between; padding: 16px 24px; background: var(--bg); }
+.s-home-m--harbour .m-head b { display: block; font: 600 26px/32px var(--font-sans); letter-spacing: -.015em; }
+.s-home-m--harbour .m-head span { color: var(--mfg); }
+.s-home-m--harbour .m-head u { display: inline-flex; align-items: center; height: 40px; padding: 0 16px; border-radius: 6px; background: var(--pr); color: #fff; font-weight: 600; }
+.s-home-m--harbour .m-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; padding: 12px; background: var(--bg); }
+.s-home-m--harbour .m-stats > p { display: flex; flex-direction: column; gap: 4px; padding: 12px 16px; border-radius: 6px; background: var(--card); box-shadow: inset 0 0 0 1px var(--border); color: var(--mfg); font-size: 13px; }
+.s-home-m--harbour .m-stats b { font: 600 26px/30px var(--font-sans); color: var(--fg); }
+.s-home-m--harbour .m-stats b.pr { color: var(--pr); }
+.s-home-m--harbour .m-cols { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; align-items: start; }
+.s-home-m--harbour .m-side { display: flex; flex-direction: column; gap: 16px; }
+.s-home-m--harbour .m-card { background: var(--card); box-shadow: inset 0 0 0 1px var(--border); overflow: hidden; }
+.s-home-m--harbour .m-card > h5 { display: flex; justify-content: space-between; padding: 12px 16px; font: 600 14px/20px var(--font-sans); box-shadow: inset 0 -1px 0 var(--border); }
+.s-home-m--harbour .m-card > h5 > span { color: var(--mfg); font-weight: 400; }
+.s-home-m--harbour .m-card > p { display: grid; grid-template-columns: 48px 32px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 52px; padding: 0 16px; }
+.s-home-m--harbour .m-card > p + p { box-shadow: inset 0 1px 0 var(--border); }
+.s-home-m--harbour .m-card > p.m-sm { grid-template-columns: 32px minmax(0, 1fr) auto; }
+.s-home-m--harbour .m-card time { color: var(--mfg); }
+.s-home-m--harbour .m-card span { font-weight: 500; white-space: nowrap; }
+.s-home-m--harbour .m-card small { color: var(--mfg); font-size: 13px; font-weight: 400; }
+.s-home-m--harbour .m-card em { font-style: normal; justify-self: end; padding: 2px 10px; border-radius: 99px; background: var(--muted); color: var(--mfg); font-size: 12px; }
+.s-home-m--harbour .m-card em.in { background: var(--pr); color: #fff; }
+.s-home-m--harbour .m-card em.wait { background: #fbeedd; color: #9a5b12; }
+.s-home-m--harbour .m-sm em { background: none !important; padding: 0; color: var(--fg) !important; font-size: 14px !important; }
+/* the clinic idea: the week, on the app's own ground */
+.s-home-m--harbour:has(.m-cal) { min-height: 640px; background: var(--bg); }
+.s-home-m--harbour .m-cal { display: flex; flex-direction: column; gap: 12px; padding: 20px 24px; }
+.s-home-m--harbour .m-calhead b { display: block; font: 600 24px/30px var(--font-sans); letter-spacing: -.015em; }
+.s-home-m--harbour .m-calhead span { color: var(--mfg); }
+.s-home-m--harbour .m-calgrid { display: grid; grid-template-columns: 52px repeat(5, 1fr); grid-template-rows: 28px repeat(6, 56px); gap: 4px; }
+.s-home-m--harbour .m-calgrid > h6 { grid-row: 1; font: 600 13px/28px var(--font-sans); color: var(--mfg); }
+.s-home-m--harbour .m-calgrid > time { grid-column: 1; font-size: 12px; color: var(--mfg); }
+.s-home-m--harbour .m-calgrid > p { display: flex; flex-direction: column; padding: 6px 8px; border-radius: 6px; background: #d9ebe7; box-shadow: inset 3px 0 0 var(--pr); font-size: 12px; line-height: 16px; overflow: hidden; }
+.s-home-m--harbour .m-calgrid > p > b { font-weight: 600; color: var(--fg); white-space: nowrap; }
+.s-home-m--harbour .m-calgrid > p > span { color: var(--mfg); }
+
+/* ---------- the sketch (drafting): Studio's own dashed language, nothing decided is drawn ---------- */
+.s-home-m--sketch { --d: color-mix(in srgb, var(--line-control) 70%, transparent); display: flex; flex-direction: column; gap: 16px; min-height: 900px; padding: 20px; }
+.s-home-m--sketch :is(.m-nav, .m-hero, .m-row > p) { border: 2px dashed var(--d); border-radius: 10px; }
+.s-home-m--sketch .m-nav { display: flex; align-items: center; gap: 16px; height: 52px; padding: 0 16px; }
+.s-home-m--sketch .m-nav > b { width: 88px; height: 20px; margin-right: auto; border: 2px dashed var(--d); border-radius: 6px; }
+.s-home-m--sketch .m-nav > i, .s-home-m--sketch .m-hero > i { display: block; height: 10px; border-radius: 5px; background: var(--line-strong); }
+.s-home-m--sketch .m-nav > i { width: 48px; }
+.s-home-m--sketch .m-hero { display: flex; flex-direction: column; justify-content: center; gap: 14px; height: 220px; padding: 0 28px; }
+.s-home-m--sketch .m-hero > span { font: 500 36px/42px var(--font-sans); letter-spacing: -.02em; color: var(--text-secondary); text-wrap: balance; max-width: 440px; margin-bottom: 4px; }
+.s-home-m--sketch .m-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.s-home-m--sketch .m-row:last-child { grid-template-columns: 2fr 1fr; }
+.s-home-m--sketch .m-row > p { display: flex; align-items: flex-end; height: 132px; padding: 14px 16px; font: 500 18px/24px var(--font-sans); color: var(--text-muted); }
+
+/* ---------- the plan (Marrow & Grain): its pages laid out in its palette, as sheets on the stage ---------- */
+.s-home-m--plan { --paper: #f3eee5; --ink: #1f2a24; --gr: #2f5d46; min-height: 900px; }
+.s-home-m--plan .m-sheet { position: absolute; top: 32px; left: 32px; right: 64px; height: 820px; border-radius: 8px; background: var(--paper); box-shadow: 0 16px 40px -12px rgba(0, 0, 0, .7); overflow: hidden; display: flex; flex-direction: column; gap: 18px; padding: 0 0 24px; }
+.s-home-m--plan .m-sheet--2 { top: 48px; left: 48px; right: 48px; opacity: .55; }
+.s-home-m--plan .m-sheet--3 { top: 64px; left: 64px; right: 32px; opacity: .3; }
+.s-home-m--plan .m-nav { display: flex; align-items: center; gap: 18px; height: 56px; padding: 0 24px; box-shadow: inset 0 -1.5px 0 rgba(31, 42, 36, .14); font-weight: 500; color: rgba(31, 42, 36, .7); font-size: 13px; }
+.s-home-m--plan .m-nav > b { margin-right: auto; font: 600 17px/20px var(--font-sans); color: var(--ink); letter-spacing: -.01em; }
+.s-home-m--plan .m-nav > u { padding: 6px 12px; border-radius: 99px; background: var(--gr); color: #fff; font-weight: 600; }
+.s-home-m--plan i { display: block; height: 10px; border-radius: 5px; background: rgba(31, 42, 36, .2); }
+.s-home-m--plan i.h { height: 22px; border-radius: 6px; background: rgba(31, 42, 36, .78); }
+.s-home-m--plan .m-hero { display: grid; grid-template-columns: 1.1fr 1fr; gap: 24px; padding: 8px 24px 0; align-items: center; }
+.s-home-m--plan .m-hero > div { display: flex; flex-direction: column; gap: 12px; }
+.s-home-m--plan .m-hero u { display: block; width: 120px; height: 32px; margin-top: 8px; border-radius: 99px; background: var(--gr); }
+.s-home-m--plan .m-img { display: block; border-radius: 6px; box-shadow: inset 0 0 0 1.5px rgba(31, 42, 36, .22);
+  background: linear-gradient(to top right, transparent calc(50% - 1px), rgba(31, 42, 36, .22) 50%, transparent calc(50% + 1px)),
+              linear-gradient(to bottom right, transparent calc(50% - 1px), rgba(31, 42, 36, .22) 50%, transparent calc(50% + 1px)), #e7e0d3; }
+.s-home-m--plan .m-hero > .m-img { height: 200px; }
+.s-home-m--plan .m-band { display: flex; flex-direction: column; justify-content: center; gap: 10px; height: 84px; padding: 0 24px; margin: 4px 0; background: var(--gr); }
+.s-home-m--plan .m-band > i { background: rgba(255, 255, 255, .45); }
+.s-home-m--plan .m-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; padding: 0 24px; }
+.s-home-m--plan .m-cards > p { display: flex; flex-direction: column; gap: 10px; }
+.s-home-m--plan .m-cards .m-img { height: 120px; }
+
+/* ---------- Northwind Kitchen: utility, big type, high contrast ---------- */
+.s-home-m--nk { --ink: #111; --or: #c2410c; min-height: 900px; background: #fff; color: var(--ink); }
+.s-home-m--nk .m-top { display: flex; align-items: center; gap: 22px; height: 60px; padding: 0 24px; background: #111; color: rgba(255, 255, 255, .7); font-weight: 500; }
+.s-home-m--nk .m-top > b { margin-right: 10px; color: #fff; font: 600 18px/20px var(--font-sans); letter-spacing: -.01em; }
+.s-home-m--nk .m-top > .on { align-self: stretch; display: flex; align-items: center; color: #fff; box-shadow: inset 0 -3px 0 var(--or); }
+.s-home-m--nk .m-top > i { margin-left: auto; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--or); color: #fff; font: 600 12px/1 var(--font-sans); font-style: normal; }
+.s-home-m--nk .m-body { padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+.s-home-m--nk .m-head b { display: block; font: 600 40px/44px var(--font-sans); letter-spacing: -.025em; }
+.s-home-m--nk .m-head span { font-size: 16px; color: #555; }
+.s-home-m--nk .m-list > p { display: flex; align-items: center; gap: 16px; height: 60px; border-top: 2px solid #111; font: 500 22px/28px var(--font-sans); }
+.s-home-m--nk .m-list > p > s { width: 28px; height: 28px; border: 2.5px solid #111; border-radius: 4px; flex: none; }
+.s-home-m--nk .m-list > p > b { margin-left: auto; font: 600 26px/28px var(--font-sans); font-variant-numeric: tabular-nums; }
+.s-home-m--nk .m-list > p.done { color: #8a8a8a; }
+.s-home-m--nk .m-list > p > s { position: relative; }
+.s-home-m--nk .m-list > p.done > s { border-color: var(--or); background: var(--or); }
+.s-home-m--nk .m-list > p.done > s::after { content: ""; position: absolute; left: 7px; top: 2px; width: 7px; height: 14px; border: solid #fff; border-width: 0 3px 3px 0; transform: rotate(45deg); }
+
+/* ---------- Atelier Tejo: an architecture studio, light on white walls ---------- */
+.s-home-m--tejo { --ink: #2a2522; --tc: #a4462a; min-height: 900px; background: #f6f3ee; color: var(--ink); }
+.s-home-m--tejo .m-nav { display: flex; align-items: center; gap: 28px; height: 72px; padding: 0 40px; font-size: 14px; color: rgba(42, 37, 34, .72); }
+.s-home-m--tejo .m-nav > b { margin-right: auto; font: 400 26px/30px 'Iowan Old Style', Georgia, 'Noto Serif', serif; letter-spacing: -.01em; color: var(--ink); }
+.s-home-m--tejo .m-photo { position: relative; height: 400px; margin: 0 40px; overflow: hidden; border-radius: 2px; background: linear-gradient(180deg, #b9ccd6 0%, #d9e0df 48%, #ece5da 100%); }
+.s-home-m--tejo .m-photo > i { position: absolute; display: block; }
+.s-home-m--tejo .ground { left: 0; right: 0; bottom: 0; height: 26%; background: linear-gradient(180deg, #d9c9b2, #cdb99d); }
+.s-home-m--tejo .back { left: 47%; width: 34%; top: 20%; bottom: 26%; background: linear-gradient(90deg, #f1ece4, #e6dfd4); }
+.s-home-m--tejo .front { left: 14%; width: 46%; top: 38%; bottom: 26%; background: linear-gradient(180deg, #fbf9f5, #f2ede5); box-shadow: 6px 0 0 #d8cfc2; }
+.s-home-m--tejo .cast { left: 0; width: 64%; bottom: 0; height: 26%; background: rgba(92, 70, 52, .28); clip-path: polygon(14% 0, 60% 0, 34% 100%, 0 100%); }
+.s-home-m--tejo .slot { left: 50%; width: 22%; top: 30%; height: 7%; background: #3d3733; }
+.s-home-m--tejo .door { left: 24%; width: 7%; top: 56%; bottom: 26%; background: var(--tc); }
+.s-home-m--tejo .tree { left: 84%; width: 9%; top: 44%; bottom: 24%; border-radius: 50% 50% 46% 46%; background: radial-gradient(circle at 40% 35%, #8b9a6e, #5f6d48); }
+.s-home-m--tejo .m-text { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; padding: 28px 40px; }
+.s-home-m--tejo .m-text > b { font: 400 40px/46px 'Iowan Old Style', Georgia, 'Noto Serif', serif; letter-spacing: -.02em; font-weight: 400; }
+.s-home-m--tejo .m-text > span { font-size: 13px; color: rgba(42, 37, 34, .6); white-space: nowrap; }
+
+/* ---------- Tidemark: a calm work board, dark sidebar, one indigo ---------- */
+.s-home-m--tm { --ink: #18181b; --ac: #4f46e5; display: grid; grid-template-columns: 176px 1fr; min-height: 900px; background: #fafaf9; color: var(--ink); }
+.s-home-m--tm .m-side { display: flex; flex-direction: column; gap: 4px; padding: 20px 12px; background: #18181b; color: rgba(255, 255, 255, .62); font-size: 14px; }
+.s-home-m--tm .m-side > b { margin: 0 8px 16px; color: #fff; font: 600 17px/22px var(--font-sans); letter-spacing: -.01em; }
+.s-home-m--tm .m-side > span { padding: 6px 8px; border-radius: 6px; }
+.s-home-m--tm .m-side > .on { background: rgba(79, 70, 229, .28); color: #fff; box-shadow: inset 2px 0 0 #8b85ff; }
+.s-home-m--tm .m-main { display: flex; flex-direction: column; gap: 18px; padding: 22px 24px; }
+.s-home-m--tm .m-head { display: flex; align-items: flex-end; justify-content: space-between; }
+.s-home-m--tm .m-head b { display: block; font: 600 24px/30px var(--font-sans); letter-spacing: -.015em; }
+.s-home-m--tm .m-head span { font-size: 13px; color: #71717a; }
+.s-home-m--tm .m-head u { padding: 7px 14px; border-radius: 6px; background: var(--ac); color: #fff; font-weight: 600; font-size: 13px; }
+.s-home-m--tm .m-board { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; align-items: start; }
+.s-home-m--tm .m-col { display: flex; flex-direction: column; gap: 8px; padding: 8px; border-radius: 8px; background: #f0f0ee; }
+.s-home-m--tm .m-col > h6 { display: flex; gap: 6px; padding: 2px 4px; font: 600 13px/18px var(--font-sans); }
+.s-home-m--tm .m-col > h6 > span { color: #8a8a93; font-weight: 400; }
+.s-home-m--tm .m-col > p { display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 6px; background: #fff; box-shadow: 0 0 0 1px #e4e4e7, 0 1px 2px rgba(0, 0, 0, .04); font-size: 13px; line-height: 17px; }
+.s-home-m--tm .m-col code { font: 500 11px/14px var(--font-mono); color: #8a8a93; }
+.s-home-m--tm .m-col em { display: flex; align-items: center; justify-content: space-between; font-style: normal; }
+.s-home-m--tm .m-col em > i { width: 8px; height: 8px; border-radius: 2px; background: #a1a1aa; }
+.s-home-m--tm .m-col em > i.story { background: var(--ac); }
+.s-home-m--tm .m-col em > i.bug { background: #dc2626; }
+.s-home-m--tm .m-col em > b { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #e0e7ff; color: #3730a3; font: 600 9px/1 var(--font-sans); }
+
+/* ---------- the site inspections idea: a phone on site ---------- */
+.s-home-m--fn { --or: #b4532a; min-height: 640px; padding-top: 36px; background: linear-gradient(180deg, #e7e2da, #dcd5ca); }
+.s-home-m--fn .m-phone { width: 280px; margin: 0 auto; padding: 10px; border-radius: 36px; background: #1d1b1a; box-shadow: 0 24px 48px -16px rgba(40, 30, 20, .45); }
+.s-home-m--fn .m-screen { display: flex; flex-direction: column; gap: 10px; min-height: 560px; padding: 12px 16px; border-radius: 28px; background: #fff; color: #1c1917; }
+.s-home-m--fn .m-bar { display: flex; justify-content: space-between; align-items: center; font: 600 12px/16px var(--font-sans); }
+.s-home-m--fn .m-bar > i { width: 22px; height: 10px; border-radius: 3px; border: 1.5px solid #1c1917; }
+.s-home-m--fn .m-title b { display: block; font: 600 21px/26px var(--font-sans); letter-spacing: -.015em; }
+.s-home-m--fn .m-title span { font-size: 12px; color: #78716c; }
+.s-home-m--fn .m-photos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.s-home-m--fn .m-photos > i { height: 64px; border-radius: 8px; background: linear-gradient(160deg, #a8a29e, #57534e); }
+.s-home-m--fn .m-photos > i:nth-child(2) { background: linear-gradient(200deg, #d6c7a1, #8c7b55); }
+.s-home-m--fn .m-photos > i:nth-child(3) { background: linear-gradient(170deg, #9fb0b8, #4f5f66); }
+.s-home-m--fn .m-screen > p { display: flex; align-items: center; gap: 10px; min-height: 40px; border-top: 1px solid #e7e5e4; font-size: 14px; font-weight: 500; }
+.s-home-m--fn .m-screen > p > s { width: 18px; height: 18px; flex: none; border: 2px solid #a8a29e; border-radius: 50%; }
+.s-home-m--fn .m-screen > p.ok > s { border-color: var(--or); background: var(--or); }
+.s-home-m--fn .m-screen > p.stop > s { border-color: #dc2626; }
+.s-home-m--fn .m-screen > p > em { margin-left: auto; padding: 2px 8px; border-radius: 99px; background: #dc2626; color: #fff; font: 600 11px/16px var(--font-sans); font-style: normal; }
+.s-home-m--fn .m-screen > u { display: grid; place-items: center; height: 44px; margin-top: 6px; border-radius: 12px; background: var(--or); color: #fff; font-weight: 600; }
+
+/* ---------- the bakery idea: warm, a loaf on a dark counter ---------- */
+.s-home-m--bake { --ink: #2b1d14; --cr: #fbf6ee; min-height: 640px; background: var(--cr); color: var(--ink); }
+.s-home-m--bake .m-nav { display: flex; align-items: center; gap: 22px; height: 64px; padding: 0 28px; font-size: 14px; color: rgba(43, 29, 20, .7); }
+.s-home-m--bake .m-nav > b { margin-right: auto; font: 400 22px/26px 'Iowan Old Style', Georgia, 'Noto Serif', serif; color: var(--ink); }
+.s-home-m--bake .m-hero { position: relative; display: flex; align-items: flex-end; height: 300px; margin: 0 28px; overflow: hidden; border-radius: 4px; background: radial-gradient(120% 90% at 72% 60%, #5a3b25 0%, #2e1d12 55%, #1e130c 100%); }
+.s-home-m--bake .m-loaf { position: absolute; left: 50%; top: 34%; width: 300px; height: 150px; border-radius: 50%; transform: rotate(-8deg);
+  background: radial-gradient(70% 60% at 45% 35%, #e3a35e 0%, #b8692c 45%, #7a3f17 100%); box-shadow: 0 30px 40px -12px rgba(0, 0, 0, .6); }
+.s-home-m--bake .m-loaf > i { position: absolute; top: 40%; height: 10px; width: 70px; border-radius: 6px; background: linear-gradient(180deg, #f3d3a2, #d9a466); transform: rotate(-24deg); opacity: .9; }
+.s-home-m--bake .m-loaf > i:nth-child(1) { left: 22%; } .s-home-m--bake .m-loaf > i:nth-child(2) { left: 42%; } .s-home-m--bake .m-loaf > i:nth-child(3) { left: 62%; }
+.s-home-m--bake .m-copy { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 28px; color: #fbf3e7; }
+.s-home-m--bake .m-copy > b { font: 400 40px/44px 'Iowan Old Style', Georgia, 'Noto Serif', serif; letter-spacing: -.02em; font-weight: 400; }
+.s-home-m--bake .m-copy > span { font-size: 14px; opacity: .8; }
+.s-home-m--bake .m-copy > u { align-self: flex-start; margin-top: 10px; padding: 9px 16px; border-radius: 99px; background: #e9b44c; color: #2b1d14; font-weight: 600; font-size: 14px; }
+.s-home-m--bake .m-menu { display: flex; flex-direction: column; padding: 20px 28px; }
+.s-home-m--bake .m-menu > p { display: flex; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid rgba(43, 29, 20, .14); font: 400 18px/24px 'Iowan Old Style', Georgia, 'Noto Serif', serif; }
+.s-home-m--bake .m-menu > p > b { font: 500 15px/24px var(--font-sans); font-variant-numeric: tabular-nums; }

@@ -1782,7 +1782,7 @@ button.k-rolechip:active, .k-rolechip.is-active { transform: scale(.985); }
 
 /* ==================== home ==================== */
 
-/* Kiln v3, batch "home": StatusBadge, ProjectRow, ProjectList, HomeStart, SettingsRow.
+/* Kiln v3, batch "home": StatusBadge, ProjectRow, ProjectTile, ProjectList, HomeStart, SettingsRow.
    Values come from tokens only. Reuses k-btn, k-iconbtn, k-seg, k-kbd, k-live, k-input, k-switch, k-composer from batch 1. */
 
 /* ---------- StatusBadge: a glyph and a word, never colour alone ---------- */
@@ -1871,46 +1871,169 @@ button.k-rolechip:active, .k-rolechip.is-active { transform: scale(.985); }
   .k-prow__thumb { display: none; }
 }
 
-/* ---------- ProjectList: filters, rows, two empty states ---------- */
-.k-plist { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.k-plist__head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; }
-.k-plist__title { margin: 0; font: 600 13px/18px var(--font-sans); color: var(--ink); }
-.k-plist__n { margin-left: 4px; color: var(--text-muted); }
-.k-plist__empty {
-  display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 40px 24px; text-align: center;
-  border-radius: var(--radius-xl); background: var(--surface); border: 1px solid var(--line);
+/* ---------- ProjectTile: one project as a miniature of itself; the state is told by the miniature ----------
+   drafting: a dashed sketch (undecided) · planned: a crisp wireframe in its own palette · building: the page being made,
+   its edge breathing in ember (the only heat on Home) · live: the app itself · failed: the last good version and a quiet
+   danger mark · archived: grey. The miniature is a page drawn at a design width (--k-dw) and scaled to fit (--k-s,
+   set by the page from the miniature's width). */
+.k-ptile {
+  position: relative; display: flex; flex-direction: column; gap: 12px; flex: 1 1 auto; min-width: 0; width: 100%;
+  margin: 0; padding: 0; border: 0; border-radius: var(--radius-lg); background: none; color: inherit; font: inherit; text-align: left; text-decoration: none; cursor: pointer;
 }
-.k-plist__empty[hidden], .k-prows[hidden] { display: none; }
-.k-plist__empty > .k-i { color: var(--text-muted); }
-.k-plist__empty-title { margin: 0; font: 500 14px/20px var(--font-sans); color: var(--text); }
-.k-plist__empty .k-btn { margin-top: 4px; }
-/* specimen layout (previews only) */
-.k-plist__pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px; align-items: start; }
-.k-plist__case { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.k-ptile:focus-visible, .k-ptile.is-focus { outline: 2px solid var(--focus); outline-offset: 4px; }
+.k-ptile__frame { position: relative; display: block; flex: none; min-width: 0; border-radius: var(--radius-lg); transition: transform var(--dur-press) var(--ease-out); }
+.k-ptile:active .k-ptile__frame, .k-ptile.is-active .k-ptile__frame { transform: scale(.985); }
+.k-ptile__mini {
+  position: relative; display: block; aspect-ratio: var(--k-ar, 6 / 5); overflow: hidden; isolation: isolate;
+  border-radius: var(--radius-lg); background: var(--surface-sunken);
+}
+/* the edge sits over the picture, so a light app and a dark one both get a hairline */
+.k-ptile__mini::after {
+  content: ""; position: absolute; inset: 0; z-index: 2; border-radius: inherit; pointer-events: none;
+  box-shadow: inset 0 0 0 1px var(--line); transition: box-shadow var(--dur-hover) ease;
+}
+@media (hover: hover) and (pointer: fine) { .k-ptile:hover .k-ptile__mini::after, .k-ptile.is-hover .k-ptile__mini::after { box-shadow: inset 0 0 0 1px var(--line-control); } }
+.k-ptile__page { position: absolute; top: 0; left: 0; width: var(--k-dw, 640px); transform: scale(var(--k-s, .4)); transform-origin: 0 0; pointer-events: none; }
 
-/* ---------- HomeStart: one line, one composer, three ideas ---------- */
-.k-hstart { container: k-hstart / inline-size; width: 100%; max-width: 800px; margin: 0 auto; padding: var(--space-16) 0 var(--space-12); display: flex; flex-direction: column; }
-.k-hstart--first { padding-bottom: var(--space-16); }
-.k-hstart__cinder { align-self: flex-start; margin-bottom: var(--space-4); }
-.k-hstart__hero { margin: 0 0 var(--space-6); font: 500 44px/48px var(--font-sans); letter-spacing: -.025em; color: var(--ink); text-wrap: balance; }
-.k-hstart__ideas { display: flex; flex-wrap: wrap; gap: 8px; margin-top: var(--space-3); }
-.k-hstart__idea {
-  display: inline-flex; align-items: center; gap: 6px; height: var(--control-sm); padding: 0 10px 0 8px; border: 0; border-radius: var(--radius-lg);
-  background: transparent; box-shadow: inset 0 0 0 1px var(--line); color: var(--text-secondary); cursor: pointer; white-space: nowrap;
-  font: 500 13px/18px var(--font-sans);
-  transition: transform var(--dur-press) var(--ease-out), background-color var(--dur-hover) ease, color var(--dur-hover) ease;
+/* heat: building only. The edge is ember; the glow outside it breathes (40% to 100%) */
+.k-ptile__glow { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity var(--dur-cool) var(--ease-cool); }
+.k-ptile__glow::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit;
+  box-shadow: 0 0 0 1px rgba(255, 90, 0, .85), 0 8px 24px -10px rgba(255, 90, 0, .6);   /* shadow-heat, held closer: the words below stay clear */
+  animation: k-ptile-breathe var(--dur-breathe) var(--ease-in-out) infinite alternate paused;
 }
-.k-hstart__idea > .k-i { color: var(--text-muted); transition: color var(--dur-hover) ease; }
-.k-hstart__idea:active, .k-hstart__idea.is-active { transform: scale(.97); }
+.k-ptile[data-state="building"] .k-ptile__glow { opacity: 1; transition-duration: var(--dur-base); }
+.k-ptile[data-state="building"] .k-ptile__glow::before { animation-play-state: running; }
+.k-ptile[data-state="building"] .k-ptile__mini { background: var(--stage-sunken); }
+.k-ptile[data-state="building"] .k-ptile__mini::after { box-shadow: inset 0 0 0 1px var(--ember); }
+@keyframes k-ptile-breathe { from { opacity: .4; } to { opacity: 1; } }
+/* planned: the plan sits on the stage, cooled and solid */
+.k-ptile[data-state="planned"] .k-ptile__mini { background: var(--stage); }
+/* failed: the last good version, untouched; its edge is the one quiet mark */
+.k-ptile[data-state="failed"] .k-ptile__mini::after { box-shadow: inset 0 0 0 1px var(--danger); }
+/* archived: quiet, not gone */
+.k-ptile[data-state="archived"] .k-ptile__mini > .k-ptile__page { filter: grayscale(1); opacity: .55; }
+
+/* the sections of a page being made: raw (dashed), firing (ember edge), drawn (the real thing, cooled) */
+.k-ptile__sec { position: relative; }
+.k-ptile__real { transition: opacity var(--dur-exit) ease, transform var(--dur-exit) ease; }
+.k-ptile__sec:not([data-state="drawn"]) > .k-ptile__real { opacity: 0; transform: translateY(8px); }
+.k-ptile__sec[data-state="drawn"] > .k-ptile__real { transition: opacity var(--dur-enter) var(--ease-out), transform var(--dur-enter) var(--ease-out); }
+.k-ptile__sk {
+  position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-start; gap: 14px; padding: 22px 24px; opacity: 0; overflow: hidden;
+  border: 2px dashed var(--stage-line-strong); border-radius: 8px;
+  transition: opacity var(--dur-base) ease, border-color var(--dur-cool) var(--ease-cool), background-color var(--dur-cool) var(--ease-cool), box-shadow var(--dur-cool) var(--ease-cool);
+}
+.k-ptile__sk > i { display: block; height: 10px; border-radius: 5px; background: var(--stage-line); }
+.k-ptile__sec:not([data-state="drawn"]) > .k-ptile__sk { opacity: 1; }
+.k-ptile__sec[data-state="firing"] > .k-ptile__sk {
+  border-style: solid; border-color: var(--ember); background: color-mix(in srgb, var(--ember) 10%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ember) 60%, transparent), 0 8px 28px -8px color-mix(in srgb, var(--ember) 60%, transparent);
+  transition: opacity var(--dur-base) ease, border-color var(--dur-base) ease, background-color var(--dur-base) ease, box-shadow var(--dur-base) ease;
+}
+
+/* the words under it: the name, then where it stands and the one thing to do next */
+.k-ptile__foot { container: k-ptile / inline-size; display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 0 2px; }
+.k-ptile__title { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.k-ptile__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 15px/22px var(--font-sans); color: var(--ink); }
+.k-ptile__kind { flex: none; display: inline-grid; color: var(--text-muted); }
+.k-ptile__aside { flex: none; margin-left: auto; padding-left: 8px; font: 400 12px/16px var(--font-sans); color: var(--text-muted); white-space: nowrap; }   /* a quiet fact on the right: when it last changed, how far the build is */
+.k-ptile__meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
+.k-ptile__next {
+  flex: none; display: inline-flex; align-items: center; gap: 4px; font: 500 13px/18px var(--font-sans); color: var(--text-secondary); white-space: nowrap;
+  transition: color var(--dur-hover) ease;
+}
+.k-ptile__next > .k-i { width: 14px; height: 14px; transition: transform var(--dur-hover) var(--ease-out); }
 @media (hover: hover) and (pointer: fine) {
-  .k-hstart__idea:hover, .k-hstart__idea.is-hover { background: var(--surface-hover); color: var(--text); }
-  .k-hstart__idea:hover > .k-i, .k-hstart__idea.is-hover > .k-i { color: var(--text-secondary); }
+  .k-ptile:hover .k-ptile__next, .k-ptile.is-hover .k-ptile__next { color: var(--ink); }
+  .k-ptile:hover .k-ptile__next > .k-i, .k-ptile.is-hover .k-ptile__next > .k-i { transform: translateX(2px); }
 }
-.k-hstart__below { margin-top: var(--space-12); }
-.k-hstart__frame { border-radius: var(--radius-xl); border: 1px solid var(--line); background: var(--canvas); padding: 0 var(--space-6); }
+@container k-ptile (max-width: 219px) { .k-ptile__meta { flex-direction: column; align-items: flex-start; gap: 2px; } }   /* a narrow tile: the next step goes under the status */
+.k-ptile__tech { display: none; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 11px/16px var(--font-mono); color: var(--text-muted); }
+[data-view="technical"] .k-ptile__tech { display: block; }
+.k-ptile[data-state="archived"] .k-ptile__name { color: var(--text-secondary); }
+/* small: the shelf and the starter ideas */
+.k-ptile--sm { gap: 8px; --k-ar: 16 / 9; }
+.k-ptile--sm .k-ptile__name { font: 500 13px/18px var(--font-sans); color: var(--text); }
+@media (hover: hover) and (pointer: fine) { .k-ptile--sm:hover .k-ptile__name, .k-ptile--sm.is-hover .k-ptile__name { color: var(--ink); } }
+/* a tile arriving with the page: a short fade and rise, staggered */
+.k-ptile[data-enter] { animation: k-ptile-enter var(--dur-enter) var(--ease-out) backwards; animation-delay: calc(var(--dur-stream) * var(--k-i, 0)); }
+@keyframes k-ptile-enter { from { opacity: 0; transform: translateY(6px); } }
+/* specimen only: a generic page in the app's palette, and its sketch, plan and build */
+.k-ptile__spec { display: flex; flex-direction: column; gap: 16px; min-height: 900px; padding: 0 0 24px; background: #f6f7f4; }
+.k-ptile__spec-nav { display: flex; align-items: center; gap: 24px; height: 56px; padding: 0 24px; background: #fff; box-shadow: inset 0 -1px 0 #dce5e1; }
+.k-ptile__spec-nav > b { width: 120px; height: 14px; border-radius: 7px; background: #0e6b66; }
+.k-ptile__spec-nav > i { width: 72px; height: 10px; border-radius: 5px; background: #c8d3cf; }
+.k-ptile__spec-body { display: flex; flex-direction: column; gap: 16px; padding: 0 24px; }
+.k-ptile__spec-title { display: block; width: 52%; height: 22px; border-radius: 6px; background: #16302f; }
+.k-ptile__spec-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.k-ptile__spec-card { display: flex; flex-direction: column; gap: 12px; height: 96px; padding: 16px; border-radius: 6px; background: #fff; box-shadow: inset 0 0 0 1px #dce5e1; }
+.k-ptile__spec-card > i { display: block; width: 60%; height: 10px; border-radius: 5px; background: #c8d3cf; }
+.k-ptile__spec-card > b { display: block; width: 36%; height: 22px; border-radius: 6px; background: #0e6b66; }
+.k-ptile__spec-list { height: 320px; border-radius: 6px; background: #fff; box-shadow: inset 0 0 0 1px #dce5e1; }
+.k-ptile__spec--sketch, .k-ptile__spec--plan, .k-ptile__spec--build { background: transparent; }
+.k-ptile__spec--sketch { padding: 20px; }
+.k-ptile__spec--sketch :is(.k-ptile__spec-nav, .k-ptile__spec-card, .k-ptile__spec-list) { background: transparent; box-shadow: none; outline: 2px dashed var(--line-control); outline-offset: -2px; border-radius: 8px; }
+.k-ptile__spec--sketch :is(b, i, .k-ptile__spec-title) { background: var(--line-strong); }
+.k-ptile__spec--sketch .k-ptile__spec-body { padding: 0; }
+.k-ptile__spec--plan { padding: 28px; }
+.k-ptile__spec--plan :is(.k-ptile__spec-nav, .k-ptile__spec-card, .k-ptile__spec-list) { box-shadow: inset 0 0 0 2px #dce5e1; border-radius: 6px; }
+.k-ptile__spec--plan .k-ptile__spec-body { padding: 16px 24px; background: #f6f7f4; }
+.k-ptile__spec--build { gap: 12px; padding: 12px; }
+.k-ptile__spec--build .k-ptile__spec-body { gap: 12px; padding: 0; }
+.k-ptile__spec--build .k-ptile__real > .k-ptile__spec-title { margin: 16px 0; }
+.k-ptile__spec--build .k-ptile__real:has(> .k-ptile__spec-title) { padding: 0 16px; border-radius: 6px; background: #f6f7f4; }
+.k-ptile__specs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(208px, 1fr)); gap: 24px 16px; }
+.k-ptile__specs > li { display: flex; min-width: 0; }
 
-@container k-hstart (max-width: 480px) {
-  .k-hstart__hero { font-size: 32px; line-height: 38px; letter-spacing: -.02em; }
+/* ---------- ProjectList: Home's projects. In progress on the bench, larger, with the one thing to do next;
+   live on the shelf, smaller; archived behind one quiet button ---------- */
+.k-plist { container: k-plist / inline-size; display: flex; flex-direction: column; gap: var(--space-12); min-width: 0; }
+.k-plist__group { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.k-plist__head { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; min-height: var(--control-sm); }
+.k-plist__title { margin: 0; display: inline-flex; align-items: baseline; gap: 8px; font: 600 13px/18px var(--font-sans); color: var(--ink); }
+.k-plist__n { font-weight: 400; color: var(--text-muted); }
+.k-plist__more .k-plist__n { margin-left: 2px; }
+.k-plist__more[aria-expanded="true"] > .k-i { transform: rotate(180deg); }
+.k-plist__bench, .k-plist__shelf { list-style: none; margin: 0; padding: 0; display: grid; min-width: 0; }
+.k-plist__bench { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 24px 16px; }
+.k-plist__shelf > li { display: flex; min-width: 0; }
+/* each bench tile takes two rows of the bench (subgrid), so every miniature and every line of words lines up across the row */
+.k-plist__bench > li, .k-plist__bench .k-ptile { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 12px; min-width: 0; }
+.k-plist__bench .k-ptile__foot { align-self: start; }
+/* the lead (the piece in the kiln, or else the newest) is two columns wide and as tall as the miniatures beside it */
+.k-plist__lead { grid-column: span 2; }
+.k-plist__lead .k-ptile__frame { min-height: 120px; }
+.k-plist__lead .k-ptile__mini { position: absolute; inset: 0; aspect-ratio: auto; }
+.k-plist__shelf { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 20px 16px; }   /* the bench's columns, so the two rows line up */
+.k-plist__archived { margin-top: var(--space-2); }
+.k-plist__archived[hidden] { display: none; }
+.k-plist__empty { margin: 0; font: 400 13px/18px var(--font-sans); color: var(--text-muted); }
+@container k-plist (max-width: 959px) {
+  .k-plist__bench { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .k-plist__lead { grid-column: 1 / -1; }
+  .k-plist__lead .k-ptile__mini { position: relative; aspect-ratio: 21 / 9; }
+  .k-plist__shelf { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@container k-plist (max-width: 559px) {
+  .k-plist__bench { grid-template-columns: minmax(0, 1fr); }
+  .k-plist__lead .k-ptile__mini { aspect-ratio: 16 / 10; }
+  .k-plist__bench .k-ptile { --k-ar: 16 / 10; }
+  .k-plist__shelf { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* ---------- HomeStart: starting something new. With projects, the composer alone; on a first visit,
+   Studio's first question above it and three starter ideas below it, as miniatures of what they would become ---------- */
+.k-hstart { container: k-hstart / inline-size; display: flex; flex-direction: column; width: 100%; min-width: 0; }
+.k-hstart__ask { margin: 0 0 var(--space-5); font: 500 32px/38px var(--font-sans); letter-spacing: -.02em; color: var(--ink); text-wrap: balance; }
+.k-hstart__depth { display: none; }
+[data-view="technical"] .k-hstart__depth { display: inline-flex; }
+.k-hstart__ideas { list-style: none; margin: var(--space-8) 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.k-hstart__ideas > li { display: flex; min-width: 0; }
+@container k-hstart (max-width: 520px) {
+  .k-hstart__ask { font-size: 24px; line-height: 30px; letter-spacing: -.015em; }
+  .k-hstart__ideas { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
+  .k-hstart__ideas > li:nth-child(3) { display: none; }   /* two ideas on a phone: the third would sit alone */
 }
 
 /* ---------- SettingsRow: a section nav, groups of rows, controls on the right ---------- */
@@ -1997,9 +2120,12 @@ button.k-rolechip:active, .k-rolechip.is-active { transform: scale(.985); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .k-prow:active, .k-hstart__idea:active, .k-snav__item:active, .k-prow.is-active, .k-hstart__idea.is-active, .k-snav__item.is-active { transform: none !important; }
-  .k-sgroup__discard { transform: none; }
+  .k-prow:active, .k-snav__item:active, .k-prow.is-active, .k-snav__item.is-active, .k-ptile:active .k-ptile__frame, .k-ptile.is-active .k-ptile__frame { transform: none !important; }
+  .k-sgroup__discard, .k-ptile__sec > .k-ptile__real, .k-ptile:hover .k-ptile__next > .k-i { transform: none !important; }
+  .k-ptile__glow::before { animation: none; }               /* the heat stays lit without breathing */
+  .k-ptile[data-enter] { animation-name: k-ptile-fade; }    /* the fade stays, the rise goes */
 }
+@keyframes k-ptile-fade { from { opacity: 0; } }
 
 /* ==================== technical ==================== */
 
@@ -2431,11 +2557,12 @@ html.k-resizing iframe { pointer-events: none; }
 .k-briefpiece--name .k-briefpiece__text[contenteditable] { font: 500 32px/38px var(--font-sans); letter-spacing: -.022em; color: var(--ink); }
 .k-briefpiece--lede .k-briefpiece__text[contenteditable] { font: 400 16px/24px var(--font-sans); color: var(--text-muted); }
 
-/* ---------- Mention: the words stay prose. The things the app is made of read a step up: ink, at 500, against text-secondary ---------- */
-.k-mention { margin: 0 -2px; padding: 0 2px; border-radius: var(--radius-xs); color: var(--ink); font-weight: 500; cursor: default; white-space: nowrap;
-  transition: background-color var(--dur-hover) ease, color var(--dur-highlight) ease, font-weight var(--dur-highlight) ease; }
+/* ---------- Mention: the words stay prose. The things the app is made of stand out by weight: ink at 600 against text-secondary at 400.
+   Colour only when Studio acts: named or linked just now, a mention comes in hot (ember-text) and cools to ink over dur-cool ---------- */
+.k-mention { margin: 0 -2px; padding: 0 2px; border-radius: var(--radius-xs); color: var(--ink); font-weight: 600; cursor: default; white-space: nowrap;
+  transition: background-color var(--dur-hover) ease, color var(--dur-cool) var(--ease-cool); }
 .k-mention--new { text-decoration: underline dashed 1px var(--line-control); text-underline-offset: 4px; }   /* not in the app yet: dashed, like everything undecided */
-.k-mention.is-linking { color: inherit; font-weight: 400; transition: none; }                                 /* linked by Studio a moment ago: it comes up to ink */
+.k-mention.is-hot { color: var(--ember-text); transition: none; }
 @media (hover: hover) and (pointer: fine) { .k-mention:hover { background: var(--surface-active); } }
 .k-mention.is-hover, .k-mention.is-lit { background: var(--surface-active); }
 

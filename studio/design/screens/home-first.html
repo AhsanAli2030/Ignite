@@ -3,45 +3,55 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Studio · Home</title>
-<link rel="stylesheet" href="kiln/tokens.css"><link rel="stylesheet" href="kiln/bundle.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="assets/home-page.css">
+<link rel="stylesheet" href="kiln/tokens.css"><link rel="stylesheet" href="kiln/bundle.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="assets/home-page.css"><link rel="stylesheet" href="assets/home-tiles.css">
 <script src="kiln/bundle.js"></script><script src="shell.js"></script>
 <style>
-/* screen-local layout, prefixed s-home-first- */
-.s-home-first-main { min-height: calc(100% - var(--topbar-height)); display: grid; align-items: center; padding: 0 24px var(--space-12); }  /* the block sits a little above centre */
+/* screen-local layout, prefixed s-home-first-: the block sits a little above the middle */
+.s-home-first { min-height: calc(100% - var(--topbar-height)); display: grid; place-items: center; padding: var(--space-12) var(--space-10) var(--space-16); }
+.s-home-first > .k-hstart { max-width: 720px; }
+@media (max-width: 760px) { .s-home-first { place-items: start stretch; padding: var(--space-12) var(--space-4); } }
 </style>
 </head>
 <body class="k-root">
 <div class="s-app s-app--page">
   <div data-page-head></div>
-  <main class="s-home-first-main">
-    <div class="k-hstart k-hstart--first" data-cinder-scope>
-      <span class="k-cinder k-hstart__cinder" data-cinder="portrait" data-scale="3" data-mood="idle" data-cinder-listen=".k-composer"></span>
-      <h1 class="k-hstart__hero">Describe the app or site you want</h1>
-      <div class="k-composer k-composer--lg">
-        <textarea class="k-composer__input" rows="2" placeholder="Who is it for, and what should it do?" aria-label="Describe what to build" autofocus></textarea>
+  <main class="s-home-first">
+    <div class="k-hstart">
+      <h1 class="k-hstart__ask">What do you want to make?</h1>
+      <div class="k-composer">
+        <textarea class="k-composer__input" rows="1" placeholder="Who is it for, and what should it do?" aria-label="Describe what to build" autofocus></textarea>
         <div class="k-composer__bar">
-          <div class="k-seg k-seg--sm" role="group" aria-label="Kind"><button class="k-seg__item" data-kind="app" aria-pressed="true">App</button><button class="k-seg__item" data-kind="site" aria-pressed="false">Website</button></div><div class="k-seg k-seg--sm" role="group" aria-label="Depth"><button class="k-seg__item" aria-pressed="false" data-tip="About 5 questions">Quick</button><button class="k-seg__item" aria-pressed="true" data-tip="About 10 questions">Standard</button><button class="k-seg__item" aria-pressed="false" data-tip="15 to 20 questions">Thorough</button></div>
-          <span style="flex:1"></span>
+          <div class="k-seg k-seg--sm" role="group" aria-label="Kind"><button class="k-seg__item" data-kind="app" aria-pressed="true">App</button><button class="k-seg__item" data-kind="site" aria-pressed="false">Website</button></div>
+          <div class="k-seg k-seg--sm k-hstart__depth" role="group" aria-label="Interview"><button class="k-seg__item" aria-pressed="false" data-tip="About 5 questions">Quick</button><button class="k-seg__item" aria-pressed="true" data-tip="About 10 questions">Standard</button><button class="k-seg__item" aria-pressed="false" data-tip="15 to 20 questions">Thorough</button></div>
           <span class="k-sendslot"><button class="k-send" aria-label="Start" data-tip="Start" data-tip-kbd="↵" disabled><svg class="k-i" aria-hidden="true"><use href="#ph-arrow-up"/></svg></button></span>
         </div>
       </div>
-      <div class="k-hstart__ideas" role="group" aria-label="Starter ideas"><button class="k-hstart__idea" data-idea="A booking tool for six physiotherapy clinics: the front desk books, physios see their day, and the operations manager sees every clinic" data-kind="app"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-calendar-check"/></svg>Clinic bookings</button><button class="k-hstart__idea" data-idea="Site inspections from a phone, with photos, defects and sign-off by the site manager" data-kind="app"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-clipboard-text"/></svg>Site inspections</button><button class="k-hstart__idea" data-idea="A website for a neighbourhood bakery: the menu, opening hours and orders for collection" data-kind="site"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-storefront"/></svg>Bakery website</button></div>
+      <ul class="k-hstart__ideas" aria-label="Starter ideas"></ul>
     </div>
   </main>
 </div>
 <script src="assets/home-page.js"></script>
+<script src="assets/home-tiles.js"></script>
 <script>
-/* Start: Cinder hears it, gets to work, and the new project opens on its interview. */
 (function () {
-  var cinder = document.querySelector('.k-hstart__cinder');
+  /* three starter ideas, each drawn as what it would become; choosing one fills the composer (it does not start) */
+  var IDEAS = [
+    { key: 'clinic', name: 'Clinic bookings', kind: 'APP', idea: 'A booking tool for six physiotherapy clinics: the front desk books, physios see their day, and the operations manager sees every clinic' },
+    { key: 'inspect', name: 'Site inspections', kind: 'APP', idea: 'Site inspections from a phone, with photos, defects and sign-off by the site manager' },
+    { key: 'bakery', name: 'Bakery website', kind: 'SITE', idea: 'A website for a neighbourhood bakery: the menu, opening hours and orders for collection' },
+  ];
+  var ul = document.querySelector('.k-hstart__ideas');
+  ul.innerHTML = IDEAS.map(function (p, i) { return '<li>' + HomeTiles.tile(p, { size: 'sm', i: i }) + '</li>'; }).join('');
+  HomeTiles.fit(ul);
+
+  /* Cinder lives on the composer: it listens while someone types, nods at an idea, and gets to work on Start */
+  var cinder = Kiln.cinder.live({ home: '.s-home-first .k-composer' });
   Page.homeStart(function () {
     var ta = document.querySelector('.k-composer__input'), send = document.querySelector('.k-send');
     ta.readOnly = true; send.disabled = true;
-    var c = Kiln.cinder.mount(cinder); c.typing = false;   // the runtime would hold "listening" for 1.2s after the last key
-    cinder.setAttribute('data-mood', 'listening');
-    setTimeout(function () { cinder.setAttribute('data-mood', 'working'); }, 240);
-    setTimeout(function () { Shell.go('interview.html'); }, 1100);
-  });
+    cinder.mood('working');
+    setTimeout(function () { Shell.go('interview-v2.html'); }, 900);
+  }, function () { cinder.react('nod'); });
 })();
 </script>
 </body>

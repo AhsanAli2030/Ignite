@@ -22,11 +22,12 @@
 .k-briefpiece--name .k-briefpiece__text[contenteditable] { font: 500 32px/38px var(--font-sans); letter-spacing: -.022em; color: var(--ink); }
 .k-briefpiece--lede .k-briefpiece__text[contenteditable] { font: 400 16px/24px var(--font-sans); color: var(--text-muted); }
 
-/* ---------- Mention: the words stay prose. The things the app is made of read a step up: ink, at 500, against text-secondary ---------- */
-.k-mention { margin: 0 -2px; padding: 0 2px; border-radius: var(--radius-xs); color: var(--ink); font-weight: 500; cursor: default; white-space: nowrap;
-  transition: background-color var(--dur-hover) ease, color var(--dur-highlight) ease, font-weight var(--dur-highlight) ease; }
+/* ---------- Mention: the words stay prose. The things the app is made of stand out by weight: ink at 600 against text-secondary at 400.
+   Colour only when Studio acts: named or linked just now, a mention comes in hot (ember-text) and cools to ink over dur-cool ---------- */
+.k-mention { margin: 0 -2px; padding: 0 2px; border-radius: var(--radius-xs); color: var(--ink); font-weight: 600; cursor: default; white-space: nowrap;
+  transition: background-color var(--dur-hover) ease, color var(--dur-cool) var(--ease-cool); }
 .k-mention--new { text-decoration: underline dashed 1px var(--line-control); text-underline-offset: 4px; }   /* not in the app yet: dashed, like everything undecided */
-.k-mention.is-linking { color: inherit; font-weight: 400; transition: none; }                                 /* linked by Studio a moment ago: it comes up to ink */
+.k-mention.is-hot { color: var(--ember-text); transition: none; }
 @media (hover: hover) and (pointer: fine) { .k-mention:hover { background: var(--surface-active); } }
 .k-mention.is-hover, .k-mention.is-lit { background: var(--surface-active); }
 

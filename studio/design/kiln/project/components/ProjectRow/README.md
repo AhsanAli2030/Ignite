@@ -1,6 +1,6 @@
 # ProjectRow
 
-A project row is one project in Home's list: the whole row is a link that opens the project's workspace, so a person can get back to what they were doing in one click.
+A project row is one project as a dense list line: the whole row is a link that opens the project's workspace. Home draws its projects as ProjectTiles; it lists archived projects as rows, behind the Archived button, and narrow lists elsewhere (a project picker) use the row too.
 
 ## Anatomy
 Four columns, 16px apart, on a 64px row (12px padding above and below a 40px thumbnail):
