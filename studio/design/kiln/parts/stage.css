@@ -1,0 +1,508 @@
+/* =====================================================================
+   Stage: StageFrame, StagePiece, StageLinks, StageCounter, PageSketch, DeviceFrame, BuildReplay.
+   Heat lives here. Everything on the stage reads the stage tokens, which are dark in both themes.
+   Slow motion is heat only: breathe (dur-breathe), cool (dur-cool, ease-cool), stream (dur-stream).
+   ===================================================================== */
+
+/* ---------- the stage scope ----------
+   Batch-1 parts (k-seg, k-iconbtn, k-kbd) read the themed surface and text tokens. On the stage those
+   tokens point at the stage tokens, so a Segmented in the header and an IconButton in the replay strip
+   keep their own rules and still sit on a dark ground in light mode. */
+.k-stageframe, .k-buildreplay {
+  --surface: var(--stage);
+  --surface-raised: var(--stage-raised);
+  --surface-sunken: var(--stage-sunken);
+  --surface-hover: var(--stage-raised);
+  --surface-active: var(--stage-line);
+  --line: var(--stage-line);
+  --line-strong: var(--stage-line-strong);
+  --ink: var(--stage-ink);
+  --text: var(--stage-text);
+  --text-secondary: var(--stage-text);
+  --text-muted: var(--stage-muted);
+  --text-disabled: var(--stage-line-strong);
+  color: var(--stage-text);
+}
+
+/* Simple and Technical: two spellings of one thing. Simple is the default. */
+.k-stagepiece__t, .k-stagecounter__t, .k-stageframe__t, .k-pagesketch__t, .k-buildreplay__t { display: none; }
+[data-view="technical"] :is(.k-stagepiece__s, .k-stagecounter__s, .k-stageframe__s, .k-pagesketch__s, .k-buildreplay__s) { display: none; }
+[data-view="technical"] :is(.k-stagepiece__t, .k-stagecounter__t, .k-stageframe__t, .k-pagesketch__t, .k-buildreplay__t) { display: inline; }
+
+/* =====================================================================
+   StageFrame
+   ===================================================================== */
+.k-stageframe {
+  position: relative; display: grid; grid-template-rows: var(--topbar-height) 1fr 56px; grid-template-columns: minmax(0, 1fr); overflow: hidden;
+  border: 1px solid var(--stage-line); border-radius: var(--radius-2xl); background: var(--stage);
+  container: k-stage / inline-size;   /* the board and the footer answer to the panel's width */
+}
+/* specimen ground: a stage-coloured area to set loose parts on (not a size container: it always lays out wide) */
+.k-stageframe--ground { display: block; padding: 20px; border-radius: var(--radius-xl); overflow: hidden; container-type: normal; }
+
+.k-stageframe__head {
+  position: relative; z-index: 1; display: flex; align-items: center; gap: 12px; padding: 0 16px 0 20px;
+  border-bottom: 1px solid var(--stage-line); background: var(--stage);
+}
+.k-stageframe__title { margin: 0; font: 600 13px/18px var(--font-sans); color: var(--stage-ink); }
+.k-stageframe__clock { font: 400 13px/18px var(--font-sans); color: var(--stage-muted); white-space: nowrap; }
+.k-stageframe__clock:empty { display: none; }
+.k-stageframe__tabs { margin-left: auto; }
+
+/* the floor glow: it lights while anything runs, breathes, and cools over dur-cool when the work ends */
+.k-stageframe__floor {
+  position: absolute; left: 0; right: 0; bottom: 56px; height: 280px; pointer-events: none; opacity: 0;
+  transition: opacity calc(var(--dur-exit) * 2) ease;
+}
+.k-stageframe__floor::before {
+  content: ""; position: absolute; inset: 0;
+  background: radial-gradient(60% 100% at 50% 100%, color-mix(in srgb, var(--ember) 11%, transparent), transparent 70%);
+  animation: k-stageframe-breathe var(--dur-breathe) var(--ease-in-out) infinite alternate paused;   /* paused, not removed: the cool starts from the exact brightness it had */
+}
+.k-stageframe[data-state="running"] .k-stageframe__floor { opacity: 1; transition-duration: calc(var(--dur-enter) * 2); }
+.k-stageframe[data-state="running"] .k-stageframe__floor::before { animation-play-state: running; }
+.k-stageframe[data-state="done"] .k-stageframe__floor { transition: opacity var(--dur-cool) var(--ease-cool); }
+@keyframes k-stageframe-breathe { from { opacity: .6; } to { opacity: 1; } }
+
+.k-stageframe__board { position: relative; z-index: 1; display: grid; place-items: center; padding: 16px 24px; overflow: auto; }
+/* the board: pieces on a grid, arranged by grid areas the board sets (--k-areas wide, --k-areas-narrow below 950px).
+   Wide: 272px columns 42px apart, data-low pieces 40px lower. Narrow: four columns of at most 128px, so a piece spans two. */
+.k-stageframe__canvas {
+  position: relative; display: grid; align-items: start; justify-content: center; width: 100%; min-height: var(--k-ch, 0);
+  grid-template-columns: repeat(var(--k-cols, 3), var(--k-piece-w, 272px)); grid-template-areas: var(--k-areas, none); gap: 24px var(--k-gap, 42px);
+}
+.k-stageframe__canvas > .k-stagepiece { width: auto; min-width: 0; }
+.k-stageframe__canvas > [data-low] { margin-top: var(--k-low, 40px); }
+@container k-stage (max-width: 949px) {
+  .k-stageframe__canvas { grid-template-columns: repeat(4, minmax(0, 128px)); grid-template-areas: var(--k-areas-narrow, var(--k-areas, none)); column-gap: 16px; }
+  .k-stageframe__canvas > [data-low] { margin-top: 0; }
+}
+/* Build tiles: as many columns of 240px or more as fit (three at 900px, two at 560px) */
+.k-stageframe__grid { display: grid; width: 100%; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 16px; }
+.k-stageframe__grid > .k-pagesketch { width: auto; min-width: 0; }
+
+.k-stageframe__foot {
+  position: relative; z-index: 1; display: flex; align-items: center; gap: 24px; padding: 0 20px;
+  border-top: 1px solid var(--stage-line); background: var(--stage);
+}
+.k-stageframe__now { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; margin: 0; color: var(--stage-text); font: 400 14px/20px var(--font-sans); }
+.k-stageframe__say { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.k-stageframe__counts { display: flex; gap: 24px; flex: none; }
+@container k-stage (max-width: 949px) { .k-stageframe__counts > :nth-child(2) { display: none; } }   /* at panel width the narration needs the room: the middle counter steps aside */
+
+/* the Cinder mark sits at the left of the narration: working while running, help when failed, idle otherwise */
+.k-stageframe[data-state="planned"] .k-stagecounter__n { color: var(--stage-muted); }
+
+/* =====================================================================
+   StagePiece (and the heat card PageSketch shares with it)
+   raw: dashed and quiet. firing: ember edge and a breathing glow. fired: solid, and cooled.
+   ===================================================================== */
+.k-stagepiece, .k-pagesketch {
+  position: relative; border: 1.5px dashed var(--stage-line-strong); border-radius: var(--radius-xl); background: transparent; color: var(--stage-text);
+  transition: background-color var(--dur-enter) ease, border-color var(--dur-cool) var(--ease-cool), box-shadow var(--dur-cool) var(--ease-cool);
+}
+.k-stagepiece { width: var(--k-piece-w, 272px); padding: 16px; }
+
+.k-stagepiece[data-state="firing"], .k-pagesketch:is([data-state="writing"], [data-state="checking"], [data-state="fixing"]) {
+  border-style: solid; border-color: var(--ember); background: var(--stage-raised);
+  transition: background-color var(--dur-enter) ease, border-color var(--dur-base) ease, box-shadow var(--dur-base) ease;
+}
+.k-stagepiece[data-state="fired"], .k-pagesketch[data-state="ready"] {
+  border-style: solid; border-color: var(--stage-line); background: var(--stage-raised); box-shadow: var(--shadow-stage);
+}
+.k-stagepiece[data-state="failed"] {
+  border-style: solid; border-color: var(--stage-danger); background: var(--stage-raised);
+  transition: background-color var(--dur-enter) ease, border-color var(--dur-base) ease, box-shadow var(--dur-base) ease;
+}
+.k-stagepiece[data-state="stopped"] { transition: background-color var(--dur-enter) ease, border-color calc(var(--dur-exit) * 2) ease, box-shadow var(--dur-base) ease; }
+
+/* the glow: the outer layer fades (the cool), the inner one breathes; leaving "firing" pauses the breath so the cool starts where it was */
+.k-stagepiece__glow, .k-pagesketch__glow {
+  position: absolute; inset: -1.5px; border-radius: var(--radius-xl); pointer-events: none; opacity: 0;
+  transition: opacity var(--dur-cool) var(--ease-cool);
+}
+.k-stagepiece__glow::before, .k-pagesketch__glow::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--shadow-heat);
+  animation: k-stagepiece-breathe var(--dur-breathe) var(--ease-in-out) infinite alternate paused;
+}
+.k-stagepiece[data-state="raw"] .k-stagepiece__glow::before, .k-pagesketch[data-state="planned"] .k-pagesketch__glow::before { animation: none; }
+.k-stagepiece[data-state="firing"] .k-stagepiece__glow, .k-pagesketch:is([data-state="writing"], [data-state="checking"], [data-state="fixing"]) .k-pagesketch__glow { opacity: 1; transition-duration: var(--dur-base); }
+.k-stagepiece[data-state="firing"] .k-stagepiece__glow::before, .k-pagesketch:is([data-state="writing"], [data-state="checking"], [data-state="fixing"]) .k-pagesketch__glow::before { animation-play-state: running; }
+.k-stagepiece:is([data-state="failed"], [data-state="stopped"]) .k-stagepiece__glow { transition: opacity calc(var(--dur-exit) * 2) ease; }
+@keyframes k-stagepiece-breathe { from { opacity: .4; } to { opacity: 1; } }
+
+/* a piece arriving on the stage (the plan lighting up): raw pieces fade in, staggered */
+.k-stagepiece.is-entering { animation: k-stagepiece-enter var(--dur-enter) var(--ease-out) backwards; animation-delay: calc(var(--dur-stream) * (2 + var(--k-i, 0))); }
+@keyframes k-stagepiece-enter { from { opacity: 0; transform: translateY(6px); } }
+@keyframes k-stagepiece-fade { from { opacity: 0; } }
+
+.k-stagepiece__head { position: relative; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.k-stagepiece__title { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 15px/22px var(--font-sans); color: var(--stage-muted); transition: color var(--dur-enter) ease; }
+.k-stagepiece__title .k-stagepiece__t { font: 500 14px/22px var(--font-mono); }
+.k-stagepiece:is([data-state="firing"], [data-state="fired"], [data-state="failed"]) .k-stagepiece__title { color: var(--stage-ink); }
+
+/* the meta line: five spellings stacked at the right edge, so a change of state is a 2px-blur crossfade.
+   Only the current one is in flow, so the name gets all the room the others don't need. */
+.k-stagepiece__meta { position: relative; display: inline-flex; flex: none; }
+.k-stagepiece__m {
+  position: absolute; top: 0; right: 0; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; color: var(--stage-muted);
+  font: 500 12px/16px var(--font-sans); opacity: 0; filter: blur(2px);
+  transition: opacity var(--dur-exit) ease, filter var(--dur-exit) ease, color var(--dur-enter) ease;
+}
+.k-stagepiece__m--firing { color: var(--amber); }
+/* raw says nothing out loud: the dashed outline is the word. "Planned" stays for screen readers. */
+.k-stagepiece__m--raw, .k-pagesketch__st--planned { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.k-stagepiece__m--failed .k-i { color: var(--stage-danger); }
+.k-stagepiece[data-state="raw"] .k-stagepiece__m--raw,
+.k-stagepiece[data-state="firing"] .k-stagepiece__m--firing,
+.k-stagepiece[data-state="fired"] .k-stagepiece__m--fired,
+.k-stagepiece[data-state="failed"] .k-stagepiece__m--failed,
+.k-stagepiece[data-state="stopped"] .k-stagepiece__m--stopped { opacity: 1; filter: none; transition-duration: var(--dur-base); }
+.k-stagepiece[data-state="firing"] .k-stagepiece__m--firing, .k-stagepiece[data-state="fired"] .k-stagepiece__m--fired,
+.k-stagepiece[data-state="failed"] .k-stagepiece__m--failed, .k-stagepiece[data-state="stopped"] .k-stagepiece__m--stopped { position: relative; }
+
+/* sketch: three quiet bars for what is planned, shown while raw and for what a stop left unmade */
+.k-stagepiece__sketch { display: none; margin-top: 16px; flex-direction: column; gap: 12px; }
+.k-stagepiece[data-state="raw"] .k-stagepiece__sketch, .k-stagepiece[data-state="stopped"] .k-stagepiece__sketch { display: flex; }
+.k-stagepiece[data-state="stopped"] .k-stagepiece__sketch { margin-top: 12px; }
+.k-stagepiece__bar { display: block; height: 8px; border-radius: var(--radius-xs); background: var(--stage-line); }
+
+.k-stagepiece__body { margin-top: 8px; }
+/* specimen: the five states in a row, a label over each column */
+.k-stagepiece-spec { display: grid; grid-template-rows: none; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; align-items: start; --k-piece-w: 100%; }
+.k-stagepiece-spec > .k-spec__label { margin-bottom: -8px; }
+.k-stagepiece__body:not(:has(.k-stagepiece__rec, .k-stagepiece__col)) { display: none; }
+.k-stagepiece__recs, .k-stagepiece__cols { display: flex; flex-direction: column; }
+.k-stagepiece__cols { display: none; }
+[data-view="technical"] .k-stagepiece__recs { display: none; }
+[data-view="technical"] .k-stagepiece__cols { display: flex; }
+
+/* records (Simple): 24px avatar, name, a right-aligned detail */
+.k-stagepiece__rec {
+  display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 36px; margin: 0 -8px; padding: 0 8px; border-radius: var(--radius-sm);
+  transition: background-color var(--dur-highlight) ease;
+}
+.k-stagepiece__av {
+  display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--radius-pill); background: var(--k-av, var(--stage-muted));
+  color: var(--stage-sunken); font: 600 10px/1 var(--font-sans);
+}
+.k-stagepiece__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--stage-text); font: 400 14px/20px var(--font-sans); transition: color var(--dur-highlight) ease; }
+.k-stagepiece__x { color: var(--stage-muted); font: 400 12px/16px var(--font-sans); white-space: nowrap; }
+/* columns (Technical): name left, type right, in mono; a relation reads "→ patients" */
+.k-stagepiece__col {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px; height: 24px; margin: 0 -8px; padding: 0 8px; border-radius: var(--radius-sm);
+  font: 400 12px/18px var(--font-mono); transition: background-color var(--dur-highlight) ease;
+}
+.k-stagepiece__cn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--stage-text); transition: color var(--dur-highlight) ease; }
+.k-stagepiece__ct { flex: none; white-space: nowrap; color: var(--stage-muted); }
+/* the newest row: ember-tinted with an amber name; it fades over dur-highlight once the next one lands */
+.k-stagepiece__rec.is-new, .k-stagepiece__col.is-new { background: color-mix(in srgb, var(--ember) 13%, transparent); transition: none; }
+.k-stagepiece__rec.is-new .k-stagepiece__name, .k-stagepiece__col.is-new .k-stagepiece__cn { color: var(--amber); transition: none; }
+/* records stream in dur-stream apart while the piece is being made; a finished piece never animates its rows */
+.k-stagepiece[data-state="firing"] :is(.k-stagepiece__rec, .k-stagepiece__col) { animation: k-stagepiece-in var(--dur-base) var(--ease-out) backwards; animation-delay: calc(var(--dur-stream) * var(--k-i, 0)); }
+@keyframes k-stagepiece-in { from { opacity: 0; transform: translateY(6px); } }
+
+/* failed: one line of why; the last good rows stay below it */
+.k-stagepiece__reason { display: none; margin: 4px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--stage-text); font: 400 12px/16px var(--font-sans); }
+.k-stagepiece__reason .k-stagepiece__t { font: 400 12px/16px var(--font-mono); }
+.k-stagepiece[data-state="failed"] .k-stagepiece__reason { display: block; }
+.k-stagepiece[data-state="failed"] .k-stagepiece__body { margin-top: 8px; }
+
+/* compact: head only, for dense boards and link diagrams; the fired summary shortens to "Made" */
+.k-stagepiece--compact { padding: 12px 16px; }
+.k-stagepiece--compact :is(.k-stagepiece__sketch, .k-stagepiece__body, .k-stagepiece__reason) { display: none !important; }
+.k-stagepiece__c { display: none; }
+.k-stagepiece--compact .k-stagepiece__m--fired > :is(.k-stagepiece__s, .k-stagepiece__t) { display: none !important; }
+.k-stagepiece--compact .k-stagepiece__m--fired > .k-stagepiece__c { display: inline; }
+
+/* =====================================================================
+   StageLinks: one path per relation, drawn over the board
+   ===================================================================== */
+.k-stagelinks { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.k-stagelinks__path {
+  fill: none; stroke: var(--stage-line-strong); stroke-width: 1.5; stroke-dasharray: 3 5; stroke-linejoin: round;
+  transition: stroke var(--dur-enter) ease;
+}
+.k-stagelinks__path[data-state="hot"] { stroke: var(--ember); stroke-dasharray: 4 6; animation: k-stagelinks-flow calc(var(--dur-breathe) * .375) linear infinite; }
+.k-stagelinks__path[data-state="solid"] { stroke-dasharray: none; }
+@keyframes k-stagelinks-flow { to { stroke-dashoffset: -20; } }   /* two 10px periods per cycle, so the loop is seamless */
+.k-stagelinks__path.is-entering { animation: k-stagelinks-in var(--dur-enter) ease backwards; animation-delay: calc(var(--dur-enter) * 1.5 + var(--dur-stream) * var(--k-i, 0)); }
+@keyframes k-stagelinks-in { from { opacity: 0; } }
+.k-stagelinks__path[data-state="hot"].is-entering { animation: k-stagelinks-flow calc(var(--dur-breathe) * .375) linear infinite; }
+
+/* =====================================================================
+   StageCounter
+   ===================================================================== */
+.k-stagecounter { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+.k-stagecounter__n { font: 500 20px/24px var(--font-sans); letter-spacing: -.01em; color: var(--stage-ink); transition: color var(--dur-base) ease; }
+.k-stagecounter__label { font: 400 12px/16px var(--font-sans); color: var(--stage-muted); }
+.k-stagecounter--idle .k-stagecounter__n { color: var(--stage-muted); }
+/* specimen: a footer-height strip of counters */
+.k-stagecounter-spec { display: flex; align-items: center; gap: 24px; height: 56px; padding: 0 20px; }
+
+/* =====================================================================
+   PageSketch: a page being written, as a tile on the Build stage
+   ===================================================================== */
+.k-pagesketch { --k-tile-w: 288px; width: var(--k-tile-w); padding: 12px; }
+.k-pagesketch__head { position: relative; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.k-pagesketch__name { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 15px/22px var(--font-sans); color: var(--stage-muted); transition: color var(--dur-enter) ease; }
+.k-pagesketch__name .k-pagesketch__t { font: 500 14px/22px var(--font-mono); }
+.k-pagesketch:not([data-state="planned"]) .k-pagesketch__name { color: var(--stage-ink); }
+.k-pagesketch__status { flex: none; }
+
+/* status and foot lines: stacked spellings, one visible per state (crossfade with a 2px blur); only the current status is in flow */
+.k-pagesketch__status { position: relative; display: inline-flex; }
+.k-pagesketch__st { position: absolute; top: 0; right: 0; }
+.k-pagesketch[data-state="writing"] .k-pagesketch__st--writing, .k-pagesketch[data-state="checking"] .k-pagesketch__st--checking,
+.k-pagesketch[data-state="fixing"] .k-pagesketch__st--fixing, .k-pagesketch[data-state="ready"] .k-pagesketch__st--ready { position: relative; }
+.k-pagesketch__f { grid-area: 1 / 1; }
+.k-pagesketch__st, .k-pagesketch__f {
+  display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font: 500 12px/16px var(--font-sans); color: var(--stage-muted);
+  opacity: 0; filter: blur(2px); transition: opacity var(--dur-exit) ease, filter var(--dur-exit) ease;
+}
+.k-pagesketch__st { height: 22px; }
+.k-pagesketch__st--writing, .k-pagesketch__st--checking, .k-pagesketch__st--fixing { color: var(--amber); }
+.k-pagesketch__st--ready .k-i { color: var(--stage-ink); }
+.k-pagesketch[data-state="planned"] :is(.k-pagesketch__st--planned, .k-pagesketch__f--planned),
+.k-pagesketch[data-state="writing"] :is(.k-pagesketch__st--writing, .k-pagesketch__f--writing),
+.k-pagesketch[data-state="checking"] :is(.k-pagesketch__st--checking, .k-pagesketch__f--checking),
+.k-pagesketch[data-state="fixing"] :is(.k-pagesketch__st--fixing, .k-pagesketch__f--fixing),
+.k-pagesketch[data-state="ready"] :is(.k-pagesketch__st--ready, .k-pagesketch__f--ready) { opacity: 1; filter: none; transition-duration: var(--dur-base); }
+.k-pagesketch__foot { display: none; justify-items: start; margin-top: 8px; }
+[data-view="technical"] .k-pagesketch__foot { display: grid; }   /* the checks, for those who want them */
+.k-pagesketch__f { font-weight: 400; }
+.k-pagesketch__f .k-i { flex: none; }
+.k-pagesketch__f .k-mono { font-size: 12px; }
+
+/* the page itself, small: it takes the app's own palette (Harbour Clinics' teal and corners) */
+.k-pagesketch__canvas, .k-deviceframe__app {
+  --k-app-bg: #f6f7f4; --k-app-fg: #16302f; --k-app-pr: #0e6b66; --k-app-prf: #ffffff; --k-app-card: #ffffff;
+  --k-app-muted: #e3ebe8; --k-app-mfg: #6b7f7c; --k-app-border: #dce5e1; --k-app-radius: 4px;
+}
+.k-pagesketch__canvas {
+  position: relative; display: flex; flex-direction: column; gap: 4px; height: 160px; margin-top: 12px; padding: 4px; overflow: hidden;
+  border-radius: var(--radius-md); background: var(--stage-sunken); box-shadow: inset 0 0 0 1px var(--stage-line);
+}
+.k-pagesketch__sec {
+  position: relative; flex: none; display: grid; align-content: center; height: var(--k-h, 32px); border: 1px dashed var(--stage-line-strong); border-radius: var(--radius-xs);
+  transition: border-color var(--dur-cool) var(--ease-cool), background-color var(--dur-cool) var(--ease-cool), box-shadow var(--dur-cool) var(--ease-cool);
+}
+.k-pagesketch__sec[data-state="firing"] {
+  border-style: solid; border-color: var(--ember); background: color-mix(in srgb, var(--ember) 10%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ember) 60%, transparent), 0 4px 14px -4px color-mix(in srgb, var(--ember) 60%, transparent);
+  transition: border-color var(--dur-base) ease, background-color var(--dur-base) ease, box-shadow var(--dur-base) ease;
+}
+.k-pagesketch__sec[data-state="drawn"] { border-style: solid; border-color: transparent; }
+.k-pagesketch__sk { display: flex; flex-direction: column; gap: 4px; padding: 0 8px; transition: opacity var(--dur-base) ease; }
+.k-pagesketch__sk > i { display: block; height: 4px; border-radius: var(--radius-xs); background: var(--stage-line); }
+.k-pagesketch__sec[data-state="drawn"] .k-pagesketch__sk { opacity: 0; }
+.k-pagesketch__real {
+  position: absolute; inset: -1px; overflow: hidden; border-radius: var(--radius-xs); opacity: 0; transform: translateY(4px);
+  transition: opacity var(--dur-exit) ease, transform var(--dur-exit) ease;
+}
+.k-pagesketch__sec[data-state="drawn"] .k-pagesketch__real { opacity: 1; transform: none; transition: opacity var(--dur-enter) var(--ease-out), transform var(--dur-enter) var(--ease-out); }
+
+/* the drawn sections */
+.k-pagesketch__real > i, .k-pagesketch__real i { display: block; flex: none; border-radius: 2px; background: color-mix(in srgb, var(--k-app-mfg) 38%, transparent); }
+.k-pagesketch__real .k-pagesketch__d-fg { background: var(--k-app-fg); }
+.k-pagesketch__real .k-pagesketch__d-pr { background: var(--k-app-pr); }
+.k-pagesketch__real--nav { display: flex; align-items: center; gap: 6px; padding: 0 6px; background: var(--k-app-card); box-shadow: inset 0 0 0 1px var(--k-app-border); }
+.k-pagesketch__real--nav i { height: 4px; }
+.k-pagesketch__real--nav .k-pagesketch__d-av { width: 10px; height: 10px; margin-left: auto; border-radius: var(--radius-pill); background: var(--k-app-muted); }
+.k-pagesketch__real--hero { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 0 8px; background: var(--k-app-pr); }
+.k-pagesketch__real--hero b { display: block; font: 600 11px/12px var(--font-sans); color: var(--k-app-prf); letter-spacing: -.01em; }
+.k-pagesketch__real--hero i { height: 4px; background: color-mix(in srgb, var(--k-app-prf) 55%, transparent); }
+.k-pagesketch__real--hero .k-pagesketch__d-btn { width: 40px; height: 10px; margin-top: 2px; border-radius: 2px; background: var(--k-app-prf); }
+.k-pagesketch__real--list { display: flex; flex-direction: column; justify-content: space-evenly; padding: 0 8px; background: var(--k-app-card); box-shadow: inset 0 0 0 1px var(--k-app-border); }
+.k-pagesketch__row { display: flex; align-items: center; gap: 6px; }
+.k-pagesketch__row .k-pagesketch__d-av { width: 10px; height: 10px; border-radius: var(--radius-pill); background: var(--k-app-muted); }
+.k-pagesketch__row i { height: 4px; }
+.k-pagesketch__row i:last-child { margin-left: auto; }
+.k-pagesketch__real--kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.k-pagesketch__real--kpis > span { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 0 6px; border-radius: 3px; background: var(--k-app-card); box-shadow: inset 0 0 0 1px var(--k-app-border); }
+.k-pagesketch__real--kpis i { height: 4px; }
+.k-pagesketch__real--kpis i + i { height: 8px; }
+.k-pagesketch__real--table { display: flex; flex-direction: column; background: var(--k-app-card); box-shadow: inset 0 0 0 1px var(--k-app-border); }
+.k-pagesketch__real--table .k-pagesketch__row { flex: 1; padding: 0 8px; border-top: 1px solid var(--k-app-border); }
+.k-pagesketch__real--table .k-pagesketch__row:first-child { border-top: 0; background: var(--k-app-muted); }
+.k-pagesketch__real--table .k-pagesketch__row i { flex: 1; margin: 0; }
+.k-pagesketch__real--table .k-pagesketch__row i:last-child { margin: 0; }
+
+/* the screenshot: once the page is ready the real picture fades in over the sketch */
+.k-pagesketch__shot {
+  position: absolute; inset: 0; display: flex; flex-direction: column; gap: 4px; padding: 4px; background: var(--k-app-bg); opacity: 0;
+  transition: opacity var(--dur-exit) ease;
+}
+.k-pagesketch__shot > * { position: relative; flex: none; height: var(--k-h, 32px); overflow: hidden; border-radius: var(--radius-xs); }
+.k-pagesketch__shot .k-pagesketch__real { position: absolute; inset: 0; opacity: 1; transform: none; }
+.k-pagesketch[data-state="ready"] .k-pagesketch__shot { opacity: 1; transition: opacity var(--dur-enter) ease var(--dur-enter); }
+
+/* =====================================================================
+   DeviceFrame: the running app, in a frame, with a toolbar
+   ===================================================================== */
+.k-deviceframe {
+  --k-dh: 296px; container: k-device / inline-size;
+  display: flex; flex-direction: column; overflow: hidden; border-radius: var(--radius-2xl); background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line); color: var(--text);
+}
+.k-deviceframe[data-device="desktop"] { --k-dw: 100%; }
+.k-deviceframe[data-device="tablet"] { --k-dw: 480px; }
+.k-deviceframe[data-device="phone"] { --k-dw: 232px; }
+.k-deviceframe__bar { flex: none; display: flex; align-items: center; gap: 8px; height: var(--topbar-height); padding: 0 12px; border-bottom: 1px solid var(--line); }
+
+/* the page picker, shaped like an address bar */
+.k-deviceframe__page {
+  display: inline-flex; align-items: center; gap: 8px; flex: 0 1 220px; min-width: 0; height: var(--control-sm); padding: 0 8px 0 10px; border: 0; border-radius: var(--radius-md);
+  background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--text); text-align: left; cursor: pointer;
+  font: 500 13px/18px var(--font-sans);
+  transition: transform var(--dur-press) var(--ease-out), background-color var(--dur-hover) ease, box-shadow var(--dur-hover) ease;
+}
+.k-deviceframe__page > .k-i { flex: none; color: var(--text-muted); }
+.k-deviceframe__page > .k-i:last-child { margin-left: auto; }
+/* a long page gives up its path first, then its name ends in an ellipsis */
+.k-deviceframe__page-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink); white-space: nowrap; }
+.k-deviceframe__page-path { flex-shrink: 1000; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font: 400 12px/16px var(--font-mono); }
+.k-deviceframe__page:active, .k-deviceframe__page.is-active { transform: scale(.985); }
+@media (hover: hover) and (pointer: fine) { .k-deviceframe__page:hover, .k-deviceframe__page.is-hover { background: var(--surface-hover); box-shadow: inset 0 0 0 1px var(--line-control); } }
+.k-deviceframe__switch { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; color: var(--text-secondary); font: 500 13px/18px var(--font-sans); white-space: nowrap; cursor: pointer; user-select: none; }
+@container k-device (max-width: 519px) { .k-deviceframe__switch-label { display: none; } }   /* the switch's tooltip carries the name */
+.k-deviceframe__reload.is-spinning .k-i { animation: k-deviceframe-turn var(--dur-enter) var(--ease-out); }
+@keyframes k-deviceframe-turn { to { transform: rotate(360deg); } }
+
+/* the ground and the device */
+.k-deviceframe__ground { position: relative; display: grid; place-items: center; height: calc(var(--k-dh) + 32px); padding: 16px; background: var(--surface-sunken); }
+.k-deviceframe__device {
+  container: k-screen / inline-size; position: relative; width: var(--k-dw); max-width: 100%; height: var(--k-dh); overflow: hidden; border-radius: var(--radius-xl); background: var(--k-app-bg, #f6f7f4);
+  box-shadow: 0 0 0 1px var(--line-strong), var(--shadow-raised);
+}
+.k-deviceframe__screen { position: absolute; inset: 0; container-type: inline-size; opacity: 1; transition: opacity var(--dur-base) ease; }
+.k-deviceframe[data-state="updating"] .k-deviceframe__screen { opacity: .55; }
+.k-deviceframe[data-state="asleep"] .k-deviceframe__screen { opacity: .3; }
+
+/* following: a thin ember line along the top edge, breathing while Studio is on the page */
+.k-deviceframe__edge { position: absolute; z-index: 3; left: 0; right: 0; top: 0; height: 28px; pointer-events: none; opacity: 0; transition: opacity var(--dur-exit) ease; }
+.k-deviceframe__edge > i { position: absolute; inset: 0; animation: k-deviceframe-breathe var(--dur-breathe) var(--ease-in-out) infinite alternate paused; }
+.k-deviceframe__edge > i::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--ember); }
+.k-deviceframe__edge > i::after { content: ""; position: absolute; left: 0; right: 0; top: 2px; bottom: 0; background: linear-gradient(to bottom, color-mix(in srgb, var(--ember) 26%, transparent), transparent); }
+.k-deviceframe[data-state="following"] .k-deviceframe__edge { opacity: 1; transition-duration: var(--dur-enter); }
+.k-deviceframe[data-state="following"] .k-deviceframe__edge > i { animation-play-state: running; }
+@keyframes k-deviceframe-breathe { from { opacity: .55; } to { opacity: 1; } }
+
+/* overlays: they enter with opacity and a 4px rise, and leave faster */
+.k-deviceframe__live, .k-deviceframe__notice, .k-deviceframe__sleep {
+  position: absolute; z-index: 4; display: flex; align-items: center; background: var(--surface-raised); box-shadow: var(--shadow-overlay); color: var(--text);
+  opacity: 0; visibility: hidden; transform: translateY(4px);
+  transition: opacity var(--dur-exit) ease, transform var(--dur-exit) ease, visibility 0s linear var(--dur-exit);
+}
+.k-deviceframe[data-state="following"] .k-deviceframe__live,
+.k-deviceframe:is([data-state="updating"], [data-state="failed"]) .k-deviceframe__notice,
+.k-deviceframe[data-state="asleep"] .k-deviceframe__sleep {
+  opacity: 1; visibility: visible; transform: none;
+  transition: opacity var(--dur-enter) var(--ease-out), transform var(--dur-enter) var(--ease-out), visibility 0s;
+}
+.k-deviceframe__live { left: 50%; bottom: 12px; gap: 8px; height: 28px; padding: 0 12px 0 10px; border-radius: var(--radius-pill); font: 500 12px/16px var(--font-sans); white-space: nowrap; translate: -50% 0; }
+.k-deviceframe__live b { color: var(--ink); font-weight: 500; }
+.k-deviceframe__notice { left: 8px; right: 8px; top: 8px; gap: 8px; padding: 8px 12px; border-radius: var(--radius-md); font: 500 12px/16px var(--font-sans); }
+.k-deviceframe__notice .k-spinner { width: 12px; height: 12px; }
+.k-deviceframe__notice > span { white-space: nowrap; }
+.k-deviceframe__more { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); font-weight: 400; }
+@container k-screen (max-width: 400px) { .k-deviceframe__more { display: none; } }
+.k-deviceframe__sleep { left: 50%; top: 50%; flex-direction: column; gap: 12px; padding: 20px 24px; border-radius: var(--radius-xl); text-align: center; white-space: nowrap; translate: -50% -50%; }
+.k-deviceframe__sleep-title { margin: 0 0 4px; font: 500 13px/18px var(--font-sans); color: var(--ink); }
+
+/* the drawn app: Harbour Clinics' Today page, small. It answers to its container, so phone and tablet re-flow it. */
+.k-deviceframe__app { display: flex; flex-direction: column; height: 100%; overflow: hidden; background: var(--k-app-bg); color: var(--k-app-fg); font: 400 12px/16px var(--font-sans); }
+.k-deviceframe__appnav { flex: none; display: flex; align-items: center; gap: 16px; height: 40px; padding: 0 16px; background: var(--k-app-card); box-shadow: inset 0 -1px 0 0 var(--k-app-border); }
+.k-deviceframe__appnav > b { font: 600 13px/16px var(--font-sans); letter-spacing: -.01em; color: var(--k-app-pr); white-space: nowrap; }
+.k-deviceframe__applinks { display: flex; gap: 12px; color: var(--k-app-mfg); }
+.k-deviceframe__applinks > span[data-on] { color: var(--k-app-fg); font-weight: 600; box-shadow: 0 2px 0 0 var(--k-app-pr); }
+.k-deviceframe__appmenu { display: none; width: 14px; height: 10px; border-block: 1.5px solid var(--k-app-fg); position: relative; }
+.k-deviceframe__appmenu::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; margin-top: -.75px; height: 1.5px; background: var(--k-app-fg); }
+.k-deviceframe__appme { display: grid; place-items: center; width: 22px; height: 22px; margin-left: auto; border-radius: var(--radius-pill); background: var(--k-app-muted); color: var(--k-app-pr); font: 600 9px/1 var(--font-sans); }
+.k-deviceframe__appmain { display: flex; flex-direction: column; gap: 12px; padding: 16px; min-width: 0; }
+.k-deviceframe__apptitle { display: flex; flex-direction: column; gap: 2px; }
+.k-deviceframe__apptitle > b { font: 600 17px/22px var(--font-sans); letter-spacing: -.012em; }
+.k-deviceframe__apptitle > span { color: var(--k-app-mfg); }
+.k-deviceframe__appstats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.k-deviceframe__appstats > span { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: var(--k-app-radius); background: var(--k-app-card); box-shadow: inset 0 0 0 1px var(--k-app-border); color: var(--k-app-mfg); }
+.k-deviceframe__appstats b { font: 600 17px/20px var(--font-sans); color: var(--k-app-fg); }
+.k-deviceframe__appstats > span:first-child b { color: var(--k-app-pr); }
+.k-deviceframe__approws { display: flex; flex-direction: column; border-radius: var(--k-app-radius); background: var(--k-app-card); box-shadow: inset 0 0 0 1px var(--k-app-border); }
+.k-deviceframe__approw { display: grid; grid-template-columns: 36px 20px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 6px 10px; border-top: 1px solid var(--k-app-border); }
+.k-deviceframe__approw:first-child { border-top: 0; }
+.k-deviceframe__approw > time { color: var(--k-app-mfg); }
+.k-deviceframe__approw > i { display: grid; place-items: center; width: 20px; height: 20px; border-radius: var(--radius-pill); background: var(--k-app-muted); color: var(--k-app-pr); font: 600 8px/1 var(--font-sans); font-style: normal; }
+.k-deviceframe__approw > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.k-deviceframe__approw > span > small { margin-left: 6px; color: var(--k-app-mfg); font-size: 12px; }
+.k-deviceframe__approw > em { padding: 1px 6px; border-radius: var(--radius-pill); background: var(--k-app-muted); color: var(--k-app-mfg); font-style: normal; font-size: 11px; }
+.k-deviceframe__approw > em[data-on] { background: var(--k-app-pr); color: var(--k-app-prf); }
+@container (max-width: 400px) {
+  .k-deviceframe__applinks { display: none; }
+  .k-deviceframe__appmenu { display: block; }
+  .k-deviceframe__appnav { padding: 0 12px; gap: 12px; }
+  .k-deviceframe__appmain { padding: 12px; gap: 8px; }
+  .k-deviceframe__apptitle > b { font-size: 15px; line-height: 20px; letter-spacing: 0; }
+  .k-deviceframe__appstats { gap: 4px; }
+  .k-deviceframe__appstats > span { padding: 6px; font-size: 11px; white-space: nowrap; }
+  .k-deviceframe__appstats b { font-size: 14px; line-height: 16px; }
+  .k-deviceframe__approw { grid-template-columns: 20px minmax(0, 1fr); padding: 6px 8px; }
+  .k-deviceframe__approw > time, .k-deviceframe__approw > em, .k-deviceframe__approw > span > small { display: none; }
+}
+
+/* =====================================================================
+   BuildReplay: scrub back through a finished build
+   ===================================================================== */
+.k-buildreplay {
+  display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; border: 1px solid var(--stage-line); border-radius: var(--radius-2xl); background: var(--stage);
+}
+.k-buildreplay__label { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--stage-text); font: 400 14px/20px var(--font-sans); }
+.k-buildreplay__row { display: flex; align-items: center; gap: 8px; }
+.k-buildreplay__time { flex: none; min-width: 84px; text-align: right; color: var(--stage-muted); font: 400 12px/16px var(--font-sans); }
+.k-buildreplay__seq { display: none; margin-right: 8px; font-family: var(--font-mono); }
+[data-view="technical"] .k-buildreplay__seq { display: inline; }
+
+.k-buildreplay__track { position: relative; flex: 1; height: 28px; margin: 0 6px; cursor: pointer; touch-action: none; border-radius: var(--radius-sm); user-select: none; --k-p: 0; }
+.k-buildreplay__rail {
+  position: absolute; left: 0; right: 0; top: 50%; height: 8px; margin-top: -4px; border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, var(--stage-line) calc(var(--k-p) * 100%), var(--stage-sunken) 0); box-shadow: inset 0 0 0 1px var(--stage-line);
+}
+.k-buildreplay__tick {
+  position: absolute; top: 50%; left: calc(var(--k-t) * 100%); width: 2px; height: 12px; margin: -6px 0 0 -1px; border-radius: 1px; background: var(--stage-line-strong);
+  transition: background-color var(--dur-hover) ease;
+}
+.k-buildreplay__tick::after { content: ""; position: absolute; left: -6px; right: -6px; top: -8px; bottom: -8px; }   /* a bigger target for the tooltip and the click */
+.k-buildreplay__tick.is-passed { background: var(--stage-muted); }
+.k-buildreplay__head {
+  position: absolute; top: 50%; left: calc(var(--k-p) * 100%); width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: var(--radius-pill); background: var(--amber);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--amber) 22%, transparent), 0 0 0 5px var(--stage);
+  transition: transform var(--dur-press) var(--ease-out), box-shadow var(--dur-hover) ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .k-buildreplay__track:hover .k-buildreplay__tick:not(.is-passed), .k-buildreplay__track.is-hover .k-buildreplay__tick:not(.is-passed) { background: var(--stage-muted); }
+  .k-buildreplay__track:hover .k-buildreplay__head, .k-buildreplay__track.is-hover .k-buildreplay__head { box-shadow: 0 0 0 5px color-mix(in srgb, var(--amber) 28%, transparent), 0 0 0 7px var(--stage); }
+}
+.k-buildreplay__track.is-drag .k-buildreplay__head, .k-buildreplay__track.is-active .k-buildreplay__head { transform: scale(.9); box-shadow: 0 0 0 5px color-mix(in srgb, var(--amber) 28%, transparent), 0 0 0 7px var(--stage); }
+.k-buildreplay__track[aria-disabled="true"] { cursor: not-allowed; }
+.k-buildreplay__track[aria-disabled="true"] .k-buildreplay__head, .k-buildreplay__track[aria-disabled="true"] .k-buildreplay__tick { display: none; }
+.k-buildreplay__track[aria-disabled="true"] .k-buildreplay__rail { background: var(--stage-sunken); }
+.k-buildreplay[data-state="disabled"] .k-buildreplay__label, .k-buildreplay[data-state="disabled"] .k-buildreplay__time { color: var(--stage-line-strong); }
+/* the play and pause glyphs swap at once: a toggle people hit often never animates */
+.k-buildreplay__play .k-i { display: none; }
+.k-buildreplay[data-state="paused"] .k-buildreplay__play .k-i--play, .k-buildreplay[data-state="disabled"] .k-buildreplay__play .k-i--play,
+.k-buildreplay[data-state="playing"] .k-buildreplay__play .k-i--pause { display: block; }
+
+/* =====================================================================
+   reduced motion: movement goes, fades stay; the glow stays lit but does not breathe; links stop flowing
+   ===================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  .k-stagepiece__glow::before, .k-pagesketch__glow::before, .k-stageframe__floor::before, .k-deviceframe__edge > i { animation: none; }
+  .k-stagelinks__path[data-state="hot"], .k-stagelinks__path[data-state="hot"].is-entering { animation: none; }
+  .k-stagepiece.is-entering { animation-name: k-stagepiece-fade; }
+  .k-stagepiece[data-state="firing"] :is(.k-stagepiece__rec, .k-stagepiece__col) { animation-name: k-stagepiece-fade; }
+  .k-pagesketch__real, .k-pagesketch__sec[data-state="drawn"] .k-pagesketch__real,
+  .k-deviceframe__live, .k-deviceframe__notice, .k-deviceframe__sleep { transform: none; }
+  .k-deviceframe__live { translate: -50% 0; }
+  .k-deviceframe__sleep { translate: -50% -50%; }
+  .k-deviceframe__reload.is-spinning .k-i { animation: none; }
+  .k-buildreplay__track.is-drag .k-buildreplay__head, .k-buildreplay__track.is-active .k-buildreplay__head { transform: none; }
+}

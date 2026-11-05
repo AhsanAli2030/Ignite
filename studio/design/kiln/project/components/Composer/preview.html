@@ -1,0 +1,50 @@
+<!-- @dsCard group="Conversation" height=764 subtitle="Answering, with context, working, listening, Home · type, send, speak" -->
+<div class="k-spec">
+  <section data-theme="dark">
+    <div class="k-spec__theme">Dark</div>
+    <div class="k-spec__col">
+      <div class="k-spec__group"><span class="k-spec__label">Answering</span><div class="k-composer" data-demo>
+        <textarea class="k-composer__input" rows="1" placeholder="Or answer in your own words" aria-label="Message"></textarea>
+        <div class="k-composer__bar"><button class="k-iconbtn k-composer__mic" aria-label="Speak" data-tip="Speak"><svg class="k-i" aria-hidden="true"><use href="#ph-microphone"/></svg></button><span class="k-composer__hint k-kbds--hint"><span class="k-kbd">1</span>–<span class="k-kbd">4</span><span>to answer</span></span><span class="k-composer__rec"><span>0:00</span><span class="k-sr">Listening</span></span><span class="k-sendslot"><button class="k-send" aria-label="Send" data-tip="Send" data-tip-kbd="↵" disabled><svg class="k-i" aria-hidden="true"><use href="#ph-arrow-up"/></svg></button><button class="k-stop" data-tip="Stop" data-tip-kbd="Esc">Stop</button></span></div>
+      </div></div>
+      <div class="k-spec__group"><span class="k-spec__label">With context</span><div class="k-composer">
+        <div class="k-composer__chips"><span class="k-chip" data-tip="The page you're on · /settings/fees"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-app-window"/></svg><span class="k-chip__text">Cancellations, no-shows and late arrival fees</span><button aria-label="Remove the page" data-tip="Remove"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-x"/></svg></button></span><span class="k-chip"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-image"/></svg><span class="k-chip__text">clinic-front.jpg</span><button aria-label="Remove the photo" data-tip="Remove"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-x"/></svg></button></span></div>
+        <textarea class="k-composer__input" rows="1" aria-label="Message">Put this photo above the fees table</textarea>
+        <div class="k-composer__bar"><button class="k-iconbtn k-composer__mic" aria-label="Speak" data-tip="Speak"><svg class="k-i" aria-hidden="true"><use href="#ph-microphone"/></svg></button><button class="k-iconbtn" aria-label="Add images" data-tip="Add images"><svg class="k-i" aria-hidden="true"><use href="#ph-paperclip"/></svg></button><span class="k-composer__hint k-kbds--hint"></span><span class="k-composer__rec"><span>0:00</span><span class="k-sr">Listening</span></span><span class="k-sendslot"><button class="k-send" aria-label="Send" data-tip="Send" data-tip-kbd="↵"><svg class="k-i" aria-hidden="true"><use href="#ph-arrow-up"/></svg></button><button class="k-stop" data-tip="Stop" data-tip-kbd="Esc">Stop</button></span></div>
+      </div></div>
+      <div class="k-spec__group"><span class="k-spec__label">Working</span><div class="k-composer" data-busy>
+        <textarea class="k-composer__input" rows="1" placeholder="Tell me what to change while I work" aria-label="Message"></textarea>
+        <div class="k-composer__bar"><button class="k-iconbtn k-composer__mic" aria-label="Speak" data-tip="Speak"><svg class="k-i" aria-hidden="true"><use href="#ph-microphone"/></svg></button><span class="k-composer__hint k-kbds--hint"><span class="k-kbd">Esc</span><span>to stop</span></span><span class="k-composer__rec"><span>0:00</span><span class="k-sr">Listening</span></span><span class="k-sendslot"><button class="k-send" aria-label="Send" data-tip="Send" data-tip-kbd="↵"><svg class="k-i" aria-hidden="true"><use href="#ph-arrow-up"/></svg></button><button class="k-stop" data-tip="Stop" data-tip-kbd="Esc">Stop</button></span></div>
+      </div></div>
+      <div class="k-spec__group"><span class="k-spec__label">Listening</span><div class="k-composer" data-recording>
+        <textarea class="k-composer__input" rows="1" aria-label="Message">Make the booking button say</textarea>
+        <div class="k-composer__bar"><button class="k-iconbtn k-composer__mic" aria-label="Stop listening" data-tip="Stop listening"><svg class="k-i" aria-hidden="true"><use href="#ph-microphone"/></svg></button><span class="k-composer__hint k-kbds--hint"></span><span class="k-composer__rec"><span>0:07</span><span class="k-sr">Listening</span></span><span class="k-sendslot"><button class="k-send" aria-label="Send" data-tip="Send" data-tip-kbd="↵"><svg class="k-i" aria-hidden="true"><use href="#ph-arrow-up"/></svg></button><button class="k-stop" data-tip="Stop" data-tip-kbd="Esc">Stop</button></span></div>
+      </div></div>
+      <div class="k-spec__group"><span class="k-spec__label">Home</span><div class="k-composer k-composer--lg">
+        <textarea class="k-composer__input" rows="2" placeholder="Describe the app or site you want" aria-label="Describe what to build"></textarea>
+        <div class="k-composer__bar">
+          <div class="k-seg k-seg--sm" role="group" aria-label="Kind"><button class="k-seg__item" aria-pressed="true">App</button><button class="k-seg__item">Website</button></div>
+          <div class="k-seg k-seg--sm" role="group" aria-label="Depth"><button class="k-seg__item" data-tip="About 5 questions">Quick</button><button class="k-seg__item" aria-pressed="true" data-tip="About 10 questions">Standard</button><button class="k-seg__item" data-tip="15 to 20 questions">Thorough</button></div>
+          <span class="k-sendslot"><button class="k-send" aria-label="Start" data-tip="Start" data-tip-kbd="↵"><svg class="k-i" aria-hidden="true"><use href="#ph-arrow-up"/></svg></button></span>
+        </div>
+      </div></div>
+    </div>
+  </section>
+</div>
+<script>
+Kiln.spec();
+document.querySelectorAll('[data-demo].k-composer').forEach(function (c) {
+  var ta = c.querySelector('textarea'), send = c.querySelector('.k-send'), stop = c.querySelector('.k-stop'), mic = c.querySelector('.k-composer__mic'), hint = c.querySelector('.k-composer__hint'), idle = hint.innerHTML, t = 0, timer = 0;
+  ta.addEventListener('input', function () { send.disabled = !ta.value.trim(); });
+  function go() { if (!ta.value.trim()) return; ta.value = ''; send.disabled = true; c.setAttribute('data-busy', ''); ta.placeholder = 'Tell me what to change while I work'; hint.innerHTML = '<span class="k-kbd">Esc</span><span>to stop</span>'; setTimeout(done, 2600); }
+  function done() { c.removeAttribute('data-busy'); ta.placeholder = 'Or answer in your own words'; hint.innerHTML = idle; }
+  ta.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); go(); } if (e.key === 'Escape' && c.hasAttribute('data-busy')) done(); });
+  send.addEventListener('click', go); stop.addEventListener('click', done);
+  mic.addEventListener('click', function () {
+    if (c.hasAttribute('data-recording')) { c.removeAttribute('data-recording'); clearInterval(timer); return; }
+    c.setAttribute('data-recording', ''); t = 0; var out = c.querySelector('.k-composer__rec span');
+    out.textContent = '0:00'; timer = setInterval(function () { t++; out.textContent = Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); }, 1000);
+  });
+});
+document.addEventListener('click', function (e) { var b = e.target.closest('.k-seg__item'); if (b) b.parentNode.querySelectorAll('.k-seg__item').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); }); });
+</script>

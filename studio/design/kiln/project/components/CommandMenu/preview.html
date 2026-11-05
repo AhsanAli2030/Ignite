@@ -1,0 +1,149 @@
+<!-- @dsCard group="Navigation" height=960 width=1280 subtitle="⌘K · opens instantly" -->
+<div class="k-spec">
+  <section data-theme="dark">
+    <div class="k-spec__theme">Dark</div>
+    <div class="k-cmdk__spec">
+      <div class="k-dialog__bar"><button class="k-btn k-btn--secondary k-btn--sm" data-cmdk-open aria-haspopup="dialog"><span class="k-btn__label">Open <span class="k-kbds"><span class="k-kbd">⌘</span><span class="k-kbd">K</span></span></span></button></div>
+      <div class="k-cmdk__stage" data-cmdk-stage>
+        <div class="k-cmdk__scrim"></div>
+        <div class="k-cmdk" role="dialog" aria-modal="true" aria-label="Command menu">
+          <div class="k-cmdk__input"><svg class="k-i" aria-hidden="true"><use href="#ph-magnifying-glass"/></svg><input type="text" placeholder="Type a command or search" aria-label="Type a command or search" autocomplete="off" spellcheck="false" value=""></div>
+          <ul class="k-cmdk__list" role="listbox" aria-label="Commands"></ul>
+          <div class="k-cmdk__empty" role="status" hidden>No commands match “<b data-q-text></b>”</div>
+        </div>
+        <div class="k-cmdk__ran" role="status"></div>
+      </div>
+      <div class="k-cmdk__pair">
+        <div class="k-spec__cell"><span class="k-spec__label">No match</span>
+          <div class="k-cmdk k-cmdk--static" role="dialog" aria-label="Command menu, no match">
+            <div class="k-cmdk__input"><svg class="k-i" aria-hidden="true"><use href="#ph-magnifying-glass"/></svg><input type="text" placeholder="Type a command or search" aria-label="Type a command or search" autocomplete="off" spellcheck="false" value="invoce"></div>
+          <ul class="k-cmdk__list" role="listbox" aria-label="Commands"></ul>
+          <div class="k-cmdk__empty" role="status" hidden>No commands match “<b data-q-text></b>”</div>
+          </div>
+        </div>
+        <div class="k-spec__cell"><span class="k-spec__label">Phone</span>
+          <div class="k-cmdk k-cmdk--static k-cmdk--phone" role="dialog" aria-label="Command menu, phone">
+            <div class="k-cmdk__input"><svg class="k-i" aria-hidden="true"><use href="#ph-magnifying-glass"/></svg><input type="text" placeholder="Type a command or search" aria-label="Type a command or search" autocomplete="off" spellcheck="false" value="undo"></div>
+          <ul class="k-cmdk__list" role="listbox" aria-label="Commands"></ul>
+          <div class="k-cmdk__empty" role="status" hidden>No commands match “<b data-q-text></b>”</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+<script>
+Kiln.spec();
+
+document.addEventListener('pointerover', function (e) {   // capture: runs before the tooltip runtime reads data-tip
+  var t = e.target.closest && e.target.closest('[data-trunc]'); if (!t) return;
+  if (t.scrollWidth > t.clientWidth) t.setAttribute('data-tip', t.textContent.trim()); else t.removeAttribute('data-tip');
+}, true);
+function all(s, r) { return [].slice.call((r || document).querySelectorAll(s)); }
+function esc(c) { return c === '&' ? '&amp;' : c === '<' ? '&lt;' : c; }
+function hl(t, idx) {
+  var set = {}, out = '', on = false; (idx || []).forEach(function (i) { set[i] = 1; });
+  for (var i = 0; i < t.length; i++) {
+    var m = !!set[i]; if (m && !on) { out += '<mark class="k-cmdk__m">'; on = true; } if (!m && on) { out += '</mark>'; on = false; }
+    out += esc(t[i]);
+  }
+  return out + (on ? '</mark>' : '');
+}
+function find(t, q) {
+  if (!q) return { idx: null, score: 0 };
+  var tl = t.toLowerCase(), at = tl.indexOf(q), idx = [], j = 0, i;
+  if (at > -1) { for (i = 0; i < q.length; i++) idx.push(at + i); return { idx: idx, score: at }; }
+  for (i = 0; i < tl.length && j < q.length; i++) if (tl[i] === q[j]) { idx.push(i); j++; }
+  return j === q.length ? { idx: idx, score: 100 + idx[idx.length - 1] - idx[0] } : null;
+}
+function cmds(box) {
+  var st = box._st;
+  return [
+    { g: 'Actions', t: 'Approve the brief', i: 'check-circle', k: ['⌘', '↵'], r: 'Brief approved' },
+    { g: 'Actions', t: 'Stop', i: 'stop', k: ['Esc'], r: 'Stopped' },
+    { g: 'Actions', t: 'Undo “Reminder texts sent the evening before every appointment”', i: 'arrow-u-up-left', k: ['⌘', 'Z'], r: 'Undone' },
+    { g: 'Views', t: 'Open brief', i: 'clipboard-text', r: 'Brief' },
+    { g: 'Views', t: 'Open plan', i: 'tree-structure', r: 'Plan' },
+    { g: 'Project', t: 'Switch to ' + (st.view === 'simple' ? 'Technical' : 'Simple'), i: 'code', f: function () { st.view = st.view === 'simple' ? 'technical' : 'simple'; }, r: function () { return st.view === 'technical' ? 'Technical' : 'Simple'; } },
+    { g: 'Project', t: 'Swap sides', i: 'arrows-left-right', k: ['⌘', '\\'], r: 'Swapped' },
+    { g: 'Project', t: 'Switch to ' + (st.theme === 'dark' ? 'light' : 'dark') + ' theme', i: st.theme === 'dark' ? 'sun' : 'moon', f: function () { st.theme = st.theme === 'dark' ? 'light' : 'dark'; }, r: function () { return st.theme === 'dark' ? 'Dark theme' : 'Light theme'; } },
+    { g: 'Projects', t: 'Harbour Clinics', d: 'live', e: 'Building', r: 'Already here' },
+    { g: 'Projects', t: 'Tidemark', d: 'ok', e: 'Live', r: 'Tidemark' },
+    { g: 'Projects', t: 'Fieldnote', d: 'draft', e: 'Drafting', r: 'Fieldnote' },
+    { g: 'Projects', t: 'Marrow & Grain', d: 'ok', e: 'Live', r: 'Marrow & Grain' },
+    { g: 'Projects', t: 'Northfield School of Architecture', d: 'draft', e: 'Drafting', r: 'Northfield School of Architecture' }
+  ];
+}
+function rowHtml(x, i) {
+  var c = x.c, lead = c.d ? '<span class="k-cmdk__dot k-cmdk__dot--' + c.d + '"></span>' : Kiln.icon(c.i);
+  var end = c.k ? '<span class="k-kbds">' + c.k.map(function (k) { return '<span class="k-kbd">' + k + '</span>'; }).join('') + '</span>' : (c.e || '');
+  return '<li class="k-cmdk__row" role="option" aria-selected="false" data-i="' + i + '">' + lead + '<span class="k-cmdk__label" data-trunc>' + hl(c.t, x.m.idx) + '</span><span class="k-cmdk__end">' + end + '</span></li>';
+}
+function select(box, i) {
+  var rows = all('.k-cmdk__row', box); box._i = i;
+  rows.forEach(function (r, k) { r.setAttribute('aria-selected', String(k === i)); });
+  var r = rows[i], l = box.querySelector('.k-cmdk__list'); if (!r) return;
+  var t = r.offsetTop, b = t + r.offsetHeight;
+  if (i === 0) l.scrollTop = 0; else if (t < l.scrollTop + 4) l.scrollTop = Math.max(0, t - 28); else if (b > l.scrollTop + l.clientHeight - 4) l.scrollTop = b - l.clientHeight + 6;
+}
+function render(box, keep) {
+  var inp = box.querySelector('input'), q = inp.value.trim().toLowerCase(), list = box.querySelector('.k-cmdk__list'), empty = box.querySelector('.k-cmdk__empty');
+  var hits = cmds(box).map(function (c) { var m = find(c.t, q); return m ? { c: c, m: m } : null; }).filter(Boolean), h = '';
+  box._rows = [];
+  var groups = ['Actions', 'Views', 'Project', 'Projects'].map(function (g) {
+    var it = hits.filter(function (x) { return x.c.g === g; }); if (q) it.sort(function (a, b) { return a.m.score - b.m.score; });
+    return { g: g, it: it, best: it.length ? it[0].m.score : 0 };
+  }).filter(function (x) { return x.it.length; });
+  if (q) groups.sort(function (a, b) { return a.best - b.best; });                             // while searching, the group with the best match comes first
+  groups.forEach(function (x) {
+    h += '<li class="k-cmdk__group" role="presentation">' + x.g + '</li>';
+    x.it.forEach(function (y) { box._rows.push(y.c); h += rowHtml(y, box._rows.length - 1); });
+  });
+  list.innerHTML = h; if (q) list.setAttribute('data-q', ''); else list.removeAttribute('data-q');
+  list.hidden = !hits.length; empty.hidden = !!hits.length; empty.querySelector('[data-q-text]').textContent = inp.value.trim();
+  select(box, keep ? Math.min(box._i, box._rows.length - 1) : 0);
+}
+function stageOf(box) { return box.closest('[data-cmdk-stage]'); }
+function openCmdk(stage) {
+  var box = stage.querySelector('.k-cmdk'); stage.querySelector('.k-cmdk__scrim').hidden = false; box.hidden = false;
+  box.querySelector('input').value = ''; render(box); box.querySelector('input').focus({ preventScroll: true });
+}
+function closeCmdk(stage, ret) {
+  stage.querySelector('.k-cmdk').hidden = true; stage.querySelector('.k-cmdk__scrim').hidden = true;
+  if (ret) stage.parentNode.querySelector('[data-cmdk-open]').focus({ preventScroll: true });
+}
+function toast(stage, text) {
+  var t = stage.querySelector('.k-cmdk__ran'); t.innerHTML = Kiln.icon('check') + '<span>' + text + '</span>'; t.setAttribute('data-open', '');
+  clearTimeout(t._t); t._t = setTimeout(function () { t.removeAttribute('data-open'); }, 2400);
+}
+function run(box, i) {
+  var stage = stageOf(box), c = box._rows[i]; if (!stage || !c) return;
+  closeCmdk(stage, true); if (c.f) c.f(); if (box.closest('[data-theme]')) stage.setAttribute('data-theme', box._st.theme);
+  toast(stage, typeof c.r === 'function' ? c.r() : c.r);
+}
+all('.k-cmdk').forEach(function (box) { box._st = { view: 'simple', theme: box.closest('[data-theme]').getAttribute('data-theme') }; render(box); });
+var pane = null;
+document.addEventListener('pointerover', function (e) { var p = e.target.closest('[data-theme]'); if (p && p.parentNode.classList.contains('k-spec')) pane = p; });
+document.addEventListener('click', function (e) {
+  var o = e.target.closest('[data-cmdk-open]'); if (o) { openCmdk(o.closest('.k-cmdk__spec').querySelector('[data-cmdk-stage]')); return; }
+  if (e.target.classList.contains('k-cmdk__scrim')) { closeCmdk(e.target.parentNode, true); return; }
+  var r = e.target.closest('.k-cmdk__row'); if (r) run(r.closest('.k-cmdk'), +r.dataset.i);
+});
+document.addEventListener('input', function (e) { var b = e.target.closest('.k-cmdk'); if (b) render(b); });
+document.addEventListener('mousemove', function (e) {
+  var r = e.target.closest('.k-cmdk__row'); if (!r) return; var b = r.closest('.k-cmdk'); if (+r.dataset.i !== b._i) select(b, +r.dataset.i);
+});
+document.addEventListener('keydown', function (e) {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault(); var st = (pane || document).querySelector('[data-cmdk-stage]'); if (!st) return;
+    if (st.querySelector('.k-cmdk').hidden) openCmdk(st); else closeCmdk(st, true); return;
+  }
+  var b = e.target.closest && e.target.closest('.k-cmdk'); if (!b) return;
+  var n = b._rows.length, stage = stageOf(b);
+  if (e.key === 'ArrowDown') { e.preventDefault(); select(b, Math.min(n - 1, b._i + 1)); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); select(b, Math.max(0, b._i - 1)); }
+  else if (e.key === 'Enter') { e.preventDefault(); run(b, b._i); }
+  else if (e.key === 'Escape') { e.preventDefault(); if (stage) closeCmdk(stage, true); else { b.querySelector('input').value = ''; render(b); } }
+  else if (e.key === 'Tab') e.preventDefault();
+});
+</script>

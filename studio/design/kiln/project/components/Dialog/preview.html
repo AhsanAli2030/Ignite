@@ -1,0 +1,92 @@
+<!-- @dsCard group="Overlays" height=1188 width=1100 subtitle="Confirm, type to confirm, phone sheet" -->
+<div class="k-spec">
+  <section data-theme="dark">
+    <div class="k-spec__theme">Dark</div>
+    <div class="k-dialog__specs">
+      <div class="k-dialog__spec">
+        <div class="k-dialog__bar"><span class="k-spec__label">Confirm</span><button class="k-btn k-btn--secondary k-btn--sm" data-dialog-open aria-haspopup="dialog"><span class="k-btn__label">Open</span></button><span class="k-dialog__ran" role="status"></span></div>
+        <div class="k-dialog__frame" style="height:248px">
+          <div class="k-dialog" data-open>
+            <div class="k-dialog__panel" role="alertdialog" aria-modal="true" aria-label="Restore to before this change">
+            <h2 class="k-dialog__title">Restore to before this change?</h2>
+            <p class="k-dialog__body">This undoes “Today leads the front desk menu” and one later change. Your patients and appointments stay.</p>
+            <div class="k-dialog__actions">
+              <button class="k-btn k-btn--secondary" data-dialog-close><span class="k-btn__label">Cancel</span></button>
+              <button class="k-btn k-btn--primary" data-dialog-confirm data-autofocus data-ran="Restored"><span class="k-btn__label">Restore</span></button>
+            </div>
+          </div>
+          </div>
+        </div>
+      </div>
+      <div class="k-dialog__spec">
+        <div class="k-dialog__bar"><span class="k-spec__label">Type to confirm</span><button class="k-btn k-btn--secondary k-btn--sm" data-dialog-open aria-haspopup="dialog"><span class="k-btn__label">Open</span></button><span class="k-dialog__ran" role="status"></span></div>
+        <div class="k-dialog__frame" style="height:312px">
+          <div class="k-dialog" data-open>
+            <div class="k-dialog__panel" role="alertdialog" aria-modal="true" aria-label="Delete Harbour Clinics">
+            <h2 class="k-dialog__title">Delete Harbour Clinics?</h2>
+            <p class="k-dialog__body">Deletes 312 patients, 1,204 appointments and every version.</p>
+            <label class="k-field k-dialog__field"><span class="k-field__label">Type <code>harbour-clinics</code> to confirm</span><input class="k-input k-input--mono" type="text" data-confirm-text="harbour-clinics" data-autofocus autocomplete="off" spellcheck="false"></label>
+            <div class="k-dialog__actions">
+              <button class="k-btn k-btn--secondary" data-dialog-close><span class="k-btn__label">Cancel</span></button>
+              <button class="k-btn k-btn--danger" data-dialog-confirm aria-disabled="true" data-tip="Type the name first" data-ran="Deleted"><span class="k-btn__label">Delete project</span></button>
+            </div>
+          </div>
+          </div>
+        </div>
+      </div>
+      <div class="k-dialog__spec">
+        <div class="k-dialog__bar"><span class="k-spec__label">Phone</span><button class="k-btn k-btn--secondary k-btn--sm" data-dialog-open aria-haspopup="dialog"><span class="k-btn__label">Open</span></button><span class="k-dialog__ran" role="status"></span></div>
+        <div class="k-dialog__frame k-dialog__frame--phone" style="height:360px">
+          <div class="k-dialog k-dialog--sheet" data-open>
+            <div class="k-dialog__panel" role="alertdialog" aria-modal="true" aria-label="Restore to before this change">
+            <h2 class="k-dialog__title">Restore to before this change?</h2>
+            <p class="k-dialog__body">This undoes “Today leads the front desk menu” and one later change. Your patients and appointments stay.</p>
+            <div class="k-dialog__actions">
+              <button class="k-btn k-btn--secondary k-btn--lg" data-dialog-close><span class="k-btn__label">Cancel</span></button>
+              <button class="k-btn k-btn--primary k-btn--lg" data-dialog-confirm data-autofocus data-ran="Restored"><span class="k-btn__label">Restore</span></button>
+            </div>
+          </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+<script>
+Kiln.spec();
+
+function all(s, r) { return [].slice.call((r || document).querySelectorAll(s)); }
+function ran(el, text) { if (!el) return; el.innerHTML = Kiln.icon('check', 'k-i--sm') + text; clearTimeout(el._t); el._t = setTimeout(function () { el.innerHTML = ''; }, 3200); }
+function specOf(x) { return x.closest('.k-dialog__spec'); }
+function lock(d) {
+  var i = d.querySelector('[data-confirm-text]'), b = d.querySelector('[data-dialog-confirm]'); if (!i) return;
+  if (i.value === i.dataset.confirmText) { b.removeAttribute('aria-disabled'); b.removeAttribute('data-tip'); } else { b.setAttribute('aria-disabled', 'true'); b.setAttribute('data-tip', 'Type the name first'); }
+}
+function openDlg(d) {
+  d.setAttribute('data-open', '');
+  var f = d.querySelector('[data-autofocus]') || d.querySelector('button'); setTimeout(function () { if (f) f.focus({ preventScroll: true }); }, 0);
+}
+function closeDlg(d, text) {
+  d.removeAttribute('data-open');
+  var t = specOf(d).querySelector('[data-dialog-open]'); if (t) t.focus({ preventScroll: true });   // focus goes back to what opened it
+  ran(specOf(d).querySelector('.k-dialog__ran'), text);
+  setTimeout(function () { var i = d.querySelector('[data-confirm-text]'); if (i) { i.value = ''; lock(d); } }, 220);
+}
+all('.k-dialog').forEach(lock);
+document.addEventListener('click', function (e) {
+  var o = e.target.closest('[data-dialog-open]'); if (o) { openDlg(specOf(o).querySelector('.k-dialog')); return; }
+  var d = e.target.closest('.k-dialog'); if (!d) return;
+  if (e.target === d || e.target.closest('[data-dialog-close]')) return closeDlg(d, 'Nothing changed');
+  var c = e.target.closest('[data-dialog-confirm]'); if (c && c.getAttribute('aria-disabled') !== 'true') closeDlg(d, c.dataset.ran);
+});
+document.addEventListener('input', function (e) { var d = e.target.closest('.k-dialog'); if (d) lock(d); });
+document.addEventListener('keydown', function (e) {
+  var d = e.target.closest && e.target.closest('.k-dialog'); if (!d || !d.hasAttribute('data-open')) return;
+  if (e.key === 'Escape') { e.preventDefault(); closeDlg(d, 'Nothing changed'); }
+  else if (e.key === 'Enter' && e.target.matches('[data-confirm-text]')) { var c = d.querySelector('[data-dialog-confirm]'); if (c.getAttribute('aria-disabled') !== 'true') { e.preventDefault(); closeDlg(d, c.dataset.ran); } }
+  else if (e.key === 'Tab') {                                                                    // the trap: Tab and Shift Tab stay inside the dialog
+    var f = all('button, input', d.querySelector('.k-dialog__panel')), first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
+});
+</script>

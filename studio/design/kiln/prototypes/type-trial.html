@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark" data-font="instrument" data-screen="interview">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio type and colour trial</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Schibsted+Grotesk:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&family=DM+Mono:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* ---------- tokens: graphite, dark first ---------- */
+:root[data-theme="dark"] {
+  --canvas:#0c0c0d; --surface:#141415; --surface-raised:#1b1b1c; --surface-sunken:#101011;
+  --surface-hover:#1d1d1f; --surface-active:#252527;
+  --line:#242426; --line-strong:#333336; --line-control:#636367;
+  --ink:#f4f3f1; --text:#e4e3e0; --text-secondary:#c3c1bd; --text-muted:#9a9894; --text-subtle:#82807c; --text-disabled:#4b4a48;
+  --primary:#f4f3f1; --primary-hover:#dcdbd8; --on-primary:#111112;
+  --focus:#6aa1ff;
+  --ember-soft:#2a170c; --ember-text:#ff8a4c;
+  --success:#5fcf8b; --warning:#f2c14e; --danger:#f47272;
+  --shadow-raised:0 4px 16px -4px rgba(0,0,0,.5);
+  --shadow-primary:inset 0 1px 0 rgba(255,255,255,.35), 0 1px 2px rgba(0,0,0,.4);
+}
+:root[data-theme="light"] {
+  --canvas:#f3f3f2; --surface:#ffffff; --surface-raised:#ffffff; --surface-sunken:#f8f8f7;
+  --surface-hover:#f0f0ef; --surface-active:#e8e8e6;
+  --line:#e6e6e4; --line-strong:#d2d2cf; --line-control:#8a8986;
+  --ink:#111112; --text:#1d1d1e; --text-secondary:#3e3e40; --text-muted:#5f5e5b; --text-subtle:#6f6e6b; --text-disabled:#aaa9a6;
+  --primary:#111112; --primary-hover:#2a2a2c; --on-primary:#ffffff;
+  --focus:#2f6fe4;
+  --ember-soft:#fff1e8; --ember-text:#c2410c;
+  --success:#18794e; --warning:#8f5f00; --danger:#c0362c;
+  --shadow-raised:0 4px 16px -6px rgba(17,17,18,.12);
+  --shadow-primary:inset 0 1px 0 rgba(255,255,255,.12), 0 1px 2px rgba(17,17,18,.25);
+}
+:root {
+  /* heat and stage: the same in both themes */
+  --ember:#ff5a00; --amber:#ffb020; --spark:#fff3d1;
+  --stage:#0a0a0b; --stage-raised:#18181a; --stage-sunken:#070708; --stage-line:#2a2a2d; --stage-line-strong:#56565b;
+  --stage-ink:#f6f5f3; --stage-text:#d7d5d1; --stage-muted:#9c9a96;
+  --ease-out:cubic-bezier(.23,1,.32,1); --ease-in-out:cubic-bezier(.77,0,.175,1);
+}
+:root[data-theme="light"] { --stage:#141415; --stage-raised:#1e1e20; --stage-sunken:#0f0f10; }
+:root[data-font="instrument"] { --sans:"Instrument Sans"; --mono:"JetBrains Mono"; }
+:root[data-font="schibsted"]  { --sans:"Schibsted Grotesk"; --mono:"JetBrains Mono"; }
+:root[data-font="plex"]       { --sans:"IBM Plex Sans"; --mono:"IBM Plex Mono"; }
+:root[data-font="dm"]         { --sans:"DM Sans"; --mono:"DM Mono"; }
+
+/* ---------- base ---------- */
+* { box-sizing:border-box; margin:0; }
+html, body { height:100%; }
+body {
+  font-family:var(--sans), ui-sans-serif, system-ui, sans-serif; font-size:14px; line-height:20px;
+  background:var(--canvas); color:var(--text); -webkit-font-smoothing:antialiased;
+  font-feature-settings:"cv11","ss01";
+}
+.mono { font-family:var(--mono), ui-monospace, monospace; }
+.num { font-variant-numeric:tabular-nums; }
+svg.i { width:16px; height:16px; flex:none; fill:none; stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; }
+svg.i.sm { width:14px; height:14px; }
+button { font:inherit; color:inherit; background:none; border:0; cursor:pointer; }
+:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
+@media (hover:hover) and (pointer:fine) { .hov:hover { background:var(--surface-hover); } }
+.press { transition:transform 160ms var(--ease-out), background-color 120ms ease; }
+.press:active { transform:scale(.97); }
+
+/* ---------- app frame ---------- */
+.app { height:calc(100vh - 48px); display:grid; grid-template-rows:44px 1fr; }
+.bar { display:flex; align-items:center; gap:8px; padding:0 12px; border-bottom:1px solid var(--line); }
+.bar .crumb { display:flex; align-items:center; gap:4px; height:28px; padding:0 8px; border-radius:6px; color:var(--text-secondary); }
+.bar .crumb b { font-weight:500; color:var(--ink); }
+.wordmark { font-weight:600; color:var(--ink); letter-spacing:-.01em; padding:0 4px 0 6px; }
+.sep { color:var(--text-disabled); }
+.seg { display:flex; gap:2px; padding:2px; border-radius:8px; background:var(--surface-sunken); border:1px solid var(--line); }
+.seg button { height:24px; padding:0 10px; border-radius:6px; color:var(--text-muted); font-size:13px; font-weight:500; display:flex; align-items:center; gap:6px; }
+.seg button[aria-pressed="true"] { background:var(--surface-active); color:var(--ink); box-shadow:inset 0 0 0 1px var(--line-strong); }
+.seg button[disabled] { color:var(--text-disabled); cursor:default; }
+.grow { flex:1; }
+.kbar { display:flex; align-items:center; gap:8px; height:28px; padding:0 8px 0 10px; border-radius:8px; border:1px solid var(--line); color:var(--text-muted); font-size:13px; width:220px; }
+.kbd { font-family:var(--mono), monospace; font-size:11px; line-height:16px; min-width:18px; padding:0 4px; text-align:center; border-radius:4px; border:1px solid var(--line-strong); color:var(--text-muted); background:var(--surface); }
+.iconbtn { width:28px; height:28px; border-radius:6px; display:grid; place-items:center; color:var(--text-muted); }
+.avatar { width:24px; height:24px; border-radius:50%; display:grid; place-items:center; font-size:11px; font-weight:600; background:var(--surface-active); color:var(--text-secondary); }
+
+.body { display:grid; grid-template-columns:420px 1fr; gap:8px; padding:8px; min-height:0; }
+
+/* ---------- conversation ---------- */
+.convo { display:grid; grid-template-rows:1fr auto; min-height:0; }
+.thread { overflow:auto; padding:20px 16px 16px 12px; display:flex; flex-direction:column; gap:20px; }
+.answered { display:flex; flex-direction:column; }
+.qa { width:100%; text-align:left; display:grid; grid-template-columns:16px 1fr; gap:8px; padding:8px; border-radius:8px; }
+.qa .q { color:var(--text-muted); font-size:13px; line-height:18px; }
+.qa .a { color:var(--text); }
+.qa svg { margin-top:2px; color:var(--text-muted); }
+.say { font-size:15px; line-height:23px; color:var(--text); padding:0 8px; }
+.ask { display:flex; flex-direction:column; gap:12px; padding:0 8px; }
+.ask .meta { font-size:12px; line-height:16px; font-weight:500; color:var(--text-muted); display:flex; gap:8px; }
+.ask h2 { font-size:20px; line-height:26px; font-weight:500; letter-spacing:-.012em; color:var(--ink); }
+.opts { display:flex; flex-direction:column; gap:4px; }
+.opt { display:grid; grid-template-columns:20px 1fr; gap:12px; align-items:start; text-align:left; padding:10px 12px; border-radius:10px; border:1px solid var(--line); background:var(--surface); }
+.opt .t { color:var(--ink); font-weight:500; }
+.opt .d { color:var(--text-muted); font-size:13px; line-height:18px; margin-top:2px; }
+.opt .kbd { margin-top:1px; }
+.opt.focus { border-color:var(--line-strong); background:var(--surface-hover); }
+.composer { margin:0 4px 4px; border:1px solid var(--line-strong); border-radius:12px; background:var(--surface); box-shadow:var(--shadow-raised); padding:12px 12px 8px; display:flex; flex-direction:column; gap:12px; }
+.composer .ph { color:var(--text-subtle); }
+.composer .row { display:flex; align-items:center; gap:8px; color:var(--text-muted); font-size:12px; }
+.send { width:28px; height:28px; border-radius:50%; display:grid; place-items:center; background:var(--primary); color:var(--on-primary); box-shadow:var(--shadow-primary); }
+.stopbtn { height:28px; padding:0 10px 0 8px; border-radius:8px; display:flex; align-items:center; gap:6px; background:var(--primary); color:var(--on-primary); font-weight:500; font-size:13px; box-shadow:var(--shadow-primary); }
+.stopbtn svg { fill:currentColor; }
+
+/* steps (planning) */
+.steps { display:flex; flex-direction:column; gap:2px; padding:0 4px; }
+.step { display:grid; grid-template-columns:16px 1fr; gap:10px; padding:6px 8px; border-radius:8px; align-items:start; }
+.step .s { color:var(--text); }
+.step .w { color:var(--text-muted); font-size:13px; line-height:18px; }
+.step.done svg { color:var(--ink); margin-top:2px; }
+.step.next { color:var(--text-muted); }
+.step.next .s { color:var(--text-muted); }
+.step.live { background:var(--ember-soft); }
+.step.live .s { color:var(--ink); }
+.spin { width:14px; height:14px; margin-top:3px; border-radius:50%; border:2px solid color-mix(in srgb, var(--ember) 25%, transparent); border-top-color:var(--ember); animation:spin 700ms linear infinite; }
+@keyframes spin { to { transform:rotate(360deg); } }
+.hollow { width:14px; height:14px; margin-top:3px; border-radius:50%; border:1.5px dashed var(--line-control); }
+.card-line { width:100%; text-align:left; display:flex; align-items:center; gap:8px; padding:8px; border-radius:8px; color:var(--text-muted); font-size:13px; }
+
+/* ---------- right panel: brief ---------- */
+.panel { background:var(--surface); border:1px solid var(--line); border-radius:14px; display:grid; grid-template-rows:44px 1fr; min-height:0; overflow:hidden; }
+.phead { display:flex; align-items:center; gap:12px; padding:0 16px 0 20px; border-bottom:1px solid var(--line); }
+.phead h3 { font-size:13px; font-weight:600; color:var(--ink); }
+.phead .m { color:var(--text-muted); font-size:13px; }
+.cov { display:flex; align-items:center; gap:10px; font-size:13px; color:var(--text-muted); }
+.cov b { color:var(--ink); font-weight:500; }
+.meter { width:120px; height:4px; border-radius:2px; background:var(--surface-active); position:relative; }
+.meter i { position:absolute; inset:0 auto 0 0; width:62%; border-radius:2px; background:var(--ink); }
+.meter u { position:absolute; left:85%; top:-3px; width:1px; height:10px; background:var(--text-muted); }
+.brief { overflow:auto; padding:40px 48px 48px; }
+.brief .head { max-width:760px; margin-bottom:32px; }
+.brief h1 { font-size:32px; line-height:38px; font-weight:500; letter-spacing:-.022em; color:var(--ink); }
+.brief .lede { font-size:16px; line-height:24px; color:var(--text-muted); margin-top:8px; }
+.sec { display:grid; grid-template-columns:168px 1fr; gap:24px; padding:20px 0; border-top:1px solid var(--line); max-width:920px; }
+.sec > .l { display:flex; gap:8px; align-items:flex-start; color:var(--text-secondary); font-weight:500; }
+.sec > .l svg { margin-top:2px; color:var(--text-muted); }
+.chips { display:flex; flex-wrap:wrap; gap:8px; }
+.role { padding:8px 12px; border-radius:10px; border:1px solid var(--line); background:var(--surface-sunken); }
+.role b { display:block; font-weight:500; color:var(--ink); }
+.role span { font-size:13px; line-height:18px; color:var(--text-muted); }
+.keeps { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:8px; }
+.keep { padding:10px 12px; border-radius:10px; border:1px solid var(--line); }
+.keep b { font-weight:500; color:var(--ink); }
+.keep div { font-size:13px; line-height:18px; color:var(--text-muted); margin-top:2px; }
+.flow { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.state { height:28px; padding:0 10px; border-radius:8px; border:1px solid var(--line-strong); display:flex; align-items:center; color:var(--text); }
+.state.end { border-style:solid; background:var(--surface-sunken); }
+.arrow { color:var(--text-subtle); }
+.branch { display:flex; gap:8px; align-items:center; color:var(--text-muted); font-size:13px; margin-top:8px; }
+.just { position:relative; }
+.just::after { content:""; position:absolute; inset:-6px -8px; border-radius:10px; background:var(--ember-soft); box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--ember) 45%, transparent); z-index:-1; }
+.justtag { font-size:12px; font-weight:500; color:var(--ember-text); margin-left:4px; }
+.rules { display:flex; flex-direction:column; gap:8px; }
+.rules li { list-style:none; display:flex; gap:10px; }
+.rules li::before { content:""; width:4px; height:4px; border-radius:50%; background:var(--text-muted); margin-top:8px; flex:none; }
+.raw { border:1px dashed var(--line-strong); border-radius:10px; padding:10px 12px; color:var(--text-muted); display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.raw a { color:var(--text-secondary); text-decoration:underline; text-underline-offset:3px; text-decoration-color:var(--line-strong); font-size:13px; }
+.lint { display:flex; gap:8px; align-items:flex-start; color:var(--text-muted); font-size:13px; line-height:18px; margin-top:12px; }
+.lint svg { color:var(--warning); margin-top:1px; }
+
+/* ---------- right panel: the stage ---------- */
+.stage { background:var(--stage); border:1px solid var(--stage-line); border-radius:14px; display:grid; grid-template-rows:44px 1fr 56px; min-height:0; overflow:hidden; color:var(--stage-text); position:relative; }
+.stage .phead { border-color:var(--stage-line); }
+.stage .phead h3 { color:var(--stage-ink); }
+.stage .phead .m { color:var(--stage-muted); }
+.stage .seg { background:var(--stage-sunken); border-color:var(--stage-line); }
+.stage .seg button { color:var(--stage-muted); }
+.stage .seg button[aria-pressed="true"] { background:var(--stage-raised); color:var(--stage-ink); box-shadow:inset 0 0 0 1px var(--stage-line-strong); }
+.livedot { width:6px; height:6px; border-radius:50%; background:var(--ember); box-shadow:0 0 0 3px rgba(255,90,0,.18); }
+.floor { position:absolute; left:0; right:0; bottom:56px; height:240px; pointer-events:none; background:radial-gradient(60% 100% at 50% 100%, rgba(255,90,0,.10), transparent 70%); animation:breathe 2400ms var(--ease-in-out) infinite alternate; }
+.pieces { display:grid; place-items:center; overflow:auto; position:relative; z-index:1; padding:24px; }
+.board { position:relative; width:900px; height:520px; flex:none; }
+.board .piece { position:absolute; width:272px; }
+.links { position:absolute; inset:0; width:900px; height:520px; overflow:visible; }
+.links path { fill:none; stroke-width:1.5; }
+.links .hot { stroke:var(--ember); stroke-dasharray:4 6; animation:flow 900ms linear infinite; opacity:.9; }
+.links .cold { stroke:var(--stage-line-strong); stroke-dasharray:3 5; }
+@keyframes flow { to { stroke-dashoffset:-20; } }
+.piece { background:var(--stage-raised); border:1px solid var(--stage-line); border-radius:12px; padding:16px; box-shadow:inset 0 1px 0 rgba(255,255,255,.04), 0 18px 40px -16px rgba(0,0,0,.8); }
+.piece h4 { font-size:15px; line-height:22px; font-weight:600; color:var(--stage-ink); display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+.piece h4 span { font-size:12px; font-weight:500; color:var(--stage-muted); }
+.recs { margin-top:12px; display:flex; flex-direction:column; gap:2px; }
+.rec { display:grid; grid-template-columns:24px 1fr auto; gap:10px; align-items:center; padding:6px 8px; margin:0 -8px; border-radius:6px; }
+.rec .av { width:24px; height:24px; border-radius:50%; display:grid; place-items:center; font-size:10px; font-weight:600; color:#101011; }
+.rec .n { color:var(--stage-text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.rec .x { color:var(--stage-muted); font-size:12px; }
+.piece.firing { border-color:rgba(255,90,0,.85); }
+.piece.firing::before { content:""; position:absolute; inset:-1px; border-radius:12px; box-shadow:0 10px 32px -8px rgba(255,90,0,.6); animation:breathe 2400ms var(--ease-in-out) infinite alternate; pointer-events:none; }
+.piece.firing h4 span { color:var(--amber); }
+.rec.new { background:rgba(255,90,0,.12); }
+.rec.new .n { color:var(--amber); }
+.piece.raw-p { background:transparent; border:1.5px dashed var(--stage-line-strong); box-shadow:none; }
+.piece.raw-p h4 { color:var(--stage-muted); }
+.sketch { margin-top:14px; display:flex; flex-direction:column; gap:10px; }
+.sketch i { display:block; height:8px; border-radius:4px; background:var(--stage-line); }
+.foot { border-top:1px solid var(--stage-line); display:flex; align-items:center; gap:24px; padding:0 20px; background:var(--stage); position:relative; z-index:1; }
+.now { flex:1; display:flex; align-items:center; gap:10px; color:var(--stage-text); }
+.counts { display:flex; gap:24px; }
+.count b { font-size:20px; line-height:24px; font-weight:500; color:var(--stage-ink); font-variant-numeric:tabular-nums; letter-spacing:-.01em; }
+.count span { font-size:12px; color:var(--stage-muted); margin-left:6px; }
+@keyframes breathe { from { opacity:.4; } to { opacity:1; } }
+
+/* screens */
+[data-screen="interview"] .only-plan, [data-screen="plan"] .only-interview { display:none !important; }
+
+/* ---------- trial controls (not part of the design) ---------- */
+.trial { position:fixed; left:0; right:0; bottom:0; height:48px; z-index:100; display:flex; align-items:center; justify-content:center; gap:12px; padding:0 14px; background:#000; color:#ddd; border-top:1px solid #222; font-family:ui-sans-serif, system-ui, sans-serif; font-size:12px; }
+.trial .g { display:flex; gap:2px; padding:2px; border-radius:8px; background:#1a1a1a; }
+.trial button { white-space:nowrap; height:26px; padding:0 10px; border-radius:6px; color:#aaa; font-size:12px; font-family:inherit; }
+.trial button[aria-pressed="true"] { background:#333; color:#fff; }
+.trial .lab { color:#888; }
+
+@media (prefers-reduced-motion: reduce) {
+  .spin { animation:none; border-color:var(--ember); }
+  .floor, .piece.firing::before { animation:none; opacity:1; }
+  .links .hot { animation:none; }
+  .press:active { transform:none; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="chev-l" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="chev-d" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="arrow-up" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></symbol>
+  <symbol id="arrow-r" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+  <symbol id="swap" viewBox="0 0 24 24"><path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/></symbol>
+  <symbol id="users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="layers" viewBox="0 0 24 24"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></symbol>
+  <symbol id="move" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M9 6h4a4 4 0 0 1 4 4v5"/></symbol>
+  <symbol id="scale" viewBox="0 0 24 24"><path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/></symbol>
+  <symbol id="layout" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></symbol>
+  <symbol id="palette" viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r="1"/><circle cx="17.5" cy="10.5" r="1"/><circle cx="8.5" cy="7.5" r="1"/><circle cx="6.5" cy="12.5" r="1"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.65-.75 1.65-1.69 0-.44-.18-.83-.44-1.12-.29-.29-.44-.65-.44-1.13a1.64 1.64 0 0 1 1.67-1.67h2c3.05 0 5.55-2.5 5.55-5.55C21.97 6.01 17.46 2 12 2z"/></symbol>
+  <symbol id="alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+</svg>
+
+<div class="app">
+  <!-- top bar -->
+  <header class="bar">
+    <button class="iconbtn hov press" aria-label="Back to projects"><svg class="i"><use href="#chev-l"/></svg></button>
+    <span class="wordmark">Studio</span>
+    <span class="sep">/</span>
+    <button class="crumb hov press"><b>Harbour Clinics</b><svg class="i sm"><use href="#chev-d"/></svg></button>
+    <div class="grow"></div>
+    <div class="seg" role="group" aria-label="View">
+      <button aria-pressed="true" class="only-interview">Brief</button>
+      <button aria-pressed="false" class="only-plan">Brief</button>
+      <button disabled class="only-interview" title="Approve the brief first: the plan is written from it.">Plan</button>
+      <button aria-pressed="true" class="only-plan"><span class="livedot"></span>Plan</button>
+      <button disabled title="Approve the plan first: the build starts from it.">Build</button>
+      <button disabled title="Nothing is built yet.">App</button>
+    </div>
+    <div class="grow"></div>
+    <div class="kbar"><svg class="i sm"><use href="#search"/></svg><span class="grow">Search or jump to</span><span class="kbd">⌘K</span></div>
+    <div class="seg" role="group" aria-label="Detail">
+      <button aria-pressed="true">Simple</button>
+      <button aria-pressed="false">Technical</button>
+    </div>
+    <button class="iconbtn hov press" aria-label="Swap sides"><svg class="i"><use href="#swap"/></svg></button>
+    <button class="iconbtn hov press" aria-label="Theme" onclick="setTheme()"><svg class="i"><use href="#moon"/></svg></button>
+    <span class="avatar">AR</span>
+  </header>
+
+  <div class="body">
+    <!-- conversation -->
+    <section class="convo" aria-label="Conversation">
+      <div class="thread">
+        <!-- interview -->
+        <div class="answered only-interview">
+          <button class="qa hov press"><svg class="i sm"><use href="#check"/></svg><span><span class="q">What should the app be called?</span><br><span class="a">Harbour Clinics</span></span></button>
+          <button class="qa hov press"><svg class="i sm"><use href="#check"/></svg><span><span class="q">Who will use it?</span><br><span class="a">Front desk, physios and the operations manager</span></span></button>
+          <button class="qa hov press"><svg class="i sm"><use href="#check"/></svg><span><span class="q">What does the front desk do most?</span><br><span class="a">Book and move appointments, check people in</span></span></button>
+          <button class="qa hov press"><svg class="i sm"><use href="#check"/></svg><span><span class="q">Can an appointment be missed or cancelled?</span><br><span class="a">Both. Cancelled up to a day before, otherwise it counts as missed</span></span></button>
+        </div>
+        <p class="say only-interview">I added Missed and Cancelled to how an appointment moves. Two things are left before I can plan: rules and screens.</p>
+        <div class="ask only-interview">
+          <div class="meta"><span>Rules</span><span class="num">Question 6 of about 10</span></div>
+          <h2>When a patient misses an appointment, what should happen?</h2>
+          <div class="opts">
+            <button class="opt press"><span class="kbd">1</span><span><span class="t">Charge a no-show fee</span><div class="d">I'll add the fee to their next invoice.</div></span></button>
+            <button class="opt focus press"><span class="kbd">2</span><span><span class="t">Ask them to rebook</span><div class="d">I'll send them a message with open times that week.</div></span></button>
+            <button class="opt press"><span class="kbd">3</span><span><span class="t">Just mark it missed</span><div class="d">The front desk sees it. Nothing else happens.</div></span></button>
+            <button class="opt press"><span class="kbd">4</span><span><span class="t">Decide for me</span><div class="d">I'll pick what most clinics do and tell you why.</div></span></button>
+          </div>
+        </div>
+
+        <!-- planning -->
+        <button class="card-line hov press only-plan"><svg class="i sm"><use href="#check"/></svg>Brief approved · version 2 · 91% covered</button>
+        <p class="say only-plan">I'm setting up the places your app keeps things first, so you can see the shape of it before I draw any screens.</p>
+        <div class="steps only-plan">
+          <div class="step done"><svg class="i sm"><use href="#check"/></svg><span><span class="s">Patients, with contact details and notes</span></span></div>
+          <div class="step done"><svg class="i sm"><use href="#check"/></svg><span><span class="s">The six clinics and their opening hours</span></span></div>
+          <div class="step live"><span class="spin"></span><span><span class="s">Appointments: who, when, where and with which physio</span><div class="w num">Adding example appointments · 18 of 36</div></span></div>
+          <div class="step next"><span class="hollow"></span><span class="s">Invoices and no-show fees</span></div>
+          <div class="step next"><span class="hollow"></span><span class="s">Pick a look and plan the screens</span></div>
+        </div>
+      </div>
+      <div class="composer">
+        <span class="ph only-interview">Or answer in your own words</span>
+        <span class="ph only-plan">Tell me what to change while I work</span>
+        <div class="row">
+          <button class="iconbtn hov press" aria-label="Speak"><svg class="i"><use href="#mic"/></svg></button>
+          <span class="grow only-interview"><span class="kbd">1</span>–<span class="kbd">4</span> to answer</span>
+          <span class="grow only-plan"><span class="kbd">Esc</span> to stop</span>
+          <button class="send press only-interview" aria-label="Send"><svg class="i"><use href="#arrow-up"/></svg></button>
+          <button class="stopbtn press only-plan"><svg class="i sm" viewBox="0 0 24 24"><rect width="12" height="12" x="6" y="6" rx="1.5"/></svg>Stop</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- the thing being made: brief -->
+    <section class="panel only-interview" aria-label="Brief">
+      <div class="phead">
+        <h3>Brief</h3><span class="m">Version 1 · drafting</span>
+        <div class="grow"></div>
+        <div class="cov"><b class="num">62%</b><span class="meter" title="Plan at 85%"><i></i><u></u></span><span>Plan at 85%</span></div>
+      </div>
+      <div class="brief">
+        <div class="head">
+          <h1>Harbour Clinics</h1>
+          <p class="lede">Bookings, check-in and billing for a group of six physiotherapy clinics.</p>
+        </div>
+        <div class="sec">
+          <div class="l"><svg class="i"><use href="#users"/></svg>Who uses it</div>
+          <div class="chips">
+            <div class="role"><b>Front desk</b><span>Books, moves and checks people in</span></div>
+            <div class="role"><b>Physio</b><span>Sees their day and writes notes</span></div>
+            <div class="role"><b>Operations manager</b><span>Watches all six clinics</span></div>
+          </div>
+        </div>
+        <div class="sec">
+          <div class="l"><svg class="i"><use href="#layers"/></svg>What it keeps</div>
+          <div class="keeps">
+            <div class="keep"><b>Patients</b><div class="num">7 details</div></div>
+            <div class="keep"><b>Appointments</b><div class="num">9 details</div></div>
+            <div class="keep"><b>Clinics</b><div class="num">5 details</div></div>
+            <div class="keep"><b>Invoices</b><div class="num">6 details</div></div>
+          </div>
+        </div>
+        <div class="sec">
+          <div class="l"><svg class="i"><use href="#move"/></svg>How an appointment moves</div>
+          <div>
+            <div class="flow">
+              <span class="state">Booked</span><svg class="i sm arrow"><use href="#arrow-r"/></svg>
+              <span class="state">Checked in</span><svg class="i sm arrow"><use href="#arrow-r"/></svg>
+              <span class="state end">Seen</span>
+            </div>
+            <div class="branch">
+              <span>From Booked:</span>
+              <span class="just" style="display:flex;gap:8px;align-items:center;"><span class="state end">Cancelled</span><span class="state end">Missed</span><span class="justtag">Just added</span></span>
+            </div>
+          </div>
+        </div>
+        <div class="sec">
+          <div class="l"><svg class="i"><use href="#scale"/></svg>Rules</div>
+          <div>
+            <ul class="rules" style="padding:0">
+              <li>A physio can't be booked twice at the same time</li>
+              <li>Appointments can be moved or cancelled up to 24 hours before</li>
+            </ul>
+            <div class="raw" style="margin-top:12px"><span>What happens after a missed appointment</span><a href="#">Answering now</a></div>
+          </div>
+        </div>
+        <div class="sec">
+          <div class="l"><svg class="i"><use href="#layout"/></svg>Screens</div>
+          <div>
+            <div class="raw"><span>Not discussed yet</span><a href="#">Ask me next</a></div>
+            <div class="lint"><svg class="i sm"><use href="#alert"/></svg>The physio role has no screen to land on yet. I'll ask about it before planning.</div>
+          </div>
+        </div>
+        <div class="sec">
+          <div class="l"><svg class="i"><use href="#palette"/></svg>Look</div>
+          <div class="raw"><span>Not discussed yet</span><a href="#">Ask me next</a></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- the thing being made: the stage -->
+    <section class="stage only-plan" aria-label="Plan">
+      <div class="phead">
+        <h3>Plan</h3><span class="m num">Planning · 1m 12s</span>
+        <div class="grow"></div>
+        <div class="seg" role="group" aria-label="Plan view">
+          <button aria-pressed="true"><span class="livedot"></span>What it keeps</button>
+          <button aria-pressed="false">Look</button>
+          <button aria-pressed="false">Screens</button>
+        </div>
+      </div>
+      <div class="floor" aria-hidden="true"></div>
+      <div class="pieces"><div class="board">
+        <svg class="links" viewBox="0 0 900 520" aria-hidden="true"><path class="hot" d="M272 150 H293 V110 H314"/><path class="hot" d="M586 110 H607 V150 H628"/><path class="cold" d="M450 222 V300"/></svg>
+        <div class="piece" style="left:0;top:40px">
+          <h4>Patients <span class="num">7 details · 12 examples</span></h4>
+          <div class="recs">
+            <div class="rec"><span class="av" style="background:#c9b8f0">AY</span><span class="n">Amina Yusuf</span><span class="x num">Since 2023</span></div>
+            <div class="rec"><span class="av" style="background:#9fd8c4">TO</span><span class="n">Tom Okafor</span><span class="x num">Since 2025</span></div>
+            <div class="rec"><span class="av" style="background:#f2c49b">LB</span><span class="n">Lena Brandt</span><span class="x num">Since 2024</span></div>
+            <div class="rec"><span class="av" style="background:#a9c7f2">RP</span><span class="n">Rafael Pires</span><span class="x num">New</span></div>
+          </div>
+        </div>
+        <div class="piece firing" style="left:314px;top:0">
+          <h4>Appointments <span class="num">18 of 36 examples</span></h4>
+          <div class="recs">
+            <div class="rec"><span class="av" style="background:#c9b8f0">AY</span><span class="n">Amina · with Dr Hale</span><span class="x num">Tue 10:30</span></div>
+            <div class="rec"><span class="av" style="background:#9fd8c4">TO</span><span class="n">Tom · with Dr Osei</span><span class="x num">Tue 11:15</span></div>
+            <div class="rec"><span class="av" style="background:#f2c49b">LB</span><span class="n">Lena · with Dr Hale</span><span class="x num">Wed 09:00</span></div>
+            <div class="rec new"><span class="av" style="background:#a9c7f2">RP</span><span class="n">Rafael · with Dr Kaur</span><span class="x num">Wed 14:45</span></div>
+          </div>
+        </div>
+        <div class="piece" style="left:628px;top:40px">
+          <h4>Clinics <span class="num">5 details · 6 examples</span></h4>
+          <div class="recs">
+            <div class="rec"><span class="av" style="background:#d6d4d0">HQ</span><span class="n">Harbour Quay</span><span class="x num">8–20</span></div>
+            <div class="rec"><span class="av" style="background:#d6d4d0">WG</span><span class="n">Westgate</span><span class="x num">7–19</span></div>
+            <div class="rec"><span class="av" style="background:#d6d4d0">MR</span><span class="n">Mill Road</span><span class="x num">8–18</span></div>
+            <div class="rec"><span class="av" style="background:#d6d4d0">+3</span><span class="n">3 more</span><span class="x"></span></div>
+          </div>
+        </div>
+        <div class="piece raw-p" style="left:314px;top:300px">
+          <h4>Invoices <span>Planned</span></h4>
+          <div class="sketch"><i style="width:82%"></i><i style="width:64%"></i><i style="width:74%"></i><i style="width:40%"></i></div>
+        </div>
+      </div></div>
+      <div class="foot">
+        <div class="now"><span class="livedot"></span>Adding example appointments across the six clinics</div>
+        <div class="counts">
+          <div class="count"><b>4</b><span>kinds of things</span></div>
+          <div class="count"><b>27</b><span>details</span></div>
+          <div class="count"><b>36</b><span>examples</span></div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<!-- trial controls -->
+<div class="trial" aria-label="Trial controls">
+  <span class="lab">Type</span>
+  <div class="g" id="fonts">
+    <button data-v="instrument">Instrument Sans</button>
+    <button data-v="schibsted">Schibsted Grotesk</button>
+    <button data-v="plex">IBM Plex Sans</button>
+    <button data-v="dm">DM Sans (Kiln today)</button>
+  </div>
+  <span class="lab">Theme</span>
+  <div class="g" id="themes"><button data-v="dark">Dark</button><button data-v="light">Light</button></div>
+  <span class="lab">Screen</span>
+  <div class="g" id="screens"><button data-v="interview">Interview</button><button data-v="plan">Planning</button></div>
+</div>
+
+<script>
+const root = document.documentElement;
+function bind(id, attr) {
+  const g = document.getElementById(id);
+  const sync = () => g.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === root.dataset[attr])));
+  g.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; root.dataset[attr] = b.dataset.v; sync(); });
+  sync();
+  return sync;
+}
+const syncTheme = bind('themes', 'theme');
+bind('fonts', 'font');
+bind('screens', 'screen');
+function setTheme() { root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark'; syncTheme(); }
+</script>
+</body>
+</html>

@@ -1,0 +1,49 @@
+<!-- @dsCard group="Brief" height=924 width=1000 subtitle="Blocking or advisory, under its section · blocking switches Approve off" -->
+<div class="k-spec k-spec--stack">
+  <section data-theme="dark">
+    <div class="k-spec__theme">Dark</div>
+    <div style="display:flex;flex-direction:column;gap:24px">
+    <div style="display:flex;flex-direction:column;gap:8px;min-width:0"><span class="k-spec__label">Try it</span><div class="k-spec__panel" style="padding-top:0" data-view="technical" data-lint-demo><section class="k-briefsection" style=border-top:0><div class="k-briefsection__row"><h3 class="k-briefsection__label"><svg class="k-i" aria-hidden="true"><use href="#ph-flow-arrow"/></svg><span>How things move</span><svg class="k-i k-i--sm k-briefsection__flag k-briefsection__flag--blocking" aria-hidden="true"><use href="#ph-warning-octagon"/></svg><span class="k-sr">Blocks planning</span><span class="k-live k-briefsection__live" aria-hidden="true"></span></h3><div class="k-briefsection__content" aria-live="polite"><div class="k-lifecycle"><h4 class="k-lifecycle__title">Visit</h4><ol class="k-lifecycle__flow" aria-label="States"><li class="k-lifecycle__step"><span class="k-lifecycle__state"><span class="k-lifecycle__label">Booked</span><span class="k-lifecycle__key">BOOKED</span></span><svg class="k-i k-i--sm k-lifecycle__arrow" aria-hidden="true"><use href="#ph-arrow-right"/></svg></li><li class="k-lifecycle__step"><span class="k-lifecycle__state"><span class="k-lifecycle__label">Checked in</span><span class="k-lifecycle__key">CHECKED_IN</span></span><svg class="k-i k-i--sm k-lifecycle__arrow" aria-hidden="true"><use href="#ph-arrow-right"/></svg></li><li class="k-lifecycle__step"><span class="k-lifecycle__state k-lifecycle__state--final"><span class="k-lifecycle__label">Seen</span><span class="k-lifecycle__key">SEEN</span><span class="k-sr">(final)</span></span></li></ol><div class="k-lifecycle__branch"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-arrow-bend-down-right"/></svg><span>From Booked</span><span class="k-lifecycle__state k-lifecycle__state--final"><span class="k-lifecycle__label">Cancelled</span><span class="k-lifecycle__key">CANCELLED</span><span class="k-sr">(final)</span></span><span class="k-lifecycle__state k-lifecycle__state--final"><span class="k-lifecycle__label">Missed</span><span class="k-lifecycle__key">MISSED</span><span class="k-sr">(final)</span></span></div></div><div data-lint-slot><div class="k-lintnote k-lintnote--blocking" role="note"><svg class="k-i" aria-hidden="true"><use href="#ph-warning-octagon"/></svg><div class="k-lintnote__text"><span class="k-sr">Blocks planning: </span>The app doesn’t keep visits</div><button type="button" class="k-btn k-btn--secondary k-btn--sm k-lintnote__act" data-lint-ask><span class="k-btn__label">Ask me about it</span></button></div></div></div></div></section><div class="k-spec__row"><button type="button" class="k-btn k-btn--primary" data-approve aria-disabled="true" data-tip="Fix what blocks planning first"><span class="k-btn__label">Approve the brief<span class="k-kbds k-kbds--hint"><span class="k-kbd">⌘</span><span class="k-kbd">↵</span></span></span></button><button type="button" class="k-btn k-btn--ghost k-btn--sm" data-lint-reset><span class="k-btn__label">Reset</span></button></div></div></div>
+    <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start">
+      <div style="display:flex;flex-direction:column;gap:8px;min-width:0"><span class="k-spec__label">Blocking</span><div class="k-spec__panel" data-view="simple"><div class="k-lintnote k-lintnote--blocking" role="note"><svg class="k-i" aria-hidden="true"><use href="#ph-warning-octagon"/></svg><div class="k-lintnote__text"><span class="k-sr">Blocks planning: </span>The app doesn’t keep visits</div><button type="button" class="k-btn k-btn--secondary k-btn--sm k-lintnote__act" data-lint-ask><span class="k-btn__label">Ask me about it</span></button></div></div></div>
+      <div style="display:flex;flex-direction:column;gap:8px;min-width:0"><span class="k-spec__label">Advisory</span><div class="k-spec__panel" data-view="simple"><div class="k-lintnote k-lintnote--advisory" role="note"><svg class="k-i" aria-hidden="true"><use href="#ph-warning"/></svg><div class="k-lintnote__text"><span class="k-sr">Advice: </span>Physio has no screen to land on</div><button type="button" class="k-iconbtn k-iconbtn--xs k-lintnote__act" aria-label="Ask me about it" data-tip="Ask me about it"><svg class="k-i" aria-hidden="true"><use href="#ph-chat-circle"/></svg></button></div></div></div>
+    </div></div>
+  </section>
+</div>
+<script>
+Kiln.spec();
+var RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+function $(s, el) { return (el || document).querySelector(s); }
+function $$(s, el) { return Array.prototype.slice.call((el || document).querySelectorAll(s)); }
+/* just written: switch the tint on for a frame, then off, so it fades over dur-highlight */
+function fresh(el) { el.classList.add('is-fresh'); requestAnimationFrame(function () { requestAnimationFrame(function () { el.classList.remove('is-fresh'); }); }); }
+function enter(el) { el.classList.add('is-entering'); el.addEventListener('animationend', function () { el.classList.remove('is-entering'); }, { once: true }); }
+function swapText(el, text) {
+  if (RM) { el.textContent = text; return; }
+  el.animate({ opacity: [1, 0], filter: ['blur(0)', 'blur(2px)'] }, { duration: 120, easing: 'ease', fill: 'forwards' }).finished.then(function () {
+    el.textContent = text; el.getAnimations().forEach(function (a) { a.cancel(); });
+    el.animate({ opacity: [0, 1], filter: ['blur(2px)', 'blur(0)'] }, { duration: 180, easing: 'ease' });
+  });
+}
+function gateSet(d, ok) {
+  var a = $('[data-approve]', d);
+  if (ok) { a.removeAttribute('aria-disabled'); a.removeAttribute('data-tip'); }
+  else { a.setAttribute('aria-disabled', 'true'); a.setAttribute('data-tip', "Fix what blocks planning first"); }
+}
+function flag(d, on) { var f = $('.k-briefsection__flag--blocking', d); if (f) f.style.display = on ? '' : 'none'; }
+document.addEventListener('click', async function (e) {
+  var d = e.target.closest('[data-lint-demo]'); if (!d) return;
+  var slot = $('[data-lint-slot]', d), ask = e.target.closest('[data-lint-ask]');
+  if (ask && slot.contains(ask) && !ask.getAttribute('aria-disabled')) {
+    ask.setAttribute('aria-disabled', 'true'); ask.dataset.tip = 'Asked in the conversation'; Kiln.swap(ask, Kiln.icon('check', 'k-i--sm') + 'Asked');
+    await wait(1600);
+    var note = $('.k-lintnote', slot); if (!note) return;
+    note.setAttribute('data-leaving', ''); await wait(RM ? 0 : 180); note.remove(); flag(d, false); gateSet(d, true);
+  }
+  if (e.target.closest('[data-lint-reset]') && !$('.k-lintnote', slot)) {
+    slot.innerHTML = "<div class=\"k-lintnote k-lintnote--blocking is-entering\" role=\"note\"><svg class=\"k-i\" aria-hidden=\"true\"><use href=\"#ph-warning-octagon\"/></svg><div class=\"k-lintnote__text\"><span class=\"k-sr\">Blocks planning: </span>The app doesn\u2019t keep visits</div><button type=\"button\" class=\"k-btn k-btn--secondary k-btn--sm k-lintnote__act\" data-lint-ask><span class=\"k-btn__label\">Ask me about it</span></button></div>"; flag(d, true); gateSet(d, false);
+    enter($('.k-lintnote', slot));
+  }
+});
+</script>

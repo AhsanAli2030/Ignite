@@ -1,0 +1,30 @@
+# Kiln: Studio's design system (sources)
+
+Kiln is published as a claude.ai design-system artifact: https://claude.ai/artifact/5Mpg9EJwB8y7VJYkrP2Loi. This folder holds the sources it is built from, so the system can be rebuilt and changed without the artifact.
+
+| Path | What |
+|---|---|
+| `project/` | Exactly what is published under the artifact's `project/`: the brand book (`README.md`), `tokens.json`, the index, and `components/` (each component's `preview.html` and `README.md`, the merged `bundle.css`, and the runtime `bundle.js`). |
+| `parts/` | The stylesheet split by owner, in merge order: `00-core`, `01-cinder`, `conversation`, `brief`, `stage`, `navigation`, `home`, `technical`. |
+| `gen_*.py` | Generators that write each group's `preview.html` and `README.md`. `brief_heights.json` holds the measured card heights for the brief group. |
+| `tools/` | `mkbundle.mjs` builds `bundle.js` from the Phosphor Light icon set (`ph-light.json`, made by `ph.mjs`) and the Cinder runtime (`cinder-runtime.js`). `tokcss.mjs` compiles `tokens.json` to CSS the way the artifact does. `harness.mjs` renders every preview headless for checking. |
+| `BRIEF.md`, `POLISH.md` | The briefs the component and polish passes were built from: conventions, writing rules and checks. |
+| `prototypes/` | The approved explorations: the workspace motion prototype, the type and colour trial, the mascot directions, and Cinder. |
+
+## Rebuilding
+
+The tools were written for a working folder in which `kiln3/` mirrors this folder (`kiln3/project`, `kiln3/parts`, the generators) and `shot/` holds the tools with `playwright` and `@phosphor-icons/core` installed. Recreate that layout, then:
+
+1. Run a generator (`python3 kiln3/gen_<group>.py`) after changing a group.
+2. Run `node shot/mkbundle.mjs` after changing icons or the runtime.
+3. Run `node shot/harness.mjs <Component> --out=shot/<dir>` to render. It loads the tokens, `bundle.css` and every `parts/*.css`, so while you work, `project/components/bundle.css` should hold only the font `@import`.
+4. To publish, concatenate the `@import` line and `parts/*.css` in the order above into `components/bundle.css`.
+
+## Porting to studio/web
+
+The React app ports these specimens exactly:
+- tokens into `globals.css` under the shadcn token names;
+- Schibsted Grotesk and JetBrains Mono;
+- Phosphor icons in the Light weight;
+- each `k-` component becomes a React component with the same states, motion and `data-*` hooks its README lists;
+- Cinder becomes a component around the same runtime logic.

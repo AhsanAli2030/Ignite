@@ -1,0 +1,63 @@
+<!-- @dsCard group="Conversation" height=724 subtitle="Approve the brief, the plan, an irreversible change · folds to one line" -->
+<div class="k-spec">
+  <section data-theme="dark">
+    <div class="k-spec__theme">Dark</div>
+    <div class="k-spec__col">
+      <span class="k-spec__label">Brief</span>
+      <div data-view="simple" data-demo><div class="k-approval" data-state="waiting" data-kind="brief" role="group">
+        <div class="k-approval__full"><div class="k-approval__in">
+          <div class="k-approval__head"><h3 class="k-approval__title">The brief is ready to plan</h3><p class="k-approval__meta"><span class="k-num">88%</span> covered · nothing blocking · version <span class="k-num">2</span></p></div>
+          <div class="k-approval__acts"><button class="k-btn k-btn--primary" data-approve><span class="k-btn__label">Approve the brief <span class="k-kbds k-kbds--hint"><span class="k-kbd">⌘</span><span class="k-kbd">↵</span></span></span></button><button class="k-btn k-btn--secondary" data-keep><span class="k-btn__label">Keep refining</span></button></div>
+        </div></div>
+        <div class="k-approval__done"><button class="k-answered k-approval__line" data-tip="Open it"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-check"/></svg><span><span class="k-answered__a">Brief approved<span class="k-approval__rest"> · version <span class="k-num">2</span></span></span></span></button></div>
+      </div></div>
+      <span class="k-spec__label">Plan · Technical</span>
+      <div data-view="technical" data-demo><div class="k-approval" data-state="waiting" data-kind="plan" role="group">
+        <div class="k-approval__full"><div class="k-approval__in">
+          <div class="k-approval__head"><h3 class="k-approval__title">The plan is ready</h3><p class="k-approval__meta">4 kinds of things · <span class="k-num">27</span> details · <span class="k-num">6</span> screens</p><p class="k-approval__detail">spec v3 · 4 tables · 27 columns · $0.84</p></div>
+          <div class="k-approval__acts"><button class="k-btn k-btn--primary" data-approve><span class="k-btn__label">Approve the plan and build <span class="k-kbds k-kbds--hint"><span class="k-kbd">⌘</span><span class="k-kbd">↵</span></span></span></button><button class="k-btn k-btn--secondary" data-keep><span class="k-btn__label">Try another look</span></button></div>
+        </div></div>
+        <div class="k-approval__done"><button class="k-answered k-approval__line" data-tip="Open it"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-check"/></svg><span><span class="k-answered__a">Plan approved<span class="k-approval__rest"> · <span class="k-num">6</span> screens</span></span></span></button></div>
+      </div></div>
+      <span class="k-spec__label">Irreversible</span>
+      <div data-view="simple" data-demo><div class="k-approval" data-state="waiting" data-kind="risk" role="group">
+        <div class="k-approval__full"><div class="k-approval__in">
+          <div class="k-approval__head"><h3 class="k-approval__title">Remove the phone number from patients</h3><p class="k-approval__meta"><span class="k-approval__risk"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-warning-octagon"/></svg>Can't be undone</span> · <span class="k-num">412</span> numbers · text reminders stop</p></div>
+          <div class="k-approval__acts"><button class="k-btn k-btn--danger" data-approve><span class="k-btn__label">Remove phone numbers</span></button><button class="k-btn k-btn--secondary" data-keep><span class="k-btn__label">Keep phone numbers</span></button></div>
+        </div></div>
+        <div class="k-approval__done"><button class="k-answered k-approval__line" data-tip="Open it"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-check"/></svg><span><span class="k-answered__a">Removed the phone number from patients<span class="k-approval__rest"> · <span class="k-num">412</span> records</span></span></span></button></div>
+      </div></div>
+      <span class="k-spec__label">Approved</span>
+      <div data-view="simple"><div class="k-approval" data-state="done" data-kind="plan" role="group">
+        <div class="k-approval__full"><div class="k-approval__in">
+          <div class="k-approval__head"><h3 class="k-approval__title">The plan is ready</h3><p class="k-approval__meta">4 kinds of things · <span class="k-num">27</span> details · <span class="k-num">6</span> screens</p><p class="k-approval__detail">spec v3 · 4 tables · 27 columns · $0.84</p></div>
+          <div class="k-approval__acts"><button class="k-btn k-btn--primary" data-approve><span class="k-btn__label">Approve the plan and build <span class="k-kbds k-kbds--hint"><span class="k-kbd">⌘</span><span class="k-kbd">↵</span></span></span></button><button class="k-btn k-btn--secondary" data-keep><span class="k-btn__label">Try another look</span></button></div>
+        </div></div>
+        <div class="k-approval__done"><button class="k-answered k-approval__line" data-tip="Open it"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-check"/></svg><span><span class="k-answered__a">Plan approved<span class="k-approval__rest"> · <span class="k-num">6</span> screens</span></span></span></button></div>
+      </div></div>
+      <div class="k-spec__row"><button class="k-btn k-btn--ghost k-btn--sm" data-reset><span class="k-btn__label"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-arrow-clockwise"/></svg>Reset</span></button></div>
+    </div>
+  </section>
+</div>
+<script>
+Kiln.spec();
+document.querySelectorAll('[data-demo] .k-approval').forEach(function (c) {
+  var b = c.querySelector('[data-approve]'); b.dataset.label = b.querySelector('.k-btn__label').innerHTML;
+});
+function approve(c) {
+  if (c.dataset.state !== 'waiting') return;
+  c.dataset.state = 'approving';
+  Kiln.swap(c.querySelector('[data-approve]'), Kiln.icon('check') + (c.dataset.kind === 'risk' ? 'Removed' : 'Approved'));
+  setTimeout(function () { c.dataset.state = 'done'; }, 1000);
+}
+document.addEventListener('click', function (e) {
+  var a = e.target.closest('[data-approve]'); if (a && a.closest('[data-demo]')) approve(a.closest('.k-approval'));
+  if (e.target.closest('[data-reset]')) e.target.closest('section').querySelectorAll('[data-demo] .k-approval').forEach(function (c) {
+    var b = c.querySelector('[data-approve]'); b.querySelector('.k-btn__label').innerHTML = b.dataset.label;
+    c.dataset.state = 'waiting'; c.classList.remove('k-approval--in'); void c.offsetWidth; c.classList.add('k-approval--in');
+  });
+});
+document.addEventListener('keydown', function (e) {
+  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { var c = document.querySelector('[data-demo] .k-approval[data-state="waiting"]:not([data-kind="risk"])'); if (c) { e.preventDefault(); approve(c); } }
+});
+</script>

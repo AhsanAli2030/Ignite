@@ -1,0 +1,48 @@
+<!-- @dsCard group="Technical" height=770 width=1100 subtitle="Columns, types, defaults, relations and indexes · new columns arrive and cool" -->
+<div class="k-spec">
+  <section data-theme="dark">
+    <div class="k-spec__theme">Dark</div>
+    <div class="k-spec__cell" style="width:100%">
+      <span class="k-spec__label">Columns added</span>
+      <section class="k-schema" data-table aria-label="appointments table">
+        <header class="k-schema__head"><svg class="k-i" aria-hidden="true"><use href="#ph-table"/></svg><h3 class="k-schema__name">appointments</h3><span class="k-schema__meta" aria-live="polite"><span class="k-num">9</span> columns</span>
+          <button class="k-iconbtn k-schema__copy" aria-label="Copy for a developer" data-tip="Copy for a developer" data-copy><svg class="k-i" aria-hidden="true"><use href="#ph-copy"/></svg></button></header>
+        <div class="k-schema__scroll"><table class="k-schema__table"><colgroup><col><col style="width:128px"><col style="width:96px"><col style="width:136px"></colgroup>
+          <thead><tr><th scope="col">Column</th><th scope="col">Type</th><th scope="col">Default</th><th scope="col">Relation</th></tr></thead>
+          <tbody><tr class="k-schema__row "><td class="k-schema__c-name" data-full="id">id<span class="k-schema__pk" data-tip="Primary key"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-key"/></svg><span class="k-sr">primary key</span></span></td><td data-full="uuid">uuid</td><td>uuid()</td><td></td></tr><tr class="k-schema__row "><td class="k-schema__c-name" data-full="patient_id">patient_id</td><td data-full="uuid">uuid</td><td></td><td><button class="k-schema__ref" data-tip="Open patients">→ patients.id</button></td></tr><tr class="k-schema__row "><td class="k-schema__c-name" data-full="clinic_id">clinic_id</td><td data-full="uuid">uuid</td><td></td><td><button class="k-schema__ref" data-tip="Open clinics">→ clinics.id</button></td></tr><tr class="k-schema__row "><td class="k-schema__c-name" data-full="starts_at">starts_at</td><td data-full="timestamptz">timestamptz</td><td></td><td></td></tr><tr class="k-schema__row "><td class="k-schema__c-name" data-full="state">state</td><td data-full="enum">enum</td><td>'booked'</td><td></td></tr><tr class="k-schema__row "><td class="k-schema__c-name" data-full="note">note</td><td data-full="text">text<span class="k-schema__opt" data-tip="Optional">?<span class="k-sr"> optional</span></span></td><td></td><td></td></tr><tr class="k-schema__row "><td class="k-schema__c-name" data-full="appointment_reminder_sent_at">appointment_reminder_sent_at</td><td data-full="timestamptz">timestamptz<span class="k-schema__opt" data-tip="Optional">?<span class="k-sr"> optional</span></span></td><td></td><td></td></tr><tr class="k-schema__row is-fresh" data-new=1><td class="k-schema__c-name" data-full="missed_at">missed_at</td><td data-full="timestamptz">timestamptz<span class="k-schema__opt" data-tip="Optional">?<span class="k-sr"> optional</span></span></td><td></td><td></td></tr><tr class="k-schema__row is-fresh" data-new=2><td class="k-schema__c-name" data-full="no_show_fee">no_show_fee</td><td data-full="numeric(10,2)">numeric(10,2)<span class="k-schema__opt" data-tip="Optional">?<span class="k-sr"> optional</span></span></td><td></td><td></td></tr></tbody>
+          <tbody><tr class="k-schema__sub"><th scope="colgroup" colspan="4">Indexes</th></tr><tr class="k-schema__row"><td class="k-schema__c-name" colspan="2" data-full="appointments_pkey">appointments_pkey</td><td colspan="2" data-full="id">id</td></tr><tr class="k-schema__row"><td class="k-schema__c-name" colspan="2" data-full="appointments_clinic_id_starts_at_idx">appointments_clinic_id_starts_at_idx</td><td colspan="2" data-full="clinic_id, starts_at">clinic_id, starts_at</td></tr><tr class="k-schema__row"><td class="k-schema__c-name" colspan="2" data-full="appointments_patient_id_idx">appointments_patient_id_idx</td><td colspan="2" data-full="patient_id">patient_id</td></tr></tbody>
+        </table></div>
+      </section>
+      <button class="k-btn k-btn--secondary k-btn--sm" data-demo="replay"><span class="k-btn__label">Replay</span></button>
+    </div>
+    <div class="k-spec__grid" style="width:100%;grid-template-columns:56px minmax(0,1fr);gap:8px 12px">
+      <span class="k-spec__label">Hover</span><div class="k-schema"><div class="k-schema__scroll"><table class="k-schema__table" style="min-width:360px"><colgroup><col><col style="width:128px"><col style="width:136px"></colgroup><tbody><tr class="k-schema__row is-hover"><td class="k-schema__c-name" data-full="clinic_id">clinic_id</td><td data-full="uuid">uuid</td><td><button class="k-schema__ref is-hover" data-tip="Open clinics" tabindex="-1">→ clinics.id</button></td></tr></tbody></table></div></div>
+      <span class="k-spec__label">Pressed</span><div class="k-schema"><div class="k-schema__scroll"><table class="k-schema__table" style="min-width:360px"><colgroup><col><col style="width:128px"><col style="width:136px"></colgroup><tbody><tr class="k-schema__row "><td class="k-schema__c-name" data-full="invoice_id">invoice_id</td><td data-full="uuid">uuid<span class="k-schema__opt" data-tip="Optional">?<span class="k-sr"> optional</span></span></td><td><button class="k-schema__ref is-active" data-tip="Open invoices" tabindex="-1">→ invoices.id</button></td></tr></tbody></table></div></div>
+      <span class="k-spec__label">Focus</span><div class="k-schema"><div class="k-schema__scroll"><table class="k-schema__table" style="min-width:360px"><colgroup><col><col style="width:128px"><col style="width:136px"></colgroup><tbody><tr class="k-schema__row "><td class="k-schema__c-name" data-full="physio_id">physio_id</td><td data-full="uuid">uuid<span class="k-schema__opt" data-tip="Optional">?<span class="k-sr"> optional</span></span></td><td><button class="k-schema__ref is-focus" data-tip="Open staff" tabindex="-1">→ staff.id</button></td></tr></tbody></table></div></div>
+    </div>
+  </section>
+</div>
+<script>
+Kiln.spec();
+function kCopy(btn, text) {
+  if (btn.getAttribute('aria-disabled') || btn.dataset.busy) return; btn.dataset.busy = 1;
+  try { navigator.clipboard && navigator.clipboard.writeText(text).catch(function () {}); } catch (_) {}
+  var tip = btn.getAttribute('data-tip'); Kiln.swap(btn, Kiln.icon('check')); btn.setAttribute('data-tip', 'Copied');
+  setTimeout(function () { Kiln.swap(btn, Kiln.icon('copy')); btn.setAttribute('data-tip', tip); delete btn.dataset.busy; }, 1600);
+}
+function kFit() {
+  document.querySelectorAll('[data-full]').forEach(function (el) {
+    var p = el.querySelectorAll('[data-clip]'), over = false;
+    [].forEach.call(p.length ? p : [el], function (c) { if (c.scrollWidth > c.clientWidth + 1) over = true; });
+    if (over) el.setAttribute('data-tip', el.getAttribute('data-full')); else el.removeAttribute('data-tip');
+  });
+}
+kFit(); if (document.fonts) document.fonts.ready.then(kFit); addEventListener('resize', kFit);
+document.addEventListener('click', function (e) {
+  var c = e.target.closest('[data-copy]');
+  if (c) { var t = c.closest('.k-schema'); kCopy(c, t.querySelector('.k-schema__name').textContent + '\n' + [].map.call(t.querySelectorAll('tbody tr'), function (r) { return [].map.call(r.cells, function (d) { return d.textContent.trim(); }).join(' | '); }).join('\n')); return; }
+  var b = e.target.closest('[data-demo="replay"]'); if (!b) return;
+  var t = b.parentNode.querySelector('[data-table]');
+  t.querySelectorAll('[data-new]').forEach(function (r) { r.classList.remove('is-fresh', 'is-arriving'); r.style.setProperty('--i', r.dataset.new - 1); void r.offsetWidth; r.classList.add('is-arriving'); });
+});
+</script>

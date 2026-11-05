@@ -1,0 +1,27 @@
+<!-- @dsCard group="Inputs" height=332 subtitle="Checkbox and radio · real inputs · the tick draws in" -->
+<div class="k-spec">
+  <section data-theme="dark">
+    <div class="k-spec__theme">Dark</div>
+    <div class="k-spec__states k-spec__states--center">
+      <span></span><span class="k-spec__label">Off</span><span class="k-spec__label">On</span><span class="k-spec__label">Mixed</span><span class="k-spec__label">Focus</span><span class="k-spec__label">Disabled</span><span></span>
+      <span class="k-spec__label">Checkbox</span><input type="checkbox" class="k-checkbox" aria-label="Send a reminder"><input type="checkbox" class="k-checkbox" aria-label="Send a reminder" checked><input type="checkbox" class="k-checkbox" aria-label="Send a reminder" data-indeterminate><input type="checkbox" class="k-checkbox is-focus" aria-label="Send a reminder" checked tabindex="-1"><span class="k-spec__row"><input type="checkbox" class="k-checkbox" aria-label="Send a reminder" disabled><input type="checkbox" class="k-checkbox" aria-label="Send a reminder" disabled checked></span><span></span>
+      <span class="k-spec__label">Radio</span><input type="radio" class="k-radio" name="r0" aria-label="A little"><input type="radio" class="k-radio" name="r1" aria-label="A little" checked><span></span><input type="radio" class="k-radio is-focus" name="r2" aria-label="A little" checked tabindex="-1"><span class="k-spec__row"><input type="radio" class="k-radio" name="r3" aria-label="A little" disabled><input type="radio" class="k-radio" name="r4" aria-label="A little" disabled checked></span><span></span>
+    </div>
+    <div class="k-spec__grid k-spec__grid--top">
+      <span class="k-spec__label k-spec__label--text">In rows</span>
+      <div class="k-spec__group" style="gap: 12px">
+        <label class="k-check-row"><input type="checkbox" class="k-checkbox" checked>Remind patients the day before</label>
+        <label class="k-check-row"><input type="checkbox" class="k-checkbox">Ask why they cancel</label>
+      </div>
+      <span class="k-spec__label k-spec__label--text">A choice</span>
+      <div class="k-spec__group" style="gap: 12px" role="radiogroup" aria-label="Demo data">
+        <label class="k-check-row k-check-row--top"><input type="radio" class="k-radio" name="vol"><span class="k-check-row__text">A little<span class="k-check-row__hint">About 20 of each</span></span></label>
+        <label class="k-check-row k-check-row--top"><input type="radio" class="k-radio" name="vol" checked><span class="k-check-row__text">A realistic amount<span class="k-check-row__hint">A few busy months</span></span></label>
+      </div>
+    </div>
+  </section>
+</div>
+<script>
+Kiln.spec();
+document.querySelectorAll('[data-indeterminate]').forEach(function (c) { c.indeterminate = true; });
+</script>

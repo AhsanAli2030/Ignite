@@ -1,0 +1,25 @@
+<!-- @dsCard group="Actions" height=268 subtitle="Views, detail, small and icon tabs · live dot · locked with a reason" -->
+<div class="k-spec">
+  <section data-theme="dark">
+    <div class="k-spec__theme">Dark</div>
+    <div class="k-spec__grid">
+      <span class="k-spec__label">Views</span>
+      <div class="k-seg" role="group" aria-label="View"><button class="k-seg__item">Brief</button><button class="k-seg__item" aria-pressed="true"><span class="k-live"></span>Plan</button><button class="k-seg__item" aria-disabled="true" data-tip="Approve the plan first">Build</button><button class="k-seg__item" aria-disabled="true" data-tip="Nothing built yet">App</button></div>
+      <span class="k-spec__label">Detail</span>
+      <div class="k-seg" role="group" aria-label="Detail"><button class="k-seg__item" aria-pressed="true">Simple</button><button class="k-seg__item">Technical</button></div>
+      <span class="k-spec__label">Hover</span>
+      <div class="k-seg" role="group" aria-label="Detail"><button class="k-seg__item" aria-pressed="true">Simple</button><button class="k-seg__item is-hover">Technical</button></div>
+      <span class="k-spec__label">Small</span>
+      <div class="k-seg k-seg--sm" role="group" aria-label="Plan view"><button class="k-seg__item" aria-pressed="true">What it keeps</button><button class="k-seg__item">Look</button><button class="k-seg__item">Screens</button></div>
+      <span class="k-spec__label">Icons</span>
+      <div class="k-seg" role="group" aria-label="Device"><button class="k-seg__item" aria-pressed="true" aria-label="Desktop" data-tip="Desktop"><svg class="k-i" aria-hidden="true"><use href="#ph-monitor"/></svg></button><button class="k-seg__item" aria-label="Tablet" data-tip="Tablet"><svg class="k-i" aria-hidden="true"><use href="#ph-device-tablet"/></svg></button><button class="k-seg__item" aria-label="Phone" data-tip="Phone"><svg class="k-i" aria-hidden="true"><use href="#ph-device-mobile"/></svg></button></div>
+    </div>
+  </section>
+</div>
+<script>
+Kiln.spec();
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('.k-seg__item'); if (!b || b.getAttribute('aria-disabled')) return;
+  b.parentNode.querySelectorAll('.k-seg__item').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+});
+</script>

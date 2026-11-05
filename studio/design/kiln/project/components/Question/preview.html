@@ -1,0 +1,33 @@
+<!-- @dsCard group="Conversation" height=1002 subtitle="One question, tappable answers, keys 1–4 · answered, then collapsed" -->
+<div class="k-spec">
+  <section data-theme="dark">
+    <div class="k-spec__theme">Dark</div>
+    <div class="k-spec__col">
+      <div class="k-spec__group"><span class="k-spec__label">Asking</span><div class="k-question" data-demo>
+        <div class="k-question__meta"><span>Rules</span><span>·</span><span class="k-num">6 of about 10</span></div>
+        <h2 class="k-question__title">When a patient misses an appointment, what should happen?</h2>
+        <div class="k-options"><button class="k-option" aria-pressed="false" data-i="1"><span class="k-kbd k-kbd--hint">1</span><span><span class="k-option__title">Charge a no-show fee</span><span class="k-option__desc">I'll add it to their next invoice.</span></span><svg class="k-i k-option__tick" aria-hidden="true"><use href="#ph-check"/></svg></button><button class="k-option" aria-pressed="false" data-i="2"><span class="k-kbd k-kbd--hint">2</span><span><span class="k-option__title">Ask them to rebook</span><span class="k-option__desc">I'll send them open times.</span></span><svg class="k-i k-option__tick" aria-hidden="true"><use href="#ph-check"/></svg></button><button class="k-option" aria-pressed="false" data-i="3"><span class="k-kbd k-kbd--hint">3</span><span><span class="k-option__title">Flag them after two missed appointments in a row</span><span class="k-option__desc">The front desk sees it when they next book.</span></span><svg class="k-i k-option__tick" aria-hidden="true"><use href="#ph-check"/></svg></button><button class="k-option" aria-pressed="false" data-i="4"><span class="k-kbd k-kbd--hint">4</span><span><span class="k-option__title">Decide for me</span><span class="k-option__desc">I'll pick what most clinics do.</span></span><svg class="k-i k-option__tick" aria-hidden="true"><use href="#ph-check"/></svg></button></div>
+        <div class="k-question__foot"><button class="k-btn k-btn--ghost k-btn--sm"><span class="k-btn__label">Skip for now</span></button></div>
+      </div></div>
+      <div class="k-spec__group"><span class="k-spec__label">Hover, focus</span><div class="k-options"><button class="k-option is-hover" aria-pressed="false" data-i="1"><span class="k-kbd k-kbd--hint">1</span><span><span class="k-option__title">Online</span><span class="k-option__desc">I'll add a booking page.</span></span><svg class="k-i k-option__tick" aria-hidden="true"><use href="#ph-check"/></svg></button><button class="k-option is-focus" aria-pressed="false" data-i="2"><span class="k-kbd k-kbd--hint">2</span><span><span class="k-option__title">By phone</span><span class="k-option__desc">The front desk books them in.</span></span><svg class="k-i k-option__tick" aria-hidden="true"><use href="#ph-check"/></svg></button></div></div>
+      <div class="k-spec__group"><span class="k-spec__label">Answered</span><div class="k-options" data-locked><button class="k-option" aria-pressed="true" data-i="1"><span class="k-kbd k-kbd--hint">1</span><span><span class="k-option__title">Online</span><span class="k-option__desc">I'll add a booking page.</span></span><svg class="k-i k-option__tick" aria-hidden="true"><use href="#ph-check"/></svg></button><button class="k-option" aria-pressed="false" data-i="2"><span class="k-kbd k-kbd--hint">2</span><span><span class="k-option__title">By phone</span><span class="k-option__desc">The front desk books them in.</span></span><svg class="k-i k-option__tick" aria-hidden="true"><use href="#ph-check"/></svg></button><button class="k-option" aria-pressed="false" data-i="3"><span class="k-kbd k-kbd--hint">3</span><span><span class="k-option__title">Decide for me</span><span class="k-option__desc">I'll pick what most clinics do.</span></span><svg class="k-i k-option__tick" aria-hidden="true"><use href="#ph-check"/></svg></button></div></div>
+      <div class="k-spec__group"><span class="k-spec__label">Collapsed</span><button class="k-answered"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-check"/></svg><span><span class="k-answered__q" data-tip="When a patient misses an appointment, what should happen?">When a patient misses an appointment, what should happen?</span><span class="k-answered__a">Ask them to rebook</span></span></button></div>
+    </div>
+  </section>
+</div>
+<script>
+Kiln.spec();
+document.querySelectorAll('.k-question[data-demo]').forEach(function (q) {
+  var list = q.querySelector('.k-options');
+  function pick(b) {
+    if (list.hasAttribute('data-locked')) return;
+    b.setAttribute('aria-pressed', 'true'); list.setAttribute('data-locked', '');
+    setTimeout(function () { list.removeAttribute('data-locked'); b.setAttribute('aria-pressed', 'false'); }, 1800);
+  }
+  list.addEventListener('click', function (e) { var b = e.target.closest('.k-option'); if (b) pick(b); });
+});
+document.addEventListener('keydown', function (e) {
+  if (!/^[1-4]$/.test(e.key) || /TEXTAREA|INPUT/.test(document.activeElement.tagName)) return;
+  var q = document.querySelector('.k-question[data-demo]'); q.querySelectorAll('.k-option')[+e.key - 1].click();
+});
+</script>

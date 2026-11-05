@@ -1,0 +1,27 @@
+<!-- @dsCard group="Foundations" height=640 width=1000 subtitle="Six moods · 16px mark and 24px portrait · follows the pointer, listens while you type, sparks on click" -->
+<div class="k-spec k-spec--stack">
+  <section data-theme="dark">
+    <div class="k-spec__theme">Dark</div>
+    <div class="k-cinder-spec">
+      <div class="k-cinder-spec__cell"><span class="k-cinder" data-cinder="portrait" data-scale="4" data-mood="idle"></span><span>Idle</span></div>
+      <div class="k-cinder-spec__cell"><span class="k-cinder" data-cinder="portrait" data-scale="4" data-mood="listening"></span><span>Listening</span></div>
+      <div class="k-cinder-spec__cell"><span class="k-cinder" data-cinder="portrait" data-scale="4" data-mood="working"></span><span>Working</span></div>
+      <div class="k-cinder-spec__cell"><span class="k-cinder" data-cinder="portrait" data-scale="4" data-mood="done" data-replay></span><span>Done</span></div>
+      <div class="k-cinder-spec__cell"><span class="k-cinder" data-cinder="portrait" data-scale="4" data-mood="help"></span><span>Needs help</span></div>
+      <div class="k-cinder-spec__cell"><span class="k-cinder" data-cinder="portrait" data-scale="4" data-mood="asleep"></span><span>Asleep</span></div>
+    </div>
+    <div class="k-spec__grid">
+      <span class="k-spec__label">Mark</span>
+      <div class="k-spec__row"><span class="k-cinder" data-cinder="mark" data-scale="2" data-mood="idle"></span><span class="k-cinder" data-cinder="mark" data-scale="2" data-mood="working"></span><span class="k-cinder" data-cinder="mark" data-scale="2" data-mood="help"></span><span class="k-cinder" data-cinder="mark" data-scale="2" data-mood="asleep"></span><span class="k-cinder" data-cinder="mark" data-scale="3" data-mood="idle"></span></div>
+    </div>
+    <div class="k-cinder-spec__try">
+      <div><span class="k-cinder" data-cinder="portrait" data-scale="6" data-mood="idle" data-label="Cinder"></span><span class="k-spec__label">Move the pointer · hover · click</span></div>
+      <div><span class="k-cinder" data-cinder="portrait" data-scale="4" data-mood="idle" data-cinder-listen=".k-composer"></span>
+        <div class="k-composer" style="width:100%"><textarea class="k-composer__input" rows="1" placeholder="Type to see it listen" aria-label="Message"></textarea></div></div>
+    </div>
+  </section>
+</div>
+<script>
+Kiln.spec();
+setInterval(function () { document.querySelectorAll('[data-replay]').forEach(function (c) { c.setAttribute('data-mood', 'idle'); requestAnimationFrame(function () { c.setAttribute('data-mood', 'done'); }); }); }, 4000);
+</script>

@@ -1,0 +1,68 @@
+<!-- @dsCard group="Conversation" height=796 subtitle="Floating confirmations · neutral, success, error, Undo, the first build" -->
+<div class="k-spec">
+  <section data-theme="dark">
+    <div class="k-spec__theme">Dark</div>
+    <div class="k-spec__col">
+      <span class="k-spec__label">Neutral</span>
+      <div class="k-toast k-toast--static" data-kind="neutral" role="status"><span class="k-toast__text">Stopped. Everything so far is kept.</span></div>
+      <span class="k-spec__label">Success</span>
+      <div class="k-toast k-toast--static" data-kind="success" role="status"><svg class="k-i k-toast__glyph" aria-hidden="true"><use href="#ph-check-circle"/></svg><span class="k-toast__text">Weekly summary turned on</span></div>
+      <span class="k-spec__label">Error</span>
+      <div class="k-toast k-toast--static" data-kind="error" role="alert"><svg class="k-i k-toast__glyph" aria-hidden="true"><use href="#ph-warning-circle"/></svg><span class="k-toast__text">Couldn't save your settings. Nothing changed.</span><button class="k-iconbtn k-iconbtn--xs" aria-label="Dismiss" data-tip="Dismiss"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-x"/></svg></button></div>
+      <span class="k-spec__label">Undo</span>
+      <div class="k-toast k-toast--static" data-kind="neutral" role="status"><span class="k-toast__text">Archived Marrow &amp; Grain</span><button class="k-btn k-btn--ghost k-btn--sm"><span class="k-btn__label">Undo</span></button><span class="k-toast__bar"></span></div>
+      <span class="k-spec__label">First build</span>
+      <div class="k-toast k-toast--static" data-kind="build" role="status"><span class="k-cinder k-toast__glyph" data-cinder="mark" data-scale="2" data-mood="done"></span><span class="k-toast__text">Harbour Clinics is live</span><button class="k-btn k-btn--ghost k-btn--sm"><span class="k-btn__label">Open</span></button></div>
+      <span class="k-spec__label">Try it</span>
+      <div class="k-toast-stage k-toast-demo">
+        <div class="k-spec__row"><button class="k-btn k-btn--secondary k-btn--sm" data-spawn="neutral"><span class="k-btn__label">Neutral</span></button><button class="k-btn k-btn--secondary k-btn--sm" data-spawn="success"><span class="k-btn__label">Success</span></button><button class="k-btn k-btn--secondary k-btn--sm" data-spawn="error"><span class="k-btn__label">Error</span></button><button class="k-btn k-btn--secondary k-btn--sm" data-spawn="undo"><span class="k-btn__label">Undo</span></button><button class="k-btn k-btn--secondary k-btn--sm" data-spawn="build"><span class="k-btn__label">Build</span></button></div>
+        <div class="k-toast-stack k-toast-stack--contained" aria-live="polite"></div>
+      </div>
+    </div>
+  </section>
+</div>
+<script>
+Kiln.spec();
+var KINDS = {"neutral": ["neutral", "Stopped. Everything so far is kept.", 4000, "", false], "success": ["success", "Weekly summary turned on", 4000, "", false], "error": ["error", "Couldn't save your settings. Nothing changed.", 8000, "", true], "undo": ["neutral", "Archived Marrow &amp; Grain", 6000, "Undo", false], "build": ["build", "Harbour Clinics is live", 6000, "Open", false]};
+var GLYPH = { success: ['check-circle'], error: ['warning-circle'] };
+var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function flip(stack, fn) {
+  var before = new Map(); [].forEach.call(stack.children, function (t) { before.set(t, t.getBoundingClientRect().top); });
+  fn();
+  if (reduce) return;
+  [].forEach.call(stack.children, function (t) {
+    if (!before.has(t)) return; var d = before.get(t) - t.getBoundingClientRect().top;
+    if (d) t.animate([{ transform: 'translateY(' + d + 'px)' }, { transform: 'none' }], { duration: 280, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' });
+  });
+}
+function spawn(stack, o) {
+  var kind = o[0], t = document.createElement('div');
+  t.className = 'k-toast'; t.setAttribute('data-kind', kind); t.setAttribute('role', kind === 'error' ? 'alert' : 'status'); t.setAttribute('data-enter', ''); t.style.setProperty('--k-ms', o[2] + 'ms');
+  t.innerHTML = (GLYPH[kind] ? Kiln.icon(GLYPH[kind][0], 'k-toast__glyph') : kind === 'build' ? '<span class="k-cinder k-toast__glyph" data-cinder="mark" data-scale="2" data-mood="done"></span>' : '') +
+    '<span class="k-toast__text">' + o[1] + '</span>' +
+    (o[3] ? '<button class="k-btn k-btn--ghost k-btn--sm" data-act><span class="k-btn__label">' + o[3] + '</span></button>' : '') +
+    (o[4] ? '<button class="k-iconbtn k-iconbtn--xs" aria-label="Dismiss" data-x>' + Kiln.icon('x', 'k-i--sm') + '</button>' : '') +
+    (o[3] === 'Undo' ? '<span class="k-toast__bar"></span>' : '');
+  var live = [].filter.call(stack.children, function (x) { return !x.hasAttribute('data-exit'); });
+  if (live.length >= 3) leave(stack, live[0]);
+  flip(stack, function () { stack.appendChild(t); });
+  var c = t.querySelector('.k-cinder'); if (c) Kiln.cinder.mount(c);
+  void t.offsetWidth; t.removeAttribute('data-enter');
+  var left = o[2], started = Date.now(), timer = setTimeout(function () { leave(stack, t); }, left);
+  function pause() { clearTimeout(timer); left -= Date.now() - started; }
+  function resume() { started = Date.now(); timer = setTimeout(function () { leave(stack, t); }, Math.max(left, 800)); }
+  t.addEventListener('pointerenter', pause); t.addEventListener('pointerleave', resume); t.addEventListener('focusin', pause); t.addEventListener('focusout', resume);
+  t.addEventListener('click', function (e) {
+    if (e.target.closest('[data-x]')) leave(stack, t);
+    if (e.target.closest('[data-act]')) { leave(stack, t); if (o[3] === 'Undo') setTimeout(function () { spawn(stack, ['neutral', 'Marrow &amp; Grain is back', 4000, '', false]); }, 120); }
+  });
+}
+function leave(stack, t) {
+  if (t.hasAttribute('data-exit')) return; t.setAttribute('data-exit', '');
+  setTimeout(function () { flip(stack, function () { t.remove(); }); }, 180);
+}
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-spawn]'); if (!b) return;
+  spawn(b.closest('.k-toast-demo').querySelector('.k-toast-stack'), KINDS[b.dataset.spawn]);
+});
+</script>

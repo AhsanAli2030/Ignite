@@ -1,0 +1,29 @@
+<!-- @dsCard group="Actions" height=864 width=1000 subtitle="Primary, secondary, ghost, danger · 3 sizes · every state" -->
+<div class="k-spec k-spec--stack">
+  <section data-theme="dark">
+    <div class="k-spec__theme">Dark</div>
+    <div class="k-spec__states">
+      <span></span><span class="k-spec__label">Rest</span><span class="k-spec__label">Hover</span><span class="k-spec__label">Pressed</span><span class="k-spec__label">Focus</span><span class="k-spec__label">Disabled</span><span class="k-spec__label">Loading</span>
+      <span class="k-spec__label">Primary</span><button class="k-btn k-btn--primary"><span class="k-btn__label">Continue</span></button><button class="k-btn k-btn--primary is-hover" tabindex="-1"><span class="k-btn__label">Continue</span></button><button class="k-btn k-btn--primary is-active" tabindex="-1"><span class="k-btn__label">Continue</span></button><button class="k-btn k-btn--primary is-focus" tabindex="-1"><span class="k-btn__label">Continue</span></button><button class="k-btn k-btn--primary" aria-disabled="true" data-tip="Answer the question first"><span class="k-btn__label">Continue</span></button><button class="k-btn k-btn--primary" aria-busy="true" tabindex="-1"><span class="k-btn__label">Continue</span><span class="k-spinner"></span></button>
+      <span class="k-spec__label">Secondary</span><button class="k-btn k-btn--secondary"><span class="k-btn__label">Undo</span></button><button class="k-btn k-btn--secondary is-hover" tabindex="-1"><span class="k-btn__label">Undo</span></button><button class="k-btn k-btn--secondary is-active" tabindex="-1"><span class="k-btn__label">Undo</span></button><button class="k-btn k-btn--secondary is-focus" tabindex="-1"><span class="k-btn__label">Undo</span></button><button class="k-btn k-btn--secondary" aria-disabled="true" data-tip="Nothing to undo"><span class="k-btn__label">Undo</span></button><button class="k-btn k-btn--secondary" aria-busy="true" tabindex="-1"><span class="k-btn__label">Undo</span><span class="k-spinner"></span></button>
+      <span class="k-spec__label">Ghost</span><button class="k-btn k-btn--ghost"><span class="k-btn__label">Skip</span></button><button class="k-btn k-btn--ghost is-hover" tabindex="-1"><span class="k-btn__label">Skip</span></button><button class="k-btn k-btn--ghost is-active" tabindex="-1"><span class="k-btn__label">Skip</span></button><button class="k-btn k-btn--ghost is-focus" tabindex="-1"><span class="k-btn__label">Skip</span></button><button class="k-btn k-btn--ghost" aria-disabled="true" data-tip="This one is needed"><span class="k-btn__label">Skip</span></button><button class="k-btn k-btn--ghost" aria-busy="true" tabindex="-1"><span class="k-btn__label">Skip</span><span class="k-spinner"></span></button>
+      <span class="k-spec__label">Danger</span><button class="k-btn k-btn--danger"><span class="k-btn__label">Delete app</span></button><button class="k-btn k-btn--danger is-hover" tabindex="-1"><span class="k-btn__label">Delete app</span></button><button class="k-btn k-btn--danger is-active" tabindex="-1"><span class="k-btn__label">Delete app</span></button><button class="k-btn k-btn--danger is-focus" tabindex="-1"><span class="k-btn__label">Delete app</span></button><button class="k-btn k-btn--danger" aria-disabled="true" data-tip="Only the owner can delete it"><span class="k-btn__label">Delete app</span></button><button class="k-btn k-btn--danger" aria-busy="true" tabindex="-1"><span class="k-btn__label">Delete app</span><span class="k-spinner"></span></button>
+    </div>
+    <div class="k-spec__grid">
+      <span class="k-spec__label">Sizes</span>
+      <div class="k-spec__row"><button class="k-btn k-btn--primary k-btn--sm" data-tip="Small · 28px"><span class="k-btn__label">Continue</span></button><button class="k-btn k-btn--primary" data-tip="Default · 32px"><span class="k-btn__label">Continue</span></button><button class="k-btn k-btn--primary k-btn--lg" data-tip="Large · 40px"><span class="k-btn__label">Continue</span></button></div>
+      <span class="k-spec__label">Icon, keys</span>
+      <div class="k-spec__row"><button class="k-btn k-btn--primary"><span class="k-btn__label">Approve the brief <span class="k-kbds k-kbds--hint"><span class="k-kbd">⌘</span><span class="k-kbd">↵</span></span></span></button><button class="k-btn k-btn--secondary"><span class="k-btn__label"><svg class="k-i" aria-hidden="true"><use href="#ph-arrow-u-up-left"/></svg>Undo</span></button><button class="k-btn k-btn--ghost"><span class="k-btn__label">Open the app<svg class="k-i" aria-hidden="true"><use href="#ph-arrow-up-right"/></svg></span></button></div>
+      <span class="k-spec__label">Try it</span>
+      <div class="k-spec__row"><button class="k-btn k-btn--primary" data-demo="swap"><span class="k-btn__label">Approve the brief</span></button><button class="k-btn k-btn--secondary" data-demo="load"><span class="k-btn__label">Save changes</span><span class="k-spinner"></span></button></div>
+    </div>
+  </section>
+</div>
+<script>
+Kiln.spec();
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-demo]'); if (!b) return;
+  if (b.dataset.demo === 'swap' && !b.dataset.done) { b.dataset.done = 1; Kiln.swap(b, Kiln.icon('check') + 'Brief approved'); setTimeout(function () { Kiln.swap(b, 'Approve the brief'); delete b.dataset.done; }, 2200); }
+  if (b.dataset.demo === 'load' && !b.getAttribute('aria-busy')) { b.setAttribute('aria-busy', 'true'); setTimeout(function () { b.removeAttribute('aria-busy'); Kiln.swap(b, 'Saved'); setTimeout(function () { Kiln.swap(b, 'Save changes'); }, 1600); }, 1400); }
+});
+</script>

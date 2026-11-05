@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark" data-view="simple">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio workspace prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root[data-theme="dark"] {
+  --canvas:#0c0c0d; --surface:#141415; --surface-raised:#1b1b1c; --surface-sunken:#101011;
+  --surface-hover:#1d1d1f; --surface-active:#252527;
+  --line:#242426; --line-strong:#333336; --line-control:#636367;
+  --ink:#f4f3f1; --text:#e4e3e0; --text-secondary:#c3c1bd; --text-muted:#9a9894; --text-subtle:#82807c; --text-disabled:#4b4a48;
+  --primary:#f4f3f1; --primary-hover:#dcdbd8; --on-primary:#111112;
+  --focus:#6aa1ff; --ember-soft:#2a170c; --ember-text:#ff8a4c;
+  --success:#5fcf8b; --warning:#f2c14e; --danger:#f47272;
+  --backdrop:rgba(0,0,0,.55);
+  --shadow-raised:0 4px 16px -4px rgba(0,0,0,.5);
+  --shadow-overlay:0 0 0 1px rgba(255,255,255,.08), 0 16px 40px -8px rgba(0,0,0,.7);
+  --shadow-primary:inset 0 1px 0 rgba(255,255,255,.35), 0 1px 2px rgba(0,0,0,.4);
+}
+:root[data-theme="light"] {
+  --canvas:#f3f3f2; --surface:#ffffff; --surface-raised:#ffffff; --surface-sunken:#f8f8f7;
+  --surface-hover:#f0f0ef; --surface-active:#e8e8e6;
+  --line:#e6e6e4; --line-strong:#d2d2cf; --line-control:#8a8986;
+  --ink:#111112; --text:#1d1d1e; --text-secondary:#3e3e40; --text-muted:#5f5e5b; --text-subtle:#6f6e6b; --text-disabled:#aaa9a6;
+  --primary:#111112; --primary-hover:#2a2a2c; --on-primary:#ffffff;
+  --focus:#2f6fe4; --ember-soft:#fff1e8; --ember-text:#c2410c;
+  --success:#18794e; --warning:#8f5f00; --danger:#c0362c;
+  --backdrop:rgba(17,17,18,.28);
+  --shadow-raised:0 4px 16px -6px rgba(17,17,18,.12);
+  --shadow-overlay:0 0 0 1px rgba(17,17,18,.06), 0 16px 32px -8px rgba(17,17,18,.2);
+  --shadow-primary:inset 0 1px 0 rgba(255,255,255,.12), 0 1px 2px rgba(17,17,18,.25);
+}
+:root {
+  --k:1; /* slow motion multiplier */
+  --ember:#ff5a00; --amber:#ffb020;
+  --stage:#0a0a0b; --stage-raised:#18181a; --stage-sunken:#070708; --stage-line:#2a2a2d; --stage-line-strong:#56565b;
+  --stage-ink:#f6f5f3; --stage-text:#d7d5d1; --stage-muted:#9c9a96;
+  --ease-out:cubic-bezier(.23,1,.32,1); --ease-in-out:cubic-bezier(.77,0,.175,1);
+  --ease-drawer:cubic-bezier(.32,.72,0,1); --ease-cool:cubic-bezier(.16,1,.3,1);
+  --sans:"Schibsted Grotesk"; --mono:"JetBrains Mono";
+}
+:root[data-theme="light"] { --stage:#141415; --stage-raised:#1e1e20; --stage-sunken:#0f0f10; }
+
+* { box-sizing:border-box; margin:0; padding:0; }
+html, body { height:100%; }
+body { font-family:var(--sans), ui-sans-serif, system-ui, sans-serif; font-size:14px; line-height:20px; background:var(--canvas); color:var(--text); -webkit-font-smoothing:antialiased; overflow:hidden; }
+.mono { font-family:var(--mono), ui-monospace, monospace; }
+.num { font-variant-numeric:tabular-nums; }
+svg.i { width:16px; height:16px; flex:none; fill:none; stroke:currentColor; stroke-width:var(--icon-stroke); stroke-linecap:round; stroke-linejoin:round; }
+:root[data-icons="phosphor"] { --icon-stroke:0; } :root[data-icons="iconoir"] { --icon-stroke:1.5; } :root[data-icons="tabler"] { --icon-stroke:1.25; } :root[data-icons="lucide"] { --icon-stroke:1.75; }
+:root[data-icons="phosphor"] svg.i:not([class*="lib-"]) { fill:currentColor; stroke:none; }
+svg.lib-phosphor { fill:currentColor !important; stroke:none !important; } svg.lib-iconoir { stroke-width:1.5 !important; } svg.lib-tabler { stroke-width:1.25 !important; } svg.lib-lucide { stroke-width:1.75 !important; }
+svg.i.sm { width:14px; height:14px; }
+button, input, textarea { font:inherit; color:inherit; background:none; border:0; }
+button { cursor:pointer; }
+:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
+.press { transition:transform calc(160ms * var(--k)) var(--ease-out), background-color calc(120ms * var(--k)) ease, border-color calc(120ms * var(--k)) ease, color calc(120ms * var(--k)) ease; }
+.press:active { transform:scale(.97); }
+@media (hover:hover) and (pointer:fine) { .hov:hover { background:var(--surface-hover); } }
+.grow { flex:1; }
+.kbd { font-family:var(--mono), monospace; font-size:11px; line-height:16px; min-width:18px; padding:0 4px; text-align:center; border-radius:4px; border:1px solid var(--line-strong); color:var(--text-muted); background:var(--surface); display:inline-block; }
+
+/* ---------- frame ---------- */
+.app { height:calc(100vh - 44px); display:grid; grid-template-rows:44px 1fr; }
+.bar { display:flex; align-items:center; gap:8px; padding:0 12px; border-bottom:1px solid var(--line); }
+.wordmark { font-weight:600; color:var(--ink); letter-spacing:-.01em; padding:0 4px 0 6px; }
+.sep { color:var(--text-disabled); }
+.crumb { display:flex; align-items:center; gap:4px; height:28px; padding:0 8px; border-radius:6px; color:var(--text-secondary); }
+.crumb b { font-weight:500; color:var(--ink); }
+.seg { display:flex; gap:2px; padding:2px; border-radius:8px; background:var(--surface-sunken); border:1px solid var(--line); }
+.seg button { height:24px; padding:0 10px; border-radius:6px; color:var(--text-muted); font-size:13px; font-weight:500; display:flex; align-items:center; gap:6px; }
+.seg button[aria-pressed="true"] { background:var(--surface-active); color:var(--ink); box-shadow:inset 0 0 0 1px var(--line-strong); }
+.seg button:disabled { color:var(--text-disabled); cursor:default; }
+.kbar { display:flex; align-items:center; gap:8px; height:28px; padding:0 8px 0 10px; border-radius:8px; border:1px solid var(--line); color:var(--text-muted); font-size:13px; width:220px; text-align:left; }
+.iconbtn { width:28px; height:28px; border-radius:6px; display:grid; place-items:center; color:var(--text-muted); }
+.avatar { width:24px; height:24px; border-radius:50%; display:grid; place-items:center; font-size:11px; font-weight:600; background:var(--surface-active); color:var(--text-secondary); }
+.livedot { width:6px; height:6px; border-radius:50%; background:var(--ember); box-shadow:0 0 0 3px rgba(255,90,0,.18); flex:none; }
+.body { display:grid; grid-template-columns:420px 1fr; gap:8px; padding:8px; min-height:0; }
+.body.swapped { grid-template-columns:1fr 420px; }
+.body.swapped .convo { order:2; }
+
+/* ---------- conversation ---------- */
+.convo { display:grid; grid-template-rows:1fr auto; min-height:0; }
+.thread { overflow:auto; padding:20px 16px 24px 12px; display:flex; flex-direction:column; gap:20px; scroll-behavior:smooth; }
+.answered { display:flex; flex-direction:column; }
+.qa { width:100%; text-align:left; display:grid; grid-template-columns:16px 1fr; gap:8px; padding:8px; border-radius:8px; }
+.qa .q { color:var(--text-muted); font-size:13px; line-height:18px; display:block; }
+.qa .a { color:var(--text); display:block; }
+.qa > svg { margin-top:2px; color:var(--text-muted); }
+.say { font-size:15px; line-height:23px; color:var(--text); padding:0 8px; }
+.say .w { display:inline; }
+.ask { display:flex; flex-direction:column; gap:12px; padding:0 8px; }
+.ask .meta { font-size:12px; line-height:16px; font-weight:500; color:var(--text-muted); display:flex; gap:8px; }
+.ask h2 { font-size:20px; line-height:26px; font-weight:500; letter-spacing:-.012em; color:var(--ink); }
+.opts { display:flex; flex-direction:column; gap:4px; }
+.opt { width:100%; display:grid; grid-template-columns:20px 1fr 16px; gap:12px; align-items:start; text-align:left; padding:10px 12px; border-radius:10px; border:1px solid var(--line); background:var(--surface); }
+.opt .t { color:var(--ink); font-weight:500; display:block; }
+.opt .d { color:var(--text-muted); font-size:13px; line-height:18px; margin-top:2px; display:block; }
+.opt .kbd { margin-top:1px; }
+.opt .tick { opacity:0; margin-top:2px; color:var(--ink); transition:opacity calc(120ms * var(--k)) ease; }
+.opt.chosen { border-color:var(--ink); }
+.opt.chosen .tick { opacity:1; }
+.opts.locked .opt:not(.chosen) { opacity:.45; transition:opacity calc(150ms * var(--k)) ease; }
+@media (hover:hover) and (pointer:fine) { .opt:hover { border-color:var(--line-strong); background:var(--surface-hover); } }
+.card { margin:0 4px; padding:16px; border-radius:12px; border:1px solid var(--line-strong); background:var(--surface); box-shadow:var(--shadow-raised); display:flex; flex-direction:column; gap:12px; }
+.card h3 { font-size:15px; line-height:22px; font-weight:600; color:var(--ink); }
+.card p { color:var(--text-muted); font-size:13px; line-height:18px; }
+.card .acts { display:flex; gap:8px; align-items:center; }
+.btn { height:32px; padding:0 12px; border-radius:8px; font-weight:500; font-size:13px; display:inline-flex; align-items:center; gap:8px; position:relative; }
+.btn.primary { background:var(--primary); color:var(--on-primary); box-shadow:var(--shadow-primary); }
+@media (hover:hover) and (pointer:fine) { .btn.primary:hover { background:var(--primary-hover); } .btn.secondary:hover { background:var(--surface-hover); } }
+.btn.secondary { border:1px solid var(--line-strong); color:var(--text-secondary); }
+.btn .kbd { background:transparent; border-color:currentColor; color:inherit; opacity:.55; }
+.line { width:100%; text-align:left; display:flex; align-items:center; gap:8px; padding:8px; border-radius:8px; color:var(--text-muted); font-size:13px; }
+.steps { display:flex; flex-direction:column; gap:2px; padding:0 4px; }
+.step { display:grid; grid-template-columns:16px 1fr; gap:10px; padding:6px 8px; border-radius:8px; align-items:start; transition:background-color calc(200ms * var(--k)) ease; }
+.step .s { color:var(--text-muted); display:block; transition:color calc(200ms * var(--k)) ease; }
+.step .w { color:var(--text-muted); font-size:13px; line-height:18px; display:block; }
+.step .ic { position:relative; width:16px; height:20px; }
+.step .ic > * { position:absolute; left:1px; top:3px; transition:opacity calc(200ms * var(--k)) ease, filter calc(200ms * var(--k)) ease; opacity:0; }
+.step .ic svg { left:0; top:2px; color:var(--ink); }
+.step[data-s="next"] .hollow, .step[data-s="live"] .spin, .step[data-s="done"] svg, .step[data-s="stopped"] .stopsq { opacity:1; }
+.step[data-s="live"] { background:var(--ember-soft); }
+.step[data-s="live"] .s, .step[data-s="done"] .s { color:var(--text); }
+.step[data-s="live"] .s { color:var(--ink); }
+.spin { width:14px; height:14px; border-radius:50%; border:2px solid rgba(255,90,0,.25); border-top-color:var(--ember); animation:spin 700ms linear infinite; }
+.hollow { width:14px; height:14px; border-radius:50%; border:1.5px dashed var(--line-control); }
+.stopsq { width:10px; height:10px; margin:2px; border-radius:2px; background:var(--text-muted); }
+@keyframes spin { to { transform:rotate(360deg); } }
+.composer { margin:0 4px 4px; border:1px solid var(--line-strong); border-radius:12px; background:var(--surface); box-shadow:var(--shadow-raised); padding:12px 12px 8px; display:flex; flex-direction:column; gap:8px; }
+.composer textarea { resize:none; height:22px; outline:none; color:var(--text); }
+.composer textarea::placeholder { color:var(--text-subtle); }
+.composer .row { display:flex; align-items:center; gap:8px; color:var(--text-muted); font-size:12px; }
+.sendwrap { position:relative; width:64px; height:28px; display:flex; justify-content:flex-end; }
+.sendwrap > button { position:absolute; right:0; top:0; transition:opacity calc(180ms * var(--k)) ease, filter calc(180ms * var(--k)) ease, transform calc(160ms * var(--k)) var(--ease-out); }
+.send { width:28px; height:28px; border-radius:50%; display:grid; place-items:center; background:var(--primary); color:var(--on-primary); box-shadow:var(--shadow-primary); }
+.send:active { transform:scale(.94); }
+.stop { height:28px; padding:0 10px 0 8px; border-radius:8px; display:flex; align-items:center; gap:6px; background:var(--primary); color:var(--on-primary); font-weight:500; font-size:13px; box-shadow:var(--shadow-primary); }
+.stop i { width:9px; height:9px; border-radius:2px; background:currentColor; }
+[data-busy="false"] .stop, [data-busy="true"] .send { opacity:0; filter:blur(2px); pointer-events:none; }
+
+/* ---------- right: brief ---------- */
+.right { display:grid; min-height:0; }
+.right > * { grid-area:1/1; min-height:0; }
+.panel { background:var(--surface); border:1px solid var(--line); border-radius:14px; display:grid; grid-template-rows:44px 1fr; overflow:hidden; }
+.phead { display:flex; align-items:center; gap:12px; padding:0 16px 0 20px; border-bottom:1px solid var(--line); }
+.phead h3 { font-size:13px; font-weight:600; color:var(--ink); }
+.phead .m { color:var(--text-muted); font-size:13px; }
+.cov { display:flex; align-items:center; gap:10px; font-size:13px; color:var(--text-muted); }
+.cov b { color:var(--ink); font-weight:500; min-width:30px; text-align:right; }
+.meter { width:120px; height:4px; border-radius:2px; background:var(--surface-active); position:relative; overflow:hidden; }
+.meter i { position:absolute; inset:0; border-radius:2px; background:var(--ink); transform-origin:left; transform:scaleX(.62); transition:transform calc(600ms * var(--k)) var(--ease-out); }
+.meter u { position:absolute; left:85%; top:0; width:1px; height:100%; background:var(--canvas); }
+.brief { overflow:auto; padding:40px 48px 48px; }
+.brief .head { max-width:760px; margin-bottom:32px; }
+.brief h1 { font-size:32px; line-height:38px; font-weight:500; letter-spacing:-.022em; color:var(--ink); }
+.brief .lede { font-size:16px; line-height:24px; color:var(--text-muted); margin-top:8px; }
+.sec { display:grid; grid-template-columns:168px 1fr; gap:24px; padding:20px 0; border-top:1px solid var(--line); max-width:920px; }
+.sec > .l { display:flex; gap:8px; align-items:flex-start; color:var(--text-secondary); font-weight:500; }
+.sec > .l svg { margin-top:2px; color:var(--text-muted); }
+.chips { display:flex; flex-wrap:wrap; gap:8px; }
+.role { padding:8px 12px; border-radius:10px; border:1px solid var(--line); background:var(--surface-sunken); }
+.role b { display:block; font-weight:500; color:var(--ink); }
+.role span { font-size:13px; line-height:18px; color:var(--text-muted); }
+.keeps { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:8px; }
+.keep { padding:10px 12px; border-radius:10px; border:1px solid var(--line); }
+.keep b { font-weight:500; color:var(--ink); }
+.keep div { font-size:13px; line-height:18px; color:var(--text-muted); margin-top:2px; }
+.flow { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.state { height:28px; padding:0 10px; border-radius:8px; border:1px solid var(--line-strong); display:flex; align-items:center; color:var(--text); }
+.state.end { background:var(--surface-sunken); }
+.arrow { color:var(--text-subtle); }
+.branch { display:flex; gap:8px; align-items:center; color:var(--text-muted); font-size:13px; margin-top:8px; }
+.rules { display:flex; flex-direction:column; gap:8px; list-style:none; }
+.rules li { display:flex; gap:10px; }
+.rules li::before { content:""; width:4px; height:4px; border-radius:50%; background:var(--text-muted); margin-top:8px; flex:none; }
+/* a piece of the brief: raw, firing, then just added */
+.bit { position:relative; isolation:isolate; }
+.bit::after { content:""; position:absolute; inset:-6px -8px; border-radius:10px; z-index:-1; background:var(--ember-soft); box-shadow:inset 0 0 0 1px rgba(255,90,0,.45); opacity:0; transition:opacity calc(1400ms * var(--k)) ease; }
+.bit.hot::after { opacity:1; transition:none; }
+.tag { font-size:12px; font-weight:500; color:var(--ember-text); margin-left:4px; transition:opacity calc(1400ms * var(--k)) ease; }
+.raw { border:1px dashed var(--line-strong); border-radius:10px; padding:10px 12px; color:var(--text-muted); display:flex; align-items:center; justify-content:space-between; gap:12px; transition:border-color calc(200ms * var(--k)) ease; }
+.raw.firing { border-style:solid; border-color:var(--ember); color:var(--text); }
+.raw .note { font-size:13px; color:var(--text-secondary); display:flex; align-items:center; gap:8px; }
+.lint { display:flex; gap:8px; align-items:flex-start; color:var(--text-muted); font-size:13px; line-height:18px; margin-top:12px; }
+.lint svg { color:var(--warning); margin-top:1px; }
+.screens { display:flex; flex-wrap:wrap; gap:8px; }
+.scr { padding:8px 12px; border-radius:10px; border:1px solid var(--line); }
+.scr b { display:block; font-weight:500; color:var(--ink); }
+.scr span { font-size:13px; line-height:18px; color:var(--text-muted); }
+
+/* ---------- right: stage ---------- */
+.stage { background:var(--stage); border:1px solid var(--stage-line); border-radius:14px; display:grid; grid-template-rows:44px 1fr 56px; overflow:hidden; color:var(--stage-text); position:relative; }
+.stage .phead { border-color:var(--stage-line); }
+.stage .phead h3 { color:var(--stage-ink); }
+.stage .phead .m { color:var(--stage-muted); }
+.stage .seg { background:var(--stage-sunken); border-color:var(--stage-line); }
+.stage .seg button { color:var(--stage-muted); }
+.stage .seg button[aria-pressed="true"] { background:var(--stage-raised); color:var(--stage-ink); box-shadow:inset 0 0 0 1px var(--stage-line-strong); }
+.floor { position:absolute; left:0; right:0; bottom:56px; height:280px; pointer-events:none; background:radial-gradient(60% 100% at 50% 100%, rgba(255,90,0,.11), transparent 70%); opacity:0; }
+.pieces { display:grid; place-items:center; overflow:auto; position:relative; z-index:1; padding:24px; }
+.board { position:relative; width:900px; height:560px; flex:none; }
+.links { position:absolute; inset:0; width:900px; height:540px; overflow:visible; }
+.links path { fill:none; stroke-width:1.5; stroke:var(--stage-line-strong); stroke-dasharray:3 5; opacity:0; transition:stroke calc(400ms * var(--k)) ease; }
+.links path.hot { stroke:var(--ember); stroke-dasharray:4 6; animation:flow calc(900ms * var(--k)) linear infinite; }
+.links path.solid { stroke:var(--stage-line-strong); stroke-dasharray:none; }
+@keyframes flow { to { stroke-dashoffset:-20; } }
+.piece { position:absolute; width:272px; padding:16px; border-radius:12px; border:1.5px dashed var(--stage-line-strong); background:transparent; opacity:0;
+  transition:background-color calc(280ms * var(--k)) ease, border-color calc(1600ms * var(--k)) var(--ease-cool), box-shadow calc(1600ms * var(--k)) var(--ease-cool); }
+.piece .glow { position:absolute; inset:-1.5px; border-radius:12px; pointer-events:none; box-shadow:0 0 0 1px rgba(255,90,0,.85), 0 10px 32px -8px rgba(255,90,0,.6); opacity:0; }
+.piece.firing, .piece.fired { border-style:solid; background:var(--stage-raised); }
+.piece.firing { border-color:var(--ember); transition:background-color calc(280ms * var(--k)) ease, border-color calc(200ms * var(--k)) ease; }
+.piece.fired { border-color:var(--stage-line); box-shadow:inset 0 1px 0 rgba(255,255,255,.04), 0 18px 40px -16px rgba(0,0,0,.8); }
+.piece h4 { font-size:15px; line-height:22px; font-weight:600; color:var(--stage-muted); display:flex; justify-content:space-between; align-items:baseline; gap:8px; transition:color calc(280ms * var(--k)) ease; }
+.piece.firing h4, .piece.fired h4 { color:var(--stage-ink); }
+.piece h4 .pm { font-size:12px; font-weight:500; color:var(--stage-muted); }
+.piece.firing h4 .pm { color:var(--amber); }
+.sketch { margin-top:14px; display:flex; flex-direction:column; gap:10px; transition:opacity calc(200ms * var(--k)) ease; }
+.sketch i { display:block; height:8px; border-radius:4px; background:var(--stage-line); }
+.piece.firing .sketch, .piece.fired .sketch { display:none; }
+.recs, .cols { margin-top:8px; display:flex; flex-direction:column; gap:2px; }
+.rec { display:grid; grid-template-columns:24px 1fr auto; gap:10px; align-items:center; padding:6px 8px; margin:0 -8px; border-radius:6px; transition:background-color calc(1400ms * var(--k)) ease, color calc(1400ms * var(--k)) ease; }
+.rec .av { width:24px; height:24px; border-radius:50%; display:grid; place-items:center; font-size:10px; font-weight:600; color:#101011; }
+.rec .n { color:var(--stage-text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; transition:color calc(1400ms * var(--k)) ease; }
+.rec .x { color:var(--stage-muted); font-size:12px; }
+.col { display:flex; justify-content:space-between; gap:8px; padding:3px 8px; margin:0 -8px; border-radius:6px; font-family:var(--mono), monospace; font-size:12px; line-height:18px; transition:background-color calc(1400ms * var(--k)) ease; }
+.col .n { color:var(--stage-text); transition:color calc(1400ms * var(--k)) ease; }
+.col .t { color:var(--stage-muted); }
+.rec.new, .col.new { background:rgba(255,90,0,.13); transition:none; }
+.rec.new .n, .col.new .n { color:var(--amber); transition:none; }
+[data-view="simple"] .cols, [data-view="technical"] .recs { display:none; }
+.foot { border-top:1px solid var(--stage-line); display:flex; align-items:center; gap:24px; padding:0 20px; background:var(--stage); position:relative; z-index:1; }
+.now { flex:1; display:flex; align-items:center; gap:10px; color:var(--stage-text); min-width:0; }
+.now .livedot { transition:opacity calc(400ms * var(--k)) ease; }
+.counts { display:flex; gap:24px; }
+.count b { font-size:20px; line-height:24px; font-weight:500; color:var(--stage-ink); font-variant-numeric:tabular-nums; letter-spacing:-.01em; }
+.count span { font-size:12px; color:var(--stage-muted); margin-left:6px; }
+[hidden] { display:none !important; }
+
+/* ---------- overlays ---------- */
+.scrim { position:fixed; inset:0; background:var(--backdrop); z-index:40; }
+.cmdk { position:fixed; top:96px; left:50%; width:560px; margin-left:-280px; z-index:41; background:var(--surface-raised); border-radius:12px; box-shadow:var(--shadow-overlay); overflow:hidden; }
+.cmdk input { width:100%; height:48px; padding:0 16px; border-bottom:1px solid var(--line); outline:none; font-size:15px; color:var(--ink); }
+.cmdk input::placeholder { color:var(--text-subtle); }
+.cmdk ul { list-style:none; padding:6px; max-height:320px; overflow:auto; }
+.cmdk li { display:flex; align-items:center; gap:10px; height:36px; padding:0 10px; border-radius:8px; color:var(--text-secondary); cursor:pointer; }
+.cmdk li[aria-selected="true"] { background:var(--surface-active); color:var(--ink); }
+.cmdk li .grow + span { color:var(--text-subtle); font-size:12px; }
+.toasts { position:fixed; right:16px; bottom:60px; z-index:60; display:flex; flex-direction:column; gap:8px; align-items:flex-end; }
+.toast { display:flex; align-items:center; gap:12px; padding:10px 10px 10px 14px; border-radius:10px; background:var(--surface-raised); box-shadow:var(--shadow-overlay); color:var(--text); min-width:300px; }
+.toast button { margin-left:auto; height:28px; padding:0 10px; border-radius:6px; font-weight:500; font-size:13px; color:var(--ink); }
+
+.sheet { position:fixed; top:56px; left:50%; width:880px; margin-left:-440px; bottom:64px; z-index:41; background:var(--surface-raised); border-radius:12px; box-shadow:var(--shadow-overlay); display:grid; grid-template-rows:52px 1fr; overflow:hidden; }
+.sheet header { display:flex; align-items:center; gap:12px; padding:0 12px 0 20px; border-bottom:1px solid var(--line); }
+.sheet header h3 { font-size:15px; font-weight:600; color:var(--ink); }
+.sheet header p { color:var(--text-muted); font-size:13px; }
+.sheet .scroll { overflow:auto; }
+.sheet table { width:100%; border-collapse:collapse; }
+.sheet th { position:sticky; top:0; background:var(--surface-raised); text-align:left; font-weight:500; font-size:13px; color:var(--text-secondary); padding:12px 16px; border-bottom:1px solid var(--line); z-index:1; }
+.sheet th button { display:flex; flex-direction:column; align-items:flex-start; gap:2px; text-align:left; padding:6px 8px; margin:-6px -8px; border-radius:8px; }
+.sheet th button span { font-size:12px; color:var(--text-muted); font-weight:400; }
+.sheet th button[aria-pressed="true"] { background:var(--surface-active); color:var(--ink); }
+.sheet td { padding:8px 16px; border-bottom:1px solid var(--line); color:var(--text); }
+.sheet td:first-child { color:var(--text-muted); font-size:13px; width:150px; }
+.sheet td .pair { display:flex; align-items:center; gap:20px; color:var(--text); }
+.sheet td .pair svg.big { width:24px; height:24px; }
+
+/* ---------- prototype controls (not part of the design) ---------- */
+.trial { position:fixed; left:0; right:0; bottom:0; height:44px; z-index:100; display:flex; align-items:center; justify-content:center; gap:12px; padding:0 14px; background:#000; color:#ccc; border-top:1px solid #222; font-family:ui-sans-serif, system-ui, sans-serif; font-size:12px; }
+.trial .g { display:flex; gap:2px; padding:2px; border-radius:8px; background:#1a1a1a; }
+.trial button { white-space:nowrap; height:26px; padding:0 10px; border-radius:6px; color:#aaa; font-size:12px; font-family:inherit; }
+.trial button[aria-pressed="true"] { background:#333; color:#fff; }
+.trial .lab { color:#777; }
+
+@media (prefers-reduced-motion: reduce) {
+  .spin { animation:none; border-color:var(--ember); }
+  .links path.hot { animation:none; }
+  .press:active, .send:active { transform:none; }
+}
+</style>
+</head>
+<body>
+<svg id="sprite" width="0" height="0" style="position:absolute" aria-hidden="true"></svg>
+<svg id="sheetsprite" width="0" height="0" style="position:absolute" aria-hidden="true"></svg>
+
+<div class="app" id="app"></div>
+
+<template id="tpl">
+  <header class="bar">
+    <button class="iconbtn hov press" aria-label="Back to projects"><svg class="i"><use href="#chev-l"/></svg></button>
+    <span class="wordmark">Studio</span>
+    <span class="sep">/</span>
+    <button class="crumb hov press"><b>Harbour Clinics</b><svg class="i sm"><use href="#chev-d"/></svg></button>
+    <div class="grow"></div>
+    <div class="seg" role="group" aria-label="View">
+      <button data-show="brief" aria-pressed="true">Brief</button>
+      <button data-show="plan" id="v-plan" disabled title="Approve the brief first: the plan is written from it.">Plan</button>
+      <button disabled title="Approve the plan first: the build starts from it.">Build</button>
+      <button disabled title="Nothing is built yet.">App</button>
+    </div>
+    <div class="grow"></div>
+    <button class="kbar hov press" data-act="cmdk"><svg class="i sm"><use href="#search"/></svg><span class="grow">Search or jump to</span><span class="kbd">⌘K</span></button>
+    <div class="seg" role="group" aria-label="Detail" id="viewseg">
+      <button data-v="simple" aria-pressed="true">Simple</button>
+      <button data-v="technical" aria-pressed="false">Technical</button>
+    </div>
+    <button class="iconbtn hov press" data-act="swap" aria-label="Swap sides" title="Swap sides"><svg class="i"><use href="#swap"/></svg></button>
+    <span class="avatar">AR</span>
+  </header>
+
+  <div class="body" id="body">
+    <section class="convo" aria-label="Conversation">
+      <div class="thread" id="thread">
+        <div class="answered" id="answered">
+          <button class="qa hov press"><svg class="i sm"><use href="#check"/></svg><span><span class="q">What should the app be called?</span><span class="a">Harbour Clinics</span></span></button>
+          <button class="qa hov press"><svg class="i sm"><use href="#check"/></svg><span><span class="q">Who will use it?</span><span class="a">Front desk, physios and the operations manager</span></span></button>
+          <button class="qa hov press"><svg class="i sm"><use href="#check"/></svg><span><span class="q">What does the front desk do most?</span><span class="a">Book and move appointments, check people in</span></span></button>
+          <button class="qa hov press"><svg class="i sm"><use href="#check"/></svg><span><span class="q">Can an appointment be missed or cancelled?</span><span class="a">Both. Cancelled up to a day before, otherwise it counts as missed</span></span></button>
+        </div>
+        <p class="say" id="say">I added Missed and Cancelled to how an appointment moves. Two things are left before I can plan: rules and screens.</p>
+        <div class="ask" id="ask"></div>
+      </div>
+      <div class="composer" id="composer" data-busy="false">
+        <textarea id="input" rows="1" placeholder="Or answer in your own words" aria-label="Message"></textarea>
+        <div class="row">
+          <button class="iconbtn hov press" aria-label="Speak"><svg class="i"><use href="#mic"/></svg></button>
+          <span class="grow" id="hint"><span class="kbd">1</span>–<span class="kbd">4</span> to answer</span>
+          <span class="sendwrap">
+            <button class="send" data-act="send" aria-label="Send"><svg class="i"><use href="#arrow-up"/></svg></button>
+            <button class="stop" data-act="stop"><i></i>Stop</button>
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <div class="right" id="right">
+      <section class="panel" id="brief" aria-label="Brief">
+        <div class="phead">
+          <h3>Brief</h3><span class="m" id="briefver">Version 1 · drafting</span>
+          <div class="grow"></div>
+          <div class="cov"><b class="num" id="covnum">62%</b><span class="meter" title="Ready to plan at 85%"><i id="covbar"></i><u></u></span><span>Plan at 85%</span></div>
+        </div>
+        <div class="brief" id="briefbody">
+          <div class="head"><h1>Harbour Clinics</h1><p class="lede">Bookings, check-in and billing for a group of six physiotherapy clinics.</p></div>
+          <div class="sec"><div class="l"><svg class="i"><use href="#users"/></svg>Who uses it</div>
+            <div class="chips">
+              <div class="role"><b>Front desk</b><span>Books, moves and checks people in</span></div>
+              <div class="role"><b>Physio</b><span>Sees their day and writes notes</span></div>
+              <div class="role"><b>Operations manager</b><span>Watches all six clinics</span></div>
+            </div></div>
+          <div class="sec"><div class="l"><svg class="i"><use href="#keeps"/></svg>What it keeps</div>
+            <div class="keeps">
+              <div class="keep"><b>Patients</b><div class="num">7 details</div></div>
+              <div class="keep"><b>Appointments</b><div class="num">9 details</div></div>
+              <div class="keep"><b>Clinics</b><div class="num">5 details</div></div>
+              <div class="keep"><b>Invoices</b><div class="num">6 details</div></div>
+            </div></div>
+          <div class="sec"><div class="l"><svg class="i"><use href="#move"/></svg>How an appointment moves</div>
+            <div>
+              <div class="flow"><span class="state">Booked</span><svg class="i sm arrow"><use href="#arrow-r"/></svg><span class="state">Checked in</span><svg class="i sm arrow"><use href="#arrow-r"/></svg><span class="state end">Seen</span></div>
+              <div class="branch"><span>From Booked:</span><span class="state end">Cancelled</span><span class="state end">Missed</span></div>
+            </div></div>
+          <div class="sec"><div class="l"><svg class="i"><use href="#rules"/></svg>Rules</div>
+            <div>
+              <ul class="rules" id="rules">
+                <li>A physio can't be booked twice at the same time</li>
+                <li>Appointments can be moved or cancelled up to 24 hours before</li>
+              </ul>
+              <div class="raw" id="rulesraw" style="margin-top:12px"><span>What happens after a missed appointment</span><span class="note">Answering now</span></div>
+            </div></div>
+          <div class="sec"><div class="l"><svg class="i"><use href="#screens"/></svg>Screens</div>
+            <div id="screensbox">
+              <div class="raw" id="screensraw"><span>Not discussed yet</span><span class="note">Next question</span></div>
+              <div class="lint" id="lint"><svg class="i sm"><use href="#alert"/></svg>The physio role has no screen to land on yet.</div>
+            </div></div>
+          <div class="sec"><div class="l"><svg class="i"><use href="#palette"/></svg>Look</div>
+            <div class="raw"><span>Not discussed yet</span><span class="note">I'll suggest one in the plan</span></div></div>
+        </div>
+      </section>
+
+      <section class="stage" id="stage" aria-label="Plan" hidden>
+        <div class="phead">
+          <h3>Plan</h3><span class="m num" id="clock">Planning · 0s</span>
+          <div class="grow"></div>
+          <div class="seg" role="group" aria-label="Plan view">
+            <button aria-pressed="true" id="keepstab"><span class="livedot" id="keepsdot"></span>What it keeps</button>
+            <button aria-pressed="false" disabled>Look</button>
+            <button aria-pressed="false" disabled>Screens</button>
+          </div>
+        </div>
+        <div class="floor" id="floor" aria-hidden="true"></div>
+        <div class="pieces"><div class="board">
+          <svg class="links" viewBox="0 0 900 540" aria-hidden="true">
+            <path id="l-pa" d="M272 150 H293 V110 H314"/><path id="l-ca" d="M586 110 H607 V150 H628"/><path id="l-ia" d="M450 236 V340"/>
+          </svg>
+          <div class="piece" id="p-patients" style="left:0;top:40px"><span class="glow"></span><h4>Patients <span class="pm">Planned</span></h4><div class="sketch"><i style="width:80%"></i><i style="width:62%"></i><i style="width:72%"></i></div><div class="recs"></div><div class="cols"></div></div>
+          <div class="piece" id="p-appointments" style="left:314px;top:0"><span class="glow"></span><h4>Appointments <span class="pm">Planned</span></h4><div class="sketch"><i style="width:84%"></i><i style="width:70%"></i><i style="width:76%"></i><i style="width:52%"></i></div><div class="recs"></div><div class="cols"></div></div>
+          <div class="piece" id="p-clinics" style="left:628px;top:40px"><span class="glow"></span><h4>Clinics <span class="pm">Planned</span></h4><div class="sketch"><i style="width:70%"></i><i style="width:56%"></i><i style="width:64%"></i></div><div class="recs"></div><div class="cols"></div></div>
+          <div class="piece" id="p-invoices" style="left:314px;top:340px"><span class="glow"></span><h4>Invoices <span class="pm">Planned</span></h4><div class="sketch"><i style="width:78%"></i><i style="width:60%"></i><i style="width:70%"></i></div><div class="recs"></div><div class="cols"></div></div>
+        </div></div>
+        <div class="foot">
+          <div class="now"><span class="livedot" id="footdot"></span><span id="now">Getting the plan ready</span></div>
+          <div class="counts">
+            <div class="count"><b id="c-kinds">0</b><span>kinds of things</span></div>
+            <div class="count"><b id="c-details">0</b><span>details</span></div>
+            <div class="count"><b id="c-examples">0</b><span>examples</span></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</template>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<div class="trial" aria-label="Prototype controls">
+  <span class="lab">Prototype</span>
+  <button data-t="restart">Restart</button>
+  <div class="g"><button data-t="speed" data-v="1" aria-pressed="true">Normal speed</button><button data-t="speed" data-v="4" aria-pressed="false">Slow motion ×4</button></div>
+  <div class="g"><button data-t="theme" data-v="dark" aria-pressed="true">Dark</button><button data-t="theme" data-v="light" aria-pressed="false">Light</button></div>
+  <span class="lab">Icons</span>
+  <div class="g" id="iconseg"><button data-t="icons" data-v="phosphor">Phosphor Light</button><button data-t="icons" data-v="iconoir">Iconoir</button><button data-t="icons" data-v="tabler">Tabler, thin</button><button data-t="icons" data-v="lucide">Lucide (Kiln today)</button></div>
+  <button data-t="sheet">Icon sheet</button>
+  <span class="lab">1–4 answers · ⌘K commands</span>
+</div>
+
+<script>
+const root = document.documentElement;
+const ICONS = {"lucide": "<symbol id=\"chev-l\" viewBox=\"0 0 24 24\"><path d=\"m15 18-6-6 6-6\" /></symbol><symbol id=\"chev-d\" viewBox=\"0 0 24 24\"><path d=\"m6 9 6 6 6-6\" /></symbol><symbol id=\"check\" viewBox=\"0 0 24 24\"><path d=\"M20 6 9 17l-5-5\" /></symbol><symbol id=\"arrow-up\" viewBox=\"0 0 24 24\"><path d=\"m5 12 7-7 7 7\" /> <path d=\"M12 19V5\" /></symbol><symbol id=\"arrow-r\" viewBox=\"0 0 24 24\"><path d=\"M5 12h14\" /> <path d=\"m12 5 7 7-7 7\" /></symbol><symbol id=\"mic\" viewBox=\"0 0 24 24\"><path d=\"M12 19v3\" /> <path d=\"M19 10v2a7 7 0 0 1-14 0v-2\" /> <rect x=\"9\" y=\"2\" width=\"6\" height=\"13\" rx=\"3\" /></symbol><symbol id=\"search\" viewBox=\"0 0 24 24\"><path d=\"m21 21-4.34-4.34\" /> <circle cx=\"11\" cy=\"11\" r=\"8\" /></symbol><symbol id=\"swap\" viewBox=\"0 0 24 24\"><path d=\"M8 3 4 7l4 4\" /> <path d=\"M4 7h16\" /> <path d=\"m16 21 4-4-4-4\" /> <path d=\"M20 17H4\" /></symbol><symbol id=\"users\" viewBox=\"0 0 24 24\"><path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\" /> <path d=\"M16 3.128a4 4 0 0 1 0 7.744\" /> <path d=\"M22 21v-2a4 4 0 0 0-3-3.87\" /> <circle cx=\"9\" cy=\"7\" r=\"4\" /></symbol><symbol id=\"keeps\" viewBox=\"0 0 24 24\"><rect width=\"20\" height=\"5\" x=\"2\" y=\"3\" rx=\"1\" /> <path d=\"M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8\" /> <path d=\"M10 12h4\" /></symbol><symbol id=\"move\" viewBox=\"0 0 24 24\"><circle cx=\"6\" cy=\"19\" r=\"3\" /> <path d=\"M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15\" /> <circle cx=\"18\" cy=\"5\" r=\"3\" /></symbol><symbol id=\"rules\" viewBox=\"0 0 24 24\"><path d=\"M12 3v18\" /> <path d=\"m19 8 3 8a5 5 0 0 1-6 0zV7\" /> <path d=\"M3 7h1a17 17 0 0 0 8-2 17 17 0 0 0 8 2h1\" /> <path d=\"m5 8 3 8a5 5 0 0 1-6 0zV7\" /> <path d=\"M7 21h10\" /></symbol><symbol id=\"screens\" viewBox=\"0 0 24 24\"><rect x=\"2\" y=\"4\" width=\"20\" height=\"16\" rx=\"2\" /> <path d=\"M10 4v4\" /> <path d=\"M2 8h20\" /> <path d=\"M6 4v4\" /></symbol><symbol id=\"palette\" viewBox=\"0 0 24 24\"><path d=\"M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z\" /> <circle cx=\"13.5\" cy=\"6.5\" r=\".5\" fill=\"currentColor\" /> <circle cx=\"17.5\" cy=\"10.5\" r=\".5\" fill=\"currentColor\" /> <circle cx=\"6.5\" cy=\"12.5\" r=\".5\" fill=\"currentColor\" /> <circle cx=\"8.5\" cy=\"7.5\" r=\".5\" fill=\"currentColor\" /></symbol><symbol id=\"alert\" viewBox=\"0 0 24 24\"><path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\" /> <path d=\"M12 9v4\" /> <path d=\"M12 17h.01\" /></symbol><symbol id=\"database\" viewBox=\"0 0 24 24\"><ellipse cx=\"12\" cy=\"5\" rx=\"9\" ry=\"3\" /> <path d=\"M3 5V19A9 3 0 0 0 21 19V5\" /> <path d=\"M3 12A9 3 0 0 0 21 12\" /></symbol><symbol id=\"monitor\" viewBox=\"0 0 24 24\"><rect width=\"20\" height=\"14\" x=\"2\" y=\"3\" rx=\"2\" /> <line x1=\"8\" x2=\"16\" y1=\"21\" y2=\"21\" /> <line x1=\"12\" x2=\"12\" y1=\"17\" y2=\"21\" /></symbol><symbol id=\"phone\" viewBox=\"0 0 24 24\"><rect width=\"14\" height=\"20\" x=\"5\" y=\"2\" rx=\"2\" ry=\"2\" /> <path d=\"M12 18h.01\" /></symbol><symbol id=\"undo\" viewBox=\"0 0 24 24\"><path d=\"M9 14 4 9l5-5\" /> <path d=\"M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11\" /></symbol><symbol id=\"history\" viewBox=\"0 0 24 24\"><path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\" /> <path d=\"M3 3v5h5\" /> <path d=\"M12 7v5l4 2\" /></symbol><symbol id=\"settings\" viewBox=\"0 0 24 24\"><path d=\"M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915\" /> <circle cx=\"12\" cy=\"12\" r=\"3\" /></symbol><symbol id=\"copy\" viewBox=\"0 0 24 24\"><rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\" /> <path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\" /></symbol><symbol id=\"external\" viewBox=\"0 0 24 24\"><path d=\"M15 3h6v6\" /> <path d=\"M10 14 21 3\" /> <path d=\"M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6\" /></symbol><symbol id=\"play\" viewBox=\"0 0 24 24\"><path d=\"M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z\" /></symbol><symbol id=\"x\" viewBox=\"0 0 24 24\"><path d=\"M18 6 6 18\" /> <path d=\"m6 6 12 12\" /></symbol><symbol id=\"plus\" viewBox=\"0 0 24 24\"><path d=\"M5 12h14\" /> <path d=\"M12 5v14\" /></symbol><symbol id=\"terminal\" viewBox=\"0 0 24 24\"><path d=\"M12 19h8\" /> <path d=\"m4 17 6-6-6-6\" /></symbol><symbol id=\"file\" viewBox=\"0 0 24 24\"><path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\" /> <path d=\"M14 2v5a1 1 0 0 0 1 1h5\" /></symbol><symbol id=\"globe\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"10\" /> <path d=\"M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20\" /> <path d=\"M2 12h20\" /></symbol><symbol id=\"mail\" viewBox=\"0 0 24 24\"><path d=\"m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7\" /> <rect x=\"2\" y=\"4\" width=\"20\" height=\"16\" rx=\"2\" /></symbol><symbol id=\"image\" viewBox=\"0 0 24 24\"><rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" ry=\"2\" /> <circle cx=\"9\" cy=\"9\" r=\"2\" /> <path d=\"m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21\" /></symbol><symbol id=\"lock\" viewBox=\"0 0 24 24\"><rect width=\"18\" height=\"11\" x=\"3\" y=\"11\" rx=\"2\" ry=\"2\" /> <path d=\"M7 11V7a5 5 0 0 1 10 0v4\" /></symbol>", "phosphor": "<symbol id=\"chev-l\" viewBox=\"0 0 256 256\"><path d=\"M164.24,203.76a6,6,0,1,1-8.48,8.48l-80-80a6,6,0,0,1,0-8.48l80-80a6,6,0,0,1,8.48,8.48L88.49,128Z\"/></symbol><symbol id=\"chev-d\" viewBox=\"0 0 256 256\"><path d=\"M212.24,100.24l-80,80a6,6,0,0,1-8.48,0l-80-80a6,6,0,0,1,8.48-8.48L128,167.51l75.76-75.75a6,6,0,0,1,8.48,8.48Z\"/></symbol><symbol id=\"check\" viewBox=\"0 0 256 256\"><path d=\"M228.24,76.24l-128,128a6,6,0,0,1-8.48,0l-56-56a6,6,0,0,1,8.48-8.48L96,191.51,219.76,67.76a6,6,0,0,1,8.48,8.48Z\"/></symbol><symbol id=\"arrow-up\" viewBox=\"0 0 256 256\"><path d=\"M204.24,116.24a6,6,0,0,1-8.48,0L134,54.49V216a6,6,0,0,1-12,0V54.49L60.24,116.24a6,6,0,0,1-8.48-8.48l72-72a6,6,0,0,1,8.48,0l72,72A6,6,0,0,1,204.24,116.24Z\"/></symbol><symbol id=\"arrow-r\" viewBox=\"0 0 256 256\"><path d=\"M220.24,132.24l-72,72a6,6,0,0,1-8.48-8.48L201.51,134H40a6,6,0,0,1,0-12H201.51L139.76,60.24a6,6,0,0,1,8.48-8.48l72,72A6,6,0,0,1,220.24,132.24Z\"/></symbol><symbol id=\"mic\" viewBox=\"0 0 256 256\"><path d=\"M128,174a46.06,46.06,0,0,0,46-46V64a46,46,0,0,0-92,0v64A46.06,46.06,0,0,0,128,174ZM94,64a34,34,0,0,1,68,0v64a34,34,0,0,1-68,0Zm40,141.75V240a6,6,0,0,1-12,0V205.75A78.09,78.09,0,0,1,50,128a6,6,0,0,1,12,0,66,66,0,0,0,132,0,6,6,0,0,1,12,0A78.09,78.09,0,0,1,134,205.75Z\"/></symbol><symbol id=\"search\" viewBox=\"0 0 256 256\"><path d=\"M228.24,219.76l-51.38-51.38a86.15,86.15,0,1,0-8.48,8.48l51.38,51.38a6,6,0,0,0,8.48-8.48ZM38,112a74,74,0,1,1,74,74A74.09,74.09,0,0,1,38,112Z\"/></symbol><symbol id=\"swap\" viewBox=\"0 0 256 256\"><path d=\"M212.24,171.76a6,6,0,0,1,0,8.48l-32,32a6,6,0,0,1-8.48-8.48L193.51,182H48a6,6,0,0,1,0-12H193.51l-21.75-21.76a6,6,0,0,1,8.48-8.48ZM75.76,116.24a6,6,0,0,0,8.48-8.48L62.49,86H208a6,6,0,0,0,0-12H62.49L84.24,52.24a6,6,0,0,0-8.48-8.48l-32,32a6,6,0,0,0,0,8.48Z\"/></symbol><symbol id=\"users\" viewBox=\"0 0 256 256\"><path d=\"M112.6,158.43a58,58,0,1,0-57.2,0A93.83,93.83,0,0,0,5.21,196.72a6,6,0,0,0,10.05,6.56,82,82,0,0,1,137.48,0,6,6,0,0,0,10-6.56A93.83,93.83,0,0,0,112.6,158.43ZM38,108a46,46,0,1,1,46,46A46.06,46.06,0,0,1,38,108Zm211,97a6,6,0,0,1-8.3-1.74A81.8,81.8,0,0,0,172,166a6,6,0,0,1,0-12,46,46,0,1,0-17.08-88.73,6,6,0,1,1-4.46-11.14,58,58,0,0,1,50.14,104.3,93.83,93.83,0,0,1,50.19,38.29A6,6,0,0,1,249,205Z\"/></symbol><symbol id=\"keeps\" viewBox=\"0 0 256 256\"><path d=\"M224,50H32A14,14,0,0,0,18,64V88a14,14,0,0,0,14,14h2v90a14,14,0,0,0,14,14H208a14,14,0,0,0,14-14V102h2a14,14,0,0,0,14-14V64A14,14,0,0,0,224,50ZM210,192a2,2,0,0,1-2,2H48a2,2,0,0,1-2-2V102H210ZM226,88a2,2,0,0,1-2,2H32a2,2,0,0,1-2-2V64a2,2,0,0,1,2-2H224a2,2,0,0,1,2,2ZM98,136a6,6,0,0,1,6-6h48a6,6,0,0,1,0,12H104A6,6,0,0,1,98,136Z\"/></symbol><symbol id=\"move\" viewBox=\"0 0 256 256\"><path d=\"M200,170a30.05,30.05,0,0,0-29.4,24H72a34,34,0,0,1,0-68h96a38,38,0,0,0,0-76H72a6,6,0,0,0,0,12h96a26,26,0,0,1,0,52H72a46,46,0,0,0,0,92h98.6A30,30,0,1,0,200,170Zm0,48a18,18,0,1,1,18-18A18,18,0,0,1,200,218Z\"/></symbol><symbol id=\"rules\" viewBox=\"0 0 256 256\"><path d=\"M237.57,133.77l-32-80h0a6,6,0,0,0-6.86-3.63L134,64.52V40a6,6,0,0,0-12,0V67.19l-67.3,15a6,6,0,0,0-4.27,3.63h0v0l-32,80A6.1,6.1,0,0,0,18,168c0,21.86,23.31,30,38,30s38-8.14,38-30a6.1,6.1,0,0,0-.43-2.23L64.19,92.33,122,79.48V210H104a6,6,0,0,0,0,12h48a6,6,0,0,0,0-12H134V76.81l56.21-12.49-27.78,69.45A6.1,6.1,0,0,0,162,136c0,21.86,23.31,30,38,30s38-8.14,38-30A6.1,6.1,0,0,0,237.57,133.77ZM56,186a36.89,36.89,0,0,1-17.48-4.56c-5.37-3.13-8.15-7.18-8.49-12.37l26-64.91,26,64.91C81.06,182.85,62.58,186,56,186Zm144-32a36.89,36.89,0,0,1-17.48-4.56c-5.37-3.13-8.15-7.18-8.49-12.37l26-64.91,26,64.91C225.06,150.85,206.58,154,200,154Z\"/></symbol><symbol id=\"screens\" viewBox=\"0 0 256 256\"><path d=\"M216,42H40A14,14,0,0,0,26,56V200a14,14,0,0,0,14,14H216a14,14,0,0,0,14-14V56A14,14,0,0,0,216,42Zm2,158a2,2,0,0,1-2,2H40a2,2,0,0,1-2-2V56a2,2,0,0,1,2-2H216a2,2,0,0,1,2,2ZM78,84A10,10,0,1,1,68,74,10,10,0,0,1,78,84Zm40,0a10,10,0,1,1-10-10A10,10,0,0,1,118,84Z\"/></symbol><symbol id=\"palette\" viewBox=\"0 0 256 256\"><path d=\"M199.37,55.31A101.32,101.32,0,0,0,128,26h-1A102,102,0,0,0,26,128c0,42.09,26.07,77.44,68,92.26A30.21,30.21,0,0,0,104.11,222,30.06,30.06,0,0,0,134,192a18,18,0,0,1,18-18h46.21a29.82,29.82,0,0,0,29.25-23.31A102.71,102.71,0,0,0,230,127.11,101.25,101.25,0,0,0,199.37,55.31ZM215.76,148a17.89,17.89,0,0,1-17.55,14H152a30,30,0,0,0-30,30,18,18,0,0,1-24,17C61,195.86,38,164.85,38,128a90,90,0,0,1,89.07-90H128a90.34,90.34,0,0,1,90,89.22A90.46,90.46,0,0,1,215.76,148ZM138,76a10,10,0,1,1-10-10A10,10,0,0,1,138,76ZM94,100A10,10,0,1,1,84,90,10,10,0,0,1,94,100Zm0,56a10,10,0,1,1-10-10A10,10,0,0,1,94,156Zm88-56a10,10,0,1,1-10-10A10,10,0,0,1,182,100Z\"/></symbol><symbol id=\"alert\" viewBox=\"0 0 256 256\"><path d=\"M235.07,189.09,147.61,37.22h0a22.75,22.75,0,0,0-39.22,0L20.93,189.09a21.53,21.53,0,0,0,0,21.72A22.35,22.35,0,0,0,40.55,222h174.9a22.35,22.35,0,0,0,19.6-11.19A21.53,21.53,0,0,0,235.07,189.09ZM224.66,204.8a10.46,10.46,0,0,1-9.21,5.2H40.55a10.46,10.46,0,0,1-9.21-5.2,9.51,9.51,0,0,1,0-9.72L118.79,43.21a10.75,10.75,0,0,1,18.42,0l87.46,151.87A9.51,9.51,0,0,1,224.66,204.8ZM122,144V104a6,6,0,0,1,12,0v40a6,6,0,0,1-12,0Zm16,36a10,10,0,1,1-10-10A10,10,0,0,1,138,180Z\"/></symbol><symbol id=\"database\" viewBox=\"0 0 256 256\"><path d=\"M128,26C75.29,26,34,49.72,34,80v96c0,30.28,41.29,54,94,54s94-23.72,94-54V80C222,49.72,180.71,26,128,26Zm0,12c44.45,0,82,19.23,82,42s-37.55,42-82,42S46,102.77,46,80,83.55,38,128,38Zm82,138c0,22.77-37.55,42-82,42s-82-19.23-82-42V154.79C62,171.16,92.37,182,128,182s66-10.84,82-27.21Zm0-48c0,22.77-37.55,42-82,42s-82-19.23-82-42V106.79C62,123.16,92.37,134,128,134s66-10.84,82-27.21Z\"/></symbol><symbol id=\"monitor\" viewBox=\"0 0 256 256\"><path d=\"M208,42H48A22,22,0,0,0,26,64V176a22,22,0,0,0,22,22H208a22,22,0,0,0,22-22V64A22,22,0,0,0,208,42Zm10,134a10,10,0,0,1-10,10H48a10,10,0,0,1-10-10V64A10,10,0,0,1,48,54H208a10,10,0,0,1,10,10Zm-52,48a6,6,0,0,1-6,6H96a6,6,0,0,1,0-12h64A6,6,0,0,1,166,224Z\"/></symbol><symbol id=\"phone\" viewBox=\"0 0 256 256\"><path d=\"M176,18H80A22,22,0,0,0,58,40V216a22,22,0,0,0,22,22h96a22,22,0,0,0,22-22V40A22,22,0,0,0,176,18ZM70,62H186V194H70ZM80,30h96a10,10,0,0,1,10,10V50H70V40A10,10,0,0,1,80,30Zm96,196H80a10,10,0,0,1-10-10V206H186v10A10,10,0,0,1,176,226Z\"/></symbol><symbol id=\"undo\" viewBox=\"0 0 256 256\"><path d=\"M230,144a62.07,62.07,0,0,1-62,62H80a6,6,0,0,1,0-12h88a50,50,0,0,0,0-100H46.49l37.75,37.76a6,6,0,1,1-8.48,8.48l-48-48a6,6,0,0,1,0-8.48l48-48a6,6,0,0,1,8.48,8.48L46.49,82H168A62.07,62.07,0,0,1,230,144Z\"/></symbol><symbol id=\"history\" viewBox=\"0 0 256 256\"><path d=\"M134,80v44.6l37.09,22.25a6,6,0,0,1-6.18,10.3l-40-24A6,6,0,0,1,122,128V80a6,6,0,0,1,12,0Zm-6-46A93.4,93.4,0,0,0,61.51,61.56c-8.58,8.68-16,17-23.51,25.8V64a6,6,0,0,0-12,0v40a6,6,0,0,0,6,6H72a6,6,0,0,0,0-12H44.73C52.86,88.29,60.79,79.35,70,70a82,82,0,1,1,1.7,117.62,6,6,0,1,0-8.24,8.72A94,94,0,1,0,128,34Z\"/></symbol><symbol id=\"settings\" viewBox=\"0 0 256 256\"><path d=\"M128,82a46,46,0,1,0,46,46A46.06,46.06,0,0,0,128,82Zm0,80a34,34,0,1,1,34-34A34,34,0,0,1,128,162Zm108-54.4a6,6,0,0,0-2.92-4L202.64,86.22l-.42-.71L202.1,51.2A6,6,0,0,0,200,46.64a110.12,110.12,0,0,0-36.07-20.31,6,6,0,0,0-4.84.45L128.46,43.86h-1L96.91,26.76a6,6,0,0,0-4.86-.44A109.92,109.92,0,0,0,56,46.68a6,6,0,0,0-2.12,4.55l-.16,34.34c-.14.23-.28.47-.41.71L22.91,103.57A6,6,0,0,0,20,107.62a104.81,104.81,0,0,0,0,40.78,6,6,0,0,0,2.92,4l30.42,17.33.42.71.12,34.31A6,6,0,0,0,56,209.36a110.12,110.12,0,0,0,36.07,20.31,6,6,0,0,0,4.84-.45l30.61-17.08h1l30.56,17.1A6.09,6.09,0,0,0,162,230a5.83,5.83,0,0,0,1.93-.32,109.92,109.92,0,0,0,36-20.36,6,6,0,0,0,2.12-4.55l.16-34.34c.14-.23.28-.47.41-.71l30.42-17.29a6,6,0,0,0,2.92-4.05A104.81,104.81,0,0,0,236,107.6Zm-11.25,35.79L195.32,160.1a6.07,6.07,0,0,0-2.28,2.3c-.59,1-1.21,2.11-1.86,3.14a6,6,0,0,0-.91,3.16l-.16,33.21a98.15,98.15,0,0,1-27.52,15.53L133,200.88a6,6,0,0,0-2.93-.77h-.14c-1.24,0-2.5,0-3.74,0a6,6,0,0,0-3.07.76L93.45,217.43a98,98,0,0,1-27.56-15.49l-.12-33.17a6,6,0,0,0-.91-3.16c-.64-1-1.27-2.08-1.86-3.14a6,6,0,0,0-2.27-2.3L31.3,143.4a93,93,0,0,1,0-30.79L60.68,95.9A6.07,6.07,0,0,0,63,93.6c.59-1,1.21-2.11,1.86-3.14a6,6,0,0,0,.91-3.16l.16-33.21A98.15,98.15,0,0,1,93.41,38.56L123,55.12a5.81,5.81,0,0,0,3.07.76c1.24,0,2.5,0,3.74,0a6,6,0,0,0,3.07-.76l29.65-16.56a98,98,0,0,1,27.56,15.49l.12,33.17a6,6,0,0,0,.91,3.16c.64,1,1.27,2.08,1.86,3.14a6,6,0,0,0,2.27,2.3L224.7,112.6A93,93,0,0,1,224.73,143.39Z\"/></symbol><symbol id=\"copy\" viewBox=\"0 0 256 256\"><path d=\"M216,34H88a6,6,0,0,0-6,6V82H40a6,6,0,0,0-6,6V216a6,6,0,0,0,6,6H168a6,6,0,0,0,6-6V174h42a6,6,0,0,0,6-6V40A6,6,0,0,0,216,34ZM162,210H46V94H162Zm48-48H174V88a6,6,0,0,0-6-6H94V46H210Z\"/></symbol><symbol id=\"external\" viewBox=\"0 0 256 256\"><path d=\"M222,104a6,6,0,0,1-12,0V54.49l-69.75,69.75a6,6,0,0,1-8.48-8.48L201.51,46H152a6,6,0,0,1,0-12h64a6,6,0,0,1,6,6Zm-38,26a6,6,0,0,0-6,6v72a2,2,0,0,1-2,2H48a2,2,0,0,1-2-2V80a2,2,0,0,1,2-2h72a6,6,0,0,0,0-12H48A14,14,0,0,0,34,80V208a14,14,0,0,0,14,14H176a14,14,0,0,0,14-14V136A6,6,0,0,0,184,130Z\"/></symbol><symbol id=\"play\" viewBox=\"0 0 256 256\"><path d=\"M231.36,116.19,87.28,28.06a14,14,0,0,0-14.18-.27A13.69,13.69,0,0,0,66,39.87V216.13a13.69,13.69,0,0,0,7.1,12.08,14,14,0,0,0,14.18-.27l144.08-88.13a13.82,13.82,0,0,0,0-23.62Zm-6.26,13.38L81,217.7a2,2,0,0,1-2.06,0,1.78,1.78,0,0,1-1-1.61V39.87a1.78,1.78,0,0,1,1-1.61A2.06,2.06,0,0,1,80,38a2,2,0,0,1,1,.31L225.1,126.43a1.82,1.82,0,0,1,0,3.14Z\"/></symbol><symbol id=\"x\" viewBox=\"0 0 256 256\"><path d=\"M204.24,195.76a6,6,0,1,1-8.48,8.48L128,136.49,60.24,204.24a6,6,0,0,1-8.48-8.48L119.51,128,51.76,60.24a6,6,0,0,1,8.48-8.48L128,119.51l67.76-67.75a6,6,0,0,1,8.48,8.48L136.49,128Z\"/></symbol><symbol id=\"plus\" viewBox=\"0 0 256 256\"><path d=\"M222,128a6,6,0,0,1-6,6H134v82a6,6,0,0,1-12,0V134H40a6,6,0,0,1,0-12h82V40a6,6,0,0,1,12,0v82h82A6,6,0,0,1,222,128Z\"/></symbol><symbol id=\"terminal\" viewBox=\"0 0 256 256\"><path d=\"M126,128a6,6,0,0,1-2.25,4.69l-40,32a6,6,0,0,1-7.5-9.38L110.4,128,76.25,100.69a6,6,0,1,1,7.5-9.38l40,32A6,6,0,0,1,126,128Zm50,26H136a6,6,0,0,0,0,12h40a6,6,0,0,0,0-12Zm54-98V200a14,14,0,0,1-14,14H40a14,14,0,0,1-14-14V56A14,14,0,0,1,40,42H216A14,14,0,0,1,230,56Zm-12,0a2,2,0,0,0-2-2H40a2,2,0,0,0-2,2V200a2,2,0,0,0,2,2H216a2,2,0,0,0,2-2Z\"/></symbol><symbol id=\"file\" viewBox=\"0 0 256 256\"><path d=\"M212.24,83.76l-56-56A6,6,0,0,0,152,26H56A14,14,0,0,0,42,40V216a14,14,0,0,0,14,14H200a14,14,0,0,0,14-14V88A6,6,0,0,0,212.24,83.76ZM158,46.48,193.52,82H158ZM200,218H56a2,2,0,0,1-2-2V40a2,2,0,0,1,2-2h90V88a6,6,0,0,0,6,6h50V216A2,2,0,0,1,200,218Z\"/></symbol><symbol id=\"globe\" viewBox=\"0 0 256 256\"><path d=\"M128,26A102,102,0,1,0,230,128,102.12,102.12,0,0,0,128,26Zm81.57,64H169.19a132.58,132.58,0,0,0-25.73-50.67A90.29,90.29,0,0,1,209.57,90ZM218,128a89.7,89.7,0,0,1-3.83,26H171.81a155.43,155.43,0,0,0,0-52h42.36A89.7,89.7,0,0,1,218,128Zm-90,87.83a110,110,0,0,1-15.19-19.45A124.24,124.24,0,0,1,99.35,166h57.3a124.24,124.24,0,0,1-13.46,30.38A110,110,0,0,1,128,215.83ZM96.45,154a139.18,139.18,0,0,1,0-52h63.1a139.18,139.18,0,0,1,0,52ZM38,128a89.7,89.7,0,0,1,3.83-26H84.19a155.43,155.43,0,0,0,0,52H41.83A89.7,89.7,0,0,1,38,128Zm90-87.83a110,110,0,0,1,15.19,19.45A124.24,124.24,0,0,1,156.65,90H99.35a124.24,124.24,0,0,1,13.46-30.38A110,110,0,0,1,128,40.17Zm-15.46-.84A132.58,132.58,0,0,0,86.81,90H46.43A90.29,90.29,0,0,1,112.54,39.33ZM46.43,166H86.81a132.58,132.58,0,0,0,25.73,50.67A90.29,90.29,0,0,1,46.43,166Zm97,50.67A132.58,132.58,0,0,0,169.19,166h40.38A90.29,90.29,0,0,1,143.46,216.67Z\"/></symbol><symbol id=\"mail\" viewBox=\"0 0 256 256\"><path d=\"M224,50H32a6,6,0,0,0-6,6V192a14,14,0,0,0,14,14H216a14,14,0,0,0,14-14V56A6,6,0,0,0,224,50ZM208.58,62,128,135.86,47.42,62ZM216,194H40a2,2,0,0,1-2-2V69.64l86,78.78a6,6,0,0,0,8.1,0L218,69.64V192A2,2,0,0,1,216,194Z\"/></symbol><symbol id=\"image\" viewBox=\"0 0 256 256\"><path d=\"M216,42H40A14,14,0,0,0,26,56V200a14,14,0,0,0,14,14H216a14,14,0,0,0,14-14V56A14,14,0,0,0,216,42ZM40,54H216a2,2,0,0,1,2,2V163.57L188.53,134.1a14,14,0,0,0-19.8,0l-21.42,21.42L101.9,110.1a14,14,0,0,0-19.8,0L38,154.2V56A2,2,0,0,1,40,54ZM38,200V171.17l52.58-52.58a2,2,0,0,1,2.84,0L176.83,202H40A2,2,0,0,1,38,200Zm178,2H193.8l-38-38,21.41-21.42a2,2,0,0,1,2.83,0l38,38V200A2,2,0,0,1,216,202ZM146,100a10,10,0,1,1,10,10A10,10,0,0,1,146,100Z\"/></symbol><symbol id=\"lock\" viewBox=\"0 0 256 256\"><path d=\"M208,82H174V56a46,46,0,0,0-92,0V82H48A14,14,0,0,0,34,96V208a14,14,0,0,0,14,14H208a14,14,0,0,0,14-14V96A14,14,0,0,0,208,82ZM94,56a34,34,0,0,1,68,0V82H94ZM210,208a2,2,0,0,1-2,2H48a2,2,0,0,1-2-2V96a2,2,0,0,1,2-2H208a2,2,0,0,1,2,2Z\"/></symbol>", "tabler": "<symbol id=\"chev-l\" viewBox=\"0 0 24 24\"><path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /> <path d=\"M15 6l-6 6l6 6\" /></symbol><symbol id=\"chev-d\" viewBox=\"0 0 24 24\"><path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /> <path d=\"M6 9l6 6l6 -6\" /></symbol><symbol id=\"check\" viewBox=\"0 0 24 24\"><path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /> <path d=\"M5 12l5 5l10 -10\" /></symbol><symbol id=\"arrow-up\" viewBox=\"0 0 24 24\"><path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /> <path d=\"M12 5l0 14\" /> <path d=\"M18 11l-6 -6\" /> <path d=\"M6 11l6 -6\" /></symbol><symbol id=\"arrow-r\" viewBox=\"0 0 24 24\"><path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /> <path d=\"M5 12l14 0\" /> <path d=\"M13 18l6 -6\" /> <path d=\"M13 6l6 6\" /></symbol><symbol id=\"mic\" viewBox=\"0 0 24 24\"><path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /> <path d=\"M9 5a3 3 0 0 1 3 -3a3 3 0 0 1 3 3v5a3 3 0 0 1 -3 3a3 3 0 0 1 -3 -3l0 -5\" /> <path d=\"M5 10a7 7 0 0 0 14 0\" /> <path d=\"M8 21l8 0\" /> <path d=\"M12 17l0 4\" /></symbol><symbol id=\"search\" viewBox=\"0 0 24 24\"><path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /> <path d=\"M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0\" /> <path d=\"M21 21l-6 -6\" /></symbol><symbol id=\"swap\" viewBox=\"0 0 24 24\"><path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /> <path d=\"M21 17l-18 0\" /> <path d=\"M6 10l-3 -3l3 -3\" /> <path d=\"M3 7l18 0\" /> <path d=\"M18 20l3 -3l-3 -3\" /></symbol><symbol id=\"users\" viewBox=\"0 0 24 24\"><path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /> <path d=\"M5 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0\" /> <path d=\"M3 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2\" /> <path d=\"M16 3.13a4 4 0 0 1 0 7.75\" /> <path d=\"M21 21v-2a4 4 0 0 0 -3 -3.85\" /></symbol><symbol id=\"keeps\" viewBox=\"0 0 24 24\"><path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /> <path d=\"M3 6a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2\" /> <path d=\"M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-10\" /> <path d=\"M10 12l4 0\" /></symbol><symbol id=\"move\" viewBox=\"0 0 24 24\"><path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /> <path d=\"M3 19a2 2 0 1 0 4 0a2 2 0 0 0 -4 0\" /> <path d=\"M19 7a2 2 0 1 0 0 -4a2 2 0 0 0 0 4\" /> <path d=\"M11 19h5.5a3.5 3.5 0 0 0 0 -7h-8a3.5 3.5 0 0 1 0 -7h4.5\" /></symbol><symbol id=\"rules\" viewBox=\"0 0 24 24\"><path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /> <path d=\"M7 20l10 0\" /> <path d=\"M6 6l6 -1l6 1\" /> <path d=\"M12 3l0 17\" /> <path d=\"M9 12l-3 -6l-3 6a3 3 0 0 0 6 0\" /> <path d=\"M21 12l-3 -6l-3 6a3 3 0 0 0 6 0\" /></symbol><symbol id=\"screens\" viewBox=\"0 0 24 24\"><path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /> <path d=\"M3 7a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-10\" /> <path d=\"M6 8h.01\" /> <path d=\"M9 8h.01\" /></symbol><symbol id=\"palette\" viewBox=\"0 0 24 24\"><path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /> <path d=\"M12 21a9 9 0 0 1 0 -18c4.97 0 9 3.582 9 8c0 1.06 -.474 2.078 -1.318 2.828c-.844 .75 -1.989 1.172 -3.182 1.172h-2.5a2 2 0 0 0 -1 3.75a1.3 1.3 0 0 1 -1 2.25\" /> <path d=\"M7.5 10.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0\" /> <path d=\"M11.5 7.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0\" /> <path d=\"M15.5 10.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0\" /></symbol><symbol id=\"alert\" viewBox=\"0 0 24 24\"><path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /> <path d=\"M12 9v4\" /> <path d=\"M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0\" /> <path d=\"M12 16h.01\" /></symbol><symbol id=\"database\" viewBox=\"0 0 24 24\"><path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /> <path d=\"M4 6a8 3 0 1 0 16 0a8 3 0 1 0 -16 0\" /> <path d=\"M4 6v6a8 3 0 0 0 16 0v-6\" /> <path d=\"M4 12v6a8 3 0 0 0 16 0v-6\" /></symbol><symbol id=\"monitor\" viewBox=\"0 0 24 24\"><path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /> <path d=\"M3 5a1 1 0 0 1 1 -1h16a1 1 0 0 1 1 1v10a1 1 0 0 1 -1 1h-16a1 1 0 0 1 -1 -1v-10\" /> <path d=\"M7 20h10\" /> <path d=\"M9 16v4\" /> <path d=\"M15 16v4\" /></symbol><symbol id=\"phone\" viewBox=\"0 0 24 24\"><path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /> <path d=\"M6 5a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2v-14\" /> <path d=\"M11 4h2\" /> <path d=\"M12 17v.01\" /></symbol><symbol id=\"undo\" viewBox=\"0 0 24 24\"><path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /> <path d=\"M9 14l-4 -4l4 -4\" /> <path d=\"M5 10h11a4 4 0 1 1 0 8h-1\" /></symbol><symbol id=\"history\" viewBox=\"0 0 24 24\"><path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /> <path d=\"M12 8l0 4l2 2\" /> <path d=\"M3.05 11a9 9 0 1 1 .5 4m-.5 5v-5h5\" /></symbol><symbol id=\"settings\" viewBox=\"0 0 24 24\"><path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /> <path d=\"M10.325 4.317c.426 -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31 .826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724 1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 2.37a1.724 1.724 0 0 0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.573 -1.066c-1.543 .94 -3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756 -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1 .608 2.296 .07 2.572 -1.065\" /> <path d=\"M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0\" /></symbol><symbol id=\"copy\" viewBox=\"0 0 24 24\"><path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /> <path d=\"M7 9.667a2.667 2.667 0 0 1 2.667 -2.667h8.666a2.667 2.667 0 0 1 2.667 2.667v8.666a2.667 2.667 0 0 1 -2.667 2.667h-8.666a2.667 2.667 0 0 1 -2.667 -2.667l0 -8.666\" /> <path d=\"M4.012 16.737a2.005 2.005 0 0 1 -1.012 -1.737v-10c0 -1.1 .9 -2 2 -2h10c.75 0 1.158 .385 1.5 1\" /></symbol><symbol id=\"external\" viewBox=\"0 0 24 24\"><path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /> <path d=\"M12 6h-6a2 2 0 0 0 -2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-6\" /> <path d=\"M11 13l9 -9\" /> <path d=\"M15 4h5v5\" /></symbol><symbol id=\"play\" viewBox=\"0 0 24 24\"><path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /> <path d=\"M7 4v16l13 -8l-13 -8\" /></symbol><symbol id=\"x\" viewBox=\"0 0 24 24\"><path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /> <path d=\"M18 6l-12 12\" /> <path d=\"M6 6l12 12\" /></symbol><symbol id=\"plus\" viewBox=\"0 0 24 24\"><path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /> <path d=\"M12 5l0 14\" /> <path d=\"M5 12l14 0\" /></symbol><symbol id=\"terminal\" viewBox=\"0 0 24 24\"><path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /> <path d=\"M5 7l5 5l-5 5\" /> <path d=\"M12 19l7 0\" /></symbol><symbol id=\"file\" viewBox=\"0 0 24 24\"><path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /> <path d=\"M14 3v4a1 1 0 0 0 1 1h4\" /> <path d=\"M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2\" /></symbol><symbol id=\"globe\" viewBox=\"0 0 24 24\"><path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /> <path d=\"M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0\" /> <path d=\"M3.6 9h16.8\" /> <path d=\"M3.6 15h16.8\" /> <path d=\"M11.5 3a17 17 0 0 0 0 18\" /> <path d=\"M12.5 3a17 17 0 0 1 0 18\" /></symbol><symbol id=\"mail\" viewBox=\"0 0 24 24\"><path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /> <path d=\"M3 7a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-10\" /> <path d=\"M3 7l9 6l9 -6\" /></symbol><symbol id=\"image\" viewBox=\"0 0 24 24\"><path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /> <path d=\"M15 8h.01\" /> <path d=\"M3 6a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v12a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3v-12\" /> <path d=\"M3 16l5 -5c.928 -.893 2.072 -.893 3 0l5 5\" /> <path d=\"M14 14l1 -1c.928 -.893 2.072 -.893 3 0l3 3\" /></symbol><symbol id=\"lock\" viewBox=\"0 0 24 24\"><path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /> <path d=\"M5 13a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6\" /> <path d=\"M11 16a1 1 0 1 0 2 0a1 1 0 0 0 -2 0\" /> <path d=\"M8 11v-4a4 4 0 1 1 8 0v4\" /></symbol>", "iconoir": "<symbol id=\"chev-l\" viewBox=\"0 0 24 24\"><path d=\"M15 6L9 12L15 18\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></symbol><symbol id=\"chev-d\" viewBox=\"0 0 24 24\"><path d=\"M6 9L12 15L18 9\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></symbol><symbol id=\"check\" viewBox=\"0 0 24 24\"><path d=\"M5 13L9 17L19 7\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></symbol><symbol id=\"arrow-up\" viewBox=\"0 0 24 24\"><path d=\"M12 21L12 3M12 3L20.5 11.5M12 3L3.5 11.5\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></symbol><symbol id=\"arrow-r\" viewBox=\"0 0 24 24\"><path d=\"M3 12L21 12M21 12L12.5 3.5M21 12L12.5 20.5\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></symbol><symbol id=\"mic\" viewBox=\"0 0 24 24\"><rect x=\"9\" y=\"2\" width=\"6\" height=\"12\" rx=\"3\" stroke=\"currentColor\"/> <path d=\"M5 10V11C5 14.866 8.13401 18 12 18V18V18C15.866 18 19 14.866 19 11V10\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/> <path d=\"M12 18V22M12 22H9M12 22H15\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></symbol><symbol id=\"search\" viewBox=\"0 0 24 24\"><path d=\"M17 17L21 21\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/> <path d=\"M3 11C3 15.4183 6.58172 19 11 19C13.213 19 15.2161 18.1015 16.6644 16.6493C18.1077 15.2022 19 13.2053 19 11C19 6.58172 15.4183 3 11 3C6.58172 3 3 6.58172 3 11Z\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></symbol><symbol id=\"swap\" viewBox=\"0 0 24 24\"><path d=\"M8 7L3 12L8 17\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/> <path d=\"M16 7L21 12L16 17\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></symbol><symbol id=\"users\" viewBox=\"0 0 24 24\"><path d=\"M1 20V19C1 15.134 4.13401 12 8 12V12C11.866 12 15 15.134 15 19V20\" stroke=\"currentColor\" stroke-linecap=\"round\"/> <path d=\"M13 14V14C13 11.2386 15.2386 9 18 9V9C20.7614 9 23 11.2386 23 14V14.5\" stroke=\"currentColor\" stroke-linecap=\"round\"/> <path d=\"M8 12C10.2091 12 12 10.2091 12 8C12 5.79086 10.2091 4 8 4C5.79086 4 4 5.79086 4 8C4 10.2091 5.79086 12 8 12Z\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/> <path d=\"M18 9C19.6569 9 21 7.65685 21 6C21 4.34315 19.6569 3 18 3C16.3431 3 15 4.34315 15 6C15 7.65685 16.3431 9 18 9Z\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></symbol><symbol id=\"keeps\" viewBox=\"0 0 24 24\"><path d=\"M7 6L17 6\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/> <path d=\"M7 9L17 9\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/> <path d=\"M9 17H15\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/> <path d=\"M3 12H2.6C2.26863 12 2 12.2686 2 12.6V21.4C2 21.7314 2.26863 22 2.6 22H21.4C21.7314 22 22 21.7314 22 21.4V12.6C22 12.2686 21.7314 12 21.4 12H21M3 12V2.6C3 2.26863 3.26863 2 3.6 2H20.4C20.7314 2 21 2.26863 21 2.6V12M3 12H21\" stroke=\"currentColor\"/></symbol><symbol id=\"move\" viewBox=\"0 0 24 24\"><path d=\"M18 16.5V3M18 3L21.5 6.5M18 3L14.5 6.5\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/> <path d=\"M18 16.5C18 18.433 16.433 20 14.5 20C12.567 20 11 18.433 11 16.5V7.5\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/> <path d=\"M11 7.5C11 5.567 9.433 4 7.5 4C5.567 4 4 5.567 4 7.5V19.5\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></symbol><symbol id=\"rules\" viewBox=\"0 0 24 24\"><path d=\"M8.5 4H6C4.89543 4 4 4.89543 4 6V20C4 21.1046 4.89543 22 6 22H12\" stroke=\"currentColor\"  stroke-linecap=\"round\"/> <path d=\"M15.5 4H18C19.1046 4 20 4.89543 20 6V15\" stroke=\"currentColor\"  stroke-linecap=\"round\"/> <path d=\"M8 6.4V4.5C8 4.22386 8.22386 4 8.5 4C8.77614 4 9.00422 3.77604 9.05152 3.50398C9.19968 2.65171 9.77399 1 12 1C14.226 1 14.8003 2.65171 14.9485 3.50398C14.9958 3.77604 15.2239 4 15.5 4C15.7761 4 16 4.22386 16 4.5V6.4C16 6.73137 15.7314 7 15.4 7H8.6C8.26863 7 8 6.73137 8 6.4Z\" stroke=\"currentColor\"  stroke-linecap=\"round\"/> <path d=\"M15.5 20.5L17.5 22.5L22.5 17.5\" stroke=\"currentColor\"  stroke-linecap=\"round\" stroke-linejoin=\"round\"/></symbol><symbol id=\"screens\" viewBox=\"0 0 24 24\"><path d=\"M2 19V5C2 3.89543 2.89543 3 4 3H20C21.1046 3 22 3.89543 22 5V19C22 20.1046 21.1046 21 20 21H4C2.89543 21 2 20.1046 2 19Z\" stroke=\"currentColor\"/> <path d=\"M2 7L22 7\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/> <path d=\"M5 5.01L5.01 4.99889\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/> <path d=\"M8 5.01L8.01 4.99889\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/> <path d=\"M11 5.01L11.01 4.99889\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></symbol><symbol id=\"palette\" viewBox=\"0 0 24 24\"><path d=\"M20.5096 9.54C20.4243 9.77932 20.2918 9.99909 20.12 10.1863C19.9483 10.3735 19.7407 10.5244 19.5096 10.63C18.2796 11.1806 17.2346 12.0745 16.5002 13.2045C15.7659 14.3345 15.3733 15.6524 15.3696 17C15.3711 17.4701 15.418 17.9389 15.5096 18.4C15.5707 18.6818 15.5747 18.973 15.5215 19.2564C15.4682 19.5397 15.3588 19.8096 15.1996 20.05C15.0649 20.2604 14.8877 20.4403 14.6793 20.5781C14.4709 20.7158 14.2359 20.8085 13.9896 20.85C13.4554 20.9504 12.9131 21.0006 12.3696 21C11.1638 21.0006 9.97011 20.7588 8.85952 20.2891C7.74893 19.8194 6.74405 19.1314 5.90455 18.2657C5.06506 17.4001 4.40807 16.3747 3.97261 15.2502C3.53714 14.1257 3.33208 12.9252 3.36959 11.72C3.4472 9.47279 4.3586 7.33495 5.92622 5.72296C7.49385 4.11097 9.60542 3.14028 11.8496 3H12.3596C14.0353 3.00042 15.6777 3.46869 17.1017 4.35207C18.5257 5.23544 19.6748 6.49885 20.4196 8C20.6488 8.47498 20.6812 9.02129 20.5096 9.52V9.54Z\" stroke=\"currentColor\"/> <path d=\"M8 16.01L8.01 15.9989\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/> <path d=\"M6 12.01L6.01 11.9989\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/> <path d=\"M8 8.01L8.01 7.99889\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/> <path d=\"M12 6.01L12.01 5.99889\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/> <path d=\"M16 8.01L16.01 7.99889\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></symbol><symbol id=\"alert\" viewBox=\"0 0 24 24\"><path d=\"M20.0429 21H3.95705C2.41902 21 1.45658 19.3364 2.22324 18.0031L10.2662 4.01533C11.0352 2.67792 12.9648 2.67791 13.7338 4.01532L21.7768 18.0031C22.5434 19.3364 21.581 21 20.0429 21Z\" stroke=\"currentColor\" stroke-linecap=\"round\"/> <path d=\"M12 9V13\" stroke=\"currentColor\" stroke-linecap=\"round\"/> <path d=\"M12 17.01L12.01 16.9989\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></symbol><symbol id=\"database\" viewBox=\"0 0 24 24\"><path d=\"M5 12V18C5 18 5 21 12 21C19 21 19 18 19 18V12\" stroke=\"currentColor\"/> <path d=\"M5 6V12C5 12 5 15 12 15C19 15 19 12 19 12V6\" stroke=\"currentColor\"/> <path d=\"M12 3C19 3 19 6 19 6C19 6 19 9 12 9C5 9 5 6 5 6C5 6 5 3 12 3Z\" stroke=\"currentColor\"/></symbol><symbol id=\"monitor\" viewBox=\"0 0 24 24\"><path d=\"M2 21L17 21\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/> <path d=\"M21 21L22 21\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/> <path d=\"M2 16.4V3.6C2 3.26863 2.26863 3 2.6 3H21.4C21.7314 3 22 3.26863 22 3.6V16.4C22 16.7314 21.7314 17 21.4 17H2.6C2.26863 17 2 16.7314 2 16.4Z\" stroke=\"currentColor\"/></symbol><symbol id=\"phone\" viewBox=\"0 0 24 24\"><path d=\"M12 16.01L12.01 15.9989\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/> <path d=\"M7 19.4V4.6C7 4.26863 7.26863 4 7.6 4H16.4C16.7314 4 17 4.26863 17 4.6V19.4C17 19.7314 16.7314 20 16.4 20H7.6C7.26863 20 7 19.7314 7 19.4Z\" stroke=\"currentColor\"/></symbol><symbol id=\"undo\" viewBox=\"0 0 24 24\"><path d=\"M4.5 8C8.5 8 11 8 15 8C15 8 15 8 15 8C15 8 20 8 20 12.7059C20 18 15 18 15 18C11.5714 18 9.71429 18 6.28571 18\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/> <path d=\"M7.5 11.5C6.13317 10.1332 5.36683 9.36683 4 8C5.36683 6.63317 6.13317 5.86683 7.5 4.5\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></symbol><symbol id=\"history\" viewBox=\"0 0 24 24\"><path d=\"M12 6L12 12L18 12\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/> <path d=\"M21.8883 10.5C21.1645 5.68874 17.013 2 12 2C6.47715 2 2 6.47715 2 12C2 17.5228 6.47715 22 12 22C16.1006 22 19.6248 19.5318 21.1679 16\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/> <path d=\"M17 16H21.4C21.7314 16 22 16.2686 22 16.6V21\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></symbol><symbol id=\"settings\" viewBox=\"0 0 24 24\"><path d=\"M12 15C13.6569 15 15 13.6569 15 12C15 10.3431 13.6569 9 12 9C10.3431 9 9 10.3431 9 12C9 13.6569 10.3431 15 12 15Z\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/> <path d=\"M19.6224 10.3954L18.5247 7.7448L20 6L18 4L16.2647 5.48295L13.5578 4.36974L12.9353 2H10.981L10.3491 4.40113L7.70441 5.51596L6 4L4 6L5.45337 7.78885L4.3725 10.4463L2 11V13L4.40111 13.6555L5.51575 16.2997L4 18L6 20L7.79116 18.5403L10.397 19.6123L11 22H13L13.6045 19.6132L16.2551 18.5155C16.6969 18.8313 18 20 18 20L20 18L18.5159 16.2494L19.6139 13.598L21.9999 12.9772L22 11L19.6224 10.3954Z\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></symbol><symbol id=\"copy\" viewBox=\"0 0 24 24\"><path d=\"M19.4 20H9.6C9.26863 20 9 19.7314 9 19.4V9.6C9 9.26863 9.26863 9 9.6 9H19.4C19.7314 9 20 9.26863 20 9.6V19.4C20 19.7314 19.7314 20 19.4 20Z\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/> <path d=\"M15 9V4.6C15 4.26863 14.7314 4 14.4 4H4.6C4.26863 4 4 4.26863 4 4.6V14.4C4 14.7314 4.26863 15 4.6 15H9\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></symbol><symbol id=\"external\" viewBox=\"0 0 24 24\"><path d=\"M21 3L15 3M21 3L12 12M21 3V9\" stroke=\"currentColor\"  stroke-linecap=\"round\" stroke-linejoin=\"round\"/> <path d=\"M21 13V19C21 20.1046 20.1046 21 19 21H5C3.89543 21 3 20.1046 3 19V5C3 3.89543 3.89543 3 5 3H11\" stroke=\"currentColor\"  stroke-linecap=\"round\"/></symbol><symbol id=\"play\" viewBox=\"0 0 24 24\"><path d=\"M6.90588 4.53682C6.50592 4.2998 6 4.58808 6 5.05299V18.947C6 19.4119 6.50592 19.7002 6.90588 19.4632L18.629 12.5162C19.0211 12.2838 19.0211 11.7162 18.629 11.4838L6.90588 4.53682Z\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></symbol><symbol id=\"x\" viewBox=\"0 0 24 24\"><path d=\"M6.75827 17.2426L12.0009 12M17.2435 6.75736L12.0009 12M12.0009 12L6.75827 6.75736M12.0009 12L17.2435 17.2426\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></symbol><symbol id=\"plus\" viewBox=\"0 0 24 24\"><path d=\"M6 12H12M18 12H12M12 12V6M12 12V18\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></symbol><symbol id=\"terminal\" viewBox=\"0 0 24 24\"><path d=\"M13 17H20\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/> <path d=\"M5 7L10 12L5 17\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></symbol><symbol id=\"file\" viewBox=\"0 0 24 24\"><path d=\"M4 21.4V2.6C4 2.26863 4.26863 2 4.6 2H16.2515C16.4106 2 16.5632 2.06321 16.6757 2.17574L19.8243 5.32426C19.9368 5.43679 20 5.5894 20 5.74853V21.4C20 21.7314 19.7314 22 19.4 22H4.6C4.26863 22 4 21.7314 4 21.4Z\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/> <path d=\"M8 10L16 10\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/> <path d=\"M8 18L16 18\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/> <path d=\"M8 14L12 14\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/> <path d=\"M16 2V5.4C16 5.73137 16.2686 6 16.6 6H20\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></symbol><symbol id=\"globe\" viewBox=\"0 0 24 24\"><path d=\"M12 22C17.5228 22 22 17.5228 22 12C22 6.47715 17.5228 2 12 2C6.47715 2 2 6.47715 2 12C2 17.5228 6.47715 22 12 22Z\" stroke=\"currentColor\"   stroke-linecap=\"round\" stroke-linejoin=\"round\"/> <path d=\"M2.5 12.5L8 14.5L7 18L8 21\" stroke=\"currentColor\"   stroke-linecap=\"round\" stroke-linejoin=\"round\"/> <path d=\"M17 20.5L16.5 18L14 17V13.5L17 12.5L21.5 13\" stroke=\"currentColor\"   stroke-linecap=\"round\" stroke-linejoin=\"round\"/> <path d=\"M19 5.5L18.5 7L15 7.5V10.5L17.5 9.5H19.5L21.5 10.5\" stroke=\"currentColor\"   stroke-linecap=\"round\" stroke-linejoin=\"round\"/> <path d=\"M2.5 10.5L5 8.5L7.5 8L9.5 5L8.5 3\" stroke=\"currentColor\"   stroke-linecap=\"round\" stroke-linejoin=\"round\"/></symbol><symbol id=\"mail\" viewBox=\"0 0 24 24\"><path d=\"M7 9L12 12.5L17 9\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/> <path d=\"M2 17V7C2 5.89543 2.89543 5 4 5H20C21.1046 5 22 5.89543 22 7V17C22 18.1046 21.1046 19 20 19H4C2.89543 19 2 18.1046 2 17Z\" stroke=\"currentColor\"/></symbol><symbol id=\"image\" viewBox=\"0 0 24 24\"><path d=\"M21 3.6V20.4C21 20.7314 20.7314 21 20.4 21H3.6C3.26863 21 3 20.7314 3 20.4V3.6C3 3.26863 3.26863 3 3.6 3H20.4C20.7314 3 21 3.26863 21 3.6Z\" stroke=\"currentColor\"  stroke-linecap=\"round\" stroke-linejoin=\"round\"/> <path d=\"M3 16L10 13L21 18\" stroke=\"currentColor\"  stroke-linecap=\"round\" stroke-linejoin=\"round\"/> <path d=\"M16 10C14.8954 10 14 9.10457 14 8C14 6.89543 14.8954 6 16 6C17.1046 6 18 6.89543 18 8C18 9.10457 17.1046 10 16 10Z\" stroke=\"currentColor\"  stroke-linecap=\"round\" stroke-linejoin=\"round\"/></symbol><symbol id=\"lock\" viewBox=\"0 0 24 24\"><path d=\"M16 12H17.4C17.7314 12 18 12.2686 18 12.6V19.4C18 19.7314 17.7314 20 17.4 20H6.6C6.26863 20 6 19.7314 6 19.4V12.6C6 12.2686 6.26863 12 6.6 12H8M16 12V8C16 6.66667 15.2 4 12 4C8.8 4 8 6.66667 8 8V12M16 12H8\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></symbol>"};
+
+const ICON_LABELS = {'chev-l':'Back','chev-d':'Menu','check':'Done','arrow-up':'Send','arrow-r':'Next','mic':'Speak','search':'Search','swap':'Swap sides','users':'Who uses it','keeps':'What it keeps','move':'How it moves','rules':'Rules','screens':'Screens','palette':'Look','alert':'Warning','database':'Data','monitor':'Desktop','phone':'Phone','undo':'Undo','history':'Versions','settings':'Settings','copy':'Copy','external':'Open in new tab','play':'Play','x':'Close','plus':'Add','terminal':'Logs','file':'File','globe':'Website','mail':'Email','image':'Image','lock':'Locked'};
+const LIB_NAMES = [['phosphor','Phosphor Light','Filled outlines, 12/256 stroke'],['iconoir','Iconoir','1.5 stroke, rounder'],['tabler','Tabler, thin','1.25 stroke'],['lucide','Lucide','1.75 stroke, Kiln today']];
+document.getElementById('sheetsprite').innerHTML = Object.entries(ICONS).map(([lib, sp]) => sp.replace(/id="/g, `id="${lib}-`)).join('');
+function setIcons(lib) {
+  root.dataset.icons = lib; document.getElementById('sprite').innerHTML = ICONS[lib];
+  document.querySelectorAll('[data-t="icons"], .sheet th button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === lib)));
+  try { localStorage.setItem('studio-icons', lib); } catch (e) {}
+}
+function toggleSheet() {
+  if (document.getElementById('sheet')) { document.getElementById('sheet').remove(); document.getElementById('sheetscrim').remove(); return; }
+  const scrim = document.createElement('div'); scrim.className = 'scrim'; scrim.id = 'sheetscrim'; scrim.onclick = toggleSheet;
+  const sh = document.createElement('div'); sh.className = 'sheet'; sh.id = 'sheet'; sh.setAttribute('role', 'dialog'); sh.setAttribute('aria-label', 'Icon sheet');
+  const ids = Object.keys(ICON_LABELS);
+  sh.innerHTML = `<header><h3>Icons at real size</h3><p>16px beside 14px text, 24px for empty states. Pick a column to use it everywhere.</p><div class="grow"></div><button class="iconbtn hov press" aria-label="Close" data-t="sheet"><svg class="i"><use href="#x"/></svg></button></header>
+  <div class="scroll"><table><thead><tr><th></th>${LIB_NAMES.map(([v, n, d]) => `<th><button data-v="${v}" aria-pressed="${root.dataset.icons === v}" class="press">${n}<span>${d}</span></button></th>`).join('')}</tr></thead>
+  <tbody>${ids.map(id => `<tr><td>${ICON_LABELS[id]}</td>${LIB_NAMES.map(([v]) => `<td><span class="pair"><svg class="i lib-${v}"><use href="#${v}-${id}"/></svg><svg class="i big lib-${v}"><use href="#${v}-${id}"/></svg></span></td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  document.body.append(scrim, sh);
+  sh.querySelectorAll('th button').forEach(b => b.onclick = () => setIcons(b.dataset.v));
+}
+let savedIcons = 'phosphor'; try { savedIcons = localStorage.getItem('studio-icons') || 'phosphor'; } catch (e) {}
+setIcons(savedIcons);
+
+const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const EASE_OUT = 'cubic-bezier(.23,1,.32,1)', EASE_IO = 'cubic-bezier(.77,0,.175,1)', EASE_DRAWER = 'cubic-bezier(.32,.72,0,1)', EASE_COOL = 'cubic-bezier(.16,1,.3,1)';
+let K = 1, gen = 0, phase = 'interview', qIndex = 0;
+const $ = (s, el = document) => el.querySelector(s);
+const wait = (ms) => { const g = gen; return new Promise((res, rej) => setTimeout(() => (g === gen ? res() : rej('cancelled')), ms * K)); };
+const ignore = (e) => { if (e !== 'cancelled') throw e; };
+
+/* ---------- motion helpers ---------- */
+function enter(el, { y = 6, d = 220, delay = 0 } = {}) {
+  const from = RM ? { opacity: 0 } : { opacity: 0, transform: `translateY(${y}px)` };
+  return el.animate([from, { opacity: 1, transform: 'none' }], { duration: d * K, delay: delay * K, easing: EASE_OUT, fill: 'backwards' }).finished;
+}
+function exit(el, { y = -4, d = 150 } = {}) {
+  const to = RM ? { opacity: 0 } : { opacity: 0, transform: `translateY(${y}px)` };
+  return el.animate([{ opacity: 1, transform: 'none' }, to], { duration: d * K, easing: EASE_OUT, fill: 'forwards' }).finished;
+}
+async function swapText(el, text) {
+  const blur = RM ? [] : ['blur(0)', 'blur(2px)'];
+  await el.animate({ opacity: [1, 0], filter: blur.length ? blur : undefined }, { duration: 120 * K, easing: 'ease', fill: 'forwards' }).finished;
+  el.textContent = text;
+  el.animate({ opacity: [0, 1], filter: blur.length ? [...blur].reverse() : undefined }, { duration: 180 * K, easing: 'ease', fill: 'forwards' });
+}
+function tick(el, to, { d = 400, suffix = '' } = {}) {
+  const from = parseInt(el.textContent, 10) || 0, t0 = performance.now(), dur = d * K;
+  const step = (t) => { const p = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - p, 3); el.textContent = Math.round(from + (to - from) * e) + suffix; if (p < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+function streamWords(el, text) {
+  el.textContent = '';
+  text.split(' ').forEach((w, i) => {
+    const s = document.createElement('span'); s.className = 'w'; s.textContent = (i ? ' ' : '') + w; el.appendChild(s);
+    s.animate({ opacity: [0, 1] }, { duration: 160 * K, delay: i * 22 * K, easing: 'ease', fill: 'backwards' });
+  });
+}
+function flash(el) { el.classList.add('bit', 'hot'); requestAnimationFrame(() => requestAnimationFrame(() => el.classList.remove('hot'))); }
+function scrollThread() { const t = $('#thread'); t.scrollTop = t.scrollHeight; }
+function toast(text, action) {
+  const t = document.createElement('div'); t.className = 'toast'; t.innerHTML = `<span>${text}</span>`;
+  if (action) { const b = document.createElement('button'); b.className = 'press hov'; b.textContent = action.label; b.onclick = action.run; t.appendChild(b); }
+  $('#toasts').appendChild(t);
+  t.animate(RM ? { opacity: [0, 1] } : { opacity: [0, 1], transform: ['translateY(100%)', 'none'] }, { duration: 280 * K, easing: EASE_DRAWER });
+  setTimeout(() => exit(t, { y: 8, d: 180 }).then(() => t.remove()), 4200 * K);
+}
+
+/* ---------- the interview ---------- */
+const QUESTIONS = [
+  { dim: 'Rules', n: 6, q: 'When a patient misses an appointment, what should happen?', opts: [
+      ['Charge a no-show fee', "I'll add the fee to their next invoice.", 'A missed appointment adds a no-show fee to the next invoice', 'I added a no-show fee to the rules and to invoices. One more question, about screens.'],
+      ['Ask them to rebook', "I'll send them a message with open times that week.", 'A missed appointment sends the patient a message with open times that week', 'I added a rebooking message to the rules. One more question, about screens.'],
+      ['Just mark it missed', 'The front desk sees it. Nothing else happens.', 'A missed appointment is only marked as missed', 'Noted: missed appointments are only marked. One more question, about screens.'],
+      ['Decide for me', "I'll pick what most clinics do and tell you why.", 'A missed appointment sends a message with open times that week', 'Most clinics ask people to rebook rather than charge on the first miss, so I added a rebooking message. One more question, about screens.'] ] },
+  { dim: 'Screens', n: 7, q: 'What should a physio see first each morning?', opts: [
+      ["Today's patients, in order", 'With notes from their last visit.', "Today's patients", null],
+      ['Their week', 'A calendar of every appointment.', 'Their week', null],
+      ['Notes waiting to be written', 'So nothing is left unwritten.', 'Notes to write', null],
+      ['Decide for me', "I'll pick what most physios use.", "Today's patients", null] ] },
+];
+
+function renderAsk() {
+  const Q = QUESTIONS[qIndex], ask = $('#ask');
+  ask.innerHTML = `<div class="meta"><span>${Q.dim}</span><span class="num">Question ${Q.n} of about 7</span></div><h2>${Q.q}</h2><div class="opts">${
+    Q.opts.map((o, i) => `<button class="opt press" data-i="${i}"><span class="kbd">${i + 1}</span><span><span class="t">${o[0]}</span><span class="d">${o[1]}</span></span><svg class="i tick"><use href="#check"/></svg></button>`).join('')}</div>`;
+  enter(ask.querySelector('.meta'), { d: 200 }); enter(ask.querySelector('h2'), { d: 220, delay: 30 });
+  ask.querySelectorAll('.opt').forEach((o, i) => enter(o, { d: 220, delay: 60 + i * 35 }));
+}
+
+async function answer(i, own) {
+  if (phase !== 'interview') return;
+  const Q = QUESTIONS[qIndex], ask = $('#ask'), opts = ask.querySelector('.opts');
+  if (!opts || opts.classList.contains('locked')) return;
+  const o = i >= 0 ? Q.opts[i] : [own, '', own, 'I wrote that into the brief. One more question, about screens.'];
+  phase = 'busy';
+  if (i >= 0) opts.querySelector(`[data-i="${i}"]`).classList.add('chosen');
+  opts.classList.add('locked');
+  try {
+    await wait(220);
+    await exit(ask, { d: 150 });
+    ask.innerHTML = ''; ask.style.opacity = ''; ask.getAnimations().forEach(a => a.cancel());
+    const row = document.createElement('button'); row.className = 'qa hov press';
+    row.innerHTML = `<svg class="i sm"><use href="#check"/></svg><span><span class="q">${Q.q}</span><span class="a">${o[0]}</span></span>`;
+    $('#answered').appendChild(row); enter(row, { d: 220 });
+    if (qIndex === 0) await writeRule(o[2]); else await writeScreens(o[2]);
+    if (qIndex === 0) {
+      streamWords($('#say'), o[3]);
+      await wait(500); qIndex = 1; renderAsk(); scrollThread(); phase = 'interview';
+    } else {
+      streamWords($('#say'), "That's enough to plan. I'll suggest a look in the plan, and you can change anything there.");
+      await wait(600); showApproveBrief();
+    }
+  } catch (e) { ignore(e); }
+}
+
+async function fireRaw(raw) { raw.classList.add('firing'); const note = raw.querySelector('.note'); if (note) note.innerHTML = '<span class="livedot"></span>Writing'; await wait(560); }
+function coverage(to) { tick($('#covnum'), to, { d: 600, suffix: '%' }); $('#covbar').style.transform = `scaleX(${to / 100})`; }
+
+async function writeRule(text) {
+  const raw = $('#rulesraw'); await fireRaw(raw);
+  const li = document.createElement('li'); li.innerHTML = `<span>${text}</span><span class="tag">Just added</span>`;
+  await exit(raw, { y: 0, d: 120 }); raw.remove();
+  $('#rules').appendChild(li); enter(li, { y: 4, d: 200 }); flash(li);
+  setTimeout(() => li.querySelector('.tag').style.opacity = 0, 600 * K);
+  coverage(74);
+}
+async function writeScreens(physio) {
+  const raw = $('#screensraw'); await fireRaw(raw);
+  await Promise.all([exit(raw, { y: 0, d: 120 }), exit($('#lint'), { y: 0, d: 120 })]);
+  const box = $('#screensbox'); box.innerHTML = `<div class="screens">${[
+    ['Front desk', 'Today, by clinic'], ['Physio', physio], ['Operations manager', 'All six clinics this week'], ['Patients', 'Book online'] ]
+    .map(([r, s]) => `<div class="scr"><b>${s}</b><span>${r}</span></div>`).join('')}</div>`;
+  box.querySelectorAll('.scr').forEach((s, i) => { enter(s, { y: 4, d: 200, delay: i * 40 }); });
+  flash(box.querySelector('.screens'));
+  coverage(88);
+}
+
+function showApproveBrief() {
+  const c = document.createElement('div'); c.className = 'card'; c.id = 'approvecard';
+  c.innerHTML = `<h3>The brief is ready to plan</h3><p>88% covered · nothing blocking · version 2</p>
+    <div class="acts"><button class="btn primary press" data-act="approve-brief">Approve the brief <span class="kbd">⌘↵</span></button><button class="btn secondary press" data-act="refine">Keep refining</button></div>`;
+  $('#thread').appendChild(c); enter(c, { d: 280 }); scrollThread();
+  $('#hint').innerHTML = '<span class="kbd">⌘</span><span class="kbd">↵</span> to approve';
+  phase = 'approve-brief';
+}
+
+/* ---------- the plan: the stage ---------- */
+const PIECES = {
+  patients: { recs: [['AY', 'Amina Yusuf', 'Since 2023', '#c9b8f0'], ['TO', 'Tom Okafor', 'Since 2025', '#9fd8c4'], ['LB', 'Lena Brandt', 'Since 2024', '#f2c49b'], ['RP', 'Rafael Pires', 'New', '#a9c7f2']],
+    cols: [['id', 'uuid'], ['name', 'text'], ['email', 'text'], ['phone', 'text'], ['born_on', 'date'], ['notes', 'text'], ['created_at', 'timestamptz']], ex: 12, done: '7 details · 12 examples', now: 'Setting up patients: names, contact details and notes' },
+  clinics: { recs: [['HQ', 'Harbour Quay', '8–20', '#d6d4d0'], ['WG', 'Westgate', '7–19', '#d6d4d0'], ['MR', 'Mill Road', '8–18', '#d6d4d0'], ['+3', '3 more', '', '#d6d4d0']],
+    cols: [['id', 'uuid'], ['name', 'text'], ['address', 'text'], ['opens_at', 'time'], ['closes_at', 'time']], ex: 6, done: '5 details · 6 examples', now: 'Adding the six clinics and their opening hours' },
+  appointments: { recs: [['AY', 'Amina · with Dr Hale', 'Tue 10:30', '#c9b8f0'], ['TO', 'Tom · with Dr Osei', 'Tue 11:15', '#9fd8c4'], ['LB', 'Lena · with Dr Hale', 'Wed 09:00', '#f2c49b'], ['RP', 'Rafael · with Dr Kaur', 'Wed 14:45', '#a9c7f2']],
+    cols: [['id', 'uuid'], ['patient_id', '→ patients'], ['clinic_id', '→ clinics'], ['physio_id', '→ users'], ['starts_at', 'timestamptz'], ['ends_at', 'timestamptz'], ['status', 'enum · 5'], ['notes', 'text'], ['fee', 'money']], ex: 36, done: '9 details · 36 examples', now: 'Adding example appointments across the six clinics' },
+  invoices: { recs: [['AY', 'Amina Yusuf', '£55.00', '#c9b8f0'], ['TO', 'Tom Okafor', '£55.00', '#9fd8c4'], ['LB', 'Lena Brandt', '£20.00 fee', '#f2c49b']],
+    cols: [['id', 'uuid'], ['patient_id', '→ patients'], ['appointment_id', '→ appointments'], ['amount', 'money'], ['status', 'enum · 3'], ['issued_at', 'timestamptz']], ex: 10, done: '6 details · 10 examples', now: 'Setting up invoices and no-show fees' },
+};
+const LINKS = { 'l-pa': ['patients', 'appointments'], 'l-ca': ['clinics', 'appointments'], 'l-ia': ['invoices', 'appointments'] };
+const fired = new Set(); let firingNow = null, clockT0 = 0, clockTimer = 0, floorAnim = null;
+const totals = { kinds: 0, details: 0, examples: 0 };
+
+function updateLinks() {
+  for (const [id, [a, b]] of Object.entries(LINKS)) {
+    const p = $('#' + id); p.classList.remove('hot', 'solid');
+    if (firingNow === a || firingNow === b) p.classList.add('hot');
+    else if (fired.has(a) && fired.has(b)) p.classList.add('solid');
+  }
+}
+function bump(key, n) { totals[key] += n; tick($('#c-' + key), totals[key], { d: 260 }); }
+
+async function firePiece(key, stepEl) {
+  const P = PIECES[key], el = $('#p-' + key), glow = el.querySelector('.glow'), pm = el.querySelector('.pm');
+  firingNow = key; updateLinks(); setStep(stepEl, 'live');
+  el.classList.add('firing'); pm.textContent = 'Making';
+  const breathe = RM ? (glow.style.opacity = 1, null) : glow.animate([{ opacity: .4 }, { opacity: 1 }], { duration: 2400 * K, direction: 'alternate', iterations: Infinity, easing: EASE_IO });
+  swapText($('#now'), P.now);
+  bump('kinds', 1);
+  const recs = el.querySelector('.recs'), cols = el.querySelector('.cols');
+  const n = Math.max(P.recs.length, P.cols.length);
+  let prev = [];
+  for (let i = 0; i < n; i++) {
+    await wait(i === 0 ? 260 : 210);
+    prev.forEach(r => r.classList.remove('new')); prev = [];
+    if (P.recs[i]) { const [a, nm, x, c] = P.recs[i]; const r = document.createElement('div'); r.className = 'rec new'; r.innerHTML = `<span class="av" style="background:${c}">${a}</span><span class="n">${nm}</span><span class="x num">${x}</span>`; recs.appendChild(r); enter(r, { d: 220 }); prev.push(r); }
+    if (P.cols[i]) { const [nm, t] = P.cols[i]; const r = document.createElement('div'); r.className = 'col new'; r.innerHTML = `<span class="n">${nm}</span><span class="t">${t}</span>`; cols.appendChild(r); enter(r, { d: 220 }); prev.push(r); bump('details', 1); }
+    if (P.recs[i]) bump('examples', Math.round(P.ex / P.recs.length));
+    if (stepEl && i === n - 1) {}
+  }
+  await wait(420); prev.forEach(r => r.classList.remove('new'));
+  // cool: ember edge to a solid card, slowly
+  if (breathe) { const cur = getComputedStyle(glow).opacity; breathe.cancel(); glow.style.opacity = cur; }
+  glow.animate([{ opacity: getComputedStyle(glow).opacity }, { opacity: 0 }], { duration: 1600 * K, easing: EASE_COOL, fill: 'forwards' });
+  el.classList.remove('firing'); el.classList.add('fired'); swapText(pm, P.done);
+  totals.examples = Object.keys(PIECES).filter(k => fired.has(k) || k === key).reduce((s, k) => s + PIECES[k].ex, 0); tick($('#c-examples'), totals.examples, { d: 260 });
+  fired.add(key); firingNow = null; updateLinks(); setStep(stepEl, 'done');
+}
+function setStep(el, s) { if (el) el.dataset.s = s; }
+
+async function approveBrief() {
+  if (phase !== 'approve-brief') return;
+  phase = 'busy';
+  const card = $('#approvecard'), btn = card.querySelector('.btn.primary');
+  try {
+    await swapText(btn, 'Approved');
+    await wait(260);
+    await exit(card, { d: 160 });
+    const line = document.createElement('button'); line.className = 'line hov press';
+    line.innerHTML = '<svg class="i sm"><use href="#check"/></svg>Brief approved · version 2 · 88% covered';
+    card.replaceWith(line); enter(line, { d: 200 });
+    $('#briefver').textContent = 'Version 2 · approved';
+    const vp = $('#v-plan'); vp.disabled = false; vp.removeAttribute('title'); vp.innerHTML = '<span class="livedot"></span>Plan';
+    $('#composer').dataset.busy = 'true'; $('#input').placeholder = 'Tell me what to change while I work'; $('#hint').innerHTML = '<span class="kbd">Esc</span> to stop';
+    await showRight('plan', true);
+    await runPlan();
+  } catch (e) { ignore(e); }
+}
+
+async function showRight(which, orchestrated) {
+  const brief = $('#brief'), stage = $('#stage');
+  const out = which === 'plan' ? brief : stage, inn = which === 'plan' ? stage : brief;
+  document.querySelectorAll('[data-show]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.show === which)));
+  if (!orchestrated) { out.hidden = true; inn.hidden = false; return; }   // switching views by hand: no motion
+  const f = RM ? {} : { filter: ['blur(0)', 'blur(2px)'] };
+  inn.hidden = false;
+  inn.animate({ opacity: [0, 1], ...(RM ? {} : { filter: ['blur(2px)', 'blur(0)'] }) }, { duration: 280 * K, easing: EASE_OUT });
+  await out.animate({ opacity: [1, 0], ...f }, { duration: 200 * K, easing: EASE_OUT }).finished;
+  out.hidden = true;
+}
+
+async function runPlan() {
+  phase = 'planning';
+  const thread = $('#thread');
+  const say = document.createElement('p'); say.className = 'say'; thread.appendChild(say);
+  streamWords(say, "I'm setting up the places your app keeps things first, so you can see the shape of it before I draw any screens.");
+  const steps = document.createElement('div'); steps.className = 'steps';
+  const labels = [['patients', 'Patients, with contact details and notes'], ['clinics', 'The six clinics and their opening hours'], ['appointments', 'Appointments: who, when, where and with which physio'], ['invoices', 'Invoices and no-show fees'], ['check', 'Check that it all fits together']];
+  steps.innerHTML = labels.map(([k, l]) => `<div class="step" data-s="next" data-k="${k}"><span class="ic"><span class="hollow"></span><span class="spin"></span><svg class="i sm"><use href="#check"/></svg><span class="stopsq"></span></span><span><span class="s">${l}</span></span></div>`).join('');
+  thread.appendChild(steps);
+  steps.querySelectorAll('.step').forEach((s, i) => enter(s, { d: 220, delay: 200 + i * 40 }));
+  scrollThread();
+
+  // light the kiln
+  clockT0 = performance.now(); clockTimer = setInterval(() => { $('#clock').textContent = `Planning · ${Math.round((performance.now() - clockT0) / 1000 / K)}s`; }, 250);
+  const floor = $('#floor');
+  floorAnim = floor.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 600 * K, easing: 'ease', fill: 'forwards' });
+  ['patients', 'appointments', 'clinics', 'invoices'].forEach((k, i) => { const p = $('#p-' + k); p.animate([{ opacity: 0, transform: RM ? 'none' : 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 280 * K, delay: (120 + i * 60) * K, easing: EASE_OUT, fill: 'forwards' }); });
+  document.querySelectorAll('.links path').forEach((p, i) => p.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400 * K, delay: (420 + i * 60) * K, easing: 'ease', fill: 'forwards' }));
+  await wait(900);
+  const step = (k) => steps.querySelector(`[data-k="${k}"]`);
+  for (const k of ['patients', 'clinics', 'appointments', 'invoices']) { await firePiece(k, step(k)); await wait(240); }
+  setStep(step('check'), 'live'); swapText($('#now'), 'Checking that it all fits together');
+  await wait(1100); setStep(step('check'), 'done');
+  // the kiln cools
+  clearInterval(clockTimer);
+  floor.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 1600 * K, easing: EASE_COOL, fill: 'forwards' });
+  $('#footdot').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 400 * K, fill: 'forwards' });
+  $('#keepsdot').remove(); $('#v-plan').innerHTML = 'Plan';
+  swapText($('#now'), 'The plan is ready. Look and screens come next.');
+  $('#clock').textContent = 'Ready · ' + $('#clock').textContent.split('· ')[1];
+  $('#composer').dataset.busy = 'false'; $('#input').placeholder = 'Ask for a change to the plan'; $('#hint').innerHTML = '<span class="kbd">⌘</span><span class="kbd">↵</span> to approve';
+  const c = document.createElement('div'); c.className = 'card'; c.id = 'approveplan';
+  c.innerHTML = `<h3>The data is planned</h3><p>4 kinds of things · 27 details · 64 examples. Next I'll pick a look and plan the screens, then ask you to approve the whole plan.</p>
+    <div class="acts"><button class="btn primary press" data-act="approve-plan">Continue <span class="kbd">⌘↵</span></button><button class="btn secondary press" data-act="restart">Start over</button></div>`;
+  thread.appendChild(c); enter(c, { d: 280 }); scrollThread();
+  phase = 'approve-plan';
+}
+
+function stopWork() {
+  if (phase !== 'planning') return;
+  gen++; phase = 'stopped'; clearInterval(clockTimer);
+  document.querySelectorAll('.piece .glow').forEach(g => { g.getAnimations().forEach(a => a.cancel()); g.animate([{ opacity: getComputedStyle(g).opacity }, { opacity: 0 }], { duration: 400 * K, fill: 'forwards' }); });
+  document.querySelectorAll('.piece.firing').forEach(p => p.classList.remove('firing'));
+  document.querySelectorAll('.links path.hot').forEach(p => p.classList.remove('hot'));
+  document.querySelectorAll('.step[data-s="live"]').forEach(s => s.dataset.s = 'stopped');
+  $('#floor').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 400 * K, fill: 'forwards' });
+  $('#footdot').style.opacity = 0;
+  swapText($('#now'), 'Stopped. Everything made so far is kept.');
+  $('#composer').dataset.busy = 'false'; $('#input').placeholder = 'Tell me what to do instead'; $('#hint').textContent = '';
+  toast('Stopped. Everything made so far is kept.', { label: 'Restart', run: restart });
+}
+
+/* ---------- swap sides: layout animation ---------- */
+function swapSides() {
+  const body = $('#body'), kids = [...body.children], first = kids.map(k => k.getBoundingClientRect());
+  body.classList.toggle('swapped');
+  if (RM) return;
+  kids.forEach((k, i) => { const last = k.getBoundingClientRect(); const dx = first[i].left - last.left, sx = first[i].width / last.width;
+    k.animate([{ transform: `translateX(${dx}px) scaleX(${sx})`, transformOrigin: 'left' }, { transform: 'none', transformOrigin: 'left' }], { duration: 360 * K, easing: EASE_IO }); });
+}
+
+/* ---------- view mode: crossfade in place ---------- */
+function setView(v) {
+  if (root.dataset.view === v) return;
+  const els = document.querySelectorAll('.recs, .cols, #briefbody');
+  els.forEach(el => el.animate({ opacity: [.2, 1], ...(RM ? {} : { filter: ['blur(2px)', 'blur(0)'] }) }, { duration: 200 * K, easing: 'ease' }));
+  root.dataset.view = v;
+  document.querySelectorAll('#viewseg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
+}
+
+/* ---------- ⌘K: opens instantly, no motion ---------- */
+const COMMANDS = () => [
+  ['Approve', '⌘↵', () => phase === 'approve-brief' ? approveBrief() : phase === 'approve-plan' ? toast('The prototype ends here.', { label: 'Restart', run: restart }) : toast('Nothing to approve yet')],
+  ['Switch to ' + (root.dataset.view === 'simple' ? 'Technical' : 'Simple'), '', () => setView(root.dataset.view === 'simple' ? 'technical' : 'simple')],
+  ['Swap sides', '', swapSides],
+  ['Switch to ' + (root.dataset.theme === 'dark' ? 'light' : 'dark') + ' theme', '', () => setTheme(root.dataset.theme === 'dark' ? 'light' : 'dark')],
+  ['Open the brief', '', () => showRight('brief', false)],
+  ['Open the plan', '', () => !$('#v-plan').disabled ? showRight('plan', false) : toast('Approve the brief first: the plan is written from it.')],
+  ['Slow motion ' + (K === 1 ? 'on' : 'off'), '', () => setSpeed(K === 1 ? 4 : 1)],
+  ['Show the icon sheet', '', toggleSheet],
+  ['Restart the prototype', '', restart],
+];
+let cmdSel = 0, cmdList = [];
+function openCmdk() {
+  if ($('#cmdk')) return closeCmdk();
+  const scrim = document.createElement('div'); scrim.className = 'scrim'; scrim.id = 'scrim'; scrim.onclick = closeCmdk;
+  const box = document.createElement('div'); box.className = 'cmdk'; box.id = 'cmdk'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Commands');
+  box.innerHTML = '<input placeholder="Type a command" aria-label="Command"><ul role="listbox"></ul>';
+  document.body.append(scrim, box);
+  const input = box.querySelector('input'); input.oninput = () => renderCmd(input.value);
+  input.onkeydown = (e) => {
+    if (e.key === 'ArrowDown') { cmdSel = Math.min(cmdList.length - 1, cmdSel + 1); renderCmd(input.value, true); e.preventDefault(); }
+    else if (e.key === 'ArrowUp') { cmdSel = Math.max(0, cmdSel - 1); renderCmd(input.value, true); e.preventDefault(); }
+    else if (e.key === 'Enter') { runCmd(cmdSel); e.preventDefault(); }
+    else if (e.key === 'Escape') { closeCmdk(); e.preventDefault(); }
+  };
+  cmdSel = 0; renderCmd(''); input.focus();
+}
+function renderCmd(q, keep) {
+  cmdList = COMMANDS().filter(c => c[0].toLowerCase().includes(q.toLowerCase())); if (!keep) cmdSel = 0;
+  const ul = $('#cmdk ul');
+  ul.innerHTML = cmdList.map((c, i) => `<li role="option" aria-selected="${i === cmdSel}" data-i="${i}"><span class="grow">${c[0]}</span><span>${c[1] ? `<span class="kbd">${c[1]}</span>` : ''}</span></li>`).join('') || '<li aria-selected="false">No matching command</li>';
+  ul.querySelectorAll('li[data-i]').forEach(li => { li.onclick = () => runCmd(+li.dataset.i); li.onmousemove = () => { if (cmdSel !== +li.dataset.i) { cmdSel = +li.dataset.i; renderCmd($('#cmdk input').value, true); } }; });
+}
+function runCmd(i) { const c = cmdList[i]; closeCmdk(); if (c) c[2](); }
+function closeCmdk() { $('#cmdk')?.remove(); $('#scrim')?.remove(); }
+
+/* ---------- wiring ---------- */
+function setTheme(t) { root.dataset.theme = t; document.querySelectorAll('[data-t="theme"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === t))); }
+function setSpeed(k) { K = k; root.style.setProperty('--k', k); document.querySelectorAll('[data-t="speed"]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v === k))); }
+function restart() {
+  gen++; clearInterval(clockTimer); closeCmdk();
+  phase = 'interview'; qIndex = 0; fired.clear(); firingNow = null; Object.keys(totals).forEach(k => totals[k] = 0);
+  const swapped = $('#body')?.classList.contains('swapped');
+  $('#app').innerHTML = ''; $('#app').appendChild($('#tpl').content.cloneNode(true));
+  if (swapped) $('#body').classList.add('swapped');
+  setView(root.dataset.view === 'technical' ? 'technical' : 'simple');
+  document.querySelectorAll('#viewseg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === root.dataset.view)));
+  renderAsk();
+}
+
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-t]');
+  if (t) { if (t.dataset.t === 'icons') setIcons(t.dataset.v); if (t.dataset.t === 'sheet') toggleSheet(); if (t.dataset.t === 'restart') restart(); if (t.dataset.t === 'speed') setSpeed(+t.dataset.v); if (t.dataset.t === 'theme') setTheme(t.dataset.v); return; }
+  const opt = e.target.closest('.opt'); if (opt) return answer(+opt.dataset.i);
+  const v = e.target.closest('#viewseg button'); if (v) return setView(v.dataset.v);
+  const show = e.target.closest('[data-show]'); if (show && !show.disabled) return showRight(show.dataset.show, false);
+  const a = e.target.closest('[data-act]'); if (!a) return;
+  ({ cmdk: openCmdk, swap: swapSides, stop: stopWork, restart,
+     send: () => { const v = $('#input').value.trim(); if (!v) return; $('#input').value = ''; if (phase === 'interview') answer(-1, v); else toast('Changes to the plan are not wired in this prototype.'); },
+     'approve-brief': approveBrief, 'approve-plan': () => toast('Next: the look and the screens, then the build. The prototype ends here.', { label: 'Restart', run: restart }),
+     refine: () => toast('Keep answering, or click any part of the brief to change it.') })[a.dataset.act]?.();
+});
+document.addEventListener('keydown', (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); return openCmdk(); }
+  if ($('#cmdk')) return;
+  if (e.key === 'Escape' && $('#sheet')) { toggleSheet(); return; }
+  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); if (phase === 'approve-brief') approveBrief(); else if (phase === 'approve-plan') toast('Next: the look and the screens, then the build. The prototype ends here.', { label: 'Restart', run: restart }); return; }
+  const typing = document.activeElement && document.activeElement.id === 'input';
+  if (typing && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('[data-act="send"]').click(); return; }
+  if (e.key === 'Escape' && phase === 'planning') { stopWork(); return; }
+  if (!typing && /^[1-4]$/.test(e.key) && phase === 'interview') answer(+e.key - 1);
+});
+restart();
+</script>
+</body>
+</html>

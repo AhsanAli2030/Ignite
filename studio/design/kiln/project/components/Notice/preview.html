@@ -1,0 +1,38 @@
+<!-- @dsCard group="Conversation" height=748 subtitle="Inline banner · info, success, warning, danger · one sentence, an optional action" -->
+<div class="k-spec">
+  <section data-theme="dark">
+    <div class="k-spec__theme">Dark</div>
+    <div class="k-spec__col">
+      <span class="k-spec__label">Info</span>
+      <div class="k-notice k-notice--info" role="status"><svg class="k-i k-notice__glyph" aria-hidden="true"><use href="#ph-info"/></svg><p class="k-notice__text"><span class="k-sr">Note: </span>Pages appear here as each one is ready.</p></div>
+      <span class="k-spec__label">Success</span>
+      <div class="k-notice k-notice--success" role="status"><svg class="k-i k-notice__glyph" aria-hidden="true"><use href="#ph-check-circle"/></svg><p class="k-notice__text"><span class="k-sr">Done: </span>The app is live. <button class="k-notice__action">Open it<svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-caret-right"/></svg></button></p></div>
+      <span class="k-spec__label">Warning · Technical</span>
+      <div data-view="technical"><div class="k-notice k-notice--warning" role="status"><svg class="k-i k-notice__glyph" aria-hidden="true"><use href="#ph-warning"/></svg><p class="k-notice__text"><span class="k-sr">Warning: </span>Showing the last working version. <button class="k-notice__action">See why<svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-caret-right"/></svg></button><span class="k-notice__tech">version 6 · build 7 failed at /patients</span></p></div></div>
+      <span class="k-spec__label">Danger</span>
+      <div class="k-notice k-notice--danger" role="alert"><svg class="k-i k-notice__glyph" aria-hidden="true"><use href="#ph-warning-circle"/></svg><p class="k-notice__text"><span class="k-sr">Problem: </span>I couldn't save your last answer. <button class="k-notice__action">Try again<svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-caret-right"/></svg></button></p></div>
+      <span class="k-spec__label">In a panel</span>
+      <div class="k-spec__panel k-notice-demo" data-view="simple">
+        <div class="k-notice-slot" data-open><div class="k-notice-slot__clip"><div class="k-notice-slot__in"><div class="k-notice k-notice--warning" role="status"><svg class="k-i k-notice__glyph" aria-hidden="true"><use href="#ph-warning"/></svg><p class="k-notice__text"><span class="k-sr">Warning: </span>Showing the last working version. <button class="k-notice__action">See why<svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-caret-right"/></svg></button></p></div></div></div></div>
+        <div class="k-notice-rows">
+          <div class="k-notice-row"><span class="k-num">09:00</span><span>Amina Yusuf</span><span class="k-notice-row__what">Knee review</span></div>
+          <div class="k-notice-row"><span class="k-num">09:30</span><span>Tom Okafor</span><span class="k-notice-row__what">Follow-up</span></div>
+        </div>
+      </div>
+      <div class="k-spec__row"><button class="k-btn k-btn--secondary k-btn--sm" data-toggle><span class="k-btn__label">Hide</span></button></div>
+      <div class="k-spec__grid">
+        <span class="k-spec__label">Hover</span><div><button class="k-notice__action is-hover" tabindex="-1">See why<svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-caret-right"/></svg></button></div>
+        <span class="k-spec__label">Focus</span><div><button class="k-notice__action is-focus" tabindex="-1">See why<svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-caret-right"/></svg></button></div>
+      </div>
+    </div>
+  </section>
+</div>
+<script>
+Kiln.spec();
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-toggle]'); if (!b) return;
+  var slot = b.closest('section').querySelector('.k-notice-slot'), open = slot.hasAttribute('data-open');
+  if (open) slot.removeAttribute('data-open'); else slot.setAttribute('data-open', '');
+  Kiln.swap(b, open ? 'Show' : 'Hide');
+});
+</script>

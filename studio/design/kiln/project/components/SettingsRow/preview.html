@@ -1,0 +1,173 @@
+<!-- @dsCard group="Settings" height=3736 width=1000 subtitle="A section nav and groups of rows · switch, select, segmented, text, number with unit, a secret key, Save and Discard" -->
+<div class="k-spec k-spec--stack">
+  <section data-theme="dark">
+    <div class="k-spec__theme">Dark</div>
+<div class="k-set" data-view="simple">
+      <div class="k-set__page">
+        <h1 class="k-set__title">Settings</h1>
+        <nav class="k-snav" aria-label="Settings sections"><a class="k-snav__item" href="#set-claude" aria-current="true">Claude access</a><a class="k-snav__item" href="#set-limits">Limits per build</a><a class="k-snav__item" href="#set-builds">Builds</a><a class="k-snav__item" href="#set-image">Builder image</a><a class="k-snav__item" href="#set-previews">Running previews</a></nav>
+        <div class="k-set__body">
+          <section class="k-sgroup" id="set-claude" aria-label="Claude access">
+            <header class="k-sgroup__head"><h2 class="k-sgroup__title">Claude access</h2></header>
+            <div class="k-sgroup__card"><div class="k-srow" data-apply>
+              <div class="k-srow__text"><label class="k-srow__label">Connect with<span class="k-srow__key">STUDIO_CLAUDE_AUTH</span></label><p class="k-srow__hint">Sets who is billed</p></div>
+              <div class="k-srow__control"><span class="k-srow__saved" role="status"></span><span class="k-srow__select"><select class="k-input" aria-label="Connect with"><option>Claude subscription</option><option selected>API key</option></select><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-caret-up-down"/></svg></span></div>
+            </div>
+            <div class="k-srow" data-secret>
+          <div class="k-srow__text"><span class="k-srow__label">API key<span class="k-srow__key">ANTHROPIC_API_KEY</span></span></div>
+          <div class="k-srow__control"><span class="k-srow__secret"><code class="k-srow__secretval" data-mask="sk-ant-••••••••••••••••••Yc1" data-key="sk-ant-api03-Xq7mT2vLd9RwHn4BzYc1" aria-label="API key, hidden">sk-ant-••••••••••••••••••Yc1</code><button class="k-iconbtn k-srow__swap" data-copy aria-label="Copy the key" data-tip="Copy the key"><svg class="k-i" aria-hidden="true"><use href="#ph-copy"/></svg><svg class="k-i" aria-hidden="true"><use href="#ph-check"/></svg></button><button class="k-iconbtn k-srow__swap" data-reveal aria-pressed="false" aria-label="Show the key" data-tip="Show the key"><svg class="k-i" aria-hidden="true"><use href="#ph-eye"/></svg><svg class="k-i" aria-hidden="true"><use href="#ph-eye-slash"/></svg></button></span></div>
+        </div></div>
+          </section>
+          <section class="k-sgroup" id="set-limits" aria-label="Limits per build" data-form data-dirty>
+            <header class="k-sgroup__head"><h2 class="k-sgroup__title">Limits per build</h2><p class="k-sgroup__desc">At a limit, a build stops and keeps its work.</p></header>
+            <div class="k-sgroup__card"><div class="k-srow">
+          <div class="k-srow__text"><label class="k-srow__label">Turns<span class="k-srow__key">limits.turns</span></label><span class="k-field__error" hidden><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-warning-circle"/></svg>Enter a number above zero.</span></div>
+          <div class="k-srow__control"><span class="k-srow__num"><input class="k-input" type="number" inputmode="decimal" min="1" value="120" data-orig="120" aria-label="Turns"><span class="k-srow__unit"></span></span></div>
+        </div><div class="k-srow">
+          <div class="k-srow__text"><label class="k-srow__label">Cost<span class="k-srow__key">limits.costUsd</span></label><span class="k-field__error" hidden><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-warning-circle"/></svg>Enter a number above zero.</span></div>
+          <div class="k-srow__control"><span class="k-srow__num"><input class="k-input" type="number" inputmode="decimal" min="1" value="18" data-orig="12" aria-label="Cost"><span class="k-srow__unit">USD</span></span></div>
+        </div><div class="k-srow">
+          <div class="k-srow__text"><label class="k-srow__label">Time<span class="k-srow__key">limits.minutes</span></label><span class="k-field__error" hidden><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-warning-circle"/></svg>Enter a number above zero.</span></div>
+          <div class="k-srow__control"><span class="k-srow__num"><input class="k-input" type="number" inputmode="decimal" min="1" value="45" data-orig="45" aria-label="Time"><span class="k-srow__unit">minutes</span></span></div>
+        </div><footer class="k-sgroup__foot"><button class="k-btn k-btn--ghost k-sgroup__discard"><span class="k-btn__label">Discard</span></button><button class="k-btn k-btn--primary" data-save><span class="k-btn__label">Save changes</span></button></footer></div>
+          </section>
+          <section class="k-sgroup" id="set-builds" aria-label="Builds">
+            <header class="k-sgroup__head"><h2 class="k-sgroup__title">Builds</h2></header>
+            <div class="k-sgroup__card"><div class="k-srow" data-apply>
+              <div class="k-srow__text"><span class="k-srow__label">Builds at once<span class="k-srow__key">concurrency</span></span><p class="k-srow__hint">More wait in a queue</p></div>
+              <div class="k-srow__control"><span class="k-srow__saved" role="status"></span><div class="k-seg" role="group" aria-label="Builds at once"><button class="k-seg__item k-num" aria-pressed="false">1</button><button class="k-seg__item k-num" aria-pressed="true">2</button><button class="k-seg__item k-num" aria-pressed="false">3</button><button class="k-seg__item k-num" aria-pressed="false">4</button></div></div>
+            </div>
+            <div class="k-srow" data-apply>
+          <div class="k-srow__text"><span class="k-srow__label">Check the look after each build<span class="k-srow__key">review</span></span><p class="k-srow__hint">Slower, but fixes what looks wrong</p></div>
+          <div class="k-srow__control"><span class="k-srow__saved" role="status"></span><button class="k-switch" role="switch" aria-checked="false" aria-label="Check the look after each build"></button></div>
+        </div></div>
+          </section>
+          <section class="k-sgroup" id="set-image" aria-label="Builder image" data-form>
+            <header class="k-sgroup__head"><h2 class="k-sgroup__title">Builder image</h2></header>
+            <div class="k-sgroup__card"><div class="k-srow">
+              <div class="k-srow__text"><label class="k-srow__label">Image tag<span class="k-srow__key">image.tag</span></label><p class="k-srow__hint">Built 26h ago<span class="k-srow__tech"> · bun run studio:image</span></p></div>
+              <div class="k-srow__control"><input class="k-input k-input--mono k-srow__text-input" value="codecraft-builder:7f3c2e1" data-orig="codecraft-builder:7f3c2e1" aria-label="Image tag" spellcheck="false"></div>
+            </div>
+            <footer class="k-sgroup__foot"><button class="k-btn k-btn--ghost k-sgroup__discard" inert><span class="k-btn__label">Discard</span></button><button class="k-btn k-btn--primary" aria-disabled="true" data-tip="Nothing to save yet" data-save><span class="k-btn__label">Save changes</span></button></footer></div>
+          </section>
+          <section class="k-sgroup" id="set-previews" aria-label="Running previews">
+            <header class="k-sgroup__head"><h2 class="k-sgroup__title">Running previews</h2><p class="k-sgroup__desc">Each stops after 30 idle minutes.</p></header>
+            <div class="k-sgroup__card"><div class="k-srow" data-preview>
+          <div class="k-srow__text"><span class="k-srow__label">Tidemark<span class="k-srow__key">:4101 · :4102</span></span></div>
+          <div class="k-srow__control"><span class="k-srow__state" data-pstate><span class="k-status k-status--success k-status--sm" data-status="LIVE"><span class="k-status__glyph" aria-hidden="true"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-check-circle"/></svg></span><span class="k-status__text">Running<span class="k-status__meta"> · <span class="k-num">42m</span></span></span></span></span><button class="k-btn k-btn--secondary k-btn--sm" aria-label="Stop Tidemark"><span class="k-btn__label">Stop</span></button></div>
+        </div><div class="k-srow" data-preview>
+          <div class="k-srow__text"><span class="k-srow__label">Atelier Tejo<span class="k-srow__key">:4103 · :4104</span></span></div>
+          <div class="k-srow__control"><span class="k-srow__state" data-pstate><span class="k-status k-status--success k-status--sm" data-status="LIVE"><span class="k-status__glyph" aria-hidden="true"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-check-circle"/></svg></span><span class="k-status__text">Running<span class="k-status__meta"> · <span class="k-num">5h 10m</span></span></span></span></span><button class="k-btn k-btn--secondary k-btn--sm" aria-label="Stop Atelier Tejo"><span class="k-btn__label">Stop</span></button></div>
+        </div><div class="k-srow" data-preview>
+          <div class="k-srow__text"><span class="k-srow__label">Fieldnote<span class="k-srow__key">:4105 · :4106</span></span></div>
+          <div class="k-srow__control"><span class="k-srow__state" data-pstate><span class="k-status k-status--neutral k-status--sm" data-status="ARCHIVED"><span class="k-status__glyph" aria-hidden="true"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-moon"/></svg></span><span class="k-status__text">Idle<span class="k-status__meta"> · <span class="k-num">12m</span></span></span></span></span><button class="k-btn k-btn--secondary k-btn--sm" aria-label="Stop Fieldnote"><span class="k-btn__label">Stop</span></button></div>
+        </div></div>
+          </section>
+        </div>
+      </div>
+    </div>
+    <span class="k-spec__label">States</span>
+<div class="k-set__states">
+      <span class="k-spec__label">Section nav</span><div class="k-spec__row" style="gap:8px"><a class="k-snav__item" href="#">Rest</a><a class="k-snav__item is-hover" href="#">Hover</a><a class="k-snav__item is-active" href="#">Pressed</a><a class="k-snav__item is-focus" href="#">Focus</a><a class="k-snav__item" href="#" aria-current="true">Current</a></div>
+      <span class="k-spec__label">Key shown</span><div class="k-sgroup__card"><div class="k-srow" data-secret>
+          <div class="k-srow__text"><span class="k-srow__label">API key<span class="k-srow__key">ANTHROPIC_API_KEY</span></span></div>
+          <div class="k-srow__control"><span class="k-srow__secret"><code class="k-srow__secretval" data-shown data-mask="sk-ant-••••••••••••••••••Yc1" data-key="sk-ant-api03-Xq7mT2vLd9RwHn4BzYc1" aria-label="API key">sk-ant-api03-Xq7mT2vLd9RwHn4BzYc1</code><button class="k-iconbtn k-srow__swap" data-copy aria-label="Copy the key" data-tip="Copy the key"><svg class="k-i" aria-hidden="true"><use href="#ph-copy"/></svg><svg class="k-i" aria-hidden="true"><use href="#ph-check"/></svg></button><button class="k-iconbtn k-srow__swap" data-reveal aria-pressed="true" aria-label="Show the key" data-tip="Hide the key"><svg class="k-i" aria-hidden="true"><use href="#ph-eye"/></svg><svg class="k-i" aria-hidden="true"><use href="#ph-eye-slash"/></svg></button></span></div>
+        </div></div>
+      <span class="k-spec__label">Key missing</span><div class="k-sgroup__card"><div class="k-srow">
+          <div class="k-srow__text"><span class="k-srow__label">API key <span class="k-status k-status--danger k-status--sm" data-status="FAILED"><span class="k-status__glyph" aria-hidden="true"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-warning-circle"/></svg></span><span class="k-status__text">Missing</span></span><span class="k-srow__key">ANTHROPIC_API_KEY</span></span><p class="k-srow__hint">Builds wait until a key is added</p></div>
+          <div class="k-srow__control"><input class="k-input k-input--mono k-srow__text-input" type="password" placeholder="Paste a key" aria-label="API key" autocomplete="off"><button class="k-btn k-btn--secondary" aria-disabled="true" data-tip="Paste a key first"><span class="k-btn__label">Add key</span></button></div>
+        </div></div>
+      <span class="k-spec__label">Invalid</span><section class="k-sgroup" data-form data-dirty><div class="k-sgroup__card"><div class="k-srow">
+          <div class="k-srow__text"><label class="k-srow__label">Cost<span class="k-srow__key">limits.costUsd</span></label><span class="k-field__error"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-warning-circle"/></svg>Enter a number above zero.</span></div>
+          <div class="k-srow__control"><span class="k-srow__num"><input class="k-input" type="number" inputmode="decimal" min="1" value="0" data-orig="12" aria-label="Cost" aria-invalid="true"><span class="k-srow__unit">USD</span></span></div>
+        </div><footer class="k-sgroup__foot"><button class="k-btn k-btn--ghost k-sgroup__discard"><span class="k-btn__label">Discard</span></button><button class="k-btn k-btn--primary" aria-disabled="true" data-tip="Fix the highlighted field first" data-save><span class="k-btn__label">Save changes</span></button></footer></div></section>
+      <span class="k-spec__label">Saved</span><section class="k-sgroup" data-form><div class="k-sgroup__card"><div class="k-srow">
+          <div class="k-srow__text"><label class="k-srow__label">Time<span class="k-srow__key">limits.minutes</span></label><span class="k-field__error" hidden><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-warning-circle"/></svg>Enter a number above zero.</span></div>
+          <div class="k-srow__control"><span class="k-srow__num"><input class="k-input" type="number" inputmode="decimal" min="1" value="60" data-orig="60" aria-label="Time"><span class="k-srow__unit">minutes</span></span></div>
+        </div><footer class="k-sgroup__foot"><button class="k-btn k-btn--ghost k-sgroup__discard" inert><span class="k-btn__label">Discard</span></button><button class="k-btn k-btn--primary" aria-disabled="true" data-tip="Everything is saved" data-save><span class="k-btn__label"><svg class="k-i" aria-hidden="true"><use href="#ph-check"/></svg>Saved</span></button></footer></div></section>
+      <span class="k-spec__label">Technical</span><div class="k-sgroup__card" data-view="technical"><div class="k-srow">
+          <div class="k-srow__text"><label class="k-srow__label">Cost<span class="k-srow__key">limits.costUsd</span></label><span class="k-field__error" hidden><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-warning-circle"/></svg>Enter a number above zero.</span></div>
+          <div class="k-srow__control"><span class="k-srow__num"><input class="k-input" type="number" inputmode="decimal" min="1" value="12" data-orig="12" aria-label="Cost"><span class="k-srow__unit">USD</span></span></div>
+        </div><div class="k-srow" data-preview>
+          <div class="k-srow__text"><span class="k-srow__label">Tidemark<span class="k-srow__key">:4101 · :4102</span></span></div>
+          <div class="k-srow__control"><span class="k-srow__state" data-pstate><span class="k-status k-status--success k-status--sm" data-status="LIVE"><span class="k-status__glyph" aria-hidden="true"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-check-circle"/></svg></span><span class="k-status__text">Running<span class="k-status__meta"> · <span class="k-num">42m</span></span></span></span></span><button class="k-btn k-btn--secondary k-btn--sm" aria-label="Stop Tidemark"><span class="k-btn__label">Stop</span></button></div>
+        </div></div>
+    </div>
+  </section>
+</div>
+<script>
+Kiln.spec();
+document.querySelectorAll('.k-spec > [data-theme]').forEach(function (pane) {
+  var timers = new WeakMap();
+  function flash(row) {
+    var s = row.querySelector('.k-srow__saved'); if (!s) return;
+    clearTimeout(timers.get(s)); s.innerHTML = Kiln.icon('check', 'k-i--sm') + 'Saved';
+    requestAnimationFrame(function () { requestAnimationFrame(function () { s.setAttribute('data-show', ''); }); });
+    timers.set(s, setTimeout(function () { s.removeAttribute('data-show'); timers.set(s, setTimeout(function () { s.innerHTML = ''; }, 200)); }, 1800));
+  }
+  pane.addEventListener('click', function (e) {
+    /* section nav: the current section */
+    var a = e.target.closest('.k-snav__item'); if (a) { e.preventDefault(); a.parentNode.querySelectorAll('.k-snav__item').forEach(function (x) { x.removeAttribute('aria-current'); }); a.setAttribute('aria-current', 'true'); return; }
+    /* switches, segmented choices and selects apply at once */
+    var sw = e.target.closest('.k-switch');
+    if (sw) { sw.setAttribute('aria-checked', String(sw.getAttribute('aria-checked') !== 'true')); flash(sw.closest('.k-srow')); return; }
+    var seg = e.target.closest('[data-apply] .k-seg__item');
+    if (seg) { seg.parentNode.querySelectorAll('.k-seg__item').forEach(function (x) { x.setAttribute('aria-pressed', String(x === seg)); }); flash(seg.closest('.k-srow')); return; }
+    /* the secret: copy without showing, show on purpose */
+    var rev = e.target.closest('[data-reveal]');
+    if (rev) {
+      var val = rev.closest('.k-srow').querySelector('.k-srow__secretval'), show = rev.getAttribute('aria-pressed') !== 'true';
+      rev.setAttribute('aria-pressed', String(show)); rev.setAttribute('data-tip', show ? 'Hide the key' : 'Show the key');
+      val.setAttribute('data-swapping', '');
+      setTimeout(function () { val.textContent = show ? val.getAttribute('data-key') : val.getAttribute('data-mask'); val.toggleAttribute('data-shown', show); val.setAttribute('aria-label', show ? 'API key' : 'API key, hidden'); requestAnimationFrame(function () { val.removeAttribute('data-swapping'); }); }, 180);
+      clearTimeout(rev._t); if (show) rev._t = setTimeout(function () { if (rev.getAttribute('aria-pressed') === 'true') rev.click(); }, 12000);
+      return;
+    }
+    var cp = e.target.closest('[data-copy]');
+    if (cp) { cp.setAttribute('data-done', ''); cp.setAttribute('data-tip', 'Copied'); setTimeout(function () { cp.removeAttribute('data-done'); cp.setAttribute('data-tip', 'Copy the key'); }, 1400); return; }
+    /* stopping a preview: the badge says Stopped, the button stays Stop and turns off */
+    var st = e.target.closest('[data-preview] .k-btn');
+    if (st && !st.getAttribute('aria-disabled')) {
+      var row = st.closest('[data-preview]');
+      st.setAttribute('aria-busy', 'true'); if (!st.querySelector('.k-spinner')) st.insertAdjacentHTML('beforeend', '<span class="k-spinner"></span>');
+      setTimeout(function () {
+        st.removeAttribute('aria-busy'); st.setAttribute('aria-disabled', 'true'); st.setAttribute('data-tip', 'Opening the project starts it again');
+        var ps = row.querySelector('[data-pstate] .k-status'); ps.setAttribute('data-swapping', '');
+        setTimeout(function () { ps.className = 'k-status k-status--sm k-status--neutral'; ps.innerHTML = '<span class="k-status__glyph" aria-hidden="true">' + Kiln.icon('prohibit', 'k-i--sm') + '</span><span class="k-status__text">Stopped</span>'; requestAnimationFrame(function () { ps.removeAttribute('data-swapping'); }); }, 180);
+      }, 700);
+      return;
+    }
+    /* save and discard */
+    var save = e.target.closest('[data-save]');
+    if (save) { if (save.getAttribute('aria-disabled') === 'true') return; commit(save.closest('[data-form]')); return; }
+    var dis = e.target.closest('.k-sgroup__discard');
+    if (dis) { var g = dis.closest('[data-form]'); g.querySelectorAll('[data-orig]').forEach(function (i) { i.value = i.getAttribute('data-orig'); }); refresh(g); }
+  });
+  pane.addEventListener('change', function (e) { var sel = e.target.closest('select'); if (sel) flash(sel.closest('.k-srow')); });
+  function refresh(g) {
+    var inputs = g.querySelectorAll('[data-orig]'), dirty = false, bad = false;
+    inputs.forEach(function (i) {
+      var changed = i.value !== i.getAttribute('data-orig'), invalid = i.type === 'number' ? !(parseFloat(i.value) > 0) : !i.value.trim();
+      dirty = dirty || changed; bad = bad || invalid;
+      var err = i.closest('.k-srow').querySelector('.k-field__error');
+      if (invalid) i.setAttribute('aria-invalid', 'true'); else i.removeAttribute('aria-invalid');
+      if (err) err.hidden = !invalid;
+    });
+    var save = g.querySelector('.k-btn--primary'), dis = g.querySelector('.k-sgroup__discard');
+    clearTimeout(save._t); var lab = save.querySelector('.k-btn__label');
+    if (lab.textContent.trim() === 'Saved') lab.innerHTML = 'Save changes';
+    g.toggleAttribute('data-dirty', dirty); dis.inert = !dirty;
+    if (dirty && !bad) { save.removeAttribute('aria-disabled'); save.removeAttribute('data-tip'); }
+    else { save.setAttribute('aria-disabled', 'true'); save.setAttribute('data-tip', bad ? 'Fix the highlighted field first' : 'Nothing to save yet'); }
+  }
+  function commit(g) {
+    var save = g.querySelector('.k-btn--primary');
+    g.querySelectorAll('[data-orig]').forEach(function (i) { i.setAttribute('data-orig', i.value); });
+    g.removeAttribute('data-dirty'); g.querySelector('.k-sgroup__discard').inert = true;
+    save.setAttribute('aria-disabled', 'true'); save.setAttribute('data-tip', 'Everything is saved');
+    Kiln.swap(save, Kiln.icon('check') + 'Saved');
+    save._t = setTimeout(function () { Kiln.swap(save, 'Save changes'); save.setAttribute('data-tip', 'Nothing to save yet'); }, 1800);
+  }
+  pane.querySelectorAll('[data-form]').forEach(function (g) { g.addEventListener('input', function () { refresh(g); }); });
+});
+</script>

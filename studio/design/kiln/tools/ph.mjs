@@ -1,0 +1,11 @@
+import fs from 'node:fs';
+const names = `caret-left caret-right caret-down caret-up check check-circle x x-circle plus minus arrow-up arrow-down arrow-right arrow-left arrow-up-right arrow-square-out arrows-left-right arrow-u-up-left arrow-clockwise clock-counter-clockwise magnifying-glass microphone stop paperclip image file file-code folder folder-open database table users user user-circle archive path scales app-window palette warning warning-circle info question lock-simple lock-simple-open eye eye-slash copy trash pencil-simple gear-six sliders-horizontal monitor device-mobile device-tablet globe envelope-simple phone map-pin calendar-blank clock terminal-window code brackets-curly git-branch list list-checks dots-three dots-six-vertical sidebar-simple command keyboard play pause sun moon bell link-simple upload-simple download-simple house sign-out receipt chart-bar arrow-counter-clockwise spinner-gap circle circle-dashed square chat-circle note-pencil key shield-check cloud-arrow-up squares-four rows columns tree-structure flow-arrow hourglass timer cube plug graph funnel caret-up-down dots-three-vertical push-pin tag hash at currency-gbp credit-card buildings storefront calendar-check clipboard-text files file-text file-ts file-css file-html git-diff git-commit bug wrench faders arrows-out-simple arrows-in-simple corners-out browser browsers link share-network export cursor-click text-aa paint-brush image-square circle-half swatches list-bullets list-numbers kanban chart-line-up envelope paper-plane-tilt bell-simple user-plus users-three identification-card power arrows-clockwise pause-circle play-circle record arrow-bend-down-right arrow-line-down warning-octagon prohibit seal-check`.split(/\s+/);
+const out = {}; const miss = [];
+for (const n of names) {
+  const f = `node_modules/@phosphor-icons/core/assets/light/${n}-light.svg`;
+  if (!fs.existsSync(f)) { miss.push(n); continue; }
+  const s = fs.readFileSync(f, 'utf8');
+  out[n] = s.replace(/^[\s\S]*?<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '').replace(/<rect width="256" height="256" fill="none"\/>/g, '').trim();
+}
+console.log('missing:', miss.join(' ') || 'none', 'count', Object.keys(out).length, 'bytes', JSON.stringify(out).length);
+fs.writeFileSync('ph-light.json', JSON.stringify(out));

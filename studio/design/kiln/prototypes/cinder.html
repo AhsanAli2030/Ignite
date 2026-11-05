@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cinder, Studio's signature</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root { --canvas:#0c0c0d; --surface:#141415; --surface-sunken:#101011; --line:#242426; --line-strong:#333336; --ink:#f4f3f1; --text:#e4e3e0; --muted:#9a9894;
+  --stage:#0a0a0b; --stage-raised:#18181a; --stage-line:#2a2a2d; --stage-text:#d7d5d1; --stage-muted:#9c9a96; --ember:#ff5a00; --amber:#ffb020; }
+* { box-sizing:border-box; margin:0; padding:0; }
+body { background:var(--canvas); color:var(--text); font:14px/20px "Schibsted Grotesk", system-ui, sans-serif; -webkit-font-smoothing:antialiased; padding:40px 40px 64px; max-width:1360px; margin:0 auto; }
+h1 { font-size:32px; line-height:38px; font-weight:500; letter-spacing:-.022em; color:var(--ink); }
+h2 { font-size:15px; line-height:22px; font-weight:600; color:var(--ink); margin-bottom:12px; }
+.lede { color:var(--muted); font-size:15px; line-height:23px; max-width:780px; margin-top:8px; }
+.states { display:flex; gap:2px; padding:2px; border-radius:8px; background:var(--surface-sunken); box-shadow:inset 0 0 0 1px var(--line); width:max-content; }
+.states button { font:500 13px/18px "Schibsted Grotesk", sans-serif; height:26px; padding:0 12px; border:0; border-radius:6px; background:none; color:var(--muted); cursor:pointer; }
+.states button[aria-pressed="true"] { background:#1b1b1c; color:var(--ink); box-shadow:inset 0 0 0 1px var(--line-strong); }
+.states button:focus-visible { outline:2px solid #6aa1ff; outline-offset:2px; }
+.top { display:grid; grid-template-columns:1.4fr 1fr; gap:16px; margin-top:28px; }
+.hero { position:relative; height:440px; border-radius:14px; background:var(--stage); box-shadow:inset 0 0 0 1px var(--stage-line); display:grid; place-items:center; overflow:hidden; }
+.hero .bar { position:absolute; left:16px; top:14px; right:16px; display:flex; justify-content:space-between; align-items:center; }
+.hero .foot { position:absolute; left:20px; right:20px; bottom:16px; display:flex; align-items:center; gap:10px; color:var(--stage-text); }
+.hero .foot .mood { margin-left:auto; color:var(--stage-muted); font-size:12px; }
+.panel { border-radius:14px; background:var(--surface); box-shadow:inset 0 0 0 1px var(--line); padding:20px; display:flex; flex-direction:column; gap:20px; }
+.ladder { display:flex; align-items:flex-end; gap:14px; flex-wrap:wrap; }
+.ladder figure { display:flex; flex-direction:column; align-items:center; gap:6px; }
+.ladder .chip { display:grid; place-items:center; padding:10px; border-radius:10px; }
+.chip.d { background:var(--canvas); box-shadow:inset 0 0 0 1px var(--line); }
+.chip.l { background:#f3f3f2; }
+figcaption { color:var(--muted); font:400 11px/14px "JetBrains Mono", monospace; }
+.notes { display:flex; flex-direction:column; gap:10px; }
+.notes p { color:var(--text); }
+.notes b { color:var(--ink); font-weight:500; }
+.uses { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:16px; margin-top:16px; }
+.use { border-radius:14px; background:var(--surface); box-shadow:inset 0 0 0 1px var(--line); overflow:hidden; display:flex; flex-direction:column; }
+.use .cap { padding:12px 16px; color:var(--muted); font-size:12px; border-top:1px solid var(--line); }
+.use .in { padding:24px; flex:1; display:flex; flex-direction:column; justify-content:center; gap:12px; min-height:220px; }
+.empty { align-items:center; text-align:center; }
+.empty b { color:var(--ink); font-weight:500; font-size:15px; }
+.empty span { color:var(--muted); font-size:13px; max-width:260px; }
+.stagefoot { background:var(--stage); }
+.stagefoot .row { display:flex; align-items:center; gap:10px; color:var(--stage-text); padding:12px 14px; border-radius:10px; background:var(--stage-raised); box-shadow:inset 0 0 0 1px var(--stage-line); }
+.stagefoot .row .n { margin-left:auto; color:var(--stage-muted); font-size:12px; font-variant-numeric:tabular-nums; }
+.done { background:var(--stage); align-items:center; text-align:center; }
+.done b { color:var(--ink); font-size:20px; line-height:26px; font-weight:500; letter-spacing:-.012em; }
+.done span { color:var(--stage-muted); font-size:13px; }
+.btn { height:28px; padding:0 10px; border-radius:6px; border:0; background:#f4f3f1; color:#111112; font:500 12px/16px "Schibsted Grotesk", sans-serif; cursor:pointer; }
+svg.px { display:block; shape-rendering:crispEdges; overflow:visible; }
+@media (prefers-reduced-motion: reduce) { * { animation:none !important; } }
+</style>
+</head>
+<body>
+<h1>Cinder</h1>
+<p class="lede">Studio's signature: a piece of coal in pixel art. It is graphite at rest. Its fire shows only through its cracks and its eyes, and only while Studio works. It never stands in for a person and never talks; it shows how Studio is doing.</p>
+
+<div class="top">
+  <div class="hero" id="hero">
+    <div class="bar"><div class="states" role="group" aria-label="Mood" id="states">
+      <button data-s="idle" aria-pressed="true">Idle</button><button data-s="listening">Listening</button><button data-s="working">Working</button><button data-s="done">Done</button><button data-s="help">Needs help</button><button data-s="asleep">Asleep</button>
+    </div></div>
+    <div data-c="full" data-scale="12"></div>
+    <div class="foot"><div data-c="mark" data-scale="1"></div><span id="say">Waiting for your next idea</span><span class="mood" id="mood">Idle</span></div>
+  </div>
+  <div class="panel">
+    <div>
+      <h2>Sizes</h2>
+      <div class="ladder">
+        <figure><div class="chip d"><div data-c="mark" data-scale="1"></div></div><figcaption>16 · mark</figcaption></figure>
+        <figure><div class="chip d"><div data-c="mark" data-scale="2"></div></div><figcaption>32 · mark</figcaption></figure>
+        <figure><div class="chip l"><div data-c="mark" data-scale="3"></div></div><figcaption>48 · light</figcaption></figure>
+        <figure><div class="chip d"><div data-c="full" data-scale="3"></div></div><figcaption>72 · portrait</figcaption></figure>
+        <figure><div class="chip l"><div data-c="full" data-scale="4"></div></div><figcaption>96 · light</figcaption></figure>
+      </div>
+    </div>
+    <div class="notes">
+      <h2>What makes it Cinder</h2>
+      <p><b>A chunk of coal, not a creature.</b> It's faceted, with a chipped corner, and sits flat on its own shadow. It has no legs and no arms.</p>
+      <p><b>Graphite until it works.</b> Light falls from the top left across grey facets. Heat lives inside: it glows through the cracks and the eye slits, and rises out as one-pixel sparks.</p>
+      <p><b>Two drawings.</b> A 16px mark for small places and a 24px portrait for moments. Each is only ever scaled by whole numbers, so every pixel stays sharp.</p>
+      <p><b>Rare by design.</b> It appears on Home, in empty states, in the stage footer while Studio works, and at the first finished build. Never beside every message.</p>
+    </div>
+  </div>
+</div>
+
+<div class="uses">
+  <div class="use"><div class="in empty"><div data-c="full" data-scale="3" data-fixed="idle"></div><b>No projects yet</b><span>Describe the app or site you want, and I'll ask a few questions first.</span></div><div class="cap">Empty state · idle</div></div>
+  <div class="use"><div class="in stagefoot"><div class="row"><div data-c="mark" data-scale="1" data-fixed="working"></div>Setting up appointments<span class="n">18 of 36</span></div><div class="row"><div data-c="mark" data-scale="1" data-fixed="help"></div>The build didn't pass<span class="n">Attempt 2 of 3</span></div><div class="row"><div data-c="mark" data-scale="1" data-fixed="asleep"></div>The preview is asleep<span class="n">Wake it</span></div></div><div class="cap">Stage footer · 16px mark</div></div>
+  <div class="use"><div class="in done"><div data-c="full" data-scale="4" data-fixed="done" id="donecell"></div><b>Harbour Clinics is built</b><span>12 pages · 4 kinds of things · checked on desktop and phone</span><div><button class="btn" id="again">Play it again</button></div></div><div class="cap">The first build · once</div></div>
+</div>
+
+<script>
+/* ---------------- the drawings ----------------
+   O outline · H highlight · L lit facet · M body · D shade · k crack · e eye · s ground shadow */
+const FULL = [
+  '........OOOOOO..........',
+  '......OOHHHLLLOO........',
+  '....OOHHLLLLLLMMOOO.....',
+  '...OHHLLLLLLLMMMMMMOO...',
+  '..OHLLLLLLLLMMMMMMMMMO..',
+  '..OHLLLLLLLMMMMMMkMMMO..',
+  '.OHLLLLLLMMMMMMMkkMMMMO.',
+  '.OLLLLLMMMMMMMMMMkMMMMO.',
+  '.OLLLMeeeMMMMMMeeeMMMDO.',
+  'OLLLMMMMMMMMMMMMMMMMMDDO',
+  'OLLMMMMMMMMMMMMMMMMMDDDO',
+  'OLMMkMMMMMMMMMMMMMMDDDDO',
+  'OMMMkkMMMMMMMMMMMMkDDDDO',
+  'OMMMMkMMMMMMMMMMMkkDDDDO',
+  '.OMMMMMMMMMMMMMMMDDDDDO.',
+  '.OMMMMMMMMMMMMMDDDDDDDO.',
+  '..OODDDDDDDDDDDDDDDDOO..',
+  '....OOOOOOOOOOOOOOOO....',
+  '......ssssssssssss......',
+];
+const MARK = [
+  '.....OOOOO......',
+  '...OOHHLLMOO....',
+  '..OHLLLLMMMMOO..',
+  '.OHLLLLMMMMMkMO.',
+  '.OLLLMMMMMMMkMO.',
+  'OLLeeMMMMMeeMMDO',
+  'OLMMMMMMMMMMMDDO',
+  'OMMkMMMMMMMMDDDO',
+  'OMMkkMMMMMMkDDDO',
+  '.OMMMMMMMMMDDDO.',
+  '..OODDDDDDDDOO..',
+  '....OOOOOOOO....',
+];
+for (const r of FULL) if (r.length !== 24) throw new Error('FULL row ' + r);
+for (const r of MARK) if (r.length !== 16) throw new Error('MARK row ' + r);
+const EYES = { full: { y: 8, l: [6, 7, 8], r: [15, 16, 17] }, mark: { y: 5, l: [3, 4], r: [10, 11] } };
+
+const BODY = { O:'#0d0d0f', H:'#5a5a60', L:'#45454b', M:'#333337', D:'#242427', s:'rgba(0,0,0,.45)' };
+const MOODS = {
+  idle:      { k:'#202023', e:'#5e2c12', warm:0 },
+  listening: { k:'#2a1a12', e:'#ff8a4c', warm:0 },
+  working:   { k:null,      e:null,      warm:1 },
+  done:      { k:null,      e:null,      warm:0 },
+  help:      { k:'#202023', e:'#7a3f22', warm:0 },
+  asleep:    { k:'#161618', e:null,      warm:0 },
+};
+const HEAT = ['#fff3d1', '#ffb020', '#ff8a1f', '#ff5a00', '#c2410c'];
+const hash = (x, y, t) => ((x * 73856093) ^ (y * 19349663) ^ (t * 83492791)) >>> 0;
+
+function frame(kind, mood, t, scale) {
+  const map = (kind === 'full' ? FULL : MARK).map(r => r.split(''));
+  const W = map[0].length, E = EYES[kind];
+  if (kind === 'full') for (let y = 0; y < map.length; y++) {      // dither where planes meet: lit facet into body, body into shade
+    const row = map[y], lastL = row.lastIndexOf('L'), firstD = row.indexOf('D');
+    if (lastL > 0 && row[lastL + 2] === 'M' && y % 2 === 0) row[lastL + 2] = 'L';
+    if (lastL > 0 && row[lastL + 1] === 'M' && y % 2 === 1 && row[lastL + 3] === 'M') row[lastL + 3] = 'L';
+    if (firstD > 2 && y < map.length - 3 && row[firstD - 2] === 'M' && y % 2 === 1) row[firstD - 2] = 'D';
+  }
+  // eyes: set the slit row, then shape it by mood
+  for (const x of [...E.l, ...E.r]) map[E.y][x] = 'M';
+  const blink = (mood === 'idle' || mood === 'listening') && t % 40 >= 38;
+  const look = mood === 'listening' ? [0, 0, 1, 1, 0, 0, -1, -1][Math.floor(t / 5) % 8] : 0;
+  if (mood !== 'asleep' && !blink) {
+    for (const x of [...E.l, ...E.r]) map[E.y][x + look] = 'e';
+    if (mood === 'listening') for (const x of [...E.l, ...E.r]) map[E.y - 1][x + look] = 'e';      // eyes open wider to listen
+    if (mood === 'help') { map[E.y][E.l[0]] = 'M'; map[E.y + 1][E.l[0]] = 'e'; map[E.y][E.r[E.r.length - 1]] = 'M'; map[E.y + 1][E.r[E.r.length - 1]] = 'e'; } // slits droop at the outer ends
+  }
+  const done = mood === 'done', dt = Math.min(t, 18);
+  let out = '';
+  for (let y = 0; y < map.length; y++) for (let x = 0; x < W; x++) {
+    const ch = map[y][x]; if (ch === '.') continue;
+    let c = BODY[ch];
+    if (ch === 'k') {
+      if (mood === 'working') c = HEAT[1 + (hash(x, y, Math.floor(t / 2)) % 4)];
+      else if (done) c = dt < 10 ? HEAT[Math.min(4, Math.floor(dt / 3))] : MOODS.idle.k;
+      else c = MOODS[mood].k;
+    }
+    if (ch === 'e') {
+      if (mood === 'working') c = hash(x, y, t) % 5 === 0 ? HEAT[0] : HEAT[1];
+      else if (done) c = dt < 12 ? HEAT[Math.min(3, Math.floor(dt / 4))] : MOODS.idle.e;
+      else c = MOODS[mood].e;
+    }
+    if (done && dt < 10 && 'HLMD'.includes(ch)) { // white-hot, then cooling through amber and ember back to graphite
+      const ramp = ['#fff3d1', '#ffe2a0', '#ffb020', '#ff8a1f', '#e0631a', '#a8481a', '#6e3a22', '#4a3328', '#3a3330', null];
+      const r = ramp[dt]; if (r) c = ch === 'H' ? r : ch === 'D' ? shade(r, .55) : ch === 'L' ? shade(r, .85) : shade(r, .7);
+    }
+    if (mood === 'working' && ch === 'D' && y >= map.length - 5) c = '#2e1c13';            // heat gathers low inside the coal
+    out += `<rect x="${x}" y="${y}" width="1" height="1" fill="${c}"/>`;
+  }
+  // sparks: one-pixel embers rising from the cracks
+  if (mood === 'working' && kind === 'full') {
+    for (let i = 0; i < 5; i++) {
+      const life = (t + i * 7) % 14, seed = Math.floor((t + i * 7) / 14) * 31 + i;
+      const x0 = [17, 16, 5, 18, 4][hash(seed, i, 1) % 5], y = 5 - life + (x0 < 10 ? 6 : 0);
+      if (life < 9) out += `<rect x="${x0 + (life > 4 ? (hash(seed, 2, 3) % 3) - 1 : 0)}" y="${y}" width="1" height="1" fill="${HEAT[Math.min(4, Math.floor(life / 2))]}" opacity="${1 - life / 10}"/>`;
+    }
+  }
+  if (mood === 'working' && kind === 'mark' && scale >= 2 && t % 10 < 6) out += `<rect x="12" y="${2 - (t % 10) / 2 | 0}" width="1" height="1" fill="${HEAT[1]}"/>`;
+  // the first build: a burst of pixels, once
+  if (done && kind === 'full' && dt < 9) {
+    const r = 2 + dt * 1.6, cx = 12, cy = 9;
+    for (let a = 0; a < 12; a++) { const ang = a / 12 * Math.PI * 2; out += `<rect x="${Math.round(cx + Math.cos(ang) * (8 + r))}" y="${Math.round(cy + Math.sin(ang) * (6 + r * .8))}" width="1" height="1" fill="${HEAT[Math.min(3, dt >> 1)]}" opacity="${1 - dt / 9}"/>`; }
+  }
+  // asleep: a thin wisp of smoke
+  if (mood === 'asleep' && kind === 'full') { const life = t % 16; if (life < 12) out += `<rect x="${13 + (life > 6 ? 1 : 0)}" y="${-1 - life / 2 | 0}" width="1" height="1" fill="#55555b" opacity="${.7 - life / 18}"/>`; }
+  return out;
+}
+function shade(hex, f) { const n = parseInt(hex.slice(1), 16); const r = (n >> 16) * f | 0, g = (n >> 8 & 255) * f | 0, b = (n & 255) * f | 0; return '#' + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1); }
+
+const cells = [...document.querySelectorAll('[data-c]')].map(el => {
+  const kind = el.dataset.c, s = +el.dataset.scale, map = kind === 'full' ? FULL : MARK;
+  const W = map[0].length, H = map.length, pad = kind === 'full' ? 8 : 0;
+  el.innerHTML = `<svg class="px" width="${W * s}" height="${H * s}" viewBox="0 0 ${W} ${H}" aria-hidden="true"></svg>`;
+  return { el, kind, s, svg: el.firstElementChild, fixed: el.dataset.fixed, t0: 0 };
+});
+let mood = 'idle', t = 0;
+const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function tick() {
+  for (const c of cells) {
+    const m = c.fixed || mood, tt = m === 'done' ? t - c.t0 : t;
+    c.svg.innerHTML = frame(c.kind, m, RM ? (m === 'done' ? 18 : 0) : tt, c.s);
+  }
+  t++;
+}
+setInterval(tick, 110); tick();
+const SAY = { idle: 'Waiting for your next idea', listening: 'Asking about rules', working: 'Setting up appointments · 18 of 36', done: 'Harbour Clinics is built', help: "The build didn't pass. Nothing is lost", asleep: 'The preview is asleep' };
+const MOOD = { idle: 'Idle', listening: 'Listening', working: 'Working', done: 'Done', help: 'Needs help', asleep: 'Asleep' };
+document.getElementById('states').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  mood = b.dataset.s; for (const c of cells) if (!c.fixed) c.t0 = t;
+  document.querySelectorAll('#states button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  document.getElementById('say').textContent = SAY[mood]; document.getElementById('mood').textContent = MOOD[mood];
+});
+document.getElementById('again').addEventListener('click', () => { for (const c of cells) if (c.fixed === 'done') c.t0 = t; });
+</script>
+</body>
+</html>

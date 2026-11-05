@@ -1,0 +1,25 @@
+<!-- @dsCard group="Inputs" height=250 subtitle="Off and on · pressed, focus, disabled · in rows" -->
+<div class="k-spec">
+  <section data-theme="dark">
+    <div class="k-spec__theme">Dark</div>
+    <div class="k-spec__states k-spec__states--center">
+      <span></span><span class="k-spec__label">Rest</span><span class="k-spec__label">Pressed</span><span class="k-spec__label">Focus</span><span class="k-spec__label">Disabled</span><span></span><span></span>
+      <span class="k-spec__label">Off</span><button class="k-switch" role="switch" aria-checked="false" aria-label="Follow Studio"></button><button class="k-switch is-active" role="switch" aria-checked="false" aria-label="Follow Studio" tabindex="-1"></button><button class="k-switch is-focus" role="switch" aria-checked="false" aria-label="Follow Studio" tabindex="-1"></button><button class="k-switch" role="switch" aria-checked="false" aria-label="Follow Studio" disabled></button><span></span><span></span>
+      <span class="k-spec__label">On</span><button class="k-switch" role="switch" aria-checked="true" aria-label="Follow Studio"></button><button class="k-switch is-active" role="switch" aria-checked="true" aria-label="Follow Studio" tabindex="-1"></button><button class="k-switch is-focus" role="switch" aria-checked="true" aria-label="Follow Studio" tabindex="-1"></button><button class="k-switch" role="switch" aria-checked="true" aria-label="Follow Studio" disabled></button><span></span><span></span>
+    </div>
+    <div class="k-spec__grid k-spec__grid--top">
+      <span class="k-spec__label k-spec__label--text">In rows</span>
+      <div class="k-spec__group" style="gap: 12px">
+        <label class="k-check-row k-check-row--top"><button class="k-switch" role="switch" aria-checked="true"></button><span class="k-check-row__text">Follow Studio<span class="k-check-row__hint">Show the page I'm changing</span></span></label>
+        <label class="k-check-row"><button class="k-switch" role="switch" aria-checked="false"></button>Dark preview</label>
+      </div>
+    </div>
+  </section>
+</div>
+<script>
+Kiln.spec();
+document.addEventListener('click', function (e) {
+  var s = e.target.closest('.k-check-row'); if (!s) return; e.preventDefault();
+  var b = s.querySelector('.k-switch'); b.setAttribute('aria-checked', String(b.getAttribute('aria-checked') !== 'true'));
+});
+</script>

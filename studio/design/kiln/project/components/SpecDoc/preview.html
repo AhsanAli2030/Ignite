@@ -1,0 +1,108 @@
+<!-- @dsCard group="Technical" height=1351 width=1400 subtitle="A generated markdown spec · table · state diagram · versions and compare · empty" -->
+<div class="k-spec">
+  <section data-theme="dark">
+    <div class="k-spec__theme">Dark</div>
+    <div class="k-specdoc" data-doc>
+      <header class="k-specdoc__head">
+        <svg class="k-i" aria-hidden="true"><use href="#ph-file-text"/></svg><span class="k-specdoc__path" data-full="specs/harbour-clinics/modules/appointments.md"><span class="k-specdoc__dir" data-clip>specs/harbour-clinics/modules/&lrm;</span><span class="k-specdoc__file" data-clip>appointments.md</span></span>
+        <div class="k-specdoc__pick">
+          <button class="k-btn k-btn--secondary k-btn--sm" aria-haspopup="listbox" aria-expanded="false"><span class="k-btn__label"><span data-ver>Version 3</span><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-caret-up-down"/></svg></span></button>
+          <div class="k-specdoc__menu" role="listbox" aria-label="Versions"><button class="k-specdoc__opt" role="option" aria-selected="true" data-v="3"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-check"/></svg><span class="k-specdoc__opt-t">Version 3</span><span class="k-specdoc__opt-w">Today 10:42</span><span class="k-specdoc__opt-d">Added the missed state</span></button><button class="k-specdoc__opt" role="option" aria-selected="false" data-v="2"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-check"/></svg><span class="k-specdoc__opt-t">Version 2</span><span class="k-specdoc__opt-w">5 Nov 09:15</span><span class="k-specdoc__opt-d">Added the 24 hour rule</span></button><button class="k-specdoc__opt" role="option" aria-selected="false" data-v="1"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-check"/></svg><span class="k-specdoc__opt-t">Version 1</span><span class="k-specdoc__opt-w">4 Nov 16:30</span><span class="k-specdoc__opt-d">First draft</span></button></div>
+        </div>
+        <button class="k-iconbtn k-specdoc__compare" aria-label="Compare with version 1" data-tip="Compare with version 1" aria-pressed="false"><svg class="k-i" aria-hidden="true"><use href="#ph-git-diff"/></svg></button>
+      </header>
+      <div class="k-specdoc__note" role="status"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-git-diff"/></svg><span class="k-specdoc__plus k-num">+3</span><span class="k-specdoc__minus k-num">−1</span><span>since version 1</span></div>
+      <div class="k-specdoc__body">
+        <article class="k-specdoc__doc">
+          <h1 class="k-specdoc__h1">Appointments</h1>
+          <p class="k-specdoc__p k-specdoc__lead">One visit by one patient, at one clinic, at one time.</p>
+          <h2 class="k-specdoc__h2">States</h2>
+          <p class="k-specdoc__p">An appointment changes state only through the actions below. <del class="k-specdoc__rm">Cancelling is always allowed.</del> <ins class="k-specdoc__add"><span class="k-sr">Added: </span>A patient can cancel up to 24 hours before the visit.</ins></p>
+          <figure class="k-specdoc__fig" data-diagram>
+            <div class="k-specdoc__figbar"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-graph"/></svg><b>Appointment states</b><button class="k-iconbtn k-iconbtn--xs" aria-label="Show the source" data-tip="Show the source" data-src aria-pressed="false"><svg class="k-i" aria-hidden="true"><use href="#ph-code"/></svg></button></div>
+            <div class="k-specdoc__canvas" tabindex="0" role="region" aria-label="Appointment states"><svg class="k-specdoc__diagram" viewBox="0 0 560 152" role="img" aria-label="Appointment states. A booked appointment is checked in, then seen. A booked appointment can also be cancelled, or missed.">
+  <circle class="k-specdoc__start" cx="20" cy="46" r="5"/>
+  <path class="k-specdoc__edge" d="M25 46 H44"/><path class="k-specdoc__edge" d="M38 41.5 L44 46 L38 50.5"/>
+  <rect class="k-specdoc__node" x="44" y="30" width="92" height="32" rx="8"/><text class="k-specdoc__nl" x="90.0" y="46.5">Booked</text><rect class="k-specdoc__node" x="224" y="30" width="92" height="32" rx="8"/><text class="k-specdoc__nl" x="270.0" y="46.5">Checked in</text><rect class="k-specdoc__node" x="404" y="30" width="92" height="32" rx="8"/><text class="k-specdoc__nl" x="450.0" y="46.5">Seen</text>
+  <path class="k-specdoc__edge" d="M136 46 H224"/><path class="k-specdoc__edge" d="M218 41.5 L224 46 L218 50.5"/><text class="k-specdoc__el" x="180" y="37" text-anchor="middle">check in</text>
+  <path class="k-specdoc__edge" d="M316 46 H404"/><path class="k-specdoc__edge" d="M398 41.5 L404 46 L398 50.5"/><text class="k-specdoc__el" x="360" y="37" text-anchor="middle">finish</text>
+  <path class="k-specdoc__edge" d="M496 46 H529"/><path class="k-specdoc__edge" d="M523 41.5 L529 46 L523 50.5"/>
+  <circle class="k-specdoc__end" cx="536" cy="46" r="7"/><circle class="k-specdoc__end-dot" cx="536" cy="46" r="3.5"/>
+  <rect class="k-specdoc__node" x="44" y="104" width="72" height="32" rx="8"/><text class="k-specdoc__nl" x="80.0" y="120.5">Cancelled</text><rect class="k-specdoc__node" x="224" y="104" width="72" height="32" rx="8"/><text class="k-specdoc__nl" x="260.0" y="120.5">Missed</text>
+  <path class="k-specdoc__edge" d="M80 62 V104"/><path class="k-specdoc__edge" d="M75.5 98 L80 104 L84.5 98"/><text class="k-specdoc__el" x="72" y="87" text-anchor="end">cancel</text>
+  <path class="k-specdoc__edge" d="M128 62 V112 Q128 120 136 120 H224"/><path class="k-specdoc__edge" d="M218 115.5 L224 120 L218 124.5"/><text class="k-specdoc__el" x="176" y="112" text-anchor="middle">no show</text>
+</svg></div>
+            <div class="k-specdoc__src"><div class="k-code k-code--bare"><div class="k-code__scroll" tabindex="0" role="region" aria-label="Diagram source"><pre class="k-code__pre"><code class="k-code__code"><span class="k-code__line"><span class="k-code__ln" data-n="1"></span><span class="k-code__txt"><span class="k-code__kw">stateDiagram-v2</span></span></span><span class="k-code__line"><span class="k-code__ln" data-n="2"></span><span class="k-code__txt">  <span class="k-code__pun">[*]</span> <span class="k-code__pun">--&gt;</span> Booked</span></span><span class="k-code__line"><span class="k-code__ln" data-n="3"></span><span class="k-code__txt">  Booked <span class="k-code__pun">--&gt;</span> CheckedIn<span class="k-code__pun">:</span> <span class="k-code__str">check in</span></span></span><span class="k-code__line"><span class="k-code__ln" data-n="4"></span><span class="k-code__txt">  CheckedIn <span class="k-code__pun">--&gt;</span> Seen<span class="k-code__pun">:</span> <span class="k-code__str">finish</span></span></span><span class="k-code__line"><span class="k-code__ln" data-n="5"></span><span class="k-code__txt">  Booked <span class="k-code__pun">--&gt;</span> Cancelled<span class="k-code__pun">:</span> <span class="k-code__str">cancel</span></span></span><span class="k-code__line"><span class="k-code__ln" data-n="6"></span><span class="k-code__txt">  Booked <span class="k-code__pun">--&gt;</span> Missed<span class="k-code__pun">:</span> <span class="k-code__str">no show</span></span></span><span class="k-code__line"><span class="k-code__ln" data-n="7"></span><span class="k-code__txt">  Seen <span class="k-code__pun">--&gt;</span> <span class="k-code__pun">[*]</span></span></span></code></pre></div></div></div>
+          </figure>
+          <h2 class="k-specdoc__h2">Fields</h2>
+          <div class="k-specdoc__tablewrap" tabindex="0" role="region" aria-label="Fields"><table class="k-specdoc__table">
+            <thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Holds</th></tr></thead>
+            <tbody>
+              <tr><td><code class="k-specdoc__c">starts_at</code></td><td><code class="k-specdoc__c">timestamptz</code></td><td>When the visit begins</td></tr>
+              <tr><td><code class="k-specdoc__c">patient_id</code></td><td><code class="k-specdoc__c">uuid → patients.id</code></td><td>Who is coming</td></tr>
+              <tr><td><code class="k-specdoc__c">clinic_id</code></td><td><code class="k-specdoc__c">uuid → clinics.id</code></td><td>Where the visit happens</td></tr>
+              <tr><td><code class="k-specdoc__c">state</code></td><td><code class="k-specdoc__c">enum</code></td><td>Booked, checked in, seen, missed or cancelled</td></tr>
+              <tr class="k-specdoc__add-row"><td><code class="k-specdoc__c">missed_at</code></td><td><code class="k-specdoc__c">timestamptz</code></td><td><span class="k-sr">Added: </span>When a visit counted as missed</td></tr>
+            </tbody>
+          </table></div>
+          <h2 class="k-specdoc__h2">Rules</h2>
+          <ul class="k-specdoc__list">
+            <li>The front desk books, moves and checks people in.</li>
+            <li>Moving a visit keeps its history.</li>
+            <li><ins class="k-specdoc__add"><span class="k-sr">Added: </span>A missed visit adds the no-show fee to the next invoice.</ins></li>
+          </ul>
+          <h3 class="k-specdoc__h3">Where it shows up</h3>
+          <p class="k-specdoc__p"><code class="k-specdoc__c">/today</code> lists a clinic's visits in time order.</p>
+        </article>
+      </div>
+    </div>
+    <div class="k-spec__cell" style="width:100%">
+      <span class="k-spec__label">Empty</span>
+      <div class="k-specdoc"><div class="k-specdoc__empty"><span class="k-cinder" data-cinder="portrait" data-scale="2" data-mood="idle"></span><span>No spec yet</span></div></div>
+    </div>
+  </section>
+</div>
+<script>
+Kiln.spec();
+function kFit() {
+  document.querySelectorAll('[data-full]').forEach(function (el) {
+    var p = el.querySelectorAll('[data-clip]'), over = false;
+    [].forEach.call(p.length ? p : [el], function (c) { if (c.scrollWidth > c.clientWidth + 1) over = true; });
+    if (over) el.setAttribute('data-tip', el.getAttribute('data-full')); else el.removeAttribute('data-tip');
+  });
+}
+kFit(); if (document.fonts) document.fonts.ready.then(kFit); addEventListener('resize', kFit);
+function menuOf(doc) { return doc.querySelector('.k-specdoc__menu'); }
+function openMenu(doc, open) {
+  var m = menuOf(doc), b = doc.querySelector('[aria-haspopup]'); if (!m) return;
+  if (open) { m.setAttribute('data-open', ''); b.setAttribute('aria-expanded', 'true'); (m.querySelector('[aria-selected="true"]') || m.firstElementChild).focus(); }
+  else { m.removeAttribute('data-open'); b.setAttribute('aria-expanded', 'false'); }
+}
+document.addEventListener('click', function (e) {
+  var doc = e.target.closest('[data-doc]');
+  document.querySelectorAll('[data-doc]').forEach(function (d) { if (d !== doc || !e.target.closest('.k-specdoc__pick')) openMenu(d, false); });
+  if (!doc) return;
+  var b = e.target.closest('[aria-haspopup]'); if (b) { openMenu(doc, !menuOf(doc).hasAttribute('data-open')); return; }
+  var o = e.target.closest('.k-specdoc__opt');
+  if (o) {
+    menuOf(doc).querySelectorAll('.k-specdoc__opt').forEach(function (x) { x.setAttribute('aria-selected', String(x === o)); });
+    doc.querySelector('[data-ver]').textContent = 'Version ' + o.dataset.v; openMenu(doc, false);
+    var c = doc.querySelector('.k-specdoc__compare');
+    if (o.dataset.v === '1') { doc.removeAttribute('data-compare'); c.setAttribute('aria-pressed', 'false'); c.setAttribute('aria-disabled', 'true'); c.setAttribute('data-tip', 'Nothing earlier to compare with'); }
+    else { c.removeAttribute('aria-disabled'); c.setAttribute('data-tip', "Compare with version 1"); }
+    return;
+  }
+  var c = e.target.closest('.k-specdoc__compare');
+  if (c && !c.getAttribute('aria-disabled')) { var on = c.getAttribute('aria-pressed') !== 'true'; c.setAttribute('aria-pressed', String(on)); if (on) doc.setAttribute('data-compare', ''); else doc.removeAttribute('data-compare'); return; }
+  var s = e.target.closest('[data-src]');
+  if (s) { var fig = s.closest('.k-specdoc__fig'), on = !fig.hasAttribute('data-source'); if (on) fig.setAttribute('data-source', ''); else fig.removeAttribute('data-source'); s.setAttribute('aria-pressed', String(on)); }
+});
+document.addEventListener('keydown', function (e) {
+  var doc = e.target.closest && e.target.closest('[data-doc]'); if (!doc) return;
+  if (e.key === 'Escape' && menuOf(doc).hasAttribute('data-open')) { openMenu(doc, false); doc.querySelector('[aria-haspopup]').focus(); }
+  var o = e.target.closest('.k-specdoc__opt'); if (!o) return;
+  var all = [].slice.call(menuOf(doc).querySelectorAll('.k-specdoc__opt')), i = all.indexOf(o);
+  if (e.key === 'ArrowDown') { e.preventDefault(); all[Math.min(i + 1, all.length - 1)].focus(); }
+  if (e.key === 'ArrowUp') { e.preventDefault(); all[Math.max(i - 1, 0)].focus(); }
+});
+</script>

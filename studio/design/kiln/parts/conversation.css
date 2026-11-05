@@ -1,0 +1,347 @@
+/* Kiln v3, conversation batch: StudioMessage, StepList, ApprovalCard, ChangeCard, ErrorCard, Toast, Notice.
+   Classes start with k-msg, k-step(s), k-approval, k-change, k-err, k-toast, k-notice. Tokens only.
+   Forced states for specimens: .is-hover, .is-active, .is-focus. Simple and Technical: [data-view] on any ancestor.
+   Collapsing rows (accordions, resolved cards) use grid-template-rows 0fr to 1fr: the one layout transition Kiln allows. */
+
+/* =====================================================================
+   StudioMessage
+   ===================================================================== */
+.k-msg { display: block; padding: 0 8px; color: var(--text); }
+.k-msg__text { margin: 0; font: 400 15px/23px var(--font-sans); text-wrap: pretty; }
+/* a chunk arrives with a quick fade; the spans exist only while the message streams */
+.k-msg--streaming .k-msg__w { animation: k-msg-word var(--dur-base) var(--ease-out) both; }
+@keyframes k-msg-word { from { opacity: 0; } }
+.k-msg__caret {
+  display: inline-block; width: 2px; height: 17px; margin-left: 2px; vertical-align: -3px; border-radius: 1px; background: var(--ember);
+  animation: k-msg-breathe var(--dur-breathe) var(--ease-in-out) infinite alternate;
+}
+.k-msg:not(.k-msg--streaming) .k-msg__caret { display: none; }
+@keyframes k-msg-breathe { from { opacity: 1; } to { opacity: .25; } }
+
+/* the line that names the task: live while it runs, a quiet disclosure once it is done; the two crossfade with a 2px blur */
+.k-msg__think { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; justify-items: start; min-height: 24px; margin-bottom: 8px; }
+.k-msg__layer { grid-area: 1 / 1; min-width: 0; max-width: 100%; transition: opacity var(--dur-base) ease, filter var(--dur-base) ease, visibility 0s linear 0s; }
+.k-msg__think[data-state="live"] .k-msg__layer--done, .k-msg__think[data-state="done"] .k-msg__layer--live {
+  opacity: 0; filter: blur(2px); visibility: hidden; pointer-events: none; transition-delay: 0s, 0s, var(--dur-base);
+}
+.k-msg__live { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--text-secondary); font: 400 13px/18px var(--font-sans); }
+.k-msg__dot { display: grid; place-items: center; flex: none; width: 16px; height: 16px; }
+/* one line: a long task is cut, never wrapped, so the line keeps its height */
+.k-msg__task { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.k-msg__dot .k-live { animation: k-msg-breathe var(--dur-breathe) var(--ease-in-out) infinite alternate; }
+.k-msg__done {
+  display: inline-flex; align-items: center; gap: 4px; height: 24px; margin-left: -4px; padding: 0 8px 0 4px; border: 0; border-radius: var(--radius-sm);
+  background: transparent; color: var(--text-muted); font: 400 13px/18px var(--font-sans); cursor: pointer;
+  transition: transform var(--dur-press) var(--ease-out), background-color var(--dur-hover) ease, color var(--dur-hover) ease;
+}
+.k-msg__done .k-i { transition: transform var(--dur-base) var(--ease-out); }
+.k-msg__done[aria-expanded="true"] .k-i { transform: rotate(90deg); }
+.k-msg__done:active, .k-msg__done.is-active { transform: scale(.97); }
+@media (hover: hover) and (pointer: fine) { .k-msg__done:hover, .k-msg__done.is-hover { background: var(--surface-hover); color: var(--text); } }
+
+/* the short summary behind "Finished thinking" */
+.k-msg__sum { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--dur-base) var(--ease-out); }
+.k-msg__sum[data-open] { grid-template-rows: 1fr; }
+.k-msg__clip { min-height: 0; overflow: hidden; opacity: 0; transition: opacity var(--dur-base) ease; }
+.k-msg__sum[data-open] .k-msg__clip { opacity: 1; }
+.k-msg__sum-body { display: flex; flex-direction: column; gap: 4px; margin: 0 0 8px 7px; padding: 2px 0 2px 16px; box-shadow: inset 1px 0 0 var(--line-strong); color: var(--text-secondary); font: 400 13px/18px var(--font-sans); }
+.k-msg__sum-body p { margin: 0; text-wrap: pretty; }
+.k-msg__meta { color: var(--text-muted); font: 400 12px/18px var(--font-mono); }
+[data-view="simple"] .k-msg__meta, [data-view="simple"] .k-msg__path { display: none; }
+
+/* the person's own words: a quiet block, not a bubble */
+.k-msg--you { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 0 4px; padding: 12px; border-radius: var(--radius-xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+.k-msg--you .k-msg__text { font: 400 14px/20px var(--font-sans); }
+.k-msg__chip {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 24px; padding: 0 8px; border: 0; border-radius: var(--radius-sm);
+  background: var(--surface-sunken); box-shadow: inset 0 0 0 1px var(--line); color: var(--text-secondary); font: 500 12px/16px var(--font-sans); cursor: pointer;
+  transition: transform var(--dur-press) var(--ease-out), background-color var(--dur-hover) ease, color var(--dur-hover) ease;
+}
+.k-msg__chip .k-i { color: var(--text-muted); }
+/* the page name (and its path in Technical) truncates; the tooltip holds it whole */
+.k-msg__page { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.k-msg__path { margin-left: 6px; color: var(--text-muted); font: 400 11px/16px var(--font-mono); }
+.k-msg__chip:active, .k-msg__chip.is-active { transform: scale(.97); }
+@media (hover: hover) and (pointer: fine) { .k-msg__chip:hover, .k-msg__chip.is-hover { background: var(--surface-hover); color: var(--text); } }
+
+/* specimen stage: holds the height while a message streams */
+.k-msg-stage { min-height: 80px; }
+
+/* =====================================================================
+   StepList
+   ===================================================================== */
+.k-steps { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0 4px; list-style: none; }
+.k-step { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 8px; padding: 6px 8px; border-radius: var(--radius-md); transition: background-color var(--dur-base) ease; }
+/* steps arriving: each rises 4px and fades in, dur-stream apart; set --i on each */
+.k-steps--enter .k-step { animation: k-step-in var(--dur-enter) var(--ease-out) both; animation-delay: calc(var(--i, 0) * var(--dur-stream)); }
+@keyframes k-step-in { from { opacity: 0; transform: translateY(4px); } }
+.k-step[data-s="live"] { background: var(--ember-soft); }
+.k-step[data-s="failed"] { background: var(--danger-soft); }
+
+.k-step__icon { position: relative; width: 16px; height: 20px; }
+.k-step__g { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; filter: blur(2px); transition: opacity var(--dur-base) ease, filter var(--dur-base) ease; }
+.k-step[data-s="next"] .k-step__g--next, .k-step[data-s="live"] .k-step__g--live, .k-step[data-s="done"] .k-step__g--done,
+.k-step[data-s="stopped"] .k-step__g--stopped, .k-step[data-s="failed"] .k-step__g--failed { opacity: 1; filter: none; }
+.k-step__hollow { width: 14px; height: 14px; border-radius: var(--radius-pill); border: 1.5px dashed var(--line-control); }
+.k-step__square { width: 10px; height: 10px; border-radius: 2px; background: var(--text-muted); }
+.k-step__g--done { color: var(--ink); }
+.k-step__g--failed { color: var(--danger); }
+.k-step:not([data-s="live"]) .k-step__g--live .k-spinner { animation-play-state: paused; }
+
+.k-step__body { display: flex; flex-direction: column; min-width: 0; }
+.k-step__label { color: var(--text-muted); font: 400 14px/20px var(--font-sans); text-wrap: pretty; transition: color var(--dur-base) ease; }
+.k-step[data-s="live"] .k-step__label { color: var(--ink); }
+.k-step[data-s="done"] .k-step__label, .k-step[data-s="failed"] .k-step__label { color: var(--text); }
+/* the sub-line unfolds under a live, stopped or failed step */
+.k-step__subwrap { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows var(--dur-base) var(--ease-out), opacity var(--dur-base) ease; }
+.k-step[data-s="live"] .k-step__subwrap, .k-step[data-s="stopped"] .k-step__subwrap, .k-step[data-s="failed"] .k-step__subwrap { grid-template-rows: 1fr; opacity: 1; }
+.k-step__subclip { min-height: 0; overflow: hidden; }
+.k-step__sub { display: block; color: var(--text-muted); font: 400 13px/18px var(--font-sans); }
+.k-step__word { font-weight: 500; }
+.k-step[data-s="failed"] .k-step__word { color: var(--danger); }
+.k-step[data-s="stopped"] .k-step__word { color: var(--text-secondary); }
+.k-step__detail { color: var(--text-muted); font: 400 12px/18px var(--font-mono); overflow-wrap: anywhere; }
+[data-view="simple"] .k-step__detail { display: none; }
+
+/* a step that names a page opens it */
+/* inline-block, so a long label wraps with its underline and the arrow follows the last word */
+.k-step__link {
+  display: inline-block; max-width: 100%; color: inherit; text-decoration: underline; text-decoration-color: var(--line-control);
+  text-decoration-thickness: 1px; text-underline-offset: 3px; border-radius: var(--radius-xs); cursor: pointer;
+  transition: transform var(--dur-press) var(--ease-out), text-decoration-color var(--dur-hover) ease;
+}
+.k-step__link .k-i { margin-left: 4px; vertical-align: -2px; color: var(--text-muted); opacity: 0; transition: opacity var(--dur-hover) ease; }
+.k-step__link:active, .k-step__link.is-active { transform: scale(.97); }
+.k-step__link:focus-visible .k-i, .k-step__link.is-focus .k-i { opacity: 1; }
+@media (hover: hover) and (pointer: fine) {
+  .k-step__link:hover, .k-step__link.is-hover { text-decoration-color: var(--text-muted); }
+  .k-step__link:hover .k-i, .k-step__link.is-hover .k-i { opacity: 1; }
+}
+
+/* =====================================================================
+   ApprovalCard
+   ===================================================================== */
+.k-approval {
+  display: grid; grid-template-rows: 1fr 0fr; margin: 0 4px; border-radius: var(--radius-xl); background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line-strong), var(--shadow-raised);
+  transition: grid-template-rows var(--dur-enter) var(--ease-out), background-color var(--dur-enter) ease, box-shadow var(--dur-enter) ease;
+}
+.k-approval--in { animation: k-approval-in var(--dur-enter) var(--ease-out) both; }
+@keyframes k-approval-in { from { opacity: 0; transform: translateY(8px); } }
+.k-approval__full, .k-approval__done { min-height: 0; overflow: hidden; transition: opacity var(--dur-base) ease, filter var(--dur-base) ease, visibility 0s linear 0s; }
+.k-approval__in { display: flex; flex-direction: column; gap: 12px; padding: 16px; }
+.k-approval__head { display: flex; flex-direction: column; gap: 4px; }
+.k-approval__title { margin: 0; color: var(--ink); font: 600 15px/22px var(--font-sans); text-wrap: pretty; }
+.k-approval__meta { margin: 0; color: var(--text-muted); font: 400 13px/18px var(--font-sans); text-wrap: pretty; }
+.k-approval__detail { margin: 0; color: var(--text-muted); font: 400 12px/18px var(--font-mono); }
+[data-view="simple"] .k-approval__detail { display: none; }
+.k-approval__acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* irreversible change on real data: the facts line opens with the danger glyph and word */
+.k-approval__risk { color: var(--danger); font-weight: 500; white-space: nowrap; }
+.k-approval__risk .k-i { margin-right: 4px; vertical-align: -2px; }
+/* resolved: the card gives way to one line */
+.k-approval__done { opacity: 0; filter: blur(2px); visibility: hidden; transition-delay: 0s, 0s, var(--dur-base); }
+.k-approval__rest { color: var(--text-muted); }
+.k-approval__line { min-width: 0; white-space: nowrap; }
+.k-approval__line > span { min-width: 0; }
+.k-approval__line .k-answered__a { overflow: hidden; text-overflow: ellipsis; }
+.k-approval[data-state="done"] { grid-template-rows: 0fr 1fr; background: transparent; box-shadow: inset 0 0 0 1px transparent, 0 4px 16px -4px transparent; }
+.k-approval[data-state="done"] .k-approval__full { opacity: 0; filter: blur(2px); visibility: hidden; transition-delay: 0s, 0s, var(--dur-base); }
+.k-approval[data-state="done"] .k-approval__done { opacity: 1; filter: none; visibility: visible; transition-delay: 0s; }
+
+/* =====================================================================
+   ChangeCard
+   ===================================================================== */
+.k-change { position: relative; margin: 0 4px; border-radius: var(--radius-xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); transition: background-color var(--dur-base) ease; }
+.k-change::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: var(--shadow-heat); opacity: 0; }
+.k-change[data-state="applying"]::after { animation: k-change-breathe var(--dur-breathe) var(--ease-in-out) infinite alternate; }
+@keyframes k-change-breathe { from { opacity: .4; } to { opacity: 1; } }
+/* just finished: one flare, then it cools to a solid edge */
+.k-change[data-state="applied"][data-fresh]::after { animation: k-change-cool var(--dur-cool) var(--ease-cool) both; }
+@keyframes k-change-cool { from { opacity: 1; } to { opacity: 0; } }
+.k-change--in { animation: k-change-in var(--dur-enter) var(--ease-out) both; }
+@keyframes k-change-in { from { opacity: 0; transform: translateY(8px); } }
+.k-change__body { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; }
+.k-change__head { display: flex; align-items: flex-start; gap: 12px; }
+.k-change__title { flex: 1; min-width: 0; margin: 0; color: var(--ink); font: 500 14px/20px var(--font-sans); text-wrap: pretty; transition: color var(--dur-base) ease; }
+/* only the current word takes room; the others sit over it, right-aligned, while they crossfade out */
+.k-change__badge { position: relative; display: inline-flex; justify-content: flex-end; align-items: center; flex: none; height: 20px; }
+.k-change__b { position: absolute; top: 2px; right: 0; display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted); font: 500 12px/16px var(--font-sans); white-space: nowrap; opacity: 0; filter: blur(2px); visibility: hidden; pointer-events: none; transition: opacity var(--dur-base) ease, filter var(--dur-base) ease, visibility 0s linear var(--dur-base); }
+.k-change__b[data-for="applying"] { color: var(--ember-text); }
+.k-change__b[data-for="applied"] { color: var(--success); }
+.k-change__b[data-for="failed"] { color: var(--danger); }
+.k-change__b .k-spinner { width: 12px; height: 12px; }
+.k-change__clock { margin-left: 2px; color: var(--text-muted); font-weight: 400; }
+.k-change[data-state="applying"] .k-change__b[data-for="applying"], .k-change[data-state="applied"] .k-change__b[data-for="applied"],
+.k-change[data-state="undone"] .k-change__b[data-for="undone"], .k-change[data-state="failed"] .k-change__b[data-for="failed"],
+.k-change[data-state="data"] .k-change__b[data-for="data"] { position: static; opacity: 1; filter: none; visibility: visible; transition-delay: 0s; }
+.k-change__pages { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.k-change__page {
+  display: inline-flex; align-items: center; gap: 4px; max-width: 100%; height: 24px; padding: 0 8px 0 6px; border: 0; border-radius: var(--radius-sm);
+  background: var(--surface-sunken); box-shadow: inset 0 0 0 1px var(--line); color: var(--text-secondary); font: 500 12px/16px var(--font-sans); cursor: pointer;
+  transition: transform var(--dur-press) var(--ease-out), background-color var(--dur-hover) ease, color var(--dur-hover) ease;
+}
+.k-change__page .k-i { color: var(--text-muted); }
+.k-change__page .k-live { margin: 0 4px; }
+/* a long page name truncates inside the column; the tooltip holds it whole */
+.k-change__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.k-change__path { margin-left: 4px; color: var(--text-muted); font: 400 11px/16px var(--font-mono); }
+[data-view="simple"] .k-change__path { display: none; }
+.k-change__page:active, .k-change__page.is-active { transform: scale(.97); }
+@media (hover: hover) and (pointer: fine) { .k-change__page:hover, .k-change__page.is-hover { background: var(--surface-hover); color: var(--text); } }
+.k-change__say { margin: 0; color: var(--text-secondary); font: 400 13px/18px var(--font-sans); text-wrap: pretty; }
+.k-change__detail { margin: 0; color: var(--text-muted); font: 400 12px/18px var(--font-mono); overflow-wrap: anywhere; }
+[data-view="simple"] .k-change__detail { display: none; }
+/* the footer folds away while a change is applying, and unfolds when it lands */
+.k-change__foot { display: grid; grid-template-rows: 1fr; transition: grid-template-rows var(--dur-base) var(--ease-out), opacity var(--dur-base) ease, visibility 0s linear 0s; }
+.k-change__clip { min-height: 0; overflow: hidden; }
+.k-change__acts { display: flex; align-items: center; gap: 4px; min-height: 40px; padding: 6px; border-top: 1px solid var(--line); }
+.k-change[data-state="applying"] .k-change__foot { grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition-delay: 0s, 0s, var(--dur-base); }
+/* the time; change number, duration and cost wait in its tooltip */
+.k-change__meta { margin-left: auto; padding: 0 4px; margin-right: 6px; border-radius: var(--radius-xs); color: var(--text-muted); font: 400 12px/16px var(--font-sans); white-space: nowrap; cursor: default; }
+.k-change[data-latest="false"] .k-change__undo, .k-change:not([data-latest="false"]) .k-change__restore { display: none; }
+.k-change[data-state="undone"] :is(.k-change__undo, .k-change__restore), .k-change[data-state="failed"] :is(.k-change__compare, .k-change__undo, .k-change__restore),
+.k-change[data-state="data"] :is(.k-change__compare, .k-change__undo, .k-change__restore) { display: none; }
+.k-change:not([data-state="failed"]) .k-change__retry, .k-change:not([data-state="data"]) .k-change__plan { display: none; }
+/* undone: the card steps back */
+.k-change[data-state="undone"] { background: transparent; }
+.k-change[data-state="undone"] .k-change__title { color: var(--text-muted); }
+.k-change[data-state="undone"] .k-change__page { color: var(--text-muted); }
+/* failed */
+.k-change[data-state="failed"] { background: var(--danger-soft); }
+.k-change[data-state="failed"] .k-change__acts { border-top-color: var(--line-strong); }
+
+/* =====================================================================
+   ErrorCard
+   ===================================================================== */
+.k-err {
+  display: grid; grid-template-rows: 1fr 0fr; margin: 0 4px; border-radius: var(--radius-xl); background: var(--danger-soft); box-shadow: inset 0 0 0 1px var(--line-strong);
+  transition: grid-template-rows var(--dur-enter) var(--ease-out), background-color var(--dur-enter) ease, box-shadow var(--dur-enter) ease;
+}
+.k-err--in { animation: k-err-in var(--dur-enter) var(--ease-out) both; }
+@keyframes k-err-in { from { opacity: 0; transform: translateY(8px); } }
+.k-err[data-state="fixing"] { background: var(--ember-soft); }
+.k-err__full, .k-err__done { min-height: 0; overflow: hidden; transition: opacity var(--dur-base) ease, filter var(--dur-base) ease, visibility 0s linear 0s; }
+.k-err__in { display: flex; flex-direction: column; gap: 12px; padding: 16px; }
+.k-err__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
+.k-err__status { display: inline-grid; align-items: center; justify-items: start; height: 24px; }
+.k-err__s { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font: 500 13px/18px var(--font-sans); opacity: 0; filter: blur(2px); visibility: hidden; transition: opacity var(--dur-base) ease, filter var(--dur-base) ease, visibility 0s linear var(--dur-base); }
+.k-err__s[data-for="error"] { color: var(--danger); }
+.k-err__s[data-for="fixing"] { color: var(--ember-text); }
+.k-err__s .k-spinner { width: 14px; height: 14px; margin: 0 1px; }
+.k-err[data-state="error"] .k-err__s[data-for="error"], .k-err[data-state="fixing"] .k-err__s[data-for="fixing"] { opacity: 1; filter: none; visibility: visible; transition-delay: 0s; }
+/* "Nothing is lost": always on the card, quiet; the tooltip says the last working version is running */
+.k-err__safe { display: inline-flex; align-items: center; gap: 4px; border-radius: var(--radius-xs); color: var(--text-muted); font: 400 12px/16px var(--font-sans); white-space: nowrap; cursor: default; }
+.k-err__what { margin: 0; color: var(--ink); font: 400 14px/20px var(--font-sans); text-wrap: pretty; }
+/* the buttons (or, while fixing, what Studio is doing) and the disclosure share one row; it wraps when narrow */
+.k-err__foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.k-err__swap { display: grid; align-items: center; min-height: 28px; }
+.k-err__swap > * { grid-area: 1 / 1; transition: opacity var(--dur-base) ease, filter var(--dur-base) ease, visibility 0s linear 0s; }
+.k-err__acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.k-err__work { margin: 0; color: var(--text-secondary); font: 400 13px/18px var(--font-sans); opacity: 0; filter: blur(2px); visibility: hidden; pointer-events: none; transition: opacity var(--dur-base) ease, filter var(--dur-base) ease, visibility 0s linear var(--dur-base); }
+.k-err[data-state="fixing"] .k-err__work { opacity: 1; filter: none; visibility: visible; transition-delay: 0s; }
+.k-err[data-state="fixing"] .k-err__acts { opacity: 0; filter: blur(2px); visibility: hidden; pointer-events: none; transition: opacity var(--dur-base) ease, filter var(--dur-base) ease, visibility 0s linear var(--dur-base); }
+/* technical details: a disclosure, raw error in mono */
+.k-err__more {
+  display: inline-flex; align-items: center; gap: 4px; height: 24px; margin: 0 -4px; padding: 0 8px 0 4px; border: 0; border-radius: var(--radius-sm);
+  background: transparent; color: var(--text-muted); font: 400 13px/18px var(--font-sans); cursor: pointer;
+  transition: transform var(--dur-press) var(--ease-out), background-color var(--dur-hover) ease, color var(--dur-hover) ease;
+}
+.k-err__more .k-i { transition: transform var(--dur-base) var(--ease-out); }
+.k-err__more[aria-expanded="true"] .k-i { transform: rotate(90deg); }
+.k-err__more:active, .k-err__more.is-active { transform: scale(.97); }
+@media (hover: hover) and (pointer: fine) { .k-err__more:hover, .k-err__more.is-hover { background: var(--surface-hover); color: var(--text); } }
+.k-err__raw { display: grid; grid-template-rows: 0fr; margin-top: -12px; transition: grid-template-rows var(--dur-base) var(--ease-out); }
+.k-err__raw[data-open] { grid-template-rows: 1fr; }
+.k-err__raw-clip { min-height: 0; overflow: hidden; opacity: 0; transition: opacity var(--dur-base) ease; }
+.k-err__raw[data-open] .k-err__raw-clip { opacity: 1; }
+.k-err__raw-body { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding-top: 12px; }
+.k-err__ctx { margin: 0; color: var(--text-muted); font: 400 12px/18px var(--font-mono); }
+[data-view="simple"] .k-err__ctx { display: none; }
+.k-err__code { align-self: stretch; margin: 0; padding: 8px 12px; border-radius: var(--radius-md); background: var(--surface-sunken); box-shadow: inset 0 0 0 1px var(--line); color: var(--text-secondary); font: 400 12px/18px var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+/* resolved */
+.k-err__done { opacity: 0; filter: blur(2px); visibility: hidden; transition-delay: 0s, 0s, var(--dur-base); }
+.k-err__line { min-width: 0; white-space: nowrap; }
+.k-err__line > span { min-width: 0; }
+.k-err__line .k-answered__a { overflow: hidden; text-overflow: ellipsis; }
+.k-err__rest { color: var(--text-muted); }
+.k-err[data-state="fixed"] { grid-template-rows: 0fr 1fr; background: transparent; box-shadow: inset 0 0 0 1px transparent; }
+.k-err[data-state="fixed"] .k-err__full { opacity: 0; filter: blur(2px); visibility: hidden; transition-delay: 0s, 0s, var(--dur-base); }
+.k-err[data-state="fixed"] .k-err__done { opacity: 1; filter: none; visibility: visible; transition-delay: 0s; }
+
+/* =====================================================================
+   Toast
+   ===================================================================== */
+.k-toast-stack { position: fixed; right: 16px; bottom: 16px; z-index: var(--layer-toast); display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
+.k-toast-stack--contained { position: absolute; }
+.k-toast {
+  position: relative; overflow: hidden; display: flex; align-items: center; gap: 12px; width: max-content; min-width: min(280px, 100%); max-width: min(400px, calc(100vw - 32px)); padding: 8px 8px 8px 16px; min-height: 44px;
+  border-radius: var(--radius-xl); background: var(--surface-raised); box-shadow: var(--shadow-overlay); color: var(--text); font: 400 14px/20px var(--font-sans); pointer-events: auto;
+  transition: opacity var(--dur-enter) var(--ease-drawer), transform var(--dur-enter) var(--ease-drawer);
+}
+.k-toast[data-enter] { opacity: 0; transform: translateY(24px); }
+.k-toast[data-exit] { opacity: 0; transform: translateY(8px); transition-duration: var(--dur-exit); transition-timing-function: ease; }
+.k-toast--static { max-width: min(400px, 100%); pointer-events: auto; }
+.k-toast__glyph { margin-left: -2px; }
+.k-toast[data-kind="success"] .k-toast__glyph { color: var(--success); }
+.k-toast[data-kind="error"] .k-toast__glyph { color: var(--danger); }
+.k-toast__text { flex: 1; min-width: 0; text-wrap: pretty; }
+/* the 6 seconds an Undo stays: a hairline that runs out, paused while the pointer is over the toast */
+.k-toast__bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--text-muted); opacity: .5; transform-origin: left center; animation: k-toast-run var(--k-ms, 6000ms) linear both; }
+.k-toast--static .k-toast__bar { animation: none; }
+.k-toast__bar--paused { transform: scaleX(.55); }
+.k-toast:hover .k-toast__bar, .k-toast:focus-within .k-toast__bar, .k-toast.is-hover .k-toast__bar { animation-play-state: paused; }
+@keyframes k-toast-run { to { transform: scaleX(0); } }
+
+/* specimen stage: a window for the toasts to rise in */
+.k-toast-stage { position: relative; height: 220px; padding: 12px; overflow: hidden; border-radius: var(--radius-xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+.k-toast-stage > .k-spec__row { gap: 8px; }
+
+/* =====================================================================
+   Notice
+   ===================================================================== */
+.k-notice { display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px; border-radius: var(--radius-lg); background: var(--surface-hover); box-shadow: inset 0 0 0 1px var(--line); color: var(--text); font: 400 14px/20px var(--font-sans); }
+.k-notice__glyph { margin-top: 2px; color: var(--text-secondary); }
+.k-notice__text { flex: 1; min-width: 0; margin: 0; text-wrap: pretty; }
+.k-notice--success { background: var(--success-soft); box-shadow: none; }
+.k-notice--success .k-notice__glyph { color: var(--success); }
+.k-notice--warning { background: var(--warning-soft); box-shadow: none; }
+.k-notice--warning .k-notice__glyph { color: var(--warning); }
+.k-notice--danger { background: var(--danger-soft); box-shadow: none; }
+.k-notice--danger .k-notice__glyph { color: var(--danger); }
+.k-notice__tech { display: block; color: var(--text-muted); font: 400 12px/20px var(--font-mono); }
+.k-notice__action {
+  display: inline-flex; align-items: center; gap: 2px; padding: 0; border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--ink); font: 500 14px/20px var(--font-sans);
+  text-decoration: underline; text-decoration-color: var(--line-control); text-decoration-thickness: 1px; text-underline-offset: 3px; cursor: pointer;
+  transition: transform var(--dur-press) var(--ease-out), text-decoration-color var(--dur-hover) ease;
+}
+.k-notice__action .k-i { margin-left: -2px; }
+.k-notice__action:active, .k-notice__action.is-active { transform: scale(.97); }
+@media (hover: hover) and (pointer: fine) { .k-notice__action:hover, .k-notice__action.is-hover { text-decoration-color: var(--ink); } }
+[data-view="simple"] .k-notice__tech { display: none; }
+/* appearing inside a panel: the banner unfolds, fast on the way out */
+.k-notice-slot { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows var(--dur-exit) var(--ease-out), opacity var(--dur-exit) ease; }
+.k-notice-slot[data-open] { grid-template-rows: 1fr; opacity: 1; transition-duration: var(--dur-enter); }
+.k-notice-slot__clip { min-height: 0; overflow: hidden; }
+.k-notice-slot__in { padding-bottom: 12px; }
+/* specimen: a few of today's appointments under the banner */
+.k-notice-demo { display: flex; flex-direction: column; }
+.k-notice-rows { display: flex; flex-direction: column; }
+.k-notice-row { display: grid; grid-template-columns: 56px 1fr auto; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); color: var(--text); }
+.k-notice-row__what { color: var(--text-muted); }
+.k-change-demo { display: flex; flex-direction: column; gap: 12px; }
+
+/* =====================================================================
+   Reduced motion: movement goes, fades stay
+   ===================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  .k-msg__caret, .k-msg__dot .k-live { animation: none; }
+  .k-msg__done .k-i, .k-err__more .k-i { transition: none; }
+  .k-msg__sum, .k-err__raw, .k-step__subwrap, .k-change__foot, .k-approval, .k-err, .k-notice-slot { transition-property: opacity, background-color, box-shadow; }
+  .k-msg__done:active, .k-msg__chip:active, .k-step__link:active, .k-change__page:active, .k-err__more:active, .k-notice__action:active { transform: none !important; }
+  .k-steps--enter .k-step, .k-approval--in, .k-err--in, .k-change--in { animation-name: k-step-fade; }
+  @keyframes k-step-fade { from { opacity: 0; } }
+  .k-change[data-state="applying"]::after { animation: none; opacity: 1; }
+  .k-toast[data-enter], .k-toast[data-exit] { transform: none; }
+  .k-toast__bar { animation-timing-function: steps(1, end); }
+}
