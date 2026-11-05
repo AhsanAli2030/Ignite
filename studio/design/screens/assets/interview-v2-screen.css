@@ -31,16 +31,16 @@
 
 /* the brief: A's document, one sentence per decision */
 .s-iv2-doc { max-width: 600px; margin: 0 auto; }
-.s-iv2-group + .s-iv2-group { margin-top: 32px; }
+.s-iv2-group + .s-iv2-group { margin-top: 40px; }
 .s-iv2-group { position: relative; }
 .s-iv2-group > .k-briefadd { position: absolute; top: 100%; left: 0; right: 0; margin: 2px -8px 0; }   /* in the gap below the section, so it takes no room */
-.s-iv2-h { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font: 500 13px/18px var(--font-sans); color: var(--text-muted); }
+.s-iv2-h { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font: 600 13px/20px var(--font-sans); color: var(--text); }   /* a section: smaller and heavier than the prose, brighter than everything quiet */
 .s-iv2-h > .k-live { display: none; }
 .s-iv2-group[data-live] .s-iv2-h > .k-live { display: inline-block; }
-.s-iv2-lines { display: flex; flex-direction: column; gap: 8px; font: 400 15px/23px var(--font-sans); color: var(--text); text-wrap: pretty; }
+.s-iv2-lines { display: flex; flex-direction: column; gap: 8px; font: 400 15px/24px var(--font-sans); color: var(--text-secondary); }
 .s-iv2-tech { display: none; grid-template-columns: max-content minmax(0, 1fr); column-gap: 12px; margin-top: 4px; font: 400 12px/18px var(--font-mono); color: var(--text-muted); }
 [data-view="technical"] .s-iv2-tech { display: grid; }
-.s-iv2-tech > :nth-child(odd) { color: var(--text-secondary); }
+.s-iv2-tech > :nth-child(odd) { color: var(--text-subtle); }   /* the key quieter than the value it names */
 .s-iv2-tech > :nth-child(even) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* a sentence lit by the map is .k-briefpiece__text.is-lit (Kiln); its Technical row sits under the words, never edited */
 .s-iv2-tech { user-select: none; }

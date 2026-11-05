@@ -24,6 +24,7 @@
 
     function mount(doc, o) {
       var things = o.things, sel = getSelection(), menu = null, mq = null, lastX = null;
+      doc.setAttribute('data-brief-doc', '');
       var $$ = function (s, el) { return [].slice.call((el || doc).querySelectorAll(s)); };
       function texts() { return $$('.k-briefpiece__text[contenteditable]'); }
       function pieceOf(p) { return p.closest('.k-briefpiece'); }
