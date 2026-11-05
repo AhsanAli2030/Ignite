@@ -444,6 +444,8 @@ export function siteView(slug: string): SiteView {
   const brief = latest(slug)?.data;
   return {
     plan, look,
+    // the prototype shows both: a design from the library, and one made for the site (never for a site read from a URL)
+    design: look && !brief?.source ? (slug.length % 2 === 0 ? { source: 'library' as const, name: 'Facing Pages', score: 8, why: 'Calm, uncluttered pages that lead to one action suit a visitor who arrives unsure.' } : { source: 'original' as const, closest: 5 }) : null,
     pages: (plan?.pages ?? []).map((p) => ({ id: p.key, path: p.path, title: p.title })),
     assets: (brief?.assets ?? []).map((a) => ({ ...a, url: `/api/mock/studio/projects/${slug}/site/assets/${a.key}` })),
     reference: s.sources[slug] && brief?.source ? {

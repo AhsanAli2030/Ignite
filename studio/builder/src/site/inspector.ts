@@ -67,6 +67,8 @@ export class Inspector {
   }
 
   private async tab<T>(mode: Mode, use: (page: Page) => Promise<T>): Promise<T> {
+    // a retry with every part already written reaches its first look before the browser warmed up in the background
+    if (!(await this.start()) || !this.contexts[mode]) throw new Error('The browser for the page checks could not start');
     if (this.free === 0) await new Promise<void>((r) => this.waiting.push(r));
     else this.free--;
     const page = await this.contexts[mode]!.newPage();

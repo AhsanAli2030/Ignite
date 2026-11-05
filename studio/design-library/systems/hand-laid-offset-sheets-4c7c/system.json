@@ -1,0 +1,142 @@
+{
+  "v": 1,
+  "id": "hand-laid-offset-sheets-4c7c",
+  "status": "proven",
+  "origin": "454b3b792cc1",
+  "createdAt": "2026-11-05",
+  "card": {
+    "summary": "A canvas of separate rounded sheets at unequal widths and offsets, with overlapping portrait plates, big-type lists and a form on the last sheet of every page.",
+    "suits": "Studios, makers, service businesses and small practices that sell by showing a few good photographs and inviting a single enquiry.",
+    "avoid": "Data-heavy, corporate or catalogue-style sites that need dense tables, many columns, or wide landscape imagery.",
+    "mood": "Quiet, tactile, slow and hand-arranged",
+    "surface": "light",
+    "density": "sparse",
+    "aliases": [
+      "studio",
+      "maker",
+      "creative service",
+      "boutique",
+      "photographer",
+      "designer",
+      "event business",
+      "craft business",
+      "small practice",
+      "independent shop"
+    ]
+  },
+  "fingerprint": {
+    "align": "asymmetric",
+    "build": "inset-panels",
+    "lists": "big-type",
+    "pictures": "framed-shapes",
+    "opening": "collage",
+    "ending": "form-first",
+    "header": "utility-strip",
+    "footer": "colophon",
+    "labels": "sentence-case"
+  },
+  "family": {
+    "name": "Hand-laid Offset Sheets",
+    "idea": "Every section is a separate mounting sheet laid by hand on a bare page, with portrait plates tipped on off-centre, each carrying a small written slip.",
+    "photos": "support",
+    "paper": false,
+    "structure": [
+      "Every section is `<Section pad=\"none\" className=\"pb-3 md:pb-5\">` on `canvas`, with `<Container width=\"wide\" className=\"px-3 md:px-5\">` holding one sheet: `rounded-site bg-surface px-5 py-12 md:px-12 md:py-20`. No section is painted full width, and no words lie directly on the page.",
+      "Inside a sheet use `grid gap-8 md:grid-cols-12`, and place blocks at unequal widths that never mirror: spans like `md:col-span-5 md:col-start-2` with `md:col-span-4 md:col-start-8`, or `md:col-span-7 md:col-start-5`. All text is left-set within its block, and two consecutive sheets never share the same placement.",
+      "Sheets differ in height and width: a full sheet may be followed by a short one at `md:ml-[16%]` or `md:mr-[16%]`, leaving bare page beside it, as if sheets were laid out by hand. On a phone every sheet is full width, with all margins behind `md:`.",
+      "Every photograph is a plate, as defined in `pictures`. A plate may overlap the sheet's edge by `md:-mb-10` or `md:-mt-10` with `relative z-10`, and the sheet therefore never takes `overflow-hidden`. Negative margins and rotations exist only behind `md:`.",
+      "Each sheet holds one idea: one heading, one or two plates or one big-type list, and at most one short paragraph at `max-w-[46ch]`. Leave at least a quarter of each sheet empty.",
+      "Signature pieces: the plate with its slip; the big-type list; the form sitting open on the last sheet of every page."
+    ],
+    "headings": "Section headings are `text-title font-heading font-normal max-w-[18ch]` in sentence case, placed at the top of their column with nothing above them; `h1` is `text-display font-normal max-w-[14ch]`. Small text is `text-sm text-muted` in quiet sentence case, used only for slips and captions, never as a line above a heading.",
+    "lists": "One item at a time in very large type: a `ul` of `space-y-12 md:space-y-20`, each `li` a name at `text-display font-heading font-normal break-words` with its one sentence in `text-lede text-muted max-w-[38ch] mt-3`, and each item indented differently through `md:ml-0`, `md:ml-[18%]`, `md:ml-[8%]`. No rules, cards or icons; at most one item in a list carries a plate beside it. Questions use `Accordion` with `text-lede` titles, and more than six items split over two sheets.",
+    "pictures": "A plate is a `figure` with `relative w-full bg-canvas p-2 md:p-3 rounded-site`, holding `Photo aspect=\"3/4\"` or `aspect=\"4/5\"` and a slip at `absolute -bottom-3 right-3 max-w-[70%] rounded-site border bg-surface px-3 py-2 text-sm`, its words a plain caption from the site's copy; on `md:` a plate may lean `md:-rotate-1` or `md:rotate-1`. Always portrait, cropped close on details rather than wide views, which keeps stock believable; one or two plates to a sheet, and the Gallery is plates of unequal spans over several sheets, opened with `Lightbox` only for a final set. Use `ImageReveal` for the one plate that matters most on a page.",
+    "tones": [
+      "canvas",
+      "surface",
+      "ink",
+      "accent"
+    ],
+    "toneRule": "Sections stay on `canvas` and sheets are `bg-surface`; at most one sheet a page takes `data-tone=\"ink\"` for one big-type list like a dark blotter, and the form sheet alone may take `data-tone=\"accent\"`, never next to the ink sheet.",
+    "scales": [
+      "display",
+      "editorial"
+    ],
+    "radius": [
+      3,
+      10
+    ],
+    "buttons": [
+      "rounded"
+    ],
+    "buttonRule": "The solid `LinkButton` says \"Get in touch\" and appears in the opening only, with no arrow; the strip uses a plain link, and on the last sheet the form's submit does that work. Every other link is `underline underline-offset-4 hover:text-muted`.",
+    "moves": [
+      "reveal",
+      "stagger",
+      "image-reveal",
+      "parallax"
+    ],
+    "fonts": [
+      [
+        "cormorant",
+        "karla"
+      ],
+      [
+        "instrument-serif",
+        "dm-sans"
+      ],
+      [
+        "newsreader",
+        "work-sans"
+      ]
+    ],
+    "colours": [
+      "The canvas is the quiet bare page, sheets lie on it as the surface, ink carries the words, and the accent marks the utility strip, the one mark and the single form sheet that may sit on it."
+    ],
+    "heroes": [
+      "One large sheet holds a collage: the `h1` at `text-display` in `md:col-span-7` and three plates of different widths that overlap, placed in a `md:grid-cols-12` grid with shared rows and `md:-ml-10`/`md:-mt-16`, one leaning each way, plus one `text-lede` line and the solid button. At 390 px the `h1` comes first, then two plates at `w-[78%]` and `ml-auto w-[68%] -mt-8` overlapping, all within the sheet."
+    ],
+    "innerOpenings": [
+      "A shorter sheet with the `h1` at `text-display` in `md:col-span-7 md:col-start-2`, one `text-lede` line, and a single plate at `md:col-span-3 md:col-start-10` hanging over the sheet's lower edge with `md:-mb-10`. On a phone the plate sits below the words at `w-[70%] ml-auto`."
+    ],
+    "closings": [
+      "Every page ends on a sheet with the form ready to use: a heading at `text-title` asking for the next step in `md:col-span-4 md:col-start-2`, one line beside it, and `SiteForm` in `md:col-span-6 md:col-start-6`, with no extra button or link around it. On the Enquire page this is the page's main content, directly after a short opening sentence."
+    ],
+    "headers": [
+      "`ScrollHeader` on `canvas`, a utility strip led by the task: `flex h-9 items-center justify-between gap-4 bg-accent text-accent-ink text-sm px-[var(--gutter)]` with \"Ready to talk?\" and a `Get in touch` link at left, and `site.contact.phone` or email at right from `md:` only. Beneath it a plain row `flex h-16 items-center justify-between` with `Logo` and `ActiveLink`s; `MobileMenu` replaces the links at 390 px."
+    ],
+    "footers": [
+      "A small colophon on the bare page, like the stamp in the lower corner of a sheet: a compact block `py-14 px-[var(--gutter)] md:ml-[58%] md:max-w-sm text-sm text-muted`, with `Logo`, one wrapping row of `flex flex-wrap gap-x-5 gap-y-1` links from `site.footer.columns`, the contact details, and the note. No columns and no sheet behind it."
+    ],
+    "rhythms": [
+      "Slow and hand-laid: a full sheet, then a shorter sheet offset to one side, then a big-type list, with only a thin strip of bare page between them, and calm entrances at most once a sheet."
+    ],
+    "pageShape": "Leads with the picture and the next step at once. Home: collage opening; one short statement sheet; a big-type list of what is offered; an offset sheet of two plates; how it works in a few sentences; the form. Headings under 8 words, big-type item names of one to three words so they fit at 390 px, every plate needs a short caption, and don't write an `eyebrow`.",
+    "example": "An offset sheet `md:mr-[16%]` in `bg-surface`, grid of 12: a tall plate with `ImageReveal aspect=\"3/4\"` at `md:col-span-5 md:rotate-1 md:-mb-10`, with a slip reading \"A short plain caption\", and the heading at `text-title` with one short paragraph at `md:col-span-5 md:col-start-7`, revealed once. At 390 px the heading comes first, then the plate at `w-[82%] ml-auto`, no rotation."
+  },
+  "look": {
+    "language": "The site has one recurring drawn mark, `IdeaMark`, set at the head of every page and repeated wherever a section wants a device with no words. Every section is one hand-laid sheet: `<Section pad=\"none\" className=\"pb-3 md:pb-5\">`, `<Container width=\"wide\" className=\"px-3 md:px-5\">`, then `rounded-site bg-surface px-5 py-12 md:px-12 md:py-20` with unequal spans in `grid gap-8 md:grid-cols-12`, a different placement from the sheet before, and shorter sheets offset at `md:ml-[16%]` or `md:mr-[16%]`. Section headings are `text-title font-heading font-normal max-w-[18ch]` in sentence case with nothing above them, `h1` is `text-display font-normal max-w-[14ch]`, and paragraphs stop at `max-w-[46ch]`. Small text is `text-sm text-muted` in quiet sentence case, kept to slips and captions. Photographs are always `PlateWithSlip` with a slip, using its `reveal` prop on the one plate that matters most on a page, repeated things are always `BigTypeList` in very large type, and every page ends on `FormSheet`. Numerals sit in the face around them with `[font-variant-numeric:oldstyle-nums]`, at the size of their item and never boxed or badged. Links are `underline underline-offset-4 hover:text-muted`, the solid `LinkButton` saying \"Get in touch\" appears only in the home opening with no arrow, and sheets and plates do not react to hover. The site moves through canvas and surface, with at most one `BigTypeList` sheet a page on `data-tone=\"ink\"` like a dark blotter and only `FormSheet` on accent, never next to it; it speaks quietly in a short offset sheet with one plate and one sentence, speaks strongest in the opening collage or a single item name at `text-display`, entrances are one slow `Reveal` or `ImageReveal` a sheet at most, and a composer may break any placement rule here for a page's one memorable moment."
+  },
+  "chrome": {
+    "header": "A `ScrollHeader` on canvas with `scrolledClassName=\"bg-canvas/95 backdrop-blur-sm\"`, which stays in place on scroll with no hiding. On top sits the utility strip, `flex h-9 items-center justify-between gap-4 bg-accent text-accent-ink text-sm px-[var(--gutter)]`, with \"Ready to talk?\" and a plain underlined `Get in touch` link to `site.nav.cta` or `/enquire` at left, and `site.contact.phone` or else the email at right from `md:` only. Beneath it is a plain row, `flex h-16 items-center justify-between px-[var(--gutter)]`, with the wordmark `Logo` at left and `ActiveLink`s at right (`text-muted hover:text-ink`, active `text-ink`); on a phone the strip keeps its task and `MobileMenu` replaces the links.",
+    "footer": "A small colophon lying on the bare page like the stamp in the lower corner of a sheet: `py-14 px-[var(--gutter)] md:ml-[58%] md:max-w-sm text-sm text-muted`, with no sheet behind it and no columns. It stacks a small `IdeaMark marks={3}` at `w-14`, the `Logo`, one wrapping row of `flex flex-wrap gap-x-5 gap-y-1` links flattened from `site.footer.columns`, whichever contact details are filled in, then `site.footer.note`. On a phone it is the same block at full width, left-set."
+  },
+  "pieces": [
+    {
+      "file": "form-sheet.tsx",
+      "role": "device"
+    },
+    {
+      "file": "plate-with-slip.tsx",
+      "role": "device"
+    },
+    {
+      "file": "idea-mark.tsx",
+      "role": "idea"
+    },
+    {
+      "file": "big-type-list.tsx",
+      "role": "device"
+    }
+  ]
+}

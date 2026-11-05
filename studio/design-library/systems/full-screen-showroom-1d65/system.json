@@ -1,0 +1,123 @@
+{
+  "v": 1,
+  "id": "full-screen-showroom-1d65",
+  "status": "seed",
+  "origin": "brand:e125586578cf",
+  "createdAt": "2026-11-05",
+  "card": {
+    "summary": "A hushed gallery of full-viewport photographic scenes, each carrying one centred headline and a pair of small square-edged buttons, over a transparent header and bare white space.",
+    "suits": "luxury-automotive, high-end-electronics, architectural-portfolios, premium-lifestyle-brands, product-launch-pages",
+    "avoid": "data-heavy-dashboards, enterprise-software, social-media-platforms, news-portals",
+    "mood": "luxurious",
+    "surface": "light",
+    "density": "sparse",
+    "aliases": [
+      "cinematic",
+      "geometric",
+      "high-contrast",
+      "luxury",
+      "minimalist",
+      "photography-first",
+      "precision",
+      "automotive",
+      "luxury-goods",
+      "product-showcase"
+    ]
+  },
+  "fingerprint": {
+    "align": "centred",
+    "build": "continuous",
+    "lists": "spaced-rows",
+    "pictures": "full-bleed",
+    "opening": "picture-over",
+    "ending": "picture-scene",
+    "header": "bar",
+    "footer": "one-line",
+    "labels": "none"
+  },
+  "family": {
+    "name": "Full-Screen Showroom",
+    "idea": "Subtract everything but the subject: one viewport-tall picture per message, with chrome that dissolves into it.",
+    "photos": "lead",
+    "paper": false,
+    "structure": [
+      "Every major section is one message per screen: min-h-[100svh] flex flex-col items-center justify-center text-center, with a single headline and one or two buttons",
+      "Page is continuous: no bands of colour, no panels, no borders, no shadows, no gradients; canvas throughout, with sections separated only by the pictures themselves",
+      "Text sits in a narrow centred column: mx-auto max-w-xl; headline then at most one short line then buttons in flex flex-col sm:flex-row gap-4 justify-center",
+      "Pictures run edge to edge (absolute inset-0, no padding or margin); words are placed over them, headline near the top or the centre",
+      "Supporting content (specs, details) is sparse: short rows in max-w-3xl mx-auto, py-24, never dense grids",
+      "Nothing decorative: no icons-in-circles, no dividers, no badges; whitespace is the frame"
+    ],
+    "headings": "Section headings are text-title font-medium (weight 500 at most, never bold), centred, sentence case, with nothing small above them. Small text is text-sm text-muted in sentence case, one line beneath the heading.",
+    "lists": "Repeated things are plain spaced rows: a figure or name, a short line of muted text, separated only by py-6 space, centred or in a max-w-3xl column. No cards, no tiles; at most a two-up pair of large pictures with a gap-4 between them.",
+    "pictures": "Large cinematic photographs, full-bleed and viewport-tall, with white text laid straight over them and no overlay gradient. Choose images dark enough at the text position for contrast. A pair of large pictures may sit two-up with rounded-site corners, caption in the top-left.",
+    "tones": [
+      "canvas",
+      "ink",
+      "accent"
+    ],
+    "toneRule": "Mostly canvas for the page and ink where a picture sits behind white text; accent is spent only on the single primary button of a section, never decoratively.",
+    "scales": [
+      "calm"
+    ],
+    "radius": [
+      4,
+      12
+    ],
+    "buttons": [
+      "square"
+    ],
+    "buttonRule": "Barely rounded rectangles (rounded-button, about 4px), min-h-10 and w-full sm:w-52, text-sm font-medium, centred in pairs: a solid accent primary beside a plain secondary. Colour changes at 0.33s (transition duration-300); text links are muted and underline on hover.",
+    "moves": [
+      "reveal",
+      "image-reveal",
+      "parallax",
+      "scroll-progress"
+    ],
+    "fonts": [
+      [
+        "inter",
+        "inter"
+      ],
+      [
+        "geist",
+        "geist"
+      ],
+      [
+        "figtree",
+        "inter"
+      ]
+    ],
+    "colours": [
+      "Canvas is the bare page and carries all the whitespace, ink is the quiet text and the dark behind photographs, surface is hardly used, and accent appears only on the primary call to action."
+    ],
+    "heroes": [
+      "A full-bleed photograph fills min-h-[100svh] with Photo fill priority, the header floating transparent above it, and one centred headline in text-display font-medium text-center near the top with a pair of buttons at the bottom centre. Stacks cleanly at 390 px with buttons full width."
+    ],
+    "innerOpenings": [
+      "An inner page opens with a shorter picture (min-h-[60svh]) with a centred text-title heading over it, or on bare canvas with a centred heading in py-32 and one muted line beneath, max-w-xl."
+    ],
+    "closings": [
+      "The page ends on one last full-bleed viewport-tall picture scene with a centred closing line and a single primary button, then straight into the one-line footer."
+    ],
+    "headers": [
+      "A plain bar with the mark on the left and a few links on the right, text-sm font-medium, transparent with no border over the hero (ScrollHeader fixed inset-x-0) and gaining bg-canvas/75 backdrop-blur-md on scroll; MobileMenu below md."
+    ],
+    "footers": [
+      "A single quiet line on canvas: py-8 text-sm text-muted, flex flex-wrap justify-center gap-x-6 gap-y-2, with the name, a few links and the legal note. No columns, no border."
+    ],
+    "rhythms": [
+      "One screen, one message: full-height picture scenes alternate with short stretches of bare canvas (py-24 to py-32); the pace is slow and deliberate, with identical 300ms transitions."
+    ],
+    "pageShape": "Leads with a full-bleed hero scene with headline and two buttons, then two or three further viewport-tall picture scenes (each one product or idea with a heading and a button pair), an optional two-up pair of large rounded pictures with top-left captions, a sparse centred row of key facts on canvas, and ends on a final picture scene.",
+    "example": "A min-h-[100svh] Section with tone ink holds a Photo fill absolute inset-0 and a centred column: an h2 in text-title font-medium text-center near the top. At the bottom, a flex pair of LinkButtons, a solid primary and an outline secondary, each w-full sm:w-52. Nothing else is on the screen."
+  },
+  "look": {
+    "language": "The site has one recurring drawn mark, `IdeaMark`, set at the head of every page, small and quiet beside the header. Everything is centred on one line: text-center, mx-auto, max-w-xl columns, with Section pad=\"none\" and min-h-[100svh] for scenes. Type is weight 400 to 500 only, with text-title for headings and text-sm for everything small; no bold and no small captions above headings. There are no shadows, borders, gradients or panels, so depth comes from Photo fill pictures and the Section tones alone. Buttons are rounded-button, 40px tall, in pairs, with one accent solid and one plain secondary, and everything transitions with duration-300. Corners are 0 except buttons at 4px and paired pictures at rounded-site about 12px. Motion is Reveal on headings and a single ImageReveal or Parallax per page, never stacked on every section."
+  },
+  "chrome": {
+    "header": "A plain bar with the mark on the left and a few links on the right, text-sm font-medium, transparent with no border over the hero (ScrollHeader fixed inset-x-0) and gaining bg-canvas/75 backdrop-blur-md on scroll; MobileMenu below md.",
+    "footer": "A single quiet line on canvas: py-8 text-sm text-muted, flex flex-wrap justify-center gap-x-6 gap-y-2, with the name, a few links and the legal note. No columns, no border."
+  },
+  "pieces": []
+}

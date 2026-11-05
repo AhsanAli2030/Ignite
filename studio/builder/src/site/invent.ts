@@ -32,7 +32,7 @@ const shape = {
 };
 type Raw = { [K in keyof typeof shape]: z.infer<(typeof shape)[K]> };
 
-const PHOTOS: Record<Fingerprint['pictures'], Family['photos']> = { 'full-bleed': 'lead', 'framed-shapes': 'support', tiled: 'support', 'small-inset': 'support', 'drawn-only': 'none', 'type-only': 'none' };
+export const PHOTOS: Record<Fingerprint['pictures'], Family['photos']> = { 'full-bleed': 'lead', 'framed-shapes': 'support', tiled: 'support', 'small-inset': 'support', 'drawn-only': 'none', 'type-only': 'none' };
 
 function toFamily(slug: string, r: Raw, f: Fingerprint): Family {
   const { never, must } = rulesFrom(f);

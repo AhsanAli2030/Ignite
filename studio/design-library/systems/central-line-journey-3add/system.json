@@ -1,0 +1,138 @@
+{
+  "v": 1,
+  "id": "central-line-journey-3add",
+  "status": "proven",
+  "origin": "3e6e4bd5767b",
+  "createdAt": "2026-11-05",
+  "card": {
+    "summary": "A single centred dashed line runs through every page, with each item stacked on it in order as a dated pill, a round-framed picture, a name and a sentence.",
+    "suits": "Museums, collections, heritage sites, archives and visitor attractions with a sequence of things to show in order.",
+    "avoid": "Dense catalogues, shops with large inventories, data-heavy services, and organisations that need columns, cards or comparison tables.",
+    "mood": "Quiet, linear, storytelling, playful but orderly",
+    "surface": "light",
+    "density": "sparse",
+    "aliases": [
+      "museum",
+      "gallery",
+      "heritage site",
+      "archive",
+      "exhibition",
+      "visitor attraction",
+      "collection",
+      "historical society",
+      "trust",
+      "foundation",
+      "attraction",
+      "timeline"
+    ]
+  },
+  "fingerprint": {
+    "align": "centred",
+    "build": "continuous",
+    "lists": "timeline",
+    "pictures": "framed-shapes",
+    "opening": "collage",
+    "ending": "signature-line",
+    "header": "centred-mark",
+    "footer": "giant-type",
+    "labels": "pills"
+  },
+  "family": {
+    "name": "Central Line Journey",
+    "idea": "The whole site is one straight dashed line down the middle of the screen, and visitors move along it stop by stop, each subject seen through a round frame.",
+    "photos": "support",
+    "paper": false,
+    "structure": [
+      "Every section is `<Section tone=\"canvas\" pad=\"none\" className=\"py-20 md:py-32\">` and starts with a shared `src/components/road.tsx`: `absolute inset-y-0 left-1/2 -z-10 -translate-x-1/2 border-l-4 border-dashed border-rule`. Because sections have the same tone and no gaps, the dashed line runs unbroken from under the header to the footer on every page.",
+      "Everything sits on the line: `flex flex-col items-center text-center`, with text blocks `mx-auto max-w-[34ch]` or `max-w-[46ch]` and always `bg-canvas px-4 py-3`, so the road passes behind the words and appears to stop at them. Nothing is left-aligned and nothing alternates left and right of the line.",
+      "A stop is a vertical stack, in this order: year pill, round frame picture, name, one or two sentences. Stops are `space-y-24 md:space-y-40` apart so there is always a visible stretch of road between them.",
+      "Round frame sizes vary in a repeating pattern, small then large: `w-[min(62vw,16rem)]` then `w-[min(84vw,20rem)] md:w-[30rem]`. The largest round frame on any page is used for the one item that page cares most about.",
+      "No bands, panels, cards or side-by-side columns of content. The only horizontal break allowed is a row of up to three small round frames straddling the line, `grid grid-cols-1 justify-items-center gap-10 md:grid-cols-3`, for a single chapter's related items; a row of more than three becomes separate stops.",
+      "Signature pieces: the road line; the round frame; a shared `motion/react` road-marker, a small accent dot `sticky top-1/2 mx-auto size-3 rounded-full bg-accent` that travels the line on long pages."
+    ],
+    "headings": "Section headings are short signposts at `text-display` or `text-title`, `font-heading uppercase leading-none text-center mx-auto max-w-[14ch]`, in `bg-canvas px-4`. A item's name is `text-title`; its words are `text-lede text-muted` at most, or plain body in `text-muted`. Small text is the year pill and nothing else above a heading: `inline-flex rounded-full bg-accent px-3 py-1 text-sm font-semibold text-accent-ink`.",
+    "lists": "Every repeated thing is a stop on the road, in order: items by date, visit details by the order a visitor needs them (when, where, getting there, what to bring), about-page milestones by time. Each pill holds a year or a short word such as `Open` or `Where`. No cards, tables, tiles or icon grids; questions may use `Accordion` in `mx-auto max-w-2xl bg-canvas text-left` as the sole exception.",
+    "pictures": "Photographs only, always in a round frame: an outer `rounded-full border-4 border-ink p-2 md:p-3`, inside it `overflow-hidden rounded-full` with `Photo aspect=\\\"1/1\\\"` or `ImageReveal aspect=\\\"1/1\\\"`, with `sizes` matching the round frame's width. Crop so the subject fills the circle: a close detail is better than a far-off whole view. Use a stock picture only if it plausibly fits; if unsure, drop the picture and let the stop be pill, name and words on the road. Never rectangular, never full-width.",
+    "tones": [
+      "canvas"
+    ],
+    "toneRule": "Every section stays on `canvas`, since one tone keeps the road unbroken. Contrast comes only from `bg-accent` on year pills, the main button and the road-marker dot, and from `border-ink` on the round frames.",
+    "scales": [
+      "display"
+    ],
+    "radius": [
+      0,
+      28
+    ],
+    "buttons": [
+      "pill"
+    ],
+    "buttonRule": "One solid `LinkButton` to the visit page in the opening and one at the road's end, always centred on the line, with `magnetic` and no arrow. Other links are text with `underline underline-offset-4`, centred under the stop they belong to; `variant=\"outline\"` with `bg-canvas` when a link needs more weight, such as going to the full listing.",
+    "moves": [
+      "reveal",
+      "stagger",
+      "split-text",
+      "image-reveal",
+      "parallax",
+      "scroll-progress"
+    ],
+    "fonts": [
+      [
+        "anton",
+        "hanken-grotesk"
+      ],
+      [
+        "league-spartan",
+        "onest"
+      ]
+    ],
+    "colours": [
+      "The canvas is the one unbroken field the line runs across, the ink draws the frame borders, and the accent marks only the date pills, the main button and the travelling dot."
+    ],
+    "heroes": [
+      "A pile-up of three overlapping round frames on the line inside `relative mx-auto h-[26rem] w-full max-w-[22rem] md:h-[38rem] md:max-w-4xl`: oldest item small and top left, newest largest and centred low, each `absolute` in percentages, moved by `Parallax` at different speeds with the `h1` below. The `h1` follows at `text-display` by `SplitText`, centred on `bg-canvas`, then one `text-lede` line and the Plan your visit button."
+    ],
+    "innerOpenings": [
+      "The `h1` at `text-display`, centred on the line with `pt-16 md:pt-24`, one `text-lede` line in `max-w-[34ch]`, and one round frame of `w-[min(62vw,16rem)]` under it. The road then runs straight into the page's first stop, in the same section."
+    ],
+    "closings": [
+      "The road ends: the dashed line stops at a small `size-3 rounded-full bg-accent` dot in the page's last section, under it one sentence at `text-lede` in `max-w-[30ch]` and, on all pages but the visit page, the Plan your visit `LinkButton`. On the visit page the same sentence stands alone, with the address as a text link."
+    ],
+    "headers": [
+      "`ScrollHeader className=\"bg-canvas\" scrolledClassName=\"bg-canvas/90 backdrop-blur-md\"` with `grid h-16 grid-cols-[1fr_auto_1fr] items-center px-[var(--gutter)]`: half the links right-aligned against the left of the mark, `Logo` exactly on the road's line, the rest and the CTA text link to its right. At 390 px the links are hidden, `Logo` stays centred in the middle column and `MobileMenu` sits in the right column."
+    ],
+    "footers": [
+      "The road passes into the footer: the site name as stacked lines of `font-heading uppercase text-center leading-[0.9] text-[clamp(3rem,15vw,12rem)] break-words`, on `canvas`. Under it one centred `flex flex-wrap justify-center gap-x-6 gap-y-2` row of links and contact details, and the note in `text-sm text-muted`."
+    ],
+    "rhythms": [
+      "Stop, stretch of road, stop: round frames alternate small and large, and a signpost heading at `text-display` appears every few stops to mark a new chapter. A long empty run of dashes, `h-32 md:h-56`, comes before the most important item."
+    ],
+    "pageShape": "Leads with the subject and the promise of seeing it in person. Home: collage opening; a one-sentence welcome for visitors; five to seven stops from earliest item to today, each with a year, a name and a sentence in plain words; a link to the full listing; the visit details as two or three short stops (when, where); the road's end with Plan your visit. Never invent dates, hours or addresses: a stop without a confirmed fact is dropped, and each item's item needs a picture or stands as words alone. Don't write an `eyebrow`; give each item a short pill label instead.",
+    "example": "A stop: `flex flex-col items-center text-center` over the dashed road, with the year pill at the top, then a round frame of `w-[min(84vw,20rem)] md:w-[30rem]`: `rounded-full border-4 border-ink p-3` around an `overflow-hidden rounded-full` `ImageReveal aspect=\"1/1\"` of an early item. Below it, on `bg-canvas px-4 py-3`, the name at `text-title font-heading uppercase` and one sentence in `max-w-[34ch] text-muted`, arriving by `Reveal`. At 390 px it is the same stack, and the road reappears in the `space-y-24` gap before the next stop."
+  },
+  "look": {
+    "language": "The site has one recurring drawn mark, `IdeaMark`, set at the head of every page and repeated wherever a section wants a device with no words. Every section is `<Section tone=\"canvas\" pad=\"none\" className=\"isolate py-20 md:py-32\">`, always canvas with no overflow-hidden, with `<Road />` from `@/components/road` as its first child so the dashes never break; between stops `space-y-24 md:space-y-40`, on long pages `<RoadMarker />` from `@/components/road-marker` directly after `Road`, and the last section uses `pb-0` and closes with `<RoadEnd>` holding one `text-lede max-w-[30ch]` sentence and, except on the visit page, the Plan your visit button. Everything is centred on the line with `flex flex-col items-center text-center`, and every text block sits on `mx-auto max-w-[34ch] bg-canvas px-4 py-3` or `max-w-[46ch]` so the road appears to stop at the words; section headings are short signposts, `font-heading uppercase leading-none text-center mx-auto max-w-[14ch] bg-canvas px-4` at `text-display` for a new chapter or `text-title` otherwise. Small text is the year pill and nothing else above a heading, `inline-flex rounded-full bg-accent px-3 py-1 text-sm font-semibold text-accent-ink`, holding a year or a short word like `Open` or `Where`; a date is only printed if the content supplies it, and larger numerals are `font-heading` at `text-title` with the same plain lining figures. Every repeated thing is a stop in time order, pill then round frame then name at `text-title font-heading uppercase` then `text-muted` words, round frames alternating `size=\"small\"` and `size=\"large\"`, with the one exception of up to three small round frames in `grid grid-cols-1 justify-items-center gap-10 md:grid-cols-3` for one chapter's related items and `Accordion` in `mx-auto max-w-2xl bg-canvas text-left` for questions. There is one solid `LinkButton` with `magnetic` and no arrow to `/visit` at the opening and one at the road's end; other links are centred `underline underline-offset-4 hover:decoration-2 hover:text-ink` text, or `variant=\"outline\"` with `bg-canvas` for more weight. The site speaks quietly with a stop of pill, name and one muted sentence with no picture, or a small `IdeaMark` alone on the line, and speaks at its strongest with a long empty run of road, `<div className=\"h-32 md:h-56\" />`, followed by the page's largest round frame, opening by `ImageReveal` through `reveal` and drifting by `Parallax` at 0.1, under a name at `text-display`. Entrances: `SplitText by=\"line\"` for each page's `h1`, `Reveal` for names and words, `reveal` on large round frames only, and each page's one memorable moment may break any of these rules, oversized round frame or overlapping names included, so long as the road still runs through the middle."
+  },
+  "chrome": {
+    "header": "`ScrollHeader className=\"bg-canvas\" scrolledClassName=\"bg-canvas/90 backdrop-blur-md\"` stays sticky and always visible, holding `grid h-16 grid-cols-[1fr_auto_1fr] items-center px-[var(--gutter)]`, so the `Logo` wordmark sits exactly on the road's line. On desktop, `site.nav.links` split in half: the first half right-aligned against the left of the mark and the rest to its right, followed by `site.nav.cta` as an underlined text link, using `ActiveLink` with `text-muted hover:text-ink` and `text-ink` when active. At 390 px the links are hidden, the `Logo` stays centred in the middle column at `height={20}` inside `max-w-[58vw]` so the long name fits, and `MobileMenu` sits at the end of the right column.",
+    "footer": "The footer is `relative isolate bg-canvas py-20 text-center md:py-32` with `Road` as its first child, so the road picks up again and passes behind the site name: three stacked lines, one word each, in `font-heading uppercase text-center leading-[0.9] text-[clamp(2.75rem,13.5vw,12rem)] break-words`, with the size eased from the family's 15vw so that the longest word stays whole at 390 px. Under it, on `bg-canvas px-4 py-3`, one centred `flex flex-wrap justify-center gap-x-6 gap-y-2` row holds the footer column links and whichever contact details exist (email, phone, address) as underlined text links, with no column titles or columns. The note follows, centred in `text-sm text-muted`, and phones keep the same stack with the row simply wrapping."
+  },
+  "pieces": [
+    {
+      "file": "road-marker.tsx",
+      "role": "device"
+    },
+    {
+      "file": "road.tsx",
+      "role": "device"
+    },
+    {
+      "file": "round-frame.tsx",
+      "role": "device"
+    },
+    {
+      "file": "idea-mark.tsx",
+      "role": "idea"
+    }
+  ]
+}

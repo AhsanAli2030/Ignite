@@ -1,0 +1,143 @@
+{
+  "v": 1,
+  "id": "centred-poster-stack-ee61",
+  "status": "proven",
+  "origin": "9c447ce58c13",
+  "createdAt": "2026-11-05",
+  "card": {
+    "summary": "Full-screen centred bands of giant uppercase type over dark photographs, broken by thin racing accent strips and ending on an accent closing band.",
+    "suits": "Events, venues, brands and campaigns that want one loud, confident message at a time, with a short list of names or offers to show.",
+    "avoid": "Organisations that need dense information, comparison tables, long reading, or a calm, reassuring tone, such as clinics, legal practices or documentation-heavy services.",
+    "mood": "loud, bold, high-contrast, rhythmic",
+    "surface": "dark",
+    "density": "sparse",
+    "aliases": [
+      "events",
+      "venues",
+      "clubs",
+      "promoters",
+      "entertainment",
+      "campaigns",
+      "launches",
+      "brands",
+      "studios",
+      "nightlife",
+      "shows",
+      "conferences"
+    ]
+  },
+  "fingerprint": {
+    "align": "centred",
+    "build": "bands",
+    "lists": "big-type",
+    "pictures": "full-bleed",
+    "opening": "picture-over",
+    "ending": "full-band",
+    "header": "menu-only",
+    "footer": "giant-type",
+    "labels": "none"
+  },
+  "family": {
+    "name": "Centred Poster Stack",
+    "idea": "The site is a stack of full-width posters, each shouting one centred line in type as wide as the screen, with repeated things in a billing order where the loudest comes first and gets the most room.",
+    "photos": "lead",
+    "paper": false,
+    "structure": [
+      "Every section is a full-width poster: `Section pad=\"none\"` with `flex min-h-[85svh] flex-col items-center justify-center overflow-hidden py-20 text-center`, holding a `Container width=\"full\"`. Everything shares one centre line; nothing sits left, right or in columns at any width.",
+      "One poster, one message: one giant line, at most one `text-lede max-w-xl mx-auto` sentence, at most one button. No section has two paragraphs or a grid of mixed content.",
+      "Poster type is sized to the screen, not the text scale: `font-heading uppercase leading-[0.85] tracking-tight text-[clamp(3rem,15vw,15rem)] [overflow-wrap:anywhere]`. Keep these lines to two to four short words, and use `max-w-none` so they run nearly gutter to gutter.",
+      "Billing order governs all repeated content: first item `text-[clamp(3rem,15vw,15rem)]`, next ones `text-[clamp(2.25rem,9vw,8rem)]`, the rest `text-[clamp(1.5rem,5vw,4rem)]`, all centred and stacked tightly with `leading-[0.9]`. Size drops, order never shuffles.",
+      "Bands butt directly with no gap, border, rounding, shadow or panel. No cards, no tables, no rounded boxes, no side-by-side layouts: `md:grid-cols-*` is not used for content.",
+      "Every third band is a short breather: a `Marquee` strip of one poster phrase in `whitespace-nowrap font-heading uppercase text-title`, `Section tone=\"accent\" pad=\"sm\"`, running at speed 120 or more, between two tall posters."
+    ],
+    "headings": "`h1` and `h2` are the poster line: `font-heading uppercase` at the clamp sizes above, centred, never in `text-title` unless inside a Marquee. No eyebrow, kicker, number or tracked label anywhere; a date or place is itself a big line in the bill. Supporting text is one plain sentence in `text-lede`, and fine print is `text-sm text-muted` in sentence case.",
+    "lists": "A list is a billing stack: `Stagger as=\"ul\"` with `flex flex-col items-center gap-2`, each `StaggerItem as=\"li\"` one name in very large centred type, shrinking in tiers by billing order. Each group is its own poster band, with its label as a giant line and its names below. Offers are stacked too: name as a giant line, its one sentence under it, and one `LinkButton`, separated only by `py-16`. Questions use `Accordion` in `Container width=\"narrow\"` with `text-left` titles only if the brief supplies them. Names, dates, prices not in the brief go in `samples` and are shown as clearly illustrative.",
+    "pictures": "Photographs in the dark, always `Photo fill` with `absolute inset-0 -z-10`, `sizes=\"100vw\"` and `imgClassName=\"opacity-50\"`, covering a whole band with the giant type on top. Never framed, inset, tiled or captioned. Use one in the hero, then at most every other tall band, and leave the rest pure type.",
+    "tones": [
+      "canvas",
+      "surface",
+      "accent"
+    ],
+    "toneRule": "Near-black `canvas` is the default and carries all photographs. `surface` is an occasional darker-or-lighter black for a type-only poster so adjacent bands register. `accent` is a blast: marquee strips and the closing band only, never two in a row and never holding a photograph.",
+    "scales": [
+      "display"
+    ],
+    "radius": [
+      0,
+      0
+    ],
+    "buttons": [
+      "square"
+    ],
+    "buttonRule": "One solid `LinkButton size=\"lg\" magnetic` per band at most, saying exactly one clear action or naming its offer, centred, with `uppercase font-heading`. No ghost second action and no arrows. Text links are uppercase heading-face lines that swap to `hover:text-accent`.",
+    "moves": [
+      "split-text",
+      "marquee",
+      "parallax",
+      "stagger",
+      "magnetic"
+    ],
+    "fonts": [
+      [
+        "anton",
+        "instrument-sans"
+      ],
+      [
+        "archivo-black",
+        "space-grotesk"
+      ],
+      [
+        "bebas",
+        "dm-sans"
+      ]
+    ],
+    "colours": [
+      "The near-black canvas is the default field and carries the photographs, the surface tone is an occasional alternate black for type-only posters so neighbouring bands register, the ink is light, and the accent is a blast kept for the thin strips and the closing band."
+    ],
+    "heroes": [
+      "`Section tone=\"canvas\" pad=\"none\" className=\"relative flex min-h-svh flex-col items-center justify-center overflow-hidden text-center\"` with a full-bleed `Photo fill priority` behind; `SplitText as=\"h1\" by=\"word\"` of the site name at `text-[clamp(3.5rem,19vw,20rem)] leading-[0.85] uppercase`, then one line saying what and where and a solid `Get started` button. A `Marquee` strip in `accent` follows straight after."
+    ],
+    "innerOpenings": [
+      "A shorter poster, `min-h-[60svh] pt-24 flex flex-col items-center justify-center text-center`, with the page name alone as `SplitText as=\"h1\"` at `text-[clamp(3.5rem,19vw,20rem)]` on `canvas`, no picture, so the content's first giant line arrives quickly below it."
+    ],
+    "closings": [
+      "A full-width `Section tone=\"accent\" pad=\"lg\" className=\"text-center\"` with a giant `uppercase` poster line at `text-[clamp(3rem,15vw,15rem)] leading-[0.85]` and one centred `LinkButton size=\"lg\" magnetic` \"Get started\", on every page."
+    ],
+    "headers": [
+      "`ScrollHeader className=\"fixed inset-x-0\"` holding only the `Logo` at left and a menu at right, in `flex h-16 items-center justify-between px-[var(--gutter)]`: `MobileMenu` below `md`, and from `md` a `hidden md:block` native `details` labelled Menu that opens an absolute `bg-canvas p-6` list of `site.nav.links` in large uppercase heading type. No inline nav links and no CTA in the bar."
+    ],
+    "footers": [
+      "On `canvas`, the site name as one centred giant line `font-heading uppercase leading-[0.8] text-[clamp(3rem,18vw,20rem)] [overflow-wrap:anywhere]` filling the width, with `site.nav.links` and the note beneath it in a centred `flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm text-muted` row."
+    ],
+    "rhythms": [
+      "Poster, poster, strip: two tall bands, photo then pure type, then a thin racing accent marquee, repeated like bars of a track with the drop saved for the accent closing band."
+    ],
+    "pageShape": "Home leads with the site name over a photo and the main button. Then a marquee of a short phrase, a type-only poster, the main list as a billing stack with its link, a full-bleed photo poster with one short slogan, offers as a stacked bill, and a closing cta. List page: one poster band per group. Offers page: stacked offers, then the request form centred in `Container width=\"narrow\"` above the closing band. No `eyebrow`. Headings are two to four words, sentences are poster-short, and each section has one `media` photo at most. Names, dates and prices not in the brief go in `samples`.",
+    "example": "A `Section tone=\"surface\" pad=\"none\"` with `flex min-h-[85svh] flex-col items-center justify-center py-20 text-center` opens with the `h2` \"A short title\" at `font-heading uppercase leading-[0.85] text-[clamp(3rem,15vw,15rem)]`. Below it a `Stagger as=\"ul\"` stacks the items in billing order, the first at `text-[clamp(2.25rem,9vw,8rem)]` and the rest at `text-[clamp(1.5rem,5vw,4rem)]`, all `uppercase leading-[0.9] [overflow-wrap:anywhere]`. One solid square `LinkButton size=\"lg\" magnetic` finishes it, and on a phone nothing changes but the clamp."
+  },
+  "look": {
+    "language": "The site has one recurring drawn mark, `IdeaMark`, set at the head of every page and repeated wherever a section wants a device with no words. Every section is one centred full-width poster, and every `h2` is `PosterLine` from `@/components/poster-line` (`font-heading font-normal uppercase`, two to four short words, sized as wide as the screen); the home hero sets the name as a `SplitText` `h1` with a date line just as giant beneath it. There are no eyebrows, kickers or tracked labels: supporting text is one plain `text-lede max-w-xl mx-auto` sentence, and fine print is `text-sm text-muted` in sentence case, including the line that marks any name not in the brief as illustrative. Repeated things are `BillingStack` from `@/components/billing-stack`, loudest first and shrinking by tier, and each offer is a giant name, its price as an equally giant line in `text-accent`, one sentence and one `LinkButton`, separated only by `py-16`. Solid `LinkButton size=\"lg\" magnetic` buttons are `uppercase font-heading` with no arrow, the magnetic lean being their hover, and text links are uppercase heading-face lines that swap to `hover:text-accent`. Numerals are poster lines too: a figure is `CountUp` in `font-heading` at `text-[clamp(3rem,15vw,15rem)]` directly above its word, and dates are written out in full, never abbreviated. Bands butt with no gap, each tall poster `min-h-[85svh] py-20`, in the rhythm photo on `canvas`, type on `surface`, then a thin `TickerStrip` from `@/components/ticker-strip` on `accent`, and the accent closing band is the only other use of that tone. The site speaks quietly with a pure-type poster on `surface`, one sentence and a small `IdeaMark`; it speaks at its strongest when a page's one memorable moment fills the screen with type or a beating `IdeaMark className=\"w-full\"` at full width, and for that moment a composer may break any rule here except contrast."
+  },
+  "chrome": {
+    "header": "A fixed, transparent `ScrollHeader hideOnScroll` over the posters, with `scrolledClassName=\"bg-canvas/90 backdrop-blur-md\"`, holding only the wordmark `Logo` at left and a menu at right in `flex h-16 items-center justify-between px-[var(--gutter)]`, so it gets out of the way on the way down and returns on the way up. From `md`, a `hidden md:block relative` native `details` with an uppercase heading-face \"Menu\" summary opens an absolute right-aligned `bg-canvas p-6` list of `site.nav.links` in large uppercase `font-heading` lines that swap to `hover:text-accent`. Below `md`, `MobileMenu` takes over, with `site.nav.links` and `site.nav.cta`; there are no inline links and no CTA in the bar at any width.",
+    "footer": "On `canvas`, butting straight against the accent closing band, a small beating `IdeaMark` in `text-accent` sits on the centre line above the site name, set as one giant centred `font-heading uppercase leading-[0.8] text-[clamp(3rem,18vw,20rem)] [overflow-wrap:anywhere]` line that fills the width and wraps to two lines on a phone. Beneath it, `site.nav.links`, any contact values that are set, and `site.footer.note` share one centred `flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm text-muted` row, links swapping to `hover:text-accent`. The composition stays the same on a phone, with only the clamp and the row's wrapping changing."
+  },
+  "pieces": [
+    {
+      "file": "billing-stack.tsx",
+      "role": "device"
+    },
+    {
+      "file": "ticker-strip.tsx",
+      "role": "device"
+    },
+    {
+      "file": "idea-mark.tsx",
+      "role": "idea"
+    },
+    {
+      "file": "poster-line.tsx",
+      "role": "device"
+    }
+  ]
+}

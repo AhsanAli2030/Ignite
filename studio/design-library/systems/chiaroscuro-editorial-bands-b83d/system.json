@@ -1,0 +1,125 @@
+{
+  "v": 1,
+  "id": "chiaroscuro-editorial-bands-b83d",
+  "status": "seed",
+  "origin": "brand:f782d6439f2b",
+  "createdAt": "2026-11-05",
+  "card": {
+    "summary": "Full-width bands alternate between near-black cinematic sections and white editorial panels, with large photographs, small tracked uppercase labels, square-cornered buttons and a single accent used sparingly.",
+    "suits": "luxury-ecommerce, automotive-configurators, high-end-portfolios, fashion-editorials, brand-storytelling, premium-lifestyle-apps",
+    "avoid": "data-heavy-dashboards, educational-platforms, social-media-feeds, productivity-tools",
+    "mood": "luxurious",
+    "surface": "mixed",
+    "density": "sparse",
+    "aliases": [
+      "chiaroscuro",
+      "cinematic",
+      "editorial",
+      "high-contrast",
+      "luxury",
+      "minimalist",
+      "precision",
+      "automotive-showcase",
+      "editorial-magazine",
+      "luxury-brand"
+    ]
+  },
+  "fingerprint": {
+    "align": "centred",
+    "build": "bands",
+    "lists": "cards",
+    "pictures": "full-bleed",
+    "opening": "picture-over",
+    "ending": "full-band",
+    "header": "centred-mark",
+    "footer": "columns",
+    "labels": "uppercase-tracked"
+  },
+  "family": {
+    "name": "Chiaroscuro Editorial Bands",
+    "idea": "Pages are paged like a luxury magazine, alternating immersive dark bands with crisp light editorial bands, with one rare strong accent.",
+    "photos": "lead",
+    "paper": false,
+    "structure": [
+      "Sections are full-width bands that alternate tone: ink, canvas, ink, surface; each band py-20 md:py-32 with no panels or frames",
+      "Opening and feature bands are centred: text-center mx-auto max-w-3xl, with generous empty space around a single subject",
+      "Editorial bands use Container width=wide with a two-column grid md:grid-cols-2 gap-10 items-center, picture and text swapping sides each time",
+      "Content stays compact and precise: headings are modest in size, never shouting; space does the work, not decoration",
+      "No shadows, gradients, glows or blur on interface; depth comes only from tone change between bands and from photography",
+      "Corners are nearly square: rounded-none or rounded-[2px] everywhere, including images and cards"
+    ],
+    "headings": "Section headings use font-heading font-medium text-title tracking-tight, centred on dark bands and left-aligned within two-column editorial bands. Small labels above them are text-xs uppercase tracking-[0.12em] text-muted, one per section at most, and also used for captions and footer link headings.",
+    "lists": "Repeated items are separate editorial cards in grid gap-5 md:grid-cols-3: image on top with no rounding (aspect-[4/3]), then a medium-weight heading and a small uppercase caption beneath. Cards carry no outline, no shadow and no fill beyond the band tone. Model-style lineups can run in a bleed Carousel.",
+    "pictures": "Photography is the main material: cinematic, art-directed, full-bleed at the top of the page with words over it on a dark overlay, and large edge-to-edge inside editorial bands. Photo with rounded-none, aspect 16/9 for wide scenes and 4/5 for portraits. Never decorative icons or illustration.",
+    "tones": [
+      "canvas",
+      "surface",
+      "ink",
+      "accent"
+    ],
+    "toneRule": "Alternate ink and canvas bands like dark and light pages in a magazine; surface is used for quiet secondary bands. Accent is rationed: only the main conversion button and the closing band at most, never as a background for large areas elsewhere.",
+    "scales": [
+      "editorial"
+    ],
+    "radius": [
+      0,
+      2
+    ],
+    "buttons": [
+      "square"
+    ],
+    "buttonRule": "Rectangular buttons with 2px corners, px-6 py-3, tracked text. Solid is the default action; outline on dark imagery; the accent colour only on the single highest-priority action. Hover swaps the fill with a short transition, no movement. Text links are plain, underlined on dark.",
+    "moves": [
+      "reveal",
+      "image-reveal",
+      "parallax",
+      "stagger",
+      "scroll-progress"
+    ],
+    "fonts": [
+      [
+        "inter-tight",
+        "inter"
+      ],
+      [
+        "archivo",
+        "public-sans"
+      ],
+      [
+        "instrument-sans",
+        "inter"
+      ]
+    ],
+    "colours": [
+      "Ink gives the cinematic dark bands and the footer, canvas gives the clean light editorial bands, surface a subtly different grey for quiet panels, and accent appears only as a rare high-priority action."
+    ],
+    "heroes": [
+      "A full-bleed Photo fills a min-h-[90svh] ink band with a dark overlay, with the IdeaMark and a short centred headline (text-display, max-w-3xl) and one outline LinkButton at the bottom; flex items-center justify-center text-center."
+    ],
+    "innerOpenings": [
+      "An ink band, py-24 md:py-32, with a centred small uppercase label, a text-title heading max-w-2xl, a one-line lede in text-muted, and optionally a wide 16/9 picture below it."
+    ],
+    "closings": [
+      "A full-width accent or ink band, py-24 text-center, with one short heading, a single line of text and one solid LinkButton; it sits directly above the footer with no panel."
+    ],
+    "headers": [
+      "ScrollHeader fixed inset-x-0 over the hero with the Logo centred (flex justify-center) on its own row and the nav links in a row below it, text-[13px] font-semibold on ink; on mobile the mark sits centred with MobileMenu at one side."
+    ],
+    "footers": [
+      "Ink band with a grid of 2 columns on mobile and 4 on md, link headings in small uppercase tracked labels, links in text-sm text-muted hover:text-ink, and the note beneath after a gap of pt-10."
+    ],
+    "rhythms": [
+      "Strict dark-light-dark-light alternation, each band py-20 md:py-32; one large photograph per band, short text, with moderate gap-5 between cards."
+    ],
+    "pageShape": "Leads with a full-bleed picture hero on ink, then a light editorial two-column story band, a dark cinematic feature band with a large picture, a light band of three editorial cards or a bleed carousel, another dark band with a quote or figure, and ends with a full-width closing band with one button before the columned footer.",
+    "example": "An ink Section pad=lg holds a centred small uppercase label, a text-title heading in max-w-2xl mx-auto and a wide Photo aspect 16/9 with rounded-none below it, revealed with image-reveal. Underneath, a single outline LinkButton is centred with mt-10."
+  },
+  "look": {
+    "language": "The site has one recurring drawn mark, IdeaMark, set at the head of every page, centred on the first band. Every page is a stack of full-width Section bands that alternate tone between ink and canvas, with surface for quiet interludes and accent held back for one action. Corners are rounded-none or rounded-[2px] on buttons, images and cards; there are no shadows, gradients or blur. Headings are font-heading font-medium text-title tracking-tight, and labels are text-xs uppercase tracking-[0.12em] text-muted. Photographs are large and Photo-led, full-bleed on dark bands and aspect 16/9 or 4/5 within Container width=wide on light ones. Cards are image-over-caption with no outline, laid out in grid gap-5 md:grid-cols-3. Buttons are square LinkButtons with px-6 py-3; outline on photographs, solid elsewhere. Motion is restrained: Reveal on blocks, ImageReveal on one picture per page, gentle Parallax on hero imagery."
+  },
+  "chrome": {
+    "header": "ScrollHeader fixed inset-x-0 over the hero with the Logo centred (flex justify-center) on its own row and the nav links in a row below it, text-[13px] font-semibold on ink; on mobile the mark sits centred with MobileMenu at one side.",
+    "footer": "Ink band with a grid of 2 columns on mobile and 4 on md, link headings in small uppercase tracked labels, links in text-sm text-muted hover:text-ink, and the note beneath after a gap of pt-10."
+  },
+  "pieces": []
+}

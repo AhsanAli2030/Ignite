@@ -27,6 +27,7 @@ import { SiteFiles } from './files.ts';
 import { STUB_MARK, componentName, footerStubSource, headerStubSource, sectionFile, sectionStubSource } from './generate.ts';
 import { Inspector, sendForm, type Issue, type Mode } from './inspector.ts';
 import { LiveTypes } from './live-types.ts';
+import { commit, prepare, promote, WAIT_MS, type Prepared } from './library-save.ts';
 import { scaffold } from './scaffold.ts';
 import { buildTail, nextBuild, tsc, type TscError } from './typecheck.ts';
 
@@ -390,6 +391,10 @@ async function main() {
   emit({ type: 'note', text: 'Set up the kit, the colours, fonts, forms, navigation and every page, with a skeleton for each section' });
   emit({ type: 'site.scaffolded' });
 
+  // the design goes into the library beside the writers and the last checks, so it is ready when they are: it can't
+  // fail the build, and only a build that passes with nothing left over saves it
+  const library: Promise<Prepared | null> = prepare(slug, brief, assets).catch((e) => { log(`design library: ${(e as Error).message}`); return null; });
+
   emit({ type: 'phase', phase: 'pages', label: 'Writing the site' });
   inspector.warm();
   types.warm();
@@ -402,7 +407,21 @@ async function main() {
   const result = await finalPass(ctx, parts);
   writeFileSync(path.join(dir, 'result.json'), JSON.stringify(result, null, 2));
   await inspector.close();
+  await saveDesign(slug, brief, library, result.gaps);
   process.exit(0);
+}
+
+/** What the library does with a site that passed: save its design if nothing was left over, and promote a seed it reused. */
+async function saveDesign(slug: string, brief: Parameters<typeof prepare>[1], pending: Promise<Prepared | null>, gaps: string[]) {
+  try {
+    const waited = await Promise.race([pending, new Promise<null>((resolve) => setTimeout(() => resolve(null), WAIT_MS))]);
+    if (gaps.length) { log('design library: not saved: the build left things to look at'); return; }
+    log(`design library: ${commit(slug, brief, waited)}`);
+    const promoted = promote(slug);
+    if (promoted) log(`design library: ${promoted}`);
+  } catch (e) {
+    log(`design library: ${(e as Error).message}`);
+  }
 }
 
 main().catch((e) => {

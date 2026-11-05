@@ -8,10 +8,21 @@ import { siteAssetSchema, siteBriefSchema, siteLookSchema, sitePlanSchema } from
 /** An upload, with the URL Studio's own pages show it from. */
 export const siteAssetViewSchema = siteAssetSchema.extend({ url: z.string() });
 
+/** Where a site's design came from: a design in the library that rated as a match, or one made for this site. */
+export const siteDesignSchema = z.object({
+  source: z.enum(['library', 'original']),
+  /** library: the design's name, how well it rated (0 to 10) and the judge's reason. */
+  name: z.string().optional(), score: z.number().optional(), why: z.string().optional(),
+  /** original: how close the best library design came (0 to 10), when any could be rated. */
+  closest: z.number().optional(),
+});
+
 /** GET /projects/:slug/site — the plan and look (null before the Plan stage), the pages for the preview, the uploads. */
 export const siteViewSchema = z.object({
   plan: sitePlanSchema.nullable(),
   look: siteLookSchema.nullable(),
+  /** Null for a site made from an existing one, and for a plan from before the library. */
+  design: siteDesignSchema.nullable().optional(),
   pages: z.array(z.object({ id: z.string(), path: z.string(), title: z.string() })),
   assets: z.array(siteAssetViewSchema),
   /** A site started from a URL: the pages Studio read, with their pictures, and the colours and fonts it found. */
@@ -45,5 +56,6 @@ export const siteBriefVersionSchema = z.object({
 
 export type SiteAssetView = z.infer<typeof siteAssetViewSchema>;
 export type SiteView = z.infer<typeof siteViewSchema>;
+export type SiteDesign = z.infer<typeof siteDesignSchema>;
 export type OutboxMessage = z.infer<typeof outboxMessageSchema>;
 export type SiteBriefVersion = z.infer<typeof siteBriefVersionSchema>;

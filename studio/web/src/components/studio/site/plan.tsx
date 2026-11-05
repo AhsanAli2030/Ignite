@@ -20,7 +20,7 @@ import { planActivity } from '@/components/studio/avatar/activity';
 import { AgentStage } from '@/components/studio/avatar/agent-stage';
 import { Dots, EmptyNote, Eyebrow, Ghost, ago, duration, money } from '@/components/studio/primitives';
 import type { Job } from '@/lib/mock/studio/schemas';
-import type { SiteAssetView } from '@/lib/mock/studio/site/schemas';
+import type { SiteAssetView, SiteDesign } from '@/lib/mock/studio/site/schemas';
 import { keys, siteKeys, srcUrl, subscribeJob, useApproveSpec, useEditSpec, useJobAction, useJobs, useProject, useSite, useTryLook } from '@/lib/studio/api';
 import { cn } from '@/lib/utils';
 import { FormCard } from './brief';
@@ -238,7 +238,18 @@ function Words({ plan, assets, focus, onChangeThis }: { plan: SitePlan; assets: 
 }
 
 /** The look as a specimen in the site's own colours and type, with its motion played on demand. */
-function LookSpecimen({ look, chrome, name, assets, onAnother, busy, asking }: { look: SiteLook; chrome?: SitePlan['chrome']; name: string; assets: SiteAssetView[]; onAnother: () => void; busy: boolean; asking: boolean }) {
+/** Where the design came from: the library, or made for this site. Not shown for a site made from an existing one. */
+function DesignSource({ design }: { design: SiteDesign }) {
+  return (
+    <p className="max-w-[72ch] text-meta text-muted-foreground" data-design-source={design.source}>
+      {design.source === 'library'
+        ? <>From Studio’s design library: <span className="text-foreground">{design.name}</span>, {design.score !== undefined ? `matched at ${design.score}/10` : 'a match'}.{design.why ? ` ${design.why}` : ''}</>
+        : <>An original design for this site. Nothing in the library fit well enough{design.closest !== undefined ? ` (closest: ${design.closest}/10)` : ''}.</>}
+    </p>
+  );
+}
+
+function LookSpecimen({ look, design, chrome, name, assets, onAnother, busy, asking }: { look: SiteLook; design?: SiteDesign | null; chrome?: SitePlan['chrome']; name: string; assets: SiteAssetView[]; onAnother: () => void; busy: boolean; asking: boolean }) {
   useSiteFonts([look.type.heading, look.type.body]);
   const [mode, setMode] = useState<'light' | 'dark'>('light');
   const [play, setPlay] = useState(0);
@@ -284,6 +295,7 @@ function LookSpecimen({ look, chrome, name, assets, onAnother, busy, asking }: {
           )}
           <button type="button" onClick={onAnother} disabled={busy || asking} className="ml-auto inline-flex h-8 items-center gap-1.5 rounded-md border border-border-strong px-3 text-sm hover:bg-muted disabled:opacity-40"><Sparkles className="size-3.5" /> {asking ? 'Starting…' : 'Try another look'}</button>
         </div>
+        {design ? <DesignSource design={design} /> : null}
       </div>
       <div className="space-y-6">
         <div>
@@ -410,7 +422,9 @@ export function SitePlanPage({ slug }: { slug: string }) {
   const laneKeys = [...new Set([...(specJob.prompt ? [] : ['content', 'look']), ...(specJob.prompt === LOOK_REQUEST ? ['look'] : []), ...Object.keys(job.lanes)])].sort((a, b) => (a.startsWith('compose') ? 1 : 0) - (b.startsWith('compose') ? 1 : 0));
   const lanes = laneKeys.map((key) => {
     const l = job.lanes[key];
-    return { key, label: base[key]?.label ?? l?.label ?? key, who: base[key]?.who ?? (l?.model?.includes('sonnet') ? 'Sonnet' : 'Opus'), icon: base[key]?.icon ?? LayoutGrid };
+    // whoever reports the lane names it: the look lane is the library search, the art director or the design tailor
+    const who = l?.model?.includes('sonnet') ? 'Sonnet' : l?.model?.includes('haiku') ? 'Haiku' : l?.model ? 'Opus' : undefined;
+    return { key, label: l?.label ?? base[key]?.label ?? key, who: who ?? base[key]?.who ?? 'Opus', icon: base[key]?.icon ?? LayoutGrid };
   });
   const thoughtBy = job.thought ? lanes.find((l) => l.key === job.thought!.agent)?.label : null;
 
@@ -476,7 +490,7 @@ export function SitePlanPage({ slug }: { slug: string }) {
       ) : view === 'words' && plan ? (
         <Words plan={plan} assets={assets} focus={focus} onChangeThis={built || running ? undefined : (text) => setPrefill((cur) => ({ text, n: (cur?.n ?? 0) + 1 }))} />
       ) : view === 'look' ? (
-        look ? <LookSpecimen look={look} chrome={plan?.chrome} name={p?.name ?? ''} assets={assets} busy={running || built} asking={tryLook.isPending} onAnother={() => tryLook.mutate(undefined, { onError: (e) => toast.error(e instanceof Error ? e.message : 'Another look couldn’t start') })} />
+        look ? <LookSpecimen look={look} design={site?.design} chrome={plan?.chrome} name={p?.name ?? ''} assets={assets} busy={running || built} asking={tryLook.isPending} onAnother={() => tryLook.mutate(undefined, { onError: (e) => toast.error(e instanceof Error ? e.message : 'Another look couldn’t start') })} />
           : <div className="flex min-h-64 items-center justify-center rounded-lg border border-dashed border-border-strong text-meta text-muted-foreground"><Dots className="mr-2 text-primary" /> The art director is choosing colours and type…</div>
       ) : plan ? <Forms plan={plan} /> : null}
 

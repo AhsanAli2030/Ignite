@@ -26,6 +26,12 @@ export type Direction = {
   inventedIn?: { tries: number; distance: number };
   /** `site`: read from the site this one is rebuilt from, not drawn, so it has no family. `site-redrawn`: "another look" on such a site. */
   from?: 'site' | 'site-redrawn';
+  /** The reusable design this one came from (library.ts), and how well the judge thought it fit. */
+  library?: { id: string; name: string; score: number; why: string; status: 'proven' | 'seed' };
+  /** An original design: how close the best library design came, 0 to 10 (-1: the library could not be read). */
+  missed?: number;
+  /** Library designs already shown for this project, so "Try another look" and a new plan don't offer them again. */
+  tried?: string[];
 };
 
 /** How a direction measures: what it declared, or what its fixed family is known to be, or the old house style. */

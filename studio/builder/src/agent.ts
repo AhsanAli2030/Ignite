@@ -54,6 +54,8 @@ const totals = {
 
 export const setMaxCost = (usd: number) => { totals.maxCost = usd; };
 export const costStopped = () => totals.stopped;
+/** What this process's queries have cost so far (API-equivalent USD), for the library commands' own reports. */
+export const spent = () => round4(totals.finished + [...totals.live.values()].reduce((a, b) => a + b, 0));
 
 /**
  * The running totals as a `usage` event: `pending` is what the queries still running are estimated to have

@@ -278,6 +278,8 @@ pictures are shown, how pages open and end, the header and the footer.
 - **A family for every site:** ten fixed families would still repeat, so an inventor (`invent.ts`, Opus 5.5 low, `prompt/site/plan-family-invent.md`) writes a new family for each site, in the same format, before the rest of the Plan. It declares a structural fingerprint on 9 axes (`axes.ts`). Code refuses one that differs from any earlier site on fewer than 4 axes, or repeats the alignment, pictures or opening of the last 2 sites (the person's own words win over that last rule); after 3 tries the furthest attempt stands. The code rules come from the fingerprint, never from the model. The fixed families remain as examples and as the fallback if the inventor fails, and the family is stored whole in `direction.json`.
 - **Ports:** each Studio hands out its own run of preview ports, moved by as much as its API's port (:23201 gets 25100 and up).
 
+- **A library of designs (2026-11-05):** interview sites reuse a saved design that rates 7/10 or more instead of inventing one, and save the ones they invent: `2026-11-05-studio-design-library-design.md`.
+
 ## 14. Design language
 Studio's own (§8 of the Studio spec): editorial, warm paper, one accent, Newsreader / Geist / Geist Mono, hairline rules,
 150–200 ms motion. The website screens follow it; the *sites Studio builds* do not — each gets its own look.

@@ -35,12 +35,16 @@ import { checkFile, loadCheckContext, type CheckCtx } from './checker.ts';
 import { LiveTypes } from './live-types.ts';
 import { FAMILIES, type Family } from './families.ts';
 import { inventFamily } from './invent.ts';
+import { IDEA_FILE, importOrder, type Candidate, type System } from './library.ts';
+import { libraryOn, matchBar, matchDesign, reuseFamily } from './library-match.ts';
 import { chooseFamily, designRules, directionFromSite, directionText, drawDirection, familyForContent, familyOf, history, hueName, isCream, readFullDirection, recentLooks, writeDirection, type Direction } from './seed.ts';
 
 const CONTENT_MODEL = 'claude-sonnet-5-5';
 const LOOK_MODEL = 'claude-opus-5-5';
 const COMPOSER_MODEL = 'claude-opus-5-5';
 const JUDGE_MODEL = 'claude-haiku-5-5';
+/** Makes a reused library design this organisation's own: the art director's job, with the structure already decided. */
+const TAILOR_MODEL = 'claude-sonnet-5-5';
 const MAX_PIECES = 4;
 const OBJECT = z.record(z.string(), z.unknown());
 const FIX_ROUNDS = 2;
@@ -164,6 +168,14 @@ const deepMerge = (a: unknown, b: unknown): unknown => {
 
 /* ---------- shared state, as the tools change it ---------- */
 
+type Reuse = {
+  candidate: Candidate; system: System | null; score: number; why: string;
+  /** The idea piece as it was copied in (null: it had none, or it failed its check): `done` waits for it to change. */
+  ideaBefore: string | null;
+  /** The first sentence of the stored design language: the other organisation's idea, to be replaced. */
+  oldIdea: string;
+};
+
 type Ctx = {
   slug: string; brief: SiteBrief; assets: SiteAsset[]; plan: SitePlan; look: SiteLook | null; lookDone: boolean; contentDone: boolean; direction: Direction | null; family: Family | null; viewed: Set<string>; editing: boolean; missingToldOnce: boolean; picturesToldOnce: boolean;
   /** Each page's words as last composed, so only pages whose words changed are composed again. */
@@ -174,6 +186,8 @@ type Ctx = {
   pieces: Map<string, string>;
   check: CheckCtx | null;
   types: LiveTypes | null;
+  /** A design reused from the library: what it came from, and what its tailor has to change before it can finish. */
+  reuse: Reuse | null;
   /** A site made from an existing one: what was read from it, and which images came from it. */
   reference: SiteReference | null;
   /** It should look like that site. Off for a new design, which takes only the information. */
@@ -188,8 +202,11 @@ function allowedLinks(ctx: Ctx) {
   return new Set(known.filter(Boolean).map((x) => x.trim().replace(/\/$/, '')));
 }
 
+/** The look lane's name follows whoever is working on it: the library search, the inventor, the art director or the tailor. */
+let lookLabel = 'Art director';
+let lookModel = LOOK_MODEL;
 const lane = (id: 'content' | 'look', state: 'waiting' | 'working' | 'done' | 'failed', text?: string) =>
-  emit({ type: 'build.agent', id, label: id === 'content' ? 'Pages and words' : 'Art director', model: id === 'content' ? CONTENT_MODEL : LOOK_MODEL, state, text });
+  emit({ type: 'build.agent', id, label: id === 'content' ? 'Pages and words' : lookLabel, model: id === 'content' ? CONTENT_MODEL : lookModel, state, text });
 
 /** What an agent is reasoning, as a sentence or two: the live line under its lane. */
 const thinking = (agent: string) => (text: string) => emit({ type: 'site.thinking', agent, text: text.slice(-600) });
@@ -315,7 +332,16 @@ function lookTools(ctx: Ctx, onDone: (summary: string) => void, opts: { withDone
     })));
     tools.push(def(tool('done', 'Finish: one line about the look. Refused until the look, the pieces and the header and footer are in.', { summary: z.string() }, async ({ summary }) => {
       if (!readLook(ctx.slug) || !ctx.look || lookProblems(ctx.look, ctx.slug, ctx.brief, ctx.assets, ctx.family).length) return reply('The look hasn’t passed yet.', true);
-      const missing = [!ctx.look.language.trim() && 'the design language (look.language, through adjust_look)', ctx.pieces.size < 2 && 'at least two signature pieces (put_piece)', !ctx.plan.chrome.header && 'the header and footer directions (set_chrome)'].filter(Boolean);
+      const reuse = ctx.reuse;
+      const sameIdea = !!reuse && !!reuse.oldIdea && ctx.look.language.trim().split(/(?<=[.!?])\s/)[0] === reuse.oldIdea;
+      const missing = [
+        !ctx.look.language.trim() && 'the design language (look.language, through adjust_look)',
+        sameIdea && 'the first sentence of the design language is still the other organisation\'s idea: write this one\'s (adjust_look)',
+        ctx.pieces.size < 2 && 'at least two signature pieces (put_piece)',
+        !!reuse && reuse.ideaBefore !== null && ctx.pieces.get(IDEA_FILE) === reuse.ideaBefore && 'the idea piece is still the other organisation\'s: put_piece idea-mark with this one\'s idea, keeping its props',
+        !!reuse && reuse.ideaBefore === null && !ctx.pieces.has(IDEA_FILE) && 'the first signature piece draws the idea: put_piece idea-mark, exporting IdeaMark',
+        !ctx.plan.chrome.header && 'the header and footer directions (set_chrome)',
+      ].filter(Boolean);
       if (missing.length) return reply(`Not finished: ${missing.join('; ')}`, true);
       ctx.lookDone = true;
       onDone(summary);
@@ -338,9 +364,17 @@ async function putPiece(ctx: Ctx, name: string, code: string) {
   const rel = `src/components/${file}`;
   const r = checkFile(rel, code, ctx.check);
   if (!r.ok) return reply(`Not saved. ${r.reasons.slice(0, 6).join(' ')}`, true);
-  // left in the compiler's memory, so a later piece can import this one
+  // left in the compiler's memory, so a later piece can import this one: and put back as it was if it is refused
+  const before = ctx.pieces.get(file);
+  const undo = () => { if (before === undefined) ctx.types!.forget(rel); else ctx.types!.check(rel, before); };
   const errors = ctx.types.check(rel, r.code);
-  if (errors.length) return reply(`Not saved. Type errors: ${errors.join('; ')}`, true);
+  if (errors.length) { undo(); return reply(`Not saved. Type errors: ${errors.join('; ')}`, true); }
+  // replacing a piece must not break the pieces that import it: that would only be found when the site is built
+  if (before !== undefined) {
+    const users = new RegExp(`@/components/${name}['"]`);
+    const broken = [...ctx.pieces].filter(([other, text]) => other !== file && users.test(text)).flatMap(([other, text]) => ctx.types!.check(`src/components/${other}`, text).slice(0, 2).map((e) => `${other}: ${e}`));
+    if (broken.length) { undo(); return reply(`Not saved. It breaks the pieces that import it (${broken.join('; ')}). Keep the props and exports they use.`, true); }
+  }
   mkdirSync(piecesDir(ctx.slug), { recursive: true });
   writeFileSync(path.join(piecesDir(ctx.slug), file), r.code);
   ctx.pieces.set(file, r.code);
@@ -493,23 +527,63 @@ async function rateFamilies(ctx: Ctx): Promise<Record<string, number>> {
   return scores;
 }
 
-/** Chooses the family and draws the direction. `old`: the site's last direction, when the person wants another look. */
+/**
+ * Chooses the family and draws the direction. `old`: the site's last direction, when the person wants another look.
+ * First the design library: a design that already exists and rates at the bar is reused (and its tailor makes it this
+ * organisation's own); otherwise an inventor writes a new family, and failing that a fixed one is chosen.
+ */
 async function setDirection(ctx: Ctx, old?: Direction | null) {
+  // what this project was already shown survives a new plan and "another look"
+  const prior = old ?? readFullDirection(ctx.slug);
+  const tried = [...new Set([...(prior?.tried ?? []), ...(old?.library ? [old.library.id] : [])])];
+  const keep = (d: Direction, extra: Partial<Direction> = {}): Direction => ({ ...d, ...(tried.length ? { tried } : {}), ...extra });
+  let missed: number | undefined;
+
+  ctx.reuse = null;
+  if (libraryOn() && !ctx.brief.source) {
+    lookLabel = 'Design library';
+    lookModel = JUDGE_MODEL;
+    lane('look', 'working', 'Looking for a design in the library that fits');
+    const m = await matchDesign(ctx.slug, ctx.brief, ctx.assets, { old, tried });
+    if (abort.signal.aborted) throw new Error('Stopped');
+    if (m.chosen) {
+      const { candidate, score, why } = m.chosen;
+      try {
+        const { family, found } = reuseFamily(candidate, ctx.slug);
+        ctx.family = family;
+        const drawn = drawDirection(ctx.slug, ctx.brief, family, {}, old, found);
+        ctx.direction = keep(drawn, { library: { id: candidate.id, name: candidate.name, score, why, status: candidate.status }, tried: [...tried, candidate.id] });
+        ctx.reuse = { candidate, system: candidate.system ?? null, score, why, ideaBefore: null, oldIdea: (candidate.system?.look.language.trim().split(/(?<=[.!?])\s/)[0]) ?? '' };
+        writeDirection(ctx.slug, ctx.direction);
+        emit({ type: 'note', text: `Reusing the “${candidate.name}” design from the library (${score}/10): ${why}` });
+        return;
+      } catch (e) {
+        // an entry that can't be drawn is no match: the site still gets made
+        log(`design library: ${candidate.id} could not be used: ${(e as Error).message}`);
+        ctx.reuse = null;
+        ctx.family = null;
+      }
+    }
+    missed = m.closest;
+  }
+
+  lookLabel = 'Art director';
+  lookModel = LOOK_MODEL;
   lane('look', 'working', 'Inventing a design family for this organisation');
   const invented = await inventFamily(ctx.slug, ctx.brief, ctx.assets, old);
   if (abort.signal.aborted) throw new Error('Stopped');
   if (invented) {
     ctx.family = invented.family;
-    ctx.direction = drawDirection(ctx.slug, ctx.brief, invented.family, {}, null, invented);
+    ctx.direction = keep(drawDirection(ctx.slug, ctx.brief, invented.family, {}, null, invented), missed === undefined ? {} : { missed });
     writeDirection(ctx.slug, ctx.direction);
-    emit({ type: 'note', text: `Invented a design family: ${invented.family.name}. It differs from the closest earlier site on ${invented.distance} of 9 structural choices` });
+    emit({ type: 'note', text: `Invented a design family: ${invented.family.name}. It differs from the closest earlier site on ${invented.distance} of 9 structural choices${missed !== undefined && missed >= 0 ? `. The closest library design rated ${missed}/10` : ''}` });
     return;
   }
   // the inventor failed: a fixed family, so the site still gets made
   const scores = old?.scores ?? (await rateFamilies(ctx));
   const family = chooseFamily(scores, history(ctx.slug), old?.family);
   ctx.family = family;
-  ctx.direction = drawDirection(ctx.slug, ctx.brief, family, scores, old);
+  ctx.direction = keep(drawDirection(ctx.slug, ctx.brief, family, scores, old), missed === undefined ? {} : { missed });
   writeDirection(ctx.slug, ctx.direction);
   emit({ type: 'note', text: `Chose the ${family.name} design family for this organisation, clear of recent sites` });
 }
@@ -563,29 +637,77 @@ function draftLane(toolName: string, input: string) {
   }
 }
 
+/**
+ * A reused design's pieces and header and footer directions, put where the art director's would be. Each piece is
+ * checked again here, in import order: it is another organisation's code, under this site's own family rules. What
+ * fails is left out and the tailor is told. Done here and not where the design is chosen, because a new plan clears
+ * the pieces folder after that.
+ */
+async function prefill(ctx: Ctx): Promise<string> {
+  const reuse = ctx.reuse!;
+  const sys = reuse.system;
+  const notes: string[] = [];
+  const kept: string[] = [];
+  if (sys) {
+    ctx.check ??= { ...(await loadCheckContext(ctx.assets.map((a) => a.key))), design: designRules(ctx.family) };
+    ctx.types ??= new LiveTypes(KIT_DIR);
+    mkdirSync(piecesDir(ctx.slug), { recursive: true });
+    for (const file of importOrder(sys.files)) {
+      const rel = `src/components/${file}`;
+      const r = checkFile(rel, sys.files[file], ctx.check);
+      const errors = r.ok ? ctx.types.check(rel, r.code) : [];
+      if (!r.ok || errors.length) {
+        ctx.types.forget(rel);
+        notes.push(`${file} was left out: ${(r.ok ? errors : r.reasons).slice(0, 2).join('; ')}`);
+        continue;
+      }
+      writeFileSync(path.join(piecesDir(ctx.slug), file), r.code);
+      ctx.pieces.set(file, r.code);
+      kept.push(`--- ${rel}\n${r.code}`);
+    }
+    ctx.plan = { ...ctx.plan, chrome: { header: sys.chrome.header, footer: sys.chrome.footer } };
+  } else {
+    // a design with no header or footer of its own: the tailor writes them
+    ctx.plan = { ...ctx.plan, chrome: { header: '', footer: '' } };
+  }
+  savePlan(ctx);
+  reuse.ideaBefore = ctx.pieces.get(IDEA_FILE) ?? null;
+  const shown = kept.join('\n\n').replaceAll('</existing_pieces>', '‹/existing_pieces>');
+  return [
+    `<existing_pieces>\n${shown || 'none: write your own signature pieces'}\n</existing_pieces>`,
+    notes.length ? dataBlock('left_out', notes.join('\n')) : '',
+    sys ? dataBlock('design_language_template', sys.look.language) : '',
+    sys ? 'The header and footer directions are already set from the design; set_chrome only if this organisation needs them to differ.' : '',
+  ].filter(Boolean).join('\n\n');
+}
+
 async function lookAgent(ctx: Ctx, extra = '') {
+  const tailoring = !!ctx.reuse;
+  lookLabel = tailoring ? 'Design tailor' : 'Art director';
+  lookModel = tailoring ? TAILOR_MODEL : LOOK_MODEL;
+  const reused = tailoring ? await prefill(ctx) : '';
   const pics = assetsForLook(ctx.slug, ctx.assets);
   let summary = '';
   // slices go after the uploads, so the note's "Image N" stays right: the home page in full, then each page's first
   const sourcePages = ctx.direction?.from === 'site' ? ctx.reference?.pages ?? [] : [];
   const sliceFiles = [...(sourcePages[0]?.slices ?? []), ...sourcePages.slice(1).flatMap((p) => p.slices.slice(0, 1))].slice(0, Math.max(0, MAX_LOOK_IMAGES - pics.images.length));
   const agent: Agent = {
-    name: 'art director', stream: true, model: LOOK_MODEL, effort: 'medium', maxTurns: 20,
-    system: `${prompt('plan-look.md')}${ctx.follow ? prompt('plan-look-source.md') : ctx.reference ? prompt('plan-look-new.md') : ''}\n\n## Fonts\n${supportedFonts(ROOT).join(', ')}\n\n# The kit your pieces are written on\n${readFileSync(path.join(KIT_DIR, 'KIT.md'), 'utf8')}`,
+    name: tailoring ? 'design tailor' : 'art director', stream: true, model: lookModel, effort: 'medium', maxTurns: 20,
+    system: `${prompt('plan-look.md')}${ctx.follow ? prompt('plan-look-source.md') : ctx.reference ? prompt('plan-look-new.md') : ''}${tailoring ? prompt('plan-look-tailor.md') : ''}\n\n## Fonts\n${supportedFonts(ROOT).join(', ')}\n\n# The kit your pieces are written on\n${readFileSync(path.join(KIT_DIR, 'KIT.md'), 'utf8')}`,
     tools: lookTools(ctx, (s) => { summary = s; }),
     images: [...pics.images, ...sliceImages(ctx.slug, sliceFiles)],
     summarize: true,
     onThinking: thinking('look'),
   };
-  lane('look', 'working', 'Choosing colours and type');
+  lane('look', 'working', tailoring ? 'Making the design its own' : 'Choosing colours and type');
   const accents = ctx.follow ? [] : [...new Set(recentLooks(ctx.slug).slice(0, 4).map((r) => hueName(r.look.palette.light.accent)))];
   const clear = accents.length ? `The studio's last sites used these accent colours: ${accents.join(', ')}. Keep clear of them unless this organisation's own brand says otherwise.` : '';
-  const text = [dataBlock('brief', briefText(ctx.brief)), pics.note, sliceFiles.length ? `After those, ${sliceFiles.length} screenshots of the existing site, top of the home page first.` : '', ctx.brief.source?.changes.length ? dataBlock('person_request', ctx.brief.source.changes.join('\n')) : '', ctx.reference && !ctx.follow ? dataBlock('old_site', JSON.stringify({ colours: ctx.reference.colours, fonts: ctx.reference.fonts })) : '', ctx.direction ? directionText(ctx.direction, ctx.brief) : '', ctx.follow && !ctx.family ? `The motion moves there are: ${MOTION_EFFECTS.join(', ')}.` : '', clear, extra, 'Direct the design: set_look (with the language), the signature pieces, set_chrome, then done.'].filter(Boolean).join('\n\n');
+  const text = [dataBlock('brief', briefText(ctx.brief)), pics.note, sliceFiles.length ? `After those, ${sliceFiles.length} screenshots of the existing site, top of the home page first.` : '', ctx.brief.source?.changes.length ? dataBlock('person_request', ctx.brief.source.changes.join('\n')) : '', ctx.reference && !ctx.follow ? dataBlock('old_site', JSON.stringify({ colours: ctx.reference.colours, fonts: ctx.reference.fonts })) : '', ctx.direction ? directionText(ctx.direction, ctx.brief) : '', ctx.follow && !ctx.family ? `The motion moves there are: ${MOTION_EFFECTS.join(', ')}.` : '', clear, reused, extra, tailoring ? 'Make this design the organisation\'s own: set_look (with the language), the idea piece and any others that need it, then done.' : 'Direct the design: set_look (with the language), the signature pieces, set_chrome, then done.'].filter(Boolean).join('\n\n');
   await run(agent, text, 'look');
   for (let round = 1; !ctx.lookDone && round <= FIX_ROUNDS && !costStopped(); round++) {
     await run(agent, 'You stopped before done. Fix what the checker sent back, put whatever is missing, then call done.', `look-${round}`);
   }
-  if (!ctx.lookDone) throw new Error('The art director stopped before the look passed');
+  if (!ctx.lookDone) throw new Error(`The ${tailoring ? 'design tailor' : 'art director'} stopped before the look passed`);
   lane('look', 'done', ctx.look?.summary ?? summary);
 }
 
@@ -625,7 +747,7 @@ async function main() {
   const reference = brief.source?.exploredAt ? readReference(slug) : null;
   const follow = !!reference && brief.source?.design !== 'new';
   const ctx: Ctx = {
-    slug, brief, assets, direction: null, family: null, viewed: new Set(), contentDone: false, lookDone: false, look: readLook(slug), editing: mode === 'edit', missingToldOnce: false, picturesToldOnce: false,
+    slug, brief, assets, direction: null, family: null, reuse: null, viewed: new Set(), contentDone: false, lookDone: false, look: readLook(slug), editing: mode === 'edit', missingToldOnce: false, picturesToldOnce: false,
     composed: readComposed(slug), composing: new Map(), recompose: new Set(), pieces: new Map(), check: null, types: null,
     reference, follow, ingested: readIngested(slug),
     // a run from the start on a rebuilt site begins clean, so nothing of an earlier read stays

@@ -85,6 +85,13 @@ site is copied from is `studio/sitekit` (its reference for the writers is `KIT.m
   which decides how it is built. It declares a structural fingerprint, code refuses one too close to any earlier site on the
   machine, and the rules on written code come from that fingerprint. The ten fixed families are examples and the fallback.
   `bun studio/builder/src/site/axes.ts --check` and `families.ts --check` test them.
+- **`site/library*.ts`, the design library (`studio/design-library`):** `library.ts` is the stored shape, loading (each entry
+  validated alone), the keyword shortlist and the leak check (`--check`); `library-match.ts` filters in code, shortlists twelve
+  and has a Haiku judge rate them (`prompt/site/plan-design-match.md`); at the bar the design is reused and the look agent runs
+  as a Sonnet **tailor** (`plan-look-tailor.md`, appended to `plan-look.md`) with the stored pieces copied in and re-checked.
+  `library-save.ts` is the librarian (`library-generalise.md`): after a clean Build it takes the client out of an invented
+  design, code applies and checks what it says, and the result is written to the main checkout. `library-import.ts` turns
+  brand design documents into `seed` designs. `library-cli.ts` is `bun run designs:*`. See the library's README.
 - **`site/plan-run.ts` (a SPEC job), where the design thinking happens:** a content agent (Sonnet 5.5) writes every page
   and its words with `set_shell` and `put_page`, looking at each stock photo first with `view_photos`. An art director (Opus 5.5), which is shown the logo and photos, writes the
   look and design language (`set_look`), 2–4 signature pieces (`put_piece`, real code saved to `site-specs/<slug>/pieces`,

@@ -54,6 +54,17 @@ export class SiteService {
     return this.read(slug, 'look.json', siteLookSchema) as SiteLook | null;
   }
 
+  /** Where the design came from, for the Plan page: read from the direction the Plan drew. Null for a site made from an existing one. */
+  design(slug: string): { source: 'library' | 'original'; name?: string; score?: number; why?: string; closest?: number } | null {
+    try {
+      const d = JSON.parse(readFileSync(path.join(this.specDir(slug), 'direction.json'), 'utf8')) as { from?: string; library?: { name?: unknown; score?: unknown; why?: unknown }; invented?: unknown; family?: unknown; missed?: unknown };
+      if (d.from === 'site' || d.from === 'site-redrawn') return null;
+      if (d.library) return { source: 'library', name: String(d.library.name ?? ''), score: Number(d.library.score ?? 0), why: String(d.library.why ?? '') };
+      if (d.invented || d.family) return { source: 'original', ...(typeof d.missed === 'number' && d.missed >= 0 ? { closest: d.missed } : {}) };
+    } catch { /* no direction yet */ }
+    return null;
+  }
+
   hasPlan(slug: string) {
     return existsSync(path.join(this.specDir(slug), 'plan.json'));
   }
@@ -84,6 +95,7 @@ export class SiteService {
     return {
       plan,
       look: this.look(p.slug),
+      design: plan ? this.design(p.slug) : null,
       pages: (plan?.pages ?? []).map((x) => ({ id: x.key, path: x.path, title: x.title })),
       assets: this.assets(p.slug).filter((a) => !hidden.has(a.key)).map((a) => this.assetView(p.slug, a)),
       reference: reference ? { pages: reference.pages.map((x) => ({ path: x.path, title: x.title, shot: x.shot })), colours: reference.colours, fonts: reference.fonts } : null,
