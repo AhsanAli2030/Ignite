@@ -1,0 +1,263 @@
+# Studio redesign — design
+
+**Status:** draft for review (2026-11-05). Branch `ahsan/2026-10-21-app-generator`. Supersedes the visual language
+(§8 "Editorial studio") and the screen structure (§3, §10) of `2026-10-30-studio-design.md`, and the layout parts of
+`2026-11-03-studio-workspace-design.md`. Behaviour, data contracts, the API and the builder pipeline are unchanged.
+
+## 1. Intent
+
+Studio turns a conversation about someone's business into a running app or website. Today every screen feels like
+vibecoded AI output with no purpose. An audit of all 14 screens (mock mode, 1440×900) found the cause is structural,
+not cosmetic:
+
+- Screens are organised around the builder's own pipeline (Interview → Brief → Spec → Build → Preview tabs), not
+  around what the person is trying to do at that moment.
+- A 230px project header (eyebrow, giant serif name, one-liner, oxblood button, tabs) repeats on every page, so the
+  page's actual job starts a third of the way down.
+- Nothing leads. Home alone shows App/Website cards, Quick/Standard/Thorough cards, starter links and a 1–4 explainer
+  around a thin input. Coverage appears three times on one screen.
+- The most interesting moment, watching the app get made, is the dullest screen: a progress bar and cards labelled
+  "Writer 1 · Opus", "Fixer · Sonnet".
+- The Preview workspace is a different visual system from the rest.
+- Slop signs everywhere: uppercase tracked mono labels, a greeting headline, cream paper + serif + oxblood (the most
+  common AI default look), decorative 01/02 numbering, a sparkle icon in a tinted tile, model names in the UI.
+
+The redesign gives every screen one job, puts the thing being made at the centre, and makes Studio feel as fast and
+crisp as Linear or Raycast, in dark and light.
+
+## 2. Who it is for
+
+Both, equally:
+- **Developers** who want to see and check the real thing: schema, files, spec, checks, logs, cost.
+- **Non-technical people** (business owners, ops managers) describing their own business, who must never be made to
+  read a schema or a stack trace.
+
+## 3. Goals, non-goals, anti-goals
+
+**Goals**
+- Every screen has one clear purpose and one leading element; everything else on it is quiet.
+- One workspace per project where the conversation and the thing being made are always side by side.
+- Playful and interactive through things you can touch and shape, not through decoration.
+- Fast and smooth like Linear and Raycast: keyboard-first, instant response, motion only where it explains something.
+- Dark by default with a complete light theme.
+- One visual system across every screen, including the workspace, Settings and sign-in.
+
+**Non-goals**
+- Changing the builder, the API, the data model or the zod contracts in `studio/web/src/lib/mock/studio/schemas.ts`
+  and `studio-shared`. This is a UI redesign over the existing data seam.
+- Features the product does not have. Kiln shows Deploy, per-app secrets and "Try it" before the app starts; Studio
+  has none of these. Design only what the real pipeline can show. They can come back when the backend does.
+- A marketing site.
+
+**Anti-goals** (a failure even if it works)
+- Looks like any other AI tool: purple, gradients, glows, sparkles, robot icons, "AI" badges, emoji, greeting
+  headlines, uppercase tracked labels, cream paper with a serif.
+- Playfulness that slows people down: bouncy springs, confetti on routine actions, animation on keyboard actions,
+  mascots.
+- Machinery instead of outcomes: model names, agent lanes and phase jargon shown to someone who did not ask for them.
+- Two products in one: the workspace and the rest of Studio must read as the same system.
+
+## 4. Decisions made with the person
+
+1. **One workspace per project.** The conversation on one side and the thing being made now on the other. The old
+   pipeline tabs become views of that panel, not separate pages.
+2. **Two views, Simple and Technical,** for the same work (Kiln's model). Picked on first use, remembered, switchable.
+3. **The feel is Linear and Raycast:** fast, smooth, keyboard-first.
+4. **Dark by default,** with a complete light theme.
+5. **Direction** (proposed, accepted without objection):
+   - Product: Studio turns a conversation about someone's business into a running app or website, and lets them
+     watch it being made.
+   - Character: candid, exact, hands-on.
+   - World: a maker's workshop. Neutral graphite chrome; colour only where something is being made.
+   - Moments: on each screen, the one thing being made (the brief filling in, the build stage, the running app).
+   - Signature: Kiln's heat. Only the thing being made right now glows; it cools to solid when done.
+6. **Design happens in claude.ai first** (the Kiln design system artifact and the "Kiln — First run" canvas), then
+   gets built in `studio/web`. Kiln may be changed freely.
+
+## 5. Structure
+
+### 5.1 Screens
+
+| Screen | Route (kept) | Purpose |
+|---|---|---|
+| Sign in | `/login` | Get in. Demo accounts stay. |
+| Home | `/` | Start something, or get back to it. |
+| Project workspace | `/p/[slug]` and every `/p/[slug]/*` | Shape, build and change one app or site. |
+| Settings (admin) | `/settings` | Keys, limits, concurrency, running previews. A plain settings page. |
+
+Every existing project URL (`/brief`, `/spec`, `/build`, `/build/[job]`, `/preview`, `/usage`) must keep working and
+open the workspace with the matching view selected (`/spec` opens Plan, `/build/[job]` opens Build on that job,
+`/preview` opens App, `/usage` opens the usage sheet), so links from builds, toasts and the builder keep landing in the
+right place. How (route group, search param, parallel routes) is left to the builder.
+
+### 5.2 Home
+
+- One large composer is the leading element: "Describe the app or site you want". App vs Website and the depth
+  (Quick, Standard, Thorough) are small controls attached to the composer, defaulting to App and Standard. They are
+  not cards above it.
+- Starter ideas sit under the composer as quiet one-line suggestions.
+- Below: the projects list. Each row shows name, one line, status in words with a glyph, and when it last changed. A
+  project that is building shows the heat mark. Filters (All, In progress, Live, Archived) stay.
+- No greeting headline, no "how it works" explainer column. First-time help belongs to the first exchange in the
+  workspace.
+- Empty state (no projects): the composer alone, with starters.
+
+### 5.3 Project workspace
+
+**Top bar (one slim row).** Back to Home, the project switcher (name plus menu: Usage, Archive, Settings for
+admins), the view switcher for the right panel, the Simple/Technical switch, a live dot only while Studio is working,
+and the theme toggle. The big project header is gone; the one-liner moves into the Brief view.
+
+**The conversation** sits on the left by default. The person can swap the two sides at any time (a button in the top
+bar and in ⌘K), and the choice is remembered. The panel split is resizable and remembered too. One continuous thread
+for the whole life of the project:
+- the interview (one question at a time, suggestions as tappable answers, keys 1–9, "Skip", "Decide for me");
+- answered questions collapse to one line each;
+- two approvals, as cards in the thread, exactly where the pipeline has them today: "Approve the brief" when it is
+  complete enough (coverage ≥ 85 % and no blocking lint, the existing rule), which starts the plan (the SPEC job for
+  apps, the plan job for websites); then "Approve the plan and build" once the plan has passed, which starts the BUILD
+  job. Approving the brief does not approve the plan; the gates stay as they are;
+- progress as a short list of outcome-shaped steps, not phases: while planning, "Set up a place to keep work items";
+  while building, "Made the Board page";
+- every later change request with its change card (pages touched, Compare, Undo, time · cost), as today;
+- errors in plain words with what happens next, and the raw error behind "Show technical details".
+The composer is always at the bottom. While Studio works, Send becomes Stop. Voice input and the "On: page" chip
+stay.
+
+**The other side: the thing being made.** Exactly one of these is the leading element at a time:
+
+Apps and websites get the same four views, so both tracks read the same way: **Brief · Plan · Build · App** (Site for
+a website). For apps, Plan is today's Spec stage; for websites it is today's Plan page.
+
+| Project status (API) | Default view | What it shows |
+|---|---|---|
+| `DRAFTING` | Brief | The brief filling in live as answers arrive; coverage shown once, here; lint inline at the section it concerns; each section editable in place. |
+| `READY` (brief approved, plan not started) | Plan | The plan about to be made, every piece raw (§6.3). |
+| `SPECCING` / plan running | Plan | The plan being made, on the stage: for apps the data model forming, then the look and the screens plan; for websites the sitemap, words and look. In Simple, apps show the things the app keeps as cards with sample records; in Technical, tables, columns, relations, the spec files (tree, markdown, Mermaid, JSON, ERD) and the checker's issues. |
+| `SPEC_READY` | Plan | The finished plan with "Try another look", edit in words, and "Approve the plan and build". |
+| `SPEC_FAILED` | Plan | The last good plan kept visible, the failure findable, recovery in the conversation. |
+| `BUILDING` | Build | The build stage: every planned page appears raw, fires while its writer works (`build.page` sketches in the app's own colours, `build-state.ts`), then cools to solid after the checks. |
+| `LIVE` | App | The running app or site in the device frame, following the agent while it changes things. |
+| `FAILED` | Build | The last good state kept visible, the failure findable, recovery in the conversation. |
+
+A live app that needs new data goes back to `SPEC_READY` (the newest job is a SPEC job) and opens on Plan. The
+"Needs new data" card (today a link to `/spec?ask=`) opens the Plan view with the ask in the composer, in both views.
+
+The person may switch views at any time; Studio never switches the view on its own except when the status changes
+(e.g. approve the brief → Plan, approve the plan → Build, build passes → App). Views that have nothing yet are shown
+but disabled, with the reason in a tooltip (today's `lockOf` wording).
+
+Usage (cost by phase) is in the project menu in both views, not a tab.
+
+**Small screens:** the conversation and the panel become two tabs.
+
+### 5.4 Settings and sign-in
+
+Plain, consistent with the system: section nav beside setting groups; switches apply at once with a toast; text
+fields apply on Save. Sign-in is a single centred form on the canvas with the demo accounts as quick buttons; no
+"brief specimen" decoration.
+
+## 6. Interaction
+
+### 6.1 Two views
+
+Kiln's rules apply as written in the Kiln README ("Two views: Simple and Technical"): same work, different words;
+technical detail always one click away with "Copy for a developer"; approvals, Stop and failures identical in both;
+the app preview identical. Model names, agent lanes, turns and phase names appear in Technical only.
+
+**Technical is for everyone.** The view switch replaces today's UI-only admin checks on technical detail ("Behind the
+scenes" in `build-stage.tsx`, the checker's wording in the spec page and `erd-live.tsx`). A USER in Technical sees the
+full detail of their own projects: phases, gates, Claude's notes, the checker's issues, usage. ADMIN keeps only what is
+really admin: Settings and seeing every project.
+
+### 6.2 Speed and keyboard
+
+- ⌘K opens one command menu (`cmdk` is already a dependency): switch project, switch view, approve, stop, undo the
+  last change, toggle Simple/Technical, toggle theme, open the app in a new tab.
+- Single keys for frequent moves where they don't fight typing: 1–9 to answer, Esc to stop while the composer is
+  focused, ⌘↵ to approve. Hints show in Technical, hidden in Simple (keys still work).
+- Clicks respond in the same frame. Edits and answers appear optimistically.
+- The last good state stays on screen while new work loads; no full-page skeletons after the first load.
+- Menus and the command menu open with no animation.
+
+### 6.3 Playful, through touch
+
+- **The brief is touchable.** Click any piece of it to change it in place (today's brief PATCH). The changed piece
+  highlights briefly in the Brief view. Nothing is written to the conversation: the interviewer already reads the
+  current brief on its next turn, and a note would need an API change. (My call.)
+- **The stage is the show,** in Plan and in Build. Pieces appear first as outlines (raw), glow while being made
+  (firing), and cool to solid (fired). In Plan, Simple shows records arriving as sample data with names and avatars;
+  Technical shows tables, columns and relations. In Build, pages fire section by section in the app's own look.
+  Narration in the footer says what is happening now, with live counters.
+- **Replay** (if time allows): once a build finishes, scrub back through it. Job events are already stored with a
+  sequence number, so this is UI-only.
+- **Delight is rare.** The first build lighting up and cooling, and the app appearing for the first time, may
+  celebrate (Kiln's `spark`, once). Routine actions never do.
+- Kiln's WhileYouWait and TryIt appear only where the real pipeline supports them (e.g. the website look is chosen
+  before the build; the app runs only after its start phase). Don't fake them.
+
+### 6.4 Motion
+
+Follow the Kiln README "Motion" section, which already matches the Linear/Raycast feel: no animation on things done
+hundreds of times a day; 120–250ms for UI; one easing family (`ease-out` for entering and press, never `ease-in`);
+transform and opacity only; press scale 0.97; state swaps crossfade with a 2px blur; `prefers-reduced-motion`
+removes movement and keeps fades. The only slow motion is heat, on the build stage.
+
+## 7. Visual system (Kiln, revised)
+
+Kiln stays the design system and is revised, not replaced. Keep:
+- the "quiet chrome, hot work" principle and the heat vocabulary (ember → amber → spark, raw / firing / fired);
+- the stage, dark in both themes, so heat always reads as light — this also gives light mode some of the dark drama;
+- the two views, the voice and content rules, errors and recovery, destructive-action friction, the accessibility
+  rules, Lucide icons at one stroke;
+- the component list, minus what Studio does not have (Deploy, EnvVarTable, Connections, secrets in Settings).
+
+Change:
+- **Neutrals:** a graphite ramp, neutral with at most a faint warmth. No cream, no clay-tinted surfaces.
+- **Dark is the default theme;** light is complete, not an afterthought. Every pairing meets AA in both.
+- **Primary action:** off-white with dark text in dark, ink with light text in light. Selection is a surface step
+  with a hairline, not a colour. Focus is a distinct, non-heat colour.
+- **Type:** weights 400–600 only (Kiln uses 700 for big type); hierarchy from size and colour. The family is chosen
+  in the design phase with a trial board (the same screens set in three or four candidates, flipped in place), as was
+  done for PrevHealth. Defaults nobody chose (Inter, Geist, DM Sans) need to win the trial to stay. One interface
+  family plus one mono for machine names, numbers and keys.
+- **No uppercase tracked labels,** no decorative numbering, no greeting headlines anywhere.
+- **Density** like Linear: 13–14px UI text, 28–32px rows, hairlines over shadows, small radii.
+
+The tokens land in `studio/web/src/app/globals.css` under the existing shadcn token names, so the kit components
+restyle from one file, as they do today.
+
+## 8. How it gets made
+
+Steps 1–3 come before any plan for code; the person approves the screens before the plan is written. The person picks
+the typeface from the trial.
+
+1. **Revise Kiln**, the claude.ai design system artifact "Kiln" (slug `234ccf8b-1c85-48b3-9901-b83fe1fc84a9`,
+   https://claude.ai/artifact/5Mpg9EJwB8y7VJYkrP2Loi): tokens (graphite, dark-first, type trial, weights), README
+   changes from §7, drop the components Studio doesn't have. The Kiln README is the reference for every rule this
+   document cites (two views, motion, voice, errors, heat).
+2. **Design the screens** on the claude.ai design canvas "Kiln — First run" (slug
+   `1d4cfe56-2f5e-4067-9d7f-9ed11fb20856`, https://claude.ai/artifact/4crZmy2mKDyQ4y8fTzUEa1), or a new Studio canvas:
+   app shell first, then Home, the workspace in each status of §5.3, in Simple and Technical, dark and light; then
+   Settings and sign-in. The person reviews and approves there.
+3. **UI Contract** appended to this document on approval (screens, routes, key components), per CLAUDE.md.
+4. **Plan** (`superpowers:writing-plans`), then **build** in `studio/web` against the existing hooks in
+   `lib/studio/api.ts`, verified in mock mode (`NEXT_PUBLIC_STUDIO_MOCK=1`) and against the real API. No new tests
+   (CLAUDE.md).
+
+## 9. Constraints
+
+- `studio/web`: Next.js 16 app router, React 19, Tailwind v4, shadcn `components/ui`, tanstack-query, zod. Already
+  installed and to be used: `cmdk`, `sonner`, `vaul`, `react-resizable-panels`, `next-themes`, `lucide-react`,
+  `@xyflow/react`, `mermaid`. No new animation library; CSS transitions and WAAPI are enough.
+- Data comes only through the hooks in `lib/studio/api.ts`; mock and real modes must both keep working.
+- The generated apps' own look (the Brief's Design section, `sitekit`) is not part of this redesign.
+- Existing behaviour listed in `2026-11-03-studio-workspace-design.md` (bridge, follow, versions, undo, change cards,
+  "Needs new data") stays.
+
+## 10. Left to the builder
+
+- How existing project URLs map to workspace views (§5.1).
+- Component decomposition in `components/studio/`, and which current components are reused or retired.
+- Exact token values, within §7 and the type trial result.
+- Whether Replay ships in the first pass.
