@@ -23,8 +23,22 @@ const workspaceRoot = findWorkspaceRoot(path.dirname(fileURLToPath(import.meta.u
 const nextConfig: NextConfig = {
   // The Brief schema, coverage, lint and event types are shared TypeScript source (studio/shared).
   transpilePackages: ['studio-shared'],
+  // The dev badge sits on the workspace composer (bottom left), where every screen is compared with the approved artifact.
+  devIndicators: false,
   turbopack: {
     root: workspaceRoot,
+  },
+  // A project is one workspace now (/p/[slug]?view=, spec §11.2): the old stage pages land on their view. Next passes the
+  // request's own query (?ask=, ?job=) through to the destination.
+  async redirects() {
+    return [
+      { source: '/p/:slug/brief', destination: '/p/:slug?view=brief', permanent: true },
+      { source: '/p/:slug/spec', destination: '/p/:slug?view=plan', permanent: true },
+      { source: '/p/:slug/build', destination: '/p/:slug?view=build', permanent: true },
+      { source: '/p/:slug/build/:job', destination: '/p/:slug?view=build&job=:job', permanent: true },
+      { source: '/p/:slug/preview', destination: '/p/:slug?view=app', permanent: true },
+      { source: '/p/:slug/usage', destination: '/p/:slug?sheet=usage', permanent: true },
+    ];
   },
   images: {
     remotePatterns: [

@@ -6,7 +6,9 @@ const viewport = { width: 1440, height: 900 };
 export default defineConfig({
   testDir: './tests',
   outputDir: './test-results',
-  fullyParallel: true,
+  // the mock store is one copy per server and specs set it with _scenario: one worker, one test at a time
+  fullyParallel: false,
+  workers: 1,
   reporter: [['list']],
   use: { baseURL: BASE_URL, viewport },
   projects: [

@@ -1,0 +1,44 @@
+/* The workspace frame and the page head: layout only, the parts are Kiln's. Ported from studio/design/screens/shell.css
+   (minus the review bar, which is not part of the design) and assets/home-page.css. */
+
+/* the workspace fills the window: the top bar, then the conversation beside the thing being made, 8px gutters on the canvas */
+.s-app { position: fixed; inset: 0; display: grid; grid-template-rows: auto 1fr; min-height: 0; background: var(--canvas); }
+.s-body { display: grid; grid-template-columns: var(--chat-width) minmax(0, 1fr); gap: 8px; padding: 0 8px 8px; min-height: 0; }
+.s-convo { display: grid; grid-template-rows: 1fr auto; min-height: 0; min-width: 0; }
+.s-thread { overflow: auto; padding: 20px 8px 24px 4px; display: flex; flex-direction: column; gap: 20px; min-height: 0; scroll-behavior: smooth; }
+.s-panel { min-height: 0; min-width: 0; display: grid; }
+.s-panel > * { grid-area: 1 / 1; min-height: 0; min-width: 0; }
+
+/* panes (Kiln Splitter and PaneRail, hooks/use-split): from 761px a split lays out its own columns, and a folded pane gives its column to its rail */
+@media (min-width: 761px) {
+  [data-split] { grid-template-columns: var(--split-cols); }
+  .s-body[data-split] { gap: 0; }
+  [data-split] > [data-folded] { display: none !important; }
+}
+@media (max-width: 760px) { [data-split] > .k-split, [data-split] > .k-rail { display: none !important; } }
+
+/* phones: the conversation and the panel become two tabs */
+.s-tabs { display: none; }
+@media (max-width: 760px) {
+  .s-body { grid-template-columns: 1fr; }
+  .s-tabs { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 0 8px 8px; }
+  .s-body[data-tab="chat"] > .s-panel, .s-body:not([data-tab="chat"]) > .s-convo { display: none; }
+}
+
+/* phones: one row that holds. Back, the project, the views; the tools wait in the account menu (which stays) */
+@media (max-width: 760px) {
+  .k-topbar { grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; }
+  .k-topbar .k-topbar__name { max-width: 96px; }
+  .k-topbar__right > :not(.s-account), .k-topbar__left > .k-iconbtn:not(:first-child) { display: none; }
+  .k-topbar > .k-seg { justify-self: end; }
+  .k-topbar > .k-seg .k-seg__item { padding: 0 7px; font-size: 12px; }
+}
+@media (max-width: 380px) { .k-topbar .k-topbar__name { max-width: 72px; } }
+
+/* Home and Settings: the slim page head stays put while the page scrolls. Kiln has no wordmark: Studio's name in the interface type, 600 */
+.s-page-head { position: sticky; top: 0; }
+.s-wordmark { display: inline-flex; align-items: center; height: var(--control-sm); padding: 0 6px; border-radius: var(--radius-sm);
+  font: 600 14px/20px var(--font-sans); letter-spacing: -.01em; color: var(--ink); text-decoration: none; }
+
+/* a project that isn't there */
+.s-gone { display: grid; place-content: center; justify-items: center; gap: 16px; min-height: 100dvh; color: var(--text-secondary); }

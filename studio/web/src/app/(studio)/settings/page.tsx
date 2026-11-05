@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Input } from '@/components/ui/input';
+import { PageHead } from '@/components/studio/frame/page-head';
 import { Display, EmptyNote, Eyebrow, Ghost, SectionHead, StatusMark, ago } from '@/components/studio/primitives';
 import { useContainers, useSettings, useUpdateSettings } from '@/lib/studio/api';
 import type { Settings } from '@/lib/mock/studio/schemas';
@@ -180,6 +181,8 @@ export default function SettingsPage() {
   const admin = hasRole('ADMIN');
 
   return (
+    <>
+    <PageHead />
     <div className="mx-auto w-full max-w-[1240px] px-4 pt-12 pb-24 sm:px-8 sm:pt-16">
       <div className="max-w-3xl space-y-4">
         <Eyebrow>Administration</Eyebrow>
@@ -203,5 +206,6 @@ export default function SettingsPage() {
         </div>
       )}
     </div>
+    </>
   );
 }

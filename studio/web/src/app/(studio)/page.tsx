@@ -6,6 +6,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { AppWindow, ArrowRight, CornerDownLeft, Globe, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppThumb } from '@/components/studio/app-thumb';
+import { PageHead } from '@/components/studio/frame/page-head';
 import { Display, Dots, EmptyNote, Eyebrow, Ghost, Kbd, Meter, StatusMark, ago, money } from '@/components/studio/primitives';
 import { srcUrl, useCreateProject, useProjects } from '@/lib/studio/api';
 import { homeHref } from '@/lib/studio/views';
@@ -309,6 +310,8 @@ export default function ProjectsPage() {
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   return (
+    <>
+    <PageHead />
     <div className="mx-auto w-full max-w-[1240px] px-4 pt-12 pb-24 sm:px-8 sm:pt-20">
       <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_17rem] lg:gap-16">
         <div className="max-w-3xl space-y-8">
@@ -330,5 +333,6 @@ export default function ProjectsPage() {
       </div>
       <ProjectIndex />
     </div>
+    </>
   );
 }

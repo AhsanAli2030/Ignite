@@ -1,0 +1,189 @@
+'use client';
+
+import dynamic from 'next/dynamic';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
+import { Icon } from '@/components/kiln/icon';
+import { Split } from '@/components/kiln/split';
+import { tip } from '@/components/kiln/tooltip-attrs';
+import { useCinder } from '@/hooks/use-cinder';
+import { minInside } from '@/hooks/use-split';
+import type { Project } from '@/lib/mock/studio/schemas';
+import { isWorking, useProject } from '@/lib/studio/api';
+import { useDetail, useDetailShortcut, type Detail } from '@/lib/studio/detail';
+import { composerMode, defaultView, viewLabel, viewLocks, VIEWS, type ComposerMode, type View } from '@/lib/studio/views';
+import { CommandMenu } from './command-menu';
+import { PhoneTabs, type Tab } from './phone-tabs';
+import { TopBar } from './top-bar';
+import { UsageSheet } from './usage-sheet';
+import './frame.css';
+
+type Workspace = {
+  slug: string;
+  project: Project | undefined;
+  view: View;
+  setView: (v: View) => void;
+  detail: Detail;
+  setDetail: (d: Detail) => void;
+  swapped: boolean;
+  toggleSwap: () => void;
+  /** `?sheet=`: a sheet over the workspace (usage). */
+  sheet: string | null;
+  setSheet: (s: string | null) => void;
+};
+
+const Ctx = createContext<Workspace | null>(null);
+
+export function useWorkspace(): Workspace {
+  const w = useContext(Ctx);
+  if (!w) throw new Error('useWorkspace is for components inside <WorkspaceFrame>');
+  return w;
+}
+
+/** Each view's panel, loaded the first time it is shown. Tasks 8–11 put the real views here. */
+const placeholder = () => import('./view-placeholder');
+const PANELS: Record<View, ComponentType<{ slug: string; view: View }>> = {
+  brief: dynamic(placeholder),
+  plan: dynamic(placeholder),
+  build: dynamic(placeholder),
+  app: dynamic(placeholder),
+};
+
+const SWAP_KEY = 'studio-swapped';
+const CINDER_HOME = '.k-composer, .s-body > .k-rail .k-rail__foot';
+const PLACEHOLDER: Record<ComposerMode, string> = {
+  answer: 'Or answer in your own words',
+  'edit-plan': 'Ask for a change to the plan',
+  stop: 'Tell me what to change while I work',
+  change: 'Tell me what to change',
+  fix: 'Tell me what to change',
+  wake: 'Tell me what to change',
+  none: '',
+};
+
+/** The conversation's composer, as Kiln's markup (ruling R1): Task 4's Composer takes this slot. */
+function ComposerSlot({ mode }: { mode: ComposerMode }) {
+  return (
+    <div className="s-composer" data-cinder-scope>
+      <div className="k-composer" data-busy={mode === 'stop' ? '' : undefined}>
+        <textarea className="k-composer__input" rows={1} placeholder={PLACEHOLDER[mode]} aria-label="Message" disabled={mode === 'none'} />
+        <div className="k-composer__bar">
+          <button type="button" className="k-iconbtn k-composer__mic" aria-label="Speak" {...tip('Speak')}><Icon name="microphone" /></button>
+          <span className="k-composer__hint k-kbds--hint" />
+          <span className="k-composer__rec"><span>0:00</span><span className="k-sr">Listening</span></span>
+          <span className="k-sendslot">
+            <button type="button" className="k-send" aria-label="Send" {...tip('Send', '↵')} disabled><Icon name="arrow-up" /></button>
+            <button type="button" className="k-stop" {...tip('Stop', 'Esc')}>Stop</button>
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const moodOf = (p: Project) =>
+  isWorking(p) ? 'working'
+  : p.status === 'FAILED' || p.status === 'SPEC_FAILED' ? 'help'
+  : p.status === 'STOPPED' || p.status === 'ARCHIVED' ? 'asleep'
+  : p.status === 'DRAFTING' ? 'listening'
+  : 'idle';
+
+/**
+ * The workspace (spec §11.3): the top bar over the conversation and the panel, one split between them. The frame stays
+ * mounted while the view changes: `?view=` is replaced in place. The view is `?view=` when it is open, else the status's
+ * default, so with no view chosen it follows the status as it changes (the status-change rule); a chosen view stays.
+ */
+export function WorkspaceFrame({ slug }: { slug: string }) {
+  const { data: p, error } = useProject(slug);
+  const search = useSearchParams();
+  const router = useRouter();
+  const [detail, setDetail] = useDetail();
+  const [swapped, setSwapped] = useState(() => { try { return localStorage.getItem(SWAP_KEY) === '1'; } catch { return false; } });
+  const [cmdk, setCmdk] = useState(false);
+  const [tab, setTab] = useState<Tab | null>(null);
+  const flip = useRef<[Element, DOMRect][] | null>(null);
+  const cinder = useCinder(CINDER_HOME);
+  useDetailShortcut();
+
+  const asked = VIEWS.find((v) => v === search.get('view')) ?? null;
+  const view: View = p ? (asked && !viewLocks(p)[asked] ? asked : defaultView(p)) : asked ?? 'brief';
+  const mode: ComposerMode = p ? composerMode(p) : 'none';
+  const label = viewLabel(p ?? { kind: 'APP' }, view);
+  const mood = p ? moodOf(p) : null;
+
+  const replace = useCallback((set: Record<string, string | null>) => {
+    const q = new URLSearchParams(search.toString());
+    for (const [k, v] of Object.entries(set)) { if (v === null) q.delete(k); else q.set(k, v); }
+    const s = q.toString();
+    router.replace(`/p/${slug}${s ? `?${s}` : ''}`, { scroll: false });
+  }, [router, search, slug]);
+  const setView = useCallback((v: View) => replace({ view: v }), [replace]);
+  const setSheet = useCallback((s: string | null) => replace({ sheet: s }), [replace]);
+
+  // swap sides: measure where the panes are, swap, then slide them from there (FLIP), unless motion is reduced
+  const toggleSwap = useCallback(() => {
+    const body = document.querySelector('.s-body');
+    flip.current = body ? [...body.children].filter((k) => k.matches('.s-convo, .s-panel, .k-rail') && k.getClientRects().length).map((k) => [k, k.getBoundingClientRect()]) : null;
+    setSwapped((s) => !s);
+  }, []);
+  useLayoutEffect(() => {
+    const first = flip.current;
+    flip.current = null;
+    if (!first || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    for (const [k, r] of first) {
+      const last = k.getBoundingClientRect();
+      k.animate([{ transform: `translateX(${r.left - last.left}px)` }, { transform: 'none' }], { duration: 360, easing: 'cubic-bezier(.77,0,.175,1)' });
+    }
+  }, [swapped]);
+  useEffect(() => { try { if (swapped) localStorage.setItem(SWAP_KEY, '1'); else localStorage.removeItem(SWAP_KEY); } catch {} }, [swapped]);
+
+  // ⌘\ swaps, ⌘K opens the command menu (⇧⌘T is useDetailShortcut)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+      if (e.key === '\\') { e.preventDefault(); toggleSwap(); }
+      else if (!e.shiftKey && e.key.toLowerCase() === 'k') { e.preventDefault(); setCmdk((o) => !o); }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [toggleSwap]);
+
+  // Cinder's mood tells the truth about the project; the views send it to work on what they make
+  useEffect(() => { if (cinder && mood) cinder.mood(mood); }, [cinder, mood]);
+
+  if (error && !p) {
+    return (
+      <main className="s-gone">
+        <p>This project isn’t here.</p>
+        <button type="button" className="k-btn k-btn--secondary" onClick={() => router.push('/')}><span className="k-btn__label">All projects</span></button>
+      </main>
+    );
+  }
+
+  const Panel = PANELS[view];
+  const shownTab: Tab = tab ?? (mode === 'answer' || mode === 'fix' ? 'chat' : 'panel');
+  const sheet = search.get('sheet');
+  const ws: Workspace = { slug, project: p, view, setView, detail, setDetail, swapped, toggleSwap, sheet, setSheet };
+  return (
+    <Ctx.Provider value={ws}>
+      <div className="s-app">
+        <TopBar onSearch={() => setCmdk(true)} />
+        <Split
+          className="s-body"
+          data-tab={shownTab}
+          opts={{
+            key: 'chat', label: 'Resize the conversation', kind: 'gap', def: 'var(--chat-width)', swapped,
+            // the conversation keeps its width across every view; the panel keeps room for a split inside it
+            min: { a: 320, b: () => minInside(document.querySelector('.s-body > .s-panel'), 400) },
+            fold: { a: { icon: 'chat-circle', label: 'Conversation', foot: true } },
+          }}
+          a={{ className: 's-convo', label: 'Conversation', children: <><div className="s-thread" /><ComposerSlot mode={mode} /></> }}
+          b={{ className: 's-panel', label, children: <Panel slug={slug} view={view} /> }}
+        />
+        <PhoneTabs tab={shownTab} onTab={setTab} panel={label} />
+      </div>
+      <CommandMenu open={cmdk} onClose={() => setCmdk(false)} />
+      {sheet === 'usage' && <UsageSheet onClose={() => setSheet(null)} />}
+    </Ctx.Provider>
+  );
+}
