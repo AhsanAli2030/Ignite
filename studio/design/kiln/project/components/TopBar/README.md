@@ -6,7 +6,7 @@ The top bar is the workspace's single 44px row: back to projects, the project, t
 Three grid columns (`1fr auto 1fr`), so the view switcher stays centred whatever the sides hold.
 - **Left:** All projects (`IconButton`, caret-left), the project switcher trigger (`k-topbar__crumb`: the name in `ink` 500 with a caret), and, once a version exists, Versions (`IconButton`, clock-counter-clockwise).
 - **Centre:** the view `Segmented`: Brief, Plan, Build, App.
-- **Right:** Search (magnifying-glass, ⌘K), Technical detail (code, a pressed toggle, ⇧⌘T), Swap sides (arrows-left-right, ⌘\) and the avatar (24px, `surface-active`, initials 11px 600).
+- **Right:** Search (magnifying-glass, ⌘K), the Simple / Technical switch (a small `Segmented`, always visible so people who don't code can find it; ⇧⌘T), Swap sides (arrows-left-right, ⌘\) and the avatar (24px, `surface-active`, initials 11px 600).
 - `canvas` ground, a 1px `line` under it, 8px side padding (the workspace gutter), 4px between icons, 16px between columns.
 - Every icon carries its name, and its key, in a tooltip. The bar has no visible words except the project and the views.
 
@@ -14,7 +14,7 @@ Three grid columns (`1fr auto 1fr`), so the view switcher stays centred whatever
 - **Drafting:** Brief selected; Plan, Build and App are `aria-disabled` with a short reason: "Approve the brief first", "Approve the plan first", "Nothing built yet". Never hide a locked view.
 - **Planning (live):** Plan carries the ember `k-live` dot, the only heat in the bar, removed the moment the work ends.
 - **Live:** every view open, App selected, Versions beside the name.
-- **Technical detail:** `aria-pressed="true"` gives the icon `surface-active` and `ink`. Off is Simple.
+- **Simple / Technical:** a visible two-item switch, never hidden behind an icon or a menu; the choice is remembered. Switching never animates; content that differs crossfades in place.
 - **Project trigger:** hover `surface-hover`, open `surface-active`, pressed scale 0.97 (`dur-press`).
 - **Avatar:** hover and open add a 1px `line-control` ring and lift the initials to `ink`; pressed scale 0.94.
 - **Focus:** the 2px `focus` ring at a 2px offset.
@@ -49,7 +49,7 @@ The bar is the same in both; only the toggle's pressed state differs.
   <div class="k-seg" role="group" aria-label="View">…</div>
   <div class="k-topbar__right">
     <button class="k-iconbtn" aria-label="Search" data-tip="Search" data-tip-kbd="⌘K">…</button>
-    <button class="k-iconbtn" aria-pressed="false" aria-label="Technical detail" data-tip="Technical detail" data-tip-kbd="⇧⌘T">…</button>
+    <div class="k-seg k-seg--sm" role="group" aria-label="Detail"><button class="k-seg__item" aria-pressed="true">Simple</button><button class="k-seg__item">Technical</button></div>
     <button class="k-iconbtn" aria-label="Swap sides" data-tip="Swap sides">…</button>
     <div class="k-menu-anchor"><button class="k-topbar__avatar" data-menu-trigger aria-haspopup="menu">AR</button><div class="k-menu k-menu--end">…</div></div>
   </div>
