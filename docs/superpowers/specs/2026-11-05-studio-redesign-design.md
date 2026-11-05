@@ -261,3 +261,93 @@ the typeface from the trial.
 - Component decomposition in `components/studio/`, and which current components are reused or retired.
 - Exact token values, within §7 and the type trial result.
 - Whether Replay ships in the first pass.
+
+## 11. UI Contract (approved screens, 2026-11-06)
+
+The person approved the screens in the claude.ai artifact "Studio screens" (slug `7d74c197-98cc-4c72-80c3-417e543e296d`,
+https://claude.ai/artifact/GVXb8KCnr7eYoQFJZN5EsN) and the design system "Kiln" (slug `234ccf8b-1c85-48b3-9901-b83fe1fc84a9`).
+Their sources are in the repo: `studio/design/screens/*.html` (+ `assets/`, `shell.*`) and `studio/design/kiln/`
+(`project/components/<Name>/{README.md,preview.html}`, `project/components/bundle.css` and `bundle.js`, `parts/*.css`).
+**They are the reference for every pixel, word and behaviour below.** Where this contract and §1–10 disagree, this contract wins.
+
+### 11.1 What changed since §1–10 (decided with the person while designing)
+- **Kiln v3:** dark first, graphite neutrals, heat ember → amber → spark only on what is being made. Type **Schibsted
+  Grotesk** (400/500/600) + **JetBrains Mono**. Icons **Phosphor Light** (Kiln's sprite `#ph-<name>`), not Lucide.
+  Kiln is CSS-only `k-` classes + a small runtime (`window.Kiln`: tooltips, segmented arrows, `write`, `cinder`).
+- **Cinder**, a pixel-art coal, is Studio's mascot: one *live* Cinder per page (`Kiln.cinder.live`), its mood always
+  true to what Studio is doing; it never covers text.
+- **Panes:** the conversation, and inside the Brief view the brief and the map, are resizable by their edges and
+  foldable into 40px rails; a Layout menu in the top bar replaces the Swap button (Swap ⌘\ and Reset live in it).
+- **One map from Brief to Build:** the flow map (a lane per role, the screens as nodes, the journey as edges, the
+  records as a lane) is drawn during the interview and stays, in the same places, through Plan (each screen grows into
+  its page plan) and Build (each page fills with the real page).
+- **The brief is written in place:** every sentence is text you click into (no editor, no Save); ↵ new sentence, ⌫
+  joins, ⌘Z undoes; `@` mentions a person, page or record; Studio reads a changed sentence when you leave it.
+- **Testing:** the person asked for every screen and interaction to be tested in the UI. Playwright checks live in
+  `studio/web/e2e` (a standalone package, so the workspace lockfile is untouched). This overrides §8's "No new tests".
+
+### 11.2 Routes
+| Route | Screen (artifact file) | Notes |
+|---|---|---|
+| `/login` | `signin.html` | Kiln form, demo buttons, Cinder. |
+| `/` | `home.html`; `home-first.html` when there are no projects | Composer + In progress bench + Live shelf + Archived toggle. |
+| `/p/[slug]` | the workspace | `?view=brief\|plan\|build\|app` (default from status, 11.4); `&job=<id>` (Build on a job); `&ask=<text>` (Plan composer prefilled); `&sheet=usage`. |
+| `/settings` | `settings.html` | Admin only (unchanged rule). |
+| old `/p/[slug]/brief`, `/spec`, `/build`, `/build/[job]`, `/preview`, `/usage` | — | Permanent redirects to `/p/[slug]?view=…` keeping `job`/`ask` (next.config `redirects`). |
+
+### 11.3 The workspace frame (`interview-v2.html`, `shell.css`, `shell.js`)
+- **Top bar** (Kiln TopBar): back to Home · project crumb (switcher menu: Usage, Archive) · Versions (App view only) ·
+  centre segmented **Brief · Plan · Build · App** (`Site` for websites; locked views disabled with a reason tooltip;
+  an ember live dot on the view where Studio is working) · Search (⌘K) · **Simple/Technical** (⇧⌘T, remembered,
+  `data-view` on `<html>`) · **Layout** menu (pane toggles, Swap sides ⌘\, Reset layout) · account menu (theme, sign out).
+- **Body:** conversation | panel, a Kiln Splitter between them (8px gap) and a PaneRail when folded; widths and folds
+  remembered (`studio-pane-chat`, `studio-pane-brief`); `swapped` remembered; below 760px two tabs (Conversation · panel).
+- **Conversation:** one thread for the project's whole life, composer always at the bottom (Send ↔ Stop), live
+  Cinder at home on the composer (or the folded rail's foot).
+
+### 11.4 Status → view and composer
+| Status | Default view | Composer does | Cinder |
+|---|---|---|---|
+| `DRAFTING` | Brief (interview) | answers the question (`sendAnswer`), or a free sentence | listening; waits by the question's piece on the map |
+| `READY`, `SPECCING` | Plan (planning run) | `useEditSpec` once a plan exists; Stop cancels the job | works on the node being planned |
+| `SPEC_READY` | Plan (plan ready) | `useEditSpec` (re-plans touched nodes) | idle at home |
+| `SPEC_FAILED` | Plan | recovery in the thread (ErrorCard) | attends the error |
+| `BUILDING` | Build | Stop cancels | works on the page being written |
+| `FAILED` | Build (needs help) | ErrorCard: Fix it for me / Try again | attends the failed node |
+| `LIVE` | App | `useRequestChange` (with the "On: page" chip) | hops onto what is changing |
+| `STOPPED` | App (asleep) | sending wakes first | asleep on the sleep card |
+| `ARCHIVED` | the last view, read-only | disabled | asleep |
+View locks keep today's flags (`briefReady`, `briefApproved`, `specApproved`, `preview`) and `lockOf` wording.
+**One module owns all of this** (`lib/studio/views.ts`); Home, the top bar, locks, read-only checks and labels use it.
+
+### 11.5 Views (panel)
+- **Brief** (`interview-v2.html`): the brief document written in place (Kiln BriefPanel/BriefPiece/Mention/LintNote,
+  `Kiln.write`) beside the flow map (stage `brief`), in a split with rails. Thread: answered questions fold to "N
+  answers", Studio's line, the Question with 1–N answers (hover previews the effect on the map), "Approve the brief"
+  (ApprovalCard) when the existing rule allows. Notes Studio raises from an edit queue a question in the thread.
+- **Plan** (`planning.html`, `plan-ready.html`, `technical-plan.html`; websites `site-plan.html`): the map at stage
+  `plan`: page plans in nodes, the Sign in gate across staff lanes, the records lane; record ↔ page lighting that dims
+  the rest; the run plays from SPEC job events; "Approve the plan and build", "Try another look" (`useTryLook`);
+  Technical adds routes/tables/columns and the spec files beside the map (existing SpecFiles content, Kiln SpecDoc look).
+- **Build** (`building.html`, `first-build.html`, `needs-help.html`, `technical-build.html`): the map at stage `build`;
+  each node fills with the page sketch in the app's own look as `build.page` events arrive (planned → writing (heat)
+  → ready (cooled) | failed (danger edge)); steps in the thread; Stop; ErrorCard on failure; first build ends with
+  `react('done')` and "Open the app"; Technical adds checks and the log.
+- **App** (`live.html`, `asleep.html`): Kiln DeviceFrame with the preview header (device, reload, page picker, Follow
+  Studio, open in a new tab), Versions, Compare, change turns (request → "Thought for" → one sentence → ChangeCard),
+  asleep card with Wake; the bridge, follow and undo keep today's behaviour.
+- **Home** (`home.html`, `home-first.html`): Kiln HomeStart composer (App/Website; depth only in Technical), ProjectTile
+  bench (in progress) and shelf (live), Archived as plain rows; tiles show the app's page sketch in its own look;
+  only a building project has heat; Cinder works on the building tile.
+- **Settings** (`settings.html`), **Sign in** (`signin.html`): Kiln SettingsRow / TextField as in the artifact.
+
+### 11.6 Engineering rules
+- Kiln is vendored, not re-implemented: `bun run kiln:sync` (in `studio/web`) copies `studio/design/kiln/project/components/bundle.{css,js}`
+  and `studio/design/kiln/tokens` into `studio/web/src/kiln/`; React components render Kiln's markup and classes
+  exactly as in `preview.html`; behaviour comes from `window.Kiln` through small hooks. shadcn tokens in
+  `globals.css` map to Kiln tokens so the remaining kit components (dialogs, menus) match.
+- The flow map engine (`studio/design/screens/assets/flowmap.js`) is ported to TypeScript as one module
+  (`components/studio/map/flowmap.ts`) behind a `<FlowMap>` component; its data comes from `lib/studio/map/*.ts`
+  derivations of the real Brief, ScreensPlan, SpecModel and build page states — never from fixtures.
+- Data only through `lib/studio/api.ts`; mock mode (`NEXT_PUBLIC_STUDIO_MOCK=1`) and the real API both keep working.
+  Mock fixtures for Harbour Clinics mirror the artifact so the app can be compared screen by screen.
