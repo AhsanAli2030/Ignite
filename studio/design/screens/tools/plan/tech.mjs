@@ -1,0 +1,32 @@
+// technical-plan: pick a page → its module; a record → its table; the file list; compare; Simple → plan-ready. Then planning: Stop and Carry on.
+import { chromium } from '../shot/node_modules/playwright/index.mjs';
+import path from 'node:path'; import fs from 'node:fs';
+const out = 'shot/plan-int'; fs.mkdirSync(out, { recursive: true });
+const b = await chromium.launch(); const errs = [];
+let ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
+await ctx.addInitScript(() => { localStorage.setItem('studio-screens-theme', 'dark'); localStorage.setItem('studio-screens-view', 'technical'); localStorage.removeItem('studio-screens-pane-chat'); localStorage.removeItem('studio-screens-pane-tplan'); });
+let p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && errs.push(m.text()));
+await p.goto('file://' + path.resolve('screens/technical-plan.html'), { waitUntil: 'networkidle' }); await p.waitForTimeout(1000);
+const file = () => p.evaluate(() => (document.querySelector('.s-plan-spec [data-full]') || {}).dataset?.full);
+await p.click('[data-node="patients"]'); await p.waitForTimeout(300); console.log('pick patients →', await file());
+await p.click('[data-rec="invoices"]'); await p.waitForTimeout(300); console.log('pick rec:invoices →', await file(), '| invoices table top:', await p.evaluate(() => Math.round(document.querySelector('#t-invoices').getBoundingClientRect().top)));
+await p.click('[data-pick-files]'); await p.waitForTimeout(250); await p.screenshot({ path: `${out}/tech-files.png` });
+await p.click('[data-file="harbour-clinics.manifest.json"]'); await p.waitForTimeout(300); console.log('file list →', await p.evaluate(() => document.querySelector('.s-plan-spec .k-code__path').dataset.full));
+await p.click('.k-specdoc__compare'); await p.waitForTimeout(300); console.log('compare (json) →', await p.evaluate(() => document.querySelector('.k-code__stat') && document.querySelector('.k-code__stat').textContent));
+await p.screenshot({ path: `${out}/tech-compare.png` });
+await p.click('[data-node="patients"]'); await p.waitForTimeout(300); await p.click('.k-specdoc__compare'); await p.waitForTimeout(300);
+console.log('compare (md) →', await p.evaluate(() => [document.querySelector('[data-doc]').hasAttribute('data-compare'), document.querySelector('.k-specdoc__note').textContent]));
+await p.screenshot({ path: `${out}/tech-compare-md.png` });
+await p.click('[data-detail="simple"]'); await p.waitForURL(/plan-ready/, { timeout: 3000 }).then(() => console.log('Simple →', p.url().split('/').pop())).catch(() => console.log('NO NAV TO SIMPLE'));
+await ctx.close();
+// planning: Stop, then Carry on
+ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
+await ctx.addInitScript(() => { localStorage.setItem('studio-screens-theme', 'dark'); localStorage.setItem('studio-screens-view', 'simple'); localStorage.removeItem('studio-screens-pane-chat'); });
+p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message));
+await p.goto('file://' + path.resolve('screens/planning.html'), { waitUntil: 'load' }); await p.waitForTimeout(6500);
+await p.click('.k-stop'); await p.waitForTimeout(500); await p.screenshot({ path: `${out}/planning-stopped.png` });
+console.log('stopped →', JSON.stringify(await p.evaluate(() => ({ head: document.querySelector('.s-plan-state').dataset.state, stopped: Object.entries(window.__plan.map.states()).filter(([k, v]) => v === 'stopped').map(x => x[0]), notice: !!document.querySelector('.s-plan-notice'), step: (document.querySelector('.k-step[data-s="stopped"]') || {}).textContent }))));
+await p.waitForTimeout(1500); await p.click('[data-act="resume"]'); await p.waitForTimeout(10000);
+console.log('resumed →', JSON.stringify(await p.evaluate(() => ({ head: document.querySelector('.s-plan-state').dataset.state, card: !!document.querySelector('.k-approval[data-state="waiting"]'), notice: !!document.querySelector('.s-plan-notice'), pages: window.__plan.S.tally.pages, things: window.__plan.S.tally.things, details: window.__plan.S.tally.details }))));
+await p.screenshot({ path: `${out}/planning-resumed.png` });
+console.log(errs.length ? 'ERRORS ' + JSON.stringify(errs) : 'no errors'); await b.close();
