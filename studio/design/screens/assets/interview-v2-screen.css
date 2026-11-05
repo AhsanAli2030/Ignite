@@ -32,6 +32,8 @@
 /* the brief: A's document, one sentence per decision */
 .s-iv2-doc { max-width: 600px; margin: 0 auto; }
 .s-iv2-group + .s-iv2-group { margin-top: 32px; }
+.s-iv2-group { position: relative; }
+.s-iv2-group > .k-briefadd { position: absolute; top: 100%; left: 0; right: 0; margin: 2px -8px 0; }   /* in the gap below the section, so it takes no room */
 .s-iv2-h { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font: 500 13px/18px var(--font-sans); color: var(--text-muted); }
 .s-iv2-h > .k-live { display: none; }
 .s-iv2-group[data-live] .s-iv2-h > .k-live { display: inline-block; }
@@ -40,7 +42,8 @@
 [data-view="technical"] .s-iv2-tech { display: grid; }
 .s-iv2-tech > :nth-child(odd) { color: var(--text-secondary); }
 .s-iv2-tech > :nth-child(even) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.s-iv2-doc .k-briefpiece__body.is-lit { background: var(--surface-hover); }      /* linked to what the pointer is on in the map */
+/* a sentence lit by the map is .k-briefpiece__text.is-lit (Kiln); its Technical row sits under the words, never edited */
+.s-iv2-tech { user-select: none; }
 
 /* ---------- NEW (Kiln lacks it): the flow map ---------- */
 .s-iv2-map { position: relative; overflow: hidden; background: var(--surface-sunken); }
@@ -69,6 +72,8 @@
 .s-iv2-glow::before { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--shadow-heat);
   animation: k-stagepiece-breathe var(--dur-breathe) var(--ease-in-out) infinite alternate paused; }
 .s-iv2-piece[data-state="firing"] > .s-iv2-glow { opacity: 1; transition-duration: var(--dur-base); }
+.s-iv2-piece.is-flash { border-color: var(--ember); transition: border-color var(--dur-base) ease; }          /* touched by an edit: heat for a beat, as if firing */
+.s-iv2-piece.is-flash > .s-iv2-glow { opacity: 1; transition-duration: var(--dur-base); }
 .s-iv2-piece[data-state="firing"] > .s-iv2-glow::before { animation-play-state: running; }
 .is-off { opacity: 0 !important; visibility: hidden; pointer-events: none; transition: opacity var(--dur-hover) ease, visibility 0s linear var(--dur-hover) !important; }
 

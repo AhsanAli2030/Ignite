@@ -105,27 +105,20 @@ def cov(scores): return int(sum(scores[k] / 100 * w for k, _, w in DIMS) + 0.5)
 
 # ====================================================================== pieces
 ASK = 'Ask me about it'
-EDIT_ERR = 'Write something, or press Esc to undo'
 def kb(*keys): return '<span class="k-kbds k-kbds--hint">' + ''.join(f'<span class="k-kbd">{k}</span>' for k in keys) + '</span>'
 
-def editor_html(kind, value, label, error=False, busy=False):
-    inv, ro, busyb = (' aria-invalid="true"' if error else ''), (' readonly' if busy else ''), (' aria-busy="true"' if busy else '')
-    field = (f'<input class="k-input" type="text" value="{e(value)}" aria-label="{label}"{inv}{ro}>' if kind == 'input'
-             else f'<textarea class="k-input" rows="2" aria-label="{label}"{inv}{ro}>{e(value)}</textarea>')
-    err = f'<span class="k-field__error">{I("warning-circle", "k-i--sm")}{EDIT_ERR}</span>' if error else ''
-    return (f'<div class="k-briefpiece__editor"{busyb}>{field}{err}<div class="k-briefpiece__actions">'
-            f'<button type="button" class="k-btn k-btn--primary k-btn--sm" data-act="save"{busyb}><span class="k-btn__label">Save{kb("↵")}</span><span class="k-spinner"></span></button>'
-            f'<button type="button" class="k-btn k-btn--ghost k-btn--sm" data-act="cancel"><span class="k-btn__label">Cancel{kb("Esc")}</span></button></div></div>')
+PLACEHOLDER = 'Write a detail, or @ to mention'
+def body_html(text, label, fresh=False, extra_cls='', kind='', single=False):
+    """A written piece is text you write in (Kiln.write): no editor, no Save. A rule's kind rides after the words, not editable."""
+    kd = f'<span class="k-briefsection__kind" contenteditable="false">{kind}</span>' if kind else ''
+    tag = 'span' if single else 'p'
+    attrs = ' data-single' if single else f' aria-multiline="true" data-placeholder="{PLACEHOLDER}"'
+    return (f'<{tag} class="k-briefpiece__text{" is-fresh" if fresh else ""}{extra_cls}" contenteditable="true" spellcheck="true" role="textbox" aria-label="{label}"{attrs}>'
+            f'{text}{kd}</{tag}>')
 
-def body_html(text, label, fresh=False, extra_cls='', kind=''):
-    kd = f'<span class="k-briefsection__kind">{kind}</span>' if kind else ''
-    return (f'<button type="button" class="k-briefpiece__body{" is-fresh" if fresh else ""}{extra_cls}">{sr("Edit " + label.lower() + ": ")}'
-            f'<span class="k-briefpiece__text">{text}</span>{kd}{I("pencil-simple", "k-i--sm k-briefpiece__hint")}</button>')
-
-def piece(text, label='Rule', edit='textarea', fresh=False, extra_cls='', variant='', kind='', editing=False, error=False, busy=False):
-    ed = editor_html(edit, text, label, error, busy) if editing else ''
-    return (f'<div class="k-briefpiece{variant}" data-state="{"editing" if editing else "written"}" data-edit="{edit}" data-label="{label}">'
-            f'{body_html(text, label, fresh, extra_cls, kind)}{ed}</div>')
+def piece(text, label='Rule', edit='textarea', fresh=False, extra_cls='', variant='', kind='', after=''):
+    return (f'<div class="k-briefpiece{variant}" data-state="written" data-label="{label}">'
+            f'{body_html(text, label, fresh, extra_cls, kind, single=edit == "input")}{after}</div>')
 
 def raw(what='Not discussed yet', now=False, firing=False, label='Rule', edit='textarea', final=None):
     """The slot a piece will fill. What is missing, and the next action as an icon button."""
@@ -298,7 +291,7 @@ document.addEventListener('click', function (e) {
 
 JS_PIECE = r'''/* a piece lands: the slot fades out, the content enters, the tint fades over dur-highlight */
 function bodyHtml(label) {
-  return '<button type="button" class="k-briefpiece__body"><span class="k-sr">Edit ' + label.toLowerCase() + ': </span><span class="k-briefpiece__text"></span>' + Kiln.icon('pencil-simple', 'k-i--sm k-briefpiece__hint') + '</button>';
+  return '<p class="k-briefpiece__text" contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true" aria-label="' + label + '" data-placeholder="Write a detail, or @ to mention"></p>';
 }
 async function fadeRaw(p) {
   var r = $('.k-briefpiece__raw', p); if (!r || RM) return;
@@ -309,56 +302,30 @@ async function play(p, text) {
   p.dataset.ask = 'now'; await wait(700);
   p.dataset.state = 'firing'; await wait(RM ? 500 : 760);
   await fadeRaw(p);
-  var body = $('.k-briefpiece__body', p);
-  if (!body) { p.insertAdjacentHTML('afterbegin', bodyHtml(p.dataset.label || 'piece')); body = $('.k-briefpiece__body', p); }
-  $('.k-briefpiece__text', body).textContent = text;
+  var body = $('.k-briefpiece__text', p);
+  if (!body) { p.insertAdjacentHTML('afterbegin', bodyHtml(p.dataset.label || 'piece')); body = $('.k-briefpiece__text', p); }
+  body.innerHTML = Kiln.write.render(text);
   p.dataset.state = 'written'; enter(body); fresh(body); p._busy = false;
 }
-function reset(p) { var b = $('.k-briefpiece__body', p); if (b) b.remove(); p._busy = false; p.dataset.state = 'raw'; p.dataset.ask = 'next'; }
-/* editing in place: the content becomes an input or textarea; Enter saves, Esc cancels */
-var KB = function (k) { return '<span class="k-kbds k-kbds--hint"><span class="k-kbd">' + k + '</span></span>'; };
-function openEditor(p) {
-  var textEl = $('.k-briefpiece__text', p); if (!textEl) return;
-  var kind = p.dataset.edit || 'textarea', ed = $('.k-briefpiece__editor', p);
-  if (!ed) { ed = document.createElement('div'); ed.className = 'k-briefpiece__editor'; p.appendChild(ed); }
-  ed.removeAttribute('aria-busy');
-  ed.innerHTML = (kind === 'input' ? '<input class="k-input" type="text">' : '<textarea class="k-input" rows="2"></textarea>') +
-    '<div class="k-briefpiece__actions"><button type="button" class="k-btn k-btn--primary k-btn--sm" data-act="save"><span class="k-btn__label">Save' + KB('↵') + '</span><span class="k-spinner"></span></button>' +
-    '<button type="button" class="k-btn k-btn--ghost k-btn--sm" data-act="cancel"><span class="k-btn__label">Cancel' + KB('Esc') + '</span></button></div>';
-  var f = $('.k-input', ed); f.value = textEl.textContent.trim(); f.setAttribute('aria-label', p.dataset.label || 'Text');
-  p.dataset.state = 'editing'; enter(ed); f.focus(); f.setSelectionRange(f.value.length, f.value.length);
-}
-function cancel(p) { p.dataset.state = 'written'; var b = $('.k-briefpiece__body', p); if (b) b.focus(); }
-async function save(p) {
-  var ed = $('.k-briefpiece__editor', p), f = $('.k-input', ed), textEl = $('.k-briefpiece__text', p), body = $('.k-briefpiece__body', p), v = f.value.trim();
-  if (ed.getAttribute('aria-busy')) return;
-  if (!v) {
-    f.setAttribute('aria-invalid', 'true');
-    if (!$('.k-field__error', ed)) f.insertAdjacentHTML('afterend', '<span class="k-field__error">' + Kiln.icon('warning-circle', 'k-i--sm') + ''' + json.dumps(EDIT_ERR) + r''' + '</span>');
-    f.focus(); return;
-  }
-  if (v === textEl.textContent.trim()) return cancel(p);
-  ed.setAttribute('aria-busy', 'true'); $('[data-act="save"]', ed).setAttribute('aria-busy', 'true'); f.readOnly = true;
-  await wait(320);
-  textEl.textContent = v; ed.removeAttribute('aria-busy'); p.dataset.state = 'written'; fresh(body); body.focus();
-}
+function reset(p) { var b = $('.k-briefpiece__text', p); if (b) b.remove(); p._busy = false; p.dataset.state = 'raw'; p.dataset.ask = 'next'; }
+/* writing in place: every written piece is text (Kiln.write); @ names a person, page or record of Harbour Clinics */
+var THINGS = [
+  { ref: 'role:desk', name: 'Front desk', kind: 'person', icon: 'user', tech: 'role · frontDesk', words: ['front desk'] },
+  { ref: 'role:physio', name: 'Physio', kind: 'person', icon: 'user', tech: 'role · physio', words: ['physio', 'physios'] },
+  { ref: 'role:patient', name: 'Patient', kind: 'person', icon: 'user', tech: 'role · patient', words: ['patient', 'patients'] },
+  { ref: 'page:today', name: 'Today', kind: 'page', icon: 'squares-four', tech: '/today' },
+  { ref: 'page:appts', name: 'Appointments', kind: 'page', icon: 'calendar-blank', tech: '/appointments' },
+  { ref: 'rec:appt', name: 'Appointment', kind: 'record', icon: 'table', tech: 'Appointment', words: ['appointment', 'appointments'] },
+  { ref: 'rec:invoice', name: 'Invoice', kind: 'record', icon: 'table', tech: 'Invoice', words: ['invoice', 'invoices'] },
+];
+var mkN = 0;
+document.querySelectorAll('.k-spec section').forEach(function (sec) {
+  Kiln.write(sec, { things: THINGS, make: function () { return '<div class="k-briefpiece" data-state="written" data-label="Sentence">' + bodyHtml('Sentence') + '</div>'; },
+    leave: function (piece) { fresh($('.k-briefpiece__text', piece)); } });
+});
 document.addEventListener('click', function (e) {
   var ask = e.target.closest('.k-briefpiece__ask');
   if (ask) { var r = ask.closest('.k-briefpiece'); if (r.dataset.final) play(r, r.dataset.final); return; }
-  var body = e.target.closest('.k-briefpiece__body');
-  if (body) { var p = body.closest('.k-briefpiece'); if (p.dataset.state === 'written') openEditor(p); return; }
-  var act = e.target.closest('.k-briefpiece__editor [data-act]');
-  if (act) { var q = act.closest('.k-briefpiece'); if (act.dataset.act === 'save') save(q); else cancel(q); }
-});
-document.addEventListener('keydown', function (e) {
-  var f = e.target.closest && e.target.closest('.k-briefpiece__editor .k-input'); if (!f) return;
-  var p = f.closest('.k-briefpiece');
-  if (e.key === 'Escape') { e.preventDefault(); cancel(p); }
-  else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); save(p); }
-});
-document.addEventListener('input', function (e) {
-  var f = e.target; if (!f.matches || !f.matches('.k-briefpiece__editor .k-input[aria-invalid]')) return;
-  f.removeAttribute('aria-invalid'); var er = $('.k-field__error', f.closest('.k-briefpiece__editor')); if (er) er.remove();
 });
 '''
 
@@ -410,18 +377,24 @@ def piece_preview():
     demo = f'<div class="k-spec__panel" data-piece-demo><div style="display:flex;flex-direction:column;gap:16px">{PLAY}{raw(Q, final="A missed appointment keeps the deposit and is marked Missed")}</div></div>'
     states = rows_grid(('Raw', raw()), ('Asking', raw(Q, now=True)), ('Writing', raw(Q, firing=True)),
                        ('New', piece(ONE, fresh=True)), ('Rest', piece(ONE)), ('Hover', piece(ONE, extra_cls=' is-hover')), ('Focus', piece(ONE, extra_cls=' is-focus')))
-    editing = rows_grid(('Editing', piece(ONE, editing=True)), ('Empty', piece('', editing=True, error=True)), ('Saving', piece(ONE, editing=True, busy=True)))
+    mn = lambda ref, w: f'<span class="k-mention" contenteditable="false" data-ref="{ref}">{w}</span>'
+    linked = f'A missed {mn("rec:appt", "appointment")} keeps the deposit; the {mn("role:desk", "front desk")} sees it on {mn("page:today", "Today")}'
+    new = f'A {mn("new:Receptionist", "Receptionist")} answers the phone'
+    note = (f'<div class="k-lintnote k-lintnote--advisory k-lintnote--new" role="note" contenteditable="false">{I("plus")}<div class="k-lintnote__text">{sr("Advice: ")}“Receptionist” isn’t in the app yet</div>'
+            f'<button type="button" class="k-iconbtn k-iconbtn--xs k-lintnote__act" aria-label="{ASK}" data-tip="{ASK}">{I("chat-circle")}</button></div>')
+    add = f'<div><div data-brief-lines>{piece(ONE)}</div><button type="button" class="k-briefadd is-hover">{I("plus", "k-i--sm")}<span>Add a detail</span></button></div>'
+    editing = rows_grid(('Writing', piece(linked, extra_cls=' is-focus')), ('Empty', piece('', extra_cls=' is-focus')), ('Read', piece(new, fresh=True, after=note)), ('Add', add))
     body = f'''    <div data-view="technical" style="{COL}">
     {grp('Try it', demo)}
     {grp('States', states)}
-    {grp('Editing', editing)}
+    {grp('Write in it: click a sentence, ↵ for a new one, @ to mention', editing)}
     </div>'''
     script = JS_CORE + JS_PIECE + r'''document.addEventListener('click', function (e) {
   var d = e.target.closest('[data-piece-demo]'); if (!d) return; var p = $('.k-briefpiece', d);
   if (e.target.closest('[data-play]')) play(p, p.dataset.final);
   if (e.target.closest('[data-reset]')) reset(p);
 });'''
-    return spec('<!-- @dsCard group="Brief" height=HPIECE width=1200 subtitle="Raw, asking, writing, written · edit in place" -->', body, script)
+    return spec('<!-- @dsCard group="Brief" height=HPIECE width=1200 subtitle="Raw, asking, writing, written · write in place, @ mentions" -->', body, script)
 
 # ====================================================================== 2. BriefSection
 def section_preview():
@@ -690,13 +663,14 @@ A brief piece is one editable part of the brief, through its whole life: not dis
 4. **Written:** the slot fades out (`dur-exit`), the content enters (`dur-base`, 4px rise) on an `ember-soft` tint that fades over `dur-highlight`.
 5. **Rest:** plain content. Hover fills `surface-hover` and shows a pencil.
 
-## Editing in place
-Click a piece (or focus it and press Enter): it becomes an input (one line) or a textarea (a sentence) with Save and Cancel. ↵ saves, Esc cancels, ⇧↵ adds a line. In Technical the keys show inside the buttons; Simple hides them.
-- **Saving:** Save shows its spinner; the field goes read-only.
-- **Saved:** the new value lands with the same tint.
-- **Unchanged:** Save just closes the editor.
-- **Empty:** the field turns `danger` with one line: "Write something, or press Esc to undo". Nothing is lost.
-- Focus returns to the piece after Save or Cancel.
+## Writing in place
+A brief is a document, not a form. A written piece is text: click anywhere in it and the caret lands there. There is no editor, no Save and no Cancel. The runtime is `Kiln.write(doc, { things, make, leave })`.
+- **Hover and focus** share one quiet ground, `surface-hover`. No pencil, no ring around the words while you type.
+- **↵** starts a new sentence below, splitting at the caret. **⌫** at the start joins a sentence to the one above, and an empty one goes. **↑ ↓** cross between sentences, keeping the caret's column. **Esc** leaves. **⌘Z** undoes typing, and also a join, a split or a removal until you type again. Paste keeps words only; each pasted line becomes a sentence.
+- **@** names a person, page or record (see Mention). Words Studio knows are linked for you when you leave the sentence: their hairline fades in.
+- **New:** an empty sentence shows its placeholder, "Write a detail, or @ to mention", in `text-subtle`. An emptied sentence goes when you leave it. The name and the one line hold one line each (`data-single`): ↵ moves on, and an emptied name comes back.
+- **Leaving a changed sentence** hands it to Studio: the `ember-soft` tint marks it read, what it changed on the map fires and cools, and anything Studio can't settle becomes a LintNote under it.
+- **Add a detail:** a quiet row (`k-briefadd`, `text-subtle`) under a section, shown on hover or while you write there, adds a sentence at its end.
 
 ## Motion
 - **Crossfade** of the slot's edge and text colour over `dur-base`; the icon button fades out over `dur-exit`.
@@ -705,13 +679,13 @@ Click a piece (or focus it and press Enter): it becomes an input (one line) or a
 - Reduced motion: no rise; the fades and the tint stay.
 
 ## Simple vs Technical
-The same, except a rule shows its kind in mono after the text and the editor shows key hints.
+The same, except a rule shows its kind in mono after the words (not editable).
 
 ## Accessibility
-The written piece is a `<button>` named "Edit rule: …". The icon button has an `aria-label`. Errors use `aria-invalid`. Announce a landed piece once with `aria-live="polite"` on the section.
+A written piece is a `textbox` (`contenteditable`, `aria-multiline`) labelled by its section. While @ is open the textbox has `aria-expanded`, `aria-controls` and `aria-activedescendant` on the menu's options. The icon button has an `aria-label`. Announce what Studio writes once, in a polite live region outside the editable text.
 
 ## Writing
-The raw slot says "Not discussed yet" or the question. Nothing else. Saved words are the person's own.
+The raw slot says "Not discussed yet" or the question. Nothing else. Written words are the person's own; Studio never rewrites them without asking.
 
 ## Markup
 ```html
@@ -720,9 +694,11 @@ The raw slot says "Not discussed yet" or the question. Nothing else. Saved words
     <button type="button" class="k-iconbtn k-iconbtn--xs k-briefpiece__ask" aria-label="Ask me about it" data-tip="Ask me about it"><svg class="k-i">…</svg></button>
     <span class="k-briefpiece__writing k-sr">Writing</span></div>
 </div>
-<div class="k-briefpiece" data-state="written" data-edit="textarea" data-label="Rule">
-  <button type="button" class="k-briefpiece__body"><span class="k-sr">Edit rule: </span><span class="k-briefpiece__text">Patients get a reminder the day before</span><svg class="k-i k-i--sm k-briefpiece__hint">…</svg></button>
+<div class="k-briefpiece" data-state="written" data-label="Rule">
+  <p class="k-briefpiece__text" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Rules" data-placeholder="Write a detail, or @ to mention">
+    <span class="k-mention" contenteditable="false" data-ref="role:patient">Patients</span> get a reminder the day before</p>
 </div>
+<div data-brief-lines>…pieces…</div><button type="button" class="k-briefadd"><svg class="k-i k-i--sm">…</svg><span>Add a detail</span></button>
 <!-- data-state: raw | firing | written | editing; data-ask: next | now -->
 ```
 '''

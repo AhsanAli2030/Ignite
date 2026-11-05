@@ -9,13 +9,14 @@ A brief piece is one editable part of the brief, through its whole life: not dis
 4. **Written:** the slot fades out (`dur-exit`), the content enters (`dur-base`, 4px rise) on an `ember-soft` tint that fades over `dur-highlight`.
 5. **Rest:** plain content. Hover fills `surface-hover` and shows a pencil.
 
-## Editing in place
-Click a piece (or focus it and press Enter): it becomes an input (one line) or a textarea (a sentence) with Save and Cancel. ↵ saves, Esc cancels, ⇧↵ adds a line. In Technical the keys show inside the buttons; Simple hides them.
-- **Saving:** Save shows its spinner; the field goes read-only.
-- **Saved:** the new value lands with the same tint.
-- **Unchanged:** Save just closes the editor.
-- **Empty:** the field turns `danger` with one line: "Write something, or press Esc to undo". Nothing is lost.
-- Focus returns to the piece after Save or Cancel.
+## Writing in place
+A brief is a document, not a form. A written piece is text: click anywhere in it and the caret lands there. There is no editor, no Save and no Cancel. The runtime is `Kiln.write(doc, { things, make, leave })`.
+- **Hover and focus** share one quiet ground, `surface-hover`. No pencil, no ring around the words while you type.
+- **↵** starts a new sentence below, splitting at the caret. **⌫** at the start joins a sentence to the one above, and an empty one goes. **↑ ↓** cross between sentences, keeping the caret's column. **Esc** leaves. **⌘Z** undoes typing, and also a join, a split or a removal until you type again. Paste keeps words only; each pasted line becomes a sentence.
+- **@** names a person, page or record (see Mention). Words Studio knows are linked for you when you leave the sentence: their hairline fades in.
+- **New:** an empty sentence shows its placeholder, "Write a detail, or @ to mention", in `text-subtle`. An emptied sentence goes when you leave it. The name and the one line hold one line each (`data-single`): ↵ moves on, and an emptied name comes back.
+- **Leaving a changed sentence** hands it to Studio: the `ember-soft` tint marks it read, what it changed on the map fires and cools, and anything Studio can't settle becomes a LintNote under it.
+- **Add a detail:** a quiet row (`k-briefadd`, `text-subtle`) under a section, shown on hover or while you write there, adds a sentence at its end.
 
 ## Motion
 - **Crossfade** of the slot's edge and text colour over `dur-base`; the icon button fades out over `dur-exit`.
@@ -24,13 +25,13 @@ Click a piece (or focus it and press Enter): it becomes an input (one line) or a
 - Reduced motion: no rise; the fades and the tint stay.
 
 ## Simple vs Technical
-The same, except a rule shows its kind in mono after the text and the editor shows key hints.
+The same, except a rule shows its kind in mono after the words (not editable).
 
 ## Accessibility
-The written piece is a `<button>` named "Edit rule: …". The icon button has an `aria-label`. Errors use `aria-invalid`. Announce a landed piece once with `aria-live="polite"` on the section.
+A written piece is a `textbox` (`contenteditable`, `aria-multiline`) labelled by its section. While @ is open the textbox has `aria-expanded`, `aria-controls` and `aria-activedescendant` on the menu's options. The icon button has an `aria-label`. Announce what Studio writes once, in a polite live region outside the editable text.
 
 ## Writing
-The raw slot says "Not discussed yet" or the question. Nothing else. Saved words are the person's own.
+The raw slot says "Not discussed yet" or the question. Nothing else. Written words are the person's own; Studio never rewrites them without asking.
 
 ## Markup
 ```html
@@ -39,8 +40,10 @@ The raw slot says "Not discussed yet" or the question. Nothing else. Saved words
     <button type="button" class="k-iconbtn k-iconbtn--xs k-briefpiece__ask" aria-label="Ask me about it" data-tip="Ask me about it"><svg class="k-i">…</svg></button>
     <span class="k-briefpiece__writing k-sr">Writing</span></div>
 </div>
-<div class="k-briefpiece" data-state="written" data-edit="textarea" data-label="Rule">
-  <button type="button" class="k-briefpiece__body"><span class="k-sr">Edit rule: </span><span class="k-briefpiece__text">Patients get a reminder the day before</span><svg class="k-i k-i--sm k-briefpiece__hint">…</svg></button>
+<div class="k-briefpiece" data-state="written" data-label="Rule">
+  <p class="k-briefpiece__text" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Rules" data-placeholder="Write a detail, or @ to mention">
+    <span class="k-mention" contenteditable="false" data-ref="role:patient">Patients</span> get a reminder the day before</p>
 </div>
+<div data-brief-lines>…pieces…</div><button type="button" class="k-briefadd"><svg class="k-i k-i--sm">…</svg><span>Add a detail</span></button>
 <!-- data-state: raw | firing | written | editing; data-ask: next | now -->
 ```

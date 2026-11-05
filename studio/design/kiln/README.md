@@ -5,9 +5,9 @@ Kiln is published as a claude.ai design-system artifact: https://claude.ai/artif
 | Path | What |
 |---|---|
 | `project/` | Exactly what is published under the artifact's `project/`: the brand book (`README.md`), `tokens.json`, the index, and `components/` (each component's `preview.html` and `README.md`, the merged `bundle.css`, and the runtime `bundle.js`). |
-| `parts/` | The stylesheet split by owner, in merge order: `00-core`, `01-cinder`, `conversation`, `brief`, `stage`, `navigation`, `home`, `technical`, then any newer part (`panes`). |
+| `parts/` | The stylesheet split by owner, in merge order: `00-core`, `01-cinder`, `conversation`, `brief`, `stage`, `navigation`, `home`, `technical`, then any newer part (`panes`, `write`). |
 | `gen_*.py` | Generators that write each group's `preview.html` and `README.md`. `brief_heights.json` holds the measured card heights for the brief group. |
-| `tools/` | `mkbundle.mjs` builds `bundle.js` from the Phosphor Light icon set (`ph-light.json`, made by `ph.mjs`) and the Cinder runtime (`cinder-runtime.js`). `tokcss.mjs` compiles `tokens.json` to CSS the way the artifact does. `harness.mjs` renders every preview headless for checking. |
+| `tools/` | `mkbundle.mjs` builds `bundle.js` from the Phosphor Light icon set (`ph-light.json`, made by `ph.mjs`) the Cinder runtime (`cinder-runtime.js`) and the writing runtime, `Kiln.write` (`write-runtime.js`). `tokcss.mjs` compiles `tokens.json` to CSS the way the artifact does. `harness.mjs` renders every preview headless for checking. |
 | `BRIEF.md`, `POLISH.md` | The briefs the component and polish passes were built from: conventions, writing rules and checks. |
 | `prototypes/` | The approved explorations: the workspace motion prototype, the type and colour trial, the mascot directions, and Cinder. |
 

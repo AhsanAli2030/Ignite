@@ -151,7 +151,7 @@ Kiln v3 is CSS and a small script, with no framework:
 
 1. Load the tokens stylesheet, then `components/bundle.css`, then `components/bundle.js`.
 2. Set `data-theme="dark"` or `"light"` on `<html>` (or on any element, to theme a part of the page), and `data-view="simple"` or `"technical"`.
-3. Use the `k-` classes as each component's guidelines show. `window.Kiln` gives `icon(name)`, `swap(button, html)` for in-place state swaps, and the tooltip runtime for every `[data-tip]`.
+3. Use the `k-` classes as each component's guidelines show. `window.Kiln` gives `icon(name)`, `swap(button, html)` for in-place state swaps, the tooltip runtime for every `[data-tip]`, and `write(doc, options)`, which makes a brief something you write in (BriefPiece, Mention).
 
 Studio's web app ports these components to React with Tailwind and shadcn, keeping the classes' look, states and motion exactly; the specimens here are the reference.
 
@@ -161,7 +161,7 @@ Studio's web app ports these components to React with Tailwind and shadcn, keepi
 - **Actions:** Button, IconButton, Segmented, Kbd.
 - **Inputs:** TextField, Switch, Checkbox (with radio).
 - **Conversation:** Composer, Question, StudioMessage, StepList, ApprovalCard, ChangeCard, ErrorCard, Toast, Notice.
-- **Brief:** BriefPanel, BriefSection, BriefPiece, RoleChip, RecordCard, Lifecycle, Coverage, LintNote.
+- **Brief:** BriefPanel, BriefSection, BriefPiece, Mention, RoleChip, RecordCard, Lifecycle, Coverage, LintNote. The brief is a document you write in, never a form: no Save buttons, and @ names the people, pages and records it is about.
 - **Stage:** StageFrame, StagePiece, StageLinks, StageCounter, PageSketch, DeviceFrame, BuildReplay.
 - **Navigation and overlays:** TopBar, Panes, Menu, ProjectSwitcher, CommandMenu, Dialog (with the phone sheet), VersionsPopover, Tooltip.
 - **Home and settings:** HomeStart, ProjectList, ProjectRow, StatusBadge, SettingsRow.

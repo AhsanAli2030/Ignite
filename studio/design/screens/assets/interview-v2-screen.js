@@ -5,6 +5,9 @@
    From a ~1280px window the brief and the map sit side by side; below it the panel shows one at a time (Brief · Map). On phones
    the map turns: roles become columns and the journey flows down. One live Cinder hops onto whatever is being written, then waits
    by the next question's piece on the map; it goes home when the person types, or when the brief is ready.
+   The brief is written in place (Kiln.write): click into any sentence and type, ↵ for a new one, @ to name a person,
+   page or record. Leaving a changed sentence hands it to Studio: it links the words it knows, updates the map, and when the words
+   clash with the brief or name something new it leaves a note; "Ask me about it" queues a question in the conversation.
    interview-v2.html#ready replays the last three answers without motion.
    Load after kiln/bundle.js and shell.js. */
 (function () {
@@ -42,18 +45,41 @@
   /* ---------------- Harbour Clinics: what has been decided so far ---------------- */
   var GROUPS = [['people', 'People and records'], ['how', 'How it works'], ['screens', 'Screens'], ['messages', 'Messages'], ['look', 'Look']];
   var LINES = [   // [id, group, sentence, Technical: [key, detail] pairs]
-    ['roles', 'people', 'The front desk, physios and the operations manager use it. Patients book online.', [['roles', 'frontDesk · physio · manager · patient (public)']]],
-    ['keeps', 'people', 'It keeps patients, appointments, clinics and invoices.', [
+    ['roles', 'people', 'The [[front desk|role:desk]], [[physios|role:physio]] and the [[operations manager|role:manager]] use it. [[Patients|role:patient]] book online.', [['roles', 'frontDesk · physio · manager · patient (public)']]],
+    ['keeps', 'people', 'It keeps [[patients|rec:patient]], [[appointments|rec:appt]], [[clinics|rec:clinic]] and [[invoices|rec:invoice]].', [
       ['patients', 'name, email, phone, date_of_birth, notes, clinic_id → clinics'],
       ['appointments', 'patient_id → patients, clinic_id → clinics, physio, starts_at, status'],
       ['clinics', 'name, address, phone, opens_at, closes_at'],
       ['invoices', 'appointment_id → appointments, amount, paid_by, status']]],
-    ['appt', 'how', 'An appointment is booked, checked in, then seen. It can be cancelled or missed.', [['status', 'BOOKED → CHECKED_IN → SEEN · CANCELLED · MISSED']]],
-    ['twice', 'how', 'A physio is never booked twice at once.', [['validation', 'unique (physio, starts_at)']]],
-    ['24h', 'how', 'Patients can move or cancel up to 24 hours before.', [['permission', 'patient: move, cancel while starts_at − now ≥ 24h']]],
-    ['today', 'screens', 'The front desk starts on today’s appointments, by clinic.', [['/today', 'dashboard · frontDesk']]],
+    ['appt', 'how', 'An [[appointment|rec:appt]] is booked, checked in, then seen. It can be cancelled or missed.', [['status', 'BOOKED → CHECKED_IN → SEEN · CANCELLED · MISSED']]],
+    ['twice', 'how', 'A [[physio|role:physio]] is never booked twice at once.', [['validation', 'unique (physio, starts_at)']]],
+    ['24h', 'how', '[[Patients|role:patient]] can move or cancel up to 24 hours before.', [['permission', 'patient: move, cancel while starts_at − now ≥ 24h']]],
+    ['today', 'screens', 'The [[front desk|role:desk]] starts on [[Today|page:today]]: the day’s appointments, by clinic.', [['/today', 'dashboard · frontDesk']]],
     ['look', 'look', 'Clinical but warm: white space, a soft teal accent and large touch targets.', [['colours', '#F6F8F7 · #14211F · #1F7A6D'], ['type', 'Fraunces, Inter']]],
   ];
+  var THINGS = [   // what the brief can name with @ (Kiln.write): the people, pages and records planned so far
+    { ref: 'role:patient', name: 'Patient', kind: 'person', icon: 'user', tech: 'role · patient', words: ['patient', 'patients'] },
+    { ref: 'role:desk', name: 'Front desk', kind: 'person', icon: 'user', tech: 'role · frontDesk', words: ['front desk'] },
+    { ref: 'role:physio', name: 'Physio', kind: 'person', icon: 'user', tech: 'role · physio', words: ['physio', 'physios', 'physiotherapist', 'physiotherapists'] },
+    { ref: 'role:manager', name: 'Operations manager', kind: 'person', icon: 'user', tech: 'role · manager', words: ['operations manager', 'ops manager'] },
+    { ref: 'page:today', name: 'Today', kind: 'page', icon: 'squares-four', tech: '/today' },
+    { ref: 'page:myday', name: 'My day', kind: 'page', icon: 'list-numbers', tech: '/my-day' },
+    { ref: 'page:appts', name: 'Appointments', kind: 'page', icon: 'calendar-blank', tech: '/appointments' },
+    { ref: 'page:patients', name: 'Patients', kind: 'page', icon: 'identification-card', tech: '/patients' },
+    { ref: 'page:clinics', name: 'Clinics', kind: 'page', icon: 'buildings', tech: '/clinics' },
+    { ref: 'page:invoices', name: 'Invoices', kind: 'page', icon: 'receipt', tech: '/invoices' },
+    { ref: 'page:book', name: 'Book online', kind: 'page', icon: 'globe', tech: '/book' },
+    { ref: 'page:signin', name: 'Sign in', kind: 'page', icon: 'lock-simple', tech: '/sign-in' },
+    { ref: 'rec:patient', name: 'Patient record', kind: 'record', icon: 'table', tech: 'Patient', words: [] },
+    { ref: 'rec:appt', name: 'Appointment', kind: 'record', icon: 'table', tech: 'Appointment', words: ['appointment', 'appointments'] },
+    { ref: 'rec:clinic', name: 'Clinic', kind: 'record', icon: 'table', tech: 'Clinic', words: ['clinic', 'clinics'] },
+    { ref: 'rec:invoice', name: 'Invoice', kind: 'record', icon: 'table', tech: 'Invoice', words: ['invoice', 'invoices'] },
+  ];
+  var REACH = {   // what each thing lights on the map: a role's lane and its screens, a page's screen, the screens that show a record
+    'role:patient': ['lane:0', 'book'], 'role:desk': ['lane:1', 'appts', 'today', 'patients', 'invoices'], 'role:physio': ['lane:2', 'myday'], 'role:manager': ['lane:3', 'clinics'],
+    'page:today': ['today'], 'page:myday': ['myday'], 'page:appts': ['appts'], 'page:patients': ['patients'], 'page:clinics': ['clinics'], 'page:invoices': ['invoices'], 'page:book': ['book'],
+    'rec:patient': ['patients'], 'rec:appt': ['appts', 'today'], 'rec:clinic': ['clinics'], 'rec:invoice': ['invoices'],
+  };
   var FIRST = 'Bookings for our six physio clinics. Front desk, physios, an ops manager, and patients booking online.';
   var PAST = [   // the answers so far: [question, answer, the sentence it wrote]
     ['What does it need to keep track of?', 'Patients, appointments, clinics and invoices', 'keeps'],
@@ -66,27 +92,27 @@
 
   /* ---------------- the questions left: each answer writes one sentence and one piece of the map ---------------- */
   var short = function (v) { v = v.trim().replace(/[.!]+$/, ''); return v.length > 28 ? v.slice(0, 27).trim() + '…' : v; };
-  var REBOOK = { s: 'A missed appointment texts the patient open times that week.', tech: [['automation', 'on mark_missed: sms patient, open slots ≤ 7 days']], rule: ['Missed → text open times', 'mark_missed → sms slots'] };
-  var MYDAY = { s: 'Physios start on today’s patients, in order.', tech: [['/my-day', 'list · physio']], sub: 'sees patients', icon: 'list-numbers' };
-  var TEXT = { s: 'Patients get a text when an appointment is booked, moved or cancelled.', tech: [['automation', 'appointments booked, moved, cancelled → sms patient']], badges: ['text'] };
+  var REBOOK = { s: 'A missed [[appointment|rec:appt]] texts the [[patient|role:patient]] open times that week.', tech: [['automation', 'on mark_missed: sms patient, open slots ≤ 7 days']], rule: ['Missed → text open times', 'mark_missed → sms slots'] };
+  var MYDAY = { s: '[[Physios|role:physio]] start on [[My day|page:myday]]: today’s patients, in order.', tech: [['/my-day', 'list · physio']], sub: 'sees patients', icon: 'list-numbers' };
+  var TEXT = { s: '[[Patients|role:patient]] get a text when an [[appointment|rec:appt]] is booked, moved or cancelled.', tech: [['automation', 'appointments booked, moved, cancelled → sms patient']], badges: ['text'] };
   var mix = function (a, b) { return Object.assign({}, a, b); };
   var Q = {
     missed: { group: 'how', title: 'When a patient misses an appointment, what should happen?', opts: [
-      { t: 'Charge a £20 fee', s: 'A missed appointment adds £20 to the next invoice.', tech: [['computation', 'on mark_missed: invoices.amount + 20.00']], say: 'The fee goes on their next invoice.', rule: ['Missed → £20 fee', 'mark_missed → +£20'], fee: true },
+      { t: 'Charge a £20 fee', s: 'A missed [[appointment|rec:appt]] adds £20 to the next [[invoice|rec:invoice]].', tech: [['computation', 'on mark_missed: invoices.amount + 20.00']], say: 'The fee goes on their next invoice.', rule: ['Missed → £20 fee', 'mark_missed → +£20'], fee: true },
       mix(REBOOK, { t: 'Ask them to rebook', say: 'They’ll get open times that week.' }),
-      { t: 'Flag them after two', s: 'Two missed appointments in a row flag the patient.', tech: [['validation', 'patients.flagged after 2 misses in a row']], say: 'The front desk will see the flag.', rule: ['Missed twice → flag', '2 × mark_missed → flag'] },
+      { t: 'Flag them after two', s: 'Two missed [[appointments|rec:appt]] in a row flag the [[patient|role:patient]].', tech: [['validation', 'patients.flagged after 2 misses in a row']], say: 'The front desk will see the flag.', rule: ['Missed twice → flag', '2 × mark_missed → flag'] },
       mix(REBOOK, { t: 'Decide for me', say: 'Most clinics ask them to rebook first.' })],
       own: function (v) { return { t: cap(v), s: 'When a patient misses an appointment: ' + v.trim().replace(/[.!]+$/, '') + '.', tech: [['rule', 'on mark_missed']], say: 'I wrote that in, in your words.', rule: ['Missed → ' + short(v), 'mark_missed → rule'] }; } },
     physio: { group: 'screens', title: 'What should a physio see first each morning?', opts: [
       mix(MYDAY, { t: 'Today’s patients, in order', say: 'With notes from their last visit.' }),
-      { t: 'Their week', s: 'Physios start on a calendar of their week.', tech: [['/my-day', 'calendar · physio']], say: 'Every appointment, Monday to Saturday.', sub: 'sees the week', icon: 'calendar-blank' },
-      { t: 'Notes still to write', s: 'Physios start on the notes they still have to write.', tech: [['/my-day', 'list · physio']], say: 'Unwritten notes go to the top.', sub: 'writes notes', icon: 'note-pencil' },
+      { t: 'Their week', s: '[[Physios|role:physio]] start on [[My day|page:myday]]: a calendar of their week.', tech: [['/my-day', 'calendar · physio']], say: 'Every appointment, Monday to Saturday.', sub: 'sees the week', icon: 'calendar-blank' },
+      { t: 'Notes still to write', s: '[[Physios|role:physio]] start on [[My day|page:myday]]: the notes they still have to write.', tech: [['/my-day', 'list · physio']], say: 'Unwritten notes go to the top.', sub: 'writes notes', icon: 'note-pencil' },
       mix(MYDAY, { t: 'Decide for me', say: 'Most physios start from today’s list.' })],
       own: function (v) { return { t: cap(v), s: 'A physio’s first screen: ' + v.trim().replace(/[.!]+$/, '') + '.', tech: [['/my-day', 'list · physio']], say: 'I wrote that in, in your words.', sub: short(v), icon: 'list-numbers' }; } },
     notify: { group: 'messages', title: 'Who should hear when an appointment changes?', opts: [
       mix(TEXT, { t: 'The patient, by text' }),
-      { t: 'The patient, by email', s: 'Patients get an email when an appointment is booked, moved or cancelled.', tech: [['automation', 'appointments booked, moved, cancelled → email patient']], badges: ['email'] },
-      { t: 'The patient and the physio', s: 'Patients get a text, and physios see it in the app, when an appointment changes.', tech: [['automation', 'appointments changed → sms patient, notify physio']], badges: ['text', 'app'] },
+      { t: 'The patient, by email', s: '[[Patients|role:patient]] get an email when an [[appointment|rec:appt]] is booked, moved or cancelled.', tech: [['automation', 'appointments booked, moved, cancelled → email patient']], badges: ['email'] },
+      { t: 'The patient and the physio', s: '[[Patients|role:patient]] get a text, and [[physios|role:physio]] see it in the app, when an [[appointment|rec:appt]] changes.', tech: [['automation', 'appointments changed → sms patient, notify physio']], badges: ['text', 'app'] },
       mix(TEXT, { t: 'Decide for me' })],
       own: function (v) { return { t: cap(v), s: 'When an appointment changes: ' + v.trim().replace(/[.!]+$/, '') + '.', tech: [['automation', 'on appointments changed']], badges: ['own'] }; } },
   };
@@ -117,17 +143,21 @@
 
   /* ---------------- Kiln markup ---------------- */
   var T = {
-    piece: function (id, text, tech, o) {   // a BriefPiece: the sentence is the button that opens the editor
-      o = o || {};
-      return '<div class="k-briefpiece' + (o.cls ? ' ' + o.cls : '') + '" data-state="written" data-edit="' + (o.edit || 'textarea') + '" data-label="' + (o.label || 'Sentence') + '"' + (id ? ' data-line="' + id + '"' : '') + '>' +
-        '<button type="button" class="k-briefpiece__body"><span class="k-sr">Change: </span><span class="k-briefpiece__text">' + esc(text) + '</span>' +
-        (tech ? '<span class="s-iv2-tech">' + tech.map(function (t) { return '<span>' + esc(t[0]) + '</span><span data-trunc>' + esc(t[1]) + '</span>'; }).join('') + '</span>' : '') +
-        I('pencil-simple', 'k-i--sm k-briefpiece__hint') + '</button></div>';
+    piece: function (id, text, tech, o) {   // a BriefPiece: the sentence itself is where you write (Kiln.write); no editor, no Save
+      o = o || {}; var tag = o.single ? 'span' : 'p';
+      return '<div class="k-briefpiece' + (o.cls ? ' ' + o.cls : '') + '" data-state="written"' + (id ? ' data-line="' + id + '"' : '') + '>' +
+        '<' + tag + ' class="k-briefpiece__text" contenteditable="true" spellcheck="true" role="textbox" aria-label="' + esc(o.label || 'Sentence') + '"' +
+        (o.single ? ' data-single' : ' aria-multiline="true" data-placeholder="Write a detail, or @ to mention"') + '>' + Kiln.write.render(text) + '</' + tag + '>' + T.tech(tech) + '</div>';
     },
+    tech: function (tech) { return tech ? '<span class="s-iv2-tech" contenteditable="false">' + tech.map(function (t) { return '<span>' + esc(t[0]) + '</span><span data-trunc>' + esc(t[1]) + '</span>'; }).join('') + '</span>' : ''; },
     group: function (key) {
-      var g = GROUPS.filter(function (x) { return x[0] === key; })[0];
-      return '<section class="s-iv2-group" data-group="' + key + '"><h3 class="s-iv2-h"><span>' + g[1] + '</span><span class="k-live" aria-hidden="true"></span></h3>' +
-        '<div class="s-iv2-lines" aria-live="polite"></div></section>';
+      return '<section class="s-iv2-group" data-group="' + key + '"><h3 class="s-iv2-h"><span>' + title(key) + '</span><span class="k-live" aria-hidden="true"></span></h3>' +
+        '<div class="s-iv2-lines" data-brief-lines></div><button type="button" class="k-briefadd">' + I('plus', 'k-i--sm') + '<span>Add a detail</span></button></section>';
+    },
+    note: function (kind, text, qid, name) {   // a LintNote under a sentence: what Studio noticed, and "Ask me about it"
+      return '<div class="k-lintnote k-lintnote--advisory' + (kind === 'new' ? ' k-lintnote--new' : '') + '" role="note" data-kind="' + kind + '" data-q="' + qid + '"' + (name ? ' data-name="' + esc(name) + '"' : '') + ' contenteditable="false">' +
+        I(kind === 'new' ? 'plus' : 'warning') + '<div class="k-lintnote__text"><span class="k-sr">Advice: </span>' + text + '</div>' +
+        '<button type="button" class="k-iconbtn k-iconbtn--xs k-lintnote__act" aria-label="Ask me about it" data-tip="Ask me about it">' + I('chat-circle') + '</button></div>';
     },
     answered: function (q, a, line) {
       return '<button class="k-answered" data-shows="' + line + '">' + I('check', 'k-i--sm') + '<span><span class="k-answered__q" data-trunc>' + esc(q) + '</span><span class="k-answered__a">' + esc(a) + '</span></span></button>';
@@ -164,15 +194,15 @@
     '<div class="s-iv2-state" data-state="asking"><span class="k-briefpanel__meta" data-left aria-live="polite"></span>' +
     '<div class="s-iv2-ready">' + I('check', 'k-i--sm') + '<span>Ready to plan</span>' + T.plan() + '</div></div></header>' +
     '<div class="s-iv2-split"><div class="k-briefpanel__body s-iv2-brief"><article class="s-iv2-doc"><div class="k-briefpanel__intro">' +
-    '<h1 class="k-briefpanel__name">' + T.piece(null, 'Harbour Clinics', null, { cls: 'k-briefpiece--name', edit: 'input', label: 'Name' }) + '</h1>' +
-    '<div class="k-briefpanel__lede">' + T.piece(null, 'Bookings, check-in and billing for six physiotherapy clinics.', null, { cls: 'k-briefpiece--lede', label: 'One line' }) + '</div></div>' +
+    '<h1 class="k-briefpanel__name">' + T.piece(null, 'Harbour Clinics', null, { cls: 'k-briefpiece--name', single: true, label: 'Name' }) + '</h1>' +
+    '<div class="k-briefpanel__lede">' + T.piece(null, 'Bookings, check-in and billing for six physiotherapy clinics.', null, { cls: 'k-briefpiece--lede', single: true, label: 'One line' }) + '</div></div>' +
     GROUPS.map(function (g) {
       var lines = LINES.filter(function (l) { return l[1] === g[0]; });
       if (!lines.length) return '';
       var sec = node(T.group(g[0]));
-      $('.s-iv2-lines', sec).innerHTML = lines.map(function (l) { return T.piece(l[0], l[2], l[3]); }).join('');
+      $('.s-iv2-lines', sec).innerHTML = lines.map(function (l) { return T.piece(l[0], l[2], l[3], { label: g[1] }); }).join('');
       return sec.outerHTML;
-    }).join('') + '</article></div>' +
+    }).join('') + '<span class="k-sr" aria-live="polite" data-said></span></article></div>' +
     '<section class="s-iv2-map" aria-label="How the app flows"><div class="s-iv2-board">' + T.map() + '</div></section></div></div>';
 
   thread.innerHTML = '<div class="k-msg s-iv2-fold">' +
@@ -191,6 +221,17 @@
     verb: function (id) { return $('[data-verb="' + id + '"]', board); },
     rule: $('.s-iv2-rule', board), ask3: $('.s-iv2-pending', board), b1: $('[data-badge="b1"]', board), b2: $('[data-badge="b2"]', board),
   };
+
+  /* ---------------- the brief, written in place (Kiln.write): Studio reads each sentence you leave ---------------- */
+  var ownN = 0;
+  var bw = Kiln.write($('.s-iv2-doc'), {
+    things: THINGS,
+    make: function (lines) { var g = lines.closest('[data-group]'); return T.piece('own' + (++ownN), '', null, { label: g ? title(g.dataset.group) : 'Sentence' }); },
+    leave: function (piece) { read(piece); },
+    removed: function (lines) { var g = lines.closest('.s-iv2-group'); if (g && !lines.children.length) g.remove(); briefPerches(); },
+    name: function (v) { $$('.k-topbar__name').forEach(function (n) { n.textContent = v || 'Untitled'; }); },
+    picked: function (ref) { lightRef(ref); setTimeout(function () { if (!held) lightRef(null); }, 900); },   // what you named, shown on the map for a beat
+  });
 
   /* ---------------- the brief and the map: one split; either can be widened or folded into a rail (Shell.split) ---------------- */
   Shell.split($('.s-iv2-split'), {
@@ -384,9 +425,9 @@
     var g = $('.s-iv2-ghost'); if (g) g.remove();
     if (!P || shown(mapEl) || !shown(briefEl)) return;
     var grp = $('[data-group="' + Q[P.q].group + '"] .s-iv2-lines');
-    var el = node('<div class="k-briefpiece s-iv2-ghost" data-state="raw" data-ask="now" aria-hidden="true"><div class="k-briefpiece__raw"><span class="k-briefpiece__what">' + esc(P.o.s) + '</span></div></div>');
+    var el = node('<div class="k-briefpiece s-iv2-ghost" data-state="raw" data-ask="now" aria-hidden="true"><div class="k-briefpiece__raw"><span class="k-briefpiece__what">' + esc(Kiln.write.plain(P.o.s)) + '</span></div></div>');
     if (grp) grp.appendChild(el);
-    else $('.s-iv2-doc').insertBefore(node('<section class="s-iv2-group s-iv2-ghost" aria-hidden="true"><h3 class="s-iv2-h"><span>' + GROUPS.filter(function (x) { return x[0] === Q[P.q].group; })[0][1] + '</span></h3><div class="s-iv2-lines"></div></section>'), nextGroup(Q[P.q].group)).lastChild.appendChild(el);
+    else $('.s-iv2-doc').insertBefore(node('<section class="s-iv2-group s-iv2-ghost" aria-hidden="true"><h3 class="s-iv2-h"><span>' + title(Q[P.q].group) + '</span></h3><div class="s-iv2-lines"></div></section>'), nextGroup(Q[P.q].group)).lastChild.appendChild(el);
   }
   function nextGroup(key) {
     var keys = GROUPS.map(function (x) { return x[0]; }), next = null;
@@ -401,7 +442,13 @@
     $$('.is-lit').forEach(function (el) { el.classList.remove('is-lit'); });
     if (!ids.length) return;
     $$('[data-lines]', board).forEach(function (el) { if (el.dataset.lines.split(' ').some(function (i) { return ids.indexOf(i) >= 0; }) && !el.classList.contains('is-off')) el.classList.add('is-lit'); });
-    ids.forEach(function (i) { var p = $('.s-iv2-doc [data-line="' + i + '"] .k-briefpiece__body'); if (p) p.classList.add('is-lit'); });
+    ids.forEach(function (i) { var p = $('.s-iv2-doc [data-line="' + i + '"] .k-briefpiece__text'); if (p) p.classList.add('is-lit'); });
+  }
+  function lightRef(ref) {   // a mention: every place the brief names it, and what it is on the map
+    $$('.is-lit').forEach(function (el) { el.classList.remove('is-lit'); });
+    if (!ref) return;
+    (REACH[ref] || []).forEach(function (k) { var el = k.indexOf('lane:') === 0 ? $('.s-iv2-lane[data-lane="' + k.slice(5) + '"]', board) : EL.node(k); if (el && !el.classList.contains('is-off')) el.classList.add('is-lit'); });
+    $$('.s-iv2-doc .k-mention[data-ref="' + ref + '"]').forEach(function (m) { m.classList.add('is-lit'); });
   }
   function hover(lines) { if (!held) light(lines); }
   function hold(el) {   // a click on the map: open the sentence it came from, and keep both lit
@@ -416,9 +463,9 @@
   /* ---------------- the live Cinder: it works on what is being written, then waits by what is asked next ---------------- */
   var cinder = Kiln.cinder.live({ home: '.k-composer, .s-body > .k-rail .k-rail__foot' }), cgen = 0, cinderBusy = false;   // the conversation folded: it waits at the foot of its rail
   function atHome() { var p = cinder.state().perch; return !!p && shown(p) && (p === composer || p.classList.contains('k-rail__foot')); }
-  function targetOf(id) { return id === 'missed' ? EL.rule : id === 'physio' ? EL.node('myday') : EL.b1; }
-  function pendingOf(id) { return id === 'missed' ? EL.rule : id === 'physio' ? EL.node('myday') : EL.ask3; }
-  function heated(id) { return id === 'missed' ? [EL.rule, EL.edge('branch'), EL.edge('fee')] : id === 'physio' ? [EL.node('myday'), EL.edge('e2'), EL.edge('e3')] : [EL.b1, EL.b2, EL.edge('q3c')]; }
+  function targetOf(id) { return Q[id] && Q[id].dyn ? Q[id].target() : id === 'missed' ? EL.rule : id === 'physio' ? EL.node('myday') : EL.b1; }
+  function pendingOf(id) { return Q[id] && Q[id].dyn ? null : id === 'missed' ? EL.rule : id === 'physio' ? EL.node('myday') : EL.ask3; }
+  function heated(id) { return Q[id] && Q[id].dyn ? [] : id === 'missed' ? [EL.rule, EL.edge('branch'), EL.edge('fee')] : id === 'physio' ? [EL.node('myday'), EL.edge('e2'), EL.edge('e3')] : [EL.b1, EL.b2, EL.edge('q3c')]; }
   function cool(id) {
     if (!heat[id]) return;
     var els = heated(id); els.forEach(function (el) { el.setAttribute('data-cool', ''); });
@@ -430,7 +477,7 @@
     var el = pendingOf(current);
     cinder.mood('listening');
     ++cgen; cinderBusy = false;
-    if (!shown(el)) { if (!atHome()) cinder.home(); return; }   // the map is out of sight: it waits at home
+    if (!el || !shown(el)) { if (!atHome()) cinder.home(); return; }   // the map is out of sight, or the question is about the brief: it waits at home
     cinder.work(el, { mood: 'listening' });
   }
   function homeToType() { if (!atHome()) { ++cgen; cinderBusy = false; cinder.home(); } }
@@ -482,16 +529,98 @@
   var lastLine = null;   // phones: the newest sentence, shown when the Brief tab opens
   async function write(id, key, text, tech) {
     var gh = $$('.s-iv2-ghost'); gh.forEach(function (x) { x.remove(); });
-    var g = $('[data-group="' + key + '"]'), p = node(T.piece(id, text, tech)), body = $('.k-briefpiece__body', p);
+    var g = $('[data-group="' + key + '"]'), p = node(T.piece(id, text, tech, { label: title(key) })), body = $('.k-briefpiece__text', p);
     if (g) { g.setAttribute('data-live', ''); reveal(g); await wait(240); g.removeAttribute('data-live'); }
     else {   // a heading appears only with something under it
       g = node(T.group(key));
       $('.s-iv2-doc').insertBefore(g, nextGroup(key));
       rise($('.s-iv2-h', g));
     }
-    $('.s-iv2-lines', g).appendChild(p); enter(body); fresh(body); briefPerches();
+    $('.s-iv2-lines', g).appendChild(p); enter(body); fresh(body); briefPerches(); $('[data-said]').textContent = Kiln.write.plain(text);
     reveal(p); lastLine = onPhone() ? p : null;
     return p;
+  }
+
+  /* ---------------- Studio reads a sentence you changed: it links the words it knows, updates the map, and says what it can't settle ---------------- */
+  var dynN = 0;
+  function title(key) { return GROUPS.filter(function (x) { return x[0] === key; })[0][1]; }
+  function refsIn(el) { var out = []; $$('.k-mention', el).forEach(function (m) { if (out.indexOf(m.dataset.ref) < 0) out.push(m.dataset.ref); }); return out; }
+  function techOf(ref) { var t = THINGS.filter(function (x) { return x.ref === ref; })[0]; return t ? t.tech : 'new · ' + ref.slice(4); }
+  function setTech(piece, tech) { var old = $('.s-iv2-tech', piece); if (old) old.remove(); var n = T.tech(tech); if (n) $('.k-briefpiece__text', piece).insertAdjacentHTML('afterend', n); }
+  function flash(els) {   // decided map pieces your words touched: the ember edge for a beat, then the slow cool (pieces still asked stay as they are)
+    els = els.filter(function (el) { return el && el.dataset.state === 'fired' && !el.classList.contains('is-off'); }); if (instant || !els.length) return;
+    els.forEach(function (el) { el.classList.add('is-flash'); });
+    setTimeout(function () { els.forEach(function (el) { el.setAttribute('data-cool', ''); el.classList.remove('is-flash'); }); setTimeout(function () { els.forEach(function (el) { el.removeAttribute('data-cool'); }); }, 1700); }, 1100);
+  }
+  function read(piece) {
+    var p = $('.k-briefpiece__text', piece), id = piece.dataset.line || '', words = p.textContent.replace(/\s+/g, ' ').trim(), refs = refsIn(p);
+    fresh(p);
+    if (id === 'missed' && M.missed && M.missed.fee) {   // the fee, in the person's own figure: the rule on the map follows
+      var fee = words.match(/£\s?(\d+(?:\.\d{1,2})?)/);
+      if (fee && M.missed.rule[0] !== 'Missed → £' + fee[1] + ' fee') {
+        M.missed = mix(M.missed, { rule: ['Missed → £' + fee[1] + ' fee', 'mark_missed → +£' + fee[1]] });
+        setTech(piece, [['computation', 'on mark_missed: invoices.amount + ' + (+fee[1]).toFixed(2)]]);
+        heat.missed = !instant; refresh(); segLive('map', true); setTimeout(function () { cool('missed'); }, 1100);
+      }
+    }
+    if (id === '24h') { var h = words.match(/(\d+)\s*(hours?|hrs?|h)\b/i), d = words.match(/(\d+)\s*days?\b/i); if (h || d) setTech(piece, [['permission', 'patient: move, cancel while starts_at − now ≥ ' + (h ? h[1] + 'h' : d[1] + 'd')]]); flash([EL.node('book')]); }
+    if (/^own/.test(id)) setTech(piece, refs.length ? [['links', refs.map(techOf).join(' · ')]] : [['rule', 'from your words']]);
+    if (/^own/.test(id)) flash(refs.map(function (r) { return (REACH[r] || []).filter(function (k) { return k.indexOf('lane:') !== 0; }).map(EL.node); }).reduce(function (a, b) { return a.concat(b); }, []).filter(function (el, i, a) { return a.indexOf(el) === i; }));
+    noteFor(piece, refs, words);
+    if (!cinderBusy) cinder.react('nod');
+  }
+  function noteFor(piece, refs, words) {   // one note at most: a clash with the brief first, then something the app doesn't have
+    var id = piece.dataset.line, twice = $('[data-line="twice"]'), have = $(':scope > .k-lintnote', piece);
+    var clash = id !== 'twice' && twice && (refs.indexOf('role:physio') >= 0 || /physio/i.test(words)) && /\b(two|2|both|double|twice|same time|at once|group)\b/i.test(words);
+    var novel = refs.filter(function (r) { return r.indexOf('new:') === 0; })[0];
+    var kind = clash ? 'clash' : novel ? 'new' : null;
+    if (have && (have.dataset.kind !== kind || (kind === 'new' && have.dataset.name !== novel.slice(4)))) { if (Q[have.dataset.q] && ORDER.indexOf(have.dataset.q) >= at) return; leaveNote(have); have = null; }
+    if (!kind || have) return;
+    var qid = kind + (++dynN), n = novel ? novel.slice(4) : '';
+    var text = clash ? 'Clashes with “' + esc($('.k-briefpiece__text', twice).textContent.trim().replace(/\.$/, '')) + '”' : '“' + esc(n) + '” isn’t in the app yet';
+    var el = node(T.note(kind, text, qid, n)); piece.appendChild(el); enter(el); briefPerches();
+  }
+  function leaveNote(el) { if (!el) return; if (instant || RM) { el.remove(); return; } el.setAttribute('data-leaving', ''); setTimeout(function () { el.remove(); }, 200); }
+  function askAbout(note) {   // "Ask me about it": the question joins the conversation, after the one open now
+    var qid = note.dataset.q, piece = note.closest('.k-briefpiece'); if (Q[qid]) return;
+    if (note.dataset.kind === 'clash') clashQ(qid, piece, note); else newQ(qid, piece, note, note.dataset.name);
+    var b = $('.k-lintnote__act', note), later = !!current;
+    b.setAttribute('aria-disabled', 'true'); b.setAttribute('aria-label', 'Asked'); b.innerHTML = I('check');
+    b.setAttribute('data-tip', later ? 'I’ll ask after this one' : 'Asked in the conversation');
+    ORDER.splice(current ? at + 1 : at, 0, qid);
+    if (!current && !busy) { if (ready) unready(); say('About what you wrote:'); ask(qid); }
+    setLeft();
+  }
+  function unready() { ready = false; $('.s-iv2-state').dataset.state = 'asking'; var pp = $('.s-iv2-phoneplan'); if (pp) pp.remove(); setHint(); }
+  function rewrite(piece, text, tech) { var p = $('.k-briefpiece__text', piece); p.innerHTML = Kiln.write.render(text); if (tech) setTech(piece, tech); fresh(p); reveal(piece); return piece; }
+  function clashQ(qid, mine, note) {   // the person's words clash with a rule: which one stands
+    var twice = function () { return $('[data-line="twice"]'); };
+    var both = function (t, say) { return { t: t, s: 'A [[physio|role:physio]] is never booked twice at once, except for group sessions.', say: say, line: 'twice',
+      apply: async function () { leaveNote(note); return rewrite(twice(), this.s, [['validation', 'unique (physio, starts_at) unless group_session']]); } }; };
+    var q = Q[qid] = { dyn: true, group: 'how', title: 'Can a physio see two patients at once?', target: function () { return EL.node('appts'); },
+      opts: [both('Only in group sessions', 'Group sessions can share a physio.'),
+        { t: 'No, never', s: 'A [[physio|role:physio]] is never booked twice at once.', say: 'I took out the new line.', line: 'twice',
+          apply: async function () { leaveNote(note); mine.remove(); var t = twice(); fresh($('.k-briefpiece__text', t)); return t; } },
+        both('Decide for me', 'Most clinics allow it for group sessions.')],
+      own: function (v) { return { t: cap(v), s: 'A [[physio|role:physio]] and two patients at once: ' + v.trim().replace(/[.!]+$/, '') + '.', say: 'I wrote that in, in your words.', line: 'twice',
+        apply: async function () { leaveNote(note); return rewrite(twice(), this.s, [['validation', 'from your words']]); } }; } };
+    q.opts.forEach(function (o) { var a = o.apply; o.apply = async function () { flash([EL.node('appts')]); return a.call(o); }; });
+  }
+  function newQ(qid, mine, note, n) {   // something named that the app doesn't have: Studio asks what it is, then it joins the people
+    var l = n.charAt(0).toLowerCase() + n.slice(1), ref = 'new:' + n;
+    var as = function (t, s, say) { return { t: t, s: s, say: say, line: qid,
+      apply: async function () {
+        leaveNote(note);
+        $$('.s-iv2-doc .k-mention[data-ref="' + ref.replace(/"/g, '\\"') + '"]').forEach(function (m) { m.dataset.ref = 'role:desk'; m.classList.remove('k-mention--new'); });
+        flash(['appts', 'today'].map(EL.node));
+        return write(qid, 'people', s, [['roles', 'frontDesk ← ' + l]]);
+      } }; };
+    Q[qid] = { dyn: true, group: 'people', title: 'What does the ' + l + ' do?', target: function () { return EL.node('today'); },
+      opts: [as('The same as the front desk', 'The [[' + l + '|role:desk]] uses it like the [[front desk|role:desk]].', 'They’ll sign in as front desk.'),
+        as('Answers the phone and books', 'The [[' + l + '|role:desk]] answers the phone and books [[appointments|rec:appt]].', 'They’ll work from Appointments.'),
+        as('Only checks people in', 'The [[' + l + '|role:desk]] only checks people in, on [[Today|page:today]].', 'They’ll start on Today.'),
+        as('Decide for me', 'The [[' + l + '|role:desk]] uses it like the [[front desk|role:desk]].', 'Most clinics give them the front desk’s view.')],
+      own: function (v) { return as(cap(v), 'The [[' + l + '|role:desk]]: ' + v.trim().replace(/[.!]+$/, '') + '.', 'I wrote that in, in your words.'); } };
   }
 
   /* ---------------- the conversation ---------------- */
@@ -536,11 +665,11 @@
     Object.keys(heat).forEach(cool);                         // anything still hot from the last answer cools now
     await wait(160);
     await leave(el); el.remove(); current = null; at++; setHint();
-    fold(q.title, o.t, id);
+    fold(q.title, o.t, o.line || id);
     // the piece fires on the map, and its sentence lands in the brief, at the same moment
-    P = null; pkey = ''; M[id] = o; heat[id] = !instant; refresh();
-    if (!instant) { segLive('map', true); segLive('brief', true); tabLive(true); cinderBusy = true; cinder.mood('working'); }
-    var piece = await write(id, q.group, o.s, o.tech);
+    P = null; pkey = ''; M[id] = o; heat[id] = !instant && !q.dyn; refresh();
+    if (!instant) { if (!q.dyn) segLive('map', true); segLive('brief', true); tabLive(true); cinderBusy = true; cinder.mood('working'); }
+    var piece = q.dyn ? await o.apply() : await write(id, q.group, o.s, o.tech);
     tabLive(false); setTimeout(function () { segLive('brief', false); }, 1200);
     if (!instant) work(id, piece);
     if (at < ORDER.length) { setLeft(); say(o.say); await wait(320); ask(ORDER[at]); }
@@ -560,7 +689,7 @@
     var m = node('<div class="k-msg k-msg--you"><p class="k-msg__text">' + esc(text) + '</p></div>');
     thread.insertBefore(m, $('[data-say]')); rise(m); cinder.mood('working');
     tabLive(true); segLive('brief', true);
-    var p = await write('own' + Date.now(), 'how', cap(text) + '.', [['rule', 'from your words']]);
+    var p = await write('own' + Date.now(), 'how', cap(text) + '.', [['rule', 'from your words']]); bw.link($('.k-briefpiece__text', p));
     tabLive(false); segLive('brief', false);
     if (shown(p) && !shown(mapEl)) { await cinder.work(p.parentNode); await sleep(500); cinder.mood('idle'); await cinder.react('nod'); cinder.home(); }
     await say('I added that.');
@@ -580,40 +709,13 @@
     Shell.go('planning.html');
   }
 
-  /* ---------------- editing a sentence in words (BriefPiece) ---------------- */
-  var KB = function (k) { return '<span class="k-kbds k-kbds--hint"><span class="k-kbd">' + k + '</span></span>'; };
-  function openEditor(p) {
-    var ed = $('.k-briefpiece__editor', p);
-    if (!ed) { ed = document.createElement('div'); ed.className = 'k-briefpiece__editor'; p.appendChild(ed); }
-    ed.removeAttribute('aria-busy');
-    ed.innerHTML = (p.dataset.edit === 'input' ? '<input class="k-input" type="text">' : '<textarea class="k-input" rows="2"></textarea>') +
-      '<div class="k-briefpiece__actions"><button type="button" class="k-btn k-btn--primary k-btn--sm" data-act="save"><span class="k-btn__label">Save' + KB('↵') + '</span><span class="k-spinner"></span></button>' +
-      '<button type="button" class="k-btn k-btn--ghost k-btn--sm" data-act="cancel"><span class="k-btn__label">Cancel' + KB('Esc') + '</span></button></div>';
-    var f = $('.k-input', ed); f.value = $('.k-briefpiece__text', p).textContent.trim(); f.setAttribute('aria-label', p.dataset.label);
-    p.dataset.state = 'editing'; enter(ed); f.focus(); f.setSelectionRange(f.value.length, f.value.length);
-  }
-  function cancelEdit(p) { p.dataset.state = 'written'; $('.k-briefpiece__body', p).focus(); release(); }
-  async function saveEdit(p) {
-    var ed = $('.k-briefpiece__editor', p), f = $('.k-input', ed), textEl = $('.k-briefpiece__text', p), body = $('.k-briefpiece__body', p), v = f.value.trim();
-    if (ed.getAttribute('aria-busy')) return;
-    if (!v) {
-      f.setAttribute('aria-invalid', 'true');
-      if (!$('.k-field__error', ed)) f.insertAdjacentHTML('afterend', '<span class="k-field__error">' + I('warning-circle', 'k-i--sm') + 'Write something, or press Esc to undo</span>');
-      f.focus(); return;
-    }
-    if (v === textEl.textContent.trim()) return cancelEdit(p);
-    ed.setAttribute('aria-busy', 'true'); $('[data-act="save"]', ed).setAttribute('aria-busy', 'true'); f.readOnly = true;
-    await wait(320);
-    textEl.textContent = v; ed.removeAttribute('aria-busy'); p.dataset.state = 'written'; fresh(body); body.focus(); release();
-    if (p.classList.contains('k-briefpiece--name')) $$('.k-topbar__name').forEach(function (n) { n.textContent = v; });
-  }
   function showLine(id) {   // an earlier answer opens on the sentence it wrote
     var p = $('[data-line="' + id + '"]'); if (!p) return;
     if (onPhone()) $('[data-tab-btn="panel"]').click();
     if (box.dataset.layout === 'tabs') setTab('brief'); else Shell.unfold(briefEl);
     requestAnimationFrame(function () {
       briefEl.scrollBy({ top: p.getBoundingClientRect().top - briefEl.getBoundingClientRect().top - 96, behavior: RM ? 'auto' : 'smooth' });
-      fresh($('.k-briefpiece__body', p));
+      fresh($('.k-briefpiece__text', p));
     });
   }
 
@@ -621,8 +723,10 @@
   document.addEventListener('pointerover', function (e) {
     var t = e.target;
     if (current) { var b = t.closest('.s-iv2-ask .k-option'); if (b || !t.closest('.s-iv2-ask .k-options')) syncPreview(b); }   // the gaps between answers keep the last preview
-    var m = t.closest('.s-iv2-board [data-lines]:not(.s-iv2-lane)'), s = t.closest('.s-iv2-doc .k-briefpiece[data-line]');
+    var mn = t.closest('.s-iv2-doc .k-mention'), m = t.closest('.s-iv2-board [data-lines]:not(.s-iv2-lane)'), s = t.closest('.s-iv2-doc .k-briefpiece[data-line]');
+    if (mn) { if (!held) lightRef(mn.dataset.ref); return; }
     hover(m ? m.dataset.lines : s ? s.dataset.line : null);
+    if (m && m.dataset.node && !held) $$('.s-iv2-doc .k-mention[data-ref="page:' + m.dataset.node + '"]').forEach(function (x) { x.classList.add('is-lit'); });   // a screen lights where the brief names it
   });
   document.addEventListener('focusin', function (e) {
     if (current) syncPreview();
@@ -644,25 +748,14 @@
     if ((c = t.closest('.k-answered[data-shows]'))) { showLine(c.dataset.shows); return; }
     if (t.closest('[data-tab-btn="panel"]')) {
       requestAnimationFrame(function () { setLayout(); layout(); briefPerches(); });
-      if (lastLine) { var l = lastLine; lastLine = null; requestAnimationFrame(function () { reveal(l); fresh($('.k-briefpiece__body', l)); }); }
+      if (lastLine) { var l = lastLine; lastLine = null; requestAnimationFrame(function () { reveal(l); fresh($('.k-briefpiece__text', l)); }); }
       return;
     }
     if (t.closest('.k-send')) { send(); return; }
     if (t.closest('.k-composer__mic')) { mic(); return; }
-    if ((c = t.closest('.k-briefpiece__body'))) {   // editing a sentence keeps what it drew lit on the map
-      var p = c.closest('.k-briefpiece'); if (p.dataset.state !== 'written') return;
-      openEditor(p); if (p.dataset.line) { held = p.dataset.line; light(held); } return;
-    }
-    if ((c = t.closest('.k-briefpiece__editor [data-act]'))) { var q = c.closest('.k-briefpiece'); if (c.dataset.act === 'save') saveEdit(q); else cancelEdit(q); }
+    if ((c = t.closest('.k-lintnote__act'))) { if (c.getAttribute('aria-disabled') !== 'true') askAbout(c.closest('.k-lintnote')); return; }
   });
   document.addEventListener('keydown', function (e) {
-    var f = e.target.closest && e.target.closest('.k-briefpiece__editor .k-input');
-    if (f) {
-      var p = f.closest('.k-briefpiece');
-      if (e.key === 'Escape') { e.preventDefault(); cancelEdit(p); }
-      else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); saveEdit(p); }
-      return;
-    }
     if (e.key === 'Escape' && held) { release(); return; }
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { if (ready) { e.preventDefault(); plan(); } return; }
     if (e.target === ta) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } return; }
@@ -671,10 +764,6 @@
     if (+e.key <= Q[current].opts.length) { e.preventDefault(); answer(+e.key - 1); }
   });
   ta.addEventListener('input', function () { sendBtn.disabled = !ta.value.trim(); if (ta.value.trim() && !cinderBusy) homeToType(); if (current) syncPreview(); });
-  document.addEventListener('input', function (e) {
-    var f = e.target; if (!f.matches || !f.matches('.k-briefpiece__editor .k-input[aria-invalid]')) return;
-    f.removeAttribute('aria-invalid'); var er = $('.k-field__error', f.closest('.k-briefpiece__editor')); if (er) er.remove();
-  });
   var recTimer = 0;
   function mic() {   // Speak: the composer listens, with a timer in place of the hint
     var out = $('.k-composer__rec span'), m = $('.k-composer__mic');

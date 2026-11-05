@@ -1,0 +1,58 @@
+/* Kiln v3: writing the brief in place. A brief is a document, not a form: every sentence is text you click into, with no editor,
+   no Save and no Cancel. Leaving a changed sentence hands it to Studio, which links the words it knows, then answers on the map.
+   BriefPiece text (.k-briefpiece__text[contenteditable], contenteditable): hover and focus share one quiet ground; an empty new sentence shows its
+   placeholder (data-placeholder). Mention (.k-mention): a person, page or record named in a sentence. MentionMenu (.k-mentionmenu):
+   what @ opens at the caret. Add row (.k-briefadd): appears under a section on hover. Forced states: .is-hover, .is-focus, .is-lit. */
+
+/* ---------- a sentence you write in ---------- */
+.k-briefpiece__text[contenteditable] { position: relative; isolation: isolate; display: block; margin: -4px -8px; padding: 4px 8px; border-radius: var(--radius-lg);
+  overflow-wrap: anywhere; text-wrap: wrap; outline: none; cursor: text; caret-color: var(--ink); transition: background-color var(--dur-hover) ease; }   /* plain wrapping: 'pretty' would move earlier lines while you type */
+.k-briefpiece__text[contenteditable]::after {   /* just written, or just read by Studio: the brief's one tint, an overlay whose opacity alone changes */
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+  background: var(--ember-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ember) 45%, transparent);
+  opacity: 0; transition: opacity var(--dur-highlight) ease; }
+.k-briefpiece__text[contenteditable].is-fresh::after { opacity: 1; transition: none; }
+@media (hover: hover) and (pointer: fine) { .k-briefpiece__text[contenteditable]:hover { background: var(--surface-hover); } }
+.k-briefpiece__text[contenteditable]:focus, .k-briefpiece__text[contenteditable].is-hover, .k-briefpiece__text[contenteditable].is-focus, .k-briefpiece__text[contenteditable].is-lit { background: var(--surface-hover); }
+.k-briefpiece__text[contenteditable]:empty::before { content: attr(data-placeholder); color: var(--text-subtle); pointer-events: none; }
+.k-briefpiece__text[contenteditable].is-entering { animation: k-briefpiece-in var(--dur-base) var(--ease-out) both; }
+.k-briefpiece--name .k-briefpiece__text[contenteditable] { font: 500 32px/38px var(--font-sans); letter-spacing: -.022em; color: var(--ink); }
+.k-briefpiece--lede .k-briefpiece__text[contenteditable] { font: 400 16px/24px var(--font-sans); color: var(--text-muted); }
+
+/* ---------- Mention: the words stay prose; a hairline under them says Studio knows what they name ---------- */
+.k-mention { border-radius: var(--radius-xs); color: inherit; cursor: default; white-space: nowrap;
+  text-decoration: underline 1px var(--line-strong); text-underline-offset: 4px; text-decoration-skip-ink: auto;
+  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease, text-decoration-color var(--dur-highlight) ease; }
+.k-mention--new { text-decoration-style: dashed; text-decoration-color: var(--line-control); }                                          /* not in the app yet: dashed, like everything undecided */
+.k-mention.is-linking { text-decoration-color: transparent; transition: none; }             /* linked by Studio a moment ago: the line fades in */
+@media (hover: hover) and (pointer: fine) { .k-mention:hover { background: var(--surface-active); color: var(--ink); text-decoration-color: var(--text-muted); } }
+.k-mention.is-hover, .k-mention.is-lit { background: var(--surface-active); color: var(--ink); text-decoration-color: var(--text-muted); }
+
+/* ---------- MentionMenu: opens at the caret on @, filters as you type; no motion, it is typed ---------- */
+.k-mentionmenu { position: fixed; z-index: var(--layer-popover); width: 272px; max-height: min(336px, 50vh); overflow: auto; overscroll-behavior: contain;
+  padding: 6px; border-radius: var(--radius-xl); background: var(--surface-raised); box-shadow: var(--shadow-overlay); color: var(--text);
+  font: 400 13px/18px var(--font-sans); display: none; }
+.k-mentionmenu[data-open] { display: block; }
+.k-mentionmenu .k-menu__section:not(:first-child) { margin-top: 4px; }
+.k-mentionmenu__tech { font: 400 11px/16px var(--font-mono); max-width: 112px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.k-mentionmenu--static { position: relative; display: block; }
+
+/* ---------- Add row: a quiet way in under each section, shown on hover or while you write there ---------- */
+.k-briefadd { display: flex; align-items: center; gap: 8px; height: 28px; margin: 4px -8px 0; padding: 0 8px; border: 0; border-radius: var(--radius-lg);
+  background: transparent; color: var(--text-subtle); font: 400 14px/20px var(--font-sans); cursor: text; opacity: 0;
+  transition: opacity var(--dur-hover) ease, background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
+:where(:hover, :focus-within) > .k-briefadd, .k-briefadd:focus-visible, .k-briefadd.is-hover { opacity: 1; }
+@media (hover: none) { .k-briefadd { opacity: 1; } }
+@media (hover: hover) and (pointer: fine) { .k-briefadd:hover { background: var(--surface-hover); color: var(--text-muted); } }
+.k-briefadd:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* ---------- LintNote, new thing: something named that the app doesn't have yet (a muted icon, not a warning) ---------- */
+.k-lintnote--new > .k-i { color: var(--text-muted); }
+.k-lintnote__act[aria-disabled="true"] { color: var(--text-muted); pointer-events: none; }
+.k-briefpiece > .k-lintnote { margin-top: 8px; }
+
+/* the specimen */
+.k-write-spec { display: flex; flex-direction: column; gap: 8px; max-width: 520px; font: 400 15px/23px var(--font-sans); color: var(--text); }
+.k-write-spec__caret { display: inline-block; width: 1.5px; height: 18px; margin: 0 1px -3px; background: var(--ink); }
+
+@media (prefers-reduced-motion: reduce) { .k-briefpiece__text[contenteditable].is-entering { animation-name: k-briefpiece-fade; } }

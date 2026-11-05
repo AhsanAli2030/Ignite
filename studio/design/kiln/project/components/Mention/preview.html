@@ -1,0 +1,34 @@
+<!-- @dsCard group="Brief" height=680 width=1200 subtitle="Words that name a person, page or record · @ at the caret" -->
+<div class="k-spec">
+  <section data-theme="dark">
+    <div class="k-spec__theme">Dark</div>
+    <div class="k-spec__grid">
+      <span class="k-spec__label">Try it</span><div class="k-write-spec"><div class="k-write-spec" data-mention-demo><div data-brief-lines><div class="k-briefpiece" data-state="written"><p class="k-briefpiece__text" contenteditable="true" role="textbox" aria-multiline="true" aria-label="How it works" data-placeholder="Write a detail, or @ to mention">The <span class="k-mention" contenteditable="false" data-ref="role:desk">front desk</span> checks people in on <span class="k-mention" contenteditable="false" data-ref="page:today">Today</span>. Type @ here</p></div></div></div></div>
+      <span class="k-spec__label">Rest</span><div class="k-write-spec"><p style="margin:0">A <span class="k-mention" contenteditable="false" data-ref="role:physio">physio</span> is never booked twice at once.</p></div>
+      <span class="k-spec__label">Hover</span><div class="k-write-spec"><p style="margin:0">A <span class="k-mention is-hover" contenteditable="false" data-ref="role:physio">physio</span> is never booked twice at once.</p></div>
+      <span class="k-spec__label">New</span><div class="k-write-spec"><p style="margin:0">A <span class="k-mention k-mention--new" contenteditable="false" data-ref="new:Receptionist">Receptionist</span> answers the phone.</p></div>
+      <span class="k-spec__label">Menu</span><div><div class="k-mentionmenu k-mentionmenu--static" role="listbox" aria-label="Mention" data-open><div class="k-menu__section" role="presentation">People</div><div class="k-menu__item" role="option" aria-selected="true"><svg class="k-i" aria-hidden="true"><use href="#ph-user"/></svg><span class="k-menu__label">Physio</span></div><div class="k-menu__section" role="presentation">Pages</div><div class="k-menu__item" role="option" aria-selected="false"><svg class="k-i" aria-hidden="true"><use href="#ph-list-numbers"/></svg><span class="k-menu__label">My day</span></div><div class="k-menu__section" role="presentation">Records</div><div class="k-menu__item" role="option" aria-selected="false"><svg class="k-i" aria-hidden="true"><use href="#ph-table"/></svg><span class="k-menu__label">Appointment</span></div></div></div>
+      <span class="k-spec__label">Technical</span><div data-view="technical"><div class="k-mentionmenu k-mentionmenu--static" role="listbox" aria-label="Mention" data-open><div class="k-menu__section" role="presentation">People</div><div class="k-menu__item" role="option" aria-selected="true"><svg class="k-i" aria-hidden="true"><use href="#ph-user"/></svg><span class="k-menu__label">Physio</span><span class="k-menu__end k-mentionmenu__tech">role · physio</span></div><div class="k-menu__section" role="presentation">Pages</div><div class="k-menu__item" role="option" aria-selected="false"><svg class="k-i" aria-hidden="true"><use href="#ph-list-numbers"/></svg><span class="k-menu__label">My day</span><span class="k-menu__end k-mentionmenu__tech">/my-day</span></div><div class="k-menu__section" role="presentation">Records</div><div class="k-menu__item" role="option" aria-selected="false"><svg class="k-i" aria-hidden="true"><use href="#ph-table"/></svg><span class="k-menu__label">Appointment</span><span class="k-menu__end k-mentionmenu__tech">Appointment</span></div></div></div>
+      <span class="k-spec__label">No match</span><div><div class="k-mentionmenu k-mentionmenu--static" role="listbox" aria-label="Mention" data-open><div class="k-menu__item" role="option" aria-selected="true"><svg class="k-i" aria-hidden="true"><use href="#ph-plus"/></svg><span class="k-menu__label">Add “Receptionist”</span></div></div></div>
+    </div>
+  </section>
+</div>
+<script>
+Kiln.spec();
+var THINGS = [
+  { ref: 'role:desk', name: 'Front desk', kind: 'person', icon: 'user', tech: 'role · frontDesk', words: ['front desk'] },
+  { ref: 'role:physio', name: 'Physio', kind: 'person', icon: 'user', tech: 'role · physio', words: ['physio', 'physios'] },
+  { ref: 'role:patient', name: 'Patient', kind: 'person', icon: 'user', tech: 'role · patient', words: ['patient', 'patients'] },
+  { ref: 'page:today', name: 'Today', kind: 'page', icon: 'squares-four', tech: '/today' },
+  { ref: 'page:myday', name: 'My day', kind: 'page', icon: 'list-numbers', tech: '/my-day' },
+  { ref: 'rec:appt', name: 'Appointment', kind: 'record', icon: 'table', tech: 'Appointment', words: ['appointment', 'appointments'] },
+];
+document.querySelectorAll('[data-mention-demo]').forEach(function (d) {
+  Kiln.write(d, { things: THINGS, make: function () { return '<div class="k-briefpiece" data-state="written"><p class="k-briefpiece__text" contenteditable="true" role="textbox" aria-multiline="true" aria-label="How it works" data-placeholder="Write a detail, or @ to mention"></p></div>'; } });
+});
+document.addEventListener('pointerover', function (e) {   /* a mention lights every place that names the same thing */
+  var m = e.target.closest && e.target.closest('[data-mention-demo] .k-mention');
+  document.querySelectorAll('.k-mention.is-lit').forEach(function (x) { x.classList.remove('is-lit'); });
+  if (m) m.closest('section').querySelectorAll('.k-mention[data-ref="' + m.dataset.ref + '"]').forEach(function (x) { x.classList.add('is-lit'); });
+});
+</script>
