@@ -116,7 +116,7 @@ export async function matchDesign(slug: string, brief: SiteBrief, assets: SiteAs
     const past = history(slug);
     const uses = (c: Candidate) => past.filter((d) => d.library?.id === c.id || d.family === c.id || d.family === `library-${c.id}`).length;
     const fits = short
-      .filter((c) => scores.get(c.id) && scores.get(c.id)!.score >= (c.status === 'seed' ? bar + 1 : bar))
+      .filter((c) => scores.get(c.id) && scores.get(c.id)!.score >= bar)
       // the best score wins; ties go to a proven design, then to the one used least on this machine
       .sort((a, b) => scores.get(b.id)!.score - scores.get(a.id)!.score || (a.status === 'proven' ? 0 : 1) - (b.status === 'proven' ? 0 : 1) || uses(a) - uses(b));
     const best = Math.max(...rated.map((r) => r.score));

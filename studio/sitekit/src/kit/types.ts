@@ -37,6 +37,8 @@ export interface SiteConfig {
     personality: 'calm' | 'editorial' | 'kinetic';
   };
   darkMode: boolean;
+  /** The site's corner in px: charts draw their shapes with it. */
+  shape?: { radius: number };
 }
 
 export interface SiteAsset {

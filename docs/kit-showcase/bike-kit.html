@@ -1,0 +1,337 @@
+<!doctype html><meta charset=utf8><title>Bike site: prompts and kit elements</title><style>body{font:16px/1.5 system-ui;max-width:980px;margin:40px auto;padding:0 20px;color:#14181f}h1,h2{font-family:Georgia,serif}pre{background:#f1f3f6;padding:14px;border-radius:8px;overflow:auto;font-size:13px;white-space:pre-wrap}.kit{background:#0f3278;color:#fff;padding:1px 8px;border-radius:999px;font-size:13px}small,i{color:#667}code{background:#f1f3f6;padding:1px 5px;border-radius:4px}.m{border-left:3px solid #0f3278;padding-left:12px;margin:8px 0}</style>
+<h1>Motorbike History and Comparison: the prompts and the kit pieces</h1>
+<p>The same site built twice in Studio. This page shows what went in (the person's words and the brief), what Studio decided (sections and kit blocks as JSON) and the kit's catalog, so the pieces can be reused.</p>
+<h2>1. What the person said (interview)</h2><div class=m><b>PERSON</b>: I wanted to make a website to display motor bikes with thier history displaying and also list of old bikes and comoparision with new bikes and also some stats</div><div class=m><b>STUDIO</b>: When someone lands on the site, what should they do first: browse the bikes by era, jump straight into a side-by-side comparison, or read the history of a particular bike?</div><div class=m><b>PERSON</b>: Compare an old bike with a new one side by side</div><div class=m><b>STUDIO</b>: I'd suggest Home, Classic Bikes, Compare, History and Stats as the pages, with Compare as the star. Which bikes should it open with: do you have a specific list of old and new models in mind, or an era or brand to focus on?</div><div class=m><b>PERSON</b>: Focus on British classics like Triumph, Norton and BSA against modern equivalents</div><div class=m><b>STUDIO</b>: Would you like a simple contact form where visitors can suggest a bike to add or point out a correction, and what email address should those messages go to?</div><div class=m><b>PERSON</b>: Yes, a suggestion form, I'll add the email in review</div><div class=m><b>STUDIO</b>: Do you have a logo or photos of the bikes to add (there's an "Add logo or photos" button by this box), and is there a look you have in mind: a mood, colours, or a site you admire?</div><div class=m><b>PERSON</b>: No photos yet. Decide for me on the look.</div><div class=m><b>STUDIO</b>: How should the site move: calm and refined, lively with the old and new bikes sliding and flipping into place as you compare, or bold and dramatic?</div><div class=m><b>PERSON</b>: Bold and dramatic, big motion on scroll</div><div class=m><b>STUDIO</b>: Is "Motorbike History and Comparison" the name you want on the site, and what would make it a success for you: people sharing comparisons, enthusiasts coming back to look up bikes, or something else?</div><div class=m><b>PERSON</b>: Yes, keep that name. Success is enthusiasts coming back to look up and compare bikes.</div><div class=m><b>STUDIO</b>: Motorbike History and Comparison will be a bold, dramatic reference site where enthusiasts compare British classics from Triumph, Norton and BSA with modern bikes and keep coming back to look them up. It is ready to review, where you can add the email for the suggestion form, the specific bike models and their stats, and photos when you have them.</div>
+<h2>2. The brief Studio built from</h2><pre>{
+ "site": {
+  "name": "Motorbike History and Comparison",
+  "slug": "motorbikehistorykit",
+  "oneLiner": "British classic motorbikes from Triumph, Norton and BSA, with their history, key stats and side-by-side comparisons against modern equivalents.",
+  "type": "other",
+  "audience": "Motorbike enthusiasts and curious readers who want to learn about bike history and compare old and new models",
+  "locale": "en-GB",
+  "primaryAction": {
+   "label": "Compare an old bike with a new one",
+   "goal": "Open the side-by-side comparison of a classic bike and a modern one"
+  }
+ },
+ "context": {
+  "persona": "owner",
+  "industry": "British classic motorbike history and comparison reference site",
+  "today": "New project; no existing site mentioned",
+  "goals": "Enthusiasts keep coming back to look up and compare British classics (Triumph, Norton, BSA) against modern equivalents, with history and key stats.",
+  "depth": "standard",
+  "depthLocked": true
+ },
+ "voice": {
+  "tone": "Knowledgeable, enthusiastic and clear, like a friendly motorcycle historian",
+  "avoid": ""
+ },
+ "pages": [
+  {
+   "key": "home",
+   "title": "Home",
+   "path": "/",
+   "purpose": "Get visitors straight into comparing an old bike with a new one",
+   "sections": [
+    "Hero with a quick old-vs-new picker",
+    "Featured comparisons",
+    "Browse by era",
+    "Key stats highlights"
+   ]
+  },
+  {
+   "key": "bikes",
+   "title": "Classic Bikes",
+   "path": "/bikes",
+   "purpose": "List old bikes with their history, browsable by era",
+   "sections": [
+    "Era and brand filter (Triumph, Norton, BSA)",
+    "Bike cards with year, history snippet and key stats"
+   ]
+  },
+  {
+   "key": "compare",
+   "title": "Compare",
+   "path": "/compare",
+   "purpose": "Side-by-side comparison of an old bike and a new one",
+   "sections": [
+    "Pick a classic British bike and a modern equivalent",
+    "Side-by-side stats table",
+    "What changed over the years"
+   ]
+  },
+  {
+   "key": "history",
+   "title": "History",
+   "path": "/history",
+   "purpose": "Timeline of motorbike history",
+   "sections": [
+    "Timeline by era",
+    "Milestone bikes"
+   ]
+  },
+  {
+   "key": "stats",
+   "title": "Stats",
+   "path": "/stats",
+   "purpose": "Key stats across bikes and eras",
+   "sections": [
+    "Headline figures",
+    "Stats by era"
+   ]
+  }
+ ],
+ "content": {
+  "story": "A reference site celebrating British classic motorbikes, focused on Triumph, Norton and BSA, and showing how they compare with their modern equivalents.",
+  "offerings": [],
+  "people": [],
+  "places": [],
+  "proof": [],
+  "faqs": []
+ },
+ "contact": {
+  "email": "ahsan20ali30@gmail.com",
+  "phone": "03095806478",
+  "address": "Abubakar Heights, Paris Tower Road",
+  "socials": [],
+  "forms": [
+   {
+    "key": "suggestBike",
+    "title": "Suggest a bike or a correction",
+    "purpose": "Let visitors suggest a bike to add or point out a correction",
+    "fields": [
+     {
+      "key": "name",
+      "label": "Your name",
+      "type": "text",
+      "required": false
+     },
+     {
+      "key": "email",
+      "label": "Your email",
+      "type": "email",
+      "required": true
+     },
+     {
+      "key": "kind",
+      "label": "What is this about?",
+      "type": "select",
+      "required": true,
+      "options": [
+       "Suggest a bike",
+       "Correction",
+       "Other"
+      ]
+     },
+     {
+      "key": "message",
+      "label": "Your message",
+      "type": "longText",
+      "required": true
+     }
+    ],
+    "sendTo": "s",
+    "success": "Thanks! We'll take a look and update the site if we can."
+   }
+  ]
+ },
+ "assets": [],
+ "design": {
+  "direction": "Studio designs an original look",
+  "palette": {
+   "canvas": "",
+   "ink": "",
+   "accent": ""
+  },
+  "typeface": {
+   "heading": "",
+   "body": ""
+  },
+  "corners": "rounded",
+  "darkMode": false,
+  "imagery": "typographic",
+  "fromPerson": false
+ },
+ "motion": {
+  "level": "bold",
+  "ideas": [
+   "Big dramatic motion on scroll",
+   "Old and new bikes sweep into place as you compare",
+   "Timeline on the History page reveals era by era with large transitions"
+  ]
+ },
+ "seo": {
+  "title": "",
+  "description": ""
+ },
+ "openQuestions": [
+  "Which specific classic models and modern equivalents to open with",
+  "Stats and figures for each bike",
+  "Photos of the bikes (none yet)",
+  "The email address the suggestion form sends to"
+ ]
+}</pre>
+<h2>3. What Studio planned: sections, and which became kit blocks</h2><h3>Home <small>/</small></h3><ul><li><b>hero</b> <i>hero, canvas</i> → written by a writer</li><li><b>featured</b> <i>features, surface</i> → <span class=kit>kit: FeatureList.cards</span></li><li><b>eras</b> <i>story, canvas</i> → written by a writer</li><li><b>highlights</b> <i>stats, ink</i> → written by a writer</li><li><b>closing</b> <i>cta, accent</i> → <span class=kit>kit: CtaBand.stack</span></li></ul><h3>Classic Bikes <small>/bikes</small></h3><ul><li><b>opening</b> <i>hero, canvas</i> → written by a writer</li><li><b>cards</b> <i>features, ink</i> → written by a writer</li><li><b>next</b> <i>cta, accent</i> → <span class=kit>kit: CtaBand.stack</span></li></ul><h3>Compare <small>/compare</small></h3><ul><li><b>picker</b> <i>hero, canvas</i> → written by a writer</li><li><b>table</b> <i>custom, ink</i> → written by a writer</li><li><b>changed</b> <i>story, canvas</i> → written by a writer</li><li><b>more</b> <i>cta, accent</i> → <span class=kit>kit: CtaBand.stack</span></li></ul><h3>History <small>/history</small></h3><ul><li><b>opening</b> <i>hero, canvas</i> → written by a writer</li><li><b>timeline</b> <i>timeline, ink</i> → written by a writer</li><li><b>milestones</b> <i>features, canvas</i> → <span class=kit>kit: FeatureList.cards</span></li><li><b>close</b> <i>cta, accent</i> → <span class=kit>kit: CtaBand.stack</span></li></ul><h3>Stats <small>/stats</small></h3><ul><li><b>opening</b> <i>hero, canvas</i> → written by a writer</li><li><b>headline</b> <i>stats, ink</i> → written by a writer</li><li><b>by-era</b> <i>custom, canvas</i> → <span class=kit>kit: DataTable.table</span></li><li><b>suggest</b> <i>contact, accent</i> → written by a writer</li></ul>
+<h2>4. The block "prompts": the JSON each kit section was chosen with</h2><p>A block is just this JSON. Its words come from the section by reference; the design comes from the look.</p><h4>/ → featured</h4><pre>{
+ "id": "featured",
+ "tone": "surface",
+ "block": {
+  "el": "FeatureList",
+  "variant": "cards",
+  "head": "center",
+  "size": "title",
+  "pad": "md",
+  "columns": 3
+ }
+}</pre><h4>/ → closing</h4><pre>{
+ "id": "closing",
+ "tone": "accent",
+ "block": {
+  "el": "CtaBand",
+  "variant": "stack",
+  "head": "center",
+  "size": "title",
+  "pad": "md",
+  "width": "narrow"
+ }
+}</pre><h4>/bikes → next</h4><pre>{
+ "id": "next",
+ "tone": "accent",
+ "block": {
+  "el": "CtaBand",
+  "variant": "stack",
+  "head": "center",
+  "size": "title",
+  "pad": "md",
+  "width": "narrow"
+ }
+}</pre><h4>/compare → more</h4><pre>{
+ "id": "more",
+ "tone": "accent",
+ "block": {
+  "el": "CtaBand",
+  "variant": "stack",
+  "head": "center",
+  "size": "title",
+  "pad": "md",
+  "width": "narrow"
+ }
+}</pre><h4>/history → milestones</h4><pre>{
+ "id": "milestones",
+ "tone": "canvas",
+ "block": {
+  "el": "FeatureList",
+  "variant": "cards",
+  "head": "center",
+  "size": "title",
+  "pad": "md",
+  "columns": 3
+ }
+}</pre><h4>/history → close</h4><pre>{
+ "id": "close",
+ "tone": "accent",
+ "block": {
+  "el": "CtaBand",
+  "variant": "stack",
+  "head": "center",
+  "size": "title",
+  "pad": "md",
+  "width": "narrow"
+ }
+}</pre><h4>/stats → by-era</h4><pre>{
+ "id": "by-era",
+ "tone": "canvas",
+ "block": {
+  "el": "DataTable",
+  "variant": "table",
+  "head": "center",
+  "size": "title",
+  "pad": "md",
+  "width": "narrow"
+ }
+}</pre>
+<h2>5. The look the blocks follow</h2><pre>{
+ "type": {
+  "heading": "fraunces",
+  "body": "dm-sans",
+  "scale": "editorial"
+ },
+ "shape": {
+  "radius": 20,
+  "buttons": "rounded"
+ },
+ "palette": {
+  "canvas": "#ebeae7",
+  "surface": "#dddad4",
+  "ink": "#1c1b19",
+  "muted": "#55524c",
+  "accent": "#a5441b",
+  "accentInk": "#ffffff",
+  "rule": "#c5c1b8"
+ },
+ "voice": {
+  "heading": "font-medium",
+  "title": "font-medium",
+  "figure": "font-normal tabular-nums text-mark"
+ }
+}</pre>
+<h2>6. Catalog: kit elements available for this site's list style (tables)</h2><pre>- `FeatureList` (for features, services, events, news, custom). What is offered, the reasons to choose it, the things on a list. Variants: `rows`: one row each, title beside the words.
+- `StatsBand` (for stats, custom). Figures at a glance, or plain facts such as hours and a phone number. Variants: `figures`: large figures in a row, each with its label: only when every title is a figure; `facts`: a name and its value: for hours, addresses and other words.
+- `FaqList` (for faq). Questions and answers. Variants: `accordion`: rows that open, split by thin lines; `pairs`: always open: the question beside its answer.
+- `CtaBand` (for cta). A page asking for something, in a heading and one button. Variants: `stack`: heading, words and button, one above the other; `split`: heading on one side, words and button on the other; `big`: the heading in display type, then the button; `line`: one quiet line and a link: a page signing off; `picture`: words beside its one picture.
+- `ContactBlock` (for contact). A form, ready to use, with the phone, email and address beside it. Variants: `split`: words and contact details beside the form; `stack`: words above the form, in a narrower column.
+- `MapBlock` (for map). Where to find the place: a map, the address and any hours. Variants: `split`: address and hours beside the map; `full`: a wide map, then the address.
+- `Timeline` (for timeline, custom). A real sequence: a history, a job from start to finish. Variants: `steps`: side by side, joined by a line; `rows`: one row each, title beside the words; `sticky`: a pinned number or picture beside passing steps: only with the sticky-steps move.
+- `PriceTable` (for pricing, services). What things cost. Variants: `table`: a real table: name, details, price; `rows`: one row each, price at the end.
+- `CompareTable` (for pricing, features, services, custom). One thing against another, feature by feature, with ticks. Variants: `table`: things compared as columns, features as rows; "yes" and "no" draw a tick and a dash.
+- `DataTable` (for features, services, events, news, custom, stats). Facts that are honestly rows and columns: a stock list, a schedule. Variants: `table`: a real table, stacked rows on a phone, rows arriving one after another.
+- `GalleryGrid` (for gallery). Pictures: of the work, the place, the things for sale. Variants: `cards`: pictures with a title and words under each; `lightbox`: a grid that opens full screen; `carousel`: a strip to swipe through.
+- `LogoWall` (for logos). Real names of people who work with this organisation, in type. Variants: `row`: names in a row; `marquee`: names running past: only with the marquee move.
+- `TeamGrid` (for team). The people, with a picture of each if there are any. Variants: `cards`: a column for each person; `list`: names and roles close together.
+- `Testimonials` (for testimonials). What people say: items hold the quote as title and who said it as text. Variants: `columns`: quotes side by side.
+- `ChartBlock` (for stats, custom, features). A chart drawn from the section's copy.data: real figures only, or marked as a sample. Variants: `chart`: heading and words, with one chart.</pre>
+<h2>7. Charts: the table each chart takes</h2><pre>bars: { label, value }: one bar a row (2-14 rows)
+stackedBars: { label, &lt;series name>: value, ... }: one bar a row, one column a layer of it (2-16 rows)
+line: { label, value }: one point a row, in order (3-60 rows)
+area: { label, value }: one point a row, in order (3-60 rows)
+donut: { label, value }: one slice a row, largest first (2-7 rows)
+progressRing: the first row is the ring { label, value: "72%" }; any others are listed beside it { label, value } (1-5 rows)
+gauge: one row { label, value, of }: value out of of (1-1 rows)
+radar: { label, &lt;series name>: value, ... }: one spoke a row, one column a shape on the web (3-8 rows)
+calendarHeatmap: { label: "2026-05-04", value }: one row a day, in order (7-371 rows)
+treemap: { label, value, group? }: one tile a row, tiles of a group kept together (2-24 rows)
+sankey: { from, to, value }: one ribbon a row (2-30 rows)
+funnel: { label, value }: one stage a row, largest first (2-6 rows)
+waterfall: { label, value }: the first row opens, the last closes, those between are rises and falls ("+1.2", "-0.4") (3-9 rows)
+slope: { label, &lt;before>: value, &lt;after>: value }: one line a row; the two column names are the two ends (2-7 rows)
+milestoneTrack: { label, value: "72%", when? }: one step a row, in order (3-7 rows)
+starRatings: { label: "5", value }: stars and how many people gave them, five rows (2-5 rows)</pre>
+<p>Example: <code>&lt;Chart type="bars" rows={[{label:'Jan',value:'48'},{label:'Feb',value:'52'}]} /&gt;</code>. Or in a Plan: a stats section with <code>copy.data</code> and <code>block: {el:'ChartBlock', chart:'bars'}</code>.</p>
+<h2>8. The instructions composers were given for blocks</h2><pre>
+
+## Ready-made sections
+The kit has finished sections that draw a section's words in this site's colours, type, corners and way of showing lists, with no writer: `block` instead of a composition. Its words come from the section, so never repeat them.
+
+`{ id, tone, block: { el, variant, head?, size?, pad?, width?, frame?, columns?, highlight?, chart?, meter?, classes?, pieces? } }`
+
+- **Reach for one first** for a section whose job is plain: questions, a form, a map, opening hours and other facts, figures, prices, people, quotes, a plain list of services, and a closing call on an inner page. A written section costs ten times as much as a block, and on these sections nobody can tell the difference. **Aim for at least a third of this page's sections, and about half on an inner page.** Going below that needs a reason you could say out loud: "it would look fine as a block, but I'd enjoy designing it" isn't one.
+- **Written, not ready-made:** the home page's first section, each page's strongest moment, and any section that carries the idea. Those are what make this site itself.
+- **Carry the site's devices into it.** `pieces` draws its heading or small label with a signature piece: `pieces: { heading: { file, name, text } }`, where `text` is the prop that takes the words. `classes.inner` puts a device on its content, for example a line running down the page. A block that does this reads as this site's own: when the design language has a device every section uses, a block without it won't pass.
+- **The music still holds.** `pad` (`sm`, `md`, `lg`), `size` of the heading (`lede`, `title`, `display`), `width` (`narrow`, `default`, `wide`) and `head` (`top`, `side` beside the content, `center`) change density and scale from section to section. Left out, the design family decides `head` and `frame` (`band`, or `panel`: a rounded panel on the page). No two neighbours with the same block and variant.
+- `columns`: 2, 3 or 4, for lists. `highlight`: the index of the price or column to draw attention to. `meter`: the index of a table's column of figures to draw with a small bar. `chart`: on a ChartBlock, which chart.
+- Never give words a background but `bg-canvas` or `bg-surface`: `bg-accent` behind a heading on an accent band hides it. To knock a device line out behind a heading, use `bg-canvas`.
+- `classes`: `{ heading, title, text, figure, item, outer, inner }`, a few token classes, only where this section needs something the look's `voice` doesn't already give. `outer` can tighten or open the band.
+- A section whose words or pictures a block has no place for needs a composition. A refusal says why: then write a composition or choose another block.
+
+### The blocks for this site
+</pre>
+<h2>9. The content agent's extra instructions (tables and chart data)</h2><pre>
+
+## Figures and tables
+Sections can also hold, when the facts really are this shape:
+- `columns` with `items`: a real table. `columns` names its columns (`["Stock", "Sold by", "Price"]`), and each item gives one value per column, in order, or keyed by the column's name. For comparing things, `"yes"` and `"no"` draw a tick and a dash.
+- `data`: the rows of one chart, each a set of strings, for example `[{ "label": "Jan", "value": "48" }, { "label": "Feb", "value": "52" }]`. Write the figures as they are read: "£1,200", "48K", "72%". Only for a section of `kind` stats, features or custom.
+
+A chart states numbers, so it needs real ones. Use figures the brief gives, exactly. If the brief has none, either leave the chart out, which is usually right, or list `"data"` in the section's `samples`.
+</pre>

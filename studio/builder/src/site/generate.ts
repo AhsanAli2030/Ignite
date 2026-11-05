@@ -4,7 +4,7 @@
  * again, which is how a change to them reaches every page at once.
  */
 import type { PlanPage, PlanSection, SiteAsset, SiteBrief, SiteLook, SitePalette, SitePlan } from 'studio-shared';
-import { siteAssetsSource } from 'studio-shared';
+import { markTokens, siteAssetsSource } from 'studio-shared';
 import { FONTS, type FontDef } from '../../../../tools/modctl/src/app/fonts.ts';
 
 const SCALE = {
@@ -16,6 +16,7 @@ const SCALE = {
 const colours = (p: SitePalette) => [
   `--canvas: ${p.canvas};`, `--surface: ${p.surface};`, `--ink: ${p.ink};`, `--muted: ${p.muted};`,
   `--accent: ${p.accent};`, `--accent-ink: ${p.accentInk};`, `--rule: ${p.rule};`,
+  ...Object.entries(markTokens(p)).map(([k, v]) => `${k}: ${v};`),
 ].map((l) => `  ${l}`).join('\n');
 
 export function tokensCss(look: SiteLook): string {
@@ -51,6 +52,7 @@ export function configSource(plan: SitePlan, look: SiteLook, brief: SiteBrief): 
     pages: plan.pages.map((p) => ({ path: p.path, title: p.title })),
     motion: { smoothScroll: look.motion.smoothScroll, personality: look.motion.personality },
     darkMode: !!look.palette.dark,
+    shape: { radius: look.shape.radius },
   };
   return `// Written by Studio from the site's plan.\nimport type { SiteConfig } from '@/kit/types';\n\nexport const site: SiteConfig = ${JSON.stringify(site, null, 2)};\n`;
 }

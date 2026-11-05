@@ -21,8 +21,10 @@ import { abort, costStopped, def, reply, run, setMaxCost, type Agent, type AnyTo
 import { authProblem } from '../auth.ts';
 import { emit, log } from '../events.ts';
 import { KIT_DIR, arg, need, pageFile, prompt, readAssets, readDirection, readLook, readPlan, siteDir, specDir, writeAtomic } from './common.ts';
+import { BELONGS_AT, judgeBlock } from './block-judge.ts';
+import { blockSectionSource } from './block-source.ts';
 import { loadCheckContext } from './checker.ts';
-import { designRules, familyOf, readFullDirection } from './seed.ts';
+import { designRules, familyOf, fingerprintOf, readFullDirection } from './seed.ts';
 import { SiteFiles } from './files.ts';
 import { STUB_MARK, componentName, footerStubSource, headerStubSource, sectionFile, sectionStubSource } from './generate.ts';
 import { Inspector, sendForm, type Issue, type Mode } from './inspector.ts';
@@ -51,7 +53,7 @@ type Part = {
   at: string; target: string;
   stub: string; ask: string;
 };
-type Ctx = { slug: string; plan: SitePlan; look: SiteLook; files: SiteFiles; inspector: Inspector; rounds: number; dir: string };
+type Ctx = { slug: string; plan: SitePlan; look: SiteLook; files: SiteFiles; inspector: Inspector; rounds: number; dir: string; judged: { id: string; score: number; why: string }[] };
 
 const partEvent = (t: Part, state: SiteSectionState, error?: string) => emit({ type: 'site.section', page: t.page, id: t.id, title: t.title, state, ...(error ? { error: error.slice(0, 200) } : {}) });
 
@@ -82,7 +84,7 @@ function sectionPart(p: PlanPage, s: PlanSection, i: number, header = ''): Part 
     `Write the section "${s.id}" of the page ${p.title} (${p.path}). The file exports \`${name}\`.`,
     i === 0 ? `It is first on the page: its heading is the page's one <h1>.${header ? ` The header above it: ${header}` : ''}` : 'It is not first on the page: its heading is an <h2>.',
     `The section before it: ${near(p.sections[i - 1])}. After it: ${near(p.sections[i + 1])}.`,
-    `<section>\n${JSON.stringify(s, null, 1)}\n</section>`,
+    `<section>\n${JSON.stringify((({ block: _block, ...plain }) => plain)(s), null, 1)}\n</section>`,
   ].join('\n\n');
   return {
     page: p.path, id: s.id, title: s.heading.slice(0, 70) || s.kind, file: sectionFile(p.key, s.id), component: name, ask,
@@ -181,6 +183,64 @@ async function writeAll(ctx: Ctx, todo: Part[], system: string, saved: (t: Part)
   const results = await Promise.allSettled([first, ...Array.from({ length: Math.min(MAX_WRITERS - 1, queue.length) }, worker)]);
   const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
   if (failed) throw failed.reason;
+}
+
+/* ---------- ready-made sections: drawn at once, proved on this site, and any that don't fit go to a writer ---------- */
+
+const blocksOn = () => process.env.STUDIO_KIT_BLOCKS === 'on';
+const replacedFile = (dir: string) => path.join(dir, '.studio', 'blocks-replaced.json');
+type Replaced = Record<string, { by: 'measure' | 'judge'; why: string }>;
+function readReplaced(dir: string): Replaced {
+  try { return JSON.parse(readFileSync(replacedFile(dir), 'utf8')); } catch { return {}; }
+}
+
+/** What the measurements say of this site's blocks: the ones that fail, and why. */
+async function measureBlocks(ctx: Ctx, drawn: Part[]): Promise<{ part: Part; why: string }[]> {
+  const out: { part: Part; why: string }[] = [];
+  await Promise.all([...new Set(drawn.map((t) => t.page))].map(async (page) => {
+    const mine = drawn.filter((t) => t.page === page);
+    const found = await ctx.inspector.fit(page, mine.map((t) => t.id));
+    for (const t of mine) {
+      const misfits = found.get(t.id) ?? [];
+      if (misfits.length) out.push({ part: t, why: misfits.slice(0, 3).map((m) => m.what).join('; ') });
+    }
+  }));
+  return out;
+}
+
+/** What an eye says, once a block's neighbours exist: the ones that don't read as part of this site. */
+async function judgeBlocks(ctx: Ctx, drawn: Part[]): Promise<{ part: Part; why: string; score: number }[]> {
+  const out: { part: Part; why: string; score: number }[] = [];
+  const scores: { part: Part; shot: Buffer }[] = [];
+  for (const page of new Set(drawn.map((t) => t.page))) {
+    const mine = drawn.filter((t) => t.page === page);
+    const shots = await ctx.inspector.sectionInContext(page, mine.map((t) => t.id));
+    for (const t of mine) { const shot = shots.get(t.id); if (shot) scores.push({ part: t, shot }); }
+  }
+  const queue = [...scores];
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    for (let job = queue.shift(); job; job = queue.shift()) {
+      const v = await judgeBlock(job.part.id, job.shot, ctx.look);
+      if (v) ctx.judged.push({ id: `${job.part.page}#${job.part.id}`, score: v.score, why: v.why });
+      if (v && v.score < BELONGS_AT) out.push({ part: job.part, why: v.why, score: v.score });
+    }
+  }));
+  return out;
+}
+
+/** Hands blocks that don't fit to writers, like any other section. */
+async function replaceBlocks(ctx: Ctx, failed: { part: Part; why: string }[], by: 'measure' | 'judge', system: string, saved: (t: Part) => void) {
+  if (!failed.length) return;
+  const replaced = readReplaced(ctx.files.dir);
+  for (const { part, why } of failed) {
+    log(`block ${part.page} ${part.id} replaced (${by}): ${why}`);
+    replaced[partKey(part)] = { by, why };
+    writeFileSync(path.join(ctx.files.dir, part.file), part.stub);
+    partEvent(part, 'queued');
+  }
+  writeAtomic(replacedFile(ctx.files.dir), JSON.stringify(replaced, null, 1));
+  emit({ type: 'note', text: `${failed.length} ready-made section${failed.length === 1 ? '' : 's'} didn't fit this site: ${failed.length === 1 ? 'a writer takes it' : 'writers take them'} instead` });
+  await writeAll(ctx, failed.map((f) => f.part), system, saved);
 }
 
 /* ---------- fixers ---------- */
@@ -370,7 +430,7 @@ async function main() {
   const siteRoot = siteDir(slug);
   const types = new LiveTypes(siteRoot);
   const inspector = new Inspector(`http://localhost:${webPort}`);
-  const ctx: Ctx = { slug, plan, look, dir, rounds: Number(arg('rounds') ?? 3), inspector, files: new SiteFiles(slug, check, undefined, types) };
+  const ctx: Ctx = { slug, plan, look, dir, rounds: Number(arg('rounds') ?? 3), inspector, files: new SiteFiles(slug, check, undefined, types), judged: [] };
 
   // the home hero first (it primes the cache), then the header and footer, then everything else in page order
   const sections = plan.pages.flatMap((p) => p.sections.map((s, i) => sectionPart(p, s, i, plan.chrome.header)));
@@ -379,14 +439,38 @@ async function main() {
   const design = hash([look.language, pieces]);
   const hashes = readHashes(siteRoot);
 
+  // a ready-made section needs no writer: its file is there the moment the site is, drawn from the plan's words
+  const direction = readFullDirection(slug);
+  const replaced = readReplaced(siteRoot);
+  const plainFiles = new SiteFiles(slug, check);
+  const drawn: Part[] = [];
+  const blockOf = new Map<string, { block: NonNullable<PlanSection['block']>; s: PlanSection; first: boolean }>();
+  if (blocksOn() && direction) for (const p of plan.pages) p.sections.forEach((s, i) => { if (s.block && !replaced[`${p.path}#${s.id}`]) blockOf.set(`${p.path}#${s.id}`, { block: s.block, s, first: i === 0 }); });
+
   const todo: Part[] = [];
   for (const t of parts) {
+    const placed = blockOf.get(partKey(t));
+    if (placed) {
+      const keyed = { ...t, signature: hash([t.signature, look.voice]) };
+      if (hashes[partKey(t)] === partHash(keyed, design) && !isStub(ctx.files, t)) { partEvent(t, 'ready'); drawn.push(t); continue; }
+      const r = plainFiles.put(t.file, blockSectionSource(placed.block, placed.s, plan, look, fingerprintOf(direction!), placed.first));
+      if (r.ok) {
+        hashes[partKey(t)] = partHash(keyed, design);
+        partEvent(t, 'ready');
+        drawn.push(t);
+        continue;
+      }
+      log(`block ${partKey(t)} refused at the last check: ${r.reasons.join(' ')}`);
+    }
     if (hashes[partKey(t)] === partHash(t, design) && !isStub(ctx.files, t)) { partEvent(t, 'ready'); continue; }
     writeFileSync(path.join(siteRoot, t.file), t.stub);
     partEvent(t, 'queued');
     todo.push(t);
   }
-  if (parts.length > todo.length) emit({ type: 'note', text: `Kept ${parts.length - todo.length} part${parts.length - todo.length === 1 ? '' : 's'} already written for this plan` });
+  writeAtomic(hashesFile(siteRoot), JSON.stringify(hashes));
+  if (drawn.length) emit({ type: 'note', text: `${drawn.length} ready-made section${drawn.length === 1 ? '' : 's'} drawn from the plan, with no writer` });
+  const kept = parts.length - todo.length - drawn.length;
+  if (kept > 0) emit({ type: 'note', text: `Kept ${kept} part${kept === 1 ? '' : 's'} already written for this plan` });
   for (const p of plan.pages) if (!todo.some((t) => t.page === p.path)) pageEvent(p, 'checked');
   emit({ type: 'note', text: 'Set up the kit, the colours, fonts, forms, navigation and every page, with a skeleton for each section' });
   emit({ type: 'site.scaffolded' });
@@ -398,13 +482,24 @@ async function main() {
   emit({ type: 'phase', phase: 'pages', label: 'Writing the site' });
   inspector.warm();
   types.warm();
-  await writeAll(ctx, todo, systemPrompt(ctx, readFileSync(path.join(siteRoot, 'src/site/config.ts'), 'utf8')), (t) => {
+  const system = systemPrompt(ctx, readFileSync(path.join(siteRoot, 'src/site/config.ts'), 'utf8'));
+  const saved = (t: Part) => {
     hashes[partKey(t)] = partHash(t, design);
     writeAtomic(hashesFile(siteRoot), JSON.stringify(hashes));
-  });
+  };
+  // blocks are measured on the running site as the writers start, and any that fail join them
+  const measured = drawn.length
+    ? measureBlocks(ctx, drawn).catch((e) => { log(`measuring the blocks: ${(e as Error).message}`); return []; }).then(async (failed) => { await replaceBlocks(ctx, failed, 'measure', system, saved); return failed; })
+    : Promise.resolve([]);
+  const [, failedMeasure] = await Promise.all([writeAll(ctx, todo, system, saved), measured]);
+  if (costStopped()) throw new Stop('The cost limit was reached while writing.');
+  // an eye, now that each block has its neighbours
+  const standing = drawn.filter((t) => !failedMeasure.some((f) => f.part === t));
+  const failedEye = standing.length ? await judgeBlocks(ctx, standing).catch((e) => { log(`judging the blocks: ${(e as Error).message}`); return []; }) : [];
+  await replaceBlocks(ctx, failedEye, 'judge', system, saved);
   if (costStopped()) throw new Stop('The cost limit was reached while writing.');
 
-  const result = await finalPass(ctx, parts);
+  const result = { ...(await finalPass(ctx, parts)), blocks: { drawn: drawn.length, measureFailed: failedMeasure.length, judgeFailed: failedEye.length, judged: ctx.judged } };
   writeFileSync(path.join(dir, 'result.json'), JSON.stringify(result, null, 2));
   await inspector.close();
   await saveDesign(slug, brief, library, result.gaps);

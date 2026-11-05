@@ -35,6 +35,16 @@ function linkPackages(dir: string) {
   }
 }
 
+/** A site set up before the kit gained a package has its kit refreshed here, so it needs that package linked too. */
+function hasEveryPackage(nm: string): boolean {
+  const from = path.join(KIT_DIR, 'node_modules');
+  return readdirSync(from).every((name) => {
+    if (name.startsWith('.')) return true;
+    if (name.startsWith('@')) return readdirSync(path.join(from, name)).every((inner) => existsSync(path.join(nm, name, inner)));
+    return existsSync(path.join(nm, name));
+  });
+}
+
 function packageJson(slug: string, webPort: number) {
   const kit = JSON.parse(readFileSync(path.join(KIT_DIR, 'package.json'), 'utf8'));
   return JSON.stringify({
@@ -110,7 +120,7 @@ export function scaffold(slug: string, webPort: number, parts: { plan: SitePlan;
   writeFileSync(path.join(dir, '.gitignore'), '.next/\n.outbox/\nnode_modules/\n.env\n.studio/\n');
   writeFileSync(path.join(dir, 'package.json'), packageJson(slug, webPort));
   const nm = path.join(dir, 'node_modules');
-  if (!existsSync(nm) || !lstatSync(nm).isDirectory() || !existsSync(path.join(nm, 'next'))) linkPackages(dir);
+  if (!existsSync(nm) || !lstatSync(nm).isDirectory() || !hasEveryPackage(nm)) linkPackages(dir);
   writeGenerated(slug, parts.plan, parts.look, parts.brief, parts.assets);
   syncAssets(slug, parts.assets);
   return dir;

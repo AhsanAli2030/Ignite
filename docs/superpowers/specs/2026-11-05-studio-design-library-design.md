@@ -24,7 +24,7 @@ Skipped for sites with `brief.source` and when `STUDIO_DESIGN_LIBRARY=off`. Any 
 2. Filter in code: structure within 2 axes of this machine's last 2 sites or of this project's previous direction; ids already tried on this project; this site's own saved system; imagery conflicts (non-photography briefs keep only `drawn-only` / `type-only`; 3 or more uploaded photos exclude those two).
 3. Keyword shortlist of 12, with 6 slots reserved for `proven` entries.
 4. A Haiku judge (`plan-design-match.md`) rates each 0–10.
-5. Reuse at `STUDIO_DESIGN_MATCH_AT` (7), or 8 for a `seed`; ties go to `proven`. Otherwise `inventFamily` runs unchanged.
+5. Reuse at `STUDIO_DESIGN_MATCH_AT` (7), seeds included (changed 2026-11-06: seeds needed 8 and so missed many fits); ties go to `proven`. Otherwise `inventFamily` runs unchanged.
 
 Two rules keep reuse from making every site look alike, which is what the design families were made to stop. The ten built-in families are **not** reuse candidates unless `STUDIO_DESIGN_BUILTINS=on` (a first calibration matched 16 of 17 briefs, almost all to them); they stay the inventor's fallback. And a structure that already appears `STUDIO_DESIGN_REUSE_CAP` (2) times among this machine's last 8 sites, the site it came from included, rests.
 

@@ -9,6 +9,7 @@ import type { Browser, BrowserContext, Page } from 'playwright-core';
 import type { PlanPage, SiteForm, SiteFormField } from 'studio-shared';
 import { log } from '../events.ts';
 import { launch } from '../shoot.ts';
+import { NO_CHROME, Pixels, measureSection, type Misfit } from './kit-fit.ts';
 
 export type Issue = { level: 'error' | 'warn'; page: string; what: string };
 export type Mode = 'desktop' | 'mobile' | 'dark';
@@ -143,6 +144,91 @@ export class Inspector {
     if (found.wide.length) out.add(`It is wider than the screen, so the page scrolls sideways: ${found.wide.join(', ')}`);
     for (const b of found.broken) out.add(`A picture shows nothing: ${b}. Use another one you are sure of, or remove it.`);
     return [...out];
+  }
+
+  /**
+   * Ready-made sections as they stand on this site, in its own colours and type, on desktop and phone: what kit-fit proves of
+   * every look in general, proved of this one. Motion off, so each is seen as it finally rests. Misfits by section id.
+   */
+  async fit(pagePath: string, ids: string[]): Promise<Map<string, Misfit[]>> {
+    const found = new Map<string, Misfit[]>(ids.map((id) => [id, []]));
+    if (!(await this.start()) || !this.browser || !(await this.siteUp(120_000))) return found;
+    for (const mode of ['desktop', 'mobile'] as const) {
+      const context = await this.browser.newContext({ viewport: VIEW[mode], deviceScaleFactor: 1, isMobile: mode === 'mobile', hasTouch: mode === 'mobile', reducedMotion: 'reduce', colorScheme: 'light' });
+      const pixels = new Pixels(context);
+      try {
+        const page = await context.newPage();
+        await page.goto(this.base + pagePath, { waitUntil: 'load', timeout: 120_000 });
+        await page.addStyleTag({ content: NO_CHROME });
+        // a dev server hydrates seconds after `load`: what enters the screen before that never plays its entrance
+        await page.waitForSelector('html[data-hydrated]', { timeout: 60_000 }).catch(() => undefined);
+        await page.evaluate(async () => {
+          const step = Math.max(300, innerHeight * 0.7);
+          for (let y = 0; y < document.documentElement.scrollHeight; y += step) { window.scrollTo(0, y); await new Promise((r) => setTimeout(r, 120)); }
+          window.scrollTo(0, 0);
+        });
+        await page.waitForTimeout(800);
+        for (const id of ids) {
+          const { misfits, missing } = await measureSection(page, pixels, id);
+          if (missing) log(`fit ${pagePath}: ${id} wasn't on the page to measure (${mode})`);
+          found.get(id)!.push(...misfits.map((m) => ({ ...m, what: `${m.what}${mode === 'mobile' ? ' (on a phone)' : ''}` })));
+        }
+      } catch (e) {
+        // a look that couldn't finish isn't a misfit: the final visit still sees the page
+        log(`fit ${pagePath}: ${(e as Error).message.split('\n')[0]}`);
+      } finally {
+        await context.close().catch(() => undefined);
+      }
+    }
+    return found;
+  }
+
+  /**
+   * A ready-made section with what lies above and below it, as a person scrolling past would see it, marked so a reader knows
+   * which one is meant. Empty when it can't be taken.
+   */
+  async sectionInContext(pagePath: string, ids: string[]): Promise<Map<string, Buffer>> {
+    const shots = new Map<string, Buffer>();
+    if (!(await this.start()) || !this.browser) return shots;
+    const context = await this.browser.newContext({ viewport: VIEW.desktop, deviceScaleFactor: 1, reducedMotion: 'reduce', colorScheme: 'light' });
+    try {
+      const page = await context.newPage();
+      await page.goto(this.base + pagePath, { waitUntil: 'load', timeout: 120_000 });
+      await page.addStyleTag({ content: NO_CHROME });
+      await page.waitForSelector('html[data-hydrated]', { timeout: 60_000 }).catch(() => undefined);
+      await page.evaluate(async () => {
+        const step = Math.max(300, innerHeight * 0.7);
+        for (let y = 0; y < document.documentElement.scrollHeight; y += step) { window.scrollTo(0, y); await new Promise((r) => setTimeout(r, 120)); }
+        window.scrollTo(0, 0);
+      });
+      await page.waitForTimeout(800);
+      for (const id of ids) {
+        const box = await page.evaluate((want) => {
+          const all = [...document.querySelectorAll('[data-section]')];
+          const at = all.findIndex((e) => e.getAttribute('data-section') === want);
+          const rect = (e: Element | undefined) => { const r = e?.firstElementChild?.getBoundingClientRect(); return r ? { top: r.top + scrollY, bottom: r.bottom + scrollY } : null; };
+          const me = rect(all[at]);
+          if (!me) return null;
+          all[at].firstElementChild?.setAttribute('style', `${all[at].firstElementChild?.getAttribute('style') ?? ''};outline:3px dashed #ff00d4;outline-offset:-3px`);
+          const room = 420;
+          const above = rect(all[at - 1]);
+          const below = rect(all[at + 1]);
+          return { y: Math.max(0, above ? Math.max(above.top, me.top - room) : me.top), bottom: below ? Math.min(below.bottom, me.bottom + room) : me.bottom, width: document.documentElement.clientWidth };
+        }, id);
+        if (!box) continue;
+        const clip = { x: 0, y: box.y, width: box.width, height: Math.min(3200, box.bottom - box.y) };
+        shots.set(id, await page.screenshot({ fullPage: true, clip }));
+        await page.evaluate((want) => {
+          const el = document.querySelector(`[data-section="${want}"]`)?.firstElementChild;
+          el?.setAttribute('style', (el.getAttribute('style') ?? '').replace(/;?outline:3px dashed #ff00d4;outline-offset:-3px/, ''));
+        }, id);
+      }
+    } catch (e) {
+      log(`pictures of ${pagePath}: ${(e as Error).message.split('\n')[0]}`);
+    } finally {
+      await context.close().catch(() => undefined);
+    }
+    return shots;
   }
 
   /** The full visit to one page in one mode: a slow scroll down, everything that went wrong, and a picture. */

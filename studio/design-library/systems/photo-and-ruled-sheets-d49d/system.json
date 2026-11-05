@@ -1,0 +1,147 @@
+{
+  "v": 1,
+  "id": "photo-and-ruled-sheets-d49d",
+  "status": "proven",
+  "origin": "d640a82c9d67",
+  "createdAt": "2026-11-05",
+  "card": {
+    "summary": "Full-bleed photograph bands alternate with dense, ruled, card-free tables, led by a side-by-side comparison table and closed by a final picture band.",
+    "suits": "Organisations with strong imagery and a lot of facts to set side by side: museums and collections, dealers and showrooms, clubs, archives, publishers and product or heritage businesses.",
+    "avoid": "Organisations that need soft, friendly, reassuring warmth, or that have little photography and few figures to tabulate.",
+    "mood": "Bold, editorial, precise and unsentimental",
+    "surface": "mixed",
+    "density": "dense",
+    "aliases": [
+      "museum",
+      "collection",
+      "showroom",
+      "dealer",
+      "club",
+      "archive",
+      "publisher",
+      "gallery",
+      "heritage",
+      "enthusiast",
+      "catalogue",
+      "reference"
+    ]
+  },
+  "fingerprint": {
+    "align": "flush-left",
+    "build": "bands",
+    "lists": "tables",
+    "pictures": "full-bleed",
+    "opening": "picture-over",
+    "ending": "picture-scene",
+    "header": "utility-strip",
+    "footer": "giant-type",
+    "labels": "uppercase-tracked"
+  },
+  "family": {
+    "name": "Photo and Ruled Sheets",
+    "idea": "The site pairs a huge full-bleed photograph that stops you with hard-ruled sheets of tables, with two compared things always lined up on the same row.",
+    "photos": "lead",
+    "paper": false,
+    "structure": [
+      "Everything hangs from one left edge: headings, labels, table first columns and words over photographs all start at the Container's left, always `text-left`. Use `Container width=\"wide\"`, and text blocks are limited by `max-w-*` alone, staying against that edge.",
+      "The page alternates two kinds of full-width band: a picture band (`<Section tone=\"ink\" pad=\"none\" className=\"relative flex min-h-[70svh] items-end overflow-hidden\">`, words at the bottom left in `max-w-4xl pb-10 md:pb-16`) and a sheet band (`Section` on `canvas` or `surface`, `pad=\"md\"`, holding one table). Never two picture bands in a row.",
+      "A sheet band has a 2px top line: its heading row is `flex flex-col gap-2 border-t-2 border-ink pt-4 md:flex-row md:items-baseline md:justify-between`, with the heading left and a tracked label or text link right. The table follows at `mt-8` and runs the Container's full width.",
+      "The head-to-head table is the signature piece: `<table className=\"w-full table-fixed border-collapse\">` with three columns: stat, first, second. Rows are `border-b border-rule`, cells `py-3 pr-3 align-baseline text-left`; figures are `font-heading text-2xl md:text-5xl tabular-nums`. The two subjects' names head the columns, and it appears on every page that names an item.",
+      "Density is high in sheets and absent in pictures: a picture band holds a heading, at most one line and at most one button; sheets hold all the facts. Running prose lives in `max-w-2xl`, left, above a table, never over a picture.",
+      "No cards, panels, rounded corners, shadows or tinted boxes. Structure comes only from rules, column alignment and band changes.",
+      "At 390 px, tables keep at most three columns: extra ones get `hidden md:table-cell`, and long stat names wrap within their `table-fixed` cell. Nothing scrolls sideways."
+    ],
+    "headings": "Section headings: `text-title font-heading uppercase leading-none`, left, max-w-3xl. Over photographs, the same at `text-display`. Small labels: `text-xs font-semibold uppercase tracking-[0.18em] text-muted`, used for table column heads, the group's name over a heading and photograph captions; at most one above any heading. Body text is `text-lede` or base in `max-w-2xl`, never below `text-sm` except labels.",
+    "lists": "Every repeated thing is a real `<table>` with a `<thead>` of tracked labels. Items: a entry sheet with columns for entry order (`01`, `02` as a running index in `font-heading text-3xl`, not a real identifier), subject, group and period from the plan, with the subject name linking on; rows gain `hover:bg-surface` on canvas and `hover:bg-canvas` on surface. History: a table of year, subject and what happened, year in `font-heading text-3xl`. Stats: head-to-head rows, with the better figure, where the plan says which, in `bg-accent text-accent-ink px-2` like a highlight plate. FAQs, if any: `Accordion` with ruled rows. Never cards or tiles.",
+    "pictures": "Photographs are the drama: every picture is `Photo fill` as big as the band, `sizes=\"100vw\"`, `className=\"absolute inset-0 -z-10\"`, `imgClassName=\"opacity-55\"` so the words read, with a tracked caption naming only what is truly shown. Choose the subject itself, close details, and empty settings; a generic subject is captioned generically, and never claimed as a specific named item unless it is one. No inset, framed or tiled pictures, and at most three a page.",
+    "tones": [
+      "canvas",
+      "surface",
+      "ink",
+      "accent"
+    ],
+    "toneRule": "Picture bands are always `ink`; sheet bands alternate `canvas` and `surface`, with one `ink` sheet allowed for the main comparison. `accent` is never a body band: it colours the header's task strip and the highlight cells inside sheets alone.",
+    "scales": [
+      "display",
+      "editorial"
+    ],
+    "radius": [
+      0,
+      0
+    ],
+    "buttons": [
+      "square"
+    ],
+    "buttonRule": "Square, solid, loud: `LinkButton size=\"lg\"` with uppercase wording naming the job, such as \"Compare two entries\", with no arrow and at most one in a band. Secondary routes are text links in `text-xs font-semibold uppercase tracking-[0.18em] underline underline-offset-4` at the right of a sheet's heading row.",
+    "moves": [
+      "split-text",
+      "parallax",
+      "stagger",
+      "rolling-number",
+      "reveal",
+      "scroll-progress"
+    ],
+    "fonts": [
+      [
+        "bebas",
+        "ibm-plex-sans"
+      ],
+      [
+        "oswald",
+        "work-sans"
+      ],
+      [
+        "league-spartan",
+        "ibm-plex-sans"
+      ]
+    ],
+    "colours": [
+      "The canvas and surface are the quiet fields that alternate under the tables, ink carries the picture bands and the footer, and the accent marks only the header strip and the better figure inside a table."
+    ],
+    "heroes": [
+      "A `Section tone=\"ink\" pad=\"none\"` at `relative flex min-h-[85svh] items-end overflow-hidden`, with one `Photo fill priority` of the subject at `absolute inset-0 -z-10`, and at bottom left a tracked label, an h1 in `SplitText by=\"line\"` at `max-w-4xl text-display font-heading uppercase leading-none`, and one `LinkButton size=\"lg\"` for the comparison. Immediately after, the first head-to-head sheet shows one real pairing from the plan."
+    ],
+    "innerOpenings": [
+      "A shorter picture band, `relative flex min-h-[50svh] items-end overflow-hidden`, with the page title at `text-display font-heading uppercase` bottom left and one tracked label; Compare may swap it for an `ink` sheet so the comparison starts at once."
+    ],
+    "closings": [
+      "A final picture band at `relative flex min-h-[80svh] items-end overflow-hidden`, with the photograph drifting under `Parallax speed={0.1}` in an oversized `absolute -inset-y-16 inset-x-0 -z-10` box, a one-line dare in `text-display font-heading uppercase` at bottom left and one solid `LinkButton size=\"lg\"`. Nothing else follows it except the footer."
+    ],
+    "headers": [
+      "A sticky `ScrollHeader` led by a `bg-accent text-accent-ink` strip, `py-2`, holding one `next/link` to Compare in `text-xs font-semibold uppercase tracking-[0.18em]` with `site.nav.cta`'s label. Below it a solid `bg-canvas border-b-2 border-ink` row, `flex h-14 justify-between`, with logo left, plain uppercase links right, and `MobileMenu` on phones."
+    ],
+    "footers": [
+      "An `ink` band whose main event is three large words, `font-heading uppercase leading-[0.85]`, stacked as one word per line at `text-[24vw]` on phones and on one line at `md:text-[11vw]`, flush left. Below it, a thin rule and one row of `site.footer.columns` links and `site.footer.note` in `text-sm text-muted`, wrapping with `flex flex-wrap gap-x-6 gap-y-2`."
+    ],
+    "rhythms": [
+      "Slam and study: a picture band of pure drama, then one or two dense ruled sheets at `pad=\"md\"`, then another picture. The eye gets a huge photograph at least every third band, and the rolling figures are saved for the one head-to-head that matters on the page."
+    ],
+    "pageShape": "Home leads with a bold photograph and the invitation to compare, then proves it at once. hero: a dramatic line under 8 words, one tracked label, action. Then compare (one item against its counterpart as stat rows with both names), a picture break with one bold line, services as the entry sheet of items (subject, group, period, link), timeline as a history table by year, stats if the plan has sourced figures, and a closing picture cta. Inner pages: picture or sheet opening, then tables, then closing picture. Every figure must come from the brief or plan; `eyebrow` is the group's name or a short tracked label.",
+    "example": "Head-to-head on a `canvas` band with `Container width=\"wide\"`: a `border-t-2 border-ink pt-4` heading row with the h2 in `text-title font-heading uppercase` at left and a tracked \"All comparisons\" link at right. Below, a `w-full table-fixed` table whose `thead` holds a blank stat cell and the two subject names in `font-heading text-xl md:text-4xl uppercase`, and whose `Stagger`ed rows are `border-b border-rule` with a tracked stat label at left and `RollingNumber` figures at `font-heading text-2xl md:text-5xl`, the better one on a `bg-accent text-accent-ink px-2` plate. At 390 px the same three columns hold, with labels wrapping."
+  },
+  "look": {
+    "language": "The site has one recurring drawn mark, `IdeaMark`, set at the head of every page and repeated wherever a section wants a device with no words. Section headings are `text-title font-heading font-normal uppercase leading-none max-w-3xl text-left` (`text-display` over photographs), and small text is `text-xs font-semibold uppercase tracking-[0.18em] text-muted`, at most one label above any heading. Repeated things are real tables and never cards: `EntrySheet` for items, `HeadToHead` for stats, `DatedTable` for history, each under a `border-t-2 border-ink pt-4` heading row with the table at `mt-8`. Buttons are `LinkButton size=\"lg\"` with uppercase wording naming the job and no arrow, one to a band, and secondary routes are tracked `underline underline-offset-4` links that lose their underline on hover, while table rows flip to `hover:bg-surface` on canvas and `hover:bg-canvas` on surface. Numerals are `font-heading font-normal tabular-nums`, with `RollingNumber` saved for the one `HeadToHead` that matters on a page (`rolling`) and the better figure, only where the plan says so, on a `bg-accent text-accent-ink px-2` plate. Sheet bands are `pad=\"md\"` and alternate `canvas` and `surface`, picture bands are `ink` with `pad=\"none\"`, one `ink` sheet may carry the main comparison, and a huge photograph arrives at least every third band but never two in a row. The site speaks quietly in a `max-w-2xl` paragraph above a ruled table, and at its strongest in a full-bleed photograph with `SplitText by=\"line\"` at `text-display`, one line and one accent-plate button, drifting under `Parallax speed={0.1}` as the page closes. A page's one memorable moment may break a rule, for instance a `IdeaMark` drawn the full width of a sheet or a single figure at `text-display` on its plate."
+  },
+  "chrome": {
+    "header": "A sticky `ScrollHeader` that never hides, led by a full-width `bg-accent text-accent-ink` highlight strip at `py-2` holding one `next/link` to /compare in `text-xs font-semibold uppercase tracking-[0.18em]` with `site.nav.cta`'s label, flush to the Container's left. Below it a solid `bg-canvas border-b-2 border-ink` row, `flex h-14 items-center justify-between` in `Container width=\"wide\"`: at left a small `IdeaMark size={32}` beside the `Logo` wordmark, and at right plain `font-heading text-xl uppercase` `ActiveLink`s from `site.nav.links` whose open page carries `underline underline-offset-4`. On phones the links give way to `MobileMenu`, the wordmark sets small on up to two lines at `max-w-[11rem]`, the accent strip stays, and the header gains nothing on scroll since it is already solid.",
+    "footer": "An `Section tone=\"ink\"` band in `Container width=\"wide\"` whose main event is the three large words in `font-heading font-normal uppercase leading-[0.85] text-left`, stacked one word per line at `text-[24vw]` on phones and on one line at `md:text-[11vw]`, flush left and never wider than the screen. Below it a thin `border-t border-rule` and one row in `text-sm text-muted`, `flex flex-wrap gap-x-6 gap-y-2`, holding the `site.footer.columns` links, any contact values the settings hold, and `site.footer.note`. It follows the closing picture band directly, so the giant words sit on the same black as the darkened photograph."
+  },
+  "pieces": [
+    {
+      "file": "idea-mark.tsx",
+      "role": "idea"
+    },
+    {
+      "file": "entry-sheet.tsx",
+      "role": "device"
+    },
+    {
+      "file": "head-to-head.tsx",
+      "role": "device"
+    },
+    {
+      "file": "dated-table.tsx",
+      "role": "device"
+    }
+  ]
+}

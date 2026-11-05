@@ -54,6 +54,7 @@ const ALLOWED_PREFIX = ['@/sections/', '@/components/', '@/site/chrome/'];
 const CLIENT_HOOK = /\buse(?:State|Effect|LayoutEffect|Ref|Memo|Callback|Reducer|Context|Transition|DeferredValue|Id|Scroll|Transform|InView|MotionValue|MotionValueEvent|MotionTemplate|Spring|Animation|Animate|AnimationFrame|Velocity|ReducedMotion|Pathname|Router|SearchParams|Params)\s*[(<]/;
 const HANDLER = /\bon(?:Click|Change|Submit|Input|Focus|Blur|Key(?:Down|Up|Press)|Mouse(?:Enter|Leave|Move|Down|Up|Over|Out)|Pointer(?:Enter|Leave|Move|Down|Up)|Touch(?:Start|Move|End)|Wheel|Scroll|Load|Error|Drag\w*)=\{/;
 const USE_CLIENT = /^(?:\s|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*['"]use client['"]/;
+const SERVER_ONLY = new Set(['Chart', 'ChartBlock']);
 const BANS: [RegExp, string][] = [
   [/dangerouslySetInnerHTML/, 'dangerouslySetInnerHTML is off limits'],
   [/lorem ipsum/i, 'no placeholder text: use the plan\'s words'],
@@ -175,6 +176,8 @@ export function checkFile(rel: string, source: string, ctx: CheckCtx): CheckResu
   if (/\.html?['"]/.test(live) && /href=/.test(live)) reasons.push('Links go to the site\'s routes, not .html files');
 
   const client = USE_CLIENT.test(code);
+  // a chart's layout code and font metrics are megabytes that must stay on the server, where it draws the picture
+  if (client) for (const n of namedImports(code, '@/kit')) if (SERVER_ONLY.has(n)) reasons.push(`<${n}> is drawn on the server, and this file has 'use client': put it in a server component and pass it in as children.`);
   if (rel.endsWith('/page.tsx')) {
     if (client) reasons.push("A page.tsx can't be a client component (it exports metadata). Move what needs 'use client' into a section.");
     else if (needsClient(code, imports)) reasons.push("This page uses hooks, handlers or motion directly. Move that into a section with 'use client'; a page only composes sections.");
@@ -190,7 +193,7 @@ export function checkFile(rel: string, source: string, ctx: CheckCtx): CheckResu
 /* ---------- self-test ---------- */
 
 function selfTest() {
-  const ctx: CheckCtx = { kitNames: new Set(['Reveal', 'Photo']), lucideNames: new Set(['ArrowRight']), assetKeys: new Set(['logo']) };
+  const ctx: CheckCtx = { kitNames: new Set(['Reveal', 'Photo', 'Chart']), lucideNames: new Set(['ArrowRight']), assetKeys: new Set(['logo']) };
   const sec = 'src/sections/home/hero.tsx';
   const page = 'src/app/(pages)/page.tsx';
   const good = "import { Reveal } from '@/kit';\nexport function Hero() { return <Reveal><h1 className=\"text-display text-ink\">Hi</h1></Reveal>; }\n";
@@ -236,6 +239,7 @@ function selfTest() {
     ['javascript link', sec, 'export const A = () => <a href="javascript:alert(1)">x</a>;\n', 'bad', 'javascript:'],
     ['cookie', sec, 'export const a = () => document.cookie;\n', 'bad', 'cookies'],
     ['comment mentions', sec, '// never fetch( or process.env here\nexport const a = 1;\n', 'ok'],
+    ['a chart in a client file', sec, "'use client';\nimport { Chart } from '@/kit';\nexport const A = () => <Chart type=\"bars\" />;\n", 'bad', 'drawn on the server'],
   ];
   const designed: CheckCtx = { ...ctx, design: [
     { re: /\bborder-(?:t|b|rule)\b/, why: 'This family has no hairlines.' },

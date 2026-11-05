@@ -8,22 +8,23 @@
  * to implement it.
  *
  *   bun studio/builder/src/site/plan-run.ts --job <id> --slug <slug> --brief <file> --dir <jobDir>
- *        [--max-cost 8] [--mode look | --mode edit --prompt <file>]
+ *        [--max-cost 8] [--mode look | --mode edit --prompt <file> | --mode recompose]
  *
  * cwd: the repo root. stdout: NDJSON JobEvents. Exit 0: the plan passes its checks. 2: it doesn't, after its fix
  * rounds, or a cost limit. 1: a crash or bad input.
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import {
-  MEDIA_REF, MOTION_EFFECTS, SECTION_TONES, SITE_PATH, contrastIssues, planPageSchema, planProblems, siteFormSchema, siteLookSchema, sitePlanSchema,
-  type PlanPage, type SiteAsset, type SiteBrief, type SiteLook, type SitePlan, type SiteReference,
+  MEDIA_REF, MOTION_EFFECTS, SECTION_TONES, SITE_PATH, blockCatalogText, blockProblems, contrastIssues, planBlockSchema, planPageSchema, planProblems, siteFormSchema, siteLookSchema, sitePlanSchema,
+  type PlanBlock, type PlanPage, type PlanSection, type SiteAsset, type SiteBrief, type SiteLook, type SitePlan, type SiteReference,
 } from 'studio-shared';
+import { CHART_ADAPTERS, chartProblem, type ChartRow } from '../../../sitekit/src/kit/charts/adapters.ts';
 import { abort, costStopped, def, reply, run, setMaxCost, zodWhy, type Agent, type AnyTool } from '../agent.ts';
 import { authProblem } from '../auth.ts';
 import { hexLab } from '../design-seed.ts';
@@ -31,13 +32,15 @@ import { emit, log } from '../events.ts';
 import { supportedFonts } from '../fonts.ts';
 import { partialJson } from '../partial-json.ts';
 import { KIT_DIR, ROOT, arg, briefText, dataBlock, need, prompt, readAssets, readBrief, readIngested, readLook, readPlan, readReference, recipients, specDir, writeAtomic, writeLook, writePlan } from './common.ts';
+import { blockAsComposition, blockSectionSource, chartFactProblems } from './block-source.ts';
 import { checkFile, loadCheckContext, type CheckCtx } from './checker.ts';
 import { LiveTypes } from './live-types.ts';
 import { FAMILIES, type Family } from './families.ts';
 import { inventFamily } from './invent.ts';
 import { IDEA_FILE, importOrder, type Candidate, type System } from './library.ts';
 import { libraryOn, matchBar, matchDesign, reuseFamily } from './library-match.ts';
-import { chooseFamily, designRules, directionFromSite, directionText, drawDirection, familyForContent, familyOf, history, hueName, isCream, readFullDirection, recentLooks, writeDirection, type Direction } from './seed.ts';
+import { chooseFamily, designRules, directionFromSite, directionText, drawDirection, familyForContent, familyOf, fingerprintOf, history, hueName, isCream, readFullDirection, recentLooks, writeDirection, type Direction } from './seed.ts';
+import { sectionFile } from './generate.ts';
 
 const CONTENT_MODEL = 'claude-sonnet-5-5';
 const LOOK_MODEL = 'claude-opus-5-5';
@@ -49,6 +52,9 @@ const MAX_PIECES = 4;
 const OBJECT = z.record(z.string(), z.unknown());
 const FIX_ROUNDS = 2;
 const PHOTOS_AT_ONCE = 12;
+
+/** Ready-made sections are for sites made from an interview, while they prove themselves (docs: 2026-11-06-studio-kit-blocks-design.md). */
+const blocksOn = (brief: SiteBrief) => process.env.STUDIO_KIT_BLOCKS === 'on' && !brief.source;
 
 /* ---------- checks ---------- */
 
@@ -82,6 +88,7 @@ function pageWordProblems(p: PlanPage, family: Family | null, real = false): str
     if (!real && Array.isArray(s.copy.items) && s.copy.items.length > 24) out.push(`"${s.id}": ${s.copy.items.length} items is too many; keep it under 24`);
     // a section still has to fit in one file its writer can save
     if (real && Buffer.byteLength(JSON.stringify(s.copy)) > 60_000) out.push(`"${s.id}": its words are too long for one section: split them into another section`);
+    if (s.copy.data !== undefined && (!Array.isArray(s.copy.data) || s.copy.data.some((r) => typeof r === 'string'))) out.push(`"${s.id}": copy.data is a list of rows, each a set of strings: [{ "label": "Jan", "value": "48" }]`);
     for (const m of s.media) if (!MEDIA_REF.test(m)) out.push(`"${s.id}": "${m}" isn't unsplash:<id> or asset:<key>`);
     if (family?.photos === 'none' && s.media.some((m) => m.startsWith('unsplash:'))) out.push(`"${s.id}": this design family uses no stock photographs: what it needs to show is drawn in code, so take them out`);
     const moves = family ? s.motion.filter((m) => !family.moves.includes(m)) : [];
@@ -139,6 +146,10 @@ function lookProblems(look: SiteLook, slug: string, brief: SiteBrief, assets: Si
   const bad = look.motion.signature.filter((m) => !(MOTION_EFFECTS as readonly string[]).includes(m));
   if (bad.length) out.push(`motion.signature: no such moves: ${bad.join(', ')}`);
   if (look.logo.mode === 'image' && !assets.some((a) => a.key === look.logo.asset)) out.push(`logo.asset "${look.logo.asset}" isn't an upload`);
+  for (const [part, classes] of Object.entries(look.voice ?? {})) {
+    if (/#|\btext-(?!mark\b|xs\b|sm\b)[a-z]+-\d|\b(?:bg|border)-/.test(classes)) out.push(`voice.${part} "${classes}": weights, case, tracking and italics only, and text-mark`);
+    for (const r of designRules(family)) if (!r.must && !r.files && r.re.test(classes)) out.push(`voice.${part}: ${r.why}`);
+  }
   const logo = assets.find((a) => a.kind === 'logo');
   if (logo && (look.logo.mode !== 'image' || (brief.source?.exploredAt && look.logo.asset !== logo.key))) out.push(`the site has a logo: logo must be { "mode": "image", "asset": "${logo.key}" }`);
   if (brief.design.darkMode && !look.palette.dark) out.push('the brief asks for dark mode: add palette.dark');
@@ -256,13 +267,13 @@ function contentTools(ctx: Ctx, opts: { onDone: (summary: string) => void }): An
     def(tool('put_page', 'Adds a page, or replaces the page with the same key: all its sections and words.', { page: OBJECT }, async ({ page }) => {
       const parsed = planPageSchema.safeParse(page);
       if (!parsed.success) return reply(zodWhy(parsed.error), true);
-      const problems = await pageProblems(parsed.data, ctx.plan, ctx.assets, ctx.family, ctx.viewed, !!ctx.reference, ctx.reference ? allowedLinks(ctx) : undefined);
+      const problems = [...await pageProblems(parsed.data, ctx.plan, ctx.assets, ctx.family, ctx.viewed, !!ctx.reference, ctx.reference ? allowedLinks(ctx) : undefined), ...parsed.data.sections.flatMap((s) => chartFactProblems(s, JSON.stringify(ctx.brief)))];
       if (problems.length) return reply(`Not saved. ${problems.slice(0, 8).join('; ')}`, true);
       const at = ctx.plan.pages.findIndex((x) => x.key === parsed.data.key);
       const pages = [...ctx.plan.pages];
       const before = at === -1 ? null : pages[at];
       // a layout already decided stays, unless this page brings its own
-      const next: PlanPage = { ...parsed.data, sections: parsed.data.sections.map((s) => { const old = before?.sections.find((x) => x.id === s.id); return !s.composition && old ? { ...s, composition: old.composition, tone: old.tone } : s; }) };
+      const next: PlanPage = { ...parsed.data, sections: parsed.data.sections.map((s) => { const old = before?.sections.find((x) => x.id === s.id); return !s.composition && old ? { ...s, composition: old.composition, tone: old.tone, ...(old.block ? { block: old.block } : {}) } : s; }) };
       if (at === -1) pages.push(next); else pages[at] = next;
       ctx.plan = { ...ctx.plan, pages };
       savePlan(ctx);
@@ -407,26 +418,96 @@ async function composersFinished(ctx: Ctx) {
   while (ctx.composing.size) await Promise.all(ctx.composing.values());
 }
 
+/** The signature pieces with the props each takes, so a block can draw its heading with one. */
+function pieceSignatures(ctx: Ctx): string {
+  return [...ctx.pieces.entries()].map(([file, code]) => {
+    const exports = [...code.matchAll(/export\s+(?:function|const)\s+([A-Z]\w*)\s*(?:=\s*)?\(?\s*\{([^}]*)\}/g)].map((m) => `${m[1]}({ ${m[2].replace(/\s+/g, ' ').replace(/=[^,]+/g, '').trim()} })`);
+    return `- ${file.replace(/\.tsx$/, '')}: ${exports.join(', ') || 'see the language'}`;
+  }).join('\n');
+}
+
+/** The composers' catalog: only what suits this site's way of showing lists. */
+function blocksPrompt(ctx: Ctx): string {
+  const lists = fingerprintOf(ctx.direction!).lists;
+  const charts = Object.entries(CHART_ADAPTERS).map(([type, a]) => `- \`${type}\`: ${a.shape.rows}`).join('\n');
+  return `${prompt('plan-compose-blocks.md')}${blockCatalogText(lists)}\n\n### What each chart's copy.data holds\n${charts}\nA sankey is never on the accent tone.\n`;
+}
+
+/** Can this section be this block on this site? Its words, the family's list style, the family's rules on what it would draw. */
+async function blockChoiceProblems(ctx: Ctx, page: PlanPage, s: PlanSection, raw: unknown): Promise<{ block: PlanBlock | null; problems: string[] }> {
+  const parsed = planBlockSchema.safeParse(raw);
+  if (!parsed.success) return { block: null, problems: [`the block: ${zodWhy(parsed.error)}`] };
+  const block = parsed.data;
+  const f = fingerprintOf(ctx.direction!);
+  const problems = blockProblems(block, s, f.lists as Parameters<typeof blockProblems>[2]);
+  const first = page.sections[0]?.id === s.id;
+  if (first && page.path === '/') problems.push('the home page\'s opening is written: give it a composition');
+  for (const [slot, piece] of Object.entries(block.pieces ?? {})) {
+    const code = piece ? ctx.pieces.get(`${piece.file}.tsx`) : undefined;
+    if (!piece) continue;
+    if (!code) problems.push(`there is no signature piece "${piece.file}"`);
+    else if (!new RegExp(`export\\s+(?:function|const)\\s+${piece.name}\\b`).test(code)) problems.push(`${piece.file} doesn't export ${piece.name}`);
+    else if (!new RegExp(`\\b${piece.text}\\b`).test(code)) problems.push(`${piece.name} has no prop "${piece.text}"`);
+    if (slot === 'heading' && first) problems.push('the first section of a page holds its h1: use the plain heading there, or write it');
+  }
+  if (block.el === 'ChartBlock') {
+    if (!block.chart) problems.push(`a ChartBlock needs \`chart\` (${Object.keys(CHART_ADAPTERS).join(', ')})`);
+    else {
+      const wrong = chartProblem(block.chart, s.copy.data as ChartRow[] | undefined);
+      if (wrong) problems.push(wrong);
+      if (block.chart === 'sankey' && s.tone === 'accent') problems.push('a sankey\'s labels can\'t read on the accent tone: choose another tone');
+    }
+    problems.push(...chartFactProblems(s, JSON.stringify(ctx.brief)));
+  }
+  if (problems.length) return { block, problems };
+  // what it would draw goes through the same check as anything a writer writes, under this family's rules
+  ctx.check ??= { ...(await loadCheckContext(ctx.assets.map((a) => a.key))), design: designRules(ctx.family) };
+  const r = checkFile(sectionFile(page.key, s.id), blockSectionSource(block, s, ctx.plan, ctx.look, f, first), ctx.check);
+  return { block, problems: r.ok ? [] : r.reasons.slice(0, 3).map((why) => `${block.el} "${block.variant ?? ''}" can't be used here: ${why}`) };
+}
+
 async function composer(ctx: Ctx, key: string) {
   const first = ctx.plan.pages.find((p) => p.key === key)!;
   const id = `compose-${key}`;
   const say = (state: 'working' | 'done' | 'failed', text: string) => emit({ type: 'build.agent', id, label: `Layout: ${first.title}`, model: COMPOSER_MODEL, state, text });
   const words = wordsOf(first);
   let finished = false;
-  const set = def(tool('set_composition', 'Every section\'s composition and tone.', { sections: z.array(z.object({ id: z.string(), composition: z.string(), tone: z.string() })) }, async ({ sections }) => {
+  const useBlocks = blocksOn(ctx.brief) && !!ctx.direction;
+  const shape = useBlocks
+    ? { id: z.string(), composition: z.string().optional(), tone: z.string(), block: z.record(z.string(), z.unknown()).optional() }
+    : { id: z.string(), composition: z.string(), tone: z.string() };
+  const set = def(tool('set_composition', useBlocks ? 'Every section\'s tone, and its composition or a ready-made block.' : 'Every section\'s composition and tone.', { sections: z.array(z.object(shape)) }, async ({ sections }) => {
     const page = ctx.plan.pages.find((p) => p.key === key);
     if (!page) { finished = true; return reply('That page is gone: stop here.'); }
+    const list = sections as { id: string; composition?: string; tone: string; block?: Record<string, unknown> }[];
     const problems: string[] = [];
-    for (const s of page.sections) if (!sections.some((x) => x.id === s.id)) problems.push(`"${s.id}" is missing`);
-    for (const x of sections) {
+    const chosen = new Map<string, PlanBlock>();
+    for (const s of page.sections) if (!list.some((x) => x.id === s.id)) problems.push(`"${s.id}" is missing`);
+    for (const x of list) {
       if (!(SECTION_TONES as readonly string[]).includes(x.tone)) problems.push(`"${x.id}": no tone "${x.tone}" (${SECTION_TONES.join(', ')})`);
       else if (ctx.family && !ctx.family.tones.includes(x.tone as Family['tones'][number])) problems.push(`"${x.id}": this design family doesn't use the tone "${x.tone}" (${ctx.family.tones.join(', ')})`);
-      for (const r of designRules(ctx.family)) if (!r.must && !r.files && r.re.test(x.composition)) problems.push(`"${x.id}": ${r.why}`);
-      if (x.composition.trim().length < 60) problems.push(`"${x.id}": decide the layout, in two or three sentences`);
-      if (x.composition.length > 700) problems.push(`"${x.id}": ${x.composition.length} characters: keep it to three sentences`);
+      if (useBlocks && x.block) {
+        const section = page.sections.find((s) => s.id === x.id);
+        if (!section) { problems.push(`"${x.id}" isn't a section of this page`); continue; }
+        const wrong = await blockChoiceProblems(ctx, page, { ...section, tone: x.tone as PlanSection['tone'] }, x.block);
+        if (wrong.problems.length) problems.push(...wrong.problems.map((w) => `"${x.id}": ${w}`));
+        else if (wrong.block) chosen.set(x.id, wrong.block);
+        continue;
+      }
+      const composition = x.composition ?? '';
+      for (const r of designRules(ctx.family)) if (!r.must && !r.files && r.re.test(composition)) problems.push(`"${x.id}": ${r.why}`);
+      if (composition.trim().length < 60) problems.push(`"${x.id}": decide the layout, in two or three sentences`);
+      // long enough for anything worth saying: a refusal costs a whole page's compositions written out again
+      if (composition.length > 1400) problems.push(`"${x.id}": ${composition.length} characters: keep it to three sentences`);
     }
+    if (page.sections.length >= 3 && page.sections.every((s) => chosen.has(s.id))) problems.push('every section on this page is ready-made: its strongest moment needs a composition');
     if (problems.length) return reply(`Not saved. ${problems.slice(0, 8).join('; ')}`, true);
-    const pages = ctx.plan.pages.map((p) => (p.key !== key ? p : { ...p, sections: p.sections.map((s) => { const x = sections.find((y) => y.id === s.id)!; return { ...s, composition: x.composition.trim(), tone: x.tone as PlanPage['sections'][number]['tone'] }; }) }));
+    const pages = ctx.plan.pages.map((p) => (p.key !== key ? p : { ...p, sections: p.sections.map((s) => {
+      const x = list.find((y) => y.id === s.id)!;
+      const { block: _old, ...rest } = s;
+      const block = chosen.get(s.id);
+      return { ...rest, tone: x.tone as PlanPage['sections'][number]['tone'], composition: block ? blockAsComposition(block, { ...s, tone: x.tone as PlanSection['tone'] }) : (x.composition ?? '').trim(), ...(block ? { block } : {}) };
+    }) }));
     ctx.plan = { ...ctx.plan, pages };
     savePlan(ctx);
     ctx.composed[key] = words;
@@ -436,18 +517,18 @@ async function composer(ctx: Ctx, key: string) {
   }));
   const source = ctx.direction?.from === 'site' ? ctx.reference?.pages.find((x) => x.path === first.path) ?? null : null;
   const agent: Agent = {
-    name: `composer ${key}`, stream: true, model: COMPOSER_MODEL, effort: 'medium', maxTurns: 6, system: `${prompt('plan-compose.md')}${ctx.follow ? prompt('plan-compose-source.md') : ''}`, tools: [set], summarize: true, onThinking: thinking(id),
+    name: `composer ${key}`, stream: true, model: COMPOSER_MODEL, effort: 'medium', maxTurns: 6, system: `${prompt('plan-compose.md')}${ctx.follow ? prompt('plan-compose-source.md') : ''}${useBlocks ? blocksPrompt(ctx) : ''}`, tools: [set], summarize: true, onThinking: thinking(id),
     ...(source ? { images: sliceImages(ctx.slug, source.slices.filter((f) => !f.includes('-m')).slice(0, first.path === '/' ? 4 : 2)) } : {}),
   };
   const look = ctx.look!;
-  const pieces = [...ctx.pieces.keys()].map((f) => f.replace(/\.tsx$/, '')).join(', ');
+  const pieces = useBlocks ? pieceSignatures(ctx) : [...ctx.pieces.keys()].map((f) => f.replace(/\.tsx$/, '')).join(', ');
   const text = [
     `<look>\n${JSON.stringify({ summary: look.summary, character: look.character, type: look.type, shape: look.shape, motion: look.motion, imagery: look.imagery })}\n</look>`,
     `<design_language>\n${look.language}\n</design_language>`,
     ctx.direction ? directionText(ctx.direction, ctx.brief) : '',
     pieces ? `<signature_pieces>${pieces}</signature_pieces>` : '',
     `<site_map>\n${ctx.plan.pages.map((p) => `- ${p.title} (${p.path}): ${p.sections.map((s) => s.kind).join(', ')}`).join('\n')}\n</site_map>`,
-    `<page>\n${JSON.stringify({ ...first, sections: first.sections.map(({ composition: _c, tone: _t, ...s }) => s) })}\n</page>`,
+    `<page>\n${JSON.stringify({ ...first, sections: first.sections.map(({ composition: _c, tone: _t, block: _b, ...s }) => s) })}\n</page>`,
     ctx.follow ? (source ? dataBlock('reference_page', `The screenshots above show this page on the site, top to bottom.\n${source.layout}`) : '<no_reference>This page is new, or is being redrawn.</no_reference>') : '',
     'Compose this page: set_composition, with every section.',
   ].filter(Boolean).join('\n\n');
@@ -455,6 +536,22 @@ async function composer(ctx: Ctx, key: string) {
   await run(agent, text, id);
   if (!finished && !costStopped()) await run(agent, 'You stopped before set_composition. Call it now, with every section.', `${id}-2`);
   say(finished ? 'done' : 'failed', finished ? `${first.sections.length} section${first.sections.length === 1 ? '' : 's'} composed` : 'Left to the writers');
+}
+
+/** An existing look's language as classes, for a site that had no ready-made sections when its look was written. */
+async function voiceAgent(ctx: Ctx) {
+  let done = false;
+  const set = def(tool('set_voice', 'The language as classes.', { heading: z.string(), title: z.string(), figure: z.string() }, async (voice) => {
+    const look = { ...ctx.look!, voice };
+    const wrong = lookProblems(look, ctx.slug, ctx.brief, ctx.assets, ctx.family).filter((w) => w.startsWith('voice.'));
+    if (wrong.length) return reply(`Not saved. ${wrong.join('; ')}`, true);
+    ctx.look = look;
+    writeLook(ctx.slug, look);
+    done = true;
+    return reply('ok — finished; stop here.');
+  }));
+  await run({ name: 'voice', model: TAILOR_MODEL, effort: 'low', maxTurns: 4, system: `You turn a website's design language into classes.${prompt('plan-look-blocks.md')}\nCall \`set_voice\` once. Write nothing else.`, tools: [set] }, `<design_language>\n${ctx.look!.language}\n</design_language>`, 'voice');
+  if (!done) log('voice: none set, so ready-made sections use the plain default');
 }
 
 /* ---------- what the look agent sees ---------- */
@@ -591,7 +688,7 @@ async function setDirection(ctx: Ctx, old?: Direction | null) {
 async function contentAgent(ctx: Ctx) {
   let summary = '';
   const agent: Agent = {
-    name: 'content agent', stream: true, model: CONTENT_MODEL, effort: 'medium', maxTurns: 40, system: `${prompt('plan-content.md')}${ctx.follow ? prompt('plan-content-source.md') : ctx.reference ? prompt('plan-content-new.md') : ''}`,
+    name: 'content agent', stream: true, model: CONTENT_MODEL, effort: 'medium', maxTurns: 40, system: `${prompt('plan-content.md')}${ctx.follow ? prompt('plan-content-source.md') : ctx.reference ? prompt('plan-content-new.md') : ''}${blocksOn(ctx.brief) ? prompt('plan-content-blocks.md') : ''}`,
     tools: contentTools(ctx, { onDone: (s) => { summary = s; } }),
     onDraft: draftLane,
     summarize: true,
@@ -693,7 +790,7 @@ async function lookAgent(ctx: Ctx, extra = '') {
   const sliceFiles = [...(sourcePages[0]?.slices ?? []), ...sourcePages.slice(1).flatMap((p) => p.slices.slice(0, 1))].slice(0, Math.max(0, MAX_LOOK_IMAGES - pics.images.length));
   const agent: Agent = {
     name: tailoring ? 'design tailor' : 'art director', stream: true, model: lookModel, effort: 'medium', maxTurns: 20,
-    system: `${prompt('plan-look.md')}${ctx.follow ? prompt('plan-look-source.md') : ctx.reference ? prompt('plan-look-new.md') : ''}${tailoring ? prompt('plan-look-tailor.md') : ''}\n\n## Fonts\n${supportedFonts(ROOT).join(', ')}\n\n# The kit your pieces are written on\n${readFileSync(path.join(KIT_DIR, 'KIT.md'), 'utf8')}`,
+    system: `${prompt('plan-look.md')}${ctx.follow ? prompt('plan-look-source.md') : ctx.reference ? prompt('plan-look-new.md') : ''}${tailoring ? prompt('plan-look-tailor.md') : ''}${blocksOn(ctx.brief) ? prompt('plan-look-blocks.md') : ''}\n\n## Fonts\n${supportedFonts(ROOT).join(', ')}\n\n# The kit your pieces are written on\n${readFileSync(path.join(KIT_DIR, 'KIT.md'), 'utf8')}`,
     tools: lookTools(ctx, (s) => { summary = s; }),
     images: [...pics.images, ...sliceImages(ctx.slug, sliceFiles)],
     summarize: true,
@@ -774,6 +871,14 @@ async function main() {
     await lookAgent(ctx, follow && previous
       ? `This site keeps its colours, its type and its logo: ${JSON.stringify(previous.palette)}, ${previous.type.heading} + ${previous.type.body}. The person wants another take on how it is composed: follow the direction's hero, header and rhythm, and write a new language and pieces.`
       : previous ? `The site's current look, which the person wants to move away from: ${previous.summary} (${previous.type.heading} + ${previous.type.body}, accent ${previous.palette.light.accent}). Make something clearly different.` : '');
+  } else if (mode === 'recompose') {
+    // the same words, look and pieces, composed again: how an existing site is tried with the kit's ready-made sections
+    ctx.direction = readFullDirection(slug);
+    ctx.family = familyOf(ctx.direction);
+    if (existsSync(piecesDir(slug))) for (const n of readdirSync(piecesDir(slug))) ctx.pieces.set(n, readFileSync(path.join(piecesDir(slug), n), 'utf8'));
+    if (blocksOn(brief) && ctx.look && !ctx.look.voice) await voiceAgent(ctx);
+    ctx.composed = {};
+    for (const p of ctx.plan.pages) compose(ctx, p.key);
   } else if (mode === 'edit') {
     const request = readFileSync(need('prompt'), 'utf8').trim();
     // the pages composed again keep to the site's family, whatever is asked of the words

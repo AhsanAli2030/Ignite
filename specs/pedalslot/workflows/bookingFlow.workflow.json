@@ -1,0 +1,157 @@
+{
+  "kind": "stateMachine",
+  "name": "bookingFlow",
+  "label": "Booking",
+  "subject": "Booking",
+  "initial": "CONFIRMED",
+  "states": [
+    "CONFIRMED",
+    "PICKED_UP",
+    "RETURNED",
+    "CANCELLED",
+    "NO_SHOW"
+  ],
+  "final": [
+    "RETURNED",
+    "CANCELLED",
+    "NO_SHOW"
+  ],
+  "transitions": [
+    {
+      "action": "pickUp",
+      "label": "Hand over bike",
+      "from": [
+        "CONFIRMED"
+      ],
+      "to": "PICKED_UP",
+      "roles": "COUNTER|MANAGER",
+      "pre": {
+        "where": [
+          {
+            "test": {
+              "$row.bike.status": "AVAILABLE"
+            },
+            "message": "This bike is out of service."
+          }
+        ]
+      },
+      "effects": [
+        {
+          "set": {
+            "pickedUpAt": "$now"
+          }
+        }
+      ],
+      "ui": {
+        "successToast": "Bike handed over."
+      }
+    },
+    {
+      "action": "returnBike",
+      "label": "Take back bike",
+      "from": [
+        "PICKED_UP"
+      ],
+      "to": "RETURNED",
+      "roles": "COUNTER|MANAGER",
+      "input": {
+        "conditionNote": {
+          "type": "text",
+          "max": 2000,
+          "label": "Condition note"
+        }
+      },
+      "effects": [
+        {
+          "set": {
+            "returnedAt": "$now",
+            "conditionNote": {
+              "coalesce": [
+                "$input.conditionNote",
+                "$row.conditionNote"
+              ]
+            }
+          }
+        }
+      ],
+      "ui": {
+        "successToast": "Bike taken back."
+      }
+    },
+    {
+      "action": "cancel",
+      "label": "Cancel",
+      "from": [
+        "CONFIRMED"
+      ],
+      "to": "CANCELLED",
+      "roles": "RENTER|COUNTER|MANAGER",
+      "pre": {
+        "requireNote": "Why is this booking being cancelled?"
+      },
+      "effects": [
+        {
+          "set": {
+            "refundAmount": {
+              "if": {
+                "$row.startAt": {
+                  "gte": {
+                    "shift": [
+                      "$now",
+                      "PT24H"
+                    ]
+                  }
+                }
+              },
+              "then": "$row.total",
+              "else": 0
+            }
+          }
+        },
+        {
+          "notify": {
+            "to": {
+              "roles": [
+                "COUNTER"
+              ]
+            },
+            "title": "Booking {reference} was cancelled",
+            "body": "{$note}"
+          }
+        }
+      ],
+      "ui": {
+        "confirm": "Cancel this booking? Cancelling less than 24 hours before the start gives no refund.",
+        "successToast": "Booking cancelled.",
+        "danger": true,
+        "noteLabel": "Reason"
+      }
+    },
+    {
+      "action": "markNoShow",
+      "label": "Mark no-show",
+      "from": [
+        "CONFIRMED"
+      ],
+      "to": "NO_SHOW",
+      "roles": "COUNTER|MANAGER",
+      "pre": {
+        "where": [
+          {
+            "test": {
+              "$row.startAt": {
+                "lte": "$now"
+              }
+            },
+            "message": "The slot has not started yet."
+          }
+        ]
+      },
+      "ui": {
+        "confirm": "Mark this booking as a no-show?",
+        "successToast": "Marked as no-show.",
+        "danger": true
+      }
+    }
+  ]
+}

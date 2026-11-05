@@ -13,6 +13,7 @@
     "dev": "concurrently -n web,api -c cyan,magenta \"bun --cwd apps/web dev\" \"bun --cwd apps/api start:dev\"",
     "dev:template": "concurrently -n t-web,t-api -c green,yellow \"bun --cwd template/web dev\" \"bun --cwd template/api start:dev\"",
     "setup:studio": "cp -n studio/api/.env.example studio/api/.env || true && cp -n studio/web/.env.example studio/web/.env.local || true && bun install && bun --cwd studio/api prisma:generate",
+    "kit:fit": "bun studio/builder/src/site/kit-fit.ts",
     "designs:list": "bun studio/builder/src/site/library-cli.ts list",
     "designs:match": "bun studio/builder/src/site/library-cli.ts match",
     "designs:calibrate": "bun studio/builder/src/site/library-cli.ts calibrate",

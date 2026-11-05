@@ -4,6 +4,7 @@
  * the forms. The page writers build from it; the Plan page draws it.
  */
 import { z } from 'zod';
+import { planBlockSchema } from './blocks';
 import { siteFormSchema } from './brief';
 
 export const SECTION_KINDS = [
@@ -14,6 +15,8 @@ export const SECTION_KINDS = [
 /** The kit's motion pieces, by id (studio/sitekit/src/kit). */
 export const MOTION_EFFECTS = [
   'reveal', 'stagger', 'split-text', 'image-reveal', 'parallax', 'sticky-steps', 'marquee', 'count-up', 'tilt', 'magnetic', 'scroll-progress',
+  // effects: never on unless a design family lists them, because most would read as a template on most sites
+  'highlight', 'word-rotate', 'stack-cards', 'text-path', 'pattern', 'globe', 'rolling-number',
 ] as const;
 
 /** The background a section sits on: the kit's Section tones. */
@@ -43,6 +46,8 @@ export const planSectionSchema = z.object({
   /** The layout, decided in the Plan: columns, type sizes, image crops, the motion moment. The writer implements it. */
   composition: z.string().default(''),
   tone: z.enum(SECTION_TONES).default('canvas'),
+  /** A ready-made section from the kit, drawn from this section's words with no writer. A writer takes over if it doesn't fit. */
+  block: planBlockSchema.optional(),
 });
 
 export const planPageSchema = z.object({

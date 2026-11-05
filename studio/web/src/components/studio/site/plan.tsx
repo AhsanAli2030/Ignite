@@ -14,7 +14,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, ArrowUp, FileText, LayoutGrid, Palette, Play, RotateCcw, Send, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
-import { LOOK_REQUEST, contrast, type LaneState, type PlanPage, type PlanSection, type SiteLook, type SitePlan, type StoredJobEvent } from 'studio-shared';
+import { LOOK_REQUEST, blockLabel, contrast, type LaneState, type PlanPage, type PlanSection, type SiteLook, type SitePlan, type StoredJobEvent } from 'studio-shared';
 import { AgentLanes } from '@/components/studio/agent-lanes';
 import { planActivity } from '@/components/studio/avatar/activity';
 import { AgentStage } from '@/components/studio/avatar/agent-stage';
@@ -78,7 +78,7 @@ function usePlanJob(job: Job | undefined) {
 const lastWords = (t: string) => { const clean = t.replace(/\s+/g, ' ').trim(); return clean.length <= 320 ? clean : `…${clean.slice(-320).replace(/^\S*\s/, '')}`; };
 const items = (s: PlanSection) => (Array.isArray(s.copy.items) ? s.copy.items : []).map((x) => (typeof x === 'string' ? { title: x } as Record<string, string> : x));
 const text = (s: PlanSection, k: string) => (typeof s.copy[k] === 'string' ? (s.copy[k] as string) : '');
-const EFFECT: Record<string, string> = { reveal: 'Reveal', stagger: 'Stagger', 'split-text': 'Word by word', 'image-reveal': 'Image wipe', parallax: 'Parallax', 'sticky-steps': 'Sticky steps', marquee: 'Ticker', 'count-up': 'Count up', tilt: 'Tilt', magnetic: 'Magnetic', 'scroll-progress': 'Progress' };
+const EFFECT: Record<string, string> = { reveal: 'Reveal', stagger: 'Stagger', 'split-text': 'Word by word', 'image-reveal': 'Image wipe', parallax: 'Parallax', 'sticky-steps': 'Sticky steps', marquee: 'Ticker', 'count-up': 'Count up', tilt: 'Tilt', magnetic: 'Magnetic', 'scroll-progress': 'Progress', highlight: 'Highlighter', 'word-rotate': 'Changing word', 'stack-cards': 'Stacking cards', 'text-path': 'Text on a curve', pattern: 'Pattern', globe: 'Globe', 'rolling-number': 'Rolling figures' };
 
 function mediaSrc(ref: string, assets: SiteAssetView[], w = 480) {
   if (ref.startsWith('unsplash:')) return `https://images.unsplash.com/photo-${ref.slice(9)}?w=${w}&q=60&auto=format&fit=crop`;
@@ -225,7 +225,9 @@ function Words({ plan, assets, focus, onChangeThis }: { plan: SitePlan; assets: 
                     {text(s, 'form') && <span className="text-meta text-muted-foreground">Form: <span className="text-foreground">{plan.forms.find((f) => f.key === text(s, 'form'))?.title ?? text(s, 'form')}</span></span>}
                     <Media refs={s.media} assets={assets} />
                   </div>
-                  {s.composition && <p className="max-w-[62ch] border-l-2 border-border pl-3 text-meta text-muted-foreground"><span className="text-foreground">Layout, on {s.tone}:</span> {s.composition}</p>}
+                  {s.block
+                    ? <p className="max-w-[62ch] border-l-2 border-border pl-3 text-meta text-muted-foreground" data-kit-block={s.block.el}><span className="text-foreground">Kit block: {blockLabel(s.block.el)}</span>, on {s.tone}. Drawn from these words, in this site’s design, with no writer.</p>
+                    : s.composition && <p className="max-w-[62ch] border-l-2 border-border pl-3 text-meta text-muted-foreground"><span className="text-foreground">Layout, on {s.tone}:</span> {s.composition}</p>}
                   {onChangeThis && <button type="button" onClick={() => onChangeThis(`On ${p.title} → ${s.id}: `)} className="text-meta text-muted-foreground underline underline-offset-4 hover:text-foreground">Change this</button>}
                 </div>
               </li>

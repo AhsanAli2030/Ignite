@@ -112,12 +112,24 @@ site is copied from is `studio/sitekit` (its reference for the writers is `KIT.m
   (desktop and phone: its overflow, its broken pictures, errors naming its file or component). `visit` is the final tour of a
   page (status, console and page errors, one `<h1>`, sideways scrolling, missing pictures, parts that never appear), which
   takes the pictures on the Build page. `sendForm` sends a form once, and removes the test message.
+- **Ready-made sections and charts (`STUDIO_KIT_BLOCKS=on`, spec `docs/superpowers/specs/2026-11-06-studio-kit-blocks-design.md`):** a composer can choose a kit
+  block instead of writing a composition (`set_composition`'s `block`, the catalog is `studio-shared`'s `blocks.ts`). `blockChoiceProblems` in `plan-run.ts` refuses
+  what doesn't fit: the family's list style, words a block has no place for, figures not in the brief, and what it would draw under the family's rules.
+  `block-source.ts` compiles it to an ordinary section file. `build-run.ts` writes those at scaffold, `Inspector.fit` measures them on the running site as the
+  writers start, `block-judge.ts` (Haiku) looks at each in place once its neighbours exist, and anything that fails goes to a writer (`.studio/blocks-replaced.json`).
+  `result.json` counts all of it.
+- **`site/kit-fit.ts` (`bun run kit:fit`, no model):** gate 1. The kit's gallery under every real look on the machine, four tones, desktop and phone, motion off,
+  JavaScript off and motion played: colours that don't follow the look, words read against the pixels behind them, marks, type, corners, overflow, clipping, labels
+  over labels, anything hidden or still moving. It proves itself first on `/kit/planted`, and stops if a planted misfit gets through. Run it after any change
+  to `studio/sitekit/src/kit/blocks`, `charts` or `globals.css`, and before adding to the catalog. Takes about 40 minutes for 31 looks; `--looks a,b` for a quick pass.
 - **`site/change-run.ts` (a CHANGE job):** one Sonnet 5.5 session at medium effort with file tools and `add_page`,
   `set_config`, `set_look`. Saves land through Next's hot reload. `done` refuses while `tsc` fails. Everything touched
   is saved to `<jobDir>/before/` + `touched.json`; the API restores it on failure and on Undo.
 
 ```bash
 bun studio/builder/src/site/checker.ts --self-test   # the checker's table, no model
+bun run kit:fit --looks <slug>,<slug>                 # the fit check on some looks, no model
+bun studio/builder/src/site/block-judge.ts --calibrate <slug> ...   # the block judge on planted misfits, about $0.01 a section
 ```
 
 Agents never run commands or write files: they call tools, and Studio runs `tsc`, `next build` and the page visits. Previews run

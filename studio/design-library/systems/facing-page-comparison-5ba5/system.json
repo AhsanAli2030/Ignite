@@ -1,0 +1,139 @@
+{
+  "v": 1,
+  "id": "facing-page-comparison-5ba5",
+  "status": "proven",
+  "origin": "9d89e4b8defa",
+  "createdAt": "2026-11-05",
+  "card": {
+    "summary": "A one-canvas site split by a central vertical line, with past and present set in facing halves and dense spec tables straddling the line.",
+    "suits": "Organisations that explain change or compare two things: heritage and history projects, archives, museums, product comparisons, reviews, guides and educational sites.",
+    "avoid": "Image-led businesses, hospitality, or warm, playful brands; anything that needs photographs, a single centred story or several competing calls to action.",
+    "mood": "Precise, quiet, editorial and confident",
+    "surface": "light",
+    "density": "dense",
+    "aliases": [
+      "museums",
+      "archives",
+      "heritage groups",
+      "reviewers",
+      "comparison sites",
+      "history societies",
+      "collectors",
+      "publishers",
+      "educators",
+      "clubs",
+      "enthusiast communities",
+      "guides"
+    ]
+  },
+  "fingerprint": {
+    "align": "split-screen",
+    "build": "continuous",
+    "lists": "tables",
+    "pictures": "type-only",
+    "opening": "type-only",
+    "ending": "signature-line",
+    "header": "centred-mark",
+    "footer": "one-line",
+    "labels": "uppercase-tracked"
+  },
+  "family": {
+    "name": "Facing Page Comparison",
+    "idea": "Every page is a head-to-head: one line down the middle, the older side's words on the left in slab, the newer side's on the right in grotesque, both pressed up against the line so everything reads as a comparison.",
+    "photos": "none",
+    "paper": false,
+    "structure": [
+      "The spine runs the whole page: each section is `<Section tone=\"canvas\" pad=\"md\" className=\"relative\">` with `<div aria-hidden=\"true\" className=\"absolute inset-y-0 left-1/2 hidden w-0.5 bg-mark md:block\" />` first, so the line continues unbroken from Header to Footer. Sections have no gaps in it, no bands, no panels, no boxes.",
+      "Content is `<Container width=\"wide\" className=\"grid gap-10 md:grid-cols-2 md:gap-0\">`. Left half is `md:pr-12 md:text-right` with its block pushed to the spine by `md:ml-auto`; right half is `md:pl-12 text-left`. Text mirrors towards the line, never away from it, and neither half is ever empty.",
+      "The left half always holds the past or the question (`font-heading`); the right half always holds the present or the answer (`font-body font-medium`). This holds on every page, including History and Stats, where left is the year or the claim and right is the telling.",
+      "Reading width in each half: `max-w-xl`. Nothing crosses the spine except comparison tables, the opening's button and the signature line. A section is never a single centred column of text.",
+      "On phones (below `md`) halves stack, Then above Now, all `text-left`, with the spine replaced by `border-t-2 border-mark pt-8` on the second half. Headings must fit: at 390 px use no word over 12 letters at heading size.",
+      "Dense, not airy: `pad=\"md\"` between sections, separated only by `border-t border-rule` inside the Container, which the spine crosses. Wrap the page content in `overflow-x-clip` so sideways entrances never widen it; never `overflow-hidden`, which breaks the pin."
+    ],
+    "headings": "Section headings come as a facing pair: left half `font-heading text-title leading-none md:text-right`, right half `font-body text-title font-medium leading-none tracking-tight`, the two reading on as one sentence or answering each other. Small labels are stamped like a name plate: `text-xs uppercase tracking-[0.2em] text-muted`, usually THEN and NOW or a group name, one above each half and nowhere else.",
+    "lists": "Everything repeated is a real `<table className=\\\"w-full table-fixed border-collapse\\\">` centred on the spine: three columns, older value `text-right font-heading text-title`, spec name in the narrow centre `w-24 md:w-40 text-center text-xs uppercase tracking-[0.2em] text-muted bg-canvas`, newer value `text-left font-body text-title font-medium`; rows `border-b border-rule` with `py-4`, column heads naming the two sides. The centre cell's `bg-canvas` interrupts the spine like a label on a line. At 390 px use `px-2` and `text-lede` values; values wrap with `break-words`. Lists of items use the same table: the item's name on the left, its modern counterpart on the right, spec cell holding the era, with each row's links `underline underline-offset-4`. FAQs are `<details>` left question, right answer inside the grid.",
+    "pictures": "No images at all, no photographs and no drawn objects. Names, quantities and years set large do the work: a model name in `font-heading text-display` facing its modern rival in `font-body text-display font-medium`. Plan no `media`.",
+    "tones": [
+      "canvas"
+    ],
+    "toneRule": "One unbroken `canvas` page from top to bottom with no tone changes; contrast comes from the spine, the two faces and scale alone. `bg-surface` only tints a hovered or highlighted table row.",
+    "scales": [
+      "display",
+      "editorial"
+    ],
+    "radius": [
+      0,
+      0
+    ],
+    "buttons": [
+      "square"
+    ],
+    "buttonRule": "One solid square `LinkButton size=\"lg\"` for the main action, centred across the spine with `relative z-10 mx-auto` so the line appears to pass behind it. Everything else is a text link, `underline underline-offset-4 decoration-2 hover:text-mark-text`. Never two buttons side by side and no outlined buttons.",
+    "moves": [
+      "split-text",
+      "reveal",
+      "sticky-steps",
+      "count-up",
+      "scroll-progress",
+      "stagger"
+    ],
+    "fonts": [
+      [
+        "alfa-slab",
+        "space-grotesk"
+      ],
+      [
+        "zilla-slab",
+        "archivo"
+      ]
+    ],
+    "colours": [
+      "The canvas is the single quiet field for the whole site, ink carries the two faces of type, the surface only tints a hovered row, and the accent marks the spine, the one action and the top ticks of the drawn mark."
+    ],
+    "heroes": [
+      "Words alone, `min-h-[85svh]` in the two-half grid with `items-center`: left a `SplitText as=\"h1\" by=\"line\"` in `font-heading text-[clamp(3rem,8vw,9rem)] leading-[0.95] md:text-right` naming the old, right a matching `font-body font-medium` block in the same size answering with the new, each under a THEN or NOW label, and one `text-lede` sentence under the right half. The solid button sits below on the spine, and the halves arrive from opposite sides with `Reveal x={-40}` and `x={40}`."
+    ],
+    "innerOpenings": [
+      "The same facing pair at `text-display`, `pad=\"sm\"`: page title in slab on the left against the spine, one `text-lede` sentence on the right saying what the page sets side by side, with the first table or pair straight after."
+    ],
+    "closings": [
+      "No panel or band: the spine simply stops at one quiet line straddling it, left `font-heading text-lede md:text-right` signing off with a closing remark, right `font-body text-lede` with an underlined link to the Compare page. A short `h-16` tail of spine runs below it into the footer."
+    ],
+    "headers": [
+      "`ScrollHeader` with `scrolledClassName=\"bg-canvas/90 backdrop-blur-md\"`: `grid grid-cols-[1fr_auto_1fr] items-center h-16 border-b border-rule`, the `Logo` wordmark on the spine in the middle column, the first half of the links `justify-end` to its left and the rest `justify-start` to its right, `text-sm` with the Compare link underlined. On phones it is a flex row, logo then `MobileMenu`."
+    ],
+    "footers": [
+      "One line on the canvas in `Container width=\"wide\" className=\"flex flex-col gap-2 border-t border-rule py-6 text-sm text-muted md:flex-row md:justify-between\"`: the site's name at left and `site.footer.note` at right, with nothing else."
+    ],
+    "rhythms": [
+      "Pair, table, pair, table: a facing statement in big type, then a dense spec table across the spine, and once a page the slow pinned `StickySteps` passage with a year or number held in the left half."
+    ],
+    "pageShape": "Home leads with the comparison itself: hero as a facing old and new pair with the main action, then one full spec table for an older item against a newer one, then three named groups as a table with each group facing its story, then a pinned history passage (timeline, 3 to 6 steps), then stats as facing figures, then a signature line. Every section's content must split into a `then` side and a `now` side, so plan paired `items`; comparison figures only from the brief or marked as samples. No `eyebrow` beyond THEN, NOW or a group name, and no `media`.",
+    "example": "`Section tone=\"canvas\" pad=\"md\" className=\"relative\"` with the spine first, then the grid: left a THEN label over an older item's name in `font-heading text-title md:text-right`, right a NOW label over the newer item in `font-body text-title font-medium`, the halves entering by `Reveal x={-40}` and `x={40}`. Beneath it a full-width `table-fixed` table with rows arriving through `Stagger`: older value right-aligned, spec name in a `bg-canvas` centre cell that interrupts the spine, newer value left-aligned, with `CountUp` on the figures. At 390 px the three columns remain, values drop to `text-lede`, and the spec cell narrows to `w-24`."
+  },
+  "look": {
+    "language": "The site has one recurring drawn mark, `IdeaMark`, set at the head of every page and repeated wherever a section wants a device with no words. Every section is `<Section tone=\"canvas\" pad=\"md\" className=\"relative\">` with `<Spine />` first, then `<Container width=\"wide\" className=\"grid gap-10 md:grid-cols-2 md:gap-0\">`, with an `overflow-x-clip` wrapper round the page and `border-t border-rule` inside the Container as the only divider between sections. Section headings are always `FacingPair`: A slab serif on the left pressed against the line, a grotesque in medium weight on the right, reading on as one sentence or answering each other, the past or question left and the present or answer right. Small text is a name plate, `text-xs uppercase tracking-[0.2em] text-muted`, saying THEN, NOW or a group above each half, and body copy stays `max-w-xl` and mirrors towards the spine. Everything repeated, specs and item lists alike, is `HeadToHead`, whose figures are `tabular-nums` and use `CountUp` through `count: true` on measured quantities but never on years. Links are `underline underline-offset-4 decoration-2 hover:text-mark-text`, table rows tint `bg-surface` on hover, and the one solid square `LinkButton size=\"lg\"` sits on the spine with `relative z-10 mx-auto`, leaning to the pointer with `magnetic`. The site speaks quietly in a muted plate and a `text-lede` line either side of the spine, and at its strongest a model name in `font-heading text-display` faces its rival in `font-body text-display font-medium` as the halves arrive by `Reveal x={-40}` and `x={40}`, with the page's one `StickySteps` holding a year or number on the left. The whole site stays on `canvas` and the accent stays on the spine, the button and the mark's top ticks, and a composer may break one of these rules for a page's single memorable moment, such as a `IdeaMark` filling the screen."
+  },
+  "chrome": {
+    "header": "A `ScrollHeader` with `scrolledClassName=\"bg-canvas/90 backdrop-blur-md\"` holds a `grid grid-cols-[1fr_auto_1fr] items-center h-16 border-b border-rule` on desktop: the `Logo` wordmark sits in the middle column on the spine, the first half of `site.nav.links` runs `justify-end` to its left and the rest `justify-start` to its right, in `text-sm` with the Compare link underlined. It stays pinned on scroll and only frosts over the canvas, so the spine appears to run on behind it. On phones it is a flex row with the logo at the left and `MobileMenu` at the right, passing `site.nav.links` and `site.nav.cta`.",
+    "footer": "One line on the canvas, in `Container width=\"wide\" className=\"flex flex-col gap-2 border-t border-rule py-6 text-sm text-muted md:flex-row md:justify-between\"`, which the spine's tail runs down into. `site.name` sits at the left and `site.footer.note` at the right, with nothing else. On phones the two stack, left-aligned, name first."
+  },
+  "pieces": [
+    {
+      "file": "facing-pair.tsx",
+      "role": "device"
+    },
+    {
+      "file": "idea-mark.tsx",
+      "role": "idea"
+    },
+    {
+      "file": "spine.tsx",
+      "role": "device"
+    },
+    {
+      "file": "head-to-head.tsx",
+      "role": "device"
+    }
+  ]
+}

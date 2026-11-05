@@ -94,7 +94,8 @@ export async function inventFamily(slug: string, brief: SiteBrief, assets: SiteA
     return reply(`Too close to what this studio has already made: ${near.join('; ')}. Change the fingerprint, and rewrite whatever depends on it.`, true);
   }));
 
-  const system = `${prompt('plan-family-invent.md').replace('{{AXES}}', axesText())}\n\n## Fonts\n${fontLine}\n\n# Two families as examples of the standard expected. Don't copy them\n${examples(past.length)}\n\n# The kit\n${readFileSync(path.join(KIT_DIR, 'KIT.md'), 'utf8')}`;
+  const effects = process.env.STUDIO_KIT_BLOCKS === 'on' ? '\n\nA few more moves exist, for a family whose idea truly calls for one, never as decoration: highlight (words marked with a highlighter), word-rotate (one word in a sentence that changes), stack-cards (cards pinning over each other on scrolling), text-path (a phrase running along a curve), pattern (a quiet field of dots, a grid or lines), globe (a turning globe, for an organisation really working across places), rolling-number (digits rolling into place). At most two of them.' : '';
+  const system = `${prompt('plan-family-invent.md').replace('{{AXES}}', axesText())}${effects}\n\n## Fonts\n${fontLine}\n\n# Two families as examples of the standard expected. Don't copy them\n${examples(past.length)}\n\n# The kit\n${readFileSync(path.join(KIT_DIR, 'KIT.md'), 'utf8')}`;
   const agent: Agent = { name: 'family inventor', model: MODEL, effort: 'low', maxTurns: TRIES + 4, system, tools: [set] };
   const unique = [...new Map(prints.map((p) => [fingerprintText(p), p])).keys()];
   const used = [...new Set(past.slice(0, 8).flatMap((d) => (d.ids?.font ? [d.ids.font] : [])))];

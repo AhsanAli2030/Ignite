@@ -23,6 +23,7 @@ Colours, type and radii come from the site's tokens. Use these utilities, never 
 | `bg-canvas` `bg-surface` | the page; a raised or alternate area |
 | `text-ink` `text-muted` | main text; secondary text |
 | `bg-accent text-accent-ink` | the one strong colour, and text on it. `text-accent` only for large figures and marks: only `accent-ink` on `accent` is sure to read |
+| `text-mark` `bg-mark` `text-mark-text` | the accent made sure to read on this tone, on any palette: `mark` for drawn marks and large figures (3:1), `mark-text` for words (4.5:1) |
 | `border-rule` | thin lines (`border` alone already uses it) |
 | `font-heading` `font-body` | the two faces. `h1`–`h6` already use the heading face |
 | `text-display` `text-title` `text-lede` | hero size, section heading size, opening sentence. All fluid; they set their own line height |
@@ -71,6 +72,22 @@ Every animation honours reduced motion and shows its content with no JavaScript.
 - `MapEmbed({ address, title?, aspect? })`: Google map of an address.
 - `Grain({ opacity? })`: film grain over a positioned parent. `GradientField({ intensity? })`: slow drift of accent and surface; put it first inside a `Section`.
 - `cn(...classes)`: joins classes; of two that conflict, the later wins.
+
+**Effects.** Only when the section's `motion` names one: most would read as a template on most sites.
+- `Highlight({ children })`: words marked as if with a highlighter, swept in on scrolling to them. A phrase, not a sentence.
+- `WordRotate({ words, every? })`: one word in a sentence that changes while on screen. Inline: put it in a heading, next to fixed words.
+- `StackCards({ items, cardClassName? })`: cards that pin and slide over each other as the page scrolls. 3 to 6, for a real sequence. No `overflow-hidden` on any ancestor.
+- `TextPath({ text, path?: 'wave'|'arc'|'rise', speed? })`: a short phrase running along a curve, in the heading face and current colour.
+- `Pattern({ kind?: 'dots'|'grid'|'lines', gap?, fade?: 'none'|'edges'|'bottom' })`: a quiet field behind a section, in the line colour. First inside a `Section`.
+- `Globe({ markers?: { location: [lat, lng], size? }[], className? })`: a slowly turning globe in the site's colours, for an organisation that really works across places. Give its box a size.
+- `RollingNumber({ value })`: a figure whose digits roll into place on scrolling to it: `"2,400"`, `"£13.50"`.
+
+**Pictures of a product**: `DeviceFrame({ kind?: 'browser'|'phone', address?, children })`: a screen in a browser window or phone, in the site's colours. Put a `Photo` or something drawn inside.
+
+**Charts** (server components only: never in a file with `'use client'`)
+- `Chart({ type, rows, id?, title?, summary?, legend? })`: drawn on the server as SVG in the site's colours and face, on any tone, with no JavaScript needed; a narrow column gets its own layout. `rows` is a table of strings, figures as they are read ("£1,200", "48K", "72%"). `bars`, `line`, `area`, `donut`, `funnel`: `{ label, value }`. `stackedBars`, `radar`: `{ label, <series>: value }`. `slope`: `{ label, <before>: value, <after>: value }`. `treemap`: `{ label, value, group? }`. `sankey`: `{ from, to, value }`. `waterfall`: `{ label, value }`, first and last are totals. `gauge`: one `{ label, value, of }`. `progressRing`: first row `{ label, value: "72%" }`. `milestoneTrack`: `{ label, value: "72%", when? }`. `starRatings`: `{ label: "5", value }`. `calendarHeatmap`: `{ label: "2026-05-04", value }`. Two of one type on a page need different `id`s. A chart states numbers as true: only figures from the plan.
+
+**Ready-made sections.** A whole section from props, in the site's design: `FeatureList`, `StatsBand`, `FaqList`, `CtaBand`, `ContactBlock`, `MapBlock`, `Timeline`, `PriceTable`, `CompareTable`, `DataTable`, `GalleryGrid`, `LogoWall`, `TeamGrid`, `Testimonials`, `ChartBlock`. A section file holding one of these (it starts `// @studio-block`) was drawn from the plan: change its props, or replace it with your own markup if a change needs more than they offer.
 
 **Chrome**
 - `ScrollHeader({ hideOnScroll?, threshold?, className, scrolledClassName, children })`: the `<header>`. Sticky; add `fixed inset-x-0` to float over a hero. Style the scrolled state in `scrolledClassName`.
