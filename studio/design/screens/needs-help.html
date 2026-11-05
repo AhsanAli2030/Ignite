@@ -2,300 +2,40 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Studio · Harbour Clinics · Build</title>
+<title>Studio · Needs help</title>
 <link rel="stylesheet" href="kiln/tokens.css"><link rel="stylesheet" href="kiln/bundle.css"><link rel="stylesheet" href="shell.css">
-<link rel="stylesheet" href="assets/building-pages.css">
-<script src="kiln/bundle.js"></script><script src="shell.js"></script>
-<style>
-/* screen-local, prefixed s-needs-help- */
-.s-needs-help-past { display: flex; flex-direction: column; gap: 2px; }
-.s-needs-help-said { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
-.s-needs-help-said > .k-btn { margin-left: 8px; }
-.s-needs-help-said .k-msg { padding-right: 0; }
-
-/* Kiln's PageSketch has no failed state: drawn like StagePiece's (a solid stage-danger edge, a glyph and "Didn't finish"),
-   with the section it couldn't make edged in stage-danger. The way forward lives in the conversation. */
-.k-pagesketch[data-state="failed"] { border-style: solid; border-color: var(--stage-danger); background: var(--stage-raised); transition: background-color var(--dur-enter) ease, border-color var(--dur-base) ease, box-shadow var(--dur-base) ease; }
-.k-pagesketch[data-state="failed"] .k-pagesketch__sec[data-state="raw"] { border-color: color-mix(in srgb, var(--stage-danger) 70%, transparent); }
-.k-pagesketch[data-state="failed"] :is(.s-needs-help-st, .s-needs-help-f) { position: relative; opacity: 1; filter: none; transition-duration: var(--dur-base); }
-.s-needs-help-st { color: var(--stage-text); }
-.s-needs-help-st .k-i { color: var(--stage-danger); }
-/* the ErrorCard's status carries a glyph where Cinder would sit: Cinder is in the stage footer on this screen */
-.s-needs-help-err .k-err__s[data-for="error"] .k-i { color: var(--danger); }
-</style>
+<!-- Harbour Clinics' own faces, for its pages only -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="assets/flowmap.css"><link rel="stylesheet" href="assets/build.css">
+<script src="kiln/bundle.js"></script><script src="shell.js"></script><script src="assets/flowmap.js"></script><script src="assets/build-pages.js"></script><script src="assets/build-run.js"></script>
 </head>
 <body class="k-root">
+<!-- The first build, held at the Patients page: its header and search are written, its table couldn't be (the danger
+     edge: appointments keep no room), its record page is still the plan. The other pages are built; the checks wait.
+     The ErrorCard says so (Fix it for me, Try again: 2 tries, Show technical details, Nothing is lost). Fix it for me: the card
+     heats, Patients is written again from its table, the checks run, Harbour Clinics starts (the first-build moment).
+     Try again fails the same way. Stop (Esc) puts it back. Written by assets/build-run.js. -->
 <div class="s-app">
   <div data-shell-topbar='{"state":"failed","view":"build"}'></div>
   <div class="s-body" data-tab="chat">
     <section class="s-convo" aria-label="Conversation">
-      <div class="s-thread" id="thread">
-        <div class="s-needs-help-past">
-          <div class="k-approval" data-state="done" data-kind="brief" role="group" aria-label="Brief approved">
-            <div class="k-approval__full"><div class="k-approval__in"><div class="k-approval__head"><h3 class="k-approval__title">The brief is ready to plan</h3></div></div></div>
-            <div class="k-approval__done"><button class="k-answered k-approval__line" data-tip="Open it" data-go="interview.html"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-check"/></svg><span><span class="k-answered__a">Brief approved<span class="k-approval__rest"> · version <span class="k-num">2</span></span></span></span></button></div>
-          </div>
-          <div class="k-approval" data-state="done" data-kind="plan" role="group" aria-label="Plan approved">
-            <div class="k-approval__full"><div class="k-approval__in"><div class="k-approval__head"><h3 class="k-approval__title">The plan is ready</h3></div></div></div>
-            <div class="k-approval__done"><button class="k-answered k-approval__line" data-tip="Open it" data-go="plan-ready.html"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-check"/></svg><span><span class="k-answered__a">Plan approved<span class="k-approval__rest"> · <span class="k-num">8</span> pages</span></span></span></button></div>
-          </div>
-        </div>
-        <div class="k-msg"><p class="k-msg__text">I'm starting with Today, because the front desk opens it all day.</p></div>
-        <div id="steps"></div>
-        <div class="k-err s-needs-help-err" data-state="error" role="alert">
-          <div class="k-err__full"><div class="k-err__in">
-            <div class="k-err__head">
-              <span class="k-err__status"><span class="k-err__s" data-for="error"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-warning-circle"/></svg>Didn't work</span><span class="k-err__s" data-for="fixing"><span class="k-spinner k-spinner--heat"></span><span class="k-err__verb">Fixing it</span></span></span>
-              <span class="k-err__safe" tabindex="0" data-tip="Every page made so far is kept"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-shield-check"/></svg>Nothing is lost</span>
-            </div>
-            <p class="k-err__what">I couldn't finish the Patients page: appointments don't keep a room yet.</p>
-            <div class="k-err__foot">
-              <div class="k-err__swap">
-                <div class="k-err__acts"><button class="k-btn k-btn--primary k-btn--sm" data-fix><span class="k-btn__label">Fix it for me</span></button><button class="k-btn k-btn--secondary k-btn--sm" data-retry data-tip="2 tries left"><span class="k-btn__label">Try again</span></button></div>
-                <p class="k-err__work">Adding a room to appointments</p>
-              </div>
-              <button class="k-err__more" aria-expanded="false" aria-controls="s-needs-help-raw"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-caret-right"/></svg><span>Show technical details</span></button>
-            </div>
-            <div class="k-err__raw" id="s-needs-help-raw"><div class="k-err__raw-clip"><div class="k-err__raw-body">
-              <p class="k-err__ctx">build 1 · page /patients · attempt <span data-attempt>1</span> of 3</p><pre class="k-err__code k-mono">check failed: tsc --noEmit
-src/app/patients/page.tsx(42,18): error TS2339: Property 'room' does not exist on type 'Appointment'.
-1 error · build 1 · 1m 36s</pre>
-              <button class="k-btn k-btn--ghost k-btn--sm" data-copy><span class="k-btn__label"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-copy"/></svg>Copy for a developer</span></button>
-            </div></div></div>
-          </div></div>
-          <div class="k-err__done"><button class="k-answered k-err__line" data-tip="Show the Patients page" data-tile="patients"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-check"/></svg><span><span class="k-answered__a">Fixed<span class="k-err__rest"> · added a room to appointments</span></span></span></button></div>
-        </div>
-        <span class="k-sr" aria-live="polite" id="announce"></span>
-      </div>
-      <div class="s-composer">
+      <div class="s-thread"></div>
+      <div class="s-composer" data-cinder-scope>
         <div class="k-composer">
           <textarea class="k-composer__input" rows="1" placeholder="Tell me what to change" aria-label="Message"></textarea>
-          <div class="k-composer__bar"><button class="k-iconbtn k-composer__mic" aria-label="Speak" data-tip="Speak"><svg class="k-i" aria-hidden="true"><use href="#ph-microphone"/></svg></button><span class="k-composer__hint k-kbds--hint"></span><span class="k-composer__rec"><span>0:00</span><span class="k-sr">Listening</span></span><span class="k-sendslot"><button class="k-send" aria-label="Send" data-tip="Send" data-tip-kbd="↵" disabled><svg class="k-i" aria-hidden="true"><use href="#ph-arrow-up"/></svg></button><button class="k-stop" data-tip="Stop" data-tip-kbd="Esc">Stop</button></span></div>
+          <div class="k-composer__bar">
+            <button class="k-iconbtn k-composer__mic" aria-label="Speak" data-tip="Speak"><svg class="k-i" aria-hidden="true"><use href="#ph-microphone"/></svg></button>
+            <span class="k-composer__hint k-kbds--hint"></span>
+            <span class="k-composer__rec"><span>0:00</span><span class="k-sr">Listening</span></span>
+            <span class="k-sendslot"><button class="k-send" aria-label="Send" data-tip="Send" data-tip-kbd="↵" disabled><svg class="k-i" aria-hidden="true"><use href="#ph-arrow-up"/></svg></button><button class="k-stop" data-tip="Stop" data-tip-kbd="Esc">Stop</button></span>
+          </div>
         </div>
       </div>
     </section>
-    <section class="s-panel" aria-label="Build">
-      <section class="k-stageframe" data-state="failed" aria-label="Build">
-        <header class="k-stageframe__head"><h3 class="k-stageframe__title">Build</h3><span class="k-stageframe__clock k-num">1m 36s</span></header>
-        <div class="k-stageframe__floor" aria-hidden="true"></div>
-        <div class="k-stageframe__board"><div class="k-stageframe__grid" id="grid"></div></div>
-        <footer class="k-stageframe__foot">
-          <p class="k-stageframe__now" aria-live="polite"><span class="k-cinder" data-cinder="mark" data-scale="2" data-mood="help"></span><span class="k-stageframe__say" data-trunc>I couldn't finish Patients. Nothing is lost</span></p>
-          <div class="k-stageframe__counts">
-            <span class="k-stagecounter"><b class="k-stagecounter__n k-num" data-c="ready">7</b><span class="k-stagecounter__label"><span class="k-stagecounter__s">of 8 pages</span><span class="k-stagecounter__t">of 8 pages</span></span></span>
-            <span class="k-stagecounter"><b class="k-stagecounter__n k-num" data-c="drawn">0</b><span class="k-stagecounter__label"><span class="k-stagecounter__s">sections</span><span class="k-stagecounter__t">sections</span></span></span>
-            <span class="k-stagecounter"><b class="k-stagecounter__n k-num" data-c="fixes">2</b><span class="k-stagecounter__label"><span class="k-stagecounter__s">fixes</span><span class="k-stagecounter__t">fixes</span></span></span>
-          </div>
-        </footer>
-      </section>
-    </section>
+    <section class="s-panel" aria-label="Build"></section>
   </div>
   <div class="s-tabs"><div class="k-seg"><button class="k-seg__item" data-tab-btn="chat" aria-pressed="true">Conversation</button><button class="k-seg__item" data-tab-btn="panel">Build</button></div></div>
 </div>
-<script src="assets/building-pages.js"></script>
-<script>
-/* The first build stopped at the Patients page. Fix it for me: the card heats, Cinder works, Patients fires again and cools,
-   the checks run and the app starts; then Open the app goes to first-build.html and the top bar's App to live.html.
-   Try again re-runs the page as it was and fails the same way (2 tries, then only Fix it for me). Stop, or Esc in the composer, puts it back. */
-(function () {
-  var B = window.HarbourBuild, $ = function (s, r) { return (r || document).querySelector(s); }, $$ = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)); };
-  var RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var T0 = 96, FAIL = 'patients';
-  var frame = $('.k-stageframe'), board = $('.k-stageframe__board'), grid = $('#grid'), cinder = $('.k-cinder', frame), sayEl = $('.k-stageframe__say'), clockEl = $('.k-stageframe__clock');
-  var thread = $('#thread'), err = $('.k-err'), comp = $('.k-composer'), ta = $('.k-composer__input', comp), send = $('.k-send', comp), hint = $('.k-composer__hint', comp);
-  var I = function (n, c) { return Kiln.icon(n, c); };
-
-  /* the eight pages (SCREENS.md "Harbour Clinics' pages"), drawn with building.html's PageSketch markup (B.tileHTML) */
-  var PAGES = [
-    { key: 'today', name: 'Today', route: '/today', secs: [['nav', 20], ['hero', 40, 'Today at Harbour Quay'], ['kpis', 28], ['list', 52, 3]], t: 17 },
-    { key: 'myday', name: 'My day', route: '/my-day', secs: [['nav', 20], ['hero', 40, 'My day'], ['list', 84, 4]], t: 12 },
-    { key: 'appointments', name: 'Appointments', route: '/appointments', secs: [['nav', 20], ['hero', 40, 'This week'], ['table', 84]], t: 20 },
-    { key: 'patients', name: 'Patients', route: '/patients', secs: [['nav', 20], ['hero', 40, 'Patients'], ['table', 84]], t: 17 },
-    { key: 'clinics', name: 'Clinics', route: '/clinics', secs: [['nav', 20], ['hero', 40, 'Six clinics'], ['list', 84, 4]], t: 16 },
-    { key: 'invoices', name: 'Invoices', route: '/invoices', secs: [['nav', 20], ['kpis', 32], ['table', 92]], t: 19 },
-    { key: 'book', name: 'Book online', route: '/book', secs: [['hero', 56, 'Book a physio appointment'], ['kpis', 28], ['list', 56, 3]], t: 14 },
-    { key: 'signin', name: 'Sign in', route: '/sign-in', secs: [['brand', 40, 'Harbour Clinics'], ['form', 108]], t: 11 },
-  ];
-
-  /* ---------- the stage: the last good state, Patients marked ---------- */
-  grid.innerHTML = PAGES.map(B.tileHTML).join('');
-  var tiles = {}; $$('.k-pagesketch', grid).forEach(function (t) { tiles[t.dataset.page] = t; });
-  var fail = tiles[FAIL], failPage = PAGES.filter(function (p) { return p.key === FAIL; })[0], nSecs = failPage.secs.length;
-  $('.k-pagesketch__status', fail).insertAdjacentHTML('beforeend', '<span class="k-pagesketch__st s-needs-help-st">' + I('warning-circle', 'k-i--sm') + "Didn't finish</span>");
-  $('.k-pagesketch__foot', fail).insertAdjacentHTML('beforeend', '<span class="k-pagesketch__f s-needs-help-f">1 type error · <span class="k-mono">page.tsx:42</span></span>');
-  PAGES.forEach(function (p) { if (p.key !== FAIL) B.applyTile(tiles[p.key], { s: 'ready', k: p.secs.length }); });
-  function failTile() {
-    fail._sig = null; fail.dataset.state = 'failed';
-    $$('.k-pagesketch__sec', fail).forEach(function (s, i) { s.dataset.state = i < nSecs - 1 ? 'drawn' : 'raw'; });
-    $$('.k-pagesketch__st, .k-pagesketch__f', fail).forEach(function (m) { if (m.matches('.s-needs-help-st, .s-needs-help-f')) m.removeAttribute('aria-hidden'); else m.setAttribute('aria-hidden', 'true'); });
-  }
-  function tileTo(s, k) { $$('.s-needs-help-st, .s-needs-help-f', fail).forEach(function (m) { m.setAttribute('aria-hidden', 'true'); }); B.applyTile(fail, { s: s, k: k }); }
-  failTile();
-
-  /* ---------- the footer ---------- */
-  var drawnAll = PAGES.reduce(function (n, p) { return n + p.secs.length; }, 0), counters = { ready: $('[data-c="ready"]'), drawn: $('[data-c="drawn"]'), fixes: $('[data-c="fixes"]') };
-  function tick(el, to, now) {
-    var from = +el.dataset.v || 0; el.dataset.v = to;
-    if (now || RM || from === to) { el.textContent = to; return; }
-    var t0 = performance.now();
-    (function step(n) { var p = Math.min(1, (n - t0) / 260), e = 1 - Math.pow(1 - p, 3); el.textContent = Math.round(from + (to - from) * e); if (p < 1 && +el.dataset.v === to) requestAnimationFrame(step); })(t0);
-  }
-  tick(counters.ready, PAGES.length - 1, 1); tick(counters.drawn, drawnAll - 1, 1); tick(counters.fixes, 2, 1);
-  var lastSay = sayEl.textContent;
-  function say(text) {
-    if (text === lastSay) return; lastSay = text;
-    if (RM) { sayEl.textContent = text; return; }
-    sayEl.animate({ opacity: [1, 0], filter: ['blur(0)', 'blur(2px)'] }, { duration: 120, easing: 'ease', fill: 'forwards' }).finished.then(function () {
-      sayEl.textContent = lastSay; sayEl.animate({ opacity: [0, 1], filter: ['blur(2px)', 'blur(0)'] }, { duration: 180, easing: 'ease', fill: 'forwards' });
-    });
-  }
-  var t = T0, clockT = 0;
-  function clockRun(on) { clearInterval(clockT); if (on) clockT = setInterval(function () { t++; clockEl.textContent = B.clock(t); }, 1000); }
-
-  /* ---------- the steps in the thread (Kiln StepList) ---------- */
-  var STEPS = PAGES.map(function (p) { return { key: p.key, page: 1, l: ['Make the ' + p.name + ' page', 'Making the ' + p.name + ' page', 'Made the ' + p.name + ' page'], tool: 'put_page ' + p.key, secs: p.t }; })
-    .concat([{ key: 'check', l: ['Check that every page works', 'Checking that every page works', 'Checked that every page works'], tool: 'run_gates', secs: 38 },
-             { key: 'start', l: ['Start Harbour Clinics', 'Starting Harbour Clinics', 'Started Harbour Clinics'], tool: 'start_app', secs: 4 }]);
-  var GLYPHS = '<span class="k-step__icon"><span class="k-step__g k-step__g--next"><span class="k-step__hollow"></span></span><span class="k-step__g k-step__g--live"><span class="k-spinner k-spinner--heat"></span></span><span class="k-step__g k-step__g--done">' + I('check', 'k-i--sm') + '</span><span class="k-step__g k-step__g--stopped"><span class="k-step__square"></span></span><span class="k-step__g k-step__g--failed">' + I('warning-circle', 'k-i--sm') + '</span></span>';
-  $('#steps').innerHTML = '<ol class="k-steps" aria-label="Build steps">' + STEPS.map(function (s) {
-    return '<li class="k-step" data-s="next" data-step="' + s.key + '">' + GLYPHS + '<span class="k-step__body"><span class="k-step__label">' + s.l[0] + '</span><span class="k-step__subwrap"><span class="k-step__subclip"><span class="k-step__sub"></span></span></span><span class="k-step__detail">' + s.tool + '</span></span></li>';
-  }).join('') + '</ol>';
-  var steps = {}; $$('#steps .k-step').forEach(function (li) { steps[li.dataset.step] = li; });
-  function setStep(key, st, animate) {
-    var li = steps[key], s = STEPS.filter(function (x) { return x.key === key; })[0];
-    if (li.dataset.s === st) return; li.dataset.s = st;
-    if (st === 'live') li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
-    $('.k-step__sub', li).innerHTML = st === 'failed' ? '<span class="k-step__word">Didn\'t finish</span>' : '';
-    $('.k-step__detail', li).textContent = s.tool + (st === 'done' ? ' · ' + s.secs.toFixed(1) + 's' : st === 'failed' ? ' · 1 error' : '');
-    var text = st === 'done' ? s.l[2] : st === 'live' ? s.l[1] : s.l[0], lab = $('.k-step__label', li);
-    var put = function () { lab.innerHTML = st === 'done' && s.page ? '<a class="k-step__link" href="#tile-' + key + '">' + text + I('arrow-up-right', 'k-i--sm') + '</a>' : text; };
-    if (!animate || RM) return put();
-    lab.animate({ opacity: [1, 0], filter: ['blur(0)', 'blur(2px)'] }, { duration: 100, fill: 'forwards' }).onfinish = function (e) {
-      put(); var a = lab.animate({ opacity: [0, 1], filter: ['blur(2px)', 'blur(0)'] }, { duration: 140, fill: 'forwards' }); a.onfinish = function () { a.cancel(); e.target.cancel(); };
-    };
-  }
-  PAGES.forEach(function (p) { setStep(p.key, p.key === FAIL ? 'failed' : 'done'); });
-  function failStep() { setStep(FAIL, 'failed', true); }
-
-  /* ---------- the card ---------- */
-  var tries = 2, timers = [], mode = null;
-  var later = function (ms, fn) { timers.push(setTimeout(fn, ms)); };
-  function announce(text) { $('#announce').textContent = text; }
-  function busy(on) {
-    comp.toggleAttribute('data-busy', on);
-    ta.placeholder = on ? 'Tell me what to change while I work' : 'Tell me what to change';
-    hint.innerHTML = on ? '<span class="k-kbd">Esc</span><span>to stop</span>' : '';
-    send.disabled = !ta.value.trim();
-  }
-  function heat(verb, work) {
-    $('.k-err__verb', err).textContent = verb; $('.k-err__work', err).textContent = work;
-    err.dataset.state = 'fixing'; frame.dataset.state = 'running'; cinder.setAttribute('data-mood', 'working');
-    busy(true); clockRun(true);
-    setStep(FAIL, 'live', true);
-  }
-  function backToHelp() {
-    timers.forEach(clearTimeout); timers = []; mode = null; clockRun(false);
-    err.dataset.state = 'error'; frame.dataset.state = 'failed'; cinder.setAttribute('data-mood', 'help');
-    failTile(); failStep(); setStep('check', 'next'); setStep('start', 'next');
-    say("I couldn't finish Patients. Nothing is lost"); busy(false);
-  }
-  function writePatients(k0) {   /* the page fires again from its last section */
-    say('Writing the Patients page'); tileTo('writing', k0);
-    later(1500, function () { tileTo('checking', nSecs); say('Checking the Patients page'); });
-  }
-  function fixIt() {
-    if (mode) return; mode = 'fix';
-    heat('Fixing it', 'Adding a room to appointments'); say('Adding a room to appointments');
-    later(1300, function () { writePatients(nSecs - 1); });
-    later(4000, function () {
-      tileTo('ready', nSecs); setStep(FAIL, 'done', true);
-      tick(counters.ready, PAGES.length); tick(counters.drawn, drawnAll); tick(counters.fixes, 3);
-      setStep('check', 'live', true); say('Checking every page');
-    });
-    later(5800, function () { setStep('check', 'done', true); setStep('start', 'live', true); say('Starting Harbour Clinics'); });
-    later(7000, done);
-  }
-  function retry() {
-    if (mode || !tries) return; mode = 'retry'; tries--;
-    heat('Trying again', 'Writing the Patients page again');
-    later(300, function () { writePatients(nSecs - 1); });
-    later(3400, function () {
-      backToHelp(); $('[data-attempt]').textContent = 3 - tries;
-      var b = $('[data-retry]', err);
-      if (tries) b.setAttribute('data-tip', tries + ' try left'); else b.remove();
-      announce("Didn't work again");
-    });
-  }
-  function done() {
-    mode = 'done'; clockRun(false);
-    setStep('start', 'done', true);
-    frame.dataset.state = 'done'; cinder.setAttribute('data-mood', 'idle'); say('Harbour Clinics is running');
-    err.dataset.state = 'fixed'; announce('Fixed'); busy(false);
-    var said = document.createElement('div'); said.className = 's-needs-help-said';
-    said.innerHTML = '<div class="k-msg"><p class="k-msg__text"></p></div><button class="k-btn k-btn--primary k-btn--sm" data-go="first-build.html" hidden><span class="k-btn__label">Open the app' + I('arrow-right', 'k-i--sm') + '</span></button>';
-    thread.insertBefore(said, $('#announce')); stream($('.k-msg__text', said), 'All eight pages work, and Harbour Clinics is running.', function () { $('.k-btn', said).hidden = false; scrollDown(); });
-    scrollDown(); liveTopbar();
-  }
-  function stream(p, text, then) {
-    var msg = p.closest('.k-msg'), words = text.split(' '), i = 0, caret = document.createElement('span');
-    caret.className = 'k-msg__caret'; caret.setAttribute('aria-hidden', 'true'); p.appendChild(caret); msg.classList.add('k-msg--streaming');
-    (function next() {
-      if (i < words.length) { var w = document.createElement('span'); w.className = 'k-msg__w'; w.textContent = words[i] + (i < words.length - 1 ? ' ' : ''); p.insertBefore(w, caret); i++; setTimeout(next, 46); }
-      else { msg.classList.remove('k-msg--streaming'); caret.remove(); p.textContent = text; if (then) then(); }
-    })();
-  }
-  function scrollDown() { thread.scrollTo({ top: thread.scrollHeight, behavior: RM ? 'instant' : 'smooth' }); }
-
-  /* the build passed: the project is live, so the top bar says so (App opens live.html) and Versions lists the first build */
-  function liveTopbar() {
-    var old = $('.k-topbar'), d = document.createElement('div');
-    d.innerHTML = Shell.topbar({ state: 'live', view: 'build', links: { app: 'live.html' } }); old.replaceWith(d.firstChild);
-    var btn = $('.k-topbar [aria-label="Versions"]'); if (!btn) return;
-    var a = document.createElement('div'); a.className = 'k-versions-anchor'; btn.parentNode.insertBefore(a, btn); a.appendChild(btn);
-    btn.setAttribute('data-ver-trigger', ''); btn.setAttribute('aria-haspopup', 'dialog'); btn.setAttribute('aria-expanded', 'false');
-    a.insertAdjacentHTML('beforeend', '<div class="k-versions" role="dialog" aria-label="Versions"><ul class="k-versions__list"><li class="k-versions__row" aria-current="true">' + I('cube', 'k-versions__kind') +
-      '<div class="k-versions__main"><span class="k-versions__title" data-trunc>First full build</span><span class="k-versions__when">Today, 10:43<span class="k-versions__tech"> · $1.84</span></span></div><span class="k-versions__status k-versions__status--live">Live</span></li></ul>' +
-      '<button class="k-versions__all" type="button" data-go="first-build.html"><span>All versions</span>' + I('arrow-up-right', 'k-i--sm') + '</button></div>');
-  }
-
-  /* ---------- events ---------- */
-  function openRaw(on) { var raw = $('.k-err__raw', err); raw.toggleAttribute('data-open', on); $('.k-err__more', err).setAttribute('aria-expanded', String(on)); }
-  openRaw(document.documentElement.dataset.view === 'technical');
-  document.addEventListener('shell:view', function (e) { openRaw(e.detail === 'technical'); });
-  function showTile(key) {
-    var tab = $('[data-tab-btn="panel"]'); if (matchMedia('(max-width: 760px)').matches && tab) tab.click();
-    var tile = tiles[key]; if (tile) tile.scrollIntoView({ block: 'nearest', behavior: RM ? 'auto' : 'smooth' });
-  }
-  document.addEventListener('click', function (e) {
-    var t = e.target; if (!t.closest) return;
-    if (t.closest('[data-fix]')) { fixIt(); return; }
-    if (t.closest('[data-retry]')) { retry(); return; }
-    if (t.closest('.k-err__more')) { openRaw(!$('.k-err__raw', err).hasAttribute('data-open')); return; }
-    var cp = t.closest('[data-copy]');
-    if (cp && !cp.dataset.busy) { cp.dataset.busy = 1; try { navigator.clipboard.writeText($('.k-err__code', err).textContent); } catch (x) {} Kiln.swap(cp, I('check', 'k-i--sm') + 'Copied'); setTimeout(function () { Kiln.swap(cp, I('copy', 'k-i--sm') + 'Copy for a developer'); delete cp.dataset.busy; }, 2000); return; }
-    var a = t.closest('.k-step__link[href^="#tile-"]'); if (a) { e.preventDefault(); showTile(a.getAttribute('href').slice(6)); return; }
-    if ((a = t.closest('[data-tile]'))) { showTile(a.getAttribute('data-tile')); return; }
-    if (t.closest('.k-stop')) { if (mode === 'fix' || mode === 'retry') backToHelp(); return; }
-    var v = t.closest('[data-ver-trigger]');
-    if (v) { var p = v.parentNode.querySelector('.k-versions'), open = !p.hasAttribute('data-open'); p.toggleAttribute('data-instant', e.detail === 0); p.toggleAttribute('data-open', open); v.setAttribute('aria-expanded', String(open)); return; }
-    if (!t.closest('.k-versions-anchor')) $$('.k-versions[data-open]').forEach(function (p) { p.removeAttribute('data-open'); p.previousElementSibling.setAttribute('aria-expanded', 'false'); });
-  });
-  ta.addEventListener('input', function () { send.disabled = !ta.value.trim(); });
-  function sendIt() {   /* anything said now is taken as "go ahead and fix it" */
-    var text = ta.value.trim(); if (!text || mode === 'fix' || mode === 'retry') return;
-    ta.value = ''; send.disabled = true;
-    var you = document.createElement('div'); you.className = 'k-msg k-msg--you'; you.innerHTML = '<p class="k-msg__text"></p>'; $('.k-msg__text', you).textContent = text;
-    thread.insertBefore(you, $('#announce')); scrollDown(); if (mode !== 'done') fixIt();
-  }
-  send.addEventListener('click', sendIt);
-  ta.addEventListener('keydown', function (e) {
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendIt(); }
-    if (e.key === 'Escape' && (mode === 'fix' || mode === 'retry')) { e.preventDefault(); backToHelp(); }
-  });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') $$('.k-versions[data-open]').forEach(function (p) { p.removeAttribute('data-open'); p.previousElementSibling.setAttribute('aria-expanded', 'false'); }); });
-  document.addEventListener('DOMContentLoaded', function () { thread.scrollTo({ top: thread.scrollHeight, behavior: 'instant' }); });
-  if (document.fonts) document.fonts.ready.then(function () { thread.scrollTo({ top: thread.scrollHeight, behavior: 'instant' }); fail.scrollIntoView({ block: 'nearest' }); });
-})();
-</script>
+<script>BuildRun.start({ mode: 'failed' });</script>
 </body>
 </html>

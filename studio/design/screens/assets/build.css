@@ -1,0 +1,220 @@
+/* Studio screens: Harbour Clinics' build, made on the map (building, first-build, needs-help, technical-build). Prefix s-build-.
+   Layout first: the panel is the Plan view's (the same head, the same map area), so not one node moves from Plan to Build.
+   Then the pages drawn small (assets/build-pages.js): Harbour's own look (--a-*), in design pixels, scaled to each slot.
+   Kiln draws every component; the miniatures are the person's app, not Kiln. */
+
+/* ---------- the conversation (as on the Plan screens): newest at the bottom, air above the composer for Cinder ---------- */
+.s-build .s-thread { padding-bottom: 48px; }
+.s-build .s-thread > :first-child { margin-top: auto; }
+.s-build-past { display: flex; flex-direction: column; gap: 4px; }
+.s-build-notice { margin: 0 4px; }
+.s-build-err .k-err__s[data-for="error"] > .k-i { color: var(--danger); }   /* the live Cinder replaces the card's mark: a glyph keeps its place */
+
+/* ---------- the panel's head: what Studio is doing (one at a time, crossfaded with a 2px blur), the counts, Open the app ---------- */
+.s-build-head { gap: 16px; }
+.s-build-state { flex: none; display: grid; align-items: center; }
+.s-build-state > * { grid-area: 1 / 1; display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; font: 500 13px/18px var(--font-sans); color: var(--ink);
+  transition: opacity var(--dur-base) ease, filter var(--dur-base) ease, visibility 0s linear 0s; }
+.s-build-state:not([data-state="running"]) > .s-build-state__run,
+.s-build-state:not([data-state="stopped"]) > .s-build-state__stop,
+.s-build-state:not([data-state="failed"]) > .s-build-state__fail,
+.s-build-state:not([data-state="done"]) > .s-build-state__done { opacity: 0; filter: blur(2px); visibility: hidden; transition-delay: 0s, 0s, var(--dur-base); }
+.s-build-state__run > .k-live { margin: 0 1px; }
+.s-build-clock { font-weight: 400; color: var(--text-muted); }
+.s-build-state__stop { color: var(--text-secondary); }
+.s-build-state__stop > .k-i { color: var(--text-muted); }
+.s-build-state__fail > .k-i { color: var(--danger); }
+.s-build-state__done > .k-i { color: var(--success); }
+.s-build-counts { margin-left: auto; }
+.s-build-open { flex: none; }
+.s-build-open[hidden] { display: none; }
+@container (max-width: 640px) { .s-build-c-more { display: none; } }   /* a narrow panel keeps the pages and the time */
+@container (max-width: 480px) { .s-build-c-in { display: none; } }
+@container (max-width: 400px) { .s-build-c-time { display: none; } }
+
+/* ---------- the body: the map fills it; Technical puts the checks and the log beside it (Shell.split: widen, narrow or fold either) ---------- */
+.s-build-body { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; min-width: 0; }
+.s-build-body > * { min-height: 0; min-width: 0; }
+.s-build-body[data-split] { grid-template-columns: var(--split-cols, minmax(0, 1fr) 1px clamp(360px, 44%, 520px)); }
+.s-build-side { display: grid; grid-template-rows: max-content minmax(0, 1fr); min-height: 0; background: var(--surface); }
+.s-build-side .k-checklist { border-radius: 0; box-shadow: none; border-bottom: 1px solid var(--line); }
+.s-build-side .k-log { min-height: 0; border-radius: 0; }
+.s-build-side .k-log .k-log__body { flex: 1; height: auto; min-height: 0; }
+@media (max-width: 760px) {   /* phones: no splitter; the checks and the log follow the map */
+  .s-build-body[data-split] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(360px, 1fr) max-content; overflow: auto; }
+  .s-build-body[data-split] > .k-split, .s-build-body[data-split] > .k-rail { display: none; }
+  .s-build-side { grid-template-rows: max-content 320px; }
+}
+
+/* =====================================================================
+   The pages, drawn small. Sizes are the page's own pixels (288 wide); BuildPages.fit() sets --s to scale it to the slot.
+   Studio's marks on a page (the dashed plan, the ember edge, the danger edge, the plan's labels) are drawn at
+   calc(… / var(--s)), so they stay 1px lines and 11px words however small the page is.
+   ===================================================================== */
+.s-build-page { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; width: calc(100% / var(--s)); height: calc(100% / var(--s));
+  transform: scale(var(--s)); transform-origin: 0 0; overflow: hidden; font: 400 7px/10px var(--a-body); color: var(--a-ink); -webkit-font-smoothing: antialiased; }
+.s-build-page :is(b, i, em, small, time) { font-style: normal; }
+.s-build-page small { font-size: inherit; }
+
+/* a part: the plan underneath, the real UI on top */
+.s-build-part { position: relative; min-width: 0; min-height: calc(14px / var(--s)); }   /* room for the plan's label (11/12 and 1px either side) */
+.s-build-page[data-short] .s-build-part { min-height: 0; }
+.s-build-ui { display: block; height: 100%; }
+.s-build-part:is([data-b="raw"], [data-b="failed"]) > .s-build-ui { visibility: hidden; opacity: 0; }
+.s-build-raw { position: absolute; inset: 0; display: flex; flex-direction: column; gap: calc(4px / var(--s)); padding: calc(1px / var(--s)) calc(6px / var(--s));
+  border: calc(1px / var(--s)) dashed color-mix(in srgb, var(--line-control) 50%, transparent); border-radius: calc(3px / var(--s)); overflow: hidden; visibility: hidden; opacity: 0; transition: opacity var(--dur-base) ease, visibility 0s linear var(--dur-base); }
+.s-build-part:is([data-b="raw"], [data-b="failed"]) > .s-build-raw { visibility: visible; opacity: 1; transition-delay: 0s; }
+.s-build-raw > i { display: block; flex: none; width: var(--w); height: calc(4px / var(--s)); border-radius: calc(2px / var(--s)); background: var(--line-strong); }
+.s-build-raw > i:first-child { margin-top: calc(4px / var(--s)); }
+.s-build-part[data-fit="mid"] > .s-build-raw { justify-content: center; }
+.s-build-part[data-fit="mid"] > .s-build-raw > i, .s-build-part[data-fit="low"] > .s-build-raw > :not(i:first-of-type) { display: none; }
+.s-build-part[data-fit="low"] > .s-build-raw { justify-content: center; padding-block: 0; }
+.s-build-part[data-fit="low"] > .s-build-raw > i { margin: 0 !important; }
+.s-build-raw__l { display: flex; align-items: center; gap: calc(4px / var(--s)); flex: none; width: 100%; min-width: 0; white-space: nowrap; overflow: hidden;
+  font: 500 calc(11px / var(--s))/calc(12px / var(--s)) var(--font-sans); color: var(--text-muted); }
+[data-view="technical"] .s-build-raw__l { font-family: var(--font-mono); font-weight: 400; }
+.s-build-raw__x { display: none; flex: none; width: calc(11px / var(--s)); height: calc(11px / var(--s)); }
+.s-build-raw--nums { flex-flow: row nowrap; align-items: stretch; padding: 0; border: 0; }
+.s-build-raw--nums > i { flex: 1; height: auto; margin: 0 !important; border: calc(1px / var(--s)) dashed color-mix(in srgb, var(--line-control) 50%, transparent); border-radius: calc(3px / var(--s)); background: none; }
+.s-build-raw--nums > i + i { margin-left: 5px !important; }
+.s-build-top > .s-build-raw { margin: calc(4px / var(--s)) 8px 0; }
+
+/* on Harbour's ground (the node wears its look once Studio starts writing it): the plan in the app's own quiet tones */
+.s-fm-node[data-look] .s-build-raw, .s-fm-node[data-look] .s-build-raw--nums > i { border-color: color-mix(in srgb, var(--a-muted) 45%, transparent); }
+.s-fm-node[data-look] .s-build-raw--nums { border: 0; }
+.s-fm-node[data-look] .s-build-raw > i:not(.s-build-raw--nums > i) { background: color-mix(in srgb, var(--a-muted) 28%, transparent); }
+.s-fm-node[data-look] .s-build-raw__l { color: var(--a-muted); }
+
+/* the part being written: the ember edge, its rows streaming in; it cools to the page's own edges */
+.s-build-part::after { content: ""; position: absolute; inset: calc(-1px / var(--s)); border: calc(1px / var(--s)) solid transparent; border-radius: calc(3px / var(--s)); pointer-events: none;
+  transition: border-color var(--dur-cool) var(--ease-cool); }
+.s-build-part[data-b="hot"]::after { border-color: var(--ember); transition: border-color var(--dur-base) ease; }
+.s-build-part[data-b="hot"] > .s-build-ui { animation: s-build-in var(--dur-enter) var(--ease-out) both; }
+.s-build-part[data-b="hot"] :is(.s-build-row, .s-build-stat, .s-build-chips > i, .s-build-day, .s-build-tgrid > i) { animation: s-build-in var(--dur-base) var(--ease-out) both; animation-delay: calc(var(--i, 0) * var(--dur-stream)); }
+@keyframes s-build-in { from { opacity: 0; transform: translateY(3px); } }
+/* the part it couldn't finish: the danger edge and a glyph beside its name; nothing of it is drawn */
+.s-build-part[data-b="failed"]::after { border-color: var(--s-build-danger, var(--danger)); transition: none; }
+.s-build-part[data-b="failed"] > .s-build-raw { border-color: transparent; }
+.s-build-part[data-b="failed"] .s-build-raw__x { display: block; color: var(--s-build-danger, var(--danger)); }
+.s-fm-node[data-look] .s-build-page { --s-build-danger: #c0362c; }   /* Kiln's light danger: the app's ground is light in both themes */
+
+/* ---------- the app's top: its bar, the page's title ---------- */
+.s-build-top { flex: none; }
+.s-build-bar { display: flex; align-items: center; gap: 10px; height: 20px; padding: 0 8px; background: var(--a-surface); box-shadow: inset 0 -1px 0 var(--a-rule); }
+.s-build-brand { flex: none; font: 600 8px/10px var(--a-head); letter-spacing: -.01em; color: var(--a-accent); white-space: nowrap; }
+.s-build-links { display: flex; gap: 8px; min-width: 0; overflow: hidden; align-self: stretch; }
+.s-build-links > i { display: flex; align-items: center; flex: none; font: 500 6px/8px var(--a-body); color: var(--a-muted); white-space: nowrap; }
+.s-build-links > i[data-on] { color: var(--a-ink); font-weight: 600; box-shadow: inset 0 -1.5px 0 var(--a-accent); }
+.s-build-me { display: grid; place-items: center; flex: none; width: 12px; height: 12px; margin-left: auto; border-radius: 50%; background: var(--a-soft); color: var(--a-accent); font: 600 4.5px/1 var(--a-body); }
+.s-build-title { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; padding: 6px 8px 5px; }
+.s-build-title__t { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.s-build-title__t > b, .s-build-hero > b { font: 600 11px/13px var(--a-head); letter-spacing: -.01em; color: var(--a-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.s-build-title__t > small, .s-build-hero > small { font: 400 6px/8px var(--a-body); color: var(--a-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.s-build-btn { display: inline-flex; align-items: center; flex: none; height: 12px; padding: 0 5px; border-radius: 2px; background: var(--a-accent); color: var(--a-on); font: 600 5.5px/12px var(--a-body); white-space: nowrap; }
+.s-build-btn--ghost { background: var(--a-surface); color: var(--a-accent); box-shadow: inset 0 0 0 1px var(--a-rule); }
+.s-build-hero { display: flex; flex-direction: column; gap: 1px; padding: 6px 8px 5px; }
+
+/* the sections sit on the plan's grid */
+.s-build-grid { flex: 1; min-height: 0; display: grid; grid-auto-columns: minmax(0, 1fr); gap: 5px; padding: 0 8px 8px; }
+
+/* counts */
+.s-build-stats { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 5px; height: 100%; }
+.s-build-stat { display: flex; flex-direction: column; justify-content: center; gap: 1px; min-width: 0; padding: 3px 6px; border-radius: 3px; background: var(--a-surface); box-shadow: inset 0 0 0 1px var(--a-rule); }
+.s-build-stat > small { font: 400 5.5px/7px var(--a-body); color: var(--a-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.s-build-stat > b { font: 600 11px/13px var(--a-head); color: var(--a-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.s-build-stat:first-child > b { color: var(--a-accent); }
+
+/* cards, rows and tables */
+.s-build-card { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; border-radius: 3px; background: var(--a-surface); box-shadow: inset 0 0 0 1px var(--a-rule); }
+.s-build-ch { flex: none; display: flex; align-items: baseline; justify-content: space-between; gap: 4px; padding: 3px 6px; box-shadow: inset 0 -1px 0 var(--a-rule); }
+.s-build-ch > b { min-width: 0; font: 600 6.5px/9px var(--a-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.s-build-ch > small { flex: none; font: 400 5.5px/9px var(--a-body); color: var(--a-muted); }
+.s-build-ch:has(> b:empty) { display: none; }
+.s-build-rows { flex: 1; min-height: 0; display: flex; flex-flow: column wrap; align-content: flex-start; overflow: hidden; }   /* a row that doesn't fit wraps out of sight: never a cut one */
+.s-build-row { flex: none; display: grid; grid-template-columns: 17px 9px minmax(0, 1fr) auto; align-items: center; gap: 4px; width: 100%; height: 13px; padding: 0 6px; }
+.s-build-row + .s-build-row { box-shadow: inset 0 1px 0 var(--a-rule); }
+.s-build-row--sm { grid-template-columns: 9px minmax(0, 1fr) auto; }
+.s-build-row > time { font: 400 5.5px/8px var(--a-body); color: var(--a-muted); font-variant-numeric: tabular-nums; }
+.s-build-av { display: grid; place-items: center; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--a-soft); color: var(--a-accent); font: 600 3.5px/1 var(--a-body); }
+.s-build-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 6px/8px var(--a-body); }
+.s-build-nm > small { margin-left: 3px; color: var(--a-muted); font-weight: 400; }
+.s-build-end { justify-self: end; font: 500 6px/8px var(--a-body); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.s-build-pill { padding: 0 3px; border-radius: 99px; background: var(--a-soft); color: var(--a-muted); font: 500 4.5px/7px var(--a-body); white-space: nowrap; }
+.s-build-pill[data-k="on"] { background: var(--a-accent); color: var(--a-on); }
+.s-build-pill[data-k="warn"] { background: #fbeee0; color: #9a4b0b; }   /* the app's own waiting colour (live-app.css) */
+.s-build-card--line .s-build-rows { justify-content: center; }
+.s-build-card--table { display: flex; }
+.s-build-row--table, .s-build-row--head { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, .9fr); gap: 6px; }
+.s-build-row--head { flex: none; height: 11px; background: color-mix(in srgb, var(--a-soft) 55%, var(--a-surface)); }
+.s-build-row--head > * { font: 500 5px/7px var(--a-body) !important; color: var(--a-muted); }
+.s-build-c { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 5.5px/8px var(--a-body); color: var(--a-muted); font-variant-numeric: tabular-nums; }
+.s-build-c--n { justify-self: end; }
+.s-build-who { display: flex; align-items: center; gap: 4px; min-width: 0; }
+
+/* filters, a week, a search, one record, times, a form */
+.s-build-chips { display: flex; align-items: center; gap: 3px; height: 100%; overflow: hidden; }
+.s-build-chips > i { flex: none; height: 10px; padding: 0 5px; border-radius: 99px; background: var(--a-surface); box-shadow: inset 0 0 0 1px var(--a-rule); color: var(--a-muted); font: 500 5px/10px var(--a-body); white-space: nowrap; }
+.s-build-chips > i[data-on] { background: var(--a-accent); box-shadow: none; color: var(--a-on); }
+.s-build-week { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; height: 100%; }
+.s-build-day { display: flex; flex-flow: column wrap; align-content: flex-start; gap: 2px; min-width: 0; min-height: 0; padding: 3px; overflow: hidden; border-radius: 3px; background: var(--a-surface); box-shadow: inset 0 0 0 1px var(--a-rule); }
+.s-build-day > * { width: 100%; }
+.s-build-day > b { font: 600 5.5px/8px var(--a-body); color: var(--a-ink); white-space: nowrap; }
+.s-build-day[data-today] > b { color: var(--a-accent); }
+.s-build-slot { display: flex; flex-direction: column; padding: 1px 3px 2px; border-radius: 2px; background: var(--a-soft); box-shadow: inset 1.5px 0 0 var(--a-accent); font: 500 4.5px/6px var(--a-body); white-space: nowrap; overflow: hidden; }
+.s-build-slot > time { color: var(--a-muted); font-weight: 400; }
+.s-build-part[data-kind="search"] > .s-build-ui { display: flex; align-items: center; }
+.s-build-search { display: flex; align-items: center; gap: 4px; width: 100%; height: 13px; padding: 0 6px; border-radius: 3px; background: var(--a-surface); box-shadow: inset 0 0 0 1px var(--a-rule); color: var(--a-muted); font: 400 6px/8px var(--a-body); white-space: nowrap; }
+.s-build-glass { flex: none; width: 5px; height: 5px; border: 1px solid var(--a-muted); border-radius: 50%; }
+.s-build-record { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 5px; height: 100%; padding: 0 6px; border-radius: 3px; background: var(--a-surface); box-shadow: inset 0 0 0 1px var(--a-rule); }
+.s-build-record > .s-build-av { width: 12px; height: 12px; font-size: 4.5px; }
+.s-build-record > .s-build-nm { display: flex; flex-direction: column; }
+.s-build-record > .s-build-nm > small { margin: 0; font-size: 5px; line-height: 7px; }
+.s-build-facts { display: flex; gap: 8px; }
+.s-build-facts > span { display: flex; flex-direction: column; font: 600 5.5px/7px var(--a-body); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.s-build-facts small { color: var(--a-muted); font-weight: 400; font-size: 4.5px; }
+.s-build-times { height: 100%; }
+.s-build-tgrid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: 9px; gap: 3px; padding: 4px 6px; overflow: hidden; }
+.s-build-tgrid > i { border-radius: 2px; box-shadow: inset 0 0 0 1px var(--a-rule); font: 500 5px/9px var(--a-body); text-align: center; font-variant-numeric: tabular-nums; }
+.s-build-tgrid > i[data-on] { background: var(--a-accent); box-shadow: none; color: var(--a-on); }
+.s-build-tgrid > i[data-off] { color: color-mix(in srgb, var(--a-muted) 50%, transparent); text-decoration: line-through; }
+.s-build-form, .s-build-login { display: flex; align-items: flex-end; gap: 5px; height: 100%; }
+.s-build-field { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
+.s-build-field > small { font: 500 4.5px/6px var(--a-body); color: var(--a-muted); }
+.s-build-field > span { height: 11px; padding: 0 4px; border-radius: 2px; background: var(--a-surface); box-shadow: inset 0 0 0 1px var(--a-rule); font: 400 5.5px/11px var(--a-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.s-build-form > .s-build-btn { height: 11px; line-height: 11px; }
+
+/* Sign in: the gate, one strip, at its height's scale (36px of its own): the brand, the two fields, the button */
+.s-build-page--gate { flex-direction: row; align-items: stretch; gap: 8px; padding: 0 8px 0 6px; }
+.s-build-page--gate > .s-build-top { display: flex; align-items: center; }
+.s-build-page--gate > .s-build-grid { display: flex; padding: 0; }
+.s-build-page--gate .s-build-part { flex: 1; display: flex; align-items: center; min-height: 0; }
+.s-build-page--gate .s-build-ui { display: flex; align-items: center; height: auto; }
+.s-build-page--gate .s-build-part > .s-build-ui { width: 100%; }
+.s-build-page--gate .s-build-raw { inset: 4px 0; flex-flow: row nowrap; align-items: center; padding: 0 calc(6px / var(--s)); }
+.s-build-page--gate .s-build-raw > i { width: calc(var(--w) / 2); margin: 0 !important; }
+.s-build-page--gate .s-build-raw__l { width: auto; }
+.s-build-gatebrand { display: flex; flex-direction: column; padding: 0 4px; }
+.s-build-gatebrand > .s-build-brand { font-size: 9px; line-height: 11px; }
+.s-build-gatebrand > small { font: 400 6px/8px var(--a-body); color: var(--a-muted); white-space: nowrap; }
+.s-build-login { align-items: center; gap: 6px; width: 100%; height: auto; }
+.s-build-login .s-build-field { flex-direction: row; align-items: center; gap: 4px; }
+.s-build-login .s-build-field > small { flex: none; font-size: 6px; line-height: 8px; }
+.s-build-login .s-build-field > span { flex: 1; height: 14px; font-size: 7px; line-height: 14px; }
+.s-build-login > .s-build-btn { height: 14px; padding: 0 8px; font-size: 7px; line-height: 14px; }
+.s-build-page[data-narrow] > .s-build-top, .s-build-page[data-narrow] .s-build-login .s-build-field > small { display: none; }   /* a narrow gate keeps the form; its name is on the node */
+
+/* short slots (lite boards, small windows): the title row goes first, then the bar */
+.s-build-page[data-short] :is(.s-build-title, .s-build-hero > small) { display: none; }
+.s-build-page[data-short] .s-build-hero { padding: 4px 8px 3px; }
+.s-build-page[data-short] .s-build-top:not(:has(.s-build-hero)) { margin-bottom: 5px; }
+.s-build-page[data-tiny] .s-build-hero { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .s-build-part[data-b="hot"] > .s-build-ui, .s-build-part[data-b="hot"] :is(.s-build-row, .s-build-stat, .s-build-chips > i, .s-build-day, .s-build-tgrid > i) { animation-name: s-build-fade; }
+  @keyframes s-build-fade { from { opacity: 0; } }
+}
+
+/* Simple: the map alone (the checks and the log are Technical's) */
+[data-view="simple"] .s-build-body[data-split] { grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: minmax(0, 1fr) !important; }
+[data-view="simple"] .s-build-body[data-split] > :not(.s-build-map) { display: none !important; }
+[data-view="simple"] .s-build-body[data-split] > .s-build-map { display: block !important; }

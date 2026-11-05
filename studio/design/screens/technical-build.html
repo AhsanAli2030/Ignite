@@ -4,327 +4,37 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Studio · Technical · build</title>
 <link rel="stylesheet" href="kiln/tokens.css"><link rel="stylesheet" href="kiln/bundle.css"><link rel="stylesheet" href="shell.css">
-<link rel="stylesheet" href="assets/building-pages.css">
-<script src="kiln/bundle.js"></script><script src="shell.js"></script><script src="assets/building-pages.js"></script>
-<script>Shell.setView('technical');</script>
-<style>
-/* screen-local layout only, prefixed s-tbuild- */
-.s-tbuild-wrap { container: s-tbuild / inline-size; display: grid; min-height: 0; min-width: 0; }
-.s-tbuild { display: grid; min-height: 0; min-width: 0;
-  grid-template-columns: minmax(0, 1fr) 320px; grid-template-rows: minmax(0, 1fr) 8px var(--s-log-h, 280px);
-  grid-template-areas: "stage checks" "handle handle" "log log"; column-gap: 8px; }
-.s-tbuild > .k-stageframe { grid-area: stage; min-height: 0; }
-.s-tbuild-acts { padding: 8px 0 0 8px; }
-.s-tbuild-checks { grid-area: checks; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; border-radius: var(--radius-xl); }
-.s-tbuild > .k-log { grid-area: log; min-height: 0; --k-log-h: calc(var(--s-log-h, 280px) - 45px); }
-.s-tbuild .k-pagesketch__canvas { --k-app-bg: #f6f8f7; --k-app-fg: #14211f; --k-app-pr: #1f7a6d; }   /* Harbour Clinics' own palette */
-/* the split between the work and the log: Kiln has no resize handle, so this one is drawn from tokens */
-.s-tbuild-handle { grid-area: handle; position: relative; display: grid; place-items: center; cursor: row-resize; touch-action: none; border-radius: var(--radius-xs); }
-.s-tbuild-handle::before { content: ""; width: 32px; height: 4px; border-radius: var(--radius-pill); background: var(--line-strong); transition: background-color var(--dur-hover) ease, width var(--dur-hover) var(--ease-out); }
-@media (hover: hover) and (pointer: fine) { .s-tbuild-handle:hover::before { background: var(--line-control); } }
-.s-tbuild-handle[data-drag]::before { background: var(--text-muted); }
-.s-tbuild-handle:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
-@container s-tbuild (max-width: 899px) {
-  .s-tbuild { grid-template-columns: minmax(0, 1fr) 296px; grid-template-areas: "stage stage" "handle handle" "log checks"; }
-  .s-tbuild-checks { height: var(--s-log-h, 280px); }
-}
-@media (max-width: 760px) {
-  .s-tbuild-wrap { overflow: auto; }
-  .s-tbuild { align-self: start; grid-template-columns: minmax(0, 1fr); grid-template-rows: 480px auto 320px; grid-template-areas: "stage" "checks" "log"; row-gap: 8px; --s-log-h: 320px !important; }
-  .s-tbuild-handle { display: none; }
-  .s-tbuild-checks { height: auto; overflow: visible; }
-}
-</style>
+<!-- Harbour Clinics' own faces, for its pages only -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="assets/flowmap.css"><link rel="stylesheet" href="assets/build.css">
+<script src="kiln/bundle.js"></script><script src="shell.js"></script><script src="assets/flowmap.js"></script><script src="assets/build-pages.js"></script><script src="assets/build-run.js"></script><script>Shell.setView('technical');</script>
 </head>
 <body class="k-root">
+<!-- The same build in the Technical view: routes on the nodes (each node's file in its tooltip), the tools and their times
+     on the steps, and beside the map the checks (CheckList) and the log (LogView), one Shell.split: widen, narrow or fold
+     either. It joins the run just before the Patients page's two type errors are found and fixed, and plays to the end.
+     ?at=<seconds> freezes a moment. Written by assets/build-run.js. -->
 <div class="s-app">
   <div data-shell-topbar='{"state":"building","view":"build","links":{"plan":"technical-plan.html","build":"technical-build.html"}}'></div>
   <div class="s-body">
     <section class="s-convo" aria-label="Conversation">
-      <div class="s-thread" id="thread">
-        <div class="k-approval" data-state="done" data-kind="plan" role="group">
-          <div class="k-approval__full"><div class="k-approval__in"><div class="k-approval__head"><h3 class="k-approval__title">The plan is ready</h3></div></div></div>
-          <div class="k-approval__done"><button class="k-answered k-approval__line" data-go="technical-plan.html" data-tip="Open it"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-check"/></svg><span><span class="k-answered__a">Plan approved<span class="k-approval__rest"> · spec v2</span></span></span></button></div>
-        </div>
-        <div class="k-msg"><p class="k-msg__text">I'm starting with Today, because the front desk opens it all day.</p></div>
-        <div id="steps"></div>
-      </div>
-      <div class="s-composer">
-        <div class="k-composer" id="composer" data-busy>
-          <textarea class="k-composer__input" rows="1" placeholder="Tell me what to change while I work" aria-label="Message"></textarea>
-          <div class="k-composer__bar"><button class="k-iconbtn k-composer__mic" aria-label="Speak" data-tip="Speak"><svg class="k-i" aria-hidden="true"><use href="#ph-microphone"/></svg></button><span class="k-composer__hint k-kbds--hint"><span class="k-kbd">Esc</span><span>to stop</span></span><span class="k-composer__rec"><span>0:00</span><span class="k-sr">Listening</span></span><span class="k-sendslot"><button class="k-send" aria-label="Send" data-tip="Send" data-tip-kbd="↵" disabled><svg class="k-i" aria-hidden="true"><use href="#ph-arrow-up"/></svg></button><button class="k-stop" data-tip="Stop" data-tip-kbd="Esc">Stop</button></span></div>
+      <div class="s-thread"></div>
+      <div class="s-composer" data-cinder-scope>
+        <div class="k-composer">
+          <textarea class="k-composer__input" rows="1" placeholder="Tell me what to change" aria-label="Message"></textarea>
+          <div class="k-composer__bar">
+            <button class="k-iconbtn k-composer__mic" aria-label="Speak" data-tip="Speak"><svg class="k-i" aria-hidden="true"><use href="#ph-microphone"/></svg></button>
+            <span class="k-composer__hint k-kbds--hint"></span>
+            <span class="k-composer__rec"><span>0:00</span><span class="k-sr">Listening</span></span>
+            <span class="k-sendslot"><button class="k-send" aria-label="Send" data-tip="Send" data-tip-kbd="↵" disabled><svg class="k-i" aria-hidden="true"><use href="#ph-arrow-up"/></svg></button><button class="k-stop" data-tip="Stop" data-tip-kbd="Esc">Stop</button></span>
+          </div>
         </div>
       </div>
     </section>
-    <section class="s-panel" aria-label="Build">
-      <div class="s-tbuild-wrap"><div class="s-tbuild" id="split">
-        <section class="k-stageframe" data-state="running" aria-label="Build" id="frame">
-          <header class="k-stageframe__head"><h3 class="k-stageframe__title">Build</h3><span class="k-stageframe__clock k-num" id="clock"></span></header>
-          <div class="k-stageframe__floor" aria-hidden="true"></div>
-          <div class="k-stageframe__board"><div class="k-stageframe__grid" id="pages"></div></div>
-          <footer class="k-stageframe__foot">
-            <p class="k-stageframe__now" aria-live="polite"><span class="k-cinder" data-cinder="mark" data-scale="2" data-mood="working" id="cinder"></span><span class="k-stageframe__say" id="say"></span></p>
-            <div class="k-stageframe__counts">
-              <span class="k-stagecounter"><b class="k-stagecounter__n k-num" data-c="pages">0</b><span class="k-stagecounter__label"><span class="k-stagecounter__s">of 7 pages</span><span class="k-stagecounter__t">of 7 pages</span></span></span>
-              <span class="k-stagecounter"><b class="k-stagecounter__n k-num" data-c="sections">0</b><span class="k-stagecounter__label"><span class="k-stagecounter__s">sections</span><span class="k-stagecounter__t">sections</span></span></span>
-              <span class="k-stagecounter"><b class="k-stagecounter__n k-num" data-c="fixes">0</b><span class="k-stagecounter__label"><span class="k-stagecounter__s">fixes</span><span class="k-stagecounter__t">fixes</span></span></span>
-            </div>
-          </footer>
-        </section>
-        <div class="s-tbuild-checks"><section class="k-checklist" aria-label="Build checks" id="checks"></section></div>
-        <div class="s-tbuild-handle" id="handle" role="separator" aria-orientation="horizontal" aria-label="Resize the log" tabindex="0" data-tip="Drag to resize"></div>
-        <section class="k-log" data-theme="dark" data-filter="all" data-follow="on" data-live aria-label="Build log" id="log">
-          <header class="k-log__bar">
-            <div class="k-seg k-seg--sm k-log__seg" role="group" aria-label="Show"><button class="k-seg__item" data-f="all" aria-pressed="true">All <span class="k-num" data-n="all">0</span></button><button class="k-seg__item" data-f="warn" aria-pressed="false" data-tip="Warnings"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-warning"/></svg><span class="k-sr">Warnings</span><span class="k-num" data-n="warn">0</span></button><button class="k-seg__item" data-f="error" aria-pressed="false" data-tip="Errors"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-x-circle"/></svg><span class="k-sr">Errors</span><span class="k-num" data-n="error">0</span></button></div>
-            <span class="k-log__spacer"></span><span class="k-log__live"><span class="k-live"></span>Running</span>
-            <button class="k-iconbtn k-log__follow" aria-label="Follow" data-tip="Follow" data-follow-btn aria-pressed="true"><svg class="k-i" aria-hidden="true"><use href="#ph-arrow-line-down"/></svg></button><button class="k-iconbtn k-log__copy" aria-label="Copy for a developer" data-tip="Copy for a developer" data-copy><svg class="k-i" aria-hidden="true"><use href="#ph-copy"/></svg></button>
-          </header>
-          <div class="k-log__body" role="log" aria-live="off" tabindex="0" aria-label="Log lines" id="logbody"><div class="k-log__empty" data-empty-msg><svg class="k-i" aria-hidden="true"><use href="#ph-check-circle"/></svg><span>No errors</span></div></div>
-          <div class="k-log__jump"><button class="k-btn k-btn--secondary k-btn--sm" data-jump><span class="k-btn__label"><svg class="k-i" aria-hidden="true"><use href="#ph-arrow-down"/></svg><span data-new>Latest</span></span></button></div>
-        </section>
-      </div></div>
-    </section>
+    <section class="s-panel" aria-label="Build"></section>
   </div>
   <div class="s-tabs"><div class="k-seg"><button class="k-seg__item" data-tab-btn="chat">Conversation</button><button class="k-seg__item" data-tab-btn="panel" aria-pressed="true">Build</button></div></div>
 </div>
-<script>
-/* The same build as building.html (assets/building-pages.js is the one source of truth), in the Technical view:
-   the pages by route, the gates beside them, the log below, in real time from just before the Patients page's
-   type check fails. ?at=<seconds> starts elsewhere; ?hold freezes. When the build passes, the screen moves on to first-build.html. */
-(function () {
-var B = window.HarbourBuild, I = function (n, c) { return Kiln.icon(n, c); };
-var $ = function (s, r) { return (r || document).querySelector(s); }, $$ = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)); };
-var RM = matchMedia('(prefers-reduced-motion: reduce)').matches, q = new URLSearchParams(location.search);
-var ERR_AT = B.LOG.filter(function (L) { return L[1] === 'error'; })[0][0];
-var t = q.has('at') ? +q.get('at') : ERR_AT - 3, HOLD = q.has('hold'), running = !HOLD, stopped = false, last = performance.now(), navTimer = 0;
-var frame = $('#frame'), board = $('.k-stageframe__board', frame), cinder = $('#cinder'), sayEl = $('#say'), clockEl = $('#clock');
-var checks = $('#checks'), log = $('#log'), body = $('#logbody'), emptyMsg = $('[data-empty-msg]', log), thread = $('#thread');
-var comp = $('#composer'), ta = $('textarea', comp), send = $('.k-send', comp), hint = $('.k-composer__hint', comp);
-
-$('#pages').innerHTML = B.PAGES.map(B.tileHTML).join('');
-$$('.k-stagecounter__label > span', $('[data-c="pages"]').parentNode).forEach(function (l) { l.textContent = 'of ' + B.PAGES.length + ' pages'; });
-$('#steps').innerHTML = B.stepsHTML();
-var tiles = $$('.k-pagesketch', $('#pages')), steps = $$('.k-step', $('#steps'));
-
-/* ---------- small motions ---------- */
-function tick(el, to) {
-  var from = +el.dataset.v || 0; if (from === to && el.dataset.v !== undefined) return; el.dataset.v = to;
-  if (RM) { el.textContent = to; return; }
-  var t0 = performance.now();
-  (function stepT(n) { var p = Math.min(1, (n - t0) / 260), e = 1 - Math.pow(1 - p, 3); el.textContent = Math.round(from + (to - from) * e); if (p < 1 && +el.dataset.v === to) requestAnimationFrame(stepT); })(t0);
-}
-var lastSay = '';
-function say(text, animate) {
-  if (text === lastSay) return; lastSay = text;
-  var put = function () { sayEl.textContent = lastSay; sayEl.removeAttribute('data-tip'); if (sayEl.scrollWidth > sayEl.clientWidth + 1) sayEl.setAttribute('data-tip', lastSay); };
-  if (!animate || RM) return put();
-  sayEl.animate({ opacity: [1, 0], filter: ['blur(0)', 'blur(2px)'] }, { duration: 120, fill: 'forwards' }).finished.then(function () { put(); sayEl.animate({ opacity: [0, 1], filter: ['blur(2px)', 'blur(0)'] }, { duration: 180, fill: 'forwards' }); });
-}
-function fadeIn(el) { if (!RM) el.animate({ opacity: [0, 1], transform: ['translateY(4px)', 'none'] }, { duration: 280, easing: 'cubic-bezier(.23,1,.32,1)' }); }
-function kCopy(btn, text) {
-  if (btn.getAttribute('aria-disabled') || btn.dataset.busy) return; btn.dataset.busy = 1;
-  try { navigator.clipboard && navigator.clipboard.writeText(text).catch(function () {}); } catch (_) {}
-  var tip = btn.getAttribute('data-tip'); Kiln.swap(btn, I('check')); btn.setAttribute('data-tip', 'Copied');
-  setTimeout(function () { Kiln.swap(btn, I('copy')); btn.setAttribute('data-tip', tip); delete btn.dataset.busy; }, 1600);
-}
-/* Follow keeps the newest log line and the page being written in view */
-function follow(tile) {
-  if (log.dataset.follow !== 'on') return;
-  var b = board.getBoundingClientRect(), r = tile.getBoundingClientRect();
-  if (r.bottom > b.bottom - 8) board.scrollBy({ top: r.bottom - b.bottom + 16, behavior: RM ? 'auto' : 'smooth' });
-  else if (r.top < b.top + 8) board.scrollBy({ top: r.top - b.top - 16, behavior: RM ? 'auto' : 'smooth' });
-}
-
-/* ---------- the gates: B's, and Types follows tsc through the build, failing while the Patient page has its two errors ---------- */
-var FIXED = B.PAGES.filter(function (p) { return p.fix; })[0];
-var ERRS = B.LOG.filter(function (L) { return L[1] === 'error'; }).map(function (L) { var m = L[2].split(/\s{2,}/), loc = m[0], cut = loc.lastIndexOf('/') + 1; return [loc.slice(0, cut), loc.slice(cut), m[1]]; });
-var open = {}, prevState = {}, checksSig = '';
-function gatesAt(S) {
-  return B.GATES.map(function (g, i) {
-    var st = S.gates[i];
-    if (g.key === 'types' && S.t < g.t[0]) {
-      if (S.t >= ERR_AT && S.t < FIXED.fix[1]) st = { s: 'failed', n: ERRS.length };
-      else if (S.t >= B.PAGES[0].c - 2) st = { s: 'running', n: Math.max(18, Math.round(g.of * 0.8 * S.ready / B.PAGES.length)) };
-    }
-    if (stopped && st.s === 'running') st = { s: 'waiting', n: 0 };
-    return st;
-  });
-}
-function glyph(s) { var W = { passed: ['check-circle', 'Passed'], failed: ['x-circle', 'Failed'], waiting: ['circle-dashed', 'Waiting'], running: [null, 'Running'] }[s]; return '<span class="k-checklist__glyph" data-tip="' + W[1] + '">' + (W[0] ? I(W[0]) : '<span class="k-live"></span>') + '<span class="k-sr">' + W[1] + '</span></span>'; }
-function gateN(g, st) {
-  if (st.s === 'waiting') return '';
-  if (st.s === 'failed') return '<span class="k-num">' + st.n + '</span> errors';
-  if (st.s === 'running') return g.key === 'types' ? '<span class="k-num">' + st.n + '</span> files' : '<span class="k-num">' + st.n + '</span> of <span class="k-num">' + g.of + '</span>';
-  return '<span class="k-num">' + g.of + '</span> ' + g.unit;
-}
-function gateHtml(g, st) {
-  var errs = st.s === 'failed', opens = errs || g.subs, isOpen = !!open[g.key] && opens;
-  var row = glyph(st.s) + '<span class="k-checklist__name"><span class="k-checklist__tech">' + g.name + '</span><span class="k-checklist__plain">' + g.plain + '</span></span><span class="k-checklist__n"><span class="k-checklist__tech">' + gateN(g, st) + '</span><span class="k-checklist__plain">' + (st.s === 'failed' ? 'Problem' : st.s === 'running' ? 'Checking' : '') + '</span></span>';
-  if (!opens) return '<li class="k-checklist__item" data-state="' + st.s + '" data-gate="' + g.key + '"><div class="k-checklist__row k-checklist__row--static">' + row + '</div></li>';
-  var more = g.subs ? '<ul class="k-checklist__subs">' + g.subs.map(function (s) { var ss = stopped && t >= s[2] && t < s[3] ? 'waiting' : t < s[2] ? 'waiting' : t < s[3] ? 'running' : 'passed'; return '<li class="k-checklist__sub" data-state="' + ss + '">' + glyph(ss) + '<span>' + s[0] + (s[1] ? ' <span class="k-checklist__px">' + s[1] + '</span>' : '') + '</span><span class="k-checklist__n">' + (ss === 'passed' ? '<span class="k-num">' + B.PAGES.length + '</span> visits' : '') + '</span></li>'; }).join('') + '</ul>' : '';
-  if (errs) more += '<div class="k-checklist__box"><ul class="k-checklist__errs">' + ERRS.map(function (e) { return '<li class="k-checklist__err">' + I('x-circle', 'k-i--sm') + '<span><span class="k-checklist__loc"><span>' + e[0] + '</span><wbr>' + e[1] + '</span><span class="k-checklist__msg">' + e[2] + '</span></span></li>'; }).join('') + '</ul><button class="k-iconbtn k-iconbtn--xs k-checklist__copy" aria-label="Copy for a developer" data-tip="Copy for a developer" data-copy>' + I('copy') + '</button></div>';
-  return '<li class="k-checklist__item" data-state="' + st.s + '" data-gate="' + g.key + '"><button class="k-checklist__row" aria-expanded="' + isOpen + '">' + row + I('caret-right', 'k-i--sm k-checklist__caret') + '</button><div class="k-checklist__more"' + (isOpen ? '' : ' hidden') + '><div class="k-checklist__tech">' + more + '</div>' +
-    '<div class="k-checklist__plain"><p class="k-checklist__say">' + (errs ? 'Two small mistakes on the ' + FIXED.name + ' page. I\'m fixing them; nothing is lost.' : '') + '</p></div></div></li>';
-}
-function renderChecks(S, animate) {
-  var gs = gatesAt(S), sig = JSON.stringify(gs) + JSON.stringify(open) + (B.GATES[2].subs ? B.GATES[2].subs.map(function (s) { return t < s[2] ? 0 : t < s[3] ? 1 : 2; }).join('') : '');
-  if (sig === checksSig) return; checksSig = sig;
-  var turned = [];
-  B.GATES.forEach(function (g, i) {
-    if (prevState[g.key] && prevState[g.key] !== gs[i].s) turned.push(g.key);
-    if (gs[i].s === 'failed' && prevState[g.key] !== 'failed') open[g.key] = true;          // a gate that fails opens to its errors
-    if (gs[i].s !== 'failed' && prevState[g.key] === 'failed') open[g.key] = false;
-    if (g.subs && gs[i].s === 'running' && prevState[g.key] !== 'running') open[g.key] = true;   // a gate with parts opens while they run
-    prevState[g.key] = gs[i].s;
-  });
-  var passed = gs.filter(function (x) { return x.s === 'passed'; }).length;
-  checks.innerHTML = '<div class="k-checklist__head"><h3 class="k-checklist__title">Checks</h3><span class="k-checklist__count"><span class="k-checklist__tech"><span class="k-num">' + passed + '</span> of <span class="k-num">4</span> passed</span><span class="k-checklist__plain"><span class="k-num">' + passed + '</span> of <span class="k-num">4</span> done</span></span></div>' +
-    '<ul class="k-checklist__list">' + B.GATES.map(function (g, i) { return gateHtml(g, gs[i]); }).join('') + '</ul>';
-  if (animate && !RM) turned.forEach(function (k) { var it = $('[data-gate="' + k + '"]', checks); it.setAttribute('data-swapping', ''); requestAnimationFrame(function () { requestAnimationFrame(function () { it.removeAttribute('data-swapping'); }); }); });
-}
-checks.addEventListener('click', function (e) {
-  var c = e.target.closest('[data-copy]');
-  if (c) { kCopy(c, 'Types: ' + ERRS.map(function (x) { return x[0] + x[1] + '  ' + x[2]; }).join('\n')); return; }
-  var b = e.target.closest('button.k-checklist__row'); if (!b) return;
-  var k = b.parentNode.dataset.gate, isOpen = b.getAttribute('aria-expanded') === 'true', more = b.nextElementSibling;
-  open[k] = !isOpen; checksSig = ''; b.setAttribute('aria-expanded', String(!isOpen)); more.hidden = isOpen;
-  if (!isOpen) { more.classList.add('is-opening'); setTimeout(function () { more.classList.remove('is-opening'); }, 260); }
-  checksSig = JSON.stringify(gatesAt(B.at(Math.min(t, B.END)))) + JSON.stringify(open) + (B.GATES[2].subs ? B.GATES[2].subs.map(function (s) { return t < s[2] ? 0 : t < s[3] ? 1 : 2; }).join('') : '');
-});
-
-/* ---------- the log ---------- */
-var logAt = 0, unseen = 0, counts = { all: 0, warn: 0, error: 0 };
-function msg(L) { return L[2].replace('spec v1: 4 tables, 28 columns', 'spec v2: 4 tables, 30 columns'); }
-function logTo(now, animate) {
-  var frag = document.createDocumentFragment();
-  while (logAt < B.LOG.length && B.LOG[logAt][0] <= now) {
-    var L = B.LOG[logAt++], el = document.createElement('div');
-    if (L[1] === '--') { el.className = 'k-log__phase'; el.setAttribute('role', 'separator'); el.setAttribute('aria-label', L[2]); el.dataset.i = logAt - 1; el.innerHTML = '<span>' + L[2] + '</span><span class="k-log__rule"></span><span class="k-num"></span>'; }
-    else {
-      counts.all++; if (L[1] !== 'info') counts[L[1]]++;
-      el.className = 'k-log__line' + (animate ? ' is-new' : ''); el.dataset.level = L[1];
-      el.innerHTML = '<time class="k-log__time">' + B.wall(L[0]) + '</time><span class="k-log__lvl">' + (L[1] === 'warn' ? I('warning', 'k-i--sm') + '<span class="k-sr">Warning</span>' : L[1] === 'error' ? I('x-circle', 'k-i--sm') + '<span class="k-sr">Error</span>' : '') + '</span><span class="k-log__msg"></span>';
-      el.lastChild.textContent = msg(L);
-      if (log.dataset.follow === 'off') unseen++;
-    }
-    frag.appendChild(el);
-  }
-  if (frag.childNodes.length) {
-    body.insertBefore(frag, emptyMsg);
-    ['all', 'warn', 'error'].forEach(function (k) { $('[data-n="' + k + '"]', log).textContent = counts[k]; });
-    $('[data-new]', log).textContent = unseen ? unseen + ' new' : 'Latest';
-    if (log.dataset.follow === 'on') body.scrollTop = body.scrollHeight;
-    empty();
-  }
-  $$('.k-log__phase', body).forEach(function (p) { var L = B.LOG[+p.dataset.i], n = $('.k-num', p); if (!n.textContent && now >= L[0] + L[3]) n.textContent = L[3].toFixed(1) + 's'; });
-}
-body.addEventListener('animationend', function (e) { e.target.classList.remove('is-new'); });
-function empty() {
-  var f = log.dataset.filter;
-  if (f !== 'all' && !counts[f]) { log.setAttribute('data-empty', ''); $('span', emptyMsg).textContent = f === 'warn' ? 'No warnings' : 'No errors'; } else log.removeAttribute('data-empty');
-}
-function setFollow(on) {
-  log.dataset.follow = on ? 'on' : 'off'; var fb = $('[data-follow-btn]', log); if (!fb.getAttribute('aria-disabled')) fb.setAttribute('aria-pressed', String(on));
-  if (on) { unseen = 0; $('[data-new]', log).textContent = 'Latest'; body.scrollTop = body.scrollHeight; }
-}
-body.addEventListener('scroll', function () {
-  var atEnd = body.scrollHeight - body.scrollTop - body.clientHeight < 24;
-  if (!atEnd && log.dataset.follow === 'on' && log.hasAttribute('data-live')) setFollow(false); else if (atEnd && log.dataset.follow === 'off') setFollow(true);
-});
-log.addEventListener('click', function (e) {
-  var f = e.target.closest('[data-f]');
-  if (f) { log.dataset.filter = f.dataset.f; $$('[data-f]', log).forEach(function (x) { x.setAttribute('aria-pressed', String(x === f)); }); empty(); if (log.dataset.follow === 'on') body.scrollTop = body.scrollHeight; return; }
-  var fb = e.target.closest('[data-follow-btn]'); if (fb) { if (!fb.getAttribute('aria-disabled')) setFollow(log.dataset.follow !== 'on'); return; }
-  if (e.target.closest('[data-jump]')) { setFollow(true); return; }
-  var c = e.target.closest('[data-copy]');
-  if (c) kCopy(c, B.LOG.slice(0, logAt).map(function (L) { return L[1] === '--' ? '--- ' + L[2] + ' ---' : B.wall(L[0]) + ' ' + L[1].toUpperCase() + ' ' + msg(L); }).join('\n'));
-});
-
-/* ---------- the build at t ---------- */
-function render(animate) {
-  var S = B.at(Math.min(t, B.END));
-  tiles.forEach(function (tile, i) { if (B.applyTile(tile, S.pages[i]) && animate && S.pages[i].s === 'writing' && S.pages[i].k === 0) follow(tile); });
-  B.stepsAt(S).forEach(function (st, i) { B.applyStep(steps[i], st, animate, function (s) { return '#tile-' + s.key; }); });
-  tick($('[data-c="pages"]'), S.ready); tick($('[data-c="sections"]'), S.drawn); tick($('[data-c="fixes"]'), S.fixes);
-  if (!stopped) say(t >= B.END ? 'Harbour Clinics is running' : S.say, animate);
-  clockEl.textContent = B.clock(Math.min(t, B.END));
-  renderChecks(S, animate);
-  logTo(Math.min(t, B.END), animate);
-}
-function heat(on) {
-  frame.dataset.state = on ? 'running' : t >= B.END ? 'done' : 'stopped';
-  cinder.setAttribute('data-mood', on ? 'working' : 'idle');
-  $$('.k-topbar .k-live').forEach(function (d) { d.style.display = on ? '' : 'none'; });
-  var fb = $('[data-follow-btn]', log);
-  if (on) { log.setAttribute('data-live', ''); fb.removeAttribute('aria-disabled'); fb.setAttribute('data-tip', 'Follow'); fb.setAttribute('aria-pressed', String(log.dataset.follow === 'on')); }
-  else { log.removeAttribute('data-live'); fb.setAttribute('aria-disabled', 'true'); fb.setAttribute('aria-pressed', 'false'); fb.setAttribute('data-tip', t >= B.END ? 'The build has finished' : 'The build has stopped'); }
-  if (on) { comp.setAttribute('data-busy', ''); ta.placeholder = 'Tell me what to change while I work'; hint.innerHTML = '<span class="k-kbd">Esc</span><span>to stop</span>'; }
-  else { comp.removeAttribute('data-busy'); ta.placeholder = 'Tell me what to change'; hint.innerHTML = ''; }
-}
-function loop(now) {
-  if (running) { t += Math.min(0.1, (now - last) / 1000); render(true); if (t >= B.END) end(); }
-  last = now; requestAnimationFrame(loop);
-}
-function end() { running = false; heat(false); if (!HOLD) navTimer = setTimeout(function () { Shell.go('first-build.html'); }, 900); }
-
-/* ---------- Stop keeps everything made so far; Continue picks up ---------- */
-function stop() {
-  if (!running) return; running = false; stopped = true;
-  var S = B.at(t);
-  tiles.forEach(function (tile, i) { var p = S.pages[i]; if (p.s !== 'planned' && p.s !== 'ready') { tile._kept = p.done; B.applyTile(tile, { s: 'planned', k: -1 }); } });
-  steps.forEach(function (li) { if (li.dataset.s === 'live') B.applyStep(li, { s: 'stopped' }, true); });
-  checksSig = ''; renderChecks(S, true); heat(false); lastSay = ''; say('Stopped. Everything made is kept', true);
-  var m = document.createElement('div'); m.className = 's-tbuild-said';
-  m.innerHTML = '<div class="k-msg"><p class="k-msg__text">Stopped with ' + S.ready + ' of ' + B.PAGES.length + ' pages ready. Nothing is lost.</p></div><div class="s-tbuild-acts"><button class="k-btn k-btn--secondary k-btn--sm" data-continue><span class="k-btn__label">Continue the build</span></button></div>';
-  thread.appendChild(m); fadeIn(m); thread.scrollTop = thread.scrollHeight;
-}
-function resume(btn) {
-  if (running || t >= B.END) return;
-  Kiln.swap(btn, 'Continued'); btn.setAttribute('aria-disabled', 'true'); btn.removeAttribute('data-continue');
-  tiles.forEach(function (tile) { tile._kept = 0; tile._sig = ''; }); steps.forEach(function (li) { if (li.dataset.s === 'stopped') li.dataset.s = 'paused'; });
-  stopped = false; checksSig = ''; heat(true); running = true; last = performance.now(); render(true);
-}
-function sendMsg() {
-  var v = ta.value.trim(); if (!v) return; ta.value = ''; send.disabled = true;
-  var you = document.createElement('div'); you.className = 'k-msg k-msg--you'; you.innerHTML = '<p class="k-msg__text"></p>'; you.firstChild.textContent = v;
-  var re = document.createElement('div'); re.className = 'k-msg'; re.innerHTML = '<p class="k-msg__text">' + (running ? 'I\'ll make that change once the build is done.' : 'I\'ll make that change when the build continues.') + '</p>';
-  thread.appendChild(you); thread.appendChild(re); fadeIn(re); thread.scrollTop = thread.scrollHeight;
-}
-ta.addEventListener('input', function () { send.disabled = !ta.value.trim(); });
-ta.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMsg(); } if (e.key === 'Escape' && running) { e.preventDefault(); stop(); } });
-send.addEventListener('click', sendMsg); $('.k-stop', comp).addEventListener('click', stop);
-thread.addEventListener('click', function (e) { var c = e.target.closest('[data-continue]'); if (c) resume(c); });
-
-/* ---------- the split between the work and the log, remembered ---------- */
-var split = $('#split'), handle = $('#handle'), KEY = 'studio-screens-tbuild-log';
-function setLog(h, save) {
-  var max = Math.max(140, split.clientHeight - 240); h = Math.round(Math.max(140, Math.min(max, h)));
-  split.style.setProperty('--s-log-h', h + 'px'); handle.setAttribute('aria-valuenow', h); handle.setAttribute('aria-valuemin', 140); handle.setAttribute('aria-valuemax', max);
-  if (save) try { localStorage.setItem(KEY, h); } catch (_) {}
-  if (log.dataset.follow === 'on') body.scrollTop = body.scrollHeight;
-}
-var saved = 0; try { saved = +localStorage.getItem(KEY) || 0; } catch (_) {}
-if (split.clientHeight) setLog(saved || split.clientHeight * 0.36);
-addEventListener('resize', function () { setLog(parseFloat(split.style.getPropertyValue('--s-log-h')) || 280); });
-handle.addEventListener('pointerdown', function (e) {
-  e.preventDefault(); handle.setPointerCapture(e.pointerId); handle.setAttribute('data-drag', '');
-  var y0 = e.clientY, h0 = log.getBoundingClientRect().height;
-  function move(ev) { setLog(h0 + (y0 - ev.clientY)); }
-  function up(ev) { handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', up); handle.removeAttribute('data-drag'); setLog(h0 + (y0 - ev.clientY), true); }
-  handle.addEventListener('pointermove', move); handle.addEventListener('pointerup', up);
-});
-handle.addEventListener('keydown', function (e) { var d = { ArrowUp: 24, ArrowDown: -24, Home: 1e4, End: -1e4 }[e.key]; if (d) { e.preventDefault(); setLog(log.getBoundingClientRect().height + d, true); } });
-handle.addEventListener('dblclick', function () { try { localStorage.removeItem(KEY); } catch (_) {} setLog(split.clientHeight * 0.36); });
-
-/* Simple is the building screen */
-document.addEventListener('shell:view', function (e) { if (e.detail === 'simple') { clearTimeout(navTimer); Shell.go('building.html'); } });
-
-render(false); heat(running);
-var S0 = B.at(t), cur = tiles.filter(function (x, i) { return S0.pages[i].s !== 'planned' && S0.pages[i].s !== 'ready'; })[0]; if (cur) board.scrollTop = Math.max(0, cur.offsetTop - 16);
-function toEnd() { thread.style.scrollBehavior = 'auto'; thread.scrollTop = thread.scrollHeight; thread.style.scrollBehavior = ''; body.scrollTop = body.scrollHeight; }
-toEnd(); if (document.fonts) document.fonts.ready.then(toEnd);
-requestAnimationFrame(loop);
-})();
-</script>
+<script>BuildRun.start({ mode: 'building', technical: true, from: 48 });</script>
 </body>
 </html>

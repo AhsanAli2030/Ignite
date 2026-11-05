@@ -55,6 +55,7 @@
      map.states()               a copy of every state, for tests
      map.stage() · map.ids() · map.grid · map.root · map.board · map.data     the current stage, every piece id, the last layout's
                                 numbers ({ NW, NH, G, CW, z, ... }), and the elements and data, for screens and tests
+   Build: a node whose slot holds content() (no .s-fm-sec inside) is still lit by a record its sections use.
    state() and fill() may be called before a piece is rendered (Sign in and the records only render from the plan stage):
    the value is kept and applied when it appears.
    Data: node { id, lane, col, name, icon, route, sub, file, areas (grid-template-areas for its sections), secs: [{ id (an
@@ -313,6 +314,7 @@
         recs = [id];
         $$('.s-fm-sec', board).forEach(function (s) { var n = byId[s.closest('[data-node]').dataset.node], d = n.secs.filter(function (x) { return x.id === s.dataset.sec; })[0]; if (d && d.uses.indexOf(id) >= 0 && s.dataset.state !== 'off') { add(s); add(s.closest('.s-fm-node')); } });
         (D.notes || []).forEach(function (x) { if (x.uses.indexOf(id) >= 0) add(el('note:' + x.id)); });
+        D.nodes.forEach(function (n) { var e = el(n.id); if (e && !$('.s-fm-sec', e) && usesOf(n).indexOf(id) >= 0) add(e); });   // a node whose slot has other content (Build's miniature): lit by what its sections use
       } else if (kind === 'node') { add(el(id)); $$('.s-fm-sec', el(id)).forEach(add); recs = byId[id] ? usesOf(byId[id]) : []; }
       else if (kind === 'sec') {
         var p = id.split('/'), n = byId[p[0]], d = n && n.secs.filter(function (x) { return x.id === p[1]; })[0];
