@@ -3,7 +3,8 @@
  * has an offset in seconds from the job's start; the mock replays them against the wall clock, so
  * a reload picks the stream up where it was. The pacing is a compressed version of a real run.
  */
-import type { Brief, JobEvent } from 'studio-shared';
+import { baseTables, type Brief, type JobEvent, type RawWorkflow } from 'studio-shared';
+import type { Plan } from './spec-model';
 
 export type Scripted = [offset: number, event: JobEvent];
 
@@ -69,3 +70,182 @@ export function failingRun(app: string): Scripted[] {
 export const DOCS = ['README.md', 'SPEC.md', 'modules/01-front-desk.md', 'modules/02-diary.md', 'modules/03-billing.md', 'data-model.md', 'access.md', 'flows.md', 'design.md', 'elements.md'];
 
 export const scriptLength = (s: Scripted[]) => s[s.length - 1][0];
+
+
+/** In time order, so a replayed event's number never changes as later ones become due (stable for equal times). */
+const byTime = (xs: Scripted[]) => xs.sort((a, b) => a[0] - b[0]);
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * The Plan job of an app (a SPEC job): the data model, workflows, screens and look written side by side, the demo
+ * data, then the checker. With `prev` it is an edit: it starts from that plan and writes only what differs
+ * (`lookOnly`: just a new look). `fail`: the checker keeps finding errors and the job stops.
+ */
+export function specRun(plan: Plan, opts: { prev?: Plan; edit?: string; lookOnly?: boolean; fail?: boolean } = {}): Scripted[] {
+  const { prev, lookOnly } = opts;
+  const { model } = plan;
+  const out: Scripted[] = [];
+  const at = (o: number, e: JobEvent) => out.push([o, e]);
+  const lane = (o: number, l: 'schema' | 'workflows' | 'screens' | 'look' | 'seed' | 'check', state: 'waiting' | 'working' | 'done' | 'failed', text?: string) => at(o, { type: 'lane', lane: l, state, text });
+  const wfKey = (w: RawWorkflow) => w.name ?? w.kind;
+  const changedEntities = model.entities.filter((e) => !same(e, prev?.model.entities.find((x) => x.model === e.model)));
+  const changedFlows = model.workflows.filter((w) => !same(w, prev?.model.workflows.find((x) => wfKey(x) === wfKey(w))));
+  const writeData = !lookOnly;
+
+  at(0, { type: 'phase', phase: 'plan', label: 'Reading the brief' });
+  if (prev) {
+    at(0, { type: 'spec.snapshot', roles: prev.model.roles, entities: prev.model.entities, workflows: prev.model.workflows, look: prev.look, direction: prev.direction.summary, screens: prev.screens });
+    at(1, { type: 'note', text: opts.edit ? `Changing the plan: “${opts.edit}”` : 'Designing another look; the data and the pages stay' });
+  } else {
+    at(0, { type: 'spec.base', erd: baseTables(model.roles.map((r) => r.name)) });
+    at(1, { type: 'note', text: 'Read the approved brief and three golden specs for the house format' });
+    at(1, { type: 'spec.plan', roles: model.roles, entities: model.entities.map((e) => ({ model: e.model, label: e.label, fields: {} })), machines: model.workflows.map((w) => ({ kind: w.kind, name: w.name, subject: w.subject })) });
+  }
+  at(2, { type: 'phase', phase: 'design', label: 'Designing the data and workflows' });
+  let t = 3;
+  if (writeData) {
+    lane(2, 'schema', 'working', 'Writing the tables');
+    if (model.workflows.length) lane(2, 'workflows', 'working', 'Writing the workflows');
+    if (!prev) at(3, { type: 'spec.roles', roles: model.roles });
+    for (const e of changedEntities) at((t += 2), { type: 'spec.entity', op: 'put', model: e.model, entity: e, by: prev ? 'editor' : 'schema' });
+    lane(t + 1, 'schema', 'done', `${model.entities.length} tables`);
+    for (const w of changedFlows) at((t += 2), { type: 'spec.workflow', op: 'put', key: wfKey(w), workflow: w, by: prev ? 'editor' : 'workflows' });
+    if (model.workflows.length) lane(t + 1, 'workflows', 'done', `${model.workflows.length} workflow${model.workflows.length === 1 ? '' : 's'}`);
+  }
+  if (!prev || lookOnly) {
+    lane(2, 'look', 'working', 'Choosing colours and type');
+    at(4, { type: 'spec.direction', ...plan.direction });
+    at(Math.max(8, t - 2), { type: 'spec.look', design: plan.look, direction: plan.direction.summary });
+    lane(Math.max(8, t - 2) + 1, 'look', 'done', [plan.look.fonts.headingFamily, plan.look.fonts.bodyFamily].filter(Boolean).join(' & '));
+  }
+  if (!prev) {
+    lane(t + 1, 'screens', 'working', 'Planning the pages');
+    at((t += 3), { type: 'spec.screens', plan: plan.screens });
+    lane(t + 1, 'screens', 'done', `${plan.screens.pages.length} pages · ${Object.keys(plan.screens.surfaces).length} areas`);
+    lane(t + 1, 'seed', 'working', 'Making the demo people');
+    at((t += 2), { type: 'spec.seed', ...plan.seed, skipped: {}, final: true });
+    lane(t + 1, 'seed', 'done', `${plan.seed.rows} rows · ${plan.seed.users} people`);
+  }
+  at(t + 1, { type: 'usage', turns: prev ? 6 : 14, costUsd: lookOnly ? 0.31 : prev ? 0.22 : 0.94 });
+  at((t += 2), { type: 'phase', phase: 'check', label: 'Checking' });
+  lane(t, 'check', 'working', 'Checking');
+  if (opts.fail) {
+    const first = model.entities[0]?.model ?? 'Record';
+    at(t + 2, { type: 'spec.issue', level: 'error', where: '#/backend/entities/0/fields/owner', message: `${first}: the relation "owner" points at a model that doesn't exist` });
+    at(t + 2, { type: 'spec.issue', level: 'error', where: `workflows/${model.workflows[0] ? wfKey(model.workflows[0]) : 'flow'}.workflow.json#/transitions/1`, message: 'A move names a state the workflow does not have' });
+    at(t + 3, { type: 'spec.check', ok: false, errors: 2, warnings: 0, round: 3 });
+    lane(t + 3, 'check', 'failed', '2 problems');
+    at(t + 4, { type: 'error', message: 'The checker still finds 2 problems after 3 rounds', phase: 'check' });
+    at(t + 4, { type: 'done', ok: false, summary: 'Stopped: the plan still has 2 problems after 3 fix rounds.', gaps: [] });
+    return byTime(out);
+  }
+  at(t + 2, { type: 'spec.issue', level: 'warning', where: '#/backend/entities/0', message: 'No unique key besides the id: duplicates are possible' });
+  at(t + 3, { type: 'spec.check', ok: true, errors: 0, warnings: 1, round: 1 });
+  lane(t + 3, 'check', 'done', '1 note');
+  at(t + 4, { type: 'phase', phase: 'done', label: 'Done' });
+  at(t + 4, { type: 'done', ok: true, summary: lookOnly ? 'A new look, ready for you to review.' : prev ? 'The plan is changed and checked.' : `${model.entities.length} tables, ${model.workflows.length} workflow${model.workflows.length === 1 ? '' : 's'}, ${plan.screens.pages.length} pages and a look, ready for you to review.`, gaps: [] });
+  return byTime(out);
+}
+
+/**
+ * The Build job of an app: every planned page appears raw, is written section by section, checked and (if a fixer is
+ * needed) mended, then the gates and the start. `ready`: pages already built when it continues a stopped build.
+ * `fail`: the id of a page the fixer cannot mend; the build stops there, resumable.
+ */
+export function buildRun(plan: Plan, port: number, opts: { ready?: number; fail?: string; fix?: string } = {}): Scripted[] {
+  const pages = plan.screens.pages;
+  const skip = opts.ready ?? 0;
+  const out: Scripted[] = [];
+  const at = (o: number, e: JobEvent) => out.push([o, e]);
+  const sketchOf = (id: string) => plan.sketches[id] ?? [{ k: 'nav' as const }, { k: 'list' as const, n: 4 }];
+  const meta = (p: (typeof pages)[number]) => ({ id: p.id, title: p.title, path: p.path, surface: p.surface, roles: p.roles, kind: 'view' as const });
+  const fix = opts.fix ?? (pages.some((p) => p.id === 'patients') ? 'patients' : undefined);
+
+  at(0, { type: 'phase', phase: 'manifest', label: 'Designing the screens' });
+  at(0, { type: 'build.plan', tables: plan.model.entities.length, workflows: plan.model.workflows.length, people: plan.seed.users, screens: pages.map((p) => ({ title: p.title, roles: p.roles })) });
+  at(0.3, { type: 'build.design', design: plan.look });
+  at(0.4, { type: 'build.agent', id: 'writers', label: 'Page writers', model: 'claude-sonnet-5-5', state: 'working', text: 'Writing the pages' });
+  for (const p of pages) at(0.5, { type: 'build.page', op: 'put', ...meta(p), state: 'planned' });
+  let t = 2;
+  let stopped = false;
+  pages.forEach((p, i) => {
+    if (stopped) return;
+    const sk = sketchOf(p.id);
+    if (i < skip) { at(0.6, { type: 'build.page', op: 'put', ...meta(p), sketch: sk, state: 'ready' }); return; }
+    const len = 6 + 2 * sk.length;
+    at(t, { type: 'build.page', op: 'put', id: p.id, state: 'writing', by: 'writers' });
+    sk.forEach((_, k) => at(t + ((k + 1) / (sk.length + 1)) * len, { type: 'build.page', op: 'put', id: p.id, sketch: sk.slice(0, k + 1), state: 'writing', by: 'writers' }));
+    const written = t + len;
+    at(written, { type: 'build.page', op: 'put', id: p.id, sketch: sk, state: 'checking' });
+    let ready = written + 4;
+    if (p.id === opts.fail) {
+      stopped = true;
+      at(ready, { type: 'build.page', op: 'put', id: p.id, state: 'fixing', errors: 2, by: 'fixer' });
+      at(ready + 6, { type: 'build.page', op: 'put', id: p.id, state: 'failed', errors: 2 });
+      at(ready + 7, { type: 'error', message: `The ${p.title} page still has 2 type errors after 3 fix rounds`, phase: 'check' });
+      at(ready + 7, { type: 'build.agent', id: 'writers', label: 'Page writers', model: 'claude-sonnet-5-5', state: 'failed', text: `Stopped on ${p.title}` });
+      at(ready + 8, { type: 'done', ok: false, summary: `Stopped: the ${p.title} page didn’t pass its checks.`, gaps: [], stop: { kind: 'unresolved', resumable: true, ready: i, total: pages.length, detail: `${p.title}: 2 type errors` } });
+      return;
+    }
+    if (p.id === fix) {
+      at(ready, { type: 'build.page', op: 'put', id: p.id, state: 'fixing', errors: 2, by: 'fixer' });
+      at(ready + 6, { type: 'build.page', op: 'put', id: p.id, state: 'checking' });
+      ready += 9;
+    }
+    at(ready, { type: 'build.page', op: 'put', id: p.id, state: 'ready' });
+    t = written;
+  });
+  if (opts.fail) return byTime(out);
+  const end = Math.max(...out.map(([o]) => o)) + 2;
+  const done = end + 36;
+  at(end, { type: 'build.agent', id: 'writers', label: 'Page writers', model: 'claude-sonnet-5-5', state: 'done', text: `${pages.length} pages written` });
+  [0.2, 0.45, 0.7, 1].forEach((f, i) => at(f * end, { type: 'usage', turns: Math.round(9 + 4 * f * pages.length), costUsd: Math.round(1.84 * (i < 3 ? f * 0.6 : 0.62) * 100) / 100 }));
+  at(end, { type: 'phase', phase: 'check', label: 'Reviewing every page' });
+  at(end + 6, { type: 'gate', gate: 'check', ok: true, errors: 0, warnings: 3 });
+  at(end + 7, { type: 'phase', phase: 'seed', label: 'Assembling the app' });
+  at(end + 17, { type: 'gate', gate: 'seed', ok: true, errors: 0, warnings: 0, detail: `3 scenarios · ${plan.seed.rows} rows replayed` });
+  at(end + 18, { type: 'phase', phase: 'start', label: 'Starting the app' });
+  at(end + 22, { type: 'note', text: `Web on :${port} · API on :${port + 1}` });
+  at(done - 3, { type: 'gate', gate: 'run', ok: true, errors: 0, warnings: 0, detail: `${pages.length * 3} page visits` });
+  at(done - 1, { type: 'usage', turns: 12 + 4 * pages.length, costUsd: 1.84 });
+  at(done, { type: 'phase', phase: 'done', label: 'Ready' });
+  at(done, { type: 'done', ok: true, summary: `All gates green. ${pages.length} pages, ${plan.model.entities.length} tables, ${plan.model.workflows.length} workflow${plan.model.workflows.length === 1 ? '' : 's'}, 3 scenarios of demo data.`, webPort: port, apiPort: port + 1, gaps: [] });
+  return byTime(out);
+}
+
+/** A change from the App view's chat, step by step. Data the app doesn't keep yet is answered, not changed. */
+export function changeRun(prompt: string, page: { id: string; title: string; path: string }, opts: { undo?: boolean; needsData?: string } = {}): Scripted[] {
+  const e = (o: number, ev: JobEvent): Scripted => [o, ev];
+  const pg = { id: page.id, title: page.title, path: page.path };
+  if (opts.undo) {
+    return [
+      e(0, { type: 'step', id: 's1', verb: 'update', label: 'Putting the pages back as they were', state: 'run' }),
+      e(2, { type: 'step', id: 's1', verb: 'update', label: 'Putting the pages back as they were', state: 'ok' }),
+      e(2, { type: 'live', pages: [page.id] }),
+      e(3, { type: 'reply', text: `Done: ${page.title} is back as it was before that change.`, title: 'Undo' }),
+      e(3, { type: 'done', ok: true, summary: 'Undone.', gaps: [] }),
+    ];
+  }
+  const title = prompt.split(/\s+/).slice(0, 5).join(' ');
+  if (opts.needsData) {
+    return [
+      e(0, { type: 'step', id: 's1', verb: 'read', label: `Read the ${page.title} page`, page: pg, state: 'run' }),
+      e(1, { type: 'step', id: 's1', verb: 'read', label: `Read the ${page.title} page`, page: pg, state: 'ok' }),
+      e(2, { type: 'reply', text: 'That needs something the app doesn’t keep yet. Change the plan first, then I can show it.', needsSpec: opts.needsData, title }),
+      e(2, { type: 'done', ok: true, summary: 'Nothing changed.', gaps: [] }),
+    ];
+  }
+  const step = (o: number, id: string, verb: 'read' | 'edit' | 'check' | 'update', label: string, state: 'run' | 'ok', withPage = true): Scripted =>
+    e(o, { type: 'step', id, verb, label, state, ...(withPage ? { page: pg } : {}) });
+  return byTime([
+    e(0, { type: 'say', text: `I’ll do that on ${page.title}.` }),
+    step(1, 's1', 'read', `Read the ${page.title} page`, 'run'), step(2, 's1', 'read', `Read the ${page.title} page`, 'ok'),
+    step(3, 's2', 'edit', `Edited the ${page.title} page`, 'run'), step(6, 's2', 'edit', `Edited the ${page.title} page`, 'ok'),
+    e(6, { type: 'live', pages: [page.id] }),
+    step(7, 's3', 'check', `Checked that ${page.title} works`, 'run', false), step(9, 's3', 'check', `Checked that ${page.title} works`, 'ok', false),
+    step(9, 's4', 'update', 'Updated your app', 'run', false), step(10, 's4', 'update', 'Updated your app', 'ok', false),
+    e(10, { type: 'usage', turns: 5, costUsd: 0.18 }),
+    e(10, { type: 'reply', text: `Done: ${prompt.charAt(0).toLowerCase()}${prompt.slice(1).replace(/\.$/, '')} — on ${page.title}.`, title }),
+    e(10, { type: 'done', ok: true, summary: 'Change applied.', gaps: [] }),
+  ]);
+}

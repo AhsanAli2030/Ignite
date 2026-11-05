@@ -164,6 +164,8 @@ const touch = (slug: string) => { const r = sdb().rows.find((x) => x.slug === sl
 /** Where previews of sites load from in the prototype (the mock renders the plan as a page). */
 let origin = 'http://localhost:23200';
 export const rememberOrigin = (url: string) => { try { origin = new URL(url).origin; } catch { /* keep */ } };
+/** The origin the prototype's pages were last asked through (an app's mock preview loads from it, like a site's). */
+export const previewOrigin = () => origin;
 
 export function siteProjectView(r: Row): Project & { kind: 'SITE' } {
   const jobs = siteJobsFor(r.slug);

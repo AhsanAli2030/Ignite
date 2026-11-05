@@ -9,7 +9,7 @@ export async function GET(req: Request, { params }: Ctx) {
   const p = new URL(req.url).searchParams.get('path');
   if (!p) return bad('Which file?');
   const versions = db().briefs[slug];
-  const passed = jobsFor(slug).find((j) => j.status === 'PASSED');
+  const passed = jobsFor(slug).find((j) => j.status === 'PASSED' && j.kind !== 'CHANGE');
   if (!versions || !passed) return notFound('No spec yet');
   const brief = versions.find((v) => v.version === passed.briefVersion) ?? versions[versions.length - 1];
   const content = specFile(slug, brief.data, p);

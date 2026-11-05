@@ -2,17 +2,26 @@
  * In-memory state behind the mock routes (one copy per dev server, kept on globalThis so hot reload
  * doesn't reset it). Job progress is derived from the wall clock against a recorded script.
  */
-import { applyPatch, briefSchema, coverage, emptyBrief, type Brief, type BriefPatch, type JobEvent, type StoredJobEvent } from 'studio-shared';
+import { applyPatch, briefSchema, coverage, emptyBrief, isBlocked, lint, LOOK_REQUEST, type Brief, type BriefPatch, type JobEvent, type StoredJobEvent } from 'studio-shared';
 import { ACCENTS, BRIEFS, TRANSCRIPTS } from './fixtures';
-import { DOCS, failingRun, passingRun, scriptLength, type Scripted } from './job-scripts';
+import { DOCS, buildRun, changeRun, failingRun, passingRun, scriptLength, specRun, type Scripted } from './job-scripts';
+import { planOf, type Plan } from './spec-model';
+import { previewOrigin } from './site/store';
 import type { BriefVersion, Container, Job, Message, Project, ProjectStatus, Settings } from './schemas';
 
 type ProjectRow = { id: string; slug: string; name: string; oneLiner: string | null; archived: boolean; createdAt: string; updatedAt: string; previewAwake: boolean };
-type JobRow = { id: string; number: number; slug: string; briefVersion: number; script: Scripted[]; startedAt: number; cancelledAt?: number; port: number };
+type JobRow = {
+  id: string; number: number; slug: string; kind: 'SPEC' | 'BUILD' | 'CHANGE'; briefVersion: number; script: Scripted[]; startedAt: number; cancelledAt?: number; port: number;
+  prompt?: string | null; approvedAt?: string | null; ref?: string | null; pagePath?: string | null;
+  /** Scripted offset (s) after which nothing more happens: the job stays RUNNING (a held scenario, until it is stopped). */
+  hold?: number;
+};
 type State = {
   projects: ProjectRow[];
   messages: Record<string, Message[]>;
   briefs: Record<string, BriefVersion[]>;
+  /** What the Plan stage wrote for each app (made when the brief is approved, changed by plan edits). */
+  plans: Record<string, Plan>;
   jobs: JobRow[];
   settings: Settings;
   seq: number;
@@ -23,7 +32,7 @@ const iso = (t: number) => new Date(t).toISOString();
 
 function seed(): State {
   const now = Date.now();
-  const s: State = { projects: [], messages: {}, briefs: {}, jobs: [], seq: 1, settings: {
+  const s: State = { projects: [], messages: {}, briefs: {}, plans: {}, jobs: [], seq: 1, settings: {
     apiKeyPresent: true,
     auth: 'subscription',
     limits: { turns: 120, costUsd: 12, minutes: 45, gateRounds: 3 },
@@ -38,7 +47,7 @@ function seed(): State {
       id: `msg_${slug}_${i}`, role, text, dimension: dimension ?? null, suggestions: suggestions ?? [], createdAt: iso(now - ageH * H + (i - all.length) * 90_000 + ageH * H * 0.5),
     }));
   };
-  add('harbour-clinics', 'Harbour Clinics', 30);
+  add('harbour', 'Harbour Clinics', 30);
   add('fieldnote', 'Fieldnote', 2);
   add('tidemark', 'Tidemark', 72);
   add('copperleaf-lettings', 'Copperleaf Lettings', 20);
@@ -49,28 +58,31 @@ function seed(): State {
     version: v, data, coverage: coverage(data).total, approvedAt: approvedAgoH === null ? null : iso(now - approvedAgoH * H), createdAt: iso(now - (approvedAgoH ?? 1) * H - H),
   });
   s.briefs.tidemark = [version('tidemark', 1, 70, { ...BRIEFS.tidemark, design: { ...BRIEFS.tidemark.design, density: 'comfortable' } }), version('tidemark', 2, 26)];
-  s.briefs['harbour-clinics'] = [version('harbour-clinics', 1, 0.05)];
+  s.briefs.harbour = [version('harbour', 1, 0.5)];
   s.briefs['copperleaf-lettings'] = [version('copperleaf-lettings', 1, 1)];
   s.briefs['northwind-kitchen'] = [version('northwind-kitchen', 1, 22)];
   s.briefs.fieldnote = [version('fieldnote', 1, null)];
   s.briefs['brightside-tutors'] = [version('brightside-tutors', 1, null)];
 
-  const job = (slug: string, number: number, briefVersion: number, script: Scripted[], startedAgoS: number, port: number) =>
-    s.jobs.push({ id: `job_${slug}_${number}`, number, slug, briefVersion, script, startedAt: now - startedAgoS * 1000, port });
+  const job = (slug: string, number: number, briefVersion: number, script: Scripted[], startedAgoS: number, port: number, extra: Partial<JobRow> = {}) =>
+    s.jobs.push({ id: `job_${slug}_${number}`, number, slug, kind: 'BUILD', briefVersion, script, startedAt: now - startedAgoS * 1000, port, ...extra });
   job('tidemark', 1, 1, passingRun('tidemark', DOCS, 4700, BRIEFS.tidemark, true), 69 * 3600, 4700);
   job('tidemark', 2, 2, passingRun('tidemark', DOCS, 4700, BRIEFS.tidemark, true), 25 * 3600, 4700);
   job('northwind-kitchen', 1, 1, failingRun('northwind-kitchen'), 21 * 3600, 5012);
-  job('harbour-clinics', 1, 1, passingRun('harbour-clinics', DOCS, 5020, BRIEFS['harbour-clinics']), 12, 5020);
+  // Harbour: its plan passed and was approved half an hour ago; its build started a moment before the prototype opened
+  s.plans.harbour = planOf('harbour', BRIEFS.harbour);
+  job('harbour', 1, 1, specRun(s.plans.harbour), 30 * 60, 4120, { kind: 'SPEC', approvedAt: iso(now - 25 * 60_000) });
+  job('harbour', 2, 1, buildRun(s.plans.harbour, 4120), 12, 4120);
   return s;
 }
 
 const g = globalThis as unknown as { __studioMock?: State & { rev?: number } };
+const REV = 3;
 
-/** Runs recorded before builds were marked simulated: only Tidemark has a real app behind it. */
-function relabel(s: State & { rev?: number }) {
-  if (s.rev === 2) return s;
+/** Runs recorded before builds were marked simulated: only Tidemark (and Harbour, whose preview is a page) has an app behind it. */
+function relabel(s: State) {
   for (const j of s.jobs) {
-    if (j.slug === 'tidemark') continue;
+    if (j.slug === 'tidemark' || j.slug === 'harbour') continue;
     j.script = j.script.map(([o, e]): Scripted => {
       if (e.type === 'done' && e.ok && e.webPort) {
         return [o, { type: 'done', ok: true, simulated: true, summary: `Simulated build. ${e.summary.replace('All gates green. ', '')} No app was generated: the Builder isn’t connected yet.`, gaps: [] }];
@@ -79,19 +91,23 @@ function relabel(s: State & { rev?: number }) {
       return [o, e];
     });
   }
-  s.rev = 2;
   return s;
 }
-export const db = (): State => relabel((g.__studioMock ??= seed()));
+export const db = (): State => {
+  if (g.__studioMock?.rev !== REV) g.__studioMock = Object.assign(relabel(seed()), { rev: REV });
+  return g.__studioMock;
+};
 
 /* ---------- jobs ---------- */
 
 function emitted(j: JobRow, at = Date.now()): StoredJobEvent[] {
-  const until = j.cancelledAt ?? at;
+  const until = Math.min(j.cancelledAt ?? at, j.hold === undefined ? Infinity : j.startedAt + j.hold * 1000);
   const out: StoredJobEvent[] = j.script.filter(([o]) => j.startedAt + o * 1000 <= until).map(([o, e], i) => ({ ...e, seq: i + 1, at: iso(j.startedAt + o * 1000) }));
   if (j.cancelledAt) {
     out.push({ type: 'error', message: 'Cancelled by you', phase: 'done', seq: out.length + 1, at: iso(j.cancelledAt) });
-    out.push({ type: 'done', ok: false, summary: 'Cancelled before it finished.', gaps: [], seq: out.length + 1, at: iso(j.cancelledAt) });
+    const ready = out.filter((e) => e.type === 'build.page' && e.state === 'ready').length;
+    const total = out.filter((e) => e.type === 'build.plan').flatMap((e) => (e.type === 'build.plan' ? e.screens : [])).length;
+    out.push({ type: 'done', ok: false, summary: 'Cancelled before it finished.', gaps: [], ...(j.kind === 'BUILD' && total ? { stop: { kind: 'user' as const, resumable: true, ready, total } } : {}), seq: out.length + 1, at: iso(j.cancelledAt) });
   }
   return out;
 }
@@ -101,14 +117,20 @@ export function jobView(j: JobRow): Job {
   const done = ev.find((e) => e.type === 'done') as Extract<JobEvent, { type: 'done' }> | undefined;
   const usage = [...ev].reverse().find((e) => e.type === 'usage') as Extract<JobEvent, { type: 'usage' }> | undefined;
   const phase = [...ev].reverse().find((e) => e.type === 'phase') as Extract<JobEvent, { type: 'phase' }> | undefined;
-  const status = j.cancelledAt ? 'CANCELLED' : done ? (done.ok ? 'PASSED' : 'FAILED') : 'RUNNING';
+  const reply = ev.find((e) => e.type === 'reply') as Extract<JobEvent, { type: 'reply' }> | undefined;
+  const status = j.cancelledAt ? 'CANCELLED' : done ? (done.ok ? 'PASSED' : 'FAILED') : Date.now() < j.startedAt ? 'QUEUED' : 'RUNNING';
   const err = ev.find((e) => e.type === 'error') as Extract<JobEvent, { type: 'error' }> | undefined;
   const end = j.cancelledAt ?? (done ? j.startedAt + scriptLength(j.script) * 1000 : null);
+  const built = status === 'PASSED' && j.kind === 'BUILD' && done?.type === 'done' && !!done.webPort;
+  const stop = done?.stop;
   return {
-    id: j.id, number: j.number, projectSlug: j.slug, briefVersion: j.briefVersion, status, phase: phase?.phase ?? 'queued', kind: 'BUILD',
+    id: j.id, number: j.number, projectSlug: j.slug, briefVersion: j.briefVersion, status, phase: phase?.phase ?? 'queued', kind: j.kind,
+    prompt: j.prompt ?? null, approvedAt: j.approvedAt ?? null, ref: j.ref ?? null, reply: reply?.text ?? null, needsSpec: reply?.needsSpec ?? null, unchanged: !!reply?.needsSpec || reply?.unchanged,
+    title: reply?.title ?? null, pagePath: j.pagePath ?? null,
     costUsd: usage?.costUsd ?? 0, turns: usage?.turns ?? 0, billing: 'api-key',
-    webPort: done?.ok && done.webPort ? j.port : null, apiPort: done?.ok && done.webPort ? j.port + 1 : null,
+    webPort: built ? j.port : null, apiPort: built ? j.port + 1 : null,
     error: err?.message ?? null, startedAt: iso(j.startedAt), endedAt: end ? iso(end) : null, createdAt: iso(j.startedAt - 4000),
+    resume: stop ? { ok: stop.resumable, ready: stop.ready ?? 0, total: stop.total ?? 0, why: stop.detail } : null,
   };
 }
 
@@ -117,23 +139,119 @@ export const jobEvents = (id: string) => {
   return j ? { job: j, events: emitted(j), scriptEnd: j.startedAt + scriptLength(j.script) * 1000 } : null;
 };
 export const jobsFor = (slug: string) => db().jobs.filter((j) => j.slug === slug).sort((a, b) => b.number - a.number).map(jobView);
-export const findJob = (id: string) => db().jobs.find((j) => j.id === id);
+export const findJob = (id: string) => db().jobs.find((x) => x.id === id);
 
-export function startJob(slug: string): Job {
+const activeJob = (j?: Job) => !!j && (j.status === 'RUNNING' || j.status === 'QUEUED');
+const busy = (slug: string) => jobsFor(slug).some(activeJob);
+const portOf = (slug: string) => (slug === 'harbour' ? 4120 : slug === 'tidemark' ? 4700 : 5000 + ((db().seq++ * 2) % 900));
+
+/** Queues a job of `kind` that starts in a moment (the prototype's stand-in for the worker picking it up). */
+function queue(slug: string, kind: JobRow['kind'], script: Scripted[], extra: Partial<JobRow> = {}): JobRow {
   const s = db();
-  const brief = latestBrief(slug)!;
-  const number = (s.jobs.filter((j) => j.slug === slug).reduce((m, j) => Math.max(m, j.number), 0)) + 1;
-  const port = 5000 + ((s.seq++ * 2) % 900);
-  const row: JobRow = { id: `job_${slug}_${number}_${Date.now().toString(36)}`, number, slug, briefVersion: brief.version, script: passingRun(slug, DOCS, port, brief.data), startedAt: Date.now() + 2500, port };
+  const number = s.jobs.filter((j) => j.slug === slug).reduce((m, j) => Math.max(m, j.number), 0) + 1;
+  const row: JobRow = { id: `job_${slug}_${number}_${Date.now().toString(36)}`, number, slug, kind, briefVersion: latestBrief(slug)!.version, script, startedAt: Date.now() + 1500, port: s.jobs.find((j) => j.slug === slug && j.kind === 'BUILD')?.port ?? portOf(slug), ...extra };
   s.jobs.push(row);
   touch(slug);
-  return jobView(row);
+  return row;
+}
+
+/** What the Plan stage has written for this app: the plan of the last brief it was made from. */
+export const planFor = (slug: string): Plan | null => {
+  const s = db();
+  const brief = latestBrief(slug);
+  return s.plans[slug] ?? (brief ? (s.plans[slug] = planOf(slug, brief.data)) : null);
+};
+/** True once a Plan job has passed (or an older build exists): the plan can be read. */
+export const hasPlan = (slug: string) => jobsFor(slug).some((j) => (j.kind === 'SPEC' || j.kind === 'BUILD') && j.status === 'PASSED');
+
+/** Approving the brief starts the plan (the SPEC job). */
+export function startSpec(slug: string): Job {
+  const brief = latestBrief(slug)!;
+  const plan = (db().plans[slug] = planOf(slug, brief.data));
+  return jobView(queue(slug, 'SPEC', specRun(plan)));
+}
+
+/** A change to the plan in the person's words, or a new look only. Needs a plan to start from. */
+export function editSpec(slug: string, prompt: string, lookOnly = false): Job | string {
+  if (busy(slug)) return 'Something is already running for this project';
+  if (!hasPlan(slug)) return 'There is no plan to change yet';
+  const prev = planFor(slug)!;
+  const brief = latestBrief(slug)!;
+  // the one change the prototype knows how to make to the data (Harbour's version 2)
+  const next = lookOnly ? shiftLook(prev) : /emergency contact/i.test(prompt) && slug === 'harbour' ? planOf(slug, brief.data, 2) : prev;
+  db().plans[slug] = next;
+  return jobView(queue(slug, 'SPEC', specRun(next, { prev, edit: lookOnly ? undefined : prompt, lookOnly }), { prompt: lookOnly ? LOOK_REQUEST : prompt }));
+}
+
+const ACCENTS_TRY = ['#3B5B7A', '#7A3B5B', '#2F5D46', '#8A5A12', '#A4462A'];
+/** "Try another look" in the prototype: the same plan with its primary colour turned. */
+function shiftLook(plan: Plan): Plan {
+  const i = (ACCENTS_TRY.indexOf(plan.look.colors.primary) + 1) % ACCENTS_TRY.length;
+  const direction = { ...plan.direction, summary: `${plan.direction.summary.split(';')[0]}; now with a ${['slate blue', 'plum', 'forest', 'ochre', 'terracotta'][i]} accent`, fromPerson: false };
+  return { ...plan, direction, look: { ...plan.look, colors: { ...plan.look.colors, primary: ACCENTS_TRY[i] } } };
+}
+
+/** Approves the latest plan (it must have passed) and queues the Build. */
+export function approveSpec(slug: string): { spec: Job; job: Job } | string {
+  if (busy(slug)) return 'Something is already running for this project';
+  const spec = db().jobs.filter((j) => j.slug === slug && j.kind === 'SPEC').sort((a, b) => b.number - a.number)[0];
+  if (!spec) return 'There is no plan yet: approve the brief first';
+  if (jobView(spec).status !== 'PASSED') return 'The plan has to pass its checks before it can be approved';
+  spec.approvedAt ??= iso(Date.now());
+  const row = projectRow(slug);
+  if (row) row.previewAwake = true;
+  return { spec: jobView(spec), job: startBuild(slug) };
+}
+
+/** A build of the current plan; `ready`: pages a stopped build had already made. */
+export function startBuild(slug: string, opts: { ready?: number } = {}): Job {
+  const row = projectRow(slug);
+  if (row) row.previewAwake = true;
+  const port = portOf(slug);
+  return jobView(queue(slug, 'BUILD', buildRun(planFor(slug)!, port, opts), { port }));
+}
+
+/** Another build from the same project's latest plan; a SPEC job is made again. */
+export function retryJob(id: string): Job | string {
+  const j = findJob(id);
+  if (!j) return 'No such job';
+  if (busy(j.slug)) return 'Something is already running for this project';
+  if (j.kind === 'SPEC') return j.prompt && j.prompt !== LOOK_REQUEST ? editSpec(j.slug, j.prompt) : j.prompt ? editSpec(j.slug, j.prompt, true) : startSpec(j.slug);
+  return startBuild(j.slug);
+}
+
+/** A stopped or failed build carries on from the pages it had made. */
+export function continueJob(id: string): Job | string {
+  const j = findJob(id);
+  if (!j || j.kind !== 'BUILD') return 'No such build';
+  if (busy(j.slug)) return 'Something is already running for this project';
+  const r = jobView(j).resume;
+  return r?.ok ? startBuild(j.slug, { ready: r.ready }) : 'That build can’t continue: ' + (r?.why ?? 'it stopped before it made anything');
 }
 
 export function cancelJob(id: string) {
   const j = findJob(id);
-  if (j && jobView(j).status === 'RUNNING') j.cancelledAt = Date.now();
+  if (j && activeJob(jobView(j))) j.cancelledAt = Date.now();
   return j ? jobView(j) : null;
+}
+
+/** A change to the running app, in the person's words (a CHANGE job). */
+export function requestChange(slug: string, prompt: string, pagePath?: string | null): Job | string {
+  if (!jobsFor(slug).some((j) => j.kind === 'BUILD' && j.status === 'PASSED')) return 'Build the app before asking for changes';
+  if (busy(slug)) return 'Something is already running for this project';
+  const pages = planFor(slug)!.screens.pages;
+  const page = pages.find((p) => p.path === pagePath) ?? pages[0];
+  const needsData = /emergency contact|\bnew (field|record|table)\b/i.test(prompt) ? (/emergency contact/i.test(prompt) ? 'Keep each patient’s emergency contact' : prompt) : undefined;
+  return jobView(queue(slug, 'CHANGE', changeRun(prompt, page, { needsData }), { prompt, pagePath: pagePath ?? null }));
+}
+
+export function undoChange(slug: string, id: string): Job | string {
+  const change = db().jobs.find((j) => j.id === id && j.slug === slug && j.kind === 'CHANGE');
+  if (!change) return 'No such change';
+  if (busy(slug)) return 'Something is already running for this project';
+  const pages = planFor(slug)!.screens.pages;
+  const page = pages.find((p) => p.path === change.pagePath) ?? pages[0];
+  return jobView(queue(slug, 'CHANGE', changeRun('', page, { undo: true }), { prompt: `Undo: ${change.prompt ?? 'the change'}`, ref: change.id, pagePath: change.pagePath }));
 }
 
 /* ---------- projects, briefs, messages ---------- */
@@ -141,31 +259,45 @@ export function cancelJob(id: string) {
 export const latestBrief = (slug: string) => db().briefs[slug]?.[db().briefs[slug].length - 1];
 const touch = (slug: string) => { const p = db().projects.find((x) => x.slug === slug); if (p) p.updatedAt = iso(Date.now()); };
 
+/** The demo accounts of each app's preview. */
+function loginsOf(slug: string) {
+  if (slug === 'tidemark') return [{ label: 'Admin', email: 'admin@tidemark.dev', password: 'tidemark123' }, { label: 'Engineer', email: 'maya@tidemark.dev', password: 'tidemark123' }, { label: 'QA', email: 'omar@tidemark.dev', password: 'tidemark123' }];
+  if (slug !== 'harbour') return [];
+  const labels: Record<string, string> = { FRONT_DESK: 'Front desk', PHYSIO: 'Physio', MANAGER: 'Operations manager' };
+  return planFor(slug)!.seed.demo.filter((d) => labels[d.role]).map((d) => ({ label: labels[d.role], email: d.email, password: d.password }));
+}
+
 export function projectView(p: ProjectRow): Project {
   const jobs = jobsFor(p.slug);
-  const last = jobs[0];
+  const builds = jobs.filter((j) => j.kind === 'BUILD');
+  const specs = jobs.filter((j) => j.kind === 'SPEC');
+  const last = builds[0];
+  const newest = jobs.find((j) => j.kind !== 'CHANGE');
   const brief = latestBrief(p.slug);
+  const current = (j?: Job) => j?.briefVersion === brief?.version;
   const status: ProjectStatus = p.archived ? 'ARCHIVED'
-    : last?.status === 'RUNNING' ? 'BUILDING'
-    : last?.status === 'PASSED' && last.webPort && last.briefVersion === brief?.version ? 'LIVE'
-    : last?.status === 'FAILED' && last.briefVersion === brief?.version ? 'FAILED'
+    : builds.some(activeJob) ? 'BUILDING'
+    : specs.some(activeJob) ? 'SPECCING'
+    : newest?.kind === 'SPEC' && current(newest) && newest.status !== 'CANCELLED' ? (newest.status === 'PASSED' ? 'SPEC_READY' : 'SPEC_FAILED')
+    : last?.status === 'PASSED' && last.webPort && current(last) ? (p.previewAwake ? 'LIVE' : 'STOPPED')
+    // a stopped build is mended like a failed one: the Build view offers Continue and Try again
+    : (last?.status === 'FAILED' || last?.status === 'CANCELLED') && current(last) ? 'FAILED'
     : brief?.approvedAt ? 'READY' : 'DRAFTING';
-  const passed = jobs.find((j) => j.status === 'PASSED' && j.webPort);
+  const passed = builds.find((j) => j.status === 'PASSED' && j.webPort);
+  const lint_ = brief ? lint(brief.data) : [];
   return {
     id: p.id, slug: p.slug, name: p.name, oneLiner: p.oneLiner, status, kind: 'APP',
     coverage: brief?.coverage ?? 0, briefVersion: brief?.version ?? 1,
     lastBuild: last ? { number: last.number, status: last.status, endedAt: last.endedAt } : null,
-    preview: passed?.webPort ? {
-      webUrl: `http://localhost:${passed.webPort}`, awake: p.previewAwake,
-      logins: p.slug === 'tidemark' ? [
-        { label: 'Admin', email: 'admin@tidemark.dev', password: 'tidemark123' },
-        { label: 'Engineer', email: 'maya@tidemark.dev', password: 'tidemark123' },
-        { label: 'QA', email: 'omar@tidemark.dev', password: 'tidemark123' },
-      ] : [],
-    } : null,
+    // Harbour's app is a page the mock serves; every other app would answer on its own port
+    preview: passed?.webPort ? { webUrl: p.slug === 'harbour' ? `${previewOrigin()}/api/mock/studio/app-preview/harbour` : `http://localhost:${passed.webPort}`, awake: p.previewAwake, logins: loginsOf(p.slug) } : null,
+    thumb: null,
+    costUsd: jobs.reduce((n, j) => n + j.costUsd, 0) + 0.08 * (db().messages[p.slug]?.length ?? 0),
+    changing: jobs.some((j) => j.kind === 'CHANGE' && activeJob(j)),
+    spec: specs[0] ? { jobId: specs[0].id, number: specs[0].number, status: specs[0].status, approvedAt: specs[0].approvedAt ?? null, editing: !!specs[0].prompt } : null,
     accent: ACCENTS[p.slug] ?? '#7A2E2E', createdAt: p.createdAt, updatedAt: p.updatedAt,
-    // the prototype has no Spec stage: a built project counts as having an approved spec
-    briefReady: true, briefApproved: !!brief?.approvedAt, specApproved: !!last,
+    briefReady: !!brief?.approvedAt || (!!brief && brief.coverage >= 85 && !isBlocked(lint_)), briefApproved: !!brief?.approvedAt,
+    specApproved: specs.some((j) => !!j.approvedAt) || builds.length > 0,
   };
 }
 
@@ -222,9 +354,45 @@ export function addMessage(slug: string, m: Omit<Message, 'id' | 'createdAt'>): 
 }
 
 export function containers(): Container[] {
-  return listProjects().filter((p) => p.preview).map((p) => ({
-    id: `ctr_${p.slug}`, projectSlug: p.slug, projectName: p.name,
-    webPort: Number(p.preview!.webUrl.split(':').pop()), apiPort: Number(p.preview!.webUrl.split(':').pop()) + 1,
-    startedAt: p.lastBuild?.endedAt ?? p.updatedAt, state: p.preview!.awake ? 'running' : 'idle',
-  }));
+  return db().projects.flatMap((p) => {
+    const built = jobsFor(p.slug).find((j) => j.kind === 'BUILD' && j.status === 'PASSED' && j.webPort);
+    return built ? [{
+      id: `ctr_${p.slug}`, projectSlug: p.slug, projectName: p.name, webPort: built.webPort!, apiPort: built.apiPort!,
+      startedAt: built.endedAt ?? p.updatedAt, state: p.previewAwake ? 'running' as const : 'idle' as const,
+    }] : [];
+  });
+}
+
+/**
+ * Puts an app in a status, with the jobs that status implies (for tests; a stage that is under way holds half way, so
+ * a screen can be looked at, until it is stopped). The brief stays whatever it was, approved unless DRAFTING.
+ */
+export function setScenario(slug: string, status: ProjectStatus): Project | string {
+  const s = db();
+  const row = projectRow(slug);
+  const brief = latestBrief(slug);
+  if (!row || !brief) return 'No such app';
+  const plan = (s.plans[slug] = planOf(slug, brief.data));
+  const now = Date.now();
+  const port = portOf(slug);
+  s.jobs = s.jobs.filter((j) => j.slug !== slug);
+  row.archived = status === 'ARCHIVED';
+  row.previewAwake = status !== 'STOPPED';
+  brief.approvedAt = status === 'DRAFTING' ? null : brief.approvedAt ?? iso(now - 26 * H);
+  const add = (kind: JobRow['kind'], script: Scripted[], agoH: number, extra: Partial<JobRow> = {}) => {
+    const number = s.jobs.filter((j) => j.slug === slug).length + 1;
+    s.jobs.push({ id: `job_${slug}_${number}`, number, slug, kind, briefVersion: brief.version, script, startedAt: now - agoH * H, port, ...extra });
+  };
+  const held = (script: Scripted[], at: number): Partial<JobRow> => ({ hold: scriptLength(script) * at, startedAt: now - scriptLength(script) * at * 1000 });
+  const spec = specRun(plan);
+  const planned = () => add('SPEC', spec, 26, { approvedAt: iso(now - 25 * H) });
+  switch (status) {
+    case 'SPECCING': add('SPEC', spec, 0, held(spec, 0.6)); break;
+    case 'SPEC_READY': add('SPEC', spec, 1); break;
+    case 'SPEC_FAILED': add('SPEC', specRun(plan, { fail: true }), 1); break;
+    case 'BUILDING': { planned(); const b = buildRun(plan, port); add('BUILD', b, 0, held(b, 0.4)); break; }
+    case 'FAILED': { planned(); add('BUILD', buildRun(plan, port, { fail: plan.screens.pages[Math.min(3, plan.screens.pages.length - 1)].id }), 24); break; }
+    case 'LIVE': case 'STOPPED': case 'ARCHIVED': planned(); add('BUILD', buildRun(plan, port), 24); break;
+  }
+  return projectView(row);
 }

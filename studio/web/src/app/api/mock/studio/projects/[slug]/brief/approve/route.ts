@@ -1,11 +1,11 @@
 import { isBlocked, lint } from 'studio-shared';
 import { bad, notFound, ok } from '../../../../_lib';
-import { approveBrief, latestBrief, startJob } from '@/lib/mock/studio/store';
+import { approveBrief, latestBrief, startSpec } from '@/lib/mock/studio/store';
 import { approveSiteBrief, isSite } from '@/lib/mock/studio/site/store';
 
 type Ctx = { params: Promise<{ slug: string }> };
 
-/** Freeze the working Brief and queue a build from it. */
+/** Freeze the working Brief and queue the plan (the SPEC job) from it. */
 export async function POST(_: Request, { params }: Ctx) {
   const { slug } = await params;
   if (isSite(slug)) {
@@ -16,5 +16,5 @@ export async function POST(_: Request, { params }: Ctx) {
   if (!cur) return notFound('No such project');
   if (isBlocked(lint(cur.data))) return bad('Resolve the blocking items in the brief first');
   approveBrief(slug);
-  return ok({ brief: latestBrief(slug), job: startJob(slug) }, 201);
+  return ok({ brief: latestBrief(slug), job: startSpec(slug) }, 201);
 }
