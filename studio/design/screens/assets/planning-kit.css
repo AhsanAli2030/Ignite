@@ -1,0 +1,54 @@
+/* Studio screens · the Harbour Clinics plan (planning.html, plan-ready.html). Layout only, plus two things Kiln lacks,
+   built from its tokens: the look specimen (a screen of the app in its own colours and type) and the roles line
+   under a planned screen. Prefix s-planning-. */
+
+/* the conversation: answered questions sit tight together; a notice lines up with the cards */
+.s-planning-answers { display: flex; flex-direction: column; }
+.s-planning-notice { margin: 0 4px; }
+
+/* the stage shows one pane at a time; a pane taller than the board scrolls from its top */
+.s-planning-pane { width: 100%; min-width: 0; align-self: safe center; }
+.s-planning-pane[hidden] { display: none; }
+.s-planning-pane--look { display: grid; justify-items: center; }
+.s-planning-pane .k-stageframe__grid { max-width: 960px; margin: 0 auto; }
+@container k-stage (min-width: 950px) { .s-planning-pane .k-stageframe__grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }   /* eight pages: two rows of four */
+@container k-stage (max-width: 559px) {   /* phones: one piece a row; the links step aside, the columns and records say the same */
+  .s-planning-pane .k-stageframe__canvas { grid-template-columns: minmax(0, 1fr); grid-template-areas: "a" "p" "c" "i"; }
+  .s-planning-pane .k-stagelinks { display: none; }
+}
+
+/* the look: one wide piece; the sample beside the palette and the faces */
+.s-planning-lookpiece { --k-piece-w: min(100%, 800px); }
+.s-planning-look { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 24px; margin-top: 16px; align-items: start; }
+.k-stagepiece[data-state="raw"] .s-planning-look { display: none; }
+@container k-stage (max-width: 559px) { .s-planning-look { grid-template-columns: minmax(0, 1fr); } }
+.s-planning-spec { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.s-planning-faces { display: flex; flex-direction: column; gap: 8px; }
+.s-planning-face { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; align-items: center; }
+.s-planning-face__aa { font-size: 28px; line-height: 32px; color: var(--stage-ink); }
+.s-planning-face__name { display: block; font: 500 14px/20px var(--font-sans); color: var(--stage-ink); }
+.s-planning-face__role { display: block; font: 400 12px/16px var(--font-sans); color: var(--stage-muted); }
+
+/* a screen of the app, drawn in the app's own look (--a-*): the only place its colours appear */
+.s-planning-app { min-width: 0; padding: 16px; border-radius: var(--radius-lg); background: var(--a-canvas); color: var(--a-ink); font: 400 13px/18px var(--a-body); }
+.s-planning-app__bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 16px; }
+.s-planning-app__brand { font: 600 15px/20px var(--a-head); white-space: nowrap; }
+.s-planning-app__site { padding: 2px 8px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--a-rule); color: var(--a-muted); font-size: 12px; line-height: 16px; white-space: nowrap; }
+.s-planning-app__h { margin: 0; font: 500 22px/28px var(--a-head); letter-spacing: -.01em; }
+.s-planning-app__sub { margin: 4px 0 12px; color: var(--a-muted); }
+.s-planning-app__list { border-radius: var(--a-radius); background: var(--a-surface); box-shadow: inset 0 0 0 1px var(--a-rule); }
+.s-planning-app__row { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 52px; padding: 0 12px; }
+.s-planning-app__row + .s-planning-app__row { border-top: 1px solid var(--a-rule); }
+.s-planning-app__time { color: var(--a-muted); font-variant-numeric: tabular-nums; }
+.s-planning-app__who { min-width: 0; }
+.s-planning-app__who b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.s-planning-app__who span { display: block; color: var(--a-muted); font-size: 12px; line-height: 16px; }
+.s-planning-app__tag { padding: 2px 8px; border-radius: 999px; background: var(--a-soft); color: var(--a-accent); font-size: 12px; line-height: 16px; font-weight: 500; white-space: nowrap; }
+.s-planning-app__tag--quiet { background: transparent; color: var(--a-muted); box-shadow: inset 0 0 0 1px var(--a-rule); }
+.s-planning-app__btn { display: inline-flex; align-items: center; height: 36px; padding: 0 16px; border-radius: var(--a-btn); background: var(--a-accent); color: var(--a-on); font-weight: 600; white-space: nowrap; }
+
+/* a planned screen: who lands there and its path, under the sketch (the path is the name in Technical) */
+.s-planning-who { display: flex; justify-content: space-between; gap: 8px; margin: 8px 0 0; font: 400 12px/16px var(--font-sans); color: var(--stage-muted); }
+.s-planning-who > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.s-planning-who > .k-mono { flex: none; }
+[data-view="technical"] .s-planning-who > .k-mono { display: none; }

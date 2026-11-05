@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio · Building</title>
+<link rel="stylesheet" href="kiln/tokens.css"><link rel="stylesheet" href="kiln/bundle.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="assets/building-pages.css">
+<script src="kiln/bundle.js"></script><script src="shell.js"></script><script src="assets/building-pages.js"></script>
+<style>
+/* screen-local layout only, prefixed s-building- */
+.s-building-past { display: flex; flex-direction: column; gap: 2px; }
+.s-building-said { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.s-building-said > .k-btn { margin-left: 8px; }
+
+/* the board: the pages, and in Technical the checks beside them; the log takes the pages' place when opened */
+.s-building-work { align-self: start; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; width: 100%; }
+.s-building-checks, .s-building-log, .s-building-tabs { display: none; }
+[data-view="technical"] .s-building-work { grid-template-columns: minmax(0, 1fr) 288px; align-items: start; }
+[data-view="technical"] .s-building-checks { display: block; position: sticky; top: 0; }
+[data-view="technical"] .s-building-tabs { display: inline-flex; }
+[data-view="technical"] .s-building-work[data-tab="log"] .s-building-grid { display: none; }
+[data-view="technical"] .s-building-work[data-tab="log"] .s-building-log { display: flex; }
+@container k-stage (max-width: 899px) { [data-view="technical"] .s-building-work { grid-template-columns: minmax(0, 1fr) 256px; } }
+@container k-stage (max-width: 599px) {
+  [data-view="technical"] .s-building-work { grid-template-columns: minmax(0, 1fr); }
+  [data-view="technical"] .s-building-checks { position: static; }
+}
+/* on a phone the narration needs the room: the last counter steps aside too */
+@container k-stage (max-width: 479px) { .k-stageframe__counts > :last-child { display: none; } }
+.s-building-again { margin-left: auto; }
+[data-view="technical"] .s-building-again { margin-left: 0; }
+.s-building-again[hidden] { display: none; }
+</style>
+</head>
+<body class="k-root">
+<div class="s-app">
+  <div data-shell-topbar='{"state":"building","view":"build"}'></div>
+  <div class="s-body">
+    <section class="s-convo" aria-label="Conversation">
+      <div class="s-thread" id="thread">
+        <div class="s-building-past">
+          <div class="k-approval" data-state="done" data-kind="brief" role="group" aria-label="Brief approved">
+            <div class="k-approval__full"><div class="k-approval__in"><div class="k-approval__head"><h3 class="k-approval__title">The brief is ready to plan</h3></div></div></div>
+            <div class="k-approval__done"><button class="k-answered k-approval__line" data-tip="Open it" data-go="interview.html"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-check"/></svg><span><span class="k-answered__a">Brief approved<span class="k-approval__rest"> · version <span class="k-num">2</span></span></span></span></button></div>
+          </div>
+          <div class="k-approval" data-state="done" data-kind="plan" role="group" aria-label="Plan approved">
+            <div class="k-approval__full"><div class="k-approval__in"><div class="k-approval__head"><h3 class="k-approval__title">The plan is ready</h3></div></div></div>
+            <div class="k-approval__done"><button class="k-answered k-approval__line" data-tip="Open it" data-go="plan-ready.html"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-check"/></svg><span><span class="k-answered__a">Plan approved<span class="k-approval__rest"> · <span class="k-num">8</span> pages</span></span></span></button></div>
+          </div>
+        </div>
+        <div class="k-msg"><p class="k-msg__text">I'm starting with Today, because the front desk opens it all day.</p></div>
+        <div id="steps"></div>
+      </div>
+      <div class="s-composer">
+        <div class="k-composer" data-busy>
+          <textarea class="k-composer__input" rows="1" placeholder="Tell me what to change while I work" aria-label="Message"></textarea>
+          <div class="k-composer__bar"><button class="k-iconbtn k-composer__mic" aria-label="Speak" data-tip="Speak"><svg class="k-i" aria-hidden="true"><use href="#ph-microphone"/></svg></button><span class="k-composer__hint k-kbds--hint"><span class="k-kbd">Esc</span><span>to stop</span></span><span class="k-composer__rec"><span>0:00</span><span class="k-sr">Listening</span></span><span class="k-sendslot"><button class="k-send" aria-label="Send" data-tip="Send" data-tip-kbd="↵" disabled><svg class="k-i" aria-hidden="true"><use href="#ph-arrow-up"/></svg></button><button class="k-stop" data-tip="Stop" data-tip-kbd="Esc">Stop</button></span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="s-panel" aria-label="Build">
+      <section class="k-stageframe" data-state="running" aria-label="Build">
+        <header class="k-stageframe__head">
+          <h3 class="k-stageframe__title">Build</h3><span class="k-stageframe__clock k-num">0s</span>
+          <div class="k-seg k-stageframe__tabs s-building-tabs" role="group" aria-label="Build view"><button class="k-seg__item" aria-pressed="true" data-btab="pages"><span class="k-live"></span>Pages</button><button class="k-seg__item" aria-pressed="false" data-btab="log">Log</button></div>
+          <button class="k-iconbtn s-building-again" aria-label="Replay the build" data-tip="Replay the build" hidden><svg class="k-i" aria-hidden="true"><use href="#ph-arrow-counter-clockwise"/></svg></button>
+        </header>
+        <div class="k-stageframe__floor" aria-hidden="true"></div>
+        <div class="k-stageframe__board">
+          <div class="s-building-work" data-tab="pages">
+            <div class="k-stageframe__grid s-building-grid"></div>
+            <section class="k-log s-building-log" data-theme="dark" data-filter="all" data-follow="on" data-live aria-label="Build log">
+              <header class="k-log__bar">
+                <div class="k-seg k-seg--sm k-log__seg" role="group" aria-label="Show"><button class="k-seg__item" data-f="all" aria-pressed="true">All <span class="k-num" data-n="all">0</span></button><button class="k-seg__item" data-f="warn" aria-pressed="false" data-tip="Warnings"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-warning"/></svg><span class="k-sr">Warnings</span><span class="k-num" data-n="warn">0</span></button><button class="k-seg__item" data-f="error" aria-pressed="false" data-tip="Errors"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-x-circle"/></svg><span class="k-sr">Errors</span><span class="k-num" data-n="error">0</span></button></div>
+                <span class="k-log__spacer"></span><span class="k-log__live"><span class="k-live"></span>Running</span>
+                <button class="k-iconbtn k-log__follow" aria-label="Follow" data-tip="Follow" aria-pressed="true"><svg class="k-i" aria-hidden="true"><use href="#ph-arrow-line-down"/></svg></button><button class="k-iconbtn k-log__copy" aria-label="Copy for a developer" data-tip="Copy for a developer"><svg class="k-i" aria-hidden="true"><use href="#ph-copy"/></svg></button>
+              </header>
+              <div class="k-log__body" role="log" aria-live="off" tabindex="0" aria-label="Log lines"><div class="k-log__empty"><svg class="k-i" aria-hidden="true"><use href="#ph-check-circle"/></svg><span>No errors</span></div></div>
+              <div class="k-log__jump"><button class="k-btn k-btn--secondary k-btn--sm" data-jump><span class="k-btn__label"><svg class="k-i" aria-hidden="true"><use href="#ph-arrow-down"/></svg><span data-new>Latest</span></span></button></div>
+            </section>
+            <aside class="s-building-checks" data-theme="dark" aria-label="Checks"></aside>
+          </div>
+        </div>
+        <footer class="k-stageframe__foot">
+          <p class="k-stageframe__now" aria-live="polite"><span class="k-cinder" data-cinder="mark" data-scale="2" data-mood="working"></span><span class="k-stageframe__say" data-trunc>Getting the pages ready to write</span></p>
+          <div class="k-stageframe__counts">
+            <span class="k-stagecounter"><b class="k-stagecounter__n k-num" data-c="ready">0</b><span class="k-stagecounter__label"><span class="k-stagecounter__s">of 8 pages</span><span class="k-stagecounter__t">of 8 pages</span></span></span>
+            <span class="k-stagecounter"><b class="k-stagecounter__n k-num" data-c="drawn">0</b><span class="k-stagecounter__label"><span class="k-stagecounter__s">sections</span><span class="k-stagecounter__t">sections</span></span></span>
+            <span class="k-stagecounter"><b class="k-stagecounter__n k-num" data-c="fixes">0</b><span class="k-stagecounter__label"><span class="k-stagecounter__s">fixes</span><span class="k-stagecounter__t">fixes</span></span></span>
+          </div>
+        </footer>
+      </section>
+    </section>
+  </div>
+  <div class="s-tabs"><div class="k-seg"><button class="k-seg__item" data-tab-btn="chat">Conversation</button><button class="k-seg__item" data-tab-btn="panel" aria-pressed="true"><span class="k-live"></span>Build</button></div></div>
+</div>
+<script>
+/* The build plays on arrival at six times real speed: pages fire section by section, are checked (Patients needs two fixes),
+   cool and show their screenshot; then the gates run and the app starts, and the screen moves on to first-build.html.
+   ?at=<seconds> freezes it at that moment; ?hold stays here at the end. Stop keeps everything made; Continue picks up. */
+(function () {
+  var B = window.HarbourBuild, $ = function (s, r) { return (r || document).querySelector(s); }, $$ = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)); };
+  var RM = matchMedia('(prefers-reduced-motion: reduce)').matches, q = new URLSearchParams(location.search);
+  var AT = q.has('at') ? (q.get('at') === 'end' ? B.END : +q.get('at')) : null, HOLD = q.has('hold') || AT !== null, RATE = 6;
+  var frame = $('.k-stageframe'), board = $('.k-stageframe__board'), grid = $('.s-building-grid'), cinder = $('.k-cinder', frame), sayEl = $('.k-stageframe__say');
+  var clockEl = $('.k-stageframe__clock'), composer = $('.k-composer'), input = $('.k-composer__input'), thread = $('#thread'), again = $('.s-building-again');
+  var log = $('.s-building-log'), logBody = $('.k-log__body', log), work = $('.s-building-work'), checks = $('.s-building-checks');
+  var t = AT !== null ? AT : 0, running = AT === null, last = 0, logAt = 0, unseen = 0, lastSay = '', navTimer = 0, lastLive = null;
+
+  /* ---------- markup ---------- */
+  grid.innerHTML = B.PAGES.map(B.tileHTML).join('');
+  $('#steps').innerHTML = B.stepsHTML();
+  var tiles = $$('.k-pagesketch', grid), steps = $$('.k-step', thread);
+  function I(n) { return '<svg class="k-i" aria-hidden="true"><use href="#ph-' + n + '"/></svg>'; }
+  var glyph = B.gateGlyph;
+  checks.innerHTML = B.checksHTML(B.at(0));
+
+  /* ---------- small motions ---------- */
+  function tick(el, to) {
+    var from = +el.dataset.v || 0; el.dataset.v = to;
+    if (RM || from === to) { el.textContent = to; return; }
+    var t0 = performance.now();
+    (function step(n) { var p = Math.min(1, (n - t0) / 260), e = 1 - Math.pow(1 - p, 3); el.textContent = Math.round(from + (to - from) * e); if (p < 1 && +el.dataset.v === to) requestAnimationFrame(step); })(t0);
+  }
+  function say(text, animate) {
+    if (text === lastSay) return; lastSay = text;
+    if (!animate || RM) { sayEl.textContent = text; return; }
+    sayEl.animate({ opacity: [1, 0], filter: ['blur(0)', 'blur(2px)'] }, { duration: 120, easing: 'ease', fill: 'forwards' }).finished.then(function () {
+      sayEl.textContent = lastSay; sayEl.animate({ opacity: [0, 1], filter: ['blur(2px)', 'blur(0)'] }, { duration: 180, easing: 'ease', fill: 'forwards' });
+    });
+  }
+  /* keep the page being written in view while the board scrolls */
+  function follow(tile) {
+    if (work.dataset.tab === 'log' && document.documentElement.dataset.view === 'technical') return;
+    var b = board.getBoundingClientRect(), r = tile.getBoundingClientRect();
+    if (r.bottom > b.bottom - 8) board.scrollBy({ top: r.bottom - b.bottom + 16, behavior: RM ? 'auto' : 'smooth' });
+    else if (r.top < b.top + 8) board.scrollBy({ top: r.top - b.top - 16, behavior: RM ? 'auto' : 'smooth' });
+  }
+
+  /* ---------- the log ---------- */
+  var counts = { all: 0, warn: 0, error: 0 }, phases = [];
+  function logTo(now, animate) {
+    var visible = log.offsetParent !== null, html = '';
+    while (logAt < B.LOG.length && B.LOG[logAt][0] <= now) {
+      var L = B.LOG[logAt++];
+      if (L[1] === '--') { html += '<div class="k-log__phase" role="separator" aria-label="' + L[2] + '" data-i="' + (logAt - 1) + '"><span>' + L[2] + '</span><span class="k-log__rule"></span><span class="k-num"></span></div>'; continue; }
+      counts.all++; if (L[1] !== 'info') counts[L[1]]++;
+      var lvl = L[1] === 'warn' ? I('warning').replace('k-i', 'k-i k-i--sm') + '<span class="k-sr">Warning</span>' : L[1] === 'error' ? I('x-circle').replace('k-i', 'k-i k-i--sm') + '<span class="k-sr">Error</span>' : '';
+      html += '<div class="k-log__line' + (animate && visible ? ' is-new' : '') + '" data-level="' + L[1] + '"><time class="k-log__time">' + B.wall(L[0]) + '</time><span class="k-log__lvl">' + lvl + '</span><span class="k-log__msg">' + L[2] + '</span></div>';
+      if (log.dataset.follow === 'off') unseen++;
+    }
+    if (html) {
+      $('.k-log__empty', logBody).insertAdjacentHTML('beforebegin', html);
+      ['all', 'warn', 'error'].forEach(function (k) { $('[data-n="' + k + '"]', log).textContent = counts[k]; });
+      $('[data-new]', log).textContent = unseen ? unseen + ' new' : 'Latest';
+      if (log.dataset.follow === 'on') logBody.scrollTop = logBody.scrollHeight;
+      empty();
+    }
+    $$('.k-log__phase', logBody).forEach(function (p) { var L = B.LOG[+p.dataset.i], n = $('.k-num', p); if (!n.textContent && now >= L[0] + L[3]) n.textContent = L[3].toFixed(1) + 's'; });
+  }
+  function empty() {
+    var f = log.dataset.filter, none = f !== 'all' && !counts[f];
+    if (none) { log.setAttribute('data-empty', ''); $('.k-log__empty span', log).textContent = f === 'warn' ? 'No warnings' : 'No errors'; } else log.removeAttribute('data-empty');
+  }
+  logBody.addEventListener('animationend', function (e) { e.target.classList.remove('is-new'); });
+  function setFollow(on) { log.dataset.follow = on ? 'on' : 'off'; $('.k-log__follow', log).setAttribute('aria-pressed', String(on)); if (on) { unseen = 0; $('[data-new]', log).textContent = 'Latest'; logBody.scrollTop = logBody.scrollHeight; } }
+  logBody.addEventListener('scroll', function () {
+    var atEnd = logBody.scrollHeight - logBody.scrollTop - logBody.clientHeight < 4;
+    if (!atEnd && log.dataset.follow === 'on' && log.hasAttribute('data-live')) setFollow(false); else if (atEnd && log.dataset.follow === 'off') setFollow(true);
+  });
+  log.addEventListener('click', function (e) {
+    var f = e.target.closest('[data-f]');
+    if (f) { $$('[data-f]', log).forEach(function (x) { x.setAttribute('aria-pressed', String(x === f)); }); log.dataset.filter = f.dataset.f; empty(); return; }
+    if (e.target.closest('.k-log__follow')) { if (!e.target.closest('[aria-disabled]')) setFollow(log.dataset.follow !== 'on'); return; }
+    if (e.target.closest('[data-jump]')) { setFollow(true); return; }
+    var c = e.target.closest('.k-log__copy');
+    if (c && !c.dataset.busy) {
+      var text = B.LOG.slice(0, logAt).map(function (L) { return L[1] === '--' ? '--- ' + L[2] + ' ---' : B.wall(L[0]) + ' ' + L[1].toUpperCase() + ' ' + L[2]; }).join('\n');
+      try { navigator.clipboard && navigator.clipboard.writeText(text).catch(function () {}); } catch (_) {}
+      c.dataset.busy = 1; Kiln.swap(c, I('check')); c.setAttribute('data-tip', 'Copied');
+      setTimeout(function () { Kiln.swap(c, I('copy')); c.setAttribute('data-tip', 'Copy for a developer'); delete c.dataset.busy; }, 1600);
+    }
+  });
+  /* the log fills the board's height */
+  new ResizeObserver(function () { log.style.setProperty('--k-log-h', Math.max(160, board.clientHeight - 32 - 44) + 'px'); }).observe(board);
+
+  /* ---------- the stage at t ---------- */
+  function render(animate) {
+    var S = B.at(Math.min(t, B.END)), finished = t >= B.END;
+    tiles.forEach(function (tile, i) { if (B.applyTile(tile, S.pages[i]) && animate && S.pages[i].s === 'writing' && S.pages[i].k === 0) follow(tile); });
+    B.stepsAt(S).forEach(function (st, i) { B.applyStep(steps[i], st, animate, function (s) { return '#tile-' + s.key; }); });
+    /* keep the newest live step in view in the conversation */
+    var live = steps.filter(function (li) { return li.dataset.s === 'live'; }).pop();
+    if (animate && live && live !== lastLive) { lastLive = live; var tb = thread.getBoundingClientRect(), r = live.getBoundingClientRect(); if (r.bottom > tb.bottom - 8) thread.scrollTop += r.bottom - tb.bottom + 24; }
+    tick($('[data-c="ready"]'), S.ready); tick($('[data-c="drawn"]'), S.drawn); tick($('[data-c="fixes"]'), S.fixes);
+    say(finished ? 'Harbour Clinics is running' : S.say, animate);
+    clockEl.textContent = B.clock(Math.min(t, B.END));
+    /* the gates */
+    B.GATES.forEach(function (g, i) {
+      var it = $('[data-gate="' + g.key + '"]', checks), st = S.gates[i], sig = st.s + st.n + (g.subs ? B.gateSubs(g, S.t) : '');
+      if (it._sig === sig) return; var turned = it.dataset.state !== st.s; it._sig = sig;
+      var put = function () {
+        it.dataset.state = st.s; var row = it.firstElementChild, n = B.gateNums(g, st);
+        $('.k-checklist__glyph', row).outerHTML = glyph(st.s);
+        $('.k-checklist__n .k-checklist__tech', row).innerHTML = n[0]; $('.k-checklist__n .k-checklist__plain', row).textContent = n[1];
+        if (g.subs) $('.k-checklist__subs', it).innerHTML = B.gateSubs(g, S.t);
+      };
+      if (!turned || !animate || RM) return put();
+      it.setAttribute('data-swapping', ''); setTimeout(function () { put(); requestAnimationFrame(function () { it.removeAttribute('data-swapping'); }); }, 200);
+    });
+    $('[data-count]', checks).innerHTML = B.gateCount(S);
+    logTo(Math.min(t, B.END), animate);
+    if (finished) end();
+  }
+
+  /* ---------- running, stopping, finishing ---------- */
+  function heat(on) {
+    frame.dataset.state = on ? 'running' : finishedState();
+    cinder.setAttribute('data-mood', on ? 'working' : 'idle');
+    $$('.k-topbar .k-live, .s-tabs .k-live, .s-building-tabs .k-live').forEach(function (d) { d.style.display = on ? '' : 'none'; });
+    if (on) { log.setAttribute('data-live', ''); $('.k-log__follow', log).removeAttribute('aria-disabled'); $('.k-log__follow', log).setAttribute('data-tip', 'Follow'); }
+    else { log.removeAttribute('data-live'); }
+    if (on) { composer.setAttribute('data-busy', ''); input.placeholder = 'Tell me what to change while I work'; $('.k-composer__hint').innerHTML = '<span class="k-kbd">Esc</span><span>to stop</span>'; }
+    else { composer.removeAttribute('data-busy'); input.placeholder = 'Tell me what to change'; $('.k-composer__hint').innerHTML = ''; }
+    $('.k-send').disabled = !input.value.trim();
+  }
+  function finishedState() { return t >= B.END ? 'done' : 'stopped'; }
+  function end() {
+    running = false;
+    if (!HOLD) { navTimer = setTimeout(function () { try { sessionStorage.setItem('studio-screens-draft', input.value); } catch (e) {} location.href = 'first-build.html'; }, 900); return; }   /* a half-typed message comes along */
+    heat(false); again.hidden = false;
+    var f = $('.k-log__follow', log); f.setAttribute('aria-disabled', 'true'); f.setAttribute('data-tip', 'The build has finished');
+  }
+  function loop(now) {
+    if (running) { t += Math.min(0.1, (now - last) / 1000) * RATE; render(true); }
+    last = now; requestAnimationFrame(loop);
+  }
+
+  function stop() {
+    if (!running) return; running = false;
+    var S = B.at(t);
+    tiles.forEach(function (tile, i) { var p = S.pages[i]; if (p.s !== 'planned' && p.s !== 'ready') { tile._kept = p.done; B.applyTile(tile, { s: 'planned', k: -1 }); } });
+    steps.forEach(function (li) { if (li.dataset.s === 'live') B.applyStep(li, { s: 'stopped' }, true); });
+    B.GATES.forEach(function (g, i) { if (S.gates[i].s === 'running') { var it = $('[data-gate="' + g.key + '"]', checks); it._sig = ''; it.dataset.state = 'waiting'; $('.k-checklist__glyph', it).outerHTML = glyph('waiting'); $('.k-checklist__n .k-checklist__tech', it).innerHTML = ''; } });
+    heat(false); lastSay = ''; say('Stopped. Everything made is kept', true);
+    var msg = document.createElement('div'); msg.className = 's-building-said';
+    msg.innerHTML = '<div class="k-msg"><p class="k-msg__text">Stopped with ' + S.ready + ' of ' + B.N + ' pages ready. Nothing is lost.</p></div><button class="k-btn k-btn--secondary k-btn--sm" data-continue><span class="k-btn__label">Continue the build</span></button>';
+    thread.appendChild(msg); fadeIn(msg); thread.scrollTop = thread.scrollHeight;
+  }
+  function resume(btn) {
+    if (running || t >= B.END) return;
+    if (btn) { Kiln.swap(btn, 'Continued'); btn.setAttribute('aria-disabled', 'true'); btn.removeAttribute('data-continue'); }
+    tiles.forEach(function (tile) { tile._kept = 0; tile._sig = ''; }); steps.forEach(function (li) { if (li.dataset.s === 'stopped') li.dataset.s = 'paused'; });
+    $$('.k-checklist__item', checks).forEach(function (it) { it._sig = ''; });
+    heat(true); running = true; render(true);
+  }
+  function restart() {
+    clearTimeout(navTimer); t = 0; logAt = 0; lastLive = null; thread.scrollTop = 0; counts = { all: 0, warn: 0, error: 0 }; lastSay = ''; unseen = 0;
+    $$('.k-log__line, .k-log__phase', logBody).forEach(function (n) { n.remove(); }); setFollow(true);
+    tiles.forEach(function (tile) { tile._kept = 0; tile._sig = ''; }); steps.forEach(function (li) { li.dataset.s = 'paused'; });
+    $$('.k-checklist__item', checks).forEach(function (it) { it._sig = ''; });
+    $$('.s-building-said, .k-msg--you, [data-queued]', thread).forEach(function (n) { n.remove(); });
+    again.hidden = true; board.scrollTop = 0; heat(true); render(false); running = true;
+  }
+  function fadeIn(el) { if (!RM) el.animate({ opacity: [0, 1], transform: ['translateY(4px)', 'none'] }, { duration: 280, easing: 'cubic-bezier(.23,1,.32,1)' }); }
+
+  /* ---------- the conversation ---------- */
+  function send() {
+    var v = input.value.trim(); if (!v) return;
+    input.value = ''; $('.k-send').disabled = true;
+    var you = document.createElement('div'); you.className = 'k-msg k-msg--you'; you.innerHTML = '<p class="k-msg__text"></p>'; you.firstChild.textContent = v;
+    var re = document.createElement('div'); re.className = 'k-msg'; re.setAttribute('data-queued', '');
+    re.innerHTML = '<p class="k-msg__text">' + (running ? "I'll make that change once the build is done." : "I'll make that change when the build continues.") + '</p>';
+    thread.appendChild(you); thread.appendChild(re); fadeIn(re); thread.scrollTop = thread.scrollHeight;
+  }
+  input.addEventListener('input', function () { $('.k-send').disabled = !input.value.trim(); });
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+    if (e.key === 'Escape' && running) { e.preventDefault(); stop(); }
+  });
+  document.addEventListener('click', function (e) {
+    if (e.target.closest('.k-stop')) { stop(); return; }
+    if (e.target.closest('.k-send')) { send(); return; }
+    var c = e.target.closest('[data-continue]'); if (c) { resume(c); return; }
+    if (e.target.closest('.s-building-again')) { restart(); return; }
+    var tb = e.target.closest('[data-btab]');
+    if (tb) { $$('[data-btab]').forEach(function (x) { x.setAttribute('aria-pressed', String(x === tb)); }); work.dataset.tab = tb.dataset.btab; if (tb.dataset.btab === 'log' && log.dataset.follow === 'on') logBody.scrollTop = logBody.scrollHeight; return; }
+    var row = e.target.closest('button.k-checklist__row');
+    if (row) { var open = row.getAttribute('aria-expanded') === 'true', more = row.nextElementSibling; row.setAttribute('aria-expanded', String(!open)); more.hidden = open; if (!open) { more.classList.add('is-opening'); setTimeout(function () { more.classList.remove('is-opening'); }, 260); } return; }
+    var link = e.target.closest('.k-step__link[href^="#tile-"]');
+    if (link) { e.preventDefault(); var tile = $(link.getAttribute('href')); work.dataset.tab = 'pages'; $$('[data-btab]').forEach(function (x) { x.setAttribute('aria-pressed', String(x.dataset.btab === 'pages')); }); follow(tile); if (!RM) tile.animate({ transform: ['scale(1)', 'scale(.985)', 'scale(1)'] }, { duration: 320, easing: 'cubic-bezier(.23,1,.32,1)' }); }
+  });
+
+  /* ---------- go ---------- */
+  render(false);
+  if (AT !== null) { if (t >= B.END) end(); else { running = false; } }
+  requestAnimationFrame(function (n) { last = n; requestAnimationFrame(loop); });
+  window.__build = { get t() { return t; }, get running() { return running; }, stop: stop, resume: function () { resume($('[data-continue]')); }, restart: restart };
+})();
+</script>
+</body>
+</html>

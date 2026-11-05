@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio · Phone</title>
+<link rel="stylesheet" href="kiln/tokens.css"><link rel="stylesheet" href="kiln/bundle.css"><link rel="stylesheet" href="shell.css">
+<link rel="stylesheet" href="assets/interview-brief.css">
+<script src="kiln/bundle.js"></script><script src="shell.js"></script>
+<style>
+/* screen-local layout only, prefixed s-mobile- */
+/* phones: the shell's bar keeps back, the project and the views; its tools move into the account menu, which this screen
+   adds beside the avatar (shell.js has none yet). Swap sides goes: a phone has no sides. */
+.s-mobile-account { right: 8px; }
+@media (max-width: 380px) { .k-topbar .k-topbar__name { max-width: 72px; } }   /* at 360 the views need the room */
+/* wider than a phone: the same screen at 360, 390 and 430 side by side, for review */
+.s-mobile-gallery { position: fixed; inset: 0 0 var(--s-review-h, 40px) 0; display: none; align-items: center; justify-content: center; gap: 24px; padding: 24px; }
+.s-mobile-device { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 0; }
+.s-mobile-screen { overflow: hidden; border-radius: var(--radius-2xl); outline: 1px solid var(--line-strong); }
+.s-mobile-screen iframe { display: block; border: 0; transform-origin: 0 0; }
+.s-mobile-device figcaption { color: var(--text-muted); font: 400 12px/16px var(--font-mono); }
+@media (min-width: 761px) { .s-app { display: none; } .s-mobile-gallery { display: flex; } }
+</style>
+</head>
+<body class="k-root">
+<script>
+/* in a review frame: no review bar; wider than a phone: the gallery, and the interview stays unmounted */
+var S_FRAME = /[?&]frame\b/.test(location.search), S_PHONE = S_FRAME || matchMedia('(max-width: 760px)').matches;
+if (S_FRAME) { document.body.setAttribute('data-no-review', ''); document.documentElement.style.setProperty('--s-review-h', '0px'); }
+</script>
+<div class="s-app" data-iv="interview">
+  <div data-shell-topbar='{"state":"drafting","view":"brief"}'></div>
+  <div class="s-body" data-tab="chat">
+    <section class="s-convo" aria-label="Conversation">
+      <div class="s-thread"></div>
+      <div class="s-composer" data-cinder-scope>
+        <div class="k-composer">
+          <textarea class="k-composer__input" rows="1" placeholder="Or answer in your own words" aria-label="Message"></textarea>
+          <div class="k-composer__bar">
+            <button class="k-iconbtn k-composer__mic" aria-label="Speak" data-tip="Speak"><svg class="k-i" aria-hidden="true"><use href="#ph-microphone"/></svg></button>
+            <span class="k-composer__hint k-kbds--hint"></span>
+            <span class="k-composer__rec"><span>0:00</span><span class="k-sr">Listening</span></span>
+            <span class="k-cinder s-interview-cinder" data-cinder="mark" data-scale="2" data-mood="listening" data-cinder-listen=".k-composer__input"></span>
+            <span class="k-sendslot"><button class="k-send" aria-label="Send" data-tip="Send" data-tip-kbd="↵" disabled><svg class="k-i" aria-hidden="true"><use href="#ph-arrow-up"/></svg></button><button class="k-stop" data-tip="Stop" data-tip-kbd="Esc">Stop</button></span>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="s-panel" aria-label="Brief"></section>
+  </div>
+  <div class="s-tabs"><div class="k-seg"><button class="k-seg__item" data-tab-btn="chat" aria-pressed="true">Conversation</button><button class="k-seg__item" data-tab-btn="panel">Brief</button></div></div>
+</div>
+<div class="s-mobile-gallery" aria-label="The phone at three widths"></div>
+<script>if (!S_PHONE) document.querySelector('.s-app').removeAttribute('data-iv');</script>
+<script src="assets/interview-brief.js"></script>
+<script>
+(function () {
+  var $ = function (s, r) { return (r || document).querySelector(s); }, $$ = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)); };
+
+  /* wider than a phone: three frames of this screen, scaled to fit */
+  if (!S_PHONE) {
+    var g = $('.s-mobile-gallery'), W = [360, 390, 430], H = 844;
+    g.innerHTML = W.map(function (w) { return '<figure class="s-mobile-device"><div class="s-mobile-screen"><iframe src="mobile.html?frame" title="Studio on a ' + w + ' px phone" width="' + w + '" height="' + H + '"></iframe></div><figcaption>' + w + ' × ' + H + '</figcaption></figure>'; }).join('');
+    var fit = function () {
+      var s = Math.min(1, (g.clientHeight - 48 - 24) / H, (g.clientWidth - 48 - 48) / 1180);
+      $$('.s-mobile-device', g).forEach(function (d, i) { var box = $('.s-mobile-screen', d); box.style.width = Math.round(W[i] * s) + 'px'; box.style.height = Math.round(H * s) + 'px'; $('iframe', d).style.transform = 'scale(' + s + ')'; });
+    };
+    fit(); addEventListener('resize', fit);
+    return;
+  }
+
+  document.addEventListener('DOMContentLoaded', phone);
+  function phone() {
+  /* in a review frame, follow the review bar's theme and the detail level */
+  addEventListener('storage', function (e) {
+    if (e.key === 'studio-screens-theme' && e.newValue) Shell.setTheme(e.newValue);
+    if (e.key === 'studio-screens-view' && e.newValue) Shell.setView(e.newValue);
+  });
+
+  /* the account menu on the shell's avatar: Search, Simple or Technical, the theme, Sign out (Kiln's Menu behaviour) */
+  var C = function (on) { return '<span class="k-menu__lead"><svg class="k-i k-menu__check" aria-hidden="true"><use href="#ph-check"/></svg></span>'; };
+  var radio = function (k, v, label) { return '<button class="k-menu__item" role="menuitemradio" data-set="' + k + '" data-v="' + v + '" aria-checked="false">' + C() + '<span class="k-menu__label">' + label + '</span></button>'; };
+  var bar = $('.k-topbar'), trigger = $('.k-topbar__avatar', bar);
+  bar.insertAdjacentHTML('beforeend', '<div class="k-menu k-menu--end s-mobile-account" role="menu" aria-label="Account" id="account">' +
+    '<button class="k-menu__item" role="menuitem"><svg class="k-i" aria-hidden="true"><use href="#ph-magnifying-glass"/></svg><span class="k-menu__label">Search</span></button>' +
+    '<div class="k-menu__sep" role="separator"></div><div class="k-menu__section" role="presentation">Detail</div>' + radio('view', 'simple', 'Simple') + radio('view', 'technical', 'Technical') +
+    '<div class="k-menu__sep" role="separator"></div><div class="k-menu__section" role="presentation">Theme</div>' + radio('theme', 'dark', 'Dark') + radio('theme', 'light', 'Light') +
+    '<div class="k-menu__sep" role="separator"></div><button class="k-menu__item" role="menuitem" data-go="signin.html"><svg class="k-i" aria-hidden="true"><use href="#ph-sign-out"/></svg><span class="k-menu__label">Sign out</span></button></div>');
+  var menu = $('#account'), items = $$('.k-menu__item', menu);
+  trigger.setAttribute('aria-haspopup', 'menu'); trigger.setAttribute('aria-expanded', 'false'); trigger.setAttribute('aria-controls', 'account');
+  function marks() { var r = document.documentElement.dataset; items.forEach(function (i) { if (i.dataset.set) i.setAttribute('aria-checked', String(r[i.dataset.set] === i.dataset.v)); }); }
+  function openMenu(on, keys) {
+    if (on) { marks(); menu.toggleAttribute('data-instant', !!keys); menu.setAttribute('data-open', ''); trigger.setAttribute('aria-expanded', 'true'); if (keys) items[0].focus(); }
+    else if (menu.hasAttribute('data-open')) { menu.removeAttribute('data-open'); trigger.setAttribute('aria-expanded', 'false'); }
+  }
+  trigger.addEventListener('click', function (e) { openMenu(!menu.hasAttribute('data-open'), e.detail === 0); });
+  menu.addEventListener('click', function (e) {
+    var it = e.target.closest('.k-menu__item'); if (!it) return;
+    if (it.dataset.set === 'view') Shell.setView(it.dataset.v); else if (it.dataset.set === 'theme') Shell.setTheme(it.dataset.v);
+    marks(); openMenu(false); trigger.focus();
+  });
+  menu.addEventListener('keydown', function (e) {
+    var i = items.indexOf(document.activeElement), n = items.length;
+    if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % n].focus(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + n) % n].focus(); }
+    else if (e.key === 'Home') { e.preventDefault(); items[0].focus(); }
+    else if (e.key === 'End') { e.preventDefault(); items[n - 1].focus(); }
+    else if (e.key === 'Escape') { e.preventDefault(); openMenu(false); trigger.focus(); }
+    else if (e.key === 'Tab') openMenu(false);
+  });
+  items.forEach(function (it) { it.tabIndex = -1; it.addEventListener('pointermove', function () { if (document.activeElement !== it) it.focus({ preventScroll: true }); }); });
+  document.addEventListener('click', function (e) { if (!e.target.closest('.k-topbar__avatar, #account')) openMenu(false); });
+  }
+})();
+</script>
+</body>
+</html>

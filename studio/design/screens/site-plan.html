@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio · Website plan</title>
+<link rel="stylesheet" href="kiln/tokens.css"><link rel="stylesheet" href="kiln/bundle.css"><link rel="stylesheet" href="shell.css">
+<!-- the site's own faces, for its previews only -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Figtree:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<script src="kiln/bundle.js"></script><script src="shell.js"></script>
+<style>
+/* Website plan (Marrow & Grain). Layout, plus what Kiln lacks, built from its tokens: the site's sections drawn small
+   (ticker, cards, band, form, story, stats, map), the site previews (menu, look, forms) and the Words reading column.
+   The site's colours (--k-app-*, set from its look) appear only inside those previews. Prefix s-site-plan-. */
+.s-site-plan-answers { display: flex; flex-direction: column; }
+.s-site-plan-pane { width: 100%; min-width: 0; align-self: safe center; }
+.s-site-plan-pane--look { display: grid; justify-items: center; }
+.s-site-plan-pane[hidden] { display: none; }
+.s-site-plan-wrap { display: flex; flex-direction: column; gap: 16px; max-width: 1040px; margin: 0 auto; }
+
+/* sitemap: the site's menu in its own look, then one tile a page */
+.s-site-plan-menu { display: flex; align-items: center; gap: 20px; height: 44px; padding: 0 8px 0 16px; border-radius: var(--radius-lg); background: var(--k-app-bg); color: var(--k-app-fg); font: 500 13px/18px var(--s-body); }
+.s-site-plan-menu b { margin-right: auto; font: 700 16px/20px var(--s-head); letter-spacing: -.01em; white-space: nowrap; }
+.s-site-plan-menu span { white-space: nowrap; }
+.s-site-plan-menu i { font-style: normal; height: 28px; padding: 0 12px; display: inline-flex; align-items: center; border-radius: 999px; background: var(--k-app-pr); color: var(--k-app-prf); white-space: nowrap; }
+@container k-stage (max-width: 559px) { .s-site-plan-menu span { display: none; } }
+.s-site-plan-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@container k-stage (min-width: 900px) { .s-site-plan-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@container k-stage (max-width: 479px) { .s-site-plan-grid { grid-template-columns: minmax(0, 1fr); } }
+.s-site-plan-grid > .k-pagesketch { width: auto; min-width: 0; cursor: pointer; }
+@media (hover: hover) and (pointer: fine) { .s-site-plan-grid > .k-pagesketch:hover { border-color: var(--stage-muted); } }
+.s-site-plan-grid > .k-pagesketch:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.s-site-plan-who { display: flex; justify-content: space-between; gap: 8px; margin: 8px 0 0; font: 400 12px/16px var(--font-sans); color: var(--stage-muted); }
+.s-site-plan-who > .k-mono { flex: none; }
+[data-view="technical"] .s-site-plan-who { display: none; }
+
+/* the site's sections, drawn small (Kiln's PageSketch draws app sections; these are the website ones) */
+.s-site-plan-r { position: absolute; inset: -1px; overflow: hidden; border-radius: var(--radius-xs); background: var(--k-app-bg); }
+.s-site-plan-r i { display: block; flex: none; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--k-app-mfg) 45%, transparent); }
+.s-site-plan-r .s-a { background: var(--k-app-pr); }
+.s-site-plan-r .s-f { background: var(--k-app-fg); }
+.s-site-plan-r .s-pill { width: 22px; height: 7px; border-radius: 999px; background: var(--k-app-pr); }
+.s-site-plan-r .s-photo { border-radius: 3px; background: linear-gradient(135deg, color-mix(in srgb, var(--k-app-fg) 70%, var(--k-app-pr)), color-mix(in srgb, var(--k-app-mfg) 80%, var(--k-app-bg))); }
+.s-site-plan-r--nav { display: flex; align-items: center; gap: 6px; padding: 0 6px; background: var(--k-app-card); box-shadow: inset 0 0 0 1px var(--k-app-border); }
+.s-site-plan-r--nav .s-f { width: 22px; height: 5px; }
+.s-site-plan-r--nav i:not(.s-f) { width: 12px; }
+.s-site-plan-r--nav .s-pill { margin-left: auto; width: 18px; height: 6px; }
+.s-site-plan-r--hero { display: grid; grid-template-columns: 1fr 38%; gap: 6px; padding: 5px 6px; }
+.s-site-plan-r--hero > span { display: flex; flex-direction: column; justify-content: center; gap: 3px; }
+.s-site-plan-r--hero .s-f { height: 6px; }
+.s-site-plan-r--ticker { display: flex; align-items: center; gap: 4px; padding: 0 6px; background: var(--k-app-pr); }
+.s-site-plan-r--ticker i { width: 14px; height: 3px; background: color-mix(in srgb, var(--k-app-prf) 70%, transparent); }
+.s-site-plan-r--cards, .s-site-plan-r--stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 3px 5px; }
+.s-site-plan-r--cards > span { display: flex; flex-direction: column; gap: 3px; padding: 3px; border-radius: 4px; background: var(--k-app-card); box-shadow: inset 0 0 0 1px var(--k-app-border); }
+.s-site-plan-r--cards .s-photo { flex: 1; min-height: 6px; }
+.s-site-plan-r--stats > span { display: flex; flex-direction: column; justify-content: center; gap: 3px; }
+.s-site-plan-r--stats .s-a { width: 60%; height: 8px; }
+.s-site-plan-r--band { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 6px; background: var(--k-app-pr); }
+.s-site-plan-r--band i { width: 45%; background: color-mix(in srgb, var(--k-app-prf) 70%, transparent); }
+.s-site-plan-r--band .s-pill { width: 22px; background: var(--k-app-prf); }
+.s-site-plan-r--form { display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 4px 6px; }
+.s-site-plan-r--form u { display: block; height: 7px; border-radius: 4px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--k-app-mfg) 50%, transparent); background: var(--k-app-card); }
+.s-site-plan-r--form .s-row { display: flex; gap: 4px; align-items: center; }
+.s-site-plan-r--form .s-row u { flex: 1; }
+.s-site-plan-r--list { display: flex; flex-direction: column; justify-content: space-evenly; padding: 2px 6px; }
+.s-site-plan-r--list > span { display: flex; align-items: center; gap: 5px; }
+.s-site-plan-r--list .s-photo { width: 14px; height: 14px; flex: none; }
+.s-site-plan-r--list .s-a { margin-left: auto; width: 14px; }
+.s-site-plan-r--story { display: grid; grid-template-columns: 42% 1fr; gap: 6px; padding: 4px 6px; }
+.s-site-plan-r--story > span:last-child, .s-site-plan-r--intro { display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+.s-site-plan-r--intro { padding: 0 8px; }
+.s-site-plan-r--intro .s-f { height: 7px; }
+.s-site-plan-r--map { background: repeating-linear-gradient(45deg, var(--k-app-bg) 0 4px, color-mix(in srgb, var(--k-app-border) 80%, var(--k-app-bg)) 4px 6px); display: grid; place-items: center; }
+.s-site-plan-r--map b { width: 8px; height: 8px; border-radius: 50%; background: var(--k-app-pr); box-shadow: 0 0 0 3px color-mix(in srgb, var(--k-app-pr) 25%, transparent); }
+.k-pagesketch__sec[data-state="drawn"] .s-site-plan-r { opacity: 1; }
+
+/* words: one reading column; each section as a label beside its words */
+.s-site-plan-words { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 40px; padding: 8px 0 16px; }
+.s-site-plan-page { display: flex; flex-direction: column; gap: 4px; scroll-margin-top: 16px; }
+.s-site-plan-page__head { display: flex; align-items: baseline; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--stage-line); }
+.s-site-plan-page__head h4 { margin: 0; font: 500 20px/26px var(--font-sans); letter-spacing: -.012em; color: var(--stage-ink); }
+.s-site-plan-page__head .k-mono { font-size: 12px; color: var(--stage-muted); }
+.s-site-plan-sec { position: relative; display: grid; grid-template-columns: 136px minmax(0, 1fr) 24px; gap: 16px; padding: 16px 0; border-bottom: 1px solid var(--stage-line); border-radius: var(--radius-md); transition: background-color var(--dur-highlight) ease; }
+.s-site-plan-sec:last-child { border-bottom: 0; }
+.s-site-plan-sec.is-fresh { background: color-mix(in srgb, var(--ember) 12%, transparent); transition: none; }
+@container k-stage (max-width: 559px) { .s-site-plan-sec { grid-template-columns: minmax(0, 1fr) 24px; } .s-site-plan-sec__kind { grid-column: 1 / -1; } }
+.s-site-plan-sec__kind { font: 400 13px/22px var(--font-sans); color: var(--stage-muted); }
+.s-site-plan-sec__body { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.s-site-plan-sec__body p { margin: 0; }
+.s-site-plan-sec__eyebrow { font: 400 13px/18px var(--font-sans); color: var(--stage-muted); }
+.s-site-plan-sec__h { font: 600 15px/22px var(--font-sans); color: var(--stage-ink); text-wrap: pretty; }
+.s-site-plan-sec__p { font: 400 14px/20px var(--font-sans); color: var(--stage-text); text-wrap: pretty; max-width: 60ch; }
+.s-site-plan-sec__items { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px 24px; }
+.s-site-plan-sec__items li { font: 400 14px/20px var(--font-sans); color: var(--stage-text); }
+.s-site-plan-sec__items li span { color: var(--stage-muted); }
+.s-site-plan-sec__cta { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: var(--radius-sm); box-shadow: inset 0 0 0 1px var(--stage-line-strong); font: 500 12px/16px var(--font-sans); color: var(--stage-text); }
+.s-site-plan-sec__tech { display: none; font: 400 12px/18px var(--font-mono); color: var(--stage-muted); }
+[data-view="technical"] .s-site-plan-sec__tech { display: block; }
+.s-site-plan-sample { display: inline-flex; align-items: center; gap: 4px; font: 500 12px/16px var(--font-sans); color: var(--stage-text); }
+.s-site-plan-sample .k-i { color: var(--stage-warning); }
+
+/* look: the same frame as the app's plan; a page of the site beside its palette and faces */
+.s-site-plan-lookpiece { --k-piece-w: min(100%, 880px); }
+.s-site-plan-look { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 24px; margin-top: 16px; align-items: start; }
+@container k-stage (max-width: 559px) { .s-site-plan-look { grid-template-columns: minmax(0, 1fr); } }
+.s-site-plan-spec { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.s-site-plan-faces { display: flex; flex-direction: column; gap: 8px; }
+.s-site-plan-face { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; align-items: center; }
+.s-site-plan-face__aa { font-size: 28px; line-height: 32px; color: var(--stage-ink); }
+.s-site-plan-face__name { display: block; font: 500 14px/20px var(--font-sans); color: var(--stage-ink); }
+.s-site-plan-face__role { display: block; font: 400 12px/16px var(--font-sans); color: var(--stage-muted); }
+.s-site-plan-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.s-site-plan-site { min-width: 0; overflow: hidden; border-radius: var(--radius-lg); background: var(--k-app-bg); color: var(--k-app-fg); font: 400 13px/19px var(--s-body); }
+.s-site-plan-site__bar { display: flex; align-items: center; gap: 16px; padding: 12px 16px; border-bottom: 1px solid var(--k-app-border); font-size: 12px; }
+.s-site-plan-site__bar b { margin-right: auto; font: 700 16px/20px var(--s-head); white-space: nowrap; }
+.s-site-plan-site__bar span { color: var(--k-app-mfg); }
+@container k-stage (max-width: 719px) { .s-site-plan-site__bar span { display: none; } }
+.s-site-plan-site__hero { padding: 24px 20px 20px; display: flex; flex-direction: column; gap: 12px; }
+.s-site-plan-site__eyebrow { font-size: 12px; color: var(--k-app-mfg); }
+.s-site-plan-site__h { margin: 0; font: 700 34px/1.02 var(--s-head); letter-spacing: -.02em; max-width: 13ch; }
+.s-site-plan-site__h span { display: inline-block; }
+.s-site-plan-site__p { margin: 0; color: var(--k-app-mfg); max-width: 40ch; }
+.s-site-plan-site__btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.s-site-plan-site__btn { display: inline-flex; align-items: center; height: 36px; padding: 0 16px; border-radius: var(--s-btn); font-weight: 600; white-space: nowrap; }
+.s-site-plan-site__btn--pr { background: var(--k-app-pr); color: var(--k-app-prf); }
+.s-site-plan-site__btn--line { box-shadow: inset 0 0 0 1px var(--k-app-border); }
+.s-site-plan-site__ticker { overflow: hidden; padding: 8px 0; background: var(--k-app-pr); color: var(--k-app-prf); font: 600 12px/16px var(--s-body); white-space: nowrap; }
+.s-site-plan-site__ticker > span { display: inline-block; padding-left: 20px; }
+.s-site-plan-site__cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 16px; }
+.s-site-plan-site__card { display: flex; flex-direction: column; gap: 4px; padding: 12px; border-radius: var(--s-radius); background: var(--k-app-card); box-shadow: inset 0 0 0 1px var(--k-app-border); transition: transform 200ms cubic-bezier(.23,1,.32,1); }
+.s-site-plan-site__card b { font: 600 13px/16px var(--s-head); }
+.s-site-plan-site__card span { color: var(--k-app-mfg); font-size: 11px; line-height: 15px; }
+.s-site-plan-site__card em { font-style: normal; font-weight: 600; font-size: 12px; margin-top: auto; }
+
+/* forms: each as the site will draw it, beside where it sends */
+.s-site-plan-forms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; max-width: 880px; margin: 0 auto; align-items: start; }
+@container k-stage (max-width: 639px) { .s-site-plan-forms { grid-template-columns: minmax(0, 1fr); } }
+.s-site-plan-forms > .k-stagepiece { width: auto; min-width: 0; }
+.s-site-plan-form { position: relative; margin-top: 12px; padding: 16px; border-radius: var(--radius-lg); background: var(--k-app-bg); color: var(--k-app-fg); font: 400 13px/18px var(--s-body); }
+.s-site-plan-form label { display: block; margin-bottom: 12px; }
+.s-site-plan-form label span { display: block; margin-bottom: 4px; font-weight: 500; }
+.s-site-plan-form label i { font-style: normal; color: var(--k-app-mfg); font-weight: 400; }
+.s-site-plan-form u { display: block; height: 36px; border-radius: 12px; background: var(--k-app-card); box-shadow: inset 0 0 0 1px var(--k-app-border); text-decoration: none; padding: 0 12px; color: var(--k-app-mfg); line-height: 36px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.s-site-plan-form u.s-tall { height: 64px; }
+.s-site-plan-form button { height: 36px; padding: 0 16px; border: 0; border-radius: var(--s-btn); background: var(--k-app-pr); color: var(--k-app-prf); font: 600 13px/1 var(--s-body); cursor: pointer; }
+.s-site-plan-form button:active { transform: scale(.97); }
+.s-site-plan-form__ok { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; border-radius: inherit; background: var(--k-app-bg); font: 500 15px/22px var(--s-head); opacity: 0; visibility: hidden; transition: opacity var(--dur-base) ease, visibility 0s linear var(--dur-base); cursor: pointer; }
+.s-site-plan-form[data-sent] .s-site-plan-form__ok { opacity: 1; visibility: visible; transition-delay: 0s; }
+.s-site-plan-to { margin: 12px 0 0; font: 400 12px/16px var(--font-sans); color: var(--stage-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+</style>
+</head>
+<body class="k-root">
+<div class="s-app">
+  <div data-shell-topbar='{"state":"plan-ready","view":"plan","site":true,"name":"Marrow & Grain","links":{"plan":"site-plan.html"}}'></div>
+  <div class="s-body">
+    <section class="s-convo" aria-label="Conversation">
+      <div class="s-thread">
+        <div class="s-site-plan-answers">
+          <button class="k-answered"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-check"/></svg><span><span class="k-answered__q" data-trunc>Is the site mostly for people buying beans to brew at home, or for cafés you could supply wholesale?</span><span class="k-answered__a" data-trunc>Both, but wholesale pays the bills</span></span></button>
+          <button class="k-answered"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-check"/></svg><span><span class="k-answered__q" data-trunc>Which three coffees are on the roaster now?</span><span class="k-answered__a" data-trunc>Kiamabara Kenya, La Esperanza Colombia, Bensa Ethiopia</span></span></button>
+          <button class="k-answered"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-check"/></svg><span><span class="k-answered__q" data-trunc>How lively should it feel?</span><span class="k-answered__a" data-trunc>Loud and fun</span></span></button>
+        </div>
+        <div class="k-approval" data-state="done" data-kind="brief" role="group" aria-label="Brief"><div class="k-approval__full"><div class="k-approval__in"><div class="k-approval__head"><h3 class="k-approval__title">The brief is ready to plan</h3><p class="k-approval__meta"><span class="k-num">92%</span> covered · nothing blocking · version <span class="k-num">3</span></p></div></div></div><div class="k-approval__done"><button class="k-answered k-approval__line"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-check"/></svg><span><span class="k-answered__a">Brief approved<span class="k-approval__rest"> · version <span class="k-num">3</span></span></span></span></button></div></div>
+        <div class="k-msg"><p class="k-msg__text">Wholesale gets its own page, with a form that goes to the trade inbox. I wrote its three reasons myself, so swap in your own before the site goes public.</p></div>
+      </div>
+      <div class="s-composer"><div class="k-composer">
+        <textarea class="k-composer__input" rows="1" placeholder="Ask for a change to the plan" aria-label="Message"></textarea>
+        <div class="k-composer__bar"><button class="k-iconbtn k-composer__mic" aria-label="Speak" data-tip="Speak"><svg class="k-i" aria-hidden="true"><use href="#ph-microphone"/></svg></button><span class="k-composer__hint k-kbds--hint"><span class="k-kbd">⌘</span><span class="k-kbd">↵</span><span>to approve</span></span><span class="k-composer__rec"><span>0:00</span><span class="k-sr">Listening</span></span><span class="k-sendslot"><button class="k-send" aria-label="Send" data-tip="Send" data-tip-kbd="↵" disabled><svg class="k-i" aria-hidden="true"><use href="#ph-arrow-up"/></svg></button><button class="k-stop" data-tip="Stop" data-tip-kbd="Esc">Stop</button></span></div>
+      </div></div>
+    </section>
+    <section class="s-panel" aria-label="Plan"></section>
+  </div>
+  <div class="s-tabs"><div class="k-seg"><button class="k-seg__item" data-tab-btn="chat">Conversation</button><button class="k-seg__item" data-tab-btn="panel" aria-pressed="true">Plan</button></div></div>
+</div>
+<script>
+(function () {
+  'use strict';
+  var RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)); };
+  var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  var icon = function (n, c) { return Kiln.icon(n, c); };
+  var num = function (n) { return '<span class="k-num">' + n + '</span>'; };
+  var rep = function (n, s) { return new Array(n + 1).join(s); };
+  var esc = function (s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); };
+
+  /* ---------------------------------------------------------------- Marrow & Grain: the plan and its looks (fixtures) */
+  var MOTION = { reveal: 'Reveal', stagger: 'Stagger', 'split-text': 'Word by word', parallax: 'Parallax', marquee: 'Ticker', 'count-up': 'Count up', tilt: 'Tilt', magnetic: 'Magnetic' };
+  var PAGES = [
+    { key: 'home', title: 'Home', path: '/', secs: [
+      { id: 'hero', kind: 'Hero', d: 'hero', h: 40, eyebrow: 'Bristol · since 2017', heading: 'Coffee roasted under a railway arch', body: 'Small batches of single-origin coffee, roasted on Tuesdays and Fridays and posted the same day.', cta: 'Shop the coffee', motion: ['split-text', 'parallax'] },
+      { id: 'origins', kind: 'Origins', d: 'ticker', h: 10, heading: 'This season', items: ['Kenya · Colombia · Ethiopia · Guatemala · Rwanda · Peru'], motion: ['marquee'] },
+      { id: 'coffees', kind: 'This month', d: 'cards', h: 34, heading: 'On the roaster this month', items: [['Kiamabara, Kenya', 'Blackcurrant, grapefruit, cane sugar · £13.50'], ['La Esperanza, Colombia', 'Red apple, caramel, cocoa · £11.00'], ['Bensa, Ethiopia', 'Peach, jasmine, bergamot · £12.50']], cta: 'See every coffee', motion: ['tilt', 'stagger'] },
+      { id: 'cafe', kind: 'The café', d: 'band', h: 18, heading: 'Or come and drink it', body: 'Open every day from 8 at Arch 7, Mina Road.', cta: 'Plan a visit', motion: ['magnetic'] },
+      { id: 'newsletter', kind: 'Newsletter', d: 'form1', h: 18, heading: 'New coffees, once a month', body: 'One email when the roast changes. Nothing else.', form: 'Newsletter', motion: ['reveal'] } ] },
+    { key: 'coffees', title: 'Coffees', path: '/coffees', secs: [
+      { id: 'list', kind: 'Coffee list', d: 'list', h: 76, heading: 'The coffees', items: [['Kiamabara, Kenya', 'Blackcurrant, grapefruit, cane sugar · £13.50'], ['La Esperanza, Colombia', 'Red apple, caramel, cocoa · £11.00'], ['Bensa, Ethiopia', 'Peach, jasmine, bergamot · £12.50']], motion: ['stagger', 'tilt'] },
+      { id: 'roast', kind: 'How we roast', d: 'story', h: 48, heading: 'Light enough to taste where it’s from', body: 'We roast for filter and espresso separately, on a 15 kg Giesen, twice a week.', motion: ['parallax'] } ] },
+    { key: 'wholesale', title: 'Wholesale', path: '/wholesale', secs: [
+      { id: 'why', kind: 'Why cafés choose us', d: 'cards', h: 40, heading: 'A roaster that picks up the phone', items: [['Training', 'Barista training at the roastery for every new account.'], ['Equipment', 'Grinders and machines serviced by people who use them.'], ['Consistency', 'Every batch cupped before it leaves the arch.']], sample: true, motion: ['stagger'] },
+      { id: 'numbers', kind: 'In numbers', d: 'stats', h: 28, heading: 'In numbers', items: [['42', 'cafés'], ['6 kg', 'minimum a week'], ['24 h', 'from roast to door']], motion: ['count-up'] },
+      { id: 'enquire', kind: 'Enquiry', d: 'form', h: 56, heading: 'Talk to Ollie', body: 'Tell us about your café and we’ll bring a tasting.', form: 'Wholesale enquiry', motion: ['reveal'] } ] },
+    { key: 'visit', title: 'Visit', path: '/visit', secs: [
+      { id: 'hours', kind: 'Hours', d: 'intro', h: 40, heading: 'Arch 7, Mina Road', body: 'Mon–Fri 8–4 · Sat–Sun 9–4 · Saturday cuppings at 10', motion: ['reveal'] },
+      { id: 'map', kind: 'Map', d: 'map', h: 88, heading: 'Find us', body: 'Arch 7, Mina Road, Bristol BS2 9YQ', motion: [] } ] },
+  ];
+  var FORMS = [
+    { key: 'wholesale', title: 'Wholesale enquiry', to: 'trade@marrowandgrain.co.uk', send: 'Send enquiry', ok: 'Thanks — Ollie will call you within a day to arrange a tasting.',
+      fields: [['cafe', 'Café name', 'text', true], ['name', 'Your name', 'text', true], ['email', 'Email', 'email', true], ['volume', 'Coffee a week', 'select · 4', false, 'Under 6 kg'], ['message', 'Anything else', 'longText', false]] },
+    { key: 'newsletter', title: 'Newsletter', to: 'hello@marrowandgrain.co.uk', send: 'Sign up', ok: 'You’re on the list. First email lands with the next roast.',
+      fields: [['email', 'Email', 'email', true]] },
+  ];
+  var LOOKS = [
+    { name: 'Warm, nerdy, a little loud', head: 'Bricolage Grotesque', body: 'Figtree', radius: 18,
+      facts: ['18px corners · Pill buttons · Kinetic, with smooth scroll', 'Close, warm, grainy photographs of beans, hands and steam'],
+      c: { canvas: '#F6F1EA', surface: '#FFFDF9', ink: '#2A1A12', muted: '#6B5A4E', accent: '#2F5D46', accentInk: '#FFFFFF', rule: '#E4DACC' } },
+    { name: 'Dark roast, after hours', head: 'Space Grotesk', body: 'Figtree', radius: 12,
+      facts: ['12px corners · Pill buttons · Kinetic, with smooth scroll', 'Low light, steam and copper, shot close'],
+      c: { canvas: '#17110D', surface: '#221913', ink: '#F4E9DC', muted: '#B9A797', accent: '#E08A3C', accentInk: '#17110D', rule: '#3A2C22' } },
+  ];
+  var SWATCHES = [['Canvas', 'canvas'], ['Surface', 'surface'], ['Ink', 'ink'], ['Muted', 'muted'], ['Accent', 'accent'], ['On accent', 'accentInk'], ['Rule', 'rule']];
+  var S = { look: 0, version: 1, cost: 1.12, F: null, busy: false };
+
+  /* the site's palette as PageSketch's app variables, so drawn sections and previews take the site's own colours */
+  function vars(L) {
+    var c = L.c;
+    return '--k-app-bg:' + c.canvas + ';--k-app-fg:' + c.ink + ';--k-app-pr:' + c.accent + ';--k-app-prf:' + c.accentInk + ';--k-app-card:' + c.surface + ';--k-app-muted:' + c.rule + ';--k-app-mfg:' + c.muted + ';--k-app-border:' + c.rule +
+      ";--s-head:'" + L.head + "',sans-serif;--s-body:'" + L.body + "',sans-serif;--s-radius:" + L.radius + 'px;--s-btn:999px';
+  }
+
+  /* ---------------------------------------------------------------- markup */
+  function drawn(d) {
+    var r = function (k, html) { return '<div class="k-pagesketch__real s-site-plan-r s-site-plan-r--' + k + '">' + html + '</div>'; };
+    switch (d) {
+      case 'nav': return r('nav', '<i class="s-f"></i><i></i><i></i><i></i><i class="s-pill"></i>');
+      case 'hero': return r('hero', '<span><i class="s-f" style="width:90%"></i><i class="s-f" style="width:70%"></i><i style="width:60%"></i><i class="s-pill"></i></span><span class="s-photo"></span>');
+      case 'ticker': return r('ticker', rep(8, '<i></i>'));
+      case 'cards': return r('cards', rep(3, '<span><span class="s-photo"></span><i style="width:80%"></i></span>'));
+      case 'band': return r('band', '<i></i><i class="s-pill"></i>');
+      case 'form1': return r('form', '<span class="s-row"><u></u><i class="s-pill"></i></span>');
+      case 'form': return r('form', '<i class="s-f" style="width:40%;height:5px"></i><u></u><u></u><span class="s-row"><u></u><i class="s-pill"></i></span>');
+      case 'list': return r('list', rep(3, '<span><span class="s-photo"></span><i style="width:46%"></i><i class="s-a"></i></span>'));
+      case 'story': return r('story', '<span class="s-photo"></span><span><i class="s-f" style="width:90%"></i><i style="width:80%"></i><i style="width:64%"></i></span>');
+      case 'stats': return r('stats', rep(3, '<span><i class="s-a"></i><i style="width:80%"></i></span>'));
+      case 'intro': return r('intro', '<i class="s-f" style="width:70%"></i><i style="width:84%"></i><i style="width:56%"></i>');
+      default: return r('map', '<b></b>');
+    }
+  }
+  function secHTML(pg, s) {
+    return '<div class="k-pagesketch__sec" data-state="drawn" data-sec="' + pg.key + '.' + s.id + '" style="--k-h:' + s.h + 'px" data-tip="' + esc(s.kind + ': ' + s.heading) + '"><div class="k-pagesketch__sk" aria-hidden="true"><i style="width:64%"></i><i style="width:40%"></i></div>' + drawn(s.d) + '</div>';
+  }
+  function tileHTML(pg) {
+    var st = function (k, html) { return '<span class="k-pagesketch__st k-pagesketch__st--' + k + '"' + (k === 'planned' ? '' : ' aria-hidden="true"') + '>' + html + '</span>'; };
+    var f = function (k, html) { return '<span class="k-pagesketch__f k-pagesketch__f--' + k + '"' + (k === 'planned' ? '' : ' aria-hidden="true"') + '>' + html + '</span>'; };
+    var n = pg.secs.length;
+    return '<article class="k-pagesketch" data-state="planned" data-page="' + pg.key + '" aria-label="' + pg.title + ' page" tabindex="0" data-open="' + pg.key + '">' +
+      '<span class="k-pagesketch__glow" aria-hidden="true"></span>' +
+      '<header class="k-pagesketch__head"><h4 class="k-pagesketch__name"><span class="k-pagesketch__s">' + pg.title + '</span><span class="k-pagesketch__t">' + pg.path + '</span></h4>' +
+        '<span class="k-pagesketch__status">' + st('planned', 'Planned') + st('writing', 'Writing') + st('checking', 'Checking') + st('fixing', icon('warning', 'k-i--sm') + 'Fixing') + st('ready', icon('check', 'k-i--sm') + 'Ready') + '</span></header>' +
+      '<div class="k-pagesketch__canvas" style="' + vars(LOOKS[S.look]) + '">' +
+        '<div class="k-pagesketch__sec" data-state="drawn" style="--k-h:12px"><div class="k-pagesketch__sk" aria-hidden="true"><i style="width:36%"></i></div>' + drawn('nav') + '</div>' +
+        pg.secs.map(function (s) { return secHTML(pg, s); }).join('') + '</div>' +
+      '<p class="s-site-plan-who"><span>' + n + ' sections</span><span class="k-mono">' + pg.path + '</span></p>' +
+      '<div class="k-pagesketch__foot">' + f('planned', n + ' sections') + f('writing', '') + f('checking', '') + f('fixing', '') + f('ready', '') + '</div>' +
+      '</article>';
+  }
+  function menuHTML() {
+    return '<div class="s-site-plan-menu" data-site style="' + vars(LOOKS[S.look]) + '" role="img" aria-label="The menu: Coffees, Wholesale, Visit and Shop the coffee"><b>Marrow &amp; Grain</b><span>Coffees</span><span>Wholesale</span><span>Visit</span><i>Shop the coffee</i></div>';
+  }
+  function wordsHTML() {
+    return '<div class="s-site-plan-words">' + PAGES.map(function (pg) {
+      return '<article class="s-site-plan-page" id="words-' + pg.key + '"><header class="s-site-plan-page__head"><h4>' + pg.title + '</h4><span class="k-mono">' + pg.path + '</span></header>' +
+        pg.secs.map(function (s) {
+          var items = (s.items || []).map(function (it) { return typeof it === 'string' ? '<li>' + it + '</li>' : '<li>' + it[0] + ' <span>· ' + it[1] + '</span></li>'; }).join('');
+          return '<section class="s-site-plan-sec" data-sec="' + pg.key + '.' + s.id + '"><span class="s-site-plan-sec__kind">' + s.kind + '</span><div class="s-site-plan-sec__body">' +
+            (s.eyebrow ? '<p class="s-site-plan-sec__eyebrow">' + s.eyebrow + '</p>' : '') +
+            '<p class="s-site-plan-sec__h">' + s.heading + '</p>' + (s.body ? '<p class="s-site-plan-sec__p">' + s.body + '</p>' : '') +
+            (items ? '<ul class="s-site-plan-sec__items">' + items + '</ul>' : '') +
+            (s.sample ? '<span class="s-site-plan-sample" data-tip="I wrote these without facts from you">' + icon('warning', 'k-i--sm') + 'Sample</span>' : '') +
+            (s.cta ? '<span class="s-site-plan-sec__cta">' + s.cta + icon('arrow-right', 'k-i--sm') + '</span>' : '') +
+            (s.form ? '<span class="s-site-plan-sec__cta">' + icon('envelope-simple', 'k-i--sm') + s.form + '</span>' : '') +
+            '<p class="s-site-plan-sec__tech">' + s.id + ' · ' + (s.motion.length ? s.motion.join(', ') : 'still') + '</p>' +
+            '</div><button class="k-iconbtn k-iconbtn--xs" aria-label="Change this" data-tip="Change this" data-change="' + pg.title + ', ' + s.kind.toLowerCase() + '">' + icon('pencil-simple', 'k-i--sm') + '</button></section>';
+        }).join('') + '</article>';
+    }).join('') + '</div>';
+  }
+  function lookInner(L) {
+    var c = L.c;
+    return '<div class="s-site-plan-site" data-site style="' + vars(L) + '" role="img" aria-label="The home page in this look">' +
+        '<div class="s-site-plan-site__bar"><b>Marrow &amp; Grain</b><span>Coffees</span><span>Wholesale</span><span>Visit</span></div>' +
+        '<div class="s-site-plan-site__hero"><span class="s-site-plan-site__eyebrow">Bristol · since 2017</span>' +
+          '<p class="s-site-plan-site__h">' + 'Coffee roasted under a railway arch'.split(' ').map(function (w) { return '<span>' + w + '</span>'; }).join(' ') + '</p>' +
+          '<p class="s-site-plan-site__p">Small batches of single-origin coffee, roasted on Tuesdays and Fridays and posted the same day.</p>' +
+          '<div class="s-site-plan-site__btns"><span class="s-site-plan-site__btn s-site-plan-site__btn--pr">Shop the coffee</span><span class="s-site-plan-site__btn s-site-plan-site__btn--line">Plan a visit</span></div></div>' +
+        '<div class="s-site-plan-site__ticker"><span>Kenya · Colombia · Ethiopia · Guatemala · Rwanda · Peru · Kenya · Colombia · Ethiopia · Guatemala</span></div>' +
+        '<div class="s-site-plan-site__cards">' + [['Kiamabara', 'Blackcurrant, grapefruit', '£13.50'], ['La Esperanza', 'Red apple, caramel', '£11.00'], ['Bensa', 'Peach, jasmine', '£12.50']].map(function (k) { return '<span class="s-site-plan-site__card" data-tilt><b>' + k[0] + '</b><span>' + k[1] + '</span><em>' + k[2] + '</em></span>'; }).join('') + '</div>' +
+      '</div>' +
+      '<div class="s-site-plan-spec">' +
+        '<div class="k-briefsection__swatches">' + SWATCHES.map(function (s) { return '<span class="k-briefsection__swatch" style="--k-swatch:' + c[s[1]] + '"><span class="k-briefsection__chip"></span>' + s[0] + '<span class="k-briefsection__hex">' + c[s[1]] + '</span></span>'; }).join('') + '</div>' +
+        '<div class="s-site-plan-faces">' +
+          '<div class="s-site-plan-face"><span class="s-site-plan-face__aa" style="font-family:\'' + L.head + '\',sans-serif;font-weight:700">Aa</span><span><span class="s-site-plan-face__name">' + L.head + '</span><span class="s-site-plan-face__role">Headings</span></span></div>' +
+          '<div class="s-site-plan-face"><span class="s-site-plan-face__aa" style="font-family:\'' + L.body + '\',sans-serif">Aa</span><span><span class="s-site-plan-face__name">' + L.body + '</span><span class="s-site-plan-face__role">Text</span></span></div>' +
+        '</div>' +
+        L.facts.map(function (f) { return '<p class="k-briefsection__facts">' + f + '</p>'; }).join('') +
+        '<div class="s-site-plan-acts"><button class="k-btn k-btn--secondary k-btn--sm" data-act="play"><span class="k-btn__label">' + icon('play', 'k-i--sm') + 'Play the motion</span></button>' +
+          '<button class="k-btn k-btn--secondary k-btn--sm" data-act="look"><span class="k-btn__label">' + icon('arrows-clockwise', 'k-i--sm') + 'Try another look</span></button></div>' +
+      '</div>';
+  }
+  function meta(state, s, t) {
+    var m = function (k, html) { return '<span class="k-stagepiece__m k-stagepiece__m--' + k + '"' + (k === state ? '' : ' aria-hidden="true"') + '>' + html + '</span>'; };
+    return '<span class="k-stagepiece__meta">' + m('raw', 'Planned') + m('firing', 'Making') + m('fired', '<span class="k-stagepiece__s">' + s + '</span><span class="k-stagepiece__t">' + t + '</span><span class="k-stagepiece__c">Made</span>') + m('failed', icon('warning-circle', 'k-i--sm') + "Didn't finish") + m('stopped', 'Stopped') + '</span>';
+  }
+  function lookHTML() {
+    var L = LOOKS[S.look];
+    return '<div class="k-stagepiece s-site-plan-lookpiece" data-state="fired" data-key="look" role="group" aria-label="Look">' +
+      '<span class="k-stagepiece__glow" aria-hidden="true"></span>' +
+      '<div class="k-stagepiece__head"><h4 class="k-stagepiece__title"><span class="k-stagepiece__s" data-look-name>' + L.name + '</span><span class="k-stagepiece__t">site/look.json</span></h4>' + meta('fired', '7 colours', '7 tokens · 2 fonts') + '</div>' +
+      '<div class="s-site-plan-look" data-look>' + lookInner(L) + '</div>' +
+      '<div class="k-stagepiece__sketch" aria-hidden="true"><i class="k-stagepiece__bar" style="width:72%"></i><i class="k-stagepiece__bar" style="width:54%"></i></div></div>';
+  }
+  function formsHTML() {
+    return '<div class="s-site-plan-forms">' + FORMS.map(function (f) {
+      var n = f.fields.length;
+      return '<div class="k-stagepiece" data-state="fired" data-key="form-' + f.key + '" role="group" aria-label="' + f.title + '">' +
+        '<span class="k-stagepiece__glow" aria-hidden="true"></span>' +
+        '<div class="k-stagepiece__head"><h4 class="k-stagepiece__title"><span class="k-stagepiece__s">' + f.title + '</span><span class="k-stagepiece__t">' + f.key + '</span></h4>' + meta('fired', n + (n === 1 ? ' field' : ' fields'), n + (n === 1 ? ' field' : ' fields')) + '</div>' +
+        '<div class="k-stagepiece__body"><div class="k-stagepiece__recs"></div><div class="k-stagepiece__cols">' + f.fields.map(function (x) { return '<div class="k-stagepiece__col"><span class="k-stagepiece__cn">' + x[0] + '</span><span class="k-stagepiece__ct">' + x[2] + (x[3] ? ' · required' : '') + '</span></div>'; }).join('') + '</div></div>' +
+        '<form class="s-site-plan-form" data-site style="' + vars(LOOKS[S.look]) + '" aria-label="' + f.title + ', as the site shows it">' +
+          f.fields.map(function (x) { return '<label><span>' + x[1] + (x[3] ? '' : ' <i>optional</i>') + '</span><u' + (x[2] === 'longText' ? ' class="s-tall"' : '') + '>' + (x[4] || '') + '</u></label>'; }).join('') +
+          '<button type="submit">' + f.send + '</button><div class="s-site-plan-form__ok" data-act="unsend" role="status">' + f.ok + '</div></form>' +
+        '<p class="s-site-plan-to">Sends to ' + f.to + '</p></div>';
+    }).join('') + '</div>';
+  }
+  function counter(c, s, t, v) { return '<span class="k-stagecounter"><b class="k-stagecounter__n k-num" data-c="' + c + '">' + v + '</b><span class="k-stagecounter__label"><span class="k-stagecounter__s">' + s + '</span><span class="k-stagecounter__t">' + t + '</span></span></span>'; }
+  function tab(p, s, on) { return '<button class="k-seg__item" data-pane="' + p + '" aria-pressed="' + on + '">' + s + '</button>'; }
+  function stageHTML(pane) {
+    return '<section class="k-stageframe" data-state="done" aria-label="Plan">' +
+      '<header class="k-stageframe__head"><h3 class="k-stageframe__title">Plan</h3><span class="k-stageframe__clock k-num">2m 04s</span>' +
+        '<div class="k-seg k-stageframe__tabs" role="group" aria-label="Plan view">' + tab('sitemap', 'Sitemap', pane === 'sitemap') + tab('words', 'Words', pane === 'words') + tab('look', 'Look', pane === 'look') + tab('forms', 'Forms', pane === 'forms') + '</div></header>' +
+      '<div class="k-stageframe__floor" aria-hidden="true"></div>' +
+      '<div class="k-stageframe__board">' +
+        '<div class="s-site-plan-pane" data-pane="sitemap"' + (pane === 'sitemap' ? '' : ' hidden') + '><div class="s-site-plan-wrap">' + menuHTML() + '<div class="s-site-plan-grid">' + PAGES.map(tileHTML).join('') + '</div></div></div>' +
+        '<div class="s-site-plan-pane" data-pane="words"' + (pane === 'words' ? '' : ' hidden') + '>' + wordsHTML() + '</div>' +
+        '<div class="s-site-plan-pane s-site-plan-pane--look" data-pane="look"' + (pane === 'look' ? '' : ' hidden') + '>' + lookHTML() + '</div>' +
+        '<div class="s-site-plan-pane" data-pane="forms"' + (pane === 'forms' ? '' : ' hidden') + '>' + formsHTML() + '</div>' +
+      '</div>' +
+      '<footer class="k-stageframe__foot"><p class="k-stageframe__now" aria-live="polite"><span class="k-cinder" data-cinder="mark" data-scale="2" data-mood="idle" data-cinder-listen=".k-composer__input"></span><span class="k-stageframe__say">The plan is ready</span></p>' +
+        '<div class="k-stageframe__counts">' + counter('pages', 'pages', 'pages', 4) + counter('sections', 'sections', 'sections', 12) + counter('forms', 'forms', 'forms', 2) + '</div></footer></section>';
+  }
+  var GLYPHS = '<span class="k-step__icon"><span class="k-step__g k-step__g--next"><span class="k-step__hollow"></span></span><span class="k-step__g k-step__g--live"><span class="k-spinner k-spinner--heat"></span></span><span class="k-step__g k-step__g--done">' + icon('check', 'k-i--sm') + '</span><span class="k-step__g k-step__g--stopped"><span class="k-step__square"></span></span><span class="k-step__g k-step__g--failed">' + icon('warning-circle', 'k-i--sm') + '</span></span>';
+  function stepsHTML(defs, s, enter) {
+    return '<ol class="k-steps' + (enter ? ' k-steps--enter' : '') + '">' + defs.map(function (d, i) {
+      return '<li class="k-step" data-s="' + s + '" data-k="' + d.k + '" style="--i:' + i + '">' + GLYPHS + '<span class="k-step__body"><span class="k-step__label">' + (s === 'done' ? d.step[2] : d.step[0]) + '</span><span class="k-step__subwrap"><span class="k-step__subclip"><span class="k-step__sub"></span></span></span><span class="k-step__detail">' + d.tool + '</span></span></li>';
+    }).join('') + '</ol>';
+  }
+  var cardN = 0;
+  function cardHTML(enter) {
+    var id = 's-site-plan-card-' + (++cardN);
+    return '<div class="k-approval' + (enter ? ' k-approval--in' : '') + '" data-state="waiting" data-kind="plan" role="group" aria-labelledby="' + id + '">' +
+      '<div class="k-approval__full"><div class="k-approval__in"><div class="k-approval__head"><h3 class="k-approval__title" id="' + id + '">The plan is ready</h3><p class="k-approval__meta">' + num(4) + ' pages · ' + num(12) + ' sections · ' + num(2) + ' forms</p>' +
+        '<p class="k-approval__detail">plan v' + S.version + ' · 4 pages · 12 sections · 2 forms · $' + S.cost.toFixed(2) + '</p></div>' +
+        '<div class="k-approval__acts"><button class="k-btn k-btn--primary" data-act="approve"><span class="k-btn__label">Approve the plan and build <span class="k-kbds k-kbds--hint"><span class="k-kbd">⌘</span><span class="k-kbd">↵</span></span></span></button><button class="k-btn k-btn--secondary" data-act="look"><span class="k-btn__label">Try another look</span></button></div>' +
+      '</div></div>' +
+      '<div class="k-approval__done"><button class="k-answered k-approval__line">' + icon('check', 'k-i--sm') + '<span><span class="k-answered__a">Plan approved<span class="k-approval__rest"> · ' + num(4) + ' pages</span></span></span></button></div></div>';
+  }
+
+  /* ---------------------------------------------------------------- behaviour */
+  function crossfade(el, html) {
+    if (RM) { el.innerHTML = html; return Promise.resolve(); }
+    return el.animate({ opacity: [1, 0], filter: ['blur(0)', 'blur(2px)'] }, { duration: 120, easing: 'ease', fill: 'forwards' }).finished.then(function () {
+      el.innerHTML = html; return el.animate({ opacity: [0, 1], filter: ['blur(2px)', 'blur(0)'] }, { duration: 180, easing: 'ease', fill: 'forwards' }).finished;
+    });
+  }
+  function say(t) { crossfade($('.k-stageframe__say', S.F), t); }
+  function enter(el, delay) { return el.animate(RM ? { opacity: [0, 1] } : { opacity: [0, 1], transform: ['translateY(4px)', 'none'] }, { duration: 280, delay: delay || 0, easing: 'cubic-bezier(.23,1,.32,1)', fill: 'backwards' }).finished; }
+  function markCut(root) {
+    $$('.k-stagepiece__title, .k-stagepiece__cn, .k-stageframe__say, .k-pagesketch__name', root).forEach(function (el) {
+      if (el.hasAttribute('data-tip') && !el.hasAttribute('data-cut')) return;
+      if (el.scrollWidth > el.clientWidth + 1) { el.setAttribute('data-tip', el.innerText.trim()); el.setAttribute('data-cut', ''); }
+      else if (el.hasAttribute('data-cut')) { el.removeAttribute('data-tip'); el.removeAttribute('data-cut'); }
+    });
+  }
+  function showPane(k) {
+    $$('.k-stageframe__tabs .k-seg__item', S.F).forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.pane === k)); });
+    $$('.s-site-plan-pane', S.F).forEach(function (p) { p.hidden = p.dataset.pane !== k; });
+    markCut(S.F);
+  }
+  function liveOn(k) {
+    $$('.k-stageframe__tabs .k-live', S.F).forEach(function (d) { d.remove(); });
+    if (k) $('.k-stageframe__tabs [data-pane="' + k + '"]', S.F).insertAdjacentHTML('afterbegin', '<span class="k-live"></span>');
+    var v = $('.k-topbar .k-seg__item[aria-pressed="true"]'); if (v) { var d = $('.k-live', v); if (k && !d) v.insertAdjacentHTML('afterbegin', '<span class="k-live"></span>'); if (!k && d) d.remove(); }
+  }
+  function frame(running) {
+    S.busy = running; S.F.dataset.state = running ? 'running' : 'done';
+    $('.k-cinder', S.F).setAttribute('data-mood', running ? 'working' : 'idle');
+    var c = $('.k-composer'); if (running) c.setAttribute('data-busy', ''); else c.removeAttribute('data-busy');
+    $('.k-composer__hint', c).innerHTML = running ? '<span class="k-kbd">Esc</span><span>to stop</span>' : '<span class="k-kbd">⌘</span><span class="k-kbd">↵</span><span>to approve</span>';
+    $('.k-composer__input', c).placeholder = running ? 'Tell me what to change while I work' : 'Ask for a change to the plan';
+    $$('.s-site-plan-acts [data-act="look"]', S.F).forEach(function (b) { if (running) { b.setAttribute('aria-disabled', 'true'); b.setAttribute('data-tip', 'Wait for this run to finish'); } else { b.removeAttribute('aria-disabled'); b.removeAttribute('data-tip'); } });
+    if (!running) liveOn(null);
+  }
+  var thread = function () { return $('.s-thread'); };
+  function append(html) { var t = thread(); t.insertAdjacentHTML('beforeend', html); requestAnimationFrame(function () { t.scrollTop = t.scrollHeight; }); return t.lastElementChild; }
+  function step(ol, k, s, label, sub) {
+    var li = $('[data-k="' + k + '"]', ol); li.dataset.s = s; if (s === 'live') li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
+    crossfade($('.k-step__label', li), label); $('.k-step__sub', li).innerHTML = sub || '';
+  }
+  function fold(line) {
+    $$('.k-approval[data-state="waiting"]', thread()).forEach(function (c) {
+      if (!line) return c.animate({ opacity: [1, 0] }, { duration: 180, fill: 'forwards' }).finished.then(function () { c.remove(); });
+      $('.k-answered__a', c).innerHTML = line; c.dataset.state = 'done';
+    });
+  }
+  function done() { frame(false); say('The plan is ready'); append(cardHTML(true)); }
+  function run(stop) { S.stop = stop; }
+
+  /* Try another look: the look fires again in place, then every page is laid out again in it (the words stay) */
+  async function anotherLook() {
+    if (S.busy) return;
+    fold('Asked for another look'); S.look = (S.look + 1) % LOOKS.length; S.version++; S.cost += 0.21;
+    var L = LOOKS[S.look], stopped = false; run(function () { stopped = true; });
+    var ol = append(stepsHTML([{ k: 'look', step: ['Choose another look', 'Choosing another look', 'Chose another look'], tool: 'art_direct' }, { k: 'lay', step: ['Lay out each page again', 'Laying out each page again', 'Laid out each page again'], tool: 'compose ×4' }, { k: 'check', step: ['Check the plan', 'Checking the plan', 'Checked the plan'], tool: 'check_plan' }], 'next', true));
+    frame(true); liveOn('look'); showPane('look');
+    var p = $('[data-key="look"]', S.F); p.dataset.state = 'firing';
+    step(ol, 'look', 'live', 'Choosing another look', L.name); say('Choosing another look: ' + L.name.toLowerCase());
+    crossfade($('[data-look-name]', p), L.name); await crossfade($('[data-look]', p), lookInner(L)); frame(true);
+    await wait(1600); if (stopped) return;
+    p.dataset.state = 'fired'; step(ol, 'look', 'done', 'Chose another look');
+    liveOn('sitemap'); showPane('sitemap'); step(ol, 'lay', 'live', 'Laying out each page again', num(0) + ' of ' + num(4)); say('Laying out each page in the new look');
+    $$('[data-site]', S.F).forEach(function (el) { el.setAttribute('style', vars(L)); });
+    var tiles = $$('.s-site-plan-grid > .k-pagesketch', S.F);
+    for (var t = 0; t < tiles.length; t++) {
+      var canvas = $('.k-pagesketch__canvas', tiles[t]), secs = $$('.k-pagesketch__sec', canvas);
+      secs.forEach(function (s) { s.dataset.state = 'raw'; });
+      canvas.setAttribute('style', vars(L));
+      for (var i = 0; i < secs.length; i++) {
+        secs[i].dataset.state = 'firing'; await wait(150); if (stopped) return;
+        secs[i].dataset.state = 'drawn';
+      }
+      $('.k-step__sub', $('[data-k="lay"]', ol)).innerHTML = num(t + 1) + ' of ' + num(4);
+    }
+    step(ol, 'lay', 'done', 'Laid out each page again');
+    step(ol, 'check', 'live', 'Checking the plan'); say('Checking the plan'); await wait(900); if (stopped) return;
+    step(ol, 'check', 'done', 'Checked the plan'); done();
+  }
+  /* a change in words: the section it names is rewritten in place */
+  async function change(text) {
+    var m = append('<div class="k-msg k-msg--you"><p class="k-msg__text"></p></div>'); m.firstChild.textContent = text;
+    if (S.busy) return;
+    if (/look|colou?r|font|dark|style/i.test(text)) return anotherLook();
+    fold(); S.version++; S.cost += 0.06;
+    var stopped = false; run(function () { stopped = true; });
+    var hit = /^On ([^,]+), ([^:]+):/.exec(text), pg = hit ? PAGES.filter(function (p) { return p.title === hit[1]; })[0] : PAGES[0];
+    var sec = hit ? pg.secs.filter(function (s) { return s.kind.toLowerCase() === hit[2].trim(); })[0] : pg.secs[0]; sec = sec || pg.secs[0];
+    var ol = append(stepsHTML([{ k: 'words', step: ['Rewrite ' + pg.title + ': ' + sec.kind.toLowerCase(), 'Rewriting ' + pg.title + ': ' + sec.kind.toLowerCase(), 'Rewrote ' + pg.title + ': ' + sec.kind.toLowerCase()], tool: 'edit_section ' + pg.key + '.' + sec.id }, { k: 'check', step: ['Check the plan', 'Checking the plan', 'Checked the plan'], tool: 'check_plan' }], 'next', true));
+    frame(true); liveOn('words'); showPane('words');
+    var row = $('.s-site-plan-sec[data-sec="' + pg.key + '.' + sec.id + '"]', S.F), tile = $('.k-pagesketch__sec[data-sec="' + pg.key + '.' + sec.id + '"]', S.F);
+    row.scrollIntoView({ block: 'center', behavior: RM ? 'auto' : 'smooth' });
+    step(ol, 'words', 'live', 'Rewriting ' + pg.title + ': ' + sec.kind.toLowerCase()); say('Rewriting ' + pg.title + ': ' + sec.kind.toLowerCase());
+    row.classList.add('is-fresh'); if (tile) tile.dataset.state = 'firing';
+    await wait(1600); if (stopped) return;
+    crossfade($('.s-site-plan-sec__body', row), $('.s-site-plan-sec__body', row).innerHTML);
+    requestAnimationFrame(function () { row.classList.remove('is-fresh'); }); if (tile) tile.dataset.state = 'drawn';
+    step(ol, 'words', 'done', 'Rewrote ' + pg.title + ': ' + sec.kind.toLowerCase());
+    step(ol, 'check', 'live', 'Checking the plan'); say('Checking the plan'); await wait(900); if (stopped) return;
+    step(ol, 'check', 'done', 'Checked the plan'); done();
+  }
+  function stop() {
+    if (!S.busy || !S.stop) return;
+    S.stop(); S.stop = null;
+    $$('.k-step[data-s="live"]', thread()).forEach(function (li) { li.dataset.s = 'stopped'; $('.k-step__sub', li).innerHTML = '<span class="k-step__word">Stopped</span>'; });
+    $$('[data-state="firing"]', S.F).forEach(function (el) { el.dataset.state = el.classList.contains('k-pagesketch__sec') ? 'drawn' : 'fired'; });
+    $$('.s-site-plan-sec.is-fresh', S.F).forEach(function (r) { r.classList.remove('is-fresh'); });
+    frame(false); say('Stopped. Everything made is kept'); done();
+  }
+  /* the site's motion, played once: the heading word by word, the ticker, the cards one after another */
+  function play() {
+    var site = $('[data-look] .s-site-plan-site', S.F); if (!site || RM) return;
+    $$('.s-site-plan-site__h span', site).forEach(function (w, i) { w.animate({ opacity: [0, 1], transform: ['translateY(40%)', 'none'] }, { duration: 420, delay: i * 70, easing: 'cubic-bezier(.23,1,.32,1)', fill: 'backwards' }); });
+    var tk = $('.s-site-plan-site__ticker > span', site); tk.animate({ transform: ['translateX(0)', 'translateX(-40%)'] }, { duration: 2400, easing: 'linear' });
+    $$('.s-site-plan-site__card', site).forEach(function (c, i) { c.animate({ opacity: [0, 1], transform: ['translateY(12px)', 'none'] }, { duration: 360, delay: 380 + i * 90, easing: 'cubic-bezier(.23,1,.32,1)', fill: 'backwards' }); });
+  }
+  function approve(card) {
+    if (!card || card.dataset.state !== 'waiting') return;
+    card.dataset.state = 'approving'; Kiln.swap($('[data-act="approve"]', card), icon('check') + 'Approved');
+    setTimeout(function () { card.dataset.state = 'done'; }, 1000);
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    var pane = (location.hash || '').slice(1); if (['sitemap', 'words', 'look', 'forms'].indexOf(pane) < 0) pane = 'sitemap';
+    var panel = $('.s-panel'); panel.innerHTML = stageHTML(pane); S.F = panel.firstChild;
+    Kiln.cinder.mount($('.k-cinder', S.F));
+    append(stepsHTML([
+      { k: 'pages', step: ['', '', 'Wrote every page and its words'], tool: 'write_pages · 38.2s' },
+      { k: 'look', step: ['', '', 'Chose a look'], tool: 'art_direct · 41.0s' },
+      { k: 'lay', step: ['', '', 'Laid out each page'], tool: 'compose ×4 · 22.6s' },
+      { k: 'check', step: ['', '', 'Checked the plan'], tool: 'check_plan · 2.9s' }], 'done'));
+    append(cardHTML(false));
+    var t = thread(); t.style.scrollBehavior = 'auto'; t.scrollTop = t.scrollHeight; t.style.scrollBehavior = '';
+
+    S.F.addEventListener('click', function (e) {
+      var b = e.target.closest('.k-stageframe__tabs [data-pane]'); if (b) return showPane(b.dataset.pane);
+      var o = e.target.closest('[data-open]'); if (o) { showPane('words'); $('#words-' + o.dataset.open).scrollIntoView({ block: 'start' }); return; }
+      var ch = e.target.closest('[data-change]'); if (ch) { var ta = $('.k-composer__input'); ta.value = 'On ' + ch.dataset.change + ': '; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); $('.k-send').disabled = false; return; }
+    });
+    S.F.addEventListener('keydown', function (e) { var o = e.target.closest('[data-open]'); if (o && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); o.click(); } });
+    S.F.addEventListener('submit', function (e) { e.preventDefault(); e.target.setAttribute('data-sent', ''); });
+    /* the cards tilt toward the pointer, as the site's will */
+    S.F.addEventListener('pointermove', function (e) { var c = e.target.closest('[data-tilt]'); if (!c || RM) return; var r = c.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5; c.style.transform = 'perspective(400px) rotateX(' + (-y * 8).toFixed(1) + 'deg) rotateY(' + (x * 8).toFixed(1) + 'deg)'; });
+    S.F.addEventListener('pointerout', function (e) { var c = e.target.closest('[data-tilt]'); if (c && !c.contains(e.relatedTarget)) c.style.transform = ''; });
+    document.addEventListener('click', function (e) {
+      var a = e.target.closest('[data-act]'); if (!a || a.getAttribute('aria-disabled') === 'true') return;
+      if (a.dataset.act === 'approve') approve(a.closest('.k-approval'));
+      else if (a.dataset.act === 'look') anotherLook();
+      else if (a.dataset.act === 'play') play();
+      else if (a.dataset.act === 'unsend') a.closest('form').removeAttribute('data-sent');
+    });
+    var c = $('.k-composer'), ta = $('.k-composer__input', c), send = $('.k-send', c);
+    var submit = function () { var v = ta.value.trim(); if (!v || /:$/.test(v)) return; ta.value = ''; send.disabled = true; change(v); };
+    ta.addEventListener('input', function () { send.disabled = !ta.value.trim(); });
+    ta.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey) { e.preventDefault(); submit(); } if (e.key === 'Escape' && S.busy) { e.preventDefault(); stop(); } });
+    send.addEventListener('click', submit); $('.k-stop', c).addEventListener('click', stop);
+    document.addEventListener('keydown', function (e) { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { var card = $('.k-approval[data-state="waiting"][data-kind="plan"]', thread()); if (card) { e.preventDefault(); approve(card); } } });
+    var q = 0, ro = new ResizeObserver(function () { cancelAnimationFrame(q); q = requestAnimationFrame(function () { markCut(S.F); }); }); ro.observe(S.F);
+    document.addEventListener('shell:view', function () { markCut(S.F); });
+    document.addEventListener('click', function (e) { if (e.target.closest('[data-tab-btn="chat"]')) requestAnimationFrame(function () { var t = thread(); t.scrollTop = t.scrollHeight; }); });
+  });
+})();
+</script>
+</body>
+</html>

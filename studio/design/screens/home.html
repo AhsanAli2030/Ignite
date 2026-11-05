@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio · Home</title>
+<link rel="stylesheet" href="kiln/tokens.css"><link rel="stylesheet" href="kiln/bundle.css"><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="assets/home-page.css">
+<script src="kiln/bundle.js"></script><script src="shell.js"></script>
+<style>
+/* screen-local layout, prefixed s-home- */
+.s-home-main { padding: 0 24px; }
+</style>
+</head>
+<body class="k-root">
+<div class="s-app s-app--page">
+  <div data-page-head></div>
+  <main class="s-home-main">
+    <div class="k-hstart">
+      <h1 class="k-hstart__hero">Describe the app or site you want</h1>
+      <div class="k-composer k-composer--lg">
+        <textarea class="k-composer__input" rows="2" placeholder="Who is it for, and what should it do?" aria-label="Describe what to build" autofocus></textarea>
+        <div class="k-composer__bar">
+          <div class="k-seg k-seg--sm" role="group" aria-label="Kind"><button class="k-seg__item" data-kind="app" aria-pressed="true">App</button><button class="k-seg__item" data-kind="site" aria-pressed="false">Website</button></div><div class="k-seg k-seg--sm" role="group" aria-label="Depth"><button class="k-seg__item" aria-pressed="false" data-tip="About 5 questions">Quick</button><button class="k-seg__item" aria-pressed="true" data-tip="About 10 questions">Standard</button><button class="k-seg__item" aria-pressed="false" data-tip="15 to 20 questions">Thorough</button></div>
+          <span style="flex:1"></span>
+          <span class="k-sendslot"><button class="k-send" aria-label="Start" data-tip="Start" data-tip-kbd="↵" disabled><svg class="k-i" aria-hidden="true"><use href="#ph-arrow-up"/></svg></button></span>
+        </div>
+      </div>
+      <div class="k-hstart__ideas" role="group" aria-label="Starter ideas"><button class="k-hstart__idea" data-idea="A booking tool for six physiotherapy clinics: the front desk books, physios see their day, and the operations manager sees every clinic" data-kind="app"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-calendar-check"/></svg>Clinic bookings</button><button class="k-hstart__idea" data-idea="Site inspections from a phone, with photos, defects and sign-off by the site manager" data-kind="app"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-clipboard-text"/></svg>Site inspections</button><button class="k-hstart__idea" data-idea="A website for a neighbourhood bakery: the menu, opening hours and orders for collection" data-kind="site"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-storefront"/></svg>Bakery website</button></div>
+
+      <div class="k-hstart__below">
+        <section class="k-plist" data-plist aria-label="Projects">
+          <header class="k-plist__head"><h2 class="k-plist__title">Projects</h2>
+            <div class="k-seg" role="group" aria-label="Show"><button class="k-seg__item" data-filter="all" aria-pressed="true">All<span class="k-plist__n k-num"></span></button><button class="k-seg__item" data-filter="progress" aria-pressed="false">In progress<span class="k-plist__n k-num"></span></button><button class="k-seg__item" data-filter="live" aria-pressed="false">Live<span class="k-plist__n k-num"></span></button><button class="k-seg__item" data-filter="archived" aria-pressed="false">Archived<span class="k-plist__n k-num"></span></button></div>
+          </header>
+          <ul class="k-prows"></ul>
+          <div class="k-plist__empty" data-for="all-archived" hidden><svg class="k-i k-i--lg" aria-hidden="true"><use href="#ph-archive"/></svg><h3 class="k-plist__empty-title">Nothing active</h3><button class="k-btn k-btn--secondary k-btn--sm" data-show="archived"><span class="k-btn__label">Show archived</span></button></div>
+          <div class="k-plist__empty" data-for="progress" hidden><svg class="k-i k-i--lg" aria-hidden="true"><use href="#ph-funnel"/></svg><h3 class="k-plist__empty-title">Nothing in progress</h3><button class="k-btn k-btn--secondary k-btn--sm" data-show="all"><span class="k-btn__label">Show all</span></button></div>
+          <div class="k-plist__empty" data-for="live" hidden><svg class="k-i k-i--lg" aria-hidden="true"><use href="#ph-funnel"/></svg><h3 class="k-plist__empty-title">Nothing live yet</h3><button class="k-btn k-btn--secondary k-btn--sm" data-show="all"><span class="k-btn__label">Show all</span></button></div>
+          <div class="k-plist__empty" data-for="archived" hidden><svg class="k-i k-i--lg" aria-hidden="true"><use href="#ph-funnel"/></svg><h3 class="k-plist__empty-title">Nothing archived</h3><button class="k-btn k-btn--secondary k-btn--sm" data-show="all"><span class="k-btn__label">Show all</span></button></div>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="assets/home-page.js"></script>
+<script>
+(function () {
+  /* the projects, as GET /projects returns them (mock fixtures), newest change first. go: the screen each one opens on */
+  var PROJECTS = [
+    { name: 'Harbour Clinics', line: 'Bookings, check-in and billing for a group of six physiotherapy clinics', kind: 'APP', status: 'BUILDING', meta: '2m', when: '1m', at: '5 Nov at 14:04', accent: '#1F7A6D', thumb: 'building', go: 'building.html' },
+    { name: 'Northfield School of Architecture', line: 'The School of Architecture at Northfield University: undergraduate and master’s courses, research and an end-of-year show', kind: 'SITE', status: 'DRAFTING', meta: '38%', when: '24m', at: '5 Nov at 13:41', accent: '#3B5B7A', go: 'interview.html' },
+    { name: 'Marrow & Grain', line: 'Single-origin coffee roasted in a railway arch in Bristol', kind: 'SITE', status: 'SPEC_READY', when: '3h', at: '5 Nov at 11:02', accent: '#2F5D46', thumb: 'planned', go: 'site-plan.html' },
+    { name: 'Northwind Kitchen', line: 'Orders from 14 cafés to one central kitchen, with prep lists and deliveries', kind: 'APP', status: 'FAILED', when: '21h', at: '4 Nov at 17:10', accent: '#C2410C', thumb: 'app', go: 'needs-help.html' },
+    { name: 'Atelier Tejo', line: 'Architecture studio in Lisbon: quiet, light-filled homes', kind: 'SITE', status: 'LIVE', when: '1d', at: '4 Nov at 12:20', accent: '#A4462A', thumb: 'site', go: 'live.html' },
+    { name: 'Tidemark', line: 'Work, time and attendance for product teams, in one calm place', kind: 'APP', status: 'LIVE', when: '3d', at: '2 Nov at 11:05', accent: '#4F46E5', thumb: 'app', go: 'live.html' },
+    { name: 'Brightside Tutors', line: 'Matching tutors to families and tracking lessons', kind: 'APP', status: 'ARCHIVED', date: '19 Oct', at: '19 Oct at 09:30', accent: '#6B655C', go: 'interview.html' },
+  ];
+
+  function I(n) { return '<svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-' + n + '"/></svg>'; }
+  function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+  /* StatusBadge: glyph, word, meta */
+  var BADGE = {
+    BUILDING: ['heat', '<span class="k-live"></span>', 'Building'], DRAFTING: ['neutral', I('note-pencil'), 'Drafting'],
+    SPEC_READY: ['neutral', I('list-checks'), 'Plan ready'], FAILED: ['danger', I('warning-octagon'), 'Needs a fix'],
+    LIVE: ['success', I('check-circle'), 'Live'], ARCHIVED: ['muted', I('archive'), 'Archived'],
+  };
+  /* ProjectRow thumbnails: the stage in miniature while it is planned or built; the drawn app or site once built; nothing while drafting */
+  var THUMB = {
+    building: '<rect class="k-prow__piece--done" x="4" y="4" width="56" height="6" rx="2"/><rect class="k-prow__piece--done" x="4" y="13" width="56" height="12" rx="2"/><rect class="k-prow__piece--hot" x="4" y="28" width="17" height="8" rx="2"/><rect class="k-prow__piece--raw" x="23" y="28" width="17" height="8" rx="2"/><rect class="k-prow__piece--raw" x="42" y="28" width="18" height="8" rx="2"/>',
+    planned: '<rect class="k-prow__piece--done" x="4" y="4" width="56" height="6" rx="2"/><rect class="k-prow__piece--done" x="4" y="13" width="56" height="12" rx="2"/><rect class="k-prow__piece--done" x="4" y="28" width="17" height="8" rx="2"/><rect class="k-prow__piece--done" x="23" y="28" width="17" height="8" rx="2"/><rect class="k-prow__piece--done" x="42" y="28" width="18" height="8" rx="2"/>',
+    app: '<rect class="k-prow__side" x="0" y="0" width="13" height="40"/><rect class="k-prow__accent" x="3" y="6" width="7" height="2" rx="1"/><rect class="k-prow__ink" x="3" y="12" width="7" height="2" rx="1"/><rect class="k-prow__ink" x="3" y="17" width="7" height="2" rx="1"/><rect class="k-prow__block" x="17" y="5" width="14" height="10" rx="2"/><rect class="k-prow__block" x="33" y="5" width="14" height="10" rx="2"/><rect class="k-prow__block" x="49" y="5" width="11" height="10" rx="2"/><rect class="k-prow__accent" x="19" y="8" width="6" height="2" rx="1"/><rect class="k-prow__ink" x="19" y="11.5" width="9" height="1.5" rx=".75"/><polyline class="k-prow__trace" points="17,34 24,28 30,31 37,23 44,26 52,19 60,21"/>',
+    site: '<rect class="k-prow__accent" x="4" y="4" width="8" height="3" rx="1.5"/><rect class="k-prow__ink" x="36" y="4.5" width="6" height="2" rx="1"/><rect class="k-prow__ink" x="45" y="4.5" width="6" height="2" rx="1"/><rect class="k-prow__ink" x="54" y="4.5" width="6" height="2" rx="1"/><rect class="k-prow__wash" x="4" y="11" width="56" height="16" rx="2"/><rect class="k-prow__ink" x="8" y="14.5" width="26" height="3" rx="1.5"/><rect class="k-prow__ink" x="8" y="19.5" width="17" height="2" rx="1"/><rect class="k-prow__accent" x="8" y="23" width="9" height="2.5" rx="1.25"/><rect class="k-prow__block" x="4" y="30" width="17" height="7" rx="2"/><rect class="k-prow__block" x="23.5" y="30" width="17" height="7" rx="2"/><rect class="k-prow__block" x="43" y="30" width="17" height="7" rx="2"/>',
+  };
+  var group = function (p) { return p.status === 'ARCHIVED' ? 'archived' : p.status === 'LIVE' ? 'live' : 'progress'; };
+
+  var list = document.querySelector('[data-plist]'), rows = list.querySelector('.k-prows');
+  rows.innerHTML = PROJECTS.map(function (p) {
+    var b = BADGE[p.status], stage = p.thumb === 'building' || p.thumb === 'planned';
+    return '<li class="k-prows__item" data-group="' + group(p) + '"><a class="k-prow' + (p.status === 'ARCHIVED' ? ' k-prow--archived' : '') + '" href="' + p.go + '" data-go="' + p.go + '" style="--k-accent:' + p.accent + '">' +
+      '<span class="k-prow__main"><span class="k-prow__title"><span class="k-prow__name" data-trunc>' + esc(p.name) + '</span>' +
+        (p.kind === 'SITE' ? '<span class="k-prow__kind" role="img" aria-label="Website" data-tip="Website">' + I('globe') + '</span>' : '') + '</span>' +
+        '<span class="k-prow__line" data-trunc>' + esc(p.line) + '</span></span>' +
+      '<span class="k-prow__status"><span class="k-status k-status--' + b[0] + '" data-status="' + p.status + '"><span class="k-status__glyph" aria-hidden="true">' + b[1] + '</span>' +
+        '<span class="k-status__text">' + b[2] + (p.meta ? '<span class="k-status__meta"> · <span class="k-num">' + p.meta + '</span></span>' : '') + '</span></span></span>' +
+      '<span class="k-prow__when" data-tip="Edited ' + p.at + '">' + (p.date || '<span class="k-num">' + p.when + '</span> ago') + '</span>' +
+      (p.thumb ? '<span class="k-prow__thumb' + (stage ? ' k-prow__thumb--stage' : '') + '" aria-hidden="true"><svg viewBox="0 0 64 40" aria-hidden="true">' + THUMB[p.thumb] + '</svg></span>' : '') +
+    '</a></li>';
+  }).join('');
+
+  /* ProjectList filters: All is everything not archived; filtering never animates */
+  var items = [].slice.call(rows.children), segs = list.querySelectorAll('.k-seg__item');
+  segs.forEach(function (s) {
+    var f = s.getAttribute('data-filter');
+    s.querySelector('.k-plist__n').textContent = items.filter(function (li) { var g = li.getAttribute('data-group'); return f === 'all' ? g !== 'archived' : g === f; }).length;
+  });
+  function apply(f) {
+    var shown = 0;
+    segs.forEach(function (s) { s.setAttribute('aria-pressed', String(s.getAttribute('data-filter') === f)); });
+    items.forEach(function (li) { var g = li.getAttribute('data-group'), on = f === 'all' ? g !== 'archived' : g === f; li.hidden = !on; if (on) shown++; });
+    rows.hidden = !shown;
+    var want = shown ? '' : f === 'all' ? 'all-archived' : f;
+    list.querySelectorAll('.k-plist__empty').forEach(function (e) { e.hidden = e.getAttribute('data-for') !== want; });
+    if (!shown) list.querySelector('[data-filter="' + f + '"]').focus();
+  }
+  list.addEventListener('click', function (e) {
+    var s = e.target.closest('[data-filter], [data-show]'); if (s) apply(s.getAttribute('data-filter') || s.getAttribute('data-show'));
+  });
+  apply('all');
+  Page.techTips();
+
+  /* Start: the new project opens on its interview */
+  Page.homeStart(function () { Shell.go('interview.html'); });
+})();
+</script>
+</body>
+</html>

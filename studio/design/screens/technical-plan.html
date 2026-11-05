@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio · Technical · plan</title>
+<link rel="stylesheet" href="kiln/tokens.css"><link rel="stylesheet" href="kiln/bundle.css"><link rel="stylesheet" href="shell.css">
+<script src="kiln/bundle.js"></script><script src="shell.js"></script>
+<script>Shell.setView('technical');</script>
+<style>
+/* screen-local layout only, prefixed s-tplan- */
+.s-tplan { display: grid; grid-template-columns: 248px minmax(0, 1fr); gap: 8px; min-height: 0; }
+.s-tplan-tree { display: grid; min-height: 0; min-width: 0; }
+.s-tplan-tree > .k-filetree { min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.s-tplan-reader { display: grid; min-height: 0; min-width: 0; }
+.s-tplan-reader > * { min-height: 0; }
+.s-tplan-reader .k-specdoc__body { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.s-tplan-reader .k-code__scroll { flex: 1; min-height: 0; }
+.s-tplan-tables { display: grid; gap: 16px; margin-top: 24px; }
+.s-tplan-thread .k-steps { margin: 0; }
+@media (max-width: 1200px) { .s-tplan { grid-template-columns: 216px minmax(0, 1fr); } }
+@media (max-width: 760px) {
+  .s-tplan { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .s-tplan-tree { max-height: 216px; }
+}
+</style>
+</head>
+<body class="k-root">
+<div class="s-app">
+  <div data-shell-topbar='{"state":"plan-ready","view":"plan","links":{"plan":"technical-plan.html"}}'></div>
+  <div class="s-body">
+    <section class="s-convo" aria-label="Conversation">
+      <div class="s-thread s-tplan-thread" id="thread">
+        <div class="k-approval" data-state="done" data-kind="brief" role="group">
+          <div class="k-approval__full"><div class="k-approval__in"><div class="k-approval__head"><h3 class="k-approval__title">The brief is ready to plan</h3></div></div></div>
+          <div class="k-approval__done"><button class="k-answered k-approval__line" data-go="brief-ready.html" data-tip="Open it"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-check"/></svg><span><span class="k-answered__a">Brief approved<span class="k-approval__rest"> · version <span class="k-num">2</span></span></span></span></button></div>
+        </div>
+        <ol class="k-steps" data-steps='[["Set up a place to keep patients","add_table patients · 4.1s"],["Added the six clinics","add_table clinics · 2.6s"],["Set up a place to keep appointments","add_table appointments · 6.3s"],["Set up a place to keep invoices","add_table invoices · 3.4s"],["Chose a look","set_look · 2.2s"],["Planned the screens","plan_screens · 1.8s"],["Checked that it all fits together","check_spec · 1.1s"]]'></ol>
+        <div class="k-msg"><p class="k-msg__text">The plan is ready: four kinds of things, 28 details and eight screens.</p></div>
+        <div class="k-msg k-msg--you"><p class="k-msg__text">If someone misses an appointment without cancelling, charge them £15.</p></div>
+        <div class="k-msg">
+          <div class="k-msg__think" data-state="done">
+            <span class="k-msg__layer k-msg__layer--live"><span class="k-msg__live"><span class="k-msg__dot"><span class="k-live"></span></span><span class="k-msg__task">Adding a no-show fee</span></span></span>
+            <span class="k-msg__layer k-msg__layer--done"><button class="k-msg__done" aria-expanded="false"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-caret-right"/></svg><span>Thought for <span class="k-num">6s</span></span></button></span>
+          </div>
+          <div class="k-msg__sum"><div class="k-msg__clip"><div class="k-msg__sum-body"><p>The fee belongs on the visit's own invoice, so the front desk takes it with the next payment.</p><p class="k-msg__meta">turn 14 · add_column, set_workflow · 6.2s · $0.09</p></div></div></div>
+          <ol class="k-steps" data-steps='[["Added a no-show fee to appointments and invoices","add_column ×2 · 2.3s"],["Checked that it all fits together","check_spec · 1.0s"]]'></ol>
+          <p class="k-msg__text">A missed appointment now adds £15 to its invoice. That's version 2.</p>
+        </div>
+        <div class="k-approval" data-state="waiting" data-kind="plan" role="group" id="approval">
+          <div class="k-approval__full"><div class="k-approval__in">
+            <div class="k-approval__head"><h3 class="k-approval__title">The plan is ready</h3><p class="k-approval__meta">4 kinds of things · <span class="k-num">30</span> details · <span class="k-num">8</span> screens</p><p class="k-approval__detail">spec v2 · 4 tables · 30 columns · $1.12</p></div>
+            <div class="k-approval__acts"><button class="k-btn k-btn--primary" data-approve><span class="k-btn__label">Approve the plan and build <span class="k-kbds k-kbds--hint"><span class="k-kbd">⌘</span><span class="k-kbd">↵</span></span></span></button><button class="k-btn k-btn--secondary" data-go="planning.html"><span class="k-btn__label">Try another look</span></button></div>
+          </div></div>
+          <div class="k-approval__done"><button class="k-answered k-approval__line" data-tip="Open it"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-check"/></svg><span><span class="k-answered__a">Plan approved<span class="k-approval__rest"> · <span class="k-num">8</span> screens</span></span></span></button></div>
+        </div>
+      </div>
+      <div class="s-composer">
+        <div class="k-composer" id="composer">
+          <textarea class="k-composer__input" rows="1" placeholder="Ask for a change to the plan" aria-label="Message"></textarea>
+          <div class="k-composer__bar"><button class="k-iconbtn k-composer__mic" aria-label="Speak" data-tip="Speak"><svg class="k-i" aria-hidden="true"><use href="#ph-microphone"/></svg></button><span class="k-composer__hint k-kbds--hint"></span><span class="k-composer__rec"><span>0:00</span><span class="k-sr">Listening</span></span><span class="k-sendslot"><button class="k-send" aria-label="Send" data-tip="Send" data-tip-kbd="↵" disabled><svg class="k-i" aria-hidden="true"><use href="#ph-arrow-up"/></svg></button><button class="k-stop" data-tip="Stop" data-tip-kbd="Esc">Stop</button></span></div>
+        </div>
+      </div>
+    </section>
+    <section class="s-panel" aria-label="Plan">
+      <div class="s-tplan">
+        <nav class="s-tplan-tree" aria-label="Spec folder"><ul class="k-filetree k-filetree--framed" role="tree" aria-label="Spec files" id="tree"></ul></nav>
+        <div class="s-tplan-reader" id="reader"></div>
+      </div>
+    </section>
+  </div>
+  <div class="s-tabs"><div class="k-seg"><button class="k-seg__item" data-tab-btn="chat">Conversation</button><button class="k-seg__item" data-tab-btn="panel" aria-pressed="true">Plan</button></div></div>
+</div>
+<script>
+(function () {
+var I = function (n, c) { return Kiln.icon(n, c); };
+var esc = function (s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+var ROOT = 'specs/harbour-clinics/';
+var VERSIONS = [[2, 'Today 10:42', 'Added the no-show fee'], [1, '4 Nov 16:30', 'First plan']];
+var S = { sel: 'data-model.md', ver: 2, cmp: false };
+
+/* ---------- the thread: step lists are written from data-steps ---------- */
+function stepHtml(st, i) {
+  return '<li class="k-step" data-s="done" style="--i:' + i + '"><span class="k-step__icon"><span class="k-step__g k-step__g--next"><span class="k-step__hollow"></span></span><span class="k-step__g k-step__g--live"><span class="k-spinner k-spinner--heat"></span></span><span class="k-step__g k-step__g--done">' + I('check', 'k-i--sm') + '</span><span class="k-step__g k-step__g--stopped"><span class="k-step__square"></span></span><span class="k-step__g k-step__g--failed">' + I('warning-circle', 'k-i--sm') + '</span></span>' +
+    '<span class="k-step__body"><span class="k-step__label">' + esc(st[0]) + '</span><span class="k-step__subwrap"><span class="k-step__subclip"><span class="k-step__sub"></span></span></span><span class="k-step__detail">' + esc(st[1]) + '</span></span></li>';
+}
+document.querySelectorAll('[data-steps]').forEach(function (ol) { ol.innerHTML = JSON.parse(ol.dataset.steps).map(stepHtml).join(''); });
+
+/* ---------- the spec folder ----------
+   md: blocks; inline `code`, {+added+} and {-removed-} (against version 1). Rows starting with '+' were added. */
+var DIAGRAM = '<figure class="k-specdoc__fig"><div class="k-specdoc__figbar">' + I('graph', 'k-i--sm') + '<b>Appointment states</b><button class="k-iconbtn k-iconbtn--xs" aria-label="Show the source" data-tip="Show the source" data-src aria-pressed="false">' + I('code') + '</button></div>' +
+  '<div class="k-specdoc__canvas" tabindex="0" role="region" aria-label="Appointment states"><svg class="k-specdoc__diagram" viewBox="0 0 560 152" role="img" aria-label="Appointment states. A booked appointment is checked in, then seen. A booked appointment can also be cancelled, or missed.">' +
+  '<circle class="k-specdoc__start" cx="20" cy="46" r="5"/><path class="k-specdoc__edge" d="M25 46 H44"/><path class="k-specdoc__edge" d="M38 41.5 L44 46 L38 50.5"/>' +
+  '<rect class="k-specdoc__node" x="44" y="30" width="92" height="32" rx="8"/><text class="k-specdoc__nl" x="90" y="46.5">Booked</text><rect class="k-specdoc__node" x="224" y="30" width="92" height="32" rx="8"/><text class="k-specdoc__nl" x="270" y="46.5">Checked in</text><rect class="k-specdoc__node" x="404" y="30" width="92" height="32" rx="8"/><text class="k-specdoc__nl" x="450" y="46.5">Seen</text>' +
+  '<path class="k-specdoc__edge" d="M136 46 H224"/><path class="k-specdoc__edge" d="M218 41.5 L224 46 L218 50.5"/><text class="k-specdoc__el" x="180" y="37" text-anchor="middle">check in</text>' +
+  '<path class="k-specdoc__edge" d="M316 46 H404"/><path class="k-specdoc__edge" d="M398 41.5 L404 46 L398 50.5"/><text class="k-specdoc__el" x="360" y="37" text-anchor="middle">finish</text>' +
+  '<path class="k-specdoc__edge" d="M496 46 H529"/><path class="k-specdoc__edge" d="M523 41.5 L529 46 L523 50.5"/><circle class="k-specdoc__end" cx="536" cy="46" r="7"/><circle class="k-specdoc__end-dot" cx="536" cy="46" r="3.5"/>' +
+  '<rect class="k-specdoc__node" x="44" y="104" width="72" height="32" rx="8"/><text class="k-specdoc__nl" x="80" y="120.5">Cancelled</text><rect class="k-specdoc__node" x="224" y="104" width="72" height="32" rx="8"/><text class="k-specdoc__nl" x="260" y="120.5">Missed</text>' +
+  '<path class="k-specdoc__edge" d="M80 62 V104"/><path class="k-specdoc__edge" d="M75.5 98 L80 104 L84.5 98"/><text class="k-specdoc__el" x="72" y="87" text-anchor="end">cancel</text>' +
+  '<path class="k-specdoc__edge" d="M128 62 V112 Q128 120 136 120 H224"/><path class="k-specdoc__edge" d="M218 115.5 L224 120 L218 124.5"/><text class="k-specdoc__el" x="176" y="112" text-anchor="middle">no show</text></svg></div>' +
+  '<div class="k-specdoc__src"><div class="k-code k-code--bare"><div class="k-code__scroll" tabindex="0" role="region" aria-label="Diagram source"><pre class="k-code__pre"><code class="k-code__code">' +
+  ['<span class="k-code__kw">stateDiagram-v2</span>', '  <span class="k-code__pun">[*]</span> <span class="k-code__pun">--&gt;</span> Booked', '  Booked <span class="k-code__pun">--&gt;</span> CheckedIn<span class="k-code__pun">:</span> <span class="k-code__str">check in</span>', '  CheckedIn <span class="k-code__pun">--&gt;</span> Seen<span class="k-code__pun">:</span> <span class="k-code__str">finish</span>', '  Booked <span class="k-code__pun">--&gt;</span> Cancelled<span class="k-code__pun">:</span> <span class="k-code__str">cancel</span>', '  Booked <span class="k-code__pun">--&gt;</span> Missed<span class="k-code__pun">:</span> <span class="k-code__str">no show</span>', '  Seen <span class="k-code__pun">--&gt;</span> <span class="k-code__pun">[*]</span>']
+    .map(function (l, i) { return '<span class="k-code__line"><span class="k-code__ln" data-n="' + (i + 1) + '"></span><span class="k-code__txt">' + l + '</span></span>'; }).join('') + '</code></pre></div></div></div></figure>';
+
+var MD = {
+  'README.md': [['h1', 'Harbour Clinics'], ['lead', 'Bookings, check-in and billing for a group of six physiotherapy clinics.'],
+    ['p', 'Written by Studio from brief version 2. The compiler builds the app from the manifest and the workflows in this folder.'],
+    ['table', ['File', 'What it holds'], [['`SPEC.md`', 'Roles, lifecycles, rules and notifications'], ['`modules/`', 'One file per area: screens, fields and actions'], ['`data-model.md`', 'Every table and column'], ['`access.md`', 'Role × screen and role × move'], ['`flows.md`', 'Journeys from start to finish'], ['`design.md`', 'The look'], ['`elements.md`', 'Kit elements used, and the gaps'], ['`screens.json`', 'Every page, its path and who sees it']]],
+    ['h2', 'Running it'], ['p', '`bun run app:create harbour-clinics` generates the app, creates `harbour_clinics_db` and seeds it.'], ['p', '`bun --cwd gen-projects/harbour-clinics dev` starts it on `:4120`.']],
+  'SPEC.md': [['h1', 'Master spec'], ['lead', 'Four roles, two lifecycles and the rules the app enforces.'],
+    ['h2', 'Roles'], ['table', ['Role', 'Who', 'Lands on'], [['Front desk', 'Books, checks in and takes payment at one clinic', '`/today`'], ['Physio', 'Sees their day and writes treatment notes', '`/my-day`'], ['Operations manager', 'Watches all six clinics', '`/clinics`'], ['Patient', 'Books online and pays deposits', '`/book`']]],
+    ['h2', 'Appointment lifecycle'], ['fig'],
+    ['table', ['Move', 'From → to', 'Who', 'Guard'], [['`check_in`', 'Booked → Checked in', 'Front desk', ''], ['`complete`', 'Checked in → Seen', 'Physio', 'A treatment note exists'], ['`cancel`', 'Booked → Cancelled', 'Front desk, patient', 'Patients: 24 hours ahead'], ['`mark_missed`', 'Booked → Missed', 'Front desk', '{+Adds the £15 fee+}']]],
+    ['h2', 'Rules'], ['ul', ['A physio can\'t be booked twice at the same time', 'Assessments need a £20 deposit before they are confirmed', 'Front desks see their own clinic; physios see their own appointments', '{-A missed appointment costs nothing-}{+A missed appointment adds a £15 no-show fee to its invoice+}', 'Patients get a reminder the day before']]],
+  'modules/01-shell-today.md': [['h1', 'Today'], ['lead', 'The front desk\'s day at one clinic: arrivals, check-ins and payments.'],
+    ['h2', 'Sections'], ['ul', ['Today\'s appointments by clinic, with Check in on each row', 'Late and missed, with Mark missed after 15 minutes', 'Payments due, deposits first']],
+    ['h2', 'Where it shows up'], ['p', '`/today` is where the front desk lands, after `/sign-in`. The menu holds Today, Appointments, Patients and Invoices.']],
+  'modules/02-my-day.md': [['h1', 'My day'], ['lead', 'A physio\'s patients today, in order, and the notes still to write.'],
+    ['ul', ['Each patient with their time, kind of visit and last note', 'Finish a visit once its treatment note is written', 'Notes a day overdue come first']],
+    ['h2', 'Where it shows up'], ['p', '`/my-day` is where physios land.']],
+  'modules/03-appointments.md': [['h1', 'Appointments'], ['lead', 'One visit by one patient, at one clinic, at one time.'],
+    ['h2', 'States'], ['p', 'An appointment changes state only through the moves below. {-Missing one has no charge.-} {+Missing one without cancelling adds a £15 fee to its invoice.+}'], ['fig'],
+    ['h2', 'Fields'], ['table', ['Field', 'Type', 'Holds'], [['`starts_at`', '`timestamptz`', 'When the visit begins'], ['`patient_id`', '`uuid → patients.id`', 'Who is coming'], ['`clinic_id`', '`uuid → clinics.id`', 'Where the visit happens'], ['`status`', '`enum`', 'Booked, checked in, seen, cancelled or missed'], ['+`missed_at`', '`timestamptz`', 'When it counted as missed']]],
+    ['h2', 'Rules'], ['ul', ['The front desk books, moves and checks people in', 'Moving a visit keeps its history', '{+A missed visit adds the no-show fee to its invoice+}']],
+    ['h3', 'Where it shows up'], ['p', '`/appointments` is a calendar by physio and day, at one clinic or all six.']],
+  'modules/04-patients.md': [['h1', 'Patients'], ['lead', 'Find, add and merge patients; one patient\'s visits, notes and invoices.'],
+    ['table', ['Column', 'Shows'], [['Name', 'Full name and date of birth'], ['Phone', 'For reminders'], ['Next appointment', 'Day, time and physio'], ['Clinic', 'Their usual clinic']]],
+    ['h2', 'Rules'], ['ul', ['Merging keeps every appointment and invoice', 'Notes go to the GP only with consent']],
+    ['h2', 'Where it shows up'], ['p', '`/patients` lists them; `/patients/[id]` is one patient.']],
+  'modules/05-clinics.md': [['h1', 'Clinics'], ['lead', 'All six clinics this week, and their opening hours.'],
+    ['table', ['Clinic', 'Opens', 'Closes'], [['Harbour Quay', '08:00', '20:00'], ['Westgate', '07:00', '19:00'], ['Mill Road', '08:00', '18:00']]],
+    ['h2', 'Where it shows up'], ['p', '`/clinics` is where the operations manager lands.']],
+  'modules/06-invoices.md': [['h1', 'Invoices'], ['lead', 'What a visit costs and how it was paid.'],
+    ['h2', 'States'], ['p', 'Open, then paid. The operations manager can write one off with a note.'],
+    ['h2', 'Fields'], ['table', ['Field', 'Type', 'Holds'], [['`amount`', '`numeric(10,2)`', 'The visit\'s price'], ['`paid_by`', '`enum`', 'Card, insurer or package'], ['`status`', '`enum`', 'Open, paid or written off'], ['+`no_show_fee`', '`numeric(10,2)`', '£15 when the visit was missed']]],
+    ['h2', 'Where it shows up'], ['p', '`/invoices` lists open invoices first.']],
+  'modules/07-book-online.md': [['h1', 'Book online'], ['lead', 'Patients pick a clinic, a physio and a time.'],
+    ['ul', ['Assessments take a £20 deposit by card', 'Follow-ups are confirmed at once', 'The clinic\'s front desk hears about every new booking']],
+    ['h2', 'Where it shows up'], ['p', '`/book` is public; patients sign in to pay.']],
+  'access.md': [['h1', 'Access'], ['lead', 'Who can open each page.'],
+    ['table', ['Page', 'Front desk', 'Physio', 'Manager', 'Patient'], [['`/today`', '✓', '—', '✓', '—'], ['`/my-day`', '—', '✓', '—', '—'], ['`/appointments`', '✓', 'Own', '✓', '—'], ['`/patients`', '✓', '—', '✓', '—'], ['`/patients/[id]`', '✓', 'Own', '✓', 'Own'], ['`/clinics`', '—', '—', '✓', '—'], ['`/invoices`', '✓', '—', '✓', 'Own'], ['`/book`', '—', '—', '—', '✓'], ['`/sign-in`', '✓', '✓', '✓', '✓']]]],
+  'flows.md': [['h1', 'Flows'], ['h2', 'A first assessment'],
+    ['ol', ['Amina Yusuf books an assessment at Harbour Quay on `/book` and pays the £20 deposit', 'The Harbour Quay front desk hears about it', 'The day before, Amina gets a reminder', 'The front desk checks Amina in on `/today`', 'Dr Hale sees Amina on `/my-day` and writes the treatment note', 'The front desk takes payment and the invoice is paid']],
+    ['h2', 'A missed follow-up'], ['ol', ['Amina doesn\'t arrive for her follow-up', 'After 15 minutes the front desk marks it missed', '{+£15 is added to the visit\'s invoice+}']]],
+  'design.md': [['h1', 'Design'], ['lead', 'Clinical but warm: white space, a soft teal accent and large touch targets for the front desk.'],
+    ['table', ['Token', 'Value'], [['Canvas', '`#F6F8F7`'], ['Ink', '`#14211F`'], ['Accent', '`#1F7A6D`'], ['Headings', 'Fraunces'], ['Body', 'Inter'], ['Density', 'Comfortable'], ['Corners', 'Rounded']]]],
+  'elements.md': [['h1', 'Kit elements'], ['h2', 'Reused'],
+    ['ul', ['`dataTable` for every list, with search and filters', '`calendar` for the diary', '`status` chips for every state', '`facts` and `card` on the appointment page']],
+    ['h2', 'Gaps'], ['table', ['#', 'Gap', 'Fallback'], [['C12', '`periodPicker`', 'A typed date range'], ['D17', 'Reminders sent on a schedule', 'Send reminders from `/today`']]]]
+};
+
+/* columns: [name, type, default, relation, 'opt', 'new' (added in version 2)]. The generator adds id, created_at and updated_at itself. */
+var TABLES = [
+  { name: 'patients', cols: [['name', 'text'], ['email', 'text'], ['phone', 'text'], ['date_of_birth', 'date', '', '', 'opt'], ['gp_consent', 'boolean', 'false'], ['notes', 'text', '', '', 'opt'], ['clinic_id', 'uuid', '', 'clinics.id']],
+    idx: [['patients_email_key', 'email'], ['patients_clinic_id_idx', 'clinic_id']] },
+  { name: 'clinics', cols: [['name', 'text'], ['address', 'text'], ['phone', 'text', '', '', 'opt'], ['opens_at', 'time', "'08:00'"], ['closes_at', 'time', "'18:00'"]],
+    idx: [['clinics_name_key', 'name']] },
+  { name: 'appointments', cols: [['patient_id', 'uuid', '', 'patients.id'], ['clinic_id', 'uuid', '', 'clinics.id'], ['physio', 'text'], ['starts_at', 'timestamptz'], ['ends_at', 'timestamptz'], ['kind', 'enum', "'follow_up'"], ['status', 'enum', "'booked'"], ['deposit_paid', 'boolean', 'false'], ['appointment_reminder_sent_at', 'timestamptz', '', '', 'opt'], ['notes', 'text', '', '', 'opt'], ['missed_at', 'timestamptz', '', '', 'opt', 'new']],
+    idx: [['appointments_clinic_id_starts_at_idx', 'clinic_id, starts_at'], ['appointments_physio_starts_at_key', 'physio, starts_at']] },
+  { name: 'invoices', cols: [['appointment_id', 'uuid', '', 'appointments.id'], ['amount', 'numeric(10,2)'], ['paid_by', 'enum', '', '', 'opt'], ['status', 'enum', "'open'"], ['issued_on', 'date'], ['paid_on', 'date', '', '', 'opt'], ['no_show_fee', 'numeric(10,2)', '0', '', '', 'new']],
+    idx: [['invoices_appointment_id_key', 'appointment_id']] }
+];
+
+var WF = '../../../tools/modctl/schema/app/workflow.v2.schema.json';
+var appt1 = { $schema: WF, kind: 'stateMachine', name: 'appointmentFlow', label: 'Appointment', subject: 'Appointment', initial: 'BOOKED',
+  states: ['BOOKED', 'CHECKED_IN', 'SEEN', 'CANCELLED', 'MISSED'], final: ['SEEN', 'CANCELLED', 'MISSED'],
+  transitions: [
+    { action: 'checkIn', label: 'Check in', from: 'BOOKED', to: 'CHECKED_IN', roles: '@FRONT', effects: [{ set: { arrivedAt: '$now' } }] },
+    { action: 'complete', label: 'Finish', from: 'CHECKED_IN', to: 'SEEN', roles: 'PHYSIO', pre: { where: [{ test: { '$row.note': { exists: true } }, message: 'Write the treatment note first' }] } },
+    { action: 'cancel', label: 'Cancel', from: 'BOOKED', to: 'CANCELLED', roles: '@FRONT|PATIENT', pre: { where: [{ test: { '$row.startsAt': { gte: '$now+24h' } }, message: 'Cancel at least 24 hours before' }] } },
+    { action: 'markMissed', label: 'Mark missed', from: 'BOOKED', to: 'MISSED', roles: '@FRONT' }
+  ] };
+var appt2 = JSON.parse(JSON.stringify(appt1));
+appt2.transitions[3].effects = [{ set: { missedAt: '$now' } }, { update: 'Invoice', where: { appointment: '$row.id' }, set: { noShowFee: 15 } }];
+var inv1 = { $schema: WF, kind: 'stateMachine', name: 'invoiceFlow', label: 'Invoice', subject: 'Invoice', initial: 'OPEN', states: ['OPEN', 'PAID', 'WRITTEN_OFF'], final: ['PAID', 'WRITTEN_OFF'],
+  transitions: [{ action: 'pay', label: 'Record payment', from: 'OPEN', to: 'PAID', roles: '@FRONT', effects: [{ set: { paidAt: '$now', paidAmount: '$row.amount' } }] },
+    { action: 'writeOff', label: 'Write off', from: 'OPEN', to: 'WRITTEN_OFF', roles: 'MANAGER', note: 'required' }] };
+var inv2 = JSON.parse(JSON.stringify(inv1)); inv2.transitions[0].effects[0].set.paidAmount = '$row.amount + $row.noShowFee';
+var reg = { $schema: WF, kind: 'registration', name: 'patientSignup', label: 'Patient sign-up', role: 'PATIENT', creates: 'Patient',
+  fields: ['name', 'email', 'phone', 'dateOfBirth'], effects: [{ notify: { to: '$row.clinic.frontDesk', template: 'newPatient' } }] };
+var man1 = { $schema: '../../tools/modctl/schema/app/manifest.v2.schema.json', version: 2,
+  app: { name: 'harbour-clinics', title: 'Harbour Clinics', description: 'Bookings, check-in and billing for a group of six physiotherapy clinics.', currency: 'GBP', locale: 'en-GB', timezone: 'Europe/London', dev: { webPort: 4120, apiPort: 4121 } },
+  backend: { roles: [{ name: 'FRONT_DESK', label: 'Front desk', staff: true }, { name: 'PHYSIO', label: 'Physio', staff: true }, { name: 'MANAGER', label: 'Operations manager', staff: true }, { name: 'PATIENT', label: 'Patient', staff: false }],
+    groups: { FRONT: 'ADMIN|MANAGER|FRONT_DESK', STAFF: 'ADMIN|MANAGER|FRONT_DESK|PHYSIO' },
+    entities: [
+      { model: 'Appointment', label: ['startsAt'], fields: { patient: { relation: 'Patient' }, clinic: { relation: 'Clinic' }, physio: 'string', startsAt: 'datetime', endsAt: 'datetime', kind: 'enum:ASSESSMENT|FOLLOW_UP|SPORTS_MASSAGE=FOLLOW_UP', depositPaid: 'boolean=false', reminderSentAt: 'datetime?', notes: 'text?' } },
+      { model: 'Invoice', label: ['amount'], fields: { appointment: { relation: 'Appointment', unique: true }, amount: 'money', paidBy: 'enum:CARD|INSURER|PACKAGE?', issuedOn: 'date', paidOn: 'date?' } }
+    ] },
+  frontend: { brand: { name: 'Harbour Clinics' }, design: { colors: { background: '#F6F8F7', foreground: '#14211F', primary: '#1F7A6D' }, typography: { heading: 'fraunces', body: 'inter' } } } };
+var man2 = JSON.parse(JSON.stringify(man1));
+man2.backend.entities[0].fields.missedAt = 'datetime?';
+man2.backend.entities[1].fields.noShowFee = 'money=0';
+
+var SCREENS1 = { screens: [
+  { key: 'today', title: 'Today', path: '/today', roles: ['FRONT_DESK', 'MANAGER'], kind: 'dashboard', landing: ['FRONT_DESK'] },
+  { key: 'myDay', title: 'My day', path: '/my-day', roles: ['PHYSIO'], kind: 'list', landing: ['PHYSIO'] },
+  { key: 'appointments', title: 'Appointments', path: '/appointments', roles: ['FRONT_DESK', 'PHYSIO', 'MANAGER'], kind: 'calendar' },
+  { key: 'patients', title: 'Patients', path: '/patients', roles: ['FRONT_DESK', 'MANAGER'], kind: 'list', record: '/patients/[id]' },
+  { key: 'clinics', title: 'Clinics', path: '/clinics', roles: ['MANAGER'], kind: 'dashboard', landing: ['MANAGER'] },
+  { key: 'invoices', title: 'Invoices', path: '/invoices', roles: ['FRONT_DESK', 'MANAGER'], kind: 'list', columns: ['patient', 'issuedOn', 'amount', 'status'] },
+  { key: 'book', title: 'Book online', path: '/book', roles: ['PATIENT'], kind: 'public' },
+  { key: 'signIn', title: 'Sign in', path: '/sign-in', roles: ['*'], kind: 'form' }
+], menu: { FRONT_DESK: ['today', 'appointments', 'patients', 'invoices'] } };
+var SCREENS2 = JSON.parse(JSON.stringify(SCREENS1)); SCREENS2.screens[5].columns.splice(3, 0, 'noShowFee');
+var JSONS = {
+  'screens.json': [SCREENS1, SCREENS2],
+  'workflows/appointment.workflow.json': [appt1, appt2], 'workflows/invoice.workflow.json': [inv1, inv2],
+  'workflows/patient-signup.workflow.json': [reg, reg], 'harbour-clinics.manifest.json': [man1, man2]
+};
+var ORDER = ['README.md', 'SPEC.md', 'modules/01-shell-today.md', 'modules/02-my-day.md', 'modules/03-appointments.md', 'modules/04-patients.md', 'modules/05-clinics.md', 'modules/06-invoices.md', 'modules/07-book-online.md',
+  'data-model.md', 'access.md', 'flows.md', 'design.md', 'elements.md', 'workflows/appointment.workflow.json', 'workflows/invoice.workflow.json', 'workflows/patient-signup.workflow.json', 'harbour-clinics.manifest.json', 'screens.json'];
+
+/* ---------- what changed since version 1 ---------- */
+function mdCounts(blocks) {
+  var s = JSON.stringify(blocks), p = (s.match(/\{\+/g) || []).length + (s.match(/"\+`/g) || []).length, m = (s.match(/\{-/g) || []).length;
+  return [p, m];
+}
+function lines(o) { return JSON.stringify(o, null, 2).split('\n'); }
+function diff(a, b) {                                       // LCS on lines; fine for files of a few hundred lines
+  var n = a.length, m = b.length, t = [], i, j;
+  for (i = 0; i <= n; i++) { t.push(new Int16Array(m + 1)); }
+  for (i = n - 1; i >= 0; i--) for (j = m - 1; j >= 0; j--) t[i][j] = a[i] === b[j] ? t[i + 1][j + 1] + 1 : Math.max(t[i + 1][j], t[i][j + 1]);
+  var out = []; i = 0; j = 0;
+  while (i < n || j < m) {
+    if (i < n && j < m && a[i] === b[j]) { out.push(['ctx', a[i], i + 1, j + 1]); i++; j++; }
+    else if (i < n && (j >= m || t[i + 1][j] >= t[i][j + 1])) { out.push(['rm', a[i], i + 1, '']); i++; }
+    else { out.push(['add', b[j], '', j + 1]); j++; }
+  }
+  return out;
+}
+function counts(path) {
+  if (MD[path]) return mdCounts(MD[path]);
+  if (path === 'data-model.md') { var c = 0; TABLES.forEach(function (t) { t.cols.forEach(function (x) { if (x[5]) c++; }); }); return [c, 0]; }
+  if (JSONS[path]) { var d = diff(lines(JSONS[path][0]), lines(JSONS[path][1])), p = 0, m = 0; d.forEach(function (x) { if (x[0] === 'add') p++; if (x[0] === 'rm') m++; }); return [p, m]; }
+  return [0, 0];
+}
+var changed = function (path) { var c = counts(path); return c[0] + c[1] > 0; };
+
+/* ---------- the tree ---------- */
+var MARK_CHANGED = '<span class="k-filetree__mark" data-tip="Changed since version 1"><span class="k-filetree__changed"></span><span class="k-sr">changed</span></span>';
+function nameHtml(n) { var j = n.indexOf('.'); return '<span class="k-filetree__name" data-full="' + n + '">' + (j > 0 ? n.slice(0, j) + '<span class="k-filetree__ext">' + n.slice(j) + '</span>' : n) + '</span>'; }
+function fileIcon(n) { return n.endsWith('.json') ? 'brackets-curly' : n.endsWith('.md') ? 'file-text' : 'file-code'; }
+function fileLi(path, d) {
+  var n = path.split('/').pop(), sel = path === S.sel;
+  return '<li class="k-filetree__item" role="treeitem" aria-level="' + (d + 1) + '" aria-selected="' + sel + '" tabindex="' + (sel ? 0 : -1) + '" style="--d:' + d + '" data-path="' + path + '"><div class="k-filetree__row"><span class="k-filetree__spacer"></span>' +
+    I(fileIcon(n), 'k-i--sm k-filetree__icon') + nameHtml(n) + (S.ver === 2 && changed(path) ? '<span class="k-filetree__marks">' + MARK_CHANGED + '</span>' : '') + '</div></li>';
+}
+function folderLi(name, d, kids, open, anyChanged) {
+  return '<li class="k-filetree__item" role="treeitem" aria-level="' + (d + 1) + '" aria-expanded="' + open + '" tabindex="-1" style="--d:' + d + '" data-dir="' + name + '"><div class="k-filetree__row">' +
+    I('caret-right', 'k-i--sm k-filetree__caret') + I('folder', 'k-i--sm k-filetree__icon k-filetree__icon--closed') + I('folder-open', 'k-i--sm k-filetree__icon k-filetree__icon--open') + nameHtml(name) +
+    (anyChanged ? '<span class="k-filetree__marks k-filetree__marks--bubble">' + MARK_CHANGED + '</span>' : '') + '</div><ul class="k-filetree__group" role="group">' + kids + '</ul></li>';
+}
+var tree = document.getElementById('tree'), OPEN = { 'harbour-clinics': true, modules: true, workflows: true };
+function renderTree() {
+  var kids = '', done = {};
+  ORDER.forEach(function (p) {
+    var dir = p.indexOf('/') > 0 ? p.split('/')[0] : null;
+    if (!dir) { kids += fileLi(p, 1); return; }
+    if (done[dir]) return; done[dir] = 1;
+    var files = ORDER.filter(function (q) { return q.indexOf(dir + '/') === 0; });
+    kids += folderLi(dir, 1, files.map(function (q) { return fileLi(q, 2); }).join(''), !!OPEN[dir], S.ver === 2 && files.some(changed));
+  });
+  tree.innerHTML = folderLi('harbour-clinics', 0, kids, true, S.ver === 2);
+  fit();
+}
+
+/* ---------- the reader ---------- */
+function inline(s, v1) {
+  s = esc(s);
+  s = v1 ? s.replace(/\{\+[\s\S]*?\+\}/g, '').replace(/\{-([\s\S]*?)-\}/g, '$1')
+    : s.replace(/\{\+([\s\S]*?)\+\}/g, '<ins class="k-specdoc__add"><span class="k-sr">Added: </span>$1</ins>').replace(/\{-([\s\S]*?)-\}/g, '<del class="k-specdoc__rm"><span class="k-sr">Removed: </span>$1</del>');
+  return s.replace(/`([^`]+)`/g, '<code class="k-specdoc__c">$1</code>');
+}
+function blocksHtml(blocks, v1) {
+  return blocks.map(function (b) {
+    var k = b[0];
+    if (k === 'h1') return '<h1 class="k-specdoc__h1">' + inline(b[1], v1) + '</h1>';
+    if (k === 'lead') return '<p class="k-specdoc__p k-specdoc__lead">' + inline(b[1], v1) + '</p>';
+    if (k === 'h2' || k === 'h3') return '<' + k + ' class="k-specdoc__' + k + '">' + inline(b[1], v1) + '</' + k + '>';
+    if (k === 'p') return '<p class="k-specdoc__p">' + inline(b[1], v1) + '</p>';
+    if (k === 'fig') return DIAGRAM;
+    if (k === 'ul' || k === 'ol') return '<' + k + ' class="k-specdoc__list">' + b[1].map(function (x) { var h = inline(x, v1); return h ? '<li>' + h + '</li>' : ''; }).join('') + '</' + k + '>';
+    if (k === 'table') return '<div class="k-specdoc__tablewrap" tabindex="0" role="region" aria-label="' + esc(b[1][0]) + '"><table class="k-specdoc__table"><thead><tr>' + b[1].map(function (h) { return '<th scope="col">' + esc(h) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      b[2].map(function (r) { var add = r[0].charAt(0) === '+'; if (add && v1) return ''; return '<tr' + (add ? ' class="k-specdoc__add-row"' : '') + '>' + r.map(function (c, i) { return '<td>' + (add && i === r.length - 1 ? '<span class="k-sr">Added: </span>' : '') + inline(i === 0 && add ? c.slice(1) : c, v1) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>';
+    return '';
+  }).join('');
+}
+function pathHtml(path, cls) {
+  var full = ROOT + path, cut = full.lastIndexOf('/') + 1;
+  return '<span class="k-' + cls + '__path" data-full="' + full + '"><span class="k-' + cls + '__dir" data-clip>' + full.slice(0, cut) + '&lrm;</span><span class="k-' + cls + '__file" data-clip>' + full.slice(cut) + '</span></span>';
+}
+function pickHtml() {
+  return '<div class="k-specdoc__pick"><button class="k-btn k-btn--secondary k-btn--sm" aria-haspopup="listbox" aria-expanded="false" data-pick><span class="k-btn__label"><span>Version ' + S.ver + '</span>' + I('caret-up-down', 'k-i--sm') + '</span></button>' +
+    '<div class="k-specdoc__menu" role="listbox" aria-label="Versions">' + VERSIONS.map(function (v) {
+      return '<button class="k-specdoc__opt" role="option" aria-selected="' + (v[0] === S.ver) + '" data-v="' + v[0] + '">' + I('check', 'k-i--sm') + '<span class="k-specdoc__opt-t">Version ' + v[0] + '</span><span class="k-specdoc__opt-w">' + v[1] + '</span><span class="k-specdoc__opt-d">' + v[2] + '</span></button>';
+    }).join('') + '</div></div>' +
+    (S.ver === 1 ? '<button class="k-iconbtn k-specdoc__compare" aria-label="Compare with version 1" data-tip="Nothing earlier to compare with" aria-pressed="false" aria-disabled="true">'
+      : '<button class="k-iconbtn k-specdoc__compare" aria-label="Compare with version 1" data-tip="Compare with version 1" aria-pressed="' + S.cmp + '">') + I('git-diff') + '</button>';
+}
+function noteHtml(c) {
+  return '<div class="k-specdoc__note" role="status">' + I('git-diff', 'k-i--sm') + (c[0] + c[1] ? '<span class="k-specdoc__plus k-num">+' + c[0] + '</span><span class="k-specdoc__minus k-num">−' + c[1] + '</span><span>since version 1</span>' : '<span>No changes since version 1</span>') + '</div>';
+}
+function schemaHtml(t, v1) {
+  var cols = t.cols.filter(function (c) { return !(v1 && c[5]); });
+  return '<section class="k-schema" aria-label="' + t.name + ' table" id="t-' + t.name + '"><header class="k-schema__head">' + I('table') + '<h3 class="k-schema__name">' + t.name + '</h3><span class="k-schema__meta" aria-live="polite"><span class="k-num">' + cols.length + '</span> columns</span>' +
+    '<button class="k-iconbtn k-schema__copy" aria-label="Copy for a developer" data-tip="Copy for a developer" data-copy="' + t.name + '">' + I('copy') + '</button></header>' +
+    '<div class="k-schema__scroll"><table class="k-schema__table"><colgroup><col><col style="width:128px"><col style="width:96px"><col style="width:136px"></colgroup><thead><tr><th scope="col">Column</th><th scope="col">Type</th><th scope="col">Default</th><th scope="col">Relation</th></tr></thead><tbody>' +
+    cols.map(function (c) {
+      var name = c[5] ? '<ins class="k-specdoc__add"><span class="k-sr">Added: </span>' + c[0] + '</ins>' : c[0];
+      return '<tr class="k-schema__row"><td class="k-schema__c-name" data-full="' + c[0] + '">' + name + (c[4] === 'pk' ? '<span class="k-schema__pk" data-tip="Primary key">' + I('key', 'k-i--sm') + '<span class="k-sr">primary key</span></span>' : '') + '</td>' +
+        '<td data-full="' + c[1] + '">' + c[1] + (c[4] === 'opt' ? '<span class="k-schema__opt" data-tip="Optional">?<span class="k-sr"> optional</span></span>' : '') + '</td><td' + (c[2] ? ' data-full="' + esc(c[2]) + '"' : '') + '>' + esc(c[2] || '') + '</td>' +
+        '<td>' + (c[3] ? '<button class="k-schema__ref" data-tip="Open ' + c[3].split('.')[0] + '" data-ref="' + c[3].split('.')[0] + '">→ ' + c[3] + '</button>' : '') + '</td></tr>';
+    }).join('') + '</tbody><tbody><tr class="k-schema__sub"><th scope="colgroup" colspan="4">Indexes</th></tr>' +
+    t.idx.map(function (x) { return '<tr class="k-schema__row"><td class="k-schema__c-name" colspan="2" data-full="' + x[0] + '">' + x[0] + '</td><td colspan="2" data-full="' + x[1] + '">' + x[1] + '</td></tr>'; }).join('') + '</tbody></table></div></section>';
+}
+function jsonLine(l) {
+  return esc(l).replace(/(&quot;|")((?:[^"\\]|\\.)*?)"(\s*:)?|(-?\b\d+(?:\.\d+)?\b)|\b(true|false|null)\b|([{}\[\],:])/g, function (m, q, str, colon, num, kw, pun) {
+    if (str !== undefined) return colon ? '<span class="k-code__key">"' + str + '"</span><span class="k-code__pun">:</span>' : '<span class="k-code__' + (str.charAt(0) === '$' ? 'hot' : 'str') + '">"' + str + '"</span>';
+    if (num) return '<span class="k-code__num">' + num + '</span>';
+    if (kw) return '<span class="k-code__kw">' + kw + '</span>';
+    return '<span class="k-code__pun">' + pun + '</span>';
+  });
+}
+function codeHtml(path) {
+  var pair = JSONS[path], name = path.split('/').pop(), isDiff = S.cmp && S.ver === 2, body, stat = '';
+  if (isDiff) {
+    var d = diff(lines(pair[0]), lines(pair[1])), c = counts(path), near = d.map(function () { return false; });
+    d.forEach(function (x, i) { if (x[0] !== 'ctx') for (var k = Math.max(0, i - 3); k <= Math.min(d.length - 1, i + 3); k++) near[k] = true; });
+    if (!c[0] && !c[1]) near = near.map(function () { return true; });
+    body = d.map(function (x, i) {                            // hunks: three lines of context around each change
+      if (!near[i]) { if (i && !near[i - 1]) return ''; var n = 0; while (i + n < d.length && !near[i + n]) n++; return '<span class="k-code__line k-code__line--ctx"><span class="k-code__ln" data-n=""></span><span class="k-code__ln" data-n=""></span><span class="k-code__sign" data-s=""></span><span class="k-code__txt">⋯ ' + n + ' lines</span></span>'; }
+      var s = x[0] === 'add' ? '+' : x[0] === 'rm' ? '−' : '';
+      return '<span class="k-code__line k-code__line--' + x[0] + '"><span class="k-code__ln" data-n="' + x[2] + '"></span><span class="k-code__ln" data-n="' + x[3] + '"></span><span class="k-code__sign" data-s="' + s + '"></span><span class="k-code__txt">' + (s ? '<span class="k-sr">' + (s === '+' ? 'added: ' : 'removed: ') + '</span>' : '') + jsonLine(x[1]) + '</span></span>';
+    }).join('');
+    stat = '<span class="k-code__stat k-num" data-tip="' + c[0] + ' added · ' + c[1] + ' removed"><span class="k-code__plus">+' + c[0] + '</span><span class="k-code__minus">−' + c[1] + '</span></span>';
+  } else {
+    body = lines(pair[S.ver - 1]).map(function (l, i) { return '<span class="k-code__line"><span class="k-code__ln" data-n="' + (i + 1) + '"></span><span class="k-code__txt">' + jsonLine(l) + '</span></span>'; }).join('');
+  }
+  return '<figure class="k-code' + (isDiff ? ' k-code--diff' : '') + '" data-doc><div class="k-code__head">' + I(isDiff ? 'git-diff' : 'brackets-curly') + pathHtml(path, 'code') + stat + pickHtml() +
+    '<button class="k-iconbtn k-code__copy" aria-label="Copy" data-tip="Copy" data-copy>' + I('copy') + '</button></div>' +
+    '<div class="k-code__scroll" tabindex="0" role="region" aria-label="' + name + '"><pre class="k-code__pre"><code class="k-code__code">' + body + '</code></pre></div></figure>';
+}
+var reader = document.getElementById('reader');
+function renderReader(keepScroll) {
+  var path = S.sel, v1 = S.ver === 1, old = reader.querySelector('.k-specdoc__body, .k-code__scroll'), top = keepScroll && old ? old.scrollTop : 0, html;
+  if (JSONS[path]) html = codeHtml(path);
+  else {
+    var body = path === 'data-model.md'
+      ? '<h1 class="k-specdoc__h1">Data model</h1><p class="k-specdoc__p k-specdoc__lead">4 tables · ' + (v1 ? 28 : 30) + ' columns</p><div class="s-tplan-tables">' + TABLES.map(function (t) { return schemaHtml(t, v1); }).join('') + '</div>'
+      : blocksHtml(MD[path], v1);
+    html = '<div class="k-specdoc" data-doc' + (S.cmp && !v1 ? ' data-compare' : '') + '><header class="k-specdoc__head">' + I('file-text') + pathHtml(path, 'specdoc') + pickHtml() + '</header>' + noteHtml(counts(path)) +
+      '<div class="k-specdoc__body"><article class="k-specdoc__doc">' + body + '</article></div></div>';
+  }
+  reader.innerHTML = html;
+  var nb = reader.querySelector('.k-specdoc__body, .k-code__scroll'); if (nb) nb.scrollTop = top;
+  fit();
+}
+/* text cut by an ellipsis carries its full text as a tooltip */
+function fit() {
+  document.querySelectorAll('.s-panel [data-full]').forEach(function (el) {
+    var p = el.querySelectorAll('[data-clip]'), over = false;
+    [].forEach.call(p.length ? p : [el], function (c) { if (c.scrollWidth > c.clientWidth + 1) over = true; });
+    if (over) el.setAttribute('data-tip', el.getAttribute('data-full')); else if (!el.matches('[data-tip-own]')) el.removeAttribute('data-tip');
+  });
+}
+addEventListener('resize', fit); if (document.fonts) document.fonts.ready.then(fit);
+
+/* ---------- behaviour ---------- */
+function visible() { return [].filter.call(tree.querySelectorAll('[role=treeitem]'), function (li) { return !li.parentNode.closest('[aria-expanded="false"]'); }); }
+function focusItem(li) { tree.querySelectorAll('[role=treeitem]').forEach(function (x) { x.tabIndex = -1; }); li.tabIndex = 0; li.focus(); }
+function toggle(li, open) {
+  var was = li.getAttribute('aria-expanded') === 'true'; if (open === undefined) open = !was; if (open === was) return;
+  li.setAttribute('aria-expanded', String(open)); OPEN[li.dataset.dir] = open;
+  if (open) { var g = li.querySelector(':scope > .k-filetree__group'); g.classList.add('is-revealing'); g.addEventListener('animationend', function f(e) { if (e.target === g) { g.classList.remove('is-revealing'); g.removeEventListener('animationend', f); } }); fit(); }
+}
+function openFile(li) {
+  if (li.dataset.path === S.sel) return;
+  tree.querySelectorAll('[aria-selected]').forEach(function (x) { x.setAttribute('aria-selected', 'false'); });
+  li.setAttribute('aria-selected', 'true'); S.sel = li.dataset.path; renderReader();
+}
+tree.addEventListener('click', function (e) {
+  var row = e.target.closest('.k-filetree__row'); if (!row) return;
+  var li = row.parentNode; focusItem(li);
+  if (li.hasAttribute('aria-expanded')) toggle(li); else openFile(li);
+});
+tree.addEventListener('keydown', function (e) {
+  var li = e.target; if (!li.matches('[role=treeitem]')) return;
+  var vis = visible(), i = vis.indexOf(li), k = e.key, folder = li.hasAttribute('aria-expanded'), open = li.getAttribute('aria-expanded') === 'true', t = null;
+  if (k === 'ArrowDown') t = vis[i + 1]; else if (k === 'ArrowUp') t = vis[i - 1]; else if (k === 'Home') t = vis[0]; else if (k === 'End') t = vis[vis.length - 1];
+  else if (k === 'ArrowRight') { if (folder && !open) toggle(li, true); else if (folder) t = li.querySelector('[role=treeitem]'); else return; }
+  else if (k === 'ArrowLeft') { if (folder && open) toggle(li, false); else t = li.parentNode.closest('[role=treeitem]'); }
+  else if (k === 'Enter' || k === ' ') { if (folder) toggle(li); else openFile(li); }
+  else return;
+  e.preventDefault(); if (t) focusItem(t);
+});
+
+function kCopy(btn, text) {
+  if (btn.getAttribute('aria-disabled') || btn.dataset.busy) return; btn.dataset.busy = 1;
+  try { navigator.clipboard && navigator.clipboard.writeText(text).catch(function () {}); } catch (_) {}
+  var tip = btn.getAttribute('data-tip'); Kiln.swap(btn, I('check')); btn.setAttribute('data-tip', 'Copied');
+  setTimeout(function () { Kiln.swap(btn, I('copy')); btn.setAttribute('data-tip', tip); delete btn.dataset.busy; }, 1600);
+}
+function prisma(t) {
+  var T = { uuid: 'String @db.Uuid', text: 'String', boolean: 'Boolean', date: 'DateTime @db.Date', timestamptz: 'DateTime', time: 'String', enum: 'String', 'numeric(10,2)': 'Decimal @db.Decimal(10, 2)' };
+  return 'model ' + t.name + ' {\n' + t.cols.map(function (c) { return '  ' + c[0] + ' ' + T[c[1]].replace(/^(\w+)/, '$1' + (c[4] === 'opt' ? '?' : '')) + (c[4] === 'pk' ? ' @id @default(uuid())' : c[2] ? ' @default(' + c[2].replace(/'/g, '"') + ')' : ''); }).join('\n') + '\n}';
+}
+function menuOpen(doc, open) {
+  var m = doc.querySelector('.k-specdoc__menu'), b = doc.querySelector('[data-pick]'); if (!m) return;
+  if (open) { m.setAttribute('data-open', ''); b.setAttribute('aria-expanded', 'true'); (m.querySelector('[aria-selected="true"]') || m.firstElementChild).focus(); }
+  else { m.removeAttribute('data-open'); b.setAttribute('aria-expanded', 'false'); }
+}
+reader.addEventListener('click', function (e) {
+  var doc = reader.querySelector('[data-doc]'), t;
+  if (!e.target.closest('.k-specdoc__pick')) menuOpen(doc, false);
+  if ((t = e.target.closest('[data-pick]'))) { menuOpen(doc, t.getAttribute('aria-expanded') !== 'true'); return; }
+  if ((t = e.target.closest('.k-specdoc__opt'))) { var v = +t.dataset.v; menuOpen(doc, false); if (v !== S.ver) { S.ver = v; if (v === 1) S.cmp = false; renderTree(); renderReader(true); reader.querySelector('[data-pick]').focus(); } return; }
+  if ((t = e.target.closest('.k-specdoc__compare'))) {
+    if (t.getAttribute('aria-disabled')) return;
+    S.cmp = !S.cmp;
+    if (JSONS[S.sel]) { renderReader(); reader.querySelector('.k-specdoc__compare').focus(); }
+    else { t.setAttribute('aria-pressed', String(S.cmp)); doc.toggleAttribute('data-compare', S.cmp); }
+    return;
+  }
+  if ((t = e.target.closest('[data-src]'))) { var fig = t.closest('.k-specdoc__fig'), on = !fig.hasAttribute('data-source'); fig.toggleAttribute('data-source', on); t.setAttribute('aria-pressed', String(on)); return; }
+  if ((t = e.target.closest('[data-ref]'))) { var target = document.getElementById('t-' + t.dataset.ref); if (target) target.scrollIntoView({ block: 'start' }); return; }
+  if ((t = e.target.closest('[data-copy]'))) {
+    if (t.dataset.copy) kCopy(t, prisma(TABLES.filter(function (x) { return x.name === t.dataset.copy; })[0]));
+    else kCopy(t, [].map.call(reader.querySelectorAll('.k-code__line'), function (l) { var s = l.querySelector('[data-s]'); return (s && s.dataset.s ? s.dataset.s + ' ' : '') + l.querySelector('.k-code__txt').textContent.replace(/^(added|removed): /, ''); }).join('\n'));
+  }
+});
+reader.addEventListener('keydown', function (e) {
+  var doc = reader.querySelector('[data-doc]'), m = doc && doc.querySelector('.k-specdoc__menu'); if (!m || !m.hasAttribute('data-open')) return;
+  if (e.key === 'Escape') { e.stopPropagation(); menuOpen(doc, false); doc.querySelector('[data-pick]').focus(); return; }
+  var all = [].slice.call(m.querySelectorAll('.k-specdoc__opt')), i = all.indexOf(document.activeElement);
+  if (e.key === 'ArrowDown') { e.preventDefault(); all[Math.min(i + 1, all.length - 1)].focus(); }
+  if (e.key === 'ArrowUp') { e.preventDefault(); all[Math.max(i - 1, 0)].focus(); }
+});
+document.addEventListener('click', function (e) { if (!e.target.closest('#reader')) { var d = reader.querySelector('[data-doc]'); if (d) menuOpen(d, false); } });
+
+/* the thread: "Thought for 6s" opens Studio's summary */
+document.getElementById('thread').addEventListener('click', function (e) {
+  var b = e.target.closest('.k-msg__done'); if (!b) return;
+  var open = b.getAttribute('aria-expanded') !== 'true', sum = b.closest('.k-msg').querySelector('.k-msg__sum');
+  b.setAttribute('aria-expanded', String(open)); sum.toggleAttribute('data-open', open);
+});
+
+/* approving the plan starts the build */
+var card = document.getElementById('approval');
+function approve() {
+  if (card.dataset.state !== 'waiting') return;
+  card.dataset.state = 'approving'; Kiln.swap(card.querySelector('[data-approve]'), I('check') + 'Approved');
+  setTimeout(function () { card.dataset.state = 'done'; }, 1000);
+  setTimeout(function () { Shell.go('technical-build.html'); }, 1400);
+}
+card.querySelector('[data-approve]').addEventListener('click', approve);
+document.addEventListener('keydown', function (e) { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); approve(); } });
+
+/* the composer: a change request is sent at once; Studio's answer would make version 3 */
+var comp = document.getElementById('composer'), ta = comp.querySelector('textarea'), send = comp.querySelector('.k-send'), hint = comp.querySelector('.k-composer__hint'), thread = document.getElementById('thread'), live = null;
+ta.addEventListener('input', function () { send.disabled = !ta.value.trim(); ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; });
+function sendMsg() {
+  var text = ta.value.trim(); if (!text) return;
+  ta.value = ''; ta.style.height = ''; send.disabled = true;
+  var you = document.createElement('div'); you.className = 'k-msg k-msg--you'; you.innerHTML = '<p class="k-msg__text">' + esc(text) + '</p>';
+  live = document.createElement('div'); live.className = 'k-msg'; live.innerHTML = '<div class="k-msg__think" data-state="live"><span class="k-msg__layer k-msg__layer--live"><span class="k-msg__live"><span class="k-msg__dot"><span class="k-live"></span></span><span class="k-msg__task">Changing the plan</span></span></span></div>';
+  thread.appendChild(you); thread.appendChild(live); thread.scrollTop = thread.scrollHeight;
+  comp.setAttribute('data-busy', ''); ta.placeholder = 'Tell me what to change while I work'; hint.innerHTML = '<span class="k-kbd">Esc</span><span>to stop</span>';
+}
+function stopWork() {
+  if (!live) return;
+  live.innerHTML = '<p class="k-msg__text">Stopped. The plan is still version 2.</p>'; live = null;
+  comp.removeAttribute('data-busy'); ta.placeholder = 'Ask for a change to the plan'; hint.innerHTML = '';
+}
+ta.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey) { e.preventDefault(); sendMsg(); } if (e.key === 'Escape') stopWork(); });
+send.addEventListener('click', sendMsg); comp.querySelector('.k-stop').addEventListener('click', stopWork);
+
+/* Simple is the plan-ready screen */
+document.addEventListener('shell:view', function (e) { if (e.detail === 'simple') Shell.go('plan-ready.html'); });
+
+renderTree(); renderReader();
+function toEnd() { thread.style.scrollBehavior = 'auto'; thread.scrollTop = thread.scrollHeight; thread.style.scrollBehavior = ''; }
+toEnd(); addEventListener('load', toEnd); if (document.fonts) document.fonts.ready.then(toEnd);
+})();
+</script>
+</body>
+</html>

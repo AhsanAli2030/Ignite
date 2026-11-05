@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio · Sign in</title>
+<link rel="stylesheet" href="kiln/tokens.css"><link rel="stylesheet" href="kiln/bundle.css"><link rel="stylesheet" href="shell.css">
+<script src="kiln/bundle.js"></script><script src="shell.js"></script>
+<style>
+/* screen-local layout, prefixed s-signin- */
+.s-signin { min-height: 100%; display: grid; place-items: center; padding: var(--space-12) 24px; }
+.s-signin-form { width: min(320px, 100%); display: flex; flex-direction: column; gap: var(--space-4); margin-bottom: var(--space-10); }
+.s-signin-form > .k-cinder { align-self: flex-start; }
+.s-signin-title { margin: 0 0 var(--space-2); font: 500 20px/26px var(--font-sans); letter-spacing: -.012em; color: var(--ink); }   /* Kiln's title step */
+.s-signin-pw { padding-right: 36px; }
+.s-signin-error[hidden] { display: none; }
+.s-signin-submit { width: 100%; margin-top: var(--space-1); }
+.s-signin-demo { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-4); padding-top: var(--space-4); box-shadow: inset 0 1px 0 var(--line); }
+.s-signin-demo > span { flex: 1; font: 400 12px/16px var(--font-sans); color: var(--text-muted); }
+</style>
+</head>
+<body class="k-root">
+<div class="s-app s-app--page">
+  <main class="s-signin">
+    <form class="s-signin-form" data-cinder-scope novalidate>
+      <span class="k-cinder" data-cinder="portrait" data-scale="3" data-mood="idle" data-cinder-listen="#s-signin-email"></span>
+      <h1 class="s-signin-title">Sign in to Studio</h1>
+      <div class="k-field">
+        <label class="k-field__label" for="s-signin-email">Email</label>
+        <input class="k-input" id="s-signin-email" type="email" autocomplete="email" placeholder="you@company.com" autofocus>
+      </div>
+      <div class="k-field">
+        <label class="k-field__label" for="s-signin-password">Password</label>
+        <div class="k-input-wrap">
+          <input class="k-input s-signin-pw" id="s-signin-password" type="password" autocomplete="current-password">
+          <span class="k-input-end"><button type="button" class="k-iconbtn k-iconbtn--xs" data-reveal aria-pressed="false" aria-label="Show the password" data-tip="Show the password"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-eye"/></svg></button></span>
+        </div>
+      </div>
+      <span class="k-field__error s-signin-error" role="alert" hidden><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-warning-circle"/></svg><span></span></span>
+      <button class="k-btn k-btn--primary k-btn--lg s-signin-submit" type="submit"><span class="k-btn__label">Sign in</span><span class="k-spinner"></span></button>
+      <div class="s-signin-demo">
+        <span>Demo accounts</span>
+        <button type="button" class="k-btn k-btn--secondary k-btn--sm" data-demo="admin" data-tip="admin@codecraft.dev"><span class="k-btn__label">Admin</span><span class="k-spinner"></span></button>
+        <button type="button" class="k-btn k-btn--secondary k-btn--sm" data-demo="sam" data-tip="sam@codecraft.dev"><span class="k-btn__label">Sam</span><span class="k-spinner"></span></button>
+      </div>
+    </form>
+  </main>
+</div>
+<script>
+(function () {
+  /* the seeded accounts (prisma/seed.ts); in the real app POST /auth/login decides */
+  var ACCOUNTS = { admin: ['admin@codecraft.dev', 'admin123'], sam: ['sam@codecraft.dev', 'user123'] };
+  var form = document.querySelector('.s-signin-form'), email = form.querySelector('#s-signin-email'), pw = form.querySelector('#s-signin-password');
+  var err = form.querySelector('.s-signin-error'), cinder = form.querySelector('.k-cinder'), submit = form.querySelector('[type="submit"]'), reveal = form.querySelector('[data-reveal]');
+
+  /* Cinder looks away while the password is typed: eyes closed */
+  pw.addEventListener('focus', function () { Kiln.cinder.mount(cinder).typing = false; cinder.setAttribute('data-mood', 'asleep'); });   // stop listening to the email at once
+  pw.addEventListener('blur', function () { cinder.setAttribute('data-mood', 'idle'); });
+
+  function fail(text, field) {
+    field.closest('.k-field').appendChild(err); err.lastElementChild.textContent = text; err.hidden = false;
+    [email, pw].forEach(function (i) { if (i === field) i.setAttribute('aria-invalid', 'true'); else i.removeAttribute('aria-invalid'); });
+    field.focus();
+  }
+  form.addEventListener('input', function () { err.hidden = true; email.removeAttribute('aria-invalid'); pw.removeAttribute('aria-invalid'); });
+
+  function signIn(e, p, btn) {
+    var ok = Object.keys(ACCOUNTS).some(function (k) { return ACCOUNTS[k][0] === e.toLowerCase() && ACCOUNTS[k][1] === p; });
+    if (!ok) return fail('That email and password don’t match an account', pw);
+    form.querySelectorAll('.k-btn').forEach(function (b) { if (b !== btn) b.setAttribute('aria-disabled', 'true'); });
+    btn.setAttribute('aria-busy', 'true');
+    setTimeout(function () { Shell.go('home.html'); }, 600);
+  }
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (form.querySelector('[aria-busy]')) return;
+    var v = email.value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return fail(v ? 'That doesn’t look like an email address' : 'Enter your email', email);
+    if (!pw.value) return fail('Enter your password', pw);
+    signIn(v, pw.value, submit);
+  });
+  form.addEventListener('click', function (e) {
+    var d = e.target.closest('[data-demo]');
+    if (d && !form.querySelector('[aria-busy]')) { var a = ACCOUNTS[d.getAttribute('data-demo')]; email.value = a[0]; pw.value = a[1]; err.hidden = true; signIn(a[0], a[1], d); return; }
+    if (e.target.closest('[data-reveal]')) {
+      var show = reveal.getAttribute('aria-pressed') !== 'true', label = show ? 'Hide the password' : 'Show the password';
+      reveal.setAttribute('aria-pressed', String(show)); reveal.setAttribute('aria-label', label); reveal.setAttribute('data-tip', label);
+      reveal.querySelector('use').setAttribute('href', show ? '#ph-eye-slash' : '#ph-eye');
+      pw.type = show ? 'text' : 'password';
+    }
+  });
+})();
+</script>
+</body>
+</html>

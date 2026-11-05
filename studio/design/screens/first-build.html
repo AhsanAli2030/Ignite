@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio · First build</title>
+<link rel="stylesheet" href="kiln/tokens.css"><link rel="stylesheet" href="kiln/bundle.css"><link rel="stylesheet" href="shell.css">
+<link rel="stylesheet" href="assets/building-pages.css"><link rel="stylesheet" href="assets/live-app.css">
+<script src="kiln/bundle.js"></script><script src="shell.js"></script><script src="assets/building-pages.js"></script>
+<style>
+/* screen-local layout only, prefixed s-first-build- */
+.s-first-build-past { display: flex; flex-direction: column; gap: 2px; }
+/* the stage as the build left it (the same board as building.html: pages, and in Technical the checks beside them) */
+.s-first-build-work { align-self: start; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; width: 100%; }
+.s-first-build-checks { display: none; }
+[data-view="technical"] .s-first-build-work { grid-template-columns: minmax(0, 1fr) 288px; align-items: start; }
+[data-view="technical"] .s-first-build-checks { display: block; position: sticky; top: 0; }
+@container k-stage (max-width: 899px) { [data-view="technical"] .s-first-build-work { grid-template-columns: minmax(0, 1fr) 256px; } }
+@container k-stage (max-width: 599px) { [data-view="technical"] .s-first-build-work { grid-template-columns: minmax(0, 1fr); } [data-view="technical"] .s-first-build-checks { position: static; } }
+@container k-stage (max-width: 479px) { .s-first-build-kiln .k-stageframe__counts > :last-child { display: none; } }
+
+/* the moment: Cinder, the line and its facts, Open the app; then the app; then the replay */
+.s-first-build { container: s-first-build / inline-size; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 16px; min-height: 0; }
+.s-first-build[hidden] { display: none; }
+.s-first-build-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "mark words open"; align-items: center; column-gap: 20px; padding: 16px 4px 0 8px; }
+.s-first-build-mark { grid-area: mark; display: grid; place-items: center; min-width: 96px; min-height: 76px; }
+.s-first-build-words { grid-area: words; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.s-first-build-title { margin: 0; font: 500 44px/48px var(--font-sans); letter-spacing: -.025em; color: var(--ink); text-wrap: balance; }
+.s-first-build-facts { margin: 0; color: var(--text-muted); font: 400 13px/18px var(--font-sans); }
+.s-first-build-facts .k-mono { font-size: 12px; }
+.s-first-build-open { grid-area: open; }
+.s-first-build-t { display: none; }
+[data-view="technical"] .s-first-build-s { display: none; }
+[data-view="technical"] .s-first-build-t { display: inline; }
+@container s-first-build (max-width: 819px) { .s-first-build-title { font-size: 32px; line-height: 38px; letter-spacing: -.02em; } .s-first-build-head { column-gap: 16px; } }
+@container s-first-build (max-width: 559px) {
+  .s-first-build-head { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "mark words" "mark open"; row-gap: 12px; padding-top: 12px; }
+  .s-first-build-mark { min-width: 72px; min-height: 57px; }
+  .s-first-build-title { font-size: 26px; line-height: 32px; letter-spacing: -.015em; }
+  .s-first-build-open { justify-self: start; }
+}
+
+/* the app fills what is left; scrubbing back puts the build there instead */
+.s-first-build-view { display: grid; min-height: 0; }
+.s-first-build-view > * { grid-area: 1 / 1; min-height: 0; min-width: 0; }
+.s-first-build-view > [hidden] { display: none; }
+.s-first-build-frame { height: 100%; }
+.s-first-build-frame .k-deviceframe__ground { flex: 1 1 auto; height: auto; min-height: 0; }
+.s-first-build-frame .k-deviceframe__device { height: 100%; }
+.s-first-build-frame[data-device="tablet"] { --k-dw: 768px; }
+.s-first-build-frame[data-device="phone"] { --k-dw: 390px; }
+.s-first-build-then { height: 100%; padding: 0; }
+@container k-device (max-width: 419px) { .s-first-build-frame .k-deviceframe__bar > .k-seg { display: none; } }   /* on a phone the page picker needs the room; the app already fits the phone */
+.s-first-build-scroll { height: 100%; overflow: auto; padding: 16px; }
+
+/* things that arrive in the moment start hidden; the script brings them in */
+.s-first-build-pre { opacity: 0; }
+</style>
+</head>
+<body class="k-root">
+<div class="s-app">
+  <div data-shell-topbar='{"state":"live","view":"app","links":{"app":"live.html"}}'></div>
+  <div class="s-body">
+    <section class="s-convo" aria-label="Conversation">
+      <div class="s-thread" id="thread">
+        <div class="s-first-build-past">
+          <div class="k-approval" data-state="done" data-kind="brief" role="group" aria-label="Brief approved">
+            <div class="k-approval__full"><div class="k-approval__in"><div class="k-approval__head"><h3 class="k-approval__title">The brief is ready to plan</h3></div></div></div>
+            <div class="k-approval__done"><button class="k-answered k-approval__line" data-tip="Open it" data-go="interview.html"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-check"/></svg><span><span class="k-answered__a">Brief approved<span class="k-approval__rest"> · version <span class="k-num">2</span></span></span></span></button></div>
+          </div>
+          <div class="k-approval" data-state="done" data-kind="plan" role="group" aria-label="Plan approved">
+            <div class="k-approval__full"><div class="k-approval__in"><div class="k-approval__head"><h3 class="k-approval__title">The plan is ready</h3></div></div></div>
+            <div class="k-approval__done"><button class="k-answered k-approval__line" data-tip="Open it" data-go="plan-ready.html"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-check"/></svg><span><span class="k-answered__a">Plan approved<span class="k-approval__rest"> · <span class="k-num">8</span> pages</span></span></span></button></div>
+          </div>
+        </div>
+        <div class="k-msg"><p class="k-msg__text">I'm starting with Today, because the front desk opens it all day.</p></div>
+        <div id="steps"></div>
+      </div>
+      <div class="s-composer">
+        <div class="k-composer" data-busy>
+          <textarea class="k-composer__input" rows="1" placeholder="Tell me what to change while I work" aria-label="Message"></textarea>
+          <div class="k-composer__bar"><button class="k-iconbtn k-composer__mic" aria-label="Speak" data-tip="Speak"><svg class="k-i" aria-hidden="true"><use href="#ph-microphone"/></svg></button><span class="k-composer__hint k-kbds--hint"><span class="k-kbd">Esc</span><span>to stop</span></span><span class="k-composer__rec"><span>0:00</span><span class="k-sr">Listening</span></span><span class="k-sendslot"><button class="k-send" aria-label="Send" data-tip="Send" data-tip-kbd="↵" disabled><svg class="k-i" aria-hidden="true"><use href="#ph-arrow-up"/></svg></button><button class="k-stop" data-tip="Stop" data-tip-kbd="Esc">Stop</button></span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="s-panel" aria-label="App">
+      <!-- the stage as the build left it: it cools, then gives way to the moment -->
+      <section class="k-stageframe s-first-build-kiln" data-state="running" aria-label="Build">
+        <header class="k-stageframe__head"><h3 class="k-stageframe__title">Build</h3><span class="k-stageframe__clock k-num">2m 18s</span></header>
+        <div class="k-stageframe__floor" aria-hidden="true"></div>
+        <div class="k-stageframe__board"><div class="s-first-build-work"><div class="k-stageframe__grid" data-grid="kiln"></div><aside class="s-first-build-checks" data-theme="dark" aria-label="Checks"></aside></div></div>
+        <footer class="k-stageframe__foot">
+          <p class="k-stageframe__now" aria-live="polite"><span class="k-cinder" data-cinder="mark" data-scale="2" data-mood="working"></span><span class="k-stageframe__say" data-trunc>Harbour Clinics is running</span></p>
+          <div class="k-stageframe__counts">
+            <span class="k-stagecounter"><b class="k-stagecounter__n k-num">8</b><span class="k-stagecounter__label"><span class="k-stagecounter__s">of 8 pages</span><span class="k-stagecounter__t">of 8 pages</span></span></span>
+            <span class="k-stagecounter"><b class="k-stagecounter__n k-num">23</b><span class="k-stagecounter__label"><span class="k-stagecounter__s">sections</span><span class="k-stagecounter__t">sections</span></span></span>
+            <span class="k-stagecounter"><b class="k-stagecounter__n k-num">2</b><span class="k-stagecounter__label"><span class="k-stagecounter__s">fixes</span><span class="k-stagecounter__t">fixes</span></span></span>
+          </div>
+        </footer>
+      </section>
+
+      <div class="s-first-build" hidden>
+        <header class="s-first-build-head">
+          <span class="s-first-build-mark"></span>
+          <div class="s-first-build-words s-first-build-pre">
+            <h2 class="s-first-build-title">Harbour Clinics is built</h2>
+            <p class="s-first-build-facts"><span class="s-first-build-s">8 pages · 4 kinds of things · built in 2m 18s</span><span class="s-first-build-t k-mono">build 1 · 9 routes · 4 tables · 214 files · 2m 18s · $1.92</span></p>
+          </div>
+          <button class="k-btn k-btn--primary s-first-build-open s-first-build-pre" data-go="live.html"><span class="k-btn__label">Open the app</span></button>
+        </header>
+
+        <div class="s-first-build-view s-first-build-pre">
+          <div class="k-deviceframe s-first-build-frame" data-state="live" data-device="desktop">
+            <div class="k-deviceframe__bar">
+              <div class="k-seg" role="group" aria-label="Device size"><button class="k-seg__item" aria-pressed="true" aria-label="Desktop" data-tip="Desktop" data-dev="desktop"><svg class="k-i" aria-hidden="true"><use href="#ph-monitor"/></svg></button><button class="k-seg__item" aria-pressed="false" aria-label="Tablet" data-tip="Tablet" data-dev="tablet"><svg class="k-i" aria-hidden="true"><use href="#ph-device-tablet"/></svg></button><button class="k-seg__item" aria-pressed="false" aria-label="Phone" data-tip="Phone" data-dev="phone"><svg class="k-i" aria-hidden="true"><use href="#ph-device-mobile"/></svg></button></div>
+              <button class="k-iconbtn k-deviceframe__reload" aria-label="Reload the preview" data-tip="Reload"><svg class="k-i" aria-hidden="true"><use href="#ph-arrow-clockwise"/></svg></button>
+              <button class="k-deviceframe__page" aria-label="Page: Today, /today" data-go="live.html"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-browser"/></svg><span class="k-deviceframe__page-name">Today</span><span class="k-deviceframe__page-path">/today</span><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-caret-up-down"/></svg></button>
+              <span class="k-deviceframe__switch"><button class="k-switch" role="switch" aria-checked="true" aria-label="Follow Studio" data-tip="Follow Studio"></button><span class="k-deviceframe__switch-label">Follow Studio</span></span>
+              <button class="k-iconbtn" aria-label="Open in a new tab" data-tip="Open in a new tab" data-newtab><svg class="k-i" aria-hidden="true"><use href="#ph-arrow-square-out"/></svg></button>
+            </div>
+            <div class="k-deviceframe__ground">
+              <div class="k-deviceframe__device">
+                <span class="k-deviceframe__edge" aria-hidden="true"><i></i></span>
+                <div class="k-deviceframe__screen"><div class="k-deviceframe__app s-live-app" role="img" aria-label="Harbour Clinics, the Today page: 14 booked, 3 checked in, 2 waiting, then who is next">
+                  <div class="s-live-app-nav"><span class="s-live-app-burger"></span><span class="s-live-app-brand">Harbour Clinics</span><span class="s-live-app-links"><a aria-current="page">Today</a><a>Appointments</a><a>Patients</a><a>Invoices</a></span><span class="s-live-app-me">PS</span></div>
+                  <div class="s-live-app-main" data-app-main></div>
+                </div></div>
+              </div>
+            </div>
+          </div>
+          <div class="k-stageframe k-stageframe--ground s-first-build-then" hidden aria-label="The build at this moment"><div class="s-first-build-scroll"><div class="k-stageframe__grid" data-grid="then"></div></div></div>
+        </div>
+
+        <div class="k-buildreplay s-first-build-pre" data-state="paused" role="group" aria-label="Replay of the build">
+          <p class="k-buildreplay__label"><span class="k-buildreplay__s" data-ls></span><span class="k-buildreplay__t" data-lt></span></p>
+          <div class="k-buildreplay__row">
+            <button class="k-iconbtn k-buildreplay__play" aria-label="Play the replay" data-tip="Play the replay" data-tip-kbd="Space"><svg class="k-i k-i--play" aria-hidden="true"><use href="#ph-play"/></svg><svg class="k-i k-i--pause" aria-hidden="true"><use href="#ph-pause"/></svg></button>
+            <div class="k-buildreplay__track" role="slider" tabindex="0" aria-label="Build replay" aria-valuemin="0" aria-valuemax="138" aria-valuenow="138"><div class="k-buildreplay__rail"></div></div>
+            <span class="k-buildreplay__time k-num"><span class="k-buildreplay__seq"></span><span data-time>2:18</span> / 2:18</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+  <div class="s-tabs"><div class="k-seg"><button class="k-seg__item" data-tab-btn="chat">Conversation</button><button class="k-seg__item" data-tab-btn="panel" aria-pressed="true">App</button></div></div>
+</div>
+<script>
+/* The one moment Studio celebrates, once: the stage the build left behind cools; Cinder flashes white-hot and cools to idle;
+   the line and a few facts arrive; then the app. The replay below scrubs back through the build, putting the stage in the
+   app's place until it reaches the end again. ?at=end skips straight to the settled screen. */
+(function () {
+  var B = window.HarbourBuild, $ = function (s, r) { return (r || document).querySelector(s); }, $$ = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)); };
+  var RM = matchMedia('(prefers-reduced-motion: reduce)').matches, SKIP = new URLSearchParams(location.search).has('at');
+  var EASE = 'cubic-bezier(.23,1,.32,1)', COOL = 'cubic-bezier(.16,1,.3,1)';
+  var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  var kiln = $('.s-first-build-kiln'), moment = $('.s-first-build'), view = $('.s-first-build-view'), frame = $('.s-first-build-frame'), then = $('.s-first-build-then');
+  var composer = $('.k-composer'), input = $('.k-composer__input'), replay = $('.k-buildreplay');
+
+  /* ---------- the pages, the steps, the app ---------- */
+  var END = B.at(B.END);
+  ['kiln', 'then'].forEach(function (g) {
+    var grid = $('[data-grid="' + g + '"]'); grid.innerHTML = B.PAGES.map(B.tileHTML).join('');
+    $$('.k-pagesketch', grid).forEach(function (tile, i) { tile.removeAttribute('id'); B.applyTile(tile, END.pages[i]); });
+  });
+  $('.s-first-build-checks').innerHTML = B.checksHTML(END);
+  $('#steps').innerHTML = B.stepsHTML();
+  $$('.k-step', $('#steps')).forEach(function (li, i) { B.applyStep(li, B.stepsAt(END)[i], false, function () { return 'live.html'; }); });
+  $('.k-stageframe__board', kiln).scrollTop = 1e6;   /* where building.html left it: following the last page written */
+
+  var APPTS = [['09:00', 'LB', 'Lena Brandt', 'Dr Hale', 'Checked in'], ['09:30', 'MK', 'Mei Kobayashi', 'Dr Osei', 'Checked in'], ['10:00', 'JH', 'Jamie Hart', 'Dr Kaur', 'Checked in'],
+    ['10:30', 'AY', 'Amina Yusuf', 'Dr Hale', 'Waiting'], ['10:45', 'OP', 'Owen Price', 'Dr Osei', 'Waiting'], ['11:15', 'TO', 'Tom Okafor', 'Dr Osei', 'Booked'],
+    ['12:00', 'SN', 'Sara Nilsson', 'Dr Hale', 'Booked'], ['14:45', 'RP', 'Rafael Pires', 'Dr Kaur', 'Booked'], ['15:30', 'DW', 'Dev Walia', 'Dr Osei', 'Booked']];
+  function side(title, rows) { return '<section class="s-live-app-card"><h5>' + title + '</h5>' + rows.map(function (r) { return '<div class="s-live-app-row s-live-app-row--3"><span class="s-live-app-av">' + r[0] + '</span><span class="s-live-app-name">' + r[1] + '</span><span class="s-live-app-sum">' + r[2] + '</span></div>'; }).join('') + '</section>'; }
+  $('[data-app-main]').innerHTML =
+    '<div class="s-live-app-head"><div class="s-live-app-title"><b>Today</b><span>Tuesday 10 November</span></div></div>' +
+    '<div class="s-live-app-stats">' + [['Booked', '14'], ['Checked in', '3'], ['Waiting', '2'], ['Paid today', '£1,240']].map(function (s) { return '<span class="s-live-app-stat">' + s[0] + '<b>' + s[1] + '</b></span>'; }).join('') + '</div>' +
+    '<div class="s-live-app-cols"><section class="s-live-app-card"><h5>Next up</h5>' + APPTS.map(function (a) {
+      var on = a[4] === 'Checked in' ? ' data-on' : a[4] === 'Waiting' ? ' data-warn' : '';
+      return '<div class="s-live-app-row"><time>' + a[0] + '</time><span class="s-live-app-av">' + a[1] + '</span><span class="s-live-app-name">' + a[2] + '<small>with ' + a[3] + '</small></span><span class="s-live-app-pill"' + on + '>' + a[4] + '</span></div>';
+    }).join('') + '</section><div class="s-live-app-side">' +
+    side('Waiting room', [['AY', 'Amina Yusuf', '6 min'], ['OP', 'Owen Price', '2 min']]) +
+    side('To pay', [['LB', 'Lena Brandt', '£45.00'], ['MK', 'Mei Kobayashi', '£60.00'], ['JH', 'Jamie Hart', '£45.00']]) + '</div></div>';
+
+  /* ---------- the moment ---------- */
+  function arrive(el, delay, rise) {
+    el.classList.remove('s-first-build-pre');
+    if (RM) return el.animate({ opacity: [0, 1] }, { duration: 280, delay: delay || 0, fill: 'backwards' });
+    return el.animate({ opacity: [0, 1], transform: [rise === false ? 'none' : 'translateY(4px)', 'none'] }, { duration: 280, delay: delay || 0, easing: EASE, fill: 'backwards' });
+  }
+  function idle() {
+    composer.removeAttribute('data-busy'); input.placeholder = 'Tell me what to change'; $('.k-composer__hint').innerHTML = '';
+  }
+  function portrait(mood) {
+    var c = document.createElement('span'); c.className = 'k-cinder';
+    c.setAttribute('data-cinder', 'portrait'); c.setAttribute('data-scale', innerWidth < 600 ? '3' : '4'); c.setAttribute('data-mood', mood);
+    c.setAttribute('data-cinder-listen', '.k-composer__input');
+    $('.s-first-build-mark').appendChild(c); Kiln.cinder.mount(c); return c;
+  }
+  function said() {
+    var m = document.createElement('div'); m.className = 'k-msg'; m.setAttribute('role', 'status');
+    m.innerHTML = '<p class="k-msg__text">Harbour Clinics is running. Try it, then tell me what to change.</p>';
+    $('#thread').appendChild(m); $('#thread').scrollTop = 1e6; return m;
+  }
+  function settle() {   /* the screen after the moment: no stage, the words, the app, the replay */
+    kiln.remove(); moment.hidden = false; idle(); portrait('idle'); said();
+    $$('.s-first-build-pre').forEach(function (el) { el.classList.remove('s-first-build-pre'); });
+    initReplay();
+  }
+  async function play() {
+    await wait(600);
+    /* the stage cools: the floor fades over dur-cool, Cinder's mark goes still, Stop becomes Send */
+    kiln.dataset.state = 'done'; $('.k-cinder', kiln).setAttribute('data-mood', 'idle'); idle();
+    await wait(1800);
+    /* the stage gives way to the moment, the finished pages still standing where the app will be;
+       the portrait is made only now, so there is never more than one Cinder */
+    if (!RM) await kiln.animate({ opacity: [1, 0], filter: ['blur(0)', 'blur(2px)'] }, { duration: 200, easing: 'ease', fill: 'forwards' }).finished;
+    kiln.remove(); st.then = true; frame.hidden = true; then.hidden = false; moment.hidden = false;
+    arrive(view, 0, false);
+    var c = portrait('done');
+    setTimeout(function () { c.setAttribute('data-mood', 'idle'); }, 2200);   /* the burst has cooled to graphite by then */
+    await wait(520);
+    arrive($('.s-first-build-words'), 0); arrive($('.s-first-build-open'), 120, false);
+    arrive(said(), 120, false);
+    await wait(1100);
+    /* the pages become the app */
+    showThen(false, true); arrive(replay, 280, false); initReplay();
+  }
+
+  /* ---------- the replay ---------- */
+  var EV = B.EVENTS, DUR = B.END, st = { t: DUR, playing: false, raf: 0, last: 0, k: -1, then: false }, ready = false;
+  var track = $('.k-buildreplay__track'), rail = $('.k-buildreplay__rail'), playBtn = $('.k-buildreplay__play'), ticks;
+  function fmt(s) { s = Math.round(s); return Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); }
+  function idx(t) { var k = 0; for (var i = 0; i < EV.length; i++) if (EV[i][0] <= t) k = i; return k; }
+  function label(k) { $('[data-ls]', replay).textContent = EV[k][1]; $('[data-lt]', replay).textContent = EV[k][2] || EV[k][1]; }
+  function fadeLabel(k) {
+    var lab = $('.k-buildreplay__label', replay); if (RM) return label(k);
+    lab.animate({ opacity: [1, 0], filter: ['blur(0)', 'blur(2px)'] }, { duration: 120, easing: 'ease' }).finished.then(function () { label(st.k); lab.animate({ opacity: [0, 1], filter: ['blur(2px)', 'blur(0)'] }, { duration: 180, easing: 'ease' }); });
+  }
+  /* the app or the build as it was: a 2px-blur crossfade between them */
+  function showThen(on, slow) {
+    if (on === st.then) return; st.then = on;
+    var out = on ? frame : then, inn = on ? then : frame;
+    if (RM) { out.hidden = true; inn.hidden = false; return; }
+    out.animate({ opacity: [1, 0], filter: ['blur(0)', 'blur(2px)'] }, { duration: slow ? 200 : 120, easing: 'ease' }).finished.then(function () {
+      if (st.then !== on) return; out.hidden = true; inn.hidden = false;
+      inn.animate({ opacity: [0, 1], filter: ['blur(2px)', 'blur(0)'] }, { duration: slow ? 320 : 180, easing: 'ease' });
+    });
+  }
+  function sync(t, animate) {
+    var S = B.at(t), box = $('.s-first-build-scroll');
+    $$('.k-pagesketch', then).forEach(function (tile, i) {
+      if (B.applyTile(tile, S.pages[i]) && S.pages[i].s === 'writing' && !then.hidden) {
+        var b = box.getBoundingClientRect(), r = tile.getBoundingClientRect();
+        if (r.bottom > b.bottom || r.top < b.top) box.scrollBy({ top: r.top - b.top - 16, behavior: animate && !RM ? 'smooth' : 'auto' });
+      }
+    });
+  }
+  function render(animate) {
+    var k = idx(st.t);
+    track.style.setProperty('--k-p', st.t / DUR);
+    ticks.forEach(function (x, i) { x.classList.toggle('is-passed', EV[i][0] <= st.t); });
+    $('[data-time]', replay).textContent = fmt(st.t); $('.k-buildreplay__seq', replay).textContent = (k + 1) + ' of ' + EV.length;
+    track.setAttribute('aria-valuenow', Math.round(st.t)); track.setAttribute('aria-valuetext', fmt(EV[k][0]) + ', ' + EV[k][1]);
+    if (k !== st.k) { st.k = k; if (animate) fadeLabel(k); else label(k); }
+    showThen(st.t < DUR); sync(st.t, animate);
+  }
+  function pause() { st.playing = false; cancelAnimationFrame(st.raf); replay.dataset.state = 'paused'; playBtn.setAttribute('aria-label', 'Play the replay'); playBtn.dataset.tip = 'Play the replay'; }
+  function loop(now) {
+    if (!st.playing) return;
+    st.t = Math.min(DUR, st.t + (now - st.last) / 1000 * 10); st.last = now; render(true);
+    if (st.t >= DUR) pause(); else st.raf = requestAnimationFrame(loop);
+  }
+  function start() {
+    if (st.t >= DUR) st.t = 0; st.playing = true; replay.dataset.state = 'playing'; playBtn.setAttribute('aria-label', 'Pause the replay'); playBtn.dataset.tip = 'Pause the replay';
+    st.last = performance.now(); st.raf = requestAnimationFrame(loop); render(true);
+  }
+  function toggle() { if (st.playing) pause(); else start(); }
+  function tFromX(x) { var rc = rail.getBoundingClientRect(); return Math.max(0, Math.min(1, (x - rc.left) / rc.width)) * DUR; }
+  function snap(t) { var best = 0, d = 1e9; EV.forEach(function (e, i) { var dd = Math.abs(e[0] - t); if (dd < d) { d = dd; best = i; } }); return EV[best][0]; }
+  function jump(dir) {
+    var t = st.t, k;
+    if (dir > 0) { for (k = 0; k < EV.length; k++) if (EV[k][0] > t + .001) break; st.t = EV[Math.min(k, EV.length - 1)][0]; }
+    else { for (k = EV.length - 1; k >= 0; k--) if (EV[k][0] < t - .001) break; st.t = EV[Math.max(k, 0)][0]; }
+  }
+  function initReplay() {
+    if (ready) return; ready = true;
+    rail.innerHTML = EV.map(function (e) { return '<span class="k-buildreplay__tick" style="--k-t:' + (e[0] / DUR).toFixed(4) + '" data-tip="' + fmt(e[0]) + ' · ' + e[1] + '"></span>'; }).join('') + '<span class="k-buildreplay__head"></span>';
+    ticks = $$('.k-buildreplay__tick', rail);
+    playBtn.addEventListener('click', toggle);
+    track.addEventListener('pointerdown', function (e) { pause(); track.setPointerCapture(e.pointerId); track.classList.add('is-drag'); st.t = snap(tFromX(e.clientX)); render(false); track.focus(); e.preventDefault(); });
+    track.addEventListener('pointermove', function (e) { if (track.classList.contains('is-drag')) { st.t = snap(tFromX(e.clientX)); render(false); } });
+    ['pointerup', 'pointercancel'].forEach(function (n) { track.addEventListener(n, function () { track.classList.remove('is-drag'); }); });
+    track.addEventListener('keydown', function (e) {
+      var k = e.key;
+      if (k === 'ArrowRight' || k === 'ArrowUp') { pause(); jump(1); }
+      else if (k === 'ArrowLeft' || k === 'ArrowDown') { pause(); jump(-1); }
+      else if (k === 'Home') { pause(); st.t = 0; } else if (k === 'End') { pause(); st.t = DUR; }
+      else if (k === ' ') { toggle(); } else return;
+      e.preventDefault(); render(false);
+    });
+    render(false);
+  }
+
+  /* ---------- the device frame and the composer ---------- */
+  document.addEventListener('click', function (e) {
+    var d = e.target.closest('[data-dev]');
+    if (d) { $$('[data-dev]', frame).forEach(function (x) { x.setAttribute('aria-pressed', String(x === d)); }); frame.dataset.device = d.dataset.dev; return; }
+    var rl = e.target.closest('.k-deviceframe__reload');
+    if (rl) { rl.classList.remove('is-spinning'); void rl.offsetWidth; rl.classList.add('is-spinning'); return; }
+    var sw = e.target.closest('.k-deviceframe__switch');
+    if (sw) { var b = $('.k-switch', sw); b.setAttribute('aria-checked', String(b.getAttribute('aria-checked') !== 'true')); return; }
+    if (e.target.closest('[data-newtab]')) { window.open('live.html', '_blank'); return; }
+    if (e.target.closest('.k-send')) { go(); }
+  });
+  function go() { if (input.value.trim()) location.href = 'live.html'; }   /* changes happen in the live workspace */
+  input.addEventListener('input', function () { $('.k-send').disabled = !input.value.trim(); });
+  input.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); go(); } });
+
+  try { var draft = sessionStorage.getItem('studio-screens-draft'); sessionStorage.removeItem('studio-screens-draft'); if (draft) { input.value = draft; $('.k-send').disabled = false; } } catch (e) {}
+  if (SKIP) settle(); else play();
+  window.__first = { replay: function () { return st; }, toggle: toggle, seek: function (t) { pause(); st.t = t; render(false); } };
+})();
+</script>
+</body>
+</html>

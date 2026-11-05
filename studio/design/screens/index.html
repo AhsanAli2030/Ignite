@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio screens</title>
+<link rel="stylesheet" href="kiln/tokens.css"><link rel="stylesheet" href="kiln/bundle.css"><link rel="stylesheet" href="shell.css">
+<script src="kiln/bundle.js"></script><script src="shell.js"></script>
+<style>
+  .s-index { max-width: 1240px; margin: 0 auto; padding: 56px 32px 96px; }
+  .s-index__head { display: flex; align-items: flex-end; gap: 24px; margin-bottom: 40px; }
+  .s-index__head h1 { margin: 0; font: 500 32px/38px var(--font-sans); letter-spacing: -.022em; color: var(--ink); }
+  .s-index__head p { margin: 6px 0 0; color: var(--text-muted); }
+  .s-index__head .k-cinder { margin-left: auto; }
+  .s-index__stage { margin-bottom: 32px; }
+  .s-index__stage h2 { margin: 0 0 12px; font: 600 13px/18px var(--font-sans); color: var(--text-secondary); }
+  .s-index__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(272px, 1fr)); gap: 12px; }
+  .s-index__card { display: flex; flex-direction: column; border-radius: var(--radius-xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; text-decoration: none; color: inherit;
+    transition: box-shadow var(--dur-hover) ease, transform var(--dur-press) var(--ease-out); }
+  .s-index__card:active { transform: scale(.985); }
+  @media (hover: hover) and (pointer: fine) { .s-index__card:hover { box-shadow: inset 0 0 0 1px var(--line-control); } }
+  .s-index__card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .s-index__thumb { aspect-ratio: 16 / 10; background: var(--surface-sunken); border-bottom: 1px solid var(--line); overflow: hidden; }
+  .s-index__thumb img { width: 100%; height: 100%; object-fit: cover; object-position: top left; display: block; }
+  .s-index__meta { display: flex; align-items: baseline; gap: 8px; padding: 12px 14px; }
+  .s-index__meta b { font-weight: 500; color: var(--ink); }
+  .s-index__meta span { color: var(--text-muted); font-size: 12px; margin-left: auto; font-family: var(--font-mono); }
+</style>
+</head>
+<body class="k-root">
+<div class="s-app s-app--page">
+  <main class="s-index">
+    <div class="s-index__head" data-cinder-scope>
+      <div><h1>Studio screens</h1><p>Harbour Clinics, from the first idea to a running app</p></div>
+      <span class="k-cinder" data-cinder="portrait" data-scale="3" data-mood="idle" data-label="Cinder"></span>
+    </div>
+    <div id="stages"></div>
+  </main>
+</div>
+<script>
+  var STAGES = [
+    ['Start', ['home-first.html', 'home.html', 'signin.html']],
+    ['Interview', ['interview.html', 'brief-ready.html']],
+    ['Plan', ['planning.html', 'plan-ready.html', 'site-plan.html']],
+    ['Build', ['building.html', 'first-build.html', 'needs-help.html']],
+    ['Live', ['live.html', 'asleep.html']],
+    ['Technical', ['technical-plan.html', 'technical-build.html']],
+    ['More', ['mobile.html', 'settings.html']],
+  ];
+  var title = {}; Shell.screens.forEach(function (s, i) { title[s[0]] = [i + 1, s[1]]; });
+  document.getElementById('stages').innerHTML = STAGES.map(function (st) {
+    return '<section class="s-index__stage"><h2>' + st[0] + '</h2><div class="s-index__grid">' + st[1].map(function (f) {
+      var t = title[f], img = 'thumbs/' + f.replace('.html', '.png');
+      return '<a class="s-index__card" href="' + f + '"><div class="s-index__thumb"><img src="' + img + '" alt="" loading="lazy" onerror="this.remove()"></div>' +
+        '<div class="s-index__meta"><b>' + t[1] + '</b><span>' + String(t[0]).padStart(2, '0') + '</span></div></a>';
+    }).join('') + '</div></section>';
+  }).join('');
+</script>
+</body>
+</html>

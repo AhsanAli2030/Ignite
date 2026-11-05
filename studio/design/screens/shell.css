@@ -1,0 +1,50 @@
+/* Studio screens: the shared frame. Kiln (tokens.css, bundle.css) loads first; screens add their own <style> for anything local, prefixed s-<screen>-. */
+html, body { height: 100%; margin: 0; }
+body { background: var(--canvas); color: var(--text); font-family: var(--font-sans); font-size: 14px; line-height: 20px; -webkit-font-smoothing: antialiased; overflow: hidden; }
+* { box-sizing: border-box; }
+
+/* the app fills the window above the review bar */
+.s-app { position: fixed; inset: 0 0 var(--s-review-h, 40px) 0; display: grid; grid-template-rows: auto 1fr; min-height: 0; }
+.s-app--page { display: block; overflow: auto; }                       /* Home, Settings, sign-in: a scrolling page, not the workspace */
+
+/* the workspace: conversation beside the thing being made, 8px gutters on the canvas */
+.s-body { display: grid; grid-template-columns: var(--chat-width) minmax(0, 1fr); gap: 8px; padding: 0 8px 8px; min-height: 0; }
+.s-body.is-swapped { grid-template-columns: minmax(0, 1fr) var(--chat-width); }
+.s-body.is-swapped > .s-convo { order: 2; }
+.s-convo { display: grid; grid-template-rows: 1fr auto; min-height: 0; min-width: 0; }
+.s-thread { overflow: auto; padding: 20px 8px 24px 4px; display: flex; flex-direction: column; gap: 20px; min-height: 0; scroll-behavior: smooth; }
+.s-composer { padding: 0 0 0 0; }
+.s-panel { min-height: 0; min-width: 0; display: grid; }
+.s-panel > * { grid-area: 1 / 1; min-height: 0; min-width: 0; }
+
+/* phones: the conversation and the panel become two tabs */
+.s-tabs { display: none; }
+@media (max-width: 760px) {
+  .s-body, .s-body.is-swapped { grid-template-columns: 1fr; }
+  .s-tabs { display: flex; justify-content: center; padding: 0 8px 8px; }
+  .s-body[data-tab="chat"] > .s-panel, .s-body:not([data-tab="chat"]) > .s-convo { display: none; }
+}
+
+/* review bar: not part of the design, it moves between screens */
+.s-review { position: fixed; left: 0; right: 0; bottom: 0; height: var(--s-review-h, 40px); z-index: 200; display: flex; align-items: center; gap: 12px; padding: 0 12px;
+  background: #000; color: #bbb; border-top: 1px solid #222; font: 12px/16px ui-sans-serif, system-ui, sans-serif; }
+.s-review b { color: #fff; font-weight: 500; }
+.s-review .grow { flex: 1; }
+.s-review button, .s-review a, .s-review select { font: inherit; color: #bbb; background: #161616; border: 1px solid #2a2a2a; border-radius: 6px; height: 26px; padding: 0 10px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
+.s-review button[aria-pressed="true"] { color: #fff; background: #2a2a2a; }
+.s-review select { padding: 0 6px; max-width: 280px; }
+@media (max-width: 760px) { .s-review .s-review__hint { display: none; } }
+
+/* phones: one row that holds. Back, the project, the views; the tools wait in the account menu */
+@media (max-width: 760px) {
+  .k-topbar { grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; }
+  .k-topbar .k-topbar__name { max-width: 96px; }
+  .k-topbar__right > :not(.k-topbar__avatar), .k-topbar__left > .k-iconbtn:not(:first-child) { display: none; }   /* Versions, Search, Swap wait off the phone bar */
+  .k-topbar > .k-seg { justify-self: end; }
+  .k-topbar > .k-seg .k-seg__item { padding: 0 7px; font-size: 12px; }
+  .s-review { gap: 6px; padding: 0 8px; }
+  .s-review a, .s-review [data-step] { display: none; }
+  .s-review select { max-width: 150px; }
+}
+@media (max-width: 760px) { .s-tabs { justify-content: space-between; align-items: center; gap: 8px; } }
+@media (max-width: 380px) { .k-topbar .k-topbar__name { max-width: 72px; } }

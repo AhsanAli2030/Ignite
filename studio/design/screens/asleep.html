@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio · Harbour Clinics · App asleep</title>
+<link rel="stylesheet" href="kiln/tokens.css"><link rel="stylesheet" href="kiln/bundle.css"><link rel="stylesheet" href="shell.css">
+<link rel="stylesheet" href="assets/live-app.css">
+<script src="kiln/bundle.js"></script><script src="shell.js"></script>
+</head>
+<body class="k-root" data-start="asleep">
+<div class="s-app">
+  <div data-shell-topbar='{"state":"live","view":"app"}'></div>
+  <div class="s-body">
+    <section class="s-convo" aria-label="Conversation">
+      <div class="s-thread"><!-- earlier changes, rendered by assets/live-app.js --></div>
+      <div class="s-composer">
+        <div class="k-composer">
+          <div class="k-composer__chips"></div>
+          <textarea class="k-composer__input" rows="1" placeholder="Tell me what to change" aria-label="Message"></textarea>
+          <div class="k-composer__bar">
+            <button class="k-iconbtn k-composer__mic" aria-label="Speak" data-tip="Speak"><svg class="k-i" aria-hidden="true"><use href="#ph-microphone"/></svg></button>
+            <button class="k-iconbtn" aria-label="Add images" data-tip="Add images"><svg class="k-i" aria-hidden="true"><use href="#ph-paperclip"/></svg></button>
+            <span class="k-composer__hint k-kbds--hint"></span>
+            <span class="k-composer__rec"><span>0:00</span><span class="k-sr">Listening</span></span>
+            <span class="k-sendslot"><button class="k-send" aria-label="Send" data-tip="Send" data-tip-kbd="↵"><svg class="k-i" aria-hidden="true"><use href="#ph-arrow-up"/></svg></button><button class="k-stop" data-tip="Stop" data-tip-kbd="Esc">Stop</button></span>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="s-panel" aria-label="App">
+      <div class="k-deviceframe s-live-frame" data-state="asleep" data-device="desktop">
+        <div class="k-deviceframe__bar">
+          <div class="k-seg" role="group" aria-label="Device size"><button class="k-seg__item" aria-pressed="true" aria-label="Desktop" data-tip="Desktop" data-dev="desktop"><svg class="k-i" aria-hidden="true"><use href="#ph-monitor"/></svg></button><button class="k-seg__item" aria-pressed="false" aria-label="Tablet" data-tip="Tablet" data-dev="tablet"><svg class="k-i" aria-hidden="true"><use href="#ph-device-tablet"/></svg></button><button class="k-seg__item" aria-pressed="false" aria-label="Phone" data-tip="Phone" data-dev="phone"><svg class="k-i" aria-hidden="true"><use href="#ph-device-mobile"/></svg></button></div>
+          <button class="k-iconbtn k-deviceframe__reload" aria-label="Reload the preview" data-tip="Reload"><svg class="k-i" aria-hidden="true"><use href="#ph-arrow-clockwise"/></svg></button>
+          <div class="k-menu-anchor s-live-pick">
+            <button class="k-deviceframe__page" aria-haspopup="menu" aria-expanded="false" aria-label="Page: Today, /today"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-browser"/></svg><span class="k-deviceframe__page-name">Today</span><span class="k-deviceframe__page-path">/today</span><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-caret-up-down"/></svg></button>
+            <div class="k-menu" role="menu" aria-label="Pages"></div>
+          </div>
+          <span class="k-deviceframe__switch"><button class="k-switch" role="switch" aria-checked="true" aria-label="Follow Studio" data-tip="Follow Studio"></button><span class="k-deviceframe__switch-label">Follow Studio</span></span>
+          <button class="k-iconbtn" aria-label="Open in a new tab" data-tip="Open in a new tab"><svg class="k-i" aria-hidden="true"><use href="#ph-arrow-square-out"/></svg></button>
+        </div>
+        <div class="k-deviceframe__ground">
+          <div class="k-deviceframe__device">
+            <span class="k-deviceframe__edge" aria-hidden="true"><i></i></span>
+            <div class="k-deviceframe__screen"><!-- the running app --></div>
+            <div class="k-deviceframe__live" role="status"><span class="k-live"></span><span>Editing <b>Today</b></span></div>
+            <div class="k-deviceframe__notice" role="status"><span class="k-spinner k-spinner--heat"></span><span>Updating Today</span></div>
+            <div class="k-deviceframe__sleep" role="status"><span class="k-cinder" data-cinder="portrait" data-mood="asleep" data-scale="3"></span><h4 class="k-deviceframe__sleep-title">The preview is asleep</h4><button class="k-btn k-btn--secondary k-btn--sm" data-act="wake"><span class="k-btn__label"><svg class="k-i k-i--sm" aria-hidden="true"><use href="#ph-power"/></svg>Wake it</span><span class="k-spinner"></span></button></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+  <div class="s-tabs"><div class="k-seg"><button class="k-seg__item" data-tab-btn="chat">Conversation</button><button class="k-seg__item" data-tab-btn="panel" aria-pressed="true">App</button></div></div>
+</div>
+<script src="assets/live-app.js"></script>
+</body>
+</html>
