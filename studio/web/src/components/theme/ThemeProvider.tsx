@@ -1,6 +1,6 @@
 /**
  * Theme Provider
- * Uses next-themes for dark mode support
+ * next-themes, dark first: Kiln's tokens key off [data-theme], Tailwind's dark: variant off .dark; both are set.
  */
 
 'use client';
@@ -16,7 +16,7 @@ interface ThemeProviderProps {
 
 export function ThemeProvider({ children }: ThemeProviderProps) {
     return (
-        <NextThemesProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
+        <NextThemesProvider attribute={['data-theme', 'class']} defaultTheme="dark" enableSystem={false} disableTransitionOnChange>
             {children}
         </NextThemesProvider>
     );

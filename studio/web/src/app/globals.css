@@ -1,17 +1,17 @@
 /* source('..') scopes Tailwind's class scanning to src/ ONLY (see apps/web for why). */
 @import 'tailwindcss' source('..');
 @import 'tw-animate-css';
+@import '../kiln/kiln.css';
 
 @custom-variant dark (&:is(.dark *));
 
-/* STUDIO — "Editorial studio". Warm paper, ink, one oxblood accent; hairline rules over boxes.
-   The shadcn token names are kept so every kit component restyles from this one file. */
+/* STUDIO on Kiln v3 (src/kiln/kiln.css, vendored by `bun run kiln:sync`): graphite, dark first.
+   The shadcn token names are kept so every kit component restyles from this one file; they point at Kiln's tokens.
+   Kiln's own --primary, --success, --warning, --danger (and their -soft grounds) are used as they are.
+   --font-sans and --font-mono come from next/font (layout.tsx), so the theme does not redeclare them. */
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, 'SFMono-Regular', Menlo, monospace;
-  --font-serif: var(--font-newsreader), 'Iowan Old Style', Georgia, serif;
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -59,11 +59,11 @@
   --color-paper: var(--background);
   --color-ink: var(--foreground);
   --color-rule: var(--border);
-  --radius-sm: 4px;
-  --radius-md: 6px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
   --radius-lg: 10px;
-  --radius-xl: 14px;
-  --radius-2xl: 18px;
+  --radius-xl: 12px;
+  --radius-2xl: 14px;
   /* The type scale: 13 / 14 / 16 / 20 / 28 / 40 / 56. */
   --text-meta: 0.8125rem;
   --text-meta--line-height: 1.25rem;
@@ -76,122 +76,69 @@
   --ease-quiet: cubic-bezier(0.2, 0, 0, 1);
 }
 
-:root {
-  --radius: 10px;
-  --background: #f7f4ee;
-  --foreground: #1a1814;
-  --card: #fffdf9;
-  --card-foreground: #1a1814;
-  --card-raised: #ffffff;
-  --popover: #fffdf9;
-  --popover-foreground: #1a1814;
-  --primary: #7a2e2e;
-  --primary-foreground: #fffdf9;
-  --primary-soft: color-mix(in oklab, #7a2e2e 9%, transparent);
-  --primary-bright: #8f3a37;
-  --secondary: #efeae1;
-  --secondary-foreground: #1a1814;
-  --muted: #efeae1;
-  --muted-foreground: #6b655c;
-  --accent: #efeae1;
-  --accent-foreground: #1a1814;
-  --destructive: #9b2c2c;
-  --border: #e3ddd2;
-  --border-strong: #cfc7b9;
-  --input: #ddd6ca;
-  --ring: #7a2e2e;
-  --faint: #938b7f;
-  --success: #2f5d3a;
-  --success-soft: color-mix(in oklab, #2f5d3a 10%, transparent);
-  --danger: #9b2c2c;
-  --danger-soft: color-mix(in oklab, #9b2c2c 9%, transparent);
-  --info: #2d4a6b;
-  --info-soft: color-mix(in oklab, #2d4a6b 9%, transparent);
-  --warning: #8a5a12;
-  --warning-soft: color-mix(in oklab, #8a5a12 11%, transparent);
-  --chart-grid: #e8e2d7;
-  --chart-alt: #b9b0a2;
-  --chart-1: #7a2e2e;
-  --chart-2: #2f5d3a;
-  --chart-3: #2d4a6b;
-  --chart-4: #8a5a12;
-  --chart-5: #6b655c;
-  /* the Usage tab's stages in fixed order (interview, spec, build, changes): a categorical set validated for
-     colour-blind separation on Studio's surfaces (--chart-* is not: maroon and green merge for deutans).
-     --usage-4-ink: a label inside the fourth fill. */
-  --usage-1: #2a78d6;
-  --usage-2: #eb6834;
-  --usage-3: #1baf7a;
-  --usage-4: #eda100;
-  --usage-4-ink: #0b0b0b;
-  --shadow-sm: 0 1px 0 rgba(26, 24, 20, 0.04), 0 10px 30px -18px rgba(26, 24, 20, 0.22);
-  --shadow-lift: 0 1px 0 rgba(26, 24, 20, 0.05), 0 22px 48px -24px rgba(26, 24, 20, 0.3);
-  --shadow-md: 0 1px 0 rgba(26, 24, 20, 0.05), 0 16px 40px -22px rgba(26, 24, 20, 0.28);
-  --sidebar: #fffdf9;
-  --sidebar-foreground: #1a1814;
-  --sidebar-primary: #7a2e2e;
-  --sidebar-primary-foreground: #fffdf9;
-  --sidebar-accent: #efeae1;
-  --sidebar-accent-foreground: #1a1814;
-  --sidebar-border: #e3ddd2;
-  --sidebar-ring: #7a2e2e;
+:root,
+[data-theme] {
+  --radius: var(--radius-lg);
+  --background: var(--canvas);
+  --foreground: var(--text);
+  --card: var(--surface);
+  --card-foreground: var(--text);
+  --card-raised: var(--surface-raised);
+  --popover: var(--surface-raised);
+  --popover-foreground: var(--text);
+  --primary-foreground: var(--on-primary);
+  --primary-soft: color-mix(in oklab, var(--primary) 9%, transparent);
+  --primary-bright: var(--primary-hover);
+  --secondary: var(--surface-hover);
+  --secondary-foreground: var(--text);
+  --muted: var(--surface-hover);
+  --muted-foreground: var(--text-muted);
+  --accent: var(--surface-hover);
+  --accent-foreground: var(--text);
+  --destructive: var(--danger);
+  --border: var(--line);
+  --border-strong: var(--line-strong);
+  --input: var(--line-control);
+  --ring: var(--focus);
+  --faint: var(--text-subtle);
+  --info: var(--focus);
+  --info-soft: color-mix(in oklab, var(--focus) 14%, transparent);
+  --chart-grid: var(--line);
+  --chart-alt: var(--text-subtle);
+  --chart-1: var(--ember);
+  --chart-2: var(--success);
+  --chart-3: var(--focus);
+  --chart-4: var(--amber);
+  --chart-5: var(--text-muted);
+  --shadow-sm: var(--shadow-control);
+  --shadow-md: var(--shadow-raised);
+  --shadow-lift: var(--shadow-overlay);
+  --sidebar: var(--surface);
+  --sidebar-foreground: var(--text);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--on-primary);
+  --sidebar-accent: var(--surface-hover);
+  --sidebar-accent-foreground: var(--text);
+  --sidebar-border: var(--line);
+  --sidebar-ring: var(--focus);
 }
 
-.dark {
-  --background: #141311;
-  --foreground: #ede8df;
-  --card: #1b1a17;
-  --card-foreground: #ede8df;
-  --card-raised: #22201c;
-  --popover: #1b1a17;
-  --popover-foreground: #ede8df;
-  --primary: #d08a7e;
-  --primary-foreground: #141311;
-  --primary-soft: color-mix(in oklab, #d08a7e 12%, transparent);
-  --primary-bright: #dd9d92;
-  --secondary: #22201c;
-  --secondary-foreground: #ede8df;
-  --muted: #22201c;
-  --muted-foreground: #a39c90;
-  --accent: #22201c;
-  --accent-foreground: #ede8df;
-  --destructive: #e08a8a;
-  --border: #2c2a26;
-  --border-strong: #3b3833;
-  --input: #34312c;
-  --ring: #d08a7e;
-  --faint: #7d766b;
-  --success: #8dbf96;
-  --success-soft: color-mix(in oklab, #8dbf96 12%, transparent);
-  --danger: #e08a8a;
-  --danger-soft: color-mix(in oklab, #e08a8a 12%, transparent);
-  --info: #93b3d6;
-  --info-soft: color-mix(in oklab, #93b3d6 12%, transparent);
-  --warning: #d9a955;
-  --warning-soft: color-mix(in oklab, #d9a955 13%, transparent);
-  --chart-grid: #2a2824;
-  --chart-alt: #5d574e;
-  --chart-1: #d08a7e;
-  --chart-2: #8dbf96;
-  --chart-3: #93b3d6;
-  --chart-4: #d9a955;
-  --chart-5: #a39c90;
+/* The Usage stages in fixed order (interview, spec, build, changes): a categorical set validated for colour-blind
+   separation on Studio's surfaces. --usage-4-ink: a label inside the fourth fill. */
+:root,
+[data-theme='dark'] {
   --usage-1: #3987e5;
   --usage-2: #d95926;
   --usage-3: #199e70;
   --usage-4: #c98500;
   --usage-4-ink: #ffffff;
-  --shadow-sm: 0 1px 0 rgba(0, 0, 0, 0.3), 0 12px 30px -18px rgba(0, 0, 0, 0.6);
-  --shadow-lift: 0 1px 0 rgba(0, 0, 0, 0.35), 0 24px 48px -24px rgba(0, 0, 0, 0.7);
-  --shadow-md: 0 1px 0 rgba(0, 0, 0, 0.32), 0 18px 40px -22px rgba(0, 0, 0, 0.65);
-  --sidebar: #1b1a17;
-  --sidebar-foreground: #ede8df;
-  --sidebar-primary: #d08a7e;
-  --sidebar-primary-foreground: #141311;
-  --sidebar-accent: #22201c;
-  --sidebar-accent-foreground: #ede8df;
-  --sidebar-border: #2c2a26;
-  --sidebar-ring: #d08a7e;
+}
+[data-theme='light'] {
+  --usage-1: #2a78d6;
+  --usage-2: #eb6834;
+  --usage-3: #1baf7a;
+  --usage-4: #eda100;
+  --usage-4-ink: #0b0b0b;
 }
 
 @layer base {
@@ -204,7 +151,6 @@
   }
   body {
     @apply bg-background text-foreground font-sans;
-    font-feature-settings: 'ss01', 'cv11';
     text-rendering: optimizeLegibility;
   }
   ::selection {
@@ -217,22 +163,7 @@
 }
 
 @layer components {
-  /* A display heading set in the serif, tightly tracked. */
-  .studio-display {
-    font-family: var(--font-serif);
-    font-weight: 400;
-    letter-spacing: -0.015em;
-    font-optical-sizing: auto;
-  }
-  /* Small caps-like eyebrow for section labels, set in the mono. */
-  .studio-eyebrow {
-    font-family: var(--font-mono);
-    font-size: 0.6875rem;
-    line-height: 1rem;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--muted-foreground);
-  }
+  /* .studio-display and .studio-eyebrow have no rules now: their users render as plain text until they are rewritten on Kiln. */
   .studio-num {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
