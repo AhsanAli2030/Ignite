@@ -11,7 +11,7 @@
   'use strict';
   var RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
   var EASE = 'cubic-bezier(.23,1,.32,1)';
-  var SPLIT_AT = 820;           // panel width (a ~1280px window) from which the brief and the map sit side by side
+  var SPLIT_AT = 820;           // below this panel width (a ~1280px window) the first visit opens with the map folded
   var instant = false;          // true while #ready replays the answers: no waits, no motion, no Cinder trips
   var $ = function (s, el) { return (el || document).querySelector(s); };
   var $$ = function (s, el) { return Array.prototype.slice.call((el || document).querySelectorAll(s)); };
@@ -192,10 +192,18 @@
     rule: $('.s-iv2-rule', board), ask3: $('.s-iv2-pending', board), b1: $('[data-badge="b1"]', board), b2: $('[data-badge="b2"]', board),
   };
 
+  /* ---------------- the brief and the map: one split; either can be widened or folded into a rail (Shell.split) ---------------- */
+  Shell.split($('.s-iv2-split'), {
+    key: 'iv2', a: briefEl, b: mapEl, kind: 'line', def: 'clamp(300px, 36%, 400px)', label: 'Resize the brief and the map',
+    min: { a: 280, b: 320 },
+    fold: { a: { icon: 'file-text', label: 'Brief' }, b: { icon: 'flow-arrow', label: 'Map' } },
+    initial: function () { return panel.clientWidth < SPLIT_AT ? { fold: 'b' } : null; },
+  });
+
   /* ---------------- one view or two ---------------- */
   function onPhone() { return getComputedStyle($('.s-tabs')).display !== 'none'; }
-  function setLayout() {
-    var split = panel.clientWidth >= SPLIT_AT && !onPhone(), v = split ? 'split' : 'tabs';
+  function setLayout() {   // phones show one at a time (Brief · Map); wider screens always split, and the panes fold instead
+    var v = onPhone() ? 'tabs' : 'split';
     if (box.dataset.layout !== v) box.dataset.layout = v;
     briefPerches();
   }
@@ -208,7 +216,8 @@
     var perch = cinder && cinder.state().perch; if (perch && !shown(perch)) { ++cgen; cinderBusy = false; cinder.home(); cinder.mood(current ? 'listening' : 'idle'); }   // its perch went out of view: it goes home
     $$('[data-iv2-tab]').forEach(function (b) { var on = b.dataset.iv2Tab === t; b.setAttribute('aria-pressed', String(on)); if (on) { var d = $('.k-live', b); if (d) d.remove(); } });
   }
-  function segLive(which, on) {   // an ember dot on Brief or Map while Studio writes there out of sight
+  function segLive(which, on) {   // an ember dot on Brief or Map (or its rail, when folded) while Studio writes there out of sight
+    Shell.paneLive(which === 'map' ? mapEl : briefEl, on);
     var b = $('[data-iv2-tab="' + which + '"]'); if (!b) return; var d = $('.k-live', b);
     if (on && !d && box.dataset.layout === 'tabs' && box.dataset.tab !== which) b.insertAdjacentHTML('afterbegin', '<span class="k-live" aria-hidden="true"></span>');
     if (!on && d) d.remove();
@@ -398,14 +407,15 @@
   function hold(el) {   // a click on the map: open the sentence it came from, and keep both lit
     var lines = el.dataset.lines, p = $('.s-iv2-doc [data-line="' + lines.split(' ')[0] + '"]');
     if (!p) return;   // nothing written for it yet
-    if (box.dataset.layout === 'tabs') setTab('brief');
+    if (box.dataset.layout === 'tabs') setTab('brief'); else Shell.unfold(briefEl);
     held = lines; light(held);
     requestAnimationFrame(function () { briefEl.scrollBy({ top: p.getBoundingClientRect().top - briefEl.getBoundingClientRect().top - 96, behavior: RM ? 'auto' : 'smooth' }); });
   }
   function release() { if (!held) return; held = null; light(null); }
 
   /* ---------------- the live Cinder: it works on what is being written, then waits by what is asked next ---------------- */
-  var cinder = Kiln.cinder.live({ home: '.k-composer' }), cgen = 0, cinderBusy = false;
+  var cinder = Kiln.cinder.live({ home: '.k-composer, .s-body > .k-rail .k-rail__foot' }), cgen = 0, cinderBusy = false;   // the conversation folded: it waits at the foot of its rail
+  function atHome() { var p = cinder.state().perch; return !!p && shown(p) && (p === composer || p.classList.contains('k-rail__foot')); }
   function targetOf(id) { return id === 'missed' ? EL.rule : id === 'physio' ? EL.node('myday') : EL.b1; }
   function pendingOf(id) { return id === 'missed' ? EL.rule : id === 'physio' ? EL.node('myday') : EL.ask3; }
   function heated(id) { return id === 'missed' ? [EL.rule, EL.edge('branch'), EL.edge('fee')] : id === 'physio' ? [EL.node('myday'), EL.edge('e2'), EL.edge('e3')] : [EL.b1, EL.b2, EL.edge('q3c')]; }
@@ -420,10 +430,10 @@
     var el = pendingOf(current);
     cinder.mood('listening');
     ++cgen; cinderBusy = false;
-    if (!shown(el)) { if (cinder.state().perch !== composer) cinder.home(); return; }   // the map is out of sight: it waits at home
+    if (!shown(el)) { if (!atHome()) cinder.home(); return; }   // the map is out of sight: it waits at home
     cinder.work(el, { mood: 'listening' });
   }
-  function homeToType() { if (cinder.state().perch !== composer) { ++cgen; cinderBusy = false; cinder.home(); } }
+  function homeToType() { if (!atHome()) { ++cgen; cinderBusy = false; cinder.home(); } }
   async function work(id, piece) {   // Cinder hops onto what is being written and works there; then it nods and waits by the next question
     var g = ++cgen; cinderBusy = true;
     var el = shown(mapEl) ? targetOf(id) : shown(briefEl) ? piece.parentNode : targetOf(id);   // on the brief: its heading's line, never the sentence
@@ -600,7 +610,7 @@
   function showLine(id) {   // an earlier answer opens on the sentence it wrote
     var p = $('[data-line="' + id + '"]'); if (!p) return;
     if (onPhone()) $('[data-tab-btn="panel"]').click();
-    if (box.dataset.layout === 'tabs') setTab('brief');
+    if (box.dataset.layout === 'tabs') setTab('brief'); else Shell.unfold(briefEl);
     requestAnimationFrame(function () {
       briefEl.scrollBy({ top: p.getBoundingClientRect().top - briefEl.getBoundingClientRect().top - 96, behavior: RM ? 'auto' : 'smooth' });
       fresh($('.k-briefpiece__body', p));
@@ -622,7 +632,7 @@
   document.addEventListener('focusout', function () { if (current) setTimeout(function () { syncPreview(); }, 0); });
   document.addEventListener('click', function (e) {
     var t = e.target, c;
-    if ((c = t.closest('[data-iv2-tab]'))) { setTab(c.dataset.iv2Tab); requestAnimationFrame(function () { layout(); ghostLine(); if (!cinderBusy && cinder.state().perch === composer) waitBy(); }); return; }
+    if ((c = t.closest('[data-iv2-tab]'))) { setTab(c.dataset.iv2Tab); requestAnimationFrame(function () { layout(); ghostLine(); if (!cinderBusy && atHome()) waitBy(); }); return; }
     if ((c = t.closest('.s-iv2-board [data-lines]:not(.s-iv2-lane)'))) { hold(c); return; }
     if (!t.closest('.s-iv2-doc .k-briefpiece')) release();
     if ((c = t.closest('.s-iv2-ask .k-option'))) { answer(+c.dataset.i); return; }
@@ -677,6 +687,12 @@
     refresh();
     if (booted && !RM) [$('.s-iv2-doc'), board].forEach(function (el) { el.animate({ opacity: [0.2, 1], filter: ['blur(2px)', 'blur(0)'] }, { duration: 200, easing: 'ease' }); });
   });
+  document.addEventListener('shell:panes', function () {   // a pane folded or opened: Cinder leaves what went out of sight, the map redraws
+    briefPerches();
+    var perch = cinder.state().perch;
+    if (perch && !shown(perch)) { ++cgen; cinderBusy = false; cinder.home(); cinder.mood(current && !ready ? 'listening' : 'idle'); }
+    requestAnimationFrame(function () { layout(); ghostLine(); if (!cinderBusy && atHome()) waitBy(); });
+  });
   if ('ResizeObserver' in window) {
     new ResizeObserver(function () { setLayout(); }).observe(panel);
     new ResizeObserver(function () { layout(); }).observe(mapEl);
@@ -693,7 +709,7 @@
     setLayout(); refresh();
     thread.scrollTo({ top: thread.scrollHeight, behavior: 'instant' });
     requestAnimationFrame(function () { booted = true; });
-    if (location.hash !== '#ready') setTimeout(function () { if (!cinderBusy && cinder.state().perch === composer) waitBy(); }, 900);   // a beat after the page settles, Cinder goes to sit by the question
+    if (location.hash !== '#ready') setTimeout(function () { if (!cinderBusy && atHome()) waitBy(); }, 900);   // a beat after the page settles, Cinder goes to sit by the question
   });
   if (document.fonts) document.fonts.ready.then(layout);
   window.__iv2 = { M: M, R: R, cinder: cinder, layout: layout, state: function () { return { at: at, current: current, ready: ready, layout: box.dataset.layout, tab: box.dataset.tab }; } };

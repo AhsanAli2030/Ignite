@@ -12,7 +12,7 @@ Kiln is the design system for Studio, where a person describes an app or website
 
 ## The product, in one picture
 
-A project is one workspace. The conversation sits on one side (left by default; the person can swap), and the thing being made sits on the other. The top bar switches the panel between four views, the same for apps and websites:
+A project is one workspace. The conversation sits on one side (left by default; the person can swap), and the thing being made sits on the other. Every pane can be widened by its edge or folded into a slim rail (Panes), so people shape the room to the work. The top bar switches the panel between four views, the same for apps and websites:
 
 | View | What it shows | When it opens by itself |
 |---|---|---|
@@ -163,7 +163,7 @@ Studio's web app ports these components to React with Tailwind and shadcn, keepi
 - **Conversation:** Composer, Question, StudioMessage, StepList, ApprovalCard, ChangeCard, ErrorCard, Toast, Notice.
 - **Brief:** BriefPanel, BriefSection, BriefPiece, RoleChip, RecordCard, Lifecycle, Coverage, LintNote.
 - **Stage:** StageFrame, StagePiece, StageLinks, StageCounter, PageSketch, DeviceFrame, BuildReplay.
-- **Navigation and overlays:** TopBar, Menu, ProjectSwitcher, CommandMenu, Dialog (with the phone sheet), VersionsPopover, Tooltip.
+- **Navigation and overlays:** TopBar, Panes, Menu, ProjectSwitcher, CommandMenu, Dialog (with the phone sheet), VersionsPopover, Tooltip.
 - **Home and settings:** HomeStart, ProjectList, ProjectRow, StatusBadge, SettingsRow.
 - **Technical:** FileTree, CodeBlock, SpecDoc, SchemaTable, LogView, CheckList.
 

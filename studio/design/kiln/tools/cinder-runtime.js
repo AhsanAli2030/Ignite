@@ -449,14 +449,19 @@
       var legs = [], cur = { x: st.x, y: st.y }, dest = seatPt(seat), used = [seat.el, st.seat && st.seat.el];
       var dist = function (a, b) { return Math.hypot(a.x - b.x, a.y - b.y); };
       for (var k = 0; k < 2 && dist(cur, dest) > 340; k++) {
-        var best = null, bestScore = Infinity, left = dist(cur, dest);
+        var cands = [], best = null, left = dist(cur, dest);
         perches().concat([homeEl()]).forEach(function (el) {   // the stone that adds the least detour, and gets it meaningfully closer
           if (!el || used.indexOf(el) >= 0) return;
           var r = rect(el), m = margin(r), mx = cClamp((cur.x + dest.x) / 2 - r.left, m, r.width - m), pt = { x: r.left + mx, y: r.top };
           var d1 = dist(cur, pt), d2 = dist(pt, dest), score = d1 + d2 + Math.abs(d1 - d2) * 0.25;   // and splits the trip evenly
-          if (d1 < 100 || d1 > 460 || d2 < 100 || d2 > left - 120 || d1 + d2 > left * 1.25 || score >= bestScore) return;   // on the way, not a detour
-          best = { el: el, px: mx }; bestScore = score;
+          if (d1 < 100 || d1 > 460 || d2 < 100 || d2 > left - 120 || d1 + d2 > left * 1.25) return;   // on the way, not a detour
+          cands.push({ el: el, px: mx, score: score });
         });
+        cands.sort(function (a, b) { return a.score - b.score; });
+        for (var c = 0; c < cands.length && c < 4 && !best; c++) {   // a stone is a seat too: never on text; the best few are measured, the first clear one wins
+          var sp = spot(cands[c].el, cands[c].px);
+          if (sp.hit <= 4) best = { el: cands[c].el, px: sp.px };
+        }
         if (!best) break;
         legs.push(best); used.push(best.el); cur = seatPt(best);
       }

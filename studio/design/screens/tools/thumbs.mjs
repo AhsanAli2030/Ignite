@@ -5,7 +5,7 @@ const ONLY = process.argv.slice(2);
 const SHOTS = [['interview-v2', '#ready'], ['interview-a', ''], ['interview-b', ''], ['interview-c', ''], ['cinder-live', ''], ['home-first', ''], ['home', ''], ['signin', ''], ['interview', ''], ['brief-ready', ''], ['planning', '', 5200], ['plan-ready', ''], ['site-plan', ''],
   ['building', '?at=70'], ['first-build', '?at=end'], ['live', ''], ['needs-help', ''], ['asleep', ''], ['technical-plan', ''], ['technical-build', '?at=60'], ['settings', ''], ['mobile', '']];
 const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 0.5 });
-await ctx.addInitScript(() => { localStorage.setItem('studio-screens-theme', 'dark'); localStorage.setItem('studio-screens-view', 'simple'); localStorage.removeItem('studio-screens-swapped'); });
+await ctx.addInitScript(() => { localStorage.setItem('studio-screens-theme', 'dark'); localStorage.setItem('studio-screens-view', 'simple'); localStorage.removeItem('studio-screens-swapped'); localStorage.removeItem('studio-screens-pane-chat'); localStorage.removeItem('studio-screens-pane-iv2'); });
 const errs = [];
 for (const [name, q, wait] of SHOTS) {
   if (ONLY.length && !ONLY.includes(name)) continue;

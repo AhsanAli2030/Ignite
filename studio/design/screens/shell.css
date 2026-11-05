@@ -17,6 +17,14 @@ body { background: var(--canvas); color: var(--text); font-family: var(--font-sa
 .s-panel { min-height: 0; min-width: 0; display: grid; }
 .s-panel > * { grid-area: 1 / 1; min-height: 0; min-width: 0; }
 
+/* panes (Kiln Splitter and PaneRail, driven by Shell.split): from 761px a split lays out its own columns, and a folded pane gives its column to its rail */
+@media (min-width: 761px) {
+  .s-body[data-split], [data-split] { grid-template-columns: var(--split-cols); }
+  .s-body[data-split] { gap: 0; }
+  [data-split] > [data-folded] { display: none !important; }
+}
+@media (max-width: 760px) { [data-split] > .k-split, [data-split] > .k-rail { display: none !important; } }
+
 /* phones: the conversation and the panel become two tabs */
 .s-tabs { display: none; }
 @media (max-width: 760px) {

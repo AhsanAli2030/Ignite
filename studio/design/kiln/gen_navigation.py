@@ -199,7 +199,7 @@ def topbar(state, view, name='Harbour Clinics'):
           <div class="k-topbar__right">
             <button class="k-iconbtn" aria-label="Search" data-tip="Search" data-tip-kbd="⌘K">{I('magnifying-glass')}</button>
             <div class="k-seg k-seg--sm k-topbar__detail" role="group" aria-label="Detail" data-tip="Simple or Technical" data-tip-kbd="⇧⌘T"><button class="k-seg__item" data-detail="simple" aria-pressed="{'false' if tech == 'true' else 'true'}">Simple</button><button class="k-seg__item" data-detail="technical" aria-pressed="{tech}">Technical</button></div>
-            <button class="k-iconbtn" aria-label="Swap sides" data-tip="Swap sides" data-tip-kbd="⌘\\">{I('arrows-left-right')}</button>
+            <div class="k-menu-anchor"><button class="k-iconbtn" aria-label="Layout" data-tip="Layout" aria-haspopup="menu" aria-expanded="false">{I('columns')}</button></div>
             {avatar_menu()}
           </div>
         </header>'''
@@ -244,7 +244,7 @@ The top bar is the workspace's single 44px row: back to projects, the project, t
 Three grid columns (`1fr auto 1fr`), so the view switcher stays centred whatever the sides hold.
 - **Left:** All projects (`IconButton`, caret-left), the project switcher trigger (`k-topbar__crumb`: the name in `ink` 500 with a caret), and, once a version exists, Versions (`IconButton`, clock-counter-clockwise).
 - **Centre:** the view `Segmented`: Brief, Plan, Build, App.
-- **Right:** Search (magnifying-glass, ⌘K), the Simple / Technical switch (a small `Segmented`, always visible so people who don't code can find it; ⇧⌘T), Swap sides (arrows-left-right, ⌘\\) and the avatar (24px, `surface-active`, initials 11px 600).
+- **Right:** Search (magnifying-glass, ⌘K), the Simple / Technical switch (a small `Segmented`, always visible so people who don't code can find it; ⇧⌘T), Layout (columns: a menu that folds and opens the panes, swaps sides with ⌘\\ and resets the layout; see Panes) and the avatar (24px, `surface-active`, initials 11px 600).
 - `canvas` ground, a 1px `line` under it, 8px side padding (the workspace gutter), 4px between icons, 16px between columns.
 - Every icon carries its name, and its key, in a tooltip. The bar has no visible words except the project and the views.
 
@@ -288,7 +288,7 @@ The bar is the same in both; only the toggle's pressed state differs.
   <div class="k-topbar__right">
     <button class="k-iconbtn" aria-label="Search" data-tip="Search" data-tip-kbd="⌘K">…</button>
     <div class="k-seg k-seg--sm" role="group" aria-label="Detail"><button class="k-seg__item" aria-pressed="true">Simple</button><button class="k-seg__item">Technical</button></div>
-    <button class="k-iconbtn" aria-label="Swap sides" data-tip="Swap sides">…</button>
+    <div class="k-menu-anchor"><button class="k-iconbtn" aria-label="Layout" data-tip="Layout" aria-haspopup="menu" aria-expanded="false">…</button></div>
     <div class="k-menu-anchor"><button class="k-topbar__avatar" data-menu-trigger aria-haspopup="menu">AR</button><div class="k-menu k-menu--end">…</div></div>
   </div>
 </header>

@@ -21,8 +21,8 @@
 .s-iv2-ready { display: flex; align-items: center; gap: 8px; font: 500 13px/18px var(--font-sans); color: var(--ink); }
 .s-iv2-ready > .k-btn { margin-left: auto; }
 
-/* ---------- the split: the brief, then the map; one at a time below a ~1280px window ---------- */
-.s-iv2-split { display: grid; grid-template-columns: clamp(300px, 36%, 400px) minmax(0, 1fr); min-height: 0; min-width: 0; }
+/* ---------- the split: the brief, then the map, either widened or folded (Shell.split sets --split-cols); one at a time on phones ---------- */
+.s-iv2-split { display: grid; grid-template-columns: var(--split-cols, clamp(300px, 36%, 400px) minmax(0, 1fr)); min-height: 0; min-width: 0; }
 .s-iv2-split > * { min-height: 0; min-width: 0; }
 .s-iv2-panel[data-layout="tabs"] .s-iv2-split { grid-template-columns: minmax(0, 1fr); }
 .s-iv2-panel[data-layout="tabs"][data-tab="map"] .s-iv2-brief,
@@ -44,7 +44,6 @@
 
 /* ---------- NEW (Kiln lacks it): the flow map ---------- */
 .s-iv2-map { position: relative; overflow: hidden; background: var(--surface-sunken); }
-.s-iv2-panel[data-layout="split"] .s-iv2-map { border-left: 1px solid var(--line); }
 .s-iv2-map[data-pan] { overflow: auto; overscroll-behavior: contain; }
 .s-iv2-board { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 
