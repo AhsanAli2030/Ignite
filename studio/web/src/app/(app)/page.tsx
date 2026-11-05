@@ -6,9 +6,9 @@ import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { AppWindow, ArrowRight, CornerDownLeft, Globe, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppThumb } from '@/components/studio/app-thumb';
-import { siteStatusLabel } from '@/components/studio/site/build';
 import { Display, Dots, EmptyNote, Eyebrow, Ghost, Kbd, Meter, StatusMark, ago, money } from '@/components/studio/primitives';
 import { srcUrl, useCreateProject, useProjects } from '@/lib/studio/api';
+import { homeHref } from '@/lib/studio/views';
 import { useAuthStore } from '@/lib/stores';
 import type { Project } from '@/lib/mock/studio/schemas';
 import { cn } from '@/lib/utils';
@@ -233,10 +233,7 @@ function ProjectThumb({ p, i }: { p: Project; i: number }) {
 }
 
 function ProjectRow({ p, i }: { p: Project; i: number }) {
-  const href = p.status === 'LIVE' || p.status === 'STOPPED' ? `/p/${p.slug}/preview`
-    : p.status === 'BUILDING' || p.status === 'FAILED' ? `/p/${p.slug}/build`
-    : ['READY', 'SPECCING', 'SPEC_READY', 'SPEC_FAILED'].includes(p.status) ? `/p/${p.slug}/spec`
-    : `/p/${p.slug}`;
+  const href = homeHref(p);
   return (
     <li className="studio-rise" style={{ animationDelay: `${Math.min(i, 8) * 40}ms` }}>
       <Link href={href} className="group grid grid-cols-[1fr_auto] items-center gap-x-6 gap-y-3 border-t border-border py-6 transition-colors focus-visible:outline-none sm:grid-cols-[minmax(0,1fr)_9rem_8rem_8.5rem]">
@@ -249,7 +246,7 @@ function ProjectRow({ p, i }: { p: Project; i: number }) {
           {p.oneLiner && <p className="mt-1.5 line-clamp-2 pl-[1.375rem] text-[0.9375rem] leading-relaxed text-muted-foreground">{p.oneLiner}</p>}
         </div>
         <div className="hidden sm:block">
-          <StatusMark status={p.status} label={p.kind === 'SITE' ? siteStatusLabel(p.status) : undefined} />
+          <StatusMark status={p.status} />
           {p.status === 'STOPPED' && <div className="mt-1 pl-3.5 text-[0.75rem] text-faint">Open to start it</div>}
         </div>
         <div className="hidden text-meta sm:block">
@@ -267,7 +264,7 @@ function ProjectRow({ p, i }: { p: Project; i: number }) {
             <ProjectThumb p={p} i={i} />
           </div>
         </div>
-        <div className="flex items-center gap-3 text-meta sm:hidden"><StatusMark status={p.status} label={p.kind === 'SITE' ? siteStatusLabel(p.status) : undefined} /><span className="text-faint">{ago(p.updatedAt)}</span></div>
+        <div className="flex items-center gap-3 text-meta sm:hidden"><StatusMark status={p.status} /><span className="text-faint">{ago(p.updatedAt)}</span></div>
       </Link>
     </li>
   );

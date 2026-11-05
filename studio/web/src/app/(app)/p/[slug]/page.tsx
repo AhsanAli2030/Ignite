@@ -13,6 +13,7 @@ import { Dots, EmptyNote, Ghost, Kbd } from '@/components/studio/primitives';
 import { useDictation } from '@/components/studio/voice/use-dictation';
 import { Listening, VoiceButton, withSpoken } from '@/components/studio/voice/voice';
 import { keys, sendAnswer, useBrief, useMessages, useProject } from '@/lib/studio/api';
+import { readOnly } from '@/lib/studio/views';
 import type { Message } from '@/lib/mock/studio/schemas';
 import { cn } from '@/lib/utils';
 
@@ -76,7 +77,7 @@ function AppInterview({ slug }: { slug: string }) {
   const stage = useMemo(() => (brief && cov ? stageOf(brief, cov) : null), [brief, cov]);
   const blocked = useMemo(() => (brief ? isBlocked(lint(brief)) : true), [brief]);
   const open = [...(messages ?? [])].reverse().find((m) => m.role === 'STUDIO');
-  const readonly = project && !['DRAFTING', 'READY'].includes(project.status) && project.status !== 'FAILED';
+  const readonly = project && readOnly(project);
   const approved = !!briefView?.approvedAt;
   // Studio is still writing the opening question (POST /projects returns before it does).
   const thinking = !!project?.thinking && !pending;

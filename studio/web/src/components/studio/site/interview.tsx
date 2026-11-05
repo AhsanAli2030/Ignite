@@ -16,6 +16,7 @@ import { useDictation } from '@/components/studio/voice/use-dictation';
 import { Listening, VoiceButton, withSpoken } from '@/components/studio/voice/voice';
 import type { Message } from '@/lib/mock/studio/schemas';
 import { keys, sendAnswer, siteKeys, useMessages, useProject, useSite, useSiteBrief } from '@/lib/studio/api';
+import { readOnly } from '@/lib/studio/views';
 import { cn } from '@/lib/utils';
 import { AssetChips, AttachButton } from './assets';
 import { SiteBriefOutline, siteDimensionOfPath } from './outline';
@@ -68,7 +69,7 @@ export function SiteInterview({ slug }: { slug: string }) {
   const stage = useMemo(() => (brief && cov ? siteStageOf(brief, cov, (messages ?? []).filter((m) => m.role === 'STUDIO').map((m) => m.dimension)) : null), [brief, cov, messages]);
   const blocked = useMemo(() => (brief ? isBlocked(siteLint(brief)) : true), [brief]);
   const open = [...(messages ?? [])].reverse().find((m) => m.role === 'STUDIO');
-  const readonly = project && !['DRAFTING', 'READY'].includes(project.status) && project.status !== 'FAILED';
+  const readonly = project && readOnly(project);
   const approved = !!briefView?.approvedAt;
   const thinking = !!project?.thinking && !pending;
   const busy = !!pending || thinking;

@@ -260,6 +260,3 @@ export function SiteBuildJob({ slug, jobId }: { slug: string; jobId: string }) {
     </div>
   );
 }
-
-/** The project status in a website's words: its Spec stage is the Plan. */
-export const siteStatusLabel = (status: string) => ({ SPECCING: 'Writing the plan', SPEC_READY: 'Plan ready', SPEC_FAILED: 'Plan needs attention' } as Record<string, string>)[status];

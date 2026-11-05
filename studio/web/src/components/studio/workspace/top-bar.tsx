@@ -21,19 +21,13 @@ import { Switch } from '@/components/ui/switch';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { Job, Project } from '@/lib/mock/studio/schemas';
 import { useUndoChange } from '@/lib/studio/api';
+import { VIEWS, viewHref, viewLabel } from '@/lib/studio/views';
 import { useNoun } from './noun';
 import { cn } from '@/lib/utils';
 
 export type AppPage = { id: string; title: string; path: string; surface: string | null; param: boolean };
 
 const human = (s?: string | null) => (s ?? 'app').replace(/[-_]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
-const STAGES = [
-  { key: '', label: 'Interview' },
-  { key: 'brief', label: 'Brief' },
-  { key: 'spec', label: 'Spec' },
-  { key: 'build', label: 'Build' },
-  { key: 'usage', label: 'Usage' },
-];
 
 function IconButton({ label, onClick, children, active, disabled }: { label: string; onClick?: () => void; children: React.ReactNode; active?: boolean; disabled?: boolean }) {
   return (
@@ -182,9 +176,10 @@ export function WorkspaceTopBar({
         <DropdownMenuContent align="start" className="w-56">
           <DropdownMenuLabel className="flex items-center justify-between font-normal"><span className="text-muted-foreground">Project</span><StatusMark status={project.status} /></DropdownMenuLabel>
           <DropdownMenuSeparator />
-          {STAGES.map((s) => (
-            <DropdownMenuItem key={s.key} asChild><Link href={`/p/${slug}${s.key ? `/${s.key}` : ''}`}>{s.key === 'spec' && project.kind === 'SITE' ? 'Plan' : s.label}</Link></DropdownMenuItem>
+          {VIEWS.map((v) => (
+            <DropdownMenuItem key={v} asChild><Link href={viewHref(slug, v)}>{viewLabel(project, v)}</Link></DropdownMenuItem>
           ))}
+          <DropdownMenuItem asChild><Link href={`/p/${slug}/usage`}>Usage</Link></DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem asChild><Link href="/">All projects</Link></DropdownMenuItem>
         </DropdownMenuContent>

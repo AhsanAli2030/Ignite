@@ -4,6 +4,7 @@
  */
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
+import { statusWordsOf } from '@/lib/studio/views';
 
 export function Eyebrow({ children, className }: { children: ReactNode; className?: string }) {
   return <div className={cn('studio-eyebrow', className)}>{children}</div>;
@@ -25,17 +26,18 @@ const TONE: Record<Tone, string> = {
   faint: 'bg-faint',
 };
 
-const STATUS: Record<string, { label: string; tone: Tone; live?: boolean }> = {
-  DRAFTING: { label: 'Drafting', tone: 'muted' },
-  READY: { label: 'Approved', tone: 'info' },
-  SPECCING: { label: 'Writing the spec', tone: 'accent', live: true },
-  SPEC_READY: { label: 'Spec ready', tone: 'info' },
-  SPEC_FAILED: { label: 'Spec needs attention', tone: 'bad' },
-  BUILDING: { label: 'Building', tone: 'accent', live: true },
-  LIVE: { label: 'Live', tone: 'ok' },
-  STOPPED: { label: 'Stopped', tone: 'faint' },
-  FAILED: { label: 'Needs attention', tone: 'bad' },
-  ARCHIVED: { label: 'Archived', tone: 'faint' },
+/** The dot of a status; the words of a project's come from views.ts. */
+const STATUS: Record<string, { label?: string; tone: Tone; live?: boolean }> = {
+  DRAFTING: { tone: 'muted' },
+  READY: { tone: 'info' },
+  SPECCING: { tone: 'accent', live: true },
+  SPEC_READY: { tone: 'info' },
+  SPEC_FAILED: { tone: 'bad' },
+  BUILDING: { tone: 'accent', live: true },
+  LIVE: { tone: 'ok' },
+  STOPPED: { tone: 'faint' },
+  FAILED: { tone: 'bad' },
+  ARCHIVED: { tone: 'faint' },
   QUEUED: { label: 'Queued', tone: 'muted' },
   RUNNING: { label: 'Running', tone: 'accent', live: true },
   PASSED: { label: 'Passed', tone: 'ok' },
@@ -51,7 +53,7 @@ export function StatusMark({ status, className, label }: { status: string; class
         {s.live && <span className={cn('absolute inset-0 rounded-full opacity-60 motion-safe:animate-ping', TONE[s.tone])} />}
         <span className={cn('relative size-1.5 rounded-full', TONE[s.tone])} />
       </span>
-      {label ?? s.label}
+      {label ?? statusWordsOf(status)?.label ?? s.label ?? status}
     </span>
   );
 }

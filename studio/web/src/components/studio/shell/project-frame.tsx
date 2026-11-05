@@ -6,9 +6,9 @@ import type { ReactNode } from 'react';
 import { ArrowUpRight, Lock } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { Project } from '@/lib/mock/studio/schemas';
-import { SITE_APPROVE_AT, SITE_REVIEW_AT } from 'studio-shared';
-import { siteStatusLabel } from '../site/build';
+import { SITE_APPROVE_AT } from 'studio-shared';
 import { isWorking, useJobs, useProject } from '@/lib/studio/api';
+import { viewHref, viewLocks, type View } from '@/lib/studio/views';
 import { cn } from '@/lib/utils';
 import { Display, EmptyNote, Eyebrow, Ghost, Meter, StatusMark, ago, money } from '../primitives';
 
@@ -23,24 +23,9 @@ const TABS = [
 
 type TabKey = (typeof TABS)[number]['key'];
 
-/**
- * Why a tab is closed, or null when it is open. The stages unlock in order: the brief once the
- * interview is complete, the spec once the brief is approved, the build once the spec is approved.
- */
-function lockOf(p: Project, tab: TabKey): string | null {
-  if (p.kind === 'SITE') {
-    if (tab === 'brief' && !p.briefReady) return `Finish the interview first: the brief is ${p.coverage}% covered, and needs ${SITE_REVIEW_AT}%.`;
-    if (tab === 'spec' && !p.briefApproved) return 'Approve the brief first: the plan is written from it.';
-    if (tab === 'build' && !p.specApproved) return p.briefApproved ? 'Approve the plan first: the build starts from it.' : 'Approve the brief, then the plan.';
-    if (tab === 'preview' && !p.preview) return 'Nothing is built yet: the preview opens once a build passes.';
-    return null;
-  }
-  if (tab === 'brief' && !p.briefReady) return `Finish the interview first: the brief is ${p.coverage}% covered, and needs 85% with nothing blocking.`;
-  if (tab === 'spec' && !p.briefApproved) return 'Approve the brief first: the spec is written from it.';
-  if (tab === 'build' && !p.specApproved) return p.briefApproved ? 'Approve the spec first: the build starts from it.' : 'Approve the brief, then the spec.';
-  if (tab === 'preview' && !p.preview) return 'Nothing is built yet: the preview opens once a build passes.';
-  return null;
-}
+/** Why a tab is closed, or null when it is open: the view it opens, asked of views.ts. */
+const TAB_VIEW = { spec: 'plan', build: 'build', preview: 'app' } as const;
+const lockOf = (p: Project, tab: TabKey): string | null => (tab in TAB_VIEW ? viewLocks(p)[TAB_VIEW[tab as keyof typeof TAB_VIEW]] ?? null : null);
 
 /** What the project most needs next, as one primary link. */
 function NextStep({ slug }: { slug: string }) {
@@ -50,19 +35,19 @@ function NextStep({ slug }: { slug: string }) {
   if (!p) return null;
   const builds = jobs?.filter((j) => j.kind === 'BUILD');
   const running = builds?.find((j) => j.status === 'RUNNING');
-  const word = p.kind === 'SITE' ? 'plan' : 'spec';
+  const to = (v: View, label: string, job?: string) => ({ href: viewHref(slug, v, { job }), label });
   const link =
-    p.status === 'DRAFTING' ? (p.briefReady ? { href: `/p/${slug}/brief`, label: 'Review the brief' } : null)
-    : p.status === 'READY' ? { href: `/p/${slug}/spec`, label: `Open the ${word}` }
-    : p.status === 'SPECCING' ? { href: `/p/${slug}/spec`, label: `Watch the ${word}` }
-    : p.status === 'SPEC_READY' ? { href: `/p/${slug}/spec`, label: `Review the ${word}` }
-    : p.status === 'SPEC_FAILED' ? { href: `/p/${slug}/spec`, label: `See what the ${word} needs` }
-    : p.status === 'BUILDING' && running ? { href: `/p/${slug}/build/${running.id}`, label: 'Watch the build' }
-    : p.status === 'LIVE' || p.status === 'STOPPED' ? { href: `/p/${slug}/preview`, label: 'Open the preview' }
-    : p.status === 'FAILED' && builds?.[0] ? { href: `/p/${slug}/build/${builds[0].id}`, label: 'See what failed' }
+    p.status === 'DRAFTING' ? (p.briefReady ? to('brief', 'Review the brief') : null)
+    : p.status === 'READY' ? to('plan', 'Open the plan')
+    : p.status === 'SPECCING' ? to('plan', 'Watch the plan')
+    : p.status === 'SPEC_READY' ? to('plan', 'Review the plan')
+    : p.status === 'SPEC_FAILED' ? to('plan', 'See what the plan needs')
+    : p.status === 'BUILDING' && running ? to('build', 'Watch the build', running.id)
+    : p.status === 'LIVE' || p.status === 'STOPPED' ? to('app', 'Open the preview')
+    : p.status === 'FAILED' && builds?.[0] ? to('build', 'See what failed', builds[0].id)
     : null;
   // Nothing to suggest when the person is already where the link goes.
-  if (!link || path === link.href || (link.href.includes('/build/') && path.startsWith(`/p/${slug}/build/`))) return null;
+  if (!link || path === link.href.split('?')[0]) return null;
   return (
     <Link
       href={link.href}
@@ -93,7 +78,7 @@ export function ProjectFrame({ slug, children }: { slug: string; children: React
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                 {p.kind === 'SITE' && <span className="studio-eyebrow rounded border border-border px-1.5 py-px">Website</span>}
                 <Eyebrow>Brief v{p.briefVersion}</Eyebrow>
-                <StatusMark status={p.status} label={p.kind === 'SITE' ? siteStatusLabel(p.status) : undefined} />
+                <StatusMark status={p.status} />
                 <span className="text-meta text-faint">Updated {ago(p.updatedAt)}</span>
               </div>
               <Display size="md">{p.name}</Display>
