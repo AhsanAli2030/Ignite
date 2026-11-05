@@ -16,6 +16,7 @@ test.describe('foundation', () => {
   test('dark by default', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(page.locator('html')).toHaveClass(/(^|\s)dark(\s|$)/); // shadcn's dark: variant keys off the class
     const canvas = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--canvas').trim());
     expect(canvas).toBe('#0c0c0d');
   });
@@ -31,6 +32,29 @@ test.describe('foundation', () => {
     await page.evaluate(() => localStorage.setItem('theme', 'light'));
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await expect(page.locator('html')).toHaveClass(/(^|\s)light(\s|$)/);
+    await expect(page.locator('html')).not.toHaveClass(/(^|\s)dark(\s|$)/);
+  });
+
+  // Kiln's reset (`button { font: inherit; color: inherit; margin: 0 }`) must not beat Tailwind utilities on the shadcn kit.
+  // The classes are shadcn's default Button plus two margins; Tailwind only emits classes some source file uses (mt-6, ml-2 are).
+  test('tailwind utilities beat kiln resets on a shadcn button', async ({ page }) => {
+    await page.goto('/');
+    const style = await page.evaluate(() => {
+      const b = document.createElement('button');
+      b.className = 'inline-flex h-9 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground mt-6 ml-2';
+      b.textContent = 'Button';
+      document.body.append(b);
+      const probe = document.createElement('i');
+      const resolve = (token: string) => { probe.style.color = `var(${token})`; document.body.append(probe); const c = getComputedStyle(probe).color; probe.remove(); return c; };
+      const cs = getComputedStyle(b);
+      return { color: cs.color, onPrimary: resolve('--on-primary'), bg: cs.backgroundColor, primary: resolve('--primary'), mt: cs.marginTop, ml: cs.marginLeft, weight: cs.fontWeight, size: cs.fontSize };
+    });
+    expect(style.color).toBe(style.onPrimary);
+    expect(style.bg).toBe(style.primary);
+    expect(style.color).not.toBe(style.bg);
+    expect([style.mt, style.ml]).toEqual(['24px', '8px']);
+    expect([style.weight, style.size]).toEqual(['500', '14px']);
   });
 
   test('no console errors', async ({ page }) => {

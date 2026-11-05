@@ -1,7 +1,8 @@
 /* source('..') scopes Tailwind's class scanning to src/ ONLY (see apps/web for why). */
 @import 'tailwindcss' source('..');
 @import 'tw-animate-css';
-@import '../kiln/kiln.css';
+/* Kiln sits in the components layer: above Tailwind's base/preflight, below utilities, so utilities still win on the kit. */
+@import '../kiln/kiln.css' layer(components);
 
 @custom-variant dark (&:is(.dark *));
 

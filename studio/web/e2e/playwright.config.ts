@@ -17,7 +17,7 @@ export default defineConfig({
   ],
   webServer: {
     // An unreachable API makes AuthProvider keep the user fixtures.ts persists, so no backend is needed.
-    command: 'NEXT_PUBLIC_STUDIO_MOCK=1 NEXT_PUBLIC_API_URL=http://127.0.0.1:9 ./node_modules/.bin/next dev --port 3220',
+    command: 'NEXT_PUBLIC_STUDIO_MOCK=1 NEXT_PUBLIC_API_URL=http://127.0.0.1:3299 ./node_modules/.bin/next dev --port 3220',
     cwd: '..',
     url: BASE_URL,
     reuseExistingServer: true,

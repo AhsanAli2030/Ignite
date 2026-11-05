@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 
 export { expect };
 
-const API_ORIGIN = 'http://127.0.0.1:9';
+const API_ORIGIN = 'http://127.0.0.1:3299'; // NEXT_PUBLIC_API_URL in playwright.config.ts: nothing listens there
 const OUT = path.join(import.meta.dirname, 'out');
 const SCREENS = path.join(import.meta.dirname, '..', '..', 'design', 'screens');
 
@@ -64,7 +64,8 @@ export const test = base.extend<{
 
 /**
  * Console errors and uncaught exceptions of the page from now on. The harness's API is unreachable on purpose
- * (playwright.config.ts), so the failed loads of that origin are not counted.
+ * (playwright.config.ts) and Chromium reports every refused connection to it as a console error
+ * ("Failed to load resource: net::ERR_CONNECTION_REFUSED"), so failed loads of that origin are not counted.
  */
 export function consoleErrors(page: Page): string[] {
   const errors: string[] = [];
