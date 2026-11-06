@@ -94,7 +94,9 @@ const QUESTIONS: Record<DimensionKey, (b: Brief) => { q: string; s: string[] }> 
 
 /** One interview turn: apply the answer, then ask about the new weakest dimension. */
 export function interviewTurn(brief: Brief, askedAbout: DimensionKey | null, answer: string, apply: (b: Brief, p: BriefPatch) => Brief): Turn & { brief: Brief } {
-  const dim = askedAbout ?? coverage(brief).weakest ?? 'purpose';
+  // nothing is being asked (the last line was the closing one): words the person wrote into the brief are a rule, not a new one-liner
+  const closed = askedAbout === 'purpose' && !!brief.app.audience && !!brief.app.oneLiner;
+  const dim = closed ? 'rules' : askedAbout ?? coverage(brief).weakest ?? 'purpose';
   const patches = patchesFor(brief, dim, answer);
   let next = brief;
   for (const p of patches) next = apply(next, p);

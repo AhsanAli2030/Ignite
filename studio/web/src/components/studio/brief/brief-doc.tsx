@@ -1,0 +1,218 @@
+'use client';
+
+/**
+ * The brief as a document you write in (Kiln BriefPanel / BriefPiece / Mention / LintNote, `Kiln.write`): no editor, no Save.
+ * Each sentence is text you click into. Leaving a changed one hands it to Studio, by what it is:
+ *  - a sentence that is one field of the Brief (`bind`: the one line, a rule, …) patches that field;
+ *  - any other sentence, or a new one ("Add a detail"), is sent as the person's words (`sendAnswer`): Studio applies it and the
+ *    reply streams to `onEvents` (the thread);
+ *  - a sentence emptied or joined away is removed from the Brief (a bound one) or Studio is asked to take it out.
+ * Lint findings are notes under their section; "Ask me about it" sends the finding as the person's words.
+ *
+ * Kiln.write mutates the DOM it is mounted on, so React sets the document's HTML once per "build" (a keyed element) and never
+ * reconciles inside it. A build is made when the Brief changed under the person; the person's own changes are already on the
+ * page, so they don't rebuild it, and nothing is rebuilt while a sentence has focus.
+ */
+import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { applyPatch, lint, type Brief, type BriefPatch, type InterviewEvent, type LintItem } from 'studio-shared';
+import { toast } from '@/components/kiln/toast';
+import { useKilnWrite } from '@/hooks/use-kiln-write';
+import { keys, sendAnswer, usePatchBrief } from '@/lib/studio/api';
+import { briefSentences, briefThings, GROUPS, plainOf, type BriefPath, type BriefSentence, type Group } from '@/lib/studio/brief/sentences';
+import './brief-doc.css';
+
+/* ---------------- markup ---------------- */
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+const glyph = (name: string, cls?: string) => window.Kiln.icon(name, cls);
+const PLACEHOLDER = 'Write a detail, or @ to mention';
+const LINT_GROUP: Record<string, Group> = { Roles: 'people', Records: 'people', Lifecycles: 'how', Screens: 'screens', 'Demo data': 'people' };
+
+type PieceIn = Pick<BriefSentence, 'id' | 'text' | 'bind' | 'tech'>;
+/** A BriefPiece: the sentence is where you write it. `plain`: words as they are (the name, the one line), not markup. */
+function piece(s: PieceIn, label: string, o: { single?: boolean; plain?: boolean; cls?: string; placeholder?: string } = {}) {
+  const tag = o.single ? 'span' : 'p';
+  const attrs = o.single ? ` data-single${o.placeholder ? ` data-placeholder="${esc(o.placeholder)}"` : ''}` : ` aria-multiline="true" data-placeholder="${PLACEHOLDER}"`;
+  const tech = s.tech?.length ? `<span class="s-brief-tech" contenteditable="false">${s.tech.map(([k, v]) => `<span>${esc(k)}</span><span data-trunc>${esc(v)}</span>`).join('')}</span>` : '';
+  return `<div class="k-briefpiece${o.cls ? ` ${o.cls}` : ''}" data-state="written" data-line="${esc(s.id)}"${s.bind ? ` data-bind="${s.bind}"` : ''}>` +
+    `<${tag} class="k-briefpiece__text" contenteditable="true" spellcheck="true" role="textbox" aria-label="${esc(label)}"${attrs}>${o.plain ? esc(s.text) : window.Kiln.write.render(s.text)}</${tag}>${tech}</div>`;
+}
+
+/** A LintNote: blocking stops the plan and says so; advice is quieter. */
+function note({ level, message }: LintItem) {
+  const blocking = level === 'blocking';
+  return `<div class="k-lintnote k-lintnote--${level}" role="note" data-text="${esc(message)}">${glyph(blocking ? 'warning-octagon' : 'warning')}` +
+    `<div class="k-lintnote__text"><span class="k-sr">${blocking ? 'Blocks planning: ' : 'Advice: '}</span>${esc(message)}</div>` +
+    (blocking
+      ? '<button type="button" class="k-btn k-btn--secondary k-btn--sm k-lintnote__act" data-ask-lint><span class="k-btn__label">Ask me about it</span></button>'
+      : `<button type="button" class="k-iconbtn k-iconbtn--xs k-lintnote__act" aria-label="Ask me about it" data-tip="Ask me about it" data-ask-lint>${glyph('chat-circle')}</button>`) +
+    '</div>';
+}
+
+/** The whole document. A section shows when it has a sentence or a note, and each has its Add row right after its list (Kiln.write's contract). */
+function docHtml(b: Brief, sentences: BriefSentence[]) {
+  const notes: Partial<Record<Group, LintItem[]>> = {};
+  for (const i of lint(b)) (notes[LINT_GROUP[i.section] ?? 'people'] ??= []).push(i);
+  const sections = GROUPS.map(([key, title]) => {
+    const pieces = sentences.filter((s) => s.group === key), here = notes[key] ?? [];
+    if (!pieces.length && !here.length) return '';
+    return `<section class="s-brief-group" data-group="${key}"><h3 class="s-brief-h"><span>${title}</span></h3>` +
+      `<div class="s-brief-lines" data-brief-lines>${pieces.map((s) => piece(s, title)).join('')}</div>` +
+      `<button type="button" class="k-briefadd">${glyph('plus', 'k-i--sm')}<span>Add a detail</span></button>` +
+      (here.length ? `<div class="s-brief-notes">${here.map(note).join('')}</div>` : '') + '</section>';
+  }).join('');
+  const one = sentences.find((s) => s.group === 'intro') ?? { id: 'oneLiner', text: '', bind: 'app.oneLiner' as const };
+  return `<div class="k-briefpanel__intro"><h1 class="k-briefpanel__name">${piece({ id: 'name', text: b.app.name, bind: 'app.name' }, 'Name', { single: true, plain: true, cls: 'k-briefpiece--name' })}</h1>` +
+    `<div class="k-briefpanel__lede">${piece(one, 'One line', { single: true, plain: true, cls: 'k-briefpiece--lede', placeholder: 'One line about it' })}</div></div>${sections}`;
+}
+
+/* ---------------- helpers ---------------- */
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const squash = (s: string) => s.replace(/\s+/g, ' ').trim();
+const valueAt = (b: Brief, path: string) => path.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], b);
+/** The words of a piece, as written. */
+const wordsIn = (piece: HTMLElement) => squash(piece.querySelector('.k-briefpiece__text')?.textContent ?? '');
+/** What a piece names: its mentions' refs, once each, in order (the lanes and nodes they light on the map). */
+export const refsIn = (piece: HTMLElement) => [...new Set([...piece.querySelectorAll<HTMLElement>('.k-briefpiece__text .k-mention')].map((m) => m.dataset.ref!))];
+
+/** Runs `fn` when focus is not in `el`: now, or a beat after the person leaves it (so what they left has been read first). Returns what cancels it. */
+function whenIdle(el: HTMLElement | null, fn: () => void): (() => void) | undefined {
+  if (!el?.contains(document.activeElement)) return void fn();
+  let t = 0;
+  const cancel = () => { clearTimeout(t); el.removeEventListener('focusout', check); };
+  const check = () => { clearTimeout(t); t = window.setTimeout(() => { if (!el.contains(document.activeElement)) { cancel(); fn(); } }, 150); };
+  el.addEventListener('focusout', check);
+  return cancel;
+}
+
+/** The sentences that are items of a list: taking one out takes the item out of the Brief. */
+const ITEM = /^(rules|notifications|openQuestions)\.(\d+)/;
+type Registry = Map<string, { bind?: BriefPath; plain: string }>;
+
+export type BriefDocProps = {
+  /** Key the component by it: one document per project. */
+  slug: string;
+  brief: { data: Brief };
+  /** A changed sentence was left and Studio has it. Its mentions (`refsIn`) are what it names. */
+  onRead?: (piece: HTMLElement) => void;
+  /** The interview's events for words sent to Studio: its reply streams into the thread. */
+  onEvents?: (event: InterviewEvent) => void;
+};
+
+export function BriefDoc({ slug, brief, onRead, onEvents }: BriefDocProps) {
+  const qc = useQueryClient();
+  const patchBrief = usePatchBrief(slug);
+  const ref = useRef<HTMLElement>(null);
+  const latest = useRef(brief.data);      // the Brief as the server has it
+  const seen = useRef(brief.data);        // what the page shows: the last build, and the person's own changes since
+  const reg = useRef<Registry>(new Map());   // the sentences of the build: which field each is, and its words
+  const gone = useRef(new Set<string>()); // the ones already taken out since the build
+  const fresh = useRef(0);
+  const chain = useRef<Promise<void>>(Promise.resolve());   // words sent to Studio go one after another
+  const pending = useRef<(() => void) | undefined>(undefined);
+
+  const build = (data: Brief, n: number) => {
+    const sentences = briefSentences(data, 'technical');
+    return { data, html: docHtml(data, sentences), reg: new Map(sentences.map((s) => [s.id, { bind: s.bind, plain: plainOf(s.text) }])) as Registry, n };
+  };
+  const [shown, setShown] = useState(() => build(brief.data, 0));
+  useLayoutEffect(() => {   // the page is the build
+    seen.current = shown.data;
+    reg.current = new Map([...shown.reg].map(([id, s]) => [id, { ...s }]));
+    gone.current.clear();
+  }, [shown]);
+  const things = useMemo(() => briefThings(shown.data), [shown]);
+  // one object per build: React 19 sets innerHTML again whenever this prop is a new object, even with the same string
+  const inner = useMemo(() => ({ __html: shown.html }), [shown]);
+  const rebuild = () => { const data = latest.current; setShown((s) => build(data, s.n + 1)); };
+  const later = (fn: () => void) => { pending.current?.(); pending.current = whenIdle(ref.current, fn); };
+
+  useEffect(() => () => pending.current?.(), []);
+  useEffect(() => {   // the Brief changed: if it is not just the person's own words, build it again once they are not writing
+    latest.current = brief.data;
+    if (same(brief.data, seen.current)) pending.current?.();
+    else later(rebuild);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `later` and `rebuild` only read refs
+  }, [brief.data]);
+
+  /* ---- to Studio ---- */
+  const ask = (text: string) => {
+    chain.current = chain.current.then(async () => {
+      try {
+        for await (const e of sendAnswer(slug, text)) {
+          if (e.type === 'error') toast.error(e.message);
+          onEvents?.(e);
+        }
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : 'Studio couldn’t read that. Nothing changed.');
+      }
+      for (const k of [keys.brief(slug), keys.messages(slug), keys.project(slug)]) qc.invalidateQueries({ queryKey: k });
+    });
+  };
+  const send = (body: { patches: BriefPatch[] } | { data: Brief }) =>
+    patchBrief.mutate(body, { onError: (e) => { toast.error(e.message); later(rebuild); } });   // the page goes back to what the server has
+  const change = (patches: BriefPatch[]) => {
+    try { seen.current = patches.reduce(applyPatch, seen.current); } catch { toast.error('That change doesn’t fit the brief'); return later(rebuild); }
+    send({ patches });
+  };
+  /** After an item came out of a list, the sentences after it are one place up. */
+  const shift = (list: string, at: number) => {
+    const down = (b: string) => b.replace(new RegExp(`^${list}\\.(\\d+)`), (all, i: string) => (+i > at ? `${list}.${+i - 1}` : all));
+    ref.current?.querySelectorAll<HTMLElement>(`[data-bind^="${list}."]`).forEach((p) => { p.dataset.bind = down(p.dataset.bind!); });
+    reg.current.forEach((r) => { if (r.bind) r.bind = down(r.bind) as BriefPath; });
+  };
+  const drop = (bind: string) => {
+    const item = ITEM.exec(bind);
+    if (!item) return change([{ path: bind, value: '' }]);
+    const next = structuredClone(seen.current) as unknown as Record<string, unknown[]>;
+    next[item[1]].splice(+item[2], 1);
+    seen.current = next as unknown as Brief;
+    shift(item[1], +item[2]);
+    send({ data: seen.current });
+  };
+  /** Sentences of the build that are no longer on the page went (emptied, or joined into the one above). */
+  const reconcile = () => {
+    const el = ref.current;
+    if (!el) return;
+    const text = squash(el.textContent ?? '');
+    for (const [id, s] of reg.current) {
+      if (gone.current.has(id) || el.querySelector(`[data-line="${CSS.escape(id)}"]`)) continue;
+      gone.current.add(id);
+      if (s.bind) drop(s.bind);
+      else if (!text.includes(squash(s.plain))) ask(`Take out: ${s.plain}`);   // words that moved into another sentence are not gone
+    }
+  };
+
+  useKilnWrite(ref, {
+    things,
+    make: (lines) => piece({ id: `new${++fresh.current}`, text: '' }, GROUPS.find(([k]) => k === lines.closest<HTMLElement>('[data-group]')?.dataset.group)?.[1] ?? 'Sentence'),
+    leave: (el) => {
+      onRead?.(el);
+      const bind = el.dataset.bind, words = wordsIn(el);
+      if (bind) { if (words !== valueAt(seen.current, bind)) change([{ path: bind, value: words }]); }
+      else if (words) ask(words);
+      reconcile();
+    },
+    removed: (lines) => {
+      const group = lines.closest('.s-brief-group');
+      if (group && !lines.children.length && !group.querySelector('.k-lintnote')) group.remove();   // a heading shows only with something under it
+      reconcile();
+    },
+  }, shown.n);
+
+  return (
+    <article
+      key={shown.n} ref={ref} className="s-brief-doc"
+      onClick={(e) => {   // "Ask me about it"
+        const act = (e.target as HTMLElement).closest<HTMLElement>('[data-ask-lint]');
+        if (!act || act.getAttribute('aria-disabled') === 'true') return;
+        ask(act.closest<HTMLElement>('.k-lintnote')!.dataset.text!);
+        act.setAttribute('aria-disabled', 'true');
+        act.setAttribute('data-tip', 'Asked in the conversation');
+        if (act.classList.contains('k-btn')) window.Kiln.swap(act, `${glyph('check', 'k-i--sm')}Asked`);
+        else { act.setAttribute('aria-label', 'Asked'); act.innerHTML = glyph('check'); }
+      }}
+      dangerouslySetInnerHTML={inner}
+    />
+  );
+}

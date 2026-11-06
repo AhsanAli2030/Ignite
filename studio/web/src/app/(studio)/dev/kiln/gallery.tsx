@@ -5,7 +5,8 @@
  * through in mock mode only). One <Section> per component (`#composer`, `#messages`, ...), and `#thread` is the conversation
  * as the workspace frame composes it. `?cinder=live` starts the page's live Cinder (as the workspace does), so the static marks
  * drop out (one Cinder per page). `?map=harbour` lays the flow map over the page where the workspace puts its panel
- * (e2e/tests/flowmap.spec.ts renders it).
+ * (e2e/tests/flowmap.spec.ts renders it). `?brief=harbour` lays the brief document there, beside a blank map (e2e/tests/brief-doc.spec.ts
+ * renders it); any project's slug works.
  */
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
@@ -21,6 +22,7 @@ import { Question } from '@/components/kiln/question';
 import { Seg, SegItem } from '@/components/kiln/seg';
 import { Steps } from '@/components/kiln/steps';
 import { toast } from '@/components/kiln/toast';
+import { BriefDoc, refsIn } from '@/components/studio/brief/brief-doc';
 import { FlowMap } from '@/components/studio/map/flow-map';
 import { FlowMapEngine } from '@/components/studio/map/flowmap';
 import type { MapData, MapNode, Stage } from '@/components/studio/map/types';
@@ -28,6 +30,7 @@ import { useSiteFonts } from '@/components/studio/site/fonts';
 import { Thread } from '@/components/studio/thread/thread';
 import type { Dictation } from '@/components/studio/voice/use-dictation';
 import { useCinder } from '@/hooks/use-cinder';
+import { useBrief } from '@/lib/studio/api';
 import { useDetail } from '@/lib/studio/detail';
 import '@/components/studio/frame/frame.css';
 import { HARBOUR } from './harbour-map';
@@ -552,6 +555,62 @@ function MapVariant() {
   return useSearchParams().get('map') === 'harbour' ? <HarbourMap /> : null;
 }
 
+/* ---------------------------------------------------------------- the brief document (?brief=<slug>) */
+
+/**
+ * The brief document where the workspace puts the brief (the left of the panel, 36% wide), beside a blank map; the column on the
+ * left says what BriefDoc handed on: the sentence read last and what it names, and the interview's events.
+ */
+function BriefDemo({ slug }: { slug: string }) {
+  const { data } = useBrief(slug);
+  const [detail, setDetail] = useDetail();
+  const [read, setRead] = useState('none');
+  const [names, setNames] = useState('none');
+  const [events, setEvents] = useState<string[]>([]);
+  return (
+    <div id="brief" className="s-app z-[var(--layer-sticky)]">   {/* under the @ menu, which is on <body> at the popover layer */}
+      <header className="flex h-[var(--topbar-height)] items-center gap-4 px-4">
+        <h1 className="m-0 text-sm font-semibold text-[var(--ink)]">Brief</h1>
+        <Seg label="Detail" size="sm">
+          <SegItem pressed={detail === 'simple'} onClick={() => setDetail('simple')}>Simple</SegItem>
+          <SegItem pressed={detail === 'technical'} onClick={() => setDetail('technical')}>Technical</SegItem>
+        </Seg>
+      </header>
+      <div className="s-body">
+        <section className="s-convo" aria-label="What the brief said">
+          <div className="flex flex-col gap-2 px-2 py-5">
+            <p className={prose}>Read: <Log name="brief-read">{read}</Log></p>
+            <p className={prose}>Names: <Log name="brief-names">{names}</Log></p>
+            <p className={prose}>Events: <Log name="brief-events">{events.length ? events.join(' ') : 'none'}</Log></p>
+          </div>
+        </section>
+        <section className="s-panel" aria-label="Brief">
+          <div className="k-briefpanel">
+            <header className="k-briefpanel__head"><h2 className="k-sr">Brief</h2></header>
+            <div className="grid min-h-0 grid-cols-[clamp(300px,36%,400px)_minmax(0,1fr)]">
+              <div className="k-briefpanel__body px-6 pt-8 pb-10">
+                {data && (
+                  <BriefDoc
+                    slug={slug} brief={data}
+                    onRead={(p) => { setRead(p.dataset.line ?? ''); setNames(refsIn(p).join(' ') || 'none'); }}
+                    onEvents={(e) => setEvents((l) => [...l, e.type])}
+                  />
+                )}
+              </div>
+              <div className="bg-[var(--surface-sunken)]" aria-hidden />
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function BriefVariant() {
+  const slug = useSearchParams().get('brief');
+  return slug ? <BriefDemo slug={slug} /> : null;
+}
+
 /* ---------------------------------------------------------------- page */
 
 /** `?cinder=live`: the live Cinder, at home on the thread's composer. */
@@ -568,7 +627,7 @@ export function KilnGallery() {
   const [detail, setDetail] = useDetail();
   return (
     <div className="mx-auto flex max-w-[1000px] flex-col gap-14 px-6 py-8">
-      <Suspense fallback={null}><CinderVariant /><MapVariant /></Suspense>
+      <Suspense fallback={null}><CinderVariant /><MapVariant /><BriefVariant /></Suspense>
       <header className="flex items-center justify-between gap-4">
         <h1 className="m-0 text-2xl font-semibold text-[var(--ink)]">Kiln conversation</h1>
         <Seg label="Detail" size="sm">

@@ -1,0 +1,416 @@
+import type { Page } from '@playwright/test';
+import { test, expect, shot, consoleErrors } from '../fixtures';
+
+/**
+ * The brief, written in place (src/components/studio/brief/brief-doc.tsx on Kiln.write), on the gallery's `?brief=harbour`: the
+ * document where the workspace puts the brief, beside a blank map. What the person does is checked at the network: a bound
+ * sentence PATCHes /brief, any other sentence is sent to /messages as their words. Both are answered here, so the mock store
+ * (one copy per server, shared by every spec) stays as the fixtures made it.
+ */
+const BRIEF = /\/api\/mock\/studio\/projects\/harbour\/brief$/;
+const MESSAGES = /\/api\/mock\/studio\/projects\/harbour\/messages$/;
+
+type Brief = { data: { roles: { key: string; label: string; description: string; staff: boolean }[]; rules: { text: string; kind: string }[]; screens: { key: string; roles: string[] }[] } };
+type Calls = { patch: { patches?: { path: string; value: unknown }[]; data?: Brief['data'] }[]; messages: string[] };
+type Stubs = {
+  /** Changes the brief the page reads, for a read that happens from now on. */
+  brief?: (b: Brief) => void;
+  /** How long the interview takes to answer. */
+  after?: number;
+};
+
+/** Answers /brief and /messages from the mock without changing it, and writes down what came in. */
+async function stub(page: Page, o: Stubs = {}): Promise<Calls & { o: Stubs }> {
+  const calls: Calls & { o: Stubs } = { patch: [], messages: [], o };
+  await page.route(BRIEF, async (route) => {
+    if (route.request().method() === 'PATCH') calls.patch.push(route.request().postDataJSON());
+    const body = (await (await page.request.get(route.request().url())).json()) as Brief;
+    calls.o.brief?.(body);
+    await route.fulfill({ json: body });
+  });
+  await page.route(MESSAGES, async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    calls.messages.push(route.request().postDataJSON().text);
+    await new Promise((r) => setTimeout(r, calls.o.after ?? 0));
+    const frames = [
+      { type: 'brief.patch', path: 'rules.-', value: { text: 'Studio’s reading', kind: 'validation' } },
+      { type: 'question.done', id: 'msg_x', dimension: 'rules', suggestions: [] },
+    ];
+    await route.fulfill({ status: 200, contentType: 'text/event-stream', body: frames.map((f) => `data: ${JSON.stringify(f)}\n\n`).join('') });
+  });
+  return calls;
+}
+
+async function open(page: Page, query = 'harbour') {
+  await page.goto(`/dev/kiln?brief=${query}`);
+  await expect(page.locator('.s-brief-doc [data-line="roles"]')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+}
+
+const doc = (page: Page) => page.locator('.s-brief-doc');
+const line = (page: Page, id: string) => doc(page).locator(`[data-line="${id}"]`);
+/** The words of a sentence, where you write. */
+const words = (page: Page, id: string) => line(page, id).locator('.k-briefpiece__text');
+const group = (page: Page, key: string) => doc(page).locator(`[data-group="${key}"]`);
+const menu = (page: Page) => page.locator('#k-mentionmenu');
+const log = (page: Page, name: string) => page.locator(`[data-log="${name}"]`);
+
+/** Click into a sentence and put the caret at its end, as a person who wants to add to it. */
+async function writeIn(page: Page, id: string) {
+  await words(page, id).focus();
+  await page.keyboard.press('ControlOrMeta+End');
+}
+const pieces = (page: Page, key: string) => group(page, key).locator('.k-briefpiece');
+
+// a refetch can still be in flight when a test ends: let the stubs go quietly
+test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));
+
+test.describe('the brief is written in place', () => {
+  test('it reads as a document: the name, the one line, five sections of sentences, mentions, and no Save', async ({ page }) => {
+    const errors = consoleErrors(page);
+    await open(page);
+    await expect(doc(page).locator('h1 .k-briefpiece__text')).toHaveText('Harbour Clinics');
+    await expect(doc(page).locator('.k-briefpanel__lede .k-briefpiece__text')).toHaveText('Bookings, check-in and billing for six physiotherapy clinics.');
+    await expect(doc(page).locator('h3')).toHaveText(['People and records', 'How it works', 'Screens', 'Messages', 'Look']);
+    await expect(words(page, 'roles')).toHaveText('The front desk, physio and operations manager use it. Patients use it from outside the team.');
+    await expect(words(page, 'roles').locator('.k-mention')).toHaveCount(4);
+    await expect(words(page, 'roles').locator('.k-mention').first()).toHaveAttribute('data-ref', 'role:frontDesk');
+    await expect(words(page, 'screen-my-day').locator('.k-mention[data-ref="page:my-day"]')).toHaveText('My day');
+    await expect(words(page, 'rule-0').locator('.k-mention')).toHaveAttribute('data-ref', 'role:physio');
+    // every sentence is text you click into: a textbox, no editor around it
+    const first = words(page, 'rule-0');
+    await expect(first).toHaveAttribute('contenteditable', 'true');
+    await expect(first).toHaveAttribute('role', 'textbox');
+    await expect(page.getByRole('button', { name: /^(save|edit|cancel)/i })).toHaveCount(0);
+    await expect(doc(page).getByRole('button', { name: 'Add a detail' })).toHaveCount(5);
+    expect(errors).toEqual([]);
+  });
+
+  test('Technical adds the rows under each sentence, and flipping the view leaves the sentences alone', async ({ page }) => {
+    await open(page);
+    const tech = line(page, 'flow-appointment').locator('.s-brief-tech');
+    await expect(tech).toBeHidden();
+    await doc(page).evaluate((el) => { el.dataset.mark = '1'; });
+    await page.locator('#brief').getByRole('group', { name: 'Detail' }).getByRole('button', { name: 'Technical' }).click();
+    await expect(tech).toBeVisible();
+    await expect(tech).toContainText('BOOKED → CHECKED_IN → SEEN · CANCELLED · MISSED');
+    await expect(line(page, 'screen-today').locator('.s-brief-tech')).toContainText('/today');
+    await expect(line(page, 'screen-today').locator('.s-brief-tech')).toContainText('dashboard · frontDesk · manager');
+    await expect(doc(page)).toHaveAttribute('data-mark', '1');   // not rebuilt
+    await page.locator('#brief').getByRole('group', { name: 'Detail' }).getByRole('button', { name: 'Simple' }).click();
+    await expect(tech).toBeHidden();
+  });
+
+  test('leaving a changed sentence that is one field patches that field; nothing else is sent', async ({ page }) => {
+    const calls = await stub(page);
+    await open(page);
+    await doc(page).evaluate((el) => { el.dataset.mark = '1'; });
+    await writeIn(page, 'rule-0');
+    await page.keyboard.type(' on a Monday');
+    await expect(page.getByRole('button', { name: /save/i })).toHaveCount(0);
+    expect(calls.patch).toEqual([]);   // typing sends nothing
+    await page.keyboard.press('Escape');
+    await expect.poll(() => calls.patch.length).toBe(1);
+    expect(calls.patch[0]).toEqual({ patches: [{ path: 'rules.0.text', value: 'A physio is never booked twice at once on a Monday' }] });
+    expect(calls.messages).toEqual([]);
+    await expect(log(page, 'brief-read')).toHaveText('rule-0');
+    await expect(words(page, 'rule-0')).not.toHaveClass(/is-fresh/);   // no tint on the person's own words
+    await expect(doc(page)).toHaveAttribute('data-mark', '1');   // the page already shows it: no rebuild
+  });
+
+  test('the one line and the name are single-line fields', async ({ page }) => {
+    const calls = await stub(page);
+    await open(page);
+    await writeIn(page, 'oneLiner');
+    await page.keyboard.type(' Six sites.');
+    await page.keyboard.press('Enter');   // moves on: no new sentence, no break
+    await expect.poll(() => calls.patch.length).toBe(1);
+    expect(calls.patch[0].patches).toEqual([{ path: 'app.oneLiner', value: 'Bookings, check-in and billing for six physiotherapy clinics. Six sites.' }]);
+    await expect(doc(page).locator('.k-briefpanel__lede .k-briefpiece__text br')).toHaveCount(0);
+    await words(page, 'name').focus();
+    await page.keyboard.press('ControlOrMeta+End');
+    await page.keyboard.type(' (Edinburgh)');
+    await page.keyboard.press('Escape');
+    await expect.poll(() => calls.patch.length).toBe(2);
+    expect(calls.patch[1].patches).toEqual([{ path: 'app.name', value: 'Harbour Clinics (Edinburgh)' }]);
+    expect(calls.messages).toEqual([]);
+  });
+
+  test('a sentence made of several fields goes to Studio in the person’s words, and the reply is handed on', async ({ page }) => {
+    const calls = await stub(page);
+    await open(page);
+    await writeIn(page, 'keeps');
+    await page.keyboard.press('Backspace');   // the full stop
+    await page.keyboard.type(' and referrals.');
+    await page.keyboard.press('Escape');
+    await expect.poll(() => calls.messages.length).toBe(1);
+    expect(calls.messages[0]).toBe('It keeps patients, appointments, clinics and invoices and referrals.');
+    expect(calls.patch).toEqual([]);
+    await expect(log(page, 'brief-events')).toHaveText('brief.patch question.done');
+  });
+
+  test('Add a detail adds a sentence at the end of its section; once written it goes to Studio', async ({ page }) => {
+    const calls = await stub(page);
+    await open(page);
+    const before = await pieces(page, 'how').count();
+    await group(page, 'how').hover();
+    await group(page, 'how').getByRole('button', { name: 'Add a detail' }).click();
+    await expect(pieces(page, 'how')).toHaveCount(before + 1);
+    const fresh = pieces(page, 'how').last().locator('.k-briefpiece__text');
+    await expect(fresh).toBeFocused();
+    await expect(fresh).toHaveAttribute('data-placeholder', 'Write a detail, or @ to mention');
+    await page.keyboard.type('Staff can’t book a closed clinic');
+    await page.keyboard.press('Escape');
+    await expect.poll(() => calls.messages.length).toBe(1);
+    expect(calls.messages[0]).toBe('Staff can’t book a closed clinic');
+    await expect(fresh.locator('.k-mention[data-ref="rec:clinic"]')).toHaveText('clinic');   // Studio links the words it knows
+    expect(calls.patch).toEqual([]);
+  });
+
+  test('an emptied new sentence just goes', async ({ page }) => {
+    const calls = await stub(page);
+    await open(page);
+    const before = await pieces(page, 'messages').count();
+    await group(page, 'messages').getByRole('button', { name: 'Add a detail' }).click();
+    await expect(pieces(page, 'messages')).toHaveCount(before + 1);
+    await page.keyboard.press('Escape');
+    await expect(pieces(page, 'messages')).toHaveCount(before);
+    expect(calls.messages).toEqual([]);
+    expect(calls.patch).toEqual([]);
+  });
+
+  test('@ names a person, a page or a record: the menu filters, ↵ places the mention', async ({ page }) => {
+    const calls = await stub(page);
+    await open(page);
+    await group(page, 'how').getByRole('button', { name: 'Add a detail' }).click();
+    const fresh = pieces(page, 'how').last().locator('.k-briefpiece__text');
+    await page.keyboard.type('@ph');
+    await expect(menu(page)).toHaveAttribute('data-open', '');
+    await expect(menu(page).getByRole('option')).toHaveText(['Physio']);
+    // it is on top of the page, under the caret
+    expect(await menu(page).evaluate((m) => { const r = m.getBoundingClientRect(); return m.contains(document.elementFromPoint(r.left + 20, r.top + 20)); })).toBe(true);
+    await expect(fresh).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Enter');
+    await expect(menu(page)).not.toHaveAttribute('data-open', '');
+    await expect(fresh.locator('.k-mention')).toHaveAttribute('data-ref', 'role:physio');
+    await expect(fresh.locator('.k-mention')).toHaveText('Physio');
+    await page.keyboard.type('must be free @appo');
+    await expect(menu(page).getByRole('option')).toHaveText(['Appointments', 'Appointment']);   // the page, then the record
+    await page.keyboard.press('Escape');   // closes the menu and keeps the words; a second Esc leaves
+    await expect(menu(page)).not.toHaveAttribute('data-open', '');
+    await expect(fresh).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect.poll(() => calls.messages.length).toBe(1);
+    expect(calls.messages[0]).toBe('Physio must be free @appo');
+  });
+
+  test('an unknown name is offered as new: Add “…”', async ({ page }) => {
+    await open(page);
+    await group(page, 'how').getByRole('button', { name: 'Add a detail' }).click();
+    await page.keyboard.type('The @receptionist');
+    await expect(menu(page).getByRole('option')).toHaveText(['Add “receptionist”']);
+    await page.keyboard.press('Enter');
+    const fresh = pieces(page, 'how').last().locator('.k-mention');
+    await expect(fresh).toHaveClass(/k-mention--new/);
+    await expect(fresh).toHaveAttribute('data-ref', 'new:receptionist');
+  });
+
+  test('↵ splits at the caret, ⌫ joins, ⌘Z undoes the join', async ({ page }) => {
+    const calls = await stub(page);
+    await open(page);
+    const n = await pieces(page, 'how').count();
+    await words(page, 'rule-0').focus();
+    await page.keyboard.press('Home');
+    await page.keyboard.press('ArrowRight');   // A
+    await page.keyboard.press('ArrowRight');   // the space: the caret is before "physio"
+    await page.keyboard.press('Enter');
+    await expect(pieces(page, 'how')).toHaveCount(n + 1);
+    await expect(words(page, 'rule-0')).toHaveText(/^A\s*$/);
+    const second = line(page, 'rule-0').locator('xpath=following-sibling::*[1]').locator('.k-briefpiece__text');   // the new one, after rule-0
+    await expect(second).toBeFocused();
+    await expect(second).toHaveText('physio is never booked twice at once');
+    await page.keyboard.press('Backspace');   // at its start
+    await expect(pieces(page, 'how')).toHaveCount(n);
+    await expect(words(page, 'rule-0')).toHaveText('A physio is never booked twice at once');
+    await expect(words(page, 'rule-0')).toBeFocused();
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(pieces(page, 'how')).toHaveCount(n + 1);
+    await expect(words(page, 'rule-0')).toHaveText(/^A\s*$/);
+    expect(calls.messages).toEqual([]);   // nothing is sent while the caret stays in the section's sentences (leaving one is what reads it)
+  });
+
+  test('↑ ↓ cross between sentences', async ({ page }) => {
+    await open(page);
+    await words(page, 'rule-0').focus();
+    await page.keyboard.press('ControlOrMeta+End');
+    await page.keyboard.press('ArrowDown');
+    await expect(words(page, 'rule-1')).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(words(page, 'rule-0')).toBeFocused();
+  });
+
+  test('"1", "[", "]" and Esc in a sentence are words and a leave, not shortcuts', async ({ page }) => {
+    const calls = await stub(page);
+    await open(page);
+    const url = page.url();
+    let navigated = 0;
+    page.on('framenavigated', () => navigated++);
+    await writeIn(page, 'rule-1');
+    await page.keyboard.type('1 [a] ]');
+    await expect(words(page, 'rule-1')).toContainText('before1 [a] ]');
+    expect(page.url()).toBe(url);
+    await page.keyboard.press('Escape');
+    await expect(words(page, 'rule-1')).not.toBeFocused();
+    await expect.poll(() => calls.patch.length).toBe(1);
+    expect(calls.patch[0].patches![0]).toEqual({ path: 'rules.1.text', value: 'Patients can move or cancel up to 24 hours before1 [a] ]' });
+    expect(page.url()).toBe(url);
+    expect(navigated).toBe(0);
+  });
+
+  test('a sentence emptied and left is removed from the brief, and the ones after it keep their fields', async ({ page }) => {
+    const calls = await stub(page);
+    await open(page);
+    await words(page, 'rule-1').focus();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Escape');
+    await expect(line(page, 'rule-1')).toHaveCount(0);
+    await expect.poll(() => calls.patch.length).toBe(1);
+    expect(calls.patch[0].data!.rules.map((r) => r.text)).toEqual([
+      'A physio is never booked twice at once',
+      'A missed appointment texts the patient open times that week',
+      'Patients get a text when an appointment is booked, moved or cancelled',
+    ]);
+    // rule-2 is now the second rule: editing it patches rules.1
+    await writeIn(page, 'rule-2');
+    await page.keyboard.type('!');
+    await page.keyboard.press('Escape');
+    await expect.poll(() => calls.patch.length).toBe(2);
+    expect(calls.patch[1].patches![0].path).toBe('rules.1.text');
+  });
+
+  test('lint findings are notes under their section; "Ask me about it" asks in the conversation', async ({ page }) => {
+    const calls = await stub(page, {
+      brief: (b) => {   // a role with no screen (advice), and a screen that names a role nobody has (blocks planning)
+        b.data.roles.push({ key: 'receptionist', label: 'Receptionist', description: '', staff: true });
+        b.data.screens[0].roles.push('ghost');
+      },
+    });
+    await open(page);
+    const screens = group(page, 'screens');
+    const blocking = screens.locator('.k-lintnote--blocking');
+    const advice = screens.locator('.k-lintnote--advisory');
+    await expect(blocking).toHaveCount(1);
+    await expect(blocking).toContainText('Blocks planning:');
+    await expect(blocking).toContainText('"Today" names an unknown role "ghost"');
+    await expect(advice).toHaveCount(1);
+    await expect(advice).toContainText('Receptionist has no screen yet');
+    await expect(blocking.getByRole('button', { name: 'Ask me about it' })).toBeVisible();
+    await advice.getByRole('button', { name: 'Ask me about it' }).click();
+    await expect.poll(() => calls.messages).toEqual(['Receptionist has no screen yet']);
+    await expect(advice.locator('.k-lintnote__act')).toHaveAttribute('aria-disabled', 'true');
+    await expect(advice.locator('.k-lintnote__act')).toHaveAttribute('aria-label', 'Asked');
+    await blocking.getByRole('button', { name: 'Ask me about it' }).click();
+    await expect.poll(() => calls.messages.length).toBe(2);
+    expect(calls.messages[1]).toBe('"Today" names an unknown role "ghost"');
+    await expect(blocking.getByRole('button', { name: 'Asked' })).toHaveAttribute('aria-disabled', 'true');
+    await expect(page.locator('.s-brief-doc [data-group="people"] .k-lintnote')).toHaveCount(0);
+  });
+
+  test('a change Studio makes shows once nothing is being written; while a sentence is, it waits', async ({ page }) => {
+    let changed = false;
+    const calls = await stub(page, {
+      after: 600,
+      brief: (b) => { if (changed) b.data.rules.push({ text: 'Rooms are never double-booked', kind: 'validation' }); },
+    });
+    await open(page);
+    await doc(page).evaluate((el) => { el.dataset.mark = '1'; });
+    await writeIn(page, 'keeps');
+    await page.keyboard.type(' and referrals');
+    changed = true;   // Studio will have changed the brief when it has read it
+    await words(page, 'rule-2').click();   // leaving "keeps" sends it; the person is now writing in another sentence
+    await page.keyboard.type('!');
+    await expect.poll(() => calls.messages.length).toBe(1);
+    await page.waitForTimeout(1200);   // the reply is in, and the brief has been read again
+    await expect(line(page, 'rule-4')).toHaveCount(0);   // …but they are writing
+    await expect(words(page, 'rule-2')).toBeFocused();
+    await expect(words(page, 'rule-2')).toContainText('!');
+    await page.keyboard.press('Escape');
+    await expect(line(page, 'rule-4')).toHaveCount(1);
+    await expect(words(page, 'rule-4')).toHaveText('Rooms are never double-booked');
+    await expect(doc(page)).not.toHaveAttribute('data-mark', '1');   // the document was rebuilt
+    expect(calls.patch.map((p) => p.patches![0].path)).toEqual(['rules.2.text']);   // what they wrote in rule-2 was not lost
+    await expect(words(page, 'keeps')).toHaveText('It keeps patients, appointments, clinics and invoices.');   // Studio's reading of it
+    // the rebuilt document is written in like the first: one ↵ is one new sentence, one patch is one request
+    const n = await pieces(page, 'how').count();
+    await words(page, 'rule-4').focus();
+    await page.keyboard.press('Home');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    await expect(pieces(page, 'how')).toHaveCount(n + 1);
+    await page.keyboard.press('Escape');
+    await writeIn(page, 'rule-3');
+    await page.keyboard.type('?');
+    await page.keyboard.press('Escape');
+    await expect.poll(() => calls.patch.length).toBe(3);
+    expect(calls.patch.slice(1).map((p) => p.patches![0].path)).toEqual(['rules.4.text', 'rules.3.text']);
+  });
+
+  test('a save that fails puts the sentence back and says so', async ({ page }) => {
+    await page.route(BRIEF, async (route) => {
+      if (route.request().method() === 'PATCH') return route.fulfill({ status: 400, json: { message: 'That change doesn’t fit the brief' } });
+      return route.continue();
+    });
+    await open(page);
+    await writeIn(page, 'rule-0');
+    await page.keyboard.type(' sometimes');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.k-toast')).toContainText('That change doesn’t fit the brief');
+    await expect(words(page, 'rule-0')).toHaveText('A physio is never booked twice at once');
+  });
+});
+
+test.describe('screenshots beside interview-v2', () => {
+  test('brief-doc-1440-dark', async ({ page, artifact }) => {
+    await open(page);
+    await page.mouse.move(0, 0);
+    await shot(page, 'brief-doc-1440-dark');
+    await artifact('interview-v2', { as: 'brief-doc-1440-dark' });
+  });
+
+  test('brief-doc-1280-light', async ({ page, artifact }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.addInitScript(() => localStorage.setItem('theme', 'light'));
+    await open(page);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await page.mouse.move(0, 0);
+    await shot(page, 'brief-doc-1280-light');
+    await artifact('interview-v2', { theme: 'light', as: 'brief-doc-1280-light' });
+  });
+
+  test('brief-doc-technical', async ({ page, artifact }) => {
+    await page.addInitScript(() => localStorage.setItem('studio.view', 'technical'));
+    await open(page);
+    await expect(page.locator('html')).toHaveAttribute('data-view', 'technical');
+    await page.mouse.move(0, 0);
+    await shot(page, 'brief-doc-technical');
+    await artifact('interview-v2', { view: 'technical', as: 'brief-doc-technical' });
+  });
+
+  test('brief-doc-lint', async ({ page }) => {
+    await stub(page, { brief: (b) => { b.data.roles.push({ key: 'receptionist', label: 'Receptionist', description: '', staff: true }); b.data.screens[0].roles.push('ghost'); } });
+    await open(page);
+    await page.locator('[data-group="screens"]').scrollIntoViewIfNeeded();
+    await page.mouse.move(0, 0);
+    await shot(page, 'brief-doc-lint');
+  });
+
+  test('brief-doc-writing', async ({ page }) => {
+    await stub(page);
+    await open(page);
+    await group(page, 'how').getByRole('button', { name: 'Add a detail' }).click();
+    await page.keyboard.type('The @ph');
+    await expect(menu(page)).toHaveAttribute('data-open', '');
+    await shot(page, 'brief-doc-writing');
+  });
+});
