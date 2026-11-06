@@ -3,11 +3,11 @@
 /**
  * `?sheet=usage`, from the project switcher: what Studio spent on this project, from the interview's first answer to the latest
  * change: the API-equivalent cost, where it went by stage and by model, and every call. Kiln has no sheet for a desktop, so it
- * is a Kiln Dialog panel made wide (layout only) with SchemaTable grids, and does what every Kiln dialog does (`useModal`: focus,
+ * is a Kiln Dialog panel made wide (layout only) with SchemaTable grids, and does what every Kiln dialog does (`useDialogFocus`: focus,
  * the page behind inert, Tab kept inside, Esc, focus back); Close and the backdrop close it too.
  */
 import { useId, useRef, useState, type CSSProperties } from 'react';
-import { useModal } from '@/components/kiln/dialog';
+import { useDialogFocus } from '@/components/kiln/dialog';
 import { Icon } from '@/components/kiln/icon';
 import { tip } from '@/components/kiln/tooltip-attrs';
 import { useUsage, type UsageStage, type UsageTotals, type UsageView } from '@/lib/studio/api';
@@ -39,7 +39,7 @@ export function UsageSheet({ onClose }: { onClose: () => void }) {
   const id = useId();
   const close = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-  const onKeyDown = useModal(true, onClose, panel, close);
+  const onKeyDown = useDialogFocus(true, onClose, panel, close);
   return (
     <div className="k-dialog" data-open="" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }} onKeyDown={onKeyDown}>
       <div ref={panel} className="k-dialog__panel s-usage" role="dialog" aria-modal="true" aria-labelledby={id}>

@@ -9,7 +9,7 @@ const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select
  * (`.s-app`) is inert, Tab and ⇧Tab cycle inside `panel`, Esc closes, and focus goes back to what had it. Put the returned
  * handler on the dialog's root `onKeyDown`.
  */
-export function useModal(open: boolean, onClose: () => void, panel: RefObject<HTMLElement | null>, first: RefObject<HTMLElement | null>) {
+export function useDialogFocus(open: boolean, onClose: () => void, panel: RefObject<HTMLElement | null>, first: RefObject<HTMLElement | null>) {
   useEffect(() => {
     if (!open) return;
     const from = document.activeElement as HTMLElement | null, behind = document.querySelector('.s-app');
@@ -31,7 +31,7 @@ export function useModal(open: boolean, onClose: () => void, panel: RefObject<HT
 
 /**
  * Kiln Dialog, the confirm variant (components/Dialog/preview.html): the title asks the question, one or two sentences say what
- * changes and what stays, then Cancel and the primary. The primary has focus (↵ confirms); the rest is `useModal`. It stays
+ * changes and what stays, then Cancel and the primary. The primary has focus (↵ confirms); the rest is `useDialogFocus`. It stays
  * mounted so it fades out; its words stay until it has.
  */
 export function ConfirmDialog({ open, title, body, confirm, onConfirm, onClose }: {
@@ -48,7 +48,7 @@ export function ConfirmDialog({ open, title, body, confirm, onConfirm, onClose }
   const panel = useRef<HTMLDivElement>(null);
   const [words, setWords] = useState({ title, body });
   if (open && (words.title !== title || words.body !== body)) setWords({ title, body });
-  const onKeyDown = useModal(open, onClose, panel, ok);
+  const onKeyDown = useDialogFocus(open, onClose, panel, ok);
 
   return (
     <div className="k-dialog" data-open={open ? '' : undefined} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }} onKeyDown={onKeyDown}>

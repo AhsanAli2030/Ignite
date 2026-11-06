@@ -212,7 +212,7 @@ function AppPreview() {
   // the demo people, one per role: picking one copies its email and password, to sign in as them in the preview
   const logins = p?.preview?.logins ?? [];
   const copyLogin = (l: { label: string; email: string; password: string }) => {
-    navigator.clipboard.writeText(`${l.email} ${l.password}`).then(
+    (navigator.clipboard?.writeText(`${l.email} ${l.password}`) ?? Promise.reject()).then(   // no clipboard off https: say so
       () => toast.success(`Copied the ${l.label.toLowerCase()} sign-in.`),
       () => toast.error('Copying isn’t allowed here.'),
     );
