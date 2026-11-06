@@ -1,0 +1,109 @@
+import { describe, expect, test } from 'bun:test';
+import type { ScreensPlan } from 'studio-shared';
+import { BRIEFS } from '@/lib/mock/studio/fixtures';
+import { HARBOUR_LOOK, HARBOUR_SCREENS, HARBOUR_SEED, harbourModel } from '@/lib/mock/studio/harbour';
+import { planOf } from '@/lib/mock/studio/spec-model';
+import { HARBOUR } from '@/app/(studio)/dev/kiln/harbour-map';
+import type { MapData } from '@/components/studio/map/types';
+import { mapFromBrief, lookFromTokens } from './from-brief';
+import { mapFromPlan } from './from-plan';
+import { problems } from './check';
+
+const harbour = BRIEFS.harbour;
+const lane = (m: MapData, i: number) => m.nodes.filter((n) => n.lane === i).sort((a, b) => a.col! - b.col!).map((n) => n.id);
+const verbOf = (m: MapData, a: string, b: string) => { const e = m.edges.find((x) => x.a === a && x.b === b); return m.verbs.find((v) => v.edge === e?.id)?.t; };
+
+describe('mapFromPlan: Harbour Clinics', () => {
+  const m = mapFromPlan(harbour, HARBOUR_SCREENS, harbourModel(1), { seed: HARBOUR_SEED, look: HARBOUR_LOOK });
+
+  test('a node per planned page, by the page’s id; Sign in is the gate', () => {
+    expect(m.nodes.map((n) => n.id).sort()).toEqual(['appointments', 'book', 'clinics', 'invoices', 'my-day', 'patients', 'sign-in', 'today']);
+    expect(m.gate).toEqual({ id: 'sign-in', from: 1, to: 3 });
+    expect(m.nodes.find((n) => n.id === 'sign-in')).toMatchObject({ gate: true, route: '/sign-in' });
+    expect(m.nodes.find((n) => n.id === 'today')).toMatchObject({ route: '/today', name: 'Today', icon: 'squares-four' });
+  });
+
+  test('lanes and landing pages come from the plan’s roles and auth.landing', () => {
+    expect(m.lanes.map((l) => l[1])).toEqual(['patient', 'frontDesk', 'physio', 'manager']);
+    expect([lane(m, 0), lane(m, 1), lane(m, 2), lane(m, 3)]).toEqual([['book'], ['today', 'appointments', 'patients', 'invoices'], ['my-day'], ['clinics']]);
+  });
+
+  test('the journey is the Brief’s, on the plan’s pages', () => {
+    expect(verbOf(m, 'book', 'today')).toEqual(['books', 'book']);
+    expect(verbOf(m, 'today', 'my-day')).toEqual(['Finish', 'complete']);
+  });
+
+  test('records lie in the rows of the pages named after them, and light the pages that show them', () => {
+    expect(m.records.map((r) => [r.id, r.col])).toEqual([['patient', 2], ['appointment', 1], ['clinic', 0], ['invoice', 3]]);
+    const mine = m.nodes.find((n) => n.id === 'my-day')!;
+    expect(mine.secs.flatMap((s) => s.uses)).toContain('appointment');
+    expect(m.nodes.find((n) => n.id === 'clinics')!.secs[0].uses).toContain('clinic');
+  });
+
+  test('example rows and counts come from the seed; money is written in the Brief’s currency', () => {
+    const p = m.records.find((r) => r.id === 'patient')!;
+    expect(p.n).toBe(12);
+    expect(p.rows[0]).toEqual(['AY', 'Amina Yusuf', '07700 900318', '#c9b8f0']);
+    expect(p.rows).toHaveLength(4);
+    expect(m.records.find((r) => r.id === 'invoice')!.rows[0][2]).toBe('£45.00');
+    expect(m.records.find((r) => r.id === 'appointment')!.n).toBe(36);
+  });
+
+  test('without a seed there are no example rows', () => {
+    const none = mapFromPlan(harbour, HARBOUR_SCREENS, harbourModel(1));
+    expect(none.records.every((r) => r.rows.length === 0 && r.n === 0)).toBe(true);
+  });
+
+  test('a column the plan adds shows in Technical (version 2 keeps an emergency contact)', () => {
+    const cols = (v: 1 | 2) => mapFromPlan(harbour, HARBOUR_SCREENS, harbourModel(v)).records.find((r) => r.id === 'patient')!.cols;
+    expect(cols(1).some((c) => c[0] === 'emergency_contact')).toBe(false);
+    expect(cols(2).at(-1)).toEqual(['emergency_contact', 'text']);
+  });
+
+  test('the plan’s look is the map’s look, equal to the hand-drawn one’s colours and fonts', () => {
+    const hand = { ...HARBOUR.look!, name: undefined };
+    expect(m.look).toEqual(hand);
+    expect(m.look).toEqual(lookFromTokens(HARBOUR_LOOK)!);
+  });
+
+  test('without a plan look the Brief’s design is worn', () => {
+    expect(mapFromPlan(harbour, HARBOUR_SCREENS, harbourModel(1)).look).toMatchObject({ canvas: '#F6F8F7', accent: '#1F7A6D', head: 'Fraunces' });
+  });
+
+  test('is a map the engine can lay out, and agrees with the Brief’s map', () => {
+    expect(problems(m)).toEqual([]);
+    const fromBrief = mapFromBrief(harbour);
+    expect(m.nodes.length).toBe(fromBrief.nodes.length);
+    expect(m.records.map((r) => [r.id, r.col])).toEqual(fromBrief.records.map((r) => [r.id, r.col]));
+  });
+});
+
+describe('mapFromPlan: edges of the data', () => {
+  test('a plan with no records has no records lane and no error', () => {
+    const m = mapFromPlan({ ...harbour, records: [] }, HARBOUR_SCREENS, { entities: [] });
+    expect(m.records).toEqual([]);
+    expect(m.nodes).toHaveLength(8);
+    expect(problems(m)).toEqual([]);
+  });
+
+  test('a page with no or unknown roles goes to lane 0; roles written as the plan writes them are found', () => {
+    const plan: ScreensPlan = { ...HARBOUR_SCREENS, pages: [...HARBOUR_SCREENS.pages, { id: 'faq', surface: 'site', path: '/faq', title: 'FAQ', kind: 'content', about: '' }, { id: 'ghost', surface: 'x', path: '/ghost', title: 'Ghost', roles: 'GHOST|@FRONT', kind: 'content', about: '' }] };
+    const m = mapFromPlan(harbour, plan, {});
+    expect(m.nodes.filter((n) => n.id === 'faq' || n.id === 'ghost').map((n) => n.lane)).toEqual([0, 0]);
+    expect(m.nodes.find((n) => n.id === 'faq')!.secs.map((s) => s.kind)).toEqual(['hero', 'text']);
+  });
+
+  test('a plan with no pages is an empty map with its lanes', () => {
+    const m = mapFromPlan(harbour, { ...HARBOUR_SCREENS, pages: [] }, {});
+    expect(m.nodes.map((n) => n.id)).toEqual(['signIn']);   // the gate stands in for the sign-in the plan has not planned yet
+    expect(m.edges).toEqual([]);
+    expect(m.lanes).toHaveLength(4);
+  });
+
+  test('every fixture project’s plan makes a map the engine can lay out', () => {
+    for (const [slug, b] of Object.entries(BRIEFS)) {
+      const p = planOf(slug, b);
+      expect(problems(mapFromPlan(b, p.screens, p.model, { seed: p.seed, look: p.look }))).toEqual([]);
+    }
+  });
+});

@@ -1,0 +1,188 @@
+import { describe, expect, test } from 'bun:test';
+import { briefSchema, emptyBrief, type Brief } from 'studio-shared';
+import { BRIEFS } from '@/lib/mock/studio/fixtures';
+import { HARBOUR } from '@/app/(studio)/dev/kiln/harbour-map';
+import type { MapData } from '@/components/studio/map/types';
+import { areasOf, mapFromBrief } from './from-brief';
+import { problems } from './check';
+
+const harbour = BRIEFS.harbour;
+const lane = (m: MapData, i: number) => m.nodes.filter((n) => n.lane === i).sort((a, b) => a.col! - b.col!).map((n) => n.id);
+const verbOf = (m: MapData, a: string, b: string) => { const e = m.edges.find((x) => x.a === a && x.b === b); return m.verbs.find((v) => v.edge === e?.id)?.t; };
+const withBrief = (over: Partial<Brief>) => briefSchema.parse({ ...harbour, ...over });
+
+describe('mapFromBrief: Harbour Clinics', () => {
+  const m = mapFromBrief(harbour);
+
+  test('lanes are the roles, non-staff first, then the brief order', () => {
+    expect(m.lanes.map((l) => l[1])).toEqual(['patient', 'frontDesk', 'physio', 'manager']);
+    expect(m.lanes[1]).toEqual(['Front desk', 'frontDesk']);
+    expect(m.keeps).toEqual(['What it keeps', 'tables']);
+  });
+
+  test('a lane starts with its role’s landing screen, then the brief order', () => {
+    expect(lane(m, 1)).toEqual(['today', 'appointments', 'patients', 'invoices']);
+    expect(lane(m, 0)).toEqual(['book']);
+    expect(lane(m, 2)).toEqual(['myDay']);
+    expect(lane(m, 3)).toEqual(['clinics']);
+    expect(m.cols).toBe(4);
+  });
+
+  test('Sign in is the gate across the staff lanes, not in a lane', () => {
+    expect(m.gate).toEqual({ id: 'signIn', from: 1, to: 3 });
+    const g = m.nodes.find((n) => n.id === 'signIn')!;
+    expect(g).toMatchObject({ gate: true, icon: 'lock-simple', route: '/sign-in', name: 'Sign in' });
+    expect(g.lane).toBeUndefined();
+  });
+
+  test('the journey: book → today “books”, today → myDay “Finish”; no loop back', () => {
+    expect(verbOf(m, 'book', 'today')).toEqual(['books', 'book']);
+    expect(verbOf(m, 'today', 'myDay')).toEqual(['Finish', 'complete']);
+    expect(m.edges.filter((e) => !e.kind).map((e) => [e.a, e.b, e.path])).toEqual([['book', 'today', 'v'], ['today', 'myDay', 'v']]);
+    expect(m.edges.some((e) => e.a === 'myDay' && e.b === 'today')).toBe(false);
+  });
+
+  test('soft edges link consecutive nodes in a lane', () => {
+    const soft = m.edges.filter((e) => e.kind === 'soft').map((e) => [e.a, e.b]);
+    expect(soft).toEqual([['today', 'appointments'], ['appointments', 'patients'], ['patients', 'invoices']]);
+    expect(m.edges.find((e) => e.kind === 'soft')!.path).toBe('u');
+  });
+
+  test('icons follow the screen kind', () => {
+    const icon = (id: string) => m.nodes.find((n) => n.id === id)!.icon;
+    expect([icon('today'), icon('myDay'), icon('appointments'), icon('book')]).toEqual(['squares-four', 'list-bullets', 'calendar-blank', 'globe']);
+  });
+
+  test('nodes carry their route, the first clause of the purpose and sections drawn from the page kind', () => {
+    const t = m.nodes.find((n) => n.id === 'today')!;
+    expect(t).toMatchObject({ route: '/today', sub: 'The day’s appointments, by clinic' });
+    expect(t.secs.map((s) => s.kind)).toEqual(['nums', 'list', 'table']);
+    expect(t.secs.flatMap((s) => s.uses)).toEqual([]);   // “Today” is named after no record
+    expect(m.nodes.find((n) => n.id === 'patients')!.secs[1]).toMatchObject({ kind: 'table', label: ['Patients', 'patients'], uses: ['patient', 'clinic'] });
+    expect(m.nodes.find((n) => n.id === 'myDay')!.route).toBe('/my-day');
+    expect(m.nodes.find((n) => n.id === 'appointments')!.secs.map((s) => s.kind)).toEqual(['chips', 'cal']);
+  });
+
+  test('records: one per Brief record, each in the row of the page named after it; columns from the fields', () => {
+    expect(m.records.map((r) => [r.id, r.col])).toEqual([['patient', 2], ['appointment', 1], ['clinic', 0], ['invoice', 3]]);
+    const a = m.records.find((r) => r.id === 'appointment')!;
+    expect(a).toMatchObject({ name: 'Appointments', table: 'appointments', rows: [], n: 0 });
+    expect(a.cols).toContainEqual(['patient_id', '→ patients']);
+    expect(a.cols).toContainEqual(['kind', 'enum · 3']);
+    expect(a.cols).toContainEqual(['deposit_paid', 'boolean']);
+    expect(a.cols).toContainEqual(['starts_at', 'datetime']);
+  });
+
+  test('the look comes from the Brief’s design', () => {
+    expect(m.look).toMatchObject({ canvas: '#F6F8F7', ink: '#14211F', accent: '#1F7A6D', head: 'Fraunces', body: 'Inter', serif: true, name: 'Clinical but warm' });
+    for (const k of ['surface', 'muted', 'on', 'soft', 'rule'] as const) expect(m.look![k]).toMatch(/^#[0-9A-F]{6}$/);
+  });
+
+  test('agrees with the hand-drawn map on names, lanes, gate and records', () => {
+    expect(m.lanes).toEqual(HARBOUR.lanes);
+    expect(m.gate).toMatchObject({ from: HARBOUR.gate!.from, to: HARBOUR.gate!.to });
+    expect(m.records.map((r) => r.table).sort()).toEqual(HARBOUR.records.map((r) => r.table).sort());
+    for (const [id, hand] of [['today', 'today'], ['appointments', 'appts'], ['patients', 'patients'], ['clinics', 'clinics'], ['invoices', 'invoices'], ['book', 'book']]) {
+      const [d, h] = [m.nodes.find((n) => n.id === id)!, HARBOUR.nodes.find((n) => n.id === hand)!];
+      expect([d.name, d.route, d.lane]).toEqual([h.name, h.route, h.lane]);
+    }
+    expect(m.nodes.find((n) => n.id === 'myDay')).toMatchObject({ name: 'My day', route: '/my-day', lane: 2 });
+  });
+
+  test('is a map the engine can lay out', () => expect(problems(m)).toEqual([]));
+});
+
+describe('mapFromBrief: edges of the data', () => {
+  test('an empty brief is an empty map: no nodes, no edges, no throw', () => {
+    const m = mapFromBrief(emptyBrief());
+    expect(m).toMatchObject({ nodes: [], edges: [], verbs: [], records: [], lanes: [], cols: 1 });
+    expect(m.gate).toBeUndefined();
+    expect(m.look).toBeUndefined();
+  });
+
+  test('a role with no screens keeps its lane', () => {
+    const m = mapFromBrief(withBrief({ roles: [...harbour.roles, { key: 'volunteer', label: 'Volunteer', description: '', staff: false }] }));
+    expect(m.lanes.map((l) => l[1])).toEqual(['patient', 'volunteer', 'frontDesk', 'physio', 'manager']);
+    expect(lane(m, 1)).toEqual([]);
+    expect(lane(m, 2)[0]).toBe('today');
+    expect(m.gate).toMatchObject({ from: 2, to: 4 });
+    expect(problems(m)).toEqual([]);
+  });
+
+  test('a screen whose roles are all unknown goes to lane 0', () => {
+    const m = mapFromBrief(withBrief({ screens: [...harbour.screens, { key: 'about', title: 'About', roles: ['ghost'], purpose: '', kind: 'public' }] }));
+    expect(m.nodes.find((n) => n.id === 'about')!.lane).toBe(0);
+    expect(lane(m, 0)).toEqual(['book', 'about']);
+    expect(problems(m)).toEqual([]);
+  });
+
+  test('a screen with no roles at all goes to lane 0', () => {
+    const m = mapFromBrief(withBrief({ screens: [{ key: 'faq', title: 'FAQ', roles: [], purpose: '', kind: 'public' }] }));
+    expect(lane(m, 0)).toEqual(['faq']);
+  });
+
+  test('screens with no roles in the brief get one lane for everyone', () => {
+    const m = mapFromBrief(briefSchema.parse({ app: {}, design: {}, demo: {}, screens: [{ key: 'home', title: 'Home', kind: 'public' }] }));
+    expect(m.lanes).toEqual([['Everyone', 'everyone']]);
+    expect(lane(m, 0)).toEqual(['home']);
+    expect(problems(m)).toEqual([]);
+  });
+
+  test('staff but no Sign in screen: the gate is made, so the plan will not move things', () => {
+    const m = mapFromBrief(BRIEFS.tidemark);
+    expect(m.lanes.map((l) => l[1])).toEqual(['admin', 'employee']);
+    expect(m.gate).toEqual({ id: 'signIn', from: 0, to: 1 });
+    expect(m.nodes.find((n) => n.id === 'workItemBoard')).toMatchObject({ icon: 'kanban' });
+    expect(m.records.find((r) => r.id === 'workItem')!.col).toBe(m.nodes.find((n) => n.id === 'workItemBoard')!.col);
+    expect(problems(m)).toEqual([]);
+  });
+
+  test('no staff, no gate: a Sign in screen is just a screen', () => {
+    const m = mapFromBrief(withBrief({ roles: [{ key: 'guest', label: 'Guest', description: '', staff: false }], screens: [{ key: 'signIn', title: 'Sign in', roles: ['guest'], purpose: '', kind: 'form' }] }));
+    expect(m.gate).toBeUndefined();
+    expect(m.nodes.map((n) => [n.id, n.gate])).toEqual([['signIn', undefined]]);
+  });
+
+  test('the journey follows the first lifecycle’s role changes (Northwind Kitchen)', () => {
+    const m = mapFromBrief(BRIEFS['northwind-kitchen']);
+    const label = (key: string) => BRIEFS['northwind-kitchen'].lifecycles[0].moves.find((x) => x.key === key)!.label;
+    expect(verbOf(m, 'orderForm', 'prep')).toEqual([label('prep'), 'prep']);
+    expect(verbOf(m, 'prep', 'route')).toEqual([label('dispatch'), 'dispatch']);
+    expect(m.edges.filter((e) => !e.kind)).toHaveLength(2);
+    expect(problems(m)).toEqual([]);
+  });
+
+  test('the first non-staff role in the moves starts the journey, without a verb unless the page says one (Copperleaf)', () => {
+    const m = mapFromBrief(BRIEFS['copperleaf-lettings']);
+    expect(m.lanes.map((l) => l[1])).toEqual(['landlord', 'tenant', 'manager']);
+    expect(m.edges.filter((e) => !e.kind).map((e) => [e.a, e.b])).toEqual([['myTenancy', 'portfolio']]);   // the landlord is in no move of the tenancy
+    expect(m.verbs).toEqual([]);
+    expect(problems(m)).toEqual([]);
+  });
+
+  test('no entry verb when the first state is not the entry page’s verb', () => {
+    const b = withBrief({ lifecycles: [{ ...harbour.lifecycles[0], states: [{ key: 'NEW', label: 'New' }, ...harbour.lifecycles[0].states.slice(1)] }] });
+    const m = mapFromBrief(b);
+    expect(m.edges.some((e) => e.a === 'book' && e.b === 'today')).toBe(true);
+    expect(verbOf(m, 'book', 'today')).toBeUndefined();
+  });
+
+  test('every fixture brief makes a map the engine can lay out', () => {
+    for (const b of Object.values(BRIEFS)) expect(problems(mapFromBrief(b))).toEqual([]);
+  });
+
+  test('palette without all three colours: no look; bad hex is ignored', () => {
+    expect(mapFromBrief(withBrief({ design: { ...harbour.design, palette: { canvas: '', ink: '#000', accent: '#f00' } } })).look).toBeUndefined();
+    expect(mapFromBrief(withBrief({ design: { ...harbour.design, palette: { canvas: 'cream', ink: '#000', accent: '#f00' } } })).look).toBeUndefined();
+    const L = mapFromBrief(withBrief({ design: { ...harbour.design, palette: { canvas: '#111', ink: '#EEE', accent: '#FA0' }, typeface: { heading: '', body: '' } } })).look!;
+    expect([L.head, L.body, L.serif, L.on]).toEqual(['Inter', 'Inter', false, '#111']);
+  });
+});
+
+describe('areasOf', () => {
+  test('one section per row, a map two rows tall, a form beside the band before it', () => {
+    expect(areasOf([])).toBeUndefined();
+    expect(areasOf([{ id: 'a', kind: 'list' }, { id: 'b', kind: 'map' }])).toBe('"a" "b" "b"');
+    expect(areasOf([{ id: 'h', kind: 'hero' }, { id: 'b', kind: 'band' }, { id: 'n', kind: 'form' }])).toBe('"h h" "b n"');
+  });
+});
