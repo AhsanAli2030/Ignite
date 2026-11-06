@@ -30,14 +30,14 @@ export function ProjectList({ projects }: { projects: Project[] }) {
   const archived = newest.filter((p) => p.status === 'ARCHIVED');
   const rest = newest.filter((p) => !shelf.includes(p) && !archived.includes(p));
   const hot = rest.find((p) => tileState(p) === 'building');
-  const bench = hot ? [hot, ...rest.filter((p) => p !== hot)] : rest;   // the lead: the piece in the kiln, else the newest
+  const bench = hot ? [hot, ...rest.filter((p) => p !== hot)] : rest;   // the lead (Home's one rule): the piece in the kiln, else the newest
   return (
     <div className="k-plist">
       {bench.length > 0 && (
         <section className="k-plist__group" aria-labelledby="s-home-bench">
           <Head id="s-home-bench" title="In progress" n={bench.length} />
           <ul className="k-plist__bench">
-            {bench.map((p, i) => <li key={p.id} className={i === 0 ? 'k-plist__lead' : undefined}><ProjectTile p={p} i={i} perch={p === hot} /></li>)}
+            {bench.map((p, i) => <li key={p.id} className={i === 0 ? 'k-plist__lead' : undefined}><ProjectTile p={p} i={i} lead={i === 0} /></li>)}
           </ul>
         </section>
       )}

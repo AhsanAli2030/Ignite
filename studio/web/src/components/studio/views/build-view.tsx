@@ -9,7 +9,7 @@
  * (key `tbuild`) whose panes widen or fold.
  */
 import { useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { Icon } from '@/components/kiln/icon';
 import { Split } from '@/components/kiln/split';
 import { miniHTML } from '@/components/studio/build/mini';
@@ -22,6 +22,7 @@ import type { MapData, MapNode } from '@/components/studio/map/types';
 import { useBuild, type Turn } from '@/components/studio/thread/build';
 import type { BuildRun } from '@/components/studio/thread/build-run';
 import { usePlan } from '@/components/studio/thread/plan';
+import { useTicks } from '@/components/studio/thread/runs';
 import type { Job } from '@/lib/mock/studio/schemas';
 import { useSpecModel } from '@/lib/studio/api';
 import type { Detail } from '@/lib/studio/detail';
@@ -32,8 +33,6 @@ import './build-view.css';
 const MAP_LABEL = 'The build, on the map of how the app flows';
 const fmt = (s: number) => `${Math.floor(s / 60) ? `${Math.floor(s / 60)}m ` : ''}${Math.floor(s % 60)}s`;
 const secsOf = (from?: string | null, to?: string | number | null) => (from ? Math.max(0, ((typeof to === 'number' ? to : to ? Date.parse(to) : Date.now()) - Date.parse(from)) / 1000) : 0);
-const noSub = () => () => {};
-const zero = () => 0;
 
 /** How long Studio has been building. */
 function Clock({ from }: { from: string | null | undefined }) {
@@ -44,7 +43,7 @@ function Clock({ from }: { from: string | null | undefined }) {
 
 /** The panel's head: what Studio is doing, how much is made, and Open the app once it runs. It follows the run's every tick. */
 function Head({ run, job, turn, data, detail, onOpen }: { run: BuildRun | null; job: Job | null; turn: Turn | null; data: MapData | null; detail: Detail; onOpen: () => void }) {
-  useSyncExternalStore(run?.subscribe ?? noSub, run?.snapshot ?? zero, run?.snapshot ?? zero);
+  useTicks(run);
   useGoogleFonts([run?.design?.fonts.headingFamily, run?.design?.fonts.bodyFamily]);   // the pages are drawn in the app's own faces
   const state = !run ? null : run.outcome?.ok ? 'done' : run.cancelled ? 'stopped' : run.outcome ? 'failed' : 'running';
   const tech = detail === 'technical', start = job?.startedAt;   // this run's own time: a wait before Fix it for me doesn't count

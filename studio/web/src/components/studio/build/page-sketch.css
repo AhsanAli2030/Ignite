@@ -26,6 +26,7 @@
 .s-build-raw__l { display: flex; align-items: center; gap: calc(4px / var(--s)); flex: none; width: 100%; min-width: 0; white-space: nowrap; overflow: hidden;
   font: 500 calc(11px / var(--s))/calc(12px / var(--s)) var(--font-sans); color: var(--text-muted); }
 [data-view="technical"] .s-build-raw__l { font-family: var(--font-mono); font-weight: 400; }
+.s-build-raw__t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* a label that doesn't fit ends in an ellipsis, never mid-glyph */
 .s-build-raw__x { display: none; flex: none; width: calc(11px / var(--s)); height: calc(11px / var(--s)); }
 .s-build-raw--nums { flex-flow: row nowrap; align-items: stretch; padding: 0; border: 0; }
 .s-build-raw--nums > i { flex: 1; height: auto; margin: 0 !important; border: calc(1px / var(--s)) dashed color-mix(in srgb, var(--line-control) 50%, transparent); border-radius: calc(3px / var(--s)); background: none; }
@@ -87,6 +88,9 @@
 .s-build-row { flex: none; display: grid; grid-template-columns: 17px 9px minmax(0, 1fr) auto; align-items: center; gap: 4px; width: 100%; height: 13px; padding: 0 6px; }
 .s-build-row + .s-build-row { box-shadow: inset 0 1px 0 var(--a-rule); }
 .s-build-row--sm { grid-template-columns: 9px minmax(0, 1fr) auto; }
+.s-build-row--more { display: flex; align-items: center; justify-content: space-between; }   /* the rows past the seed's examples */
+.s-build-row--more > i { width: 34%; height: 3px; border-radius: 2px; background: color-mix(in srgb, var(--a-muted) 22%, var(--a-surface)); }
+.s-build-row--more > i + i { width: 12%; }
 .s-build-row > time { font: 400 5.5px/8px var(--a-body); color: var(--a-muted); font-variant-numeric: tabular-nums; }
 .s-build-av { display: grid; place-items: center; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--a-soft); color: var(--a-accent); font: 600 3.5px/1 var(--a-body); }
 .s-build-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 6px/8px var(--a-body); }
@@ -135,6 +139,11 @@
 .s-build-field > small { font: 500 4.5px/6px var(--a-body); color: var(--a-muted); }
 .s-build-field > span { height: 11px; padding: 0 4px; border-radius: 2px; background: var(--a-surface); box-shadow: inset 0 0 0 1px var(--a-rule); font: 400 5.5px/11px var(--a-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .s-build-form > .s-build-btn { height: 11px; line-height: 11px; }
+/* a form with room (a page that is mostly its form): a card of its details, one under another, then its button */
+.s-build-part[data-tall] .s-build-form { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 5px; padding: 8px; overflow: hidden; border-radius: 3px; background: var(--a-surface); box-shadow: inset 0 0 0 1px var(--a-rule); }
+.s-build-part[data-tall] .s-build-form > .s-build-field { flex: none; }
+.s-build-part[data-tall] .s-build-form > .s-build-btn { align-self: flex-start; margin-top: 2px; }
+.s-build-part:not([data-tall]) .s-build-form > .s-build-field:nth-of-type(n + 3) { display: none; }
 
 /* Sign in: the gate, one strip, at its height's scale (36px of its own): the brand, the two fields, the button */
 .s-build-page--gate { flex-direction: row; align-items: stretch; gap: 8px; padding: 0 8px 0 6px; }

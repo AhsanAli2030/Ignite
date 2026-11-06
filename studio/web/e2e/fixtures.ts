@@ -28,6 +28,8 @@ export type ArtifactOptions = {
   query?: string;
   /** File name under out/ (without .artifact.png) when one screen is shot more than once; defaults to the screen's name. */
   as?: string;
+  /** Done on the screen before the shot (open a menu, scroll to a part). */
+  act?: (screen: Page) => Promise<void>;
 };
 
 export const test = base.extend<{
@@ -44,7 +46,7 @@ export const test = base.extend<{
 
   // Renders studio/design/screens/<name>.html at the page's viewport and writes out/<as ?? name>.artifact.png.
   artifact: async ({ browser, page }, provide) => {
-    await provide(async (name, { theme = 'dark', view = 'simple', hash = '', query = '', as = name } = {}) => {
+    await provide(async (name, { theme = 'dark', view = 'simple', hash = '', query = '', as = name, act } = {}) => {
       const context = await browser.newContext({ viewport: page.viewportSize() ?? undefined });
       try {
         const shell = await context.newPage();
@@ -55,6 +57,7 @@ export const test = base.extend<{
         }, [theme, view]);
         await shell.goto(pathToFileURL(path.join(SCREENS, `${name}.html`)).href + (query ? `?${query}` : '') + (hash ? `#${hash}` : ''));
         await shell.evaluate(() => document.fonts.ready);
+        if (act) await act(shell);
         mkdirSync(OUT, { recursive: true });
         const file = path.join(OUT, `${as}.artifact.png`);
         await shell.screenshot({ path: file });

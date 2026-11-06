@@ -8,7 +8,7 @@
  * keeps the last working version, dimmed, while the app updates. A sleeping preview shows its card with Wake it, and Cinder
  * sleeps on it. Compare lays the change's before and after over the device, with a line to drag.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { Icon } from '@/components/kiln/icon';
 import { Menu, MenuItem, MenuSep } from '@/components/kiln/menu';
 import { Seg, SegItem } from '@/components/kiln/seg';
@@ -18,6 +18,7 @@ import ViewPlaceholder from '@/components/studio/frame/view-placeholder';
 import { useWorkspace } from '@/components/studio/frame/workspace-frame';
 import { pageAt, type Shot } from '@/components/studio/preview/change-state';
 import { useChange, type AppPage } from '@/components/studio/thread/change';
+import { useTicks } from '@/components/studio/thread/runs';
 import { useBridge } from '@/components/studio/workspace/bridge';
 import { srcUrl } from '@/lib/studio/api';
 import { titleOf } from '@/lib/studio/changes';
@@ -32,9 +33,7 @@ const HANDS_OFF_MS = 10_000;
 const TYPING_MS = 1000;
 const same = (a: string, b: string) => (a.split(/[?#]/)[0] || '/') === (b.split(/[?#]/)[0] || '/');
 const openable = (path?: string | null): path is string => !!path && !path.includes('[');
-const noSub = () => () => {};
 const clock = () => Date.now();
-const zero = () => 0;
 
 export default function AppView({ slug }: { slug: string; view: View }) {
   const { project } = useWorkspace();
@@ -75,7 +74,7 @@ function AppPreview() {
 
   // the change running now (or the undo): its page, as it moves
   const run = ch.running ? ch.runOf(ch.running.id) : undefined;
-  useSyncExternalStore(run?.subscribe ?? noSub, run?.snapshot ?? zero, run?.snapshot ?? zero);
+  useTicks(run);
   const target = run?.state.focus?.page ?? null;
   const asleep = p?.status === 'STOPPED' || !awake || up === false;
   const state = asleep ? 'asleep'

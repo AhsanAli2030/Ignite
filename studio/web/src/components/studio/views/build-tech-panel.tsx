@@ -6,13 +6,14 @@
  * is the machine's words, a line per event that says something, with the phases as dividers. The log follows the newest line
  * until you scroll up; Latest (or "3 new") brings it back. Copy gives a developer the plain text.
  */
-import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { StoredJobEvent } from 'studio-shared';
 import { Icon } from '@/components/kiln/icon';
 import { tip } from '@/components/kiln/tooltip-attrs';
 import { useSwap } from '@/components/kiln/use-swap';
 import { size } from '@/components/studio/build/describe';
 import { GATE_WORDS, type BuildRun } from '@/components/studio/thread/build-run';
+import { useTicks } from '@/components/studio/thread/runs';
 
 type Level = 'info' | 'warn' | 'error';
 type LogLine = { t: number; level: Level; text: string } | { t: number; phase: string; secs?: number };
@@ -63,12 +64,10 @@ export function logOf(events: StoredJobEvent[]): LogLine[] {
   return out;
 }
 
-const noSub = () => () => {};
-const zero = () => 0;
 
 /** The checks and the log of a build (nothing yet: the checks wait and the log says so). */
 export function BuildTechPanel({ run }: { run: BuildRun | null }) {
-  useSyncExternalStore(run?.subscribe ?? noSub, run?.snapshot ?? zero, run?.snapshot ?? zero);
+  useTicks(run);
   const n = run?.events.length ?? 0;
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `n` says the events changed
   const lines = useMemo(() => logOf(run?.events ?? []), [run, n]);

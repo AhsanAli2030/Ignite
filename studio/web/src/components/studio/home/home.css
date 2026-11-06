@@ -13,16 +13,39 @@
 .s-home-first > .k-hstart { max-width: 720px; }
 @media (max-width: 760px) { .s-home-first { place-items: start stretch; padding: var(--space-12) var(--space-4); } }
 
-/* a project's page in its tile (fitMini scales it): its own ground once it has a look; drafting is Kiln's dashed sketch.
-   A plan sits on the stage as sheets, the page on top and two behind. */
+/* a project's page in its tile (fitMini scales it). Its look (--a-*, the app's colours and faces) is set on it inline; Kiln's
+   face until it has one. Made: on its own ground. Planned: the page on top of two more sheets on the stage, crisp outlines
+   (the dashes are drafting's). Building: on the kiln's stage, the parts made in the app's colours, the hot one ember, the rest
+   dashed in the stage's lines (ProjectTile README; home-tiles.css `.s-home-m--harbour` mid-build). */
 .s-home-pg { position: absolute; inset: 0; --a-body: var(--font-sans); --a-head: var(--font-sans); }
 .s-home-pg[data-look] { background: var(--a-canvas); }
 .s-home-pg--sheet, .s-home-sheet { inset: 6% 10% -8% 5%; border-radius: 4px; overflow: hidden; box-shadow: 0 6px 16px -6px rgba(0, 0, 0, .7); }
 .s-home-sheet { position: absolute; display: block; background: var(--a-canvas, var(--surface-raised)); }
 .s-home-sheet:nth-child(1) { translate: 5% 5%; opacity: .3; }
 .s-home-sheet:nth-child(2) { translate: 2.5% 2.5%; opacity: .55; }
-.s-home-pg--sheet :is(.s-build-raw, .s-build-raw--nums > i) { border-style: solid; }   /* planned: crisp outlines; the sketch's dashes are drafting's */
+.s-home-pg--sheet :is(.s-build-raw, .s-build-raw--nums > i) { border-style: solid; }
+.s-home-pg--kiln .s-build-part:is([data-b="in"], [data-b="hot"]) > .s-build-ui { background: var(--a-canvas); border-radius: 3px; }
+.s-home-pg--kiln .s-build-part[data-b="hot"]::after { background: color-mix(in srgb, var(--ember) 6%, transparent);
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ember) 60%, transparent), 0 6px 20px -6px color-mix(in srgb, var(--ember) 60%, transparent); }
+.s-home-pg--kiln :is(.s-build-raw, .s-build-raw--nums > i) { border-color: var(--stage-line-strong); }
+.s-home-pg--kiln .s-build-raw > i:not(.s-build-raw--nums > i) { background: var(--stage-line); }
+.s-home-pg--kiln .s-build-raw__l { color: var(--stage-line-strong); }
 .s-home-shot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+
+/* ---------- drafting (home-tiles.css `.s-home-m--sketch`): Studio's own dashed language, nothing decided is drawn ---------- */
+.s-home-m--sketch { --d: color-mix(in srgb, var(--line-control) 70%, transparent); display: flex; flex-direction: column; gap: 16px; min-height: 900px; padding: 20px; }
+.s-home-m--sketch :is(.m-nav, .m-hero, .m-row > p) { border: 2px dashed var(--d); border-radius: 10px; }
+.s-home-m--sketch .m-nav { display: flex; align-items: center; gap: 16px; height: 52px; padding: 0 16px; }
+.s-home-m--sketch .m-nav > b { width: 88px; height: 20px; margin-right: auto; border: 2px dashed var(--d); border-radius: 6px; }
+.s-home-m--sketch .m-nav > i, .s-home-m--sketch .m-hero > i { display: block; height: 10px; border-radius: 5px; background: var(--line-strong); }
+.s-home-m--sketch .m-nav > i { width: 48px; }
+.s-home-m--sketch .m-hero { display: flex; flex-direction: column; justify-content: center; gap: 14px; height: 220px; padding: 0 28px; }
+.s-home-m--sketch .m-hero > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; max-width: 440px; margin-bottom: 4px;
+  font: 500 36px/42px var(--font-sans); letter-spacing: -.02em; color: var(--text-secondary); text-wrap: balance; }
+.s-home-m--sketch .m-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.s-home-m--sketch .m-row:last-child { grid-template-columns: 2fr 1fr; }
+.s-home-m--sketch .m-row > p { display: flex; align-items: flex-end; min-width: 0; height: 132px; padding: 14px 16px; font: 500 18px/24px var(--font-sans); color: var(--text-muted); }
+.s-home-m--sketch .m-row > p > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---------- the starter ideas (home-tiles.js clinic, inspect, bakery): what each would become, in its own look ---------- */
 .s-home-m { font: 400 14px/20px var(--font-sans); -webkit-font-smoothing: antialiased; }

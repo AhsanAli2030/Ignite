@@ -96,8 +96,8 @@ export const useProject = (slug: string) =>
     refetchInterval: (q) => (q.state.data?.thinking ? 1500 : isWorking(q.state.data) ? 2000 : 4000),
   });
 export const useMessages = (slug: string) => useQuery({ queryKey: keys.messages(slug), queryFn: () => call<Message[]>(`/projects/${slug}/messages`) });
-export const useBrief = (slug: string, version?: number) =>
-  useQuery({ queryKey: keys.brief(slug, version), queryFn: () => call<BriefView>(`/projects/${slug}/brief${version ? `?version=${version}` : ''}`) });
+export const useBrief = (slug: string, version?: number, enabled = true) =>
+  useQuery({ queryKey: keys.brief(slug, version), queryFn: () => call<BriefView>(`/projects/${slug}/brief${version ? `?version=${version}` : ''}`), enabled });
 export const useJobs = (slug: string, enabled = true) => useQuery({ queryKey: keys.jobs(slug), queryFn: () => call<Job[]>(`/projects/${slug}/jobs`), refetchInterval: 3000, enabled });
 export const useJob = (id: string) => useQuery({ queryKey: keys.job(id), queryFn: () => call<Job>(`/jobs/${id}`), refetchInterval: (q) => (q.state.data?.status === 'RUNNING' || q.state.data?.status === 'QUEUED' ? 2000 : false) });
 export const useSpec = (slug: string) => useQuery({ queryKey: keys.spec(slug), queryFn: () => call<SpecView>(`/projects/${slug}/spec`) });
@@ -274,8 +274,8 @@ export const siteKeys = {
 };
 
 /** A website's brief (the same endpoint as an app's; the server answers with the site Brief). */
-export const useSiteBrief = (slug: string, version?: number) =>
-  useQuery({ queryKey: keys.brief(slug, version), queryFn: () => call<SiteBriefView>(`/projects/${slug}/brief${version ? `?version=${version}` : ''}`) });
+export const useSiteBrief = (slug: string, version?: number, enabled = true) =>
+  useQuery({ queryKey: keys.brief(slug, version), queryFn: () => call<SiteBriefView>(`/projects/${slug}/brief${version ? `?version=${version}` : ''}`), enabled });
 
 export function usePatchSiteBrief(slug: string) {
   const qc = useQueryClient();

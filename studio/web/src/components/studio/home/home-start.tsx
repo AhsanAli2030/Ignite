@@ -6,12 +6,11 @@
  * opens it; if that fails the words stay in the composer. On a first visit it carries Studio's first question and three
  * starter ideas, each drawn as what it would become (home-tiles.js): choosing one fills the composer, it does not start.
  *
- * The page's live Cinder lives on this composer. With projects it works on the building tile (`hot`, its slug) while the
- * composer is empty, comes home to listen when someone types, and gets to work on Start; on a first visit it sits here and
- * nods at an idea.
+ * The page's live Cinder waits on this composer (the building tile's heat tells the work): it listens while someone types,
+ * nods at an idea and gets to work on Start.
  */
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { Icon } from '@/components/kiln/icon';
 import { Seg, SegItem } from '@/components/kiln/seg';
 import { toast } from '@/components/kiln/toast';
@@ -19,7 +18,7 @@ import { tip } from '@/components/kiln/tooltip-attrs';
 import { useCinder } from '@/hooks/use-cinder';
 import { useCreateProject } from '@/lib/studio/api';
 import { useDetail } from '@/lib/studio/detail';
-import { fitKilnPage, useResize } from './project-tile';
+import { fitKilnPage, useResize } from './measure';
 
 type Kind = 'APP' | 'SITE';
 type Depth = 'quick' | 'standard' | 'thorough';
@@ -82,7 +81,7 @@ function Idea({ idea, i, onPick }: { idea: (typeof IDEAS)[number]; i: number; on
 }
 
 /* ---------------- the composer ---------------- */
-export function HomeStart({ first, hot }: { first?: boolean; hot?: string | null }) {
+export function HomeStart({ first }: { first?: boolean }) {
   const router = useRouter();
   const { mutate: create } = useCreateProject();
   const [detail] = useDetail();
@@ -99,13 +98,13 @@ export function HomeStart({ first, hot }: { first?: boolean; hot?: string | null
     if (!line || starting) return;
     if (line.length < 8) { toast({ text: 'Say a little more about what you want to make.', kind: 'error' }); return; }
     setStarting(true);
-    if (cinder) { void cinder.home(); cinder.mood('working'); }
+    cinder?.mood('working');
     create({ line, kind, depth: detail === 'technical' ? depth : 'standard' }, {
       onSuccess: (p) => router.push(`/p/${p.slug}`),
       onError: () => {
         setStarting(false);
         cinder?.mood('idle');
-        toast({ text: 'Studio couldn’t start the project. Try again.', kind: 'error' });
+        toast({ text: 'Studio couldn’t start the project.', kind: 'error' });
       },
     });
   };
@@ -120,26 +119,6 @@ export function HomeStart({ first, hot }: { first?: boolean; hot?: string | null
     if (el) { el.focus(); requestAnimationFrame(() => el.setSelectionRange(el.value.length, el.value.length)); }
     if (cinder) void cinder.react('nod');
   };
-
-  // Cinder works where the work is while the composer is empty: first after the tiles arrive, later after a pause
-  const away = !empty || starting;
-  const placed = useRef(false);
-  useEffect(() => {
-    if (!cinder) return;
-    if (away || !hot) {
-      if (cinder.state().work) {
-        void cinder.home();
-        if (!starting) cinder.mood('idle');
-      }
-      return;
-    }
-    const t = window.setTimeout(() => {
-      const frame = document.querySelector('.k-plist [data-cinder-perch]');
-      if (frame) void cinder.work(frame);
-    }, placed.current ? 2500 : 900);
-    placed.current = true;
-    return () => clearTimeout(t);
-  }, [cinder, away, hot, starting]);
 
   return (
     <div className="k-hstart">

@@ -22,7 +22,7 @@ import type { MapData } from '@/components/studio/map/types';
 import type { Job, Project } from '@/lib/mock/studio/schemas';
 import { keys, subscribeJob, useApproveSpec, useBrief, useEditSpec, useJobAction, useJobs, useSpecModel, useTryLook } from '@/lib/studio/api';
 import { mapFromBrief, pascal } from '@/lib/studio/map/from-brief';
-import { mapFromPlan } from '@/lib/studio/map/from-plan';
+import { mapFromPlan, withDetails } from '@/lib/studio/map/from-plan';
 import { foldSpec, type SpecState } from '@/lib/studio/spec-state';
 import { useDetail } from '@/lib/studio/detail';
 import type { View } from '@/lib/studio/views';
@@ -39,7 +39,7 @@ function planMap(b: Brief, s: SpecState, sample?: Record<string, Record<string, 
   const d = s.screens
     ? mapFromPlan(b, s.screens, { roles: s.roles, entities: s.order.map((m) => s.entities[m]) }, { seed: { counts: s.seed?.counts, sample }, look: s.look?.design })
     : mapFromBrief(b);
-  return { ...d, records: d.records.map((r) => (r.rows.length ? r : { ...r, rows: r.cols.map(([c, t]) => ['', c.replace(/_/g, ' '), t]) })) };
+  return withDetails(d);
 }
 const hasPages = (r: PlanRun) => r.events.some((e) => e.type === 'spec.screens' || (e.type === 'spec.snapshot' && !!e.screens));
 

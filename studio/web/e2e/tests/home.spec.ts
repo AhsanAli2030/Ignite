@@ -4,12 +4,15 @@ import { test, expect, shot, consoleErrors } from '../fixtures';
 /**
  * Home (src/app/(studio)/page.tsx, components/studio/home/*) as home.html and home-first.html draw it: the composer above
  * the In progress bench, the Live shelf and Archived; with no projects, the first visit. Each test puts Harbour in a status
- * with `_scenario` first (BUILDING holds half way, so the bench has its lead in the kiln). The other projects are the mock's.
+ * with `_scenario` first, which makes it the newest change: BUILDING holds at 40% (Patients being checked); `play` runs the
+ * build from `from` seconds in (Today is written part by part from 2 s to 11 s). The other projects are the mock's.
  */
 const MOCK = '/api/mock/studio';
 type P = { slug: string; name: string; status: string; kind: 'APP' | 'SITE' };
-const scenario = async (request: APIRequestContext, status: string) =>
-  expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status } })).ok()).toBe(true);
+const scenario = async (request: APIRequestContext, status: string, o: { slug?: string; play?: boolean; from?: number } = {}) =>
+  expect((await request.post(`${MOCK}/_scenario`, { data: { slug: o.slug ?? 'harbour', status, play: o.play, from: o.from } })).ok()).toBe(true);
+/** Harbour's build a few seconds in: Today, its landing page, is being written. */
+const midBuild = (request: APIRequestContext) => scenario(request, 'BUILDING', { play: true, from: 3 });
 const projects = async (request: APIRequestContext): Promise<P[]> => (await request.get(`${MOCK}/projects`)).json();
 
 /** views.ts `defaultView` for a status (an archived project opens on the furthest view it reached). */
@@ -18,6 +21,7 @@ const SHELF = ['LIVE', 'STOPPED'];
 
 const input = (page: Page) => page.getByRole('textbox', { name: 'Describe what to build' });
 const tile = (page: Page, name: string) => page.locator('a.k-ptile').filter({ has: page.locator('.k-ptile__name').getByText(name, { exact: true }) });
+const lead = (page: Page) => page.locator('.k-plist__lead > .k-ptile');
 /** A tile's name in a group (the miniature draws the app's own name too, hidden from the reader). */
 const named = (page: Page, group: string, name: string) => page.locator(`${group} .k-ptile__name`).getByText(name, { exact: true });
 const names = (page: Page) => page.evaluate(() => {
@@ -34,6 +38,14 @@ const posts = (page: Page) => {
   page.on('request', (r) => { if (r.method() === 'POST' && r.url().includes(MOCK)) seen.push({ url: r.url().replace(/^.*\/api\/mock\/studio/, ''), body: r.postDataJSON() }); });
   return seen;
 };
+/** Every GET the page makes to the mock API, as paths (`/projects/tidemark/brief`, `/jobs/…/events`). */
+const gets = (page: Page) => {
+  const seen: string[] = [];
+  page.on('request', (r) => { if (r.method() === 'GET' && r.url().includes(MOCK)) seen.push(r.url().replace(/^.*\/api\/mock\/studio/, '').replace(/\?.*$/, '')); });
+  return seen;
+};
+/** The states of a tile's page parts, top first ('in', 'hot', 'raw', 'failed'). */
+const parts = (t: ReturnType<Page['locator']>) => t.locator('.s-build-part').evaluateAll((els) => els.map((e) => e.getAttribute('data-b')));
 
 async function open(page: Page) {
   await page.goto('/');
@@ -41,7 +53,7 @@ async function open(page: Page) {
   await page.evaluate(() => document.fonts.ready);
 }
 
-/** Nothing on the page is still moving (the tiles' arrival, Cinder's hop; the building glow breathes for ever). */
+/** Nothing on the page is still moving (the tiles' arrival, a part landing, Cinder; the building glow breathes for ever). */
 async function settled(page: Page) {
   await page.mouse.move(0, 0);
   await expect.poll(() => page.evaluate(() => {
@@ -49,10 +61,12 @@ async function settled(page: Page) {
     return moving + (window.Kiln.cinder.live().state().mode === 'rest' ? 0 : 1);
   }), { timeout: 15_000 }).toBe(0);
 }
+/** The lead mid-build: a part of its page in the kiln. */
+const inKiln = (page: Page) => expect(lead(page).locator('.s-build-part[data-b="hot"]')).toHaveCount(1, { timeout: 15_000 });
 
 test.beforeEach(async ({ request }) => { await scenario(request, 'BUILDING'); });
 test.afterEach(async ({ page }) => {
-  await page.goto('about:blank');   // the building tile's stream goes now, not into the next test
+  await page.goto('about:blank');   // the lead's build stream goes now, not into the next test
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
@@ -89,40 +103,91 @@ test.describe('Home', () => {
     await expect(tile(page, 'Fieldnote').locator('.k-ptile__next')).toHaveText('Continue');
     await expect(tile(page, 'Fieldnote').locator('.k-status')).toHaveText(/^Drafting · \d+%$/);
     await expect(tile(page, 'Northwind Kitchen').locator('.k-ptile__next')).toHaveText('Fix it');
-    await expect(tile(page, 'Northwind Kitchen')).toHaveAttribute('data-state', 'failed');
     await tile(page, 'Fieldnote').click();
     await expect(page).toHaveURL('/p/fieldnote?view=brief');
   });
 
-  test('the building tile leads: two columns, the only heat, Cinder at work on it', async ({ page, request }) => {
+  test('the building lead: two columns, the only heat, its clock and pages; Cinder waits on the composer', async ({ page, request }) => {
     const errors = consoleErrors(page);
+    await midBuild(request);
     await open(page);
-    const lead = page.locator('.k-plist__lead > .k-ptile');
-    await expect(lead).toHaveAttribute('data-state', 'building');
-    await expect(lead.locator('.k-ptile__glow')).toHaveCount(1);
+    await expect(lead(page).locator('.k-ptile__name')).toHaveText('Harbour Clinics');   // the newest building project
+    await expect(lead(page)).toHaveAttribute('data-state', 'building');
+    await expect(lead(page).locator('.k-ptile__glow')).toHaveCount(1);
     // the heat is only on what is being built
     const building = (await projects(request)).filter((p) => p.status === 'BUILDING' || p.status === 'SPECCING').map((p) => p.name).sort();
     expect((await page.locator('.k-ptile[data-state="building"] .k-ptile__name').allTextContents()).sort()).toEqual(building);
     expect(await page.locator('.k-ptile__glow').count()).toBe(building.length);
     // two of the bench's five columns
-    const w = (await lead.boundingBox())!.width, one = (await page.locator('.k-plist__bench > li:not(.k-plist__lead) > .k-ptile').first().boundingBox())!.width;
+    const w = (await lead(page).boundingBox())!.width, one = (await page.locator('.k-plist__bench > li:not(.k-plist__lead) > .k-ptile').first().boundingBox())!.width;
     expect(Math.abs(w - (2 * one + 16))).toBeLessThan(2);
-    // building has no step for the person: it says how far it is
-    if ((await lead.locator('.k-ptile__name').textContent()) === 'Harbour Clinics') {
-      await expect(lead.locator('.k-ptile__aside')).toHaveText(/^\d+ of \d+ pages$/);
-      await expect(lead.locator('.k-status')).toHaveText(/^Building · \d+[smh]$/);
-    }
-    await expect(lead.locator('.k-ptile__next')).toHaveCount(0);
-    // one live Cinder, working on the lead's picture
+    // building has no step for the person: it says how far it is, and its clock ticks
+    await expect(lead(page).locator('.k-ptile__aside')).toHaveText(/^\d+ of 8 pages$/);
+    await expect(lead(page).locator('.k-ptile__next')).toHaveCount(0);
+    const clock = lead(page).locator('.k-status');
+    await expect(clock).toHaveText(/^Building · \d+[smh]$/);
+    const first = await clock.textContent();
+    await expect(clock).not.toHaveText(first!, { timeout: 3000 });
+    // one live Cinder, waiting on the composer: the tile's heat tells the work
     await expect(page.locator('.k-cinder-layer')).toHaveCount(1);
-    await expect.poll(() => page.evaluate(() => window.Kiln.cinder.live().state().work === document.querySelector('.k-plist__lead .k-ptile__frame'))).toBe(true);
-    await expect.poll(() => page.evaluate(() => window.Kiln.cinder.live().state().mood)).toBe('working');
-    // typing brings it home; leaving the composer empty sends it back to work
-    await input(page).fill('A rota for a climbing gym');
-    await expect.poll(() => page.evaluate(() => window.Kiln.cinder.live().state().work)).toBe(null);
-    await input(page).fill('');
-    await expect.poll(() => page.evaluate(() => window.Kiln.cinder.live().state().work === document.querySelector('.k-plist__lead .k-ptile__frame')), { timeout: 8000 }).toBe(true);
+    await expect.poll(() => page.evaluate(() => (window.Kiln.cinder.live().state().perch as Element | null)?.matches('.k-hstart .k-composer') ?? false)).toBe(true);
+    expect(await page.evaluate(() => window.Kiln.cinder.live().state().work)).toBe(null);
     expect(errors).toEqual([]);
+  });
+
+  test('each picture tells its state: the page in the kiln, the made page, the sketch with its words', async ({ page, request }) => {
+    const errors = consoleErrors(page);
+    await midBuild(request);
+    await open(page);
+    // building: Harbour's landing page on the kiln's stage, written part by part: made, one hot, the rest raw
+    await inKiln(page);
+    await expect(lead(page).locator('.s-home-pg--kiln .s-build-page')).toHaveCount(1);
+    expect((await parts(lead(page))).join(' ')).toMatch(/^(in )*hot( raw)*$/);
+    // the lead's page wears the app's type
+    const head = (await (await request.get(`${MOCK}/projects/harbour/spec/model`)).json()).look.fonts.headingFamily as string;
+    expect(await lead(page).locator('.s-build-title__t > b').evaluate((el) => getComputedStyle(el).fontFamily)).toContain(head);
+    // failed: the last version made, every part in, the danger edge Kiln draws
+    const failed = tile(page, 'Northwind Kitchen');
+    await expect(failed).toHaveAttribute('data-state', 'failed');
+    await expect.poll(async () => (await parts(failed)).join(' ')).toMatch(/^in( in)*$/);
+    // drafting: the dashed sketch, its title the project's name, its blocks the pages named so far
+    const sketch = tile(page, 'Northfield School of Architecture').locator('.s-home-m--sketch');
+    await expect(sketch.locator('.m-hero > span')).toHaveText('Northfield School of Architecture');
+    await expect(sketch.locator('.m-row > p > span').first()).toBeAttached();
+    expect((await sketch.locator('.m-row > p > span').allTextContents()).filter(Boolean).length).toBeGreaterThan(0);
+    // planned: the plan's page on its sheets, crisp
+    await expect(tile(page, 'Marrow & Grain').locator('.s-home-sheet')).toHaveCount(2);
+    await expect(tile(page, 'Marrow & Grain').locator('.s-home-pg--sheet[data-look]')).toHaveCount(1);
+    expect(errors).toEqual([]);
+  });
+
+  test('a tile loads what it draws only once it is on screen', async ({ page, request }) => {
+    const seen = gets(page);
+    await page.setViewportSize({ width: 1440, height: 500 });
+    await open(page);
+    const shelf = (await projects(request)).find((p) => p.status === 'LIVE' && p.kind === 'APP')!;
+    await expect.poll(() => seen.some((u) => u === '/projects/harbour/brief')).toBe(true);   // on screen: loaded
+    await page.waitForTimeout(1000);
+    expect(seen.filter((u) => u.startsWith(`/projects/${shelf.slug}/`))).toEqual([]);
+    await named(page, '.k-plist__shelf', shelf.name).scrollIntoViewIfNeeded();
+    await expect.poll(() => seen.includes(`/projects/${shelf.slug}/brief`)).toBe(true);
+  });
+
+  test('two apps building: only the lead follows its build’s stream', async ({ page, request }) => {
+    const seen = gets(page);
+    await scenario(request, 'BUILDING', { slug: 'copperleaf-lettings' });   // now the newest change: it leads
+    try {
+      await open(page);
+      await expect(lead(page).locator('.k-ptile__name')).toHaveText('Copperleaf Lettings');
+      await expect(page.locator('.k-ptile[data-state="building"] .k-ptile__glow')).toHaveCount(await page.locator('.k-ptile[data-state="building"]').count());
+      await expect(lead(page).locator('.k-ptile__aside')).toHaveText(/ of \d+ pages$/);
+      await page.waitForTimeout(1500);
+      const streams = seen.filter((u) => /^\/jobs\/[^/]+\/events$/.test(u));
+      expect(streams).toEqual(['/jobs/job_copperleaf-lettings_2/events']);
+      await expect(tile(page, 'Harbour Clinics').locator('.k-status')).toHaveText(/^Building · \d+[smh]$/);   // heat and its time, no stream
+    } finally {
+      await scenario(request, 'READY', { slug: 'copperleaf-lettings' });   // as the mock seeds it
+    }
   });
 
   test('↵ starts a project and opens it; keys typed in the composer do nothing else', async ({ page, request }) => {
@@ -175,11 +240,21 @@ test.describe('Home', () => {
     await open(page);
     await input(page).fill('A booking tool for a climbing gym');
     await input(page).press('Enter');
-    await expect(page.locator('.k-toast[role="alert"]')).toHaveText('Studio couldn’t start the project. Try again.');
+    await expect(page.locator('.k-toast[role="alert"]')).toHaveText('Studio couldn’t start the project.');
     await expect(page).toHaveURL('/');
     await expect(input(page)).toHaveValue('A booking tool for a climbing gym');
     await expect(input(page)).not.toHaveAttribute('readonly');
     await expect(page.getByRole('button', { name: 'Start' })).toBeEnabled();
+  });
+
+  test('projects that can’t be loaded: the composer and one line, no list', async ({ page }) => {
+    test.setTimeout(40_000);
+    await page.route(`**${MOCK}/projects`, (r) => (r.request().method() === 'GET' ? r.fulfill({ status: 500, json: { message: 'down' } }) : r.fallback()));
+    await page.goto('/');
+    await expect(page.getByText('Your projects couldn’t be loaded; Studio will keep trying.')).toBeVisible({ timeout: 20_000 });
+    await expect(input(page)).toBeVisible();
+    await expect(page.locator('.k-plist')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'What do you want to make?' })).toHaveCount(0);
   });
 
   test('(Review Focus 4) a project whose status changes moves to its group while Home is open', async ({ page, request }) => {
@@ -191,12 +266,20 @@ test.describe('Home', () => {
     await expect(named(page, '.k-plist__shelf', 'Harbour Clinics')).toBeVisible({ timeout: 15_000 });
     await expect(named(page, '.k-plist__bench', 'Harbour Clinics')).toHaveCount(0);
     await expect(tile(page, 'Harbour Clinics')).toHaveAttribute('href', '/p/harbour?view=app');
-    // nothing builds now (unless another project does): Cinder comes home when the kiln is empty
-    if (!(await projects(request)).some((p) => p.status === 'BUILDING' || p.status === 'SPECCING')) {
-      await expect.poll(() => page.evaluate(() => window.Kiln.cinder.live().state().work)).toBe(null);
-      await expect(page.locator('.k-ptile__glow')).toHaveCount(0);
-    }
     expect(errors).toEqual([]);
+  });
+
+  test('a plan that passes while Home is open: its tile draws the plan, not the brief', async ({ page, request }) => {
+    test.setTimeout(45_000);
+    const seen = gets(page);
+    await scenario(request, 'SPECCING');
+    await open(page);
+    await expect(lead(page)).toHaveAttribute('data-state', 'building');
+    await expect.poll(() => seen.filter((u) => u === '/projects/harbour/spec/model').length).toBe(1);
+    await scenario(request, 'SPEC_READY');
+    await expect(tile(page, 'Harbour Clinics')).toHaveAttribute('data-state', 'planned', { timeout: 15_000 });
+    await expect.poll(() => seen.filter((u) => u === '/projects/harbour/spec/model').length).toBe(2);   // fetched again on the change
+    await expect(tile(page, 'Harbour Clinics').locator('.s-home-pg--sheet .s-build-part')).not.toHaveCount(0);
   });
 
   test('(Review Focus 1) a 60-character name is cut in its tile and shown whole in its tooltip', async ({ page }) => {
@@ -212,6 +295,11 @@ test.describe('Home', () => {
     await expect(label).toHaveAttribute('data-trunc');
     expect(await label.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
+    // the sketch's title is cut too, never spilling out of its block
+    const hero = tile(page, name).locator('.m-hero > span');
+    await expect(hero).toHaveAttribute('data-trunc');
+    expect(await hero.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+    await settled(page);   // the tiles have arrived: the name stays under the pointer
     await label.hover();
     await expect(page.locator('#k-tip')).toHaveText(name);
   });
@@ -250,36 +338,54 @@ test.describe('the first visit', () => {
 });
 
 test.describe('screenshots', () => {
-  test('home-1440-dark', async ({ page, artifact }) => {
+  /** Home mid-build, still: the lead's page part made, a part in the kiln. */
+  async function home(page: Page, request: APIRequestContext) {
+    await midBuild(request);
     await open(page);
+    await inKiln(page);
     await settled(page);
+  }
+
+  test('home-1440-dark', async ({ page, request, artifact }) => {
+    await home(page, request);
     await shot(page, 'home');
     await artifact('home');
   });
 
-  test('home-1280-light', async ({ page, artifact }) => {
+  test('home-1280-light', async ({ page, request, artifact }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.addInitScript(() => localStorage.setItem('theme', 'light'));
-    await open(page);
-    await settled(page);
+    await home(page, request);
     await shot(page, 'home-1280-light');
     await artifact('home', { theme: 'light', as: 'home-1280-light' });
   });
 
-  test('home-1100', async ({ page, artifact }) => {
+  test('home-1100', async ({ page, request, artifact }) => {
     await page.setViewportSize({ width: 1100, height: 760 });
-    await open(page);
-    await settled(page);
+    await home(page, request);
     await shot(page, 'home-1100');
     await artifact('home', { as: 'home-1100' });
   });
 
-  test('home-technical', async ({ page, artifact }) => {
+  test('home-technical', async ({ page, request, artifact }) => {
     await page.addInitScript(() => localStorage.setItem('studio.view', 'technical'));
-    await open(page);
-    await settled(page);
+    await home(page, request);
     await shot(page, 'home-technical');
     await artifact('home', { view: 'technical', as: 'home-technical' });
+  });
+
+  test('home-shelf: Live and Archived', async ({ page, request, artifact }) => {
+    const toShelf = async (p: Page) => {
+      await p.getByRole('button', { name: /^Archived/ }).click();
+      await p.locator('#s-home-shelf').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      await p.mouse.move(0, 0);
+      await p.waitForTimeout(400);
+    };
+    await home(page, request);
+    await toShelf(page);
+    await settled(page);
+    await shot(page, 'home-shelf');
+    await artifact('home', { as: 'home-shelf', act: toShelf });
   });
 
   test('home-first', async ({ page, artifact }) => {

@@ -4,7 +4,7 @@
  * What the conversation's job hosts share (thread/plan.tsx, thread/build.tsx): the set of a project's runs with their
  * subscriptions, how long a replay's burst lasts, and Studio's line written in word by word.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { StudioLine, type Think } from '@/components/kiln/msg';
 import type { Job } from '@/lib/mock/studio/schemas';
 
@@ -13,6 +13,12 @@ export const BURST = 300;
 /** An event this young happened just now (by its own timestamp), whatever burst it came in. */
 export const FRESH_MS = 5000;
 export const fresh = (e: { at: string }) => Date.now() - Date.parse(e.at) < FRESH_MS;
+
+type Ticking = { subscribe: (f: () => void) => () => void; snapshot: () => number };
+const noSub = () => () => {};
+const zero = () => 0;
+/** Re-renders on each tick of a run (anything with `subscribe` and `snapshot`); with no run, never. */
+export const useTicks = (run: Ticking | null | undefined) => useSyncExternalStore(run?.subscribe ?? noSub, run?.snapshot ?? zero, run?.snapshot ?? zero);
 
 /**
  * The project's runs of one kind (Plan, Build), one per job, each with its subscription. React reads the set through

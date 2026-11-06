@@ -387,6 +387,7 @@ export function setScenario(slug: string, status: ProjectStatus, play = false, f
   s.jobs = s.jobs.filter((j) => j.slug !== slug);
   row.archived = status === 'ARCHIVED';
   row.previewAwake = status !== 'STOPPED';
+  row.updatedAt = iso(now);   // a status change is the project's newest change (Home sorts by it)
   brief.approvedAt = status === 'DRAFTING' ? null : brief.approvedAt ?? iso(now - 26 * H);
   const add = (kind: JobRow['kind'], script: Scripted[], agoH: number, extra: Partial<JobRow> = {}) => {
     const number = s.jobs.filter((j) => j.slug === slug).length + 1;

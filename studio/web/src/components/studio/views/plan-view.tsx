@@ -7,7 +7,7 @@
  * that show it, a page the records it shows; the rest dims (the engine's own lighting). Technical puts the spec beside the map
  * in one split (key `tplan`) whose panes widen or fold; a piece on the map opens its file there.
  */
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon } from '@/components/kiln/icon';
 import { Split } from '@/components/kiln/split';
 import ViewPlaceholder from '@/components/studio/frame/view-placeholder';
@@ -17,6 +17,7 @@ import type { FlowMapEngine } from '@/components/studio/map/flowmap';
 import type { MapData, PieceState } from '@/components/studio/map/types';
 import { usePlan } from '@/components/studio/thread/plan';
 import type { PlanRun } from '@/components/studio/thread/plan-run';
+import { useTicks } from '@/components/studio/thread/runs';
 import type { Detail } from '@/lib/studio/detail';
 import { useSplits } from '@/hooks/use-split';
 import type { View } from '@/lib/studio/views';
@@ -48,12 +49,10 @@ function Clock({ from }: { from: string | null | undefined }) {
   return <span className="s-plan-clock k-num">{fmt(from ? Math.max(0, Math.round((now - Date.parse(from)) / 1000)) : 0)}</span>;
 }
 
-const noSub = () => () => {};
-const zero = () => 0;
 
 /** The panel's head: what Studio is doing and how much is made. It follows the run's every tick; nothing else in the panel does. */
 function Head({ run, data, detail, startedAt }: { run: PlanRun | null; data: MapData; detail: Detail; startedAt?: string | null }) {
-  useSyncExternalStore(run?.subscribe ?? noSub, run?.snapshot ?? zero, run?.snapshot ?? zero);
+  useTicks(run);
   const stopped = !!run && !run.outcome?.ok && (run.halted || run.cancelled);
   const state = !run ? null : run.outcome?.ok ? 'ready' : stopped ? 'stopped' : run.outcome ? 'failed' : 'running';
   const counts = tally(data, run?.pieces ?? {});

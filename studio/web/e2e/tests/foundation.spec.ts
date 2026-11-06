@@ -37,12 +37,12 @@ test.describe('foundation', () => {
   });
 
   // Kiln's reset (`button { font: inherit; color: inherit; margin: 0 }`) must not beat Tailwind utilities on the shadcn kit.
-  // The classes are shadcn's default Button plus two margins; Tailwind only emits classes some source file uses (mt-6, ml-2 are).
+  // The classes are shadcn's default Button plus two margins; Tailwind only emits classes some source file uses (mt-3, ml-2 are; the old Home's mt-6 went with it).
   test('tailwind utilities beat kiln resets on a shadcn button', async ({ page }) => {
     await page.goto('/');
     const style = await page.evaluate(() => {
       const b = document.createElement('button');
-      b.className = 'inline-flex h-9 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground mt-6 ml-2';
+      b.className = 'inline-flex h-9 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground mt-3 ml-2';
       b.textContent = 'Button';
       document.body.append(b);
       const probe = document.createElement('i');
@@ -53,7 +53,7 @@ test.describe('foundation', () => {
     expect(style.color).toBe(style.onPrimary);
     expect(style.bg).toBe(style.primary);
     expect(style.color).not.toBe(style.bg);
-    expect([style.mt, style.ml]).toEqual(['24px', '8px']);
+    expect([style.mt, style.ml]).toEqual(['12px', '8px']);
     expect([style.weight, style.size]).toEqual(['500', '14px']);
   });
 

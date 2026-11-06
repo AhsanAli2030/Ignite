@@ -1,5 +1,5 @@
 import type { Brief, DesignTokens, ScreensPlan, SpecModel } from 'studio-shared';
-import type { MapData } from '@/components/studio/map/types';
+import type { MapData, RecordRow } from '@/components/studio/map/types';
 import { buildMap, clause, kebab, lookFromTokens, pascal, recOfName, roleName, type Screen, type Seed } from './from-brief';
 
 /**
@@ -26,3 +26,7 @@ export function mapFromPlan(b: Brief, plan: ScreensPlan, model: Partial<SpecMode
   const landing = Object.fromEntries(b.roles.flatMap((r) => plan.auth.landing[roleName(r.key)] ? [[r.key, plan.auth.landing[roleName(r.key)]]] : []));
   return buildMap(b, screens, { landing, model, seed: x.seed, look: x.look && lookFromTokens(x.look) });
 }
+
+/** A record with no example rows yet (they come with the seed) lists its details instead, so what it keeps still fills in. */
+export const withDetails = (d: MapData): MapData =>
+  ({ ...d, records: d.records.map((r) => (r.rows.length ? r : { ...r, rows: r.cols.map(([c, t]): RecordRow => ['', c.replace(/_/g, ' '), t]) })) });

@@ -25,7 +25,7 @@ import { keys, subscribeJob, useJobAction, useJobs, useRequestChange, useSpecMod
 import { agoOf, changesOf, titleOf, tookOf, usd } from '@/lib/studio/changes';
 import type { View } from '@/lib/studio/views';
 import { ChangeRun } from './change-run';
-import { BURST, fresh, Runs, Streamed } from './runs';
+import { BURST, fresh, Runs, Streamed, useTicks } from './runs';
 import './change.css';
 
 /** A page of the running app (the spec's pages; `param`: it needs a record, so it opens from its list). */
@@ -226,15 +226,13 @@ function Fold({ n, children }: { n: number; children: ReactNode }) {
   );
 }
 
-const noSub = () => () => {};
-const zero = () => 0;
 type Where = { id: string; title?: string; path?: string };
 
 /** One exchange: what was asked, Studio's thinking and sentence, the steps while it works, the card. */
 function ChangeTurn({ job }: { job: Job }) {
   const ch = useChange();
   const run = ch.runOf(job.id);
-  useSyncExternalStore(run?.subscribe ?? noSub, run?.snapshot ?? zero, run?.snapshot ?? zero);   // its steps tick here, not in the frame
+  useTicks(run);   // its steps tick here, not in the frame
   const s = run?.state;
   const standing = ch.changes.standing(job);
   const applying = standing === 'applying';

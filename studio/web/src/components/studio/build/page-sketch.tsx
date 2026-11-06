@@ -3,7 +3,7 @@
 /** A page as the Build map draws it in its node (PageMini, below), and the app's typefaces loaded for it. */
 import { useEffect, type CSSProperties, type ReactNode } from 'react';
 import type { MapData, MapNode, MapRecord, MapSection, RecordRow } from '@/components/studio/map/types';
-import { roleName } from '@/lib/studio/map/from-brief';
+import { cap, roleName } from '@/lib/studio/map/from-brief';
 import { cn } from '@/lib/utils';
 import './page-sketch.css';
 
@@ -68,6 +68,12 @@ function Row({ r, i }: { r: RecordRow; i: number }) {
   return <span className="s-build-row s-build-row--sm" style={style}><Av v={who} /><span className="s-build-nm">{who}</span>{enumy(detail) ? <Pill v={detail} /> : <span className="s-build-end">{detail}</span>}</span>;
 }
 
+/** The rest of a record's rows (the seed shows a few of its `n`): quiet lines, as a list goes on past what is read. */
+const MORE = 8;
+const More = ({ rec, shown }: { rec?: MapRecord; shown: number }) => (
+  <>{Array.from({ length: Math.max(0, Math.min(rec?.n ?? 0, MORE) - shown) }, (_, i) => <span key={i} className="s-build-row s-build-row--more" style={{ '--i': shown + i } as CSSProperties}><i /><i /></span>)}</>
+);
+
 function Card({ head, n, children, table }: { head: string; n?: number; children: ReactNode; table?: boolean }) {
   return (
     <span className={cn('s-build-card', table && 's-build-card--table')}>
@@ -86,7 +92,7 @@ function SectionUI({ s, node, recs, ctx, gate }: { s: MapSection; node: MapNode;
       return <span className="s-build-stats">{tiles.slice(0, Math.max(2, s.nums?.length ?? 3)).map(([k, v], i) => <span key={i} className="s-build-stat" style={{ '--i': i } as CSSProperties}><small>{k}</small><b>{v}</b></span>)}</span>;
     }
     case 'list':
-      return <Card head={label} n={rec?.n}>{rows.map((r, i) => <Row key={i} r={r} i={i} />)}</Card>;
+      return <Card head={label} n={rec?.n}>{rows.map((r, i) => <Row key={i} r={r} i={i} />)}<More rec={rec} shown={rows.length} /></Card>;
     case 'table': {
       // a status leads the row (an invoice is its status and amount): the amount first, the status as a badge last
       const [h0, h1] = rec?.heads ?? [label, ''], status = !!rows[0] && enumy(rows[0][1]);
@@ -101,6 +107,7 @@ function SectionUI({ s, node, recs, ctx, gate }: { s: MapSection; node: MapNode;
               </>}
             </span>
           ))}
+          <More rec={rec} shown={rows.length} />
         </Card>
       );
     }
@@ -129,8 +136,15 @@ function SectionUI({ s, node, recs, ctx, gate }: { s: MapSection; node: MapNode;
       return <span className="s-build-search"><i className="s-build-glass" />{s.tip[0]}</span>;
     case 'form': {
       if (gate) return <span className="s-build-login"><Field k="Email" v={ctx.email} /><Field k="Password" v="••••••••••" /><i className="s-build-btn">Sign in</i></span>;
-      const [who, detail] = rows[0] ? [rows[0][1], rows[0][2]] : ['', ''];
-      return <span className="s-build-form"><Field k={rec?.heads?.[0] ?? 'Name'} v={who} /><Field k={rec?.heads?.[1] ?? 'Details'} v={detail} /><i className="s-build-btn">{publicLane(ctx.data, node) ? node.name : 'Save'}</i></span>;
+      // the record's first two details with an example; with room (fitMini's data-tall), its other details too, empty
+      const [who, detail] = rows[0] ? [rows[0][1], rows[0][2]] : ['', ''], heads = [rec?.heads?.[0] ?? 'Name', rec?.heads?.[1] ?? 'Details'];
+      const more = (rec?.cols ?? []).map(([c]) => cap(c.replace(/_id$/, '').replace(/_/g, ' '))).filter((c) => c !== 'Id' && !/ at$/.test(c) && !heads.includes(c)).slice(0, 3);
+      return (
+        <span className="s-build-form">
+          <Field k={heads[0]} v={who} /><Field k={heads[1]} v={detail} />{more.map((c) => <Field key={c} k={c} v="" />)}
+          <i className="s-build-btn">{publicLane(ctx.data, node) ? node.name : 'Save'}</i>
+        </span>
+      );
     }
     case 'rec': {
       const [, who, detail] = rows[0] ?? ['', label, ''];
@@ -170,7 +184,7 @@ function Raw({ s, i, tech }: { s?: MapSection; i: number; tech: boolean }) {
   const sk = SK[i % SK.length];
   return (
     <span className="s-build-raw" aria-hidden="true">
-      <span className="s-build-raw__l">{s.label?.[tech ? 1 : 0] ?? ''}<svg className="k-i s-build-raw__x" aria-hidden="true"><use href="#ph-warning" /></svg></span>
+      <span className="s-build-raw__l"><span className="s-build-raw__t" data-trunc>{s.label?.[tech ? 1 : 0] ?? ''}</span><svg className="k-i s-build-raw__x" aria-hidden="true"><use href="#ph-warning" /></svg></span>
       <i style={{ '--w': `${sk[0]}%` } as CSSProperties} /><i style={{ '--w': `${sk[1]}%` } as CSSProperties} />
     </span>
   );
@@ -231,5 +245,6 @@ export function fitMini(slot: HTMLElement, max = Infinity) {
   pg.querySelectorAll<HTMLElement>('.s-build-part').forEach((p) => {
     const ph = p.getBoundingClientRect().height, f = ph >= 32 ? '' : ph >= 13.5 ? 'mid' : 'low';
     if ((p.getAttribute('data-fit') ?? '') !== f) { if (f) p.setAttribute('data-fit', f); else p.removeAttribute('data-fit'); }
+    if (p.hasAttribute('data-tall') !== ph / s >= 64) p.toggleAttribute('data-tall');   // room for a form's fields one under another
   });
 }
