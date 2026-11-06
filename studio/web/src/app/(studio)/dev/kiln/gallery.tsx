@@ -4,10 +4,11 @@
  * The Kiln conversation components, every state, on one page: what e2e/tests/conversation.spec.ts renders (page.tsx lets it
  * through in mock mode only). One <Section> per component (`#composer`, `#messages`, ...), and `#thread` is the conversation
  * as the workspace frame composes it. `?cinder=live` starts the page's live Cinder (as the workspace does), so the static marks
- * drop out (one Cinder per page). Task 5 adds the flow map's section beside these.
+ * drop out (one Cinder per page). `?map=harbour` lays the flow map over the page where the workspace puts its panel
+ * (e2e/tests/flowmap.spec.ts renders it).
  */
 import { useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Answered, AnsweredFold } from '@/components/kiln/answered';
 import { ApprovalCard, type ApprovalKind } from '@/components/kiln/approval';
 import { ChangeCard, type ChangeState } from '@/components/kiln/change-card';
@@ -20,11 +21,16 @@ import { Question } from '@/components/kiln/question';
 import { Seg, SegItem } from '@/components/kiln/seg';
 import { Steps } from '@/components/kiln/steps';
 import { toast } from '@/components/kiln/toast';
+import { FlowMap } from '@/components/studio/map/flow-map';
+import { FlowMapEngine } from '@/components/studio/map/flowmap';
+import type { MapData, MapNode, Stage } from '@/components/studio/map/types';
+import { useSiteFonts } from '@/components/studio/site/fonts';
 import { Thread } from '@/components/studio/thread/thread';
 import type { Dictation } from '@/components/studio/voice/use-dictation';
 import { useCinder } from '@/hooks/use-cinder';
 import { useDetail } from '@/lib/studio/detail';
 import '@/components/studio/frame/frame.css';
+import { HARBOUR } from './harbour-map';
 
 const Section = ({ id, title, children }: { id: string; title: string; children: ReactNode }) => (
   <section id={id} aria-labelledby={`${id}-h`} className="flex flex-col gap-4">
@@ -479,6 +485,73 @@ function ToastSection() {
   );
 }
 
+/* ---------------------------------------------------------------- flow map (?map=harbour) */
+
+declare global {
+  interface Window {
+    /** `?map=harbour`: the map's engine (the component's ref), for e2e/tests/flowmap.spec.ts. */
+    __map?: FlowMapEngine | null;
+    /** The engine and the data, so the spec can mount the port beside the artifact's flowmap.js. */
+    __FlowMap?: { Engine: typeof FlowMapEngine; HARBOUR: MapData };
+  }
+}
+
+const STAGES = [['brief', 'Brief'], ['plan', 'Plan'], ['build', 'Build']] as const;
+/** Build: Today's slot holds its page miniature (Task 10 draws real ones), so a record still lights it through its sections. */
+const miniature = (n: MapNode, stage: Stage) => (stage === 'build' && n.id === 'today' ? '<span data-mini="today"></span>' : null);
+
+/**
+ * Harbour's map in the workspace's panel (beside the conversation's column, under a top bar's height), as plan-ready.html
+ * leaves it: every page planned in Harbour's look, every record planned.
+ */
+function HarbourMap() {
+  const map = useRef<FlowMapEngine>(null);
+  const [stage, setStage] = useState<Stage>('plan');
+  const [detail, setDetail] = useDetail();
+  const [lit, setLit] = useState<string | null>(null);
+  const [picked, setPicked] = useState('none');
+  useSiteFonts(['fraunces', 'inter']);   // Harbour's faces, worn by its pages
+  useLayoutEffect(() => {
+    const m = map.current;
+    HARBOUR.nodes.forEach((n) => m?.wear(n.id, true));
+    window.__map = m;
+    window.__FlowMap = { Engine: FlowMapEngine, HARBOUR };
+    return () => { window.__map = null; };
+  }, []);
+  return (
+    <div id="flowmap" className="s-app z-[var(--layer-dialog)]">
+      <header className="flex h-[var(--topbar-height)] items-center gap-4 px-4">
+        <h1 className="m-0 text-sm font-semibold text-[var(--ink)]">Flow map</h1>
+        <Seg label="Stage" size="sm">
+          {STAGES.map(([s, label]) => <SegItem key={s} pressed={stage === s} onClick={() => setStage(s)}>{label}</SegItem>)}
+        </Seg>
+        <Seg label="Detail" size="sm">
+          <SegItem pressed={detail === 'simple'} onClick={() => setDetail('simple')}>Simple</SegItem>
+          <SegItem pressed={detail === 'technical'} onClick={() => setDetail('technical')}>Technical</SegItem>
+        </Seg>
+      </header>
+      <div className="s-body">
+        <section className="s-convo" aria-label="What the map said">
+          <div className="flex flex-col gap-2 px-2 py-5">
+            <p className={prose}>Lit: <Log name="map-lit">{lit ?? 'none'}</Log></p>
+            <p className={prose}>Picked: <Log name="map-picked">{picked}</Log></p>
+          </div>
+        </section>
+        <section className="s-panel" aria-label="Plan">
+          <div className="k-briefpanel">
+            <header className="k-briefpanel__head"><h2 className="k-briefpanel__meta">{HARBOUR.name}</h2></header>
+            <FlowMap ref={map} data={HARBOUR} stage={stage} state="planned" look={HARBOUR.look} content={miniature} onLight={setLit} onPick={setPicked} />
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function MapVariant() {
+  return useSearchParams().get('map') === 'harbour' ? <HarbourMap /> : null;
+}
+
 /* ---------------------------------------------------------------- page */
 
 /** `?cinder=live`: the live Cinder, at home on the thread's composer. */
@@ -495,7 +568,7 @@ export function KilnGallery() {
   const [detail, setDetail] = useDetail();
   return (
     <div className="mx-auto flex max-w-[1000px] flex-col gap-14 px-6 py-8">
-      <Suspense fallback={null}><CinderVariant /></Suspense>
+      <Suspense fallback={null}><CinderVariant /><MapVariant /></Suspense>
       <header className="flex items-center justify-between gap-4">
         <h1 className="m-0 text-2xl font-semibold text-[var(--ink)]">Kiln conversation</h1>
         <Seg label="Detail" size="sm">

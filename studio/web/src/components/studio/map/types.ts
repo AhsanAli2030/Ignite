@@ -1,0 +1,146 @@
+/**
+ * The flow map's data: the shape of `FlowMap.HARBOUR` in studio/design/screens/assets/flowmap.js (its header documents every
+ * field). Pairs are [Simple, Technical] words, picked by `html[data-view]`.
+ */
+
+export type Pair = [simple: string, technical: string];
+
+export type Stage = 'brief' | 'plan' | 'build';
+
+/** A node's or a record's state. Notes are always planned; edges derive theirs from their ends. */
+export type PieceState = 'raw' | 'firing' | 'planned' | 'built' | 'failed' | 'stopped';
+
+/** Initial states: one for every piece, or some by id (`'today'`, `'rec:patients'`); the rest start raw. */
+export type StateInit = PieceState | Record<string, PieceState>;
+
+export type SecKind =
+  | 'nums' | 'list' | 'table' | 'cal' | 'chips' | 'times' | 'search' | 'form' | 'rec'
+  /* a website's sections */
+  | 'hero' | 'ticker' | 'cards' | 'band' | 'story' | 'text' | 'map' | 'shop';
+
+/** A section of a page plan: `id` is its grid area name in the node's `areas`. */
+export type MapSection = {
+  id: string;
+  kind: SecKind;
+  label?: Pair;
+  /** A count beside the label. */
+  n?: number;
+  /** The counts a `nums` section draws. */
+  nums?: string[];
+  tip: Pair;
+  /** The record ids it shows. */
+  uses: string[];
+  /** A warning on the section (its tooltip), e.g. words written without facts. */
+  flag?: string;
+};
+
+export type MapNode = {
+  id: string;
+  /** Lanes layout: its lane (role) and its row along the journey. Not on the gate. */
+  lane?: number;
+  col?: number;
+  /** Tree layout (a website): 0 the home page, 1 a page under it, `idx` its place in that row. */
+  depth?: 0 | 1;
+  idx?: number;
+  /** The Sign in gate across `MapData.gate`'s lanes. */
+  gate?: boolean;
+  name: string;
+  /** A Kiln sprite icon (`#ph-<name>`). */
+  icon: string;
+  route: string;
+  /** What happens there, in the brief stage. */
+  sub?: string;
+  file?: string;
+  /** grid-template-areas for its sections. */
+  areas?: string;
+  secs: MapSection[];
+};
+
+/** An example record (Simple): initials, name, detail, avatar colour ('' for none), an optional icon before the detail. */
+export type RecordRow = [initials: string, name: string, detail: string, avatar?: string, icon?: string];
+/** A column (Technical): name, type, true when the change just added it. */
+export type RecordCol = [name: string, type: string, added?: boolean];
+
+export type MapRecord = {
+  id: string;
+  /** Its row: the page named after it. */
+  col: number;
+  name: string;
+  table: string;
+  n: number;
+  /** What `n` counts (default "examples"). */
+  unit?: string;
+  tip?: string;
+  rows: RecordRow[];
+  cols: RecordCol[];
+};
+
+/** end-side: leave along the journey, enter the other's side; side-start: leave by the side, enter the other's start; u: along a lane; v: across, same row; note: to a note. */
+export type EdgePath = 'end-side' | 'side-start' | 'u' | 'v' | 'note';
+
+export type MapEdge = {
+  id: string;
+  /** Ends: node ids, or `note:<id>`. */
+  a: string;
+  b: string;
+  /** Lanes layout only; a tree's edges run from the home page down into each page. */
+  path?: EdgePath;
+  /** The journey has none (1.5px, small heads); soft: a quiet link; dot: a watching link. */
+  kind?: 'soft' | 'dot';
+  /** Away from the middle of the node: -1 | 1. */
+  off?: number;
+};
+
+/** A small verb riding segment `seg` of an edge. */
+export type MapVerb = { id: string; edge: string; seg: number; t: Pair };
+
+/** What the interview decided beside the journey: a rule on an edge, or a badge in a lane. */
+export type MapNote = {
+  id: string;
+  kind: 'rule' | 'badge';
+  icon?: string;
+  t: Pair;
+  tip: string;
+  uses: string[];
+  /** The rule: the edge it hangs from. */
+  on?: string;
+  /** The node it sits by (and takes its state from). */
+  anchor: string;
+  /** The badge: its lane. */
+  lane?: number;
+};
+
+/** An app's look, worn by the nodes' pages (`--a-*`). */
+export type MapLook = {
+  name?: string;
+  canvas: string;
+  surface: string;
+  ink: string;
+  muted: string;
+  accent: string;
+  on: string;
+  soft?: string;
+  rule: string;
+  head: string;
+  body: string;
+  serif?: boolean;
+};
+
+export type MapData = {
+  name: string;
+  /** Rows along the journey. */
+  cols: number;
+  /** One per role: [label, key]. */
+  lanes: [label: string, key: string][];
+  /** The records lane's label. */
+  keeps: Pair;
+  /** Sign in: the node id and the lanes it spans. */
+  gate?: { id: string; from: number; to: number };
+  nodes: MapNode[];
+  records: MapRecord[];
+  edges: MapEdge[];
+  verbs: MapVerb[];
+  notes?: MapNote[];
+  look?: MapLook;
+  layout?: 'lanes' | 'tree';
+};

@@ -1,0 +1,357 @@
+import type { Page } from '@playwright/test';
+import path from 'node:path';
+import type { FlowMapEngine } from '../../src/components/studio/map/flowmap';
+import type { MapData, MapNode, Stage } from '../../src/components/studio/map/types';
+import { test, expect, shot, consoleErrors } from '../fixtures';
+
+/**
+ * The flow map (src/components/studio/map): the engine ported from studio/design/screens/assets/flowmap.js behind <FlowMap>,
+ * on the gallery's `?map=harbour` (Harbour Clinics where the workspace puts its panel, at the plan as plan-ready.html leaves
+ * it: every page planned in Harbour's look). `window.__map` is the component's ref; `window.__FlowMap` the engine itself.
+ */
+type ArtifactMap = { mount(el: HTMLElement, o: object): FlowMapEngine; HARBOUR: MapData };
+declare global {
+  interface Window {
+    __map: FlowMapEngine;
+    __FlowMap: { Engine: typeof FlowMapEngine; HARBOUR: MapData };
+    /** The artifact's engine, added by the equivalence test. */
+    FlowMap: ArtifactMap;
+    /** The engine kept past its unmount. */
+    __old: FlowMapEngine;
+  }
+}
+
+const ENGINE = path.join(import.meta.dirname, '..', '..', '..', 'design', 'screens', 'assets', 'flowmap.js');
+const PAGES = ['today', 'myday', 'appts', 'patients', 'clinics', 'invoices', 'book', 'signin'];
+const RECORDS = ['appointments', 'clinics', 'patients', 'invoices'];
+
+async function open(page: Page) {
+  await page.goto('/dev/kiln?map=harbour');
+  await expect(page.locator('.s-fm-node')).toHaveCount(8);
+  await page.evaluate(() => document.fonts.ready);
+}
+
+/** Every node's and record's box, relative to the map. */
+const boxes = (page: Page) => page.evaluate(() => {
+  const r = document.querySelector('.s-fm')!.getBoundingClientRect(), out: Record<string, number[]> = {};
+  for (const e of document.querySelectorAll<HTMLElement>('.s-fm [data-node], .s-fm [data-rec]')) {
+    const b = e.getBoundingClientRect();
+    out[e.dataset.node ?? 'rec:' + e.dataset.rec] = [b.left - r.left, b.top - r.top, b.width, b.height].map((n) => Math.round(n * 10) / 10);
+  }
+  return out;
+});
+
+/** A CSS colour as the browser computes it. */
+const color = (page: Page, value: string) => page.evaluate((v) => {
+  const i = document.createElement('i'); i.style.color = v; document.body.append(i);
+  const c = getComputedStyle(i).color; i.remove(); return c;
+}, value);
+
+test.describe('flow map', () => {
+  test('draws Harbour: 8 nodes, 4 records and the Sign in gate', async ({ page }) => {
+    const errors = consoleErrors(page);
+    await open(page);
+    const map = page.locator('.s-fm');
+    await expect(map).toHaveCount(1);
+    await expect(map.locator('.s-fm-node')).toHaveCount(8);
+    await expect(map.locator('.s-fm-rec')).toHaveCount(4);
+    await expect(map.locator('.s-fm-node--gate')).toHaveCount(1);
+    await expect(map.locator('.s-fm-node--gate')).toHaveAttribute('aria-label', 'Sign in: Email and password');
+    await expect(map.locator('.s-fm-lane__name')).toHaveText(['Patient', 'Front desk', 'Physio', 'Operations manager', 'What it keeps']);
+    await expect(map.locator('[data-cinder-perch]')).toHaveCount(12);   // nodes and records: Cinder's perches
+    for (const id of PAGES) await expect(map.locator(`[data-node="${id}"]`)).toHaveAttribute('data-state', 'planned');
+    for (const id of PAGES) await expect(map.locator(`[data-node="${id}"]`)).toHaveAttribute('data-look', '');
+    for (const id of RECORDS) await expect(map.locator(`[data-rec="${id}"]`)).toHaveAttribute('data-state', 'planned');
+    await expect(map.locator('.s-fm-node use').first()).toHaveAttribute('href', /^#ph-/);   // Kiln's sprite
+    // the ref is the live engine (StrictMode mounted it twice; the first was destroyed), and the fixture is the artifact's Harbour
+    expect(await page.evaluate(() => window.__map.board.isConnected && window.__map.stage())).toBe('plan');
+    await page.addScriptTag({ path: ENGINE });
+    expect(await page.evaluate(() => JSON.stringify(window.__FlowMap.HARBOUR) === JSON.stringify(window.FlowMap.HARBOUR))).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
+  test('draws the same board as the artifact engine, call for call', async ({ page }) => {
+    const errors = consoleErrors(page);
+    await open(page);
+    await page.addScriptTag({ path: ENGINE });
+    const diffs = await page.evaluate(async () => {
+      const { Engine, HARBOUR } = window.__FlowMap, A = window.FlowMap;
+      const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const box = (w: number, h: number) => {
+        const d = document.createElement('div');
+        d.style.cssText = `position:fixed;left:0;top:0;width:${w}px;height:${h}px;visibility:hidden`;
+        document.body.append(d); return d;
+      };
+      const content = (n: MapNode, s: Stage) => (s === 'build' && n.id === 'today' ? '<span data-mini="today"></span>' : null);
+      const SITE: MapData = {
+        name: 'A site', layout: 'tree', cols: 0, lanes: [], verbs: [], keeps: ['What it collects', 'forms'], look: HARBOUR.look,
+        nodes: [
+          { id: 'home', depth: 0, name: 'Home', icon: 'house', route: '/', sub: 'says hello', areas: '"h h" "c n"', secs: [
+            { id: 'h', kind: 'hero', label: ['Hero', 'hero'], tip: ['A hero', 'hero'], uses: [] },
+            { id: 'c', kind: 'cards', label: ['Cards', 'cards'], n: 3, tip: ['Cards', 'cards'], uses: [] },
+            { id: 'n', kind: 'form', label: ['Newsletter', 'newsletter'], tip: ['Newsletter', 'form'], uses: ['news'] }] },
+          { id: 'shop', depth: 1, idx: 0, name: 'Shop', icon: 'storefront', route: '/shop', sub: 'sells beans', secs: [{ id: 'l', kind: 'shop', label: ['List', 'list'], tip: ['List', 'list'], uses: [] }] },
+          { id: 'visit', depth: 1, idx: 1, name: 'Visit', icon: 'map-pin', route: '/visit', sub: 'finds the café', secs: [{ id: 'm', kind: 'map', label: ['Map', 'map'], tip: ['Map', 'map'], uses: [] }] },
+        ],
+        records: [{ id: 'news', col: 0, name: 'Newsletter', table: 'newsletter', n: 1, unit: 'field', tip: 'Sends to hello@', rows: [['', 'Email', 'required']], cols: [['email', 'email']] }],
+        edges: [{ id: 't1', a: 'home', b: 'shop' }, { id: 't2', a: 'home', b: 'visit' }],
+      };
+      const out: string[] = [];
+      // the keys each map has (the port doesn't light other maps for a node it doesn't have: the one deliberate difference)
+      const HK = ['rec:patients', 'node:today', 'sec:today/n', 'note:missed', 'node:signin', null], SK = ['rec:news', 'node:home', 'sec:home/n', null];
+      // Harbour on two lanes and eight rows: wide and short, so the lanes layout ('h') wins
+      const WIDE: MapData = {
+        ...HARBOUR, cols: 8, lanes: HARBOUR.lanes.slice(0, 2), gate: { id: 'signin', from: 1, to: 1 },
+        nodes: HARBOUR.nodes.map((n) => (n.gate ? n : { ...n, lane: n.lane! % 2, col: n.col! + (n.lane! >= 2 ? 4 : 0) })),
+        notes: HARBOUR.notes!.map((x) => (x.lane == null ? x : { ...x, lane: x.lane % 2 })),
+      };
+      const runs: [string, MapData, MapData, number, number, (string | null)[]][] = [
+        ['harbour 994×802', HARBOUR, A.HARBOUR, 994, 802, HK], ['harbour 654×662', HARBOUR, A.HARBOUR, 654, 662, HK],
+        ['harbour 580×700', HARBOUR, A.HARBOUR, 580, 700, HK], ['harbour 840×640', HARBOUR, A.HARBOUR, 840, 640, HK],
+        ['harbour 1200×400', HARBOUR, A.HARBOUR, 1200, 400, HK], ['harbour 420×560', HARBOUR, A.HARBOUR, 420, 560, HK],
+        ['wide 1800×500', WIDE, structuredClone(WIDE), 1800, 500, HK],
+        ['site 900×700', SITE, structuredClone(SITE), 900, 700, SK],
+      ];
+      const seen = new Set<string>();   // the layouts the runs reach, so the comparison covers each branch
+      for (const [name, data, theirs, w, h, keys] of runs) {
+        const a = box(w, h), b = box(w, h);
+        const port = new Engine(a, { data, stage: 'plan', state: 'planned', look: data.look, content });
+        const art = A.mount(b, { data: theirs, stage: 'plan', state: 'planned', look: theirs.look, content });
+        await frame();
+        seen.add(port.board.dataset.layout === 'tree' ? 'tree' : port.orient()).add(port.board.dataset.density!).add('narrow ' + (port.board.dataset.narrow ?? 'no'));
+        if (a.hasAttribute('data-pan')) seen.add('pan');
+        if (port.grid && port.grid.z < 1) seen.add('scaled');
+        const both = (f: (m: FlowMapEngine) => void) => { f(port); f(art); };
+        const same = async (step: string) => {
+          await frame();
+          if (a.innerHTML !== b.innerHTML) out.push(`${name}: ${step}: the board differs`);
+          if (a.hasAttribute('data-pan') !== b.hasAttribute('data-pan')) out.push(`${name}: ${step}: data-pan differs`);
+          if (port.orient() !== art.orient()) out.push(`${name}: ${step}: orientation differs`);
+          if (data.layout !== 'tree' && JSON.stringify(port.grid) !== JSON.stringify(art.grid)) out.push(`${name}: ${step}: grid differs`);
+          if (JSON.stringify(port.states()) !== JSON.stringify(art.states())) out.push(`${name}: ${step}: states differ`);
+        };
+        const nodes = data.nodes.map((n) => n.id);
+        for (const view of ['simple', 'technical']) {
+          document.documentElement.dataset.view = view; document.dispatchEvent(new Event('shell:view'));   // the artifact re-renders on shell:view
+          await same(`${view}: mount`);
+          both((m) => m.setStage('brief')); await same(`${view}: brief`);
+          both((m) => m.light(keys[0])); await same(`${view}: brief, a record lit`);
+          both((m) => { m.light(null); m.setStage('plan'); nodes.forEach((id) => m.wear(id, true)); }); await same(`${view}: plan, worn`);
+          both((m) => { m.state(nodes[0], 'firing'); m.fill(nodes[0], 1); }); await same(`${view}: firing, one section`);
+          both((m) => { m.fill(nodes[0], 2); m.hot(nodes[0], 0); }); await same(`${view}: two sections, the first hot`);
+          both((m) => m.state(nodes[0], 'planned')); await same(`${view}: cooled`);
+          both((m) => { m.state('rec:' + data.records[0].id, 'firing'); m.fill('rec:' + data.records[0].id, 1); }); await same(`${view}: a record firing`);
+          both((m) => { m.state('rec:' + data.records[0].id, 'built'); m.fill('rec:' + data.records[0].id); m.state(nodes[1], 'failed'); m.state(nodes[2], 'stopped'); }); await same(`${view}: built, failed, stopped`);
+          for (const key of keys) { both((m) => m.light(key)); await same(`${view}: lit ${key}`); }
+          both((m) => { m.wear(nodes[1], false); m.wear(nodes[2], { ...HARBOUR.look!, accent: '#C9482B' }); m.setLook(null); }); await same(`${view}: looks`);
+          both((m) => m.setStage('build')); await same(`${view}: build`);
+          both((m) => m.light(keys[0])); await same(`${view}: build, a record lit`);
+          both((m) => { m.light(null); m.redraw(); }); await same(`${view}: redrawn`);
+        }
+        document.documentElement.dataset.view = 'simple';
+        // destroy: the root empties, and nothing after it (a resize, Simple/Technical, the pointer) draws or lights again
+        let lit = 0;
+        const gone = new Engine(box(w, h), { data, state: 'planned', onLight: () => { lit++; } });
+        gone.destroy();
+        gone.root.style.width = w - 40 + 'px'; document.documentElement.dataset.view = 'technical';
+        gone.root.dispatchEvent(new PointerEvent('pointerleave')); gone.root.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+        await frame();
+        document.documentElement.dataset.view = 'simple';
+        await frame();
+        if (gone.root.innerHTML !== '' || lit !== 0) out.push(`${name}: destroy left the map alive`);
+        port.destroy(); a.remove(); b.remove(); gone.root.remove();
+      }
+      return { out, seen: [...seen].sort() };
+    });
+    expect(diffs.out).toEqual([]);
+    expect(diffs.seen).toEqual(['full', 'h', 'lite', 'narrow 1', 'narrow 2', 'narrow no', 'pan', 'scaled', 'tree', 'v']);
+    expect(errors).toEqual([]);
+  });
+
+  test('keeps every node in place across Brief, Plan and Build', async ({ page }) => {
+    const errors = consoleErrors(page);
+    await open(page);
+    const plan = await boxes(page);
+    expect(Object.keys(plan)).toHaveLength(12);
+
+    await page.evaluate(() => window.__map.setStage('build'));
+    expect(await boxes(page)).toEqual(plan);
+
+    await page.evaluate(() => window.__map.setStage('brief'));   // the top strip of its plan cell; no gate, no records yet
+    const brief = await boxes(page);
+    expect(Object.keys(brief).sort()).toEqual(PAGES.filter((id) => id !== 'signin').sort());
+    for (const [id, [x, y, w, h]] of Object.entries(brief)) {
+      expect([x, y, w], id).toEqual(plan[id].slice(0, 3));
+      expect(h, id).toBe(44);
+    }
+
+    await page.evaluate(() => window.__map.setStage('plan'));
+    expect(await boxes(page)).toEqual(plan);
+
+    // the stage prop (the gallery's Stage control) moves nothing either
+    await page.locator('#flowmap').getByRole('group', { name: 'Stage' }).getByRole('button', { name: 'Build' }).click();
+    expect(await page.evaluate(() => window.__map.stage())).toBe('build');
+    expect(await boxes(page)).toEqual(plan);
+    expect(errors).toEqual([]);
+  });
+
+  test('a record lights the pages that show it and dims the rest', async ({ page }) => {
+    const errors = consoleErrors(page);
+    await open(page);
+    const map = page.locator('.s-fm');
+    await map.locator('[data-rec="patients"]').hover();
+    await expect(map.locator('.s-fm-board')).toHaveAttribute('data-lit', '');
+    for (const id of ['today', 'myday', 'appts', 'patients', 'invoices', 'book']) await expect(map.locator(`[data-node="${id}"]`), id).toHaveClass(/\bis-lit\b/);
+    for (const id of ['clinics', 'signin']) {
+      await expect(map.locator(`[data-node="${id}"]`), id).not.toHaveClass(/\bis-lit\b/);
+      await expect(map.locator(`[data-node="${id}"]`), id).toHaveCSS('opacity', '0.4');
+    }
+    await expect(map.locator('[data-rec="patients"]')).toHaveClass(/\bis-lit\b/);
+    for (const id of ['appointments', 'clinics', 'invoices']) await expect(map.locator(`[data-rec="${id}"]`), id).toHaveCSS('opacity', '0.4');
+    await expect(map.locator('[data-node="today"] [data-sec="c"]')).not.toHaveClass(/\bis-lit\b/);   // Today's counts show appointments only
+    await expect(map.locator('[data-node="today"] [data-sec="c"]')).toHaveCSS('opacity', '0.3');
+    await expect(page.locator('[data-log="map-lit"]')).toHaveText('rec:patients');   // onLight
+
+    await map.locator('[data-node="today"] [data-sec="p"]').hover();   // a section lights the records it shows
+    for (const id of ['invoices', 'patients']) await expect(map.locator(`[data-rec="${id}"]`), id).toHaveClass(/\bis-lit\b/);
+    await expect(map.locator('[data-rec="clinics"]')).not.toHaveClass(/\bis-lit\b/);
+
+    await page.mouse.move(40, 400);   // off the map: everything comes back
+    await expect(map.locator('.s-fm-board')).not.toHaveAttribute('data-lit');
+    await expect(map.locator('.is-lit')).toHaveCount(0);
+    await expect(page.locator('[data-log="map-lit"]')).toHaveText('none');
+
+    await map.locator('[data-node="clinics"]').click();   // onPick
+    await expect(page.locator('[data-log="map-picked"]')).toHaveText('node:clinics');
+    expect(errors).toEqual([]);
+  });
+
+  test('firing puts the ember edge on, cooling takes it off', async ({ page }) => {
+    const errors = consoleErrors(page);
+    await open(page);
+    const map = page.locator('.s-fm'), e1 = map.locator('[data-edge="e1"]');   // Book online → Today
+    const ember = await color(page, 'var(--ember)');
+    await expect(e1).toHaveAttribute('data-state', 'solid');
+    await expect(e1).not.toHaveCSS('color', ember);
+
+    await page.evaluate(() => window.__map.state('today', 'firing'));
+    await expect(map.locator('[data-node="today"]')).toHaveAttribute('data-state', 'firing');
+    await expect(map.locator('[data-node="today"]')).toHaveCSS('border-top-color', ember);
+    for (const id of ['e1', 'e2', 'sa', 'sp', 'clin', 'branch']) await expect(map.locator(`[data-edge="${id}"]`), id).toHaveAttribute('data-state', 'hot');
+    await expect(map.locator('[data-edge="e3"]')).toHaveAttribute('data-state', 'solid');   // My day → Invoices doesn't touch Today
+    await expect(e1).toHaveCSS('color', ember);
+    await expect(map.locator('[data-verb="books"]')).toHaveAttribute('data-state', 'hot');
+    expect(await page.evaluate(() => window.__map.state('today'))).toBe('firing');
+
+    await page.evaluate(() => window.__map.state('today', 'planned'));
+    await expect(e1).toHaveAttribute('data-state', 'solid');
+    await expect(e1).toHaveAttribute('data-cool', '');   // a slow cool to the hairline, then the mark goes
+    await expect(map.locator('[data-node="today"]')).toHaveAttribute('data-cool', '');
+    await expect(e1).not.toHaveAttribute('data-cool', { timeout: 3000 });
+    await expect(e1).not.toHaveCSS('color', ember);
+    await expect(map.locator('[data-verb="books"]')).toHaveAttribute('data-state', 'solid');
+    expect(errors).toEqual([]);
+  });
+
+  test('Build: a node holding its miniature is still lit by the records its page uses', async ({ page }) => {
+    const errors = consoleErrors(page);
+    await open(page);
+    await page.locator('#flowmap').getByRole('group', { name: 'Stage' }).getByRole('button', { name: 'Build' }).click();
+    const today = page.locator('.s-fm [data-node="today"]');
+    await expect(today.locator('.s-fm-node__slot [data-mini="today"]')).toHaveCount(1);   // the content() hook
+    await expect(today.locator('.s-fm-sec')).toHaveCount(0);
+    expect(await page.evaluate(() => window.__map.slot('today')?.firstElementChild?.getAttribute('data-mini'))).toBe('today');
+    await page.evaluate(() => window.__map.light('rec:patients'));
+    await expect(today).toHaveClass(/\bis-lit\b/);
+    await page.evaluate(() => window.__map.light('rec:clinics'));
+    await expect(today).not.toHaveClass(/\bis-lit\b/);
+    expect(errors).toEqual([]);
+  });
+
+  test('Technical redraws the words: routes, tables, columns and moves', async ({ page }) => {
+    const errors = consoleErrors(page);
+    await open(page);
+    const map = page.locator('.s-fm');
+    await page.locator('#flowmap').getByRole('group', { name: 'Detail' }).getByRole('button', { name: 'Technical' }).click();
+    await expect(map.locator('[data-node="today"] .s-fm-node__name')).toHaveText('/today');
+    await expect(map.locator('[data-rec="patients"] .s-fm-rec__name')).toHaveText('patients');
+    await expect(map.locator('[data-rec="patients"] .s-fm-col').first()).toContainText('name');
+    await expect(map.locator('[data-verb="books"]')).toHaveText('book');
+    await expect(map.locator('.s-fm-lane__name').first()).toHaveText('patient');
+    await expect(map.locator('[data-node="today"] .s-fm-node__name')).toHaveCSS('font-family', /JetBrains Mono/);
+    await page.locator('#flowmap').getByRole('group', { name: 'Detail' }).getByRole('button', { name: 'Simple' }).click();
+    await expect(map.locator('[data-node="today"] .s-fm-node__name')).toHaveText('Today');
+    await expect(map.locator('[data-verb="books"]')).toHaveText('books');
+    expect(errors).toEqual([]);
+  });
+
+  test('unmounting destroys the engine: the root empties and nothing redraws it', async ({ page }) => {
+    const errors = consoleErrors(page);
+    await open(page);
+    await page.evaluate(() => { window.__old = window.__map; history.pushState(null, '', '/dev/kiln'); });   // ?map goes: the map unmounts
+    await expect(page.locator('#flowmap')).toHaveCount(0);
+    const after = await page.evaluate(async () => {
+      const old = window.__old;
+      document.documentElement.dataset.view = 'technical';   // a live engine would redraw its board in Technical words
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const seen = { root: old.root.innerHTML, name: old.board.querySelector('.s-fm-node__name')?.textContent, ref: window.__map };
+      document.documentElement.dataset.view = 'simple';
+      return seen;
+    });
+    expect(after).toEqual({ root: '', name: 'Today', ref: null });
+    expect(errors).toEqual([]);
+  });
+
+  for (const [width, height] of [[1440, 900], [1280, 800], [1100, 760]]) {
+    test(`at ${width}×${height} no map text is under 11px and nothing leaves the panel`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      const errors = consoleErrors(page);
+      await open(page);
+      await expect(page.locator('.s-fm')).not.toHaveAttribute('data-pan');
+      const found = await page.evaluate(() => {
+        const root = document.querySelector<HTMLElement>('.s-fm')!, board = root.querySelector<HTMLElement>('.s-fm-board')!, r = root.getBoundingClientRect();
+        const z = board.getBoundingClientRect().width / board.offsetWidth, small: string[] = [], out: string[] = [];
+        for (const el of board.querySelectorAll<HTMLElement>('*')) {
+          if (el.closest('.k-sr, .s-fm-av')) continue;   // screen-reader words, and a record's initials (its avatar is the dot)
+          const text = [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim());
+          if (!text || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+          const px = parseFloat(getComputedStyle(el).fontSize) * z;
+          if (px < 11) small.push(`${el.className} "${el.textContent}" ${px.toFixed(1)}px`);
+        }
+        for (const el of board.querySelectorAll<HTMLElement>('.s-fm-piece, .s-fm-verb, .s-fm-lane__name')) {
+          const b = el.getBoundingClientRect();
+          if (b.left < r.left - 0.5 || b.top < r.top - 0.5 || b.right > r.right + 0.5 || b.bottom > r.bottom + 0.5) out.push(el.dataset.key ?? el.className);
+        }
+        return { small, out, z };
+      });
+      expect(found.small).toEqual([]);
+      expect(found.out).toEqual([]);
+      expect(errors).toEqual([]);
+    });
+  }
+
+  /** The pages put Harbour's look on after the map mounts (as plan-run.js does), and their sections ease into it over dur-cool. */
+  const worn = (page: Page) => expect(page.locator('.s-fm [data-node="today"] [data-sec="n"]')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+
+  test('screenshots beside plan-ready and building', async ({ page, artifact }) => {
+    await open(page);
+    await page.mouse.move(0, 0);
+    await worn(page);
+    await shot(page, 'flowmap-plan');
+    await artifact('plan-ready');
+    await page.locator('#flowmap').getByRole('group', { name: 'Stage' }).getByRole('button', { name: 'Build' }).click();
+    await page.evaluate(() => { const m = window.__map; m.ids().forEach((id) => { if (id.startsWith('rec:')) return; m.state(id, 'raw'); m.fill(id, 0); m.wear(id, false); }); });
+    await expect(page.locator('.s-fm [data-node="appts"] .s-fm-node__slot')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');   // out of the look, dashed
+    await shot(page, 'flowmap-build');
+    await artifact('building', { query: 'at=0' });   // the build stage as the run starts: every page dashed
+
+    await page.setViewportSize({ width: 1100, height: 760 });
+    await open(page);
+    await worn(page);
+    await shot(page, 'flowmap-1100');
+    await artifact('plan-ready', { as: 'plan-ready-1100' });
+    await page.locator('#flowmap').getByRole('group', { name: 'Detail' }).getByRole('button', { name: 'Technical' }).click();
+    await shot(page, 'flowmap-1100-technical');
+    await artifact('plan-ready', { view: 'technical', as: 'plan-ready-1100-technical' });
+  });
+});

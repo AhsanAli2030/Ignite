@@ -24,6 +24,8 @@ export type ArtifactOptions = {
   view?: 'simple' | 'technical';
   /** Screen state some artifacts read from the URL hash, e.g. 'ready' for interview-v2.html#ready. */
   hash?: string;
+  /** Screen state some artifacts read from the query, e.g. 'at=0' for building.html?at=0 (a frozen moment of the build). */
+  query?: string;
   /** File name under out/ (without .artifact.png) when one screen is shot more than once; defaults to the screen's name. */
   as?: string;
 };
@@ -42,7 +44,7 @@ export const test = base.extend<{
 
   // Renders studio/design/screens/<name>.html at the page's viewport and writes out/<as ?? name>.artifact.png.
   artifact: async ({ browser, page }, provide) => {
-    await provide(async (name, { theme = 'dark', view = 'simple', hash = '', as = name } = {}) => {
+    await provide(async (name, { theme = 'dark', view = 'simple', hash = '', query = '', as = name } = {}) => {
       const context = await browser.newContext({ viewport: page.viewportSize() ?? undefined });
       try {
         const shell = await context.newPage();
@@ -51,7 +53,7 @@ export const test = base.extend<{
           localStorage.setItem('studio-screens-theme', t);
           localStorage.setItem('studio-screens-view', v);
         }, [theme, view]);
-        await shell.goto(pathToFileURL(path.join(SCREENS, `${name}.html`)).href + (hash ? `#${hash}` : ''));
+        await shell.goto(pathToFileURL(path.join(SCREENS, `${name}.html`)).href + (query ? `?${query}` : '') + (hash ? `#${hash}` : ''));
         await shell.evaluate(() => document.fonts.ready);
         mkdirSync(OUT, { recursive: true });
         const file = path.join(OUT, `${as}.artifact.png`);
