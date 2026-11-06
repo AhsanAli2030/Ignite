@@ -26,8 +26,10 @@ function Clock({ since }: { since: number }) {
  * hand-off (`say` the one sentence, `detail` Technical's data change, `onPlan` opens the Plan with the ask in the composer);
  * `failed` carries `say` ("Nothing changed in the app.") and `onRetry`. `fresh`: it has just landed (the heat flares once).
  */
-export function ChangeCard({ state, title, pages, when, tip, latest, say, detail, startedAt, fresh, enter, onUndo, onCompare, onRestore, onRetry, onPlan, onOpenPage }: {
+export function ChangeCard({ state, title, pages, when, tip, latest, say, detail, startedAt, fresh, enter, comparing, onUndo, onCompare, onRestore, onRetry, onPlan, onOpenPage }: {
   state: ChangeState;
+  /** Its before and after are open over the preview (Compare is pressed). */
+  comparing?: boolean;
   title: string;
   pages: ChangePage[];
   when?: string;
@@ -79,7 +81,7 @@ export function ChangeCard({ state, title, pages, when, tip, latest, say, detail
       <div className="k-change__foot">
         <div className="k-change__clip">
           <div className="k-change__acts">
-            {onCompare && <button type="button" className="k-btn k-btn--ghost k-btn--sm k-change__compare" {...tipAttrs('See the page before and after')} onClick={onCompare}><span className="k-btn__label"><Icon name="columns" size="sm" />Compare</span></button>}
+            {onCompare && <button type="button" className="k-btn k-btn--ghost k-btn--sm k-change__compare" {...tipAttrs('See the page before and after')} aria-pressed={!!comparing} onClick={onCompare}><span className="k-btn__label"><Icon name="columns" size="sm" />Compare</span></button>}
             {onUndo && <button type="button" className="k-btn k-btn--ghost k-btn--sm k-change__undo" onClick={onUndo}><span className="k-btn__label"><Icon name="arrow-u-up-left" size="sm" />Undo</span></button>}
             {onRestore && <button type="button" className="k-btn k-btn--ghost k-btn--sm k-change__restore" {...tipAttrs('Put the app back as it was before this change. Later changes stay in the history.')} onClick={onRestore}><span className="k-btn__label"><Icon name="clock-counter-clockwise" size="sm" />Restore</span></button>}
             {onRetry && <button type="button" className="k-btn k-btn--secondary k-btn--sm k-change__retry" onClick={onRetry}><span className="k-btn__label"><Icon name="arrow-clockwise" size="sm" />Try again</span></button>}

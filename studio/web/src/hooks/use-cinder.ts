@@ -27,7 +27,7 @@ export function useCinder(home: string): CinderApi | null {
     live = window.Kiln.cinder.live({ home });
     const layer = document.querySelector<HTMLElement>('.k-cinder-layer');
     if (layer) layer.hidden = false;
-    if (!first) void live.home();   // back from another page: its old perch is gone
+    if (!first && !live.state().perch?.isConnected) void live.home();   // back from another page: its old perch is gone (a perch a view just gave it stays)
     subs.forEach((f) => f());
     return () => {
       if (layer) layer.hidden = true;

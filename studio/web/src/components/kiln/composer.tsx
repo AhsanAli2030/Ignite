@@ -9,7 +9,7 @@ import { toast } from './toast';
 import { tip } from './tooltip-attrs';
 
 /** What rides along with the message: the page the person is on. Removable. */
-export type ComposerChip = { text: string; tip?: string; icon?: string; removeLabel?: string; onRemove?: () => void };
+export type ComposerChip = { text: string; tip?: string; icon?: string; removeLabel?: string; onRemove?: () => void; /** Technical's mono line (a page's path). */ tech?: string };
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
@@ -72,6 +72,7 @@ export function Composer({ mode, value, onChange, onSend, onStop, chip, placehol
           <span className="k-chip" {...tip(chip.tip)}>
             <Icon name={chip.icon ?? 'browser'} size="sm" />
             <span className="k-chip__text">{chip.text}</span>
+            {chip.tech && <span className="k-mono s-live-tech">{chip.tech}</span>}
             {chip.onRemove && (
               <button type="button" aria-label={chip.removeLabel ?? 'Remove'} {...tip('Remove')} onClick={chip.onRemove}><Icon name="x" size="sm" /></button>
             )}

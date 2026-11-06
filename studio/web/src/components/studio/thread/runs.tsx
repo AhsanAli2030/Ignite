@@ -5,7 +5,7 @@
  * subscriptions, how long a replay's burst lasts, and Studio's line written in word by word.
  */
 import { useEffect, useState } from 'react';
-import { StudioLine } from '@/components/kiln/msg';
+import { StudioLine, type Think } from '@/components/kiln/msg';
 import type { Job } from '@/lib/mock/studio/schemas';
 
 /** A replay arrives in one burst: the first events, each within this long of the one before, were already there. */
@@ -34,14 +34,17 @@ export class Runs<R> {
   close() { for (const x of this.all.values()) x.off(); this.all.clear(); }
 }
 
-/** A line of Studio's, written in word by word the first time it is said. */
-export function Streamed({ text }: { text: string }) {
-  const words = text.split(' ');
-  const [n, setN] = useState(matchMedia('(prefers-reduced-motion: reduce)').matches ? words.length : 0);
+/**
+ * A line of Studio's, written in word by word the first time it is said. `whole`: the words there when it mounts show as they
+ * are, and only words added later are written in (a turn whose sentence arrives while you watch). `think`: its "Thought for".
+ */
+export function Streamed({ text, think, whole }: { text: string; think?: Think; whole?: boolean }) {
+  const words = text ? text.split(' ') : [];
+  const [n, setN] = useState(() => (whole || matchMedia('(prefers-reduced-motion: reduce)').matches ? words.length : 0));
   useEffect(() => {
     if (n >= words.length) return;
     const t = window.setTimeout(() => setN(n + 1), 32);
     return () => clearTimeout(t);
   }, [n, words.length]);
-  return <StudioLine text={words.slice(0, n).join(' ')} streaming={n < words.length} />;
+  return <StudioLine text={words.slice(0, n).join(' ')} streaming={n < words.length} think={think} />;
 }

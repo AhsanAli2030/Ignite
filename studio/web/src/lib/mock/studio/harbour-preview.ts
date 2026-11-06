@@ -116,6 +116,16 @@ time,.mut{color:var(--mfg)}.cell{min-width:0;overflow:hidden;text-overflow:ellip
 @media(max-width:560px){.links{display:none}.nav{padding:0 16px}main{gap:16px;padding:16px}.title b{font-size:20px;line-height:26px}.stats{grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.name small{display:none}.row4>[data-mid]{display:none}.week{grid-template-columns:minmax(0,1fr)}.day:not([data-today]){display:none}}
 `;
 
+/**
+ * The app's side of Studio's preview link (studio-bridge.tsx in a real app; workspace/bridge.ts is Studio's): it answers
+ * Studio's hello with the page it is on (and says it once its page is read, before its faces have loaded), goes where it is
+ * asked, and reloads when told.
+ */
+const bridge = (base: string) => `<script>(function(){var B=${JSON.stringify(base)};function at(){return (location.pathname.slice(B.length)||'/')+location.search}
+function say(t){parent.postMessage({source:'studio-app',type:t,path:at()},'*')}
+addEventListener('message',function(e){var m=e.data;if(!m||m.source!=='studio')return;if(m.type==='hello')say('ready');else if(m.type==='navigate')location.href=B+m.path;else if(m.type==='refresh')location.reload()});
+addEventListener('DOMContentLoaded',function(){say('ready')})})()</script>`;
+
 /** The page at `path` ('today', 'my-day', … or '' for the one every role lands on first, Today); null if there is none. */
 export function harbourPreviewHtml(path: string, base: string): string | null {
   const p = PAGES.find((x) => x.path === (path || 'today'));
@@ -124,5 +134,19 @@ export function harbourPreviewHtml(path: string, base: string): string | null {
   const nav = role
     ? `<nav class="nav"><span class="brand">Harbour Clinics</span><span class="links">${role.menu.map((id) => { const x = PAGES.find((y) => y.id === id)!; return `<a href="${base}/${x.path}"${id === p.id ? ' aria-current="page"' : ''}>${x.name}</a>`; }).join('')}</span><span class="me">${role.me}</span></nav>`
     : p.id === 'book' ? '<nav class="nav"><span class="brand">Harbour Clinics</span></nav>' : '';
-  return `<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${p.name} · Harbour Clinics</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="${FONTS}"><style>${CSS}</style></head><body>${nav}<main${p.id === 'sign-in' ? ' class="center"' : ''} aria-label="Harbour Clinics, the ${p.name} page">${VIEWS[p.id]()}</main></body></html>`;
+  return `<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${p.name} · Harbour Clinics</title>${bridge(base)}<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="${FONTS}" media="print" onload="this.media='all'"><style>${CSS}</style></head><body>${nav}<main${p.id === 'sign-in' ? ' class="center"' : ''} aria-label="Harbour Clinics, the ${p.name} page">${VIEWS[p.id]()}</main></body></html>`;   // the faces load without holding the page (or its link to Studio) back
+}
+
+/**
+ * A picture of the page at `path` (1280×800, an SVG of the page's own markup), before or after a change: before, its header has
+ * no button yet (the change live.html makes). The App view's Compare lays one over the other.
+ */
+export function harbourShotSvg(path: string, when: 'before' | 'after'): string | null {
+  const html = harbourPreviewHtml(path, '');
+  if (!html) return null;
+  let body = html.slice(html.indexOf('<body>') + 6, html.indexOf('</body>'));
+  if (when === 'before') body = body.replace(/(<div class="head"><div class="title">.*?<\/div>)<span class="btn[^"]*">[^<]*<\/span>/, '$1');
+  body = body.replace(/ (data-[a-z-]+)(?=[ >])/g, ' $1=""');   // XHTML: every attribute has a value
+  const css = CSS.replace('body{margin:0;', '.root{width:1280px;height:800px;margin:0;');
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 1280 800"><foreignObject width="1280" height="800"><div xmlns="http://www.w3.org/1999/xhtml" class="root"><style>${css}</style>${body}</div></foreignObject></svg>`;
 }

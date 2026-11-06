@@ -6,6 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { Composer } from '@/components/kiln/composer';
 import { Split } from '@/components/kiln/split';
 import { BuildContext, BuildThread, useBuildHost } from '@/components/studio/thread/build';
+import { ChangeContext, ChangeThread, useChangeHost } from '@/components/studio/thread/change';
 import { Interview, InterviewContext, useInterviewHost } from '@/components/studio/thread/interview';
 import { PlanContext, PlanThread, usePlanHost } from '@/components/studio/thread/plan';
 import { Thread } from '@/components/studio/thread/thread';
@@ -19,6 +20,7 @@ import { CommandMenu } from './command-menu';
 import { PhoneTabs, type Tab } from './phone-tabs';
 import { TopBar } from './top-bar';
 import { UsageSheet } from './usage-sheet';
+import { RestoreDialog } from './versions';
 import './frame.css';
 
 type Workspace = {
@@ -45,13 +47,12 @@ export function useWorkspace(): Workspace {
   return w;
 }
 
-/** Each view's panel, loaded the first time it is shown. Task 11 puts the real App view here. */
-const placeholder = () => import('./view-placeholder');
+/** Each view's panel, loaded the first time it is shown. */
 const PANELS: Record<View, ComponentType<{ slug: string; view: View }>> = {
   brief: dynamic(() => import('../views/brief-view')),
   plan: dynamic(() => import('../views/plan-view')),
   build: dynamic(() => import('../views/build-view')),
-  app: dynamic(placeholder),
+  app: dynamic(() => import('../views/app-view')),
 };
 
 const SWAP_KEY = 'studio-swapped';
@@ -91,19 +92,6 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const cinder = useCinder(CINDER_HOME);
   const interview = useInterviewHost(slug, p);
   const giveBack = useCallback((text: string) => setDraft((d) => (d.trim() ? `${d}\n${text}` : text)), []);   // words handed back never replace new ones
-  const plan = usePlanHost(slug, p, giveBack);
-  const build = useBuildHost(slug, p, giveBack);
-  useDetailShortcut();
-
-  const asked = VIEWS.find((v) => v === search.get('view')) ?? null;
-  // the first build ends on Build (the pages light, Open the app): a build that turns live while you watch it keeps its view
-  const [kept, setKept] = useState<{ status?: ProjectStatus; build: boolean }>({ status: p?.status, build: false });
-  if (p?.status !== kept.status) setKept({ status: p?.status, build: kept.build || (kept.status === 'BUILDING' && p?.status === 'LIVE' && !asked) });
-  const view: View = !p ? asked ?? 'brief' : asked && !viewLocks(p)[asked] ? asked : kept.build && p.status === 'LIVE' ? 'build' : defaultView(p);
-  const mode: ComposerMode = p ? composerMode(p) : 'none';
-  const label = viewLabel(p ?? { kind: 'APP' }, view);
-  const mood = p ? moodOf(p) : null;
-
   const replace = useCallback((set: Record<string, string | null>) => {
     const q = new URLSearchParams(search.toString());
     for (const [k, v] of Object.entries(set)) { if (v === null) q.delete(k); else q.set(k, v); }
@@ -112,6 +100,20 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   }, [router, search, slug]);
   const setView = useCallback((v: View) => replace({ view: v }), [replace]);
   const setSheet = useCallback((s: string | null) => replace({ sheet: s }), [replace]);
+  const plan = usePlanHost(slug, p, giveBack);
+  const build = useBuildHost(slug, p, giveBack);
+  const change = useChangeHost(slug, p, giveBack, setView, cinder);
+  useDetailShortcut();
+
+  const asked = VIEWS.find((v) => v === search.get('view')) ?? null;
+  // the first build ends on Build (the pages light, Open the app): a build that turns live while you watch it keeps its view
+  const [kept, setKept] = useState<{ status?: ProjectStatus; build: boolean }>({ status: p?.status, build: false });
+  if (p?.status !== kept.status) setKept({ status: p?.status, build: kept.build || (kept.status === 'BUILDING' && p?.status === 'LIVE' && !asked) });
+  const view: View = !p ? asked ?? 'brief' : asked && !viewLocks(p)[asked] ? asked : kept.build && p.status === 'LIVE' ? 'build' : defaultView(p);
+  // a live app's Plan view changes the plan: a change that needs new data is made there (spec §5.3, the card's Open the plan)
+  const mode: ComposerMode = !p ? 'none' : view === 'plan' && composerMode(p) === 'change' ? 'edit-plan' : composerMode(p);
+  const label = viewLabel(p ?? { kind: 'APP' }, view);
+  const mood = p ? moodOf(p) : null;
 
   // swap sides: measure where the panes are, swap, then slide them from there (FLIP), unless motion is reduced
   const toggleSwap = useCallback(() => {
@@ -152,6 +154,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const panel = useMemo(() => <Panel slug={slug} view={view} />, [Panel, slug, view]);
   const planThread = useMemo(() => <PlanThread project={p} setView={setView} />, [p, setView]);
   const buildThread = useMemo(() => <BuildThread project={p} setView={setView} />, [p, setView]);
+  const changeThread = useMemo(() => <ChangeThread project={p} />, [p]);
 
   if (error && !p) {
     return (
@@ -163,8 +166,8 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   }
 
   // drafting, words go to the interview; with a plan, they change it (while Studio plans, once it is done); while it builds,
-  // they wait to change the running app (a build that needs help is fixed first). They come back to the composer if
-  // Studio couldn't take them
+  // they wait to change the running app (a build that needs help is fixed first); a live app is changed (a sleeping one wakes
+  // first); while a change is made, they stay in the composer for the next one. They come back if Studio couldn't take them
   const planning = p?.status === 'SPECCING' || p?.status === 'READY';
   const building = p?.status === 'BUILDING';
   const send = (text: string) => {
@@ -174,12 +177,16 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
     else if (mode === 'fix' && p?.status === 'FAILED') { setDraft(''); build.queue(text.trim()); build.fix(); }   // the change waits for the app; the fix goes now
     else if (mode === 'stop' && planning) { setDraft(''); plan.queue(text.trim()); }
     else if (mode === 'stop' && building) { setDraft(''); build.queue(text.trim()); }
+    else if (mode === 'change' || mode === 'wake') { setDraft(''); change.request(text.trim()); }
   };
-  const stop = () => { if (planning) plan.stop(); else if (building) build.stop(); };
+  const stop = () => { if (planning) plan.stop(); else if (building) build.stop(); else if (p?.changing) change.stop(); };
+  // in the App view the page on screen goes with what is said, as a chip that can be removed
+  const here = view === 'app' && (mode === 'change' || mode === 'wake') && change.chip ? change.here : null;
+  const chip = here ? { text: here.title, tech: here.path, tip: 'The page you’re on', removeLabel: 'Remove the page', onRemove: () => change.setChip(false) } : undefined;
   const approving = p?.status === 'SPEC_READY' && !!plan.newest?.run.outcome?.ok && !plan.newest.job.approvedAt;
   const shownTab: Tab = tab ?? (mode === 'answer' || mode === 'fix' ? 'chat' : 'panel');
   return (
-    <Ctx.Provider value={ws}><InterviewContext.Provider value={interview}><PlanContext.Provider value={plan}><BuildContext.Provider value={build}>
+    <Ctx.Provider value={ws}><InterviewContext.Provider value={interview}><PlanContext.Provider value={plan}><BuildContext.Provider value={build}><ChangeContext.Provider value={change}>
       <div className="s-app">
         <TopBar onSearch={() => setCmdk(true)} />
         <Split
@@ -193,9 +200,9 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
           }}
           a={{
             className: 's-convo', label: 'Conversation', children: <>
-              <Thread><Interview project={p} setView={setView} />{planThread}{buildThread}</Thread>
+              <Thread><Interview project={p} setView={setView} />{planThread}{buildThread}{changeThread}</Thread>
               <div className="s-composer" data-cinder-scope>
-                <Composer mode={mode} value={draft} onChange={setDraft} onSend={send} onStop={stop} choices={interview.open?.options.length} approve={approving} placeholder={mode === 'answer' && !interview.open ? PLACEHOLDER.change : PLACEHOLDER[mode]} />
+                <Composer mode={mode} value={draft} onChange={setDraft} onSend={send} onStop={stop} chip={chip} choices={interview.open?.options.length} approve={approving} placeholder={mode === 'answer' && !interview.open ? PLACEHOLDER.change : PLACEHOLDER[mode]} />
               </div>
             </>,
           }}
@@ -205,6 +212,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
       </div>
       <CommandMenu open={cmdk} onClose={() => setCmdk(false)} />
       {sheet === 'usage' && <UsageSheet onClose={() => setSheet(null)} />}
-    </BuildContext.Provider></PlanContext.Provider></InterviewContext.Provider></Ctx.Provider>
+      <RestoreDialog />
+    </ChangeContext.Provider></BuildContext.Provider></PlanContext.Provider></InterviewContext.Provider></Ctx.Provider>
   );
 }

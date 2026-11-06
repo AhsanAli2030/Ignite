@@ -9,10 +9,11 @@ import { AccountMenu } from './account-menu';
 import { DetailSeg } from './detail-seg';
 import { LayoutMenu } from './layout-menu';
 import { ProjectSwitcher } from './project-switcher';
+import { Versions } from './versions';
 import { useWorkspace } from './workspace-frame';
 
 /**
- * Kiln TopBar (shell.js `topbar()`): All projects and the project switcher; the views, centred, locked ones with their reason
+ * Kiln TopBar (shell.js `topbar()`): All projects, the project switcher and, while the app runs, its Versions; the views, centred, locked ones with their reason
  * and an ember dot where Studio works; Search, Simple/Technical, Layout and the account.
  */
 export function TopBar({ onSearch }: { onSearch: () => void }) {
@@ -27,6 +28,7 @@ export function TopBar({ onSearch }: { onSearch: () => void }) {
           <Icon name="caret-left" />
         </button>
         <ProjectSwitcher slug={slug} />
+        {p?.kind === 'APP' && (p.status === 'LIVE' || p.status === 'STOPPED') && <Versions />}
       </div>
       <Seg label="View">
         {VIEWS.map((v) => (

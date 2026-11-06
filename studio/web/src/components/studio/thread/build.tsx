@@ -79,7 +79,7 @@ export function useBuildHost(slug: string, p: Project | undefined, giveBack: (te
         run.push(e, burst);
         if (e.type !== 'done') return;
         for (const k of [keys.project(slug), keys.jobs(slug)]) void qc.invalidateQueries({ queryKey: k });
-        if (!e.ok) returnQueued();
+        if (!e.ok && !burst) returnQueued();   // a run that fails now gives words back; a failure replayed on load is old news
       });
       return { run, off: () => { clearTimeout(timer); stop(); run.dispose(); } };
     });
@@ -110,8 +110,8 @@ export function useBuildHost(slug: string, p: Project | undefined, giveBack: (te
     runs: list,
     turns,
     newest,
-    /** Words sent while it builds or needs help, as they were sent; `waiting` while they wait for the app to run. */
-    words: pending?.texts ?? null,
+    /** Words sent while it builds or needs help, as they were sent, until their change is in the thread; `waiting` while they wait for the app to run. */
+    words: pending && !(pending.sent && jobs?.some((j) => j.kind === 'CHANGE' && j.prompt === pending.texts.join('\n'))) ? pending.texts : null,
     waiting: !!pending && !pending.sent,
     tries,
     /** Which action is on its way: Fix it for me and Carry on are `continue`, Try again is `retry`. */
@@ -129,7 +129,7 @@ export function useBuildHost(slug: string, p: Project | undefined, giveBack: (te
     show: (id: string) => list.find((x) => x.run.attached)?.run.light(id),
     /** Words sent while Studio builds (or while it needs help): shown now, made as a change when the app runs (several go as one). */
     queue: (text: string) => setPending((q) => (q && !q.sent ? { texts: [...q.texts, text], sent: false } : { texts: [text], sent: false })),
-  }), [slug, list, turns, newest, pending, tries, acting, doing, act, returnQueued]);
+  }), [slug, list, turns, newest, pending, jobs, tries, acting, doing, act, returnQueued]);
 }
 
 export type BuildHost = ReturnType<typeof useBuildHost>;

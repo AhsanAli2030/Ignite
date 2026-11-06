@@ -6,8 +6,9 @@ import { useAnswerKeys } from '@/components/kiln/question';
 const noop = () => {};
 
 /**
- * The conversation's scroll (`.s-thread`), newest at the bottom. It follows what is added (a message, a streamed word)
- * while the person is at the bottom, and leaves them where they are once they scroll up. `answers` is the open question:
+ * The conversation's scroll (`.s-thread`), newest at the bottom. It follows what is added (a message, a streamed word) and
+ * keeps the bottom in view when it gets shorter (the composer grows a chip or a line) while the person is at the bottom, and
+ * leaves them where they are once they scroll up. `answers` is the open question:
  * 1–N pick an answer (not while typing), and `locked` stops the keys while Studio writes the choice down.
  */
 export function Thread({ children, answers }: { children?: ReactNode; answers?: { count: number; locked?: boolean; onPick: (i: number) => void } }) {
@@ -24,7 +25,9 @@ export function Thread({ children, answers }: { children?: ReactNode; answers?: 
     t.addEventListener('scroll', onScroll, { passive: true });
     const watch = new MutationObserver(follow);
     watch.observe(t, { childList: true, subtree: true, characterData: true });
-    return () => { t.removeEventListener('scroll', onScroll); watch.disconnect(); };
+    const resize = new ResizeObserver(follow);
+    resize.observe(t);
+    return () => { t.removeEventListener('scroll', onScroll); watch.disconnect(); resize.disconnect(); };
   }, []);
 
   return <div className="s-thread" ref={el}>{children}</div>;

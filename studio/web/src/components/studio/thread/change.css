@@ -1,0 +1,13 @@
+/* A live app's changes in the thread: layout only, the parts are Kiln's. From studio/design/screens/assets/live-app.css.
+   One exchange per turn (you, Studio, the card); turns 32px apart, their insides 12px. Older turns fold into one line. */
+.s-live-fold > .k-msg__sum > .k-msg__clip { margin: 0 -8px; }   /* the folded turns keep their full width and edges */
+.s-live-past { display: flex; flex-direction: column; gap: 20px; padding: 16px 0 12px; }   /* 20 + a turn's 12 = 32, as in the thread */
+.s-live-turn { display: flex; flex-direction: column; gap: 12px; }
+.s-live-turn + .s-live-turn { margin-top: 12px; }
+.s-live-turn > .k-msg:not(:has(.k-msg__text)) > .k-msg__think { margin-bottom: 0; }
+.s-live-turn > .k-msg > .k-msg__think + .k-msg__sum:not([data-open]) + .k-msg__text { margin-top: -4px; }
+/* the steps while Studio works; when the change is live they fold into "Thought for", beside the why */
+.s-live-run > .k-steps { min-height: 0; }
+.k-msg__sum-body > .s-live-steps { margin: 2px 0 2px -12px; }
+/* Technical adds routes in mono (the composer's page chip) */
+[data-view="simple"] .s-live-tech { display: none; }

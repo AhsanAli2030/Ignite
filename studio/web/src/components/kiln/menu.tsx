@@ -119,9 +119,11 @@ type ItemProps = {
   keep?: boolean;
   /** Why it is off; the row stays focusable and says so in its tooltip. */
   disabled?: string | null;
+  /** The end slot's text when there are no keys (a page's path). */
+  end?: ReactNode;
 };
 
-export function MenuItem({ label, icon, keys, onSelect, checked, radio, keep, disabled }: ItemProps) {
+export function MenuItem({ label, icon, keys, onSelect, checked, radio, keep, disabled, end }: ItemProps) {
   const { close } = useContext(Ctx);
   const check = checked !== undefined;
   return (
@@ -140,7 +142,7 @@ export function MenuItem({ label, icon, keys, onSelect, checked, radio, keep, di
     >
       {check ? <span className="k-menu__lead"><Icon name="check" className="k-menu__check" /></span> : icon && <Icon name={icon} />}
       <span className="k-menu__label" data-trunc>{label}</span>
-      {keys && <span className="k-menu__end"><Kbds keys={keys} hint /></span>}
+      {keys ? <span className="k-menu__end"><Kbds keys={keys} hint /></span> : end != null && <span className="k-menu__end">{end}</span>}
     </button>
   );
 }

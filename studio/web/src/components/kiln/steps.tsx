@@ -22,10 +22,10 @@ const S: Record<StepState, string> = { todo: 'next', doing: 'live', done: 'done'
  * Kiln StepList: the steps Studio takes, worded as outcomes, shown while it plans or builds and kept as the record. A stopped
  * or failed step carries its own word ("Stopped", "Didn't finish"). `enter`: arriving steps rise in, one after another.
  */
-export function Steps({ steps, enter, label }: { steps: StepItem[]; enter?: boolean; label?: string }) {
+export function Steps({ steps, enter, label, className }: { steps: StepItem[]; enter?: boolean; label?: string; className?: string }) {
   return (
     // [&_a>svg]: Tailwind's preflight makes every svg a block; a step link's arrow follows its last word, as Kiln draws it
-    <ol className={cn('k-steps [&_a>svg]:inline-block', enter && 'k-steps--enter')} aria-label={label}>
+    <ol className={cn('k-steps [&_a>svg]:inline-block', enter && 'k-steps--enter', className)} aria-label={label}>
       {steps.map((s, i) => (
         <li key={i} className="k-step" data-s={S[s.state]} style={{ '--i': i } as CSSProperties} aria-current={s.state === 'doing' ? 'step' : undefined}>
           <span className="k-step__icon">

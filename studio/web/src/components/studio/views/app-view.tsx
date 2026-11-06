@@ -1,0 +1,307 @@
+'use client';
+
+/**
+ * The App view (live.html, asleep.html): the running app in Kiln's DeviceFrame. Its bar has the size (Desktop, Tablet, Phone;
+ * the arrow keys switch it), Reload, the page picker (the page on screen goes with the next message as the composer's chip),
+ * Follow Studio and Open in a new tab. While a change is made the preview follows it (thread/change.tsx): to the page Studio
+ * works on, unless Follow is off or the person moved around a moment ago, and it refreshes as each part reaches the app. An undo
+ * keeps the last working version, dimmed, while the app updates. A sleeping preview shows its card with Wake it, and Cinder
+ * sleeps on it. Compare lays the change's before and after over the device, with a line to drag.
+ */
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { Icon } from '@/components/kiln/icon';
+import { Menu, MenuItem, MenuSep } from '@/components/kiln/menu';
+import { Seg, SegItem } from '@/components/kiln/seg';
+import { tip } from '@/components/kiln/tooltip-attrs';
+import ViewPlaceholder from '@/components/studio/frame/view-placeholder';
+import { useWorkspace } from '@/components/studio/frame/workspace-frame';
+import { pageAt, type Shot } from '@/components/studio/preview/change-state';
+import { useChange, type AppPage } from '@/components/studio/thread/change';
+import { useBridge } from '@/components/studio/workspace/bridge';
+import { srcUrl } from '@/lib/studio/api';
+import { titleOf } from '@/lib/studio/changes';
+import type { View } from '@/lib/studio/views';
+import './app-view.css';
+
+type Device = 'desktop' | 'tablet' | 'phone';
+const DEVICES: [Device, string, string][] = [['desktop', 'Desktop', 'monitor'], ['tablet', 'Tablet', 'device-tablet'], ['phone', 'Phone', 'device-mobile']];
+/** After the person moves around the preview themselves, following Studio waits this long. */
+const HANDS_OFF_MS = 10_000;
+/** A preview that takes focus this soon after a key in the composer took it from someone typing: it goes back. */
+const TYPING_MS = 1000;
+const same = (a: string, b: string) => (a.split(/[?#]/)[0] || '/') === (b.split(/[?#]/)[0] || '/');
+const openable = (path?: string | null): path is string => !!path && !path.includes('[');
+const noSub = () => () => {};
+const clock = () => Date.now();
+const zero = () => 0;
+
+export default function AppView({ slug }: { slug: string; view: View }) {
+  const { project } = useWorkspace();
+  return project?.kind === 'SITE' ? <ViewPlaceholder slug={slug} view="app" /> : <AppPreview />;   // a website's: Task 14
+}
+
+/**
+ * Is the preview answering? A refused connection never fires a useful iframe error, so a no-cors fetch decides (null while it
+ * asks). `probe` asks again when it changes.
+ */
+function useAnswering(url: string, probe: string): boolean | null {
+  const key = `${url}|${probe}`;
+  const [result, setResult] = useState<{ key: string; up: boolean } | null>(null);
+  useEffect(() => {
+    if (!url) return;
+    let live = true;
+    const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 8000);
+    fetch(url, { mode: 'no-cors', signal: ctrl.signal, cache: 'no-store' })
+      .then(() => { if (live) setResult({ key, up: true }); }, () => { if (live) setResult({ key, up: false }); })
+      .finally(() => clearTimeout(timer));
+    return () => { live = false; clearTimeout(timer); ctrl.abort(); };
+  }, [url, key]);
+  return result?.key === key ? result.up : null;
+}
+
+function AppPreview() {
+  const { project: p, cinder } = useWorkspace();
+  const ch = useChange();
+  const base = p?.preview?.webUrl ?? '';
+  const awake = !!p?.preview?.awake;
+  const bridge = useBridge(base);
+  const [device, setDevice] = useState<Device>('desktop');
+  const [src, setSrc] = useState<string | null>(() => ch.go?.path ?? null);   // a page asked for before the view opened
+  const [reloadKey, setReloadKey] = useState(0);
+  const up = useAnswering(base, String(awake));
+  const at = bridge.path ?? src ?? '/';   // the app opens where it lands (a real app sends each role to its own first page)
+  const here = pageAt(ch.pages, at);
+
+  // the change running now (or the undo): its page, as it moves
+  const run = ch.running ? ch.runOf(ch.running.id) : undefined;
+  useSyncExternalStore(run?.subscribe ?? noSub, run?.snapshot ?? zero, run?.snapshot ?? zero);
+  const target = run?.state.focus?.page ?? null;
+  const asleep = p?.status === 'STOPPED' || !awake || up === false;
+  const state = asleep ? 'asleep'
+    : ch.changes.undoing ? 'updating'
+    : ch.running && ch.follow && target && (target.path ? same(target.path, at) : target.id === here?.id) ? 'following'
+    : 'live';
+  const name = here?.title ?? 'the app';
+
+  // the page on screen goes with the next message; while the preview follows Studio, Cinder works on it
+  const { setHere, setFollowing } = ch;
+  useEffect(() => { setHere(here); }, [here, setHere]);
+  useEffect(() => { setFollowing(state === 'following'); }, [state, setFollowing]);
+  useEffect(() => () => { setHere(null); setFollowing(false); }, [setHere, setFollowing]);
+
+  /* ---- moving the preview: asked by Studio (following), or by the person ---- */
+  const asked = useRef<string | null>(null);
+  const handsOn = useRef(0);
+  const frame = useRef<HTMLIFrameElement | null>(null);
+  const now = useRef({ bridge, at, here, follow: ch.follow });
+  useLayoutEffect(() => { now.current = { bridge, at, here, follow: ch.follow }; });
+  const go = (to: string) => {
+    asked.current = to;
+    if (now.current.bridge.ready) now.current.bridge.navigate(to);
+    else setSrc(to);
+  };
+  const refresh = () => { if (now.current.bridge.ready) now.current.bridge.refresh(); else setReloadKey((k) => k + 1); };
+  const goRef = useRef({ go, refresh });
+  useLayoutEffect(() => { goRef.current = { go, refresh }; });
+  /** The person chose a page (the picker, a chip, a step): following waits a moment. */
+  const open = (to: string) => { handsOn.current = clock(); ch.compare(null); go(to); };
+
+  // the app moved: if Studio didn't ask for it (and it isn't where the frame first landed), the person is clicking around
+  const landing = useRef(true);
+  useEffect(() => {
+    if (!bridge.path) return;
+    if (landing.current || (asked.current && same(bridge.path, asked.current))) asked.current = null;
+    else handsOn.current = Date.now();
+    landing.current = false;
+  }, [bridge.path]);
+  const { setFrame: bridgeFrame, onLoad: bridgeLoad } = bridge;
+  const setFrame = useCallback((el: HTMLIFrameElement | null) => { frame.current = el; bridgeFrame(el); }, [bridgeFrame]);
+
+  // a page opened from the conversation (a card's page, a step, a chip)
+  const seen = useRef(ch.go?.n ?? 0);
+  useEffect(() => {
+    if (!ch.go || ch.go.n <= seen.current) return;
+    seen.current = ch.go.n;
+    handsOn.current = Date.now();
+    goRef.current.go(ch.go.path);
+  }, [ch.go]);
+
+  // the preview follows the change as its events arrive: to the page it works on, a refresh when part of it reaches the app,
+  // the pages it changed when it is done. A replay (the page opened on a change already under way) moves nothing.
+  useEffect(() => {
+    const r = run;
+    if (!r) return;
+    return r.listen((e) => {
+      const { at: there, here: page, follow } = now.current, free = Date.now() - handsOn.current >= HANDS_OFF_MS;
+      const to = e.type === 'step' && e.state === 'run' ? e.page?.path : null;
+      if (openable(to)) {
+        if (follow && free && !same(there, to)) goRef.current.go(to);
+      } else if (e.type === 'live') {
+        if (e.pages.includes('*') || (!!page && e.pages.includes(page.id))) goRef.current.refresh();
+      } else if (e.type === 'done' && e.ok) {
+        goRef.current.refresh();
+        const changed = r.state.pages.map((x) => x.path).filter(openable);
+        if (follow && free && changed.length && !changed.some((c) => same(c, there))) goRef.current.go(changed[0]);
+      }
+    });
+  }, [run]);
+
+  // Cinder sleeps on the sleeping preview, and goes home when it wakes or the view closes
+  const nest = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = nest.current;
+    if (!cinder || !asleep || !el) return;
+    cinder.sit(el);
+    void cinder.work(el, { mood: 'asleep' });
+    return () => { void cinder.home(); };
+  }, [cinder, asleep]);
+  const wake = () => { void cinder?.react('nod'); ch.wake(); };
+
+  // keys: Esc closes Compare (not while typing); the preview never takes the keys of someone typing in the composer
+  const comparing = useRef(ch.comparing);
+  useLayoutEffect(() => { comparing.current = ch.comparing; });
+  const { compare } = ch;
+  useEffect(() => {
+    let typedAt = 0;
+    const editing = (el: Element | null) => !!el?.closest('input, textarea, [contenteditable="true"]');
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.target as Element | null)?.closest?.('.k-composer')) typedAt = Date.now();
+      if (e.key !== 'Escape' || !comparing.current || editing(e.target as Element | null)) return;
+      document.querySelector<HTMLElement>('.k-change__compare[aria-pressed="true"]')?.focus({ preventScroll: true });
+      compare(null);
+    };
+    const onBlur = () => setTimeout(() => {
+      if (document.activeElement === frame.current && Date.now() - typedAt < TYPING_MS) document.querySelector<HTMLTextAreaElement>('.k-composer__input')?.focus({ preventScroll: true });
+    });
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('blur', onBlur);
+    return () => { document.removeEventListener('keydown', onKey); window.removeEventListener('blur', onBlur); };
+  }, [compare]);
+
+  const reload = useRef<HTMLButtonElement>(null);
+  const onReload = () => {
+    const b = reload.current;
+    if (b) { b.classList.remove('is-spinning'); void b.offsetWidth; b.classList.add('is-spinning'); }
+    if (asleep) { wake(); return; }
+    ch.compare(null);
+    asked.current = at;
+    setSrc(at);
+    setReloadKey((k) => k + 1);
+  };
+
+  // Compare: the change's pictures of the page on screen (else of its first page, which the preview opens)
+  const cmpRun = ch.comparing ? ch.runOf(ch.comparing) : undefined;
+  const shots = cmpRun?.state.shots ?? [];
+  const shot = shots.find((x) => (x.path ? same(x.path, at) : x.page === here?.id)) ?? shots[0] ?? null;
+  const cmpJob = ch.changes.asks.find((j) => j.id === ch.comparing);
+  const cmpTitle = cmpJob ? titleOf(cmpJob) : '';
+  useEffect(() => {
+    if (shot?.path && openable(shot.path) && !same(shot.path, now.current.at)) goRef.current.go(shot.path);
+  }, [shot?.path]);
+
+  const groups = ch.pages.filter((x) => !x.param).reduce<AppPage[][]>((out, x) => {
+    const last = out[out.length - 1];
+    if (last && last[0].surface === x.surface) last.push(x); else out.push([x]);
+    return out;
+  }, []);
+
+  return (
+    <div className="k-deviceframe s-live-frame" data-state={state} data-device={device}>
+      <div className="k-deviceframe__bar">
+        <Seg label="Device size">
+          {DEVICES.map(([d, label, icon]) => (
+            <SegItem key={d} pressed={device === d} aria-label={label} {...tip(label)} onClick={() => setDevice(d)}><Icon name={icon} /></SegItem>
+          ))}
+        </Seg>
+        <button ref={reload} type="button" className="k-iconbtn k-deviceframe__reload" aria-label="Reload the preview" {...tip('Reload')} onClick={onReload} onAnimationEnd={(e) => e.currentTarget.classList.remove('is-spinning')}>
+          <Icon name="arrow-clockwise" />
+        </button>
+        <Menu
+          label="Pages"
+          className="s-live-pick"
+          trigger={(t) => (
+            <button type="button" className="k-deviceframe__page" {...t} aria-label={here ? `Page: ${here.title}, ${here.path}` : 'Page'}>
+              <Icon name="browser" size="sm" />
+              <span className="k-deviceframe__page-name" data-trunc>{here?.title ?? 'This page'}</span>
+              <span className="k-deviceframe__page-path">{here?.path ?? at}</span>
+              <Icon name="caret-up-down" size="sm" />
+            </button>
+          )}
+        >
+          {groups.map((g, i) => [
+            i > 0 && <MenuSep key={`sep${i}`} />,
+            ...g.map((x) => <MenuItem key={x.id} label={x.title} checked={x.id === here?.id} radio end={x.path} onSelect={() => open(x.path)} />),
+          ])}
+        </Menu>
+        <span className="k-deviceframe__switch" onClick={() => ch.setFollow(!ch.follow)}>
+          <button type="button" className="k-switch" role="switch" aria-checked={ch.follow} aria-label="Follow Studio" {...tip('Show the page Studio is changing')} />
+          <span className="k-deviceframe__switch-label">Follow Studio</span>
+        </span>
+        <button type="button" className="k-iconbtn" aria-label="Open in a new tab" {...tip('Open in a new tab')} onClick={() => window.open(`${base}${at}`, '_blank', 'noopener')}>
+          <Icon name="arrow-square-out" />
+        </button>
+      </div>
+      <div className="k-deviceframe__ground">
+        <div className="k-deviceframe__device">
+          <span className="k-deviceframe__edge" aria-hidden="true"><i /></span>
+          <div className="k-deviceframe__screen" data-cinder-perch="center">
+            {up && <iframe key={reloadKey} ref={setFrame} onLoad={bridgeLoad} src={`${base}${src ?? '/'}`} title={`${p?.name ?? 'The app'}, the ${name} page`} />}
+          </div>
+          <div className="k-deviceframe__live" role="status"><span className="k-live" /><span>Editing <b>{name}</b></span></div>
+          <div className="k-deviceframe__notice" role="status"><span className="k-spinner k-spinner--heat" /><span>Updating {name}</span></div>
+          <div className="k-deviceframe__sleep" role="status">
+            <div className="s-live-sleep" data-cinder-perch="center" ref={nest}>
+              <h4 className="k-deviceframe__sleep-title">The preview is asleep</h4>
+              <p className="s-live-sleep-why">It sleeps after 30 minutes unused</p>
+            </div>
+            <button type="button" className="k-btn k-btn--secondary k-btn--sm" aria-busy={ch.waking || undefined} onClick={wake}>
+              <span className="k-btn__label"><Icon name="power" size="sm" />Wake it</span><span className="k-spinner" />
+            </button>
+          </div>
+          {shot && !asleep && <Compare key={ch.comparing} shot={shot} title={cmpTitle} onClose={() => compare(null)} />}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Before and after, over the device: the "after" from the line rightwards; drag the line, or ← → Home End on its handle. */
+function Compare({ shot, title, onClose }: { shot: Shot; title: string; onClose: () => void }) {
+  const [at, setAt] = useState(50);
+  const [drag, setDrag] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const set = (v: number) => setAt(Math.max(0, Math.min(100, v)));
+  const move = (e: ReactPointerEvent) => { const r = box.current!.getBoundingClientRect(); set(((e.clientX - r.left) / r.width) * 100); };
+  const keys = (e: ReactKeyboardEvent) => {
+    const to = { ArrowLeft: at - 5, ArrowRight: at + 5, Home: 0, End: 100 }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    set(to);
+  };
+  if (!shot.before || !shot.after) return null;
+  return (
+    <div
+      ref={box}
+      className={`s-live-cmp${drag ? ' is-drag' : ''}`}
+      role="group"
+      aria-label={`${shot.title} before and after “${title}”`}
+      style={{ '--p': `${at}%` } as CSSProperties}
+      onPointerDown={(e) => { if ((e.target as Element).closest('.s-live-cmp__bar')) return; e.currentTarget.setPointerCapture(e.pointerId); setDrag(true); move(e); }}
+      onPointerMove={(e) => { if (drag) move(e); }}
+      onPointerUp={() => setDrag(false)}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element -- the change's own pictures, any size */}
+      <div className="s-live-cmp__layer"><img src={srcUrl(shot.before)} alt={`${shot.title}, before`} draggable={false} /></div>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <div className="s-live-cmp__layer s-live-cmp__layer--after" aria-hidden="true"><img src={srcUrl(shot.after)} alt="" draggable={false} /></div>
+      <span className="s-live-cmp__line" />
+      <button type="button" className="s-live-cmp__handle" role="slider" aria-label="Before and after" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(at)} aria-valuetext={`${Math.round(at)}% before`} onKeyDown={keys}>
+        <Icon name="arrows-left-right" size="sm" />
+      </button>
+      <div className="s-live-cmp__bar">
+        <b>Before</b><Icon name="arrows-left-right" size="sm" /><b>After</b>
+        <button type="button" className="k-iconbtn k-iconbtn--xs" aria-label="Close" {...tip('Close', 'Esc')} onClick={onClose}><Icon name="x" size="sm" /></button>
+      </div>
+    </div>
+  );
+}

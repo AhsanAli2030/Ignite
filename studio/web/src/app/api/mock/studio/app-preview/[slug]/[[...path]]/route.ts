@@ -9,6 +9,7 @@ export async function GET(req: Request, { params }: Ctx) {
   if (slug !== 'harbour') return notFound('No preview for this app in the prototype');
   const here = new URL(req.url).pathname;
   const base = here.slice(0, here.length - path.join('/').length).replace(/\/$/, '');
+  if (!path.length) return Response.redirect(new URL(`${base}/today`, req.url), 307);   // the front desk lands on Today
   const html = harbourPreviewHtml(path.join('/'), base);
   return html ? new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } }) : notFound('No such page');
 }

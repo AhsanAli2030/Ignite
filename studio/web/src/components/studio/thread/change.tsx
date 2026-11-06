@@ -1,0 +1,314 @@
+'use client';
+
+/**
+ * A live app's changes in the conversation (live.html, asleep.html): each exchange is the person's request, Studio's "Thought
+ * for" (the why and the steps behind it), its one sentence and the ChangeCard (Undo on the latest, Restore on older ones,
+ * Compare); while Studio works, the steps tick under it. Older changes fold to one line ("2 earlier changes").
+ *
+ * `useChangeHost` (the frame, once) follows every CHANGE job of the project: one subscription each, told by a ChangeRun
+ * (change-run.ts), so a change goes on, and stays in the thread, whatever view the panel shows. It also holds what the App view,
+ * the top bar and the conversation share: the page on screen (the composer's chip), Follow Studio, a page to open, Compare,
+ * waking the preview and the Restore question. Undo and Restore are one API call (lib/studio/changes.ts).
+ */
+import { useQueryClient } from '@tanstack/react-query';
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { ChangeCard, type ChangePage } from '@/components/kiln/change-card';
+import { Icon } from '@/components/kiln/icon';
+import type { Think } from '@/components/kiln/msg';
+import { YouMsg } from '@/components/kiln/msg';
+import { Steps, type StepItem } from '@/components/kiln/steps';
+import { toast } from '@/components/kiln/toast';
+import { pageAt } from '@/components/studio/preview/change-state';
+import type { CinderApi } from '@/hooks/use-cinder';
+import type { Job, Project } from '@/lib/mock/studio/schemas';
+import { keys, subscribeJob, useJobAction, useJobs, useRequestChange, useSpecModel, useUndoChange, useWakePreview } from '@/lib/studio/api';
+import { agoOf, changesOf, titleOf, tookOf, usd } from '@/lib/studio/changes';
+import type { View } from '@/lib/studio/views';
+import { ChangeRun } from './change-run';
+import { BURST, Runs, Streamed } from './runs';
+import './change.css';
+
+/** A page of the running app (the spec's pages; `param`: it needs a record, so it opens from its list). */
+export type AppPage = { id: string; title: string; path: string; surface: string | null; param: boolean };
+
+const FOLLOW_KEY = 'studio.workspace.follow';
+/** An event this young was not replayed, even in the first burst: the change is happening now. */
+const FRESH_MS = 5000;
+const NONE: AppPage[] = [];
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const openable = (path?: string | null): path is string => !!path && !path.includes('[');
+
+/** `giveBack`: words Studio couldn't take go back to the composer. */
+export function useChangeHost(slug: string, p: Project | undefined, giveBack: (text: string) => void, setView: (v: View) => void, cinder: CinderApi | null) {
+  const qc = useQueryClient();
+  const app = p?.kind === 'APP' && !!p.preview;
+  const { data: jobs } = useJobs(slug, app);
+  const { data: model } = useSpecModel(slug, app);
+  const pages = model?.pages ?? NONE;
+  const { mutate: requestChange } = useRequestChange(slug);
+  const { mutate: undoChange } = useUndoChange(slug);
+  const { mutate: act } = useJobAction(slug);
+  const { mutate: wakeUp, isPending: waking } = useWakePreview(slug);
+  const [store] = useState(() => new Runs<ChangeRun>());
+  const version = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
+
+  const all = useMemo(() => (jobs ?? []).filter((j) => j.kind === 'CHANGE').sort((a, b) => a.number - b.number), [jobs]);
+  const changes = useMemo(() => changesOf(all), [all]);
+
+  // one subscription per CHANGE job, made once, kept for the page's life
+  const ids = all.map((j) => j.id).join(' ');
+  useEffect(() => {
+    store.sync(all, (j, _prev, changed) => {
+      const run = new ChangeRun(j.id, changed);
+      let burst = true, timer = 0;
+      const stop = subscribeJob(j.id, (e) => {
+        if (burst) { clearTimeout(timer); timer = window.setTimeout(() => { burst = false; }, BURST); }
+        run.push(e, !burst || Date.now() - Date.parse(e.at) < FRESH_MS);
+        if (e.type !== 'done') return;
+        for (const k of [keys.project(slug), keys.jobs(slug), keys.spec(slug)]) void qc.invalidateQueries({ queryKey: k });
+      }, (e) => run.think(e));
+      return { run, off: () => { clearTimeout(timer); stop(); } };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the ids say which jobs there are
+  }, [ids, slug, qc, store]);
+  useEffect(() => () => store.close(), [store]);
+
+  // what the App view and the conversation share
+  const [here, setHereState] = useState<AppPage | null>(null);
+  const [chip, setChip] = useState(true);
+  const setHere = useCallback((pg: AppPage | null) => { setHereState(pg); setChip(true); }, []);   // a new page goes with the next message
+  const [follow, setFollowState] = useState(() => { try { return localStorage.getItem(FOLLOW_KEY) !== '0'; } catch { return true; } });
+  const setFollow = useCallback((on: boolean) => {
+    setFollowState(on);
+    try { localStorage.setItem(FOLLOW_KEY, on ? '1' : '0'); } catch { /* private mode: it holds for this visit */ }
+  }, []);
+  const [following, setFollowing] = useState(false);
+  const [go, setGo] = useState<{ path: string; n: number } | null>(null);
+  const [comparing, setComparing] = useState<string | null>(null);
+  const [restoring, setRestoring] = useState<Job | null>(null);
+
+  // words sent: shown at once, until their change is in the thread; back in the composer if Studio couldn't take them
+  const [pending, setPending] = useState<{ text: string; page: AppPage | null; id?: string } | null>(null);
+  const shown = pending && !(pending.id && all.some((j) => j.id === pending.id)) ? pending : null;
+  const asleep = p?.status === 'STOPPED' || p?.preview?.awake === false;
+  const latest = useRef({ here, chip, asleep, giveBack });
+  useLayoutEffect(() => { latest.current = { here, chip, asleep, giveBack }; });
+
+  const request = useCallback((text: string) => {
+    const { here: pg, chip: on, asleep: sleeping, giveBack: back } = latest.current;
+    const page = on ? pg : null;
+    const fail = (why: string) => { toast.error(why); setPending(null); back(text); };
+    const send = () => requestChange({ prompt: text, page: page?.path ?? null }, {
+      onSuccess: (j) => setPending((x) => (x?.text === text ? { ...x, id: j.id } : x)),
+      onError: () => fail('Studio couldn’t start that change.'),
+    });
+    setPending({ text, page });
+    setComparing(null);
+    if (sleeping) wakeUp(undefined, { onSuccess: send, onError: () => fail('Studio couldn’t wake the preview.') });   // sending while asleep wakes it first
+    else send();
+  }, [requestChange, wakeUp]);
+
+  const running = changes.asks.find((j) => changes.standing(j) === 'applying') ?? changes.undoing;
+  return useMemo(() => ({
+    slug,
+    pages,
+    changes,
+    runOf: (id: string) => store.get(id),
+    /** The job running now: a change being made, or an undo. */
+    running,
+    pending: shown,
+    cinder,
+    request,
+    /** Stop the change being made: the app stays as it was. */
+    stop: () => { if (running) act({ id: running.id, action: 'cancel' }, { onError: () => toast.error('Studio couldn’t stop.') }); },
+    undo: (id: string) => undoChange(id, { onError: () => toast.error('Studio couldn’t undo that.') }),
+    restoring,
+    askRestore: setRestoring,
+    closeRestore: () => setRestoring(null),
+    wake: () => wakeUp(undefined, { onError: () => toast.error('Studio couldn’t wake the preview.') }),
+    waking,
+    here, setHere, chip, setChip, follow, setFollow, following, setFollowing,
+    /** A page to open in the preview (a chip, a step, a card): the App view goes there. */
+    go,
+    open: (path: string) => { setView('app'); setGo((g) => ({ path, n: (g?.n ?? 0) + 1 })); },
+    comparing,
+    compare: (id: string | null) => { if (id) setView('app'); setComparing((c) => (id && c !== id ? id : null)); },
+    /** Needs new data: the Plan, with the ask in the composer. */
+    toPlan: (ask: string) => { setView('plan'); latest.current.giveBack(ask); },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` says a run was added
+  }), [slug, pages, changes, version, store, running, shown, cinder, request, act, undoChange, restoring, wakeUp, waking, here, setHere, chip, follow, setFollow, following, go, setView, comparing]);
+}
+
+export type ChangeHost = ReturnType<typeof useChangeHost>;
+export const ChangeContext = createContext<ChangeHost | null>(null);
+export function useChange(): ChangeHost {
+  const h = useContext(ChangeContext);
+  if (!h) throw new Error('useChange is for components inside <WorkspaceFrame>');
+  return h;
+}
+
+/** The person's words with the pages they name as mentions; `named`: they name one (then no page chip goes with them). */
+function mentioned(text: string, pages: AppPage[]) {
+  const ps = pages.filter((x) => !x.param && x.title).sort((a, b) => b.title.length - a.title.length);
+  if (!ps.length) return { text, named: false };
+  const re = new RegExp(`\\b(${ps.map((x) => x.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\b`, 'g');
+  let named = false;
+  const out = text.replace(re, (m) => { named = true; return `[[${m}|page:${ps.find((x) => x.title === m)!.id}]]`; });
+  return { text: out, named };
+}
+
+/**
+ * The changes, oldest first. At first the latest two show and the rest fold into a line; then, until the person touches the
+ * thread or a change starts, more fold while those don't fit (never fewer than one shows). A change made now never folds one away.
+ */
+export function ChangeThread({ project: p }: { project: Project | undefined }) {
+  const ch = useChange();
+  const asks = ch.changes.asks;
+  const [foldAt, setFoldAt] = useState<number | null>(null);
+  if (foldAt === null && asks.length) setFoldAt(Math.max(0, asks.length - 2));
+  const [touched, setTouched] = useState(false);
+  const busy = asks.some((j) => ch.changes.standing(j) === 'applying') || !!ch.pending;
+  useEffect(() => {
+    const t = document.querySelector<HTMLElement>('.s-thread');
+    if (!t || touched || busy || foldAt === null) return;
+    const parts = () => t.querySelectorAll<HTMLElement>(':scope > .s-live-fold, :scope > .s-live-turn');
+    const fit = () => {
+      const all = parts(), cs = getComputedStyle(t);
+      if (all.length < 2 || foldAt >= asks.length - 1) return;
+      const room = t.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+      if (all[all.length - 1].getBoundingClientRect().bottom - all[0].getBoundingClientRect().top > room + 1) setFoldAt(foldAt + 1);
+    };
+    const touch = () => setTouched(true);
+    const ro = new ResizeObserver(fit);
+    ro.observe(t);
+    parts().forEach((el) => ro.observe(el));
+    const kinds = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const;   // once someone reads back, the thread is theirs
+    kinds.forEach((k) => t.addEventListener(k, touch, { passive: true }));
+    return () => { ro.disconnect(); kinds.forEach((k) => t.removeEventListener(k, touch)); };
+  }, [foldAt, touched, busy, asks.length]);
+  if (!p || p.kind !== 'APP') return null;
+  const at = foldAt ?? 0, w = ch.pending, said = w && mentioned(w.text, ch.pages);
+  return (
+    <>
+      {at > 0 && <Fold n={at}>{asks.slice(0, at).map((j) => <ChangeTurn key={j.id} job={j} />)}</Fold>}
+      {asks.slice(at).map((j) => <ChangeTurn key={j.id} job={j} />)}
+      {w && said && <div className="s-live-turn"><YouMsg text={said.text} page={w.page && !said.named ? { name: w.page.title, path: w.page.path } : undefined} /></div>}
+    </>
+  );
+}
+
+/** Older changes, folded to one line at the top (the interview folds its answers the same way). */
+function Fold({ n, children }: { n: number; children: ReactNode }) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="k-msg s-live-fold">
+      <div className="k-msg__think" data-state="done">
+        <span className="k-msg__layer k-msg__layer--done">
+          <button type="button" className="k-msg__done" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)}>
+            <Icon name="caret-right" size="sm" />
+            <span><span className="k-num">{n}</span> earlier change{n === 1 ? '' : 's'}</span>
+          </button>
+        </span>
+      </div>
+      <div className="k-msg__sum" id={id} data-open={open ? '' : undefined} inert={!open}>
+        <div className="k-msg__clip"><div className="s-live-past">{children}</div></div>
+      </div>
+    </div>
+  );
+}
+
+const noSub = () => () => {};
+const zero = () => 0;
+type Where = { id: string; title?: string; path?: string };
+
+/** One exchange: what was asked, Studio's thinking and sentence, the steps while it works, the card. */
+function ChangeTurn({ job }: { job: Job }) {
+  const ch = useChange();
+  const run = ch.runOf(job.id);
+  useSyncExternalStore(run?.subscribe ?? noSub, run?.snapshot ?? zero, run?.snapshot ?? zero);   // its steps tick here, not in the frame
+  const s = run?.state;
+  const standing = ch.changes.standing(job);
+  const applying = standing === 'applying';
+  const [enter] = useState(applying);   // a card that arrives while you watch rises in; one that was there doesn't
+  const from = job.pagePath ? pageAt(ch.pages, job.pagePath) : null;
+  const said = mentioned(job.prompt ?? '', ch.pages);
+  const steps = (s?.beats ?? []).flatMap((b) => (b.kind === 'step' ? [b.step] : []));
+  const target: Where | null = s?.focus?.page ?? [...steps].reverse().find((x) => x.page)?.page ?? from;
+
+  const items = (links: boolean): StepItem[] => steps.map((x) => {
+    const state = x.state === 'ok' ? 'done' : x.state === 'fail' || standing === 'failed' ? 'failed' : applying ? 'doing' : 'stopped';
+    const path = x.page?.path;
+    return { label: x.label, state, ...(links && openable(path) && state !== 'failed' ? { href: `#${path}`, onOpen: () => ch.open(path) } : {}) };
+  });
+  const t0 = Date.parse(job.startedAt ?? job.createdAt);
+  const first = run?.events.find((e) => e.type === 'step') ?? run?.events.find((e) => e.type === 'reply' || e.type === 'done');
+  const took = tookOf(job.startedAt, job.endedAt);
+  const think: Think = {
+    state: applying && !steps.length ? 'live' : 'done',
+    task: run?.thinking.at(-1) ?? s?.activity ?? 'Reading your request',
+    secs: first ? Math.max(1, Math.round((Date.parse(first.at) - t0) / 1000)) : 1,
+    sum: s?.beats.flatMap((b) => (b.kind === 'say' ? [b.text] : [])).join(' ') || undefined,
+    meta: [job.turns ? `${job.turns} turn${job.turns === 1 ? '' : 's'}` : '', took, job.endedAt ? usd(job.costUsd) : ''].filter(Boolean).join(' · ') || undefined,
+    steps: !applying && steps.length ? <Steps steps={items(false)} className="s-live-steps" /> : undefined,
+  };
+  const sentence = standing === 'stopped' ? (target?.title ? `Stopped. ${target.title} hasn’t changed.` : 'Stopped. Nothing changed.')
+    : applying || standing === 'failed' ? '' : s?.reply ?? job.reply ?? '';
+
+  // the card's pages: what it changed, and the page being changed now (an ember dot); before it touched any, where it goes
+  const chipOf = (x: Where, live: boolean): ChangePage => ({ name: x.title ?? x.id, path: x.path, live });
+  const now = applying ? s?.focus?.page ?? null : null;
+  const pages = (s?.pages ?? []).filter((x) => x.id !== '#look').map((x) => chipOf(x, now?.id === x.id));
+  if (now && !pages.some((x) => x.live)) pages.push(chipOf(now, true));
+  if (!pages.length && target) pages.push(chipOf(target, applying));
+  const latest = ch.changes.current?.id === job.id;
+  const shots = !!s?.shots.length && (standing === 'applied' || standing === 'undone');
+
+  // Cinder works where the change is: on the page in the preview while it follows (the screen's top edge: the app inside is
+  // another document it can't see), else on the card; it nods when it lands
+  const turn = useRef<HTMLDivElement>(null);
+  const { cinder, following } = ch;
+  useLayoutEffect(() => {
+    if (!cinder || !applying) return;
+    const el = (following && document.querySelector('.s-live-frame .k-deviceframe__screen')) || turn.current?.querySelector('.k-change');
+    if (el) void cinder.work(el);
+  }, [cinder, applying, following]);
+  const was = useRef(standing);
+  useEffect(() => {
+    const before = was.current;
+    was.current = standing;
+    if (!cinder || before !== 'applying' || standing === 'applying') return;
+    if (standing === 'applied') { void cinder.react('nod').then(() => sleep(500)).then(() => cinder.home()); }
+    else { void cinder.home(); }
+  }, [cinder, standing]);
+
+  return (
+    <div className="s-live-turn" ref={turn}>
+      <YouMsg text={said.text} page={from && !said.named ? { name: from.title, path: from.path, onOpen: openable(from.path) ? () => ch.open(from.path) : undefined } : undefined} />
+      <Streamed text={sentence} think={think} whole />
+      {applying && steps.length > 0 && <div className="s-live-run"><Steps steps={items(true)} enter label="Steps" className="s-live-steps" /></div>}
+      {standing !== 'unchanged' && (
+        <ChangeCard
+          state={standing}
+          title={titleOf(job)}
+          pages={pages}
+          when={job.endedAt ? agoOf(job.endedAt) : undefined}
+          tip={job.endedAt ? (standing === 'stopped' ? `Stopped after ${took} · nothing changed` : `Change ${job.number} · ${took} · ${usd(job.costUsd)}`) : undefined}
+          latest={latest}
+          say={standing === 'failed' ? 'Nothing changed in the app.' : undefined}
+          detail={standing === 'data' ? job.needsSpec ?? undefined : undefined}
+          startedAt={applying ? t0 : undefined}
+          fresh={!!run?.watched && standing === 'applied'}
+          enter={enter}
+          comparing={ch.comparing === job.id}
+          onUndo={standing === 'applied' && latest ? () => ch.undo(job.id) : undefined}
+          onRestore={standing === 'applied' && !latest ? () => ch.askRestore(job) : undefined}
+          onCompare={shots ? () => ch.compare(job.id) : undefined}
+          onRetry={standing === 'failed' && job.prompt ? () => ch.request(job.prompt!) : undefined}
+          onPlan={standing === 'data' ? () => ch.toPlan(job.needsSpec ?? job.prompt ?? '') : undefined}
+          onOpenPage={(pg) => { if (openable(pg.path)) ch.open(pg.path); }}
+        />
+      )}
+    </div>
+  );
+}

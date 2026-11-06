@@ -218,8 +218,14 @@ export function buildRun(plan: Plan, port: number, opts: { ready?: string[]; fai
   return byTime(out);
 }
 
+/** A page's pictures before and after a change (`shots`: where the prototype draws them, e.g. /api/mock/studio/app-shot/harbour). */
+const shotsOf = (shots: string | undefined, pg: { id: string; title: string; path: string }, before: number, after: number): Scripted[] => (shots ? [
+  [before, { type: 'change.shot', page: pg.id, title: pg.title, path: pg.path, when: 'before', url: `${shots}${pg.path}?when=before` }],
+  [after, { type: 'change.shot', page: pg.id, title: pg.title, path: pg.path, when: 'after', url: `${shots}${pg.path}?when=after` }],
+] : []);
+
 /** A change from the App view's chat, step by step. Data the app doesn't keep yet is answered, not changed. */
-export function changeRun(prompt: string, page: { id: string; title: string; path: string }, opts: { undo?: boolean; needsData?: string } = {}): Scripted[] {
+export function changeRun(prompt: string, page: { id: string; title: string; path: string }, opts: { undo?: boolean; needsData?: string; shots?: string } = {}): Scripted[] {
   const e = (o: number, ev: JobEvent): Scripted => [o, ev];
   const pg = { id: page.id, title: page.title, path: page.path };
   if (opts.undo) {
@@ -250,7 +256,59 @@ export function changeRun(prompt: string, page: { id: string; title: string; pat
     step(7, 's3', 'check', `Checked that ${page.title} works`, 'run', false), step(9, 's3', 'check', `Checked that ${page.title} works`, 'ok', false),
     step(9, 's4', 'update', 'Updated your app', 'run', false), step(10, 's4', 'update', 'Updated your app', 'ok', false),
     e(10, { type: 'usage', turns: 5, costUsd: 0.18 }),
-    e(10, { type: 'reply', text: `Done: ${prompt.charAt(0).toLowerCase()}${prompt.slice(1).replace(/\.$/, '')} — on ${page.title}.`, title }),
+    e(10, { type: 'reply', text: `${page.title} is updated.`, title }),
     e(10, { type: 'done', ok: true, summary: 'Change applied.', gaps: [] }),
+    ...shotsOf(opts.shots, pg, 1, 9.5),
   ]);
+}
+
+type Pg = { id: string; title: string; path: string };
+/**
+ * A change made before (studio/design/screens/assets/live-app.js CHANGES): the why, its steps (a step about a page names it),
+ * the pages it changed, Studio's sentence and the change's name, done after `took` seconds.
+ */
+export function madeChange(c: { title: string; sum: string; say: string; steps: [string, 'read' | 'edit' | 'check' | 'update', Pg | null][]; pages: Pg[]; secs: number; took: number; cost: number; turns: number; shots?: string }): Scripted[] {
+  const out: Scripted[] = [[0, { type: 'say', text: c.sum }]];
+  const gap = (c.took - 1 - c.secs) / c.steps.length;
+  c.steps.forEach(([label, verb, page], i) => {
+    const t = c.secs + i * gap, at = page ? { page } : {};
+    out.push([t, { type: 'step', id: `s${i + 1}`, verb, label, state: 'run', ...at }], [t + gap * 0.9, { type: 'step', id: `s${i + 1}`, verb, label, state: 'ok', ...at }]);
+  });
+  out.push(
+    ...c.pages.map((pg): Scripted => [c.took - 1, { type: 'build.page', op: 'put', id: pg.id, title: pg.title, path: pg.path }]),
+    [c.took - 1, { type: 'live', pages: c.pages.length > 1 ? ['*'] : c.pages.map((pg) => pg.id) }],
+    [c.took, { type: 'usage', turns: c.turns, costUsd: c.cost }],
+    [c.took, { type: 'reply', text: c.say, title: c.title }],
+    [c.took, { type: 'done', ok: true, summary: 'Change applied.', gaps: [] }],
+    ...(c.pages[0] ? shotsOf(c.shots, c.pages[0], 0, c.took - 1) : []),
+  );
+  return byTime(out);
+}
+
+/**
+ * Harbour's changes after its first build, as live.html shows them (live-app.js CHANGES): two yesterday, then a bigger Check in
+ * button an hour ago (undone since) and Today first in the front desk's menu nine minutes ago. `ended`: when each landed.
+ */
+export function harbourChanges(pages: Pg[], shots: string, now = Date.now()) {
+  const pg = (id: string) => pages.find((x) => x.id === id)!;
+  const today = pg('today'), staff = ['today', 'appointments', 'patients', 'invoices'].map(pg);
+  const yesterday = (h: number, m: number) => { const d = new Date(now); d.setDate(d.getDate() - 1); d.setHours(h, m, 0, 0); return d.getTime(); };
+  return [
+    { prompt: "Show how much we've taken today on the Today page", pagePath: null, ended: yesterday(11, 2), undone: false, script: madeChange({
+      title: 'Takings so far on Today', sum: 'Payments are already kept, so this needs no new data.', say: 'The Paid today figure sits beside the visit counts.',
+      steps: [['Read the Today page', 'read', today], ['Added Paid today to Today', 'edit', today], ['Checked that Today works', 'check', null], ['Updated your app', 'update', null]],
+      pages: [today], secs: 4, took: 44, cost: 0.27, turns: 6, shots }) },
+    { prompt: "Show which clinic you're at on every page", pagePath: null, ended: yesterday(17, 30), undone: false, script: madeChange({
+      title: 'Clinic name in every page header', sum: 'The header is shared, so one change reaches all four staff pages.', say: 'Every staff page now names its clinic in the title.',
+      steps: [['Read the staff pages', 'read', null], ['Added the clinic to the shared header', 'edit', null], ['Checked every staff page works', 'check', null], ['Updated your app', 'update', null]],
+      pages: staff, secs: 3, took: 52, cost: 0.42, turns: 7, shots }) },
+    { prompt: "Make Check in bigger, it's hard to hit on the touchscreen", pagePath: today.path, ended: now - 65 * 60_000, undone: true, script: madeChange({
+      title: 'A bigger Check in button', sum: 'Only waiting patients can be checked in, so only their rows change.', say: 'Waiting patients now have a full-size Check in button.',
+      steps: [['Read the Today page', 'read', today], ['Made Check in a full button', 'edit', today], ['Checked that Today works', 'check', null], ['Updated your app', 'update', null]],
+      pages: [today], secs: 3, took: 31, cost: 0.18, turns: 4, shots }) },
+    { prompt: 'The front desk starts on Today, put it first in their menu', pagePath: null, ended: now - 9 * 60_000, undone: false, script: madeChange({
+      title: 'Today leads the front desk menu', sum: "Only the front desk's menu changes. Physios and managers keep theirs.", say: 'The menu now matches where the front desk lands.',
+      steps: [['Read the front desk menu', 'read', null], ['Put Today first in the menu', 'edit', null], ['Checked the menus work', 'check', null], ['Updated your app', 'update', null]],
+      pages: [today], secs: 2, took: 28, cost: 0.12, turns: 3, shots }) },
+  ];
 }

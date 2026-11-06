@@ -4,7 +4,7 @@
  */
 import { applyPatch, briefSchema, coverage, emptyBrief, isBlocked, lint, LOOK_REQUEST, type Brief, type BriefPatch, type JobEvent, type StoredJobEvent } from 'studio-shared';
 import { ACCENTS, BRIEFS, TRANSCRIPTS } from './fixtures';
-import { DOCS, buildRun, changeRun, failingRun, passingRun, scriptLength, specRun, type Scripted } from './job-scripts';
+import { DOCS, buildRun, changeRun, failingRun, harbourChanges, passingRun, scriptLength, specRun, type Scripted } from './job-scripts';
 import { planOf, type Plan } from './spec-model';
 import { previewOrigin } from './site/store';
 import type { BriefVersion, Container, Job, Message, Project, ProjectStatus, Settings } from './schemas';
@@ -239,6 +239,9 @@ export function cancelJob(id: string) {
   return j ? jobView(j) : null;
 }
 
+/** Where the prototype draws an app's pages before and after a change (Harbour only: its pages are mocked). */
+const SHOTS: Record<string, string> = { harbour: '/api/mock/studio/app-shot/harbour' };
+
 /** A change to the running app, in the person's words (a CHANGE job). */
 export function requestChange(slug: string, prompt: string, pagePath?: string | null): Job | string {
   if (!jobsFor(slug).some((j) => j.kind === 'BUILD' && j.status === 'PASSED')) return 'Build the app before asking for changes';
@@ -246,7 +249,7 @@ export function requestChange(slug: string, prompt: string, pagePath?: string | 
   const pages = planFor(slug)!.screens.pages;
   const page = pages.find((p) => p.path === pagePath) ?? pages[0];
   const needsData = /emergency contact|\bnew (field|record|table)\b/i.test(prompt) ? (/emergency contact/i.test(prompt) ? 'Keep each patient’s emergency contact' : prompt) : undefined;
-  return jobView(queue(slug, 'CHANGE', changeRun(prompt, page, { needsData }), { prompt, pagePath: pagePath ?? null }));
+  return jobView(queue(slug, 'CHANGE', changeRun(prompt, page, { needsData, shots: SHOTS[slug] }), { prompt, pagePath: pagePath ?? null }));
 }
 
 export function undoChange(slug: string, id: string): Job | string {
@@ -370,9 +373,10 @@ export function containers(): Container[] {
 /**
  * Puts an app in a status, with the jobs that status implies (for tests; a stage that is under way holds half way, so
  * a screen can be looked at, until it is stopped; `play`: it starts now and runs to the end, a build `from` that many seconds
- * into its run). The brief stays whatever it was, approved unless DRAFTING.
+ * into its run; `changes`: a live Harbour has had live.html's four changes, the third undone). The brief stays whatever it
+ * was, approved unless DRAFTING.
  */
-export function setScenario(slug: string, status: ProjectStatus, play = false, from = 0): Project | string {
+export function setScenario(slug: string, status: ProjectStatus, play = false, from = 0, changes = false): Project | string {
   const s = db();
   const row = projectRow(slug);
   const brief = latestBrief(slug);
@@ -398,6 +402,15 @@ export function setScenario(slug: string, status: ProjectStatus, play = false, f
     case 'BUILDING': { planned(); const b = buildRun(plan, port); add('BUILD', b, 0, play ? { startedAt: now - from * 1000 } : held(b, 0.4)); break; }
     case 'FAILED': { planned(); add('BUILD', buildRun(plan, port, { fail: plan.screens.pages[Math.min(3, plan.screens.pages.length - 1)].id }), 24); break; }
     case 'LIVE': case 'STOPPED': case 'ARCHIVED': planned(); add('BUILD', buildRun(plan, port), 24); break;
+  }
+  if (changes && slug === 'harbour' && (status === 'LIVE' || status === 'STOPPED')) {
+    for (const c of harbourChanges(plan.screens.pages, SHOTS.harbour, now)) {
+      const took = scriptLength(c.script);
+      add('CHANGE', c.script, (now - c.ended) / H + took / 3600, { prompt: c.prompt, pagePath: c.pagePath });
+      if (!c.undone) continue;
+      const id = s.jobs[s.jobs.length - 1].id, page = plan.screens.pages.find((x) => x.path === c.pagePath) ?? plan.screens.pages[0];
+      add('CHANGE', changeRun('', page, { undo: true }), (now - c.ended) / H - 0.25, { prompt: `Undo: ${c.prompt}`, ref: id, pagePath: c.pagePath });
+    }
   }
   return projectView(row);
 }
