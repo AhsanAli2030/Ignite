@@ -5,7 +5,9 @@ import { test, expect, shot, consoleErrors } from '../fixtures';
  * The Brief view (src/components/studio/views/brief-view.tsx, thread/interview.tsx) on the workspace page, as interview-v2.html
  * draws it: the interview in the conversation, the brief written in place beside the flow map. Harbour's transcript ends on the
  * review line, so the interview is read back cut after an earlier question (`asking`), with the brief as those answers left it;
- * the answers are answered here, so the mock store (one copy per server, shared by every spec) stays as the fixtures made it.
+ * the answers are answered here, so no message or brief change reaches the mock store (one copy per server, shared by every spec).
+ * Each test sets Harbour's status with `_scenario` first; approving in the approval test does change the store, and the next
+ * test's `_scenario` puts it back.
  */
 const MOCK = '/api/mock/studio';
 const PROJECT = /\/api\/mock\/studio\/projects\/harbour$/;
@@ -37,6 +39,8 @@ type Asking = {
   hold?: number;
   ready?: boolean;
   brief?: (b: BriefData) => void;
+  /** The first this many answers never reach Studio (the connection drops). */
+  fail?: number;
 };
 
 /** Harbour cut after `answered` answers; each answer sent gets the transcript's next question back. Returns what was sent. */
@@ -63,6 +67,7 @@ async function asking(page: Page, request: APIRequestContext, o: Asking) {
     }
     const text = route.request().postDataJSON().text as string;
     calls.messages.push(text);
+    if (calls.messages.length <= (o.fail ?? 0)) return route.abort('connectionfailed');
     await new Promise((r) => setTimeout(r, o.hold ?? 0));
     const next = real[2 * n + 3];
     said[2 * n + 2] = text;
@@ -144,6 +149,108 @@ test.describe('the Brief view', () => {
     await fold(page).click();
     await expect(thread(page).locator('.k-answered').last()).toContainText('Calm, like a good waiting room');
     await expect(thread(page).locator('.k-msg__sum .k-msg--you')).toContainText('Bookings for our six physio clinics');
+    // nothing says which sentence an answer wrote: the lines are text, not buttons, with no hover ground
+    await expect(thread(page).locator('.k-msg__sum button.k-answered')).toHaveCount(0);
+    const line = thread(page).locator('.k-msg__sum .k-answered').first();
+    await line.hover();
+    await expect(line).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(line).toHaveCSS('cursor', 'default');
+  });
+
+  test('a new project opens on the idea and the first question, with no fold', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    await asking(page, request, { answered: 0 });
+    await open(page);
+    await expect(question(page).locator('.k-question__title')).toHaveText('What does it need to keep track of?');
+    await expect(fold(page)).toHaveCount(0);
+    await expect(thread(page).locator('.k-msg--you')).toContainText('Bookings for our six physio clinics');
+    await expect(thread(page).locator('.k-msg--you')).toBeVisible();
+  });
+
+  test('an answer that never reaches Studio says so once, comes back to the composer, and the next one still goes', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    const calls = await asking(page, request, { answered: 6, fail: 1 });
+    await open(page);
+    const input = page.getByRole('textbox', { name: 'Message', exact: true });
+    await input.fill('Text them a new time');
+    await input.press('Enter');
+    await expect(page.locator('.k-toast')).toHaveText('Studio couldn’t read that.');
+    await expect(input).toHaveValue('Text them a new time');
+    await expect(fold(page)).toHaveText('6 answers');
+    await expect(question(page).locator('.k-question__title')).toHaveText('When a patient misses an appointment, what should happen?');
+    await input.press('Enter');
+    await expect.poll(() => calls.messages).toEqual(['Text them a new time', 'Text them a new time']);
+    await expect(fold(page)).toHaveText('7 answers');
+    await expect(question(page).locator('.k-question__title')).toHaveText('What should a physio see first each morning?');
+    await expect(page.locator('.k-toast')).toHaveCount(1);
+  });
+
+  test('a brief that doesn’t load says so in one line', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    await page.route(BRIEF, (route) => route.fulfill({ status: 500, json: { message: 'boom' } }));
+    await page.goto('/p/harbour');
+    await expect(page.locator('.s-panel .k-briefpanel__body')).toHaveText('The brief didn’t load.', { timeout: 15_000 });
+  });
+
+  test('the brief and the map light each other: a mention, a sentence, a screen', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    await asking(page, request, { answered: 6 });
+    await open(page);
+    const board = page.locator('.s-fm-board'), lit = (id: string) => node(page, id);
+    // a mention lights its screen and dims the rest; every place the brief names it lights too
+    const today = doc(page).locator('.k-mention[data-ref="page:today"]').first();
+    await today.hover();
+    await expect(board).toHaveAttribute('data-lit', '');
+    await expect(lit('today')).toHaveClass(/is-lit/);
+    await expect(lit('clinics')).not.toHaveClass(/is-lit/);
+    await expect(lit('clinics')).toHaveCSS('opacity', '0.4');
+    await expect(today).toHaveClass(/is-lit/);
+    // a sentence, hovered or written in, lights what all its mentions name ("Patients can move or cancel…": the patient's screen)
+    await page.mouse.move(0, 0);
+    await expect(board).not.toHaveAttribute('data-lit', '');
+    await doc(page).locator('[data-line="rule-1"] .k-briefpiece__text').focus();
+    await expect(lit('book')).toHaveClass(/is-lit/);
+    await expect(lit('today')).not.toHaveClass(/is-lit/);
+    // a screen lights its sentences, and where the brief names it
+    await lit('today').hover();
+    await expect(doc(page).locator('[data-line="screen-today"] > .k-briefpiece__text')).toHaveClass(/is-lit/);
+    await expect(today).toHaveClass(/is-lit/);
+    await expect(doc(page).locator('[data-line="rule-1"] > .k-briefpiece__text')).not.toHaveClass(/is-lit/);
+  });
+
+  test('a click on a screen opens the brief on its first sentence and keeps both lit until Esc', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    await asking(page, request, { answered: 6 });
+    await open(page);
+    const sentence = doc(page).locator('[data-line="screen-invoices"] > .k-briefpiece__text');
+    await expect(sentence).not.toBeInViewport();
+    await node(page, 'invoices').click();
+    await expect(sentence).toBeInViewport();
+    await expect(sentence).toHaveClass(/is-lit/);
+    await page.mouse.move(0, 0);   // held: leaving the map keeps both lit
+    await expect(sentence).toHaveClass(/is-lit/);
+    await expect(node(page, 'invoices')).toHaveClass(/is-lit/);
+    await page.keyboard.press('Escape');
+    await expect(sentence).not.toHaveClass(/is-lit/);
+    await expect(page.locator('.s-fm-board')).not.toHaveAttribute('data-lit', '');
+  });
+
+  test('while a sentence is being written, the map lights it without moving the caret or the page', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    const calls = await asking(page, request, { answered: 6 });
+    await open(page);
+    const rule = doc(page).locator('[data-line="rule-0"] .k-briefpiece__text');
+    await rule.focus();
+    await page.keyboard.press('ControlOrMeta+End');
+    const before = await page.evaluate(() => ({ top: document.querySelector('.s-brief-body')!.scrollTop, at: getSelection()!.focusOffset }));
+    await node(page, 'appointments').hover();
+    await expect(doc(page).locator('[data-line="screen-appointments"] > .k-briefpiece__text')).toHaveClass(/is-lit/);
+    await page.mouse.move(0, 0);
+    await expect(rule).toBeFocused();
+    expect(await page.evaluate(() => ({ top: document.querySelector('.s-brief-body')!.scrollTop, at: getSelection()!.focusOffset }))).toEqual(before);
+    await page.keyboard.type(' ever');
+    await expect(rule).toHaveText('A physio is never booked twice at once ever');
+    expect(calls.patch).toEqual([]);
   });
 
   test('when the brief is ready, "Approve the brief" waits in the thread; approving opens the plan', async ({ page, request }) => {
@@ -270,6 +377,13 @@ test.describe('the Brief view', () => {
     expect(inner.x + inner.width).toBeLessThanOrEqual(box.x + box.width);
     await name.hover();
     await expect(page.locator('#k-tip')).toHaveText(title);
+    // what happens there is cut too, and whole in its tooltip; the node is read with both
+    const sub = node(page, 'today').locator('.s-fm-node__sub');
+    await expect(sub).toHaveAttribute('data-trunc', '');
+    expect(await sub.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    await sub.hover();
+    await expect(page.locator('#k-tip')).toHaveText('The day’s appointments, by clinic');
+    await expect(node(page, 'today')).toHaveAttribute('aria-label', `${title}, The day’s appointments, by clinic`);
   });
 });
 

@@ -238,7 +238,7 @@ function QuestionSection() {
             options={[{ t: 'Online', d: "I'll add a booking page." }, { t: 'By phone', d: 'The front desk books them in.' }, { t: 'Decide for me', d: "I'll pick what most clinics do." }]}
           />
         </Spec>
-        <Spec label="Collapsed"><Answered q={ASK} a="Ask them to rebook" /></Spec>
+        <Spec label="Collapsed"><Answered q={ASK} a="Ask them to rebook" onClick={noop} /></Spec>
         <Spec label="Folded"><AnsweredFold items={FOLD} onOpen={(_, it) => setShows(it.shows ?? 'none')} /></Spec>
         <p className={prose}>Shows: <Log name="shows">{shows}</Log></p>
       </Col>

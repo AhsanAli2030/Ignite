@@ -40,12 +40,11 @@ export function AnsweredFold({ items, onOpen, children }: { items: AnsweredItem[
   );
 }
 
-/** One answered question as a line: a check, the question, the answer. Click it to change the answer. */
+/**
+ * One answered question as a line: a check, the question, the answer. With `onClick` it is a button (it opens what the answer
+ * wrote); without, plain text.
+ */
 export function Answered({ q, a, onClick }: { q: string; a: string; onClick?: () => void }) {
-  return (
-    <button type="button" className="k-answered" onClick={onClick}>
-      <Icon name="check" size="sm" />
-      <span><span className="k-answered__q" data-trunc="">{q}</span><span className="k-answered__a">{a}</span></span>
-    </button>
-  );
+  const inner = <><Icon name="check" size="sm" /><span><span className="k-answered__q" data-trunc="">{q}</span><span className="k-answered__a">{a}</span></span></>;
+  return onClick ? <button type="button" className="k-answered" onClick={onClick}>{inner}</button> : <div className="k-answered">{inner}</div>;
 }

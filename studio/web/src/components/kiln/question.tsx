@@ -15,7 +15,8 @@ const TYPING = 'input, textarea, select, [contenteditable]';
 
 /**
  * 1–N pick the open question's answer, but never while the person is typing (a "1" in the composer is a "1") and never with a
- * modifier held. Document-level, so it works wherever focus is. `<Thread answers>` installs it.
+ * modifier held. Document-level, so it works wherever focus is. The interview (thread/interview.tsx) installs it for the open
+ * question; `<Thread answers>` does for a thread's own.
  */
 export function useAnswerKeys(count: number, onPick: (i: number) => void, enabled = true) {
   const latest = useRef(onPick);

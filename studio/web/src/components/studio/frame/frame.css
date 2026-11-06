@@ -5,11 +5,12 @@
 .s-app { position: fixed; inset: 0; display: grid; grid-template-rows: auto 1fr; min-height: 0; background: var(--canvas); }
 .s-body { display: grid; grid-template-columns: var(--chat-width) minmax(0, 1fr); gap: 8px; padding: 0 8px 8px; min-height: 0; }
 .s-convo { display: grid; grid-template-rows: 1fr auto; min-height: 0; min-width: 0; }
-.s-thread { overflow: auto; padding: 20px 8px 24px 4px; display: flex; flex-direction: column; gap: 20px; min-height: 0; scroll-behavior: smooth; }
-/* every workspace screen: the thread sits at the bottom, with air above the composer for Cinder */
-.s-thread { padding-bottom: 48px; }
-.s-thread > :first-child { margin-top: auto; }
+.s-thread { overflow: auto; padding: 20px 8px 48px 4px; display: flex; flex-direction: column; gap: 20px; min-height: 0; scroll-behavior: smooth; }   /* 48px of air above the composer for Cinder */
+.s-thread > :first-child { margin-top: auto; }   /* every workspace screen: the thread sits at the bottom */
 .s-ask { padding: 0 8px; }   /* a question in the thread lines up with the words above it */
+/* an answered line that opens nothing (no data says which sentence an answer wrote): plain text, no pointer, no hover ground */
+div.k-answered { cursor: default; }
+@media (hover: hover) and (pointer: fine) { div.k-answered:hover { background: transparent; } }
 .s-panel { min-height: 0; min-width: 0; display: grid; }
 .s-panel > * { grid-area: 1 / 1; min-height: 0; min-width: 0; }
 

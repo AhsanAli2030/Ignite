@@ -122,10 +122,14 @@ test.describe('flow map', () => {
         if (a.hasAttribute('data-pan')) seen.add('pan');
         if (port.grid && port.grid.z < 1) seen.add('scaled');
         const both = (f: (m: FlowMapEngine) => void) => { f(port); f(art); };
+        // deliberate differences (Task 8), brief stage only: a verb longer than its segment is hidden (data-cramped) rather than
+        // drawn over the nodes; a node's sub is cut with its tooltip (data-trunc) and read in the node's name (aria-label)
+        const unnamed = (html: string) => html.replace(/(<button type="button" class="s-fm-piece s-fm-node[^>]*?) aria-label="[^"]*"/g, '$1');
+        const ours = (html: string) => unnamed(html.replaceAll(' data-cramped=""', '').replaceAll('class="s-fm-node__sub" data-trunc=""', 'class="s-fm-node__sub"'));
         const same = async (step: string) => {
           await frame();
-          // deliberate: a verb longer than its segment is hidden (data-cramped) rather than drawn over the nodes
-          if (a.innerHTML.replaceAll(' data-cramped=""', '') !== b.innerHTML) out.push(`${name}: ${step}: the board differs`);
+          const brief = port.stage() === 'brief';
+          if ((brief ? ours(a.innerHTML) : a.innerHTML) !== (brief ? unnamed(b.innerHTML) : b.innerHTML)) out.push(`${name}: ${step}: the board differs`);
           if (a.hasAttribute('data-pan') !== b.hasAttribute('data-pan')) out.push(`${name}: ${step}: data-pan differs`);
           if (port.orient() !== art.orient()) out.push(`${name}: ${step}: orientation differs`);
           if (data.layout !== 'tree' && JSON.stringify(port.grid) !== JSON.stringify(art.grid)) out.push(`${name}: ${step}: grid differs`);

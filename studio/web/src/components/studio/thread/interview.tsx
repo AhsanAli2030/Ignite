@@ -117,7 +117,13 @@ export function useInterviewHost(slug: string, p: Project | undefined) {
     asking: waiting?.options.length ? waiting.id : null,
     answering,
     /** The person's words to Studio, after any turn under way. Resolves true when Studio read them. */
-    ask: (text: string, picked?: number) => (chain.current = chain.current.then(() => run(text, picked))),
+    ask: (text: string, picked?: number) => (chain.current = chain.current.then(() => run(text, picked)).catch(() => {
+      // a turn that broke on the way: say so once and clear it, so the next words still go
+      toast.error(READ_FAILED);
+      setTurn(null);
+      setLive(null);
+      return false;
+    })),
   };
 }
 
@@ -144,9 +150,9 @@ export function Interview({ project: p, setView }: { project: Project | undefine
 
   return (
     <>
-      {(thread.first || answered.length > 0) && (
-        <AnsweredFold items={answered}>{thread.first && <YouMsg text={thread.first} />}</AnsweredFold>
-      )}
+      {answered.length > 0
+        ? <AnsweredFold items={answered}>{thread.first && <YouMsg text={thread.first} />}</AnsweredFold>
+        : thread.first && <YouMsg text={thread.first} />}
       {t?.folded && !t.from && <YouMsg text={t.you} />}
       {streaming || (p?.thinking && !t)
         ? <StudioLine text={t?.said ?? ''} streaming />

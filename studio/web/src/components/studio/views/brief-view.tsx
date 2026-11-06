@@ -4,14 +4,16 @@
  * The Brief view (interview-v2.html): the brief written in place beside the flow map, in one split (key `brief`) whose panes
  * widen or fold into rails; on phones one at a time (Brief · Map). What a change touched heats up: a screen on the map fires
  * and cools, a sentence Studio wrote is tinted. While Studio interviews, Cinder works on the screen being written, nods, then
- * waits by the screen the open question is about (or at home).
+ * waits by the screen the open question is about (or at home). The two are linked both ways (interview-v2-screen.js `light`,
+ * `lightRef`, `hold`): a sentence or a mention lights what it names on the map, a screen lights the sentences that name it, and a
+ * click on a screen opens its first sentence and keeps both lit until a click elsewhere or Esc.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Brief } from 'studio-shared';
 import { Icon } from '@/components/kiln/icon';
 import { Seg, SegItem } from '@/components/kiln/seg';
 import { Split } from '@/components/kiln/split';
-import { BriefDoc } from '@/components/studio/brief/brief-doc';
+import { BriefDoc, refsIn } from '@/components/studio/brief/brief-doc';
 import ViewPlaceholder from '@/components/studio/frame/view-placeholder';
 import { useWorkspace } from '@/components/studio/frame/workspace-frame';
 import { FlowMap } from '@/components/studio/map/flow-map';
@@ -19,6 +21,7 @@ import type { FlowMapEngine } from '@/components/studio/map/flowmap';
 import type { MapData } from '@/components/studio/map/types';
 import { useInterview, type Line } from '@/components/studio/thread/interview';
 import type { CinderApi } from '@/hooks/use-cinder';
+import { useSplits } from '@/hooks/use-split';
 import { useBrief } from '@/lib/studio/api';
 import { briefThings, linker } from '@/lib/studio/brief/sentences';
 import { mapFromBrief } from '@/lib/studio/map/from-brief';
@@ -43,6 +46,26 @@ function briefMap(b: Brief): MapData {
   return { ...d, records: [], cols: Math.max(1, ...d.nodes.map((n) => (n.col ?? 0) + 1)) };
 }
 
+/** What mentions name, as the map's keys: a page's screen, a record (the screens that show it), a person's screens. */
+function keysOf(refs: string[], d: MapData): string[] {
+  return [...new Set(refs.flatMap((ref) => {
+    const at = ref.indexOf(':'), kind = ref.slice(0, at), key = ref.slice(at + 1);
+    if (kind === 'page') return d.nodes.some((n) => n.id === key) ? [`node:${key}`] : [];
+    if (kind === 'rec') return [`rec:${key}`];
+    if (kind !== 'role') return [];
+    const lane = d.lanes.findIndex(([, k]) => k === key);
+    return d.nodes.filter((n) => lane >= 0 && n.lane === lane).map((n) => `node:${n.id}`);
+  }))];
+}
+
+/** A screen's sentences: its own, and every one that names its page (the mentions too, as the artifact lights them). */
+function sentencesOf(id: string): Element[] {
+  const doc = document.querySelector('.s-brief-doc');
+  if (!doc) return [];
+  const pieces = [...doc.querySelectorAll<HTMLElement>('.k-briefpiece')].filter((p) => p.dataset.line === `screen-${id}` || refsIn(p).includes(`page:${id}`));
+  return [...pieces.map((p) => p.querySelector('.k-briefpiece__text')!), ...doc.querySelectorAll(`.k-mention[data-ref="page:${CSS.escape(id)}"]`)];
+}
+
 /** The screen a question is about: the first page, person or record it names that has a node (a person's: the first in their lane). */
 function nodeAbout(q: Line | null, b: Brief, d: MapData): string | null {
   if (!q) return null;
@@ -65,7 +88,8 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
 function AppBrief({ slug }: { slug: string }) {
   const { project: p, cinder } = useWorkspace();
   const iv = useInterview();
-  const { data: view } = useBrief(slug);
+  const { data: view, error } = useBrief(slug);
+  const splits = useSplits();
   const brief = iv.live ?? view?.data;
   const data = useMemo(() => (brief ? briefMap(brief) : null), [brief]);
   const map = useRef<FlowMapEngine>(null);
@@ -109,6 +133,83 @@ function AppBrief({ slug }: { slug: string }) {
     waitBy();
   };
 
+  /* ---- linked both ways: what one side names, the other lights. Lighting adds classes only: it never moves the caret or scrolls ---- */
+  const docLit = useRef<Element[]>([]);
+  const quiet = useRef(false);   // the map lit from the brief: its own onLight is not the pointer's
+  const lastKeys = useRef('');
+  const held = useRef<string | null>(null);   // a screen clicked: it and its sentences stay lit
+  const litDoc = (els: Element[]) => {
+    docLit.current.forEach((e) => e.classList.remove('is-lit'));
+    els.forEach((e) => e.classList.add('is-lit'));
+    docLit.current = els;
+  };
+  const lightMap = (keys: string[]) => {
+    const k = keys.join(' ');
+    if (k === lastKeys.current) return;
+    lastKeys.current = k;
+    quiet.current = true;
+    map.current?.light(keys.length ? keys : null);
+    quiet.current = false;
+  };
+  /** From the brief: one mention lights what it names (and wherever else it is named), a sentence what all its mentions name. */
+  const fromDoc = (t: Element) => {
+    const d = latest.current.data, mention = t.closest<HTMLElement>('.k-mention'), piece = t.closest<HTMLElement>('.k-briefpiece');
+    if (!d) return;
+    if (mention) {
+      litDoc([...document.querySelectorAll(`.s-brief-doc .k-mention[data-ref="${CSS.escape(mention.dataset.ref ?? '')}"]`)]);
+      lightMap(keysOf([mention.dataset.ref ?? ''], d));
+    } else if (piece) {
+      litDoc([piece.querySelector('.k-briefpiece__text')!]);
+      lightMap(keysOf(refsIn(piece), d));
+    } else {
+      litDoc([]);
+      lightMap([]);
+    }
+  };
+  /** From the map: the pointer on a screen lights its sentences; while one is held, the map keeps it lit. */
+  const onMapLight = (key: string | null) => {
+    if (quiet.current) return;
+    lastKeys.current = '';
+    if (held.current) { if (!key) lightMap([`node:${held.current}`]); return; }
+    litDoc(key?.startsWith('node:') ? sentencesOf(key.slice(5)) : []);
+  };
+  /** A click on a screen: the brief opens on its first sentence, and both stay lit. */
+  const onMapPick = (key: string) => {
+    const id = key.startsWith('node:') ? key.slice(5) : null, els = id ? sentencesOf(id) : [];
+    if (!id || !els.length) return;   // nothing written about it yet
+    held.current = id;
+    litDoc(els);
+    setTab('brief');
+    splits.find((x) => x.key === 'brief')?.open('a');
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const first = els[0], pane = first.closest<HTMLElement>('.s-brief-body');
+      if (pane) pane.scrollBy({ top: first.getBoundingClientRect().top - pane.getBoundingClientRect().top - 96, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    }));
+  };
+  useEffect(() => {
+    const release = () => { if (!held.current) return; held.current = null; litDoc([]); lightMap([]); };
+    const onOver = (e: PointerEvent) => {
+      const t = e.target as Element;
+      if (held.current || !t.closest || t.closest('.s-fm')) return;   // the map lights itself, and the brief through onLight
+      if (t.closest('.s-brief-doc')) fromDoc(t);
+      else if (docLit.current.length || lastKeys.current) { litDoc([]); lightMap([]); }
+    };
+    const onFocus = (e: FocusEvent) => { const t = e.target as Element; if (!held.current && t.closest?.('.s-brief-doc')) fromDoc(t); };
+    const onClick = (e: MouseEvent) => { const t = e.target as Element; if (!t.closest?.('.s-fm [data-key], .s-brief-doc .k-briefpiece')) release(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') release(); };
+    document.addEventListener('pointerover', onOver);
+    document.addEventListener('focusin', onFocus);
+    document.addEventListener('click', onClick);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerover', onOver);
+      document.removeEventListener('focusin', onFocus);
+      document.removeEventListener('click', onClick);
+      document.removeEventListener('keydown', onKey);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the handlers read refs
+  }, []);
+
   // what the brief changed on the map: a new screen, or one whose name, place in the journey or contents changed
   const was = useRef<Map<string, string> | null>(null);
   useLayoutEffect(() => {
@@ -142,7 +243,14 @@ function AppBrief({ slug }: { slug: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- waitBy reads refs
   }, [cinder]);
 
-  if (!p || !brief || !data) return <div className="k-briefpanel"><header className="k-briefpanel__head"><h2 className="k-sr">Brief</h2></header></div>;
+  if (!p || !brief || !data) {
+    return (
+      <div className="k-briefpanel">
+        <header className="k-briefpanel__head"><h2 className="k-sr">Brief</h2></header>
+        {error && !view && <div className="k-briefpanel__body"><p className="k-briefpanel__meta">The brief didn’t load.</p></div>}
+      </div>
+    );
+  }
 
   const writing = iv.live !== null;
   const state = view?.approvedAt
@@ -174,7 +282,7 @@ function AppBrief({ slug }: { slug: string }) {
         }}
         b={{
           className: 's-brief-map', label: 'How the app flows', live: hot,
-          children: data.nodes.length ? <FlowMap ref={map} data={data} stage="brief" state="planned" /> : <p className="s-brief-empty">The screens show here as you answer.</p>,
+          children: data.nodes.length ? <FlowMap ref={map} data={data} stage="brief" state="planned" onLight={onMapLight} onPick={onMapPick} /> : <p className="s-brief-empty">The screens show here as you answer.</p>,
         }}
       />
     </div>

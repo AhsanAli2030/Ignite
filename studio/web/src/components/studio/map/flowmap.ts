@@ -26,7 +26,8 @@
      hot(id, i)           mark part i (section, row or column) hot until the piece cools: what a change touched
      slot(id)             the node's slot element (its sections, or the Build miniature)
      node(id) / record(id) / edge(id)    elements (Cinder's perches: nodes and records carry data-cinder-perch)
-     light(key)           light like the pointer would: 'node:today' | 'rec:patients' | 'sec:today/n' | 'note:missed' | null
+     light(key)           light like the pointer would: 'node:today' | 'rec:patients' | 'sec:today/n' | 'note:missed' | null, or several
+                          keys at once (an array: what a sentence of the brief names; not in the artifact)
      layout()             refit (a ResizeObserver calls it, and the fonts when they load)
      orient()             'v' | 'h'
      states()             a copy of every state, for tests
@@ -128,6 +129,8 @@ function drawHTML(s: MapSection): string {
   return '';
 }
 function nodeLabel(n: MapNode) { return n.name + (n.secs ? ': ' + n.secs.map((s) => (s.label ? s.label[0] : s.tip[0])).join(', ') : ''); }
+/** Not in the artifact: a brief node is read as it shows, its name and what happens there. */
+const briefLabel = (n: MapNode, sub: string) => n.name + (sub ? ', ' + sub : '');
 function noteHTML(x: MapNote) {
   if (x.kind === 'rule') return '<button type="button" class="s-fm-piece s-fm-rule" data-note="' + x.id + '" data-key="note:' + x.id + '" data-state="solid" aria-label="' + esc(x.t[0]) + '" data-tip="' + esc(x.tip) + '"><span>' + esc(pick(x.t)) + '</span></button>';
   return '<button type="button" class="s-fm-piece s-fm-badge" data-note="' + x.id + '" data-key="note:' + x.id + '" data-state="solid" aria-label="' + esc(x.tip) + '" data-tip="' + esc(x.tip) + '">' + I(x.icon || '') + '<span>' + esc(pick(x.t)) + '</span></button>';
@@ -148,7 +151,7 @@ export class FlowMapEngine {
   grid: Grid | undefined;
 
   private o: FlowMapOptions;
-  private M: { stage: Stage; look: MapLook | null; st: Record<string, PieceState>; fill: Record<string, number | null | undefined>; wear: Record<string, Worn>; lit: string | null };
+  private M: { stage: Stage; look: MapLook | null; st: Record<string, PieceState>; fill: Record<string, number | null | undefined>; wear: Record<string, Worn>; lit: string | string[] | null };
   private byId: Record<string, MapNode> = {};
   private noteById: Record<string, MapNote> = {};
   private all: string[] = [];
@@ -210,14 +213,14 @@ export class FlowMapEngine {
       '<span class="s-fm-sketch" aria-hidden="true"><i style="--w:72%"></i><i style="--w:54%"></i><i style="--w:64%"></i></span>';
   }
   private nodeHTML = (n: MapNode) => {
-    const M = this.M, st = M.st[n.id], t = tech(), brief = M.stage === 'brief';
+    const M = this.M, st = M.st[n.id], t = tech(), brief = M.stage === 'brief', sub = (t ? n.route : n.sub) ?? '';
     const custom = !brief && this.o.content ? this.o.content(n, M.stage) : null;
     const slot = brief ? '' : '<span class="s-fm-node__slot">' + (custom != null ? custom : this.planHTML(n)) + '</span>';
     return '<button type="button" class="s-fm-piece s-fm-node' + (n.gate ? ' s-fm-node--gate' : '') + '" data-node="' + n.id + '" data-key="node:' + n.id + '" data-state="' + st + '"' +
-      (M.wear[n.id] ? ' data-look' : '') + ' data-cinder-perch aria-label="' + esc(nodeLabel(n)) + '">' +
+      (M.wear[n.id] ? ' data-look' : '') + ' data-cinder-perch aria-label="' + esc(brief ? briefLabel(n, sub) : nodeLabel(n)) + '">' +
       '<span class="s-fm-glow" aria-hidden="true"></span>' +
       '<span class="s-fm-node__head">' + I(n.icon, 'k-i--sm') + '<span class="s-fm-node__name" data-trunc>' + esc(brief ? n.name : t ? n.route : n.name) + '</span>' +
-        (brief ? '<span class="s-fm-node__sub">' + esc((t ? n.route : n.sub) ?? '') + '</span>' : '<span class="s-fm-node__mark" aria-hidden="true">' + I('warning-circle', 'k-i--sm') + '</span>') + '</span>' +
+        (brief ? '<span class="s-fm-node__sub" data-trunc>' + esc(sub) + '</span>' : '<span class="s-fm-node__mark" aria-hidden="true">' + I('warning-circle', 'k-i--sm') + '</span>') + '</span>' +
       slot + '</button>';
   };
   private recRowsHTML(r: MapRecord) {
@@ -301,12 +304,18 @@ export class FlowMapEngine {
   setLook(L: MapLook | null) { this.M.look = L || null; lookVars(this.board, this.M.look); }
 
   /* ---------------- lighting: a record lights where it is shown; a screen or a section lights what it shows ---------------- */
-  light(key: string | null) {
-    const D = this.data, board = this.board;
-    this.M.lit = key || null; clearTimeout(this.unlitT);
+  /** Not in the artifact: several keys light together (what one sentence of the brief names). */
+  light(key: string | string[] | null) {
+    const keys = Array.isArray(key) ? key : key ? [key] : [], board = this.board;
+    this.M.lit = keys.length ? key : null; clearTimeout(this.unlitT);
     $$('.is-lit', board).forEach((x) => x.classList.remove('is-lit'));
-    board.toggleAttribute('data-lit', !!key);
-    if (!key) { this.o.onLight?.(null); return; }
+    board.toggleAttribute('data-lit', keys.length > 0);
+    if (!keys.length) { this.o.onLight?.(null); return; }
+    keys.forEach((k) => this.lightOne(k));
+    this.o.onLight?.(keys.join(' '));
+  }
+  private lightOne(key: string) {
+    const D = this.data, board = this.board;
     const add = (x: Element | null | undefined) => { if (x) x.classList.add('is-lit'); };
     let recs: string[] = [];
     const kind = key.split(':')[0], id = key.slice(kind.length + 1);
@@ -325,7 +334,6 @@ export class FlowMapEngine {
       add(e); if (e) add($('[data-sec="' + p[1] + '"]', e)); recs = d ? d.uses : [];
     } else if (kind === 'note') { add(this.el(key)); recs = this.noteById[id] ? this.noteById[id].uses : []; }
     recs.forEach((r) => add(this.el('rec:' + r)));
-    this.o.onLight?.(key);
   }
 
   /* ---------------- geometry ---------------- */
@@ -476,7 +484,7 @@ export class FlowMapEngine {
       const alongU = Math.abs(a[0] - b[0]) > Math.abs(a[1] - b[1]);
       if (alongU) { const dir = Math.sign(b[0] - a[0]); mid = [(a[0] + dir * t0 + b[0] - dir * t1) / 2, a[1]]; }
       else { const dv = Math.sign(b[1] - a[1]); mid = [a[0], (a[1] + dv * t0 + b[1] - dv * t1) / 2]; }
-      ve.toggleAttribute('data-cramped', (alongU ? Math.abs(b[0] - a[0]) : Math.abs(b[1] - a[1])) - t0 - t1 < (alongU ? s.u : s.v));   // not in the artifact
+      ve.toggleAttribute('data-cramped', brief && (alongU ? Math.abs(b[0] - a[0]) : Math.abs(b[1] - a[1])) - t0 - t1 < (alongU ? s.u : s.v));   // not in the artifact
       if (last && ed?.path === 'side-start') {   // entering a node's top: keep 44px of air above it for Cinder, so the verb rides higher when the run is short
         const lo = a[0] + R8 + s.u / 2; mid[0] = Math.max(lo, Math.min(mid[0], b[0] - 44 - s.u / 2));
       }
