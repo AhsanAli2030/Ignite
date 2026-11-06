@@ -162,7 +162,7 @@ test.describe('workspace frame', () => {
     await expect(cmdk).toBeHidden();
     await expect(viewBtn(page, 'Plan')).toHaveAttribute('aria-pressed', 'true');
 
-    await page.getByRole('button', { name: 'Search' }).click();
+    await page.getByRole('button', { name: 'Search', exact: true }).click();   // the plan's pages have Search sections too
     await expect(cmdk).toBeVisible();
     await page.keyboard.type('technical');
     await page.keyboard.press('Enter');

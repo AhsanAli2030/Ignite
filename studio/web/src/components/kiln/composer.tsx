@@ -20,7 +20,7 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, 
  * The microphone dictates into `value` as the words are heard. The home of Cinder is this `.k-composer`; the caller's wrapper
  * brings `data-cinder-scope`.
  */
-export function Composer({ mode, value, onChange, onSend, onStop, chip, placeholder, busy = mode === 'stop', choices, voice, inputRef }: {
+export function Composer({ mode, value, onChange, onSend, onStop, chip, placeholder, busy = mode === 'stop', choices, approve, voice, inputRef }: {
   mode: ComposerMode;
   value: string;
   onChange: (value: string) => void;
@@ -32,6 +32,8 @@ export function Composer({ mode, value, onChange, onSend, onStop, chip, placehol
   busy?: boolean;
   /** Open answers (`1–N to answer` hint while a question waits). */
   choices?: number;
+  /** An approval waits in the thread (`⌘↵ to approve`). */
+  approve?: boolean;
   /** A dictation to use instead of the browser's (tests and specimens). */
   voice?: Dictation;
   inputRef?: Ref<HTMLTextAreaElement>;
@@ -94,6 +96,7 @@ export function Composer({ mode, value, onChange, onSend, onStop, chip, placehol
         <span className="k-composer__hint k-kbds--hint">
           {busy ? <><span className="k-kbd">Esc</span><span>to stop</span></>
             : mode === 'answer' && choices ? <>{choices > 1 ? <><span className="k-kbd">1</span>–<span className="k-kbd">{choices}</span></> : <span className="k-kbd">1</span>}<span>to answer</span></>
+            : approve ? <><span className="k-kbd">⌘</span><span className="k-kbd">↵</span><span>to approve</span></>
             : null}
         </span>
         <span className="k-composer__rec"><span>{mmss(dictation.seconds)}</span><span className="k-sr">Listening</span></span>

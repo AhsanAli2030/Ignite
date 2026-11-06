@@ -6,6 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { Composer } from '@/components/kiln/composer';
 import { Split } from '@/components/kiln/split';
 import { Interview, InterviewContext, useInterviewHost } from '@/components/studio/thread/interview';
+import { PlanContext, PlanThread, usePlanHost } from '@/components/studio/thread/plan';
 import { Thread } from '@/components/studio/thread/thread';
 import { useCinder, type CinderApi } from '@/hooks/use-cinder';
 import { minInside } from '@/hooks/use-split';
@@ -47,13 +48,12 @@ export function useWorkspace(): Workspace {
 const placeholder = () => import('./view-placeholder');
 const PANELS: Record<View, ComponentType<{ slug: string; view: View }>> = {
   brief: dynamic(() => import('../views/brief-view')),
-  plan: dynamic(placeholder),
+  plan: dynamic(() => import('../views/plan-view')),
   build: dynamic(placeholder),
   app: dynamic(placeholder),
 };
 
 const SWAP_KEY = 'studio-swapped';
-const noop = () => {};
 const CINDER_HOME = '.k-composer, .s-body > .k-rail .k-rail__foot';
 const PLACEHOLDER: Record<ComposerMode, string> = {
   answer: 'Or answer in your own words',
@@ -85,10 +85,11 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const [swapped, setSwapped] = useState(() => { try { return localStorage.getItem(SWAP_KEY) === '1'; } catch { return false; } });
   const [cmdk, setCmdk] = useState(false);
   const [tab, setTab] = useState<Tab | null>(null);
-  const [draft, setDraft] = useState('');   // the composer's text; Tasks 9–11 wire sending and stopping for the other modes
+  const [draft, setDraft] = useState(() => search.get('ask') ?? '');   // the composer's text: `?ask=` brings a sentence to send
   const flip = useRef<[Element, DOMRect][] | null>(null);
   const cinder = useCinder(CINDER_HOME);
   const interview = useInterviewHost(slug, p);
+  const plan = usePlanHost(slug, p);
   useDetailShortcut();
 
   const asked = VIEWS.find((v) => v === search.get('view')) ?? null;
@@ -146,18 +147,23 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
     );
   }
 
-  // drafting, words go to the interview; they come back to the composer if Studio couldn't read them
+  // drafting, words go to the interview; with a plan, they change it (while Studio plans, once it is done); they come back
+  // to the composer if Studio couldn't take them
+  const planning = p?.status === 'SPECCING' || p?.status === 'READY';
   const send = (text: string) => {
-    if (mode !== 'answer') return;
-    setDraft('');
-    void interview.ask(text.trim()).then((ok) => { if (!ok) setDraft((d) => d || text); });
+    const back = (ok: boolean) => { if (!ok) setDraft((d) => d || text); };
+    if (mode === 'answer') { setDraft(''); void interview.ask(text.trim()).then(back); }
+    else if (mode === 'edit-plan' || (mode === 'fix' && p?.status === 'SPEC_FAILED')) { setDraft(''); void plan.edit(text.trim()).then(back); }
+    else if (mode === 'stop' && planning) { setDraft(''); plan.queue(text.trim()); }
   };
+  const stop = () => { if (planning) plan.stop(); };
+  const approving = p?.status === 'SPEC_READY' && !!plan.newest?.run.outcome?.ok && !plan.newest.job.approvedAt;
   const Panel = PANELS[view];
   const shownTab: Tab = tab ?? (mode === 'answer' || mode === 'fix' ? 'chat' : 'panel');
   const sheet = search.get('sheet');
   const ws: Workspace = { slug, project: p, view, setView, detail, setDetail, swapped, toggleSwap, sheet, setSheet, cinder };
   return (
-    <Ctx.Provider value={ws}><InterviewContext.Provider value={interview}>
+    <Ctx.Provider value={ws}><InterviewContext.Provider value={interview}><PlanContext.Provider value={plan}>
       <div className="s-app">
         <TopBar onSearch={() => setCmdk(true)} />
         <Split
@@ -171,9 +177,9 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
           }}
           a={{
             className: 's-convo', label: 'Conversation', children: <>
-              <Thread><Interview project={p} setView={setView} /></Thread>
+              <Thread><Interview project={p} setView={setView} /><PlanThread project={p} setView={setView} /></Thread>
               <div className="s-composer" data-cinder-scope>
-                <Composer mode={mode} value={draft} onChange={setDraft} onSend={send} onStop={noop} choices={interview.open?.options.length} placeholder={mode === 'answer' && !interview.open ? PLACEHOLDER.change : PLACEHOLDER[mode]} />
+                <Composer mode={mode} value={draft} onChange={setDraft} onSend={send} onStop={stop} choices={interview.open?.options.length} approve={approving} placeholder={mode === 'answer' && !interview.open ? PLACEHOLDER.change : PLACEHOLDER[mode]} />
               </div>
             </>,
           }}
@@ -183,6 +189,6 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
       </div>
       <CommandMenu open={cmdk} onClose={() => setCmdk(false)} />
       {sheet === 'usage' && <UsageSheet onClose={() => setSheet(null)} />}
-    </InterviewContext.Provider></Ctx.Provider>
+    </PlanContext.Provider></InterviewContext.Provider></Ctx.Provider>
   );
 }

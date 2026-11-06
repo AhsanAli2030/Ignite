@@ -118,8 +118,8 @@ export function useSplit(o: SplitOptions) {
     return [null, Math.round(Math.max(m.a, Math.min(pA, t - H - m.b)))];
   };
   const widthA = () => (fold === 'a' ? RAIL : fold === 'b' ? boxW() - H - RAIL : sides.current.a?.getBoundingClientRect().width ?? 0);
-  // no room for both: opening one folds the other
-  const open = (k: Side) => { if (fold !== k) return; if (st.auto === k && o.fold[other(k)]) set(other(k)); else set(null); };
+  // no room for both: opening one folds the other (whether it was folded by hand or by itself)
+  const open = (k: Side) => { if (fold !== k) return; if ((st.auto === k || boxW() < m.a + H + m.b) && o.fold[other(k)]) set(other(k)); else set(null); };
   const toggle = (k: Side) => (fold === k ? open(k) : set(k));
   const reset = () => { set(o.initial?.()?.fold ?? null, null, true); try { localStorage.removeItem(store(o.key)); } catch {} };
   const min = () => (fold === 'a' ? RAIL + H + m.b : fold === 'b' ? m.a + H + RAIL : m.a + H + m.b);

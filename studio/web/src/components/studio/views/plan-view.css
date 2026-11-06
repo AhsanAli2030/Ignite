@@ -1,0 +1,37 @@
+/* The Plan view (plan-view.tsx, thread/plan.tsx, plan-spec-panel.tsx): the layout of studio/design/screens/assets/plan.css,
+   minus the conversation's (the frame's). Layout only: the map is flowmap.css; the spec is Kiln's SpecDoc and CodeBlock. */
+.s-plan-notice { margin: 0 4px; }
+
+/* the panel's head: what Studio is doing (one at a time, crossfaded with a 2px blur), then the counts */
+.s-plan-head { gap: 16px; }
+.s-plan-state { flex: none; display: grid; align-items: center; }
+.s-plan-state > * { grid-area: 1 / 1; display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; font: 500 13px/18px var(--font-sans); color: var(--ink);
+  transition: opacity var(--dur-base) ease, filter var(--dur-base) ease, visibility 0s linear 0s; }
+.s-plan-state:not([data-state="running"]) > .s-plan-state__run,
+.s-plan-state:not([data-state="stopped"]) > .s-plan-state__stop,
+.s-plan-state:not([data-state="failed"]) > .s-plan-state__fail,
+.s-plan-state:not([data-state="ready"]) > .s-plan-state__ready { opacity: 0; filter: blur(2px); visibility: hidden; transition-delay: 0s, 0s, var(--dur-base); }
+.s-plan-state__run > .k-live { margin: 0 1px; }
+.s-plan-clock { font-weight: 400; color: var(--text-muted); }
+.s-plan-state__stop { color: var(--text-secondary); }
+.s-plan-state__stop > .k-i { color: var(--text-muted); }
+.s-plan-state__fail > .k-i { color: var(--danger); }
+.s-plan-counts { margin-left: auto; }
+
+/* the body: the map fills it; in Technical the spec sits beside it (the split: widen, narrow or fold either) */
+.s-plan-body { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; min-width: 0; }
+@media (min-width: 761px) { .s-plan-body[data-split] { grid-template-columns: var(--split-cols); } }
+.s-plan-body > * { min-height: 0; min-width: 0; }
+.s-plan-map { display: grid; }
+.s-plan-spec { display: grid; min-height: 0; background: var(--surface); }
+.s-plan-spec > * { min-height: 0; }
+.s-plan-spec .k-specdoc, .s-plan-spec .k-code { border: 0; border-radius: 0; }
+.s-plan-spec .k-specdoc__body { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.s-plan-spec .k-code__scroll { flex: 1; min-height: 0; }
+
+/* the spec's file list (SpecDoc's own menu, listing files): one line each, the name cut before the note beside it */
+.s-plan-files .k-specdoc__menu { width: 304px; max-height: min(560px, calc(100vh - 220px)); overflow: auto; scrollbar-width: thin; }
+.s-plan-files .k-specdoc__opt-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* phones: the spec waits for a wider screen */
+@media (max-width: 760px) { .s-plan-body > .s-plan-spec { display: none; } .s-plan-body { grid-template-columns: minmax(0, 1fr); } }

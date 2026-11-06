@@ -156,7 +156,7 @@ export function Interview({ project: p, setView }: { project: Project | undefine
       {t?.folded && !t.from && <YouMsg text={t.you} />}
       {streaming || (p?.thinking && !t)
         ? <StudioLine text={t?.said ?? ''} streaming />
-        : line && (answering && line.options.length
+        : line && !p?.briefApproved && (answering && line.options.length
           ? <Question key={line.id} className="s-ask" title={line.text} options={line.options.map((o) => ({ t: o }))} onPick={(i) => void ask(line.options[i], i)} locked={!!t} picked={t?.picked ?? null} enter={line === t?.asked} />
           : <StudioLine key={line.id} text={line.text} />)}
       {p?.briefApproved ? (

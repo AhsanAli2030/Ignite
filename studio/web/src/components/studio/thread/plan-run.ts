@@ -1,0 +1,364 @@
+/**
+ * One Plan (SPEC) job told on the map and in the thread (planning.html; studio/design/screens/assets/plan-run.js): its events,
+ * in order, become the steps the thread shows and the calls the map takes. What the app keeps fills its lane record by record,
+ * then each page is planned in turn (heat on the one being made, its sections one by one, then the cool), then the pages wear
+ * the look one after another, then the check. One piece fires at a time. A look that lands before the pages waits for them,
+ * so the steps tick in the order the thread lists them. An edit starts from the plan as it was (`spec.snapshot`) and re-plans
+ * only what it touched.
+ *
+ * Events that were already there when the stream opened (a reload, a reconnect's gap) are applied at once, with no motion;
+ * the rest play. The pieces' states live here, not in the map, so a map mounted later (another view, Simple ↔ Technical) shows
+ * the run as it stands: `attach()` it. No React here: the host (plan.tsx) re-renders on `subscribe`.
+ */
+import { LOOK_REQUEST, type DesignTokens, type RawEntity, type ScreensPlan, type StoredJobEvent } from 'studio-shared';
+import type { StepState } from '@/components/kiln/steps';
+import type { FlowMapEngine } from '@/components/studio/map/flowmap';
+import type { MapData, MapLook, PieceState } from '@/components/studio/map/types';
+import type { CinderApi } from '@/hooks/use-cinder';
+import { clause, lookFromTokens, plural, snake } from '@/lib/studio/map/from-brief';
+
+export type RunKind = 'first' | 'edit' | 'look';
+export type StepKey = 'keeps' | 'pages' | 'look' | 'relook' | 'edit' | 'check';
+export type RunStep = {
+  key: StepKey;
+  /** Make, Making, Made: one subject through every state. */
+  words: [string, string, string];
+  /** Technical's tool, before its time. */
+  tool: string;
+  state: StepState;
+  /** What is being made now ("Patients · 2 of 4"), or the look's name. */
+  sub: { name: string; i?: number; n?: number } | null;
+  /** When it started and finished in the run (the events' times, ms). */
+  t0?: number;
+  t1?: number;
+};
+
+const NUM = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+export const numWord = (n: number) => NUM[n] ?? String(n);
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const shown = (el: Element | null | undefined): el is HTMLElement => !!el && el.getClientRects().length > 0;
+const words = (field: string) => snake(field).replace(/_/g, ' ');
+const an = (w: string) => (/^[aeiou]/i.test(w) ? 'an' : 'a');
+
+const KEEPS: RunStep['words'] = ['Set up what the app keeps', 'Setting up what the app keeps', 'Set up what the app keeps'];
+const pagesWords = (n: number): RunStep['words'] => [`Plan the ${numWord(n)} pages`, `Planning the ${numWord(n)} pages`, `Planned the ${numWord(n)} pages`];
+const LOOK: RunStep['words'] = ['Choose a look', 'Choosing a look', 'Chose a look'];
+const RELOOK: RunStep['words'] = ['Choose another look', 'Choosing another look', 'Chose another look'];
+const CHECK: RunStep['words'] = ['Check that it all fits together', 'Checking that it all fits together', 'Checked that it all fits together'];
+const EDIT: RunStep['words'] = ['Change the plan', 'Changing the plan', 'Changed the plan'];
+
+/** What an edit did to one table, in words and as its tool: one column added is named, anything else is a change. */
+export function editStep(before: RawEntity | undefined, after: RawEntity, thing: string): Pick<RunStep, 'words' | 'tool'> {
+  const table = plural(snake(after.model)), was = before?.fields ?? {};
+  if (!before) return { words: [`Add ${thing}`, `Adding ${thing}`, `Added ${thing}`], tool: `add_table ${table}` };
+  const added = Object.keys(after.fields).filter((k) => !(k in was)), removed = Object.keys(was).filter((k) => !(k in after.fields));
+  if (added.length === 1 && !removed.length) {
+    const w = `${an(words(added[0]))} ${words(added[0])}`;
+    return { words: [`Add ${w} to ${thing}`, `Adding ${w} to ${thing}`, `Added ${w} to ${thing}`], tool: `add_column ${table}.${snake(added[0])}` };
+  }
+  return { words: [`Change ${thing}`, `Changing ${thing}`, `Changed ${thing}`], tool: `put_table ${table}` };
+}
+
+/** What the run needs from the host: the map's pieces, and which record an entity model is. */
+export type Board = { data: () => MapData | null; recOf: (model: string) => string | null };
+
+export class PlanRun {
+  readonly id: string;
+  readonly kind: RunKind;
+  steps: RunStep[];
+  /** Every piece's state, by map id ('today', 'rec:patient'): the map mirrors it. */
+  pieces: Record<string, PieceState>;
+  /** How many sections (or rows) of a piece show; none: all. */
+  fills: Record<string, number | null> = {};
+  /** The look each page wears. */
+  worn: Record<string, MapLook> = {};
+  /** The events seen, by seq: a replay after a reconnect is dropped here. */
+  events: StoredJobEvent[] = [];
+  /** It played while someone watched (not a replay): its opening line streams. */
+  watched = false;
+  halted = false;
+  cancelled = false;
+  outcome: { ok: boolean; summary: string } | null = null;
+  error: string | null = null;
+  /** The plan's pages, in the plan's order, once they are known. */
+  screens: ScreensPlan | null = null;
+
+  private seen = new Set<number>();
+  private q: (() => void | Promise<void>)[] = [];
+  private running = false;
+  private before: Record<string, RawEntity> = {};
+  private changed: string[] = [];
+  private pendingLook: MapLook | null = null;
+  private look: MapLook | null = null;
+  private expect = 0;
+  private map: FlowMapEngine | null = null;
+  private cinder: CinderApi | null = null;
+  private cgen = 0;
+  private subs = new Set<() => void>();
+  private version = 0;
+
+  constructor(id: string, prompt: string | null | undefined, private board: Board, from: Record<string, PieceState> = {}, worn: Record<string, MapLook> = {}) {
+    this.id = id;
+    this.kind = !prompt ? 'first' : prompt === LOOK_REQUEST ? 'look' : 'edit';
+    const step = (key: StepKey, w: RunStep['words'], tool: string): RunStep => ({ key, words: w, tool, state: 'todo', sub: null });
+    this.steps = this.kind === 'first'
+      ? [step('keeps', KEEPS, 'add_table'), step('pages', pagesWords(board.data()?.nodes.length ?? 0), 'plan_page'), step('look', LOOK, 'set_look'), step('check', CHECK, 'check_spec')]
+      : this.kind === 'look' ? [step('relook', RELOOK, 'set_look'), step('check', CHECK, 'check_spec')]
+      : [step('edit', EDIT, 'put_table'), step('check', CHECK, 'check_spec')];
+    this.pieces = { ...from };
+    this.worn = { ...worn };
+  }
+
+  /* ---------------- for React ---------------- */
+  subscribe = (f: () => void) => { this.subs.add(f); return () => { this.subs.delete(f); }; };
+  snapshot = () => this.version;
+  private emit() { this.version++; this.subs.forEach((f) => f()); }
+
+  /** The map mirrors the run from now on (null: it went away). Everything is applied at once. */
+  attach(map: FlowMapEngine | null, cinder: CinderApi | null) {
+    this.map = map;
+    this.cinder = cinder;
+    if (!map) return;
+    for (const id of map.ids()) {
+      const s = this.pieces[id] ?? 'raw';
+      if (map.state(id) !== s) map.state(id, s);
+      map.fill(id, s === 'raw' ? 0 : this.fills[id] ?? null);
+      map.wear(id, this.worn[id] ?? false);
+    }
+  }
+
+  /** An event from the stream; `instant`: it was already there when the stream opened. A seq seen before is dropped. */
+  push(e: StoredJobEvent, instant: boolean) {
+    if (this.seen.has(e.seq)) return;
+    this.seen.add(e.seq);
+    this.events.push(e);
+    this.q.push(() => this.take(e, instant));
+    this.emit();   // the plan it draws may have changed
+    if (!this.running) void this.run();
+  }
+
+  /** The person stopped it: what is made is kept, the piece being made stops where it is. */
+  halt() {
+    if (this.halted || this.outcome) return;
+    this.halted = true;
+    this.cancelled = true;
+    this.q = [];
+    for (const [id, s] of Object.entries(this.pieces)) if (s === 'firing') this.set(id, this.cur === id ? 'stopped' : 'planned');
+    const live = this.steps.find((s) => s.state === 'doing');
+    if (live) live.state = 'stopped';
+    void this.rest(false);
+    this.emit();
+  }
+
+  get live() { return !this.outcome && !this.halted; }
+
+  /* ---------------- the queue: one thing at a time; what was already there runs at once ---------------- */
+  private async run() {
+    this.running = true;
+    while (this.q.length) {
+      const r = this.q.shift()!();
+      if (r) await r;
+    }
+    this.running = false;
+  }
+
+  private at = (e: StoredJobEvent) => Date.parse(e.at) || undefined;
+  private step(k: StepKey) { return this.steps.find((s) => s.key === k); }
+  private go(k: StepKey, sub?: RunStep['sub']) {
+    const s = this.step(k);
+    if (!s || s.state === 'done') return;
+    s.state = 'doing';
+    if (sub !== undefined) s.sub = sub;
+    this.emit();
+  }
+  private finish(k: StepKey) {
+    const s = this.step(k);
+    if (!s || s.state === 'done') return;
+    s.state = 'done';
+    this.emit();
+  }
+
+  private take(e: StoredJobEvent, instant: boolean): void | Promise<void> {
+    if (this.halted && e.type !== 'error' && e.type !== 'done') return;
+    if (!instant) this.watched = true;
+    switch (e.type) {
+      case 'spec.snapshot': return this.baseline(e.entities, e.screens ?? null, e.look ?? null, e.direction ?? '');
+      case 'spec.plan': this.expect = e.entities.length; return;
+      case 'lane': return this.lane(e.lane, e.state, this.at(e));
+      case 'spec.entity': if (e.op === 'put' && e.entity) return this.entity(e.entity, e.by === 'editor', instant); return;
+      case 'spec.screens': this.screens = e.plan; return this.pages(instant);
+      case 'spec.look': return this.lookLands(e.design, e.direction, instant, this.at(e));
+      case 'spec.check': { const s = this.step('check'); if (s) { s.t1 = this.at(e); if (e.ok) this.finish('check'); else { s.state = 'failed'; this.emit(); } } return; }
+      case 'error': this.error = e.message; if (e.message === 'Cancelled by you') this.cancelled = true; return;
+      case 'done': return this.end(e.ok, e.summary, instant);
+    }
+  }
+
+  /** An edit's starting point: the plan as it was, made and worn, with no motion. */
+  private baseline(entities: RawEntity[], screens: ScreensPlan | null, look: DesignTokens | null, direction: string) {
+    for (const x of entities) { this.before[x.model] = x; const r = this.board.recOf(x.model); if (r) this.made('rec:' + r); }
+    this.screens = screens;
+    this.look = look ? this.named(look, direction) : null;
+    for (const id of this.pageIds()) { this.made(id); if (this.look) this.wear(id, this.look); }
+    this.emit();
+  }
+
+  private lane(lane: string, state: string, at?: number) {
+    const k: StepKey | null = lane === 'schema' ? (this.kind === 'edit' ? 'edit' : this.kind === 'first' ? 'keeps' : null)
+      : lane === 'screens' ? 'pages' : lane === 'look' ? (this.kind === 'look' ? 'relook' : 'look') : lane === 'check' ? 'check' : null;
+    const s = k && this.step(k);
+    if (!s) return;
+    if (state === 'working') {
+      s.t0 ??= at;
+      // the look is chosen beside the rest: its step is live only while the pages wear it
+      if (k !== 'look' && !(k === 'pages' && this.step('keeps')?.state !== 'done')) this.go(k);
+    } else if (state === 'done') {
+      s.t1 = at;
+      if (k === 'keeps') s.tool = `add_table ×${Object.keys(this.before).length}`;
+      if (k === 'keeps' || k === 'edit' || k === 'check') { this.finish(k); this.landed(); }
+    } else if (state === 'failed') {
+      s.state = 'failed';
+      this.emit();
+    }
+  }
+
+  /** A table written: its record fills (an edit's also re-plans the pages that show it). */
+  private async entity(x: RawEntity, edit: boolean, instant: boolean) {
+    const r = this.board.recOf(x.model), key = r && 'rec:' + r, d = this.board.data();
+    if (this.kind === 'edit') {
+      if (!this.changed.includes(x.model)) this.changed.push(x.model);
+      const s = this.step('edit')!, rec = d?.records.find((y) => y.id === r);
+      Object.assign(s, this.changed.length > 1 ? { words: ['Change what the app keeps', 'Changing what the app keeps', 'Changed what the app keeps'], tool: `put_table ×${this.changed.length}` } : editStep(this.before[x.model], x, (rec?.name ?? plural(x.model)).toLowerCase()));
+      this.go('edit');
+    } else {
+      this.before[x.model] = x;
+      const i = Object.keys(this.before).indexOf(x.model) + 1;
+      this.go('keeps', { name: d?.records.find((y) => y.id === r)?.name ?? plural(x.model), i, n: Math.max(i, this.expect) });
+    }
+    this.before[x.model] = x;
+    const pages = edit ? (this.screens?.pages ?? []).filter((p) => p.entity === x.model).map((p) => p.id) : [];
+    if (instant) { if (key) this.made(key); pages.forEach((id) => this.made(id)); return; }
+    if (edit) {
+      const ids = [key, ...pages].filter((k): k is string => !!k);
+      ids.forEach((id) => this.set(id, 'firing'));
+      this.work(ids[ids.length - 1]);
+      await sleep(1500);
+      if (this.halted) return;
+      ids.forEach((id) => this.set(id, 'planned'));
+      this.landed();
+      return;
+    }
+    if (!key) return;
+    const rows = this.parts(key);
+    this.fill(key, 0); this.set(key, 'firing'); this.work(key);
+    for (let i = 0; i < rows; i++) { await sleep(i ? 100 : 160); if (this.halted) return; this.fill(key, i + 1); }
+    await sleep(200); if (this.halted) return;
+    this.fill(key, null); this.set(key, 'planned'); this.landed();
+  }
+
+  /** The pages, planned one after another; then the look, if it came first. */
+  private async pages(instant: boolean) {
+    const ids = this.pageIds(), s = this.step('pages');
+    if (s) { s.words = pagesWords(ids.length); s.tool = `plan_page ×${ids.length}`; }
+    const keeps = this.step('keeps');
+    if (keeps && keeps.state !== 'done') { keeps.state = 'done'; }
+    const d = this.board.data();
+    for (const [i, id] of ids.entries()) {
+      if (this.pieces[id] === 'planned' && this.kind !== 'first') continue;
+      this.go('pages', { name: d?.nodes.find((n) => n.id === id)?.name ?? id, i: i + 1, n: ids.length });
+      if (instant) { this.made(id); continue; }
+      const k = this.parts(id);
+      this.fill(id, 0); this.set(id, 'firing'); this.work(id);
+      for (let j = 0; j < k; j++) { await sleep(j ? 150 : 220); if (this.halted) return; this.fill(id, j + 1); }
+      await sleep(240); if (this.halted) return;
+      this.fill(id, null); this.set(id, 'planned'); this.landed();
+    }
+    if (s) { s.sub = null; this.finish('pages'); }
+    if (this.pendingLook) { const L = this.pendingLook; this.pendingLook = null; await this.ripple(L, 'look', instant); }
+  }
+
+  private lookLands(design: DesignTokens, direction: string, instant: boolean, at?: number) {
+    const L = this.named(design, direction), k: StepKey = this.kind === 'look' ? 'relook' : 'look', s = this.step(k);
+    if (s) s.t1 = at;
+    this.look = L;
+    if (!L) { this.finish(k); return; }
+    if (this.kind === 'first' && this.step('pages')?.state !== 'done') { this.pendingLook = L; return; }
+    return this.ripple(L, k, instant);
+  }
+
+  /** The pages wear the look one after another: a ripple of heat across the map, one page at a time. */
+  private async ripple(L: MapLook, k: StepKey, instant: boolean) {
+    this.go(k, { name: L.name ?? '' });
+    for (const id of this.pageIds()) {
+      if (this.pieces[id] !== 'planned') continue;
+      if (instant) { this.wear(id, L); continue; }
+      this.set(id, 'firing'); this.wear(id, L);
+      await sleep(110);
+      this.set(id, 'planned');
+      if (this.halted) return;
+    }
+    if (!instant) { await sleep(400); if (this.halted) return; }
+    this.finish(k);
+    this.landed();
+  }
+
+  private async end(ok: boolean, summary: string, instant: boolean) {
+    if (this.pendingLook && ok) { const L = this.pendingLook; this.pendingLook = null; await this.ripple(L, 'look', instant); }
+    this.outcome = { ok, summary };
+    if (ok) for (const s of this.steps) if (s.state !== 'done') s.state = 'done';
+    else if (!this.halted) {
+      const s = this.steps.find((x) => x.state === 'doing') ?? this.steps.find((x) => x.state === 'todo');
+      if (s) s.state = this.cancelled ? 'stopped' : 'failed';
+      for (const [id, st] of Object.entries(this.pieces)) if (st === 'firing') this.set(id, 'stopped');
+    }
+    this.emit();
+    if (!instant) void this.rest(ok);
+  }
+
+  /* ---------------- pieces ---------------- */
+  /** The pages, in the plan's order (as it lists them: the gate last) and the Sign in the map adds when the plan has none; before the plan, the map's nodes. */
+  pageIds(): string[] {
+    const plan = this.screens?.pages.map((p) => p.id) ?? [], nodes = this.board.data()?.nodes ?? [];
+    return plan.length ? [...plan, ...nodes.filter((n) => n.gate && !plan.includes(n.id)).map((n) => n.id)] : nodes.map((n) => n.id);
+  }
+  private named(t: DesignTokens, direction: string): MapLook | null {
+    const L = lookFromTokens(t);
+    return L ? { ...L, name: clause(direction) || L.name } : null;
+  }
+  /** The sections of a node, or the rows (Simple) or columns (Technical) of a record that show. */
+  private parts(id: string): number {
+    const el = this.map && (id.startsWith('rec:') ? this.map.record(id.slice(4)) : this.map.node(id));
+    if (el) return el.querySelectorAll(id.startsWith('rec:') ? '.s-fm-row1:not([data-hide]), .s-fm-col:not([data-hide])' : '.s-fm-sec').length;
+    const d = this.board.data();
+    return id.startsWith('rec:') ? d?.records.find((r) => 'rec:' + r.id === id)?.rows.length ?? 0 : d?.nodes.find((n) => n.id === id)?.secs.length ?? 0;
+  }
+  private cur: string | null = null;
+  private set(id: string, s: PieceState) {
+    if (s === 'firing') this.cur = id;
+    this.pieces[id] = s;
+    this.map?.state(id, s);
+    this.emit();
+  }
+  private fill(id: string, n: number | null) { this.fills[id] = n; this.map?.fill(id, n); }
+  private wear(id: string, L: MapLook) { this.worn[id] = L; this.map?.wear(id, L); }
+  /** Made, all of it, with no motion. */
+  private made(id: string) { this.fills[id] = null; this.map?.fill(id, null); if (this.pieces[id] !== 'planned') this.set(id, 'planned'); }
+
+  /* ---------------- Cinder works on the piece being made, nods as it lands, goes home when the plan is ready ---------------- */
+  private work(id: string) {
+    const c = this.cinder, el = this.map && (id.startsWith('rec:') ? this.map.record(id.slice(4)) : this.map.node(id));
+    if (!c || !shown(el)) return;
+    ++this.cgen;
+    c.mood('working');
+    void c.work(el);
+  }
+  private landed() { if (this.cinder && this.map && !matchMedia('(prefers-reduced-motion: reduce)').matches) void this.cinder.react('nod'); }
+  private async rest(delight: boolean) {
+    const c = this.cinder;
+    if (!c) return;
+    const g = ++this.cgen;
+    c.mood('idle');
+    await c.home();
+    if (g === this.cgen && delight) void c.react('delight');
+  }
+}

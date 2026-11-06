@@ -98,7 +98,7 @@ export const useProject = (slug: string) =>
 export const useMessages = (slug: string) => useQuery({ queryKey: keys.messages(slug), queryFn: () => call<Message[]>(`/projects/${slug}/messages`) });
 export const useBrief = (slug: string, version?: number) =>
   useQuery({ queryKey: keys.brief(slug, version), queryFn: () => call<BriefView>(`/projects/${slug}/brief${version ? `?version=${version}` : ''}`) });
-export const useJobs = (slug: string) => useQuery({ queryKey: keys.jobs(slug), queryFn: () => call<Job[]>(`/projects/${slug}/jobs`), refetchInterval: 3000 });
+export const useJobs = (slug: string, enabled = true) => useQuery({ queryKey: keys.jobs(slug), queryFn: () => call<Job[]>(`/projects/${slug}/jobs`), refetchInterval: 3000, enabled });
 export const useJob = (id: string) => useQuery({ queryKey: keys.job(id), queryFn: () => call<Job>(`/jobs/${id}`), refetchInterval: (q) => (q.state.data?.status === 'RUNNING' || q.state.data?.status === 'QUEUED' ? 2000 : false) });
 export const useSpec = (slug: string) => useQuery({ queryKey: keys.spec(slug), queryFn: () => call<SpecView>(`/projects/${slug}/spec`) });
 export const useSpecFile = (slug: string, path: string | null) =>
@@ -357,20 +357,31 @@ export async function* sendAnswer(slug: string, text: string, signal?: AbortSign
 }
 
 /**
- * Subscribes to a job's events. EventSource reconnects with Last-Event-ID by itself after a drop;
- * once the job's `done` event arrives the stream is closed so it doesn't reconnect forever.
+ * Subscribes to a job's events. EventSource reconnects with Last-Event-ID by itself after a drop; a stream that closes
+ * for good before the job's `done` (the server ended it, an error status) is opened again a second later from the
+ * last event seen (`?after=`). Callers still drop an event whose `seq` they have had: a first connection replays from
+ * the start. Once `done` arrives the stream is closed so it doesn't reconnect forever.
  * `onLive`: what an agent is writing right now (no `seq`: relayed, never stored, never replayed).
  */
 export function subscribeJob(id: string, onEvent: (e: StoredJobEvent) => void, onLive?: (e: LiveEvent) => void): () => void {
-  const es = new EventSource(`${BASE}/jobs/${id}/events`, { withCredentials: !MOCK });
-  es.onmessage = (m) => {
-    const e = JSON.parse(m.data) as StoredJobEvent | LiveEvent;
-    if (!('seq' in e) || typeof e.seq !== 'number') {
-      onLive?.(e as LiveEvent);
-      return;
-    }
-    onEvent(e);
-    if (e.type === 'done') es.close();
+  let es: EventSource;
+  let last = 0, over = false, timer = 0, tries = 0;
+  const open = () => {
+    es = new EventSource(`${BASE}/jobs/${id}/events${last ? `?after=${last}` : ''}`, { withCredentials: !MOCK });
+    es.onmessage = (m) => {
+      tries = 0;
+      const e = JSON.parse(m.data) as StoredJobEvent | LiveEvent;
+      if (!('seq' in e) || typeof e.seq !== 'number') {
+        onLive?.(e as LiveEvent);
+        return;
+      }
+      last = Math.max(last, e.seq);
+      onEvent(e);
+      if (e.type === 'done') { over = true; es.close(); }
+    };
+    // ponytail: five tries a second apart, then it stays closed until the page loads again
+    es.onerror = () => { if (es.readyState === EventSource.CLOSED && !over && tries++ < 5) timer = window.setTimeout(open, 1000); };
   };
-  return () => es.close();
+  open();
+  return () => { over = true; clearTimeout(timer); es.close(); };
 }

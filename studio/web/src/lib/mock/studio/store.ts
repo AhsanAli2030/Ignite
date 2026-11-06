@@ -365,9 +365,10 @@ export function containers(): Container[] {
 
 /**
  * Puts an app in a status, with the jobs that status implies (for tests; a stage that is under way holds half way, so
- * a screen can be looked at, until it is stopped). The brief stays whatever it was, approved unless DRAFTING.
+ * a screen can be looked at, until it is stopped; `play`: it starts now and runs to the end). The brief stays whatever it
+ * was, approved unless DRAFTING.
  */
-export function setScenario(slug: string, status: ProjectStatus): Project | string {
+export function setScenario(slug: string, status: ProjectStatus, play = false): Project | string {
   const s = db();
   const row = projectRow(slug);
   const brief = latestBrief(slug);
@@ -387,7 +388,7 @@ export function setScenario(slug: string, status: ProjectStatus): Project | stri
   const spec = specRun(plan);
   const planned = () => add('SPEC', spec, 26, { approvedAt: iso(now - 25 * H) });
   switch (status) {
-    case 'SPECCING': add('SPEC', spec, 0, held(spec, 0.6)); break;
+    case 'SPECCING': add('SPEC', spec, 0, play ? {} : held(spec, 0.6)); break;
     case 'SPEC_READY': add('SPEC', spec, 1); break;
     case 'SPEC_FAILED': add('SPEC', specRun(plan, { fail: true }), 1); break;
     case 'BUILDING': { planned(); const b = buildRun(plan, port); add('BUILD', b, 0, held(b, 0.4)); break; }

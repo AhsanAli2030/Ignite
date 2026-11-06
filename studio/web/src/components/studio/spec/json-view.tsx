@@ -2,36 +2,29 @@
 
 import { useMemo } from 'react';
 
-const LIMIT_BYTES = 200 * 1024;
-const LIMIT_LINES = 400;
+const LIMIT_LINES = 2000;
+const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ESC[c]);
 
-/** A JSON file, pretty-printed with line numbers; very large files show their head only. */
-export function JsonView({ content, bytes }: { content: string; bytes: number }) {
-  const { lines, total } = useMemo(() => {
-    let pretty = content;
-    try { pretty = JSON.stringify(JSON.parse(content), null, 2); } catch { /* show as written */ }
-    const all = pretty.split('\n');
-    return { lines: bytes > LIMIT_BYTES ? all.slice(0, LIMIT_LINES) : all, total: all.length };
-  }, [content, bytes]);
-  const width = String(total).length;
+/** One line of JSON in Kiln CodeBlock's palette (plan-spec.js `jsonLine`): keys, strings, numbers, true/false/null, punctuation. */
+function jsonLine(l: string) {
+  return esc(l).replace(/(&quot;)((?:[^&\\]|\\.|&(?!quot;))*?)&quot;(\s*:)?|(-?\b\d+(?:\.\d+)?\b)|\b(true|false|null)\b|([{}[\],:])/g, (_, q, str, colon, num, kw, pun) => {
+    if (q) return colon ? `<span class="k-code__key">"${str}"</span><span class="k-code__pun">:</span>` : `<span class="k-code__${str.startsWith('$') ? 'hot' : 'str'}">"${str}"</span>`;
+    if (num) return `<span class="k-code__num">${num}</span>`;
+    if (kw) return `<span class="k-code__kw">${kw}</span>`;
+    return `<span class="k-code__pun">${pun}</span>`;
+  });
+}
 
+/** The pretty-printed text of a JSON file (as written when it doesn't parse), for the body and for Copy. */
+export const prettyJson = (content: string) => { try { return JSON.stringify(JSON.parse(content), null, 2); } catch { return content; } };
+
+/** A JSON file's lines in Kiln CodeBlock's body: line numbers from CSS, the palette from tokens; a very long file shows its head. */
+export function JsonView({ content }: { content: string }) {
+  const lines = useMemo(() => prettyJson(content).split('\n').slice(0, LIMIT_LINES).map(jsonLine), [content]);
   return (
-    <div>
-      {lines.length < total && (
-        <p className="mb-3 text-meta text-muted-foreground">
-          A large file: showing the first <span className="studio-num text-foreground">{LIMIT_LINES}</span> of <span className="studio-num text-foreground">{total.toLocaleString('en-GB')}</span> lines. Download the spec for the whole of it.
-        </p>
-      )}
-      <div className="overflow-x-auto rounded-md border border-border bg-card">
-        <pre className="studio-num min-w-max py-3 text-[0.8125rem] leading-[1.6]">
-          {lines.map((l, i) => (
-            <div key={i} className="flex">
-              <span className="sticky left-0 shrink-0 select-none bg-card pr-4 pl-4 text-right text-faint" style={{ width: `${width + 3}ch` }}>{i + 1}</span>
-              <code className="pr-6 whitespace-pre text-foreground/90">{l}</code>
-            </div>
-          ))}
-        </pre>
-      </div>
-    </div>
+    <pre className="k-code__pre"><code className="k-code__code">
+      {lines.map((l, i) => <span key={i} className="k-code__line"><span className="k-code__ln" data-n={i + 1} /><span className="k-code__txt" dangerouslySetInnerHTML={{ __html: l }} /></span>)}
+    </code></pre>
   );
 }

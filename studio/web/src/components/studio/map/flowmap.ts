@@ -196,6 +196,8 @@ export class FlowMapEngine {
     this.noteById = {}; (D.notes || []).forEach((n) => { this.noteById[n.id] = n; });
     this.all = D.nodes.map((n) => n.id).concat((D.records || []).map((r) => 'rec:' + r.id));
     this.all.forEach((id) => { if (!(id in M.st)) M.st[id] = typeof init === 'string' ? init : (init && init[id]) || 'raw'; });
+    const live = new Set(this.all);   // not in the artifact: pieces that left the data (a plan's pages change between runs) leave no state behind
+    for (const k of [M.st, M.fill, M.wear]) for (const id of Object.keys(k)) if (!live.has(id)) delete k[id];
   }
 
   private showsKeeps() { return this.M.stage !== 'brief' && !!(this.data.records && this.data.records.length); }
@@ -484,7 +486,7 @@ export class FlowMapEngine {
       const alongU = Math.abs(a[0] - b[0]) > Math.abs(a[1] - b[1]);
       if (alongU) { const dir = Math.sign(b[0] - a[0]); mid = [(a[0] + dir * t0 + b[0] - dir * t1) / 2, a[1]]; }
       else { const dv = Math.sign(b[1] - a[1]); mid = [a[0], (a[1] + dv * t0 + b[1] - dv * t1) / 2]; }
-      ve.toggleAttribute('data-cramped', brief && (alongU ? Math.abs(b[0] - a[0]) : Math.abs(b[1] - a[1])) - t0 - t1 < (alongU ? s.u : s.v));   // not in the artifact
+      ve.toggleAttribute('data-cramped', (alongU ? Math.abs(b[0] - a[0]) : Math.abs(b[1] - a[1])) - t0 - t1 < (alongU ? s.u : s.v));   // not in the artifact
       if (last && ed?.path === 'side-start') {   // entering a node's top: keep 44px of air above it for Cinder, so the verb rides higher when the run is short
         const lo = a[0] + R8 + s.u / 2; mid[0] = Math.max(lo, Math.min(mid[0], b[0] - 44 - s.u / 2));
       }
