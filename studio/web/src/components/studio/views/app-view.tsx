@@ -12,6 +12,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 import { Icon } from '@/components/kiln/icon';
 import { Menu, MenuItem, MenuSep } from '@/components/kiln/menu';
 import { Seg, SegItem } from '@/components/kiln/seg';
+import { toast } from '@/components/kiln/toast';
 import { tip } from '@/components/kiln/tooltip-attrs';
 import ViewPlaceholder from '@/components/studio/frame/view-placeholder';
 import { useWorkspace } from '@/components/studio/frame/workspace-frame';
@@ -157,26 +158,35 @@ function AppPreview() {
   }, [cinder, asleep]);
   const wake = () => { void cinder?.react('nod'); ch.wake(); };
 
-  // keys: Esc closes Compare (not while typing); the preview never takes the keys of someone typing in the composer
+  // keys: Esc closes Compare (not while typing); the preview never takes the keys of someone typing in the composer, unless
+  // the pointer is on it (a click into the app is the person's own)
   const comparing = useRef(ch.comparing);
   useLayoutEffect(() => { comparing.current = ch.comparing; });
+  const overFrame = useRef(false);
   const { compare } = ch;
-  useEffect(() => {
+  /** Compare closes, and focus goes back to the card's Compare button (Esc and Close alike). */
+  const closeCompare = useCallback(() => {
+    document.querySelector<HTMLElement>('.k-change__compare[aria-pressed="true"]')?.focus({ preventScroll: true });
+    compare(null);
+  }, [compare]);
+  const closeRef = useRef(closeCompare);
+  useLayoutEffect(() => { closeRef.current = closeCompare; });
+  useEffect(() => {   // once: what it reads lives in refs, so the time of the last key survives every render
     let typedAt = 0;
     const editing = (el: Element | null) => !!el?.closest('input, textarea, [contenteditable="true"]');
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as Element | null)?.closest?.('.k-composer')) typedAt = Date.now();
       if (e.key !== 'Escape' || !comparing.current || editing(e.target as Element | null)) return;
-      document.querySelector<HTMLElement>('.k-change__compare[aria-pressed="true"]')?.focus({ preventScroll: true });
-      compare(null);
+      closeRef.current();
     };
     const onBlur = () => setTimeout(() => {
-      if (document.activeElement === frame.current && Date.now() - typedAt < TYPING_MS) document.querySelector<HTMLTextAreaElement>('.k-composer__input')?.focus({ preventScroll: true });
+      if (overFrame.current || document.activeElement !== frame.current || Date.now() - typedAt >= TYPING_MS) return;
+      document.querySelector<HTMLTextAreaElement>('.k-composer__input')?.focus({ preventScroll: true });
     });
     document.addEventListener('keydown', onKey);
     window.addEventListener('blur', onBlur);
     return () => { document.removeEventListener('keydown', onKey); window.removeEventListener('blur', onBlur); };
-  }, [compare]);
+  }, []);
 
   const reload = useRef<HTMLButtonElement>(null);
   const onReload = () => {
@@ -198,6 +208,15 @@ function AppPreview() {
   useEffect(() => {
     if (shot?.path && openable(shot.path) && !same(shot.path, now.current.at)) goRef.current.go(shot.path);
   }, [shot?.path]);
+
+  // the demo people, one per role: picking one copies its email and password, to sign in as them in the preview
+  const logins = p?.preview?.logins ?? [];
+  const copyLogin = (l: { label: string; email: string; password: string }) => {
+    navigator.clipboard.writeText(`${l.email} ${l.password}`).then(
+      () => toast.success(`Copied the ${l.label.toLowerCase()} sign-in.`),
+      () => toast.error('Copying isn’t allowed here.'),
+    );
+  };
 
   const groups = ch.pages.filter((x) => !x.param).reduce<AppPage[][]>((out, x) => {
     const last = out[out.length - 1];
@@ -232,6 +251,8 @@ function AppPreview() {
             i > 0 && <MenuSep key={`sep${i}`} />,
             ...g.map((x) => <MenuItem key={x.id} label={x.title} checked={x.id === here?.id} radio end={x.path} onSelect={() => open(x.path)} />),
           ])}
+          {logins.length > 0 && <MenuSep />}
+          {logins.map((l) => <MenuItem key={l.email} icon="key" label={l.label} end={l.email} onSelect={() => copyLogin(l)} />)}
         </Menu>
         <span className="k-deviceframe__switch" onClick={() => ch.setFollow(!ch.follow)}>
           <button type="button" className="k-switch" role="switch" aria-checked={ch.follow} aria-label="Follow Studio" {...tip('Show the page Studio is changing')} />
@@ -245,7 +266,10 @@ function AppPreview() {
         <div className="k-deviceframe__device">
           <span className="k-deviceframe__edge" aria-hidden="true"><i /></span>
           <div className="k-deviceframe__screen" data-cinder-perch="center">
-            {up && <iframe key={reloadKey} ref={setFrame} onLoad={bridgeLoad} src={`${base}${src ?? '/'}`} title={`${p?.name ?? 'The app'}, the ${name} page`} />}
+            {up ? (
+              <iframe key={reloadKey} ref={setFrame} onLoad={bridgeLoad} src={`${base}${src ?? '/'}`} title={`${p?.name ?? 'The app'}, the ${name} page`}
+                onPointerEnter={() => { overFrame.current = true; }} onPointerLeave={() => { overFrame.current = false; }} />
+            ) : up === null && !asleep && <p className="s-live-reach" role="status">Reaching the preview…</p>}
           </div>
           <div className="k-deviceframe__live" role="status"><span className="k-live" /><span>Editing <b>{name}</b></span></div>
           <div className="k-deviceframe__notice" role="status"><span className="k-spinner k-spinner--heat" /><span>Updating {name}</span></div>
@@ -258,7 +282,7 @@ function AppPreview() {
               <span className="k-btn__label"><Icon name="power" size="sm" />Wake it</span><span className="k-spinner" />
             </button>
           </div>
-          {shot && !asleep && <Compare key={ch.comparing} shot={shot} title={cmpTitle} onClose={() => compare(null)} />}
+          {shot && !asleep && <Compare key={ch.comparing} shot={shot} title={cmpTitle} onClose={closeCompare} />}
         </div>
       </div>
     </div>

@@ -93,4 +93,5 @@ export function tookOf(from: string | null | undefined, to: string | null | unde
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
 }
 
-export const usd = (n: number) => `$${n.toFixed(2)}`;
+/** Money as the screens write it: "$0.27"; a call that cost less than a cent says so. */
+export const usd = (n: number) => (n > 0 && n < 0.01 ? '<$0.01' : `$${n.toFixed(2)}`);

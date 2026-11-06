@@ -198,6 +198,21 @@ test.describe('the Build view', () => {
     expect(errors).toEqual([]);
   });
 
+  test('words waiting for a build that fails while you watch come back to the composer', async ({ page, request }) => {
+    test.setTimeout(40_000);
+    await scenario(request, 'FAILED', { play: true });   // still building; it fails a few seconds from now
+    await open(page);
+    await expect(state(page)).toHaveAttribute('data-state', 'running');
+    const input = page.getByRole('textbox', { name: 'Message', exact: true });
+    await input.fill('Show the next visit on each patient');
+    await input.press('Enter');
+    await expect(input).toHaveValue('');
+    await expect(thread(page).getByText(LATER)).toHaveCount(1);
+    await expect(state(page)).toHaveAttribute('data-state', 'failed', { timeout: 20_000 });
+    await expect(input).toHaveValue('Show the next visit on each patient');   // not left waiting on a build that won't run
+    await expect(thread(page).getByText(LATER)).toHaveCount(0);
+  });
+
   test('Try again builds again: a new run with its own steps, and the card goes with the old one', async ({ page, request }) => {
     await scenario(request, 'FAILED');
     await open(page);

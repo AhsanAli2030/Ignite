@@ -27,7 +27,7 @@ import { foldSpec, type SpecState } from '@/lib/studio/spec-state';
 import { useDetail } from '@/lib/studio/detail';
 import type { View } from '@/lib/studio/views';
 import { PlanRun, type RunStep } from './plan-run';
-import { BURST, Runs, Streamed } from './runs';
+import { BURST, fresh, Runs, Streamed } from './runs';
 
 const INTRO = 'I’m planning each page where it sits on your map, starting with what the app keeps.';
 
@@ -103,7 +103,7 @@ export function usePlanHost(slug: string, p: Project | undefined, giveBack: (tex
         run.push(e, burst);
         if (e.type !== 'done') return;
         for (const k of [keys.project(slug), keys.jobs(slug), keys.spec(slug)]) void qc.invalidateQueries({ queryKey: k });
-        if (!e.ok && !burst) returnQueued();   // a run that fails now gives words back; a failure replayed on load is old news
+        if (!e.ok && !burst && fresh(e)) returnQueued();   // a run that fails now gives words back; a failure replayed on load is old news
       });
       return { run, off: () => { clearTimeout(timer); stop(); } };
     });

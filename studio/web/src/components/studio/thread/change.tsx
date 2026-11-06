@@ -25,15 +25,15 @@ import { keys, subscribeJob, useJobAction, useJobs, useRequestChange, useSpecMod
 import { agoOf, changesOf, titleOf, tookOf, usd } from '@/lib/studio/changes';
 import type { View } from '@/lib/studio/views';
 import { ChangeRun } from './change-run';
-import { BURST, Runs, Streamed } from './runs';
+import { BURST, fresh, Runs, Streamed } from './runs';
 import './change.css';
 
 /** A page of the running app (the spec's pages; `param`: it needs a record, so it opens from its list). */
 export type AppPage = { id: string; title: string; path: string; surface: string | null; param: boolean };
+/** Words sent and not yet a change in the thread (`id`: its job, once Studio took it). */
+type Pending = { key: number; text: string; page: AppPage | null; id?: string };
 
 const FOLLOW_KEY = 'studio.workspace.follow';
-/** An event this young was not replayed, even in the first burst: the change is happening now. */
-const FRESH_MS = 5000;
 const NONE: AppPage[] = [];
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const openable = (path?: string | null): path is string => !!path && !path.includes('[');
@@ -45,10 +45,10 @@ export function useChangeHost(slug: string, p: Project | undefined, giveBack: (t
   const { data: jobs } = useJobs(slug, app);
   const { data: model } = useSpecModel(slug, app);
   const pages = model?.pages ?? NONE;
-  const { mutate: requestChange } = useRequestChange(slug);
-  const { mutate: undoChange } = useUndoChange(slug);
-  const { mutate: act } = useJobAction(slug);
-  const { mutate: wakeUp, isPending: waking } = useWakePreview(slug);
+  const { mutateAsync: requestChange } = useRequestChange(slug);
+  const { mutateAsync: undoChange } = useUndoChange(slug);   // each call's own outcome (a mutate callback only hears the latest)
+  const { mutateAsync: act } = useJobAction(slug);
+  const { mutateAsync: wakeUp, isPending: waking } = useWakePreview(slug);
   const [store] = useState(() => new Runs<ChangeRun>());
   const version = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
 
@@ -63,7 +63,7 @@ export function useChangeHost(slug: string, p: Project | undefined, giveBack: (t
       let burst = true, timer = 0;
       const stop = subscribeJob(j.id, (e) => {
         if (burst) { clearTimeout(timer); timer = window.setTimeout(() => { burst = false; }, BURST); }
-        run.push(e, !burst || Date.now() - Date.parse(e.at) < FRESH_MS);
+        run.push(e, !burst || fresh(e));   // even in the first burst, an event this young is happening now
         if (e.type !== 'done') return;
         for (const k of [keys.project(slug), keys.jobs(slug), keys.spec(slug)]) void qc.invalidateQueries({ queryKey: k });
       }, (e) => run.think(e));
@@ -87,26 +87,30 @@ export function useChangeHost(slug: string, p: Project | undefined, giveBack: (t
   const [comparing, setComparing] = useState<string | null>(null);
   const [restoring, setRestoring] = useState<Job | null>(null);
 
-  // words sent: shown at once, until their change is in the thread; back in the composer if Studio couldn't take them
-  const [pending, setPending] = useState<{ text: string; page: AppPage | null; id?: string } | null>(null);
-  const shown = pending && !(pending.id && all.some((j) => j.id === pending.id)) ? pending : null;
+  // words sent: each shown at once, until its change is in the thread; back in the composer if Studio couldn't take it
+  const [pending, setPending] = useState<Pending[]>([]);
+  const shown = useMemo(() => pending.filter((x) => !(x.id && all.some((j) => j.id === x.id))), [pending, all]);
   const asleep = p?.status === 'STOPPED' || p?.preview?.awake === false;
   const latest = useRef({ here, chip, asleep, giveBack });
   useLayoutEffect(() => { latest.current = { here, chip, asleep, giveBack }; });
 
+  // one wake at a time: Wake it and every message sent while the preview wakes wait for the same one
+  const wakeRef = useRef<Promise<unknown> | null>(null);
+  const wakeOnce = useCallback(() => (wakeRef.current ??= wakeUp().finally(() => { wakeRef.current = null; })), [wakeUp]);
+  const seq = useRef(0);
   const request = useCallback((text: string) => {
     const { here: pg, chip: on, asleep: sleeping, giveBack: back } = latest.current;
-    const page = on ? pg : null;
-    const fail = (why: string) => { toast.error(why); setPending(null); back(text); };
-    const send = () => requestChange({ prompt: text, page: page?.path ?? null }, {
-      onSuccess: (j) => setPending((x) => (x?.text === text ? { ...x, id: j.id } : x)),
-      onError: () => fail('Studio couldn’t start that change.'),
-    });
-    setPending({ text, page });
+    const page = on ? pg : null, key = ++seq.current;
+    const fail = (why: string) => { toast.error(why); setPending((xs) => xs.filter((x) => x.key !== key)); back(text); };
+    const send = () => requestChange({ prompt: text, page: page?.path ?? null }).then(
+      (j) => setPending((xs) => xs.map((x) => (x.key === key ? { ...x, id: j.id } : x))),
+      () => fail('Studio couldn’t start that change.'),
+    );
+    setPending((xs) => [...xs, { key, text, page }]);
     setComparing(null);
-    if (sleeping) wakeUp(undefined, { onSuccess: send, onError: () => fail('Studio couldn’t wake the preview.') });   // sending while asleep wakes it first
-    else send();
-  }, [requestChange, wakeUp]);
+    if (sleeping || wakeRef.current) { void wakeOnce().then(send, () => fail('Studio couldn’t wake the preview.')); }   // sending while asleep wakes it first
+    else { void send(); }
+  }, [requestChange, wakeOnce]);
 
   const running = changes.asks.find((j) => changes.standing(j) === 'applying') ?? changes.undoing;
   return useMemo(() => ({
@@ -120,12 +124,12 @@ export function useChangeHost(slug: string, p: Project | undefined, giveBack: (t
     cinder,
     request,
     /** Stop the change being made: the app stays as it was. */
-    stop: () => { if (running) act({ id: running.id, action: 'cancel' }, { onError: () => toast.error('Studio couldn’t stop.') }); },
-    undo: (id: string) => undoChange(id, { onError: () => toast.error('Studio couldn’t undo that.') }),
+    stop: () => { if (running) act({ id: running.id, action: 'cancel' }).catch(() => toast.error('Studio couldn’t stop.')); },
+    undo: (id: string) => { undoChange(id).catch(() => toast.error('Studio couldn’t undo that.')); },
     restoring,
     askRestore: setRestoring,
     closeRestore: () => setRestoring(null),
-    wake: () => wakeUp(undefined, { onError: () => toast.error('Studio couldn’t wake the preview.') }),
+    wake: () => { wakeOnce().catch(() => toast.error('Studio couldn’t wake the preview.')); },
     waking,
     here, setHere, chip, setChip, follow, setFollow, following, setFollowing,
     /** A page to open in the preview (a chip, a step, a card): the App view goes there. */
@@ -136,7 +140,7 @@ export function useChangeHost(slug: string, p: Project | undefined, giveBack: (t
     /** Needs new data: the Plan, with the ask in the composer. */
     toPlan: (ask: string) => { setView('plan'); latest.current.giveBack(ask); },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` says a run was added
-  }), [slug, pages, changes, version, store, running, shown, cinder, request, act, undoChange, restoring, wakeUp, waking, here, setHere, chip, follow, setFollow, following, go, setView, comparing]);
+  }), [slug, pages, changes, version, store, running, shown, cinder, request, act, undoChange, restoring, wakeOnce, waking, here, setHere, chip, follow, setFollow, following, go, setView, comparing]);
 }
 
 export type ChangeHost = ReturnType<typeof useChangeHost>;
@@ -167,12 +171,13 @@ export function ChangeThread({ project: p }: { project: Project | undefined }) {
   const [foldAt, setFoldAt] = useState<number | null>(null);
   if (foldAt === null && asks.length) setFoldAt(Math.max(0, asks.length - 2));
   const [touched, setTouched] = useState(false);
-  const busy = asks.some((j) => ch.changes.standing(j) === 'applying') || !!ch.pending;
+  const busy = asks.some((j) => ch.changes.standing(j) === 'applying') || ch.pending.length > 0;
   useEffect(() => {
     const t = document.querySelector<HTMLElement>('.s-thread');
     if (!t || touched || busy || foldAt === null) return;
     const parts = () => t.querySelectorAll<HTMLElement>(':scope > .s-live-fold, :scope > .s-live-turn');
     const fit = () => {
+      if (!t.clientHeight) return;   // hidden (the phone's other tab): no height to fit in, nothing to fold yet
       const all = parts(), cs = getComputedStyle(t);
       if (all.length < 2 || foldAt >= asks.length - 1) return;
       const room = t.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
@@ -187,12 +192,15 @@ export function ChangeThread({ project: p }: { project: Project | undefined }) {
     return () => { ro.disconnect(); kinds.forEach((k) => t.removeEventListener(k, touch)); };
   }, [foldAt, touched, busy, asks.length]);
   if (!p || p.kind !== 'APP') return null;
-  const at = foldAt ?? 0, w = ch.pending, said = w && mentioned(w.text, ch.pages);
+  const at = foldAt ?? 0;
   return (
     <>
       {at > 0 && <Fold n={at}>{asks.slice(0, at).map((j) => <ChangeTurn key={j.id} job={j} />)}</Fold>}
       {asks.slice(at).map((j) => <ChangeTurn key={j.id} job={j} />)}
-      {w && said && <div className="s-live-turn"><YouMsg text={said.text} page={w.page && !said.named ? { name: w.page.title, path: w.page.path } : undefined} /></div>}
+      {ch.pending.map((w) => {
+        const said = mentioned(w.text, ch.pages);
+        return <div key={w.key} className="s-live-turn"><YouMsg text={said.text} page={w.page && !said.named ? { name: w.page.title, path: w.page.path } : undefined} /></div>;
+      })}
     </>
   );
 }

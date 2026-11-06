@@ -10,6 +10,9 @@ import type { Job } from '@/lib/mock/studio/schemas';
 
 /** A replay arrives in one burst: the first events, each within this long of the one before, were already there. */
 export const BURST = 300;
+/** An event this young happened just now (by its own timestamp), whatever burst it came in. */
+export const FRESH_MS = 5000;
+export const fresh = (e: { at: string }) => Date.now() - Date.parse(e.at) < FRESH_MS;
 
 /**
  * The project's runs of one kind (Plan, Build), one per job, each with its subscription. React reads the set through

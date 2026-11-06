@@ -134,7 +134,7 @@ test.describe('the App view', () => {
     await page.locator('.k-deviceframe__page').click();
     const menu = page.getByRole('menu', { name: 'Pages' });
     await expect(menu.getByRole('menuitemradio')).toHaveText(['Today/today', 'My day/my-day', 'Appointments/appointments', 'Patients/patients', 'Clinics/clinics', 'Invoices/invoices', 'Book online/book', 'Sign in/sign-in']);
-    await expect(menu.locator('.k-menu__sep')).toHaveCount(1);   // staff pages, then the public ones
+    await expect(menu.locator('.k-menu__sep')).toHaveCount(2);   // staff pages, the public ones, then the demo people
     await expect(menu.getByRole('menuitemradio', { name: /^Today/ })).toHaveAttribute('aria-checked', 'true');
     await menu.getByRole('menuitemradio', { name: /^Appointments/ }).click();
     await expect(app(page).getByText('Week of 9 November')).toBeVisible();
@@ -194,6 +194,66 @@ test.describe('the App view', () => {
     await expect(thread(page).locator('.k-msg--you', { hasText: ASK })).toHaveCount(1);
   });
 
+  test('two messages sent while the preview wakes: one wake, then both are asked for; none is dropped', async ({ page, request }) => {
+    const sent = posts(page);
+    await scenario(request, 'STOPPED');
+    await open(page);
+    await ask(page, 'Make the waiting room list longer');
+    await ask(page, 'Show the clinic phone number on Today');
+    await expect(thread(page).locator('.k-msg--you')).toContainText(['Make the waiting room list longer', 'Show the clinic phone number on Today']);
+    await expect.poll(() => sent.filter((x) => x.url === '/projects/harbour/changes').map((x) => (x.body as { prompt: string }).prompt), { timeout: 10_000 })
+      .toEqual(['Make the waiting room list longer', 'Show the clinic phone number on Today']);
+    expect(sent.filter((x) => x.url.endsWith('/preview/wake'))).toHaveLength(1);
+    // the first is made; the second, sent while the first runs, is refused by the API and comes back to be sent again
+    await expect(cards(page).last()).toHaveAttribute('data-state', 'applying', { timeout: 10_000 });
+    await expect(input(page)).toHaveValue('Show the clinic phone number on Today');
+    await expect(page.locator('.k-toast')).toContainText('Studio couldn’t start that change.');
+    await expect(thread(page).locator('.k-msg--you', { hasText: 'Show the clinic phone number on Today' })).toHaveCount(0);
+  });
+
+  test('the page picker also holds the demo people: picking one copies its sign-in', async ({ page, request, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await scenario(request, 'LIVE');
+    await open(page);
+    await page.locator('.k-deviceframe__page').click();
+    const menu = page.getByRole('menu', { name: 'Pages' });
+    await expect(menu.locator('.k-menu__sep')).toHaveCount(2);
+    const people = menu.getByRole('menuitem');
+    await expect(people).toHaveText(['Front desk' + 'priya.shah@harbourclinics.co.uk', 'Physio' + 'emma.hale@harbourclinics.co.uk', 'Operations manager' + 'ana.costa@harbourclinics.co.uk']);
+    await people.first().click();
+    await expect(page.locator('.k-toast')).toHaveText(/Copied the front desk sign-in\./);
+    await expect(page.locator('.k-toast')).toHaveCount(1);
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('priya.shah@harbourclinics.co.uk harbour123');
+  });
+
+  test('while Studio asks whether the preview answers, the device says so in one quiet line', async ({ page, request }) => {
+    await scenario(request, 'LIVE');
+    let release: () => void = () => {};
+    const held = new Promise<void>((r) => { release = r; });
+    await page.route(/\/app-preview\/harbour$/, async (route) => { await held; await route.continue(); });
+    await page.goto('/p/harbour');
+    await expect(page.locator('.s-live-reach')).toHaveText('Reaching the preview…');
+    release();
+    await expect(app(page).getByRole('main')).toBeVisible();
+    await expect(page.locator('.s-live-reach')).toHaveCount(0);
+  });
+
+  for (const [w, h] of [[1280, 2200], [390, 2200]]) {
+    test(`a tall thread at ${w}: the latest two changes show, two fold (a hidden thread folds nothing)`, async ({ page, request }) => {
+      await scenario(request, 'LIVE', true);
+      await page.setViewportSize({ width: w, height: h });
+      await page.goto('/p/harbour');
+      await expect(app(page).getByRole('main')).toBeVisible();
+      if (w < 761) {
+        await expect(page.locator('.s-convo')).toBeHidden();   // the phone opens on the app
+        await page.waitForTimeout(1500);   // the turns fill in meanwhile, out of sight
+        await page.locator('.s-tabs').getByRole('button', { name: 'Conversation' }).click();
+      }
+      await expect(thread(page).locator('.s-live-fold > .k-msg__think .k-msg__done')).toHaveText('2 earlier changes');
+      await expect(page.locator('.s-thread > .s-live-turn')).toHaveCount(2);
+    });
+  }
+
   test('older changes fold to one line; the latest two show, Undo on the newest, Compare lays before over after', async ({ page, request }) => {
     const errors = consoleErrors(page);
     await scenario(request, 'LIVE', true);
@@ -236,6 +296,10 @@ test.describe('the App view', () => {
     await page.keyboard.press('Escape');
     await expect(cmp).toHaveCount(0);
     await expect(shown.nth(1).getByRole('button', { name: 'Compare' })).toBeFocused();
+    await shown.nth(1).getByRole('button', { name: 'Compare' }).click();
+    await cmp.getByRole('button', { name: 'Close' }).click();
+    await expect(cmp).toHaveCount(0);
+    await expect(shown.nth(1).getByRole('button', { name: 'Compare' })).toBeFocused();   // Close, like Esc, gives focus back
     expect(errors).toEqual([]);
   });
 
@@ -299,9 +363,13 @@ test.describe('the App view', () => {
     await expect(sheet.locator('section.k-schema')).toHaveCount(3);
     await expect(sheet.locator('section.k-schema').first().locator('tbody')).toContainText('Changes');
     await expect(sheet.getByRole('button', { name: 'Close' })).toBeFocused();
+    await expect(page.locator('.s-app')).toHaveAttribute('inert', '');   // the page behind is out of reach
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Tab');
+    expect(await sheet.evaluate((el) => el.contains(document.activeElement))).toBe(true);   // Tab stays inside
     expect(await sheet.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     await page.keyboard.press('Escape');
     await expect(sheet).toHaveCount(0);
+    await expect(page.locator('.s-app')).not.toHaveAttribute('inert');
     await expect.poll(() => params(page).sheet).toBeUndefined();
     expect(errors).toEqual([]);
   });
@@ -389,6 +457,17 @@ test.describe('the App view', () => {
     await expect(input(page)).toBeFocused();
     await page.keyboard.type('b');
     await expect(input(page)).toHaveValue('1[]ab');
+  });
+
+  test('a click into the preview right after typing is the person’s own: the app keeps the focus', async ({ page, request }) => {
+    await scenario(request, 'LIVE');
+    await open(page);
+    await input(page).click();
+    await input(page).pressSequentially('x');
+    await page.locator('.s-live-frame iframe').hover();
+    await page.locator('.s-live-frame iframe').evaluate((f) => (f as HTMLIFrameElement).focus());
+    await page.waitForTimeout(200);
+    await expect(input(page)).not.toBeFocused();
   });
 
   test('(Review Focus 1) a long page name and a long request: cut with data-trunc, nothing overflows', async ({ page, request }) => {

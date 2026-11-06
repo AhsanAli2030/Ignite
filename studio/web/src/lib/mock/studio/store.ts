@@ -400,7 +400,12 @@ export function setScenario(slug: string, status: ProjectStatus, play = false, f
     case 'SPEC_READY': add('SPEC', spec, 1); break;
     case 'SPEC_FAILED': add('SPEC', specRun(plan, { fail: true }), 1); break;
     case 'BUILDING': { planned(); const b = buildRun(plan, port); add('BUILD', b, 0, play ? { startedAt: now - from * 1000 } : held(b, 0.4)); break; }
-    case 'FAILED': { planned(); add('BUILD', buildRun(plan, port, { fail: plan.screens.pages[Math.min(3, plan.screens.pages.length - 1)].id }), 24); break; }
+    case 'FAILED': {   // `play`: the build is still going and fails a few seconds from now, while you watch
+      planned();
+      const b = buildRun(plan, port, { fail: plan.screens.pages[Math.min(3, plan.screens.pages.length - 1)].id });
+      add('BUILD', b, play ? 0 : 24, play ? { startedAt: now - Math.max(0, scriptLength(b) - 6) * 1000 } : {});
+      break;
+    }
     case 'LIVE': case 'STOPPED': case 'ARCHIVED': planned(); add('BUILD', buildRun(plan, port), 24); break;
   }
   if (changes && slug === 'harbour' && (status === 'LIVE' || status === 'STOPPED')) {

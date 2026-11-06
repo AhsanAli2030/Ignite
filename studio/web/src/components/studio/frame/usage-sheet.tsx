@@ -3,13 +3,15 @@
 /**
  * `?sheet=usage`, from the project switcher: what Studio spent on this project, from the interview's first answer to the latest
  * change: the API-equivalent cost, where it went by stage and by model, and every call. Kiln has no sheet for a desktop, so it
- * is a Kiln Dialog panel made wide (layout only) with SchemaTable grids; Close, Esc and the backdrop close it and focus goes back.
+ * is a Kiln Dialog panel made wide (layout only) with SchemaTable grids, and does what every Kiln dialog does (`useModal`: focus,
+ * the page behind inert, Tab kept inside, Esc, focus back); Close and the backdrop close it too.
  */
-import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { useId, useRef, useState, type CSSProperties } from 'react';
+import { useModal } from '@/components/kiln/dialog';
 import { Icon } from '@/components/kiln/icon';
 import { tip } from '@/components/kiln/tooltip-attrs';
 import { useUsage, type UsageStage, type UsageTotals, type UsageView } from '@/lib/studio/api';
-import { agoOf } from '@/lib/studio/changes';
+import { agoOf, usd } from '@/lib/studio/changes';
 import { useWorkspace } from './workspace-frame';
 import './usage-sheet.css';
 
@@ -23,7 +25,6 @@ const STAGE: Record<UsageStage, { label: string; color: string }> = {
 const COMPACT = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
 /** Token counts: in full under 10,000, compact above (12.9K, 4.2M); a dash where no call reported them. */
 const tokens = (n: number, known = true) => (!known ? '—' : n < 10_000 ? n.toLocaleString('en') : COMPACT.format(n));
-const usd = (n: number) => (n > 0 && n < 0.01 ? '<$0.01' : `$${n.toFixed(2)}`);
 const pct = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : 0);
 /** "claude-opus-5-5" → "Opus 5.5". */
 const modelName = (id: string) => {
@@ -37,15 +38,11 @@ export function UsageSheet({ onClose }: { onClose: () => void }) {
   const { data, isLoading, error } = useUsage(slug);
   const id = useId();
   const close = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    const from = document.activeElement as HTMLElement | null;
-    close.current?.focus();
-    return () => { if (from?.isConnected) from.focus({ preventScroll: true }); };
-  }, []);
-  const onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); } };
+  const panel = useRef<HTMLDivElement>(null);
+  const onKeyDown = useModal(true, onClose, panel, close);
   return (
     <div className="k-dialog" data-open="" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }} onKeyDown={onKeyDown}>
-      <div className="k-dialog__panel s-usage" role="dialog" aria-modal="true" aria-labelledby={id}>
+      <div ref={panel} className="k-dialog__panel s-usage" role="dialog" aria-modal="true" aria-labelledby={id}>
         <header className="s-usage__head">
           <h2 className="k-dialog__title" id={id}>Usage</h2>
           <button ref={close} type="button" className="k-iconbtn" aria-label="Close" {...tip('Close', 'Esc')} onClick={onClose}><Icon name="x" /></button>

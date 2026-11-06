@@ -21,7 +21,7 @@ import type { Job, Project } from '@/lib/mock/studio/schemas';
 import { keys, subscribeJob, useJobAction, useJobs, useRequestChange } from '@/lib/studio/api';
 import type { View } from '@/lib/studio/views';
 import { BuildRun, type BuildStep, type StepSub } from './build-run';
-import { BURST, Runs, Streamed } from './runs';
+import { BURST, fresh, Runs, Streamed } from './runs';
 
 const RUNNING = 'It’s running. Try it, then tell me what to change.';
 const LATER = 'I’ll make that change once the build is done.';
@@ -79,7 +79,7 @@ export function useBuildHost(slug: string, p: Project | undefined, giveBack: (te
         run.push(e, burst);
         if (e.type !== 'done') return;
         for (const k of [keys.project(slug), keys.jobs(slug)]) void qc.invalidateQueries({ queryKey: k });
-        if (!e.ok && !burst) returnQueued();   // a run that fails now gives words back; a failure replayed on load is old news
+        if (!e.ok && !burst && fresh(e)) returnQueued();   // a run that fails now gives words back; a failure replayed on load is old news
       });
       return { run, off: () => { clearTimeout(timer); stop(); run.dispose(); } };
     });
