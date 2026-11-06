@@ -241,3 +241,170 @@
 - [ ] **Step 1:** For every route and status scenario × dark/light × Simple/Technical × 1440/1280/1100 (and 390 smoke): no console errors, no element overflowing `document.documentElement` width, no text node under 11px outside map miniatures, every interactive element reachable by Tab with a visible focus, `prefers-reduced-motion` run without errors; capture app + artifact pairs.
 - [ ] **Step 2:** Review every pair; fix differences that aren't data; rerun until clean. **Step 3:** run the suite once against the real API (`bun run dev:studio`, seeded DB) for Home, Brief, Plan and App if the API is available; record what could not run.
 - [ ] **Step 4: Commit** `test(studio-web): full UI sweep`.
+
+---
+
+## Addendum (2026-11-07): the person's standard
+
+The person asked for:
+- proper physics for Cinder and for every element that moves;
+- very deep attention to each element;
+- every error, bad state and unexpected state handled, so the UI reads as professional work;
+- anything missing added or fixed properly, never worked around.
+
+This changes the order and adds four tasks. Execution order from here: 12 → 13 → 14 → 20 → 15 → 17 → 18 → 19 → 16 → final review.
+
+### Global constraints added (they bind Tasks 12–20 and the final review)
+
+**State matrix.** Every screen handles each of these states:
+- loading, both the first load and a refetch, with no layout jump;
+- empty and partial data;
+- errors: network down, 401 after the refresh fails, 403, 404, 409, 422, 500, timeout;
+- data that changed elsewhere;
+- offline, then back online;
+- an SSE drop, followed by a reconnect;
+- a malformed payload: when zod parsing fails, show a one-sentence state and never crash;
+- long text and many items;
+- a slow network;
+- a double submit;
+- back and forward navigation;
+- two tabs open on the same project;
+- the session expiring in the middle of an action.
+
+Each state uses the screen's own Kiln component and words. Where the screens give none, use a one-sentence state. Nothing goes blank. Words the person typed are never lost.
+
+**No workarounds.** Where something the design needs is missing, add the missing piece end to end: studio-shared, studio/api, studio/builder, mock parity, then the UI. Do not stand something else in its place.
+
+**Physics.** Things the person moves (drag, fling, drop) use physics, not fixed tweens. Every motion is interruptible. Reduced motion keeps fades only. Frequent and keyboard actions don't animate.
+
+### Task 17: Cinder physics in the app
+
+**Files:**
+- `studio/design/kiln/tools/cinder-runtime.js`: the source. Rebuild `public/kiln/bundle.js` with `bun run kiln:sync`.
+- `src/hooks/use-cinder.ts`
+- Test: `e2e/tests/cinder.spec.ts`
+
+**What must hold.** Every behaviour of the approved live Cinder works in the app:
+- `studio/design/screens/cinder-live.html` and the runtime's own header;
+- it perches on top edges (`data-cinder-perch`);
+- it hops on a parabola with crouch, stretch and squash pixel frames;
+- it goes to where the work is (`work`, `follow`, `attend`);
+- the attention order is drag > hover > typing > nearby hover > work > idle fidgets, and it dozes after about 25 s;
+- drag and drop works, with gravity and the release velocity;
+- the reactions are nod, delight, startle and done;
+- it never covers controls or text, and never sits in buttons, menus or the top bar;
+- there is one per page, and its mood is always true;
+- reduced motion gives fades only.
+
+**Where it must hold:**
+- every workspace view and Home;
+- scrolling its perch's scroller;
+- the perch moving or resizing: map relayout, pane drag or fold, window resize;
+- the perch being removed: view switch, node gone, tile changing group;
+- theme switch and Simple↔Technical;
+- the tab going hidden then visible;
+- route change;
+- StrictMode double mount.
+
+**Tests.** Sample positions over frames and assert:
+- the hop apex sits above both endpoints;
+- the landing frame is the squash pose;
+- a drop accelerates under gravity;
+- a fling carries its velocity;
+- it never comes to rest inside a control's rect or over text glyphs. Use the glyph-overlap approach from the design checks;
+- no long task over 50 ms during a hop, and only transform and opacity are animated;
+- with reduced motion, only opacity changes.
+
+Fix the runtime source, never the app around it.
+
+Commit `feat(kiln): Cinder physics hold everywhere in the app`.
+
+### Task 18: Motion and interaction physics for every other moving element
+
+**Files:** fixes wherever they land, Kiln source parts first. Test: `e2e/tests/motion.spec.ts`.
+
+**Inventory and fix**, against Kiln README "Motion" and the emil-design-eng rules:
+- **Splitter:** pointer capture, rubber-banding past the minimum before it folds, fold and unfold, double-click reset, keys.
+- **Rails.**
+- **Menus and popovers:** origin-aware. They enter with ease-out in at most 200 ms and exit faster. A popover opened from the keyboard doesn't animate.
+- **Dialogs and sheets:** Usage, Restore, Confirm.
+- **Toasts:** they enter and exit in the same direction, can be swiped away (velocity counts), and pause on hover.
+- **ChangeCard states:** a crossfade with a 2 px blur.
+- **Steps** ticking.
+- **The map's heat:** it breathes, then cools over `dur-cool`.
+- **Simple↔Technical:** a crossfade.
+- **Seg indicator.**
+- **Press feedback:** scale .97 on every pressable control.
+- **Question options.**
+- **The brief's fresh tint.**
+- **Home tiles.**
+- **Interruptibility:** use CSS transitions, not keyframes, for states that can be interrupted.
+
+**Tests:** sample the computed transform and opacity mid-transition, and add a reduced-motion variant.
+
+Commit `fix(studio-web): every moving element moves the same way`.
+
+### Task 19: Resilience — the state matrix on every screen
+
+**Files:** `e2e/tests/resilience.spec.ts`, plus additions to each view's spec. The fixes land wherever they belong.
+
+**Screens.** Run the full matrix through route interception on every route: Home, Brief, Plan, Build, App, Settings, Sign in, and the website views.
+
+**The matrix:**
+- the API is down;
+- 401 → the refresh fails → Sign in, keeping the return path and the person's words;
+- 403;
+- a 404 project, deleted while it is open;
+- 409 and 422 on actions;
+- 500 on load and on action;
+- a slow network, with loading states and no layout jump;
+- malformed JSON or a schema mismatch;
+- an SSE error, a reconnect, and a server restart;
+- offline, then online;
+- a double click on every primary action;
+- back and forward in the middle of a flow;
+- two tabs editing the brief;
+- the session expiring while the person types;
+- the preview iframe failing to load;
+- clipboard access denied;
+- fonts blocked;
+- 200% zoom;
+- keyboard-only through every flow;
+- landmarks and labels (axe);
+- unknown status values from the API;
+- huge data: 60 projects, 30 pages, 2,000-character sentences.
+
+**Expected in every case:**
+- a one-sentence state in the screen's own component;
+- nothing blank;
+- no console errors beyond the intercepted request;
+- no lost words;
+- focus lands somewhere sensible.
+
+Commit `test(studio-web): every screen holds every state`.
+
+### Task 20: Close the workarounds
+
+Each ruling below stood in for something missing. For each one, add the real piece end to end and remove the workaround:
+1. Add the shape to spec §11's addendum first.
+2. Then studio-shared types.
+3. Then studio/api, with tests.
+4. Then mock parity.
+5. Then the UI, with e2e.
+
+The workarounds:
+1. Remaining-questions count. The Brief head shows "About N more questions", from the interviewer.
+2. Spec versions. The spec header gets its version picker and Compare.
+3. App asset upload, for "Add images" in the App composer. Reuse the website assets upload path.
+4. Reasons on events. The Build lead line gets its "because …" and the ErrorCard gets its reason, emitted by the builder and passed through by the API.
+5. Answer-hover previews in the interview. A dry-run endpoint shows an option's effect on the brief and map without sending it.
+6. Open questions as notes on the map.
+7. `/projects` carries each tile's picture data, so Home makes no per-tile fan-out.
+8. A remove op in the brief patch, so removals have no read-then-write window.
+9. Brief words sent while a question is open are not taken as its answer: the interview gets an intent for edits.
+
+Commit per item: `feat(studio): <item>`.
+
+### Task 16 change
+
+Step 3, running against the real API, is now required, not optional.
