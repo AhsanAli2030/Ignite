@@ -12,10 +12,11 @@ interface KilnCinderLive {
   /** Keep perching on the current match; follow(null) stops. */
   follow(target: string | Element | (() => Element | null) | null, opts?: { mood?: CinderMood }): void;
   mood(mood: CinderMood): void;
-  react(kind: 'nod' | 'delight' | 'startle' | 'done'): void;
+  /** Resolves when the reaction is finished. */
+  react(kind: 'nod' | 'delight' | 'startle' | 'done'): Promise<boolean>;
   attend(el: Element, ms?: number): void;
   dozeAfter: number;
-  state(): { x: number; y: number; mode: string; mood: CinderMood; pose: string; shown: boolean; busy: boolean; hover: boolean };
+  state(): { x: number; y: number; mode: string; mood: CinderMood; pose: string; perch: Element | null; work: Element | null; shown: boolean; busy: boolean; hover: boolean };
 }
 
 interface KilnThing {

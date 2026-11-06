@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { Icon } from './icon';
 
 export type AnsweredItem = {
@@ -13,8 +13,9 @@ export type AnsweredItem = {
 /**
  * The questions already answered, folded into one disclosure ("6 answers", Kiln's `k-msg__done` on a `k-msg`) over one
  * `k-answered` line each: the question in `text-muted` (cut with an ellipsis, tooltip holds it) and the answer under it.
+ * `children` come first inside it (the person's opening words).
  */
-export function AnsweredFold({ items, onOpen }: { items: AnsweredItem[]; onOpen?: (i: number, item: AnsweredItem) => void }) {
+export function AnsweredFold({ items, onOpen, children }: { items: AnsweredItem[]; onOpen?: (i: number, item: AnsweredItem) => void; children?: ReactNode }) {
   const id = useId();
   const [open, setOpen] = useState(false);
   return (
@@ -30,6 +31,7 @@ export function AnsweredFold({ items, onOpen }: { items: AnsweredItem[]; onOpen?
       <div className="k-msg__sum" id={id} data-open={open ? '' : undefined} inert={!open}>
         <div className="k-msg__clip">
           <div className="-mx-2 mb-2 flex flex-col gap-1">
+            {children}
             {items.map((it, i) => <Answered key={i} q={it.q} a={it.a} onClick={onOpen && (() => onOpen(i, it))} />)}
           </div>
         </div>

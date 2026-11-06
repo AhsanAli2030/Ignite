@@ -192,6 +192,9 @@
 .s-fm-board[data-narrow="2"] .s-fm-node__head > .k-i:first-child, .s-fm-board[data-narrow="2"] .s-fm-rec__n, .s-fm-board[data-narrow="2"] .s-fm-row1__x { display: none; }
 .s-fm-board[data-narrow="2"] .s-fm-rec { padding: 0 6px; }
 .s-fm-board[data-narrow="2"] :is(.s-fm-col__t, .s-fm-sec__n, .s-fm-nums > b:nth-child(n+3)) { display: none; }
+/* not in the artifact (its brief stage is never this narrow): a narrow brief node is its name over what happens there */
+.s-fm-board[data-stage="brief"][data-narrow="2"] .s-fm-node__head { grid-template-columns: minmax(0, 1fr); }
+.s-fm-board[data-stage="brief"][data-narrow="2"] .s-fm-node__sub { grid-column: 1; }
 
 /* the look, worn: the page in the app's own colours and type (--a-*, set from its look); the map around it stays Kiln */
 .s-fm-node[data-look] .s-fm-node__slot { background: var(--a-canvas); }
@@ -252,6 +255,7 @@
   font: 400 11px/14px var(--font-sans); color: var(--text-muted); transition: color var(--dur-hover) ease; }   /* hit-testable for Cinder's perch check; it lights nothing */
 [data-view="technical"] .s-fm-verb { font-family: var(--font-mono); }
 .s-fm-verb[data-state="raw"] { color: var(--text-subtle); }
+.s-fm-verb[data-cramped] { visibility: hidden; }   /* not in the artifact: a verb longer than its segment would sit on the nodes */
 .s-fm-verb[data-state="hot"] { color: var(--ember-text); }
 
 /* edges: the journey 1.5px with small heads; the quiet links 1px and lighter; Clinics watches Today in dots.

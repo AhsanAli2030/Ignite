@@ -1,0 +1,169 @@
+'use client';
+
+/**
+ * The interview in the conversation (interview-v2.html): the questions answered so far fold into "N answers", Studio's line
+ * streams in, the open question offers its answers (1–N, "Decide for me"; the composer takes the person's own words), and
+ * "Approve the brief" waits when the brief is ready.
+ *
+ * `useInterviewHost` (the frame, once) runs the turns: every word the person sends Studio while drafting (the composer, a
+ * picked answer, a sentence of the brief) is one turn, one at a time. While a turn streams, `live` is the Brief with its
+ * patches applied, so the brief and the map change as Studio writes; the server's copy takes over when the turn ends.
+ */
+import { useQueryClient } from '@tanstack/react-query';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { applyPatch, type Brief } from 'studio-shared';
+import { AnsweredFold, type AnsweredItem } from '@/components/kiln/answered';
+import { ApprovalCard } from '@/components/kiln/approval';
+import { StudioLine, YouMsg } from '@/components/kiln/msg';
+import { Question, useAnswerKeys } from '@/components/kiln/question';
+import { toast } from '@/components/kiln/toast';
+import type { Message, Project } from '@/lib/mock/studio/schemas';
+import { keys, sendAnswer, useApproveBrief, useMessages, type BriefView } from '@/lib/studio/api';
+import { composerMode, type View } from '@/lib/studio/views';
+
+/** Something Studio said: a question when it has answers to pick. */
+export type Line = { id: string; text: string; options: string[] };
+
+const DECIDE = 'Decide for me';
+/** The old interview page's link to the brief page, not an answer: the brief is beside the conversation now. */
+const NOT_ANSWERS = new Set(['Review the brief']);
+export const lineOf = (m: Pick<Message, 'id' | 'text' | 'suggestions'>): Line => {
+  const options = m.suggestions.filter((s) => !NOT_ANSWERS.has(s));
+  return { id: m.id, text: m.text, options: options.length && !options.some((o) => o.toLowerCase() === DECIDE.toLowerCase()) ? [...options, DECIDE] : options };
+};
+
+/** The transcript as the thread shows it: the idea, each question with its answer, and what Studio said last if unanswered. */
+export function readThread(messages: Message[]) {
+  const first = messages[0]?.role === 'PERSON' ? messages[0].text : null;
+  const answered: AnsweredItem[] = [];
+  let last: Message | null = null;
+  for (const m of messages.slice(first === null ? 0 : 1)) {
+    if (m.role === 'STUDIO') last = m;
+    else if (m.role === 'PERSON') { answered.push({ q: last?.text ?? '', a: m.text }); last = null; }
+  }
+  return { first, answered, last: last && lineOf(last) };
+}
+
+type Turn = {
+  you: string;
+  /** The answer picked, or none for the person's own words. */
+  picked?: number;
+  /** The question has stepped back into the fold. */
+  folded: boolean;
+  /** Studio's line so far. */
+  said: string;
+  /** What Studio said once the line is complete. */
+  asked: Line | null;
+  /** What was being answered. */
+  from: Line | null;
+};
+
+const READ_FAILED = 'Studio couldn’t read that.';
+
+export function useInterviewHost(slug: string, p: Project | undefined) {
+  const qc = useQueryClient();
+  const { data: messages } = useMessages(slug);
+  const [turn, setTurn] = useState<Turn | null>(null);
+  const [live, setLive] = useState<Brief | null>(null);
+  const chain = useRef<Promise<boolean>>(Promise.resolve(true));
+  const thread = readThread(messages ?? []);
+  const answering = !!p && composerMode(p) === 'answer';
+  const open = !turn && answering && thread.last?.options.length ? thread.last : null;
+  const latest = useRef({ last: thread.last, kind: p?.kind });
+  useEffect(() => { latest.current = { last: thread.last, kind: p?.kind }; });
+
+  // Studio writes the opening question after the project is made: fetch it, and what it filled in, once it is there
+  const thinking = !!p?.thinking;
+  const was = useRef(thinking);
+  useEffect(() => {
+    if (was.current && !thinking) for (const k of [keys.messages(slug), keys.brief(slug)]) void qc.invalidateQueries({ queryKey: k });
+    was.current = thinking;
+  }, [thinking, qc, slug]);
+
+  const run = async (text: string, picked?: number) => {
+    setTurn({ you: text, picked, folded: false, said: '', asked: null, from: latest.current.last });
+    const fold = window.setTimeout(() => setTurn((t) => t && { ...t, folded: true }), 160);   // the pick shows, then steps back
+    let brief = latest.current.kind === 'APP' ? qc.getQueryData<BriefView>(keys.brief(slug))?.data ?? null : null;
+    let ok = true;
+    try {
+      for await (const e of sendAnswer(slug, text)) {
+        if (e.type === 'brief.patch' && brief) {
+          try { brief = applyPatch(brief, { path: e.path, value: e.value }); setLive(brief); } catch { /* the server's copy comes when the turn ends */ }
+        } else if (e.type === 'question.delta') setTurn((t) => t && { ...t, folded: true, said: t.said + e.text });
+        else if (e.type === 'question.done') setTurn((t) => t && { ...t, folded: true, asked: lineOf({ id: e.id, text: t.said, suggestions: e.suggestions }) });
+        else if (e.type === 'error') ok = false;
+      }
+    } catch {
+      ok = false;
+    }
+    clearTimeout(fold);
+    if (!ok) toast.error(READ_FAILED);
+    await Promise.all([keys.messages(slug), keys.brief(slug), keys.project(slug)].map((k) => qc.invalidateQueries({ queryKey: k })));
+    setTurn(null);
+    setLive(null);
+    return ok;
+  };
+
+  const waiting = turn ? (turn.asked ?? turn.from) : open;
+  return {
+    slug,
+    thread,
+    turn,
+    /** The Brief as Studio is writing it, while a turn streams. */
+    live,
+    /** The question waiting for an answer to pick. */
+    open,
+    /** The question being answered or waiting: words for "after this one" wait until it changes. */
+    asking: waiting?.options.length ? waiting.id : null,
+    answering,
+    /** The person's words to Studio, after any turn under way. Resolves true when Studio read them. */
+    ask: (text: string, picked?: number) => (chain.current = chain.current.then(() => run(text, picked))),
+  };
+}
+
+export type InterviewHost = ReturnType<typeof useInterviewHost>;
+export const InterviewContext = createContext<InterviewHost | null>(null);
+export function useInterview(): InterviewHost {
+  const iv = useContext(InterviewContext);
+  if (!iv) throw new Error('useInterview is for components inside <WorkspaceFrame>');
+  return iv;
+}
+
+/** The interview's part of the thread. */
+export function Interview({ project: p, setView }: { project: Project | undefined; setView: (v: View) => void }) {
+  const { slug, thread, turn: t, open, answering, ask } = useInterview();
+  const approve = useApproveBrief(slug);
+  const [readyAtFirst, setReadyAtFirst] = useState<boolean | null>(null);   // the card rises in only when it arrives while you are here
+  if (p && readyAtFirst === null) setReadyAtFirst(p.briefReady);
+  useAnswerKeys(open?.options.length ?? 0, (i) => { if (open) void ask(open.options[i], i); }, !!open);
+
+  // the answer joins the fold as soon as the question steps back (unless the transcript has it already)
+  const answered = t?.folded && t.from && thread.last?.id === t.from.id ? [...thread.answered, { q: t.from.text, a: t.you }] : thread.answered;
+  const line = t ? (t.folded ? t.asked : t.from) : thread.last;
+  const streaming = !!t?.folded && !t.asked;
+
+  return (
+    <>
+      {(thread.first || answered.length > 0) && (
+        <AnsweredFold items={answered}>{thread.first && <YouMsg text={thread.first} />}</AnsweredFold>
+      )}
+      {t?.folded && !t.from && <YouMsg text={t.you} />}
+      {streaming || (p?.thinking && !t)
+        ? <StudioLine text={t?.said ?? ''} streaming />
+        : line && (answering && line.options.length
+          ? <Question key={line.id} className="s-ask" title={line.text} options={line.options.map((o) => ({ t: o }))} onPick={(i) => void ask(line.options[i], i)} locked={!!t} picked={t?.picked ?? null} enter={line === t?.asked} />
+          : <StudioLine key={line.id} text={line.text} />)}
+      {p?.briefApproved ? (
+        <ApprovalCard kind="brief" state="done" title="The brief is ready to plan" facts={null} done={{ rest: <>version <span className="k-num">{p.briefVersion}</span></> }} onApprove={() => {}} onOpen={() => setView('brief')} />
+      ) : p?.status === 'DRAFTING' && p.briefReady && (
+        <ApprovalCard
+          kind="brief" state={approve.isPending || approve.isSuccess ? 'busy' : 'open'} enter={readyAtFirst === false}
+          title="The brief is ready to plan"
+          facts={<><span className="k-num">{p.coverage}%</span> covered · nothing blocking · version <span className="k-num">{p.briefVersion}</span></>}
+          onApprove={() => approve.mutate(undefined, { onSuccess: () => setView('plan'), onError: () => toast.error('The brief wasn’t approved.') })}
+          onSecondary={() => document.querySelector<HTMLTextAreaElement>('.k-composer__input')?.focus()}
+        />
+      )}
+    </>
+  );
+}

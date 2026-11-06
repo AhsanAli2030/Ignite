@@ -1,93 +1,9 @@
 'use client';
 
-/**
- * One numbered section of the Brief document. It reads as prose and tables; "Edit" swaps the
- * view for a small form over a draft copy of the whole Brief, and Save sends that whole Brief.
- */
-import { useState, type ReactNode } from 'react';
+/** Small parts of the old brief editors that a website's brief page (site/brief.tsx) still uses. */
+import type { ReactNode } from 'react';
 import { Plus, X } from 'lucide-react';
-import { toast } from 'sonner';
-import type { Brief } from 'studio-shared';
 import { cn } from '@/lib/utils';
-import { SectionHead } from '../primitives';
-
-export function Section({
-  n, id, title, brief, editable, onSave, view, edit, empty, aside,
-}: {
-  n: number;
-  id: string;
-  title: string;
-  brief: Brief;
-  editable: boolean;
-  onSave: (next: Brief) => Promise<void>;
-  view: ReactNode;
-  edit: (draft: Brief, set: (fn: (d: Brief) => void) => void) => ReactNode;
-  empty?: boolean;
-  aside?: ReactNode;
-}) {
-  const [draft, setDraft] = useState<Brief | null>(null);
-  const [saving, setSaving] = useState(false);
-  const editing = draft !== null;
-
-  const set = (fn: (d: Brief) => void) =>
-    setDraft((d) => {
-      const next = structuredClone(d ?? brief);
-      fn(next);
-      return next;
-    });
-
-  const save = async () => {
-    if (!draft) return;
-    setSaving(true);
-    try {
-      await onSave(draft);
-      setDraft(null);
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'That change couldn’t be saved');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <section id={id} aria-labelledby={`${id}-h`} className="scroll-mt-28">
-      <SectionHead
-        n={n}
-        title={title}
-        aside={
-          <div className="flex items-center gap-4">
-            {aside}
-            {editable && !editing && (
-              <button type="button" onClick={() => setDraft(structuredClone(brief))} className="text-sm text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">
-                Edit<span className="sr-only"> {title}</span>
-              </button>
-            )}
-          </div>
-        }
-      />
-      <span id={`${id}-h`} className="sr-only">{title}</span>
-      <div className="pt-5">
-        {editing ? (
-          <div className="studio-rise space-y-5">
-            {edit(draft, set)}
-            <div className="flex items-center gap-3 border-t border-border pt-4">
-              <button type="button" onClick={save} disabled={saving} className="inline-flex h-9 items-center rounded-md bg-primary px-3.5 text-sm text-primary-foreground hover:bg-primary-bright disabled:opacity-50">
-                {saving ? 'Saving…' : 'Save'}
-              </button>
-              <button type="button" onClick={() => setDraft(null)} disabled={saving} className="h-9 rounded-md px-3 text-sm text-muted-foreground hover:bg-muted hover:text-foreground">
-                Cancel
-              </button>
-            </div>
-          </div>
-        ) : empty ? (
-          <p className="text-[0.9375rem] text-faint">Not discussed yet.{editable ? ' Edit to add it, or answer the interview.' : ''}</p>
-        ) : (
-          view
-        )}
-      </div>
-    </section>
-  );
-}
 
 /** A small labelled control. */
 export function Field({ label, children, className, hint }: { label: string; children: ReactNode; className?: string; hint?: string }) {
@@ -139,5 +55,3 @@ export function Table({ head, children, className, cols }: { head: string[]; chi
 
 export const camel = (s: string) =>
   s.trim().toLowerCase().replace(/[^a-z0-9]+(.)/g, (_, c: string) => c.toUpperCase()).replace(/[^a-zA-Z0-9]/g, '').replace(/^[^a-z]+/, '') || 'item';
-
-export const csv = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean);

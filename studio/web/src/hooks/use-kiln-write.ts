@@ -25,8 +25,9 @@ function track(...targets: EventTarget[]) {
 
 /**
  * Mounts `Kiln.write` (the brief written in place) on `ref`'s element, and again when `mountKey` changes (the element is a new
- * one then). Kiln.write owns the DOM it is mounted on: the element's content must be set once per key, never reconciled. What
- * a mount adds (its listeners, its @ menu) goes when the element does, and under StrictMode's second effect run.
+ * one then); a `null` key mounts nothing. Kiln.write owns the DOM it is mounted on: the element's content must be set once per
+ * key, never reconciled. What a mount adds (its listeners, its @ menu) goes when the element does, and under StrictMode's second
+ * effect run.
  *
  * `things` and `make` are read at mount; `leave`, `removed` and `picked` are read when they are called, so they are always the
  * latest closures.
@@ -36,7 +37,7 @@ export function useKilnWrite(ref: RefObject<HTMLElement | null>, options: KilnWr
   useLayoutEffect(() => { latest.current = options; });
   useLayoutEffect(() => {
     const doc = ref.current;
-    if (!doc) return;
+    if (!doc || mountKey === null) return;   // null: nothing to write in (a read-only brief)
     const { things, make } = latest.current;
     const seen = track(doc, document);
     try {

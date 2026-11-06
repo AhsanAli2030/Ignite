@@ -11,3 +11,6 @@
 [data-view="technical"] .s-brief-tech { display: grid; }
 .s-brief-tech > :nth-child(odd) { color: var(--text-subtle); }   /* the key quieter than the value it names */
 .s-brief-tech > :nth-child(even) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* a read-only brief (BriefDoc readOnly): the sentences read as text, not as places to write. Kiln keys the sentence's type on
+   [contenteditable], so it stays as "false" and only the writing affordances go */
+.s-brief-doc[data-readonly] .k-briefpiece__text[contenteditable] { background: transparent; cursor: auto; }

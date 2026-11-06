@@ -1,0 +1,20 @@
+/* The Brief view (brief-view.tsx): the layout of studio/design/screens/assets/interview-v2-screen.css (.s-iv2-panel,
+   .s-iv2-split, .s-iv2-seg, .s-iv2-ready), renamed s-brief-*. Layout only: the panel, the panes and the rails are Kiln's. */
+.s-brief-split { display: grid; min-height: 0; min-width: 0; }   /* from 761px its columns are the split's (frame.css) */
+.s-brief-split > * { min-height: 0; min-width: 0; }
+.s-brief-map { display: grid; }   /* the map fills its pane */
+.s-brief-empty { align-self: center; justify-self: center; margin: 0; padding: 0 24px; font: 400 13px/18px var(--font-sans); color: var(--text-muted); }
+.s-brief-ready { display: flex; align-items: center; gap: 8px; font: 500 13px/18px var(--font-sans); color: var(--ink); }
+.s-brief-seg { flex: none; }
+.s-brief-seg .k-seg__item { gap: 6px; }
+
+/* wide: brief and map side by side; the brief's margins are narrower than a lone BriefPanel's */
+@media (min-width: 761px) {
+  .s-brief-seg { display: none; }
+  .s-brief-body { padding: 32px 24px 40px; }
+}
+/* phones: one at a time (Brief · Map) */
+@media (max-width: 760px) {
+  .s-brief-split { grid-template-columns: minmax(0, 1fr); }
+  .s-brief-panel[data-tab="map"] .s-brief-body, .s-brief-panel:not([data-tab="map"]) .s-brief-map { display: none; }
+}

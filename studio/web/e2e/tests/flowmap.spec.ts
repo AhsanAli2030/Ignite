@@ -124,7 +124,8 @@ test.describe('flow map', () => {
         const both = (f: (m: FlowMapEngine) => void) => { f(port); f(art); };
         const same = async (step: string) => {
           await frame();
-          if (a.innerHTML !== b.innerHTML) out.push(`${name}: ${step}: the board differs`);
+          // deliberate: a verb longer than its segment is hidden (data-cramped) rather than drawn over the nodes
+          if (a.innerHTML.replaceAll(' data-cramped=""', '') !== b.innerHTML) out.push(`${name}: ${step}: the board differs`);
           if (a.hasAttribute('data-pan') !== b.hasAttribute('data-pan')) out.push(`${name}: ${step}: data-pan differs`);
           if (port.orient() !== art.orient()) out.push(`${name}: ${step}: orientation differs`);
           if (data.layout !== 'tree' && JSON.stringify(port.grid) !== JSON.stringify(art.grid)) out.push(`${name}: ${step}: grid differs`);

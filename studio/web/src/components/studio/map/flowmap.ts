@@ -473,8 +473,10 @@ export class FlowMapEngine {
       const a = pts[v.seg], b = pts[v.seg + 1], s = this.size(ve), last = v.seg + 1 === pts.length - 1;
       const t0 = v.seg === 0 ? 0 : R8, t1 = last ? 9 : R8;
       let mid: Pt;
-      if (Math.abs(a[0] - b[0]) > Math.abs(a[1] - b[1])) { const dir = Math.sign(b[0] - a[0]); mid = [(a[0] + dir * t0 + b[0] - dir * t1) / 2, a[1]]; }
+      const alongU = Math.abs(a[0] - b[0]) > Math.abs(a[1] - b[1]);
+      if (alongU) { const dir = Math.sign(b[0] - a[0]); mid = [(a[0] + dir * t0 + b[0] - dir * t1) / 2, a[1]]; }
       else { const dv = Math.sign(b[1] - a[1]); mid = [a[0], (a[1] + dv * t0 + b[1] - dv * t1) / 2]; }
+      ve.toggleAttribute('data-cramped', (alongU ? Math.abs(b[0] - a[0]) : Math.abs(b[1] - a[1])) - t0 - t1 < (alongU ? s.u : s.v));   // not in the artifact
       if (last && ed?.path === 'side-start') {   // entering a node's top: keep 44px of air above it for Cinder, so the verb rides higher when the run is short
         const lo = a[0] + R8 + s.u / 2; mid[0] = Math.max(lo, Math.min(mid[0], b[0] - 44 - s.u / 2));
       }

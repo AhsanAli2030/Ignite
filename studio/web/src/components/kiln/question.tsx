@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { cn } from '@/lib/utils';
 import { Icon } from './icon';
 
 export type QuestionOption = {
@@ -37,7 +38,7 @@ export function useAnswerKeys(count: number, onPick: (i: number) => void, enable
  * composer). `picked` is the chosen answer and `locked` freezes the list while Studio writes it down (the others step back).
  * `enter`: the title and answers rise in, 35ms apart, as the next question does. The keys 1–N are `useAnswerKeys`.
  */
-export function Question({ title, options, onPick, locked, picked, meta, onSkip, enter }: {
+export function Question({ title, options, onPick, locked, picked, meta, onSkip, enter, className }: {
   title: string;
   options: QuestionOption[];
   onPick: (i: number) => void;
@@ -48,6 +49,8 @@ export function Question({ title, options, onPick, locked, picked, meta, onSkip,
   /** Only when the question is optional. */
   onSkip?: () => void;
   enter?: boolean;
+  /** The screen's layout class (its place in the thread). */
+  className?: string;
 }) {
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -59,7 +62,7 @@ export function Question({ title, options, onPick, locked, picked, meta, onSkip,
   }, [enter]);
 
   return (
-    <div className="k-question" ref={root}>
+    <div className={cn('k-question', className)} ref={root}>
       {meta && <div className="k-question__meta"><span>{meta.part}</span><span>·</span><span className="k-num">{meta.of}</span></div>}
       <h2 className="k-question__title">{title}</h2>
       <div className="k-options" data-locked={locked ? '' : undefined}>

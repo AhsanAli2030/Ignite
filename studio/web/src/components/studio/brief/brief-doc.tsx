@@ -7,7 +7,9 @@
  *  - any other sentence, or a new one ("Add a detail"), is sent as the person's words (`sendAnswer`): Studio applies it and the
  *    reply streams to `onEvents` (the thread);
  *  - a sentence emptied or joined away is removed from the Brief (a bound one) or Studio is asked to take it out.
- * Lint findings are notes under their section; "Ask me about it" sends the finding as the person's words.
+ * Lint findings are notes under their section; "Ask me about it" sends the finding as the person's words (after the open
+ * question, when one is open). `readOnly`: the brief is shown, not written in (no Kiln.write, no Add rows, no asking).
+ * What Studio changes is tinted when the page is rebuilt, and said once in a polite live region beside the document.
  *
  * Kiln.write mutates the DOM it is mounted on, so React sets the document's HTML once per "build" (a keyed element) and never
  * reconciles inside it. A build is made when the Brief changed under the person; the person's own changes are already on the
@@ -30,40 +32,40 @@ const LINT_GROUP: Record<string, Group> = { Roles: 'people', Records: 'people', 
 
 type PieceIn = Pick<BriefSentence, 'id' | 'text' | 'bind' | 'tech'>;
 /** A BriefPiece: the sentence is where you write it. `plain`: words as they are (the name, the one line), not markup. */
-function piece(s: PieceIn, label: string, o: { single?: boolean; plain?: boolean; cls?: string; placeholder?: string } = {}) {
+function piece(s: PieceIn, label: string, o: { single?: boolean; plain?: boolean; cls?: string; placeholder?: string; readOnly?: boolean } = {}) {
   const tag = o.single ? 'span' : 'p';
   const attrs = o.single ? ` data-single${o.placeholder ? ` data-placeholder="${esc(o.placeholder)}"` : ''}` : ` aria-multiline="true" data-placeholder="${PLACEHOLDER}"`;
   const tech = s.tech?.length ? `<span class="s-brief-tech" contenteditable="false">${s.tech.map(([k, v]) => `<span>${esc(k)}</span><span data-trunc>${esc(v)}</span>`).join('')}</span>` : '';
   return `<div class="k-briefpiece${o.cls ? ` ${o.cls}` : ''}" data-state="written" data-line="${esc(s.id)}"${s.bind ? ` data-bind="${s.bind}"` : ''}>` +
-    `<${tag} class="k-briefpiece__text" contenteditable="true" spellcheck="true" role="textbox" aria-label="${esc(label)}"${attrs}>${o.plain ? esc(s.text) : window.Kiln.write.render(s.text)}</${tag}>${tech}</div>`;
+    `<${tag} class="k-briefpiece__text" contenteditable="${o.readOnly ? 'false' : 'true'}" spellcheck="true" role="textbox" aria-label="${esc(label)}"${o.readOnly ? ' aria-readonly="true"' : ''}${attrs}>${o.plain ? esc(s.text) : window.Kiln.write.render(s.text)}</${tag}>${tech}</div>`;
 }
 
 /** A LintNote: blocking stops the plan and says so; advice is quieter. */
-function note({ level, message }: LintItem) {
+function note({ level, message }: LintItem, readOnly?: boolean) {
   const blocking = level === 'blocking';
   return `<div class="k-lintnote k-lintnote--${level}" role="note" data-text="${esc(message)}">${glyph(blocking ? 'warning-octagon' : 'warning')}` +
     `<div class="k-lintnote__text"><span class="k-sr">${blocking ? 'Blocks planning: ' : 'Advice: '}</span>${esc(message)}</div>` +
-    (blocking
+    (readOnly ? '' : blocking
       ? '<button type="button" class="k-btn k-btn--secondary k-btn--sm k-lintnote__act" data-ask-lint><span class="k-btn__label">Ask me about it</span></button>'
       : `<button type="button" class="k-iconbtn k-iconbtn--xs k-lintnote__act" aria-label="Ask me about it" data-tip="Ask me about it" data-ask-lint>${glyph('chat-circle')}</button>`) +
     '</div>';
 }
 
 /** The whole document. A section shows when it has a sentence or a note, and each has its Add row right after its list (Kiln.write's contract). */
-function docHtml(b: Brief, sentences: BriefSentence[]) {
+function docHtml(b: Brief, sentences: BriefSentence[], readOnly: boolean) {
   const notes: Partial<Record<Group, LintItem[]>> = {};
   for (const i of lint(b)) (notes[LINT_GROUP[i.section] ?? 'people'] ??= []).push(i);
   const sections = GROUPS.map(([key, title]) => {
     const pieces = sentences.filter((s) => s.group === key), here = notes[key] ?? [];
     if (!pieces.length && !here.length) return '';
     return `<section class="s-brief-group" data-group="${key}"><h3 class="s-brief-h"><span>${title}</span></h3>` +
-      `<div class="s-brief-lines" data-brief-lines>${pieces.map((s) => piece(s, title)).join('')}</div>` +
-      `<button type="button" class="k-briefadd">${glyph('plus', 'k-i--sm')}<span>Add a detail</span></button>` +
-      (here.length ? `<div class="s-brief-notes">${here.map(note).join('')}</div>` : '') + '</section>';
+      `<div class="s-brief-lines" data-brief-lines>${pieces.map((s) => piece(s, title, { readOnly })).join('')}</div>` +
+      (readOnly ? '' : `<button type="button" class="k-briefadd">${glyph('plus', 'k-i--sm')}<span>Add a detail</span></button>`) +
+      (here.length ? `<div class="s-brief-notes">${here.map((n) => note(n, readOnly)).join('')}</div>` : '') + '</section>';
   }).join('');
   const one = sentences.find((s) => s.group === 'intro') ?? { id: 'oneLiner', text: '', bind: 'app.oneLiner' as const };
-  return `<div class="k-briefpanel__intro"><h1 class="k-briefpanel__name">${piece({ id: 'name', text: b.app.name, bind: 'app.name' }, 'Name', { single: true, plain: true, cls: 'k-briefpiece--name' })}</h1>` +
-    `<div class="k-briefpanel__lede">${piece(one, 'One line', { single: true, plain: true, cls: 'k-briefpiece--lede', placeholder: 'One line about it' })}</div></div>${sections}`;
+  return `<div class="k-briefpanel__intro"><h1 class="k-briefpanel__name">${piece({ id: 'name', text: b.app.name, bind: 'app.name' }, 'Name', { single: true, plain: true, cls: 'k-briefpiece--name', readOnly })}</h1>` +
+    `<div class="k-briefpanel__lede">${piece(one, 'One line', { single: true, plain: true, cls: 'k-briefpiece--lede', placeholder: 'One line about it', readOnly })}</div></div>${sections}`;
 }
 
 /* ---------------- helpers ---------------- */
@@ -105,9 +107,15 @@ export type BriefDocProps = {
   onRead?: (piece: HTMLElement) => void;
   /** The interview's events for words sent to Studio: its reply streams into the thread. */
   onEvents?: (event: InterviewEvent) => void;
+  /** Words for Studio go through the host's interview (one turn at a time with the conversation's); without it, BriefDoc sends them. */
+  ask?: (text: string) => Promise<unknown>;
+  /** The open question's id: "Ask me about it" waits until it is answered. */
+  asking?: string | null;
+  /** The brief can't be changed now: shown, not written in. */
+  readOnly?: boolean;
 };
 
-export function BriefDoc({ slug, brief, onRead, onEvents }: BriefDocProps) {
+export function BriefDoc({ slug, brief, onRead, onEvents, ask: host, asking = null, readOnly = false }: BriefDocProps) {
   const qc = useQueryClient();
   const patchBrief = usePatchBrief(slug);
   const ref = useRef<HTMLElement>(null);
@@ -118,22 +126,38 @@ export function BriefDoc({ slug, brief, onRead, onEvents }: BriefDocProps) {
   const fresh = useRef(0);
   const chain = useRef<Promise<void>>(Promise.resolve());   // words sent to Studio go one after another
   const pending = useRef<(() => void) | undefined>(undefined);
+  const held = useRef<{ text: string; after: string }[]>([]);   // "Ask me about it" while a question is open
+  const [said, setSaid] = useState('');
 
-  const build = (data: Brief, n: number) => {
+  const build = (data: Brief, n: number, ro = readOnly) => {
     const sentences = briefSentences(data, 'technical');
-    return { data, html: docHtml(data, sentences), reg: new Map(sentences.map((s) => [s.id, { bind: s.bind, plain: plainOf(s.text) }])) as Registry, n };
+    return { data, ro, html: docHtml(data, sentences, ro), reg: new Map(sentences.map((s) => [s.id, { bind: s.bind, plain: plainOf(s.text) }])) as Registry, n };
   };
   const [shown, setShown] = useState(() => build(brief.data, 0));
-  useLayoutEffect(() => {   // the page is the build
+  useLayoutEffect(() => {   // the page is the build; what it changed from the page before is Studio's, tinted and said once
+    const page = reg.current;
     seen.current = shown.data;
     reg.current = new Map([...shown.reg].map(([id, s]) => [id, { ...s }]));
     gone.current.clear();
+    if (!shown.n) return;
+    const changed = [...shown.reg].filter(([id, s]) => page.get(id)?.plain !== s.plain);
+    const els: HTMLElement[] = [];
+    for (const [id] of changed) {
+      const el = ref.current?.querySelector<HTMLElement>(`[data-line="${CSS.escape(id)}"] > .k-briefpiece__text`);
+      if (!el) continue;
+      el.classList.add('is-fresh');
+      if (!page.has(id)) { el.classList.add('is-entering'); el.addEventListener('animationend', () => el.classList.remove('is-entering'), { once: true }); }
+      els.push(el);
+    }
+    requestAnimationFrame(() => requestAnimationFrame(() => els.forEach((el) => el.classList.remove('is-fresh'))));   // the tint fades over dur-highlight
+    if (changed.length) setSaid(changed.map(([, s]) => s.plain).join(' '));
   }, [shown]);
   const things = useMemo(() => briefThings(shown.data), [shown]);
   // one object per build: React 19 sets innerHTML again whenever this prop is a new object, even with the same string
   const inner = useMemo(() => ({ __html: shown.html }), [shown]);
   const rebuild = () => { const data = latest.current; setShown((s) => build(data, s.n + 1)); };
   const later = (fn: () => void) => { pending.current?.(); pending.current = whenIdle(ref.current, fn); };
+  useEffect(() => { if (shown.ro !== readOnly) later(rebuild); });   // the project moved in or out of a read-only status
 
   useEffect(() => () => pending.current?.(), []);
   useEffect(() => {   // the Brief changed: if it is not just the person's own words, build it again once they are not writing
@@ -146,6 +170,7 @@ export function BriefDoc({ slug, brief, onRead, onEvents }: BriefDocProps) {
   /* ---- to Studio: one request at a time, in the order the person did things; every failure is one plain sentence ---- */
   const queue = (job: () => Promise<void>) => { chain.current = chain.current.then(job); };
   const ask = (text: string) => queue(async () => {
+    if (host) { await host(text); return; }
     try {
       for await (const e of sendAnswer(slug, text)) {
         if (e.type === 'error') toast.error(READ_FAILED);
@@ -232,21 +257,33 @@ export function BriefDoc({ slug, brief, onRead, onEvents }: BriefDocProps) {
       if (group && !lines.children.length && !group.querySelector('.k-lintnote')) group.remove();   // a heading shows only with something under it
       reconcile();
     },
-  }, shown.n);
+  }, shown.ro ? null : shown.n);
+
+  // the question that was open is answered: what waited for it goes to Studio now
+  useEffect(() => {
+    const due = held.current.filter((h) => h.after !== asking);
+    held.current = held.current.filter((h) => h.after === asking);
+    due.forEach((h) => ask(h.text));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `ask` only queues
+  }, [asking]);
 
   return (
-    <article
-      key={shown.n} ref={ref} className="s-brief-doc"
-      onClick={(e) => {   // "Ask me about it"
-        const act = (e.target as HTMLElement).closest<HTMLElement>('[data-ask-lint]');
-        if (!act || act.getAttribute('aria-disabled') === 'true') return;
-        ask(act.closest<HTMLElement>('.k-lintnote')!.dataset.text!);
-        act.setAttribute('aria-disabled', 'true');
-        act.setAttribute('data-tip', 'Asked in the conversation');
-        if (act.classList.contains('k-btn')) window.Kiln.swap(act, `${glyph('check', 'k-i--sm')}Asked`);
-        else { act.setAttribute('aria-label', 'Asked'); act.innerHTML = glyph('check'); }
-      }}
-      dangerouslySetInnerHTML={inner}
-    />
+    <>
+      <article
+        key={shown.n} ref={ref} className="s-brief-doc" data-readonly={shown.ro ? '' : undefined}
+        onClick={(e) => {   // "Ask me about it": now, or after the open question
+          const act = (e.target as HTMLElement).closest<HTMLElement>('[data-ask-lint]');
+          if (!act || act.getAttribute('aria-disabled') === 'true') return;
+          const text = act.closest<HTMLElement>('.k-lintnote')!.dataset.text!;
+          if (asking) held.current.push({ text, after: asking }); else ask(text);
+          act.setAttribute('aria-disabled', 'true');
+          act.setAttribute('data-tip', asking ? 'I’ll ask after this one' : 'Asked in the conversation');
+          if (act.classList.contains('k-btn')) window.Kiln.swap(act, `${glyph('check', 'k-i--sm')}Asked`);
+          else { act.setAttribute('aria-label', 'Asked'); act.innerHTML = glyph('check'); }
+        }}
+        dangerouslySetInnerHTML={inner}
+      />
+      <p className="k-sr" aria-live="polite">{said}</p>
+    </>
   );
 }
