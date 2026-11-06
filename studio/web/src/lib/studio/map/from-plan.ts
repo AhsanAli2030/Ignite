@@ -1,6 +1,6 @@
 import type { Brief, DesignTokens, ScreensPlan, SpecModel } from 'studio-shared';
 import type { MapData } from '@/components/studio/map/types';
-import { buildMap, clause, lookFromTokens, pascal, recOfName, roleName, type Screen, type Seed } from './from-brief';
+import { buildMap, clause, kebab, lookFromTokens, pascal, recOfName, roleName, type Screen, type Seed } from './from-brief';
 
 /**
  * The same map from the plan: a node per planned page (its id is the page's id, so the Build's page states and the
@@ -8,13 +8,18 @@ import { buildMap, clause, lookFromTokens, pascal, recOfName, roleName, type Scr
  * rows from the seed when it has some, the plan's look when it has one. Lanes, journey and records still come from the Brief.
  */
 export function mapFromPlan(b: Brief, plan: ScreensPlan, model: Partial<SpecModel> = {}, x: { seed?: Seed; look?: DesignTokens } = {}): MapData {
-  const roleOf = (name: string) => b.roles.find((r) => roleName(r.key) === name)?.key;
+  /** A role expression (FORMAT "Role expressions"): `@STAFF` is every staff role; any other `@GROUP` is declared in `backend.groups`, which neither the plan nor the model carries, so it names no lane. */
+  const rolesOf = (expr: string) => expr.split('|').flatMap((t) => {
+    const n = t.trim();
+    return n === '@STAFF' ? b.roles.filter((r) => r.staff).map((r) => r.key) : n.startsWith('@') ? [] : b.roles.filter((r) => roleName(r.key) === n).map((r) => r.key);
+  });
   const screens = plan.pages.map((p): Screen => {
     const named = recOfName(b, p.id, p.title);
+    const screen = b.screens.find((s) => kebab(s.key) === p.id) ?? b.screens.find((s) => s.title === p.title);
     const about = b.records.find((r) => pascal(r.label) === p.entity || pascal(r.key) === p.entity)?.key;
     return {
-      id: p.id, title: p.title, route: p.path, kind: p.kind, sub: clause(p.about), named, rec: about ?? named,
-      roles: (p.roles ?? '').split('|').flatMap((n) => roleOf(n.trim()) ?? []),
+      id: p.id, title: p.title, route: p.path, kind: p.kind, iconKind: screen?.kind, sub: clause(p.about), named, rec: about ?? named,
+      roles: rolesOf(p.roles ?? ''),
       signIn: p.kind === 'auth',
     };
   });

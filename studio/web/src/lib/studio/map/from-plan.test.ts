@@ -78,6 +78,29 @@ describe('mapFromPlan: Harbour Clinics', () => {
   });
 });
 
+describe('the Brief’s map and the plan’s are the same map (§11: the same places)', () => {
+  const places = (m: MapData) => m.nodes.map((n) => [n.id, n.lane, n.col, n.icon, n.gate]).sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+
+  test('for every fixture, each node keeps its id, lane, column and icon from the Brief to the plan, and the gate is the same', () => {
+    for (const [slug, b] of Object.entries(BRIEFS)) {
+      const p = planOf(slug, b), brief = mapFromBrief(b), plan = mapFromPlan(b, p.screens, p.model, { seed: p.seed, look: p.look });
+      expect([slug, places(plan)]).toEqual([slug, places(brief)]);
+      expect([slug, plan.gate]).toEqual([slug, brief.gate]);
+      expect([slug, plan.cols, plan.lanes]).toEqual([slug, brief.cols, brief.lanes]);
+      expect([slug, plan.records.map((r) => [r.id, r.col])]).toEqual([slug, brief.records.map((r) => [r.id, r.col])]);
+      expect([slug, plan.edges.map((e) => [e.id, e.a, e.b, e.path, e.kind])]).toEqual([slug, brief.edges.map((e) => [e.id, e.a, e.b, e.path, e.kind])]);
+    }
+  });
+
+  test('the plan keeps the Brief screen’s icon (the plan’s page kinds have no board, calendar or public); a page only the plan has uses its own kind', () => {
+    const plan: ScreensPlan = { ...HARBOUR_SCREENS, pages: [...HARBOUR_SCREENS.pages, { id: 'help', surface: 'site', path: '/help', title: 'Help', kind: 'inbox', about: '' }] };
+    const m = mapFromPlan(harbour, plan, {});
+    const icon = (id: string) => m.nodes.find((n) => n.id === id)!.icon;
+    expect([icon('appointments'), icon('book'), icon('help')]).toEqual(['calendar-blank', 'globe', 'envelope-simple']);
+    expect(HARBOUR_SCREENS.pages.find((p) => p.id === 'appointments')!.kind).toBe('list');
+  });
+});
+
 describe('mapFromPlan: edges of the data', () => {
   test('a plan with no records has no records lane and no error', () => {
     const m = mapFromPlan({ ...harbour, records: [] }, HARBOUR_SCREENS, { entities: [] });
@@ -95,9 +118,18 @@ describe('mapFromPlan: edges of the data', () => {
 
   test('a plan with no pages is an empty map with its lanes', () => {
     const m = mapFromPlan(harbour, { ...HARBOUR_SCREENS, pages: [] }, {});
-    expect(m.nodes.map((n) => n.id)).toEqual(['signIn']);   // the gate stands in for the sign-in the plan has not planned yet
+    expect(m.nodes.map((n) => n.id)).toEqual(['sign-in']);   // the gate stands in for the sign-in the plan has not planned yet
     expect(m.edges).toEqual([]);
     expect(m.lanes).toHaveLength(4);
+  });
+
+  test('a page open to @STAFF is in the first staff role’s lane; a group the plan does not carry names no lane', () => {
+    const page = (id: string, roles: string) => ({ id, surface: 'staff', path: `/${id}`, title: id, roles, kind: 'list' as const, about: '' });
+    const plan: ScreensPlan = { ...HARBOUR_SCREENS, pages: [...HARBOUR_SCREENS.pages, page('team', '@STAFF'), page('both', '@STAFF|PATIENT'), page('ops', '@OPS'), page('late', 'PATIENT|@STAFF')] };
+    const m = mapFromPlan(harbour, plan, {});
+    const laneOf = (id: string) => m.nodes.find((n) => n.id === id)!.lane;
+    expect([laneOf('team'), laneOf('both'), laneOf('ops'), laneOf('late')]).toEqual([1, 1, 0, 0]);
+    expect(problems(m)).toEqual([]);
   });
 
   test('every fixture project’s plan makes a map the engine can lay out', () => {

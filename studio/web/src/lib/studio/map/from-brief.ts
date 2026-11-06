@@ -202,6 +202,8 @@ export type Screen = {
   route: string;
   /** A brief screen kind or a plan page kind (what its icon and sections follow). */
   kind: string;
+  /** The kind its icon follows when it is not `kind` (a plan page matched to a brief screen keeps the screen's icon: the plan's page kinds have no board, calendar or public). */
+  iconKind?: string;
   /** What happens there. */
   sub: string;
   /** Brief role keys, in order: the first that exists is its lane. */
@@ -213,7 +215,7 @@ export type Screen = {
 };
 
 const SIGN_IN = /^(sign|log)[ -]?in$/i;
-const STUB: Screen = { id: 'signIn', title: 'Sign in', route: '/sign-in', kind: 'auth', sub: '', roles: [] };
+const STUB: Screen = { id: 'sign-in', title: 'Sign in', route: '/sign-in', kind: 'auth', sub: '', roles: [] };
 
 /** Lanes, nodes, the gate, edges and records for a set of screens; the same function draws the brief, the plan and the build. */
 export function buildMap(b: Brief, screens: Screen[], x: Extras = {}): MapData {
@@ -232,7 +234,7 @@ export function buildMap(b: Brief, screens: Screen[], x: Extras = {}): MapData {
   });
   const recs = new Map(b.records.map((r): [string, RecInfo] => [r.key, { key: r.key, label: r.label, table: tableOf(r.key), rels: [...new Set(r.fields.flatMap((f) => (f.relation && b.records.some((o) => o.key === f.relation!.to) ? [f.relation.to] : [])))] }]));
   const nodes: MapNode[] = lanes.flatMap((lane, li) => lane.map((s, col): MapNode => ({
-    id: s.id, lane: li, col, name: s.title, icon: iconOf(s.kind), route: s.route, ...(s.sub ? { sub: s.sub } : {}), ...secsOf(s.kind, s.rec ? recs.get(s.rec) : undefined),
+    id: s.id, lane: li, col, name: s.title, icon: iconOf(s.iconKind ?? s.kind), route: s.route, ...(s.sub ? { sub: s.sub } : {}), ...secsOf(s.kind, s.rec ? recs.get(s.rec) : undefined),
   })));
   if (gateIn) {
     nodes.push({ id: gateIn.id, gate: true, name: gateIn.title, icon: iconOf('auth'), route: gateIn.route, sub: 'staff only',
@@ -253,7 +255,8 @@ export function buildMap(b: Brief, screens: Screen[], x: Extras = {}): MapData {
   /* quiet links along each lane; the journey across them, from the first lifecycle */
   const edges: MapEdge[] = [], verbs: MapVerb[] = [];
   for (const lane of lanes) lane.slice(1).forEach((s, i) => edges.push({ id: `soft-${lane[i].id}-${s.id}`, a: lane[i].id, b: s.id, path: 'u', kind: 'soft' }));
-  const landing = (key: string) => { const i = roles.findIndex((r) => r.key === key); return i < 0 ? undefined : (landOf(i) ?? lanes[i][0])?.id; };
+  /** Where a role's journey edge joins its lane: the lane's own first node (its landing page when that is in the lane), never a node of another lane. */
+  const landing = (key: string) => lanes[roles.findIndex((r) => r.key === key)]?.[0]?.id;
   const link = (from: string, to: string, t?: Pair) => {
     const a = landing(from), c = landing(to), id = `go-${a}-${c}`;
     if (!a || !c || a === c || edges.some((e) => e.id === id)) return;
@@ -293,6 +296,6 @@ export function buildMap(b: Brief, screens: Screen[], x: Extras = {}): MapData {
 export function mapFromBrief(b: Brief): MapData {
   return buildMap(b, b.screens.map((s): Screen => {
     const named = recOfName(b, s.key, s.title);
-    return { id: s.key, title: s.title, route: '/' + kebab(s.key), kind: s.kind, sub: clause(s.purpose), roles: s.roles, named, rec: named, signIn: SIGN_IN.test(s.key) || SIGN_IN.test(s.title) };
+    return { id: kebab(s.key), title: s.title, route: '/' + kebab(s.key), kind: s.kind, sub: clause(s.purpose), roles: s.roles, named, rec: named, signIn: SIGN_IN.test(s.key) || SIGN_IN.test(s.title) };
   }));
 }
