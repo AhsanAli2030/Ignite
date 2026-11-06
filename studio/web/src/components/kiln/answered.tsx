@@ -46,5 +46,5 @@ export function AnsweredFold({ items, onOpen, children }: { items: AnsweredItem[
  */
 export function Answered({ q, a, onClick }: { q: string; a: string; onClick?: () => void }) {
   const inner = <><Icon name="check" size="sm" /><span><span className="k-answered__q" data-trunc="">{q}</span><span className="k-answered__a">{a}</span></span></>;
-  return onClick ? <button type="button" className="k-answered" onClick={onClick}>{inner}</button> : <div className="k-answered">{inner}</div>;
+  return onClick ? <button type="button" className="k-answered" onClick={onClick}>{inner}</button> : <div className="k-answered cursor-default hover:bg-transparent">{inner}</div>;
 }

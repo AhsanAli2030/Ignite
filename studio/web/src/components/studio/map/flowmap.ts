@@ -246,7 +246,7 @@ export class FlowMapEngine {
       (D.verbs || []).map((v) => '<span class="s-fm-verb" data-verb="' + v.id + '" aria-hidden="true">' + esc(pick(v.t)) + '</span>').join('') +
       D.nodes.filter(this.showsGate).map(this.nodeHTML).join('') + (keeps ? D.records.map(this.recHTML).join('') : '') + (D.notes || []).map(noteHTML).join('');
     this.setLook(M.look); Object.keys(M.wear).forEach((id) => { const w = M.wear[id]; if (w) this.wear(id, w); });
-    this.derive(); if (M.lit) this.light(M.lit);
+    this.derive(); if (M.lit) this.light(M.lit, false);   // a redraw keeps the lighting; nothing new to tell
   }
   /** A part changed in words: the section (or row, or column) i is hot until the piece cools. */
   hot(id: string, i: number) {
@@ -305,14 +305,14 @@ export class FlowMapEngine {
 
   /* ---------------- lighting: a record lights where it is shown; a screen or a section lights what it shows ---------------- */
   /** Not in the artifact: several keys light together (what one sentence of the brief names). */
-  light(key: string | string[] | null) {
+  light(key: string | string[] | null, notify = true) {
     const keys = Array.isArray(key) ? key : key ? [key] : [], board = this.board;
     this.M.lit = keys.length ? key : null; clearTimeout(this.unlitT);
     $$('.is-lit', board).forEach((x) => x.classList.remove('is-lit'));
     board.toggleAttribute('data-lit', keys.length > 0);
-    if (!keys.length) { this.o.onLight?.(null); return; }
+    if (!keys.length) { if (notify) this.o.onLight?.(null); return; }
     keys.forEach((k) => this.lightOne(k));
-    this.o.onLight?.(keys.join(' '));
+    if (notify) this.o.onLight?.(keys.join(' '));
   }
   private lightOne(key: string) {
     const D = this.data, board = this.board;
