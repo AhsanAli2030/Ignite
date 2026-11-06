@@ -351,6 +351,7 @@ test.describe('Kiln conversation components', () => {
     const e = sec(page, 'error');
     const card = e.locator('.k-err').first();
     await expect(card).toHaveAttribute('data-state', 'error');
+    await expect(page.locator('.k-cinder-layer:not([hidden])')).toHaveCount(0);   // no live Cinder on this page: the card draws the mark
     await expect(card.locator('.k-cinder[data-mood="help"]')).toHaveAttribute('data-scale', '2');
     await expect(card.locator('.k-cinder svg')).toHaveCount(1);   // the runtime drew it
     await expect(card.locator('.k-err__s[data-for="error"]')).toContainText("Didn't work");
@@ -550,6 +551,50 @@ test.describe('Kiln conversation components', () => {
     await page.locator('.k-toast:not([data-exit])').last().hover();   // hovering pauses the timer
     await page.waitForTimeout(4600);
     await expect(page.locator('.k-toast:not([data-exit])').last()).toBeVisible();
+  });
+
+  test('one Cinder per page: with the live Cinder, the error card and the first-build toast draw no mark', async ({ page }) => {
+    const errors = consoleErrors(page);
+    await page.goto('/dev/kiln?cinder=live');
+    await expect(page.locator('h1')).toHaveText('Kiln conversation');
+    await expect(page.locator('.k-cinder-layer:not([hidden])')).toHaveCount(1);   // the live Cinder is on the page
+    await expect(page.locator('.k-cinder')).toHaveCount(0);   // so no static mark is, anywhere
+    const card = sec(page, 'error').locator('.k-err').first();
+    await expect(card.locator('.k-err__s[data-for="error"]')).toContainText("Didn't work");   // the words stay
+    await expect(card.locator('.k-cinder')).toHaveCount(0);
+
+    await sec(page, 'toast').getByRole('button', { name: 'Build', exact: true }).click();
+    const build = page.locator('.k-toast[data-kind="build"]');
+    await expect(build.locator('.k-toast__text')).toHaveText('Harbour Clinics is live');
+    await expect(build.locator('.k-cinder')).toHaveCount(0);
+    await build.getByRole('button', { name: 'Open' }).click();
+    await expect(log(page, 'toast')).toHaveText('open');
+    expect(errors).toEqual([]);
+  });
+
+  test('⌘↵ approves the waiting card while the composer has focus, and does not send the draft', async ({ page }) => {
+    await open(page);
+    const input = sec(page, 'composer').locator('.k-composer').first().locator('.k-composer__input');
+    const brief = sec(page, 'approval').locator('.k-approval[data-kind="brief"]').first();
+    const plan = sec(page, 'approval').locator('.k-approval[data-kind="plan"]').first();
+    await input.fill('Online');
+    await input.focus();
+    await expect(brief).toHaveAttribute('data-state', 'waiting');
+
+    await input.press('Control+Enter');
+    await expect(brief).toHaveAttribute('data-state', /approving|done/);
+    await expect(log(page, 'composer-sent')).toHaveText('—');
+    await expect(input).toHaveValue('Online');
+    await expect(input).toBeFocused();
+
+    await input.press('Meta+Enter');   // ⌘↵ takes the next waiting card
+    await expect(plan).toHaveAttribute('data-state', /approving|done/);
+    await expect(log(page, 'composer-sent')).toHaveText('—');
+    await expect(input).toHaveValue('Online');
+
+    await input.press('Enter');   // a plain ↵ still sends
+    await expect(log(page, 'composer-sent')).toHaveText('Online');
+    await expect(input).toHaveValue('');
   });
 
   test('the gallery logs no console errors', async ({ page }) => {

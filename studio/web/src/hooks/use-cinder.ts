@@ -10,6 +10,13 @@ const subs = new Set<() => void>();
 const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
 
 /**
+ * Whether the page's live Cinder is on screen. Kiln's rule: one Cinder per page, so while this is true the static marks (the
+ * ErrorCard's, the first build's toast) are not drawn.
+ */
+export const liveCinderShown = () => !!document.querySelector('.k-cinder-layer:not([hidden])');
+export const useLiveCinderShown = () => useSyncExternalStore(subscribe, liveCinderShown, () => false);
+
+/**
  * The page's one live Cinder, at home on `home` (a selector). Kiln keeps one per document, so a page that uses it shows it
  * and a page that leaves hides it; it mounts after the page's first commit, so it is already sitting at home on first paint.
  */
@@ -22,7 +29,10 @@ export function useCinder(home: string): CinderApi | null {
     if (layer) layer.hidden = false;
     if (!first) void live.home();   // back from another page: its old perch is gone
     subs.forEach((f) => f());
-    return () => { if (layer) layer.hidden = true; };
+    return () => {
+      if (layer) layer.hidden = true;
+      subs.forEach((f) => f());
+    };
   }, [home]);
   return api;
 }

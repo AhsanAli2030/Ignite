@@ -51,7 +51,8 @@ export function Composer({ mode, value, onChange, onSend, onStop, chip, placehol
     onSend(value);
   };
   const onEnter = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); }
+    // ⌘↵ and Ctrl+↵ are not send: they approve the waiting card (ApprovalCard listens on the document)
+    if (e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); }
   };
   const onEsc = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'Escape' && mode === 'stop' && !e.nativeEvent.isComposing) { e.preventDefault(); onStop(); }

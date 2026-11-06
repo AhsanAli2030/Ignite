@@ -1,8 +1,11 @@
 /**
  * Kiln Toast (components/Toast): a floating confirmation of something that already happened. Imperative, like Kiln's own
  * runtime: `toast({ text })` from any handler. Neutral and success stay 4s, undo and the first build 6s, an error 8s; hovering
- * or focusing a toast pauses its timer. At most three at once (a fourth removes the oldest), newest at the bottom.
+ * or focusing a toast pauses its timer. At most three at once (a fourth removes the oldest), newest at the bottom. The first
+ * build's toast carries Cinder's mark unless the page has the live Cinder (one Cinder per page).
  */
+
+import { liveCinderShown } from '@/hooks/use-cinder';
 
 export type ToastKind = 'neutral' | 'success' | 'error' | 'undo' | 'build';
 export type ToastOptions = {
@@ -63,7 +66,7 @@ export function toast({ text, kind = 'neutral', onAct }: ToastOptions): void {
 
   const glyph = GLYPH[kind];
   if (glyph) t.insertAdjacentHTML('beforeend', window.Kiln.icon(glyph, 'k-toast__glyph'));
-  if (kind === 'build') t.insertAdjacentHTML('beforeend', '<span class="k-cinder k-toast__glyph" data-cinder="mark" data-scale="2" data-mood="done"></span>');
+  if (kind === 'build' && !liveCinderShown()) t.insertAdjacentHTML('beforeend', '<span class="k-cinder k-toast__glyph" data-cinder="mark" data-scale="2" data-mood="done"></span>');
   const label = document.createElement('span');
   label.className = 'k-toast__text';
   label.textContent = text;

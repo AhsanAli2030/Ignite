@@ -3,9 +3,11 @@
 /**
  * The Kiln conversation components, every state, on one page: what e2e/tests/conversation.spec.ts renders (page.tsx lets it
  * through in mock mode only). One <Section> per component (`#composer`, `#messages`, ...), and `#thread` is the conversation
- * as the workspace frame composes it. Task 5 adds the flow map's section beside these.
+ * as the workspace frame composes it. `?cinder=live` starts the page's live Cinder (as the workspace does), so the static marks
+ * drop out (one Cinder per page). Task 5 adds the flow map's section beside these.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Answered, AnsweredFold } from '@/components/kiln/answered';
 import { ApprovalCard, type ApprovalKind } from '@/components/kiln/approval';
 import { ChangeCard, type ChangeState } from '@/components/kiln/change-card';
@@ -20,6 +22,7 @@ import { Steps } from '@/components/kiln/steps';
 import { toast } from '@/components/kiln/toast';
 import { Thread } from '@/components/studio/thread/thread';
 import type { Dictation } from '@/components/studio/voice/use-dictation';
+import { useCinder } from '@/hooks/use-cinder';
 import { useDetail } from '@/lib/studio/detail';
 import '@/components/studio/frame/frame.css';
 
@@ -110,14 +113,19 @@ const LISTENING: Dictation = { listening: true, level: 0, seconds: 7, error: nul
 
 function ComposerSection() {
   const [answer, setAnswer] = useState('');
+  const [sent, setSent] = useState<string[]>([]);
   const [fix, setFix] = useState('Put this photo above the fees table');
   const [chip, setChip] = useState(true);
   return (
     <Section id="composer" title="Composer">
       <Col>
         <Spec label="Answering">
-          <Composer mode="answer" choices={4} value={answer} onChange={setAnswer} placeholder="Or answer in your own words" onSend={noop} onStop={noop} />
+          <Composer
+            mode="answer" choices={4} value={answer} onChange={setAnswer} placeholder="Or answer in your own words" onStop={noop}
+            onSend={(text) => { setSent((s) => [...s, text]); setAnswer(''); }}
+          />
         </Spec>
+        <p className={prose}>Sent: <Log name="composer-sent">{sent.length ? sent.join(' | ') : '—'}</Log></p>
         <Spec label="With context">
           <Composer
             mode="change" value={fix} onChange={setFix} placeholder="Tell me what to change" onSend={noop} onStop={noop}
@@ -473,10 +481,21 @@ function ToastSection() {
 
 /* ---------------------------------------------------------------- page */
 
+/** `?cinder=live`: the live Cinder, at home on the thread's composer. */
+function LiveCinder() {
+  useCinder('#thread .k-composer');
+  return null;
+}
+
+function CinderVariant() {
+  return useSearchParams().get('cinder') === 'live' ? <LiveCinder /> : null;
+}
+
 export function KilnGallery() {
   const [detail, setDetail] = useDetail();
   return (
     <div className="mx-auto flex max-w-[1000px] flex-col gap-14 px-6 py-8">
+      <Suspense fallback={null}><CinderVariant /></Suspense>
       <header className="flex items-center justify-between gap-4">
         <h1 className="m-0 text-2xl font-semibold text-[var(--ink)]">Kiln conversation</h1>
         <Seg label="Detail" size="sm">
