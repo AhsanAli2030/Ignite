@@ -174,16 +174,17 @@ export function buildRun(plan: Plan, port: number, opts: { ready?: string[]; fai
     if (kept.has(p.id)) { at(0.6, { type: 'build.page', op: 'put', ...meta(p), sketch: sk, state: 'ready' }); continue; }
     const len = 3 + 1.5 * sk.length;
     at(t, { type: 'build.page', op: 'put', id: p.id, state: 'writing', by: 'writers' });
+    if (p.id === opts.fail) {   // needs-help.html: its first parts are written, the next one can't be
+      const k = Math.max(1, sk.length - 1);
+      for (let i = 0; i < k; i++) at(t + ((i + 1) / (sk.length + 1)) * len, { type: 'build.page', op: 'put', id: p.id, sketch: sk.slice(0, i + 1), state: 'writing', by: 'writers' });
+      at(t + len, { type: 'build.page', op: 'put', id: p.id, state: 'failed', errors: 1 });
+      t += len + 0.5;
+      continue;
+    }
     sk.forEach((_, k) => at(t + ((k + 1) / (sk.length + 1)) * len, { type: 'build.page', op: 'put', id: p.id, sketch: sk.slice(0, k + 1), state: 'writing', by: 'writers' }));
     const written = t + len;
     at(written, { type: 'build.page', op: 'put', id: p.id, sketch: sk, state: 'checking' });
     let ready = written + 2;
-    if (p.id === opts.fail) {
-      at(ready, { type: 'build.page', op: 'put', id: p.id, state: 'fixing', errors: 2, by: 'fixer' });
-      at(ready + 4, { type: 'build.page', op: 'put', id: p.id, state: 'failed', errors: 2 });
-      t = ready + 4.5;
-      continue;
-    }
     if (p.id === fix) {
       at(ready, { type: 'build.page', op: 'put', id: p.id, state: 'fixing', errors: 2, by: 'fixer' });
       at(ready + 4, { type: 'build.page', op: 'put', id: p.id, state: 'checking' });
@@ -194,9 +195,9 @@ export function buildRun(plan: Plan, port: number, opts: { ready?: string[]; fai
   }
   if (opts.fail) {
     const p = pages.find((x) => x.id === opts.fail)!;
-    at(t, { type: 'error', message: `The ${p.title} page still has 2 type errors after 3 fix rounds`, phase: 'check' });
+    at(t, { type: 'error', message: `The ${p.title} page still has 1 type error after 3 fix rounds`, phase: 'check' });
     writers('failed', `Stopped on ${p.title}`);
-    at(t + 0.5, { type: 'done', ok: false, summary: `Stopped: the ${p.title} page didn’t pass its checks.`, gaps: [], stop: { kind: 'unresolved', resumable: true, ready: pages.length - 1, total: pages.length, detail: `${p.title}: 2 type errors` } });
+    at(t + 0.5, { type: 'done', ok: false, summary: `Stopped: the ${p.title} page didn’t pass its checks.`, gaps: [], stop: { kind: 'unresolved', resumable: true, ready: pages.length - 1, total: pages.length, detail: `${p.title}: 1 type error` } });
     return byTime(out);
   }
   const end = t + 1.5;

@@ -175,12 +175,17 @@ function recordOf(b: Brief, r: BriefRecord, col: number, x: Extras): MapRecord {
     try { return new Intl.NumberFormat(b.app.locale, { style: 'currency', currency: b.app.currency }).format(v / 100); } catch { return (v / 100).toFixed(2); }
   };
   const label = model?.label?.[0];
+  const pair = (o: Record<string, unknown>) => {
+    const es = Object.entries(o), lead = es.find(([k]) => k === label) ?? es.find(([, v]) => typeof v === 'string') ?? es[0];
+    return [lead, es.find((e) => e !== lead)] as const;
+  };
   const rows = sample.slice(0, 4).map((o, i): RecordRow => {
-    const es = Object.entries(o), lead = es.find(([k]) => k === label) ?? es.find(([, v]) => typeof v === 'string') ?? es[0], rest = es.find((e) => e !== lead);
-    const who = lead ? fmt(lead[0], lead[1]) : '';
+    const [lead, rest] = pair(o), who = lead ? fmt(lead[0], lead[1]) : '';
     return [who.split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? '').join(''), who, rest ? fmt(rest[0], rest[1]) : '', AV[i % AV.length]];
   });
-  return { id: r.key, col, name: plural(r.label), table: tableOf(r.key), n: x.seed?.counts?.[name] ?? rows.length, ...(r.description ? { tip: r.description } : {}), rows, cols };
+  const [lead, rest] = sample[0] ? pair(sample[0]) : [];
+  const heads: [string, string] | undefined = lead && [cap(snake(lead[0]).replace(/_/g, ' ')), rest ? cap(snake(rest[0]).replace(/_/g, ' ')) : ''];
+  return { id: r.key, col, name: plural(r.label), table: tableOf(r.key), n: x.seed?.counts?.[name] ?? rows.length, ...(r.description ? { tip: r.description } : {}), rows, ...(heads ? { heads } : {}), cols };
 }
 
 /** The record a screen is named after: the longest record key or label its key or title starts with ("workItemBoard" → workItem). */

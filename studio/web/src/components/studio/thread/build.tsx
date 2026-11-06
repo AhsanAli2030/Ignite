@@ -21,7 +21,7 @@ import type { Job, Project } from '@/lib/mock/studio/schemas';
 import { keys, subscribeJob, useJobAction, useJobs, useRequestChange } from '@/lib/studio/api';
 import type { View } from '@/lib/studio/views';
 import { BuildRun, type BuildStep, type StepSub } from './build-run';
-import { BURST, Runs, Streamed } from './plan';
+import { BURST, Runs, Streamed } from './runs';
 
 const RUNNING = 'It’s running. Try it, then tell me what to change.';
 const LATER = 'I’ll make that change once the build is done.';
@@ -57,7 +57,6 @@ export function useBuildHost(slug: string, p: Project | undefined, giveBack: (te
 
   // words sent while it builds: shown now, sent as a change once the app runs; back to the composer if it doesn't
   const [pending, setPending] = useState<{ texts: string[]; sent: boolean } | null>(null);
-  const [said, setSaid] = useState<string[]>([]);
   const latest = useRef({ pending, giveBack });
   useLayoutEffect(() => { latest.current = { pending, giveBack }; });
   const returnQueued = useCallback(() => {
@@ -73,8 +72,7 @@ export function useBuildHost(slug: string, p: Project | undefined, giveBack: (te
   useEffect(() => {
     if (!name) return;
     store.sync(builds, (j, _prev, changed) => {
-      const base = j.ref ? store.get(j.ref)?.pages : undefined;
-      const run = new BuildRun(j.id, name, base, changed);
+      const run = new BuildRun(j.id, name, j.ref ? store.get(j.ref) ?? null : null, changed);   // its base's pages are read as they arrive
       let burst = true, timer = 0;
       const stop = subscribeJob(j.id, (e) => {
         if (burst) { clearTimeout(timer); timer = window.setTimeout(() => { burst = false; }, BURST); }
@@ -83,7 +81,7 @@ export function useBuildHost(slug: string, p: Project | undefined, giveBack: (te
         for (const k of [keys.project(slug), keys.jobs(slug)]) void qc.invalidateQueries({ queryKey: k });
         if (!e.ok) returnQueued();
       });
-      return { run, off: () => { clearTimeout(timer); stop(); } };
+      return { run, off: () => { clearTimeout(timer); stop(); run.dispose(); } };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the ids say which jobs there are
   }, [ids, name, slug, qc, store, returnQueued]);
@@ -112,8 +110,9 @@ export function useBuildHost(slug: string, p: Project | undefined, giveBack: (te
     runs: list,
     turns,
     newest,
-    pending: pending?.texts ?? null,
-    said,
+    /** Words sent while it builds or needs help, as they were sent; `waiting` while they wait for the app to run. */
+    words: pending?.texts ?? null,
+    waiting: !!pending && !pending.sent,
     tries,
     /** Which action is on its way: Fix it for me and Carry on are `continue`, Try again is `retry`. */
     acting: acting ? doing?.action ?? null : null,
@@ -123,18 +122,14 @@ export function useBuildHost(slug: string, p: Project | undefined, giveBack: (te
       if (!n?.run.live) return;
       act({ id: n.job.id, action: 'cancel' }, { onSuccess: () => { n.run.halt(); returnQueued(); }, onError: () => toast.error('Studio couldn’t stop.') });
     },
-    /** Fix it for me, Carry on: it goes on from the pages it had. `text`: the person's words, which ask for the same. */
-    fix: (text?: string) => {
-      if (!newest) return;
-      if (text) setSaid((s) => [...s, text]);
-      act({ id: newest.job.id, action: 'continue' }, { onError: () => { toast.error('Studio couldn’t carry on.'); if (text) { setSaid((s) => s.slice(0, -1)); giveBack(text); } } });
-    },
+    /** Fix it for me, Carry on: it goes on from the pages it had. */
+    fix: () => { if (newest) act({ id: newest.job.id, action: 'continue' }, { onError: () => toast.error('Studio couldn’t carry on.') }); },
     retry: () => { if (newest) act({ id: newest.job.id, action: 'retry' }, { onError: () => toast.error('Studio couldn’t try again.') }); },
     /** A page named in a step: light its node on the map a moment. */
     show: (id: string) => list.find((x) => x.run.attached)?.run.light(id),
-    /** Words sent while Studio builds: shown now, made as a change when the app runs (several go as one). */
+    /** Words sent while Studio builds (or while it needs help): shown now, made as a change when the app runs (several go as one). */
     queue: (text: string) => setPending((q) => (q && !q.sent ? { texts: [...q.texts, text], sent: false } : { texts: [text], sent: false })),
-  }), [slug, list, turns, newest, pending, said, tries, acting, doing, act, returnQueued, giveBack]);
+  }), [slug, list, turns, newest, pending, tries, acting, doing, act, returnQueued]);
 }
 
 export type BuildHost = ReturnType<typeof useBuildHost>;
@@ -159,7 +154,8 @@ export function BuildThread({ project: p, setView }: { project: Project | undefi
   return (
     <>
       {build.turns.map((t, i) => <BuildTurn key={t.runs[0].job.id} turn={t} newest={i === build.turns.length - 1} project={p} setView={setView} />)}
-      {build.pending && <>{build.pending.map((t, i) => <YouMsg key={i} text={t} />)}<StudioLine text={LATER} /></>}
+      {build.words?.map((t, i) => <YouMsg key={i} text={t} />)}
+      {build.waiting && <StudioLine text={LATER} />}
     </>
   );
 }
@@ -212,12 +208,11 @@ function TurnBody({ turn, newest, project: p, setView }: { turn: Turn; newest: b
           context={`build ${helped.job.number}${failedPage?.path ? ` · page ${failedPage.path}` : ''} · attempt ${ATTEMPTS - build.tries} of ${ATTEMPTS}`}
           state={card} verb={build.acting === 'retry' ? 'Trying again' : 'Fixing it'}
           work={failedPage ? `Writing the ${failedPage.title} page again` : 'Building it again'}
-          tries={build.tries} safe="Every page made so far is kept"
+          tries={build.tries} safe="Every page made so far is kept" className="s-build-err" glyph
           fixed={failedPage ? { what: `made the ${failedPage.title} page`, tip: `Show the ${failedPage.title} page`, onOpen: () => show(failedPage.id) } : undefined}
           onFix={() => build.fix()} onRetry={build.retry}
         />
       )}
-      {newest && build.said.map((t, i) => <YouMsg key={i} text={t} />)}
       {run.outcome?.ok && <Line text={RUNNING} stream={run.watched} />}
     </>
   );

@@ -1,24 +1,26 @@
 /**
  * One Build job told on the map and in the thread (building.html, first-build.html, needs-help.html; studio/design/screens/
  * assets/build-run.js). Its events fold into every page's state (build-state.ts `foldBuild`) and the gates (describe.ts); the
- * run shows them: a page node fills with the page as it is written, part by part (the newest part hot), cools when it is
- * ready, keeps the danger edge when it failed, and goes back to dashed when a stop leaves it half made. One page fires at a
- * time: the one Studio started last (a page another writer is still checking shows made). When the build passes while
- * someone watches, the pages light along the journey and cool in the same order, and Cinder burns white-hot once.
+ * run shows them: a page node fills with the page as it is written, part by part (the part being written hot), cools when
+ * it is ready, keeps the danger edge (and its part that couldn't be written) when it failed, and goes back to the plan where a
+ * stop left it half made. One page fires at a time: the one Studio began last (a page another writer is still checking shows
+ * made). When the build passes while someone watches, the pages light along the journey and cool in the same order, and
+ * Cinder burns white-hot once.
  *
- * Events that were already there when the stream opened (a reload, a reconnect's gap) are applied with no motion; a seq seen
- * before is dropped. The pieces' states live here, not in the map, so a map drawn later shows the run as it stands: `attach()`
- * it. A build that continues another (`base`: that build's pages) starts from the pages it had. No React here: the host
- * (build.tsx) re-renders on `subscribe`.
+ * Events that were already there when the stream first opened (a reload) are applied with no motion; a reconnect's gap plays;
+ * a seq seen before is dropped. The pieces' states live here, not in the map, so a map drawn later shows the run as it stands:
+ * `attach()` it, with the function that draws a page (the Build view's, so react-dom/server stays in its chunk). A build that
+ * continues another (`base`: that build's run) starts from that run's pages as they stand, and follows them while they replay.
+ * No React here: the host (build.tsx) re-renders on `subscribe`.
  */
 import type { DesignTokens, PageState, Sketch, StopInfo, StoredJobEvent } from 'studio-shared';
 import { foldBuild } from '@/components/studio/build/build-state';
 import { describe } from '@/components/studio/build/describe';
-import { miniHTML, type PartState } from '@/components/studio/build/mini';
+import type { MiniPart } from '@/components/studio/build/page-sketch';
 import type { StepState } from '@/components/kiln/steps';
 import { toast } from '@/components/kiln/toast';
 import type { FlowMapEngine } from '@/components/studio/map/flowmap';
-import type { MapData, PieceState } from '@/components/studio/map/types';
+import type { MapData, MapNode, PieceState } from '@/components/studio/map/types';
 import type { CinderApi } from '@/hooks/use-cinder';
 
 /** A page of the build as the map and the thread show it. */
@@ -30,8 +32,12 @@ export type BuildPage = {
   state: PageState;
   /** What its node shows. */
   show: PieceState;
-  sketch: Sketch[];
-  parts: PartState[];
+  /** How many of its parts are written (the parts the build has sent); the next one is being written. */
+  k: number;
+  /** The kind of the part written last, for the step's sub-line. */
+  last?: Sketch['k'];
+  /** It was all written (it reached its checks) before it failed: what failed is its last part. */
+  checked: boolean;
   errors?: number;
   /** When it started being written and when it was ready (ms). */
   t0?: number;
@@ -58,6 +64,20 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const shown = (el: Element | null | undefined): el is HTMLElement => !!el && el.getClientRects().length > 0;
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const busy = (s: PageState) => s === 'writing' || s === 'checking' || s === 'fixing';
+
+/** Draws a page of the map (its node) with its parts in these states: markup for the slot. */
+export type DrawPage = (node: MapNode, parts: MiniPart[]) => string;
+
+/** The states of a page's `n` parts (its top, then its sections): written, the one being written, the plan, the one that failed. */
+export function partsOf(p: BuildPage | undefined, n: number): MiniPart[] {
+  const each = (f: (i: number) => MiniPart) => Array.from({ length: n }, (_, i) => f(i));
+  if (!p || p.show === 'raw') return each(() => 'raw');
+  if (p.show === 'built') return each(() => 'in');
+  const k = Math.min(p.k, n - 1);
+  if (p.show === 'failed') return p.checked ? each((i) => (i === n - 1 ? 'failed' : 'in')) : each((i) => (i < k ? 'in' : i === k ? 'failed' : 'raw'));
+  if (p.state !== 'writing') return each(() => 'in');   // written: being checked or fixed
+  return each((i) => (i < k ? 'in' : i === k && p.show === 'firing' ? 'hot' : 'raw'));
+}
 const ms = (e: StoredJobEvent) => Date.parse(e.at) || 0;
 
 /** A part of a page in words, for the step's sub-line while it is written. */
@@ -68,7 +88,7 @@ const PART: Partial<Record<Sketch['k'], string>> = {
   thread: 'Messages', map: 'Map', banner: 'Banner', features: 'Features', logos: 'Logos', cta: 'Call to action', product: 'Product',
   cart: 'Basket', empty: 'Empty state', diagram: 'Diagram', footer: 'Footer', grid: 'Grid', row: 'Row', section: 'Section',
 };
-export const partName = (s: Sketch | undefined) => (s ? PART[s.k] ?? 'Section' : 'Top of the page');
+export const partName = (k: Sketch['k'] | undefined) => (k ? PART[k] ?? 'Section' : 'Top of the page');
 
 /** The gates in the order a build passes them, and their plain words (Simple's CheckList). */
 export const GATE_WORDS: Record<'check' | 'seed' | 'run', string> = { check: 'Code has no mistakes', seed: 'The app builds', run: 'The app starts' };
@@ -113,11 +133,14 @@ export class BuildRun {
 
   private seen = new Set<number>();
   private html: Record<string, { key: string; html: string }> = {};
-  /** What each slot's page was drawn from (its sketch and the look): the same again only moves its parts on. */
+  /** Which drawing each slot's page is (the attach it was drawn for, and its node): the same again only moves its parts on. */
   private drawn = new WeakMap<HTMLElement, string>();
+  private gen = 0;
   private broke = false;
   private map: FlowMapEngine | null = null;
   private cinder: CinderApi | null = null;
+  private draw: DrawPage | null = null;
+  private offBase: (() => void) | undefined;
   private cgen = 0;
   private waving = false;
   private attended = false;
@@ -128,12 +151,17 @@ export class BuildRun {
   private subs = new Set<() => void>();
   private version = 0;
 
-  /** `app`: its name, for "Start Harbour Clinics"; `base`: the pages of the build it continues; `onChange`: it ended (an outcome or a stop). */
-  constructor(id: string, private app: string, private base: BuildPage[] = [], private onChange?: () => void) {
+  /** `app`: its name, for "Start Harbour Clinics"; `base`: the run of the build it continues; `onChange`: it ended (an outcome or a stop). */
+  constructor(id: string, private app: string, private base: BuildRun | null = null, private onChange?: () => void) {
     this.id = id;
     this.derive();
     this.remember();
+    // its pages start from the base's as they stand: a reload replays both, and the base may arrive after this one was made
+    this.offBase = base?.subscribe(() => { this.safely(() => this.update(false)); });
   }
+
+  /** Stops following the build it continues (the page goes). */
+  dispose() { this.offBase?.(); clearTimeout(this.joinT); clearTimeout(this.litT); }
 
   /* ---------------- for React: `subscribe` on every change, `onChange` on what the frame needs ---------------- */
   subscribe = (f: () => void) => { this.subs.add(f); return () => { this.subs.delete(f); }; };
@@ -150,12 +178,18 @@ export class BuildRun {
     this.seen.add(e.seq);
     this.events.push(e);
     if (!instant) this.watched = true;
+    this.safely(() => this.update(!instant));
+  }
+  /** An event Studio couldn't tell (a malformed event, an engine call) must not stop the ones after it. */
+  private safely(f: () => void) {
     try {
-      this.update(!instant);
+      f();
     } catch (err) {
-      // an event Studio couldn't tell (a malformed event, an engine call) must not stop the ones after it
       console.error(err);
-      if (!this.broke) { this.broke = true; toast.error('Part of the build couldn’t be shown; reload to see all of it.'); }
+      if (!this.broke) {
+        this.broke = true;
+        toast.error('Part of the build couldn’t be shown; reload to see all of it.');
+      }
     }
   }
 
@@ -166,10 +200,13 @@ export class BuildRun {
     this.update(true);
   }
 
-  /** The map (and the page's Cinder) mirror the run from now on (null: it went away). Everything is applied at once. */
-  attach(map: FlowMapEngine | null, cinder: CinderApi | null) {
+  /** The map (and the page's Cinder) mirror the run from now on, each page drawn by `draw` (null: it went away). Everything is applied at once. */
+  attach(map: FlowMapEngine | null, cinder: CinderApi | null, draw: DrawPage | null = null) {
     this.map = map;
     this.cinder = cinder;
+    this.draw = draw;
+    this.gen++;
+    this.html = {};
     if (!map) return;
     const ids = new Set(map.ids());
     for (const r of map.data.records) map.state('rec:' + r.id, 'planned');   // what the app keeps was made by the plan
@@ -192,15 +229,14 @@ export class BuildRun {
     this.litT = window.setTimeout(() => { if (this.map === m && m.root.querySelector('.is-lit') === el) m.light(null); }, 1600);
   }
 
-  /** The node's slot markup (the engine's content() hook): null while nothing of the page is written (its plan shows). */
+  /** The node's slot markup (the engine's content() hook): the page, written as far as the build has written it. */
   content(id: string): string | null {
-    const p = this.pages.find((x) => x.id === id);
-    if (!p || p.show === 'raw' || !p.sketch.length) return null;
-    const gate = this.map?.data.nodes.find((n) => n.id === id)?.gate ? this.app : null;
-    const key = JSON.stringify([p.sketch, p.parts, this.design, gate]);
+    const node = this.map?.data.nodes.find((n) => n.id === id);
+    if (!node || !this.draw) return null;
+    const parts = partsOf(this.pages.find((x) => x.id === id), 1 + node.secs.length), key = parts.join();
     const was = this.html[id];
     if (was?.key === key) return was.html;
-    const html = miniHTML(p.sketch, p.parts, this.design, gate);
+    const html = this.draw(node, parts);
     this.html[id] = { key, html };
     return html;
   }
@@ -213,7 +249,7 @@ export class BuildRun {
     this.outcome = f.done ? { ok: f.done.ok, summary: f.done.summary, stop: f.done.stop } : null;
 
     // when each page was started, finished and last begun (writing or fixing): the one begun last is the one being made
-    const times: Record<string, { t0?: number; t1?: number; begun?: number }> = {}, was: Record<string, PageState | undefined> = {};
+    const times: Record<string, { t0?: number; t1?: number; begun?: number; checked?: boolean }> = {}, was: Record<string, PageState | undefined> = {};
     let n = 0;
     for (const e of this.events) {
       if (e.type === 'phase') this.phase = e.phase;
@@ -224,19 +260,22 @@ export class BuildRun {
       const x = (times[e.id] ??= {});
       if ((e.state === 'writing' || e.state === 'fixing') && was[e.id] !== e.state) x.begun = ++n;
       if (e.state === 'writing') x.t0 ??= ms(e);
+      if (e.state === 'writing' && was[e.id] !== 'writing') x.checked = false;   // written again: from nothing
+      if (e.state === 'checking' || e.state === 'fixing') x.checked = true;
       if (e.state === 'ready') x.t1 = ms(e);
       was[e.id] = e.state;
     }
 
-    // the pages: the build it continues first (as it left them), then this one's, which have the last word
-    const pages = new Map<string, BuildPage>(this.base.map((p) => [p.id, { ...p }]));
+    // the pages: the build it continues first (as that run has them now), then this one's, which have the last word
+    const base = this.base?.pages ?? [];
+    const pages = new Map<string, BuildPage>(base.map((p) => [p.id, { ...p }]));
     for (const p of f.pages) {
-      if (p.removed) { pages.delete(p.id); continue; }
       const old = pages.get(p.id), t = times[p.id] ?? {};
       const state = p.state ?? 'ready';
-      // a page written again starts from nothing; any other keeps the page the build it continues had
-      const sketch = p.sketch.length ? p.sketch : state === 'writing' ? [] : old?.sketch ?? [];
-      pages.set(p.id, { id: p.id, title: p.title, path: p.path, state, show: 'raw', sketch, parts: [], errors: p.errors, t0: t.t0 ?? old?.t0, t1: t.t1 ?? old?.t1 });
+      // a page written again starts from nothing; any other keeps what the build it continues had written
+      const k = p.sketch.length || (state === 'writing' ? 0 : old?.k ?? 0);
+      pages.set(p.id, { id: p.id, title: p.title, path: p.path, state, show: 'raw', k, last: p.sketch[p.sketch.length - 1]?.k ?? old?.last,
+        checked: t.checked ?? old?.checked ?? false, errors: p.errors, t0: t.t0 ?? old?.t0, t1: t.t1 ?? old?.t1 });
     }
     const list = [...pages.values()];
     const begun = (id: string) => times[id]?.begun ?? 0;
@@ -248,9 +287,7 @@ export class BuildRun {
         : p.state === 'ready' ? 'built'
         : p.state === 'failed' ? 'failed'
         : busy(p.state) ? (over ? 'stopped' : p.id === this.current ? 'firing' : 'planned')
-        : this.base.find((b) => b.id === p.id && b.show !== 'raw' && b.show !== 'firing')?.show ?? 'raw';
-      const k = p.sketch.length - 1;
-      p.parts = p.sketch.map((_, i) => (i === k && p.state === 'writing' ? (p.show === 'firing' ? 'hot' : p.show === 'stopped' ? 'raw' : 'in') : 'in'));
+        : base.find((b) => b.id === p.id && b.show !== 'raw' && b.show !== 'firing')?.show ?? 'raw';
     }
     this.pages = list;
 
@@ -262,8 +299,9 @@ export class BuildRun {
     this.steps = [
       ...list.map((p): BuildStep => ({
         key: p.id, page: p.id, words: [`Make the ${p.title} page`, `Making the ${p.title} page`, `Made the ${p.title} page`], tool: `put_page ${p.id}`,
-        state: p.show === 'firing' ? 'doing' : p.show === 'built' ? 'done' : p.show === 'failed' ? 'failed' : p.show === 'stopped' ? 'stopped' : 'todo',
-        sub: p.show !== 'firing' ? null : p.state === 'fixing' ? { kind: 'fix', n: p.errors ?? 1 } : p.state === 'checking' ? { kind: 'check' } : { kind: 'part', name: partName(p.sketch[p.sketch.length - 1]) },
+        // a page another writer is still checking shows made on the map, and so in the thread
+        state: p.show === 'firing' ? 'doing' : p.show === 'built' || p.show === 'planned' ? 'done' : p.show === 'failed' ? 'failed' : p.show === 'stopped' ? 'stopped' : 'todo',
+        sub: p.show !== 'firing' ? null : p.state === 'fixing' ? { kind: 'fix', n: p.errors ?? 1 } : p.state === 'checking' ? { kind: 'check' } : { kind: 'part', name: partName(p.last) },
         secs: p.t0 && p.t1 ? (p.t1 - p.t0) / 1000 : undefined, errors: p.state === 'failed' ? p.errors ?? 1 : undefined,
       })),
       { key: 'check', words: CHECK, tool: 'run_gates', state: checks, sub: checks === 'doing' ? { kind: 'gate', name: GATE_WORDS[ph === 'seed' ? 'seed' : 'check'] } : null,
@@ -294,28 +332,25 @@ export class BuildRun {
     const m = this.map;
     if (!m) return;
     const ids = new Set(m.ids());
-    let plans = false;
     for (const p of this.pages) {
       if (!ids.has(p.id)) continue;
       if (!this.waving && m.state(p.id) !== p.show) m.state(p.id, p.show);
       m.wear(p.id, p.show !== 'raw');
-      const slot = m.slot(p.id), html = this.content(p.id);
-      if (!slot) continue;
-      const page = slot.querySelector<HTMLElement>(':scope > .s-build-page');
-      if (html == null) {
-        plans ||= !!page;   // a page shown made is raw again: its plan comes back
-        continue;
-      }
-      const shape = JSON.stringify([p.sketch, this.design]);
-      if (page && this.drawn.get(page) === shape) {
-        page.querySelectorAll<HTMLElement>(':scope > .s-build-part').forEach((el, i) => { if (p.parts[i] && el.dataset.b !== p.parts[i]) el.dataset.b = p.parts[i]; });
+    }
+    for (const node of m.data.nodes) {
+      const slot = m.slot(node.id), html = this.content(node.id);
+      if (!slot || html == null) continue;
+      const page = slot.querySelector<HTMLElement>(':scope > .s-build-page'), shape = `${this.gen}:${node.id}`;
+      if (page && !this.drawn.has(page)) this.drawn.set(page, shape);   // the engine drew it, from this run's content()
+      if (page && this.drawn.get(page) === shape) {   // the same page: its parts move on in place (the hot one's rows rise in)
+        const parts = partsOf(this.pages.find((x) => x.id === node.id), 1 + node.secs.length);
+        page.querySelectorAll<HTMLElement>('.s-build-part').forEach((el, i) => { if (parts[i] && el.dataset.b !== parts[i]) el.dataset.b = parts[i]; });
       } else {
         slot.innerHTML = html;
         const fresh = slot.querySelector<HTMLElement>(':scope > .s-build-page');
         if (fresh) this.drawn.set(fresh, shape);
       }
     }
-    if (plans) m.redraw();
   }
 
   /** Cinder works on the page being made, nods as each lands, works from home while the checks run; the moment it runs, the wave. */
@@ -352,8 +387,8 @@ export class BuildRun {
       await sleep(order.length * 140 + 480);
     } finally {
       this.waving = false;
+      this.paint();   // the map now (a remount or Simple ↔ Technical during the wave drew another one)
     }
-    if (this.map === m) this.paint();
   }
 
   /** A build that needs help: Cinder attends the page it couldn't finish (once, as it loads or as it fails). */

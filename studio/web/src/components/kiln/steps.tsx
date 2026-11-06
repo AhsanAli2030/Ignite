@@ -24,7 +24,8 @@ const S: Record<StepState, string> = { todo: 'next', doing: 'live', done: 'done'
  */
 export function Steps({ steps, enter, label }: { steps: StepItem[]; enter?: boolean; label?: string }) {
   return (
-    <ol className={cn('k-steps', enter && 'k-steps--enter')} aria-label={label}>
+    // [&_a>svg]: Tailwind's preflight makes every svg a block; a step link's arrow follows its last word, as Kiln draws it
+    <ol className={cn('k-steps [&_a>svg]:inline-block', enter && 'k-steps--enter')} aria-label={label}>
       {steps.map((s, i) => (
         <li key={i} className="k-step" data-s={S[s.state]} style={{ '--i': i } as CSSProperties} aria-current={s.state === 'doing' ? 'step' : undefined}>
           <span className="k-step__icon">

@@ -9,20 +9,23 @@
  * (key `tbuild`) whose panes widen or fold.
  */
 import { useSearchParams } from 'next/navigation';
-import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Icon } from '@/components/kiln/icon';
 import { Split } from '@/components/kiln/split';
-import { fitMini } from '@/components/studio/build/mini';
-import { useGoogleFonts } from '@/components/studio/build/page-sketch';
+import { fitMini, miniHTML } from '@/components/studio/build/mini';
+import { useGoogleFonts, type MiniCtx, type MiniPart } from '@/components/studio/build/page-sketch';
 import ViewPlaceholder from '@/components/studio/frame/view-placeholder';
 import { useWorkspace } from '@/components/studio/frame/workspace-frame';
 import { FlowMap } from '@/components/studio/map/flow-map';
 import type { FlowMapEngine } from '@/components/studio/map/flowmap';
-import type { MapData } from '@/components/studio/map/types';
+import type { MapData, MapNode } from '@/components/studio/map/types';
 import { useBuild, type Turn } from '@/components/studio/thread/build';
 import type { BuildRun } from '@/components/studio/thread/build-run';
 import { usePlan } from '@/components/studio/thread/plan';
+import type { Job } from '@/lib/mock/studio/schemas';
+import { useSpecModel } from '@/lib/studio/api';
 import type { Detail } from '@/lib/studio/detail';
+import { roleName } from '@/lib/studio/map/from-brief';
 import type { View } from '@/lib/studio/views';
 import { BuildTechPanel } from './build-tech-panel';
 import './build-view.css';
@@ -41,14 +44,14 @@ function Clock({ from }: { from: string | null | undefined }) {
 }
 
 /** The panel's head: what Studio is doing, how much is made, and Open the app once it runs. It follows the run's every tick. */
-function Head({ run, turn, data, detail, onOpen }: { run: BuildRun | null; turn: Turn | null; data: MapData | null; detail: Detail; onOpen: () => void }) {
+function Head({ run, job, turn, data, detail, onOpen }: { run: BuildRun | null; job: Job | null; turn: Turn | null; data: MapData | null; detail: Detail; onOpen: () => void }) {
   useSyncExternalStore(run?.subscribe ?? noSub, run?.snapshot ?? zero, run?.snapshot ?? zero);
   useGoogleFonts([run?.design?.fonts.headingFamily, run?.design?.fonts.bodyFamily]);   // the pages are drawn in the app's own faces
   const state = !run ? null : run.outcome?.ok ? 'done' : run.cancelled ? 'stopped' : run.outcome ? 'failed' : 'running';
-  const tech = detail === 'technical', start = turn?.runs[0].job.startedAt;
-  const pages = run?.pages.length ?? data?.nodes.length ?? 0, made = run?.pages.filter((p) => p.show === 'built').length ?? 0;
-  const things = data?.records.length ?? 0, took = fmt(secsOf(start, turn?.runs[turn.runs.length - 1].job.endedAt));
-  const cost = turn?.runs.reduce((c, x) => c + x.job.costUsd, 0) ?? 0;
+  const tech = detail === 'technical', start = job?.startedAt;   // this run's own time: a wait before Fix it for me doesn't count
+  const pages = run?.pages.length || data?.nodes.length || 0, made = run?.pages.filter((p) => p.show === 'built').length ?? 0;
+  const things = data?.records.length ?? 0, took = fmt(secsOf(start, job?.endedAt));
+  const cost = turn?.runs.reduce((c, x) => c + x.job.costUsd, 0) ?? 0;   // what the whole build cost, every run of it
   const n = (x: number | string) => <span className="k-num">{x}</span>;
   return (
     <header className="k-briefpanel__head s-build-head">
@@ -75,7 +78,7 @@ export default function BuildView({ slug }: { slug: string; view: View }) {
 }
 
 function AppBuild() {
-  const { cinder, detail, setView } = useWorkspace();
+  const { slug, project, cinder, detail, setView } = useWorkspace();
   const plan = usePlan(), build = useBuild();
   const asked = useSearchParams().get('job');
   const entry = (asked ? build.runs.find((x) => x.job.id === asked) : null) ?? build.newest;
@@ -84,24 +87,44 @@ function AppBuild() {
   // the map's engine as state, not a ref: a map made again (a remount, StrictMode's second mount) brings everything to the new one
   const [map, setMap] = useState<FlowMapEngine | null>(null);
 
+  // each page is drawn in the app's own look with what the plan knows: the app's name, its lanes' menus, who signs in, the records
+  const { data: model } = useSpecModel(slug);
+  const demo = model?.seed.demo;
+  const ctx = useMemo<MiniCtx | null>(() => {
+    if (!data) return null;
+    const me: Record<number, string> = {};
+    data.lanes.forEach(([label, key], i) => {
+      const d = demo?.find((x) => x.role === roleName(key));
+      me[i] = d ? `${d.firstName[0] ?? ''}${d.lastName[0] ?? ''}`.toUpperCase() : label.split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+    });
+    const staff = data.gate ? data.lanes.slice(data.gate.from, data.gate.to + 1).map(([, k]) => roleName(k)) : [];
+    return { app: project?.name ?? data.name, data, me, email: demo?.find((x) => staff.includes(x.role))?.email ?? demo?.[0]?.email ?? '', tech: detail === 'technical' };
+  }, [data, demo, project?.name, detail]);
+  const draw = useCallback((node: MapNode, parts: MiniPart[]) => (ctx ? miniHTML(node, parts, ctx) : ''), [ctx]);
+
   // the run drives the map: a map drawn again (new data, Simple ↔ Technical, another run) is brought up to date at once
   useLayoutEffect(() => {
-    run?.attach(map, cinder);
+    run?.attach(map, cinder, draw);
     return () => run?.attach(null, null);
-  }, [run, map, data, cinder, detail]);
+  }, [run, map, data, cinder, draw]);
 
-  // each page fills its slot: scaled as a slot appears (the engine draws them) or changes size
+  // each page fills its slot: scaled as a slot appears or its page is drawn again (the engine's render, a part written), and as it resizes
   useLayoutEffect(() => {
     if (!map) return;
     const ro = new ResizeObserver((es) => es.forEach((e) => fitMini(e.target as HTMLElement)));
-    const watch = () => map.board.querySelectorAll<HTMLElement>('.s-fm-node__slot').forEach((s) => ro.observe(s));
-    const mo = new MutationObserver(watch);
-    mo.observe(map.board, { childList: true });
-    watch();
+    const mo = new MutationObserver((ms) => {
+      for (const m of ms) {
+        const slot = (m.target as Element).closest?.('.s-fm-node__slot');
+        if (slot) fitMini(slot as HTMLElement);
+      }
+      map.board.querySelectorAll<HTMLElement>('.s-fm-node__slot').forEach((s) => ro.observe(s));
+    });
+    mo.observe(map.board, { childList: true, subtree: true });
+    map.board.querySelectorAll<HTMLElement>('.s-fm-node__slot').forEach((s) => ro.observe(s));
     return () => { mo.disconnect(); ro.disconnect(); };
   }, [map]);
 
-  const head = <Head run={run} turn={turn} data={data} detail={detail} onOpen={() => setView('app')} />;
+  const head = <Head run={run} job={entry?.job ?? null} turn={turn} data={data} detail={detail} onOpen={() => setView('app')} />;
   if (!data) return <div className="k-briefpanel s-build-panel">{head}</div>;
 
   const flow = <FlowMap ref={setMap} data={data} stage="build" state="raw" look={data.look ?? null} content={(n) => run?.content(n.id) ?? null} />;

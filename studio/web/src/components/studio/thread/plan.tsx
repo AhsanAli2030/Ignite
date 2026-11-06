@@ -24,11 +24,11 @@ import { keys, subscribeJob, useApproveSpec, useBrief, useEditSpec, useJobAction
 import { mapFromBrief, pascal } from '@/lib/studio/map/from-brief';
 import { mapFromPlan } from '@/lib/studio/map/from-plan';
 import { foldSpec, type SpecState } from '@/lib/studio/spec-state';
+import { useDetail } from '@/lib/studio/detail';
 import type { View } from '@/lib/studio/views';
 import { PlanRun, type RunStep } from './plan-run';
+import { BURST, Runs, Streamed } from './runs';
 
-/** A replay arrives in one burst: the first events, each within this long of the one before, were already there. */
-export const BURST = 300;
 const INTRO = 'I’m planning each page where it sits on your map, starting with what the app keeps.';
 
 /**
@@ -42,29 +42,6 @@ function planMap(b: Brief, s: SpecState, sample?: Record<string, Record<string, 
   return { ...d, records: d.records.map((r) => (r.rows.length ? r : { ...r, rows: r.cols.map(([c, t]) => ['', c.replace(/_/g, ' '), t]) })) };
 }
 const hasPages = (r: PlanRun) => r.events.some((e) => e.type === 'spec.screens' || (e.type === 'spec.snapshot' && !!e.screens));
-
-/**
- * The project's runs of one kind (Plan, Build), one per job, each with its subscription. React reads the set through
- * `subscribe`, which says only what the frame needs (a run added, an outcome, a stop); each run's own ticks go to who shows them.
- */
-export class Runs<R> {
-  private all = new Map<string, { run: R; off: () => void }>();
-  private subs = new Set<() => void>();
-  private version = 0;
-  subscribe = (f: () => void) => { this.subs.add(f); return () => { this.subs.delete(f); }; };
-  snapshot = () => this.version;
-  changed = () => { this.version++; this.subs.forEach((f) => f()); };
-  get = (id: string) => this.all.get(id)?.run;
-  /** Runs for the jobs that have none yet, in order: each starts from where the one before it left the map. */
-  sync(jobs: Job[], make: (job: Job, prev: R | null, changed: () => void) => { run: R; off: () => void }) {
-    let prev: R | null = null;
-    for (const j of jobs) {
-      const have = this.all.get(j.id);
-      if (!have) { const x = make(j, prev, this.changed); this.all.set(j.id, x); prev = x.run; this.changed(); } else prev = have.run;
-    }
-  }
-  close() { for (const x of this.all.values()) x.off(); this.all.clear(); }
-}
 
 /** `giveBack`: words Studio couldn't take go back to the composer. */
 export function usePlanHost(slug: string, p: Project | undefined, giveBack: (text: string) => void) {
@@ -194,18 +171,6 @@ function stepItems(steps: RunStep[]): StepItem[] {
   }));
 }
 
-/** A line of Studio's, written in word by word the first time it is said. */
-export function Streamed({ text }: { text: string }) {
-  const words = text.split(' ');
-  const [n, setN] = useState(matchMedia('(prefers-reduced-motion: reduce)').matches ? words.length : 0);
-  useEffect(() => {
-    if (n >= words.length) return;
-    const t = window.setTimeout(() => setN(n + 1), 32);
-    return () => clearTimeout(t);
-  }, [n, words.length]);
-  return <StudioLine text={words.slice(0, n).join(' ')} streaming={n < words.length} />;
-}
-
 /** A number and its noun ("1 page", "8 pages"), the number in Kiln's figures. */
 const countOf = (n: number, one: string, many: string) => <><span className="k-num">{n}</span> {n === 1 ? one : many}</>;
 
@@ -213,16 +178,22 @@ const countOf = (n: number, one: string, many: string) => <><span className="k-n
 export function PlanThread({ project: p, setView }: { project: Project | undefined; setView: (v: View) => void }) {
   const plan = usePlan();
   if (!p || p.kind !== 'APP') return null;
+  // once the build has started, the plan is its one line: "Plan approved · 8 pages" (building.html, first-build.html)
+  const folded = p.specApproved && BUILT.has(p.status);
   return (
     <>
-      {plan.runs.map(({ job, run }, i) => <Turn key={job.id} job={job} run={run} version={i + 1} next={plan.runs[i + 1]?.run} newest={i === plan.runs.length - 1} project={p} setView={setView} />)}
+      {plan.runs.map(({ job, run }, i) => (folded && i < plan.runs.length - 1 ? null
+        : <Turn key={job.id} job={job} run={run} version={i + 1} next={plan.runs[i + 1]?.run} newest={i === plan.runs.length - 1} folded={folded} project={p} setView={setView} />))}
       {plan.pending?.map((t, i) => <YouMsg key={i} text={t} />)}
     </>
   );
 }
 
-function Turn({ job, run, version, next, newest, project: p, setView }: { job: Job; run: PlanRun; version: number; next?: PlanRun; newest: boolean; project: Project; setView: (v: View) => void }) {
+const BUILT = new Set<Project['status']>(['BUILDING', 'FAILED', 'LIVE', 'STOPPED', 'ARCHIVED']);
+
+function Turn({ job, run, version, next, newest, folded, project: p, setView }: { job: Job; run: PlanRun; version: number; next?: PlanRun; newest: boolean; folded: boolean; project: Project; setView: (v: View) => void }) {
   const plan = usePlan();
+  const [detail] = useDetail();
   useSyncExternalStore(run.subscribe, run.snapshot, run.snapshot);   // its steps tick here, not in the frame
   const [arrived] = useState(() => !run.outcome);   // the card rises in only when the plan becomes ready while you are here
   const size = sizeOf(plan.map);
@@ -242,7 +213,7 @@ function Turn({ job, run, version, next, newest, project: p, setView }: { job: J
     }
     if (!newest) return null;
     if (job.approvedAt || p.specApproved && p.status !== 'SPEC_READY') {
-      return <ApprovalCard kind="plan" state="done" title="The plan is ready" facts={null} done={{ rest: countOf(size.pages, 'page', 'pages') }} onApprove={() => {}} onOpen={() => setView('build')} />;
+      return <ApprovalCard kind="plan" state="done" title="The plan is ready" facts={null} done={{ rest: detail === 'technical' ? <>spec v<span className="k-num">{version}</span></> : countOf(size.pages, 'page', 'pages') }} onApprove={() => {}} onOpen={() => setView('build')} />;
     }
     if (p.status !== 'SPEC_READY') return null;
     return (
@@ -257,6 +228,7 @@ function Turn({ job, run, version, next, newest, project: p, setView }: { job: J
     );
   })();
 
+  if (folded) return card;
   return (
     <>
       {run.kind === 'edit' && job.prompt && <YouMsg text={job.prompt} />}

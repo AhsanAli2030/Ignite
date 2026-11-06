@@ -1,25 +1,28 @@
 import { expect, test } from 'bun:test';
 import type { JobEvent, StoredJobEvent } from 'studio-shared';
 import type { MapData } from '@/components/studio/map/types';
-import { BuildRun, journey } from './build-run';
+import { BuildRun, journey, partsOf } from './build-run';
 
 let seq = 0;
 const ev = (e: JobEvent, at = seq): StoredJobEvent => ({ ...e, seq: ++seq, at: new Date(Date.UTC(2026, 10, 6, 10, 0, at)).toISOString() } as StoredJobEvent);
 const page = (id: string, state: string, extra: object = {}) => ev({ type: 'build.page', op: 'put', id, state, ...extra } as JobEvent);
 const shows = (r: BuildRun) => Object.fromEntries(r.pages.map((p) => [p.id, p.show]));
 const play = (r: BuildRun, es: StoredJobEvent[]) => es.forEach((e) => r.push(e, true));
+const parts = (r: BuildRun, id: string, n: number) => partsOf(r.pages.find((p) => p.id === id), n);
+const nav = (k: number) => ({ sketch: Array.from({ length: k }, () => ({ k: 'nav' })) });
 
-test('parallel writers: only the page begun last fires; one being checked meanwhile shows made, not hot', () => {
+test('parallel writers: only the page begun last fires; one being checked meanwhile shows made, on the map and in the thread', () => {
   const r = new BuildRun('b1', 'Harbour Clinics');
   play(r, [page('today', 'planned', { title: 'Today' }), page('patients', 'planned', { title: 'Patients' }), page('book', 'planned', { title: 'Book online' })]);
   expect(shows(r)).toEqual({ today: 'raw', patients: 'raw', book: 'raw' });
-  play(r, [page('today', 'writing'), page('patients', 'writing', { sketch: [{ k: 'nav' }] })]);
+  play(r, [page('today', 'writing'), page('patients', 'writing', nav(1))]);
   expect(shows(r)).toEqual({ today: 'planned', patients: 'firing', book: 'raw' });
-  expect(r.pages.find((p) => p.id === 'patients')!.parts).toEqual(['hot']);
+  expect(parts(r, 'patients', 3)).toEqual(['in', 'hot', 'raw']);   // its top is written, the next part is being written
+  expect(parts(r, 'today', 3)).toEqual(['raw', 'raw', 'raw']);      // begun, nothing written yet, and not hot: the other one is
+  expect(r.steps.map((s) => s.state)).toEqual(['done', 'doing', 'todo', 'todo', 'todo']);
   play(r, [page('today', 'ready')]);
   expect(shows(r)).toEqual({ today: 'built', patients: 'firing', book: 'raw' });
   expect(r.steps.map((s) => s.words[0])).toEqual(['Make the Today page', 'Make the Patients page', 'Make the Book online page', 'Check that every page works', 'Start Harbour Clinics']);
-  expect(r.steps.map((s) => s.state)).toEqual(['done', 'doing', 'todo', 'todo', 'todo']);
 });
 
 test('a seq seen before is dropped: a replay changes nothing', () => {
@@ -31,29 +34,40 @@ test('a seq seen before is dropped: a replay changes nothing', () => {
   expect(shows(r)).toEqual({ a: 'built' });
 });
 
-test('a stop leaves the page being written dashed, its last part unmade; the steps say stopped', () => {
+test('a stop keeps what is written; the part that was being written goes back to the plan', () => {
   const r = new BuildRun('b3', 'App');
-  play(r, [page('a', 'planned'), page('b', 'planned'), page('a', 'writing', { sketch: [{ k: 'nav' }, { k: 'table', n: 3 }] })]);
+  play(r, [page('a', 'planned'), page('b', 'planned'), page('a', 'writing', nav(2))]);
   r.halt();
   expect(shows(r)).toEqual({ a: 'stopped', b: 'raw' });
-  expect(r.pages[0].parts).toEqual(['in', 'raw']);
+  expect(parts(r, 'a', 4)).toEqual(['in', 'in', 'raw', 'raw']);
   expect(r.steps[0].state).toBe('stopped');
   expect(r.cancelled).toBe(true);
 });
 
-test('a build that continues another starts from its pages: the failed one stays failed until it is written again', () => {
-  const first = new BuildRun('b4', 'App');
-  play(first, [page('a', 'planned'), page('b', 'planned'), page('a', 'writing', { sketch: [{ k: 'nav' }] }), page('a', 'ready'), page('b', 'writing', { sketch: [{ k: 'nav' }] }), page('b', 'failed', { errors: 2 }),
+test('a page that failed marks the part it couldn’t write; after its checks, its last part', () => {
+  const r = new BuildRun('b4', 'App');
+  play(r, [page('a', 'planned'), page('b', 'planned'), page('a', 'writing', nav(2)), page('a', 'failed', { errors: 1 }),
+    page('b', 'writing', nav(3)), page('b', 'checking', nav(3)), page('b', 'fixing', { errors: 2 }), page('b', 'failed', { errors: 2 })]);
+  expect(parts(r, 'a', 3)).toEqual(['in', 'in', 'failed']);
+  expect(parts(r, 'b', 3)).toEqual(['in', 'in', 'failed']);
+  expect(parts(r, 'a', 4)).toEqual(['in', 'in', 'failed', 'raw']);
+  expect(r.steps[1]).toMatchObject({ state: 'failed', errors: 2 });
+});
+
+test('a build that continues another follows that build’s pages as they replay, even when it doesn’t send them again', () => {
+  // a reload: both runs are made before either has an event, and the continuation's replay may arrive first
+  const first = new BuildRun('b5', 'App'), next = new BuildRun('b6', 'App', first);
+  play(next, [page('b', 'planned')]);
+  expect(shows(next)).toEqual({ b: 'raw' });
+  play(first, [page('a', 'planned'), page('b', 'planned'), page('a', 'writing', nav(2)), page('a', 'ready'), page('b', 'writing', nav(1)), page('b', 'failed', { errors: 1 }),
     ev({ type: 'done', ok: false, summary: 'Stopped', gaps: [] })]);
   expect(shows(first)).toEqual({ a: 'built', b: 'failed' });
-  expect(first.steps[1]).toMatchObject({ state: 'failed', errors: 2 });
-  const next = new BuildRun('b5', 'App', first.pages);
-  expect(shows(next)).toEqual({ a: 'built', b: 'failed' });
-  play(next, [page('a', 'planned'), page('b', 'planned'), page('a', 'ready')]);
-  expect(shows(next)).toEqual({ a: 'built', b: 'failed' });
+  expect(shows(next)).toEqual({ a: 'built', b: 'failed' });   // the kept page is made, the failed one still failed
+  expect(parts(next, 'b', 3)).toEqual(['in', 'failed', 'raw']);
   play(next, [page('b', 'writing')]);
   expect(shows(next)).toEqual({ a: 'built', b: 'firing' });
-  expect(next.pages[1].sketch).toEqual([]);   // written again from nothing
+  expect(parts(next, 'b', 3)).toEqual(['hot', 'raw', 'raw']);   // written again from nothing
+  next.dispose();
 });
 
 test('the journey: Sign in, then where each journey starts, along its edges; the rest after', () => {

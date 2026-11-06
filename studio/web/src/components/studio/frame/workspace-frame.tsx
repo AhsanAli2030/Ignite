@@ -163,7 +163,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   }
 
   // drafting, words go to the interview; with a plan, they change it (while Studio plans, once it is done); while it builds,
-  // they wait to change the running app; a build that needs help takes them as "fix it". They come back to the composer if
+  // they wait to change the running app (a build that needs help is fixed first). They come back to the composer if
   // Studio couldn't take them
   const planning = p?.status === 'SPECCING' || p?.status === 'READY';
   const building = p?.status === 'BUILDING';
@@ -171,7 +171,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
     const back = (ok: boolean) => { if (!ok) setDraft((d) => d || text); };
     if (mode === 'answer') { setDraft(''); void interview.ask(text.trim()).then(back); }
     else if (mode === 'edit-plan' || (mode === 'fix' && p?.status === 'SPEC_FAILED')) { setDraft(''); void plan.edit(text.trim()).then(back); }
-    else if (mode === 'fix' && p?.status === 'FAILED') { setDraft(''); build.fix(text.trim()); }
+    else if (mode === 'fix' && p?.status === 'FAILED') { setDraft(''); build.queue(text.trim()); build.fix(); }   // the change waits for the app; the fix goes now
     else if (mode === 'stop' && planning) { setDraft(''); plan.queue(text.trim()); }
     else if (mode === 'stop' && building) { setDraft(''); build.queue(text.trim()); }
   };

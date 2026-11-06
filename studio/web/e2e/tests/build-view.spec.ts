@@ -14,6 +14,7 @@ const scenario = async (request: APIRequestContext, status: string, opts: { play
 
 const PAGES = ['today', 'my-day', 'appointments', 'patients', 'clinics', 'invoices', 'book', 'sign-in'];
 const HARBOUR_CANVAS = 'rgb(246, 248, 247)';   // #F6F8F7: the plan's look, the app's own ground
+const LATER = 'I’ll make that change once the build is done.';
 const thread = (page: Page) => page.locator('.s-thread');
 const node = (page: Page, id: string) => page.locator(`.s-fm [data-node="${id}"]`);
 const lists = (page: Page) => thread(page).locator('ol[aria-label="Build steps"]');
@@ -45,6 +46,20 @@ async function watchNodes(page: Page, early = false) {
   return () => page.evaluate(() => (window as unknown as { __seen: Seen }).__seen);
 }
 
+/** Nothing on the page is still moving (a crossfade, a cooling edge, Cinder's hop): the moment a screenshot can be read. */
+async function settled(page: Page) {
+  await page.mouse.move(0, 0);
+  await expect.poll(() => page.evaluate(() => {
+    const moving = document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity).length;
+    return moving + (window.Kiln.cinder.live().state().mode === 'rest' ? 0 : 1);
+  }), { timeout: 15_000 }).toBe(0);
+}
+/** Cinder has landed on a page's node. */
+const perched = (page: Page, id: string) => expect.poll(() => page.evaluate(() => {
+  const s = window.Kiln.cinder.live().state();
+  return s.mode === 'rest' ? (s.perch as HTMLElement | null)?.dataset.node ?? null : null;
+}), { timeout: 15_000 }).toBe(id);
+
 async function open(page: Page, path = '/p/harbour') {
   await page.goto(path);
   await expect(page.locator('.s-build-map .s-fm-board')).toBeVisible();
@@ -73,7 +88,10 @@ test.describe('the Build view', () => {
     await expect(steps(page).nth(0)).toHaveAttribute('data-s', 'live');
     await expect(steps(page).nth(0).locator('.k-step__label')).toHaveText('Making the Today page');
     await expect(node(page, 'today').locator('.s-build-part[data-b="hot"]')).toHaveCount(1, { timeout: 10_000 });
-    await expect(node(page, 'today').locator('.s-build-page')).toHaveCSS('background-color', HARBOUR_CANVAS);
+    await expect(node(page, 'today').locator('.s-fm-node__slot')).toHaveCSS('background-color', HARBOUR_CANVAS);
+    await expect(node(page, 'today').locator('.s-build-bar .s-build-brand')).toHaveText('Harbour Clinics');   // the app's own bar
+    await expect(node(page, 'today').locator('.s-build-links > i[data-on]')).toHaveText('Today');
+    await perched(page, 'today');   // Cinder works on the page being written
     await expect(node(page, 'today')).toHaveAttribute('data-state', 'built', { timeout: 20_000 });
     await expect(node(page, 'today').locator('.s-build-part[data-b="hot"]')).toHaveCount(0);
     await expect(steps(page).nth(0).locator('.k-step__label')).toHaveText('Made the Today page');
@@ -130,6 +148,11 @@ test.describe('the Build view', () => {
     }));
     for (const id of PAGES.filter((x) => x !== 'patients')) await expect(node(page, id)).toHaveAttribute('data-state', 'built');
     await expect(page.locator('.s-build-counts')).toContainText('7 of 8 pages');
+    // inside the page, the part it couldn't write: the danger edge and a warning by its name (needs-help.html's "All patients ⚠")
+    const failed = node(page, 'patients').locator('.s-build-part[data-b="failed"]');
+    await expect(failed).toHaveCount(1);
+    await expect(failed.locator('.s-build-raw__x')).toBeVisible();
+    await expect(node(page, 'patients').locator('.s-build-part[data-b="in"]')).toHaveCount(2);
     const err = thread(page).locator('.k-err');
     await expect(err.locator('.k-err__what')).toHaveText('I couldn’t finish the Patients page.');   // the API's own words stay behind Show technical details
     await expect(err.locator('.k-err__safe')).toHaveAttribute('data-tip', 'Every page made so far is kept');
@@ -153,6 +176,62 @@ test.describe('the Build view', () => {
     expect(errors).toEqual([]);
   });
 
+  test('words sent while the build needs help: it is fixed now, and the words wait to change the running app', async ({ page, request }) => {
+    test.setTimeout(90_000);
+    const errors = consoleErrors(page);
+    await scenario(request, 'FAILED');
+    await open(page);
+    let continued = false, change: string | null = null;
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && /\/jobs\/[^/]+\/continue$/.test(r.url())) continued = true;
+      if (r.method() === 'POST' && /\/projects\/harbour\/changes$/.test(r.url())) change = r.postDataJSON().prompt;
+    });
+    const input = page.getByRole('textbox', { name: 'Message', exact: true });
+    await input.fill('Show the next visit on each patient');
+    await input.press('Enter');
+    await expect.poll(() => continued).toBe(true);
+    await expect(thread(page).locator('.k-msg--you').last()).toHaveText('Show the next visit on each patient');
+    await expect(thread(page).getByText(LATER)).toHaveCount(1);
+    await expect.poll(() => change, { timeout: 60_000 }).toBe('Show the next visit on each patient');   // once the app runs
+    await expect(thread(page).getByText(LATER)).toHaveCount(0);   // sent: the line that said it would wait goes
+    await expect(thread(page).locator('.k-msg--you').last()).toHaveText('Show the next visit on each patient');
+    expect(errors).toEqual([]);
+  });
+
+  test('Try again builds again: a new run with its own steps, and the card goes with the old one', async ({ page, request }) => {
+    await scenario(request, 'FAILED');
+    await open(page);
+    let retried = false;
+    page.on('request', (r) => { if (r.method() === 'POST' && /\/jobs\/[^/]+\/retry$/.test(r.url())) retried = true; });
+    await thread(page).locator('.k-err').getByRole('button', { name: 'Try again' }).click();
+    await expect.poll(() => retried).toBe(true);
+    await expect(lists(page)).toHaveCount(2, { timeout: 10_000 });
+    await expect(state(page)).toHaveAttribute('data-state', 'running', { timeout: 10_000 });
+    await expect(thread(page).locator('.k-err')).toHaveCount(0);
+  });
+
+  test('(Review Focus 3) a build that continues another, reloaded mid-way: the pages it kept stay made though it doesn’t send them again', async ({ page, request }) => {
+    await scenario(request, 'FAILED');
+    await open(page);
+    await thread(page).locator('.k-err').getByRole('button', { name: 'Fix it for me' }).click();
+    let next = '';
+    await expect.poll(async () => (next = (await (await request.get(`${MOCK}/projects/harbour/jobs`)).json()).find((j: { ref?: string | null }) => j.ref)?.id ?? '')).not.toBe('');
+    // the continuation's own events only: its pages planned and Patients written again, none of the kept pages sent again
+    const at = new Date().toISOString();
+    const ev = [
+      { type: 'phase', phase: 'manifest', label: 'Designing the screens' },
+      ...PAGES.map((id) => ({ type: 'build.page', op: 'put', id, state: 'planned' })),
+      { type: 'build.page', op: 'put', id: 'patients', state: 'writing', by: 'writers' },
+    ].map((e, i) => ({ ...e, seq: i + 1, at }));
+    await page.route(new RegExp(`/jobs/${next}/events`), (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: ev.map((e) => `id: ${e.seq}\ndata: ${JSON.stringify(e)}\n\n`).join('') }));
+    await page.reload();
+    await expect(page.locator('.s-build-map .s-fm-board')).toBeVisible();
+    await expect(node(page, 'patients')).toHaveAttribute('data-state', 'firing');
+    for (const id of PAGES.filter((x) => x !== 'patients')) await expect(node(page, id)).toHaveAttribute('data-state', 'built');
+    await expect(lists(page)).toHaveCount(1);
+    await expect(steps(page).filter({ hasText: /^Made the / })).toHaveCount(7);
+  });
+
   test('the first build ends on Build: the pages light along the journey, Cinder flares, Open the app opens it', async ({ page, request }) => {
     test.setTimeout(60_000);
     const errors = consoleErrors(page);
@@ -173,16 +252,19 @@ test.describe('the Build view', () => {
     expect((await seen()).most).toBeGreaterThan(1);   // the journey lights several at once, the one time the map does
     for (const id of PAGES) await expect(node(page, id)).toHaveAttribute('data-state', 'built');
     await expect.poll(async () => (await page.request.get(`${MOCK}/projects/harbour`).then((r) => r.json())).status).toBe('LIVE');
-    await page.waitForTimeout(2500);   // the project turns live under it: the view stays Build
+    // the project turns live under it (App opens up): the view stays Build
+    await expect(page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'App' })).not.toHaveAttribute('aria-disabled', 'true', { timeout: 10_000 });
     await expect(page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Build' })).toHaveAttribute('aria-pressed', 'true');
     await page.getByRole('button', { name: 'Open the app' }).click();
     await expect.poll(() => params(page)).toEqual({ view: 'app' });
     expect(errors).toEqual([]);
   });
 
-  test('a live project opened on Build shows the finished build, without the moment', async ({ page, request }) => {
+  test('a live project opened on Build shows the finished build, without the moment; the plan is its one line', async ({ page, request }) => {
     await scenario(request, 'LIVE');
     await open(page, '/p/harbour?view=build');
+    await expect(thread(page).locator('.k-approval__line').last()).toContainText('Plan approved · 8 pages');
+    await expect(thread(page).locator('ol.k-steps')).toHaveCount(1);   // the plan's four steps fold into it (building.html)
     await expect(state(page)).toHaveAttribute('data-state', 'done');
     await expect(page.getByRole('button', { name: 'Open the app' })).toBeVisible();
     for (const id of PAGES) await expect(node(page, id)).toHaveAttribute('data-state', 'built');
@@ -204,7 +286,7 @@ test.describe('the Build view', () => {
     await open(page);
     await expect(page.locator('.s-build-counts')).toContainText('0 of 8 pages');
     for (const id of PAGES) await expect(node(page, id)).toHaveAttribute('data-state', 'raw');
-    await expect(page.locator('.s-build-page')).toHaveCount(0);
+    await expect(page.locator('.s-build-part:not([data-b="raw"])')).toHaveCount(0);   // every page is its plan, dashed
     await expect(thread(page).locator('.k-step[data-s="done"], .k-step[data-s="live"]')).toHaveCount(0);
     expect(errors).toEqual([]);
   });
@@ -263,7 +345,7 @@ test.describe('the Build view', () => {
     await input.press('Enter');
     await expect(input).toHaveValue('');
     await expect(thread(page).locator('.k-msg--you').last()).toHaveText('1[]');
-    await expect(thread(page).locator('.k-msg__text').last()).toHaveText('I’ll make that change once the build is done.');
+    await expect(thread(page).locator('.k-msg__text').last()).toHaveText(LATER);
     let cancelled = false;
     page.on('request', (r) => { if (r.method() === 'POST' && /\/jobs\/[^/]+\/cancel$/.test(r.url())) cancelled = true; });
     await input.press('Escape');
@@ -281,7 +363,6 @@ test.describe('the Build view', () => {
 });
 
 test.describe('screenshots', () => {
-  const settle = async (page: Page) => { await page.mouse.move(0, 0); await page.waitForTimeout(1400); };
   /** Nothing in the panel runs past its edge: the counts and the steps hold. */
   const fits = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.s-build-head, .s-thread .k-step, .s-build-side')].every((el) => el.scrollWidth <= el.clientWidth + 1));
 
@@ -291,7 +372,8 @@ test.describe('screenshots', () => {
     await open(page);
     await page.mouse.move(0, 0);
     await expect(node(page, 'clinics')).toHaveAttribute('data-state', 'firing', { timeout: 20_000 });
-    await page.waitForTimeout(2500);
+    await perched(page, 'clinics');
+    await settled(page);
     await shot(page, 'building');
     await artifact('building', { query: 'at=70' });
     expect(await fits(page)).toBe(true);
@@ -300,7 +382,7 @@ test.describe('screenshots', () => {
   test('first-build', async ({ page, request, artifact }) => {
     await scenario(request, 'LIVE');
     await open(page, '/p/harbour?view=build');
-    await settle(page);
+    await settled(page);
     await shot(page, 'first-build');
     await artifact('first-build', { query: 'at=end' });
     expect(await fits(page)).toBe(true);
@@ -309,7 +391,7 @@ test.describe('screenshots', () => {
   test('needs-help', async ({ page, request, artifact }) => {
     await scenario(request, 'FAILED');
     await open(page);
-    await settle(page);
+    await settled(page);
     await shot(page, 'needs-help');
     await artifact('needs-help');
     expect(await fits(page)).toBe(true);
@@ -319,7 +401,7 @@ test.describe('screenshots', () => {
     await scenario(request, 'BUILDING');
     await page.addInitScript(() => localStorage.setItem('studio.view', 'technical'));
     await open(page);
-    await settle(page);
+    await settled(page);
     await shot(page, 'technical-build');
     await artifact('technical-build', { view: 'technical', query: 'at=70' });
     expect(await fits(page)).toBe(true);
@@ -331,7 +413,7 @@ test.describe('screenshots', () => {
       await page.setViewportSize({ width: w, height: h });
       if (theme === 'light') await page.addInitScript(() => localStorage.setItem('theme', 'light'));
       await open(page);
-      await settle(page);
+      await settled(page);
       await shot(page, `building-${w}-${theme}`);
       await artifact('building', { theme, query: 'at=70', as: `building-${w}-${theme}` });
       expect(await fits(page)).toBe(true);
@@ -341,7 +423,7 @@ test.describe('screenshots', () => {
       await page.setViewportSize({ width: w, height: h });
       await page.addInitScript((t) => { localStorage.setItem('studio.view', 'technical'); if (t === 'light') localStorage.setItem('theme', 'light'); }, theme);
       await open(page);
-      await settle(page);
+      await settled(page);
       await shot(page, `technical-build-${w}-${theme}`);
       expect(await fits(page)).toBe(true);
     });

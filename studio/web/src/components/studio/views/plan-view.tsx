@@ -82,22 +82,22 @@ function AppPlan({ slug }: { slug: string }) {
   const { project: p, cinder, detail } = useWorkspace();
   const plan = usePlan();
   const newest = plan.newest, run = newest?.run ?? null, data = plan.map;
-  const map = useRef<FlowMapEngine>(null);
+  const [map, setMap] = useState<FlowMapEngine | null>(null);   // as state: a map made again (StrictMode's second mount) gets the run too
   const spec = useRef<SpecPick>(null);
   const splits = useSplits();
 
   // the newest run drives the map: a map drawn again (new data, Simple ↔ Technical, another run) is brought up to date at once
   useLayoutEffect(() => {
-    run?.attach(map.current, cinder);
+    run?.attach(map, cinder);
     return () => run?.attach(null, null);
-  }, [run, data, cinder, detail]);
+  }, [run, map, data, cinder, detail]);
 
   if (!p || !data) {
     return <div className="k-briefpanel s-plan-panel"><header className="k-briefpanel__head s-plan-head"><h2 className="k-sr">Plan</h2></header></div>;
   }
 
   const onPick = (key: string) => { if (detail === 'technical' && spec.current?.pick(key)) splits.find((s) => s.key === 'tplan')?.open('b'); };
-  const flow = <FlowMap ref={map} data={data} stage="plan" state={run?.pieces ?? 'raw'} look={data.look ?? null} onPick={onPick} />;
+  const flow = <FlowMap ref={setMap} data={data} stage="plan" state={run?.pieces ?? 'raw'} look={data.look ?? null} onPick={onPick} />;
 
   return (
     <div className="k-briefpanel s-plan-panel">

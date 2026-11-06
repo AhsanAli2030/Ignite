@@ -72,6 +72,8 @@ export type MapRecord = {
   unit?: string;
   tip?: string;
   rows: RecordRow[];
+  /** What the rows' two values are ("Name", "Phone"): the Build's page miniatures head their tables with them. */
+  heads?: [string, string];
   cols: RecordCol[];
 };
 
