@@ -373,10 +373,10 @@ export function containers(): Container[] {
 /**
  * Puts an app in a status, with the jobs that status implies (for tests; a stage that is under way holds half way, so
  * a screen can be looked at, until it is stopped; `play`: it starts now and runs to the end, a build `from` that many seconds
- * into its run; `changes`: a live Harbour has had live.html's four changes, the third undone). The brief stays whatever it
- * was, approved unless DRAFTING.
+ * into its run; `at`: a build held that many seconds into its run, a moment to look at; `changes`: a live Harbour has had
+ * live.html's four changes, the third undone). The brief stays whatever it was, approved unless DRAFTING.
  */
-export function setScenario(slug: string, status: ProjectStatus, play = false, from = 0, changes = false): Project | string {
+export function setScenario(slug: string, status: ProjectStatus, play = false, from = 0, changes = false, at?: number): Project | string {
   const s = db();
   const row = projectRow(slug);
   const brief = latestBrief(slug);
@@ -400,7 +400,7 @@ export function setScenario(slug: string, status: ProjectStatus, play = false, f
     case 'SPECCING': add('SPEC', spec, 0, play ? {} : held(spec, 0.6)); break;
     case 'SPEC_READY': add('SPEC', spec, 1); break;
     case 'SPEC_FAILED': add('SPEC', specRun(plan, { fail: true }), 1); break;
-    case 'BUILDING': { planned(); const b = buildRun(plan, port); add('BUILD', b, 0, play ? { startedAt: now - from * 1000 } : held(b, 0.4)); break; }
+    case 'BUILDING': { planned(); const b = buildRun(plan, port); add('BUILD', b, 0, play ? { startedAt: now - from * 1000 } : at != null ? { hold: at, startedAt: now - at * 1000 } : held(b, 0.4)); break; }
     case 'FAILED': {   // `play`: the build is still going and fails a few seconds from now, while you watch
       planned();
       const b = buildRun(plan, port, { fail: plan.screens.pages[Math.min(3, plan.screens.pages.length - 1)].id });

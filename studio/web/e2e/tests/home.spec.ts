@@ -4,15 +4,15 @@ import { test, expect, shot, consoleErrors } from '../fixtures';
 /**
  * Home (src/app/(studio)/page.tsx, components/studio/home/*) as home.html and home-first.html draw it: the composer above
  * the In progress bench, the Live shelf and Archived; with no projects, the first visit. Each test puts Harbour in a status
- * with `_scenario` first, which makes it the newest change: BUILDING holds at 40% (Patients being checked); `play` runs the
- * build from `from` seconds in (Today is written part by part from 2 s to 11 s). The other projects are the mock's.
+ * with `_scenario` first, which makes it the newest change: BUILDING holds at 40% (Patients being checked); `at` holds the
+ * build that many seconds in (Today, the landing page, is written part by part from 2 s to 11 s). The other projects are the mock's.
  */
 const MOCK = '/api/mock/studio';
 type P = { slug: string; name: string; status: string; kind: 'APP' | 'SITE' };
-const scenario = async (request: APIRequestContext, status: string, o: { slug?: string; play?: boolean; from?: number } = {}) =>
-  expect((await request.post(`${MOCK}/_scenario`, { data: { slug: o.slug ?? 'harbour', status, play: o.play, from: o.from } })).ok()).toBe(true);
-/** Harbour's build a few seconds in: Today, its landing page, is being written. */
-const midBuild = (request: APIRequestContext) => scenario(request, 'BUILDING', { play: true, from: 3 });
+const scenario = async (request: APIRequestContext, status: string, o: { slug?: string; at?: number } = {}) =>
+  expect((await request.post(`${MOCK}/_scenario`, { data: { slug: o.slug ?? 'harbour', status, at: o.at } })).ok()).toBe(true);
+/** Harbour's build held 6.5 s in: Today has its top and first section made, its second in the kiln, its third still raw. */
+const midBuild = (request: APIRequestContext) => scenario(request, 'BUILDING', { at: 6.5 });
 const projects = async (request: APIRequestContext): Promise<P[]> => (await request.get(`${MOCK}/projects`)).json();
 
 /** views.ts `defaultView` for a status (an archived project opens on the furthest view it reached). */
@@ -44,8 +44,10 @@ const gets = (page: Page) => {
   page.on('request', (r) => { if (r.method() === 'GET' && r.url().includes(MOCK)) seen.push(r.url().replace(/^.*\/api\/mock\/studio/, '').replace(/\?.*$/, '')); });
   return seen;
 };
-/** The states of a tile's page parts, top first ('in', 'hot', 'raw', 'failed'). */
-const parts = (t: ReturnType<Page['locator']>) => t.locator('.s-build-part').evaluateAll((els) => els.map((e) => e.getAttribute('data-b')));
+/** The states of a tile's page parts, top first ('in', 'hot', 'raw', 'failed'), read at one moment. */
+const parts = (t: ReturnType<Page['locator']>) => t.evaluate((el) => [...el.querySelectorAll('.s-build-part')].map((p) => p.getAttribute('data-b')).join(' '));
+/** Made parts, the one in the kiln, and raw ones still to write: the whole story of a page being made. */
+const MID = /^(in )+hot( raw)+$/;
 
 async function open(page: Page) {
   await page.goto('/');
@@ -61,8 +63,8 @@ async function settled(page: Page) {
     return moving + (window.Kiln.cinder.live().state().mode === 'rest' ? 0 : 1);
   }), { timeout: 15_000 }).toBe(0);
 }
-/** The lead mid-build: a part of its page in the kiln. */
-const inKiln = (page: Page) => expect(lead(page).locator('.s-build-part[data-b="hot"]')).toHaveCount(1, { timeout: 15_000 });
+/** The lead mid-build: made parts, a part in the kiln and raw parts, all at once. */
+const inKiln = (page: Page) => expect.poll(() => parts(lead(page)), { timeout: 15_000 }).toMatch(MID);
 
 test.beforeEach(async ({ request }) => { await scenario(request, 'BUILDING'); });
 test.afterEach(async ({ page }) => {
@@ -141,15 +143,14 @@ test.describe('Home', () => {
     await open(page);
     // building: Harbour's landing page on the kiln's stage, written part by part: made, one hot, the rest raw
     await inKiln(page);
-    await expect(lead(page).locator('.s-home-pg--kiln .s-build-page')).toHaveCount(1);
-    expect((await parts(lead(page))).join(' ')).toMatch(/^(in )*hot( raw)*$/);
+    await expect(lead(page).locator('.s-home-pg--kiln .s-build-page')).toHaveAttribute('data-page', 'today');
     // the lead's page wears the app's type
     const head = (await (await request.get(`${MOCK}/projects/harbour/spec/model`)).json()).look.fonts.headingFamily as string;
     expect(await lead(page).locator('.s-build-title__t > b').evaluate((el) => getComputedStyle(el).fontFamily)).toContain(head);
     // failed: the last version made, every part in, the danger edge Kiln draws
     const failed = tile(page, 'Northwind Kitchen');
     await expect(failed).toHaveAttribute('data-state', 'failed');
-    await expect.poll(async () => (await parts(failed)).join(' ')).toMatch(/^in( in)*$/);
+    await expect.poll(() => parts(failed)).toMatch(/^in( in)*$/);
     // drafting: the dashed sketch, its title the project's name, its blocks the pages named so far
     const sketch = tile(page, 'Northfield School of Architecture').locator('.s-home-m--sketch');
     await expect(sketch.locator('.m-hero > span')).toHaveText('Northfield School of Architecture');
@@ -302,6 +303,33 @@ test.describe('Home', () => {
     await settled(page);   // the tiles have arrived: the name stays under the pointer
     await label.hover();
     await expect(page.locator('#k-tip')).toHaveText(name);
+    // the sketch's title, cut by its two-line clamp, shows whole too
+    await page.mouse.move(0, 0);
+    await expect(page.locator('#k-tip')).not.toHaveAttribute('data-open');
+    await hero.hover();
+    await expect(page.locator('#k-tip')).toHaveText(name);
+    await expect(page.locator('#k-tip')).toHaveAttribute('data-open', '');
+  });
+
+  test('a malformed brief draws the sketch; the mended brief draws again, at the same status', async ({ page }) => {
+    let mended = false;
+    await page.route(`**${MOCK}/projects/copperleaf-lettings/brief`, async (r) => {
+      const res = await r.fetch(), body = await res.json();
+      await r.fulfill({ response: res, json: mended ? { ...body, version: 2 } : { ...body, data: { ...body.data, roles: null } } });
+    });
+    await page.route(`**${MOCK}/projects`, async (r) => {
+      if (r.request().method() !== 'GET') return r.fallback();
+      const res = await r.fetch();
+      await r.fulfill({ response: res, json: (await res.json()).map((p: P) => (p.slug === 'copperleaf-lettings' && mended ? { ...p, briefVersion: 2 } : p)) });
+    });
+    await open(page);
+    const t = tile(page, 'Copperleaf Lettings'), sketch = t.locator('.s-home-m--sketch');
+    await expect(sketch.locator('.m-hero > span')).toHaveText('Copperleaf Lettings');   // the guard's sketch: the name, no pages
+    await expect(sketch.locator('.m-row > p > span')).toHaveCount(0);
+    await expect(page.locator('.k-plist__bench > li')).toHaveCount((await page.locator('.k-plist__bench .k-ptile__name').count()));   // the rest of Home stands
+    mended = true;   // the next list says version 2; the tile fetches the brief again
+    await expect(sketch.locator('.m-row > p > span').first()).toHaveText('My homes', { timeout: 15_000 });
+    await expect(t).toHaveAttribute('data-state', 'drafting');
   });
 });
 

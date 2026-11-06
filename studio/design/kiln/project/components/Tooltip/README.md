@@ -23,4 +23,4 @@ Two to five words, sentence case, no full stop.
 ```html
 <button class="k-iconbtn" aria-label="Command menu" data-tip="Command menu" data-tip-kbd="⌘K">…</button>
 ```
-- **Truncated text:** add `data-trunc` to anything that may be cut off with an ellipsis. While it is actually cut, hovering or focusing it shows the full text as a tooltip; when it fits, nothing appears.
+- **Truncated text:** add `data-trunc` to anything that may be cut off with an ellipsis, on one line or by a line clamp. While it is actually cut (wider or taller than its box), hovering or focusing it shows the full text as a tooltip; when it fits, nothing appears.

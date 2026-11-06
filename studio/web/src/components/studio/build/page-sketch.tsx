@@ -3,8 +3,9 @@
 /** A page as the Build map draws it in its node (PageMini, below), and the app's typefaces loaded for it. */
 import { useEffect, type CSSProperties, type ReactNode } from 'react';
 import type { MapData, MapNode, MapRecord, MapSection, RecordRow } from '@/components/studio/map/types';
-import { cap, roleName } from '@/lib/studio/map/from-brief';
+import { roleName } from '@/lib/studio/map/from-brief';
 import { cn } from '@/lib/utils';
+import { formFields } from './fields';
 import './page-sketch.css';
 
 /** Loads a Google font family once per page (only the app's two typefaces are ever asked for). */
@@ -83,9 +84,12 @@ function Card({ head, n, children, table }: { head: string; n?: number; children
   );
 }
 
+/** A record's example rows; none when its rows are its details (a page draws no column or type as a value). */
+const examples = (r?: MapRecord) => (r && !r.details ? r.rows : []);
+
 /** A section's UI, by kind, from the records it shows. */
 function SectionUI({ s, node, recs, ctx, gate }: { s: MapSection; node: MapNode; recs: MapRecord[]; ctx: MiniCtx; gate: boolean }) {
-  const rec = recs[0], rows = rec?.rows ?? [], label = s.label?.[0] ?? rec?.name ?? '';
+  const rec = recs[0], rows = examples(rec), label = s.label?.[0] ?? rec?.name ?? '';
   switch (s.kind) {
     case 'nums': {
       const tiles = recs.length ? recs.map((r) => [r.name, String(r.n)]) : (s.nums ?? ['–', '–']).map((v) => ['', v]);
@@ -124,7 +128,7 @@ function SectionUI({ s, node, recs, ctx, gate }: { s: MapSection; node: MapNode;
       );
     }
     case 'chips': {
-      const by = [...recs].sort((a, b) => a.n - b.n).find((r) => r.rows.length && !timey(r.rows[0][1]));
+      const by = [...recs].sort((a, b) => a.n - b.n).find((r) => examples(r).length && !timey(r.rows[0][1]));
       const chips = by ? by.rows.map((r) => r[1]) : [label];
       return <span className="s-build-chips">{chips.map((c, i) => <i key={i} style={{ '--i': i } as CSSProperties} data-on={i ? undefined : ''}>{words(c)}</i>)}</span>;
     }
@@ -136,12 +140,10 @@ function SectionUI({ s, node, recs, ctx, gate }: { s: MapSection; node: MapNode;
       return <span className="s-build-search"><i className="s-build-glass" />{s.tip[0]}</span>;
     case 'form': {
       if (gate) return <span className="s-build-login"><Field k="Email" v={ctx.email} /><Field k="Password" v="••••••••••" /><i className="s-build-btn">Sign in</i></span>;
-      // the record's first two details with an example; with room (fitMini's data-tall), its other details too, empty
-      const [who, detail] = rows[0] ? [rows[0][1], rows[0][2]] : ['', ''], heads = [rec?.heads?.[0] ?? 'Name', rec?.heads?.[1] ?? 'Details'];
-      const more = (rec?.cols ?? []).map(([c]) => cap(c.replace(/_id$/, '').replace(/_/g, ' '))).filter((c) => c !== 'Id' && !/ at$/.test(c) && !heads.includes(c)).slice(0, 3);
+      // its record's details (fields.ts): two with room for a line, all of them with room for a card (fitMini's data-tall)
       return (
         <span className="s-build-form">
-          <Field k={heads[0]} v={who} /><Field k={heads[1]} v={detail} />{more.map((c) => <Field key={c} k={c} v="" />)}
+          {formFields(rec).map(([k, v]) => <Field key={k} k={k} v={v} />)}
           <i className="s-build-btn">{publicLane(ctx.data, node) ? node.name : 'Save'}</i>
         </span>
       );

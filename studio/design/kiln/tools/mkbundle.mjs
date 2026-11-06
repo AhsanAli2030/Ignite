@@ -63,10 +63,10 @@ const js = `/* Kiln v3 runtime: the Phosphor Light icon sprite, tooltips, Cinder
     openFor.removeAttribute('aria-describedby'); openFor = null; lastClosed = Date.now();
     var t = tipEl(); t.setAttribute('data-instant', ''); t.removeAttribute('data-open');
   }
-  /* [data-trunc]: text cut off with an ellipsis shows its full text as a tooltip, only while it is actually cut. */
+  /* [data-trunc]: text cut off (an ellipsis on one line, or a line clamp) shows its full text as a tooltip, only while it is actually cut. */
   function tipTarget(node) {
     var el = node.closest && node.closest('[data-tip], [data-trunc]');
-    if (el && !el.hasAttribute('data-tip') && el.scrollWidth <= el.clientWidth + 1) return null;
+    if (el && !el.hasAttribute('data-tip') && el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1) return null;
     return el;
   }
   function bindTips() {

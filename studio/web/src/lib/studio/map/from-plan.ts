@@ -29,4 +29,4 @@ export function mapFromPlan(b: Brief, plan: ScreensPlan, model: Partial<SpecMode
 
 /** A record with no example rows yet (they come with the seed) lists its details instead, so what it keeps still fills in. */
 export const withDetails = (d: MapData): MapData =>
-  ({ ...d, records: d.records.map((r) => (r.rows.length ? r : { ...r, rows: r.cols.map(([c, t]): RecordRow => ['', c.replace(/_/g, ' '), t]) })) });
+  ({ ...d, records: d.records.map((r) => (r.rows.length ? r : { ...r, details: true, rows: r.cols.map(([c, t]): RecordRow => ['', c.replace(/_/g, ' '), t]) })) });

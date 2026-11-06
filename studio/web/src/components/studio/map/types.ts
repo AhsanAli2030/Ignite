@@ -72,6 +72,8 @@ export type MapRecord = {
   unit?: string;
   tip?: string;
   rows: RecordRow[];
+  /** The rows are its details (column and type, `withDetails`), not examples: a page draws no values from them. */
+  details?: boolean;
   /** What the rows' two values are ("Name", "Phone"): the Build's page miniatures head their tables with them. */
   heads?: [string, string];
   cols: RecordCol[];
