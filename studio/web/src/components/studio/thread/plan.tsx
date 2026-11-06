@@ -92,9 +92,11 @@ export function usePlanHost(slug: string, p: Project | undefined, giveBack: (tex
    * (a lane, the cost) redraws nothing.
    */
   const from = [...list].reverse().find((x) => hasPages(x.run))?.run ?? newest?.run;
-  const fold = foldSpec(from?.events ?? []);
+  const seen = from?.events.length ?? 0;   // a run's events only grow: their count says when to fold again
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `seen` stands for the events
+  const fold = useMemo(() => foldSpec(from?.events ?? []), [from, seen]);
   const brief = briefView?.data, sample = model?.seed.sample;
-  const shape = JSON.stringify([fold.screens, fold.roles, fold.order.map((m) => fold.entities[m]), fold.seed?.counts, fold.look?.design]);
+  const shape = useMemo(() => JSON.stringify([fold.screens, fold.roles, fold.order.map((m) => fold.entities[m]), fold.seed?.counts, fold.look?.design]), [fold]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `shape` is everything the map is made of
   const map = useMemo(() => (brief ? planMap(brief, fold, sample) : null), [brief, sample, shape]);
 

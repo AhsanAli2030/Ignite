@@ -89,7 +89,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const flip = useRef<[Element, DOMRect][] | null>(null);
   const cinder = useCinder(CINDER_HOME);
   const interview = useInterviewHost(slug, p);
-  const giveBack = useCallback((text: string) => setDraft((d) => d || text), []);
+  const giveBack = useCallback((text: string) => setDraft((d) => (d.trim() ? `${d}\n${text}` : text)), []);   // words handed back never replace new ones
   const plan = usePlanHost(slug, p, giveBack);
   useDetailShortcut();
 
