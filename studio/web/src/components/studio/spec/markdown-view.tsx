@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { memo, useLayoutEffect, useRef, type ReactNode } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { MermaidDiagram } from './mermaid-diagram';
@@ -25,8 +25,13 @@ const lead = () => (tree: Node) => {
 };
 const textOf = (n: ReactNode): string => (typeof n === 'string' || typeof n === 'number' ? String(n) : Array.isArray(n) ? n.map(textOf).join('') : '');
 
-/** The spec's markdown in Kiln SpecDoc's reading column: titles, prose, code spans, tables, lists and diagrams. */
-export function MarkdownView({ content, path, onOpen }: { content: string; path: string; onOpen: (path: string) => void }) {
+/**
+ * The spec's markdown in Kiln SpecDoc's reading column: titles, prose, code spans, tables, lists and diagrams. Parsed again
+ * only when the file changes (`content`, `path`), not when the page around it renders: `onOpen` is read when a link is clicked.
+ */
+export const MarkdownView = memo(function MarkdownView({ content, path, onOpen }: { content: string; path: string; onOpen: (path: string) => void }) {
+  const open = useRef(onOpen);
+  useLayoutEffect(() => { open.current = onOpen; });
   const components: Components = {
     h1: ({ children }) => <h1 className="k-specdoc__h1">{children}</h1>,
     h2: ({ children }) => <h2 className="k-specdoc__h2">{children}</h2>,
@@ -38,7 +43,7 @@ export function MarkdownView({ content, path, onOpen }: { content: string; path:
     a: ({ href = '', children }) =>
       isExternal(href)
         ? <a href={href} target={href.startsWith('#') ? undefined : '_blank'} rel="noreferrer">{children}</a>
-        : <a href={href} onClick={(e) => { e.preventDefault(); onOpen(resolve(path, href)); }}>{children}</a>,
+        : <a href={href} onClick={(e) => { e.preventDefault(); open.current(resolve(path, href)); }}>{children}</a>,
     table: ({ children }) => <div className="k-specdoc__tablewrap" tabIndex={0} role="region" aria-label="Table"><table className="k-specdoc__table">{children}</table></div>,
     th: ({ children }) => <th scope="col">{children}</th>,
     pre: ({ children }) => <>{children}</>,
@@ -65,4 +70,4 @@ export function MarkdownView({ content, path, onOpen }: { content: string; path:
       <ReactMarkdown remarkPlugins={[remarkGfm, lead]} components={components}>{content}</ReactMarkdown>
     </article>
   );
-}
+}, (a, b) => a.content === b.content && a.path === b.path);

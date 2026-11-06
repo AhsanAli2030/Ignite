@@ -28,6 +28,8 @@
 .s-plan-spec .k-specdoc, .s-plan-spec .k-code { border: 0; border-radius: 0; }
 .s-plan-spec .k-specdoc__body { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .s-plan-spec .k-code__scroll { flex: 1; min-height: 0; }
+.s-plan-spec .k-specdoc__table { min-width: 0; }   /* a table fits the narrow column: its cells wrap rather than run past the edge */
+.s-plan-spec .k-specdoc__table :is(th, td) { white-space: normal; overflow-wrap: break-word; }   /* a table too wide even so scrolls in its own frame */
 
 /* the spec's file list (SpecDoc's own menu, listing files): one line each, the name cut before the note beside it */
 .s-plan-files .k-specdoc__menu { width: 304px; max-height: min(560px, calc(100vh - 220px)); overflow: auto; scrollbar-width: thin; }

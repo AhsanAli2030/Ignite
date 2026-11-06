@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { Composer } from '@/components/kiln/composer';
 import { Split } from '@/components/kiln/split';
 import { Interview, InterviewContext, useInterviewHost } from '@/components/studio/thread/interview';
@@ -89,7 +89,8 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const flip = useRef<[Element, DOMRect][] | null>(null);
   const cinder = useCinder(CINDER_HOME);
   const interview = useInterviewHost(slug, p);
-  const plan = usePlanHost(slug, p);
+  const giveBack = useCallback((text: string) => setDraft((d) => d || text), []);
+  const plan = usePlanHost(slug, p, giveBack);
   useDetailShortcut();
 
   const asked = VIEWS.find((v) => v === search.get('view')) ?? null;
@@ -138,6 +139,14 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   // Cinder's mood tells the truth about the project; the views send it to work on what they make
   useEffect(() => { if (cinder && mood) cinder.mood(mood); }, [cinder, mood]);
 
+  // what the panel and the thread show changes with the project, the view or the plan, not with each word typed
+  const sheet = search.get('sheet');
+  const ws = useMemo<Workspace>(() => ({ slug, project: p, view, setView, detail, setDetail, swapped, toggleSwap, sheet, setSheet, cinder }),
+    [slug, p, view, setView, detail, setDetail, swapped, toggleSwap, sheet, setSheet, cinder]);
+  const Panel = PANELS[view];
+  const panel = useMemo(() => <Panel slug={slug} view={view} />, [Panel, slug, view]);
+  const planThread = useMemo(() => <PlanThread project={p} setView={setView} />, [p, setView]);
+
   if (error && !p) {
     return (
       <main className="s-gone">
@@ -158,10 +167,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   };
   const stop = () => { if (planning) plan.stop(); };
   const approving = p?.status === 'SPEC_READY' && !!plan.newest?.run.outcome?.ok && !plan.newest.job.approvedAt;
-  const Panel = PANELS[view];
   const shownTab: Tab = tab ?? (mode === 'answer' || mode === 'fix' ? 'chat' : 'panel');
-  const sheet = search.get('sheet');
-  const ws: Workspace = { slug, project: p, view, setView, detail, setDetail, swapped, toggleSwap, sheet, setSheet, cinder };
   return (
     <Ctx.Provider value={ws}><InterviewContext.Provider value={interview}><PlanContext.Provider value={plan}>
       <div className="s-app">
@@ -177,13 +183,13 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
           }}
           a={{
             className: 's-convo', label: 'Conversation', children: <>
-              <Thread><Interview project={p} setView={setView} /><PlanThread project={p} setView={setView} /></Thread>
+              <Thread><Interview project={p} setView={setView} />{planThread}</Thread>
               <div className="s-composer" data-cinder-scope>
                 <Composer mode={mode} value={draft} onChange={setDraft} onSend={send} onStop={stop} choices={interview.open?.options.length} approve={approving} placeholder={mode === 'answer' && !interview.open ? PLACEHOLDER.change : PLACEHOLDER[mode]} />
               </div>
             </>,
           }}
-          b={{ className: 's-panel', label, children: <Panel slug={slug} view={view} /> }}
+          b={{ className: 's-panel', label, children: panel }}
         />
         <PhoneTabs tab={shownTab} onTab={setTab} panel={label} />
       </div>

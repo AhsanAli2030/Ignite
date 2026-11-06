@@ -228,47 +228,26 @@ export function buildMap(b: Brief, screens: Screen[], x: Extras = {}): MapData {
   const find = (k?: string) => (k ? body.find((s) => s.id === k || s.id === kebab(k)) : undefined);
   const landOf = (i: number) => find(x.landing?.[roles[i]?.key]) ?? find(roles[i]?.landsOn);
 
+  /** Each lane's pages, its role's landing page first (where the journey joins it), then the brief order. */
   const lanes = Array.from({ length: nl }, (_, i) => {
     const all = body.filter((s) => laneOf(s) === i), first = landOf(i);
     return first && all.includes(first) ? [first, ...all.filter((s) => s !== first)] : all;
   });
-  const recs = new Map(b.records.map((r): [string, RecInfo] => [r.key, { key: r.key, label: r.label, table: tableOf(r.key), rels: [...new Set(r.fields.flatMap((f) => (f.relation && b.records.some((o) => o.key === f.relation!.to) ? [f.relation.to] : [])))] }]));
-  const nodes: MapNode[] = lanes.flatMap((lane, li) => lane.map((s, col): MapNode => ({
-    id: s.id, lane: li, col, name: s.title, icon: iconOf(s.iconKind ?? s.kind), route: s.route, ...(s.sub ? { sub: s.sub } : {}), ...secsOf(s.kind, s.rec ? recs.get(s.rec) : undefined),
-  })));
-  if (gateIn) {
-    nodes.push({ id: gateIn.id, gate: true, name: gateIn.title, icon: iconOf('auth'), route: gateIn.route, sub: 'staff only',
-      secs: [{ id: 'f', kind: 'form', label: ['Email and password', 'credentials'], tip: [gateIn.sub || 'Staff sign in, then land on their first page', 'form · email, password'], uses: [] }] });
-  }
 
-  /* what it keeps: each record in the row of the page named after it (else the page it is about), no two in one row */
-  const colOfNode = new Map(nodes.map((n) => [n.id, n.col]));
-  const taken = new Set<number>();
-  const records = b.records.map((r) => {
-    const prefer = [...body.filter((s) => s.named === r.key), ...body.filter((s) => s.rec === r.key)].map((s) => colOfNode.get(s.id)!);
-    let col = prefer.find((c) => !taken.has(c)) ?? 0;
-    while (taken.has(col)) col++;
-    taken.add(col);
-    return recordOf(b, r, col, x);
-  });
-
-  /* quiet links along each lane; the journey across them, from the first lifecycle */
-  const edges: MapEdge[] = [], verbs: MapVerb[] = [];
-  for (const lane of lanes) lane.slice(1).forEach((s, i) => edges.push({ id: `soft-${lane[i].id}-${s.id}`, a: lane[i].id, b: s.id, path: 'u', kind: 'soft' }));
-  /** Where a role's journey edge joins its lane: the lane's own first node (its landing page when that is in the lane), never a node of another lane. */
-  const landing = (key: string) => lanes[roles.findIndex((r) => r.key === key)]?.[0]?.id;
+  /* the journey, from the first lifecycle: from one role's landing page to the next role's */
+  const laneIx = (key: string) => roles.findIndex((r) => r.key === key);
+  const links: { a: number; c: number; t?: Pair }[] = [];
   const link = (from: string, to: string, t?: Pair) => {
-    const a = landing(from), c = landing(to), id = `go-${a}-${c}`;
-    if (!a || !c || a === c || edges.some((e) => e.id === id)) return;
-    edges.push({ id, a, b: c, path: 'v' });   // a landing page is the first of its lane: both ends in one row, so the journey runs across
-    if (t) verbs.push({ id: `say-${id}`, edge: id, seg: 0, t });
+    const a = laneIx(from), c = laneIx(to);
+    if (a < 0 || c < 0 || a === c || !lanes[a]?.[0] || !lanes[c]?.[0] || links.some((l) => l.a === a && l.c === c)) return;
+    links.push({ a, c, t });
   };
   const lc = b.lifecycles[0], moves = (lc?.moves ?? []).filter((m) => roles.some((r) => r.key === m.roles[0]));
   /* someone from outside (a non-staff role in the moves) starts it: "Book online" verbs "books" when the record starts "Booked" */
   const entry = roles.find((r) => !r.staff && moves.some((m) => m.roles.includes(r.key))), lead = moves[0]?.roles[0];
   const seen = new Set<string>();
   if (entry && lead && entry.key !== lead) {
-    const title = body.find((s) => s.id === landing(entry.key))?.title ?? '', word = /^[A-Za-z]{3,}/.exec(title)?.[0].toLowerCase();
+    const title = lanes[laneIx(entry.key)]?.[0]?.title ?? '', word = /^[A-Za-z]{3,}/.exec(title)?.[0].toLowerCase();
     // ponytail: the entry verb is the first word of the entry page's title, only when the first state's label starts with it; add a verb to the Brief if this reads wrong
     link(entry.key, lead, word && lc?.states[0]?.label.toLowerCase().startsWith(word) ? [plural(word), word] : undefined);
     seen.add(entry.key);
@@ -282,9 +261,54 @@ export function buildMap(b: Brief, screens: Screen[], x: Extras = {}): MapData {
     prev = r;
   }
 
+  /*
+   * Rows: the map reads top-down. A landing page reached by the journey sits at least one row below the page it is reached
+   * from (flowmap.js HARBOUR: Book online, then Today, then My day); a lane's other pages fill its free rows from the top,
+   * so the rows above a landing page are not left empty.
+   */
+  const off = lanes.map(() => 0);
+  for (let k = 0; k < nl; k++) for (const l of links) off[l.c] = Math.max(off[l.c], off[l.a] + 1);
+  const rowOf = new Map<string, number>();
+  lanes.forEach((lane, li) => {
+    if (!lane.length) return;
+    rowOf.set(lane[0].id, off[li]);
+    let r = 0;
+    for (const s of lane.slice(1)) { if (r === off[li]) r++; rowOf.set(s.id, r++); }
+  });
+  const byRow = lanes.map((lane) => [...lane].sort((p, q) => rowOf.get(p.id)! - rowOf.get(q.id)!));
+
+  const recs = new Map(b.records.map((r): [string, RecInfo] => [r.key, { key: r.key, label: r.label, table: tableOf(r.key), rels: [...new Set(r.fields.flatMap((f) => (f.relation && b.records.some((o) => o.key === f.relation!.to) ? [f.relation.to] : [])))] }]));
+  const nodes: MapNode[] = byRow.flatMap((lane, li) => lane.map((s): MapNode => ({
+    id: s.id, lane: li, col: rowOf.get(s.id)!, name: s.title, icon: iconOf(s.iconKind ?? s.kind), route: s.route, ...(s.sub ? { sub: s.sub } : {}), ...secsOf(s.kind, s.rec ? recs.get(s.rec) : undefined),
+  })));
+  if (gateIn) {
+    nodes.push({ id: gateIn.id, gate: true, name: gateIn.title, icon: iconOf('auth'), route: gateIn.route, sub: 'staff only',
+      secs: [{ id: 'f', kind: 'form', label: ['Email and password', 'credentials'], tip: [gateIn.sub || 'Staff sign in, then land on their first page', 'form · email, password'], uses: [] }] });
+  }
+
+  /* what it keeps: each record in the row of the page named after it (else the page it is about), no two in one row */
+  const taken = new Set<number>();
+  const records = b.records.map((r) => {
+    const prefer = [...body.filter((s) => s.named === r.key), ...body.filter((s) => s.rec === r.key)].map((s) => rowOf.get(s.id)!);
+    let col = prefer.find((c) => !taken.has(c)) ?? 0;
+    while (taken.has(col)) col++;
+    taken.add(col);
+    return recordOf(b, r, col, x);
+  });
+
+  /* quiet links down each lane; the journey across them: down from a page with nothing under it, else out of its side and down */
+  const edges: MapEdge[] = [], verbs: MapVerb[] = [];
+  for (const lane of byRow) lane.slice(1).forEach((s, i) => edges.push({ id: `soft-${lane[i].id}-${s.id}`, a: lane[i].id, b: s.id, path: 'u', kind: 'soft' }));
+  for (const l of links) {
+    const a = lanes[l.a][0], c = lanes[l.c][0], id = `go-${a.id}-${c.id}`;
+    const under = lanes[l.a].some((s) => rowOf.get(s.id) === rowOf.get(a.id)! + 1);
+    edges.push({ id, a: a.id, b: c.id, path: under ? 'side-start' : 'end-side' });
+    if (l.t) verbs.push({ id: `say-${id}`, edge: id, seg: under ? 1 : 0, t: l.t });   // on the long run down
+  }
+
   const look = x.look ?? lookOf(b.design);
   return {
-    name: b.app.name, cols: Math.max(1, ...lanes.map((l) => l.length), records.length),
+    name: b.app.name, cols: Math.max(1, ...[...rowOf.values()].map((r) => r + 1), records.length),
     lanes: roles.length || !body.length ? roles.map((r): [string, string] => [r.label, r.key]) : [['Everyone', 'everyone']],
     keeps: ['What it keeps', 'tables'],
     ...(gateIn ? { gate: { id: gateIn.id, from: staff, to: nl - 1 } } : {}),

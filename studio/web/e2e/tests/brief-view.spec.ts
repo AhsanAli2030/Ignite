@@ -98,7 +98,10 @@ async function open(page: Page, path = '/p/harbour') {
 }
 
 // a refetch can still be in flight when a test ends: let the stubs go quietly
-test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));
+test.afterEach(async ({ page }) => {
+  await page.goto('about:blank');   // a sentence still being saved goes now, to the stubs, not to the one mock store after them
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
 
 test.describe('the Brief view', () => {
   test('answering with 1: one message, the fold grows by one, Studio’s line streams, the brief gains the sentence, the screen fires then cools, Cinder waits by the next question', async ({ page, request }) => {

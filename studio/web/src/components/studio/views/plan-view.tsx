@@ -7,7 +7,7 @@
  * that show it, a page the records it shows; the rest dims (the engine's own lighting). Technical puts the spec beside the map
  * in one split (key `tplan`) whose panes widen or fold; a piece on the map opens its file there.
  */
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Icon } from '@/components/kiln/icon';
 import { Split } from '@/components/kiln/split';
 import ViewPlaceholder from '@/components/studio/frame/view-placeholder';
@@ -16,15 +16,14 @@ import { FlowMap } from '@/components/studio/map/flow-map';
 import type { FlowMapEngine } from '@/components/studio/map/flowmap';
 import type { MapData, PieceState } from '@/components/studio/map/types';
 import { usePlan } from '@/components/studio/thread/plan';
+import type { PlanRun } from '@/components/studio/thread/plan-run';
+import type { Detail } from '@/lib/studio/detail';
 import { useSplits } from '@/hooks/use-split';
 import type { View } from '@/lib/studio/views';
 import { PlanSpecPanel, type SpecPick } from './plan-spec-panel';
 import './plan-view.css';
 
 const MAP_LABEL = 'The plan, on the map of how the app flows';
-const SPLIT_AT = 900;   // a narrower panel (a 1280px window or less) opens with the spec folded, the first time
-/** The panel's width; before it is laid out (a view's code loading under Suspense hides the page), the window's less the conversation's default. */
-const panelWidth = () => document.querySelector('.s-body > .s-panel')?.clientWidth || innerWidth - 444;
 const made = (s?: PieceState) => s === 'planned' || s === 'built';
 const fmt = (s: number) => `${Math.floor(s / 60) ? `${Math.floor(s / 60)}m ` : ''}${s % 60}s`;
 
@@ -47,6 +46,31 @@ function Clock({ from }: { from: string | null | undefined }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 250); return () => clearInterval(t); }, []);
   return <span className="s-plan-clock k-num">{fmt(from ? Math.max(0, Math.round((now - Date.parse(from)) / 1000)) : 0)}</span>;
+}
+
+const noSub = () => () => {};
+const zero = () => 0;
+
+/** The panel's head: what Studio is doing and how much is made. It follows the run's every tick; nothing else in the panel does. */
+function Head({ run, data, detail, startedAt }: { run: PlanRun | null; data: MapData; detail: Detail; startedAt?: string | null }) {
+  useSyncExternalStore(run?.subscribe ?? noSub, run?.snapshot ?? zero, run?.snapshot ?? zero);
+  const stopped = !!run && !run.outcome?.ok && (run.halted || run.cancelled);
+  const state = !run ? null : run.outcome?.ok ? 'ready' : stopped ? 'stopped' : run.outcome ? 'failed' : 'running';
+  const counts = tally(data, run?.pieces ?? {});
+  return (
+    <header className="k-briefpanel__head s-plan-head">
+      <h2 className="k-sr">Plan</h2>
+      <div className="s-plan-state" data-state={state ?? ''}>
+        <span className="s-plan-state__run"><span className="k-live" aria-hidden="true" /><span>Planning</span>{state === 'running' && <Clock from={startedAt} />}</span>
+        <span className="s-plan-state__stop"><Icon name="stop" size="sm" /><span>Stopped</span></span>
+        <span className="s-plan-state__fail"><Icon name="warning-circle" size="sm" /><span>Needs a fix</span></span>
+        <span className="s-plan-state__ready"><Icon name="check" size="sm" /><span>Plan ready</span></span>
+      </div>
+      <span className="k-briefpanel__meta s-plan-counts" aria-live="off" data-trunc>
+        {counts.map((n, i) => <span key={i}>{i > 0 && ' · '}<span className="k-num">{n}</span> {UNITS[detail][i][n === 1 ? 0 : 1]}</span>)}
+      </span>
+    </header>
+  );
 }
 
 export default function PlanView({ slug }: { slug: string; view: View }) {
@@ -72,35 +96,20 @@ function AppPlan({ slug }: { slug: string }) {
     return <div className="k-briefpanel s-plan-panel"><header className="k-briefpanel__head s-plan-head"><h2 className="k-sr">Plan</h2></header></div>;
   }
 
-  const stopped = !!run && !run.outcome?.ok && (run.halted || run.cancelled);
-  const state = !run ? null : run.outcome?.ok ? 'ready' : stopped ? 'stopped' : run.outcome ? 'failed' : 'running';
-  const counts = tally(data, run?.pieces ?? {});
   const onPick = (key: string) => { if (detail === 'technical' && spec.current?.pick(key)) splits.find((s) => s.key === 'tplan')?.open('b'); };
   const flow = <FlowMap ref={map} data={data} stage="plan" state={run?.pieces ?? 'raw'} look={data.look ?? null} onPick={onPick} />;
 
   return (
     <div className="k-briefpanel s-plan-panel">
-      <header className="k-briefpanel__head s-plan-head">
-        <h2 className="k-sr">Plan</h2>
-        <div className="s-plan-state" data-state={state ?? ''}>
-          <span className="s-plan-state__run"><span className="k-live" aria-hidden="true" /><span>Planning</span>{state === 'running' && <Clock from={newest?.job.startedAt} />}</span>
-          <span className="s-plan-state__stop"><Icon name="stop" size="sm" /><span>Stopped</span></span>
-          <span className="s-plan-state__fail"><Icon name="warning-circle" size="sm" /><span>Needs a fix</span></span>
-          <span className="s-plan-state__ready"><Icon name="check" size="sm" /><span>Plan ready</span></span>
-        </div>
-        <span className="k-briefpanel__meta s-plan-counts" aria-live="off" data-trunc>
-          {counts.map((n, i) => <span key={i}>{i > 0 && ' · '}<span className="k-num">{n}</span> {UNITS[detail][i][n === 1 ? 0 : 1]}</span>)}
-        </span>
-      </header>
+      <Head run={run} data={data} detail={detail} startedAt={newest?.job.startedAt} />
       {detail === 'technical' ? (
         <Split
           className="s-plan-body"
           opts={{
             key: 'tplan', label: 'Resize the map and the spec', kind: 'line', def: 'calc(100% - 361px)', min: { a: 560, b: 320 },
             fold: { a: { icon: 'flow-arrow', label: 'Map' }, b: { icon: 'file-text', label: 'Spec' } },
-            initial: () => (panelWidth() < SPLIT_AT ? { fold: 'b' } : null),
           }}
-          a={{ className: 's-plan-map', label: MAP_LABEL, live: state === 'running', children: flow }}
+          a={{ className: 's-plan-map', label: MAP_LABEL, live: !!run?.live, children: flow }}
           b={{ className: 's-plan-spec', label: 'Spec', children: <PlanSpecPanel ref={spec} slug={slug} data={data} /> }}
         />
       ) : (

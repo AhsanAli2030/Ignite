@@ -20,12 +20,15 @@ describe('mapFromBrief: Harbour Clinics', () => {
     expect(m.keeps).toEqual(['What it keeps', 'tables']);
   });
 
-  test('a lane starts with its role’s landing screen, then the brief order', () => {
-    expect(lane(m, 1)).toEqual(['today', 'appointments', 'patients', 'invoices']);
+  test('the map reads top-down: a landing page the journey reaches sits a row below where it comes from; a lane fills its free rows from the top', () => {
+    const row = (id: string) => m.nodes.find((n) => n.id === id)!.col;
+    expect([row('book'), row('today'), row('my-day')]).toEqual([0, 1, 2]);   // flowmap.js HARBOUR: Book online, Today, My day
+    expect(lane(m, 1)).toEqual(['appointments', 'today', 'patients', 'invoices']);
     expect(lane(m, 0)).toEqual(['book']);
     expect(lane(m, 2)).toEqual(['my-day']);
     expect(lane(m, 3)).toEqual(['clinics']);
     expect(m.cols).toBe(4);
+    for (const e of m.edges.filter((x) => !x.kind)) expect(row(e.b)).toBeGreaterThan(row(e.a));
   });
 
   test('Sign in is the gate across the staff lanes, not in a lane', () => {
@@ -38,13 +41,15 @@ describe('mapFromBrief: Harbour Clinics', () => {
   test('the journey: book → today “books”, today → myDay “Finish”; no loop back', () => {
     expect(verbOf(m, 'book', 'today')).toEqual(['books', 'book']);
     expect(verbOf(m, 'today', 'my-day')).toEqual(['Finish', 'complete']);
-    expect(m.edges.filter((e) => !e.kind).map((e) => [e.a, e.b, e.path])).toEqual([['book', 'today', 'v'], ['today', 'my-day', 'v']]);
+    // down from Book online (nothing under it), out of Today's side (Patients is under it); each verb on the long run down
+    expect(m.edges.filter((e) => !e.kind).map((e) => [e.a, e.b, e.path])).toEqual([['book', 'today', 'end-side'], ['today', 'my-day', 'side-start']]);
+    expect(m.verbs.map((v) => [v.t[0], v.seg])).toEqual([['books', 0], ['Finish', 1]]);
     expect(m.edges.some((e) => e.a === 'my-day' && e.b === 'today')).toBe(false);
   });
 
   test('soft edges link consecutive nodes in a lane', () => {
     const soft = m.edges.filter((e) => e.kind === 'soft').map((e) => [e.a, e.b]);
-    expect(soft).toEqual([['today', 'appointments'], ['appointments', 'patients'], ['patients', 'invoices']]);
+    expect(soft).toEqual([['appointments', 'today'], ['today', 'patients'], ['patients', 'invoices']]);
     expect(m.edges.find((e) => e.kind === 'soft')!.path).toBe('u');
   });
 
@@ -64,7 +69,7 @@ describe('mapFromBrief: Harbour Clinics', () => {
   });
 
   test('records: one per Brief record, each in the row of the page named after it; columns from the fields', () => {
-    expect(m.records.map((r) => [r.id, r.col])).toEqual([['patient', 2], ['appointment', 1], ['clinic', 0], ['invoice', 3]]);
+    expect(m.records.map((r) => [r.id, r.col])).toEqual([['patient', 2], ['appointment', 0], ['clinic', 1], ['invoice', 3]]);   // as flowmap.js HARBOUR's
     const a = m.records.find((r) => r.id === 'appointment')!;
     expect(a).toMatchObject({ name: 'Appointments', table: 'appointments', rows: [], n: 0 });
     expect(a.cols).toContainEqual(['patient_id', '→ patients']);
@@ -104,7 +109,7 @@ describe('mapFromBrief: edges of the data', () => {
     const m = mapFromBrief(withBrief({ roles: [...harbour.roles, { key: 'volunteer', label: 'Volunteer', description: '', staff: false }] }));
     expect(m.lanes.map((l) => l[1])).toEqual(['patient', 'volunteer', 'frontDesk', 'physio', 'manager']);
     expect(lane(m, 1)).toEqual([]);
-    expect(lane(m, 2)[0]).toBe('today');
+    expect(lane(m, 2)).toContain('today');
     expect(m.gate).toMatchObject({ from: 2, to: 4 });
     expect(problems(m)).toEqual([]);
   });
@@ -172,7 +177,7 @@ describe('mapFromBrief: edges of the data', () => {
     const m = mapFromBrief(b);
     expect(lane(m, 2)).toEqual(['my-day']);
     expect(m.edges.filter((e) => !e.kind).map((e) => [e.a, e.b])).toEqual([['book', 'today'], ['today', 'my-day']]);
-    expect(m.edges.filter((e) => e.a === 'today' && e.b === 'appointments').map((e) => e.kind)).toEqual(['soft']);
+    expect(m.edges.filter((e) => e.b === 'appointments' || e.a === 'appointments').map((e) => e.kind)).toEqual(['soft']);   // only the quiet link down its lane
     expect(problems(m)).toEqual([]);
   });
 

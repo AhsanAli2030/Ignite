@@ -5,7 +5,7 @@
  * Kiln's SpecDoc (markdown) and CodeBlock (JSON), every file one click away in SpecDoc's own list. The map is the navigator:
  * `pick(key)` opens a page's module or the data model for a record, and says whether it found one.
  */
-import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type Ref } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type Ref } from 'react';
 import { Icon } from '@/components/kiln/icon';
 import { tip } from '@/components/kiln/tooltip-attrs';
 import { useSwap } from '@/components/kiln/use-swap';
@@ -101,17 +101,23 @@ export function PlanSpecPanel({ slug, data, ref }: { slug: string; data: MapData
   const body = useRef<HTMLDivElement>(null);
   const root = `specs/${slug}/`;
 
-  // a piece of the map → its file: a page its module (by its id, else its name), a record the data model
+  // a piece of the map → its file (plan-spec.js `pick`): a page its module (by its id, else its name), Sign in the access
+  // file, a record the data model
   useImperativeHandle(ref, () => ({
     pick: (key) => {
       const [kind, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
-      const name = data.nodes.find((n) => n.id === id)?.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      const node = data.nodes.find((n) => n.id === id), name = node?.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
       const path = kind === 'rec' ? files.find((f) => f === 'data-model.md')
-        : kind === 'node' ? files.find((f) => f.startsWith('modules/') && [id, name].some((x) => x && new RegExp(`(^|[-/])${x}\\.md$`).test(f))) : undefined;
+        : kind !== 'node' ? undefined
+        : node?.gate ? files.find((f) => f === 'access.md')
+        : files.find((f) => f.startsWith('modules/') && [id, name].some((x) => x && new RegExp(`(^|[-/])${x}\\.md$`).test(f)));
       if (path) setChosen(path);
       return !!path;
     },
   }), [files, data]);
+  const known = useRef(files);
+  useLayoutEffect(() => { known.current = files; });
+  const openLink = useCallback((path: string) => { if (known.current.includes(path)) setChosen(path); }, []);
   useEffect(() => { body.current?.scrollTo({ top: 0 }); }, [sel]);
 
   if (!sel) {
@@ -131,7 +137,7 @@ export function PlanSpecPanel({ slug, data, ref }: { slug: string; data: MapData
     <div className="k-specdoc" data-doc>
       <header className="k-specdoc__head"><Icon name="file-text" /><Path full={root + sel} kind="specdoc" />{list}</header>
       <div ref={body} className="k-specdoc__body">
-        {file.error ? <p className="k-specdoc__p">This file didn’t open.</p> : file.data && <MarkdownView content={content} path={sel} onOpen={(p) => { if (files.includes(p)) setChosen(p); }} />}
+        {file.error ? <p className="k-specdoc__p">This file didn’t open.</p> : file.data && <MarkdownView content={content} path={sel} onOpen={openLink} />}
       </div>
     </div>
   );

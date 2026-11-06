@@ -63,7 +63,10 @@ async function writeIn(page: Page, id: string) {
 const pieces = (page: Page, key: string) => group(page, key).locator('.k-briefpiece');
 
 // a refetch can still be in flight when a test ends: let the stubs go quietly
-test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));
+test.afterEach(async ({ page }) => {
+  await page.goto('about:blank');   // a sentence still being saved goes now, to the stubs, not to the one mock store after them
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
 
 test.describe('the brief is written in place', () => {
   test('it reads as a document: the name, the one line, five sections of sentences, mentions, and no Save', async ({ page }) => {

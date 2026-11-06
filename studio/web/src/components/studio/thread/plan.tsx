@@ -10,7 +10,7 @@
  * run's map and attaches it to that run.
  */
 import { useQueryClient } from '@tanstack/react-query';
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Brief } from 'studio-shared';
 import { ApprovalCard } from '@/components/kiln/approval';
 import { ErrorCard } from '@/components/kiln/error-card';
@@ -43,7 +43,10 @@ function planMap(b: Brief, s: SpecState, sample?: Record<string, Record<string, 
 }
 const hasPages = (r: PlanRun) => r.events.some((e) => e.type === 'spec.screens' || (e.type === 'spec.snapshot' && !!e.screens));
 
-/** The project's Plan runs, one per Plan job, each with its subscription: React reads them through `subscribe`. */
+/**
+ * The project's Plan runs, one per Plan job, each with its subscription. React reads the set through `subscribe`, which says
+ * only what the frame needs (a run added, an event, an outcome, a stop); each run's own ticks go to who shows them.
+ */
 class Runs {
   private all = new Map<string, { run: PlanRun; off: () => void }>();
   private subs = new Set<() => void>();
@@ -53,32 +56,34 @@ class Runs {
   changed = () => { this.version++; this.subs.forEach((f) => f()); };
   get = (id: string) => this.all.get(id)?.run;
   /** Runs for the jobs that have none yet, in order: each starts from where the one before it left the map. */
-  sync(jobs: Job[], make: (job: Job, prev: PlanRun | null) => { run: PlanRun; off: () => void }) {
+  sync(jobs: Job[], make: (job: Job, prev: PlanRun | null, changed: () => void) => { run: PlanRun; off: () => void }) {
     let prev: PlanRun | null = null;
     for (const j of jobs) {
       const have = this.all.get(j.id);
-      if (!have) { const x = make(j, prev); this.all.set(j.id, x); x.run.subscribe(this.changed); prev = x.run; this.changed(); } else prev = have.run;
+      if (!have) { const x = make(j, prev, this.changed); this.all.set(j.id, x); prev = x.run; this.changed(); } else prev = have.run;
     }
   }
   close() { for (const x of this.all.values()) x.off(); this.all.clear(); }
 }
 
-export function usePlanHost(slug: string, p: Project | undefined) {
+/** `giveBack`: words Studio couldn't take go back to the composer. */
+export function usePlanHost(slug: string, p: Project | undefined, giveBack: (text: string) => void) {
   const qc = useQueryClient();
   const app = p?.kind === 'APP' && p.briefApproved;
   const { data: jobs } = useJobs(slug, !!app);
   const { data: briefView } = useBrief(slug);
   const running = p?.status === 'SPECCING' || p?.status === 'READY';
   const { data: model } = useSpecModel(slug, !!app && !running);
-  const action = useJobAction(slug);
-  const editSpec = useEditSpec(slug);
-  const approveSpec = useApproveSpec(slug);
-  const tryLook = useTryLook(slug);
+  const { mutate: act, isPending: retrying } = useJobAction(slug);
+  const { mutate: editSpec, mutateAsync: editSpecAsync } = useEditSpec(slug);
+  const { mutate: approveSpec, isPending: approvePending, isSuccess: approved } = useApproveSpec(slug);
+  const { mutate: tryLook } = useTryLook(slug);
   const [store] = useState(() => new Runs());
-  useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
+  const version = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
 
-  const specs = (jobs ?? []).filter((j) => j.kind === 'SPEC').sort((a, b) => a.number - b.number);
-  const list = specs.flatMap((j) => { const r = store.get(j.id); return r ? [{ job: j, run: r }] : []; });
+  const specs = useMemo(() => (jobs ?? []).filter((j) => j.kind === 'SPEC').sort((a, b) => a.number - b.number), [jobs]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` says the runs changed
+  const list = useMemo(() => specs.flatMap((j) => { const r = store.get(j.id); return r ? [{ job: j, run: r }] : []; }), [specs, store, version]);
   const newest = list[list.length - 1] ?? null;
 
   /*
@@ -92,62 +97,77 @@ export function usePlanHost(slug: string, p: Project | undefined) {
   const shape = JSON.stringify([fold.screens, fold.roles, fold.order.map((m) => fold.entities[m]), fold.seed?.counts, fold.look?.design]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `shape` is everything the map is made of
   const map = useMemo(() => (brief ? planMap(brief, fold, sample) : null), [brief, sample, shape]);
-  const latest = useRef({ map, brief });
-  useLayoutEffect(() => { latest.current = { map, brief }; });
 
-  // one subscription per Plan job, made once, kept for the page's life
+  // words sent while it planned: shown until their job is in the thread, sent (together) once the plan is ready
+  const [pending, setPending] = useState<{ texts: string[]; sent: boolean } | null>(null);
+  const latest = useRef({ map, brief, pending, giveBack });
+  useLayoutEffect(() => { latest.current = { map, brief, pending, giveBack }; });
+  /** The plan failed or was stopped: words waiting for it go back to the composer. */
+  const returnQueued = useCallback(() => {
+    const q = latest.current.pending;
+    if (!q || q.sent) return;
+    setPending(null);
+    latest.current.giveBack(q.texts.join('\n'));
+  }, []);
+
+  // one subscription per Plan job, made once (once the brief is there to name the records), kept for the page's life
   const ids = specs.map((j) => j.id).join(' ');
+  const ready = !!brief;
   useEffect(() => {
-    store.sync(specs, (j, prev) => {
+    if (!ready) return;
+    store.sync(specs, (j, prev, changed) => {
       const board = { data: () => latest.current.map, recOf: (m: string) => latest.current.brief?.records.find((r) => pascal(r.label) === m || pascal(r.key) === m)?.key ?? null };
-      const run = new PlanRun(j.id, j.prompt, board, prev?.pieces, prev?.worn);
+      const run = new PlanRun(j.id, j.prompt, board, prev?.pieces, prev?.worn, changed);
       let burst = true, timer = 0;
       const stop = subscribeJob(j.id, (e) => {
         if (burst) { clearTimeout(timer); timer = window.setTimeout(() => { burst = false; }, BURST); }
         run.push(e, burst);
-        if (e.type === 'done') for (const k of [keys.project(slug), keys.jobs(slug), keys.spec(slug)]) void qc.invalidateQueries({ queryKey: k });
+        if (e.type !== 'done') return;
+        for (const k of [keys.project(slug), keys.jobs(slug), keys.spec(slug)]) void qc.invalidateQueries({ queryKey: k });
+        if (!e.ok) returnQueued();
       });
       return { run, off: () => { clearTimeout(timer); stop(); } };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the ids say which jobs there are
-  }, [ids, slug, qc, store]);
+  }, [ids, ready, slug, qc, store, returnQueued]);
   useEffect(() => () => store.close(), [store]);
 
-  // words sent while it planned: shown until their job is in the thread, sent once the plan is ready
-  const [pending, setPending] = useState<{ text: string; sent: boolean } | null>(null);
   const sending = useRef(false);
   useEffect(() => {
     if (!pending || pending.sent || p?.status !== 'SPEC_READY' || sending.current) return;
     sending.current = true;
-    editSpec.mutate(pending.text, {
-      onSuccess: () => setPending({ ...pending, sent: true }),
-      onError: () => { toast.error('Studio couldn’t start that change.'); setPending(null); },
+    const text = pending.texts.join('\n');
+    editSpec(text, {
+      onSuccess: () => setPending({ texts: [text], sent: true }),
+      onError: () => { toast.error('Studio couldn’t start that change.'); setPending(null); latest.current.giveBack(text); },
       onSettled: () => { sending.current = false; },
     });
   }, [pending, p?.status, editSpec]);
 
-  return {
+  const waiting = useMemo(() => (pending && !specs.some((j) => j.prompt === pending.texts.join('\n')) ? pending.texts : null), [pending, specs]);
+  return useMemo(() => ({
     slug,
     runs: list,
     newest,
-    pending: pending && !specs.some((j) => j.prompt === pending.text) ? pending.text : null,
+    /** Words waiting for the plan, each as it was sent. */
+    pending: waiting,
     map,
-    /** Stop the run: what is made is kept. */
+    /** Stop the run: what is made is kept; words waiting for it go back to the composer. */
     stop: () => {
       const n = newest;
       if (!n?.run.live) return;
-      action.mutate({ id: n.job.id, action: 'cancel' }, { onSuccess: () => n.run.halt(), onError: () => toast.error('Studio couldn’t stop.') });
+      act({ id: n.job.id, action: 'cancel' }, { onSuccess: () => { n.run.halt(); returnQueued(); }, onError: () => toast.error('Studio couldn’t stop.') });
     },
-    carryOn: () => { if (newest) action.mutate({ id: newest.job.id, action: 'retry' }, { onError: () => toast.error('Studio couldn’t carry on.') }); },
-    retrying: action.isPending,
+    carryOn: () => { if (newest) act({ id: newest.job.id, action: 'retry' }, { onError: () => toast.error('Studio couldn’t carry on.') }); },
+    retrying,
     /** A change in words: re-plans what it touches. Resolves false when it couldn't start. */
-    edit: (text: string) => editSpec.mutateAsync(text).then(() => true, () => { toast.error('Studio couldn’t start that change.'); return false; }),
-    /** Words sent while Studio plans: shown now, sent when the plan is ready. */
-    queue: (text: string) => setPending({ text, sent: false }),
-    approve: (onDone: () => void) => approveSpec.mutate(undefined, { onSuccess: onDone, onError: () => toast.error('The plan wasn’t approved.') }),
-    approving: approveSpec.isPending || approveSpec.isSuccess,
-    anotherLook: () => tryLook.mutate(undefined, { onError: () => toast.error('Another look couldn’t start.') }),
-  };
+    edit: (text: string) => editSpecAsync(text).then(() => true, () => { toast.error('Studio couldn’t start that change.'); return false; }),
+    /** Words sent while Studio plans: shown now, sent when the plan is ready (several go as one change). */
+    queue: (text: string) => setPending((q) => (q && !q.sent ? { texts: [...q.texts, text], sent: false } : { texts: [text], sent: false })),
+    approve: (onDone: () => void) => approveSpec(undefined, { onSuccess: onDone, onError: () => toast.error('The plan wasn’t approved.') }),
+    approving: approvePending || approved,
+    anotherLook: () => tryLook(undefined, { onError: () => toast.error('Another look couldn’t start.') }),
+  }), [slug, list, newest, waiting, map, act, retrying, editSpecAsync, approveSpec, approvePending, approved, tryLook, returnQueued]);
 }
 
 export type PlanHost = ReturnType<typeof usePlanHost>;
@@ -184,7 +204,8 @@ function Intro() {
   return <StudioLine text={words.slice(0, n).join(' ')} streaming={n < words.length} />;
 }
 
-const plural = (n: number, one: string, many: string) => <><span className="k-num">{n}</span> {n === 1 ? one : many}</>;
+/** A number and its noun ("1 page", "8 pages"), the number in Kiln's figures. */
+const countOf = (n: number, one: string, many: string) => <><span className="k-num">{n}</span> {n === 1 ? one : many}</>;
 
 /** The plan's part of the thread: every Plan job in turn, then the words waiting for the plan to be ready. */
 export function PlanThread({ project: p, setView }: { project: Project | undefined; setView: (v: View) => void }) {
@@ -193,17 +214,22 @@ export function PlanThread({ project: p, setView }: { project: Project | undefin
   return (
     <>
       {plan.runs.map(({ job, run }, i) => <Turn key={job.id} job={job} run={run} version={i + 1} next={plan.runs[i + 1]?.run} newest={i === plan.runs.length - 1} project={p} setView={setView} />)}
-      {plan.pending && <YouMsg text={plan.pending} />}
+      {plan.pending?.map((t, i) => <YouMsg key={i} text={t} />)}
     </>
   );
 }
 
 function Turn({ job, run, version, next, newest, project: p, setView }: { job: Job; run: PlanRun; version: number; next?: PlanRun; newest: boolean; project: Project; setView: (v: View) => void }) {
   const plan = usePlan();
+  useSyncExternalStore(run.subscribe, run.snapshot, run.snapshot);   // its steps tick here, not in the frame
   const [arrived] = useState(() => !run.outcome);   // the card rises in only when the plan becomes ready while you are here
   const size = sizeOf(plan.map);
-  const tables = foldSpec(run.events).order.length;
-  const cost = plan.runs.slice(0, version).reduce((n, x) => n + x.job.costUsd, 0);
+  const n = run.events.length;
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `n` says the events changed
+  const fold = useMemo(() => foldSpec(run.events), [run, n]);
+  const tables = fold.order.length;
+  const checked = (fold.check && !fold.check.ok) || fold.lanes.check.state === 'failed';
+  const cost = plan.runs.slice(0, version).reduce((c, x) => c + x.job.costUsd, 0);
   const ok = run.outcome?.ok;
   const stopped = !ok && (run.halted || run.cancelled);
 
@@ -214,14 +240,14 @@ function Turn({ job, run, version, next, newest, project: p, setView }: { job: J
     }
     if (!newest) return null;
     if (job.approvedAt || p.specApproved && p.status !== 'SPEC_READY') {
-      return <ApprovalCard kind="plan" state="done" title="The plan is ready" facts={null} done={{ rest: plural(size.pages, 'page', 'pages') }} onApprove={() => {}} onOpen={() => setView('build')} />;
+      return <ApprovalCard kind="plan" state="done" title="The plan is ready" facts={null} done={{ rest: countOf(size.pages, 'page', 'pages') }} onApprove={() => {}} onOpen={() => setView('build')} />;
     }
     if (p.status !== 'SPEC_READY') return null;
     return (
       <ApprovalCard
         kind="plan" state={plan.approving ? 'busy' : 'open'} enter={arrived}
         title="The plan is ready"
-        facts={<>{plural(size.pages, 'page', 'pages')} · {plural(size.things, 'kind of thing', 'kinds of things')} · {plural(size.details, 'detail', 'details')}</>}
+        facts={<>{countOf(size.pages, 'page', 'pages')} · {countOf(size.things, 'kind of thing', 'kinds of things')} · {countOf(size.details, 'detail', 'details')}</>}
         detail={`spec v${version} · ${size.pages} routes · ${tables} tables · ${size.details} columns · $${cost.toFixed(2)}`}
         onApprove={() => plan.approve(() => setView('build'))}
         onSecondary={plan.anotherLook}
@@ -242,8 +268,8 @@ function Turn({ job, run, version, next, newest, project: p, setView }: { job: J
       {run.outcome && !ok && !stopped && newest && (
         <ErrorCard
           title="The plan didn’t finish" enter={run.watched}
-          sentence="The plan didn’t pass its checks, so it can’t be built yet."
-          details={[run.error ?? run.outcome.summary, ...foldSpec(run.events).issues.map((x) => `${x.where}: ${x.message}`)].join('\n')}
+          sentence={checked ? 'The plan didn’t pass its checks, so it can’t be built yet.' : 'Studio couldn’t finish the plan, so it can’t be built yet.'}
+          details={[run.error ?? run.outcome.summary, ...fold.issues.map((x) => `${x.where}: ${x.message}`)].join('\n')}
           context={`spec v${version} · ${job.status.toLowerCase()}`}
           onFix={plan.carryOn}
         />

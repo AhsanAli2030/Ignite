@@ -45,7 +45,10 @@ async function open(page: Page, path = '/p/harbour') {
   await page.evaluate(() => document.fonts.ready);
 }
 
-test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));
+test.afterEach(async ({ page }) => {
+  await page.goto('about:blank');   // a sentence still being saved goes now, to the stubs, not to the one mock store after them
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
 
 test.describe('the Plan view', () => {
   test('a run plays to the plan: the steps tick in order, one piece fires at a time, then the approval waits', async ({ page, request }) => {
@@ -159,6 +162,68 @@ test.describe('the Plan view', () => {
     expect(errors).toEqual([]);
   });
 
+  test('a run that ends without finishing, with no check that failed, stops where it was and says so', async ({ page, request }) => {
+    const errors = consoleErrors(page);
+    await scenario(request, 'SPECCING');
+    const at = new Date().toISOString();
+    const ev = [
+      { type: 'phase', phase: 'plan', label: 'Reading the brief' },
+      { type: 'lane', lane: 'schema', state: 'working', text: 'Writing the tables' },
+      { type: 'spec.entity', op: 'put', model: 'Patient', entity: { model: 'Patient', label: ['name'], fields: { name: 'string' } }, by: 'schema' },
+      { type: 'error', message: 'The schema agent stopped answering', phase: 'design' },
+      { type: 'done', ok: false, summary: 'Stopped: the schema agent stopped answering.', gaps: [] },
+    ].map((e, i) => ({ ...e, seq: i + 1, at }));
+    await page.route(/\/jobs\/[^/]+\/events/, (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: ev.map((e) => `id: ${e.seq}\ndata: ${JSON.stringify(e)}\n\n`).join('') }));
+    await open(page);
+    await expect(thread(page).locator('.k-err')).toContainText('Studio couldn’t finish the plan, so it can’t be built yet.');
+    await expect(steps(page).nth(0)).toHaveAttribute('data-s', 'failed');
+    await expect(thread(page).locator('.k-step[data-s="live"]')).toHaveCount(0);
+    await expect(page.locator('.s-fm-piece[data-state="firing"]')).toHaveCount(0);
+    await expect(page.locator('.s-plan-state')).toHaveAttribute('data-state', 'failed');
+    expect(errors).toEqual([]);
+  });
+
+  test('Carry on runs the plan again from where the map was: nothing goes back to raw', async ({ page, request }) => {
+    test.setTimeout(60_000);
+    await scenario(request, 'SPECCING');
+    await open(page);
+    let retried = false;
+    page.on('request', (r) => { if (r.method() === 'POST' && /\/jobs\/[^/]+\/retry$/.test(r.url())) retried = true; });
+    await expect(rec(page, 'patient')).toHaveAttribute('data-state', 'planned');
+    await page.getByRole('button', { name: 'Stop', exact: true }).click();
+    const seen = await watchPieces(page);
+    await thread(page).locator('.k-notice').getByRole('button', { name: 'Carry on' }).click();
+    await expect.poll(() => retried).toBe(true);
+    await expect(thread(page).locator('.k-steps')).toHaveCount(2, { timeout: 10_000 });   // the new run's steps, after the stopped one's
+    await expect(thread(page).locator('.k-notice')).toHaveCount(0);
+    await expect(steps(page).nth(0)).toHaveAttribute('data-s', /live|done/, { timeout: 10_000 });
+    await expect(rec(page, 'patient')).toHaveAttribute('data-state', 'firing', { timeout: 15_000 });   // made again, from where it was
+    await expect(rec(page, 'patient')).toHaveAttribute('data-state', 'planned');
+    const { back } = await seen();
+    expect(back).toEqual([]);
+  });
+
+  test('switching views mid-run, Plan to Brief to Plan, keeps one run in the thread: no step and no card twice', async ({ page, request }) => {
+    test.setTimeout(90_000);
+    await scenario(request, 'SPECCING', true);
+    await open(page);
+    const views = page.getByRole('group', { name: 'View' });
+    await expect(steps(page).nth(0)).toHaveAttribute('data-s', 'live', { timeout: 10_000 });
+    await views.getByRole('button', { name: 'Brief' }).click();
+    await expect(page.locator('.s-brief-doc')).toBeVisible();
+    await page.waitForTimeout(3000);
+    await views.getByRole('button', { name: 'Plan' }).click();
+    await expect(page.locator('.s-plan-map .s-fm-board')).toBeVisible();
+    const seen = await watchPieces(page);
+    await expect(steps(page).locator('.k-step__label')).toHaveText(DONE, { timeout: 40_000 });
+    await expect(thread(page).locator('.k-steps')).toHaveCount(1);
+    await expect(card(page)).toHaveCount(1);
+    for (const id of ['today', 'patients', 'sign-in']) await expect(node(page, id)).toHaveAttribute('data-state', 'planned');
+    const { back, most } = await seen();
+    expect(back).toEqual([]);
+    expect(most).toBeLessThanOrEqual(1);
+  });
+
   test('Stop keeps what is made and offers to carry on', async ({ page, request }) => {
     await scenario(request, 'SPECCING');
     await open(page);
@@ -205,14 +270,26 @@ test.describe('the Plan view', () => {
     expect(errors).toEqual([]);
   });
 
-  test('Technical: the spec beside the map; a record opens the data model, the list opens any file', async ({ page, request }) => {
+  test('Technical: the spec beside the map opens on the first page’s module; a page opens its module, a record the data model, the list any file', async ({ page, request }) => {
     await scenario(request, 'SPEC_READY');
     await page.addInitScript(() => localStorage.setItem('studio.view', 'technical'));
     await open(page);
     const spec = page.locator('.s-plan-spec');
-    await expect(spec.locator('.k-specdoc__path')).toHaveAttribute('data-full', 'specs/harbour/README.md');
-    await expect(spec.locator('.k-specdoc__h1')).toBeVisible();
+    await expect(spec.locator('.k-specdoc__path')).toHaveAttribute('data-full', 'specs/harbour/modules/01-today.md');   // plan-spec.js: modules/01-today.md
+    await expect(spec.locator('.k-specdoc__h1')).toHaveText('Today');
     await expect(page.locator('.s-plan-counts')).toContainText('routes');
+    await node(page, 'patients').click();
+    await expect(spec.locator('.k-specdoc__path')).toHaveAttribute('data-full', /modules\/\d+-patients\.md$/);
+    await node(page, 'sign-in').click();
+    await expect(spec.locator('.k-specdoc__path')).toHaveAttribute('data-full', 'specs/harbour/access.md');
+    // nothing runs past the panel's edge: a table wraps its cells to fit (one too wide even so scrolls in its own frame)
+    const fits = () => spec.locator('.k-specdoc__body').evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
+    expect(await fits()).toBe(true);
+    await spec.getByRole('button', { name: 'All files' }).click();
+    await spec.getByRole('option', { name: /README\.md/ }).click();
+    await expect(spec.locator('.k-specdoc__path')).toHaveAttribute('data-full', 'specs/harbour/README.md');
+    expect(await spec.locator('.k-specdoc__tablewrap').first().evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    expect(await fits()).toBe(true);
     await rec(page, 'patient').click();
     await expect(spec.locator('.k-specdoc__path')).toHaveAttribute('data-full', 'specs/harbour/data-model.md');
     await spec.getByRole('button', { name: 'All files' }).click();

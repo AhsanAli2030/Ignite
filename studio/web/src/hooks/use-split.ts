@@ -25,7 +25,10 @@ export type SplitOptions = {
   fold: Partial<Record<Side, FoldSpec>>;
   /** `b` drawn first. */
   swapped?: boolean;
-  /** The first visit's layout: a suggestion, kept once someone changes it. */
+  /**
+   * The first visit's layout: a suggestion, kept once someone changes it. Asked once the split is laid out (its first
+   * non-zero measure), never during a render: a view loading under Suspense is rendered while the page is hidden.
+   */
   initial?: () => { fold?: Side } | null;
 };
 type State = { w: number | null; fold: Side | null; auto: Side | null };
@@ -60,7 +63,7 @@ export function useSplits(): SplitEntry[] {
 
 /** The room a split inside `el` needs, or `fallback` when there is none. */
 export function minInside(el: Element | null | undefined, fallback: number): number {
-  for (const s of splits.values()) { const e = s.el(); if (el && e && e !== el && el.contains(e)) return s.min(); }
+  for (const s of splits.values()) { const e = s.el(); if (el && e && e !== el && el.contains(e)) return Math.max(fallback, s.min()); }
   return fallback;
 }
 
@@ -69,11 +72,11 @@ function reveal(el: HTMLElement | null) {
   el?.animate(still ? { opacity: [0, 1] } : { opacity: [0, 1], filter: ['blur(2px)', 'blur(0)'] }, { duration: 200, easing: 'ease' });
 }
 
-function load(o: SplitOptions): State {
+/** What was remembered; null on a first visit. */
+function load(o: SplitOptions): State | null {
   let saved: Partial<State> | null = null;
   try { saved = JSON.parse(localStorage.getItem(store(o.key)) ?? 'null'); } catch {}
-  const s: Partial<State> = saved ?? o.initial?.() ?? {};
-  return { w: typeof s.w === 'number' ? s.w : null, fold: s.fold === 'a' || s.fold === 'b' ? s.fold : null, auto: null };
+  return saved && { w: typeof saved.w === 'number' ? saved.w : null, fold: saved.fold === 'a' || saved.fold === 'b' ? saved.fold : null, auto: null };
 }
 
 const save = (key: string, s: Pick<State, 'w' | 'fold'>) => { try { localStorage.setItem(store(key), JSON.stringify({ w: s.w || null, fold: s.fold || null })); } catch {} };
@@ -81,7 +84,9 @@ const save = (key: string, s: Pick<State, 'w' | 'fold'>) => { try { localStorage
 export function useSplit(o: SplitOptions) {
   const H = o.kind === 'line' ? 1 : 8;
   useSyncExternalStore(subscribe, getVersion, () => 0);
-  const [st, setSt] = useState(() => load(o));
+  const [saved] = useState(() => load(o));
+  const [st, setSt] = useState<State>(() => saved ?? { w: null, fold: null, auto: null });
+  const first = useRef(!saved && !!o.initial);   // the first visit's suggestion waits for a real measure
   const [width, setWidth] = useState(0);
   const [dragging, setDragging] = useState(false);
   const box = useRef<HTMLElement | null>(null);
@@ -122,7 +127,12 @@ export function useSplit(o: SplitOptions) {
   const open = (k: Side) => { if (fold !== k) return; if ((st.auto === k || boxW() < m.a + H + m.b) && o.fold[other(k)]) set(other(k)); else set(null); };
   const toggle = (k: Side) => (fold === k ? open(k) : set(k));
   const reset = () => { set(o.initial?.()?.fold ?? null, null, true); try { localStorage.removeItem(store(o.key)); } catch {} };
-  const min = () => (fold === 'a' ? RAIL + H + m.b : fold === 'b' ? m.a + H + RAIL : m.a + H + m.b);
+  // the least room it needs: what it has folded by hand, else the smallest it folds to by itself (an outer split leaves it
+  // that, so a narrow panel folds its own side first and the conversation keeps its place)
+  const min = () => {
+    const f = st.fold ?? (o.fold.b ? 'b' : o.fold.a ? 'a' : null);
+    return f === 'a' ? RAIL + H + m.b : f === 'b' ? m.a + H + RAIL : m.a + H + m.b;
+  };
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || !desk()) return;
@@ -174,6 +184,11 @@ export function useSplit(o: SplitOptions) {
     if (!el) return;
     const fit = () => {
       const x = opts.current, t = boxW(), mm = minsOf(x);
+      if (first.current && t > 0) {   // laid out now: the first visit's suggestion can measure what it needs
+        first.current = false;
+        const f = x.initial?.()?.fold;
+        if (f) setSt((s) => (s.fold ? s : { ...s, fold: f }));
+      }
       setWidth(t);
       setSt((s) => {
         const want = desk() && !s.fold && t < mm.a + H + mm.b ? (x.fold.b ? 'b' : x.fold.a ? 'a' : null) : null;

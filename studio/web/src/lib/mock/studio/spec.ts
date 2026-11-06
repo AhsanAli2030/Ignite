@@ -153,6 +153,17 @@ ${(first?.moves ?? []).slice(0, 5).map((m) => `  ${mermaidId(m.roles[0] ?? b.rol
 | C12 | \`periodPicker\` | Typed date range in the query |
 | D17 | Background sweeps (reminders) | A manual action on the record |
 `;
+  b.screens.forEach((sc, i) => {   // one file per page, as the Builder writes them (specs/tidemark/modules)
+    const id = sc.key.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
+    files[`modules/${String(i + 1).padStart(2, '0')}-${id}.md`] = `# ${sc.title}
+
+${sc.purpose}.
+
+## Where it shows up
+
+\`/${id}\` is for ${sc.roles.map((r) => b.roles.find((x) => x.key === r)?.label ?? r).join(', ') || 'everyone'}.
+`;
+  });
   files[`${b.app.slug}.manifest.json`] = JSON.stringify({
     app: { name: b.app.slug, title: name, description: b.app.oneLiner, currency: b.app.currency, locale: b.app.locale, timezone: b.app.timezone },
     backend: { roles: b.roles.filter((r) => r.key !== 'admin').map((r) => ({ name: r.key.toUpperCase(), label: r.label, staff: r.staff })), entities: b.records.map((r) => ({ model: r.label.replace(/\s+/g, ''), fields: Object.fromEntries(r.fields.map((f) => [f.key, f.type === 'relation' ? { rel: f.relation?.to } : `${f.type}${f.required ? '' : '?'}`])) })) },

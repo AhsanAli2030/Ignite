@@ -274,7 +274,7 @@ function AppBrief({ slug }: { slug: string }) {
         opts={{
           key: 'brief', label: 'Resize the brief and the map', kind: 'line', def: 'clamp(300px, 36%, 400px)', min: { a: 280, b: 320 },
           fold: { a: { icon: 'file-text', label: 'Brief' }, b: { icon: 'flow-arrow', label: 'Map' } },
-          initial: () => ((document.querySelector('.s-body > .s-panel')?.clientWidth ?? SPLIT_AT) < SPLIT_AT ? { fold: 'b' } : null),
+          initial: () => { const w = document.querySelector('.s-body > .s-panel')?.clientWidth; return w && w < SPLIT_AT ? { fold: 'b' } : null; },   // never trust a 0: not laid out yet
         }}
         a={{
           className: 'k-briefpanel__body s-brief-body', label: 'Brief', live: writing,

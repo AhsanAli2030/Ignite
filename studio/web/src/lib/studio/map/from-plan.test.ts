@@ -25,7 +25,7 @@ describe('mapFromPlan: Harbour Clinics', () => {
 
   test('lanes and landing pages come from the plan’s roles and auth.landing', () => {
     expect(m.lanes.map((l) => l[1])).toEqual(['patient', 'frontDesk', 'physio', 'manager']);
-    expect([lane(m, 0), lane(m, 1), lane(m, 2), lane(m, 3)]).toEqual([['book'], ['today', 'appointments', 'patients', 'invoices'], ['my-day'], ['clinics']]);
+    expect([lane(m, 0), lane(m, 1), lane(m, 2), lane(m, 3)]).toEqual([['book'], ['appointments', 'today', 'patients', 'invoices'], ['my-day'], ['clinics']]);
   });
 
   test('the journey is the Brief’s, on the plan’s pages', () => {
@@ -34,7 +34,7 @@ describe('mapFromPlan: Harbour Clinics', () => {
   });
 
   test('records lie in the rows of the pages named after them, and light the pages that show them', () => {
-    expect(m.records.map((r) => [r.id, r.col])).toEqual([['patient', 2], ['appointment', 1], ['clinic', 0], ['invoice', 3]]);
+    expect(m.records.map((r) => [r.id, r.col])).toEqual([['patient', 2], ['appointment', 0], ['clinic', 1], ['invoice', 3]]);
     const mine = m.nodes.find((n) => n.id === 'my-day')!;
     expect(mine.secs.flatMap((s) => s.uses)).toContain('appointment');
     expect(m.nodes.find((n) => n.id === 'clinics')!.secs[0].uses).toContain('clinic');

@@ -12,6 +12,7 @@
  */
 import { LOOK_REQUEST, type DesignTokens, type RawEntity, type ScreensPlan, type StoredJobEvent } from 'studio-shared';
 import type { StepState } from '@/components/kiln/steps';
+import { toast } from '@/components/kiln/toast';
 import type { FlowMapEngine } from '@/components/studio/map/flowmap';
 import type { MapData, MapLook, PieceState } from '@/components/studio/map/types';
 import type { CinderApi } from '@/hooks/use-cinder';
@@ -96,8 +97,10 @@ export class PlanRun {
   private cgen = 0;
   private subs = new Set<() => void>();
   private version = 0;
+  private broke = false;
 
-  constructor(id: string, prompt: string | null | undefined, private board: Board, from: Record<string, PieceState> = {}, worn: Record<string, MapLook> = {}) {
+  /** `onChange`: told when the run has a new event, an outcome or a stop (not on every tick: the frame re-renders on it). */
+  constructor(id: string, prompt: string | null | undefined, private board: Board, from: Record<string, PieceState> = {}, worn: Record<string, MapLook> = {}, private onChange?: () => void) {
     this.id = id;
     this.kind = !prompt ? 'first' : prompt === LOOK_REQUEST ? 'look' : 'edit';
     const step = (key: StepKey, w: RunStep['words'], tool: string): RunStep => ({ key, words: w, tool, state: 'todo', sub: null });
@@ -109,10 +112,11 @@ export class PlanRun {
     this.worn = { ...worn };
   }
 
-  /* ---------------- for React ---------------- */
+  /* ---------------- for React: `subscribe` on every tick (steps, pieces), `onChange` on what the frame needs ---------------- */
   subscribe = (f: () => void) => { this.subs.add(f); return () => { this.subs.delete(f); }; };
   snapshot = () => this.version;
   private emit() { this.version++; this.subs.forEach((f) => f()); }
+  private coarse() { this.emit(); this.onChange?.(); }
 
   /** The map mirrors the run from now on (null: it went away). Everything is applied at once. */
   attach(map: FlowMapEngine | null, cinder: CinderApi | null) {
@@ -133,7 +137,7 @@ export class PlanRun {
     this.seen.add(e.seq);
     this.events.push(e);
     this.q.push(() => this.take(e, instant));
-    this.emit();   // the plan it draws may have changed
+    this.coarse();   // the plan it draws may have changed
     if (!this.running) void this.run();
   }
 
@@ -147,7 +151,7 @@ export class PlanRun {
     const live = this.steps.find((s) => s.state === 'doing');
     if (live) live.state = 'stopped';
     void this.rest(false);
-    this.emit();
+    this.coarse();
   }
 
   get live() { return !this.outcome && !this.halted; }
@@ -155,11 +159,21 @@ export class PlanRun {
   /* ---------------- the queue: one thing at a time; what was already there runs at once ---------------- */
   private async run() {
     this.running = true;
-    while (this.q.length) {
-      const r = this.q.shift()!();
-      if (r) await r;
+    try {
+      while (this.q.length) {
+        const task = this.q.shift()!;
+        try {
+          const r = task();
+          if (r) await r;
+        } catch (e) {
+          // one event Studio couldn't tell (a malformed event, an engine call) must not stop the ones after it
+          console.error(e);
+          if (!this.broke) { this.broke = true; toast.error('Part of the plan couldn’t be shown; reload to see all of it.'); }
+        }
+      }
+    } finally {
+      this.running = false;
     }
-    this.running = false;
   }
 
   private at = (e: StoredJobEvent) => Date.parse(e.at) || undefined;
@@ -289,6 +303,7 @@ export class PlanRun {
   /** The pages wear the look one after another: a ripple of heat across the map, one page at a time. */
   private async ripple(L: MapLook, k: StepKey, instant: boolean) {
     this.go(k, { name: L.name ?? '' });
+    if (!instant) { const first = this.pageIds().find((id) => this.pieces[id] === 'planned'); if (first) this.work(first); }   // plan-run.js: Cinder works from the first page
     for (const id of this.pageIds()) {
       if (this.pieces[id] !== 'planned') continue;
       if (instant) { this.wear(id, L); continue; }
@@ -305,13 +320,16 @@ export class PlanRun {
   private async end(ok: boolean, summary: string, instant: boolean) {
     if (this.pendingLook && ok) { const L = this.pendingLook; this.pendingLook = null; await this.ripple(L, 'look', instant); }
     this.outcome = { ok, summary };
-    if (ok) for (const s of this.steps) if (s.state !== 'done') s.state = 'done';
-    else if (!this.halted) {
+    if (ok) {
+      for (const s of this.steps) if (s.state !== 'done') s.state = 'done';
+    } else if (!this.halted) {
+      // the step it was on stops there (one that failed already says so), and so does the piece it was making
       const s = this.steps.find((x) => x.state === 'doing') ?? this.steps.find((x) => x.state === 'todo');
-      if (s) s.state = this.cancelled ? 'stopped' : 'failed';
+      if (s && !this.steps.some((x) => x.state === 'failed')) s.state = this.cancelled ? 'stopped' : 'failed';
+      for (const x of this.steps) if (x.state === 'doing') x.state = 'stopped';
       for (const [id, st] of Object.entries(this.pieces)) if (st === 'firing') this.set(id, 'stopped');
     }
-    this.emit();
+    this.coarse();
     if (!instant) void this.rest(ok);
   }
 
