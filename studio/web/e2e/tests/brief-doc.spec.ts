@@ -215,7 +215,7 @@ test.describe('the brief is written in place', () => {
     await expect(fresh).toHaveAttribute('data-ref', 'new:receptionist');
   });
 
-  test('↵ splits at the caret, ⌫ joins, ⌘Z undoes the join', async ({ page }) => {
+  test('↵ splits at the caret, ⌫ joins, ⌘Z undoes the join; only leaving the first half saves it', async ({ page }) => {
     const calls = await stub(page);
     await open(page);
     const n = await pieces(page, 'how').count();
@@ -236,7 +236,10 @@ test.describe('the brief is written in place', () => {
     await page.keyboard.press('ControlOrMeta+z');
     await expect(pieces(page, 'how')).toHaveCount(n + 1);
     await expect(words(page, 'rule-0')).toHaveText(/^A\s*$/);
-    expect(calls.messages).toEqual([]);   // nothing is sent while the caret stays in the section's sentences (leaving one is what reads it)
+    // the first half was left when the caret moved on to the new sentence, and that is the one thing sent; the new sentence, the join and the undo are not
+    await expect.poll(() => calls.patch.length).toBe(1);
+    expect(calls.patch).toEqual([{ patches: [{ path: 'rules.0.text', value: 'A' }] }]);
+    expect(calls.messages).toEqual([]);
   });
 
   test('↑ ↓ cross between sentences', async ({ page }) => {
@@ -356,16 +359,94 @@ test.describe('the brief is written in place', () => {
     expect(calls.patch.slice(1).map((p) => p.patches![0].path)).toEqual(['rules.4.text', 'rules.3.text']);
   });
 
+  test('emptying a rule takes it out of the brief as the server has it now: Studio’s change in the meantime stays', async ({ page }) => {
+    let studio = false;
+    const calls = await stub(page, {
+      after: 300,
+      brief: (b) => {   // Studio added a rule and rewrote the one line while the person was writing
+        if (!studio) return;
+        b.data.rules.push({ text: 'Rooms are never double-booked', kind: 'validation' });
+        (b.data as unknown as { app: { oneLiner: string } }).app.oneLiner = 'Studio’s one line';
+      },
+    });
+    await open(page);
+    await writeIn(page, 'keeps');
+    await page.keyboard.type(' and referrals');
+    studio = true;
+    await words(page, 'rule-2').click();   // leaving "keeps" sends it; the person is writing in rule-2 when Studio's change is read
+    await expect.poll(() => calls.messages.length).toBe(1);
+    await page.waitForTimeout(800);
+    await expect(line(page, 'rule-4')).toHaveCount(0);   // the page still has the copy it built: they are writing
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Escape');
+    await expect.poll(() => calls.patch.length).toBe(1);
+    const sent = calls.patch[0].data as unknown as { app: { oneLiner: string }; rules: { text: string }[] };
+    expect(sent.rules.map((r) => r.text)).toEqual([
+      'A physio is never booked twice at once',
+      'Patients can move or cancel up to 24 hours before',
+      'Patients get a text when an appointment is booked, moved or cancelled',
+      'Rooms are never double-booked',
+    ]);
+    expect(sent.app.oneLiner).toBe('Studio’s one line');
+    await expect(page.locator('.k-toast')).toHaveCount(0);
+  });
+
+  test('a rule Studio has since rewritten is not removed from a stale page: nothing is sent, the page is rebuilt, and it says so', async ({ page }) => {
+    let studio = false;
+    const calls = await stub(page, {
+      brief: (b) => { if (studio) b.data.rules[2].text = 'Missed appointments text the patient the same day'; },
+    });
+    await open(page);
+    await words(page, 'rule-2').focus();
+    studio = true;   // Studio's rewrite is what the server has when the removal's turn comes
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.k-toast')).toHaveText('That sentence changed, so it wasn’t removed.');
+    expect(calls.patch).toEqual([]);
+    await expect(words(page, 'rule-2')).toHaveText('Missed appointments text the patient the same day');
+  });
+
+  test('saves go one at a time, and a failure of the first of two is told even though the second goes through', async ({ page }) => {
+    let inflight = 0, most = 0;
+    const sent: { patches?: { path: string }[]; data?: { rules: { text: string }[] } }[] = [];
+    await page.route(BRIEF, async (route) => {
+      if (route.request().method() === 'PATCH') {
+        sent.push(route.request().postDataJSON());
+        const first = sent.length === 1;
+        inflight++; most = Math.max(most, inflight);
+        await new Promise((r) => setTimeout(r, 250));
+        inflight--;
+        if (first) return route.fulfill({ status: 400, json: { message: 'rules.0.text: Required' } });
+      }
+      await route.fulfill({ json: await (await page.request.get(route.request().url())).json() });
+    });
+    await open(page);
+    await words(page, 'rule-1').focus();
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Backspace');   // joins "Patients can move…" into the rule above
+    await expect(line(page, 'rule-1')).toHaveCount(0);
+    await page.keyboard.press('Escape');   // leaving the rule above saves its new words, and the one that went is taken out
+    await expect(page.locator('.k-toast')).toHaveText('That change didn’t save.');
+    await expect.poll(() => sent.length).toBe(2);
+    expect(sent[0].patches![0].path).toBe('rules.0.text');
+    expect(sent[1].data!.rules.map((r) => r.text)).not.toContain('Patients can move or cancel up to 24 hours before');
+    await expect.poll(() => inflight).toBe(0);   // both answered, before the stubs go
+    expect(most).toBe(1);   // the second went when the first had answered
+    await expect(page.locator('.k-toast')).toHaveCount(1);   // not told twice
+  });
+
   test('a save that fails puts the sentence back and says so', async ({ page }) => {
     await page.route(BRIEF, async (route) => {
-      if (route.request().method() === 'PATCH') return route.fulfill({ status: 400, json: { message: 'That change doesn’t fit the brief' } });
+      if (route.request().method() === 'PATCH') return route.fulfill({ status: 400, json: { message: 'That change doesn’t fit the brief — rules.0.text: Required' } });
       return route.continue();
     });
     await open(page);
     await writeIn(page, 'rule-0');
     await page.keyboard.type(' sometimes');
     await page.keyboard.press('Escape');
-    await expect(page.locator('.k-toast')).toContainText('That change doesn’t fit the brief');
+    await expect(page.locator('.k-toast')).toHaveText('That change didn’t save.');   // one plain sentence, not the API's words
     await expect(words(page, 'rule-0')).toHaveText('A physio is never booked twice at once');
   });
 });

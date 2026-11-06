@@ -85,6 +85,14 @@ function whenIdle(el: HTMLElement | null, fn: () => void): (() => void) | undefi
   return cancel;
 }
 
+/** What a list item says: a rule's text, a notification's trigger, or the string itself. */
+const itemText = (item: unknown) => (typeof item === 'string' ? item : ((item as { text?: string; when?: string }).text ?? (item as { when?: string }).when ?? ''));
+
+/** Errors are one plain sentence: the API's own words are for the logs, not the person. */
+const SAVE_FAILED = 'That change didn’t save.';
+const READ_FAILED = 'Studio couldn’t read that.';
+const GONE = 'That sentence changed, so it wasn’t removed.';
+
 /** The sentences that are items of a list: taking one out takes the item out of the Brief. */
 const ITEM = /^(rules|notifications|openQuestions)\.(\d+)/;
 type Registry = Map<string, { bind?: BriefPath; plain: string }>;
@@ -135,25 +143,32 @@ export function BriefDoc({ slug, brief, onRead, onEvents }: BriefDocProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `later` and `rebuild` only read refs
   }, [brief.data]);
 
-  /* ---- to Studio ---- */
-  const ask = (text: string) => {
-    chain.current = chain.current.then(async () => {
-      try {
-        for await (const e of sendAnswer(slug, text)) {
-          if (e.type === 'error') toast.error(e.message);
-          onEvents?.(e);
-        }
-      } catch (e) {
-        toast.error(e instanceof Error ? e.message : 'Studio couldn’t read that. Nothing changed.');
+  /* ---- to Studio: one request at a time, in the order the person did things; every failure is one plain sentence ---- */
+  const queue = (job: () => Promise<void>) => { chain.current = chain.current.then(job); };
+  const ask = (text: string) => queue(async () => {
+    try {
+      for await (const e of sendAnswer(slug, text)) {
+        if (e.type === 'error') toast.error(READ_FAILED);
+        onEvents?.(e);
       }
-      for (const k of [keys.brief(slug), keys.messages(slug), keys.project(slug)]) qc.invalidateQueries({ queryKey: k });
-    });
-  };
-  const send = (body: { patches: BriefPatch[] } | { data: Brief }) =>
-    patchBrief.mutate(body, { onError: (e) => { toast.error(e.message); later(rebuild); } });   // the page goes back to what the server has
+    } catch {
+      toast.error(READ_FAILED);
+    }
+    for (const k of [keys.brief(slug), keys.messages(slug), keys.project(slug)]) qc.invalidateQueries({ queryKey: k });
+  });
+  /** Saves what `body` says when its turn comes (it may read the server first). On a failure the page goes back to what the server has. */
+  const save = (body: { patches: BriefPatch[] } | { data: Brief } | (() => Promise<{ data: Brief } | null>)) => queue(async () => {
+    try {
+      const b = typeof body === 'function' ? await body() : body;
+      if (b) await patchBrief.mutateAsync(b);
+    } catch {
+      toast.error(SAVE_FAILED);
+      later(rebuild);
+    }
+  });
   const change = (patches: BriefPatch[]) => {
-    try { seen.current = patches.reduce(applyPatch, seen.current); } catch { toast.error('That change doesn’t fit the brief'); return later(rebuild); }
-    send({ patches });
+    try { seen.current = patches.reduce(applyPatch, seen.current); } catch { toast.error(SAVE_FAILED); return later(rebuild); }
+    save({ patches });
   };
   /** After an item came out of a list, the sentences after it are one place up. */
   const shift = (list: string, at: number) => {
@@ -161,14 +176,29 @@ export function BriefDoc({ slug, brief, onRead, onEvents }: BriefDocProps) {
     ref.current?.querySelectorAll<HTMLElement>(`[data-bind^="${list}."]`).forEach((p) => { p.dataset.bind = down(p.dataset.bind!); });
     reg.current.forEach((r) => { if (r.bind) r.bind = down(r.bind) as BriefPath; });
   };
-  const drop = (bind: string) => {
+  /**
+   * A bound sentence went. A list item (a rule, an open question) is taken out of the Brief as the server has it when its turn
+   * comes, found by its words (`applyPatch` cannot remove, and `{data}` replaces the whole Brief: a copy older than Studio's
+   * last change would put that change back). Not found, nothing is sent: the page shows what the server has and says so.
+   */
+  const drop = (bind: string, was: string) => {
     const item = ITEM.exec(bind);
     if (!item) return change([{ path: bind, value: '' }]);
-    const next = structuredClone(seen.current) as unknown as Record<string, unknown[]>;
-    next[item[1]].splice(+item[2], 1);
-    seen.current = next as unknown as Brief;
-    shift(item[1], +item[2]);
-    send({ data: seen.current });
+    const [, list, at] = item;
+    const page = structuredClone(seen.current) as unknown as Record<string, unknown[]>;
+    page[list].splice(+at, 1);
+    seen.current = page as unknown as Brief;
+    shift(list, +at);
+    save(async () => {
+      await qc.refetchQueries({ queryKey: keys.brief(slug), exact: true });
+      const server = qc.getQueryData<{ data: Brief }>(keys.brief(slug))?.data ?? latest.current;
+      const items = (server as unknown as Record<string, unknown[]>)[list];
+      const i = [+at, ...items.keys()].find((k) => items[k] !== undefined && itemText(items[k]) === was);   // its own place first
+      if (i === undefined) { toast.error(GONE); later(rebuild); return null; }
+      const next = structuredClone(server) as unknown as Record<string, unknown[]>;
+      next[list].splice(i, 1);
+      return { data: next as unknown as Brief };
+    });
   };
   /** Sentences of the build that are no longer on the page went (emptied, or joined into the one above). */
   const reconcile = () => {
@@ -178,7 +208,7 @@ export function BriefDoc({ slug, brief, onRead, onEvents }: BriefDocProps) {
     for (const [id, s] of reg.current) {
       if (gone.current.has(id) || el.querySelector(`[data-line="${CSS.escape(id)}"]`)) continue;
       gone.current.add(id);
-      if (s.bind) drop(s.bind);
+      if (s.bind) drop(s.bind, s.plain);
       else if (!text.includes(squash(s.plain))) ask(`Take out: ${s.plain}`);   // words that moved into another sentence are not gone
     }
   };
@@ -189,7 +219,11 @@ export function BriefDoc({ slug, brief, onRead, onEvents }: BriefDocProps) {
     leave: (el) => {
       onRead?.(el);
       const bind = el.dataset.bind, words = wordsIn(el);
-      if (bind) { if (words !== valueAt(seen.current, bind)) change([{ path: bind, value: words }]); }
+      if (bind) {
+        if (words !== valueAt(seen.current, bind)) change([{ path: bind, value: words }]);
+        const known = reg.current.get(el.dataset.line!);
+        if (known) known.plain = words;   // what the server has for it now, to find it by if it goes
+      }
       else if (words) ask(words);
       reconcile();
     },
