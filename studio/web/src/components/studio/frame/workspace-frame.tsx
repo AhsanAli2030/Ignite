@@ -3,9 +3,9 @@
 import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
-import { Icon } from '@/components/kiln/icon';
+import { Composer } from '@/components/kiln/composer';
 import { Split } from '@/components/kiln/split';
-import { tip } from '@/components/kiln/tooltip-attrs';
+import { Thread } from '@/components/studio/thread/thread';
 import { useCinder } from '@/hooks/use-cinder';
 import { minInside } from '@/hooks/use-split';
 import type { Project } from '@/lib/mock/studio/schemas';
@@ -50,6 +50,7 @@ const PANELS: Record<View, ComponentType<{ slug: string; view: View }>> = {
 };
 
 const SWAP_KEY = 'studio-swapped';
+const noop = () => {};
 const CINDER_HOME = '.k-composer, .s-body > .k-rail .k-rail__foot';
 const PLACEHOLDER: Record<ComposerMode, string> = {
   answer: 'Or answer in your own words',
@@ -60,26 +61,6 @@ const PLACEHOLDER: Record<ComposerMode, string> = {
   wake: 'Tell me what to change',
   none: '',
 };
-
-/** The conversation's composer, as Kiln's markup (ruling R1): Task 4's Composer takes this slot. */
-function ComposerSlot({ mode }: { mode: ComposerMode }) {
-  return (
-    <div className="s-composer" data-cinder-scope>
-      <div className="k-composer" data-busy={mode === 'stop' ? '' : undefined}>
-        <textarea className="k-composer__input" rows={1} placeholder={PLACEHOLDER[mode]} aria-label="Message" disabled={mode === 'none'} />
-        <div className="k-composer__bar">
-          <button type="button" className="k-iconbtn k-composer__mic" aria-label="Speak" {...tip('Speak')}><Icon name="microphone" /></button>
-          <span className="k-composer__hint k-kbds--hint" />
-          <span className="k-composer__rec"><span>0:00</span><span className="k-sr">Listening</span></span>
-          <span className="k-sendslot">
-            <button type="button" className="k-send" aria-label="Send" {...tip('Send', '↵')} disabled><Icon name="arrow-up" /></button>
-            <button type="button" className="k-stop" {...tip('Stop', 'Esc')}>Stop</button>
-          </span>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 const moodOf = (p: Project) =>
   isWorking(p) ? 'working'
@@ -101,6 +82,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const [swapped, setSwapped] = useState(() => { try { return localStorage.getItem(SWAP_KEY) === '1'; } catch { return false; } });
   const [cmdk, setCmdk] = useState(false);
   const [tab, setTab] = useState<Tab | null>(null);
+  const [draft, setDraft] = useState('');   // the composer's text; Tasks 8–11 wire sending and stopping per view
   const flip = useRef<[Element, DOMRect][] | null>(null);
   const cinder = useCinder(CINDER_HOME);
   useDetailShortcut();
@@ -177,7 +159,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
             min: { a: 320, b: () => minInside(document.querySelector('.s-body > .s-panel'), 400) },
             fold: { a: { icon: 'chat-circle', label: 'Conversation', foot: true } },
           }}
-          a={{ className: 's-convo', label: 'Conversation', children: <><div className="s-thread" /><ComposerSlot mode={mode} /></> }}
+          a={{ className: 's-convo', label: 'Conversation', children: <><Thread /><div className="s-composer" data-cinder-scope><Composer mode={mode} value={draft} onChange={setDraft} onSend={noop} onStop={noop} placeholder={PLACEHOLDER[mode]} /></div></> }}
           b={{ className: 's-panel', label, children: <Panel slug={slug} view={view} /> }}
         />
         <PhoneTabs tab={shownTab} onTab={setTab} panel={label} />

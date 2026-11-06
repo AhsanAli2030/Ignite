@@ -1,0 +1,500 @@
+'use client';
+
+/**
+ * The Kiln conversation components, every state, on one page: what e2e/tests/conversation.spec.ts renders (page.tsx lets it
+ * through in mock mode only). One <Section> per component (`#composer`, `#messages`, ...), and `#thread` is the conversation
+ * as the workspace frame composes it. Task 5 adds the flow map's section beside these.
+ */
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Answered, AnsweredFold } from '@/components/kiln/answered';
+import { ApprovalCard, type ApprovalKind } from '@/components/kiln/approval';
+import { ChangeCard, type ChangeState } from '@/components/kiln/change-card';
+import { Composer } from '@/components/kiln/composer';
+import { ErrorCard } from '@/components/kiln/error-card';
+import { Mention } from '@/components/kiln/mention';
+import { StudioLine, YouMsg, type Think } from '@/components/kiln/msg';
+import { Notice, NoticeSlot } from '@/components/kiln/notice';
+import { Question } from '@/components/kiln/question';
+import { Seg, SegItem } from '@/components/kiln/seg';
+import { Steps } from '@/components/kiln/steps';
+import { toast } from '@/components/kiln/toast';
+import { Thread } from '@/components/studio/thread/thread';
+import type { Dictation } from '@/components/studio/voice/use-dictation';
+import { useDetail } from '@/lib/studio/detail';
+import '@/components/studio/frame/frame.css';
+
+const Section = ({ id, title, children }: { id: string; title: string; children: ReactNode }) => (
+  <section id={id} aria-labelledby={`${id}-h`} className="flex flex-col gap-4">
+    <h2 id={`${id}-h`} className="m-0 text-lg font-semibold text-[var(--ink)]">{title}</h2>
+    <div className="k-spec__row k-spec__row--top gap-x-10 gap-y-6">{children}</div>
+  </section>
+);
+const Col = ({ children }: { children: ReactNode }) => <div className="k-spec__col">{children}</div>;
+const Spec = ({ label, children, ...rest }: { label: string; children: ReactNode; 'data-specimen'?: string }) => (
+  <div className="k-spec__group" {...rest}><span className="k-spec__label">{label}</span>{children}</div>
+);
+/** What a handler did, for the spec to read. */
+const Log = ({ name, children }: { name: string; children: ReactNode }) => <span data-log={name}>{children}</span>;
+const Num = ({ children }: { children: ReactNode }) => <span className="k-num">{children}</span>;
+const prose = 'm-0 text-[var(--text-secondary)]';
+
+const WRITE: Think = {
+  state: 'done', task: 'Choosing what goes on the Today page', secs: 4,
+  sum: 'Today comes first: the front desk opens it all day.', meta: 'turn 3 · read_brief, read_plan · 4.1s · $0.02',
+};
+const ASK = 'When a patient misses an appointment, what should happen?';
+const OPTIONS = [
+  { t: 'Charge a no-show fee', d: "I'll add it to their next invoice." },
+  { t: 'Ask them to rebook', d: "I'll send them open times." },
+  { t: 'Flag them after two missed appointments in a row', d: 'The front desk sees it when they next book.' },
+  { t: 'Decide for me', d: "I'll pick what most clinics do." },
+];
+const RAW = "check failed: tsc --noEmit\nsrc/pages/patients.tsx(42,18): error TS2339: Property 'room' does not exist on type 'Appointment'.\n1 error · build 7 · 14.2s";
+const noop = () => {};
+
+/* ---------------------------------------------------------------- thread: the conversation as the frame composes it */
+
+function ThreadSection() {
+  const [picked, setPicked] = useState<number | null>(null);
+  const [draft, setDraft] = useState('');
+  const [sent, setSent] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [stops, setStops] = useState(0);
+  return (
+    <Section id="thread" title="Thread">
+      <Col>
+        <section className="s-convo h-[640px] rounded-[var(--radius-xl)] bg-[var(--canvas)] px-2 pb-2 shadow-[inset_0_0_0_1px_var(--line)]" aria-label="Conversation">
+          <Thread answers={{ count: OPTIONS.length, locked: picked !== null, onPick: setPicked }}>
+            <YouMsg text="Send the reminder a day earlier." page={{ name: 'Appointment reminders', path: '/appointment-reminders' }} />
+            <StudioLine
+              think={{
+                ...WRITE, task: 'Changing the reminder', sum: 'Reminders go out the day before, so patients have time to rebook.',
+                steps: <Steps steps={[{ label: 'Changed the Appointment reminders page', state: 'done', tech: 'put_page reminders · 3.1s' }, { label: 'Checked that every page works', state: 'done', tech: 'run_checks · 1.0s' }]} />,
+              }}
+              text="Reminders now go out a day before the appointment."
+            />
+            <ChangeCard
+              state="applied" latest title="Reminder sent a day earlier" pages={[{ name: 'Appointment reminders', path: '/appointment-reminders' }]}
+              when="just now" tip="Change 14 · 38s · $0.31" onUndo={noop} onCompare={noop} onRestore={noop}
+            />
+            <StudioLine text="One more thing to settle." />
+            <Question title={ASK} options={OPTIONS} picked={picked} locked={picked !== null} onPick={setPicked} />
+          </Thread>
+          <div className="s-composer" data-cinder-scope>
+            <Composer
+              mode={busy ? 'stop' : 'answer'} choices={OPTIONS.length} value={draft} onChange={setDraft}
+              placeholder={busy ? 'Tell me what to change while I work' : 'Or answer in your own words'}
+              onSend={(text) => { setSent((s) => [...s, text]); setDraft(''); setBusy(true); }}
+              onStop={() => { setStops((n) => n + 1); setBusy(false); }}
+            />
+          </div>
+        </section>
+      </Col>
+      <Col>
+        <Spec label="What the thread was told">
+          <p className={prose}>Sent: <Log name="sent">{sent.length ? sent.join(' | ') : '—'}</Log></p>
+          <p className={prose}>Stopped: <Log name="stops">{stops}</Log></p>
+          <p className={prose}>Picked: <Log name="picked">{picked === null ? 'none' : picked + 1}</Log></p>
+          <div className="k-spec__row">
+            <button type="button" className="k-btn k-btn--ghost k-btn--sm" onClick={() => setPicked(null)}><span className="k-btn__label">Reopen the question</span></button>
+          </div>
+        </Spec>
+      </Col>
+    </Section>
+  );
+}
+
+/* ---------------------------------------------------------------- composer */
+
+const LISTENING: Dictation = { listening: true, level: 0, seconds: 7, error: null, start: noop, stop: noop, cancel: noop };
+
+function ComposerSection() {
+  const [answer, setAnswer] = useState('');
+  const [fix, setFix] = useState('Put this photo above the fees table');
+  const [chip, setChip] = useState(true);
+  return (
+    <Section id="composer" title="Composer">
+      <Col>
+        <Spec label="Answering">
+          <Composer mode="answer" choices={4} value={answer} onChange={setAnswer} placeholder="Or answer in your own words" onSend={noop} onStop={noop} />
+        </Spec>
+        <Spec label="With context">
+          <Composer
+            mode="change" value={fix} onChange={setFix} placeholder="Tell me what to change" onSend={noop} onStop={noop}
+            chip={chip ? { text: 'Cancellations, no-shows and late arrival fees', tip: "The page you're on · /settings/fees", removeLabel: 'Remove the page', onRemove: () => setChip(false) } : undefined}
+          />
+        </Spec>
+      </Col>
+      <Col>
+        <Spec label="Working">
+          <Composer mode="stop" value="" onChange={noop} placeholder="Tell me what to change while I work" onSend={noop} onStop={noop} />
+        </Spec>
+        <Spec label="Listening">
+          <Composer mode="change" value="Make the booking button say" onChange={noop} placeholder="Tell me what to change" onSend={noop} onStop={noop} voice={LISTENING} />
+        </Spec>
+      </Col>
+    </Section>
+  );
+}
+
+/* ---------------------------------------------------------------- Studio's line, the person's message */
+
+const WORDS = "I've made the Today page: who's in, who's next and who's late.";
+
+/** Play: the task line names the work, folds to "Thought for", and the words stream in behind the caret. */
+function StreamDemo() {
+  const [phase, setPhase] = useState<'idle' | 'reading' | 'choosing' | 'saying'>('idle');
+  const [text, setText] = useState(WORDS);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  const later = (ms: number, f: () => void) => { timers.current.push(setTimeout(f, ms)); };
+  const play = () => {
+    if (phase !== 'idle') return;
+    setText('');
+    setPhase('reading');
+    later(700, () => setPhase('choosing'));
+    later(1400, () => {
+      setPhase('saying');
+      const words = WORDS.split(' ');
+      words.forEach((_, i) => later(i * 60, () => setText(words.slice(0, i + 1).join(' '))));
+      later(words.length * 60, () => setPhase('idle'));
+    });
+  };
+  const think: Think = { ...WRITE, state: phase === 'reading' || phase === 'choosing' ? 'live' : 'done', task: phase === 'reading' ? 'Reading the brief' : WRITE.task };
+  return (
+    <div data-stream>
+      <StudioLine think={think} text={text} streaming={phase === 'saying'} />
+      <div className="k-spec__row mt-3">
+        <button type="button" className="k-btn k-btn--secondary k-btn--sm" aria-disabled={phase !== 'idle'} onClick={play}><span className="k-btn__label">Play</span></button>
+      </div>
+    </div>
+  );
+}
+
+function MessagesSection() {
+  const [chip, setChip] = useState('none');
+  return (
+    <Section id="messages" title="Studio's line and the person's message">
+      <Col>
+        <Spec label="Thinking"><StudioLine think={{ ...WRITE, state: 'live', secs: 2 }} /></Spec>
+        <Spec label="Streaming"><StudioLine think={{ ...WRITE, secs: 2 }} text="I'm starting with Today, because the front desk opens it" streaming /></Spec>
+        <Spec label="Done, then open it"><StreamDemo /></Spec>
+      </Col>
+      <Col>
+        <Spec label="Their words">
+          <YouMsg text="Send the reminder a day earlier." page={{ name: 'Appointment reminders', path: '/appointment-reminders', onOpen: () => setChip('Appointment reminders') }} />
+        </Spec>
+        <Spec label="Naming a page"><YouMsg text="Put the booking button at the top of [[Today|page:today]]." /></Spec>
+        <p className={prose}>Chip opened: <Log name="chip">{chip}</Log></p>
+      </Col>
+    </Section>
+  );
+}
+
+/* ---------------------------------------------------------------- question, answered, fold */
+
+const FOLD = [
+  { q: 'Who will use it?', a: 'The front desk', shows: '1-front-desk' },
+  { q: 'How do patients book?', a: 'By phone', shows: '3-by-phone' },
+  { q: 'What happens to a no-show?', a: 'Ask them to rebook', shows: '6-rebook' },
+];
+
+function QuestionSection() {
+  const [asked, setAsked] = useState<number | null>(null);
+  const [skipped, setSkipped] = useState(0);
+  const [shows, setShows] = useState('none');
+  return (
+    <Section id="question" title="Question and answered">
+      <Col>
+        <Spec label="Asking">
+          <Question
+            title={ASK} options={OPTIONS} meta={{ part: 'Rules', of: '6 of about 10' }} picked={asked} locked={asked !== null}
+            onPick={setAsked} onSkip={() => setSkipped((n) => n + 1)}
+          />
+        </Spec>
+        <p className={prose}>Asked: <Log name="asked">{asked === null ? 'none' : asked + 1}</Log> · Skipped: <Log name="skipped">{skipped}</Log></p>
+      </Col>
+      <Col>
+        <Spec label="Answered" data-specimen="answered">
+          <Question
+            title="How will patients book?" picked={0} locked onPick={noop}
+            options={[{ t: 'Online', d: "I'll add a booking page." }, { t: 'By phone', d: 'The front desk books them in.' }, { t: 'Decide for me', d: "I'll pick what most clinics do." }]}
+          />
+        </Spec>
+        <Spec label="Collapsed"><Answered q={ASK} a="Ask them to rebook" /></Spec>
+        <Spec label="Folded"><AnsweredFold items={FOLD} onOpen={(_, it) => setShows(it.shows ?? 'none')} /></Spec>
+        <p className={prose}>Shows: <Log name="shows">{shows}</Log></p>
+      </Col>
+    </Section>
+  );
+}
+
+/* ---------------------------------------------------------------- approval */
+
+function ApprovalDemo(props: { kind: ApprovalKind; title: string; facts: ReactNode; detail?: string; approveLabel?: string; keepLabel?: string; approvedLabel?: string; done?: { text?: string; rest?: ReactNode }; onOpen?: () => void }) {
+  const [state, setState] = useState<'open' | 'busy' | 'done'>('open');
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const approve = () => { setState('busy'); timer.current = setTimeout(() => setState('done'), 1000); };
+  return <ApprovalCard {...props} state={state} onApprove={approve} onSecondary={noop} />;
+}
+
+function ApprovalSection() {
+  const [run, setRun] = useState(0);
+  const [opened, setOpened] = useState('none');
+  return (
+    <Section id="approval" title="Approval">
+      <Col>
+        <Spec label="Brief">
+          <ApprovalDemo
+            key={`b${run}`} kind="brief" title="The brief is ready to plan" onOpen={() => setOpened('Brief approved')}
+            facts={<><Num>88%</Num> covered · nothing blocking · version <Num>2</Num></>} done={{ rest: <>version <Num>2</Num></> }}
+          />
+        </Spec>
+        <Spec label="Plan">
+          <ApprovalDemo
+            key={`p${run}`} kind="plan" title="The plan is ready" detail="spec v3 · 4 tables · 27 columns · $0.84"
+            facts={<>4 kinds of things · <Num>27</Num> details · <Num>6</Num> screens</>} done={{ rest: <><Num>6</Num> screens</> }}
+          />
+        </Spec>
+        <Spec label="Irreversible">
+          <ApprovalDemo
+            key={`r${run}`} kind="risk" title="Remove the phone number from patients" approveLabel="Remove phone numbers" keepLabel="Keep phone numbers" approvedLabel="Removed"
+            facts={<><Num>412</Num> numbers · text reminders stop</>} done={{ text: 'Removed the phone number from patients', rest: <><Num>412</Num> records</> }}
+          />
+        </Spec>
+        <div className="k-spec__row">
+          <button type="button" className="k-btn k-btn--ghost k-btn--sm" onClick={() => setRun((n) => n + 1)}><span className="k-btn__label">Reset</span></button>
+          <span className={prose}>Opened: <Log name="opened">{opened}</Log></span>
+        </div>
+      </Col>
+      <Col>
+        <Spec label="Approved">
+          <ApprovalCard
+            kind="plan" state="done" title="The plan is ready" facts={null} done={{ rest: <><Num>6</Num> screens</> }} onApprove={noop}
+          />
+        </Spec>
+      </Col>
+    </Section>
+  );
+}
+
+/* ---------------------------------------------------------------- steps */
+
+function StepsSection() {
+  return (
+    <Section id="steps" title="Steps">
+      <Col>
+        <Spec label="Next, live, done">
+          <Steps
+            steps={[
+              { label: 'Made the Today page', state: 'done', href: '#today', tech: 'put_page today · 4.2s' },
+              { label: 'Made the Patients page', state: 'done', href: '#patients', tech: 'put_page patients · 5.8s' },
+              { label: 'Making the Appointments page', state: 'doing', sub: <>Adding example appointments · <Num>18</Num> of <Num>36</Num></>, tech: 'put_page appointments' },
+              { label: 'Make the Invoices page', state: 'todo', tech: 'put_page invoices' },
+              { label: 'Check that every page works', state: 'todo', tech: 'run_checks' },
+            ]}
+          />
+        </Spec>
+      </Col>
+      <Col>
+        <Spec label="Stopped, failed">
+          <Steps
+            steps={[
+              { label: 'Make the Clinics page', state: 'stopped', tech: 'put_page clinics · 1.9s' },
+              { label: 'Make the Reports page', state: 'failed', sub: 'appointments have no room', tech: 'run_checks reports · 1 error' },
+            ]}
+          />
+        </Spec>
+      </Col>
+    </Section>
+  );
+}
+
+/* ---------------------------------------------------------------- error */
+
+const CTX = 'build 7 · page /patients · failed after 14.2s';
+const SENTENCE = "I couldn't finish the Patients page: appointments don't keep a room yet.";
+const FIXED = { what: 'added a room to appointments', tip: 'Open the Patients page' };
+
+function ErrorDemo() {
+  const [state, setState] = useState<'error' | 'fixing' | 'fixed'>('error');
+  const [tries, setTries] = useState(2);
+  const [say, setSay] = useState({ verb: 'Fixing it', work: 'Adding a room to appointments' });
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return (
+    <ErrorCard
+      title="The Patients page didn't build" sentence={SENTENCE} details={RAW} context={CTX} state={state} tries={tries} verb={say.verb} work={say.work} fixed={FIXED}
+      onFix={() => { setSay({ verb: 'Fixing it', work: 'Adding a room to appointments' }); setState('fixing'); timer.current = setTimeout(() => setState('fixed'), 1500); }}
+      onRetry={() => { setSay({ verb: 'Trying again', work: 'Making the page again' }); setState('fixing'); timer.current = setTimeout(() => { setTries((n) => n - 1); setState('error'); }, 1200); }}
+    />
+  );
+}
+
+function ErrorSection() {
+  const common = { title: "The Patients page didn't build", sentence: SENTENCE, details: RAW, context: CTX, fixed: FIXED, onFix: noop };
+  return (
+    <Section id="error" title="Error">
+      <Col>
+        <Spec label="Needs help"><ErrorDemo /></Spec>
+      </Col>
+      <Col>
+        <Spec label="Fixing"><ErrorCard {...common} state="fixing" work="Adding a room to appointments" /></Spec>
+        <Spec label="Fixed"><ErrorCard {...common} state="fixed" /></Spec>
+      </Col>
+    </Section>
+  );
+}
+
+/* ---------------------------------------------------------------- change */
+
+const TIP = (n: number, t: string, c: string) => `Change ${n} · ${t} · ${c}`;
+
+function ChangeSection() {
+  const [started] = useState(() => Date.now() - 12_000);
+  const [first, setFirst] = useState<ChangeState>('applied');
+  const [did, setDid] = useState('none');
+  const act = (what: string) => () => setDid(what);
+  const handlers = { onCompare: act('compare'), onRestore: act('restore'), onUndo: act('undo'), onOpenPage: (p: { name: string }) => setDid(`open ${p.name}`) };
+  return (
+    <Section id="change" title="Change">
+      <Col>
+        <Spec label="Applying">
+          <ChangeCard state="applying" latest title="Book appointment at the top of Today" pages={[{ name: 'Today', path: '/today', live: true }]} startedAt={started} {...handlers} />
+        </Spec>
+        <Spec label="Applied">
+          <ChangeCard
+            state={first} latest title="Book appointment at the top of Today" pages={[{ name: 'Today', path: '/today' }]} when="2m ago" tip={TIP(14, '38s', '$0.31')}
+            {...handlers} onUndo={() => { setFirst('undone'); setDid('undo'); }}
+          />
+        </Spec>
+        <Spec label="Older">
+          <ChangeCard
+            state="applied" latest={false} title="Clinic name in every page header" when="1h ago" tip={TIP(13, '52s', '$0.42')} {...handlers}
+            pages={[{ name: 'Today', path: '/today' }, { name: 'Patients', path: '/patients' }, { name: 'Appointments', path: '/appointments' }, { name: 'Appointment reminders', path: '/appointment-reminders' }]}
+          />
+        </Spec>
+        <p className={prose}>Did: <Log name="change">{did}</Log></p>
+      </Col>
+      <Col>
+        <Spec label="Undone">
+          <ChangeCard state="undone" latest title="A bigger Check in button" pages={[{ name: 'Today', path: '/today' }]} when="9m ago" tip={TIP(12, '31s', '$0.18')} {...handlers} />
+        </Spec>
+        <Spec label="Stopped">
+          <ChangeCard state="stopped" latest title="Reminders by text message" pages={[{ name: 'Appointment reminders', path: '/appointment-reminders' }]} {...handlers} />
+        </Spec>
+        <Spec label="Failed">
+          <ChangeCard
+            state="failed" latest title="Invoices as a printable PDF" say="Nothing changed in the app." pages={[{ name: 'Invoices', path: '/invoices' }]}
+            when="1m ago" tip={TIP(15, '22s', '$0.09')} onRetry={noop} {...handlers}
+          />
+        </Spec>
+        <Spec label="Needs new data">
+          <ChangeCard
+            state="data" latest title="Each patient's insurer on Today" say="Patients don't keep an insurer yet." detail="+ patients.insurer · text, optional"
+            pages={[]} when="just now" onPlan={noop} {...handlers}
+          />
+        </Spec>
+      </Col>
+    </Section>
+  );
+}
+
+/* ---------------------------------------------------------------- mention, notice, toast */
+
+function MentionSection() {
+  return (
+    <Section id="mention" title="Mention">
+      <Col>
+        <Spec label="Rest"><p className={prose}>A <Mention refKey="role:physio">physio</Mention> is never booked twice at once.</p></Spec>
+        <Spec label="New"><p className={prose}>A <Mention refKey="new:Receptionist" isNew>Receptionist</Mention> answers the phone.</p></Spec>
+        <Spec label="Hot, then cool"><p className={prose} data-hot>Checking people in on <Mention refKey="page:today" hot>Today</Mention>.</p></Spec>
+      </Col>
+    </Section>
+  );
+}
+
+function NoticeSection() {
+  const [open, setOpen] = useState(true);
+  const [did, setDid] = useState('none');
+  const act = (label: string) => ({ label, onClick: () => setDid(label) });
+  return (
+    <Section id="notice" title="Notice">
+      <Col>
+        <Spec label="Info"><Notice kind="info">Pages appear here as each one is ready.</Notice></Spec>
+        <Spec label="Success"><Notice kind="success" action={act('Open it')}>The app is live.</Notice></Spec>
+        <Spec label="Warning"><Notice kind="warning" action={act('See why')} tech="version 6 · build 7 failed at /patients">Showing the last working version.</Notice></Spec>
+        <Spec label="Danger"><Notice kind="danger" action={act('Try again')}>I couldn&apos;t save your last answer.</Notice></Spec>
+        <p className={prose}>Action: <Log name="notice">{did}</Log></p>
+      </Col>
+      <Col>
+        <Spec label="In a panel">
+          <div className="k-spec__panel k-notice-demo">
+            <NoticeSlot open={open}><Notice kind="warning" action={act('See why')}>Showing the last working version.</Notice></NoticeSlot>
+            <div className="k-notice-rows">
+              <div className="k-notice-row"><span className="k-num">09:00</span><span>Amina Yusuf</span><span className="k-notice-row__what">Knee review</span></div>
+              <div className="k-notice-row"><span className="k-num">09:30</span><span>Tom Okafor</span><span className="k-notice-row__what">Follow-up</span></div>
+            </div>
+          </div>
+          <div className="k-spec__row">
+            <button type="button" className="k-btn k-btn--secondary k-btn--sm" onClick={() => setOpen((o) => !o)}><span className="k-btn__label">{open ? 'Hide' : 'Show'}</span></button>
+          </div>
+        </Spec>
+      </Col>
+    </Section>
+  );
+}
+
+function ToastSection() {
+  const [did, setDid] = useState('none');
+  const spawn = {
+    Neutral: () => toast({ text: 'Stopped. Everything so far is kept.' }),
+    Success: () => toast.success('Weekly summary turned on'),
+    Error: () => toast.error("Couldn't save your settings. Nothing changed."),
+    Undo: () => toast({ kind: 'undo', text: 'Archived Marrow & Grain', onAct: () => setDid('undo') }),
+    Build: () => toast({ kind: 'build', text: 'Harbour Clinics is live', onAct: () => setDid('open') }),
+  };
+  return (
+    <Section id="toast" title="Toast">
+      <Col>
+        <Spec label="Try it">
+          <div className="k-spec__row">
+            {Object.entries(spawn).map(([name, f]) => (
+              <button key={name} type="button" className="k-btn k-btn--secondary k-btn--sm" onClick={f}><span className="k-btn__label">{name}</span></button>
+            ))}
+          </div>
+        </Spec>
+        <p className={prose}>Acted: <Log name="toast">{did}</Log></p>
+      </Col>
+    </Section>
+  );
+}
+
+/* ---------------------------------------------------------------- page */
+
+export function KilnGallery() {
+  const [detail, setDetail] = useDetail();
+  return (
+    <div className="mx-auto flex max-w-[1000px] flex-col gap-14 px-6 py-8">
+      <header className="flex items-center justify-between gap-4">
+        <h1 className="m-0 text-2xl font-semibold text-[var(--ink)]">Kiln conversation</h1>
+        <Seg label="Detail" size="sm">
+          <SegItem pressed={detail === 'simple'} onClick={() => setDetail('simple')}>Simple</SegItem>
+          <SegItem pressed={detail === 'technical'} onClick={() => setDetail('technical')}>Technical</SegItem>
+        </Seg>
+      </header>
+      <ThreadSection />
+      <ComposerSection />
+      <MessagesSection />
+      <QuestionSection />
+      <ApprovalSection />
+      <StepsSection />
+      <ErrorSection />
+      <ChangeSection />
+      <MentionSection />
+      <NoticeSection />
+      <ToastSection />
+    </div>
+  );
+}
