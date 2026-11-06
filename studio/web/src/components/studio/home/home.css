@@ -1,0 +1,86 @@
+/* Home (home.html, home-first.html; home-page.css, home-tiles.css): layout only. The parts are Kiln's (HomeStart,
+   ProjectList, ProjectTile, ProjectRow, StatusBadge); a tile's page is the person's own (page-sketch.css), not Kiln. */
+
+/* with projects: the composer spans three of the bench's five columns, the list below it */
+.s-home { container: s-home / inline-size; width: 100%; max-width: 1360px; margin: 0 auto; padding: var(--space-12) var(--space-10) var(--space-16); display: flex; flex-direction: column; gap: var(--space-12); }
+.s-home-new { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); column-gap: 16px; }
+.s-home-new > .k-hstart { grid-column: span 3; }
+@container s-home (max-width: 959px) { .s-home-new > .k-hstart { grid-column: 1 / -1; } }
+@media (max-width: 760px) { .s-home { padding: var(--space-10) var(--space-4) var(--space-12); gap: var(--space-10); } }
+
+/* the first visit: the question, the composer and the ideas, a little above the middle */
+.s-home-first { min-height: calc(100dvh - var(--topbar-height)); display: grid; place-items: center; padding: var(--space-12) var(--space-10) var(--space-16); }
+.s-home-first > .k-hstart { max-width: 720px; }
+@media (max-width: 760px) { .s-home-first { place-items: start stretch; padding: var(--space-12) var(--space-4); } }
+
+/* a project's page in its tile (fitMini scales it): its own ground once it has a look; drafting is Kiln's dashed sketch.
+   A plan sits on the stage as sheets, the page on top and two behind. */
+.s-home-pg { position: absolute; inset: 0; --a-body: var(--font-sans); --a-head: var(--font-sans); }
+.s-home-pg[data-look] { background: var(--a-canvas); }
+.s-home-pg--sheet, .s-home-sheet { inset: 6% 10% -8% 5%; border-radius: 4px; overflow: hidden; box-shadow: 0 6px 16px -6px rgba(0, 0, 0, .7); }
+.s-home-sheet { position: absolute; display: block; background: var(--a-canvas, var(--surface-raised)); }
+.s-home-sheet:nth-child(1) { translate: 5% 5%; opacity: .3; }
+.s-home-sheet:nth-child(2) { translate: 2.5% 2.5%; opacity: .55; }
+.s-home-pg--sheet :is(.s-build-raw, .s-build-raw--nums > i) { border-style: solid; }   /* planned: crisp outlines; the sketch's dashes are drafting's */
+.s-home-shot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+
+/* ---------- the starter ideas (home-tiles.js clinic, inspect, bakery): what each would become, in its own look ---------- */
+.s-home-m { font: 400 14px/20px var(--font-sans); -webkit-font-smoothing: antialiased; }
+.s-home-m :is(p, h5, h6) { margin: 0; }
+.s-home-m u { text-decoration: none; }
+.s-home-m s { text-decoration: none; }
+.s-home-m :is(i, b, em) { font-style: normal; }
+
+/* the clinic: the week, on the app's own ground */
+.s-home-m--harbour { --bg: #f6f7f4; --fg: #16302f; --pr: #0e6b66; --card: #fff; --muted: #e3ebe8; --mfg: #6b7f7c; --border: #dce5e1; min-height: 640px; background: var(--bg); color: var(--fg); }
+.s-home-m--harbour .m-nav { display: flex; align-items: center; gap: 24px; height: 56px; padding: 0 24px; background: var(--card); box-shadow: inset 0 -1px 0 var(--border); font-weight: 500; color: var(--mfg); }
+.s-home-m--harbour .m-nav > b { font: 600 16px/20px var(--font-sans); letter-spacing: -.01em; color: var(--pr); margin-right: 8px; }
+.s-home-m--harbour .m-nav > .on { align-self: stretch; display: flex; align-items: center; color: var(--fg); font-weight: 600; box-shadow: inset 0 -2px 0 var(--pr); }
+.s-home-m--harbour .m-nav > i { display: grid; place-items: center; flex: none; width: 32px; height: 32px; margin-left: auto; border-radius: 50%; background: var(--muted); color: var(--pr); font: 600 11px/1 var(--font-sans); }
+.s-home-m--harbour .m-cal { display: flex; flex-direction: column; gap: 12px; padding: 20px 24px; }
+.s-home-m--harbour .m-calhead b { display: block; font: 600 24px/30px var(--font-sans); letter-spacing: -.015em; }
+.s-home-m--harbour .m-calhead span { color: var(--mfg); }
+.s-home-m--harbour .m-calgrid { display: grid; grid-template-columns: 52px repeat(5, 1fr); grid-template-rows: 28px repeat(6, 56px); gap: 4px; }
+.s-home-m--harbour .m-calgrid > h6 { grid-row: 1; font: 600 13px/28px var(--font-sans); color: var(--mfg); }
+.s-home-m--harbour .m-calgrid > time { grid-column: 1; font-size: 12px; color: var(--mfg); }
+.s-home-m--harbour .m-calgrid > p { display: flex; flex-direction: column; padding: 6px 8px; border-radius: 6px; background: #d9ebe7; box-shadow: inset 3px 0 0 var(--pr); font-size: 12px; line-height: 16px; overflow: hidden; }
+.s-home-m--harbour .m-calgrid > p > b { font-weight: 600; color: var(--fg); white-space: nowrap; }
+.s-home-m--harbour .m-calgrid > p > span { color: var(--mfg); }
+
+/* site inspections: a phone on site */
+.s-home-m--fn { --or: #b4532a; min-height: 640px; padding-top: 36px; background: linear-gradient(180deg, #e7e2da, #dcd5ca); }
+.s-home-m--fn .m-phone { width: 280px; margin: 0 auto; padding: 10px; border-radius: 36px; background: #1d1b1a; box-shadow: 0 24px 48px -16px rgba(40, 30, 20, .45); }
+.s-home-m--fn .m-screen { display: flex; flex-direction: column; gap: 10px; min-height: 560px; padding: 12px 16px; border-radius: 28px; background: #fff; color: #1c1917; }
+.s-home-m--fn .m-bar { display: flex; justify-content: space-between; align-items: center; font: 600 12px/16px var(--font-sans); }
+.s-home-m--fn .m-bar > i { width: 22px; height: 10px; border-radius: 3px; border: 1.5px solid #1c1917; }
+.s-home-m--fn .m-title b { display: block; font: 600 21px/26px var(--font-sans); letter-spacing: -.015em; }
+.s-home-m--fn .m-title span { font-size: 12px; color: #78716c; }
+.s-home-m--fn .m-photos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.s-home-m--fn .m-photos > i { height: 64px; border-radius: 8px; background: linear-gradient(160deg, #a8a29e, #57534e); }
+.s-home-m--fn .m-photos > i:nth-child(2) { background: linear-gradient(200deg, #d6c7a1, #8c7b55); }
+.s-home-m--fn .m-photos > i:nth-child(3) { background: linear-gradient(170deg, #9fb0b8, #4f5f66); }
+.s-home-m--fn .m-screen > p { display: flex; align-items: center; gap: 10px; min-height: 40px; border-top: 1px solid #e7e5e4; font-size: 14px; font-weight: 500; }
+.s-home-m--fn .m-screen > p > s { width: 18px; height: 18px; flex: none; border: 2px solid #a8a29e; border-radius: 50%; }
+.s-home-m--fn .m-screen > p.ok > s { border-color: var(--or); background: var(--or); }
+.s-home-m--fn .m-screen > p.stop > s { border-color: #dc2626; }
+.s-home-m--fn .m-screen > p > em { margin-left: auto; padding: 2px 8px; border-radius: 99px; background: #dc2626; color: #fff; font: 600 11px/16px var(--font-sans); }
+.s-home-m--fn .m-screen > u { display: grid; place-items: center; height: 44px; margin-top: 6px; border-radius: 12px; background: var(--or); color: #fff; font-weight: 600; }
+
+/* the bakery: warm, a loaf on a dark counter */
+.s-home-m--bake { --ink: #2b1d14; --cr: #fbf6ee; min-height: 640px; background: var(--cr); color: var(--ink); }
+.s-home-m--bake .m-nav { display: flex; align-items: center; gap: 22px; height: 64px; padding: 0 28px; font-size: 14px; color: rgba(43, 29, 20, .7); }
+.s-home-m--bake .m-nav > b { margin-right: auto; font: 400 22px/26px 'Iowan Old Style', Georgia, 'Noto Serif', serif; color: var(--ink); }
+.s-home-m--bake .m-hero { position: relative; display: flex; align-items: flex-end; height: 300px; margin: 0 28px; overflow: hidden; border-radius: 4px; background: radial-gradient(120% 90% at 72% 60%, #5a3b25 0%, #2e1d12 55%, #1e130c 100%); }
+.s-home-m--bake .m-loaf { position: absolute; left: 50%; top: 34%; width: 300px; height: 150px; border-radius: 50%; transform: rotate(-8deg);
+  background: radial-gradient(70% 60% at 45% 35%, #e3a35e 0%, #b8692c 45%, #7a3f17 100%); box-shadow: 0 30px 40px -12px rgba(0, 0, 0, .6); }
+.s-home-m--bake .m-loaf > i { position: absolute; top: 40%; height: 10px; width: 70px; border-radius: 6px; background: linear-gradient(180deg, #f3d3a2, #d9a466); transform: rotate(-24deg); opacity: .9; }
+.s-home-m--bake .m-loaf > i:nth-child(1) { left: 22%; }
+.s-home-m--bake .m-loaf > i:nth-child(2) { left: 42%; }
+.s-home-m--bake .m-loaf > i:nth-child(3) { left: 62%; }
+.s-home-m--bake .m-copy { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 28px; color: #fbf3e7; }
+.s-home-m--bake .m-copy > b { font: 400 40px/44px 'Iowan Old Style', Georgia, 'Noto Serif', serif; letter-spacing: -.02em; }
+.s-home-m--bake .m-copy > span { font-size: 14px; opacity: .8; }
+.s-home-m--bake .m-copy > u { align-self: flex-start; margin-top: 10px; padding: 9px 16px; border-radius: 99px; background: #e9b44c; color: #2b1d14; font-weight: 600; font-size: 14px; }
+.s-home-m--bake .m-menu { display: flex; flex-direction: column; padding: 20px 28px; }
+.s-home-m--bake .m-menu > p { display: flex; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid rgba(43, 29, 20, .14); font: 400 18px/24px 'Iowan Old Style', Georgia, 'Noto Serif', serif; }
+.s-home-m--bake .m-menu > p > b { font: 500 15px/24px var(--font-sans); font-variant-numeric: tabular-nums; }

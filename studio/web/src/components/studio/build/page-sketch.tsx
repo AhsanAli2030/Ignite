@@ -3,7 +3,9 @@
 /** A page as the Build map draws it in its node (PageMini, below), and the app's typefaces loaded for it. */
 import { useEffect, type CSSProperties, type ReactNode } from 'react';
 import type { MapData, MapNode, MapRecord, MapSection, RecordRow } from '@/components/studio/map/types';
+import { roleName } from '@/lib/studio/map/from-brief';
 import { cn } from '@/lib/utils';
+import './page-sketch.css';
 
 /** Loads a Google font family once per page (only the app's two typefaces are ever asked for). */
 const loaded = new Set<string>();
@@ -27,11 +29,23 @@ export function useGoogleFonts(families: (string | undefined)[]) {
    plan's: the top (the app bar and the title), then the sections in the plan's grid areas, each drawn by kind with the seed's
    example rows and counts. A part is raw (the plan, dashed, its label), hot (being written: the ember edge), in, or failed (the
    danger edge and a warning by its label). Sign in, the gate, is one strip. Markup is phrasing content only: a node is a button.
-   Classes: s-build-* (views/build-view.css).
+   Classes: s-build-* (page-sketch.css).
    ===================================================================== */
 export type MiniPart = 'in' | 'hot' | 'raw' | 'failed';
 /** What a page is drawn from beyond its node: the app's name, the map (its lanes, menus and records), who is signed in per lane, the gate's email. */
 export type MiniCtx = { app: string; data: MapData; me: Record<number, string>; email: string; tech: boolean };
+type Demo = { email: string; role: string; firstName: string; lastName: string };
+
+/** The context of a map's pages: who is signed in per lane (the seed's demo person for the role, else the role's initials) and the gate's email. */
+export function miniCtx(app: string, data: MapData, demo: Demo[] | undefined, tech: boolean): MiniCtx {
+  const me: Record<number, string> = {};
+  data.lanes.forEach(([label, key], i) => {
+    const d = demo?.find((x) => x.role === roleName(key));
+    me[i] = d ? `${d.firstName[0] ?? ''}${d.lastName[0] ?? ''}`.toUpperCase() : label.split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+  });
+  const staff = data.gate ? data.lanes.slice(data.gate.from, data.gate.to + 1).map(([, k]) => roleName(k)) : [];
+  return { app, data, me, email: demo?.find((x) => staff.includes(x.role))?.email ?? demo?.[0]?.email ?? '', tech };
+}
 
 const SK = [[64, 40], [52, 72], [70, 46], [58, 64]];
 const COMPACT = new Set(['nums', 'chips', 'search']);
@@ -189,4 +203,33 @@ export function PageMini({ node, parts, ctx }: { node: MapNode; parts: MiniPart[
       </span>
     </span>
   );
+}
+
+/** A page's design width, and the gate's design height (its strip is scaled by its height). */
+const DW = 288, GATE_H = 36;
+
+/**
+ * Scales the page in a slot to fill it (build-pages.js fit()); a page that doesn't fit drops its title row, then its bar; a
+ * part shows its plan's words only where they fit. `max`: the largest scale (a wide slot gets a wider page, not bigger type).
+ */
+export function fitMini(slot: HTMLElement, max = Infinity) {
+  const pg = slot.querySelector<HTMLElement>(':scope > .s-build-page');
+  if (!pg || !slot.clientWidth || !slot.clientHeight) return;   // not laid out yet: the next resize fits it
+  const gate = pg.classList.contains('s-build-page--gate'), s = gate ? slot.clientHeight / GATE_H : Math.min(max, slot.clientWidth / DW);
+  slot.style.setProperty('--mini-s', s.toFixed(4));
+  const h = slot.clientHeight / s;
+  const over = () => {   // it overflows, or a part spills onto the next one
+    if (pg.scrollHeight > pg.clientHeight + 1) return true;
+    const ps = [...pg.querySelectorAll<HTMLElement>('.s-build-grid > .s-build-part')].map((p) => [p.offsetLeft, p.offsetTop, p.offsetLeft + p.offsetWidth, p.offsetTop + p.offsetHeight]);
+    return ps.some((a, i) => ps.some((b, j) => j > i && Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 1 && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 1));
+  };
+  pg.removeAttribute('data-short');
+  pg.removeAttribute('data-tiny');
+  if (!gate && (h < 140 || over())) pg.setAttribute('data-short', '');
+  if (!gate && (h < 96 || over())) pg.setAttribute('data-tiny', '');
+  pg.toggleAttribute('data-narrow', gate && slot.clientWidth / s < 420);
+  pg.querySelectorAll<HTMLElement>('.s-build-part').forEach((p) => {
+    const ph = p.getBoundingClientRect().height, f = ph >= 32 ? '' : ph >= 13.5 ? 'mid' : 'low';
+    if ((p.getAttribute('data-fit') ?? '') !== f) { if (f) p.setAttribute('data-fit', f); else p.removeAttribute('data-fit'); }
+  });
 }

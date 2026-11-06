@@ -12,8 +12,8 @@ import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Icon } from '@/components/kiln/icon';
 import { Split } from '@/components/kiln/split';
-import { fitMini, miniHTML } from '@/components/studio/build/mini';
-import { useGoogleFonts, type MiniCtx, type MiniPart } from '@/components/studio/build/page-sketch';
+import { miniHTML } from '@/components/studio/build/mini';
+import { fitMini, miniCtx, useGoogleFonts, type MiniPart } from '@/components/studio/build/page-sketch';
 import ViewPlaceholder from '@/components/studio/frame/view-placeholder';
 import { useWorkspace } from '@/components/studio/frame/workspace-frame';
 import { FlowMap } from '@/components/studio/map/flow-map';
@@ -25,7 +25,6 @@ import { usePlan } from '@/components/studio/thread/plan';
 import type { Job } from '@/lib/mock/studio/schemas';
 import { useSpecModel } from '@/lib/studio/api';
 import type { Detail } from '@/lib/studio/detail';
-import { roleName } from '@/lib/studio/map/from-brief';
 import type { View } from '@/lib/studio/views';
 import { BuildTechPanel } from './build-tech-panel';
 import './build-view.css';
@@ -90,16 +89,7 @@ function AppBuild() {
   // each page is drawn in the app's own look with what the plan knows: the app's name, its lanes' menus, who signs in, the records
   const { data: model } = useSpecModel(slug);
   const demo = model?.seed.demo;
-  const ctx = useMemo<MiniCtx | null>(() => {
-    if (!data) return null;
-    const me: Record<number, string> = {};
-    data.lanes.forEach(([label, key], i) => {
-      const d = demo?.find((x) => x.role === roleName(key));
-      me[i] = d ? `${d.firstName[0] ?? ''}${d.lastName[0] ?? ''}`.toUpperCase() : label.split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
-    });
-    const staff = data.gate ? data.lanes.slice(data.gate.from, data.gate.to + 1).map(([, k]) => roleName(k)) : [];
-    return { app: project?.name ?? data.name, data, me, email: demo?.find((x) => staff.includes(x.role))?.email ?? demo?.[0]?.email ?? '', tech: detail === 'technical' };
-  }, [data, demo, project?.name, detail]);
+  const ctx = useMemo(() => (data ? miniCtx(project?.name ?? data.name, data, demo, detail === 'technical') : null), [data, demo, project?.name, detail]);
   const draw = useCallback((node: MapNode, parts: MiniPart[]) => (ctx ? miniHTML(node, parts, ctx) : ''), [ctx]);
 
   // the run drives the map: a map drawn again (new data, Simple ↔ Technical, another run) is brought up to date at once

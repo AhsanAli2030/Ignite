@@ -29,7 +29,7 @@ const SERIF = /fraunces|playfair|lora|merriweather|cormorant|garamond|newsreader
 
 type Palette = { canvas: string; ink: string; accent: string } & Partial<Record<'surface' | 'muted' | 'on' | 'soft' | 'rule', string>>;
 /** Three colours (the Brief's) or the whole set (a plan's) as the nodes' look; the colours not given are mixed from the three. None without all three. */
-function paletteLook(p: Palette, head: string, body: string, name?: string): MapLook | undefined {
+export function paletteLook(p: Palette, head: string, body: string, name?: string): MapLook | undefined {
   const { canvas, ink, accent } = p;
   if (![canvas, ink, accent].every((c) => HEX.test(c))) return undefined;
   return {

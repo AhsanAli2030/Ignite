@@ -1,6 +1,6 @@
-import type { PlanSection, SectionKind, SiteBrief, SiteForm, SitePlan } from 'studio-shared';
+import type { PlanSection, SectionKind, SiteBrief, SiteForm, SiteLook, SitePlan } from 'studio-shared';
 import type { MapData, MapEdge, MapLook, MapNode, MapRecord, MapSection, RecordCol, RecordRow, SecKind } from '@/components/studio/map/types';
-import { areasOf, cap } from './from-brief';
+import { areasOf, cap, paletteLook } from './from-brief';
 import { pageIcon } from './icons';
 
 /** A website's map: the home page on top, its pages in a row under it, what it collects (its forms) in the band below. No roles, no journey. */
@@ -30,6 +30,12 @@ const recordOf = (f: SiteForm, col: number): MapRecord => ({
   rows: f.fields.map((x): RecordRow => ['', x.label, x.required ? 'required' : 'optional']),
   cols: f.fields.map((x): RecordCol => [x.key, x.type === 'select' ? `select · ${x.options?.length ?? 0}` : x.type]),
 });
+
+/** A site's look as the map's pages wear it: its light palette, its two typefaces (catalog keys, `dm-sans` → `Dm Sans`). */
+export function lookFromSite(l: SiteLook): MapLook | undefined {
+  const p = l.palette.light, face = (k: string) => k.split('-').map(cap).join(' ');
+  return paletteLook({ ...p, on: p.accentInk }, face(l.type.heading), face(l.type.body));
+}
 
 /** `plan` null: the brief's pages as names only (the sections come with the plan). */
 export function mapFromSite(b: SiteBrief, plan: SitePlan | null = null, look?: MapLook): MapData {
