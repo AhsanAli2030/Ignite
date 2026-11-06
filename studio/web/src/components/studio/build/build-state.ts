@@ -32,15 +32,6 @@ export type BuildPage = {
 export type BuildAgent = { id: string; label: string; model: string; state: LaneState; text?: string };
 
 export type Stage = 'look' | 'pages' | 'review' | 'assemble' | 'launch' | 'ready' | 'stopped';
-export const STAGES: { key: Exclude<Stage, 'stopped'>; label: string }[] = [
-  { key: 'look', label: 'Look' },
-  { key: 'pages', label: 'Pages' },
-  { key: 'review', label: 'Checks' },
-  { key: 'assemble', label: 'Assemble' },
-  { key: 'launch', label: 'Launch' },
-  { key: 'ready', label: 'Ready' },
-];
-
 export type FeedItem = { text: string; at: number; tone?: 'ok' | 'bad' };
 
 export type BuildState = {
@@ -98,7 +89,7 @@ export function foldBuild(events: StoredJobEvent[]): BuildState {
           if (prev && !prev.removed) { prev.removed = true; prev.changed = at; say(`Removed the ${prev.title} page`, at); }
           break;
         }
-        const title = e.title ?? e.id;
+        const title = e.title ?? prev?.title ?? e.id;
         const page: BuildPage = {
           id: e.id, title, path: e.path ?? prev?.path, surface: e.surface ?? prev?.surface, roles: e.roles ?? prev?.roles, kind: e.kind ?? prev?.kind,
           // a state change without a sketch keeps the one it has
@@ -179,40 +170,4 @@ export function foldBuild(events: StoredJobEvent[]): BuildState {
     : s.design || s.pages.length ? 'pages'
     : 'look';
   return s;
-}
-
-/** The stage in a sentence, for the header. */
-export function stageLine(s: BuildState): string {
-  switch (s.stage) {
-    case 'look': return 'Choosing the look — colours, type and shape';
-    case 'pages': {
-      const planned = s.pages.filter((p) => p.state).length;
-      const done = s.pages.filter((p) => !p.state || p.state === 'ready').length;
-      return planned ? `Writing the pages — ${done} of ${s.pages.length} ready` : `Building the pages — ${s.pages.length} so far`;
-    }
-    case 'review': return 'Checking the whole app';
-    case 'assemble': return 'Generating your app — API, screens and database schema';
-    case 'launch': return 'Starting your app';
-    case 'ready': return 'Your app is ready';
-    case 'stopped': return 'The build stopped';
-  }
-}
-
-/**
- * Overall progress, 0–100: by stage, and within Pages by how many of the planned pages are ready (or, for a
- * build without a plan, how many pages exist — it never runs backwards).
- */
-export function progressOf(s: BuildState): number {
-  const n = s.pages.length;
-  const planned = s.pages.some((p) => p.state);
-  const ready = s.pages.filter((p) => p.state === 'ready').length;
-  switch (s.stage) {
-    case 'look': return s.started ? 5 : 2;
-    case 'pages': return Math.round(planned ? 8 + 66 * (ready / Math.max(1, n)) : 12 + 56 * (n / (n + 6)));
-    case 'review': return 76;
-    case 'assemble': return 84;
-    case 'launch': return 93;
-    case 'ready': return 100;
-    case 'stopped': return 100;
-  }
 }

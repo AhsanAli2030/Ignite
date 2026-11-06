@@ -148,18 +148,20 @@ export function specRun(plan: Plan, opts: { prev?: Plan; edit?: string; lookOnly
 }
 
 /**
- * The Build job of an app: every planned page appears raw, is written section by section, checked and (if a fixer is
- * needed) mended, then the gates and the start. `ready`: pages already built when it continues a stopped build.
- * `fail`: the id of a page the fixer cannot mend; the build stops there, resumable.
+ * The Build job of an app (building.html, needs-help.html): every planned page appears raw, then each in turn is written part
+ * by part, checked and (if a fixer is needed) mended before the next one starts, then the gates and the start. `ready`: the
+ * pages a stopped build had already made (by id), kept as they are. `fail`: the id of a page the fixer cannot mend; the other
+ * pages are still written, then the build stops before the checks, resumable.
  */
-export function buildRun(plan: Plan, port: number, opts: { ready?: number; fail?: string; fix?: string } = {}): Scripted[] {
+export function buildRun(plan: Plan, port: number, opts: { ready?: string[]; fail?: string; fix?: string } = {}): Scripted[] {
   const pages = plan.screens.pages;
-  const skip = opts.ready ?? 0;
+  const kept = new Set(opts.ready ?? []);
   const out: Scripted[] = [];
   const at = (o: number, e: JobEvent) => out.push([o, e]);
   const sketchOf = (id: string) => plan.sketches[id] ?? [{ k: 'nav' as const }, { k: 'list' as const, n: 4 }];
   const meta = (p: (typeof pages)[number]) => ({ id: p.id, title: p.title, path: p.path, surface: p.surface, roles: p.roles, kind: 'view' as const });
   const fix = opts.fix ?? (pages.some((p) => p.id === 'patients') ? 'patients' : undefined);
+  const writers = (state: 'working' | 'done' | 'failed', text: string) => at(t, { type: 'build.agent', id: 'writers', label: 'Page writers', model: 'claude-sonnet-5-5', state, text });
 
   at(0, { type: 'phase', phase: 'manifest', label: 'Designing the screens' });
   at(0, { type: 'build.plan', tables: plan.model.entities.length, workflows: plan.model.workflows.length, people: plan.seed.users, screens: pages.map((p) => ({ title: p.title, roles: p.roles })) });
@@ -167,46 +169,48 @@ export function buildRun(plan: Plan, port: number, opts: { ready?: number; fail?
   at(0.4, { type: 'build.agent', id: 'writers', label: 'Page writers', model: 'claude-sonnet-5-5', state: 'working', text: 'Writing the pages' });
   for (const p of pages) at(0.5, { type: 'build.page', op: 'put', ...meta(p), state: 'planned' });
   let t = 2;
-  let stopped = false;
-  pages.forEach((p, i) => {
-    if (stopped) return;
+  for (const p of pages) {
     const sk = sketchOf(p.id);
-    if (i < skip) { at(0.6, { type: 'build.page', op: 'put', ...meta(p), sketch: sk, state: 'ready' }); return; }
-    const len = 6 + 2 * sk.length;
+    if (kept.has(p.id)) { at(0.6, { type: 'build.page', op: 'put', ...meta(p), sketch: sk, state: 'ready' }); continue; }
+    const len = 3 + 1.5 * sk.length;
     at(t, { type: 'build.page', op: 'put', id: p.id, state: 'writing', by: 'writers' });
     sk.forEach((_, k) => at(t + ((k + 1) / (sk.length + 1)) * len, { type: 'build.page', op: 'put', id: p.id, sketch: sk.slice(0, k + 1), state: 'writing', by: 'writers' }));
     const written = t + len;
     at(written, { type: 'build.page', op: 'put', id: p.id, sketch: sk, state: 'checking' });
-    let ready = written + 4;
+    let ready = written + 2;
     if (p.id === opts.fail) {
-      stopped = true;
       at(ready, { type: 'build.page', op: 'put', id: p.id, state: 'fixing', errors: 2, by: 'fixer' });
-      at(ready + 6, { type: 'build.page', op: 'put', id: p.id, state: 'failed', errors: 2 });
-      at(ready + 7, { type: 'error', message: `The ${p.title} page still has 2 type errors after 3 fix rounds`, phase: 'check' });
-      at(ready + 7, { type: 'build.agent', id: 'writers', label: 'Page writers', model: 'claude-sonnet-5-5', state: 'failed', text: `Stopped on ${p.title}` });
-      at(ready + 8, { type: 'done', ok: false, summary: `Stopped: the ${p.title} page didn’t pass its checks.`, gaps: [], stop: { kind: 'unresolved', resumable: true, ready: i, total: pages.length, detail: `${p.title}: 2 type errors` } });
-      return;
+      at(ready + 4, { type: 'build.page', op: 'put', id: p.id, state: 'failed', errors: 2 });
+      t = ready + 4.5;
+      continue;
     }
     if (p.id === fix) {
       at(ready, { type: 'build.page', op: 'put', id: p.id, state: 'fixing', errors: 2, by: 'fixer' });
-      at(ready + 6, { type: 'build.page', op: 'put', id: p.id, state: 'checking' });
-      ready += 9;
+      at(ready + 4, { type: 'build.page', op: 'put', id: p.id, state: 'checking' });
+      ready += 6;
     }
     at(ready, { type: 'build.page', op: 'put', id: p.id, state: 'ready' });
-    t = written;
-  });
-  if (opts.fail) return byTime(out);
-  const end = Math.max(...out.map(([o]) => o)) + 2;
-  const done = end + 36;
-  at(end, { type: 'build.agent', id: 'writers', label: 'Page writers', model: 'claude-sonnet-5-5', state: 'done', text: `${pages.length} pages written` });
+    t = ready + 0.5;
+  }
+  if (opts.fail) {
+    const p = pages.find((x) => x.id === opts.fail)!;
+    at(t, { type: 'error', message: `The ${p.title} page still has 2 type errors after 3 fix rounds`, phase: 'check' });
+    writers('failed', `Stopped on ${p.title}`);
+    at(t + 0.5, { type: 'done', ok: false, summary: `Stopped: the ${p.title} page didn’t pass its checks.`, gaps: [], stop: { kind: 'unresolved', resumable: true, ready: pages.length - 1, total: pages.length, detail: `${p.title}: 2 type errors` } });
+    return byTime(out);
+  }
+  const end = t + 1.5;
+  const done = end + 20;
+  t = end;
+  writers('done', `${pages.length} pages written`);
   [0.2, 0.45, 0.7, 1].forEach((f, i) => at(f * end, { type: 'usage', turns: Math.round(9 + 4 * f * pages.length), costUsd: Math.round(1.84 * (i < 3 ? f * 0.6 : 0.62) * 100) / 100 }));
   at(end, { type: 'phase', phase: 'check', label: 'Reviewing every page' });
-  at(end + 6, { type: 'gate', gate: 'check', ok: true, errors: 0, warnings: 3 });
-  at(end + 7, { type: 'phase', phase: 'seed', label: 'Assembling the app' });
-  at(end + 17, { type: 'gate', gate: 'seed', ok: true, errors: 0, warnings: 0, detail: `3 scenarios · ${plan.seed.rows} rows replayed` });
-  at(end + 18, { type: 'phase', phase: 'start', label: 'Starting the app' });
-  at(end + 22, { type: 'note', text: `Web on :${port} · API on :${port + 1}` });
-  at(done - 3, { type: 'gate', gate: 'run', ok: true, errors: 0, warnings: 0, detail: `${pages.length * 3} page visits` });
+  at(end + 4, { type: 'gate', gate: 'check', ok: true, errors: 0, warnings: 3 });
+  at(end + 5, { type: 'phase', phase: 'seed', label: 'Assembling the app' });
+  at(end + 11, { type: 'gate', gate: 'seed', ok: true, errors: 0, warnings: 0, detail: `3 scenarios · ${plan.seed.rows} rows replayed` });
+  at(end + 12, { type: 'phase', phase: 'start', label: 'Starting the app' });
+  at(end + 14, { type: 'note', text: `Web on :${port} · API on :${port + 1}` });
+  at(done - 2, { type: 'gate', gate: 'run', ok: true, errors: 0, warnings: 0, detail: `${pages.length * 3} page visits` });
   at(done - 1, { type: 'usage', turns: 12 + 4 * pages.length, costUsd: 1.84 });
   at(done, { type: 'phase', phase: 'done', label: 'Ready' });
   at(done, { type: 'done', ok: true, summary: `All gates green. ${pages.length} pages, ${plan.model.entities.length} tables, ${plan.model.workflows.length} workflow${plan.model.workflows.length === 1 ? '' : 's'}, 3 scenarios of demo data.`, webPort: port, apiPort: port + 1, gaps: [] });

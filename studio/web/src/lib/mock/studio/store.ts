@@ -77,7 +77,7 @@ function seed(): State {
 }
 
 const g = globalThis as unknown as { __studioMock?: State & { rev?: number } };
-const REV = 3;
+const REV = 4;
 
 /** Runs recorded before builds were marked simulated: only Tidemark (and Harbour, whose preview is a page) has an app behind it. */
 function relabel(s: State) {
@@ -203,12 +203,12 @@ export function approveSpec(slug: string): { spec: Job; job: Job } | string {
   return { spec: jobView(spec), job: startBuild(slug) };
 }
 
-/** A build of the current plan; `ready`: pages a stopped build had already made. */
-export function startBuild(slug: string, opts: { ready?: number } = {}): Job {
+/** A build of the current plan; `ready`: the pages a stopped build had already made; `ref`: the build it continues. */
+export function startBuild(slug: string, opts: { ready?: string[]; ref?: string } = {}): Job {
   const row = projectRow(slug);
   if (row) row.previewAwake = true;
   const port = portOf(slug);
-  return jobView(queue(slug, 'BUILD', buildRun(planFor(slug)!, port, opts), { port }));
+  return jobView(queue(slug, 'BUILD', buildRun(planFor(slug)!, port, { ready: opts.ready }), { port, ref: opts.ref ?? null }));
 }
 
 /** Another build from the same project's latest plan; a SPEC job is made again. */
@@ -226,7 +226,11 @@ export function continueJob(id: string): Job | string {
   if (!j || j.kind !== 'BUILD') return 'No such build';
   if (busy(j.slug)) return 'Something is already running for this project';
   const r = jobView(j).resume;
-  return r?.ok ? startBuild(j.slug, { ready: r.ready }) : 'That build can’t continue: ' + (r?.why ?? 'it stopped before it made anything');
+  if (!r?.ok) return 'That build can’t continue: ' + (r?.why ?? 'it stopped before it made anything');
+  // the pages it had made are kept: the last word on each page is "ready"
+  const last = new Map<string, string | undefined>();
+  for (const e of emitted(j)) if (e.type === 'build.page') last.set(e.id, e.state ?? last.get(e.id));
+  return startBuild(j.slug, { ready: [...last].filter(([, st]) => st === 'ready').map(([id]) => id), ref: j.id });
 }
 
 export function cancelJob(id: string) {
@@ -365,10 +369,10 @@ export function containers(): Container[] {
 
 /**
  * Puts an app in a status, with the jobs that status implies (for tests; a stage that is under way holds half way, so
- * a screen can be looked at, until it is stopped; `play`: it starts now and runs to the end). The brief stays whatever it
- * was, approved unless DRAFTING.
+ * a screen can be looked at, until it is stopped; `play`: it starts now and runs to the end, a build `from` that many seconds
+ * into its run). The brief stays whatever it was, approved unless DRAFTING.
  */
-export function setScenario(slug: string, status: ProjectStatus, play = false): Project | string {
+export function setScenario(slug: string, status: ProjectStatus, play = false, from = 0): Project | string {
   const s = db();
   const row = projectRow(slug);
   const brief = latestBrief(slug);
@@ -391,7 +395,7 @@ export function setScenario(slug: string, status: ProjectStatus, play = false): 
     case 'SPECCING': add('SPEC', spec, 0, play ? {} : held(spec, 0.6)); break;
     case 'SPEC_READY': add('SPEC', spec, 1); break;
     case 'SPEC_FAILED': add('SPEC', specRun(plan, { fail: true }), 1); break;
-    case 'BUILDING': { planned(); const b = buildRun(plan, port); add('BUILD', b, 0, held(b, 0.4)); break; }
+    case 'BUILDING': { planned(); const b = buildRun(plan, port); add('BUILD', b, 0, play ? { startedAt: now - from * 1000 } : held(b, 0.4)); break; }
     case 'FAILED': { planned(); add('BUILD', buildRun(plan, port, { fail: plan.screens.pages[Math.min(3, plan.screens.pages.length - 1)].id }), 24); break; }
     case 'LIVE': case 'STOPPED': case 'ARCHIVED': planned(); add('BUILD', buildRun(plan, port), 24); break;
   }

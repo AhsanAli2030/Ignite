@@ -16,9 +16,10 @@ const mountCinder = (el: HTMLElement | null) => { if (el) window.Kiln?.cinder.mo
  * (open by default in Technical, with `context`). `fixing`: the status turns to a spinner and `work` says what Studio is doing
  * (`verb`: "Fixing it" or "Trying again"). `fixed` folds the card to one line ("Fixed · added a room to appointments").
  * `title` names the card for assistive technology; Kiln has no title on it, "Didn't work" is the status word. `mark`: Cinder's
- * mark beside "Didn't work"; by default drawn only when the page has no live Cinder (one Cinder per page, Kiln's rule).
+ * mark beside "Didn't work"; by default drawn only when the page has no live Cinder (one Cinder per page, Kiln's rule), and
+ * otherwise a glyph keeps its place (build-run.js).
  */
-export function ErrorCard({ title, sentence, details, state = 'error', verb = 'Fixing it', work, tries = 0, context, fixed, onFix, onRetry, enter, mark }: {
+export function ErrorCard({ title, sentence, details, state = 'error', verb = 'Fixing it', work, tries = 0, context, fixed, onFix, onRetry, enter, mark, safe = 'The last working version is still running' }: {
   title: string;
   sentence: ReactNode;
   /** The raw error. */
@@ -36,6 +37,8 @@ export function ErrorCard({ title, sentence, details, state = 'error', verb = 'F
   /** The card has just arrived: it rises in and is announced. */
   enter?: boolean;
   mark?: boolean;
+  /** What "Nothing is lost" means here (its tooltip). */
+  safe?: string;
 }) {
   const live = useLiveCinderShown();
   const rawId = useId();
@@ -59,10 +62,10 @@ export function ErrorCard({ title, sentence, details, state = 'error', verb = 'F
         <div className="k-err__in">
           <div className="k-err__head">
             <span className="k-err__status">
-              <span className="k-err__s" data-for="error">{(mark ?? !live) && <span className="k-cinder" data-cinder="mark" data-scale="2" data-mood="help" ref={mountCinder} />}Didn&apos;t work</span>
+              <span className="k-err__s" data-for="error">{(mark ?? !live) ? <span className="k-cinder" data-cinder="mark" data-scale="2" data-mood="help" ref={mountCinder} /> : <Icon name="warning-circle" size="sm" />}Didn&apos;t work</span>
               <span className="k-err__s" data-for="fixing"><span className="k-spinner k-spinner--heat" /><span className="k-err__verb">{verb}</span></span>
             </span>
-            <span className="k-err__safe" tabIndex={0} {...tip('The last working version is still running')}><Icon name="shield-check" size="sm" />Nothing is lost</span>
+            <span className="k-err__safe" tabIndex={0} {...tip(safe)}><Icon name="shield-check" size="sm" />Nothing is lost</span>
           </div>
           <p className="k-err__what">{sentence}</p>
           <div className="k-err__foot">

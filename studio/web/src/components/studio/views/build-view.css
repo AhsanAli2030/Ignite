@@ -1,0 +1,77 @@
+/* The Build view (build-view.tsx, build-tech-panel.tsx, thread/build.tsx, build/mini.tsx): the layout of
+   studio/design/screens/assets/build.css, minus the conversation's (the frame's). Layout only: the map is flowmap.css, the
+   checks and the log are Kiln's CheckList and LogView; the pages drawn small are the person's app (page-sketch.tsx), not Kiln. */
+.s-build-notice { margin: 0 4px; }
+/* a step's link to its page: Tailwind's preflight makes every svg a block; Kiln's arrow follows the last word (as in the artifact) */
+.s-thread .k-step__link > .k-i { display: inline-block; }
+
+/* a page not written yet is its plan, dashed (build-pages.js: the plan underneath, its labels in words you can read) */
+.s-fm-board[data-stage="build"] .s-fm-node:is([data-state="raw"], [data-state="firing"]) .s-fm-sketch { opacity: 0; }
+.s-fm-board[data-stage="build"] .s-fm-node:is([data-state="raw"], [data-state="firing"]) .s-fm-sec { border-style: dashed; border-color: color-mix(in srgb, var(--line-control) 50%, transparent); background: transparent; }
+
+/* the panel's head: what Studio is doing (one at a time, crossfaded with a 2px blur), the counts, Open the app */
+.s-build-head { gap: 16px; }
+.s-build-state { flex: none; display: grid; align-items: center; }
+.s-build-state > * { grid-area: 1 / 1; display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; font: 500 13px/18px var(--font-sans); color: var(--ink);
+  transition: opacity var(--dur-base) ease, filter var(--dur-base) ease, visibility 0s linear 0s; }
+.s-build-state:not([data-state="running"]) > .s-build-state__run,
+.s-build-state:not([data-state="stopped"]) > .s-build-state__stop,
+.s-build-state:not([data-state="failed"]) > .s-build-state__fail,
+.s-build-state:not([data-state="done"]) > .s-build-state__done { opacity: 0; filter: blur(2px); visibility: hidden; transition-delay: 0s, 0s, var(--dur-base); }
+.s-build-state__run > .k-live { margin: 0 1px; }
+.s-build-clock { font-weight: 400; color: var(--text-muted); }
+.s-build-state__stop { color: var(--text-secondary); }
+.s-build-state__stop > .k-i { color: var(--text-muted); }
+.s-build-state__fail > .k-i { color: var(--danger); }
+.s-build-state__done > .k-i { color: var(--success); }
+.s-build-counts { margin-left: auto; }
+.s-build-open { flex: none; }
+@container (max-width: 640px) { .s-build-c-more { display: none; } }   /* a narrow panel keeps the pages and the time */
+@container (max-width: 480px) { .s-build-c-in { display: none; } }
+@container (max-width: 400px) { .s-build-c-time { display: none; } }
+
+/* the body: the map fills it; Technical puts the checks and the log beside it (the split: widen, narrow or fold either) */
+.s-build-body { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; min-width: 0; }
+@media (min-width: 761px) { .s-build-body[data-split] { grid-template-columns: var(--split-cols); } }
+.s-build-body > * { min-height: 0; min-width: 0; }
+.s-build-map { display: grid; }
+.s-build-side { display: grid; grid-template-rows: max-content minmax(0, 1fr); min-height: 0; background: var(--surface); }
+.s-build-side .k-checklist { border-radius: 0; box-shadow: none; border-bottom: 1px solid var(--line); }
+.s-build-side .k-log { min-height: 0; border-radius: 0; }
+.s-build-side .k-log .k-log__body { flex: 1; height: auto; min-height: 0; }
+@media (max-width: 760px) {   /* phones: no splitter; the checks and the log follow the map */
+  .s-build-body[data-split] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(360px, 1fr) max-content; overflow: auto; }
+  .s-build-side { grid-template-rows: max-content 320px; }
+}
+
+/* =====================================================================
+   The pages, drawn small: the page at its 1280px design width, scaled to the slot (--mini-s, mini.tsx fitMini). Studio's marks
+   on a page (the ember edge of the part being written, the dashed part a stop left) are drawn at calc(… / --mini-s), so they
+   stay 1px lines however small the page is.
+   ===================================================================== */
+.s-build-page { --s: var(--mini-s, .125); position: absolute; left: 0; top: 0; display: flex; flex-direction: column; gap: 28px; padding: 40px;
+  width: calc(100% / var(--s)); height: calc(100% / var(--s)); transform: scale(var(--s)); transform-origin: 0 0; overflow: hidden;
+  font-size: 16px; line-height: 1.5; text-align: left; -webkit-font-smoothing: antialiased; pointer-events: none; }
+.s-build-part { position: relative; display: block; flex: none; }
+
+/* the part being written: the ember edge, its UI rising in; it cools to the page's own edges */
+.s-build-part::after { content: ""; position: absolute; inset: calc(-4px / var(--s)); border: calc(1px / var(--s)) solid transparent; border-radius: calc(3px / var(--s)); pointer-events: none;
+  transition: border-color var(--dur-cool) var(--ease-cool); }
+.s-build-part[data-b="hot"]::after { border-color: var(--ember); transition: border-color var(--dur-base) ease; }
+.s-build-part[data-b="hot"] > * { animation: s-build-in var(--dur-enter) var(--ease-out) both; }
+@keyframes s-build-in { from { opacity: 0; transform: translateY(12px); } }
+/* a part a stop left half made: dashed again, nothing of it drawn */
+.s-build-part[data-b="raw"] > * { visibility: hidden; }
+.s-build-part[data-b="raw"]::after { border-style: dashed; border-color: color-mix(in srgb, var(--sk-mfg) 45%, transparent); }
+@media (prefers-reduced-motion: reduce) {
+  .s-build-part[data-b="hot"] > * { animation-name: s-build-fade; }
+  @keyframes s-build-fade { from { opacity: 0; } }
+}
+
+/* Sign in, the gate: one strip, the app's name, two fields and the button */
+.s-build-page--gate { flex-direction: row; align-items: center; padding: 0 24px; }
+.s-build-page--gate > .s-build-part { display: flex; flex: 1; align-items: center; gap: 16px; min-width: 0; height: 40px; }
+.s-build-brand { flex: none; margin-right: auto; font: 600 22px/1 var(--sk-head); color: var(--sk-fg); white-space: nowrap; }
+.s-build-field { flex: 0 1 220px; height: 36px; border: 1px solid var(--sk-border); border-radius: var(--sk-radius); background: var(--sk-card); }
+.s-build-go { flex: none; display: inline-flex; align-items: center; height: 36px; padding: 0 18px; border-radius: var(--sk-radius); background: var(--sk-pr); color: var(--sk-prf);
+  font: 500 15px/1 var(--sk-body); font-style: normal; }

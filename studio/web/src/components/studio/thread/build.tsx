@@ -1,0 +1,232 @@
+'use client';
+
+/**
+ * The build in the conversation (building.html, first-build.html, needs-help.html, technical-build.html): after the plan's
+ * part, each build's steps (a page each, the checks, the start), Stop's note with Carry on, the ErrorCard when it needs help
+ * (Fix it for me, Try again), and the line that says the app is running.
+ *
+ * `useBuildHost` (the frame, once) follows every Build job of the project: one subscription each, told by a BuildRun
+ * (build-run.ts). So the build goes on, and stays in the thread, whatever view the panel shows; the Build view draws a run's
+ * map and attaches it. A build that continues another (`job.ref`: Fix it for me, Carry on) is told in that one's turn, on the
+ * same steps.
+ */
+import { useQueryClient } from '@tanstack/react-query';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { ErrorCard } from '@/components/kiln/error-card';
+import { StudioLine, YouMsg } from '@/components/kiln/msg';
+import { Notice } from '@/components/kiln/notice';
+import { Steps, type StepItem } from '@/components/kiln/steps';
+import { toast } from '@/components/kiln/toast';
+import type { Job, Project } from '@/lib/mock/studio/schemas';
+import { keys, subscribeJob, useJobAction, useJobs, useRequestChange } from '@/lib/studio/api';
+import type { View } from '@/lib/studio/views';
+import { BuildRun, type BuildStep, type StepSub } from './build-run';
+import { BURST, Runs, Streamed } from './plan';
+
+const RUNNING = 'It’s running. Try it, then tell me what to change.';
+const LATER = 'I’ll make that change once the build is done.';
+/** A build needs help this many times before Try again is gone (Technical: "attempt 1 of 3"). */
+const ATTEMPTS = 3;
+
+type Entry = { job: Job; run: BuildRun };
+/** One build in the thread: its first run, and the runs that continued it. */
+export type Turn = { runs: Entry[] };
+
+/** `giveBack`: words Studio couldn't take go back to the composer. */
+export function useBuildHost(slug: string, p: Project | undefined, giveBack: (text: string) => void) {
+  const qc = useQueryClient();
+  const app = p?.kind === 'APP' && p.specApproved;
+  const { data: jobs } = useJobs(slug, !!app);
+  const { mutate: act, isPending: acting, variables: doing } = useJobAction(slug);
+  const { mutate: requestChange } = useRequestChange(slug);
+  const [store] = useState(() => new Runs<BuildRun>());
+  const version = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
+
+  const builds = useMemo(() => (jobs ?? []).filter((j) => j.kind === 'BUILD').sort((a, b) => a.number - b.number), [jobs]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` says the runs changed
+  const list = useMemo(() => builds.flatMap((j) => { const r = store.get(j.id); return r ? [{ job: j, run: r }] : []; }), [builds, store, version]);
+  const turns = useMemo(() => {
+    const out: Turn[] = [];
+    for (const x of list) {
+      const into = x.job.ref ? out.find((t) => t.runs.some((r) => r.job.id === x.job.ref)) : undefined;
+      if (into) into.runs.push(x); else out.push({ runs: [x] });
+    }
+    return out;
+  }, [list]);
+  const newest = list[list.length - 1] ?? null;
+
+  // words sent while it builds: shown now, sent as a change once the app runs; back to the composer if it doesn't
+  const [pending, setPending] = useState<{ texts: string[]; sent: boolean } | null>(null);
+  const [said, setSaid] = useState<string[]>([]);
+  const latest = useRef({ pending, giveBack });
+  useLayoutEffect(() => { latest.current = { pending, giveBack }; });
+  const returnQueued = useCallback(() => {
+    const q = latest.current.pending;
+    if (!q || q.sent) return;
+    setPending(null);
+    latest.current.giveBack(q.texts.join('\n'));
+  }, []);
+
+  // one subscription per Build job, made once (once the project's name is there for "Start …"), kept for the page's life
+  const ids = builds.map((j) => j.id).join(' ');
+  const name = p?.name ?? '';
+  useEffect(() => {
+    if (!name) return;
+    store.sync(builds, (j, _prev, changed) => {
+      const base = j.ref ? store.get(j.ref)?.pages : undefined;
+      const run = new BuildRun(j.id, name, base, changed);
+      let burst = true, timer = 0;
+      const stop = subscribeJob(j.id, (e) => {
+        if (burst) { clearTimeout(timer); timer = window.setTimeout(() => { burst = false; }, BURST); }
+        run.push(e, burst);
+        if (e.type !== 'done') return;
+        for (const k of [keys.project(slug), keys.jobs(slug)]) void qc.invalidateQueries({ queryKey: k });
+        if (!e.ok) returnQueued();
+      });
+      return { run, off: () => { clearTimeout(timer); stop(); } };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the ids say which jobs there are
+  }, [ids, name, slug, qc, store, returnQueued]);
+  useEffect(() => () => store.close(), [store]);
+
+  const sending = useRef(false);
+  useEffect(() => {
+    if (!pending || pending.sent || p?.status !== 'LIVE' || sending.current) return;
+    sending.current = true;
+    const text = pending.texts.join('\n');
+    requestChange(text, {
+      onSuccess: () => setPending({ texts: pending.texts, sent: true }),
+      onError: () => { toast.error('Studio couldn’t start that change.'); setPending(null); latest.current.giveBack(text); },
+      onSettled: () => { sending.current = false; },
+    });
+  }, [pending, p?.status, requestChange]);
+
+  // Try again while tries are left: the builds that needed help since the last one that ran
+  const tries = useMemo(() => {
+    const since = builds.slice(builds.findLastIndex((j) => j.status === 'PASSED') + 1);
+    return Math.max(0, ATTEMPTS - since.filter((j) => j.status === 'FAILED').length);
+  }, [builds]);
+
+  return useMemo(() => ({
+    slug,
+    runs: list,
+    turns,
+    newest,
+    pending: pending?.texts ?? null,
+    said,
+    tries,
+    /** Which action is on its way: Fix it for me and Carry on are `continue`, Try again is `retry`. */
+    acting: acting ? doing?.action ?? null : null,
+    /** Stop the build: what is made is kept; words waiting for it go back to the composer. */
+    stop: () => {
+      const n = newest;
+      if (!n?.run.live) return;
+      act({ id: n.job.id, action: 'cancel' }, { onSuccess: () => { n.run.halt(); returnQueued(); }, onError: () => toast.error('Studio couldn’t stop.') });
+    },
+    /** Fix it for me, Carry on: it goes on from the pages it had. `text`: the person's words, which ask for the same. */
+    fix: (text?: string) => {
+      if (!newest) return;
+      if (text) setSaid((s) => [...s, text]);
+      act({ id: newest.job.id, action: 'continue' }, { onError: () => { toast.error('Studio couldn’t carry on.'); if (text) { setSaid((s) => s.slice(0, -1)); giveBack(text); } } });
+    },
+    retry: () => { if (newest) act({ id: newest.job.id, action: 'retry' }, { onError: () => toast.error('Studio couldn’t try again.') }); },
+    /** A page named in a step: light its node on the map a moment. */
+    show: (id: string) => list.find((x) => x.run.attached)?.run.light(id),
+    /** Words sent while Studio builds: shown now, made as a change when the app runs (several go as one). */
+    queue: (text: string) => setPending((q) => (q && !q.sent ? { texts: [...q.texts, text], sent: false } : { texts: [text], sent: false })),
+  }), [slug, list, turns, newest, pending, said, tries, acting, doing, act, returnQueued, giveBack]);
+}
+
+export type BuildHost = ReturnType<typeof useBuildHost>;
+export const BuildContext = createContext<BuildHost | null>(null);
+export function useBuild(): BuildHost {
+  const h = useContext(BuildContext);
+  if (!h) throw new Error('useBuild is for components inside <WorkspaceFrame>');
+  return h;
+}
+
+const subOf = (s: StepSub | null): ReactNode => {
+  if (!s) return undefined;
+  if (s.kind === 'fix') return <>Fixing <span className="k-num">{s.n}</span> small {s.n === 1 ? 'mistake' : 'mistakes'}</>;
+  return s.kind === 'check' ? 'Checking it' : s.name;
+};
+const techOf = (s: BuildStep) => (s.state === 'done' && s.secs != null ? `${s.tool} · ${s.secs.toFixed(1)}s` : s.state === 'failed' && s.errors ? `${s.tool} · ${s.errors} ${s.errors === 1 ? 'error' : 'errors'}` : s.tool);
+
+/** The build's part of the thread: every build in turn, then the words waiting for it. */
+export function BuildThread({ project: p, setView }: { project: Project | undefined; setView: (v: View) => void }) {
+  const build = useBuild();
+  if (!p || p.kind !== 'APP') return null;
+  return (
+    <>
+      {build.turns.map((t, i) => <BuildTurn key={t.runs[0].job.id} turn={t} newest={i === build.turns.length - 1} project={p} setView={setView} />)}
+      {build.pending && <>{build.pending.map((t, i) => <YouMsg key={i} text={t} />)}<StudioLine text={LATER} /></>}
+    </>
+  );
+}
+
+/** A line of Studio's: written in word by word when it arrives while you watch, as it is when it was already there. */
+function Line({ text, stream }: { text: string; stream: boolean }) {
+  const [streams] = useState(stream);
+  return streams ? <Streamed text={text} /> : <StudioLine text={text} />;
+}
+
+function BuildTurn(props: { turn: Turn; newest: boolean; project: Project; setView: (v: View) => void }) {
+  const { run } = props.turn.runs[props.turn.runs.length - 1];
+  useSyncExternalStore(run.subscribe, run.snapshot, run.snapshot);   // its steps tick here, not in the frame
+  return props.turn.runs[0].run.events.length ? <TurnBody {...props} /> : null;   // the steps arrive with its first event
+}
+
+function TurnBody({ turn, newest, project: p, setView }: { turn: Turn; newest: boolean; project: Project; setView: (v: View) => void }) {
+  const build = useBuild();
+  const { run } = turn.runs[turn.runs.length - 1];
+  const first = turn.runs[0].run;
+  const [watched] = useState(first.watched);   // what was already there doesn't rise in again
+  const show = (id: string) => { setView('build'); build.show(id); };
+  const steps: StepItem[] = run.steps.map((s) => ({
+    label: s.words[s.state === 'doing' ? 1 : s.state === 'done' ? 2 : 0], state: s.state, sub: subOf(s.sub), tech: techOf(s),
+    ...(s.page && s.state === 'done' ? { href: `#${s.page}`, onOpen: () => show(s.page!) } : {}),
+  }));
+  const lead = run.pages[0]?.title;
+
+  // the run that needed help (the newest that failed in this turn), and how its card stands now
+  const helped = [...turn.runs].reverse().find((x) => x.run.outcome && !x.run.outcome.ok && !x.run.cancelled);
+  const failedPage = helped?.run.pages.find((x) => x.show === 'failed') ?? helped?.run.pages.find((x) => x.show === 'stopped');
+  const fixing = newest && build.acting === 'continue';
+  const card = !helped ? null : run.outcome?.ok ? 'fixed' : run.live || fixing || (newest && build.acting === 'retry') ? 'fixing' : run === helped.run ? 'error' : null;
+  const stopped = run.cancelled && !run.outcome?.ok;
+
+  return (
+    <>
+      {lead && <Line text={`I’m starting with ${lead}.`} stream={watched} />}
+      <Steps steps={steps} enter={watched} label="Build steps" />
+      {stopped && newest && !fixing && (
+        <div className="s-build-notice">
+          <Notice kind="info" action={build.acting ? undefined : { label: 'Carry on', onClick: () => build.fix() }}>{stopNote(run, p.name)}</Notice>
+        </div>
+      )}
+      {helped && card && (newest || card === 'fixed') && (
+        <ErrorCard
+          title="The build didn’t finish" enter={helped.run.watched}
+          sentence={failedPage ? `I couldn’t finish the ${failedPage.title} page.` : 'The build stopped before it finished.'}
+          details={[helped.run.error, helped.run.outcome?.stop?.detail, helped.run.outcome?.summary].filter(Boolean).join('\n')}
+          context={`build ${helped.job.number}${failedPage?.path ? ` · page ${failedPage.path}` : ''} · attempt ${ATTEMPTS - build.tries} of ${ATTEMPTS}`}
+          state={card} verb={build.acting === 'retry' ? 'Trying again' : 'Fixing it'}
+          work={failedPage ? `Writing the ${failedPage.title} page again` : 'Building it again'}
+          tries={build.tries} safe="Every page made so far is kept"
+          fixed={failedPage ? { what: `made the ${failedPage.title} page`, tip: `Show the ${failedPage.title} page`, onOpen: () => show(failedPage.id) } : undefined}
+          onFix={() => build.fix()} onRetry={build.retry}
+        />
+      )}
+      {newest && build.said.map((t, i) => <YouMsg key={i} text={t} />)}
+      {run.outcome?.ok && <Line text={RUNNING} stream={run.watched} />}
+    </>
+  );
+}
+
+/** What a stop left unmade, in one sentence (build-run.js stop()). */
+function stopNote(run: BuildRun, app: string) {
+  const cur = run.pages.find((x) => x.show === 'stopped'), left = run.pages.filter((x) => x.show === 'raw').length;
+  if (cur) return `Stopped. ${cur.title}${left ? ` and the ${left === 1 ? 'page' : `${left} pages`} after it aren’t` : ' isn’t'} made yet. Nothing is lost.`;
+  const started = run.steps.find((s) => s.key === 'start')?.state === 'stopped';
+  return started ? `Stopped. Every page is made and checked; ${app} isn’t running yet.` : 'Stopped. Every page is made; the checks didn’t finish. Nothing is lost.';
+}

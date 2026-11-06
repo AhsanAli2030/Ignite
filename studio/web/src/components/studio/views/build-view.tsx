@@ -1,0 +1,126 @@
+'use client';
+
+/**
+ * The Build view (building.html, first-build.html, needs-help.html, technical-build.html): the map from the plan at the build
+ * stage, in the same places, where Studio builds. A build (thread/build.tsx: `?job=` one of them, else the newest) drives it:
+ * each page node fills with the page in the app's own look as it is written, part by part, then cools; a page it couldn't
+ * finish keeps the danger edge. The head says what Studio is doing (Building and a clock, Stopped, Didn't finish, Live) and
+ * how much is made, and offers Open the app once it runs. Technical puts the checks and the log beside the map in one split
+ * (key `tbuild`) whose panes widen or fold.
+ */
+import { useSearchParams } from 'next/navigation';
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
+import { Icon } from '@/components/kiln/icon';
+import { Split } from '@/components/kiln/split';
+import { fitMini } from '@/components/studio/build/mini';
+import { useGoogleFonts } from '@/components/studio/build/page-sketch';
+import ViewPlaceholder from '@/components/studio/frame/view-placeholder';
+import { useWorkspace } from '@/components/studio/frame/workspace-frame';
+import { FlowMap } from '@/components/studio/map/flow-map';
+import type { FlowMapEngine } from '@/components/studio/map/flowmap';
+import type { MapData } from '@/components/studio/map/types';
+import { useBuild, type Turn } from '@/components/studio/thread/build';
+import type { BuildRun } from '@/components/studio/thread/build-run';
+import { usePlan } from '@/components/studio/thread/plan';
+import type { Detail } from '@/lib/studio/detail';
+import type { View } from '@/lib/studio/views';
+import { BuildTechPanel } from './build-tech-panel';
+import './build-view.css';
+
+const MAP_LABEL = 'The build, on the map of how the app flows';
+const fmt = (s: number) => `${Math.floor(s / 60) ? `${Math.floor(s / 60)}m ` : ''}${Math.floor(s % 60)}s`;
+const secsOf = (from?: string | null, to?: string | number | null) => (from ? Math.max(0, ((typeof to === 'number' ? to : to ? Date.parse(to) : Date.now()) - Date.parse(from)) / 1000) : 0);
+const noSub = () => () => {};
+const zero = () => 0;
+
+/** How long Studio has been building. */
+function Clock({ from }: { from: string | null | undefined }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 250); return () => clearInterval(t); }, []);
+  return <span className="s-build-clock k-num">{fmt(secsOf(from, now))}</span>;
+}
+
+/** The panel's head: what Studio is doing, how much is made, and Open the app once it runs. It follows the run's every tick. */
+function Head({ run, turn, data, detail, onOpen }: { run: BuildRun | null; turn: Turn | null; data: MapData | null; detail: Detail; onOpen: () => void }) {
+  useSyncExternalStore(run?.subscribe ?? noSub, run?.snapshot ?? zero, run?.snapshot ?? zero);
+  useGoogleFonts([run?.design?.fonts.headingFamily, run?.design?.fonts.bodyFamily]);   // the pages are drawn in the app's own faces
+  const state = !run ? null : run.outcome?.ok ? 'done' : run.cancelled ? 'stopped' : run.outcome ? 'failed' : 'running';
+  const tech = detail === 'technical', start = turn?.runs[0].job.startedAt;
+  const pages = run?.pages.length ?? data?.nodes.length ?? 0, made = run?.pages.filter((p) => p.show === 'built').length ?? 0;
+  const things = data?.records.length ?? 0, took = fmt(secsOf(start, turn?.runs[turn.runs.length - 1].job.endedAt));
+  const cost = turn?.runs.reduce((c, x) => c + x.job.costUsd, 0) ?? 0;
+  const n = (x: number | string) => <span className="k-num">{x}</span>;
+  return (
+    <header className="k-briefpanel__head s-build-head">
+      <h2 className="k-sr">Build</h2>
+      <div className="s-build-state" data-state={state ?? ''}>
+        <span className="s-build-state__run"><span className="k-live" aria-hidden="true" /><span>Building</span>{state === 'running' && <Clock from={start} />}</span>
+        <span className="s-build-state__stop"><Icon name="stop" size="sm" /><span>Stopped</span></span>
+        <span className="s-build-state__fail"><Icon name="warning-circle" size="sm" /><span>Didn’t finish</span></span>
+        <span className="s-build-state__done"><Icon name="check-circle" size="sm" /><span>Live</span></span>
+      </div>
+      <span className="k-briefpanel__meta s-build-counts" aria-live="off" data-trunc>
+        {state !== 'done' ? <>{n(made)} of {n(pages)} {tech ? 'routes' : 'pages'}</>
+          : tech ? <>{n(pages)} routes<span className="s-build-c-more"> · {n(things)} tables</span> · {n(took)}<span className="s-build-c-more"> · {n(`$${cost.toFixed(2)}`)}</span></>
+          : <>{n(pages)} pages<span className="s-build-c-more"> · {n(things)} kinds of things</span><span className="s-build-c-time"> · <span className="s-build-c-in">built in </span>{n(took)}</span></>}
+      </span>
+      {state === 'done' && <button type="button" className="k-btn k-btn--primary k-btn--sm s-build-open" onClick={onOpen}><span className="k-btn__label">Open the app</span></button>}
+    </header>
+  );
+}
+
+export default function BuildView({ slug }: { slug: string; view: View }) {
+  const { project } = useWorkspace();
+  return project?.kind === 'SITE' ? <ViewPlaceholder slug={slug} view="build" /> : <AppBuild />;   // a website's build: Task 14
+}
+
+function AppBuild() {
+  const { cinder, detail, setView } = useWorkspace();
+  const plan = usePlan(), build = useBuild();
+  const asked = useSearchParams().get('job');
+  const entry = (asked ? build.runs.find((x) => x.job.id === asked) : null) ?? build.newest;
+  const run = entry?.run ?? null, data = plan.map;
+  const turn = (entry && build.turns.find((t) => t.runs.includes(entry))) ?? null;
+  // the map's engine as state, not a ref: a map made again (a remount, StrictMode's second mount) brings everything to the new one
+  const [map, setMap] = useState<FlowMapEngine | null>(null);
+
+  // the run drives the map: a map drawn again (new data, Simple ↔ Technical, another run) is brought up to date at once
+  useLayoutEffect(() => {
+    run?.attach(map, cinder);
+    return () => run?.attach(null, null);
+  }, [run, map, data, cinder, detail]);
+
+  // each page fills its slot: scaled as a slot appears (the engine draws them) or changes size
+  useLayoutEffect(() => {
+    if (!map) return;
+    const ro = new ResizeObserver((es) => es.forEach((e) => fitMini(e.target as HTMLElement)));
+    const watch = () => map.board.querySelectorAll<HTMLElement>('.s-fm-node__slot').forEach((s) => ro.observe(s));
+    const mo = new MutationObserver(watch);
+    mo.observe(map.board, { childList: true });
+    watch();
+    return () => { mo.disconnect(); ro.disconnect(); };
+  }, [map]);
+
+  const head = <Head run={run} turn={turn} data={data} detail={detail} onOpen={() => setView('app')} />;
+  if (!data) return <div className="k-briefpanel s-build-panel">{head}</div>;
+
+  const flow = <FlowMap ref={setMap} data={data} stage="build" state="raw" look={data.look ?? null} content={(n) => run?.content(n.id) ?? null} />;
+  return (
+    <div className="k-briefpanel s-build-panel">
+      {head}
+      {detail === 'technical' ? (
+        <Split
+          className="s-build-body"
+          opts={{
+            key: 'tbuild', label: 'Resize the map and the checks', kind: 'line', def: 'calc(100% - 361px)', min: { a: 480, b: 320 },
+            fold: { a: { icon: 'flow-arrow', label: 'Map' }, b: { icon: 'list-checks', label: 'Checks and log' } },
+          }}
+          a={{ className: 's-build-map', label: MAP_LABEL, children: flow }}
+          b={{ className: 's-build-side', label: 'Checks and log', live: !!run?.live, children: <BuildTechPanel run={run} /> }}
+        />
+      ) : (
+        <div className="s-build-body"><section className="s-build-map" aria-label={MAP_LABEL}>{flow}</section></div>
+      )}
+    </div>
+  );
+}

@@ -22,9 +22,9 @@ const S: Record<StepState, string> = { todo: 'next', doing: 'live', done: 'done'
  * Kiln StepList: the steps Studio takes, worded as outcomes, shown while it plans or builds and kept as the record. A stopped
  * or failed step carries its own word ("Stopped", "Didn't finish"). `enter`: arriving steps rise in, one after another.
  */
-export function Steps({ steps, enter }: { steps: StepItem[]; enter?: boolean }) {
+export function Steps({ steps, enter, label }: { steps: StepItem[]; enter?: boolean; label?: string }) {
   return (
-    <ol className={cn('k-steps', enter && 'k-steps--enter')}>
+    <ol className={cn('k-steps', enter && 'k-steps--enter')} aria-label={label}>
       {steps.map((s, i) => (
         <li key={i} className="k-step" data-s={S[s.state]} style={{ '--i': i } as CSSProperties} aria-current={s.state === 'doing' ? 'step' : undefined}>
           <span className="k-step__icon">

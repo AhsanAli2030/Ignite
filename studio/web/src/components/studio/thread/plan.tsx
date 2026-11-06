@@ -28,7 +28,7 @@ import type { View } from '@/lib/studio/views';
 import { PlanRun, type RunStep } from './plan-run';
 
 /** A replay arrives in one burst: the first events, each within this long of the one before, were already there. */
-const BURST = 300;
+export const BURST = 300;
 const INTRO = 'I’m planning each page where it sits on your map, starting with what the app keeps.';
 
 /**
@@ -44,11 +44,11 @@ function planMap(b: Brief, s: SpecState, sample?: Record<string, Record<string, 
 const hasPages = (r: PlanRun) => r.events.some((e) => e.type === 'spec.screens' || (e.type === 'spec.snapshot' && !!e.screens));
 
 /**
- * The project's Plan runs, one per Plan job, each with its subscription. React reads the set through `subscribe`, which says
- * only what the frame needs (a run added, an event, an outcome, a stop); each run's own ticks go to who shows them.
+ * The project's runs of one kind (Plan, Build), one per job, each with its subscription. React reads the set through
+ * `subscribe`, which says only what the frame needs (a run added, an outcome, a stop); each run's own ticks go to who shows them.
  */
-class Runs {
-  private all = new Map<string, { run: PlanRun; off: () => void }>();
+export class Runs<R> {
+  private all = new Map<string, { run: R; off: () => void }>();
   private subs = new Set<() => void>();
   private version = 0;
   subscribe = (f: () => void) => { this.subs.add(f); return () => { this.subs.delete(f); }; };
@@ -56,8 +56,8 @@ class Runs {
   changed = () => { this.version++; this.subs.forEach((f) => f()); };
   get = (id: string) => this.all.get(id)?.run;
   /** Runs for the jobs that have none yet, in order: each starts from where the one before it left the map. */
-  sync(jobs: Job[], make: (job: Job, prev: PlanRun | null, changed: () => void) => { run: PlanRun; off: () => void }) {
-    let prev: PlanRun | null = null;
+  sync(jobs: Job[], make: (job: Job, prev: R | null, changed: () => void) => { run: R; off: () => void }) {
+    let prev: R | null = null;
     for (const j of jobs) {
       const have = this.all.get(j.id);
       if (!have) { const x = make(j, prev, this.changed); this.all.set(j.id, x); prev = x.run; this.changed(); } else prev = have.run;
@@ -78,7 +78,7 @@ export function usePlanHost(slug: string, p: Project | undefined, giveBack: (tex
   const { mutate: editSpec, mutateAsync: editSpecAsync } = useEditSpec(slug);
   const { mutate: approveSpec, isPending: approvePending, isSuccess: approved } = useApproveSpec(slug);
   const { mutate: tryLook } = useTryLook(slug);
-  const [store] = useState(() => new Runs());
+  const [store] = useState(() => new Runs<PlanRun>());
   const version = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
 
   const specs = useMemo(() => (jobs ?? []).filter((j) => j.kind === 'SPEC').sort((a, b) => a.number - b.number), [jobs]);
@@ -194,9 +194,9 @@ function stepItems(steps: RunStep[]): StepItem[] {
   }));
 }
 
-/** Studio's opening line, written in word by word the first time it is said. */
-function Intro() {
-  const words = INTRO.split(' ');
+/** A line of Studio's, written in word by word the first time it is said. */
+export function Streamed({ text }: { text: string }) {
+  const words = text.split(' ');
   const [n, setN] = useState(matchMedia('(prefers-reduced-motion: reduce)').matches ? words.length : 0);
   useEffect(() => {
     if (n >= words.length) return;
@@ -260,7 +260,7 @@ function Turn({ job, run, version, next, newest, project: p, setView }: { job: J
   return (
     <>
       {run.kind === 'edit' && job.prompt && <YouMsg text={job.prompt} />}
-      {run.kind === 'first' && run.watched && <Intro />}
+      {run.kind === 'first' && run.watched && <Streamed text={INTRO} />}
       <Steps steps={stepItems(run.steps)} enter={run.watched} />
       {stopped && !next && (
         <div className="s-plan-notice">

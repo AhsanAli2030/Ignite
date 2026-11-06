@@ -11,8 +11,8 @@ import { ImageIcon, MapPin, Search } from 'lucide-react';
 import type { DesignTokens, Sketch } from 'studio-shared';
 import { cn } from '@/lib/utils';
 
-const W = 1280;
-const H = 800;
+export const W = 1280;
+export const H = 800;
 
 /** Loads a Google font family once per page (only the app's two typefaces are ever asked for). */
 const loaded = new Set<string>();
@@ -38,10 +38,10 @@ export function sketchVars(d: DesignTokens | null): CSSProperties {
     ['--sk-bg' as string]: c.background ?? '#fafaf9',
     ['--sk-fg' as string]: c.foreground ?? '#1c1917',
     ['--sk-pr' as string]: c.primary ?? '#57534e',
-    ['--sk-prf' as string]: c.primaryForeground ?? '#fafaf9',
+    ['--sk-prf' as string]: c['primary-foreground'] ?? c.primaryForeground ?? '#fafaf9',
     ['--sk-card' as string]: c.card ?? c.background ?? '#ffffff',
     ['--sk-muted' as string]: c.muted ?? '#f0eeeb',
-    ['--sk-mfg' as string]: c.mutedForeground ?? '#78716c',
+    ['--sk-mfg' as string]: c['muted-foreground'] ?? c.mutedForeground ?? '#78716c',
     ['--sk-border' as string]: c.border ?? '#e7e5e4',
     ['--sk-radius' as string]: radius,
     ['--sk-head' as string]: d?.fonts.headingFamily ? `"${d.fonts.headingFamily}", ui-sans-serif, system-ui` : 'ui-sans-serif, system-ui',
@@ -76,7 +76,8 @@ const Img = ({ src, h = 220, className }: { src?: string; h?: number; className?
 
 const cols = (n: number | undefined, max = 4) => Math.max(1, Math.min(max, n ?? 3));
 
-function Part({ s }: { s: Sketch }): ReactNode {
+/** One part of a page (a top-level sketch item), drawn at the page's 1280px design width. */
+export function Part({ s }: { s: Sketch }): ReactNode {
   switch (s.k) {
     case 'nav':
       return (

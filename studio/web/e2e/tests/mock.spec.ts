@@ -134,9 +134,10 @@ test('a change that needs data the app does not keep is answered, not made', asy
 test('a stopped build continues from the pages it had made', async ({ request }) => {
   await scenario(request, 'FAILED');
   const failed = (await jobs(request))[0];
-  expect(failed.resume).toMatchObject({ ok: true, ready: 3, total: 8 });
+  expect(failed.resume).toMatchObject({ ok: true, ready: 7, total: 8 });
   const next = await request.post(`${MOCK}/jobs/${failed.id}/continue`);
   expect(next.status()).toBe(201);
+  expect((await next.json()).ref).toBe(failed.id);   // the build it continues, whose pages it keeps
   expect((await project(request)).status).toBe('BUILDING');
 });
 

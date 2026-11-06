@@ -5,12 +5,13 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { Composer } from '@/components/kiln/composer';
 import { Split } from '@/components/kiln/split';
+import { BuildContext, BuildThread, useBuildHost } from '@/components/studio/thread/build';
 import { Interview, InterviewContext, useInterviewHost } from '@/components/studio/thread/interview';
 import { PlanContext, PlanThread, usePlanHost } from '@/components/studio/thread/plan';
 import { Thread } from '@/components/studio/thread/thread';
 import { useCinder, type CinderApi } from '@/hooks/use-cinder';
 import { minInside } from '@/hooks/use-split';
-import type { Project } from '@/lib/mock/studio/schemas';
+import type { Project, ProjectStatus } from '@/lib/mock/studio/schemas';
 import { isWorking, useProject } from '@/lib/studio/api';
 import { useDetail, useDetailShortcut, type Detail } from '@/lib/studio/detail';
 import { composerMode, defaultView, viewLabel, viewLocks, VIEWS, type ComposerMode, type View } from '@/lib/studio/views';
@@ -44,12 +45,12 @@ export function useWorkspace(): Workspace {
   return w;
 }
 
-/** Each view's panel, loaded the first time it is shown. Tasks 9–11 put the real views here. */
+/** Each view's panel, loaded the first time it is shown. Task 11 puts the real App view here. */
 const placeholder = () => import('./view-placeholder');
 const PANELS: Record<View, ComponentType<{ slug: string; view: View }>> = {
   brief: dynamic(() => import('../views/brief-view')),
   plan: dynamic(() => import('../views/plan-view')),
-  build: dynamic(placeholder),
+  build: dynamic(() => import('../views/build-view')),
   app: dynamic(placeholder),
 };
 
@@ -91,10 +92,14 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const interview = useInterviewHost(slug, p);
   const giveBack = useCallback((text: string) => setDraft((d) => (d.trim() ? `${d}\n${text}` : text)), []);   // words handed back never replace new ones
   const plan = usePlanHost(slug, p, giveBack);
+  const build = useBuildHost(slug, p, giveBack);
   useDetailShortcut();
 
   const asked = VIEWS.find((v) => v === search.get('view')) ?? null;
-  const view: View = p ? (asked && !viewLocks(p)[asked] ? asked : defaultView(p)) : asked ?? 'brief';
+  // the first build ends on Build (the pages light, Open the app): a build that turns live while you watch it keeps its view
+  const [kept, setKept] = useState<{ status?: ProjectStatus; build: boolean }>({ status: p?.status, build: false });
+  if (p?.status !== kept.status) setKept({ status: p?.status, build: kept.build || (kept.status === 'BUILDING' && p?.status === 'LIVE' && !asked) });
+  const view: View = !p ? asked ?? 'brief' : asked && !viewLocks(p)[asked] ? asked : kept.build && p.status === 'LIVE' ? 'build' : defaultView(p);
   const mode: ComposerMode = p ? composerMode(p) : 'none';
   const label = viewLabel(p ?? { kind: 'APP' }, view);
   const mood = p ? moodOf(p) : null;
@@ -146,6 +151,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const Panel = PANELS[view];
   const panel = useMemo(() => <Panel slug={slug} view={view} />, [Panel, slug, view]);
   const planThread = useMemo(() => <PlanThread project={p} setView={setView} />, [p, setView]);
+  const buildThread = useMemo(() => <BuildThread project={p} setView={setView} />, [p, setView]);
 
   if (error && !p) {
     return (
@@ -156,20 +162,24 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
     );
   }
 
-  // drafting, words go to the interview; with a plan, they change it (while Studio plans, once it is done); they come back
-  // to the composer if Studio couldn't take them
+  // drafting, words go to the interview; with a plan, they change it (while Studio plans, once it is done); while it builds,
+  // they wait to change the running app; a build that needs help takes them as "fix it". They come back to the composer if
+  // Studio couldn't take them
   const planning = p?.status === 'SPECCING' || p?.status === 'READY';
+  const building = p?.status === 'BUILDING';
   const send = (text: string) => {
     const back = (ok: boolean) => { if (!ok) setDraft((d) => d || text); };
     if (mode === 'answer') { setDraft(''); void interview.ask(text.trim()).then(back); }
     else if (mode === 'edit-plan' || (mode === 'fix' && p?.status === 'SPEC_FAILED')) { setDraft(''); void plan.edit(text.trim()).then(back); }
+    else if (mode === 'fix' && p?.status === 'FAILED') { setDraft(''); build.fix(text.trim()); }
     else if (mode === 'stop' && planning) { setDraft(''); plan.queue(text.trim()); }
+    else if (mode === 'stop' && building) { setDraft(''); build.queue(text.trim()); }
   };
-  const stop = () => { if (planning) plan.stop(); };
+  const stop = () => { if (planning) plan.stop(); else if (building) build.stop(); };
   const approving = p?.status === 'SPEC_READY' && !!plan.newest?.run.outcome?.ok && !plan.newest.job.approvedAt;
   const shownTab: Tab = tab ?? (mode === 'answer' || mode === 'fix' ? 'chat' : 'panel');
   return (
-    <Ctx.Provider value={ws}><InterviewContext.Provider value={interview}><PlanContext.Provider value={plan}>
+    <Ctx.Provider value={ws}><InterviewContext.Provider value={interview}><PlanContext.Provider value={plan}><BuildContext.Provider value={build}>
       <div className="s-app">
         <TopBar onSearch={() => setCmdk(true)} />
         <Split
@@ -183,7 +193,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
           }}
           a={{
             className: 's-convo', label: 'Conversation', children: <>
-              <Thread><Interview project={p} setView={setView} />{planThread}</Thread>
+              <Thread><Interview project={p} setView={setView} />{planThread}{buildThread}</Thread>
               <div className="s-composer" data-cinder-scope>
                 <Composer mode={mode} value={draft} onChange={setDraft} onSend={send} onStop={stop} choices={interview.open?.options.length} approve={approving} placeholder={mode === 'answer' && !interview.open ? PLACEHOLDER.change : PLACEHOLDER[mode]} />
               </div>
@@ -195,6 +205,6 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
       </div>
       <CommandMenu open={cmdk} onClose={() => setCmdk(false)} />
       {sheet === 'usage' && <UsageSheet onClose={() => setSheet(null)} />}
-    </PlanContext.Provider></InterviewContext.Provider></Ctx.Provider>
+    </BuildContext.Provider></PlanContext.Provider></InterviewContext.Provider></Ctx.Provider>
   );
 }
