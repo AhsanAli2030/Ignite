@@ -13,12 +13,13 @@ const now = new Date('2026-11-07T10:00:00Z');
 const project = (kind: 'APP' | 'SITE') => ({ id: 'p1', slug: `left${kind.toLowerCase()}`, name: 'P', oneLiner: null, kind, archived: false, ownerId: 'u1', createdAt: now, updatedAt: now });
 const row = (data: unknown, over: Partial<{ version: number; approvedAt: Date | null }> = {}) => ({ id: `b${over.version ?? 1}`, projectId: 'p1', version: 1, data, coverage: 0, rev: 0, approvedAt: null, createdAt: now, ...over });
 
-function fake(kind: 'APP' | 'SITE', briefs: ReturnType<typeof row>[], persons: number) {
+function fake(kind: 'APP' | 'SITE', briefs: ReturnType<typeof row>[], persons: number, studio: (string | null)[] = []) {
   const asked: unknown[] = [];
+  const rows = [...Array.from({ length: persons }, () => ({ role: 'PERSON', dimension: null })), ...studio.map((dimension) => ({ role: 'STUDIO', dimension }))];
   const prisma = {
     project: { findFirst: async () => project(kind) },
     brief: { findMany: async () => briefs },
-    message: { count: async (q: unknown) => { asked.push(q); return persons; } },
+    message: { findMany: async (q: unknown) => { asked.push(q); return rows; } },
   };
   const projects = new ProjectsService(prisma as never, {} as never, {} as never);
   const sites = new SiteService(prisma as never, projects);
@@ -31,7 +32,7 @@ describe('GET brief: left (an app)', () => {
     const thorough = { ...emptyBrief(), context: { ...emptyBrief().context, depth: 'thorough' as const } };
     const f = fake('APP', [row(thorough)], 1);   // the one-liner only
     expect((await f.app()).left).toBe(DEPTH_QUESTIONS.thorough[0]);
-    expect(f.asked).toEqual([{ where: { projectId: 'p1', role: 'PERSON' } }]);
+    expect(f.asked).toEqual([{ where: { projectId: 'p1' }, select: { role: true, dimension: true } }]);   // one read of the conversation
     const g = fake('APP', [row(thorough)], 4);   // three answers
     expect((await g.app()).left).toBe(DEPTH_QUESTIONS.thorough[0] - 3);
   });
@@ -62,5 +63,14 @@ describe('GET brief: left (a website)', () => {
     b.context.depth = 'thorough';
     expect((await fake('SITE', [row(b)], 3).site()).left).toBe(SITE_DEPTH_QUESTIONS.thorough[0] - 2);   // two answers
     expect((await fake('SITE', [row(b, { approvedAt: now })], 3).site()).left).toBeNull();
+  });
+
+  test('a topic Studio has asked about is not counted again: the site interview never goes back to one', async () => {
+    const b = emptySiteBrief();
+    b.context.depth = 'quick';   // its least (3) does not hide what is open
+    const unasked = (await fake('SITE', [row(b)], 3).site()).left!;
+    const asked = (await fake('SITE', [row(b)], 3, ['purpose', 'audience', 'pages']).site()).left!;
+    expect(unasked).toBe(8);   // every topic is open and none has been asked
+    expect(asked).toBe(5);     // purpose (and its industry), audience and pages have had their question
   });
 });

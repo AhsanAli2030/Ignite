@@ -8,7 +8,7 @@
  * has to take out the sentence they meant, or nothing. One walker serves the app Brief and the website Brief.
  */
 import { ZodError } from 'zod';
-import { briefSchema, type Brief } from './brief';
+import { briefSchema, type Brief, type DEPTHS } from './brief';
 
 export type SetPatch = { op?: 'set'; path: string; value: unknown };
 export type RemovePatch = { op: 'remove'; path: string; match?: string };
@@ -34,6 +34,28 @@ export function refusal(e: unknown): string {
     ? e.issues.slice(0, 3).map((i) => `${i.path.join('.') || 'brief'}: ${i.message}`).join('; ')
     : e instanceof Error ? e.message.slice(0, 300) : '';
   return `That change doesn’t fit the brief${why ? ` — ${why}` : ''}`;
+}
+
+/** An answer or an edit that Studio could not read: its run failed, or the request was refused (the interview's `error` event without a code, or a non-2xx). */
+export const INTERVIEW_READ_FAILED = 'Studio couldn’t read that.';
+/** An edit was read and Studio found nothing in the words to record (`edit.done` with 0 applied). */
+export const EDIT_NOTHING = 'Studio read that, but it changed nothing in the brief.';
+/**
+ * An edit's stream ended without its `edit.done` or an `error`, or the network failed under it: the server may still be reading it and may
+ * save it, so it is not said to have failed. The page reads the brief again at once and again when the server's run would have timed out.
+ */
+export const EDIT_DROPPED = 'The connection dropped. Check the brief before writing that again.';
+
+/**
+ * What a patch may do to a depth the person chose when they started (`locked`: that depth, or null): nothing. Returns the patch to
+ * apply, or why it is refused. A `context` that is set keeps the depth; a `context` that is removed, or a path at or under
+ * `context.depth` / `context.depthLocked`, is refused (removing `context` would make the schema put back the default depth).
+ */
+export function keepDepth(patch: BriefPatch, locked: (typeof DEPTHS)[number] | null): BriefPatch | string {
+  if (!locked) return patch;
+  if (/^context\.(depth|depthLocked)(\.|$)/.test(patch.path) || (patch.path === 'context' && patch.op === 'remove')) return 'the person chose this depth; keep it';
+  if (patch.path === 'context' && patch.op !== 'remove' && patch.value && typeof patch.value === 'object') return { ...patch, value: { ...patch.value, depth: locked, depthLocked: true } };
+  return patch;
 }
 
 /** What a list item says: a rule's text, a notification's trigger, or the string itself. */

@@ -4,7 +4,7 @@
  * the site, its CHANGE jobs edit it. Job progress is derived from the clock against a recorded script.
  */
 import {
-  applySitePatch, emptySiteBrief, isBlocked, LOOK_REQUEST, siteBriefSchema, siteCoverage, siteLint, siteQuestionsLeft, SITE_APPROVE_AT, tileNeed, tilePicture,
+  applySitePatch, emptySiteBrief, isBlocked, LOOK_REQUEST, siteBriefSchema, siteCoverage, siteLint, siteQuestionsLeft, siteReady, SITE_APPROVE_AT, tileNeed, tilePicture,
   type BriefPatch, type JobEvent, type SiteAsset, type SiteBrief, type SiteLook, type SitePlan, type StoredJobEvent,
 } from 'studio-shared';
 import type { Container, Job, Message, Project, ProjectStatus } from '../schemas';
@@ -208,7 +208,6 @@ export function siteProjectView(r: Row): Project & { kind: 'SITE' } {
   const newest = jobs.filter((j) => j.kind !== 'CHANGE')[0];
   const last = builds[0];
   const passed = builds.find((j) => j.status === 'PASSED');
-  const lintItems = brief ? siteLint(brief.data) : [];
   const status: ProjectStatus = r.archived ? 'ARCHIVED'
     : builds.some(active) ? 'BUILDING'
     : specs.some(active) ? 'SPECCING'
@@ -226,7 +225,7 @@ export function siteProjectView(r: Row): Project & { kind: 'SITE' } {
     costUsd: jobs.reduce((n, j) => n + j.costUsd, 0) + 0.08 * (sdb().messages[r.slug]?.length ?? 0),
     changing: jobs.some((j) => j.kind === 'CHANGE' && active(j)),
     spec: specs[0] ? { jobId: specs[0].id, number: specs[0].number, status: specs[0].status, approvedAt: specs[0].approvedAt ?? null, editing: !!specs[0].prompt } : null,
-    briefReady: briefApproved || (!!brief && brief.coverage >= SITE_APPROVE_AT && !isBlocked(lintItems)),
+    briefReady: briefApproved || (!!brief && siteReady(brief.data)),   // the API's `siteBriefReady`: the Brief page opens at the interview's hand-over, not at the bar to plan
     briefApproved, specApproved: specs.some((j) => !!j.approvedAt) || builds.length > 0,
     accent: r.accent, createdAt: r.createdAt, updatedAt: r.updatedAt,
   };
@@ -270,15 +269,19 @@ export function createSite(line: string, depth?: string): Project {
 
 /* ---------- brief ---------- */
 
-/** The questions the person has answered: their messages less the first, the one-liner (as the API counts them). */
-const answeredCount = (slug: string) => Math.max(0, (sdb().messages[slug] ?? []).filter((m) => m.role === 'PERSON').length - 1);
+/** Where the interview stands, as the API reads it: the answers given (messages less the one-liner) and the topics Studio has asked about. */
+function interviewed(slug: string) {
+  const messages = sdb().messages[slug] ?? [];
+  return { answered: Math.max(0, messages.filter((m) => m.role === 'PERSON').length - 1), asked: messages.filter((m) => m.role === 'STUDIO').map((m) => m.dimension) };
+}
 
 export function siteBriefView(slug: string, version?: number) {
   const all = sdb().briefs[slug];
   const found = version ? all.find((v) => v.version === version) : all[all.length - 1];
   if (!found) return null;
   const cur = withAssets(slug, found);
-  return { ...cur, detail: siteCoverage(cur.data), lint: siteLint(cur.data), left: cur.approvedAt ? null : siteQuestionsLeft(cur.data, answeredCount(slug)), versions: all.map((v) => ({ version: v.version, coverage: v.coverage, approvedAt: v.approvedAt, createdAt: v.createdAt })) };
+  const { answered, asked } = interviewed(slug);
+  return { ...cur, detail: siteCoverage(cur.data), lint: siteLint(cur.data), left: cur.approvedAt ? null : siteQuestionsLeft(cur.data, answered, asked), versions: all.map((v) => ({ version: v.version, coverage: v.coverage, approvedAt: v.approvedAt, createdAt: v.createdAt })) };
 }
 
 export function patchSiteBrief(slug: string, change: BriefPatch[] | { data: SiteBrief }) {

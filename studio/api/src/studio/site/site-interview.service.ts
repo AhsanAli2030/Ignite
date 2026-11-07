@@ -8,11 +8,10 @@ import { InterviewError, saveTurn } from '../interview-error';
 import { REPO, SITE_INTERVIEWER_ENTRY, claudeChildEnv, claudeProblem } from '../paths';
 import { killGroup, spawnGroup } from '../proc';
 import { ProjectsService } from '../projects.service';
-import { SITE_DIMENSIONS, patchOfEvent, siteCoverage, siteStageOf, type BriefPatch, type InterviewEvent, type ModelSpend, type SiteDimensionKey } from '../shared';
+import { INTERVIEW_TURN_LIMIT_MS, SITE_DIMENSIONS, patchOfEvent, siteCoverage, siteStageOf, type BriefPatch, type InterviewEvent, type ModelSpend, type SiteDimensionKey } from '../shared';
 import { UsageService } from '../usage.service';
 import { SiteService } from './site.service';
 
-const TURN_LIMIT_MS = 240_000;
 const DIMENSION_KEYS = new Set<string>(SITE_DIMENSIONS.map((d) => d.key));
 
 /** The website interview's fixed opening, for when Claude can't answer in time. */
@@ -43,15 +42,19 @@ export class SiteInterviewService {
 
   constructor(private readonly prisma: PrismaService, private readonly projects: ProjectsService, private readonly sites: SiteService, private readonly usage: UsageService) {}
 
+  /** How long a run may take before it is stopped (a field so a test can shorten it). */
+  private readonly limitMs = INTERVIEW_TURN_LIMIT_MS;
+
   ready() {
     return claudeProblem() === null;
   }
 
   /**
    * One run of the site interviewer on `input` (`args`: the mode it is started in), as the app's: its patches and coverage go to
-   * `emit` as they come, its usage is recorded under `label`, and what it learned is returned. Nothing is saved here.
+   * `emit` as they come, its usage is recorded under `label`, and what it learned is returned. Nothing is saved here. `again`: what the
+   * person is told to do if the run takes too long (it is stopped after `limitMs`).
    */
-  private async run(project: ProjectRow, input: object, args: string[], label: string, emit: (e: InterviewEvent) => void, signal?: AbortSignal) {
+  private async run(project: ProjectRow, input: object, args: string[], label: string, again: string, emit: (e: InterviewEvent) => void, signal?: AbortSignal) {
     const dir = mkdtempSync(path.join(tmpdir(), 'studio-site-turn-'));
     const file = path.join(dir, 'input.json');
     writeFileSync(file, JSON.stringify(input));
@@ -87,7 +90,7 @@ export class SiteInterviewService {
 
     const stop = () => void killGroup(run.child.pid, 1000);
     signal?.addEventListener('abort', stop, { once: true });
-    const timer = setTimeout(() => { got.failure ??= 'The interviewer took too long. Send your answer again.'; stop(); }, TURN_LIMIT_MS);
+    const timer = setTimeout(() => { got.failure ??= `The interviewer took too long. ${again}`; stop(); }, this.limitMs);
     try {
       await run.done;
     } finally {
@@ -112,7 +115,7 @@ export class SiteInterviewService {
     const questions = rows.filter((m) => m.role === 'STUDIO').length;
     const label = questions ? `Interview · answer ${questions}` : 'Interview · opening question';
     const transcript = rows.slice(0, -1).map((m) => ({ role: m.role, text: m.text, dimension: m.dimension }));
-    const got = await this.run(project, { brief, version: cur.version, transcript, answer }, [], label, emit, signal);
+    const got = await this.run(project, { brief, version: cur.version, transcript, answer }, [], label, 'Send your answer again.', emit, signal);
     if (got.aborted) throw new InterviewError('The answer was cancelled.');
 
     let latest = brief;
@@ -152,7 +155,7 @@ export class SiteInterviewService {
     const last = rows[rows.length - 1];
     const transcript = rows.map((m) => ({ role: m.role, text: m.text, dimension: m.dimension }));
     const input = { brief, version: cur.version, transcript, edit: text, open: last?.role === 'STUDIO' ? last.text : null };
-    const got = await this.run(project, input, ['--mode', 'edit'], 'Interview · brief edit', emit, signal);
+    const got = await this.run(project, input, ['--mode', 'edit'], 'Interview · brief edit', 'Try the change again.', emit, signal);
     if (got.aborted) throw new InterviewError('The change was cancelled.');
 
     if (got.patches.length) {

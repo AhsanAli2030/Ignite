@@ -9,7 +9,7 @@ import { parsePatches, refuseChange, writeBrief } from './brief-write';
 import { PictureCache } from './pictures';
 import { PreviewService } from './preview.service';
 import { killGroup, spawnGroup } from './proc';
-import { APPROVE_AT, DEPTHS, SITE_REVIEW_AT, applyPatch, briefSchema, coverage, emptyBrief, emptySiteBrief, isBlocked, lint, questionsLeft, siteBriefSchema, siteCoverage, type Brief, type BriefPatch, type ModelSpend, type TilePicture } from './shared';
+import { APPROVE_AT, DEPTHS, applyPatch, briefSchema, coverage, emptyBrief, emptySiteBrief, isBlocked, lint, questionsLeft, siteBriefSchema, siteCoverage, siteReady, type Brief, type BriefPatch, type ModelSpend, type TilePicture } from './shared';
 import { UsageService } from './usage.service';
 
 /** Deep, quiet tones for a project's mark; picked from the slug so a project keeps its colour. */
@@ -188,7 +188,7 @@ export class ProjectsService implements OnModuleInit {
   private siteBriefReady(row: BriefRow) {
     const parsed = siteBriefSchema.safeParse(row.data);
     // The Brief page is where a missing address gets filled in, so it can't wait for one. Approving still does.
-    return parsed.success && siteCoverage(parsed.data).total >= SITE_REVIEW_AT;
+    return parsed.success && siteReady(parsed.data);
   }
 
   async list(user: AuthUser): Promise<ProjectView[]> {
@@ -363,11 +363,12 @@ export class ProjectsService implements OnModuleInit {
   }
 
   /**
-   * The questions the person has answered: their messages less the first, which is the one-liner. The count of questions left
-   * (`left` in the brief view) is measured against it.
+   * Where the interview stands: the questions the person has answered (their messages less the first, which is the one-liner) and the
+   * dimensions Studio has asked about. The count of questions left (`left` in the brief view) is measured against them.
    */
-  async answered(projectId: string) {
-    return Math.max(0, (await this.prisma.message.count({ where: { projectId, role: 'PERSON' } })) - 1);
+  async interviewed(projectId: string) {
+    const rows = await this.prisma.message.findMany({ where: { projectId }, select: { role: true, dimension: true } });
+    return { answered: Math.max(0, rows.filter((m) => m.role === 'PERSON').length - 1), asked: rows.filter((m) => m.role === 'STUDIO').map((m) => m.dimension) };
   }
 
   async briefView(user: AuthUser, slug: string, version?: number) {
@@ -381,7 +382,7 @@ export class ProjectsService implements OnModuleInit {
       detail: coverage(data),
       lint: lint(data),
       /** The questions the interview has left: null once the version is approved (it is not being interviewed any more). */
-      left: cur.approvedAt ? null : questionsLeft(data, await this.answered(p.id)),
+      left: cur.approvedAt ? null : questionsLeft(data, (await this.interviewed(p.id)).answered),
       versions: all.map((v) => ({ version: v.version, coverage: v.coverage, approvedAt: iso(v.approvedAt), createdAt: v.createdAt.toISOString() })),
     };
   }

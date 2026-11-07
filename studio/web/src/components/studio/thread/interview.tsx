@@ -13,15 +13,16 @@
  */
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { BRIEF_MOVED, BRIEF_UNSAVED, applyPatch, applySitePatch, patchOfEvent, type Brief, type SiteBrief } from 'studio-shared';
+import { BRIEF_MOVED, BRIEF_UNSAVED, INTERVIEW_READ_FAILED, applyPatch, applySitePatch, patchOfEvent, type Brief, type SiteBrief } from 'studio-shared';
 import { AnsweredFold, type AnsweredItem } from '@/components/kiln/answered';
 import { ApprovalCard } from '@/components/kiln/approval';
 import { StudioLine, YouMsg } from '@/components/kiln/msg';
 import { Question, useAnswerKeys } from '@/components/kiln/question';
 import { toast } from '@/components/kiln/toast';
 import type { Message, Project } from '@/lib/mock/studio/schemas';
-import { StudioError, editBrief, keys, sendAnswer, useApproveBrief, useMessages } from '@/lib/studio/api';
+import { StudioError, keys, sendAnswer, useApproveBrief, useMessages } from '@/lib/studio/api';
 import { composerMode, type View } from '@/lib/studio/views';
+import { readEdit } from './read-edit';
 
 /** Something Studio said: a question when it has answers to pick. */
 export type Line = { id: string; text: string; options: string[] };
@@ -67,9 +68,6 @@ function applied(brief: Brief | SiteBrief, e: Parameters<typeof patchOfEvent>[0]
   try { return site ? applySitePatch(brief as SiteBrief, patch) : applyPatch(brief as Brief, patch); } catch { return brief; }
 }
 
-const READ_FAILED = 'Studio couldn’t read that.';
-/** An edit Studio read and found nothing in to record: the sentence is not in the brief, and the page says so. */
-const NOTHING_CHANGED = 'Studio read that, but it changed nothing in the brief.';
 
 export function useInterviewHost(slug: string, p: Project | undefined) {
   const qc = useQueryClient();
@@ -110,7 +108,7 @@ export function useInterviewHost(slug: string, p: Project | undefined) {
       ok = false;
     }
     clearTimeout(fold);
-    if (!ok) toast.error(unsaved ? BRIEF_UNSAVED : READ_FAILED);   // unsaved: what was shown live is taken back when the brief is read again below
+    if (!ok) toast.error(unsaved ? BRIEF_UNSAVED : INTERVIEW_READ_FAILED);   // unsaved: what was shown live is taken back when the brief is read again below
     await Promise.all([keys.messages(slug), keys.brief(slug), keys.project(slug)].map((k) => qc.invalidateQueries({ queryKey: k })));
     setTurn(null);
     setLive(null);
@@ -119,32 +117,22 @@ export function useInterviewHost(slug: string, p: Project | undefined) {
 
   /**
    * Words the person wrote into the brief, read by Studio as a change to it: the brief and the map change as it records them (`live`),
-   * and nothing joins the thread. Resolves true when something was recorded; a failure, or words with nothing in them to record, is
-   * one toast and false, and the page is then built again from the server.
+   * and nothing joins the thread. Resolves true when something was recorded; how it ended is one toast (`readEdit`), and when nothing was
+   * recorded the page is built again from the server.
    */
   const runEdit = async (text: string) => {
     const site = latest.current.kind === 'SITE';
     let brief: Brief | SiteBrief | null = qc.getQueryData<{ data: Brief | SiteBrief }>(keys.brief(slug))?.data ?? null;
-    let ok = true, unsaved = false, recorded = 0;
-    try {
-      for await (const e of editBrief(slug, text)) {
-        if (e.type === 'brief.patch' && brief) { const next = applied(brief, e, site); if (next !== brief) setLive((brief = next)); }
-        else if (e.type === 'edit.done') recorded = e.applied;
-        else if (e.type === 'error') { ok = false; unsaved = e.code === 'unsaved'; }
-      }
-    } catch {
-      ok = false;
-    }
-    if (!ok) toast.error(unsaved ? BRIEF_UNSAVED : READ_FAILED);
-    else if (!recorded) toast.error(NOTHING_CHANGED);
-    await Promise.all([keys.brief(slug), keys.project(slug)].map((k) => qc.invalidateQueries({ queryKey: k })));   // not the messages: an edit is not part of the conversation
+    const recorded = await readEdit(qc, slug, text, (e) => {
+      if (e.type === 'brief.patch' && brief) { const next = applied(brief, e, site); if (next !== brief) setLive((brief = next)); }
+    });
     setLive(null);
-    return ok && recorded > 0;
+    return recorded;
   };
 
   /** One job at a time, in the order they were asked; a job that broke on the way says so once and clears, so the next still goes. */
   const queue = (job: () => Promise<boolean>) => (chain.current = chain.current.then(job).catch(() => {
-    toast.error(READ_FAILED);
+    toast.error(INTERVIEW_READ_FAILED);
     setTurn(null);
     setLive(null);
     return false;

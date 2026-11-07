@@ -1,0 +1,158 @@
+import { beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+import { FIRST_QUESTION } from '../src/studio/projects.service';
+import { SITE_FIRST_QUESTION } from '../src/studio/site/site-interview.service';
+import { interviewErrorEvent } from '../src/studio/interview-error';
+import { briefSchema, emptyBrief, emptySiteBrief } from '../src/studio/shared';
+import { asked, events, install, msg, reset, run, world } from './interview-harness';
+
+/**
+ * An interview turn (`InterviewService.turn`, and the website's): the interviewer is run on the transcript and the person's latest answer, its
+ * patches are relayed and saved, and the next question is streamed word by word and kept as Studio's message. These pin what a turn did before
+ * the spawn-and-relay code moved into `run()` for the edits to share, on plain inputs (see interview-harness.ts).
+ */
+beforeAll(install);
+beforeEach(reset);
+
+const role = { key: 'desk', label: 'Front desk', description: 'Books patients in', staff: true };
+const patch = { type: 'brief.patch', path: 'roles.-', value: role };
+const ask = { type: 'ask', question: 'What must never happen?', dimension: 'rules', suggestions: ['A double booking', 'Decide for me', 'a', 'b', 'c'] };
+const usage = { type: 'usage', turns: 2, costUsd: 0.01, spend: [{ model: 'm', inputTokens: 1, outputTokens: 1 }] };
+
+describe('InterviewService.turn', () => {
+  test('runs the interviewer on the transcript so far and the latest answer, in answer mode', async () => {
+    const w = world('APP', [...asked.slice(0, 3)], emptyBrief());
+    run.lines = [ask];
+    await w.svc().turn(w.project, events().emit);
+    expect(run.started).toHaveLength(1);
+    expect(run.started[0].args).not.toContain('--mode');
+    const input = run.started[0].input as { answer: string; transcript: { role: string; text: string; dimension: string | null }[]; version: number; edit?: unknown };
+    expect(input.answer).toBe('Front desk and physios');
+    expect(input.transcript.map((m) => m.text)).toEqual(['Bookings for six clinics', 'Who uses it?']);   // all but the answer itself
+    expect(input.transcript[1]).toEqual({ role: 'STUDIO', text: 'Who uses it?', dimension: 'rules' });
+    expect(input.version).toBe(1);
+    expect(input.edit).toBeUndefined();
+  });
+
+  test('relays the patches, saves them once, streams the question word by word and keeps it as Studio’s message', async () => {
+    const w = world('APP', asked.slice(0, 3), emptyBrief());
+    run.lines = [patch, { type: 'coverage', total: 5, byDimension: {}, weakest: null }, ask, usage];
+    const { got, emit } = events();
+    const msgOut = await w.svc().turn(w.project, emit);
+    expect(got.map((e) => e.type)).toEqual(['brief.patch', 'coverage', ...Array(4).fill('question.delta'), 'question.done']);
+    expect(got.filter((e) => e.type === 'question.delta').map((e) => (e as { text: string }).text).join('')).toBe('What must never happen?');
+    expect(got.at(-1)).toEqual({ type: 'question.done', id: 'm99', dimension: 'rules', suggestions: ['A double booking', 'Decide for me', 'a', 'b'] });   // four at most
+    expect(w.created).toEqual([{ role: 'STUDIO', text: 'What must never happen?', dimension: 'rules', suggestions: ['A double booking', 'Decide for me', 'a', 'b'] }]);
+    expect(msgOut.id).toBe('m99');
+    expect(briefSchema.parse(w.brief.data).roles).toEqual([role]);
+    expect(w.brief.rev).toBe(1);   // one write
+  });
+
+  test('records the usage as the answer it was: by the number of questions asked, or the opening question', async () => {
+    const answer = world('APP', asked.slice(0, 3), emptyBrief());
+    run.lines = [ask, usage];
+    await answer.svc().turn(answer.project, events().emit);
+    const opening = world('APP', [msg('PERSON', 'Bookings for six clinics', 0)], emptyBrief());
+    await opening.svc().turn(opening.project, events().emit);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(answer.usage.map((u) => u.label)).toEqual(['Interview · answer 1']);
+    expect(opening.usage.map((u) => u.label)).toEqual(['Interview · opening question']);
+    expect((run.started[1].input as { answer: string }).answer).toBe('Bookings for six clinics');   // the opening turn answers the one-liner
+  });
+
+  test('a cancelled turn saves nothing and asks nothing', async () => {
+    const w = world('APP', asked.slice(0, 3), emptyBrief());
+    run.lines = [patch, ask];
+    const ctrl = new AbortController();
+    ctrl.abort();
+    const err = await w.svc().turn(w.project, events().emit, ctrl.signal).catch((e) => e);
+    expect(interviewErrorEvent(err)).toEqual({ type: 'error', message: 'The answer was cancelled.' });
+    expect(w.brief.rev).toBe(0);
+    expect(w.created).toEqual([]);
+  });
+
+  test('no question and a failure: the failure, and no question is made up', async () => {
+    const w = world('APP', asked.slice(0, 3), emptyBrief());
+    run.lines = [{ type: 'error', message: 'The interviewer stopped before asking the next question. Send your answer again.' }];
+    const err = await w.svc().turn(w.project, events().emit).catch((e) => e);
+    expect(interviewErrorEvent(err)).toEqual({ type: 'error', message: 'The interviewer stopped before asking the next question. Send your answer again.' });
+    expect(w.created).toEqual([]);
+  });
+
+  test('no question and no failure: Studio’s own question for what the brief needs next', async () => {
+    const w = world('APP', [msg('PERSON', 'Bookings for six clinics', 0)], emptyBrief());
+    const { got, emit } = events();
+    await w.svc().turn(w.project, emit);
+    expect(w.created).toEqual([{ role: 'STUDIO', text: FIRST_QUESTION.text, dimension: 'purpose', suggestions: [] }]);
+    expect(got.at(-1)).toMatchObject({ type: 'question.done', dimension: 'purpose' });
+  });
+
+  test('a brief that will not take the patches fails the turn as unsaved: no question follows', async () => {
+    const w = world('APP', asked.slice(0, 3), emptyBrief());
+    run.lines = [{ type: 'brief.patch', op: 'remove', path: 'rules.0', match: 'Words nobody wrote' }, ask];
+    const { got, emit } = events();
+    const err = await w.svc().turn(w.project, emit).catch((e) => e);
+    expect(interviewErrorEvent(err)).toEqual({ type: 'error', message: 'Studio couldn’t save that to the brief.', code: 'unsaved' });
+    expect(got.some((e) => e.type === 'question.done')).toBe(false);
+    expect(w.created).toEqual([]);
+  });
+
+  test('a run that takes too long is stopped and says so in an answer’s words', async () => {
+    const w = world('APP', asked.slice(0, 3), emptyBrief());
+    run.hang = true;
+    const err = await w.svc(20).turn(w.project, events().emit).catch((e) => e);
+    expect(interviewErrorEvent(err)).toEqual({ type: 'error', message: 'The interviewer took too long. Send your answer again.' });
+  });
+
+  test('Claude not available: the sentence, and nothing is run', async () => {
+    const w = world('APP', asked.slice(0, 3), emptyBrief());
+    run.problem = 'Claude Code isn’t signed in on this machine.';
+    const err = await w.svc().turn(w.project, events().emit).catch((e) => e);
+    expect(err.message).toBe('Claude Code isn’t signed in on this machine.');
+    expect(run.started).toEqual([]);
+  });
+});
+
+describe('SiteInterviewService.turn', () => {
+  const sitePatch = { type: 'brief.patch', path: 'site.audience', value: 'People nearby' };
+  const siteAsk = { type: 'ask', question: 'Which pages do people need?', dimension: 'pages', suggestions: ['About and Contact'] };
+  const siteRows = [msg('PERSON', 'A site for a bakery', 0), msg('STUDIO', 'Who is it for?', 1, 'audience'), msg('PERSON', 'People nearby', 2)];
+
+  test('the same turn over the site brief: transcript, answer, patches saved, the question kept with its site dimension', async () => {
+    const w = world('SITE', siteRows, emptySiteBrief());
+    run.lines = [sitePatch, siteAsk, usage];
+    const { got, emit } = events();
+    await w.svc().turn(w.project, emit);
+    expect(run.started[0].args).not.toContain('--mode');
+    const input = run.started[0].input as { answer: string; transcript: { text: string; dimension: string | null }[] };
+    expect(input.answer).toBe('People nearby');
+    expect(input.transcript).toEqual([{ role: 'PERSON', text: 'A site for a bakery', dimension: null }, { role: 'STUDIO', text: 'Who is it for?', dimension: 'audience' }]);
+    expect(got.map((e) => e.type)).toEqual(['brief.patch', ...Array(5).fill('question.delta'), 'question.done']);
+    expect(got.at(-1)).toEqual({ type: 'question.done', id: 'm99', dimension: 'pages', suggestions: ['About and Contact'] });
+    expect(w.created).toEqual([{ role: 'STUDIO', text: 'Which pages do people need?', dimension: 'pages', suggestions: ['About and Contact'] }]);
+    expect((w.brief.data as { site: { audience: string } }).site.audience).toBe('People nearby');
+    expect(w.brief.rev).toBe(1);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(w.usage.map((u) => u.label)).toEqual(['Interview · answer 1']);
+  });
+
+  test('cancelled: nothing saved or asked; too slow: the answer’s words; no question and no failure: the site’s own question', async () => {
+    const cancelled = world('SITE', siteRows, emptySiteBrief());
+    run.lines = [sitePatch, siteAsk];
+    const ctrl = new AbortController();
+    ctrl.abort();
+    const err = await cancelled.svc().turn(cancelled.project, events().emit, ctrl.signal).catch((e) => e);
+    expect(err.message).toBe('The answer was cancelled.');
+    expect(cancelled.brief.rev).toBe(0);
+    expect(cancelled.created).toEqual([]);
+
+    reset();
+    const slow = world('SITE', siteRows, emptySiteBrief());
+    run.hang = true;
+    expect((await slow.svc(20).turn(slow.project, events().emit).catch((e) => e)).message).toBe('The interviewer took too long. Send your answer again.');
+
+    reset();
+    const bare = world('SITE', [msg('PERSON', 'A site for a bakery', 0)], emptySiteBrief());
+    await bare.svc().turn(bare.project, events().emit);
+    expect(bare.created).toEqual([{ role: 'STUDIO', text: SITE_FIRST_QUESTION.text, dimension: 'purpose', suggestions: [] }]);
+  });
+});

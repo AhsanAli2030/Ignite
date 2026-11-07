@@ -91,6 +91,12 @@ export class SiteService {
     return { version: row.version, data, coverage: siteCoverage(data).total, approvedAt: iso(row.approvedAt), createdAt: row.createdAt.toISOString() };
   }
 
+  /** The questions the website interview has left: measured against the answers given and the topics Studio has asked about. */
+  private async questionsLeft(projectId: string, data: SiteBrief) {
+    const { answered, asked } = await this.projects.interviewed(projectId);
+    return siteQuestionsLeft(data, answered, asked);
+  }
+
   async briefView(p: ProjectRow, version?: number) {
     const all = await this.prisma.brief.findMany({ where: { projectId: p.id }, orderBy: { version: 'asc' } });
     if (!all.length) throw new NotFoundException('This project has no brief');
@@ -101,7 +107,7 @@ export class SiteService {
       detail: siteCoverage(data),
       lint: siteLint(data),
       /** As an app's: the questions the interview has left, null once the version is approved. */
-      left: cur.approvedAt ? null : siteQuestionsLeft(data, await this.projects.answered(p.id)),
+      left: cur.approvedAt ? null : await this.questionsLeft(p.id, data),
       versions: all.map((v) => ({ version: v.version, coverage: v.coverage, approvedAt: iso(v.approvedAt), createdAt: v.createdAt.toISOString() })),
     };
   }

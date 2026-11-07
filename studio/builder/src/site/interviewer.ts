@@ -21,7 +21,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSdkMcpServer, query, tool, type Options } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { SITE_DEPTH_QUESTIONS, SITE_DIMENSIONS, SITE_REVIEW_AT, applySitePatch, siteBriefSchema, siteCoverage, siteLint, siteQuestionsLeft, siteStageOf, spendOf, type BriefPatch, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
+import { SITE_DEPTH_QUESTIONS, SITE_DIMENSIONS, SITE_REVIEW_AT, applySitePatch, keepDepth, siteBriefSchema, siteCoverage, siteLint, siteQuestionsLeft, siteStageOf, spendOf, type BriefPatch, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
 import { authProblem, claudeEnv } from '../auth.ts';
 import { supportedFonts } from '../fonts.ts';
 
@@ -107,7 +107,7 @@ function context(brief: SiteBrief, version: number, transcript: Line[], answer: 
   const c = brief.context;
   const [lo, hi] = SITE_DEPTH_QUESTIONS[c.depth];
   // every question asked so far has its answer by now: the latest answer is the last one's
-  const left = siteQuestionsLeft(brief, asked.length);
+  const left = siteQuestionsLeft(brief, asked.length, dimsOf(asked));
   const togo = left ? `about ${left} more question${left === 1 ? '' : 's'} to go (the person sees this estimate)` : 'none left: the brief is ready to review';
   return [
     `<brief version="${version}">\n${JSON.stringify(brief)}\n</brief>`,
@@ -172,10 +172,10 @@ async function main() {
           if (p.value_json === undefined) { rejected.push({ path: p.path, reason: 'value_json is needed to set a value' }); continue; }
           try { value = JSON.parse(p.value_json); } catch { rejected.push({ path: p.path, reason: 'value_json is not valid JSON' }); continue; }
         }
-        if (lockedDepth && /^context\.(depth|depthLocked)$/.test(p.path)) { rejected.push({ path: p.path, reason: 'the person chose this depth; keep it' }); continue; }
         if (p.path.split('.')[0] === 'assets') { rejected.push({ path: p.path, reason: 'uploads are the person\'s: read them, never change them' }); continue; }
-        if (lockedDepth && !removing && p.path === 'context' && value && typeof value === 'object') value = { ...value, depth: lockedDepth, depthLocked: true };
-        const patch: BriefPatch = removing ? { op: 'remove', path: p.path, ...(p.match === undefined ? {} : { match: p.match }) } : { path: p.path, value };
+        const kept = keepDepth(removing ? { op: 'remove', path: p.path, ...(p.match === undefined ? {} : { match: p.match }) } : { path: p.path, value }, lockedDepth);
+        if (typeof kept === 'string') { rejected.push({ path: p.path, reason: kept }); continue; }
+        const patch: BriefPatch = kept;
         try {
           brief = applySitePatch(brief, patch);
           applied++;

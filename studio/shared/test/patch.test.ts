@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { briefSchema, emptyBrief, type Brief } from '../src/brief';
-import { PatchConflict, PatchInvalid, applyPatch, itemText, parseBriefPatches, patchOfEvent, refusal, walkPatch, type BriefPatch } from '../src/patch';
+import { PatchConflict, PatchInvalid, applyPatch, itemText, keepDepth, parseBriefPatches, patchOfEvent, refusal, walkPatch, type BriefPatch } from '../src/patch';
 import { emptySiteBrief } from '../src/site/brief';
 import { applySitePatch } from '../src/site/patch';
 
@@ -180,5 +180,33 @@ describe('patchOfEvent', () => {
   test('the patch it reads applies like any other', () => {
     const b = applyPatch(withRules('A', 'B'), patchOfEvent({ type: 'brief.patch', op: 'remove', path: 'rules.0', match: 'A' } as never)!);
     expect(texts(b)).toEqual(['B']);
+  });
+});
+
+describe('keepDepth', () => {
+  test('without a depth the person chose, every patch goes as it is', () => {
+    expect(keepDepth(remove('context'), null)).toEqual(remove('context'));
+    expect(keepDepth({ path: 'context.depth', value: 'quick' }, null)).toEqual({ path: 'context.depth', value: 'quick' });
+  });
+  test('the depth and its lock cannot be set, at any depth of the path', () => {
+    for (const path of ['context.depth', 'context.depthLocked', 'context.depth.x']) expect(typeof keepDepth({ path, value: 'quick' }, 'standard')).toBe('string');
+  });
+  test('removing `context` is refused: the schema would put back the default depth and unlock it', () => {
+    expect(keepDepth(remove('context'), 'thorough')).toBe('the person chose this depth; keep it');
+    expect(keepDepth(remove('context.depth'), 'thorough')).toBe('the person chose this depth; keep it');
+    // and it is a real hole: the removal on its own resets what the person chose
+    const b = applyPatch(applyPatch(emptyBrief(), { path: 'context', value: { ...emptyBrief().context, depth: 'thorough', depthLocked: true } }), remove('context'));
+    expect(b.context).toMatchObject({ depth: 'standard', depthLocked: false });
+  });
+  test('a `context` that is set keeps the depth; the rest of the brief, and other removals, are left alone', () => {
+    const kept = keepDepth({ path: 'context', value: { industry: 'Physio', depth: 'quick', depthLocked: false } }, 'thorough') as { value: Record<string, unknown> };
+    expect(kept.value).toEqual({ industry: 'Physio', depth: 'thorough', depthLocked: true });
+    expect(keepDepth({ path: 'context.industry', value: 'Physio' }, 'thorough')).toEqual({ path: 'context.industry', value: 'Physio' });
+    expect(keepDepth(remove('rules.0', 'A'), 'thorough')).toEqual(remove('rules.0', 'A'));
+    expect(keepDepth(remove('contextual'), 'thorough')).toEqual(remove('contextual'));
+  });
+  test('a website’s brief goes through the same guard', () => {
+    const b = applySitePatch(emptySiteBrief(), { path: 'context', value: { ...emptySiteBrief().context, depth: 'quick', depthLocked: true } });
+    expect(keepDepth(remove('context'), b.context.depth)).toBe('the person chose this depth; keep it');
   });
 });

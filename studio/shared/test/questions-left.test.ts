@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { BRIEFS } from '../../web/src/lib/mock/studio/fixtures';
 import { SITES } from '../../web/src/lib/mock/studio/site/fixtures';
 import {
-  DEPTH_QUESTIONS, SITE_DEPTH_QUESTIONS, coverage, emptyBrief, emptySiteBrief, isBlocked, lint, questionsLeft, siteCoverage, siteQuestionsLeft, stageOf,
+  DEPTH_QUESTIONS, SITE_DEPTH_QUESTIONS, coverage, emptyBrief, emptySiteBrief, isBlocked, lint, questionsLeft, siteCoverage, siteQuestionsLeft, siteReady, siteStageOf, stageOf,
   type Brief, type SiteBrief,
 } from '../src';
 
@@ -39,6 +39,12 @@ describe('questionsLeft', () => {
     const b = harbour((x) => { x.records = []; x.lifecycles = []; });   // coverage 66%: both of work, and the screens
     expect(stageOf(b).key).toBe('work');
     expect(questionsLeft(b, MANY)).toBe(3);   // records, lifecycles, signals
+  });
+
+  test('a stage an answer left under 100% still counts: the app interview has no asked list, stageOf keeps its focus there', () => {
+    const b = harbour((x) => { x.demo.personas = []; });   // lifecycles stand at 50%, whatever was asked about them
+    expect(stageOf(b)).toMatchObject({ key: 'work', focus: 'lifecycles' });
+    expect(questionsLeft(b, MANY)).toBe(3);   // work, signals, finish: all of them are what stageOf will still send the interview to
   });
 
   test('an industry still missing keeps the business stage open', () => {
@@ -115,5 +121,61 @@ describe('siteQuestionsLeft', () => {
     let last = siteQuestionsLeft(b, 0);
     for (let n = 1; n <= 10; n++) { const now = siteQuestionsLeft(b, n); expect(now).toBeLessThanOrEqual(last); last = now; }
     expect(last).toBe(8);
+  });
+
+  describe('topics already asked (the site interview never goes back to one)', () => {
+    const open = (b: SiteBrief) => { noPages(b); noWords(b); b.context.depth = 'standard'; b.contact = { ...b.contact, email: '', phone: '', forms: [] }; };
+
+    test('an answer that leaves its topic under 100% still lowers the count', () => {
+      const before = site(open);
+      expect(siteCoverage(before).total).toBeLessThan(65);
+      expect(siteQuestionsLeft(before, MANY, [])).toBe(4);   // pages, content, voice, contact
+      // the person answers about the content and it comes to 50%: the topic is still under 100%, but it has had its question
+      const after = site((x) => { open(x); x.content = { ...x.content, story: 'Founded in 1999.' }; });
+      expect(siteCoverage(after).byDimension.content).toBe(50);
+      expect(siteQuestionsLeft(after, MANY, [])).toBe(4);              // counted as open, as it used to
+      expect(siteQuestionsLeft(after, MANY, ['content'])).toBe(3);     // asked: the interview will not ask it again
+      expect(siteStageOf(after, siteCoverage(after), ['content']).focus).not.toBe('content');   // …which is what the interviewer is told
+    });
+
+    test('it follows siteStageOf on what is left: the topics it would still ask, one each', () => {
+      const b = site(open);
+      const asked: string[] = [];
+      const left = [siteQuestionsLeft(b, MANY, asked)];
+      for (const topic of ['pages', 'content', 'voice', 'contact']) {
+        expect(siteStageOf(b, siteCoverage(b), asked).focus).toBe(topic);   // the next topic the interview asks
+        asked.push(topic);
+        left.push(siteQuestionsLeft(b, MANY, asked));
+      }
+      expect(left).toEqual([4, 3, 2, 1, 1]);   // one per question asked, and never below 1 until it is ready
+    });
+
+    test('a purpose that was asked leaves the organisation stage, industry or not', () => {
+      const b = emptySiteBrief();
+      expect(b.context.industry).toBe('');
+      expect(siteQuestionsLeft(b, MANY, [])).toBe(8);
+      expect(siteQuestionsLeft(b, MANY, ['purpose'])).toBe(7);   // not 8: its industry no longer holds the stage open
+      expect(siteStageOf(b, siteCoverage(b), ['purpose']).key).toBe('audience');
+    });
+
+    test('nothing asked, and null or unknown dimensions (a first message with none), count as before', () => {
+      const b = emptySiteBrief();
+      expect(siteQuestionsLeft(b, 0, [null, undefined, 'unknown'])).toBe(siteQuestionsLeft(b, 0));
+    });
+  });
+});
+
+describe('siteReady', () => {
+  test('the Brief page opens at 65%: the API and the mock both answer with this', () => {
+    const tejo = SITES.find((s) => s.slug === 'ateliertejo')!;
+    const b = structuredClone(tejo.brief);
+    expect(siteReady(b)).toBe(true);
+    b.pages = []; b.voice.tone = '';   // 100% less pages (16) and voice (8)
+    expect(siteCoverage(b).total).toBeGreaterThanOrEqual(65);
+    expect(siteCoverage(b).total).toBeLessThan(80);
+    expect(siteReady(b)).toBe(true);
+    b.content = { ...b.content, story: '', offerings: [], proof: [], people: [], faqs: [] };
+    expect(siteCoverage(b).total).toBeLessThan(65);
+    expect(siteReady(b)).toBe(false);
   });
 });

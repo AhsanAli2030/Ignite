@@ -1,79 +1,16 @@
-import { beforeAll, beforeEach, describe, expect, mock, test } from 'bun:test';
-import { Logger } from '@nestjs/common';
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
+import { beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { InterviewError, interviewErrorEvent } from '../src/studio/interview-error';
-import { briefSchema, emptyBrief, emptySiteBrief, type InterviewEvent } from '../src/studio/shared';
+import { briefSchema, emptyBrief, emptySiteBrief } from '../src/studio/shared';
+import { asked, events, install, msg, reset, rule, run, world } from './interview-harness';
 
 /**
  * An edit the person wrote into the brief (`InterviewService.edit`, and the website's): it runs the interviewer in `--mode edit`,
  * relays its patches, saves them through writeBrief and ends with `edit.done`. It is not an answer: no message is made. On plain
- * inputs: a hand-made prisma, and the spawn stubbed with what the interviewer prints (the interviewer itself needs Claude).
+ * inputs (see interview-harness.ts).
  */
-const src = (f: string) => path.resolve(import.meta.dir, '../src/studio', f);
+beforeAll(install);
 
-/** What the stubbed interviewer prints, and what it was started with. */
-const run = { lines: [] as object[], started: [] as { args: string[]; input: Record<string, unknown> }[], problem: null as string | null, hang: false };
-
-let InterviewService: typeof import('../src/studio/interview.service').InterviewService;
-let SiteInterviewService: typeof import('../src/studio/site/site-interview.service').SiteInterviewService;
-let ProjectsService: typeof import('../src/studio/projects.service').ProjectsService;
-let SiteService: typeof import('../src/studio/site/site.service').SiteService;
-
-beforeAll(async () => {
-  Logger.overrideLogger(false);   // the services log what they do; a test's output is only its results
-  const proc = await import(src('proc'));
-  const paths = await import(src('paths'));
-  mock.module(src('proc'), () => ({
-    ...proc,
-    killGroup: async () => undefined,
-    spawnGroup: (_cmd: string, args: string[], opts: { onLine?: (l: string) => void }) => {
-      run.started.push({ args, input: JSON.parse(readFileSync(args[args.indexOf('--input') + 1], 'utf8')) });   // the file is gone when the run ends
-      for (const l of run.lines) opts.onLine?.(JSON.stringify(l));
-      return { child: { pid: 1 }, done: Promise.resolve(0) };
-    },
-  }));
-  mock.module(src('paths'), () => ({ ...paths, claudeProblem: () => run.problem }));
-  ({ InterviewService } = await import('../src/studio/interview.service'));
-  ({ SiteInterviewService } = await import('../src/studio/site/site-interview.service'));
-  ({ ProjectsService } = await import('../src/studio/projects.service'));
-  ({ SiteService } = await import('../src/studio/site/site.service'));
-});
-
-const now = new Date('2026-11-07T10:00:00Z');
-const msg = (role: 'STUDIO' | 'PERSON', text: string, i: number) => ({ id: `m${i}`, projectId: 'p1', role, text, dimension: role === 'STUDIO' ? 'rules' : null, suggestions: [], createdAt: new Date(now.getTime() + i) });
-const rule = (text: string) => ({ text, kind: 'validation' as const });
-
-/** A project's rows and its one brief row; `prisma` honours `rev` as the database does. `created`: every message written (there should be none). */
-function world(kind: 'APP' | 'SITE', rows: ReturnType<typeof msg>[], data: unknown) {
-  const w = {
-    rows, created: [] as unknown[], usage: [] as { label: string }[], projectUpdates: [] as unknown[],
-    brief: { id: 'b1', projectId: 'p1', version: 1, data, coverage: 0, rev: 0, approvedAt: null as Date | null, createdAt: now },
-  };
-  const prisma = {
-    message: { findMany: async () => w.rows, create: async (a: unknown) => { w.created.push(a); return msg('STUDIO', 'never', 99); } },
-    brief: {
-      findFirst: async () => structuredClone(w.brief),
-      updateMany: async ({ where, data: d }: { where: { id: string; rev: number }; data: { data: unknown; coverage: number } }) => {
-        if (where.rev !== w.brief.rev) return { count: 0 };
-        Object.assign(w.brief, { data: d.data, coverage: d.coverage, rev: w.brief.rev + 1 });
-        return { count: 1 };
-      },
-    },
-    project: { update: async (a: unknown) => { w.projectUpdates.push(a); } },
-  };
-  const usage = { record: async (a: { label: string }) => { w.usage.push(a); } };
-  const projects = new ProjectsService(prisma as never, {} as never, usage as never);
-  const sites = new SiteService(prisma as never, projects);
-  const project = { id: 'p1', slug: kind === 'APP' ? 'editapp' : 'editsite', name: 'P', oneLiner: 'one line', kind } as never;
-  const svc = () => (kind === 'APP' ? new InterviewService(prisma as never, projects, usage as never) : new SiteInterviewService(prisma as never, projects, sites, usage as never));
-  return Object.assign(w, { project, svc });
-}
-
-const events = () => { const got: InterviewEvent[] = []; return { got, emit: (e: InterviewEvent) => { got.push(e); } }; };
-const asked = [msg('PERSON', 'Bookings for six clinics', 0), msg('STUDIO', 'Who uses it?', 1), msg('PERSON', 'Front desk and physios', 2), msg('STUDIO', 'What must never happen?', 3)];
-
-beforeEach(() => { run.lines = []; run.started = []; run.problem = null; });
+beforeEach(reset);
 
 describe('InterviewService.edit', () => {
   const brief = () => ({ ...emptyBrief(), rules: [rule('A'), rule('B')] });
@@ -162,6 +99,14 @@ describe('InterviewService.edit', () => {
     expect(briefSchema.parse(w.brief.data).rules.map((r) => r.text)).toEqual(['A', 'B']);
   });
 
+  test('a run that takes too long is stopped and says so in an edit’s words, not an answer’s', async () => {
+    const w = world('APP', asked, brief());
+    run.hang = true;   // the interviewer never ends by itself: the limit stops it
+    const err = await w.svc(20).edit(w.project, 'x', events().emit).catch((e) => e);
+    expect(interviewErrorEvent(err)).toEqual({ type: 'error', message: 'The interviewer took too long. Try the change again.' });
+    expect(w.created).toEqual([]);
+  });
+
   test('Claude not available: the sentence, and nothing is run', async () => {
     const w = world('APP', asked, brief());
     run.problem = 'Claude Code isn’t signed in on this machine.';
@@ -197,6 +142,13 @@ describe('SiteInterviewService.edit', () => {
     expect(saved.motion.ideas).toEqual(['Sections fade up']);
     expect(saved.openQuestions).toEqual(['When?']);
     expect(w.created).toEqual([]);
+  });
+
+  test('a run that takes too long: the same edit words', async () => {
+    const w = world('SITE', asked, brief());
+    run.hang = true;
+    const err = await w.svc(20).edit(w.project, 'x', events().emit).catch((e) => e);
+    expect(err.message).toBe('The interviewer took too long. Try the change again.');
   });
 
   test('a run that recorded nothing and failed is an error', async () => {

@@ -236,6 +236,9 @@ export type DesignTokens = {
 
 export type StoredJobEvent = JobEvent & { seq: number; at: string };
 
+/** How long an interview run (a turn, or an edit) may take before the API stops it: the page reads the brief again by then. */
+export const INTERVIEW_TURN_LIMIT_MS = 240_000;
+
 export type InterviewEvent =
   | { type: 'question.delta'; text: string }
   | { type: 'question.done'; id: string; dimension: DimensionKey; suggestions: string[] }

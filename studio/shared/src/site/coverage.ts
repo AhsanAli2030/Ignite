@@ -82,6 +82,15 @@ export function siteCoverage(b: SiteBrief): SiteCoverage {
   return { total: Math.round(total), byDimension, weakest };
 }
 
+/** The bar the Brief page opens at (the website's "ready"): what `briefReady` says, and where the interview hands over. One definition, for the API, the mock and the count. */
+export const siteReady = (b: SiteBrief, cov: SiteCoverage = siteCoverage(b)) => cov.total >= SITE_REVIEW_AT;
+
+/** What is open in a stage: its dimensions under 100% that have not been asked about, and whether the organisation stage still wants its industry (asked about once, with the purpose). */
+function openIn(s: (typeof SITE_STAGES)[number], b: SiteBrief, cov: SiteCoverage, done: ReadonlySet<string | null | undefined>) {
+  const open = (s.dims as readonly SiteDimensionKey[]).filter((d) => cov.byDimension[d] < 100 && !done.has(d));
+  return { open, orgOpen: s.key === 'organisation' && !b.context.industry.trim() && !done.has('purpose') };
+}
+
 /**
  * The first stage with something left to ask, and the weakest dimension within it. `asked`: the dimensions already asked
  * about. One question per topic: after that, a judgement is decided and a fact waits for the Brief page, so an unanswered
@@ -92,8 +101,7 @@ export function siteStageOf(b: SiteBrief, cov: SiteCoverage = siteCoverage(b), a
   const done = new Set(asked);
   for (let i = 0; i < of; i++) {
     const s = SITE_STAGES[i];
-    const open = (s.dims as readonly SiteDimensionKey[]).filter((d) => cov.byDimension[d] < 100 && !done.has(d));
-    const orgOpen = s.key === 'organisation' && !b.context.industry.trim() && !done.has('purpose');
+    const { open, orgOpen } = openIn(s, b, cov, done);
     if (open.length || orgOpen) {
       const focus = open.sort((x, y) => cov.byDimension[x] - cov.byDimension[y])[0] ?? 'purpose';
       return { key: s.key, label: s.label, number: i + 1, of, focus };
@@ -107,18 +115,21 @@ export function siteStageOf(b: SiteBrief, cov: SiteCoverage = siteCoverage(b), a
 export const SITE_DEPTH_QUESTIONS = { quick: [3, 5], standard: [6, 8], thorough: [12, 15] } as const satisfies Record<(typeof DEPTHS)[number], readonly [number, number]>;
 
 /**
- * How many questions the website interview has left (see `questionsLeft`). 0 when the brief is ready (`SITE_REVIEW_AT`, where the
- * interview hands over). Otherwise at least what is open (one question per open dimension, and the organisation's when only its
- * industry is missing), at least the depth's least number less those answered, and never below 1.
+ * How many questions the website interview has left (see `questionsLeft`). 0 when the brief is ready (`siteReady`). Otherwise at
+ * least what is still to ask, at least the depth's least number less those answered, and never below 1. What is still to ask is
+ * what `siteStageOf` would ask: one question per open dimension, the organisation's when only its industry is missing, and nothing
+ * for a topic `asked` has had its question (the interview never goes back to one, so an answer that leaves its topic under 100%
+ * still lowers the count). `asked`: the dimensions of Studio's questions so far.
  */
-export function siteQuestionsLeft(b: SiteBrief, answered: number): number {
+export function siteQuestionsLeft(b: SiteBrief, answered: number, asked: Iterable<string | null | undefined> = []): number {
   const cov = siteCoverage(b);
-  if (cov.total >= SITE_REVIEW_AT) return 0;
+  if (siteReady(b, cov)) return 0;
+  const done = new Set(asked);
   let need = 0;
   for (const s of SITE_STAGES) {
-    const open = (s.dims as readonly SiteDimensionKey[]).filter((d) => cov.byDimension[d] < 100).length;
-    need += (open || (s.key === 'organisation' && !b.context.industry.trim())) ? Math.max(1, open) : 0;
+    const { open, orgOpen } = openIn(s, b, cov, done);
+    need += (open.length || orgOpen) ? Math.max(1, open.length) : 0;
   }
-  const done = Math.max(0, Math.floor(answered) || 0);
-  return Math.max(1, need, SITE_DEPTH_QUESTIONS[b.context.depth][0] - done);
+  const answeredCount = Math.max(0, Math.floor(answered) || 0);
+  return Math.max(1, need, SITE_DEPTH_QUESTIONS[b.context.depth][0] - answeredCount);
 }

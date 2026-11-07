@@ -23,6 +23,8 @@ type Stubs = {
   after?: number;
   /** Refuse every PATCH with this status (the API's own words for a 409). */
   refuse?: number;
+  /** What Studio does with an edit: the default records a rule; `nothing`: it finds nothing to record; `ends`: its stream ends with neither `edit.done` nor an error. */
+  edit?: 'nothing' | 'ends';
 };
 
 /** Answers /brief, /brief/edits and /messages from the mock without changing it, and writes down what came in. */
@@ -40,10 +42,8 @@ async function stub(page: Page, o: Stubs = {}): Promise<Calls & { o: Stubs }> {
   await page.route(EDITS, async (route) => {
     calls.edits.push(route.request().postDataJSON().text);
     await new Promise((r) => setTimeout(r, calls.o.after ?? 0));
-    const frames = [
-      { type: 'brief.patch', path: 'rules.-', value: { text: 'Studio’s reading', kind: 'validation' } },
-      { type: 'edit.done', applied: 1 },
-    ];
+    const rule = { type: 'brief.patch', path: 'rules.-', value: { text: 'Studio’s reading', kind: 'validation' } };
+    const frames = calls.o.edit === 'nothing' ? [{ type: 'edit.done', applied: 0 }] : calls.o.edit === 'ends' ? [rule] : [rule, { type: 'edit.done', applied: 1 }];
     await route.fulfill({ status: 200, contentType: 'text/event-stream', body: frames.map((f) => `data: ${JSON.stringify(f)}\n\n`).join('') });
   });
   await page.route(MESSAGES, async (route) => {
@@ -170,6 +170,25 @@ test.describe('the brief is written in place', () => {
     expect(calls.messages).toEqual([]);   // not an answer
     await expect(log(page, 'brief-events')).toHaveText('brief.patch edit.done');
   });
+
+  for (const [name, edit, toast] of [
+    ['words Studio finds nothing in to record', 'nothing', 'Studio read that, but it changed nothing in the brief.'],
+    ['an edit whose stream ends with neither edit.done nor an error', 'ends', 'The connection dropped. Check the brief before writing that again.'],
+  ] as const) {
+    test(`without a host, as in the workspace: ${name} is one sentence, and the page is built again from the brief`, async ({ page }) => {
+      const calls = await stub(page, { edit });
+      await open(page);
+      await writeIn(page, 'keeps');
+      await page.keyboard.press('Backspace');
+      await page.keyboard.type(' and referrals.');
+      await page.keyboard.press('Escape');
+      await expect.poll(() => calls.edits.length).toBe(1);
+      await expect(page.locator('.k-toast')).toHaveText(toast);
+      await expect(words(page, 'keeps')).toHaveText('It keeps patients, appointments, clinics and invoices.');   // the sentence the brief has
+      await expect(page.locator('.k-toast')).toHaveCount(1);
+      expect(calls.messages).toEqual([]);
+    });
+  }
 
   test('Add a detail adds a sentence at the end of its section; once written it goes to Studio as an edit', async ({ page }) => {
     const calls = await stub(page);

@@ -168,16 +168,43 @@ test.describe('the Brief view of a website', () => {
   });
 
   test('the head counts the questions left for a website, as an app’s does: the site interview’s own function', async ({ page, request }) => {
-    await scenario(request, NORTH, 'DRAFTING');   // 38%, two answers in: six topics are still open (more than a standard interview's six less two)
-    expect(((await (await request.get(`${MOCK}/projects/${NORTH}/brief`)).json()) as { left: number | null }).left).toBe(6);
+    await scenario(request, NORTH, 'DRAFTING');   // 38%, two answers in: it has asked about purpose, audience and pages (still 67%, but never asked again), so content, voice, contact, look and motion are left
+    expect(((await (await request.get(`${MOCK}/projects/${NORTH}/brief`)).json()) as { left: number | null }).left).toBe(5);
     await open(page, NORTH, '', '.s-brief-doc');
     const head = page.locator('.s-panel .k-briefpanel__head');
-    await expect(head.locator('.k-briefpanel__meta[aria-live="polite"]')).toHaveText('About 6 more questions');
+    await expect(head.locator('.k-briefpanel__meta[aria-live="polite"]')).toHaveText('About 5 more questions');
     await expect(head).not.toContainText('covered');
     await scenario(request, MARROW, 'DRAFTING');   // 100% covered: ready, no count
     await open(page, MARROW, '', '.s-brief-doc');
     await expect(head).toContainText('Ready to plan');
     await expect(head.locator('.k-briefpanel__meta[aria-live="polite"]')).toHaveText('');
+  });
+
+  test('a website between 65% and 79% is ready for the Brief page, as the API says: "Ready to plan" in the head, no count', async ({ page, request }) => {
+    await scenario(request, MARROW, 'DRAFTING');
+    const brief = `${MOCK}/projects/${MARROW}/brief`;
+    const read = async () => (await (await request.get(brief)).json()) as { data: unknown; detail: { total: number }; left: number | null; versions: unknown[] };
+    const start = await read();
+    try {
+      // no pages and no voice: a website that is a little over two thirds covered (the interview hands over at 65%, planning needs 80%)
+      expect((await request.patch(brief, { data: { patches: [{ path: 'pages', value: [] }, { path: 'voice.tone', value: '' }] } })).ok()).toBe(true);
+      const view = await read();
+      expect(view.detail.total).toBeGreaterThanOrEqual(65);
+      expect(view.detail.total).toBeLessThan(80);
+      expect(view.left).toBe(0);   // nothing left to ask
+      expect(((await (await request.get(`${MOCK}/projects/${MARROW}`)).json()) as { briefReady: boolean }).briefReady).toBe(true);
+      await open(page, MARROW, '', '.s-brief-doc');
+      const head = page.locator('.s-panel .k-briefpanel__head');
+      await expect(head).toContainText('Ready to plan');
+      await expect(head.locator('.k-briefpanel__meta[aria-live="polite"]')).toHaveText('');
+      await expect(head).not.toContainText('covered');
+      await expect(page.getByRole('group', { name: 'The brief is ready to plan' })).toBeVisible();
+    } finally {
+      await request.patch(brief, { data: { data: start.data } });   // the store as the fixtures made it
+    }
+    const end = await read();
+    expect(end.detail.total).toBe(start.detail.total);
+    expect(end.versions.length).toBe(start.versions.length);
   });
 
   test('a sentence that is one field patches it; any other goes to Studio in the person’s words', async ({ page, request }) => {

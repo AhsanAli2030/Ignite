@@ -8,10 +8,9 @@ import { InterviewError, saveTurn } from './interview-error';
 import { INTERVIEWER_ENTRY, REPO, claudeChildEnv, claudeProblem } from './paths';
 import { killGroup, spawnGroup } from './proc';
 import { FIRST_QUESTION, ProjectsService } from './projects.service';
-import { DIMENSIONS, coverage, patchOfEvent, stageOf, type BriefPatch, type DimensionKey, type InterviewEvent, type ModelSpend } from './shared';
+import { DIMENSIONS, INTERVIEW_TURN_LIMIT_MS, coverage, patchOfEvent, stageOf, type BriefPatch, type DimensionKey, type InterviewEvent, type ModelSpend } from './shared';
 import { UsageService } from './usage.service';
 
-const TURN_LIMIT_MS = 240_000;
 const DIMENSION_KEYS = new Set<string>(DIMENSIONS.map((d) => d.key));
 
 /** A question for a dimension, when the model wrote none (a safety net: the model normally writes its own). */
@@ -41,15 +40,19 @@ export class InterviewService {
 
   constructor(private readonly prisma: PrismaService, private readonly projects: ProjectsService, private readonly usage: UsageService) {}
 
+  /** How long a run may take before it is stopped (a field so a test can shorten it). */
+  private readonly limitMs = INTERVIEW_TURN_LIMIT_MS;
+
   ready() {
     return claudeProblem() === null;
   }
 
   /**
    * One run of the interviewer on `input` (`args`: the mode it is started in): its patches and coverage go to `emit` as they come,
-   * its usage is recorded under `label`, and what it learned is returned. Nothing is saved here.
+   * its usage is recorded under `label`, and what it learned is returned. Nothing is saved here. `again`: what the person is told to do
+   * if the run takes too long (it is stopped after `limitMs`).
    */
-  private async run(project: ProjectRow, input: object, args: string[], label: string, emit: (e: InterviewEvent) => void, signal?: AbortSignal) {
+  private async run(project: ProjectRow, input: object, args: string[], label: string, again: string, emit: (e: InterviewEvent) => void, signal?: AbortSignal) {
     const dir = mkdtempSync(path.join(tmpdir(), 'studio-turn-'));
     const file = path.join(dir, 'input.json');
     writeFileSync(file, JSON.stringify(input));
@@ -86,7 +89,7 @@ export class InterviewService {
 
     const stop = () => void killGroup(run.child.pid, 1000);
     signal?.addEventListener('abort', stop, { once: true });
-    const timer = setTimeout(() => { got.failure ??= 'The interviewer took too long. Send your answer again.'; stop(); }, TURN_LIMIT_MS);
+    const timer = setTimeout(() => { got.failure ??= `The interviewer took too long. ${again}`; stop(); }, this.limitMs);
     try {
       await run.done;
     } finally {
@@ -113,7 +116,7 @@ export class InterviewService {
     const questions = rows.filter((m) => m.role === 'STUDIO').length;
     const label = questions ? `Interview · answer ${questions}` : 'Interview · opening question';
     const transcript = rows.slice(0, -1).map((m) => ({ role: m.role, text: m.text, dimension: m.dimension }));
-    const got = await this.run(project, { brief, version: cur.version, transcript, answer }, [], label, emit, signal);
+    const got = await this.run(project, { brief, version: cur.version, transcript, answer }, [], label, 'Send your answer again.', emit, signal);
     if (got.aborted) throw new InterviewError('The answer was cancelled.');
 
     // The patches were validated by the interviewer against the same schema; persist them in one go.
@@ -158,7 +161,7 @@ export class InterviewService {
     const last = rows[rows.length - 1];
     const transcript = rows.map((m) => ({ role: m.role, text: m.text, dimension: m.dimension }));
     const input = { brief, version: cur.version, transcript, edit: text, open: last?.role === 'STUDIO' ? last.text : null };
-    const got = await this.run(project, input, ['--mode', 'edit'], 'Interview · brief edit', emit, signal);
+    const got = await this.run(project, input, ['--mode', 'edit'], 'Interview · brief edit', 'Try the change again.', emit, signal);
     if (got.aborted) throw new InterviewError('The change was cancelled.');
 
     if (got.patches.length) {

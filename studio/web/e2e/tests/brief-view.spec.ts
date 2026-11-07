@@ -1,4 +1,8 @@
 import type { APIRequestContext, Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import path from 'node:path';
 import { test, expect, shot, consoleErrors } from '../fixtures';
 
 /**
@@ -9,6 +13,8 @@ import { test, expect, shot, consoleErrors } from '../fixtures';
  * Each test sets Harbour's status with `_scenario` first; approving in the approval test does change the store, and the next
  * test's `_scenario` puts it back.
  */
+/** How long the server lets an interview run take (studio-shared `INTERVIEW_TURN_LIMIT_MS`, read from its source: a spec can't import the TypeScript of another package). */
+const INTERVIEW_TURN_LIMIT_MS = Number(/INTERVIEW_TURN_LIMIT_MS = ([\d_]+)/.exec(readFileSync(path.join(import.meta.dirname, '..', '..', '..', 'shared', 'src', 'events.ts'), 'utf8'))![1].replaceAll('_', ''));
 const MOCK = '/api/mock/studio';
 const PROJECT = /\/api\/mock\/studio\/projects\/harbour$/;
 const BRIEF = /\/api\/mock\/studio\/projects\/harbour\/brief$/;
@@ -53,9 +59,11 @@ type Asking = {
   /**
    * What Studio does with words written into the brief (`POST /brief/edits`). By default it reads them, records `patch` (shown as it comes;
    * none: it finds nothing to record) and says `edit.done`. `error`: `unsaved` (the brief does not take what was shown), `read` (the
-   * interviewer fails) or `drop` (the connection drops). An edit is no answer: the transcript, the open question and `left` do not move.
+   * interviewer fails), `status` (the request is refused: a 500), `drop` (the connection fails before an answer), `ends` (the stream ends
+   * after `patch` with neither `edit.done` nor `error`) or `cut` (the stream is cut mid-way by the server at `cut`, a real dropped socket).
+   * An edit is no answer: the transcript, the open question and `left` do not move.
    */
-  edit?: { patch?: Patch; error?: 'unsaved' | 'read' | 'drop'; hold?: number };
+  edit?: { patch?: Patch; error?: 'unsaved' | 'read' | 'status' | 'drop' | 'ends' | 'cut'; hold?: number; cut?: string };
 };
 
 /** Harbour cut after `answered` answers; each answer sent gets the transcript's next question back. Returns what was sent. */
@@ -86,9 +94,12 @@ async function asking(page: Page, request: APIRequestContext, o: Asking) {
     const e = o.edit ?? {};
     await new Promise((r) => setTimeout(r, e.hold ?? 0));
     if (e.error === 'drop') return route.abort('connectionfailed');
+    if (e.error === 'status') return route.fulfill({ status: 500, json: { message: 'Internal server error' } });
+    if (e.error === 'cut') return route.continue({ url: e.cut });
     const shown = e.patch ? [{ type: 'brief.patch', ...e.patch }] : [];
     const frames = e.error === 'unsaved' ? [...shown, { type: 'error', message: 'Studio couldn’t save that to the brief.', code: 'unsaved' }]
       : e.error === 'read' ? [{ type: 'error', message: 'The interviewer stopped before it read the change. Try the change again.' }]
+      : e.error === 'ends' ? shown
       : [...shown, { type: 'edit.done', applied: shown.length }];
     refused = e.error === 'unsaved';   // the brief is read again slowly: what was shown live is on the page meanwhile
     edited = !e.error && shown.length > 0;
@@ -507,11 +518,14 @@ test.describe('the Brief view', () => {
     await expect(page.locator('.k-toast')).toHaveCount(0);
   });
 
+  const DROPPED = 'The connection dropped. Check the brief before writing that again.';
   for (const [name, edit, toast, live] of [
     ['an interviewer that fails', { error: 'read' }, 'Studio couldn’t read that.', false],
-    ['a connection that drops', { error: 'drop' }, 'Studio couldn’t read that.', false],
+    ['a request the server refuses', { error: 'status' }, 'Studio couldn’t read that.', false],
     ['a brief that does not take what was shown', { error: 'unsaved', patch: ANSWER_PHYSIO }, 'Studio couldn’t save that to the brief.', true],
     ['words with nothing in them to record', {}, 'Studio read that, but it changed nothing in the brief.', false],
+    ['a connection that fails before an answer comes', { error: 'drop' }, DROPPED, false],
+    ['a stream that ends with neither edit.done nor an error', { error: 'ends', patch: ANSWER_PHYSIO }, DROPPED, false],   // the whole stream is in at once: what it showed is gone before it can be looked for (the cut stream, below, shows it)
   ] as const) {
     test(`${name}: one sentence, the brief is read again so the page does not keep what the brief does not have, and the open question stands`, async ({ page, request }) => {
       await scenario(request, 'DRAFTING');
@@ -536,6 +550,52 @@ test.describe('the Brief view', () => {
       await expect.poll(() => calls.edits).toHaveLength(2);
     });
   }
+
+  /** A server that starts an edit's stream and then drops the socket under it: what `route.fulfill` cannot do. */
+  async function cutting(frames: object[]) {
+    const server = http.createServer((req, res) => {
+      const cors = { 'access-control-allow-origin': req.headers.origin ?? '*', 'access-control-allow-credentials': 'true', 'access-control-allow-headers': 'content-type', 'access-control-allow-methods': 'POST' };
+      if (req.method === 'OPTIONS') return void res.writeHead(204, cors).end();
+      req.resume();
+      res.writeHead(200, { ...cors, 'content-type': 'text/event-stream' });
+      res.write(frames.map((f) => `data: ${JSON.stringify(f)}\n\n`).join(''));
+      setTimeout(() => res.destroy(), 150);   // the connection goes: no edit.done, no end of stream
+    });
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/edits`, close: () => new Promise<void>((done) => { server.closeAllConnections(); server.close(() => done()); }) };
+  }
+
+  test('a stream cut mid-way is not a failure: the dropped-connection sentence once, the brief read at once and again when the server’s run would have ended, and the next edit still goes', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    const cut = await cutting([{ type: 'brief.patch', ...ANSWER_PHYSIO }]);
+    try {
+      await page.clock.install();   // the second reading is 240 s away: the page's clock is ours to move
+      const calls = await asking(page, request, { answered: 7, edit: { error: 'cut', cut: cut.url, patch: ANSWER_PHYSIO } });
+      let reads = 0;
+      page.on('request', (r) => { if (r.method() === 'GET' && BRIEF.test(r.url())) reads++; });
+      await open(page);
+      const before = reads, lines = await thread(page).innerText();
+      const words = await writeKeeps(page);
+      await expect.poll(() => calls.edits).toHaveLength(1);
+      await expect(doc(page).locator('[data-line="screen-my-day"]')).toContainText('My day');   // what arrived before the cut was shown
+      await expect(page.locator('.k-toast')).toHaveText('The connection dropped. Check the brief before writing that again.');   // not "couldn’t read that": the server may still be at it
+      await expect.poll(() => reads).toBe(before + 1);   // read at once
+      await expect(words).toHaveText(KEEPS);   // the page is the brief as the server has it now
+      await expect(doc(page).locator('[data-line="screen-my-day"]')).toHaveCount(0);
+      expect(await thread(page).innerText()).toBe(lines);
+      // not again until the server's run would have timed out, then once
+      await page.clock.fastForward(INTERVIEW_TURN_LIMIT_MS - 1000);
+      await page.waitForTimeout(300);
+      expect(reads).toBe(before + 1);
+      await page.clock.fastForward(2000);
+      await expect.poll(() => reads).toBe(before + 2);
+      await page.waitForTimeout(300);
+      expect(reads).toBe(before + 2);
+      expect(calls.messages).toEqual([]);
+    } finally {
+      await cut.close();
+    }
+  });
 
   test('(Review Focus 5) "1", "[" and Esc in the composer or a brief sentence pick nothing and go nowhere', async ({ page, request }) => {
     await scenario(request, 'DRAFTING');

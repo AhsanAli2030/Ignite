@@ -429,13 +429,19 @@ export function useRemoveAsset(slug: string) {
 
 /* ---------- streams ---------- */
 
+/** A stream the server had started, cut off before its end (the network failed under it): what was sent may still be running there. */
+export class StreamDropped extends Error {}
+
 /** Reads a text/event-stream body frame by frame. */
 async function* frames(res: Response): AsyncGenerator<unknown> {
   const reader = res.body!.getReader();
   const dec = new TextDecoder();
   let buf = '';
   for (;;) {
-    const { done, value } = await reader.read();
+    const { done, value } = await reader.read().catch((e: unknown) => {
+      if (e instanceof DOMException && e.name === 'AbortError') throw e;   // the caller stopped it
+      throw new StreamDropped();
+    });
     if (done) return;
     buf += dec.decode(value, { stream: true });
     let i: number;
@@ -453,7 +459,7 @@ async function* streamed(path: string, text: string, signal?: AbortSignal): Asyn
   const res = await authed(`${BASE}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }), signal });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new Error((body as { message?: string }).message ?? 'The interview could not continue');
+    throw new StudioError((body as { message?: string }).message ?? 'The interview could not continue', res.status);
   }
   for await (const f of frames(res)) yield f as InterviewEvent;
 }

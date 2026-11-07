@@ -17,10 +17,11 @@
  */
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { BRIEF_UNSAVED, REMOVE_CONFLICT, itemText, type BriefPatch, type InterviewEvent, type LintItem } from 'studio-shared';
+import { BRIEF_UNSAVED, INTERVIEW_READ_FAILED, REMOVE_CONFLICT, itemText, type BriefPatch, type InterviewEvent, type LintItem } from 'studio-shared';
 import { toast } from '@/components/kiln/toast';
 import { useKilnWrite } from '@/hooks/use-kiln-write';
-import { StudioError, editBrief, keys, sendAnswer, usePatchBrief } from '@/lib/studio/api';
+import { StudioError, keys, sendAnswer, usePatchBrief } from '@/lib/studio/api';
+import { readEdit } from '@/components/studio/thread/read-edit';
 import { docModel, type AnyBrief, type DocModel } from '@/lib/studio/brief/doc-model';
 import { plainOf, type DocSentence } from '@/lib/studio/brief/sentences';
 import './brief-doc.css';
@@ -89,7 +90,6 @@ function whenIdle(el: HTMLElement | null, fn: () => void): (() => void) | undefi
 
 /** Errors are one plain sentence: the API's own words are for the logs, not the person. */
 const SAVE_FAILED = 'That change didn’t save.';
-const READ_FAILED = 'Studio couldn’t read that.';
 
 /** The words of every item of a list of the Brief, as one string to compare. */
 const wordsOf = (b: AnyBrief, list: string) => JSON.stringify(((b as unknown as Record<string, unknown[]>)[list] ?? []).map(itemText));
@@ -179,11 +179,11 @@ export function BriefDoc({ slug, kind = 'APP', brief, onRead, onEvents, ask: hos
     if (host) { await host(text); return; }
     try {
       for await (const e of sendAnswer(slug, text)) {
-        if (e.type === 'error') toast.error(e.code === 'unsaved' ? BRIEF_UNSAVED : READ_FAILED);
+        if (e.type === 'error') toast.error(e.code === 'unsaved' ? BRIEF_UNSAVED : INTERVIEW_READ_FAILED);
         onEvents?.(e);
       }
     } catch {
-      toast.error(READ_FAILED);
+      toast.error(INTERVIEW_READ_FAILED);
     }
     for (const k of [keys.brief(slug), keys.messages(slug), keys.project(slug)]) qc.invalidateQueries({ queryKey: k });
   });
@@ -193,23 +193,7 @@ export function BriefDoc({ slug, kind = 'APP', brief, onRead, onEvents, ask: hos
    * sentence they wrote is not in the brief, and the page does not keep showing it as if it were.
    */
   const edit = (text: string) => queue(async () => {
-    let kept = false;
-    if (hostEdit) kept = await hostEdit(text);
-    else {
-      let ok = true, recorded = 0;
-      try {
-        for await (const e of editBrief(slug, text)) {
-          if (e.type === 'error') { ok = false; toast.error(e.code === 'unsaved' ? BRIEF_UNSAVED : READ_FAILED); }
-          else if (e.type === 'edit.done') recorded = e.applied;
-          onEvents?.(e);
-        }
-      } catch {
-        ok = false;
-        toast.error(READ_FAILED);
-      }
-      for (const k of [keys.brief(slug), keys.project(slug)]) await qc.invalidateQueries({ queryKey: k });
-      kept = ok && recorded > 0;
-    }
+    const kept = hostEdit ? await hostEdit(text) : await readEdit(qc, slug, text, (e) => onEvents?.(e));
     if (kept) return;
     const server = qc.getQueryData<{ data: AnyBrief }>(keys.brief(slug))?.data;
     if (server) latest.current = server;
